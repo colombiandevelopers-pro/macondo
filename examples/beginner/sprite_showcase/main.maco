@@ -1,0 +1,78 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Sprite Lab: a small interactive showcase of every sprite property exposed
+// by the Macondo VM, plus the raylib desktop rendering features around it.
+#include "config/constants.maco"
+#if !MACONDO_DESKTOP && !MACONDO_PS1
+#include "config/native.maco"
+#else
+
+int score=0;
+int high_score=0;
+int mode=1;
+int limit=0;
+int culled=0;
+int entities=0;
+int sprites=0;
+int fps=0;
+int layer=1;
+int star_x=160;
+int star_y=120;
+int star_dir=1;
+int star_vy=1;
+
+ASSET font FONT_DEMO "assets/fonts/default.ttf";
+
+ASSET sprite SPR_BG "assets/backgrounds/platform.bmp";
+ASSET sprite SPR_ARROW "assets/flip_arrow.bmp";
+ASSET sprite SPR_PLAYER "assets/sprites/platform_player.bmp";
+ASSET sprite SPR_PLAYER_WALK1 "assets/sprites/platform_player_walk.bmp";
+ASSET sprite SPR_PLAYER_WALK2 "assets/sprites/platform_player_walk2.bmp";
+ASSET sprite SPR_ENEMY "assets/sprites/platform_enemy.bmp";
+ASSET sprite SPR_ENEMY_WALK1 "assets/sprites/platform_enemy_walk.bmp";
+ASSET sprite SPR_ENEMY_WALK2 "assets/sprites/platform_enemy_walk2.bmp";
+ASSET sprite SPR_COIN0 "assets/sprites/platform_coin.bmp";
+ASSET sprite SPR_COIN1 "assets/sprites/platform_coin_spin1.bmp";
+ASSET sprite SPR_COIN2 "assets/sprites/platform_coin_spin2.bmp";
+ASSET sprite SPR_COIN3 "assets/sprites/platform_coin_spin3.bmp";
+ASSET sprite SPR_SPARK "assets/spark.bmp";
+ASSET sprite SPR_STAR "assets/star.bmp";
+ASSET sprite SPR_GEM "assets/gem.bmp";
+
+ASSET tile TILE_DEMO "examples/medium/platform/platform_tiles.png";
+ASSET tiled MAP_DEMO "examples/medium/platform/platform_tiled_1.json";
+
+ASSET sound SFX_DEMO "assets/sounds/laser.wav";
+ASSET music MUSIC_DEMO "assets/music/chiptune_theme.wav";
+
+#include "entities/actors.maco"
+#include "entities/controller.maco"
+
+WORLD {
+    restore_var(high_score);
+    save_var(high_score);
+    draw_background(SPR_BG);
+    set_fade_color(8, 12, 28);
+    fade_in(40);
+    play_music(MUSIC_DEMO);
+    set_font(FONT_DEMO);
+    set_text_color(1);
+
+    draw_text("SPRITE LAB / MACONDO", 8, 8);
+    draw_text("GRAPH FLIP x y v0 v1", 8, 24);
+    draw_var(score, 8, 40);
+    draw_var(fps, 120, 40);
+    draw_var(entities, 200, 40);
+    draw_var(sprites, 8, 56);
+    draw_var(mode, 120, 56);
+    draw_var(limit, 200, 56);
+    draw_var(culled, 8, 72);
+    draw_var(layer, 120, 72);
+    draw_var(high_score, 200, 72);
+
+    draw_text("ARROWS MOVE  FIRE SPARKS", 8, 208);
+    draw_text("UP MODE  DOWN SCROLL  ENTER RESET", 8, 224);
+
+    spawn(Controller, 0, 0);
+}
+#endif

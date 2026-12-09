@@ -1,0 +1,1514 @@
+#!/usr/bin/env python3
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Build Macondo desktop executables and console ports using maco.config."""
+import argparse
+import configparser
+import os
+import re
+import shlex
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+class BuildError(Exception):
+    pass
+
+
+def host_name():
+    return 'windows' if os.name == 'nt' else ('macos' if sys.platform == 'darwin' else 'linux')
+
+
+class Config:
+    def __init__(self, path):
+        self.path = Path(path).resolve()
+        self.root = self.path.parent
+        self.host = host_name()
+        self.parser = configparser.ConfigParser(interpolation=None)
+        if self.path.is_file():
+            with self.path.open(encoding='utf-8-sig') as file:
+                self.parser.read_file(file)
+        else:
+            print(f'Warning: configuration not found: {self.path}; using defaults.', file=sys.stderr)
+
+    def value(self, key, default=''):
+        value = self.parser.get(self.host, key, fallback='').strip()
+        return value or self.parser.get('common', key, fallback=default).strip() or default
+
+    def path_value(self, key, default=''):
+        value = self.value(key, default)
+        if not value:
+            return None
+        path = Path(os.path.expanduser(value))
+        return path if path.is_absolute() else self.root / path
+
+    def tool(self, key, default, label=None, search_path=None):
+        value = self.value(key, default)
+        if not value:
+            raise BuildError(f'Missing {label or key}. Set {key} in [{self.host}] of {self.path}.')
+        if '/' in value or '\\' in value or Path(value).is_absolute():
+            path = self.path_value(key, default)
+            found = str(path) if path.is_file() else None
+        else:
+            found = shutil.which(value, path=search_path)
+        if not found or (os.name != 'nt' and not os.access(found, os.X_OK)):
+            raise BuildError(f'Missing {label or key}: {value}. Install it or set {key} in [{self.host}] of {self.path}.')
+        return str(Path(found).resolve())
+
+    def directory(self, key, default, required):
+        path = self.path_value(key, default)
+        if not path or not path.is_dir() or not (path / required).exists():
+            raise BuildError(f'Missing {key}: {path} (expected {required}). Install the SDK or set {key} in [{self.host}] of {self.path}.')
+        return path.resolve()
+
+
+def require_file(path, description, config_key, config):
+    if not path.is_file():
+        raise BuildError(f'Missing {description}: {path}. Install it or set {config_key} in [{config.host}] of {config.path}.')
+    if os.name != 'nt' and not os.access(path, os.X_OK) and description != 'libtonc library':
+        raise BuildError(f'{description} is not executable: {path}. Install a build for {config.host}.')
+    return str(path)
+
+
+def run(args, cwd, env=None):
+    print('+ ' + ' '.join(shlex.quote(str(arg)) for arg in args), flush=True)
+    try:
+        subprocess.run([str(arg) for arg in args], cwd=cwd, env=env, check=True)
+    except FileNotFoundError as error:
+        raise BuildError(f'Could not start required tool: {error.filename}') from error
+    except OSError as error:
+        raise BuildError(f'Could not start tool {args[0]}: {error}. Check that it supports {host_name()}.') from error
+    except subprocess.CalledProcessError as error:
+        raise BuildError(f'Command failed with exit code {error.returncode}: {args[0]}') from error
+
+
+def py(config, script, *args, env=None):
+    run([sys.executable, config.root / 'tools' / script, *args], config.root, env)
+
+
+def validate_rom(config, operation, port, *args):
+    py(config, 'check_console_rom.py', operation, '--port', port, *args)
+
+
+def desktop_archive_version(runtime_data):
+    if b'MCRES003' in runtime_data:
+        return 'v3'
+    if b'MCRES002' in runtime_data:
+        return 'v2'
+    return None
+
+
+def desktop(config, port, source, pcode, output):
+    key = 'runtime_' + port
+    default = ('macorun.exe' if port == 'windows' else 'macorun') if port == config.host else ''
+    runtime = config.path_value(key, default)
+    if not runtime or not runtime.is_file():
+        raise BuildError(f'Missing {port} runtime: {runtime or "not configured"}. Set {key} in [{config.host}] of {config.path} to a prebuilt {port} macorun.')
+    runtime_data = runtime.read_bytes()
+    magic = runtime_data[:4]
+    formats = {'windows': [b'MZ'], 'linux': [b'\x7fELF'],
+               'macos': [b'\xcf\xfa\xed\xfe', b'\xfe\xed\xfa\xcf', b'\xca\xfe\xba\xbe', b'\xbe\xba\xfe\xca', b'\xce\xfa\xed\xfe', b'\xfe\xed\xfa\xce']}
+    if not any(magic.startswith(item) for item in formats[port]):
+        raise BuildError(f'Runtime {runtime} is not a {port} executable. Set {key} to the correct target runtime.')
+    archive_version = desktop_archive_version(runtime_data)
+    if archive_version is None:
+        raise BuildError(f'Runtime {runtime} does not support embedded desktop resource archives.')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(prefix='.maco-', dir=output.parent, delete=False) as file:
+        staged = Path(file.name)
+    try:
+        shutil.copy2(runtime, staged)
+        with staged.open('ab') as file:
+            file.write(pcode.read_bytes())
+            file.write(b'MCM2EMBED')
+        py(config, 'embed_desktop_resources.py', source, staged, port, archive_version)
+        os.replace(staged, output)
+    finally:
+        staged.unlink(missing_ok=True)
+    print(f'Created {port} executable: {output}')
+
+
+def gba(config, source, pcode, output):
+    suffix = '.exe' if config.host == 'windows' else ''
+    arm = config.directory('devkitarm', '.toolchain/devkitPro/devkitARM', 'arm-none-eabi/lib/gba.specs')
+    tonc = config.directory('libtonc', '.toolchain/devkitPro/libtonc', 'include/tonc.h')
+    require_file(tonc / 'lib/libtonc.a', 'libtonc library', 'libtonc', config)
+    cc = require_file(arm / 'bin' / ('arm-none-eabi-gcc' + suffix), 'devkitARM compiler', 'devkitarm', config)
+    objcopy = require_file(arm / 'bin' / ('arm-none-eabi-objcopy' + suffix), 'devkitARM objcopy', 'devkitarm', config)
+    fix = config.tool('gbafix', '.toolchain/devkitPro/tools/bin/gbafix' + suffix, 'gbafix')
+    build = config.root / 'build/exports/gba'
+    build.mkdir(parents=True, exist_ok=True)
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    import hashlib
+    code, program, translator = generate(pcode.read_bytes(), 'gba', {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'script_map'}, 32,
+                                        max_array_cells=4096)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    try:
+        namespace = source.relative_to(config.root).as_posix()
+    except ValueError:
+        namespace = source.parent.name + '/' + source.name
+    save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+    (build / 'maco_config.h').write_text(
+        '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 240\n#define MACO_VIEW_H 160\n'
+        f'#define MACO_CAM_Y 80\n#define MACO_SAVE_ID 0x{save_id:08x}u\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(build_assets(program.assets, source, 'gba', SKY_DEFAULT, 80), encoding='ascii')
+    elf = build / 'macondo-gba.elf'
+    with tempfile.NamedTemporaryFile(prefix='maco-gba-', suffix='.building', dir=build, delete=False) as file:
+        staged = Path(file.name)
+    try:
+        native = config.root / 'src/ports/native'
+        run([cc, '-I' + str(tonc / 'include'), '-I' + str(build), '-I' + str(native),
+             '-mcpu=arm7tdmi', '-mthumb', '-O2', '-Wall', '-Wextra',
+             '-ffunction-sections', '-fdata-sections',
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_gba.c',
+             '-Wl,-Map=' + str(build / 'game.map'), '-Wl,--gc-sections', '-o', elf,
+             '-L' + str(tonc / 'lib'), '-ltonc', '-mthumb',
+             '-specs=' + str(arm / 'arm-none-eabi/lib/gba.specs')], config.root)
+        run([objcopy, '-O', 'binary', elf, staged], config.root)
+        run([fix, staged, '-tMACONDO_PLATFORM', '-cMCPM', '-mGG'], config.root)
+        validate_rom(config, 'finalize', 'gba', '--file', staged, '--output', output)
+        from console_binary import validate_native_console_artifact
+        validate_native_console_artifact(output.read_bytes(), 'gba')
+    finally:
+        staged.unlink(missing_ok=True)
+    print(f'Created GBA ROM: {output}')
+
+
+def java_environment(config):
+    java = config.tool('java', 'java', 'Java 11+ JDK')
+    env = os.environ.copy()
+    env['MACO_JAVA'] = java
+    env['JAVA_HOME'] = str(Path(java).parent.parent)
+    env['PATH'] = str(Path(java).parent) + os.pathsep + env.get('PATH', '')
+    return env
+
+
+def genesis(config, source, pcode, output, benchmark=False):
+    if benchmark:
+        raise BuildError('Genesis VM benchmark is obsolete and has been removed.')
+    from build_native_genesis import build
+    return build(config, source, pcode, output, run)
+
+
+def snes(config, source, pcode, output):
+    suffix = '.exe' if config.host == 'windows' else ''
+    sdk = config.directory('pvsneslib', '.toolchain/pvsneslib/pvsneslib', 'devkitsnes/snes_rules')
+    for binary in ('816-tcc', 'wla-65816', 'wla-spc700', 'wlalink'):
+        require_file(sdk / 'devkitsnes/bin' / (binary + suffix), 'PVSnesLib ' + binary, 'pvsneslib', config)
+    gfx = require_file(sdk / 'devkitsnes/tools' / ('gfx4snes' + suffix), 'PVSnesLib gfx4snes', 'pvsneslib', config)
+    brr = require_file(sdk / 'devkitsnes/tools' / ('snesbrr' + suffix), 'PVSnesLib snesbrr', 'pvsneslib', config)
+    for binary in ('816-opt', 'constify'):
+        require_file(sdk / 'devkitsnes/tools' / (binary + suffix), 'PVSnesLib ' + binary, 'pvsneslib', config)
+    make = config.tool('make', 'make', 'GNU Make') if config.host != 'windows' else None
+    bash = config.tool('bash', 'bash', 'MSYS2 Bash') if config.host == 'windows' else None
+    if bash:
+        require_file(Path(bash).parent / 'make.exe', 'MSYS2 make', 'bash', config)
+        require_file(Path(bash).parent / 'cygpath.exe', 'MSYS2 cygpath', 'bash', config)
+    build = config.root / 'build/exports/snes'
+    build.mkdir(parents=True, exist_ok=True)
+    py(config, 'pack_rom_resources.py', source, build, 'snes')
+    py(config, 'make_snes_sprite_header.py', build / 'game_rom_manifest.json', build, gfx)
+    py(config, 'make_snes_map_header.py', build / 'game_rom_manifest.json', build / 'game_snes_map.h')
+    py(config, 'make_snes_background_header.py', build / 'game_rom_manifest.json', build / 'game_snes_bg.h')
+    py(config, 'make_snes_audio_header.py', source, build / 'game_snes_audio.h', brr)
+    # Console exports are native-only. Unsupported scripts must be reported,
+    # never switched silently to an interpreter or P-code image.
+    native_error = None
+    try:
+        from native_aot import generate, feature_defines
+        code, _, translator = generate(pcode.read_bytes(), 'snes',
+                                       {'text', 'tilemap', 'background', 'fade', 'save', 'audio', 'random', 'strings'}, 32,
+                                       max_array_cells=4096)
+    except ValueError as error:
+        native_error = error
+    if native_error is None:
+        py(config, 'make_snes_native_level.py', build / 'game_rom_manifest.json', build / 'game_snes_level.h')
+        import re
+        sizes = re.findall(r'_tiles\[(\d+)\]', (build / 'game_snes_bg.h').read_text(encoding='ascii'))
+        if any(int(size) > 8192 for size in sizes):
+            raise BuildError('SNES native port: each background may use at most 256 unique 4bpp tiles (8 KiB)')
+        (build / 'maco_game.c').write_text(code, encoding='ascii')
+        (build / 'maco_config.h').write_text(
+            '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_TILED_SPRITE_Y_OFFSET 8\n'
+            f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n' + feature_defines(translator), encoding='ascii')
+        port = config.root / 'src/ports/snes_native'
+        # Assemble the SPC700 sound driver and embed it as a C array.
+        spc_dir = build / 'spc'
+        spc_dir.mkdir(exist_ok=True)
+        run([sdk / 'devkitsnes/bin' / ('wla-spc700' + suffix), '-o', spc_dir / 'driver.o', port / 'spc/driver.asm'], config.root)
+        (spc_dir / 'link.txt').write_text('[objects]\ndriver.o\n', encoding='ascii')
+        run([sdk / 'devkitsnes/bin' / ('wlalink' + suffix), '-b', 'link.txt', 'driver.bin'], spc_dir)
+        driver = (spc_dir / 'driver.bin').read_bytes()
+        if not driver or len(driver) > 256:
+            raise BuildError('SPC700 driver must assemble to 1..256 bytes at $0200')
+        (build / 'game_snes_spc.h').write_text(
+            '#pragma once\n#include <stdint.h>\nstatic const uint8_t macondo_snes_spc_driver[%d] = {%s};\n'
+            % (len(driver), ', '.join(f'0x{b:02X}' for b in driver)), encoding='ascii')
+        if sum(int(n) for n in re.findall(r'macondo_snes_audio_\d+\[(\d+)\]', (build / 'game_snes_audio.h').read_text(encoding='ascii'))) > 0xFF00 - 0x400:
+            raise BuildError('SNES audio samples exceed the 63 KiB of SPC700 memory')
+    else:
+        raise BuildError(f'SNES native export rejected script: {native_error}')
+    env = os.environ.copy()
+    if config.host == 'windows':
+        env['PATH'] = str(Path(bash).parent) + os.pathsep + env.get('PATH', '')
+        def unix(path):
+            try:
+                return subprocess.check_output([bash, '-c', 'cygpath -u "$1"', 'maco', str(path)], env=env, text=True).strip()
+            except (OSError, subprocess.CalledProcessError) as error:
+                raise BuildError('MSYS2 cygpath is required to convert Windows paths.') from error
+        sdk_path, port_path, build_path = map(unix, (sdk, port, build))
+        if any(c.isspace() for c in sdk_path + port_path + build_path):
+            raise BuildError('PVSnesLib Makefiles do not support spaces in SDK or project paths.')
+        env['PVSNESLIB_HOME'] = sdk_path
+        run([bash, '-c', 'set -e; cd "$1"; make clean; make buildActual GENERATED_DIR="$2"', 'maco', port_path, build_path], config.root, env)
+    else:
+        if any(c.isspace() for c in str(sdk) + str(port) + str(build)):
+            raise BuildError('PVSnesLib Makefiles do not support spaces in SDK or project paths.')
+        env['PVSNESLIB_HOME'] = str(sdk)
+        run([make, '-C', port, 'clean'], config.root, env)
+        run([make, '-C', port, 'buildActual', 'GENERATED_DIR=' + str(build)], config.root, env)
+    rom = port / 'macondo_snes.sfc'
+    validate_rom(config, 'check', 'snes', '--file', rom)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(rom, output)
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'snes')
+    print(f'Created SNES ROM: {output}')
+
+
+def ps1(config, source, pcode, output):
+    suffix = '.exe' if config.host == 'windows' else ''
+    sdk = config.directory('psn00bsdk', '.toolchain/psn00bsdk/PSn00bSDK-0.24-win32', 'lib/libpsn00b/cmake/sdk.cmake')
+    for name in ('mipsel-none-elf-gcc', 'mipsel-none-elf-g++', 'elf2x', 'mkpsxiso'):
+        require_file(sdk / 'bin' / (name + suffix), 'PSn00bSDK ' + name, 'psn00bsdk', config)
+    cmake = config.tool('cmake', 'cmake', 'CMake 3.21+')
+    ninja = config.tool('ninja', 'ninja', 'Ninja')
+    build = config.root / 'build/exports/ps1'
+    build.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    # Java is only required by the graphics converter when a font is declared.
+    from pack_rom_resources import find_assets
+    if any(kind == 'font' for kind, _, _ in find_assets(source)):
+        env = java_environment(config)
+    env['PSN00BSDK_LIBS'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    py(config, 'make_ps1_save_header.py', source, build / 'game_ps1_save.h', env=env)
+    py(config, 'make_ps1_graphics_header.py', source, build / 'game_ps1_graphics.h', env=env)
+    py(config, 'make_ps1_audio_header.py', source, build / 'game_ps1_audio.h', env=env)
+    from native_aot import generate, feature_defines
+    code, _, translator = generate(pcode.read_bytes(), 'ps1',
+                                   {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'background', 'strings', 'script_map'}, 80,
+                                   max_array_cells=4096)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#pragma once\n#define MACO_MAX_ENTITIES 80\n#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n#define MACO_CAM_Y 0\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator), encoding='ascii')
+    run([cmake, '-S', config.root / 'src/ports/ps1', '-B', build, '-G', 'Ninja', '-Wno-dev',
+         '-DCMAKE_MAKE_PROGRAM=' + ninja, '-DCMAKE_TOOLCHAIN_FILE=' + str(sdk / 'lib/libpsn00b/cmake/sdk.cmake'),
+         '-DPSN00BSDK_TC=' + str(sdk), '-DPSN00BSDK_LIBS=' + str(sdk), '-DMACONDO_GENERATED_DIR=' + str(build)], config.root, env)
+    run([cmake, '--build', build, '--target', 'macondo_disc'], config.root, env)
+    cue, binary = build / 'macondo_ps1.cue', build / 'macondo_ps1.bin'
+    if not cue.is_file() or not binary.is_file():
+        raise BuildError(f'PSn00bSDK did not produce the expected CUE/BIN files in {build}.')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    binary_output = output.with_suffix('.bin')
+    shutil.copy2(binary, binary_output)
+    output.write_text(cue.read_text(encoding='ascii').replace('macondo_ps1.bin', binary_output.name), encoding='ascii')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(binary_output.read_bytes(), 'ps1')
+    print(f'Created native PlayStation disc image: {output} and {binary_output}')
+
+
+def validate_gbdk_ram(map_text, port='gb'):
+    """Validate the shared 8 KiB WRAM window, preserving 256 bytes for stack."""
+    areas = {}
+    for name, address, size in re.findall(
+            r'^(_DATA|_INITIALIZED|_BSS)\s+([0-9A-Fa-f]{8})\s+([0-9A-Fa-f]{8})\s+=',
+            map_text, re.MULTILINE):
+        areas[name] = (int(address, 16), int(size, 16))
+    if '_DATA' not in areas or '_INITIALIZED' not in areas:
+        raise BuildError(f'GBDK map is missing RAM sections; cannot validate {port.upper()} memory')
+    ram_start, ram_end = 0xc000, 0xdf00
+    for name, (address, size) in areas.items():
+        if size and (address < ram_start or address + size > ram_end):
+            raise BuildError(f'{port.upper()} WRAM overflow: {name} ends at 0x{address + size:04x}; '
+                             'the 8 KiB RAM window must leave 256 bytes for stack')
+    used_end = max((address + size for address, size in areas.values() if size), default=ram_start)
+    return {'ram_used': used_end - ram_start,
+            'ram_budget': ram_end - ram_start, 'stack_reserve': 256}
+
+
+def validate_gb_ram(map_text):
+    """Backward-compatible Game Boy RAM validator."""
+    return validate_gbdk_ram(map_text, 'gb')
+
+
+def validate_native_8bit_rom(data, port):
+    """Enforce current unbanked ROM windows for GBC, SMS and Game Gear."""
+    limits = {'gbc': 32 * 1024, 'sms': 48 * 1024, 'gg': 48 * 1024}
+    if port not in limits:
+        raise BuildError(f'No unbanked ROM limit is defined for {port}')
+    limit = limits[port]
+    if len(data) > limit:
+        raise BuildError(f'{port.upper()} ROM uses {len(data):,} bytes, exceeding the '
+                         f'{limit:,}-byte unbanked cartridge window')
+    if port == 'gbc' and len(data) < 0x150:
+        raise BuildError('GBC ROM is too small to contain a cartridge header')
+    return {'rom_used': len(data), 'rom_limit': limit}
+
+
+def nes_nrom_usage(map_text):
+    """Measure the linked NROM PRG area; do not infer banking from file size."""
+    match = re.search(r'\b__PRG_LAST__\s+([0-9A-Fa-f]{6})\b', map_text)
+    if not match:
+        raise BuildError('NES linker map is missing __PRG_LAST__; cannot report PRG usage')
+    end = int(match.group(1), 16)
+    if end < 0x8000 or end > 0xffc0:
+        raise BuildError(f'NES NROM PRG layout is outside its configured ROM area: 0x{end:04x}')
+    return {'format': 'NROM-256', 'mapper': 0, 'prg_used': end - 0x8000,
+            'prg_capacity': 0x7fc0}
+
+
+def ld65_segment_usage(map_text):
+    """Return ld65 output-segment ranges, excluding the earlier module listing."""
+    marker = 'Segment list:'
+    if marker not in map_text:
+        raise BuildError('NES linker map is missing its segment list')
+    section = map_text.split(marker, 1)[1].split('Exports list', 1)[0]
+    result = {}
+    for name, start, end, size in re.findall(
+            r'^([A-Za-z][A-Za-z0-9_]*)\s+([0-9A-Fa-f]{6})\s+([0-9A-Fa-f]{6})\s+([0-9A-Fa-f]{6})\s+',
+            section, re.MULTILINE):
+        result[name] = (int(start, 16), int(end, 16), int(size, 16))
+    return result
+
+
+def validate_nes_mmc3_data(image, map_text):
+    """Check the experimental data-only profile before publishing it."""
+    if len(image) != 16 + 65536 or image[:8] != b'NES\x1a\x04\x00\x41\x00':
+        raise BuildError('NES MMC3: invalid iNES header or 64 KiB PRG image')
+    areas = ld65_segment_usage(map_text)
+    ranges = {'STARTUP': (0xc000, 0xffc0), 'CODE': (0xc000, 0xffc0),
+              'RODATA': (0xc000, 0xffc0), 'GAMECODE': (0x8000, 0xa000),
+              'GAMEDATA': (0x8000, 0xa000), 'BANKGFX': (0xa000, 0xc000),
+              'BANKMAP': (0xa000, 0xc000), 'VECTORS': (0xfffa, 0x10000)}
+    if not all(name in areas for name in ('STARTUP', 'CODE', 'GAMECODE', 'BANKGFX', 'VECTORS')):
+        raise BuildError('NES MMC3: linker map is missing a required resident or banked segment')
+    for name, (lower, upper) in ranges.items():
+        if name not in areas:
+            continue
+        start, _end, size = areas[name]
+        if size and (start < lower or start + size > upper):
+            raise BuildError(f'NES MMC3: {name} is outside its expected CPU window')
+    nmi, reset, irq = struct.unpack_from('<HHH', image, len(image) - 6)
+    if not all(0xc000 <= vector < 0xffc0 for vector in (nmi, reset, irq)):
+        raise BuildError('NES MMC3: NMI, reset and IRQ vectors must point to fixed PRG')
+    match = re.search(r'\b__FIXED_LAST__\s+([0-9A-Fa-f]{6})\b', map_text)
+    if not match or not 0xc000 <= int(match.group(1), 16) <= 0xffc0:
+        raise BuildError('NES MMC3: linker map is missing a valid fixed-PRG endpoint')
+    fixed_bytes = int(match.group(1), 16) - 0xc000
+    game_bytes = sum(areas.get(name, (0, 0, 0))[2] for name in ('GAMECODE', 'GAMEDATA'))
+    gfx_bytes = areas['BANKGFX'][2]
+    map_bytes = areas.get('BANKMAP', (0, 0, 0))[2]
+    return {'format': 'MMC3 data-only', 'mapper': 4, 'prg_capacity': 65536,
+            'fixed_bytes': fixed_bytes, 'fixed_capacity': 0x3fc0,
+            'game_bytes': game_bytes, 'game_capacity': 0x2000,
+            'gfx_bytes': gfx_bytes, 'gfx_capacity': 0x2000,
+            'map_bytes': map_bytes, 'map_capacity': 0x2000}
+
+
+def nes_mmc3_overflow_area(diagnostic):
+    match = re.search(r'overflows memory area\s+[\'"‘’]?([A-Za-z0-9_]+)', diagnostic)
+    return match.group(1) if match else None
+
+
+def nes_mmc3_failure_hint(diagnostic):
+    hints = {
+        'FIXED': 'resident runtime/IRQ code exceeds the 16 KiB fixed window; '
+                 'banking data or events cannot reduce it',
+        'GAME': 'pinned event data exceeds its 8 KiB R6 window; '
+                'move constants or helpers to the fixed window',
+        'GFX': 'graphics exceed one 8 KiB MMC3 bank',
+        'MAP': 'maps exceed one 8 KiB MMC3 bank',
+    }
+    area = nes_mmc3_overflow_area(diagnostic)
+    return hints.get(area, 'the MMC3 layout does not fit its CPU windows')
+
+
+def try_nes_mmc3_link(args, cwd, env):
+    """Link the data-only profile and fail with a section-specific diagnosis."""
+    print('+ ' + ' '.join(shlex.quote(str(arg)) for arg in args), flush=True)
+    try:
+        result = subprocess.run([str(arg) for arg in args], cwd=cwd, env=env,
+                                capture_output=True, text=True, errors='replace')
+    except OSError as error:
+        raise BuildError(f'Could not start NES linker {args[0]}: {error}') from error
+    if result.stdout:
+        print(result.stdout, end='')
+    if result.stderr:
+        print(result.stderr, end='', file=sys.stderr)
+    if result.returncode == 0:
+        return
+    hint = nes_mmc3_failure_hint(result.stdout + '\n' + result.stderr)
+    raise BuildError(f'NES MMC3 data-only link failed: {hint}. No ROM was published.')
+
+
+def try_nes_nrom_link(args, cwd, env):
+    """Return False only for a PRG-area overflow; fail closed for all other errors."""
+    print('+ ' + ' '.join(shlex.quote(str(arg)) for arg in args), flush=True)
+    try:
+        result = subprocess.run([str(arg) for arg in args], cwd=cwd, env=env,
+                                capture_output=True, text=True, errors='replace')
+    except OSError as error:
+        raise BuildError(f'Could not start NES linker {args[0]}: {error}') from error
+    if result.stdout:
+        print(result.stdout, end='')
+    if result.stderr:
+        print(result.stderr, end='', file=sys.stderr)
+    if result.returncode == 0:
+        return True
+    diagnostic = result.stdout + '\n' + result.stderr
+    if re.search(r'overflows memory area\s+[\'"‘’]?PRG[\'"‘’]?', diagnostic, re.IGNORECASE):
+        return False
+    raise BuildError(f'NES NROM linker failed with exit code {result.returncode}; no ROM was published')
+
+
+def native_8bit(config, port, source, pcode, output, build_directory=None):
+    from native_8bit import write_program
+    from make_native_8bit_assets import NesCodeBankingRequired
+    suffix = '.exe' if config.host == 'windows' else ''
+    build = Path(build_directory) if build_directory is not None else config.root / 'build' / 'exports' / port
+    build.mkdir(parents=True, exist_ok=True)
+    generated = build / 'game.c'
+    direct_code_banked = False
+    try:
+        write_program(pcode, port, generated, source)
+    except NesCodeBankingRequired as error:
+        if port != 'nes':
+            raise
+        direct_code_banked = True
+        print(f'NES: {error}; selecting the banked level profile.', flush=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    nes_layout = None
+    with tempfile.TemporaryDirectory(prefix='.maco-8bit-', dir=output.parent) as temp:
+        temp = Path(temp)
+        staged = temp / ('game.' + port)
+        if port == 'gb':
+            sdk = config.directory('gbdk', '.toolchain/gbdk', 'include/gb/gb.h')
+            lcc = require_file(sdk / 'bin' / ('lcc' + suffix), 'GBDK lcc', 'gbdk', config)
+            run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-S', '-o', build / 'game.asm', generated], config.root)
+            run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-Wl-m', '-o', staged, generated], config.root)
+            if not staged.with_suffix('.map').is_file():
+                raise BuildError('GBDK did not produce a link map for RAM validation')
+            shutil.copy2(staged.with_suffix('.map'), build / 'game.map')
+            validate_gb_ram((build / 'game.map').read_text(encoding='ascii'))
+        elif direct_code_banked:
+            from nes_mmc3_code import build_code_banked
+            nes_layout = build_code_banked(config, source, pcode, staged, build / 'code-banked')
+        else:
+            sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+            neslib = config.directory('neslib', '.toolchain/neslib', 'crt0.s')
+            compiler = require_file(sdk / 'bin' / ('cc65' + suffix), 'cc65 compiler', 'cc65', config)
+            assembler = require_file(sdk / 'bin' / ('ca65' + suffix), 'ca65 assembler', 'cc65', config)
+            linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
+            if not (sdk / 'lib/nes.lib').is_file():
+                raise BuildError(f'Missing cc65 NES library: {sdk / "lib/nes.lib"}. Build or install cc65.')
+            env = os.environ.copy()
+            env['CC65_HOME'] = str(sdk)
+            env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+            asm = build / 'game.s'
+            run([compiler, '-t', 'nes', '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I', neslib, '-I', build, '-I', config.root / 'src/ports/native', '-o', asm, generated], config.root, env)
+            run([assembler, '-t', 'nes', '-o', temp / 'game.o', asm], config.root, env)
+            crt = neslib / 'crt0.s'
+            include_dir = neslib
+            if '#define MACO_USE_AUDIO 1' in generated.read_text(encoding='ascii'):
+                # neslib's FamiTone NMI would overwrite the native tone player.
+                # Patch a temporary copy only; the installed SDK remains untouched.
+                for name in ('crt0.s', 'display.sinc', 'neslib.sinc', 'famitone2.sinc'):
+                    shutil.copy2(neslib / name, temp / name)
+                crt_copy = temp / 'crt0.s'
+                crt_text = crt_copy.read_text(encoding='ascii')
+                if crt_text.count('PAL_SPR_PTR:') != 1:
+                    raise BuildError('Unsupported neslib revision: palette pointers are not available for color mode')
+                crt_copy.write_text(
+                    crt_text.replace('PAL_SPR_PTR:', '.export PAL_BG_PTR, PAL_SPR_PTR\nPAL_SPR_PTR:', 1),
+                    encoding='ascii')
+                neslib_copy = temp / 'neslib.sinc'
+                text = neslib_copy.read_text(encoding='ascii')
+                if text.count('jsr FamiToneUpdate') != 1:
+                    raise BuildError('Unsupported neslib revision: cannot disable FamiTone NMI for native audio')
+                neslib_copy.write_text(text.replace('jsr FamiToneUpdate', '; FamiTone disabled for Macondo native tones'), encoding='ascii')
+                crt, include_dir = temp / 'crt0.s', temp
+            run([assembler, '-t', 'nes', '-I', include_dir, '-o', temp / 'crt0.o', crt], config.root, env)
+            run([assembler, '-t', 'nes', '-o', temp / 'support.o', config.root / 'src/ports/nes/support.s'], config.root, env)
+            nrom = [linker, '-t', 'nes', '-C', config.root / 'src/ports/nes/nrom.cfg',
+                    '-vm', '-m', build / 'game.map', '-o', staged,
+                    temp / 'crt0.o', temp / 'support.o', temp / 'game.o']
+            if try_nes_nrom_link(nrom, config.root, env):
+                nes_layout = nes_nrom_usage((build / 'game.map').read_text(encoding='ascii', errors='replace'))
+            else:
+                print('NES: NROM PRG overflow; attempting MMC3 with banked graphics/maps.', flush=True)
+                bank_asm = temp / 'game-mmc3.s'
+                run([compiler, '-t', 'nes', '-Oirs', '-DMACONDO_LOW_RESOURCE', '-DMACO_NES_MMC3',
+                     '-I', neslib, '-I', build, '-I', config.root / 'src/ports/native',
+                     '-o', bank_asm, generated], config.root, env)
+                run([assembler, '-t', 'nes', '-o', temp / 'game-mmc3.o', bank_asm], config.root, env)
+                run([assembler, '-t', 'nes', '-o', temp / 'mmc3_bank.o',
+                     config.root / 'src/ports/nes/mmc3_bank.s'], config.root, env)
+                try:
+                    try_nes_mmc3_link([linker, '-t', 'nes', '-C', config.root / 'src/ports/nes/mmc3_data.cfg',
+                                       '-vm', '-m', build / 'game.map', '-o', staged, temp / 'crt0.o',
+                                       temp / 'support.o', temp / 'mmc3_bank.o', temp / 'game-mmc3.o'],
+                                      config.root, env)
+                    nes_layout = validate_nes_mmc3_data(
+                        staged.read_bytes(),
+                        (build / 'game.map').read_text(encoding='ascii', errors='replace'))
+                except BuildError as data_error:
+                    print(f'NES: data-only MMC3 failed: {data_error}', flush=True)
+                    print('NES: attempting MMC3 with banked event code.', flush=True)
+                    from nes_mmc3_code import build_code_banked
+                    try:
+                        nes_layout = build_code_banked(config, source, pcode, staged,
+                                                       build / 'code-banked')
+                    except (BuildError, ValueError) as code_error:
+                        raise BuildError(
+                            f'NES: no cartridge layout fits. Data-only MMC3 failed: {data_error}. '
+                            f'Code-banked MMC3 failed: {code_error}. No ROM was published.') from code_error
+        if not staged.is_file():
+            raise BuildError(f'{port} compiler did not produce a ROM')
+        image = staged.read_bytes()
+        if port == 'gb':
+            if len(image) < 32768 or len(image) % 16384 or image[0x104:0x108] != b'\xce\xed\x66\x66':
+                raise BuildError('GBDK produced an invalid Game Boy ROM')
+            checksum = 0
+            for byte in image[0x134:0x14d]:
+                checksum = (checksum - byte - 1) & 255
+            if checksum != image[0x14d]:
+                raise BuildError('GBDK produced an invalid Game Boy header checksum')
+        elif nes_layout and nes_layout['mapper'] == 0:
+            if len(image) != 16 + 32768 or image[:8] != b'NES\x1a\x02\x00\x01\x00':
+                raise BuildError('cc65 produced an invalid NES NROM-256 ROM')
+        elif not nes_layout or nes_layout['mapper'] != 4:
+            raise BuildError('NES: no validated cartridge layout was selected')
+        from console_binary import validate_native_console_artifact
+        validate_native_console_artifact(image, port)
+        os.replace(staged, output)
+    if nes_layout and nes_layout['mapper'] == 0:
+        print(f'NES: {nes_layout["format"]}, mapper {nes_layout["mapper"]}; '
+              f'PRG {nes_layout["prg_used"]:,}/{nes_layout["prg_capacity"]:,} bytes used')
+    elif nes_layout:
+        bank_note = (f'event banks {nes_layout["event_banks"]}; '
+                     if nes_layout.get('event_banks') else '')
+        if nes_layout.get('level_count'):
+            used = sum(nes_layout['level_bytes'])
+            print(f'NES: {nes_layout["format"]}, mapper {nes_layout["mapper"]}; '
+                  f'PRG {nes_layout["prg_capacity"]:,} bytes; {bank_note}'
+                  f'{nes_layout["level_count"]} levels ({used:,} B), '
+                  f'sprites {nes_layout["sprite_bytes"]:,}/{nes_layout["sprite_capacity"]:,} B; '
+                  f'fixed {nes_layout["fixed_bytes"]:,}/{nes_layout["fixed_capacity"]:,} B, '
+                  f'pinned code/data {nes_layout["game_bytes"]:,}/{nes_layout["game_capacity"]:,} B')
+        else:
+            print(f'NES: {nes_layout["format"]}, mapper {nes_layout["mapper"]}; '
+                  f'PRG {nes_layout["prg_capacity"]:,} bytes; {bank_note}'
+                  f'fixed {nes_layout["fixed_bytes"]:,}/{nes_layout["fixed_capacity"]:,} B '
+                  f'({nes_layout["fixed_capacity"] - nes_layout["fixed_bytes"]:,} free), '
+                  f'pinned code/data {nes_layout["game_bytes"]:,}/{nes_layout["game_capacity"]:,} B '
+                  f'({nes_layout["game_capacity"] - nes_layout["game_bytes"]:,} free), '
+                  f'graphics {nes_layout["gfx_bytes"]:,}/{nes_layout["gfx_capacity"]:,} B '
+                  f'({nes_layout["gfx_capacity"] - nes_layout["gfx_bytes"]:,} free), '
+                  f'maps {nes_layout["map_bytes"]:,}/{nes_layout["map_capacity"]:,} B '
+                  f'({nes_layout["map_capacity"] - nes_layout["map_bytes"]:,} free)')
+    print(f'Created native {port.upper()} ROM: {output}')
+
+
+NATIVE_CONSOLES = {
+    # view width, view height, camera y, ROM extension
+    'gbc': (160, 144, 96, '.gbc'),
+    'sms': (256, 192, 48, '.sms'),
+    'gg': (160, 144, 96, '.gg'),
+    'pce': (256, 224, 16, '.pce'),
+}
+
+
+def native_console(config, port, source, pcode, output):
+    """GBC, SMS, GG and PCE: ahead-of-time C plus the shared native runtime."""
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    suffix = '.exe' if config.host == 'windows' else ''
+    width, height, cam_y, _ = NATIVE_CONSOLES[port]
+    build = config.root / 'build' / 'exports' / port
+    build.mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), port, {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    map_count = sum(1 for _ident, kind, _rel in program.assets if kind == 4)
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        f'#define MACO_VIEW_W {width}\n#define MACO_VIEW_H {height}\n#define MACO_CAM_Y {cam_y}\n'
+        '#ifndef MACONDO_LOW_RESOURCE\n#define MACONDO_LOW_RESOURCE 1\n#endif\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
+        f'#define MACO_MAP_COUNT {map_count}\n'
+        f'#define MACO_MAP_OVERLAY {1 if port in ("gbc", "sms", "gg") and translator.uses_map_overlay else 0}\n'
+        '#endif\n' + feature_defines(translator), encoding='ascii')
+    bank_file = build / 'pce_banks.bin' if port == 'pce' else None
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, port, SKY_DEFAULT, cam_y, bank_output=bank_file),
+        encoding='ascii')
+    native = config.root / 'src/ports/native'
+    sources = [build / 'maco_game.c', native / 'maco_core.c']
+    output.parent.mkdir(parents=True, exist_ok=True)
+    ram_layout = None
+    rom_layout = None
+    with tempfile.TemporaryDirectory(prefix='.maco-native-', dir=output.parent) as temp:
+        temp = Path(temp)
+        staged = temp / ('game' + NATIVE_CONSOLES[port][3])
+        if port == 'pce':
+            sdk = config.directory('cc65', '.toolchain/cc65', 'include/pce.h')
+            linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
+            if not (sdk / 'lib/pce.lib').is_file():
+                raise BuildError(f'Missing cc65 PC Engine library: {sdk / "lib/pce.lib"}.')
+            env = os.environ.copy()
+            env['CC65_HOME'] = str(sdk)
+            image = temp / 'game.bin'
+            run([linker, '-t', 'pce', '-Oirs', '-D__MACONDO_LOW_RESOURCE__=1', '-I', build, '-I', native, '-C', config.root / 'src/ports/pce/pce.cfg',
+                 '-m', build / 'game.map', '-Ln', build / 'game.lbl', '-o', image,
+                 *sources, native / 'plat_pce.c', config.root / 'src/ports/pce/pce_irq.s'], config.root, env)
+            data = image.read_bytes()
+            if not data or len(data) % 8192:
+                raise BuildError('cc65 produced a PC Engine image that is not a multiple of 8 KiB')
+            if len(data) != 32 * 1024:
+                raise BuildError(f'PC Engine fixed image uses {len(data):,} bytes; expected 32,768')
+            bank_data = bank_file.read_bytes() if bank_file and bank_file.is_file() else b''
+            image_data = data[-8192:] + data[:-8192] + bank_data
+            limit = 1024 * 1024
+            if len(image_data) > limit:
+                raise BuildError(f'PC Engine HuCard uses {len(image_data):,} bytes; the HuCard limit is {limit:,}')
+            if len(image_data) % 8192:
+                raise BuildError('PC Engine banked image is not a multiple of 8 KiB')
+            # cc65 places bank 0 last; HuCards expect it first (see cc65 pce docs).
+            # Extra 8 KiB banks follow the fixed 32 KiB image and are mapped at $6000.
+            staged.write_bytes(image_data)
+            rom_layout = {'rom_used': len(image_data), 'rom_limit': limit}
+            print(f'PC Engine ROM: {len(image_data):,}/{limit:,} bytes '
+                  f'({len(image_data) // 8192} banks; {len(bank_data):,} banked asset bytes)')
+        else:
+            sdk = config.directory('gbdk', '.toolchain/gbdk', 'include/gb/gb.h')
+            lcc = require_file(sdk / 'bin' / ('lcc' + suffix), 'GBDK lcc', 'gbdk', config)
+            target = {'gbc': ['-msm83:gb', '-Wm-yc', '-Wm-ynMACONDO'], 'sms': ['-mz80:sms'], 'gg': ['-mz80:gg']}[port]
+            run([lcc, *target, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-Wl-m', '-Wl-j', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+                 '-o', staged, *sources, native / 'plat_gbdk.c'], config.root)
+            map_file = staged.with_suffix('.map')
+            if not map_file.is_file():
+                raise BuildError(f'{port} GBDK export did not produce a link map for RAM validation')
+            shutil.copy2(map_file, build / 'game.map')
+            ram_layout = validate_gbdk_ram(map_file.read_text(encoding='ascii', errors='replace'), port)
+            rom_layout = validate_native_8bit_rom(staged.read_bytes(), port)
+            if staged.with_suffix('.noi').is_file():
+                shutil.copy2(staged.with_suffix('.noi'), build / 'game.noi')
+        if not staged.is_file() or staged.stat().st_size < 8192:
+            raise BuildError(f'{port} toolchain did not produce a ROM')
+        os.replace(staged, output)
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), port)
+    rom_size = output.stat().st_size
+    print(f'Created native {port.upper()} ROM: {output} ({rom_size:,} bytes; '
+          f'{translator.array_cells} array cells / {translator.array_cells * 2:,} RAM bytes)')
+    if rom_layout:
+        print(f'{port.upper()} ROM: {rom_layout["rom_used"]:,}/{rom_layout["rom_limit"]:,} bytes')
+    if ram_layout:
+        print(f'{port.upper()} WRAM: {ram_layout["ram_used"]:,}/{ram_layout["ram_budget"]:,} bytes '
+              f'+ {ram_layout["stack_reserve"]}-byte stack reserve')
+
+
+def validate_msx_layout(text):
+    """Check MSX code below $C000 and data/BSS below the stack at $F380."""
+    areas = {name: (int(addr, 16), int(size, 16)) for name, addr, size in
+             re.findall(r'^(_\w+)\s+([0-9A-F]+)\s+([0-9A-F]+)\s*=', text, re.M)}
+    if '_CODE' not in areas:
+        raise BuildError('MSX map is missing the code area')
+    code_end = 0x4010
+    data_end = 0xC000
+    for name, (addr, size) in areas.items():
+        if not size:
+            continue
+        if name in ('_DATA', '_INITIALIZED', '_BSS', '_BSEG'):
+            if addr < 0xC000 or addr + size > 0xF380:
+                raise BuildError(f'MSX {name} exceeds RAM before the $F380 stack')
+            data_end = max(data_end, addr + size)
+        elif name in ('_CODE', '_HOME', '_INITIALIZER', '_GSINIT', '_GSFINAL'):
+            if addr < 0x4010 or addr + size > 0xC000:
+                raise BuildError(f'MSX {name} exceeds the 32 KiB cartridge window')
+            code_end = max(code_end, addr + size)
+    return {'rom_used': code_end - 0x4010, 'ram_used': data_end - 0xC000,
+            'ram_limit': 0xF380 - 0xC000, 'stack_reserve': 0xFFFF - 0xF380}
+
+
+def msx(config, source, pcode, output):
+    """MSX1 cartridge: SDCC Z80, TMS9918 Graphics II and AY tones."""
+    sdk = config.directory('gbdk', '.toolchain/gbdk', 'lib/z80/z80.lib')
+    exe = '.exe' if config.host == 'windows' else ''
+    cc = sdk / ('bin/sdcc' + exe)
+    assembler = sdk / ('bin/sdasz80' + exe)
+    makebin = sdk / ('bin/makebin' + exe)
+    for tool in (cc, assembler, makebin):
+        if not tool.is_file():
+            raise BuildError(f'Missing GBDK tool: {tool}')
+    from native_aot import generate, feature_defines
+    from make_native_platform_assets import build as build_assets
+    build = config.root / 'build/exports/msx-native'
+    build.mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), 'msx',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#pragma once\n#define MACO_MAX_ENTITIES 8\n#define MACO_VIEW_W 256\n'
+        '#define MACO_VIEW_H 192\n#define MACO_CAM_Y 48\n#define MACO_MAP_COUNT 2\n'
+        '#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(build_assets(program.assets, source, 'msx'), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.maco-msx-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        crt = build / 'crt0.rel'
+        run([assembler, '-plosgff', crt, config.root / 'src/ports/msx/crt0.s'], build)
+        objects = [crt]
+        for i, src in enumerate([build / 'maco_game.c', native / 'maco_core.c', native / 'plat_msx.c']):
+            obj = build / f'game-{i}.rel'
+            run([cc, '-mz80', '--std-sdcc99', '--opt-code-speed', '--max-allocs-per-node', '25000',
+                 '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native), '-c', src, '-o', obj], build)
+            objects.append(obj)
+        ihx = build / 'game.ihx'
+        run([cc, '-mz80', '--no-std-crt0', '--code-loc', '0x4010', '--data-loc', '0xc000',
+             '-L' + str(sdk / 'lib/z80'), '-o', ihx, *objects, 'z80.lib'], build)
+        image = temp / 'game.bin'
+        run([makebin, '-s', '65536', ihx, image], build)
+        layout = validate_msx_layout(ihx.with_suffix('.map').read_text(errors='replace'))
+        data = image.read_bytes()
+        start = 0x4000
+        body = data[start:start + 0x8000]
+        if len(body) < 0x10:
+            raise BuildError('MSX linker produced an empty cartridge image')
+        if any(byte != 0xFF for byte in body[0x8000 - 0x10:]):
+            raise BuildError('MSX cartridge exceeds the unbanked 32 KiB window')
+        header = bytearray(16)
+        header[0:2] = b'AB'
+        struct.pack_into('<H', header, 2, 0x4010)
+        staged = temp / 'game.rom'
+        # The 16-byte cartridge header lives at $4000; the bytes for
+        # $4010..$BFFF follow it. Skip the header's own bytes from the
+        # linker image instead of shifting the program by 16 bytes.
+        staged.write_bytes(bytes(header) + body[0x10:0x8000])
+        if output.suffix != '.rom':
+            raise BuildError('msx: output must be .rom or .pcode')
+        os.replace(staged, output)
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'msx')
+    print(f'Created native MSX ROM: {output} ({output.stat().st_size:,} bytes; '
+          f'{translator.array_cells} array cells / {translator.array_cells * 2:,} RAM bytes)')
+    print(f'MSX: code {layout["rom_used"]:,}/32,752 bytes, '
+          f'RAM {layout["ram_used"]:,}/{layout["ram_limit"]:,} bytes, '
+          f'{layout["stack_reserve"]}-byte stack reserve')
+
+
+def c64(config, source, pcode, output):
+    """Commodore 64: AOT code, VIC-II character playfield and SID tones."""
+    sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+    compiler = require_file(sdk / 'bin' / ('cc65' + ('.exe' if config.host == 'windows' else '')), 'cc65 compiler', 'cc65', config)
+    assembler = require_file(sdk / 'bin' / ('ca65' + ('.exe' if config.host == 'windows' else '')), 'ca65 assembler', 'cc65', config)
+    linker = require_file(sdk / 'bin' / ('cl65' + ('.exe' if config.host == 'windows' else '')), 'cl65 linker', 'cc65', config)
+    if not (sdk / 'lib/c64.lib').is_file():
+        raise BuildError(f'Missing cc65 C64 library: {sdk / "lib/c64.lib"}')
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports/c64-native'
+    build.mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), 'c64',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 200\n#define MACO_CAM_Y 56\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(build_assets(program.assets, source, 'c64', SKY_DEFAULT, 56),
+                                         encoding='ascii')
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['CC65_HOME'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    with tempfile.TemporaryDirectory(prefix='.maco-c64-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / 'game.prg'
+        run([linker, '-t', 'c64', '-C', config.root / 'src/ports/c64/c64-game.cfg', '-Oirs',
+             '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+             '-m', build / 'game.map', '-o', staged,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_c64.c'], config.root, env)
+        data = staged.read_bytes()
+        if len(data) < 3 or data[:2] != b'\x01\x08':
+            raise BuildError('cc65 did not produce a C64 BASIC-stub PRG')
+        if len(data) > 0xA000 - 0x0801:
+            raise BuildError(f'C64 PRG uses {len(data):,} bytes; the fixed VIC bank needs it below $A000')
+        map_text = (build / 'game.map').read_text(encoding='ascii', errors='replace')
+        ram = re.search(r'^BSS\s+([0-9A-Fa-f]{6})\s+([0-9A-Fa-f]{6})\s+([0-9A-Fa-f]{6})', map_text, re.M)
+        ram_end = int(ram.group(2), 16) if ram else 0
+        ram_used = int(ram.group(3), 16) if ram else 0
+        if ram_end and ram_end > 0xA000:
+            raise BuildError('C64 BSS overlaps the $A000 KERNAL window')
+        os.replace(staged, output)
+        print(f'C64: {len(data):,} PRG bytes, BSS {ram_used:,} bytes, '
+              f'{translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'c64')
+    print(f'Created native C64 PRG: {output}')
+
+
+def atari_family(config, port, source, pcode, output):
+    """Atari 8-bit / 5200: ANTIC mode-E bitmap and POKEY tones."""
+    sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+    suffix = '.exe' if config.host == 'windows' else ''
+    linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
+    lib = 'atari5200.lib' if port == 'atari5200' else 'atari.lib'
+    if not (sdk / 'lib' / lib).is_file():
+        raise BuildError(f'Missing cc65 {port} library: {sdk / "lib" / lib}')
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports' / (port + '-native')
+    build.mkdir(parents=True, exist_ok=True)
+    if port == 'atari5200':
+        view_h, cam_y, screen, dl, cfg = 128, 112, 0x0800, 0x1D00, 'atari5200-game.cfg'
+    else:
+        view_h, cam_y, screen, dl, cfg = 192, 48, 0x8000, 0x8F00, 'atari-game.cfg'
+    code, program, translator = generate(pcode.read_bytes(), port,
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        f'#define MACO_VIEW_W 160\n#define MACO_VIEW_H {view_h}\n#define MACO_CAM_Y {cam_y}\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACO_SCREEN_ADDR 0x{screen:04X}u\n#define MACO_DL_ADDR 0x{dl:04X}u\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, port, SKY_DEFAULT, cam_y), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['CC65_HOME'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    with tempfile.TemporaryDirectory(prefix='.maco-atari-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / ('game.' + ('a52' if port == 'atari5200' else 'xex'))
+        run([linker, '-t', 'atari' if port == 'atari8' else 'atari5200',
+             '-C', config.root / 'src/ports/atari' / cfg, '-Oirs',
+             '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+             '-m', build / 'game.map', '-o', staged,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_atari.c'], config.root, env)
+        data = staged.read_bytes()
+        if port == 'atari8' and (len(data) < 8 or data[:2] != b'\xff\xff'):
+            raise BuildError('cc65 did not produce an Atari executable (XEX)')
+        if port == 'atari5200' and len(data) < 0x8000:
+            raise BuildError('cc65 did not produce a 32 KiB Atari 5200 cartridge image')
+        os.replace(staged, output)
+        print(f'{port}: {len(data):,} bytes, view 160x{view_h}, '
+              f'{translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), port)
+    print(f'Created native {port} image: {output}')
+
+
+def lynx(config, source, pcode, output):
+    """Atari Lynx: AOT code with a direct 160x102 four-bit framebuffer."""
+    sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+    suffix = '.exe' if config.host == 'windows' else ''
+    linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
+    if not (sdk / 'lib/lynx.lib').is_file():
+        raise BuildError(f'Missing cc65 Lynx library: {sdk / "lib/lynx.lib"}')
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports/lynx-native'
+    build.mkdir(parents=True, exist_ok=True)
+    cam_y = 160
+    code, program, translator = generate(pcode.read_bytes(), 'lynx',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 96\n'
+        f'#define MACO_CAM_Y {cam_y}\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'lynx', SKY_DEFAULT, cam_y), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['CC65_HOME'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    with tempfile.TemporaryDirectory(prefix='.maco-lynx-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / 'game.lnx'
+        run([linker, '-t', 'lynx', '-Oirs', '-DMACONDO_LOW_RESOURCE',
+             '-I' + str(build), '-I' + str(native), '-m', build / 'game.map', '-o', staged,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_lynx.c'], config.root, env)
+        data = staged.read_bytes()
+        if len(data) < 64 or data[:4] != b'LYNX':
+            raise BuildError('cc65 did not produce a Lynx .lnx image')
+        os.replace(staged, output)
+        print(f'Lynx: {len(data):,} bytes, view 160x96, {translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'lynx')
+    print(f'Created native Lynx image: {output}')
+
+
+WSWAN_MAKEFILE = r'''# Generated by tools/build_port.py for WonderSwan Color.
+WONDERFUL_TOOLCHAIN ?= /opt/wonderful
+TARGET = wswan/medium
+include $(WONDERFUL_TOOLCHAIN)/target/$(TARGET)/makedefs.mk
+
+NAME := game
+INCLUDEDIRS := include
+SOURCEDIRS := src
+DEFINES :=
+LIBS := -lws
+LIBDIRS := $(WF_ARCH_LIBDIRS)
+BUILDDIR := build
+ELF := build/$(NAME).elf
+ELF_STAGE1 := build/$(NAME)_stage1.elf
+ROM := $(NAME).ws
+
+SOURCES_S := $(shell find -L $(SOURCEDIRS) -name "*.s")
+SOURCES_C := $(shell find -L $(SOURCEDIRS) -name "*.c")
+INCLUDEFLAGS := $(foreach path,$(INCLUDEDIRS),-I$(path)) $(foreach path,$(LIBDIRS),-isystem $(path)/include)
+LIBDIRSFLAGS := $(foreach path,$(LIBDIRS),-L$(path)/lib)
+ASFLAGS += -x assembler-with-cpp $(DEFINES) $(WF_ARCH_CFLAGS) $(INCLUDEFLAGS) -ffunction-sections -fdata-sections -fno-common
+CFLAGS += -std=gnu11 -Wall $(DEFINES) $(WF_ARCH_CFLAGS) $(INCLUDEFLAGS) -ffunction-sections -fdata-sections -fno-common -O2
+LDFLAGS := -T$(WF_LDSCRIPT) $(LIBDIRSFLAGS) $(filter-out -u __wse_tiles_2bpp -u __wse_color_palette,$(WF_ARCH_LDFLAGS)) $(LIBS)
+BUILDROMFLAGS :=
+OBJS := $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_S))) $(addsuffix .o,$(addprefix $(BUILDDIR)/,$(SOURCES_C)))
+DEPS := $(OBJS:.o=.d)
+
+.PHONY: all clean
+all: $(ROM)
+$(ROM) $(ELF): $(ELF_STAGE1)
+	@echo "  ROM     $@"
+	$(BUILDROM) -o $(ROM) --output-elf $(ELF) $(BUILDROMFLAGS) $<
+$(ELF_STAGE1): $(OBJS)
+	@echo "  LD      $@"
+	$(CC) -r -o $(ELF_STAGE1) $(OBJS) $(WF_CRT0) $(LDFLAGS)
+clean:
+	$(RM) $(ROM) $(BUILDDIR)
+$(BUILDDIR)/%.s.o : %.s
+	@mkdir -p $(@D)
+	$(CC) $(ASFLAGS) -MMD -MP -c -o $@ $<
+$(BUILDDIR)/%.c.o : %.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
+-include $(DEPS)
+'''
+
+
+def wswan(config, source, pcode, output):
+    """WonderSwan Color: libws tile/sprite screen with the shared 4bpp assets."""
+    bash = config.tool('bash', 'bash', 'MSYS2 Bash')
+    wonderful = config.path_value('wonderful', '.toolchain/devkitPro/msys2/opt/wonderful')
+    if not wonderful or not wonderful.is_dir():
+        raise BuildError(f'Missing Wonderful Toolchain: {wonderful}. Install it under '
+                         'devkitPro/msys2/opt/wonderful or set wonderful in maco.config.')
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports/wswan-native'
+    include = build / 'include'
+    src_dir = build / 'src'
+    include.mkdir(parents=True, exist_ok=True)
+    src_dir.mkdir(parents=True, exist_ok=True)
+    cam_y = 96
+    code, program, translator = generate(pcode.read_bytes(), 'wswan',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (src_dir / 'maco_game.c').write_text(code, encoding='ascii')
+    (include / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#define MACO_VIEW_W 224\n#define MACO_VIEW_H 144\n'
+        f'#define MACO_CAM_Y {cam_y}\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (include / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'wswan', SKY_DEFAULT, cam_y), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    for name in ('maco_rt.h', 'maco_compress.h'):
+        shutil.copy2(native / name, include / name)
+    for name in ('maco_core.c', 'plat_wswan.c'):
+        shutil.copy2(native / name, src_dir / name)
+    (build / 'Makefile').write_text(WSWAN_MAKEFILE, encoding='ascii')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    project = subprocess.check_output([bash, '-lc', 'cygpath -u "$1"', 'maco', str(build)],
+                                     text=True).strip()
+    wf_msys = subprocess.check_output([bash, '-lc', 'cygpath -u "$1"', 'maco', str(wonderful)],
+                                      text=True).strip()
+    env = os.environ.copy()
+    env['PATH'] = str(Path(bash).parent) + os.pathsep + env.get('PATH', '')
+    run([bash, '-lc', 'source "$1"/bin/wf-env && cd "$2" && make clean && make -j2',
+         'maco', wf_msys, project], config.root, env)
+    rom = build / 'game.ws'
+    if not rom.is_file():
+        raise BuildError('WonderSwan Makefile did not produce game.ws')
+    shutil.copy2(rom, output)
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'wswan')
+    print(f'Created native WonderSwan ROM: {output} ({output.stat().st_size:,} bytes; '
+          f'{translator.array_cells} array cells)')
+
+
+def z88dk_env(config):
+    """Return (zcc, env) for the locally installed z88dk 2.5 tree."""
+    root = config.path_value('z88dk', '.toolchain/z88dk/z88dk')
+    if not root:
+        raise BuildError('Missing z88dk. Install z88dk 2.5 or set z88dk in maco.config.')
+    zcc = root / ('bin/zcc.exe' if config.host == 'windows' else 'bin/zcc')
+    if not zcc.is_file():
+        raise BuildError(f'Missing z88dk: {root}. Install z88dk 2.5 or set z88dk in maco.config.')
+    env = os.environ.copy()
+    env['ZCCCFG'] = str(root / 'lib/config') + os.sep
+    env['PATH'] = str(root / 'bin') + os.pathsep + env.get('PATH', '')
+    return zcc, env
+
+
+def z88dk_source(config, port, source, pcode, cam_y, view_w, view_h, caps=None):
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports' / (port + '-native')
+    build.mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), port,
+                                        caps or {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        f'#define MACO_VIEW_W {view_w}\n#define MACO_VIEW_H {view_h}\n'
+        f'#define MACO_CAM_Y {cam_y}\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, port, SKY_DEFAULT, cam_y), encoding='ascii')
+    return build, translator
+
+
+def vic20(config, source, pcode, output):
+    """Commodore VIC-20 with 8 KiB+ RAM: VIC-I characters and software sprites."""
+    sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+    suffix = '.exe' if config.host == 'windows' else ''
+    linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
+    if not (sdk / 'lib/vic20.lib').is_file():
+        raise BuildError(f'Missing cc65 VIC-20 library: {sdk / "lib/vic20.lib"}')
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports/vic20-native'
+    build.mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), 'vic20',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#define MACO_VIEW_W 176\n#define MACO_VIEW_H 176\n#define MACO_CAM_Y 64\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        '#define MACO_SCREEN_ADDR 0x1000u\n#define MACO_CHARSET_ADDR 0x1800u\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'vic20', SKY_DEFAULT, 64), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['CC65_HOME'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    with tempfile.TemporaryDirectory(prefix='.maco-vic20-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / 'game.prg'
+        run([linker, '-t', 'vic20', '-C', config.root / 'src/ports/vic20/vic20-game.cfg',
+             '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+             '-m', build / 'game.map', '-o', staged,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_vic20.c'], config.root, env)
+        data = staged.read_bytes()
+        if len(data) < 4096 or data[:2] != b'\x01\x12':
+            raise BuildError('cc65 did not produce a VIC-20 PRG at $1201')
+        os.replace(staged, output)
+        print(f'VIC-20: {len(data):,} PRG bytes, {translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'vic20')
+    print(f'Created native VIC-20 PRG: {output}')
+
+
+def apple2(config, source, pcode, output):
+    """Apple II: HGR software renderer and a ProDOS disk image."""
+    sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+    suffix = '.exe' if config.host == 'windows' else ''
+    linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
+    if not (sdk / 'lib/apple2.lib').is_file():
+        raise BuildError(f'Missing cc65 Apple II library: {sdk / "lib/apple2.lib"}')
+    java = config.tool('java', 'java', 'Java 11+')
+    jar = config.path_value('applecommander', '.toolchain/applecommander/AppleCommander-ac-1.9.0.jar')
+    if not jar or not jar.is_file():
+        raise BuildError(f'Missing AppleCommander: {jar}. Set applecommander in maco.config.')
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports/apple2-native'
+    build.mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), 'apple2',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#define MACO_VIEW_W 280\n#define MACO_VIEW_H 192\n#define MACO_CAM_Y 48\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'apple2', SKY_DEFAULT, 48), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['CC65_HOME'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    with tempfile.TemporaryDirectory(prefix='.maco-apple2-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        binary = temp / 'game.bin'
+        run([linker, '-t', 'apple2', '-C', config.root / 'src/ports/apple2/apple2-game.cfg',
+             '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+             '-m', build / 'game.map', '-o', binary,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_apple2.c'], config.root, env)
+        data = binary.read_bytes()
+        if len(data) < 4096:
+            raise BuildError('cc65 did not produce an Apple II binary')
+        # cc65's apple2 target prefixes the executable with a 58-byte ProDOS
+        # header. The code itself starts at $4000.
+        if len(data) >= 0x3A:
+            data = data[0x3A:]
+        staged = temp / 'game.dsk'
+        run([java, '-jar', jar, '-pro140', staged, 'MACONDO'], temp)
+        try:
+            subprocess.run([java, '-jar', str(jar), '-p', str(staged), 'GAME', 'BIN', '0x4000'],
+                           cwd=temp, input=data, check=True)
+            subprocess.run([java, '-jar', str(jar), '-p', str(staged), 'STARTUP', 'TXT', '0x0800'],
+                           cwd=temp, input=b'-GAME\r', check=True)
+        except subprocess.CalledProcessError as error:
+            raise BuildError(f'AppleCommander failed to add GAME: {error}') from error
+        if staged.stat().st_size != 143360:
+            raise BuildError('AppleCommander did not produce a 140 KiB ProDOS disk')
+        os.replace(staged, output)
+        print(f'Apple II: {len(data):,} binary bytes, {translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'apple2')
+    print(f'Created native Apple II disk: {output}')
+
+
+def bbc(config, source, pcode, output):
+    """BBC Micro Mode 5 software renderer packaged as a DFS SSD image."""
+    sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+    suffix = '.exe' if config.host == 'windows' else ''
+    linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    from bbc_ssd import make_ssd
+    build = config.root / 'build/exports/bbc-native'
+    build.mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), 'bbc',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 192\n#define MACO_CAM_Y 48\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'bbc', SKY_DEFAULT, 48), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['CC65_HOME'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    with tempfile.TemporaryDirectory(prefix='.maco-bbc-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        binary = temp / 'game.bin'
+        run([linker, '-t', 'none', '-C', config.root / 'src/ports/bbc/bbc-game.cfg',
+             '-Ors', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+             '-m', build / 'game.map', '-o', binary,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_bbc.c',
+             config.root / 'src/ports/bbc/bbc_os.s'], config.root, env)
+        data = binary.read_bytes()
+        if len(data) < 4096:
+            raise BuildError('cc65 did not produce a BBC Micro binary')
+        make_ssd(output, data, 0x1900, 0x1900)
+        print(f'BBC Micro: {len(data):,} binary bytes, {translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'bbc')
+    print(f'Created native BBC Micro SSD: {output}')
+
+
+def zx(config, source, pcode, output):
+    """ZX Spectrum 48K: z88dk +zx, software bitmap and .tap output."""
+    zcc, env = z88dk_env(config)
+    build, translator = z88dk_source(config, 'zx', source, pcode, 48, 256, 192)
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.maco-zx-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / 'game.bin'
+        run([zcc, '+zx', '-vn', '-clib=sdcc_iy', '-SO3', '--max-allocs-per-node25000', '-zorg=32768', '-create-app',
+             '-I' + str(build), '-I' + str(native), '-o', staged,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_zx.c'], config.root, env)
+        tap = staged.with_suffix('.tap')
+        if not tap.is_file():
+            # appmake names the tape after the output when -create-app is used.
+            candidates = sorted(temp.glob('*.tap'))
+            if not candidates:
+                raise BuildError('z88dk did not create a ZX Spectrum .tap')
+            tap = candidates[0]
+        shutil.copy2(tap, output)
+        print(f'ZX Spectrum: {output.stat().st_size:,} TAP bytes, {translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'zx')
+    print(f'Created native ZX Spectrum TAP: {output}')
+
+
+def cpc(config, source, pcode, output):
+    """Amstrad CPC: z88dk +cpc, Mode 1 software bitmap and .dsk output."""
+    zcc, env = z88dk_env(config)
+    build, translator = z88dk_source(config, 'cpc', source, pcode, 40, 320, 200)
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.maco-cpc-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / 'game.bin'
+        run([zcc, '+cpc', '-vn', '-compiler=sdcc', '-clib=default', '-SO3', '--max-allocs-per-node25000', '-zorg=16384',
+             '-subtype=dsk', '-create-app',
+             '-I' + str(build), '-I' + str(native), '-o', staged,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_cpc.c'], config.root, env)
+        dsk = next(iter(sorted(temp.glob('*.dsk'))), None)
+        if dsk is None:
+            raise BuildError('z88dk did not create an Amstrad CPC .dsk')
+        if not dsk.read_bytes().startswith((b'MV - CPCEMU', b'EXTENDED')):
+            raise BuildError('z88dk produced an unrecognised Amstrad CPC disk image')
+        shutil.copy2(dsk, output)
+        print(f'Amstrad CPC: {output.stat().st_size:,} DSK bytes, {translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'cpc')
+    print(f'Created native Amstrad CPC disk: {output}')
+
+
+def atari7800(config, source, pcode, output):
+    """Atari 7800: Maria 160A direct-mode window and TIA tones."""
+    sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+    suffix = '.exe' if config.host == 'windows' else ''
+    linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
+    if not (sdk / 'lib/atari7800.lib').is_file():
+        raise BuildError(f'Missing cc65 Atari 7800 library: {sdk / "lib/atari7800.lib"}')
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports/atari7800-native'
+    build.mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), 'atari7800',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    (build / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 64\n#define MACO_CAM_Y 176\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'atari7800', SKY_DEFAULT, 176), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['CC65_HOME'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    with tempfile.TemporaryDirectory(prefix='.maco-7800-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / 'game.a78'
+        run([linker, '-t', 'atari7800', '-C', config.root / 'src/ports/atari/atari7800-game.cfg',
+             '--force-import', '__EXEHDR__', '-Oirs', '-DMACONDO_LOW_RESOURCE',
+             '-I' + str(build), '-I' + str(native), '-m', build / 'game.map', '-o', staged,
+             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_atari7800.c'], config.root, env)
+        data = staged.read_bytes()
+        if len(data) < 128 or data[1:10] != b'ATARI7800':
+            raise BuildError('cc65 did not produce an Atari 7800 .a78 header')
+        os.replace(staged, output)
+        print(f'Atari 7800: {len(data):,} A78 bytes, {translator.array_cells} array cells')
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'atari7800')
+    print(f'Created native Atari 7800 cartridge: {output}')
+
+
+NGPC_MAIN = '''/* Generated by tools/build_port.py for Neo Geo Pocket Color. */
+typedef signed char int8_t;
+typedef unsigned char uint8_t;
+typedef signed short int16_t;
+typedef unsigned short uint16_t;
+typedef signed long int32_t;
+typedef unsigned long uint32_t;
+#define MACO_STDINT 1
+
+extern void main(void);
+typedef void (*Entry)(void);
+
+const char  cart_licensed[28] = " LICENSED BY SNK CORPORATION";
+const Entry cart_entry        = main;
+const short cart_id           = 0;
+const short cart_system       = 0x1000;
+const char  cart_title[12]    = "{title}";
+const long  cart_reserved[4]  = {{ 0, 0, 0, 0 }};
+
+#include "../support/maco_game.c"
+#include "../support/maco_core.c"
+#include "../support/plat_ngpc.c"
+'''
+
+
+def ngpc(config, source, pcode, output):
+    """Neo Geo Pocket Color: K2GE 2bpp tiles, hardware sprites and T6W28 audio."""
+    ngpcraft = config.tool('ngpcraft', '.toolchain/ngpc/ngpcraft/ngpcraft.exe',
+                           'NgpCraft toolchain')
+    from native_aot import generate, feature_defines
+    from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    build = config.root / 'build/exports/ngpc-native'
+    src_dir = build / 'src'
+    support = build / 'support'
+    include = build / 'include'
+    src_dir.mkdir(parents=True, exist_ok=True)
+    support.mkdir(parents=True, exist_ok=True)
+    include.mkdir(parents=True, exist_ok=True)
+    cam_y = 88
+    code, program, translator = generate(pcode.read_bytes(), 'ngpc',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        max_array_cells=64)
+    (support / 'maco_game.c').write_text(code, encoding='ascii')
+    (include / 'maco_config.h').write_text(
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 152\n'
+        f'#define MACO_CAM_Y {cam_y}\n'
+        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+    (include / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'ngpc', SKY_DEFAULT, cam_y), encoding='ascii')
+    native = config.root / 'src/ports/native'
+    for name in ('maco_rt.h', 'maco_compress.h'):
+        shutil.copy2(native / name, include / name)
+    for name in ('maco_core.c', 'plat_ngpc.c'):
+        shutil.copy2(native / name, support / name)
+    if source.stem.lower() == 'main' and source.parent.name:
+        title_source = source.parent.name
+    else:
+        title_source = source.stem
+    title = re.sub(r'[^A-Za-z0-9 _-]', ' ', title_source).upper()[:12].ljust(12)
+    (src_dir / 'main.c').write_text(NGPC_MAIN.format(title=title), encoding='ascii')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staged = build / 'game.ngc'
+    staged.unlink(missing_ok=True)
+    run([ngpcraft, 'build', str(build), '-o', str(staged)], config.root)
+    if not staged.is_file() or staged.stat().st_size < 128 * 1024:
+        raise BuildError('NgpCraft did not produce a 128 KiB Neo Geo Pocket Color ROM')
+    data = staged.read_bytes()
+    if data[:28] != b' LICENSED BY SNK CORPORATION':
+        raise BuildError('Neo Geo Pocket Color ROM is missing the cartridge header')
+    shutil.copy2(staged, output)
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(output.read_bytes(), 'ngpc')
+    print(f'Neo Geo Pocket Color: {len(data):,} bytes, view 160x152, '
+          f'{translator.array_cells} array cells')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', default=str(Path(__file__).resolve().parent.parent / 'maco.config'))
+    parser.add_argument('port', choices=['windows', 'linux', 'macos', 'gba', 'genesis', 'snes', 'ps1',
+                                        'dreamcast', 'saturn', 'n64', 'jaguar', 'neogeo', 'gb', 'nes',
+                                        'gbc', 'sms', 'gg', 'pce', 'sg1000', 'coleco', 'msx', 'atari8',
+                                        'atari5200', 'lynx', 'c64', 'wswan',
+                                        'zx', 'cpc', 'apple2', 'bbc', 'vic20', 'atari7800',
+                                        'ngpc', 'ngp', 'vectrex', 'intv', 'atari2600'])
+    parser.add_argument('source', type=Path)
+    parser.add_argument('pcode', type=Path)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    try:
+        config = Config(args.config)
+        # Helpers may execute in-process or in subprocesses; use the same
+        # explicit configuration even when invoked from another directory.
+        os.environ['MACO_BUILD_CONFIG'] = str(config.path)
+        os.environ['MACO_TARGET_PORT'] = args.port
+        source, pcode, output = (path.resolve() for path in (args.source, args.pcode, args.output))
+        os.chdir(config.root)
+        if not source.is_file():
+            raise BuildError(f'Missing source file: {source}')
+        if not pcode.is_file():
+            raise BuildError(f'Missing P-code file: {pcode}')
+        if args.port in ('windows', 'linux', 'macos'):
+            desktop(config, args.port, source, pcode, output)
+        elif args.port in ('vectrex', 'intv', 'atari2600'):
+            from build_nano import build as build_nano
+            build_nano(pcode.read_bytes(), args.port, output)
+        elif args.port == 'msx':
+            msx(config, source, pcode, output)
+        elif args.port == 'c64':
+            c64(config, source, pcode, output)
+        elif args.port in ('atari8', 'atari5200'):
+            atari_family(config, args.port, source, pcode, output)
+        elif args.port == 'lynx':
+            lynx(config, source, pcode, output)
+        elif args.port == 'wswan':
+            wswan(config, source, pcode, output)
+        elif args.port == 'vic20':
+            vic20(config, source, pcode, output)
+        elif args.port == 'apple2':
+            apple2(config, source, pcode, output)
+        elif args.port == 'bbc':
+            bbc(config, source, pcode, output)
+        elif args.port == 'zx':
+            zx(config, source, pcode, output)
+        elif args.port == 'cpc':
+            cpc(config, source, pcode, output)
+        elif args.port == 'atari7800':
+            atari7800(config, source, pcode, output)
+        elif args.port in ('ngpc', 'ngp'):
+            ngpc(config, source, pcode, output)
+        elif args.port in ('gb', 'nes'):
+            native_8bit(config, args.port, source, pcode, output)
+        elif args.port in NATIVE_CONSOLES:
+            native_console(config, args.port, source, pcode, output)
+        elif args.port == 'jaguar' and output.suffix == '.project':
+            # Diagnostic-only legacy VM project; never used for the normal .cof ROM export.
+            from build_console_ports import build
+            build(config, args.port, source, pcode, output, run, BuildError)
+        elif args.port in ('jaguar', 'sg1000', 'coleco'):
+            from build_native_platforms import build
+            build(config, args.port, source, pcode, output, run, BuildError)
+        elif args.port in ('dreamcast', 'saturn', 'n64', 'neogeo'):
+            from build_console_ports import build
+            build(config, args.port, source, pcode, output, run, BuildError)
+        else:
+            {'gba': gba, 'genesis': genesis, 'snes': snes, 'ps1': ps1}[args.port](config, source, pcode, output)
+    except (BuildError, configparser.Error, OSError, ValueError) as error:
+        print(f'Error: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
+
+
+

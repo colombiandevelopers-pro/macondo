@@ -1,0 +1,73 @@
+{
+  "type": "tileset",
+  "name": "tiles8",
+  "tilewidth": 16,
+  "tileheight": 16,
+  "columns": 6,
+  "tilecount": 6,
+  "image": "assets/tiles8.png",
+  "imagewidth": 96,
+  "imageheight": 16,
+  "tiles": [
+    {
+      "id": 0,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    }
+  ]
+}

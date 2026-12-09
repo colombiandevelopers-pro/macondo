@@ -1,0 +1,66 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Macondo Platformer
+#include "config/constants.maco"
+
+int score=0;
+int game_state=0;
+int high_score=0;
+int game_initialized=0;
+string player_name="PLATFORM HERO";
+long population=100000;
+float speed=1.5;
+double precision=3.14159;
+string game_title="MACONDO PLATFORMER";
+string score_label="COINS";
+string instructions="ARROWS: MOVE  SPACE: JUMP";
+
+#if !MACONDO_NES
+ASSET font FONT_PLATFORM "assets/fonts/default.ttf";
+#endif
+ASSET tile TILE_PLATFORM "platform_tiles.png";
+ASSET tiled MAP_PLATFORM_1 "platform_tiled_1.json";
+ASSET tiled MAP_PLATFORM_2 "platform_tiled_2.json";
+ASSET sprite SPR_PLAYER_IDLE "assets/sprites/platform_player.bmp";
+ASSET sprite SPR_PLAYER_WALK1 "assets/sprites/platform_player_walk.bmp";
+ASSET sprite SPR_PLAYER_WALK2 "assets/sprites/platform_player_walk2.bmp";
+ASSET sprite SPR_ENEMY_IDLE "assets/sprites/platform_enemy.bmp";
+ASSET sprite SPR_ENEMY_WALK1 "assets/sprites/platform_enemy_walk.bmp";
+ASSET sprite SPR_ENEMY_WALK2 "assets/sprites/platform_enemy_walk2.bmp";
+ASSET sprite SPR_COIN_IDLE "assets/sprites/platform_coin.bmp";
+ASSET sprite SPR_COIN_SPIN1 "assets/sprites/platform_coin_spin1.bmp";
+ASSET sprite SPR_COIN_SPIN2 "assets/sprites/platform_coin_spin2.bmp";
+ASSET sprite SPR_COIN_SPIN3 "assets/sprites/platform_coin_spin3.bmp";
+#if MACONDO_NES
+// The NES port uses native tone tracks rather than PCM WAV files.
+ASSET sound SFX_COIN "assets/nes/coin.m8t";
+ASSET music MUSIC_PLATFORM "assets/nes/theme.m8t";
+#else
+ASSET sound SFX_COIN "assets/sounds/laser.wav";
+ASSET music MUSIC_PLATFORM "assets/music/chiptune_theme.wav";
+ASSET sprite SPR_BACKGROUND "assets/backgrounds/platform.bmp";
+#endif
+
+#include "entities/player.maco"
+#include "entities/enemy.maco"
+#include "entities/coin.maco"
+#include "entities/controller.maco"
+#include "entities/title_demo.maco"
+
+WORLD {
+    restore_var(high_score);
+    restore_var(player_name);
+    save_var(high_score);
+    save_var(player_name);
+#if !MACONDO_NES
+    draw_background(SPR_BACKGROUND);
+#endif
+    set_fade_color(5, 14, 30);
+    fade_in(45);
+    play_music(MUSIC_PLATFORM);
+#if !MACONDO_NES
+    set_font(FONT_PLATFORM);
+    set_text_color(1);
+#endif
+    spawn(Controller, 0, 0);
+}

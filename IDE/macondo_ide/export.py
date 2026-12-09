@@ -1,0 +1,141 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Modal dialog that selects the export console and the destination file."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QFileDialog,
+                               QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QPushButton, QVBoxLayout)
+
+from .core import PORT_NOTES, PORTS, core_records, default_core, port_label
+
+
+class ExportDialog(QDialog):
+    """Choose a target (desktop or console) and where to write the build."""
+
+    def __init__(self, source: Path, export_dir: Path, port: str | None = None,
+                 parent=None, run_emulator: bool = False, core_catalog: dict | None = None,
+                 core_map: dict | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Export Script")
+        self.setModal(True)
+        self.resize(640, 450)
+        self.source = Path(source)
+        self.export_dir = Path(export_dir)
+        self.core_catalog = core_catalog or {}
+        self.core_map = core_map if isinstance(core_map, dict) else {}
+        self._emulator_choice = bool(run_emulator)
+        self.target = QListWidget()
+        self.target.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        for name in PORTS:
+            item = QListWidgetItem(port_label(name))
+            item.setData(Qt.ItemDataRole.UserRole, name)
+            self.target.addItem(item)
+        if port in PORTS:
+            self.target.setCurrentRow(list(PORTS).index(port))
+        else:
+            self.target.setCurrentRow(0)
+        self.output = QLineEdit()
+        self.output.setText(str(self.suggestion(self.port())))
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self.browse)
+        row = QHBoxLayout()
+        row.addWidget(self.output)
+        row.addWidget(browse)
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        self.run_emulator = QCheckBox("Run the game in the emulator after exporting")
+        self.core_label = QLabel()
+        self.core_label.setWordWrap(True)
+        self.run_emulator.toggled.connect(self._remember_emulator)
+        self._update_emulator_choice()
+        form = QFormLayout()
+        form.addRow("Script", QLabel(str(self.source)))
+        form.addRow("Console / platform", self.target)
+        form.addRow("Destination file", row)
+        form.addRow("Emulator core", self.core_label)
+        form.addRow("", self.run_emulator)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Export")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout = QVBoxLayout(self)
+        layout.addLayout(form)
+        layout.addWidget(self.note)
+        layout.addWidget(buttons)
+        self.previous_port = self.port()
+        self.target.currentRowChanged.connect(self.port_changed)
+        self.update_note()
+
+    def port(self) -> str:
+        item = self.target.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item is not None else next(iter(PORTS))
+
+    def suggestion(self, port: str) -> Path:
+        return self.export_dir / f"{self.source.stem}-{port}{PORTS[port]}"
+
+    def port_changed(self, row=None):
+        port = self.port()
+        current = Path(self.output.text().strip()) if self.output.text().strip() else None
+        # Keep a user-chosen directory/name; only follow the console's extension.
+        if current is None or current == self.suggestion(self.previous_port):
+            self.output.setText(str(self.suggestion(port)))
+        else:
+            suffix = PORTS[port]
+            name = current.with_suffix(suffix) if suffix else current.with_suffix("")
+            self.output.setText(str(name))
+        self.previous_port = port
+        self._update_emulator_choice()
+        self.update_note()
+
+    def _remember_emulator(self, checked):
+        if self.run_emulator.isEnabled():
+            self._emulator_choice = checked
+
+    def _update_emulator_choice(self):
+        port = self.port()
+        records = core_records(self.core_catalog, port)
+        supported = bool(records)
+        self.run_emulator.setEnabled(supported)
+        self.run_emulator.setChecked(supported and self._emulator_choice)
+        if supported:
+            wanted = self.core_map.get(port) or default_core(self.core_catalog, port)
+            chosen = next((record for record in records if record["file"] == wanted), records[0])
+            self.core_label.setText(f"{chosen['display']} ({chosen['file']})")
+            self.run_emulator.setToolTip("Open the exported ROM in RetroArch with this console's "
+                                         "selected core. Change it in Macondo > Settings.")
+        else:
+            self.core_label.setText("No compatible RetroArch core in the cached list. "
+                                    "Run IDE/retroarch_cores.py after installing one.")
+            self.run_emulator.setToolTip("No compatible RetroArch core was detected for this console.")
+
+    def update_note(self):
+        self.note.setText(PORT_NOTES.get(self.port(), ""))
+
+    def browse(self):
+        port = self.port()
+        suffix = PORTS[port]
+        pattern = f"{port_label(port)} (*{suffix});;All files (*)" if suffix else "All files (*)"
+        name, _ = QFileDialog.getSaveFileName(self, f"Export to {port_label(port)}", self.output.text(), pattern)
+        if name:
+            self.output.setText(name)
+
+    def result_values(self) -> tuple[str, Path]:
+        port = self.port()
+        output = Path(self.output.text().strip()).expanduser()
+        suffix = PORTS[port]
+        if suffix and output.suffix.lower() != suffix:
+            output = output.with_suffix(suffix)
+        return port, output
+
+    def run_after_export(self) -> bool:
+        return self.run_emulator.isEnabled() and self.run_emulator.isChecked()
+
+    def accept(self):
+        if not self.output.text().strip():
+            self.note.setText("Choose a destination file.")
+            return
+        super().accept()

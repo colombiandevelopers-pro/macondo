@@ -1,0 +1,19 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+#include "../examples/hard/chess/modules/board.maco"
+#include "../examples/hard/chess/modules/rules.maco"
+int apply_requested=0;
+ENTITY TestRules {
+    ON_UPDATE {
+        if (apply_requested == 0) {
+            call(legal_move);
+        } else {
+            call(apply_move);
+        }
+    }
+}
+WORLD {
+    call(init_chess);
+    call(init_rules);
+    spawn(TestRules, 0, 0);
+}

@@ -1,0 +1,47 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// End-to-end test of the array/while/integer-expression language subset.
+int board[128];
+int other[4];
+int i=0;
+int sum=0;
+int result=0;
+int invalid=99;
+int quotient=1;
+int shifted=0;
+int depth=5;
+int product=1;
+
+// Forward call and recursion use globals as explicit parameters/results.
+FUNCTION recurse() {
+    if (depth > 0) {
+        depth -= 1;
+        call(recurse);
+        depth += 1;
+        call(multiply);
+    }
+}
+FUNCTION multiply() {
+    product = product * depth;
+}
+
+WORLD {
+    while (i < 128) {
+        if ((i & 0x88) == 0) {
+            board[i] = i + 1;
+        } else {
+            board[i] = -1;
+        }
+        i += 1;
+    }
+    other[2] = board[112] - board[0];
+    other[board[0]] = 42;
+    sum = other[2] + (3 * 4) - 5 % 3;
+    result = (sum >= 120) + (sum != 122) * 2;
+    shifted = (0x88 >> 3) | (1 << 2);
+    board[-1] = 77;
+    board[128] = 77;
+    invalid = board[128];
+    quotient = 10 / 0;
+    call(recurse);
+}

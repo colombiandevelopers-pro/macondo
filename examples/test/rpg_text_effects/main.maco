@@ -1,0 +1,463 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// RPG text/math showcase: typewriter dialogue, string helpers and integer math.
+// Desktop uses the full string library; 8/16-bit targets branch to compact
+// literal prefixes and keep the same playable flow. See README.md.
+
+#define SPR_HERO 10
+#define SPR_MAGE 11
+#define SPR_SLIME 12
+#define SPR_ORB 13
+#define SPR_BG 14
+#define FONT_MAIN 1
+// GBA's native asset budget allows one sound and one music track. Reuse the
+// cast tone for every event there; other targets get distinct effects.
+#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#define SFX_CAST 1
+#define SFX_HIT 1
+#define SFX_WIN 1
+#else
+#define SFX_CAST 1
+#define SFX_HIT 2
+#define SFX_WIN 3
+#endif
+#define MUSIC_THEME 1
+
+int game_state=0;   // 0 title, 1 dialogue, 2 battle, 3 victory
+int page=0;
+int frame=0;
+int chars=0;
+int line_len=60;
+int menu_index=0;
+int score=0;
+int hp=30;
+int hp_max=30;
+int enemy_hp=30;
+int enemy_max=30;
+int bar=300;
+int aim=0;
+int parsed=25;
+int floor_demo=0;
+int ceil_demo=0;
+int distance=0;
+int marker=0;
+int hero_x=80;
+int hero_y=180;
+int slime_x=220;
+int slime_y=120;
+int spawn_x=0;
+int spawn_y=0;
+
+string dialog="";
+string line1="";
+string line2="";
+string visible="";
+string menu_csv="POTION|ETHER|RUN";
+string option_text="RUN";
+string score_text="";
+string hp_text="";
+string enemy_text="";
+string number_text="";
+string ceil_text="";
+string formatted="";
+string rune="25";
+
+#if MACONDO_GB
+ASSET sprite SPR_HERO "assets/gb/hero.bmp";
+ASSET sprite SPR_MAGE "assets/gb/mage.bmp";
+ASSET sprite SPR_SLIME "assets/gb/slime.bmp";
+ASSET sprite SPR_ORB "assets/gb/orb.bmp";
+#elif MACONDO_GBC || MACONDO_NGPC
+// Four-colour-per-tile palettes: three opaque colours plus transparency.
+ASSET sprite SPR_HERO "assets/4c/hero.bmp";
+ASSET sprite SPR_MAGE "assets/4c/mage.bmp";
+ASSET sprite SPR_SLIME "assets/4c/slime.bmp";
+ASSET sprite SPR_ORB "assets/4c/orb.bmp";
+#else
+ASSET sprite SPR_HERO "assets/hero.bmp";
+ASSET sprite SPR_MAGE "assets/mage.bmp";
+ASSET sprite SPR_SLIME "assets/slime.bmp";
+ASSET sprite SPR_ORB "assets/orb.bmp";
+#endif
+#if MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN
+ASSET sprite SPR_BG "assets/background.bmp";
+#endif
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+ASSET sound SFX_CAST "assets/cast.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#elif MACONDO_LOW_RESOURCE
+ASSET sound SFX_CAST "assets/cast.m8t";
+ASSET sound SFX_HIT "assets/hit.m8t";
+ASSET sound SFX_WIN "assets/win.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_CAST "assets/cast.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_WIN "assets/win.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+FUNCTION load_page() {
+    chars = 0;
+    if (page == 0) {
+        set_var(dialog, "THE OLD MAGE: A SLIME BLOCKS THE PATH.//PRESS ENTER TO LISTEN.");
+    } else {
+        if (page == 1) {
+            set_var(dialog, "MAGE: PRESS FIRE TO LOOSE AN ARROW.//ATAN2 GUIDES IT TOWARD THE SLIME.");
+        } else {
+            set_var(dialog, "MAGE: THE RUNE READS 25.//TAKE IT AND CLAIM THE TOWER.");
+        }
+    }
+#if MACONDO_HAS_STRINGS
+    split(dialog, "//", 0, line1);
+    split(dialog, "//", 1, line2);
+    len(line1, line_len);
+#else
+    line_len = 60;
+#endif
+}
+
+FUNCTION advance_text() {
+    chars += 1;
+#if MACONDO_HAS_STRINGS
+    sub(line1, 0, chars, visible);
+#else
+    if (page == 0) {
+        if (chars < 18) {
+            set_var(visible, "THE OLD MAGE:");
+        } else {
+            set_var(visible, "THE OLD MAGE: A SLIME BLOCKS THE PATH.");
+        }
+    } else {
+        if (page == 1) {
+            if (chars < 18) {
+                set_var(visible, "MAGE: PRESS FIRE");
+            } else {
+                set_var(visible, "MAGE: PRESS FIRE TO LOOSE AN ARROW.");
+            }
+        } else {
+            if (chars < 18) {
+                set_var(visible, "MAGE: THE RUNE");
+            } else {
+                set_var(visible, "MAGE: THE RUNE READS 25.");
+            }
+        }
+    }
+#endif
+}
+
+FUNCTION draw_dialog() {
+    draw_text("DIALOGUE", 16, 144);
+#if MACONDO_HAS_STRINGS
+    draw_string(visible, 16, 168);
+    if (chars >= line_len) {
+        draw_string(line2, 16, 184);
+    }
+#else
+    draw_string(visible, 16, 168);
+    if (chars >= 18) {
+        if (page == 0) {
+            draw_text("PRESS ENTER TO LISTEN.", 16, 184);
+        } else {
+            if (page == 1) {
+                draw_text("ATAN2 GUIDES IT TOWARD THE SLIME.", 16, 184);
+            } else {
+                draw_text("TAKE IT AND CLAIM THE TOWER.", 16, 184);
+            }
+        }
+    }
+#endif
+}
+
+FUNCTION start_battle() {
+    destroy_entities(Hero);
+    destroy_entities(Orb);
+    destroy_entities(Slime);
+    hp = 30;
+    hp_max = 30;
+    enemy_hp = 30;
+    enemy_max = 30;
+    bar = 300;
+    score = 0;
+    game_state = 2;
+    spawn(Hero, 80, 180);
+    spawn(Slime, 220, 120);
+    play_music(MUSIC_THEME);
+}
+
+FUNCTION finish_text() {
+#if MACONDO_HAS_STRINGS
+    format("SCORE {}", score, score_text);
+    format("FLOOR {}/CEIL {}", floor_demo, ceil_demo, formatted);
+    tostr(floor_demo, number_text);
+    tostr(ceil_demo, ceil_text);
+#endif
+}
+
+FUNCTION back_to_title() {
+    destroy_entities(Hero);
+    destroy_entities(Slime);
+    destroy_entities(Orb);
+    game_state = 0;
+    page = 0;
+    menu_index = 0;
+    call(load_page);
+    spawn(TitleOrb, 160, 90);
+}
+
+ENTITY Controller {
+    ON_CREATE {
+        call(load_page);
+    }
+
+    ON_UPDATE {
+        frame += 1;
+        if (frame > 3000) {
+            frame = 0;
+        }
+
+        if (game_state == 0) {
+            draw_text("THE RUNE TOWER", 88, 40);
+            draw_text("LEFT/RIGHT: MENU", 72, 216);
+            draw_text("PRESS ENTER", 96, 232);
+            if (key_pressed(LEFT)) {
+                menu_index = clamp(menu_index - 1, 0, 2);
+            }
+            if (key_pressed(RIGHT)) {
+                menu_index = clamp(menu_index + 1, 0, 2);
+            }
+#if MACONDO_HAS_STRINGS
+            split(menu_csv, "|", menu_index, option_text);
+#else
+            if (menu_index == 0) {
+                set_var(option_text, "POTION");
+            } else {
+                if (menu_index == 1) {
+                    set_var(option_text, "ETHER");
+                } else {
+                    set_var(option_text, "RUN");
+                }
+            }
+#endif
+            draw_text("CHOSEN", 112, 112);
+            draw_string(option_text, 184, 112);
+            if (key_pressed(ENTER)) {
+                game_state = 1;
+                page = 0;
+                call(load_page);
+            }
+        }
+
+        if (game_state == 1) {
+            if (chars < line_len + 24) {
+                call(advance_text);
+            }
+            call(draw_dialog);
+            if (key_pressed(ENTER)) {
+                if (chars < line_len) {
+                    chars = line_len;
+                } else {
+                    page += 1;
+                    if (page > 2) {
+                        call(start_battle);
+                    } else {
+                        call(load_page);
+                    }
+                }
+            }
+        }
+
+        if (game_state == 2) {
+            bar = lerp(bar, hp * 10, 20);
+            distance = abs(slime_x - hero_x) + abs(slime_y - hero_y);
+            draw_text("HERO", 16, 8);
+            draw_text("SLIME", 208, 8);
+#if MACONDO_HAS_STRINGS
+            tostr(hp, hp_text);
+            tostr(max(0, enemy_hp), enemy_text);
+            draw_string(hp_text, 16, 24);
+            draw_string(enemy_text, 224, 24);
+#else
+            draw_var(hp, 16, 24);
+            draw_var(enemy_hp, 224, 24);
+#endif
+            draw_text("DIST", 16, 40);
+            draw_var(distance, 72, 40);
+            draw_text("FIRE: ARROW", 96, 224);
+            if (key_pressed(ESC)) {
+                call(back_to_title);
+            }
+        }
+
+        if (game_state == 3) {
+            draw_text("VICTORY!", 116, 48);
+#if MACONDO_HAS_STRINGS
+            draw_string(score_text, 16, 88);
+            draw_string(formatted, 16, 104);
+            draw_string(number_text, 16, 120);
+            draw_string(ceil_text, 16, 136);
+#else
+            draw_var(score, 16, 88);
+            draw_var(floor_demo, 16, 104);
+            draw_var(ceil_demo, 16, 120);
+#endif
+            draw_text("PRESS ENTER", 96, 200);
+            if (key_pressed(ENTER)) {
+                call(back_to_title);
+            }
+        }
+    }
+}
+
+ENTITY Mage {
+    ON_CREATE {
+        graph = SPR_MAGE;
+    }
+
+    ON_UPDATE {
+        if (game_state == 1) {
+            graph = SPR_MAGE;
+            x = 256;
+            y = 168;
+        } else {
+            graph = 0;
+        }
+    }
+}
+
+ENTITY TitleOrb {
+    ON_CREATE {
+        graph = SPR_ORB;
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            graph = SPR_ORB;
+            x = 160 + cos(frame * 2) * 44 / 1000;
+            y = 88 + sin(frame * 3) * 18 / 1000;
+        } else {
+            graph = 0;
+        }
+    }
+}
+
+ENTITY Hero {
+    ON_UPDATE {
+        if (game_state == 2) {
+            if (key_down(LEFT)) {
+                x = clamp(x - 3, 24, 296);
+            }
+            if (key_down(RIGHT)) {
+                x = clamp(x + 3, 24, 296);
+            }
+            if (key_down(UP)) {
+                y = clamp(y - 3, 104, 200);
+            }
+            if (key_down(DOWN)) {
+                y = clamp(y + 3, 104, 200);
+            }
+            graph = SPR_HERO;
+            hero_x = x;
+            hero_y = y;
+            if (key_pressed(FIRE)) {
+                aim = atan2(slime_y - y, slime_x - x);
+                spawn_x = x;
+                spawn_y = y;
+                spawn(Orb, 0, 0);
+                play_sound(SFX_CAST);
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}
+
+ENTITY Orb {
+    ON_CREATE {
+        x = spawn_x;
+        y = spawn_y;
+        v0 = aim;
+        graph = SPR_ORB;
+    }
+
+    ON_UPDATE {
+        if (game_state != 2) {
+            destroy();
+        }
+        x = x + cos(v0) * 5 / 1000;
+        y = y + sin(v0) * 5 / 1000;
+        if (x < 8) {
+            destroy();
+        }
+        if (x > 312) {
+            destroy();
+        }
+        if (y < 8) {
+            destroy();
+        }
+        if (y > 232) {
+            destroy();
+        }
+    }
+}
+
+ENTITY Slime {
+    ON_CREATE {
+        v0 = y;
+        v1 = 0;
+        graph = SPR_SLIME;
+    }
+
+    ON_UPDATE {
+        if (game_state != 2) {
+            graph = 0;
+        } else {
+            v1 += 1;
+            if (v1 > 120) {
+                v1 = 0;
+            }
+            graph = SPR_SLIME;
+            y = v0 + sin(v1 * 6) * 5 / 1000;
+            slime_x = x;
+            slime_y = y;
+            if (collision(Orb)) {
+                destroy_entities(Orb);
+                enemy_hp = max(0, enemy_hp - 6);
+                play_sound(SFX_HIT);
+                if (enemy_hp <= 0) {
+                    game_state = 3;
+                    score += 250;
+#if MACONDO_HAS_STRINGS
+                    tonum(rune, parsed);
+#endif
+                    score += parsed * 10;
+                    floor_demo = floor(parsed * 125);
+                    ceil_demo = ceil(parsed * 125);
+                    call(finish_text);
+                    play_sound(SFX_WIN);
+                    destroy();
+                }
+            }
+        }
+    }
+}
+
+WORLD {
+    restore_var(score);
+    set_fade_color(12, 14, 32);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_font(FONT_MAIN);
+    set_text_color(1);
+#endif
+#if MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN
+    draw_background(SPR_BG);
+#endif
+    spawn(TitleOrb, 160, 90);
+    spawn(Mage, 256, 168);
+    spawn(Controller, 0, 0);
+}

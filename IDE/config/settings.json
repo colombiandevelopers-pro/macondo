@@ -1,0 +1,20 @@
+{
+  "engine_root": "D:\\proyectos\\macondo\\macondo",
+  "compiler": "D:\\proyectos\\macondo\\macondo\\macoc.exe",
+  "runtime": "D:\\proyectos\\macondo\\macondo\\macorun.exe",
+  "retroarch": "C:\\RetroArch-Win64\\retroarch.exe",
+  "retroarch_core_map": {
+    "ps1": "swanstation_libretro.dll",
+    "dreamcast": "parallel_dc_libretro.dll",
+    "saturn": "yabasanshiro_libretro.dll",
+    "neogeo": "geolith_libretro.dll"
+  },
+  "font_size": 11,
+  "tab_width": 3,
+  "word_wrap": false,
+  "restore_session": true,
+  "search_globs": "*.maco;*.h;*.hpp;*.c;*.cpp;*.json;*.xml;*.txt;*.md;*.config;*.tmx;*.tsx;*.tmj;*.tsj",
+  "search_max_kb": 2048,
+  "export_port": "ngpc",
+  "export_run_emulator": true
+}

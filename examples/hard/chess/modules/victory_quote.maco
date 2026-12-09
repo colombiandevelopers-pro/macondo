@@ -1,0 +1,81 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Generated from the roster; resources are loaded on demand.
+ENTITY VictoryQuote {
+    ON_UPDATE {
+        v1 = 0;
+        if (screen == 7) {
+            if (profile < 6) {
+                v1 = profile + CHESS_QUOTE_01;
+            } else {
+                v1 = profile + (CHESS_QUOTE_07 - 6);
+            }
+        }
+        if (v0 != v1) {
+            if (v0 == CHESS_QUOTE_01) {
+                unload_resource(sprite, CHESS_QUOTE_01);
+            }
+            if (v0 == CHESS_QUOTE_02) {
+                unload_resource(sprite, CHESS_QUOTE_02);
+            }
+            if (v0 == CHESS_QUOTE_03) {
+                unload_resource(sprite, CHESS_QUOTE_03);
+            }
+            if (v0 == CHESS_QUOTE_04) {
+                unload_resource(sprite, CHESS_QUOTE_04);
+            }
+            if (v0 == CHESS_QUOTE_05) {
+                unload_resource(sprite, CHESS_QUOTE_05);
+            }
+            if (v0 == CHESS_QUOTE_06) {
+                unload_resource(sprite, CHESS_QUOTE_06);
+            }
+            if (v0 == CHESS_QUOTE_07) {
+                unload_resource(sprite, CHESS_QUOTE_07);
+            }
+            if (v0 == CHESS_QUOTE_08) {
+                unload_resource(sprite, CHESS_QUOTE_08);
+            }
+            if (v0 == CHESS_QUOTE_09) {
+                unload_resource(sprite, CHESS_QUOTE_09);
+            }
+            if (v0 == CHESS_QUOTE_10) {
+                unload_resource(sprite, CHESS_QUOTE_10);
+            }
+            if (v1 == CHESS_QUOTE_01) {
+                load_resource(sprite, CHESS_QUOTE_01);
+            }
+            if (v1 == CHESS_QUOTE_02) {
+                load_resource(sprite, CHESS_QUOTE_02);
+            }
+            if (v1 == CHESS_QUOTE_03) {
+                load_resource(sprite, CHESS_QUOTE_03);
+            }
+            if (v1 == CHESS_QUOTE_04) {
+                load_resource(sprite, CHESS_QUOTE_04);
+            }
+            if (v1 == CHESS_QUOTE_05) {
+                load_resource(sprite, CHESS_QUOTE_05);
+            }
+            if (v1 == CHESS_QUOTE_06) {
+                load_resource(sprite, CHESS_QUOTE_06);
+            }
+            if (v1 == CHESS_QUOTE_07) {
+                load_resource(sprite, CHESS_QUOTE_07);
+            }
+            if (v1 == CHESS_QUOTE_08) {
+                load_resource(sprite, CHESS_QUOTE_08);
+            }
+            if (v1 == CHESS_QUOTE_09) {
+                load_resource(sprite, CHESS_QUOTE_09);
+            }
+            if (v1 == CHESS_QUOTE_10) {
+                load_resource(sprite, CHESS_QUOTE_10);
+            }
+            v0 = v1;
+        }
+        if (v1 > 0) {
+            draw_sprite(v1, 160, 165);
+        }
+    }
+}

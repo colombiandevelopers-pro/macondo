@@ -1,0 +1,111 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// INTV Lander - a gravity demo aimed at the Intellivision Nano port.
+// Hold the primary button to thrust. Land softly on the pad (the square
+// below); a hard touchdown crashes the lander. The title explains it.
+
+int state = 0;
+int best  = 0;
+
+ENTITY Lander {
+    ON_CREATE {
+        graph = 1;
+        v0 = 0;
+    }
+
+    ON_UPDATE {
+        if (state == 0) {
+            draw_text("INTV LANDER", 116, 34);
+#if MACONDO_VECTREX
+            draw_text("VECTREX", 140, 56);
+#elif MACONDO_INTV
+            draw_text("INTELLIVISION", 100, 56);
+#else
+            draw_text("ATARI 2600", 120, 56);
+#endif
+#if MACONDO_INTV
+            draw_text("HOLD FIRE THRUST", 32, 96);
+            draw_text("LAND ON SQUARE", 72, 116);
+            draw_text("SOFTLY OR CRASH", 80, 136);
+            draw_text("FIRE TO START", 76, 180);
+#else
+            draw_text("HOLD FIRE TO THRUST", 74, 96);
+            draw_text("LAND ON THE SQUARE", 72, 116);
+            draw_text("SOFTLY OR CRASH", 96, 136);
+            draw_text("PRESS FIRE TO START", 76, 180);
+#endif
+            if (key_pressed(FIRE)) {
+                state = 1;
+                x = 160;
+                y = 24;
+                v0 = 0;
+            }
+        }
+
+        if (state == 1) {
+            v0 = v0 + 1;
+            if (key_down(FIRE)) {
+                v0 = v0 - 3;
+            }
+            if (v0 > 9) {
+                v0 = 9;
+            }
+            if (v0 < -6) {
+                v0 = -6;
+            }
+            y = y + v0;
+            if (y > 200) {
+                state = 3;
+                if (x > 110) {
+                    if (x < 210) {
+                        if (v0 < 6) {
+                            state = 2;
+                            best += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state == 2) {
+            draw_text("LANDED", 136, 90);
+            draw_var(best, 158, 120);
+            draw_text("PRESS FIRE AGAIN", 90, 160);
+            if (key_pressed(FIRE)) {
+                state = 1;
+                x = 160;
+                y = 24;
+                v0 = 0;
+            }
+        }
+
+        if (state == 3) {
+            draw_text("CRASHED", 132, 90);
+            draw_text("PRESS FIRE AGAIN", 90, 160);
+            if (key_pressed(FIRE)) {
+                state = 1;
+                x = 160;
+                y = 24;
+                v0 = 0;
+            }
+        }
+    }
+}
+
+ENTITY Pad {
+    ON_CREATE {
+        graph = 2;
+    }
+
+    ON_UPDATE {
+        if (state == 0) {
+            x = 160;
+            y = 200;
+        }
+    }
+}
+
+WORLD {
+    spawn(Lander, 160, 24);
+    spawn(Pad, 160, 200);
+}

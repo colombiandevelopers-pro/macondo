@@ -1,0 +1,116 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Nano Catch - shared demo for the Macondo Nano console ports.
+//
+// One .maco source runs on Vectrex, Intellivision and Atari 2600. The game
+// uses only the Nano instruction subset: movement, spawning, collision,
+// text and randomness. The title screen explains the controls in-game.
+
+int score = 0;
+int lives = 3;
+int state = 0;
+int best  = 0;
+
+ENTITY Catcher {
+    ON_CREATE {
+        graph = 1;
+    }
+
+    ON_UPDATE {
+        if (key_down(LEFT)) {
+            x -= 4;
+        }
+        if (key_down(RIGHT)) {
+            x += 4;
+        }
+        if (x < 16) {
+            x = 16;
+        }
+        if (x > 304) {
+            x = 304;
+        }
+
+        if (state == 0) {
+            draw_text("NANO CATCH", 110, 36);
+#if MACONDO_VECTREX
+            draw_text("VECTREX", 140, 58);
+#elif MACONDO_INTV
+            draw_text("INTELLIVISION", 100, 58);
+#else
+            draw_text("ATARI 2600", 120, 58);
+#endif
+#if MACONDO_INTV
+            draw_text("MOVE LEFT RIGHT", 66, 92);
+            draw_text("CATCH THE DOTS", 76, 112);
+            draw_text("FIRE TO START", 76, 168);
+#else
+            draw_text("MOVE LEFT AND RIGHT", 66, 92);
+            draw_text("CATCH THE FALLING DOTS", 44, 112);
+            draw_text("PRESS FIRE TO START", 76, 168);
+#endif
+            if (key_pressed(FIRE)) {
+                state = 1;
+                score = 0;
+                lives = 3;
+                spawn(Dot, 160, 16);
+            }
+        }
+
+        if (state == 1) {
+            draw_var(score, 10, 10);
+            draw_var(lives, 286, 10);
+            if (collision(Dot)) {
+                destroy_entities(Dot);
+                score += 1;
+                if (score > best) {
+                    best = score;
+                }
+                play_sound(1);
+                v1 = random(20, 300);
+                spawn(Dot, 160, 16);
+            }
+        }
+
+        if (state == 2) {
+            draw_text("GAME OVER", 122, 76);
+            draw_var(score, 158, 108);
+            draw_var(best, 158, 130);
+            draw_text("PRESS FIRE", 120, 158);
+            if (key_pressed(FIRE)) {
+                state = 1;
+                score = 0;
+                lives = 3;
+                destroy_entities(Dot);
+                spawn(Dot, 160, 16);
+            }
+        }
+    }
+}
+
+ENTITY Dot {
+    ON_CREATE {
+        graph = 2;
+        v0 = random(2, 5);
+    }
+
+    ON_UPDATE {
+        if (state == 1) {
+            y = y + v0;
+            if (y > 236) {
+                lives -= 1;
+                if (lives <= 0) {
+                    state = 2;
+                }
+                if (lives > 0) {
+                    v1 = random(20, 300);
+                    spawn(Dot, 160, 16);
+                }
+                destroy();
+            }
+        }
+    }
+}
+
+WORLD {
+    spawn(Catcher, 160, 210);
+}

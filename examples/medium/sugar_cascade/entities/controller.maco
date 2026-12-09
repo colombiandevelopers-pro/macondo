@@ -1,0 +1,274 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Board presentation, HUD and the match-3 state machine.
+ENTITY Controller {
+    ON_CREATE {
+        call(show_title);
+    }
+
+    ON_UPDATE {
+        // Board and HUD are visible during play and cascade resolution.
+        // Keeping them out of the message screens also keeps the NES text
+        // queue and the Game Boy 12-entry text queue small.
+        board_visible = 0;
+        if (game_state == 1) {
+            board_visible = 1;
+        }
+        if (game_state == 2) {
+            board_visible = 1;
+        }
+
+        if (board_visible == 1) {
+#if MACONDO_HAS_MAP_OVERLAY
+            if (board_dirty == 1) {
+                board_dirty = 0;
+                call(render_overlay);
+            }
+#elif BOARD_VIEWPORT
+            // Keep the cursor centred in a small window on text layers with
+            // only 10..16 queued strings per frame.
+            view_x = sel % 6 - BOARD_VW / 2;
+            if (view_x < 0) {
+                view_x = 0;
+            }
+            if (view_x > 6 - BOARD_VW) {
+                view_x = 6 - BOARD_VW;
+            }
+            view_y = sel / 6 - BOARD_VH / 2;
+            if (view_y < 0) {
+                view_y = 0;
+            }
+            if (view_y > 5 - BOARD_VH) {
+                view_y = 5 - BOARD_VH;
+            }
+#if BOARD_VW == 4 && BOARD_VH == 3
+            cell_index = (view_y + 0) * 6 + view_x + 0;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 4);
+            cell_index = (view_y + 0) * 6 + view_x + 1;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 4);
+            cell_index = (view_y + 0) * 6 + view_x + 2;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 4);
+            cell_index = (view_y + 0) * 6 + view_x + 3;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 4);
+            cell_index = (view_y + 1) * 6 + view_x + 0;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 20);
+            cell_index = (view_y + 1) * 6 + view_x + 1;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 20);
+            cell_index = (view_y + 1) * 6 + view_x + 2;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 20);
+            cell_index = (view_y + 1) * 6 + view_x + 3;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 20);
+            cell_index = (view_y + 2) * 6 + view_x + 0;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 36);
+            cell_index = (view_y + 2) * 6 + view_x + 1;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 36);
+            cell_index = (view_y + 2) * 6 + view_x + 2;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 36);
+            cell_index = (view_y + 2) * 6 + view_x + 3;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 36);
+#elif BOARD_VW == 4 && BOARD_VH == 2
+            cell_index = (view_y + 0) * 6 + view_x + 0;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 4);
+            cell_index = (view_y + 0) * 6 + view_x + 1;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 4);
+            cell_index = (view_y + 0) * 6 + view_x + 2;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 4);
+            cell_index = (view_y + 0) * 6 + view_x + 3;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 4);
+            cell_index = (view_y + 1) * 6 + view_x + 0;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 20);
+            cell_index = (view_y + 1) * 6 + view_x + 1;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 20);
+            cell_index = (view_y + 1) * 6 + view_x + 2;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 20);
+            cell_index = (view_y + 1) * 6 + view_x + 3;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 20);
+#else
+            cell_index = (view_y + 0) * 6 + view_x + 0;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 4);
+            cell_index = (view_y + 0) * 6 + view_x + 1;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 4);
+            cell_index = (view_y + 0) * 6 + view_x + 2;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 4);
+            cell_index = (view_y + 1) * 6 + view_x + 0;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 20);
+            cell_index = (view_y + 1) * 6 + view_x + 1;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 20);
+            cell_index = (view_y + 1) * 6 + view_x + 2;
+            call(read_cell);
+            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 20);
+#endif
+#else
+            draw_var(c0, BOARD_X + 4, BOARD_Y + 4);
+            draw_var(c1, BOARD_X + 20, BOARD_Y + 4);
+            draw_var(c2, BOARD_X + 36, BOARD_Y + 4);
+            draw_var(c3, BOARD_X + 52, BOARD_Y + 4);
+            draw_var(c4, BOARD_X + 68, BOARD_Y + 4);
+            draw_var(c5, BOARD_X + 84, BOARD_Y + 4);
+            draw_var(c6, BOARD_X + 4, BOARD_Y + 20);
+            draw_var(c7, BOARD_X + 20, BOARD_Y + 20);
+            draw_var(c8, BOARD_X + 36, BOARD_Y + 20);
+            draw_var(c9, BOARD_X + 52, BOARD_Y + 20);
+            draw_var(c10, BOARD_X + 68, BOARD_Y + 20);
+            draw_var(c11, BOARD_X + 84, BOARD_Y + 20);
+            draw_var(c12, BOARD_X + 4, BOARD_Y + 36);
+            draw_var(c13, BOARD_X + 20, BOARD_Y + 36);
+            draw_var(c14, BOARD_X + 36, BOARD_Y + 36);
+            draw_var(c15, BOARD_X + 52, BOARD_Y + 36);
+            draw_var(c16, BOARD_X + 68, BOARD_Y + 36);
+            draw_var(c17, BOARD_X + 84, BOARD_Y + 36);
+            draw_var(c18, BOARD_X + 4, BOARD_Y + 52);
+            draw_var(c19, BOARD_X + 20, BOARD_Y + 52);
+            draw_var(c20, BOARD_X + 36, BOARD_Y + 52);
+            draw_var(c21, BOARD_X + 52, BOARD_Y + 52);
+            draw_var(c22, BOARD_X + 68, BOARD_Y + 52);
+            draw_var(c23, BOARD_X + 84, BOARD_Y + 52);
+            draw_var(c24, BOARD_X + 4, BOARD_Y + 68);
+            draw_var(c25, BOARD_X + 20, BOARD_Y + 68);
+            draw_var(c26, BOARD_X + 36, BOARD_Y + 68);
+            draw_var(c27, BOARD_X + 52, BOARD_Y + 68);
+            draw_var(c28, BOARD_X + 68, BOARD_Y + 68);
+            draw_var(c29, BOARD_X + 84, BOARD_Y + 68);
+#endif
+#if BOARD_VIEWPORT
+            // Two labels and two values leave the remaining slots to the
+            // board window.  Target, level and combo appear on the clear
+            // and title screens.
+            draw_text("S", HUD_S_X, HUD_ROW_Y);
+            draw_var(score, HUD_S_X + HUD_VALUE_DX, HUD_ROW_Y);
+            draw_text("M", HUD_M_X, HUD_ROW_Y);
+            draw_var(moves_left, HUD_M_X + HUD_VALUE_DX, HUD_ROW_Y);
+#else
+            draw_text("S", HUD_S_X, HUD_ROW_Y);
+            draw_var(score, HUD_S_X + HUD_VALUE_DX, HUD_ROW_Y);
+            draw_text("M", HUD_M_X, HUD_ROW_Y);
+            draw_var(moves_left, HUD_M_X + HUD_VALUE_DX, HUD_ROW_Y);
+            draw_text("T", HUD_T_X, HUD_T_Y);
+            draw_var(level_target, HUD_T_X + HUD_VALUE_DX, HUD_T_Y);
+            draw_text("L", HUD_L_X, HUD_L_Y);
+            draw_var(level_number, HUD_L_X + HUD_VALUE_DX, HUD_L_Y);
+            draw_text("C", HUD_C_X, HUD_C_Y);
+            draw_var(combo, HUD_C_X + HUD_VALUE_DX, HUD_C_Y);
+#endif
+        }
+
+        // Input is only accepted while the board is idle.
+        if (game_state == 1) {
+            if (key_down(FIRE)) {
+                if (key_pressed(LEFT)) {
+                    call(try_swap_left);
+                }
+                if (key_pressed(RIGHT)) {
+                    call(try_swap_right);
+                }
+                if (key_pressed(UP)) {
+                    call(try_swap_up);
+                }
+                if (key_pressed(DOWN)) {
+                    call(try_swap_down);
+                }
+            } else {
+                if (key_pressed(LEFT)) {
+                    if (sel % 6 > 0) {
+                        sel -= 1;
+                    }
+                }
+                if (key_pressed(RIGHT)) {
+                    if (sel % 6 < 5) {
+                        sel += 1;
+                    }
+                }
+                if (key_pressed(UP)) {
+                    if (sel >= 6) {
+                        sel -= 6;
+                    }
+                }
+                if (key_pressed(DOWN)) {
+                    if (sel < 24) {
+                        sel += 6;
+                    }
+                }
+                // Shuffle the board at the cost of one move (deadlock escape).
+                if (key_pressed(ENTER)) {
+                    if (moves_left > 1) {
+                        moves_left -= 1;
+                        call(mix_board);
+                    }
+                }
+            }
+        }
+
+        if (game_state == 2) {
+            call(settle_board);
+            call(scan_matches);
+            if (match_count > 0) {
+                combo += 1;
+                score += match_count * 10 * combo;
+                play_sound(SFX_MATCH);
+            } else {
+                call(check_goal);
+            }
+        }
+
+        if (game_state == 0) {
+            draw_text("SUGAR CASCADE", (VIEW_W - 13 * 8) / 2, HUD_TITLE_Y);
+            draw_text("MATCH THREE SWEETS", (VIEW_W - 18 * 8) / 2, HUD_SUBTITLE_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                call(start_game);
+            }
+        }
+
+        if (game_state == 3) {
+            draw_text("LEVEL CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MESSAGE_Y);
+            draw_var(score, (VIEW_W - 5 * 8) / 2, HUD_SUB_MESSAGE_Y);
+            if (clear_timer > 0) {
+                clear_timer -= 1;
+            }
+            if (clear_timer == 0) {
+                call(next_level);
+            }
+        }
+
+        if (game_state == 4) {
+            draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                call(show_title);
+            }
+        }
+
+        if (game_state == 5) {
+            draw_text("ALL CLEAR", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                call(show_title);
+            }
+        }
+    }
+}

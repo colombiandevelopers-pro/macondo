@@ -1,0 +1,142 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// LUMEN LAND
+// An original world-map platformer inspired by Game Boy Mario Land 2.
+// Walk to a level node, collect coins and star gems, stomp blobs and hoppers,
+// jump water gaps and clear both stages.  See GAMEPLAY.md.
+#include "config/constants.maco"
+
+#if MACONDO_DESKTOP
+#include "config/script_maps.maco"
+#endif
+
+int game_state = 0;       // 0 title, 1 world map, 2 playing level, 3 clear, 4 over, 5 victory
+int current_level = 0;    // 0 = 1-1, 1 = 1-2
+int selected_level = 0;
+int level_number = 1;
+int level1_done = 0;
+int level2_done = 0;
+int coins = 0;
+int score = 0;
+int high_score = 0;
+int lives = START_LIVES;
+int player_hit = 0;
+int level_complete = 0;
+int node_request = 0;
+int node_kind = 0;
+int world_spawn_x = WORLD_SPAWN_X;
+int level_start_x = LEVEL1_START_X;
+int checkpoint_x = LEVEL1_START_X;
+int clear_timer = 0;
+int frame = 0;
+int player_x = 32;
+int player_y = PLAYER_Y;
+int prev_y = PLAYER_Y;
+int was_grounded = 1;
+int player_falling = 0;
+int stomp_bounce = 0;
+int invuln = 0;
+int enemy_kind = 0;
+int coin_kind = 0;
+int player_active = 0;
+
+#if MACONDO_GB
+ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
+ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
+ASSET sprite SPR_HERO_WALK2 "assets/gb/hero_walk2.bmp";
+ASSET sprite SPR_HERO_JUMP "assets/gb/hero_jump.bmp";
+ASSET sprite SPR_BLOB1 "assets/gb/blob1.bmp";
+ASSET sprite SPR_BLOB2 "assets/gb/blob2.bmp";
+ASSET sprite SPR_HOPPER1 "assets/gb/hopper1.bmp";
+ASSET sprite SPR_HOPPER2 "assets/gb/hopper2.bmp";
+ASSET sprite SPR_COIN1 "assets/gb/coin1.bmp";
+ASSET sprite SPR_COIN2 "assets/gb/coin2.bmp";
+ASSET sprite SPR_COIN3 "assets/gb/coin3.bmp";
+ASSET sprite SPR_COIN4 "assets/gb/coin4.bmp";
+ASSET sprite SPR_STAR_GEM "assets/gb/star_gem.bmp";
+ASSET sprite SPR_GOAL "assets/gb/goal.bmp";
+ASSET sprite SPR_NODE "assets/gb/node.bmp";
+ASSET sprite SPR_NODE_DONE "assets/gb/node_done.bmp";
+#else
+ASSET sprite SPR_HERO_IDLE "assets/hero_idle.bmp";
+ASSET sprite SPR_HERO_WALK1 "assets/hero_walk1.bmp";
+ASSET sprite SPR_HERO_WALK2 "assets/hero_walk2.bmp";
+ASSET sprite SPR_HERO_JUMP "assets/hero_jump.bmp";
+ASSET sprite SPR_BLOB1 "assets/blob1.bmp";
+ASSET sprite SPR_BLOB2 "assets/blob2.bmp";
+ASSET sprite SPR_HOPPER1 "assets/hopper1.bmp";
+ASSET sprite SPR_HOPPER2 "assets/hopper2.bmp";
+ASSET sprite SPR_COIN1 "assets/coin1.bmp";
+ASSET sprite SPR_COIN2 "assets/coin2.bmp";
+ASSET sprite SPR_COIN3 "assets/coin3.bmp";
+ASSET sprite SPR_COIN4 "assets/coin4.bmp";
+ASSET sprite SPR_STAR_GEM "assets/star_gem.bmp";
+ASSET sprite SPR_GOAL "assets/goal.bmp";
+ASSET sprite SPR_NODE "assets/node.bmp";
+ASSET sprite SPR_NODE_DONE "assets/node_done.bmp";
+#endif
+
+#if BG_CAPABLE
+ASSET sprite SPR_SKY_FAR "assets/sky_far.png";
+ASSET sprite SPR_SKY_MID "assets/sky_mid.png";
+ASSET sprite SPR_SKY_NEAR "assets/sky_near.png";
+#endif
+#if MACONDO_DESKTOP
+ASSET sprite SPR_SKY_BLUE "assets/sky_blue.png";
+#endif
+
+#if MACONDO_GB
+ASSET tile TILE_LAND "assets/gb/land_tiles.png";
+#else
+ASSET tile TILE_LAND "assets/land_tiles.png";
+#endif
+
+#if !MACONDO_DESKTOP
+#if MACONDO_GB
+ASSET tiled MAP_WORLD "maps/world_gb.json";
+ASSET tiled MAP_LEVEL "maps/level_gb.json";
+#elif BG_CAPABLE
+ASSET tiled MAP_WORLD "maps/world.json";
+ASSET tiled MAP_LEVEL "maps/level_plain.json";
+#else
+ASSET tiled MAP_WORLD "maps/world_baked.json";
+ASSET tiled MAP_LEVEL "maps/level_baked.json";
+#endif
+#endif
+
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_COIN "assets/sfx.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_COIN "assets/coin.wav";
+ASSET sound SFX_JUMP "assets/jump.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_STOMP "assets/stomp.wav";
+ASSET sound SFX_GOAL "assets/goal.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+
+#include "flow/scenes.maco"
+#include "entities/player.maco"
+#include "entities/slots.maco"
+#include "entities/enemies.maco"
+#include "entities/items.maco"
+#include "entities/controller.maco"
+
+WORLD {
+    restore_var(high_score);
+    save_var(high_score);
+    set_fade_color(12, 24, 52);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_font(FONT_MAIN);
+    set_text_color(1);
+    load_resource(tile, TILE_LAND);
+#endif
+    spawn(Controller, 0, 0);
+}

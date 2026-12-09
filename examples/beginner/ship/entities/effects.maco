@@ -1,0 +1,16 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+ENTITY Explosion {
+    ON_CREATE {
+        graph = SPR_EXPLOSION;
+        v0 = 12;
+        play_sound(SFX_EXPLOSION);
+    }
+
+    ON_UPDATE {
+        v0 -= 1;
+        if (v0 < 1) {
+            destroy();
+        }
+    }
+}

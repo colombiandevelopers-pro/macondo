@@ -1,0 +1,45 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// 0x88 board setup and material evaluation. Move validation lives in rules.maco.
+int board[128];
+int back_rank[8];
+int piece_values[7];
+int chess_side=1;
+int chess_scan=0;
+int chess_piece=0;
+int chess_score=0;
+
+FUNCTION init_chess() {
+    back_rank[0] = 4;
+    back_rank[1] = 2;
+    back_rank[2] = 3;
+    back_rank[3] = 5;
+    back_rank[4] = 6;
+    back_rank[5] = 3;
+    back_rank[6] = 2;
+    back_rank[7] = 4;
+    piece_values[0] = 0;
+    piece_values[1] = 100;
+    piece_values[2] = 320;
+    piece_values[3] = 330;
+    piece_values[4] = 500;
+    piece_values[5] = 900;
+    // Kings are never captured in a legal game, so omit them from material.
+    piece_values[6] = 0;
+    chess_scan = 0;
+    while (chess_scan < 128) {
+        board[chess_scan] = 0;
+        chess_scan += 1;
+    }
+    chess_scan = 0;
+    while (chess_scan < 8) {
+        board[chess_scan] = -back_rank[chess_scan];
+        board[chess_scan + 16] = -1;
+        board[chess_scan + 96] = 1;
+        board[chess_scan + 112] = back_rank[chess_scan];
+        chess_scan += 1;
+    }
+    chess_side = 1;
+}
+
+// Positional evaluation is in pst.maco.

@@ -1,0 +1,867 @@
+{
+  "schema": 1,
+  "generated": "2026-12-09T20:25:40+00:00",
+  "retroarch": "C:\\RetroArch-Win64\\retroarch.exe",
+  "cores_dir": "C:\\RetroArch-Win64\\cores",
+  "info_dir": "C:\\RetroArch-Win64\\info",
+  "ports": {
+    "vectrex": {
+      "label": "Vectrex",
+      "default": "vecx_libretro.dll",
+      "cores": [
+        {
+          "file": "vecx_libretro.dll",
+          "id": "vecx",
+          "name": "vecx",
+          "display": "GCE - Vectrex (vecx)"
+        }
+      ]
+    },
+    "intv": {
+      "label": "Intellivision",
+      "default": "freeintv_libretro.dll",
+      "cores": [
+        {
+          "file": "freeintv_libretro.dll",
+          "id": "freeintv",
+          "name": "FreeIntv",
+          "display": "Mattel - Intellivision (FreeIntv)"
+        }
+      ]
+    },
+    "atari2600": {
+      "label": "Atari 2600",
+      "default": "stella_libretro.dll",
+      "cores": [
+        {
+          "file": "stella_libretro.dll",
+          "id": "stella",
+          "name": "Stella",
+          "display": "Atari - 2600 (Stella)"
+        },
+        {
+          "file": "stella2023_libretro.dll",
+          "id": "stella2023",
+          "name": "Stella 2023",
+          "display": "Atari - 2600 (Stella 2023)"
+        },
+        {
+          "file": "stella2014_libretro.dll",
+          "id": "stella2014",
+          "name": "Stella 2014",
+          "display": "Atari - 2600 (Stella 2014)"
+        },
+        {
+          "file": "tia_libretro.dll",
+          "id": "tia",
+          "name": "Tia",
+          "display": "Atari - 2600 (Tia)"
+        }
+      ]
+    },
+    "gba": {
+      "label": "GBA",
+      "default": "mgba_libretro.dll",
+      "cores": [
+        {
+          "file": "mgba_libretro.dll",
+          "id": "mgba",
+          "name": "mGBA",
+          "display": "Nintendo - Game Boy Advance (mGBA)"
+        },
+        {
+          "file": "gpsp_libretro.dll",
+          "id": "gpsp",
+          "name": "gpSP",
+          "display": "Nintendo - Game Boy Advance (gpSP)"
+        },
+        {
+          "file": "vbam_libretro.dll",
+          "id": "vbam",
+          "name": "VBA-M",
+          "display": "Nintendo - Game Boy Advance (VBA-M)"
+        },
+        {
+          "file": "vba_next_libretro.dll",
+          "id": "vba_next",
+          "name": "VBA Next",
+          "display": "Nintendo - Game Boy Advance (VBA Next)"
+        }
+      ]
+    },
+    "genesis": {
+      "label": "Genesis",
+      "default": "genesis_plus_gx_libretro.dll",
+      "cores": [
+        {
+          "file": "genesis_plus_gx_libretro.dll",
+          "id": "genesis_plus_gx",
+          "name": "Genesis Plus GX",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX)"
+        },
+        {
+          "file": "picodrive_libretro.dll",
+          "id": "picodrive",
+          "name": "PicoDrive",
+          "display": "Sega - MS/GG/MD/CD/32X (PicoDrive)"
+        },
+        {
+          "file": "blastem_libretro.dll",
+          "id": "blastem",
+          "name": "BlastEm",
+          "display": "Sega - MS/GG/MD/CD/32X (BlastEm)"
+        },
+        {
+          "file": "clownmdemu_libretro.dll",
+          "id": "clownmdemu",
+          "name": "ClownMDEmu",
+          "display": "Sega - MD/CD (ClownMDEmu)"
+        },
+        {
+          "file": "genesis_plus_gx_wide_libretro.dll",
+          "id": "genesis_plus_gx_wide",
+          "name": "Genesis Plus GX Wide",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX Wide)"
+        }
+      ]
+    },
+    "snes": {
+      "label": "SNES",
+      "default": "snes9x_libretro.dll",
+      "cores": [
+        {
+          "file": "snes9x_libretro.dll",
+          "id": "snes9x",
+          "name": "Snes9x",
+          "display": "Nintendo - SNES / SFC (Snes9x)"
+        },
+        {
+          "file": "bsnes_libretro.dll",
+          "id": "bsnes",
+          "name": "bsnes",
+          "display": "Nintendo - SNES / SFC (bsnes)"
+        },
+        {
+          "file": "mesen-s_libretro.dll",
+          "id": "mesen-s",
+          "name": "Mesen-S",
+          "display": "Nintendo - SNES / SFC / Game Boy / Color (Mesen-S)"
+        },
+        {
+          "file": "mednafen_supafaust_libretro.dll",
+          "id": "mednafen_supafaust",
+          "name": "Beetle Supafaust",
+          "display": "Nintendo - SNES / SFC (Beetle Supafaust)"
+        },
+        {
+          "file": "snes9x2005_libretro.dll",
+          "id": "snes9x2005",
+          "name": "Snes9x 2005",
+          "display": "Nintendo - SNES / SFC (Snes9x 2005)"
+        },
+        {
+          "file": "snes9x2005_plus_libretro.dll",
+          "id": "snes9x2005_plus",
+          "name": "Snes9x 2005 Plus",
+          "display": "Nintendo - SNES / SFC (Snes9x 2005 Plus)"
+        },
+        {
+          "file": "snes9x2002_libretro.dll",
+          "id": "snes9x2002",
+          "name": "Snes9x 2002",
+          "display": "Nintendo - SNES / SFC (Snes9x 2002)"
+        },
+        {
+          "file": "bsnes2014_accuracy_libretro.dll",
+          "id": "bsnes2014_accuracy",
+          "name": "bsnes 2014 Accuracy",
+          "display": "Nintendo - SNES / SFC (bsnes 2014 Accuracy)"
+        },
+        {
+          "file": "bsnes2014_balanced_libretro.dll",
+          "id": "bsnes2014_balanced",
+          "name": "bsnes 2014 Balanced",
+          "display": "Nintendo - SNES / SFC (bsnes 2014 Balanced)"
+        },
+        {
+          "file": "bsnes2014_performance_libretro.dll",
+          "id": "bsnes2014_performance",
+          "name": "bsnes 2014 Performance",
+          "display": "Nintendo - SNES / SFC (bsnes 2014 Performance)"
+        },
+        {
+          "file": "bsnes_hd_beta_libretro.dll",
+          "id": "bsnes_hd_beta",
+          "name": "bsnes-hd beta",
+          "display": "Nintendo - SNES / SFC (bsnes-hd beta)"
+        },
+        {
+          "file": "bsnes-jg_libretro.dll",
+          "id": "bsnes-jg",
+          "name": "bsnes-jg",
+          "display": "Nintendo - SNES / SFC (bsnes-jg)"
+        },
+        {
+          "file": "bsnes_mercury_accuracy_libretro.dll",
+          "id": "bsnes_mercury_accuracy",
+          "name": "bsnes-mercury Accuracy",
+          "display": "Nintendo - SNES / SFC (bsnes-mercury Accuracy)"
+        },
+        {
+          "file": "bsnes_mercury_balanced_libretro.dll",
+          "id": "bsnes_mercury_balanced",
+          "name": "bsnes-mercury Balanced",
+          "display": "Nintendo - SNES / SFC (bsnes-mercury Balanced)"
+        }
+      ]
+    },
+    "ps1": {
+      "label": "PS1",
+      "default": "mednafen_psx_libretro.dll",
+      "cores": [
+        {
+          "file": "mednafen_psx_libretro.dll",
+          "id": "mednafen_psx",
+          "name": "Beetle PSX",
+          "display": "Sony - PlayStation (Beetle PSX)"
+        },
+        {
+          "file": "mednafen_psx_hw_libretro.dll",
+          "id": "mednafen_psx_hw",
+          "name": "Beetle PSX HW",
+          "display": "Sony - PlayStation (Beetle PSX HW)"
+        },
+        {
+          "file": "swanstation_libretro.dll",
+          "id": "swanstation",
+          "name": "SwanStation",
+          "display": "Sony - PlayStation (SwanStation)"
+        },
+        {
+          "file": "pcsx_rearmed_libretro.dll",
+          "id": "pcsx_rearmed",
+          "name": "PCSX-ReARMed",
+          "display": "Sony - PlayStation (PCSX ReARMed)"
+        }
+      ]
+    },
+    "dreamcast": {
+      "label": "Dreamcast",
+      "default": "flycast_libretro.dll",
+      "cores": [
+        {
+          "file": "flycast_libretro.dll",
+          "id": "flycast",
+          "name": "Flycast",
+          "display": "Sega - Dreamcast/Naomi (Flycast)"
+        },
+        {
+          "file": "parallel_dc_libretro.dll",
+          "id": "parallel_dc",
+          "name": "ParaLLEl DC",
+          "display": "Sega - Dreamcast/Naomi (ParaLLEl DC)"
+        }
+      ]
+    },
+    "saturn": {
+      "label": "Saturn",
+      "default": "mednafen_saturn_libretro.dll",
+      "cores": [
+        {
+          "file": "mednafen_saturn_libretro.dll",
+          "id": "mednafen_saturn",
+          "name": "Beetle Saturn",
+          "display": "Sega - Saturn (Beetle Saturn)"
+        },
+        {
+          "file": "kronos_libretro.dll",
+          "id": "kronos",
+          "name": "Kronos",
+          "display": "Sega - Saturn/ST-V (Kronos)"
+        },
+        {
+          "file": "yabause_libretro.dll",
+          "id": "yabause",
+          "name": "Yabause",
+          "display": "Sega - Saturn (Yabause)"
+        },
+        {
+          "file": "yabasanshiro_libretro.dll",
+          "id": "yabasanshiro",
+          "name": "YabaSanshiro",
+          "display": "Sega - Saturn (YabaSanshiro)"
+        }
+      ]
+    },
+    "n64": {
+      "label": "N64",
+      "default": "parallel_n64_libretro.dll",
+      "cores": [
+        {
+          "file": "parallel_n64_libretro.dll",
+          "id": "parallel_n64",
+          "name": "ParaLLEl N64",
+          "display": "Nintendo - Nintendo 64 (ParaLLEl N64)"
+        },
+        {
+          "file": "mupen64plus_next_libretro.dll",
+          "id": "mupen64plus_next",
+          "name": "Mupen64Plus-Next",
+          "display": "Nintendo - Nintendo 64 (Mupen64Plus-Next)"
+        },
+        {
+          "file": "n64emu_libretro.dll",
+          "id": "n64emu",
+          "name": "n64emu",
+          "display": "Nintendo - Nintendo 64 (n64emu)"
+        }
+      ]
+    },
+    "jaguar": {
+      "label": "Atari Jaguar",
+      "default": "virtualjaguar_libretro.dll",
+      "cores": [
+        {
+          "file": "virtualjaguar_libretro.dll",
+          "id": "virtualjaguar",
+          "name": "Virtual Jaguar",
+          "display": "Atari - Jaguar (Virtual Jaguar)"
+        }
+      ]
+    },
+    "neogeo": {
+      "label": "Neo Geo",
+      "default": "geolith_libretro.dll",
+      "cores": [
+        {
+          "file": "geolith_libretro.dll",
+          "id": "geolith",
+          "name": "Geolith",
+          "display": "SNK - Neo Geo AES/MVS/CD (Geolith)"
+        },
+        {
+          "file": "fbneo_libretro.dll",
+          "id": "fbneo",
+          "name": "FinalBurn Neo",
+          "display": "Arcade (FinalBurn Neo)"
+        },
+        {
+          "file": "fbalpha2012_neogeo_libretro.dll",
+          "id": "fbalpha2012_neogeo",
+          "name": "FB Alpha 2012 Neo Geo",
+          "display": "Arcade (FB Alpha 2012 Neo Geo)"
+        }
+      ]
+    },
+    "gb": {
+      "label": "GB",
+      "default": "gambatte_libretro.dll",
+      "cores": [
+        {
+          "file": "gambatte_libretro.dll",
+          "id": "gambatte",
+          "name": "Gambatte",
+          "display": "Nintendo - Game Boy / Color (Gambatte)"
+        },
+        {
+          "file": "sameboy_libretro.dll",
+          "id": "sameboy",
+          "name": "SameBoy",
+          "display": "Nintendo - Game Boy / Color (SameBoy)"
+        },
+        {
+          "file": "gearboy_libretro.dll",
+          "id": "gearboy",
+          "name": "Gearboy",
+          "display": "Nintendo - Game Boy / Color / Super Game Boy (Gearboy)"
+        },
+        {
+          "file": "tgbdual_libretro.dll",
+          "id": "tgbdual",
+          "name": "TGB Dual",
+          "display": "Nintendo - Game Boy / Color (TGB Dual)"
+        },
+        {
+          "file": "DoubleCherryGB_libretro.dll",
+          "id": "DoubleCherryGB",
+          "name": "DoubleCherryGB",
+          "display": "Nintendo - Game Boy / Color (DoubleCherryGB)"
+        },
+        {
+          "file": "irogb_libretro.dll",
+          "id": "irogb",
+          "name": "IroGB",
+          "display": "Nintendo - Game Boy / Color (IroGB)"
+        }
+      ]
+    },
+    "nes": {
+      "label": "NES",
+      "default": "mesen_libretro.dll",
+      "cores": [
+        {
+          "file": "mesen_libretro.dll",
+          "id": "mesen",
+          "name": "Mesen",
+          "display": "Nintendo - NES / Famicom (Mesen)"
+        },
+        {
+          "file": "nestopia_libretro.dll",
+          "id": "nestopia",
+          "name": "Nestopia",
+          "display": "Nintendo - NES / Famicom (Nestopia)"
+        },
+        {
+          "file": "fceumm_libretro.dll",
+          "id": "fceumm",
+          "name": "FCEUmm",
+          "display": "Nintendo - NES / Famicom (FCEUmm)"
+        },
+        {
+          "file": "quicknes_libretro.dll",
+          "id": "quicknes",
+          "name": "QuickNES",
+          "display": "Nintendo - NES / Famicom (QuickNES)"
+        },
+        {
+          "file": "rustynes_libretro.dll",
+          "id": "rustynes",
+          "name": "RustyNES",
+          "display": "Nintendo - NES / Famicom (RustyNES)"
+        },
+        {
+          "file": "mesen2_libretro.dll",
+          "id": "mesen2",
+          "name": "MesenCE",
+          "display": "Nintendo - NES / FC / FDS / SNES / SFC / GB / GBC / GBA / NEC - PCE / PCE-CD / Sega - SMS / GG / Bandai - Wswan (MesenCE)"
+        }
+      ]
+    },
+    "gbc": {
+      "label": "Game Boy Color",
+      "default": "gambatte_libretro.dll",
+      "cores": [
+        {
+          "file": "gambatte_libretro.dll",
+          "id": "gambatte",
+          "name": "Gambatte",
+          "display": "Nintendo - Game Boy / Color (Gambatte)"
+        },
+        {
+          "file": "sameboy_libretro.dll",
+          "id": "sameboy",
+          "name": "SameBoy",
+          "display": "Nintendo - Game Boy / Color (SameBoy)"
+        },
+        {
+          "file": "gearboy_libretro.dll",
+          "id": "gearboy",
+          "name": "Gearboy",
+          "display": "Nintendo - Game Boy / Color / Super Game Boy (Gearboy)"
+        },
+        {
+          "file": "tgbdual_libretro.dll",
+          "id": "tgbdual",
+          "name": "TGB Dual",
+          "display": "Nintendo - Game Boy / Color (TGB Dual)"
+        },
+        {
+          "file": "DoubleCherryGB_libretro.dll",
+          "id": "DoubleCherryGB",
+          "name": "DoubleCherryGB",
+          "display": "Nintendo - Game Boy / Color (DoubleCherryGB)"
+        },
+        {
+          "file": "irogb_libretro.dll",
+          "id": "irogb",
+          "name": "IroGB",
+          "display": "Nintendo - Game Boy / Color (IroGB)"
+        }
+      ]
+    },
+    "sms": {
+      "label": "Master System",
+      "default": "genesis_plus_gx_libretro.dll",
+      "cores": [
+        {
+          "file": "genesis_plus_gx_libretro.dll",
+          "id": "genesis_plus_gx",
+          "name": "Genesis Plus GX",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX)"
+        },
+        {
+          "file": "gearsystem_libretro.dll",
+          "id": "gearsystem",
+          "name": "Gearsystem",
+          "display": "Sega - MS/GG/SG-1000 (Gearsystem)"
+        },
+        {
+          "file": "smsplus_libretro.dll",
+          "id": "smsplus",
+          "name": "SMS Plus GX",
+          "display": "Sega - MS/GG (SMS Plus GX)"
+        },
+        {
+          "file": "picodrive_libretro.dll",
+          "id": "picodrive",
+          "name": "PicoDrive",
+          "display": "Sega - MS/GG/MD/CD/32X (PicoDrive)"
+        },
+        {
+          "file": "blastem_libretro.dll",
+          "id": "blastem",
+          "name": "BlastEm",
+          "display": "Sega - MS/GG/MD/CD/32X (BlastEm)"
+        },
+        {
+          "file": "genesis_plus_gx_wide_libretro.dll",
+          "id": "genesis_plus_gx_wide",
+          "name": "Genesis Plus GX Wide",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX Wide)"
+        }
+      ]
+    },
+    "gg": {
+      "label": "Game Gear",
+      "default": "genesis_plus_gx_libretro.dll",
+      "cores": [
+        {
+          "file": "genesis_plus_gx_libretro.dll",
+          "id": "genesis_plus_gx",
+          "name": "Genesis Plus GX",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX)"
+        },
+        {
+          "file": "gearsystem_libretro.dll",
+          "id": "gearsystem",
+          "name": "Gearsystem",
+          "display": "Sega - MS/GG/SG-1000 (Gearsystem)"
+        },
+        {
+          "file": "smsplus_libretro.dll",
+          "id": "smsplus",
+          "name": "SMS Plus GX",
+          "display": "Sega - MS/GG (SMS Plus GX)"
+        },
+        {
+          "file": "picodrive_libretro.dll",
+          "id": "picodrive",
+          "name": "PicoDrive",
+          "display": "Sega - MS/GG/MD/CD/32X (PicoDrive)"
+        },
+        {
+          "file": "blastem_libretro.dll",
+          "id": "blastem",
+          "name": "BlastEm",
+          "display": "Sega - MS/GG/MD/CD/32X (BlastEm)"
+        },
+        {
+          "file": "genesis_plus_gx_wide_libretro.dll",
+          "id": "genesis_plus_gx_wide",
+          "name": "Genesis Plus GX Wide",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX Wide)"
+        }
+      ]
+    },
+    "pce": {
+      "label": "PC Engine",
+      "default": "mednafen_pce_libretro.dll",
+      "cores": [
+        {
+          "file": "mednafen_pce_libretro.dll",
+          "id": "mednafen_pce",
+          "name": "Beetle PCE",
+          "display": "NEC - PC Engine / SuperGrafx / CD (Beetle PCE)"
+        },
+        {
+          "file": "mednafen_pce_fast_libretro.dll",
+          "id": "mednafen_pce_fast",
+          "name": "Beetle PCE Fast",
+          "display": "NEC - PC Engine / CD (Beetle PCE FAST)"
+        },
+        {
+          "file": "mednafen_supergrafx_libretro.dll",
+          "id": "mednafen_supergrafx",
+          "name": "Beetle SuperGrafx",
+          "display": "NEC - PC Engine SuperGrafx (Beetle SuperGrafx)"
+        },
+        {
+          "file": "geargrafx_libretro.dll",
+          "id": "geargrafx",
+          "name": "Geargrafx",
+          "display": "NEC - PC Engine / SuperGrafx / CD / LaserActive (Geargrafx)"
+        }
+      ]
+    },
+    "sg1000": {
+      "label": "SG-1000",
+      "default": "genesis_plus_gx_libretro.dll",
+      "cores": [
+        {
+          "file": "genesis_plus_gx_libretro.dll",
+          "id": "genesis_plus_gx",
+          "name": "Genesis Plus GX",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX)"
+        },
+        {
+          "file": "gearsystem_libretro.dll",
+          "id": "gearsystem",
+          "name": "Gearsystem",
+          "display": "Sega - MS/GG/SG-1000 (Gearsystem)"
+        },
+        {
+          "file": "bluemsx_libretro.dll",
+          "id": "bluemsx",
+          "name": "blueMSX",
+          "display": "MSX/SVI/ColecoVision/SG-1000 (blueMSX)"
+        },
+        {
+          "file": "smsplus_libretro.dll",
+          "id": "smsplus",
+          "name": "SMS Plus GX",
+          "display": "Sega - MS/GG (SMS Plus GX)"
+        },
+        {
+          "file": "genesis_plus_gx_wide_libretro.dll",
+          "id": "genesis_plus_gx_wide",
+          "name": "Genesis Plus GX Wide",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX Wide)"
+        },
+        {
+          "file": "blastem_libretro.dll",
+          "id": "blastem",
+          "name": "BlastEm",
+          "display": "Sega - MS/GG/MD/CD/32X (BlastEm)"
+        },
+        {
+          "file": "picodrive_libretro.dll",
+          "id": "picodrive",
+          "name": "PicoDrive",
+          "display": "Sega - MS/GG/MD/CD/32X (PicoDrive)"
+        }
+      ]
+    },
+    "coleco": {
+      "label": "ColecoVision",
+      "default": "gearcoleco_libretro.dll",
+      "cores": [
+        {
+          "file": "gearcoleco_libretro.dll",
+          "id": "gearcoleco",
+          "name": "Gearcoleco",
+          "display": "Coleco - ColecoVision / ADAM (Gearcoleco)"
+        },
+        {
+          "file": "bluemsx_libretro.dll",
+          "id": "bluemsx",
+          "name": "blueMSX",
+          "display": "MSX/SVI/ColecoVision/SG-1000 (blueMSX)"
+        }
+      ]
+    },
+    "msx": {
+      "label": "MSX",
+      "default": "bluemsx_libretro.dll",
+      "cores": [
+        {
+          "file": "bluemsx_libretro.dll",
+          "id": "bluemsx",
+          "name": "blueMSX",
+          "display": "MSX/SVI/ColecoVision/SG-1000 (blueMSX)"
+        },
+        {
+          "file": "fmsx_libretro.dll",
+          "id": "fmsx",
+          "name": "fMSX",
+          "display": "Microsoft - MSX (fMSX)"
+        }
+      ]
+    },
+    "atari8": {
+      "label": "Atari 8-bit",
+      "default": "atari800_libretro.dll",
+      "cores": [
+        {
+          "file": "atari800_libretro.dll",
+          "id": "atari800",
+          "name": "Atari800",
+          "display": "Atari - 400/800/600XL/800XL/130XE/5200 (Atari800)"
+        }
+      ]
+    },
+    "atari5200": {
+      "label": "Atari 5200",
+      "default": "atari800_libretro.dll",
+      "cores": [
+        {
+          "file": "atari800_libretro.dll",
+          "id": "atari800",
+          "name": "Atari800",
+          "display": "Atari - 400/800/600XL/800XL/130XE/5200 (Atari800)"
+        },
+        {
+          "file": "a5200_libretro.dll",
+          "id": "a5200",
+          "name": "a5200",
+          "display": "Atari - 5200 (a5200)"
+        }
+      ]
+    },
+    "lynx": {
+      "label": "Atari Lynx",
+      "default": "mednafen_lynx_libretro.dll",
+      "cores": [
+        {
+          "file": "mednafen_lynx_libretro.dll",
+          "id": "mednafen_lynx",
+          "name": "Beetle Lynx",
+          "display": "Atari - Lynx (Beetle Lynx)"
+        },
+        {
+          "file": "handy_libretro.dll",
+          "id": "handy",
+          "name": "Handy",
+          "display": "Atari - Lynx (Handy)"
+        },
+        {
+          "file": "gearlynx_libretro.dll",
+          "id": "gearlynx",
+          "name": "Gearlynx",
+          "display": "Atari - Lynx (Gearlynx)"
+        },
+        {
+          "file": "holani_libretro.dll",
+          "id": "holani",
+          "name": "Holani",
+          "display": "Atari - Lynx (Holani)"
+        }
+      ]
+    },
+    "c64": {
+      "label": "Commodore 64",
+      "default": "vice_x64sc_libretro.dll",
+      "cores": [
+        {
+          "file": "vice_x64sc_libretro.dll",
+          "id": "vice_x64sc",
+          "name": "VICE x64sc",
+          "display": "Commodore - C64 (VICE x64sc, accurate)"
+        },
+        {
+          "file": "vice_x64_libretro.dll",
+          "id": "vice_x64",
+          "name": "VICE x64",
+          "display": "Commodore - C64 (VICE x64, fast)"
+        }
+      ]
+    },
+    "wswan": {
+      "label": "WonderSwan",
+      "default": "mednafen_wswan_libretro.dll",
+      "cores": [
+        {
+          "file": "mednafen_wswan_libretro.dll",
+          "id": "mednafen_wswan",
+          "name": "Beetle WonderSwan",
+          "display": "Bandai - WonderSwan/Color (Beetle Wonderswan)"
+        }
+      ]
+    },
+    "zx": {
+      "label": "ZX Spectrum",
+      "default": "fuse_libretro.dll",
+      "cores": [
+        {
+          "file": "fuse_libretro.dll",
+          "id": "fuse",
+          "name": "Fuse",
+          "display": "Sinclair - ZX Spectrum (Fuse)"
+        }
+      ]
+    },
+    "cpc": {
+      "label": "Amstrad CPC",
+      "default": "crocods_libretro.dll",
+      "cores": [
+        {
+          "file": "crocods_libretro.dll",
+          "id": "crocods",
+          "name": "CrocoDS",
+          "display": "Amstrad - CPC (CrocoDS)"
+        },
+        {
+          "file": "cap32_libretro.dll",
+          "id": "cap32",
+          "name": "Caprice32",
+          "display": "Amstrad - CPC/GX4000 (Caprice32)"
+        }
+      ]
+    },
+    "apple2": {
+      "label": "Apple II",
+      "default": "applewin_libretro.dll",
+      "cores": [
+        {
+          "file": "applewin_libretro.dll",
+          "id": "applewin",
+          "name": "applewin",
+          "display": "Apple II (AppleWin)"
+        }
+      ]
+    },
+    "bbc": {
+      "label": "BBC Micro",
+      "default": "b2_libretro.dll",
+      "cores": [
+        {
+          "file": "b2_libretro.dll",
+          "id": "b2",
+          "name": "b2",
+          "display": "Acorn - BBC Micro (b2)"
+        }
+      ]
+    },
+    "vic20": {
+      "label": "Commodore VIC-20",
+      "default": "vice_xvic_libretro.dll",
+      "cores": [
+        {
+          "file": "vice_xvic_libretro.dll",
+          "id": "vice_xvic",
+          "name": "VICE xvic",
+          "display": "Commodore - VIC-20 (VICE xvic)"
+        }
+      ]
+    },
+    "atari7800": {
+      "label": "Atari 7800",
+      "default": "prosystem_libretro.dll",
+      "cores": [
+        {
+          "file": "prosystem_libretro.dll",
+          "id": "prosystem",
+          "name": "ProSystem",
+          "display": "Atari - 7800 (ProSystem)"
+        }
+      ]
+    },
+    "ngpc": {
+      "label": "Neo Geo Pocket Color",
+      "default": "mednafen_ngp_libretro.dll",
+      "cores": [
+        {
+          "file": "mednafen_ngp_libretro.dll",
+          "id": "mednafen_ngp",
+          "name": "Beetle NeoPop",
+          "display": "SNK - Neo Geo Pocket / Color (Beetle NeoPop)"
+        },
+        {
+          "file": "race_libretro.dll",
+          "id": "race",
+          "name": "RACE",
+          "display": "SNK - Neo Geo Pocket / Color (RACE)"
+        }
+      ]
+    }
+  }
+}

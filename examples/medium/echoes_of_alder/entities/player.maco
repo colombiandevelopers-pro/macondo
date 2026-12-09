@@ -1,0 +1,175 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Four-way hero with a directional sword swing.  Movement tests the tile solid
+// map at the hero's feet; the camera anchor (type 0) only snaps/follows inside
+// the current 16-column screen.
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_HERO_DOWN;
+        hero_graph = SPR_HERO_DOWN;
+        flip = 0;
+    }
+
+    ON_UPDATE {
+        player_active = 0;
+        if (game_state == 1) {
+            player_active = 1;
+        }
+        if (game_state == 2) {
+            player_active = 1;
+        }
+        if (player_active == 1) {
+            world_active = 1;
+            if (hero_invuln > 0) {
+                hero_invuln -= 1;
+            }
+            if (attack_timer > 0) {
+                attack_timer -= 1;
+            }
+            hero_moving = 0;
+            if (dialog_timer == 0) {
+                if (key_down(LEFT)) {
+                    hero_moving = 1;
+                    hero_face = 2;
+                    flip = 1;
+                    hero_graph = SPR_HERO_SIDE;
+                    test_x = x - HERO_SPEED;
+                    test_y = y + 6;
+                    call(check_solid);
+                    if (solid == 0) {
+                        x = test_x;
+                    }
+                }
+                if (key_down(RIGHT)) {
+                    hero_moving = 1;
+                    hero_face = 3;
+                    flip = 0;
+                    hero_graph = SPR_HERO_SIDE;
+                    test_x = x + HERO_SPEED;
+                    test_y = y + 6;
+                    call(check_solid);
+                    if (solid == 0) {
+                        x = test_x;
+                    }
+                }
+                if (key_down(UP)) {
+                    hero_moving = 1;
+                    hero_face = 1;
+                    hero_graph = SPR_HERO_UP;
+                    test_x = x;
+                    test_y = y - HERO_SPEED + 6;
+                    call(check_solid);
+                    if (solid == 0) {
+                        y = y - HERO_SPEED;
+                    }
+                }
+                if (key_down(DOWN)) {
+                    hero_moving = 1;
+                    hero_face = 0;
+                    hero_graph = SPR_HERO_DOWN;
+                    test_x = x;
+                    test_y = y + HERO_SPEED + 6;
+                    call(check_solid);
+                    if (solid == 0) {
+                        y = y + HERO_SPEED;
+                    }
+                }
+                if (key_pressed(FIRE)) {
+                    if (has_sword == 1) {
+                        attack_timer = ATTACK_FRAMES;
+                        play_sound(SFX_SWORD);
+                    }
+                }
+                if (key_pressed(UP)) {
+                    if (game_state == 1) {
+                        if (abs(x - DOOR_ELDER_X) < 16) {
+                            if (y < 144) {
+                                pending_room = 0;
+                                scene_change = 1;
+                            }
+                        }
+                        if (abs(x - DOOR_CAVE_X) < 16) {
+                            if (y < 144) {
+                                pending_room = 1;
+                                scene_change = 1;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Walk through the left-wall door to leave an interior.
+            if (game_state == 2) {
+                if (x < screen_index * SCREEN_STRIDE + 32) {
+                    if (y > EXIT_Y_TOP) {
+                        if (y < EXIT_Y_BOTTOM) {
+                            scene_change = 2;
+                        }
+                    }
+                }
+            }
+
+            if (attack_timer > 0) {
+                // The hit point sits one tile ahead of the hero, in the facing
+                // direction; enemies test it instead of the hero body.
+                sword_x = x;
+                sword_y = y;
+                if (hero_face == 0) {
+                    sword_y = y + SWORD_REACH;
+                    graph = SPR_HERO_ATK_DOWN;
+                }
+                if (hero_face == 1) {
+                    sword_y = y - SWORD_REACH;
+                    graph = SPR_HERO_ATK_UP;
+                }
+                if (hero_face == 2) {
+                    sword_x = x - SWORD_REACH;
+                    graph = SPR_HERO_ATK_SIDE;
+                    flip = 1;
+                }
+                if (hero_face == 3) {
+                    sword_x = x + SWORD_REACH;
+                    graph = SPR_HERO_ATK_SIDE;
+                    flip = 0;
+                }
+            } else {
+                graph = hero_graph;
+#if !MACONDO_NES
+                if (hero_moving == 1) {
+                    walk_timer += 1;
+                    if (walk_timer >= WALK_FRAMES * 2) {
+                        walk_timer = 0;
+                    }
+                    if (walk_timer >= WALK_FRAMES) {
+                        if (hero_face == 0) {
+                            graph = SPR_HERO_DOWN_WALK;
+                        }
+                        if (hero_face == 1) {
+                            graph = SPR_HERO_UP_WALK;
+                        }
+                        if (hero_face == 2) {
+                            graph = SPR_HERO_SIDE_WALK;
+                            flip = 1;
+                        }
+                        if (hero_face == 3) {
+                            graph = SPR_HERO_SIDE_WALK;
+                            flip = 0;
+                        }
+                    }
+                } else {
+                    walk_timer = 0;
+                }
+#endif
+            }
+            // Damage flash: hide the hero briefly after a hit.
+            if (hero_invuln > 56) {
+                graph = 0;
+            }
+            hero_x = x;
+            hero_y = y;
+        } else {
+            graph = 0;
+            world_active = 0;
+        }
+    }
+}

@@ -1,0 +1,44 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+ROMNAME := macondo_snes
+ROMTITLE := MACONDO SNES NATIVE
+ROMSIZE := 09
+ROMBANKS := 16
+SRAMSIZE := 01
+SRC := src
+GENERATED_DIR ?= $(abspath ../../../build/exports/snes)
+
+include $(PVSNESLIB_HOME)/devkitsnes/snes_rules
+
+CFLAGS += -I$(GENERATED_DIR) -I$(abspath ../native)
+
+src/game.ps: $(GENERATED_DIR)/maco_game.c $(GENERATED_DIR)/maco_config.h ../native/maco_rt.h
+src/core.ps: ../native/maco_core.c ../native/maco_rt.h $(GENERATED_DIR)/maco_config.h
+src/platform.ps: $(GENERATED_DIR)/game_snes_gfx.h $(GENERATED_DIR)/game_snes_map.h $(GENERATED_DIR)/game_snes_bg.h $(GENERATED_DIR)/game_snes_audio.h $(GENERATED_DIR)/game_snes_level.h $(GENERATED_DIR)/game_snes_spc.h
+src/background_assets.ps: $(GENERATED_DIR)/game_snes_bg.h $(GENERATED_DIR)/game_snes_bg_data.inc
+src/audio_assets.ps: $(GENERATED_DIR)/game_snes_audio.h $(GENERATED_DIR)/game_snes_audio_data.inc
+src/level_assets.ps: $(GENERATED_DIR)/game_snes_level.h $(GENERATED_DIR)/game_snes_spc.h $(GENERATED_DIR)/game_snes_level_data.inc
+
+# Large constant tables live in generated includes; constify moves them to ROM.
+src/audio_assets.asm: src/audio_assets.ps $(GENERATED_DIR)/game_snes_audio_data.inc
+	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
+	$(CTF) $(GENERATED_DIR)/game_snes_audio_data.inc $(@:.asm=.asp) $@
+	@rm $(@:.asm=.asp)
+
+src/background_assets.asm: src/background_assets.ps $(GENERATED_DIR)/game_snes_bg_data.inc
+	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
+	$(CTF) $(GENERATED_DIR)/game_snes_bg_data.inc $(@:.asm=.asp) $@
+	@rm $(@:.asm=.asp)
+
+src/level_assets.asm: src/level_assets.ps $(GENERATED_DIR)/game_snes_level_data.inc
+	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
+	$(CTF) $(GENERATED_DIR)/game_snes_level_data.inc $(@:.asm=.asp) $@
+	@rm $(@:.asm=.asp)
+
+.PHONY: all buildActual clean
+
+all: buildWithSummary
+
+buildActual: $(OBJS) $(ROMNAME).sfc
+
+clean: cleanBuildRes cleanRom cleanGfx cleanAudio cleanLogs

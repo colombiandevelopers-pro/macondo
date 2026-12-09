@@ -1,0 +1,21 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Enemies keep cycling through the screen and re-enter from the top.
+ENTITY Enemy {
+    ON_CREATE {
+        graph = SPR_ENEMY;
+    }
+
+    ON_UPDATE {
+        graph = 0;
+        if (game_state == 1) {
+            graph = SPR_ENEMY;
+            call(respawn_collision);
+            y += 2;
+            if (y > ENEMY_BOTTOM) {
+                y = 10;
+                x = random(16, ENEMY_MAX_X);
+            }
+        }
+    }
+}

@@ -1,0 +1,366 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Automatic MMC3 code-banked NES build used as the last export fallback.
+
+Constants and resident helpers stay in R6 bank 0; generated AOT events are
+packed into R7 banks and dispatched through generated thunks. Script functions
+stay in the fixed PRG window so an event running from any bank can call them
+directly with the normal cc65 calling convention.
+"""
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from make_native_8bit_assets import (build as build_assets, SKY_DEFAULT,
+                                     NesCodeBankingRequired)
+from native_aot import generate, feature_defines
+from nes_mmc3_thunks import EventThunk, emit_event_thunks
+
+BANK = 8192
+MAX_BANKS = 64  # MMC3 PRG bank registers cover 512 KiB.
+CAPS = {'text', 'tilemap', 'audio', 'fade', 'random'}
+
+
+def _tool(directory, name, host):
+    suffix = '.exe' if host == 'windows' else ''
+    path = directory / 'bin' / (name + suffix)
+    if not path.is_file():
+        raise ValueError(f'Missing cc65 tool: {path}')
+    return path
+
+
+def _run(args, cwd, env, failure):
+    print('+ ' + ' '.join(str(arg) for arg in args), flush=True)
+    try:
+        result = subprocess.run([str(arg) for arg in args], cwd=cwd, env=env,
+                                capture_output=True, text=True, errors='replace')
+    except OSError as error:
+        raise ValueError(f'{failure}: cannot start {args[0]}: {error}') from error
+    if result.stdout:
+        print(result.stdout, end='')
+    if result.stderr:
+        print(result.stderr, end='')
+    if result.returncode:
+        hint = ''
+        match = re.search(r'overflows memory area\s+[\'"‘’]?([A-Za-z0-9_]+)',
+                          result.stdout + result.stderr)
+        if match:
+            hints = {
+                'FIXED': 'resident code exceeds the 16 KiB fixed window',
+                'GAME': 'R6 bank 0 (events/constants/helpers) exceeds 8 KiB',
+                'GFX': 'graphics exceed one 8 KiB bank',
+                'MAP': 'maps exceed one 8 KiB bank',
+            }
+            hint = ': ' + hints.get(match.group(1), f'{match.group(1)} exceeds its window')
+        raise ValueError(f'{failure}{hint}')
+    return result
+
+
+def _segment_sizes(obj, od65, env, cwd):
+    result = subprocess.run([str(od65), '--dump-segments', str(obj)], cwd=cwd,
+                            env=env, capture_output=True, text=True, check=True)
+    sizes = {}
+    for match in re.finditer(r'Name:\s+"([^"]+)"(?:(?!Name:).)*?Size:\s+(\d+)',
+                             result.stdout, re.S):
+        sizes[match.group(1)] = int(match.group(2))
+    return sizes
+
+
+def _pack(segments):
+    banks, placement = [], {}
+    for name, size in sorted(segments.items(), key=lambda item: (-item[1], item[0])):
+        if size <= 0 or size > BANK:
+            raise ValueError(f'{name} does not fit in one 8 KiB bank ({size} bytes)')
+        for index, used in enumerate(banks):
+            if used + size <= BANK:
+                break
+        else:
+            index = len(banks)
+            banks.append(0)
+        placement[name] = (index + 1, banks[index])
+        banks[index] += size
+    return banks, placement
+
+
+def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
+    lines = [
+        '# Generated MMC3 code-banked linker configuration.',
+        'SYMBOLS {', '    __STACKSIZE__: type = weak, value = $0200;',
+        '    __RAM_START__: type = export, value = $0300;',
+        '    __RAM_SIZE__: type = export, value = $0500;',
+        '    NES_MAPPER: type = weak, value = 4;',
+        f'    NES_PRG_BANKS: type = weak, value = {total_banks // 2};',
+        '    NES_CHR_BANKS: type = weak, value = 0;',
+        '    NES_MIRRORING: type = weak, value = 1;', '}',
+        'MEMORY {', '    ZP: start = $0000, size = $0100, type = rw, define = yes;',
+        '    HEADER: start = $0000, size = $0010, file = %O, fill = yes;',
+        '    GAME: start = $8000, size = $2000, file = %O, fill = yes, fillval = $FF, define = yes;',
+    ]
+    for bank in range(1, total_banks - 2):
+        lines.append(f'    R7_{bank}: start = $A000, size = $2000, file = %O, '
+                     'fill = yes, fillval = $FF, define = yes;')
+    lines += [
+        '    FIXED: start = $C000, size = $3FC0, file = %O, fill = yes, fillval = $FF, define = yes;',
+        '    DMC: start = $FFC0, size = $003A, file = %O, fill = yes;',
+        '    VECTORS: start = $FFFA, size = $0006, file = %O, fill = yes;',
+        '    RAM: start = $0300, size = $0300, type = rw;', '}', 'SEGMENTS {',
+        '    HEADER: load = HEADER, type = ro;',
+        '    STARTUP: load = FIXED, type = ro, define = yes;',
+        '    LOWCODE: load = FIXED, type = ro, optional = yes;',
+        '    INIT: load = FIXED, type = ro, define = yes, optional = yes;',
+        '    ONCE: load = FIXED, type = ro, define = yes, optional = yes;',
+        '    CODE: load = FIXED, type = ro, define = yes;',
+        '    RODATA: load = FIXED, type = ro, define = yes;',
+        '    GAMEDATA: load = GAME, type = ro, optional = yes, define = yes;',
+        '    GAMECODE: load = GAME, type = ro, optional = yes, define = yes;',
+    ]
+    if gfx_bank is not None:
+        lines.append(f'    BANKGFX: load = R7_{gfx_bank}, type = ro, optional = yes, define = yes;')
+    if map_bank is not None:
+        lines.append(f'    BANKMAP: load = R7_{map_bank}, type = ro, optional = yes, define = yes;')
+    lines += [
+        '    DATA: load = FIXED, run = RAM, type = rw, define = yes;',
+        '    VECTORS: load = VECTORS, type = ro;',
+        '    SAMPLES: load = DMC, type = ro, optional = yes;',
+        '    BSS: load = RAM, type = bss, define = yes;',
+        '    HEAP: load = RAM, type = bss, optional = yes;',
+        '    ZEROPAGE: load = ZP, type = zp;',
+    ]
+    for name, (bank, _offset) in sorted(placement.items()):
+        lines.append(f'    {name}: load = R7_{bank}, type = ro;')
+    lines += ['}', 'FEATURES {',
+              '    CONDES: segment = INIT, type = constructor, label = __CONSTRUCTOR_TABLE__, count = __CONSTRUCTOR_COUNT__;',
+              '    CONDES: segment = RODATA, type = destructor, label = __DESTRUCTOR_TABLE__, count = __DESTRUCTOR_COUNT__;',
+              '    CONDES: segment = RODATA, type = interruptor, label = __INTERRUPTOR_TABLE__, count = __INTERRUPTOR_COUNT__;',
+              '}']
+    path.write_text('\n'.join(lines) + '\n', encoding='ascii')
+
+
+def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=False):
+    lines = ['#ifndef MACO_CONFIG_H', '#define MACO_CONFIG_H', '#define MACO_MAX_ENTITIES 8',
+             '#define MACONDO_LOW_RESOURCE 1', '#define MACO_VIEW_W 256', '#define MACO_VIEW_H 240',
+             '#define MACO_CAM_Y 0',
+             f'#define MACONDO_ARRAY_CELLS {translator.array_cells}',
+             f'#define MACO_MAP_COUNT {map_count}',
+             '#define MACO_NES_MMC3 1', '#define MACO_NES_CODE_BANKING 1']
+    if level_tilesets:
+        lines.append('#define MACO_NES_LEVEL_TILESETS 1')
+    else:
+        lines += [f'#define MACO_GFX_BANK {gfx_bank}', f'#define MACO_MAP_BANK {map_bank}']
+    lines.append(feature_defines(translator).rstrip())
+    lines.append('#endif')
+    return '\n'.join(lines) + '\n'
+
+
+def _assemble_neslib(folder, neslib, assembler, env, cwd):
+    for name in ('crt0.s', 'display.sinc', 'neslib.sinc', 'famitone2.sinc'):
+        shutil.copy2(neslib / name, folder / name)
+    crt = folder / 'crt0.s'
+    text = crt.read_text(encoding='ascii')
+    if text.count('PAL_SPR_PTR:') != 1:
+        raise ValueError('Unsupported neslib revision: palette pointers are unavailable')
+    crt.write_text(text.replace('PAL_SPR_PTR:', '.export PAL_BG_PTR, PAL_SPR_PTR\nPAL_SPR_PTR:', 1),
+                   encoding='ascii')
+    neslib_copy = folder / 'neslib.sinc'
+    text = neslib_copy.read_text(encoding='ascii')
+    if text.count('jsr FamiToneUpdate') != 1:
+        raise ValueError('Unsupported neslib revision: cannot disable FamiTone for native audio')
+    neslib_copy.write_text(text.replace('jsr FamiToneUpdate',
+                                        '; FamiTone disabled for Macondo native tones'),
+                           encoding='ascii')
+    _run([assembler, '-t', 'nes', '-I', folder, '-o', folder / 'crt0.o', crt], cwd, env,
+         'NES code banking: crt0 assembly failed')
+
+
+def _validate(image, map_text, total_banks, placement, sizes, gfx_bank=None,
+              map_bank=None, level_count=0):
+    if len(image) != 16 + total_banks * BANK:
+        raise ValueError('NES code banking: PRG image length does not match its header')
+    header = bytes((0x4e, 0x45, 0x53, 0x1a, total_banks // 2, 0, 0x41, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    if image[:16] != header:
+        raise ValueError('NES code banking: invalid iNES header or mapper')
+    section = map_text.split('Segment list:', 1)[1].split('Exports list', 1)[0]
+    areas = {}
+    for name, start, _end, size in re.findall(
+            r'^([A-Za-z][A-Za-z0-9_]*)\s+([0-9A-Fa-f]{6})\s+([0-9A-Fa-f]{6})\s+([0-9A-Fa-f]{6})\s+',
+            section, re.MULTILINE):
+        areas[name] = (int(start, 16), int(size, 16))
+    for name, (bank, offset) in placement.items():
+        start, size = areas[name]
+        if not 0xa000 <= start < 0xc000 or size != sizes[name] or offset + size > BANK:
+            raise ValueError(f'NES code banking: {name} is outside its assigned R7 bank')
+    for name in ('GAMECODE', 'GAMEDATA'):
+        if name in areas:
+            start, size = areas[name]
+            if start < 0x8000 or start + size > 0xa000:
+                raise ValueError(f'NES code banking: {name} is outside R6 bank 0')
+    for name in ('STARTUP', 'CODE', 'RODATA'):
+        start, size = areas[name]
+        if size and start < 0xc000:
+            raise ValueError(f'NES code banking: {name} is not in fixed PRG')
+    nmi = int.from_bytes(image[-6:-4], 'little')
+    reset = int.from_bytes(image[-4:-2], 'little')
+    irq = int.from_bytes(image[-2:], 'little')
+    if not all(0xc000 <= vector < 0xffc0 for vector in (nmi, reset, irq)):
+        raise ValueError('NES code banking: interrupt vectors are not in fixed PRG')
+    fixed_start, fixed_size = areas['STARTUP']
+    layout = {'format': 'MMC3 code-banked', 'mapper': 4, 'prg_capacity': total_banks * BANK,
+              'event_banks': max((bank for bank, _ in placement.values()), default=0),
+              'fixed_bytes': areas['CODE'][1] + fixed_size,
+              'fixed_capacity': 0x3fc0,
+              'game_bytes': sum(areas.get(name, (0, 0))[1] for name in ('GAMECODE', 'GAMEDATA')),
+              'game_capacity': BANK}
+    if level_count:
+        sprites = areas['NESSPR'][1]
+        levels = [areas[f'NESLVL_{index}'][1] for index in range(level_count)]
+        layout.update({'level_count': level_count, 'level_bytes': levels,
+                       'level_capacity': BANK, 'sprite_bytes': sprites,
+                       'sprite_capacity': BANK})
+    else:
+        layout.update({'gfx_bytes': areas['BANKGFX'][1], 'gfx_capacity': BANK,
+                       'map_bytes': areas['BANKMAP'][1], 'map_capacity': BANK})
+    return layout
+
+
+def build_code_banked(config, source, pcode, staged, build_directory):
+    """Generate, pack, link and validate a code-banked NES image.
+
+    Raises ValueError/BuildError with a section-specific diagnostic. ``staged``
+    is written only after the image validates, so a previous output is safe.
+    """
+    folder = Path(build_directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
+    neslib = config.directory('neslib', '.toolchain/neslib', 'crt0.s')
+    cc = _tool(sdk, 'cc65', config.host)
+    assembler = _tool(sdk, 'ca65', config.host)
+    linker = _tool(sdk, 'cl65', config.host)
+    od65 = _tool(sdk, 'od65', config.host)
+    env = os.environ.copy()
+    env['CC65_HOME'] = str(sdk)
+    env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+    code, program, translator = generate(pcode.read_bytes(), 'nes', CAPS, 8,
+                                         max_array_cells=64, event_segments=True)
+    events = sorted(translator.event_names)
+    map_count = max(1, sum(1 for _ident, kind, _rel in program.assets if kind == 4))
+    try:
+        asset_text = build_assets(program.assets, source, 'nes', SKY_DEFAULT, 0)
+        level_tilesets = False
+    except NesCodeBankingRequired:
+        asset_text = build_assets(program.assets, source, 'nes', SKY_DEFAULT, 0,
+                                  level_tilesets=True)
+        level_tilesets = True
+        print('NES: banked level profile: per-level tilesets and maps.', flush=True)
+    (folder / 'maco_assets.h').write_text(asset_text, encoding='ascii')
+    (folder / 'game_body.inc').write_text(code, encoding='ascii')
+    (folder / 'game.c').write_text(
+        '#include "maco_config.h"\n#pragma rodata-name(push, "GAMEDATA")\n'
+        '#include "game_body.inc"\n#pragma rodata-name(pop)\n'
+        '#define MACO_USE_AUDIO 1\n#include "maco_core.c"\n#include "plat_nes.c"\n',
+        encoding='ascii')
+    (folder / 'maco_config.h').write_text(
+        _config_header(translator, 1, 2, map_count, level_tilesets), encoding='ascii')
+    compile_args = [cc, '-t', 'nes', '-Oirs', '-DMACONDO_LOW_RESOURCE', '-DMACO_NES_MMC3',
+                    '-DMACO_NES_CODE_BANKING', '-I', neslib, '-I', folder,
+                    '-I', config.root / 'src/ports/native']
+    _run([*compile_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
+         'NES code banking: C compilation failed')
+    _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
+         config.root, env, 'NES code banking: assembly failed')
+    sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
+    event_segments = {f'E_{event}': sizes.get(f'E_{event}', 0) for event in events}
+    missing = [name for name, size in event_segments.items() if not size]
+    if missing:
+        raise ValueError(f'NES code banking: missing event segment(s) {", ".join(missing)}')
+    extra_segments = {}
+    if level_tilesets:
+        for index in range(map_count):
+            name = f'NESLVL_{index}'
+            extra_segments[name] = sizes.get(name, 0)
+        extra_segments['NESSPR'] = sizes.get('NESSPR', 0)
+        missing = [name for name, size in extra_segments.items() if not size]
+        if missing:
+            raise ValueError(f'NES code banking: missing level segment(s) {", ".join(missing)}')
+    all_segments = dict(event_segments)
+    all_segments.update(extra_segments)
+    banks, placement = _pack(all_segments)
+    gfx_bank = map_bank = None
+    if level_tilesets:
+        required = len(banks) + 2
+        total_banks = 8
+        while total_banks < required:
+            total_banks *= 2
+        if total_banks > MAX_BANKS:
+            raise ValueError('NES code banking: levels and events require more than 512 KiB')
+    else:
+        if len(banks) > MAX_BANKS - 4:
+            raise ValueError('NES code banking: too many event banks for MMC3')
+        gfx_bank = len(banks) + 1
+        map_bank = len(banks) + 2
+        required = 1 + len(banks) + 2 + 2
+        total_banks = 8
+        while total_banks < required:
+            total_banks *= 2
+        if total_banks > MAX_BANKS:
+            raise ValueError('NES code banking: required PRG exceeds 512 KiB')
+    (folder / 'maco_config.h').write_text(
+        _config_header(translator, gfx_bank or 1, map_bank or 2, map_count, level_tilesets),
+        encoding='ascii')
+    _run([*compile_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
+         'NES code banking: final C compilation failed')
+    _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
+         config.root, env, 'NES code banking: final assembly failed')
+    final_sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
+    for name, (bank, offset) in placement.items():
+        size = final_sizes.get(name, 0)
+        if size != all_segments[name] or offset + size > BANK:
+            raise ValueError(f'NES code banking: {name} changed size after bank assignment')
+    config_path = folder / 'game.cfg'
+    _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank)
+    thunks = folder / 'thunks.s'
+    thunks.write_text(emit_event_thunks(
+        [EventThunk(f'maco_thunk_{event}', f'ev_{event}', placement[f'E_{event}'][0])
+         for event in events], segment='CODE'), encoding='ascii')
+    _run([assembler, '-t', 'nes', '-o', folder / 'thunks.o', thunks], config.root, env,
+         'NES code banking: thunk assembly failed')
+    objects = [folder / 'crt0.o', folder / 'support.o', folder / 'mmc3_bank.o',
+               folder / 'thunks.o']
+    if level_tilesets:
+        level_banks = ', '.join(str(placement[f'NESLVL_{index}'][0])
+                                for index in range(map_count))
+        levels_asm = (
+            '; Generated by tools/nes_mmc3_code.py\n.segment "RODATA"\n'
+            '.export _maco_nes_level_bank\n_maco_nes_level_bank:\n'
+            f'    .byte {level_banks}\n'
+            '.export _maco_nes_level_count\n_maco_nes_level_count:\n'
+            f'    .byte {map_count}\n'
+            '.export _maco_nes_sprite_bank\n_maco_nes_sprite_bank:\n'
+            f'    .byte {placement["NESSPR"][0]}\n')
+        (folder / 'levels.s').write_text(levels_asm, encoding='ascii')
+        _run([assembler, '-t', 'nes', '-o', folder / 'levels.o', folder / 'levels.s'],
+             config.root, env, 'NES code banking: level table assembly failed')
+        objects.append(folder / 'levels.o')
+        _run([assembler, '-t', 'nes', '-o', folder / 'rows.o',
+              config.root / 'src/ports/nes/nes_level_row.s'], config.root, env,
+             'NES code banking: level row assembly failed')
+        objects.append(folder / 'rows.o')
+    _run([assembler, '-t', 'nes', '-D', 'MACO_NES_CODE_BANKING=1',
+          '-o', folder / 'mmc3_bank.o', config.root / 'src/ports/nes/mmc3_bank.s'],
+         config.root, env, 'NES code banking: mapper routine assembly failed')
+    _assemble_neslib(folder, neslib, assembler, env, config.root)
+    _run([assembler, '-t', 'nes', '-o', folder / 'support.o',
+          config.root / 'src/ports/nes/support.s'], config.root, env,
+         'NES code banking: support assembly failed')
+    objects.append(folder / 'game.o')
+    image_path = folder / 'game.nes'
+    map_path = folder / 'game.map'
+    _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
+          *objects], config.root, env, 'NES code banking: link failed')
+    image = image_path.read_bytes()
+    map_text = map_path.read_text(encoding='ascii', errors='replace')
+    layout = _validate(image, map_text, total_banks, placement, final_sizes, gfx_bank,
+                       map_bank, map_count if level_tilesets else 0)
+    Path(staged).write_bytes(image)
+    return layout

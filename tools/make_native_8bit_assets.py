@@ -1,0 +1,1516 @@
+#!/usr/bin/env python3
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Convert Macondo assets into native data for the GBC, SMS, GG and PCE ports.
+
+Output: a C header with background tiles (font + level), metatiles, level
+maps, sprite tiles, palettes and tone tables in each console's native format.
+
+Colour model
+  nes            four 4-colour BG palettes with a shared sky colour, plus four
+                 sprite palettes; 16x16 map cells share one BG palette.
+  gbc            per-8x8 palettes: up to 8 BG palettes of 4 colours (colour 0
+                 is the sky) and 8 sprite palettes of 3 colours + transparent.
+  sms, gg, pce   one 16-colour BG palette and one 16-colour sprite palette.
+"""
+import json
+import re
+import sys
+from functools import lru_cache
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from make_console_assets import load_image  # noqa: E402
+from pack_rom_resources import resolve  # noqa: E402
+from rom_compress import compress_chunks, worth_compressing  # noqa: E402
+
+ASSET_SPRITE, ASSET_SOUND, ASSET_TILE, ASSET_TILED, ASSET_MUSIC = 1, 2, 3, 4, 6
+TRANSPARENT = None
+MAX_NES_LEVELS = 200
+
+
+class NesCodeBankingRequired(ValueError):
+    """Raised when a NES project needs the banked level/tileset profile.
+
+    NROM and the data-only MMC3 profile keep one 8 KiB background tileset and
+    at most two maps. Projects that exceed either limit are still valid; the
+    exporter retries them with the code-banked profile, which stores a
+    separate tileset and map bundle per level.
+    """
+
+WHITE, BLACK = (255, 255, 255), (16, 16, 16)
+SKY_DEFAULT = (88, 176, 248)
+FONT_FIRST, FONT_COUNT = 32, 64            # ASCII 32..95; lower case folds to upper
+
+FONT = {
+    'A': (14, 17, 17, 31, 17, 17, 17), 'B': (30, 17, 17, 30, 17, 17, 30), 'C': (14, 17, 16, 16, 16, 17, 14),
+    'D': (30, 17, 17, 17, 17, 17, 30), 'E': (31, 16, 16, 30, 16, 16, 31), 'F': (31, 16, 16, 30, 16, 16, 16),
+    'G': (14, 17, 16, 23, 17, 17, 15), 'H': (17, 17, 17, 31, 17, 17, 17), 'I': (14, 4, 4, 4, 4, 4, 14),
+    'J': (7, 2, 2, 2, 18, 18, 12), 'K': (17, 18, 20, 24, 20, 18, 17), 'L': (16, 16, 16, 16, 16, 16, 31),
+    'M': (17, 27, 21, 21, 17, 17, 17), 'N': (17, 25, 21, 19, 17, 17, 17), 'O': (14, 17, 17, 17, 17, 17, 14),
+    'P': (30, 17, 17, 30, 16, 16, 16), 'Q': (14, 17, 17, 17, 21, 18, 13), 'R': (30, 17, 17, 30, 20, 18, 17),
+    'S': (15, 16, 16, 14, 1, 1, 30), 'T': (31, 4, 4, 4, 4, 4, 4), 'U': (17, 17, 17, 17, 17, 17, 14),
+    'V': (17, 17, 17, 17, 17, 10, 4), 'W': (17, 17, 17, 21, 21, 21, 10), 'X': (17, 17, 10, 4, 10, 17, 17),
+    'Y': (17, 17, 10, 4, 4, 4, 4), 'Z': (31, 1, 2, 4, 8, 16, 31),
+    '0': (14, 17, 19, 21, 25, 17, 14), '1': (4, 12, 4, 4, 4, 4, 14), '2': (14, 17, 1, 2, 4, 8, 31),
+    '3': (30, 1, 1, 14, 1, 1, 30), '4': (2, 6, 10, 18, 31, 2, 2), '5': (31, 16, 16, 30, 1, 1, 30),
+    '6': (14, 16, 16, 30, 17, 17, 14), '7': (31, 1, 2, 4, 8, 8, 8), '8': (14, 17, 17, 14, 17, 17, 14),
+    '9': (14, 17, 17, 15, 1, 1, 14), ':': (0, 4, 4, 0, 4, 4, 0), '-': (0, 0, 0, 31, 0, 0, 0),
+    '.': (0, 0, 0, 0, 0, 12, 12), '!': (4, 4, 4, 4, 4, 0, 4), '?': (14, 17, 1, 2, 4, 0, 4),
+    '+': (0, 4, 4, 31, 4, 4, 0), '/': (1, 2, 2, 4, 8, 8, 16), '=': (0, 31, 0, 31, 0, 0, 0),
+    "'": (4, 4, 8, 0, 0, 0, 0), ',': (0, 0, 0, 0, 12, 4, 8), '(': (2, 4, 8, 8, 8, 4, 2), ')': (8, 4, 2, 2, 2, 4, 8),
+}
+
+
+def glyph(code):
+    """8x8 glyph as rows of 0 (sky), 1 (white) and 2 (shadow)."""
+    rows = FONT.get(chr(code), (0,) * 7)
+    grid = [[0] * 8 for _ in range(8)]
+    for y, bits in enumerate(rows):
+        for x in range(5):
+            if bits & (16 >> x):
+                grid[y][x + 1] = 1
+    for y in range(7, -1, -1):
+        for x in range(7, -1, -1):
+            if grid[y][x] == 0 and y and x and grid[y - 1][x - 1] == 1:
+                grid[y][x] = 2
+    return grid
+
+
+NES_PALETTE = (
+    (124, 124, 124), (0, 0, 252), (0, 0, 188), (68, 40, 188),
+    (148, 0, 132), (168, 0, 32), (168, 16, 0), (136, 20, 0),
+    (80, 48, 0), (0, 120, 0), (0, 104, 0), (0, 88, 0),
+    (0, 64, 88), (0, 0, 0), (0, 0, 0), (0, 0, 0),
+    (188, 188, 188), (0, 120, 248), (0, 88, 248), (104, 68, 252),
+    (216, 0, 204), (228, 0, 88), (248, 56, 0), (228, 92, 16),
+    (172, 124, 0), (0, 184, 0), (0, 168, 0), (0, 168, 68),
+    (0, 136, 136), (0, 0, 0), (0, 0, 0), (0, 0, 0),
+    (248, 248, 248), (60, 188, 252), (104, 136, 252), (152, 120, 248),
+    (248, 120, 248), (248, 88, 152), (248, 120, 88), (252, 160, 68),
+    (248, 184, 0), (184, 248, 24), (88, 216, 84), (88, 248, 152),
+    (0, 232, 216), (120, 120, 120), (0, 0, 0), (0, 0, 0),
+    (252, 252, 252), (164, 228, 252), (184, 184, 248), (216, 184, 248),
+    (248, 184, 248), (248, 164, 192), (240, 208, 176), (252, 224, 168),
+    (248, 216, 120), (216, 248, 120), (184, 248, 184), (184, 248, 216),
+    (0, 252, 252), (248, 216, 248), (0, 0, 0), (0, 0, 0),
+)
+
+# Fixed hardware palettes for the Wave-1 character/bitmap ports. Keeping the
+# native index and its RGB approximation together lets the same pre-faded
+# palette tables work on every machine without runtime colour maths.
+C64_PALETTE = (
+    (0, 0, 0), (255, 255, 255), (104, 55, 43), (112, 164, 178),
+    (111, 61, 134), (88, 141, 67), (53, 40, 121), (184, 199, 111),
+    (111, 79, 37), (67, 57, 0), (154, 103, 89), (68, 68, 68),
+    (108, 108, 108), (154, 210, 132), (108, 94, 181), (149, 149, 149),
+)
+VIC20_PALETTE = (
+    (0, 0, 0), (255, 255, 255), (255, 0, 0), (0, 255, 255),
+    (255, 0, 255), (0, 255, 0), (0, 0, 255), (255, 255, 0),
+)
+# ZX Spectrum ULA: eight normal pens followed by their bright variants.
+ZX_PALETTE = (
+    (0, 0, 0), (0, 0, 0xD7), (0xD7, 0, 0), (0xD7, 0, 0xD7),
+    (0, 0xD7, 0), (0, 0xD7, 0xD7), (0xD7, 0xD7, 0), (0xD7, 0xD7, 0xD7),
+    (0, 0, 0), (0, 0, 0xFF), (0xFF, 0, 0), (0xFF, 0, 0xFF),
+    (0, 0xFF, 0), (0, 0xFF, 0xFF), (0xFF, 0xFF, 0), (0xFF, 0xFF, 0xFF),
+)
+# Wave-2 bitmap ports expose four fixed pens in their playfield.
+CPC_PALETTE = ((0, 0, 0), (0, 0, 255), (0, 255, 0), (255, 255, 255))
+APPLE2_PALETTE = ((0, 0, 0), (255, 255, 255))
+BBC_PALETTE = ((0, 0, 0), (0, 0, 255), (0, 255, 255), (255, 255, 255))
+ATARI7800_PALETTE = ((0, 0, 0), (0, 0, 255), (0, 255, 0), (255, 255, 255))
+
+
+def _atari_palette():
+    """Approximate the GTIA 16-hue x 16-luma palette used by ANTIC modes."""
+    colors = []
+    for hue in range(16):
+        angle = hue * 22.5
+        # Six-sector HSV wheel at full saturation; luma scales the components.
+        sector, fraction = int(angle // 60) % 6, (angle % 60) / 60
+        if sector == 0:
+            base = (1.0, fraction, 0.0)
+        elif sector == 1:
+            base = (1.0 - fraction, 1.0, 0.0)
+        elif sector == 2:
+            base = (0.0, 1.0, fraction)
+        elif sector == 3:
+            base = (0.0, 1.0 - fraction, 1.0)
+        elif sector == 4:
+            base = (fraction, 0.0, 1.0)
+        else:
+            base = (1.0, 0.0, 1.0 - fraction)
+        for luma in range(16):
+            scale = luma / 15.0
+            colors.append(tuple(round(255 * c * scale) for c in base))
+    return tuple(colors)
+
+
+ATARI_PALETTE = _atari_palette()
+
+
+def palette_rgb(port, color):
+    """Return the approximate RGB value for a native palette index."""
+    if port == 'c64':
+        return C64_PALETTE[color & 15]
+    if port == 'vic20':
+        return VIC20_PALETTE[color & 7]
+    if port == 'zx':
+        return ZX_PALETTE[color & 15]
+    if port == 'cpc':
+        return CPC_PALETTE[color & 3]
+    if port == 'apple2':
+        return APPLE2_PALETTE[color & 1]
+    if port == 'bbc':
+        return BBC_PALETTE[color & 3]
+    if port == 'atari7800':
+        return ATARI7800_PALETTE[color & 3]
+    if port in ('atari8', 'atari5200'):
+        return ATARI_PALETTE[color & 255]
+    if port in ('lynx', 'wswan'):
+        return (((color >> 8) & 15) * 17, ((color >> 4) & 15) * 17, (color & 15) * 17)
+    if port in ('ngpc', 'ngp'):
+        # Neo Geo Pocket Color: 0x0BGR, red in the low nibble.
+        return ((color & 15) * 17, ((color >> 4) & 15) * 17, ((color >> 8) & 15) * 17)
+    return None
+
+
+@lru_cache(maxsize=8192)
+def _nearest_palette(color, palette):
+    return min(range(len(palette)), key=lambda i: sum((a - b) ** 2 for a, b in zip(color, palette[i])))
+
+
+
+@lru_cache(maxsize=4096)
+def _quantize_nes(color):
+    index = min(range(64), key=lambda i: sum((a - b) ** 2 for a, b in zip(color, NES_PALETTE[i])))
+    return index, NES_PALETTE[index]
+
+
+def _limit_nes_colors(grid, zero, limit=3):
+    """Reduce a hardware tile to three visible colors plus its shared zero."""
+    from collections import Counter
+    counts = Counter(color for row in grid for color in row if color is not None and color != zero)
+    if len(counts) <= limit:
+        return grid
+    selected = [max(counts, key=counts.get)]
+    while len(selected) < limit:
+        candidate = max(
+            (color for color in counts if color not in selected),
+            key=lambda color: counts[color] * min(
+                sum((a - b) ** 2 for a, b in zip(color, chosen)) for chosen in selected),
+        )
+        selected.append(candidate)
+    return [[None if color is None else zero if color == zero else min(
+        selected, key=lambda chosen: sum((a - b) ** 2 for a, b in zip(color, chosen)))
+        for color in row] for row in grid]
+
+
+def _place_nes_palette(palettes, grid, zero):
+    """Use a free NES palette or fit this tile to the closest existing one."""
+    from collections import Counter
+    colors = {color for row in grid for color in row if color is not None and color != zero}
+    try:
+        return grid, palettes.place(colors)
+    except ValueError as error:
+        if len(palettes.sets) < palettes.limit:
+            raise error
+    counts = Counter(color for row in grid for color in row if color is not None and color != zero)
+    best_index, best_entries, best_error = 0, None, None
+    for index, entries in enumerate(palettes.sets):
+        if not entries:
+            continue
+        error = sum(count * min(sum((a - b) ** 2 for a, b in zip(color, candidate))
+                                for candidate in entries)
+                    for color, count in counts.items())
+        if best_error is None or error < best_error:
+            best_index, best_entries, best_error = index, entries, error
+    if best_entries is None:
+        raise ValueError('native nes: cannot assign a color palette to this tile')
+    mapped = [[None if color is None or color == zero else min(
+        best_entries, key=lambda candidate: sum((a - b) ** 2 for a, b in zip(color, candidate)))
+        for color in row] for row in grid]
+    return mapped, best_index
+
+
+def _limit_colors(grid, zero, limit):
+    """Reduce a cell to ``limit`` visible colours plus its shared background.
+
+    VIC-II and VIC-20 hires characters can only show one foreground colour, and
+    their cell colour table has no room for per-pixel anti-aliasing. Keeping the
+    most frequent colours preserves silhouettes while avoiding runtime blends.
+    """
+    from collections import Counter
+    counts = Counter(color for row in grid for color in row if color is not None and color != zero)
+    if len(counts) <= limit:
+        return grid
+    selected = [max(counts, key=counts.get)]
+    while len(selected) < limit:
+        candidate = max((color for color in counts if color not in selected),
+                        key=lambda color: counts[color] * min(
+                            sum((a - b) ** 2 for a, b in zip(color, chosen)) for chosen in selected))
+        selected.append(candidate)
+    return [[None if color is None else zero if color == zero else min(
+        selected, key=lambda chosen: sum((a - b) ** 2 for a, b in zip(color, chosen)))
+        for color in row] for row in grid]
+
+
+def quantize(color, port):
+    """Round an RGB colour to the console's precision; returns (native, rgb)."""
+    r, g, b = color
+    if port == 'gb':
+        light = (r * 299 + g * 587 + b * 114) // 1000
+        shade = 0 if light >= 224 else 1 if light >= 160 else 2 if light >= 80 else 3
+        gray = (255, 170, 85, 0)[shade]
+        return shade, (gray, gray, gray)
+    if port == 'nes':
+        return _quantize_nes((r, g, b))
+    if port in ('gbc', 'gba'):
+        q = [round(c * 31 / 255) for c in (r, g, b)]
+        return q[0] | (q[1] << 5) | (q[2] << 10), tuple(v * 255 // 31 for v in q)
+    if port == 'genesis':
+        q = [round(c * 7 / 255) for c in (r, g, b)]
+        return (q[0] << 1) | (q[1] << 5) | (q[2] << 9), tuple(v * 255 // 7 for v in q)
+    if port == 'sms':
+        q = [round(c * 3 / 255) for c in (r, g, b)]
+        return q[0] | (q[1] << 2) | (q[2] << 4), tuple(v * 85 for v in q)
+    if port == 'gg':
+        q = [round(c * 15 / 255) for c in (r, g, b)]
+        return q[0] | (q[1] << 4) | (q[2] << 8), tuple(v * 17 for v in q)
+    if port == 'c64':
+        index = _nearest_palette((r, g, b), C64_PALETTE)
+        return index, C64_PALETTE[index]
+    if port == 'vic20':
+        index = _nearest_palette((r, g, b), VIC20_PALETTE)
+        return index, VIC20_PALETTE[index]
+    if port == 'zx':
+        index = _nearest_palette((r, g, b), ZX_PALETTE)
+        return index, ZX_PALETTE[index]
+    if port == 'cpc':
+        index = _nearest_palette((r, g, b), CPC_PALETTE)
+        return index, CPC_PALETTE[index]
+    if port == 'apple2':
+        index = _nearest_palette((r, g, b), APPLE2_PALETTE)
+        return index, APPLE2_PALETTE[index]
+    if port == 'bbc':
+        index = _nearest_palette((r, g, b), BBC_PALETTE)
+        return index, BBC_PALETTE[index]
+    if port == 'atari7800':
+        index = _nearest_palette((r, g, b), ATARI7800_PALETTE)
+        return index, ATARI7800_PALETTE[index]
+    if port in ('atari8', 'atari5200'):
+        index = _nearest_palette((r, g, b), ATARI_PALETTE)
+        return index, ATARI_PALETTE[index]
+    if port in ('lynx', 'wswan'):
+        q = [round(c * 15 / 255) for c in (r, g, b)]
+        return (q[0] << 8) | (q[1] << 4) | q[2], tuple(v * 17 for v in q)
+    if port in ('ngpc', 'ngp'):
+        q = [round(c * 15 / 255) for c in (r, g, b)]
+        return q[0] | (q[1] << 4) | (q[2] << 8), tuple(v * 17 for v in q)
+    q = [round(c * 7 / 255) for c in (r, g, b)]             # pce: GRB 3-3-3
+    return (q[1] << 6) | (q[0] << 3) | q[2], tuple(v * 255 // 7 for v in q)
+
+
+def _fade_color(port, color, level):
+    """Return ``color`` attenuated by ``level`` in the target format."""
+    if port == 'nes':
+        rgb = NES_PALETTE[color & 0x3f]
+        return _quantize_nes(tuple((component * level + 2) // 4 for component in rgb))[0]
+    if port == 'genesis':
+        return sum(((((color >> shift) & 7) * level) >> 3) << shift for shift in (1, 5, 9))
+    if port in ('c64', 'vic20', 'atari8', 'atari5200', 'atari7800',
+                'zx', 'cpc', 'apple2', 'bbc'):
+        rgb = palette_rgb(port, color)
+        faded = tuple((component * level) // 8 for component in rgb)
+        return quantize(faded, port)[0]
+    if port in ('lynx', 'wswan', 'ngpc', 'ngp'):
+        return sum(((((color >> shift) & 15) * level) >> 3) << shift for shift in (0, 4, 8))
+    if port in ('gbc', 'gba'):
+        parts, shift, mask = 3, 5, 31
+    elif port == 'sms':
+        parts, shift, mask = 3, 2, 3
+    elif port == 'gg':
+        parts, shift, mask = 3, 4, 15
+    else:
+        parts, shift, mask = 3, 3, 7
+    value = 0
+    for i in range(parts):
+        component = (color >> (i * shift)) & mask
+        value |= ((component * level) >> 3) << (i * shift)
+    return value
+
+
+def read_pixels(path):
+    rows = load_image(path)
+    out = []
+    for row in rows:
+        line = []
+        for pixel in row:
+            r, g, b = pixel[:3]
+            transparent = (len(pixel) == 4 and pixel[3] < 128) or (r, g, b) == (255, 0, 255)
+            line.append(TRANSPARENT if transparent else (r, g, b))
+        out.append(line)
+    return out
+
+
+def split8(image, x0, y0):
+    return [row[x0:x0 + 8] for row in image[y0:y0 + 8]]
+
+
+class Palettes:
+    """Assign colour sets to palettes. ``size`` includes the shared colour 0."""
+
+    def __init__(self, size, limit, zero, port=None):
+        self.size, self.limit, self.zero = size, limit, zero
+        self.port = port
+        self.sets = []
+
+    def place(self, colors):
+        colors = set(colors) - {self.zero}
+        if len(colors) > self.size - 1:
+            target = f'native {self.port}: ' if self.port else ''
+            raise ValueError(
+                f'{target}a tile uses {len(colors) + 1} colours '
+                f'(including transparency); this console allows {self.size}. '
+                f'Use a reduced asset set such as assets/gb or assets/4c')
+        for index, entries in enumerate(self.sets):
+            if colors <= set(entries):
+                return index
+        for index, entries in enumerate(self.sets):
+            if len(set(entries) | colors) <= self.size - 1:
+                entries.extend(sorted(colors - set(entries)))
+                return index
+        if len(self.sets) >= self.limit:
+            raise ValueError(f'more than {self.limit} palettes are needed')
+        self.sets.append(sorted(colors))
+        return len(self.sets) - 1
+
+    def index(self, palette, color):
+        return 0 if color == self.zero or color is None else self.sets[palette].index(color) + 1
+
+
+def encode_tile(port, grid, sprite=False):
+    """Encode an 8x8 grid of colour indices in the console's tile format."""
+    data = bytearray()
+    if port in ('gb', 'gbc', 'nes'):
+        low, high = [], []
+        for row in grid:
+            lo = hi = 0
+            for value in row:
+                lo = (lo << 1) | (value & 1)
+                hi = (hi << 1) | ((value >> 1) & 1)
+            low.append(lo); high.append(hi)
+            data += bytes((lo, hi))
+        return bytes(low + high) if port == 'nes' else bytes(data)
+    if port == 'gba':
+        return bytes(row[x] | (row[x + 1] << 4) for row in grid for x in range(0, 8, 2))
+    if port in ('lynx',):
+        # 4bpp, two pixels per byte, high nibble is the left pixel.
+        return bytes((row[x] << 4) | row[x + 1] for row in grid for x in range(0, 8, 2))
+    if port == 'wswan':
+        # WonderSwan 4bpp: eight rows of four bitplanes, MSB leftmost.
+        for row in grid:
+            planes = [0, 0, 0, 0]
+            for value in row:
+                for p in range(4):
+                    planes[p] = (planes[p] << 1) | ((value >> p) & 1)
+            data += bytes(planes)
+        return bytes(data)
+    if port in ('ngpc', 'ngp'):
+        # Neo Geo Pocket: eight little-endian u16 row words, 2bpp, left pixel
+        # in bits 15-14. Character RAM stores the same byte stream.
+        for row in grid:
+            word = 0
+            for x, value in enumerate(row):
+                word |= (value & 3) << (14 - x * 2)
+            data += bytes((word & 0xFF, word >> 8))
+        return bytes(data)
+    if port in ('c64', 'vic20', 'zx', 'apple2'):
+        # One-bit-per-pixel characters; bit 7 is the leftmost pixel.
+        return bytes(sum((1 if value else 0) << (7 - x) for x, value in enumerate(row))
+                     for row in grid)
+    if port in ('bbc', 'cpc'):
+        # Mode 5 / CPC Mode 1 interleave the two bitplanes as low/high nibbles,
+        # with the leftmost pixel in bits 7 and 3.
+        data = bytearray()
+        for row in grid:
+            for x in range(0, 8, 4):
+                data.append(((row[x] & 1) << 3) | ((row[x + 1] & 1) << 2) |
+                            ((row[x + 2] & 1) << 1) | (row[x + 3] & 1) |
+                            (((row[x] >> 1) & 1) << 7) | (((row[x + 1] >> 1) & 1) << 6) |
+                            (((row[x + 2] >> 1) & 1) << 5) | (((row[x + 3] >> 1) & 1) << 4))
+        return bytes(data)
+    if port in ('atari8', 'atari5200', 'atari7800'):
+        # Two-bit-per-pixel characters: four pixels per byte, high pair leftmost.
+        return bytes((row[x] << 6) | (row[x + 1] << 4) | (row[x + 2] << 2) | row[x + 3]
+                     for row in grid for x in range(0, 8, 4))
+    if port == 'genesis':
+        return bytes((row[x] << 4) | row[x + 1] for row in grid for x in range(0, 8, 2))
+    if port in ('sms', 'gg'):
+        for row in grid:
+            planes = [0, 0, 0, 0]
+            for value in row:
+                for p in range(4):
+                    planes[p] = (planes[p] << 1) | ((value >> p) & 1)
+            data += bytes(planes)
+        return bytes(data)
+    # PCE background character: rows of (plane0, plane1) then (plane2, plane3).
+    low, high = bytearray(), bytearray()
+    for row in grid:
+        planes = [0, 0, 0, 0]
+        for value in row:
+            for p in range(4):
+                planes[p] = (planes[p] << 1) | ((value >> p) & 1)
+        low += bytes((planes[0], planes[1]))
+        high += bytes((planes[2], planes[3]))
+    return bytes(low + high)
+
+
+def encode_pce_sprite(grid16):
+    """16x16 PCE sprite pattern: four planes of sixteen little-endian words."""
+    data = bytearray()
+    for p in range(4):
+        for row in grid16:
+            word = 0
+            for value in row:
+                word = (word << 1) | ((value >> p) & 1)
+            data += bytes((word & 255, word >> 8))
+    return bytes(data)
+
+
+def parse_tones(path, port):
+    notes = []
+    for line in path.read_text(encoding='ascii').splitlines():
+        line = line.split('#', 1)[0].strip()
+        if not line:
+            continue
+        freq, duration = map(int, line.split())
+        if (freq and not 64 <= freq <= 4000) or not 1 <= duration <= 255:
+            raise ValueError(f'invalid tone in {path}')
+        if not freq:
+            period = 0
+        elif port in ('gb', 'gbc', 'gba'):
+            period = max(1, min(2047, 2048 - round(131072 / freq)))
+        elif port == 'nes':
+            period = max(1, min(2047, round(1789773 / (16 * freq)) - 1))
+        elif port == 'c64':
+            period = max(1, min(65535, round(985248 / freq)))
+        elif port == 'vic20':
+            # VIC-I voice 2 (alto, divider 64): f = 1022727 / (64 * (127 - n)).
+            # Stored as 1..127; plat_vic20.c sets bit 7 (0x80) to enable voice.
+            period = max(1, min(126, 127 - round(15980 / freq)))
+        elif port == 'zx':
+            # 48K beeper: the platform toggles every ``period`` T-states.
+            period = max(1, min(65535, round(3500000 / (2 * freq))))
+        elif port == 'cpc':
+            # AY-3-8912 on the CPC runs from a 1 MHz clock.
+            period = max(1, min(4095, round(1000000 / (16 * freq))))
+        elif port == 'apple2':
+            period = max(1, min(65535, round(1000000 / (2 * freq))))
+        elif port == 'bbc':
+            # SN76489: 4 MHz / 32 / period.
+            period = max(1, min(1023, round(4000000 / (32 * freq))))
+        elif port == 'atari7800':
+            # TIA AUDC=0x04 (div-2 pure square): f = 31440 / (2 * (AUDF + 1)).
+            period = max(1, min(31, round(31440 / (2 * freq)) - 1))
+        elif port in ('atari8', 'atari5200'):
+            period = max(1, min(255, round(1789773 / (2 * freq)) - 1))
+        elif port == 'lynx':
+            # MIKEY audio: 8-bit counter, prescaler in the channel control
+            # register (see plat_lynx.c). 16 us prescaler -> counter = 1 MHz / (16*freq).
+            period = max(1, min(255, round(1000000 / (16 * freq))))
+        elif port == 'wswan':
+            # The WonderSwan platform converts the stored Hz value with
+            # WS_SOUND_WAVE_HZ_TO_FREQ at setup time.
+            period = max(1, min(65535, freq))
+        elif port in ('ngpc', 'ngp'):
+            # T6W28 tone divider: F = 3072000 / (32 * period).
+            period = max(1, min(1023, round(3072000 / (32 * freq))))
+        elif port == 'msx':
+            period = max(1, min(4095, round(3579545 / (16 * freq))))
+        else:
+            limit = 1023 if port in ('sms', 'gg') else 4095
+            period = max(1, min(limit, round(3579545 / (32 * freq))))
+        notes.append((period, duration))
+    if not 1 <= len(notes) <= 255:
+        raise ValueError(f'{path} must contain 1..255 tones')
+    return notes
+
+
+def c_array(ctype, name, values, fmt='{}', per_line=16):
+    lines = [f'static const {ctype} {name}[{max(len(values), 1)}] = {{']
+    values = list(values) or [0]
+    for i in range(0, len(values), per_line):
+        lines.append('    ' + ', '.join(fmt.format(v) for v in values[i:i + per_line]) + ',')
+    lines.append('};')
+    return lines
+
+
+def rom_chunks(name, blob, chunks):
+    """Emit one independent-block LZ resource and its chunk table."""
+    lines = c_array('uint8_t', f'{name}_lz', blob, '0x{:02x}')
+    lines.append(f'static const MacoRomChunk {name}_chunks[{max(1, len(chunks))}] = {{')
+    for offset, packed, out in chunks or [(0, 0, 0)]:
+        lines.append(f'    {{{offset}, {packed}, {out}}},')
+    lines.append('};')
+    lines.append(f'#define {name.upper()}_CHUNKS {len(chunks)}')
+    lines.append(f'#define {name.upper()}_COMPRESSED 1')
+    return lines
+
+
+def emit_tiles(name, tiles, port, compress):
+    """Emit tile bytes, optionally behind the portable LZ block format."""
+    raw = b''.join(tiles)
+    if compress:
+        chunk_size = 128 if port == 'nes' else 256
+        blob, chunks = compress_chunks(raw, chunk_size)
+        if worth_compressing(len(raw), blob, chunks):
+            return rom_chunks(name, blob, chunks), True
+    return c_array('uint8_t', name, raw, '0x{:02x}'), False
+
+
+class PceBankPacker:
+    """Place PCE assets in 8 KiB HuCard banks mapped at $6000-$7FFF.
+
+    Banks 0..3 are the fixed 32 KiB code/rodata image; packed assets start at
+    bank 4. Graphics may be split between banks, while maps/columns stay
+    contiguous so the runtime can seek with one bank switch.
+    """
+    BANK = 8192
+
+    def __init__(self, first_bank=4):
+        self.first_bank = first_bank
+        self.banks = []
+
+    def _new_bank(self):
+        self.banks.append(bytearray())
+        return len(self.banks) - 1
+
+    def add(self, data, contiguous=False):
+        data = bytes(data)
+        if contiguous and len(data) > self.BANK:
+            raise ValueError(f'PCE banked resource uses {len(data)} bytes; the window is 8 KiB')
+        descriptors = []
+        position = 0
+        while position < len(data):
+            if not self.banks or len(self.banks[-1]) == self.BANK:
+                self._new_bank()
+            bank = len(self.banks) - 1
+            free = self.BANK - len(self.banks[bank])
+            take = min(free, len(data) - position)
+            descriptors.append((self.first_bank + bank, len(self.banks[bank]), take))
+            self.banks[bank].extend(data[position:position + take])
+            position += take
+            if contiguous:
+                break
+        return descriptors
+
+    def blob(self):
+        return b''.join(bytes(bank) + bytes(self.BANK - len(bank)) for bank in self.banks) if self.banks else b''
+
+
+
+
+def nes_boot_nametables(cells, meta_tile, meta_pal):
+    """Two adjacent 32x30 nametables and attributes for a camera at x=0."""
+    result = []
+    for table in range(2):
+        for row in range(30):
+            for col in range(32):
+                wc = table * 32 + col
+                meta = cells[(row >> 1) * 40 + (wc >> 1)] if wc < 80 else 0
+                result.append(meta_tile[meta * 4 + (row & 1) * 2 + (wc & 1)])
+        for ar in range(8):
+            for ac in range(8):
+                value = 0
+                for dy in range(2):
+                    for dx in range(2):
+                        row, wc = ar * 4 + dy * 2, table * 32 + ac * 4 + dx * 2
+                        meta = cells[(row >> 1) * 40 + (wc >> 1)] if row < 30 and wc < 80 else 0
+                        value |= meta_pal[meta * 4] << (dy * 4 + dx * 2)
+                result.append(value)
+    return result
+
+
+def tiled_layer(path):
+    doc = json.loads(path.read_text(encoding='utf-8'))
+    if (doc.get('width') != 40 or doc.get('height') != 15 or doc.get('tilewidth') != 16
+            or doc.get('tileheight') != 16):
+        raise ValueError(f'native 8-bit maps must be 40x15 cells of 16px: {path}')
+    layers = [layer for layer in doc.get('layers', []) if layer.get('type') == 'tilelayer']
+    if len(layers) != 1:
+        raise ValueError(f'native 8-bit maps need exactly one tile layer: {path}')
+    if len(doc.get('tilesets', [])) != 1 or len(layers[0].get('data', [])) != 600:
+        raise ValueError(f'native maps need one tileset and 600 uncompressed tile cells: {path}')
+    tileset = doc['tilesets'][0]
+    first = tileset.get('firstgid', 1)
+    solid = set()
+    if 'source' in tileset:
+        ts = json.loads((path.parent / tileset['source']).read_text(encoding='utf-8'))
+        for tile in ts.get('tiles', []):
+            if any(p.get('name') == 'solid' and p.get('value') is True for p in tile.get('properties', [])):
+                solid.add(tile['id'])
+    cells = []
+    for gid in layers[0]['data']:
+        if not isinstance(gid, int) or gid < 0 or gid & 0xF0000000:
+            raise ValueError(f'native maps do not support flipped/rotated tile cells: {path}')
+        cell = 0 if gid < first else gid - first + 1
+        if cell > 255:
+            raise ValueError(f'native maps support at most 255 metatile IDs: {path}')
+        cells.append(cell)
+    return cells, solid
+
+
+def _nes_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font_lookup,
+                    font_palette, solid_ids):
+    """Build one independent background tileset and map bundle per level.
+
+    Each level gets the shared 65-tile font first, then only the 16x16
+    metatiles its map actually uses. The map is remapped to local metatile
+    IDs, so the runtime never needs a global 256-entry metatile table per
+    level. The result fits one 8 KiB MMC3 bank for every legal 40x15 map.
+
+    Each level also gets an independent four-palette background set (palette 0
+    is always the shared font palette), so levels are no longer forced to share
+    one global set of four palettes.
+    """
+    if tile_png is None:
+        raise ValueError('native nes: Tiled maps need a tile PNG asset')
+    image = read_pixels(tile_png)
+    if not image or not image[0]:
+        raise ValueError('native nes: tile sheet is empty')
+    columns = len(image[0]) // 16
+    if columns < 1:
+        raise ValueError('native nes: tile sheet must be at least 16 pixels wide')
+
+    levels = []
+    for number, (cells, _solid) in enumerate(layers):
+        level_pal = Palettes(4, 4, sky)
+        if level_pal.place(set(font_palette_colors)) != font_palette:
+            raise ValueError('native nes: the font palette must be palette 0 of every level')
+        local_ids = {0: 0}
+        for cell in cells:
+            if cell not in local_ids:
+                local_ids[cell] = len(local_ids)
+        if len(local_ids) > 256:
+            raise ValueError(f'native nes: level {number + 1} uses more than 256 metatiles')
+
+        tiles = list(font_tiles)
+        lookup = dict(font_lookup)
+        metas = [None] * len(local_ids)
+        metas[0] = [(0, font_palette) for _ in range(4)]
+
+        for tile_id, local_id in local_ids.items():
+            if tile_id == 0:
+                continue
+            tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
+            if ty * 16 + 16 > len(image):
+                source_tile = [[None] * 16 for _ in range(16)]
+            else:
+                source_tile = [row[tx * 16:tx * 16 + 16]
+                               for row in image[ty * 16:ty * 16 + 16]]
+            full = [[sky if c is None else quantize(c, 'nes')[1] for c in row]
+                    for row in source_tile]
+            full = _limit_nes_colors(full, sky)
+            full, palette = _place_nes_palette(level_pal, full, sky)
+            quarters = []
+            for qy in (0, 8):
+                for qx in (0, 8):
+                    q = [row[qx:qx + 8] for row in full[qy:qy + 8]]
+                    grid = [[level_pal.index(palette, c) for c in row] for row in q]
+                    data = encode_tile('nes', grid)
+                    key = (data, palette)
+                    if key not in lookup:
+                        lookup[key] = len(tiles)
+                        tiles.append(data)
+                    quarters.append((lookup[key], palette))
+            metas[local_id] = quarters
+
+        if len(tiles) > 256:
+            raise ValueError(
+                f'native nes: level {number + 1} needs {len(tiles)} background tiles; '
+                'the NES background pattern table holds 256 (65 are reserved for the font)')
+
+        meta_tile, meta_pal = [], []
+        for quarters in metas:
+            meta_tile += [tile for tile, _palette in quarters]
+            meta_pal += [palette for _tile, palette in quarters]
+        meta_solid = [0] * len(local_ids)
+        for tile_id, local_id in local_ids.items():
+            if tile_id:
+                meta_solid[local_id] = 1 if (tile_id - 1) in solid_ids else 0
+        levels.append({
+            'tiles': tiles,
+            'tile_count': len(tiles),
+            'meta_tile': meta_tile,
+            'meta_pal': meta_pal,
+            'meta_solid': meta_solid,
+            'meta_count': len(local_ids),
+            'cells': [local_ids[cell] for cell in cells],
+            'palettes': [list(entries) for entries in level_pal.sets],
+        })
+    return levels
+
+
+def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, bank_output=None):
+    """Return the C header text for ``port``.
+
+    ``bank_output`` enables the banked PC Engine layout: large resources move
+    to 8 KiB HuCard banks and the file is written next to the fixed image.
+    """
+    sprites, tile_png, maps, audio = [], None, [], {}
+    for ident, kind, rel in program_assets:
+        path = resolve(source, rel)
+        if kind not in (ASSET_SPRITE, ASSET_TILE, ASSET_TILED, ASSET_SOUND, ASSET_MUSIC):
+            raise ValueError(f'native {port}: unsupported asset type {kind}: {path}')
+        if kind == ASSET_SPRITE:
+            image = read_pixels(path)
+            if len(image) != 16 or any(len(row) != 16 for row in image):
+                raise ValueError(f'native {port}: sprites must be 16x16: {path}')
+            if port in ('gb', 'gbc', 'ngpc', 'ngp'):
+                # Fail early with the offending file and quadrant instead of a
+                # generic palette message during tile packing.
+                for qy in (0, 8):
+                    for qx in (0, 8):
+                        colors = {quantize(c, port)[1]
+                                  for row in image[qy:qy + 8] for c in row[qx:qx + 8]
+                                  if c is not None}
+                        if len(colors) > 3:
+                            raise ValueError(
+                                f'native {port}: sprite {path} uses {len(colors)} opaque '
+                                f'colours in the 8x8 tile at ({qx},{qy}); this console '
+                                f'allows 3 plus transparency. Use assets/4c or assets/gb')
+            if ident not in [s[0] for s in sprites]:
+                sprites.append((ident, image))
+        elif kind == ASSET_TILE and tile_png is None:
+            tile_png = path
+        elif kind == ASSET_TILED:
+            maps.append(path)
+        elif kind in (ASSET_SOUND, ASSET_MUSIC):
+            if path.suffix.lower() != '.m8t':
+                raise ValueError(f'native {port}: audio must use .m8t tones: {path}')
+            if port == 'gba' and kind in audio:
+                raise ValueError('native gba: one music and one sound asset supported')
+            audio.setdefault(kind, (ident, parse_tones(path, port)))
+    if not sprites:
+        sprites = [(0, [[None] * 16 for _ in range(16)])]
+    if level_tilesets:
+        if port != 'nes':
+            raise ValueError('native level tilesets are only available on NES')
+        if len(maps) > MAX_NES_LEVELS:
+            raise ValueError(f'native nes: {len(maps)} maps exceed the {MAX_NES_LEVELS}-level guard; the 512 KiB MMC3 PRG budget is checked by the bank packer')
+    elif len(maps) > 2:
+        if port == 'nes':
+            raise NesCodeBankingRequired(
+                f'{len(maps)} Tiled maps need the banked level profile')
+        raise ValueError(f'native {port}: at most two Tiled maps are supported')
+
+    monochrome = port in ('gb', 'apple2')
+    cell_hires = port in ('c64', 'vic20', 'zx', 'apple2')
+    cell_four = port in ('atari8', 'atari5200')
+    cell_flat = port in ('cpc', 'bbc', 'atari7800')
+    if port in ('gb', 'nes'):
+        sky = quantize(sky, port)[1]
+    if port == 'apple2':
+        sky = quantize(BLACK, port)[1]
+    if port in ('cpc', 'bbc', 'atari7800', 'zx', 'vic20', 'ngpc', 'ngp'):
+        sky = quantize(sky, port)[1]
+    per_tile = port in ('gb', 'gbc', 'nes', 'c64', 'zx', 'ngpc', 'ngp')
+    # The new char-cell ports dedicate the first two rows to a static HUD, so
+    # their camera already starts on a cell boundary.
+    first_row = cam_y // 8 + (0 if port in ('c64', 'vic20', 'atari8', 'atari5200', 'lynx', 'wswan',
+                                            'zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'ngpc', 'ngp') else 2)
+    bg_limit = (16 if port in ('c64', 'vic20', 'ngpc', 'ngp') else 8 if port == 'zx' else
+                1 if port in ('gb', 'apple2', 'cpc', 'bbc', 'atari7800') else
+                4 if port == 'nes' else 8 if per_tile else 1)
+    spr_limit = (16 if port in ('c64', 'vic20', 'ngpc', 'ngp') else 8 if port == 'zx' else
+                 2 if port == 'gb' else 1 if port in ('apple2', 'cpc', 'bbc', 'atari7800') else
+                 4 if port == 'nes' else 8 if per_tile else 1)
+    palette_size = (2 if port in ('c64', 'vic20', 'zx', 'apple2') else
+                    4 if (cell_four or cell_flat or per_tile) else 16)
+    bg_pal = Palettes(palette_size, bg_limit, sky, port)
+    if cell_four or cell_flat:
+        # These bitmap modes expose one four-colour global palette. Sharing it
+        # between the playfield and sprites avoids a mid-frame palette change.
+        spr_pal = bg_pal
+    else:
+        spr_pal = Palettes(palette_size, spr_limit, None, port)
+    white, black = quantize(WHITE, port)[1], quantize(BLACK, port)[1]
+    font_palette = bg_pal.place({white} if cell_hires else {white, black})
+
+    # Background tiles: 0 = sky, 1..64 = font, then level quarters.
+    bg_tiles, bg_lookup = [], {}
+
+    def add_bg(grid_colors, palette):
+        grid = [[bg_pal.index(palette, c) for c in row] for row in grid_colors]
+        data = encode_tile(port, grid)
+        key = (data, palette if per_tile else 0)
+        if key not in bg_lookup:
+            bg_lookup[key] = len(bg_tiles)
+            bg_tiles.append(data)
+        return bg_lookup[key]
+
+    blank = [[None] * 8 for _ in range(8)]
+    add_bg(blank, font_palette)
+    font_colors = ({0: None, 1: white, 2: white} if cell_hires
+                   else {0: None, 1: white, 2: black})
+    for code in range(FONT_FIRST, FONT_FIRST + FONT_COUNT):
+        grid = [[font_colors[v] for v in row] for row in glyph(code)]
+        data = encode_tile(port, [[bg_pal.index(font_palette, c) for c in row] for row in grid])
+        bg_lookup.setdefault((data, font_palette if per_tile else 0), len(bg_tiles))
+        bg_tiles.append(data)                       # keep one tile per character
+
+    metatiles, meta_solid = [], []
+    solid_ids = set()
+    map_cells = []
+    level_data = None
+    if level_tilesets:
+        if not maps:
+            level_data = [{
+                'tiles': list(bg_tiles), 'tile_count': len(bg_tiles),
+                'meta_tile': [0, 0, 0, 0], 'meta_pal': [font_palette] * 4,
+                'meta_solid': [0], 'meta_count': 1, 'cells': [0] * 600,
+            }]
+            map_cells = [[0] * 600]
+        else:
+            layers = [tiled_layer(p) for p in maps]
+            solid_ids = layers[0][1]
+            if any(solid != solid_ids for _, solid in layers):
+                raise ValueError('native maps must share solid tile properties')
+            level_data = _nes_level_data(layers, tile_png, sky, bg_pal.sets[font_palette],
+                                         bg_tiles, bg_lookup, font_palette, solid_ids)
+            map_cells = [level['cells'] for level in level_data]
+    elif maps:
+        layers = [tiled_layer(p) for p in maps]
+        solid_ids = layers[0][1]
+        if any(solid != solid_ids for _, solid in layers):
+            raise ValueError('native maps must share solid tile properties')
+        map_cells = [cells for cells, _ in layers]
+        if tile_png is None:
+            raise ValueError(f'native {port}: Tiled maps need a tile PNG asset')
+        image = read_pixels(tile_png)
+        columns = len(image[0]) // 16
+        used = sorted({c for cells in map_cells for c in cells if c})
+        for tile_id in range(1, max(used, default=0) + 1):
+            tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
+            if ty * 16 + 16 > len(image):
+                source_tile = [[None] * 16 for _ in range(16)]
+            else:
+                source_tile = [r[tx * 16:tx * 16 + 16] for r in image[ty * 16:ty * 16 + 16]]
+            if port == 'nes':
+                full = [[sky if c is None else quantize(c, port)[1] for c in row] for row in source_tile]
+                full = _limit_nes_colors(full, sky)
+                full, palette = _place_nes_palette(bg_pal, full, sky)
+                quarters = []
+                for qy in (0, 8):
+                    for qx in (0, 8):
+                        q = [row[qx:qx + 8] for row in full[qy:qy + 8]]
+                        quarters.append((add_bg(q, palette), palette))
+            elif cell_four or port == 'lynx':
+                full = [[sky if c is None else quantize(c, port)[1] for c in row] for row in source_tile]
+                full, palette = _place_nes_palette(bg_pal, full, sky)
+                quarters = []
+                for qy in (0, 8):
+                    for qx in (0, 8):
+                        q = [row[qx:qx + 8] for row in full[qy:qy + 8]]
+                        quarters.append((add_bg(q, palette), palette))
+            elif cell_hires:
+                quarters = []
+                for qy in (0, 8):
+                    for qx in (0, 8):
+                        q = split8(source_tile, qx, qy)
+                        q = [[sky if c is None else quantize(c, port)[1] for c in row] for row in q]
+                        q = _limit_colors(q, sky, 1)
+                        palette = bg_pal.place({c for row in q for c in row if c not in (None, sky)})
+                        quarters.append((add_bg(q, palette), palette))
+            elif cell_flat:
+                quarters = []
+                for qy in (0, 8):
+                    for qx in (0, 8):
+                        q = split8(source_tile, qx, qy)
+                        q = [[sky if c is None else quantize(c, port)[1] for c in row] for row in q]
+                        q = _limit_colors(q, sky, 3)
+                        palette = bg_pal.place({c for row in q for c in row if c not in (None, sky)})
+                        quarters.append((add_bg(q, palette), palette))
+            else:
+                quarters = []
+                for qy in (0, 8):
+                    for qx in (0, 8):
+                        q = split8(source_tile, qx, qy)
+                        q = [[sky if c is None else quantize(c, port)[1] for c in row] for row in q]
+                        palette = bg_pal.place({c for row in q for c in row})
+                        quarters.append((add_bg(q, palette), palette))
+            metatiles.append(quarters)
+            meta_solid.append(1 if (tile_id - 1) in solid_ids else 0)
+
+    # Sprites: 4 tiles each (8x16 order TL, BL, TR, BR); SMS/GG add mirrored copies.
+    # Identical frames share one tile block. NES sprites are four independent
+    # 8x8 OAM patterns, so those patterns are deduplicated individually and a
+    # per-quadrant index table is emitted (the hardware allows non-contiguous
+    # patterns there). The other ports need a contiguous 2x2/8x16 block, so
+    # only complete frames can be shared on those machines.
+    sprite_tiles, sprite_info = [], []
+    frame_lookup = {}
+    pattern_lookup = {}
+    sprite_quadrant_tile, sprite_quadrant_pal = [], []
+    sprite_quarter_pal = []
+    c64_flip_base, c64_color = [], []
+    nes_frames = []
+
+    def add_pattern(data):
+        index = pattern_lookup.get(data)
+        if index is None:
+            index = len(sprite_tiles)
+            pattern_lookup[data] = index
+            sprite_tiles.append(data)
+        return index
+
+    for ident, image in sprites:
+        q = [[None if c is None else quantize(c, port)[1] for c in row] for row in image]
+        if port == 'c64':
+            # VIC-II hardware sprites are 24x21, one colour per sprite, and
+            # cannot be mirrored by the chip. Emit 16x16 masks centred in the
+            # hardware cell, plus a pre-mirrored copy; identical masks share
+            # one 64-byte pattern even when their colour differs.
+            from collections import Counter
+            opaque = [c for row in q for c in row if c is not None]
+            color = quantize(Counter(opaque).most_common(1)[0][0], 'c64')[0] if opaque else 0
+            bases = []
+            for mirror in (0, 1):
+                data = bytearray(64)
+                for y in range(16):
+                    for x in range(16):
+                        if image[y][x] is None:
+                            continue
+                        px = 4 + (15 - x if mirror else x)
+                        py = 2 + y
+                        data[py * 3 + (px >> 3)] |= 1 << (7 - (px & 7))
+                bases.append(add_pattern(bytes(data)))
+            base, palette = bases[0], color
+            c64_flip_base.append(bases[1])
+            c64_color.append(color)
+        elif port == 'vic20':
+            # VIC-20 has no hardware sprites; four hires characters are the
+            # smallest unit that still lets each 8x8 quadrant keep its own
+            # foreground colour from the cell colour table.
+            tiles, palettes = [], []
+            for qx in (0, 8):
+                for qy in (0, 8):
+                    colors = [row[qx:qx + 8] for row in q[qy:qy + 8]]
+                    colors = _limit_colors(colors, None, 1)
+                    pal = spr_pal.place({c for row in colors for c in row if c is not None})
+                    grid = [[spr_pal.index(pal, c) for c in row] for row in colors]
+                    tiles.append(encode_tile(port, grid))
+                    palettes.append(pal)
+            key = (tuple(tiles), tuple(palettes))
+            shared = frame_lookup.get(key)
+            if shared is None:
+                base = len(sprite_tiles)
+                sprite_tiles.extend(tiles)
+                frame_lookup[key] = (base, tuple(palettes))
+            else:
+                base, palettes = shared
+            sprite_quarter_pal.extend(palettes)
+            palette = 0
+        elif port == 'nes':
+            tiles, palettes, tile_data = [], [], []
+            for qx in (0, 8):
+                for qy in (0, 8):
+                    colors = [row[qx:qx + 8] for row in q[qy:qy + 8]]
+                    colors = _limit_nes_colors(colors, None)
+                    colors, palette = _place_nes_palette(spr_pal, colors, None)
+                    grid = [[spr_pal.index(palette, c) for c in row] for row in colors]
+                    data = encode_tile(port, grid)
+                    tile_data.append(data)
+                    tiles.append(add_pattern(data))
+                    palettes.append(palette)
+            palette = tuple(palettes)
+            base = min(tiles)
+            sprite_quadrant_tile.extend(tiles)
+            sprite_quadrant_pal.extend(palettes)
+            nes_frames.append((ident, tile_data, palettes))
+        else:
+            if port in ('atari8', 'atari5200', 'atari7800', 'lynx'):
+                colors, palette = _place_nes_palette(
+                    spr_pal, q, sky if port in ('atari8', 'atari5200', 'atari7800') else None)
+                grid = [[spr_pal.index(palette, c) for c in row] for row in colors]
+            elif port == 'apple2':
+                # HGR is monochrome here: every opaque sprite pixel is white.
+                palette = 0
+                grid = [[0 if c is None else 1 for c in row] for row in q]
+            elif port == 'zx':
+                colors = _limit_colors(q, None, 1)
+                palette = spr_pal.place({c for row in colors for c in row if c is not None})
+                grid = [[spr_pal.index(palette, c) for c in row] for row in colors]
+            elif port in ('cpc', 'bbc', 'atari7800'):
+                colors = _limit_colors(q, None, 3)
+                palette = spr_pal.place({c for row in colors for c in row if c is not None})
+                grid = [[spr_pal.index(palette, c) for c in row] for row in colors]
+            else:
+                palette = spr_pal.place({c for row in q for c in row if c is not None})
+                grid = [[spr_pal.index(palette, c) for c in row] for row in q]
+            if port == 'gba':
+                tiles = [encode_tile(port, [row[qx:qx + 8] for row in grid[qy:qy + 8]])
+                         for qy in (0, 8) for qx in (0, 8)]
+            elif port == 'pce':
+                tiles = [encode_pce_sprite(grid)]
+            else:
+                variants = [grid]
+                if port in ('sms', 'gg'):
+                    variants.append([list(reversed(row)) for row in grid])
+                tiles = [encode_tile(port, [row[qx:qx + 8] for row in g[qy:qy + 8]])
+                         for g in variants for qx in (0, 8) for qy in (0, 8)]
+            key = (port, palette, tuple(tiles))
+            shared = frame_lookup.get(key)
+            if shared is None:
+                base = len(sprite_tiles)
+                sprite_tiles.extend(tiles)
+                frame_lookup[key] = (base, palette)
+            else:
+                base, palette = shared
+        sprite_info.append((ident, base, palette))
+
+    use_quadrant_tiles = False
+    if port == 'nes':
+        saved_patterns = 4 * len(nes_frames) - len(pattern_lookup)
+        use_quadrant_tiles = saved_patterns >= 8
+        if not use_quadrant_tiles:
+            # The per-quadrant index table costs more NES code than a handful
+            # of shared patterns save. Fall back to contiguous 4-tile frames,
+            # still sharing complete identical frames.
+            sprite_tiles.clear()
+            sprite_quadrant_tile.clear()
+            sprite_quadrant_pal.clear()
+            frame_map, rebuilt = {}, []
+            for ident, tile_data, palettes in nes_frames:
+                key = (tuple(tile_data), tuple(palettes))
+                shared = frame_map.get(key)
+                if shared is None:
+                    base = len(sprite_tiles)
+                    sprite_tiles.extend(tile_data)
+                    frame_map[key] = (base, tuple(palettes))
+                else:
+                    base, palettes = shared
+                sprite_quadrant_pal.extend(palettes)
+                rebuilt.append((ident, base, tuple(palettes)))
+            sprite_info = rebuilt
+
+    # Palettes in native colour format.
+    def native_palette(entries, zero):
+        colors = [quantize(zero, port)[0] if zero else 0] + [quantize(c, port)[0] for c in entries]
+        return colors + [0] * ((4 if per_tile else 16) - len(colors))
+
+    bg_palettes = [native_palette(s, sky) for s in bg_pal.sets]
+    if port == 'nes':
+        # The NES background palette is always four 4-colour sets; pad unused
+        # slots so MACO_BG_FADE_STRIDE stays 16 for both profiles.
+        while len(bg_palettes) < 4:
+            bg_palettes.append(native_palette([], sky))
+    spr_palettes = [native_palette(s, None) for s in spr_pal.sets] or [[0] * (4 if per_tile else 16)]
+    if port == 'gb' and len(spr_palettes) < 2:
+        spr_palettes.append([0] * 4)
+    # Metatile quarters and shared map payloads are computed before emitting
+    # so the same byte streams can be either written raw or packed as LZ blocks.
+    meta_tile = [0, 0, 0, 0]
+    meta_pal = [font_palette] * 4
+    for quarters in metatiles:
+        meta_tile += [t for t, _ in quarters]
+        meta_pal += [p for _, p in quarters]
+    meta_solid_values = [0] + meta_solid
+
+    no_columns = port in ('vic20', 'apple2', 'bbc')
+    unique_maps, map_image_ids = [], []
+    map_columns, map_attrs = {}, {}
+    if level_data is None:
+        for n in range(max(1, len(map_cells))):
+            cells = map_cells[n] if n < len(map_cells) else (map_cells[0] if map_cells else [0] * 600)
+            image_id = next((i for i, existing in enumerate(unique_maps) if existing == cells), None)
+            if image_id is None:
+                image_id = len(unique_maps)
+                unique_maps.append(cells)
+                if port != 'nes' and not no_columns:
+                    tiles, attrs = [], []
+                    for wc in range(80):
+                        for wr in range(first_row, 30):
+                            meta = cells[(wr >> 1) * 40 + (wc >> 1)]
+                            q = meta * 4 + (wr & 1) * 2 + (wc & 1)
+                            tiles.append(meta_tile[q])
+                            attrs.append(meta_pal[q])
+                    map_columns[image_id] = tiles
+                    if per_tile:
+                        map_attrs[image_id] = attrs
+            map_image_ids.append(image_id)
+
+    compress_ports = port in ('nes', 'gbc', 'sms', 'gg', 'c64',
+                              'zx', 'cpc')
+    pce_banked = port == 'pce' and bank_output is not None
+    compress_bg = compress_ports and level_data is None
+    compress_sprites = compress_ports
+    if port in ('sms', 'gg') and len(sprite_tiles) > 255:
+        # GBDK's set_sprite_4bpp_data() takes an 8-bit start; one raw call is
+        # the only safe way to upload more than 255 sprite patterns.
+        compress_sprites = False
+    if port == 'nes':
+        # NROM is the tight profile. The shared decoder costs roughly 1 KiB of
+        # 6502 code, so only spend it when the two graphics blocks save more
+        # than that. Banked NES profiles have plenty of PRG; leave them raw.
+        compress_sprites = level_data is None
+        if level_data is None:
+            bg_raw = b''.join(bg_tiles)
+            sprite_raw = b''.join(sprite_tiles)
+            bg_blob, bg_chunks = compress_chunks(bg_raw, 128)
+            sprite_blob, sprite_chunks = compress_chunks(sprite_raw, 128)
+            savings = (len(bg_raw) + len(sprite_raw) -
+                       (len(bg_blob) + len(sprite_blob) + 6 * (len(bg_chunks) + len(sprite_chunks)) + 12))
+            if savings < 1536:
+                compress_bg = compress_sprites = False
+    compress_maps = compress_ports and port != 'nes' and level_data is None
+    compress_cols = compress_maps
+    compress_attrs = compress_maps and per_tile
+    map_lz, col_lz, attr_lz = {}, {}, {}
+    if compress_maps:
+        def packed_payloads(payloads):
+            packed, total = {}, 6
+            for key, values in payloads.items():
+                raw = bytes(values)
+                blob, chunks = compress_chunks(raw, 256)
+                packed[key] = (blob, chunks)
+                total += len(blob) + 6 * len(chunks) + 6
+            return packed, total
+        map_lz, map_packed = packed_payloads({i: values for i, values in enumerate(unique_maps)})
+        if map_packed >= sum(len(values) for values in unique_maps) + 6:
+            compress_maps = False
+            map_lz = {}
+    if compress_cols:
+        col_lz, col_packed = ({}, 6)
+        for key, values in map_columns.items():
+            blob, chunks = compress_chunks(bytes(values), 256)
+            col_lz[key] = (blob, chunks)
+            col_packed += len(blob) + 6 * len(chunks) + 6
+        if col_packed >= sum(len(values) for values in map_columns.values()) + 6:
+            compress_cols = False
+            col_lz = {}
+    if compress_attrs:
+        attr_lz, attr_packed = ({}, 6)
+        for key, values in map_attrs.items():
+            blob, chunks = compress_chunks(bytes(values), 256)
+            attr_lz[key] = (blob, chunks)
+            attr_packed += len(blob) + 6 * len(chunks) + 6
+        if attr_packed >= sum(len(values) for values in map_attrs.values()) + 6:
+            compress_attrs = False
+            attr_lz = {}
+    compress_maps = compress_maps and bool(unique_maps)
+    compress_cols = compress_cols and bool(map_columns)
+    compress_attrs = compress_attrs and bool(map_attrs)
+    use_compression = compress_bg or compress_sprites or compress_maps or compress_cols or compress_attrs
+
+    lines = ['/* Generated by tools/make_native_8bit_assets.py */',
+             '#ifndef MACO_STDINT', '#include <stdint.h>', '#endif',
+             f'#define MACO_FONT_BASE 1', f'#define MACO_FONT_FIRST {FONT_FIRST}', f'#define MACO_FONT_COUNT {FONT_COUNT}',
+             f'#define MACO_SPRITE_COUNT {len(sprite_info)}', f'#define MACO_SPRITE_TILE_BYTES {len(sprite_tiles[0])}',
+             f'#define MACO_SPRITE_TILE_COUNT {len(sprite_tiles)}',
+             f'#define MACO_BG_PALETTES {len(bg_palettes)}', f'#define MACO_SPR_PALETTES {len(spr_palettes)}',
+             f'#define MACO_FONT_PALETTE {font_palette}']
+    if level_data is None:
+        lines += [f'#define MACO_BG_TILE_COUNT {len(bg_tiles)}',
+                  f'#define MACO_BG_TILE_BYTES {len(bg_tiles[0])}',
+                  f'#define MACO_META_COUNT {len(metatiles)}']
+    else:
+        lines += ['#define MACO_BG_TILE_BYTES 16',
+                  f'#define MACO_NES_LEVEL_COUNT {len(level_data)}']
+    lines.append(f'#ifndef MACO_MAP_COUNT\n#define MACO_MAP_COUNT {len(map_cells)}\n#endif')
+    if level_data is None and len(bg_tiles) > (256 if port in ('gbc', 'nes', 'c64', 'vic20', 'atari8', 'atari5200', 'lynx',
+                                                               'zx', 'cpc', 'apple2', 'bbc', 'atari7800') else 448):
+        if port == 'nes':
+            raise NesCodeBankingRequired(
+                f'{len(bg_tiles)} background tiles exceed one NROM pattern table')
+        raise ValueError(f'native {port}: {len(bg_tiles)} background tiles exceed VRAM')
+    if port == 'nes' and len(sprite_tiles) > 256:
+        raise ValueError('native nes: sprite patterns exceed the 256-tile sprite pattern table')
+    if port == 'c64' and len(sprite_tiles) > 32:
+        raise ValueError('native c64: more than 32 24x21 sprite patterns; '
+                         'only $D000-$D7FF is available below colour RAM')
+    if port == 'vic20' and len(bg_tiles) + len(sprite_tiles) > 256:
+        raise ValueError('native vic20: background and sprite characters exceed the 256-character set')
+    if port == 'wswan' and (len(bg_tiles) > 512 or len(sprite_tiles) > 512):
+        raise ValueError('native wswan: background/sprite tiles exceed their 512-tile banks')
+    if port in ('ngpc', 'ngp') and len(bg_tiles) + len(sprite_tiles) > 512:
+        raise ValueError('native ngpc: background and sprite tiles exceed the 512-tile Character RAM')
+    if use_compression:
+        # Defined before the header so the shared decoder is only compiled for
+        # ports that actually reference it (uncompressed bitmap builds such as
+        # BBC/Apple II/VIC-20 cannot afford the extra bytes).
+        lines[1:1] = ['#define MACO_LZ_NEEDED 1', '#include "maco_compress.h"', '']
+    if level_data is None:
+        if port == 'nes':
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKGFX")', '#endif']
+        if not pce_banked:
+            bg_lines, _ = emit_tiles('maco_bg_tiles', bg_tiles, port, compress_bg)
+            sprite_lines, _ = emit_tiles('maco_sprite_tiles', sprite_tiles, port, compress_sprites)
+            lines += bg_lines
+            lines += sprite_lines
+        if port == 'nes':
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
+        if port in ('ngpc', 'ngp'):
+            lines.append(f'#define MACO_SPRITE_TILE_BASE {len(bg_tiles)}')
+    else:
+        lines += ['extern const uint8_t maco_nes_level_bank[];',
+                  'extern const uint8_t maco_nes_level_count;',
+                  'extern const uint8_t maco_nes_sprite_bank;',
+                  '#pragma rodata-name(push, "NESSPR")']
+        sprite_lines, _ = emit_tiles('maco_sprite_tiles', sprite_tiles, port, compress_sprites)
+        lines += sprite_lines
+        lines += ['#pragma rodata-name(pop)']
+        for number, level in enumerate(level_data):
+            lines += [f'#pragma rodata-name(push, "NESLVL_{number}")']
+            lines += c_array('uint8_t', f'maco_l{number}_tiles',
+                             b''.join(level['tiles']), '0x{:02x}')
+            lines += c_array('uint8_t', f'maco_l{number}_meta_tile', level['meta_tile'])
+            lines += c_array('uint8_t', f'maco_l{number}_meta_pal', level['meta_pal'])
+            lines += c_array('uint8_t', f'maco_l{number}_meta_solid', level['meta_solid'])
+            lines += c_array('uint8_t', f'maco_l{number}_cells', level['cells'], per_line=40)
+            level_pals = [native_palette(entries, sky) for entries in level['palettes']]
+            while len(level_pals) < 4:
+                level_pals.append(native_palette([], sky))
+            flat_pal = [c for p in level_pals for c in p]
+            lines += c_array('uint8_t', f'maco_l{number}_bg_fade',
+                             [_fade_color('nes', c, fade) for fade in range(5) for c in flat_pal],
+                             '0x{:02x}')
+            lines += ['#pragma rodata-name(pop)']
+        indexes = ', '.join(f'maco_l{number}' for number in range(len(level_data)))
+        lines.append('static const uint8_t *const maco_level_tiles[] = {'
+                     + ', '.join(f'maco_l{number}_tiles' for number in range(len(level_data))) + '};')
+        lines.append('static const uint16_t maco_level_tile_count[] = {'
+                     + ', '.join(str(level['tile_count']) for level in level_data) + '};')
+        lines.append('static const uint8_t *const maco_level_meta_tile[] = {'
+                     + ', '.join(f'maco_l{number}_meta_tile' for number in range(len(level_data))) + '};')
+        lines.append('static const uint8_t *const maco_level_meta_pal[] = {'
+                     + ', '.join(f'maco_l{number}_meta_pal' for number in range(len(level_data))) + '};')
+        lines.append('static const uint8_t *const maco_level_meta_solid[] = {'
+                     + ', '.join(f'maco_l{number}_meta_solid' for number in range(len(level_data))) + '};')
+        lines.append('static const uint8_t *const maco_level_cells[] = {'
+                     + ', '.join(f'maco_l{number}_cells' for number in range(len(level_data))) + '};')
+        lines.append('static const uint8_t *const maco_level_bg_fade[] = {'
+                     + ', '.join(f'maco_l{number}_bg_fade' for number in range(len(level_data))) + '};')
+    ctype = 'uint8_t' if port in ('sms', 'c64', 'vic20', 'atari8', 'atari5200',
+                                  'zx', 'cpc', 'apple2', 'bbc', 'atari7800') else 'uint16_t'
+    no_runtime_palette = port in ('apple2', 'cpc', 'bbc', 'atari7800')
+    if port != 'nes' and not no_runtime_palette:
+        lines += c_array(ctype, 'maco_bg_palette', [c for p in bg_palettes for c in p], '0x{:04x}')
+        lines += c_array(ctype, 'maco_spr_palette', [c for p in spr_palettes for c in p], '0x{:04x}')
+    # Pre-faded palettes (levels 0..8) avoid multiplications at run time.
+    if not no_runtime_palette:
+        for name, palettes in (('bg', bg_palettes), ('spr', spr_palettes)):
+            flat = [c for p in palettes for c in p]
+            levels = range(5) if port == 'nes' else range(9)
+            lines += c_array(ctype, f'maco_{name}_fade',
+                             [_fade_color(port, c, level) for level in levels for c in flat],
+                             '0x{:04x}')
+            lines.append(f'#define MACO_{name.upper()}_FADE_STRIDE {len(flat)}')
+    sky_native = quantize(sky, port)[0]
+    lines.append(f'#define MACO_SKY_COLOR 0x{sky_native:04x}')
+    top = max(i for i, _, _ in sprite_info)
+    slot = [0xFF] * (top + 1)
+    for n, (ident, _, _) in enumerate(sprite_info):
+        slot[ident] = n
+    lines += c_array('uint8_t', 'maco_sprite_slot', slot)
+    lines += c_array('uint16_t' if port in ('ngpc', 'ngp') else 'uint8_t',
+                     'maco_sprite_base', [b for _, b, _ in sprite_info])
+    if port == 'c64':
+        lines += c_array('uint8_t', 'maco_sprite_flip_base', c64_flip_base)
+    if port == 'vic20':
+        lines.append('#define MACO_SPRITE_QUARTER_PALETTES 1')
+        lines += c_array('uint8_t', 'maco_sprite_qpal', sprite_quarter_pal)
+    if port == 'nes':
+        if use_quadrant_tiles:
+            lines.append('#define MACO_SPRITE_QUADRANT_TILES 1')
+            lines += c_array('uint8_t', 'maco_sprite_quadrant_tile', sprite_quadrant_tile)
+        lines += c_array('uint8_t', 'maco_sprite_quadrant_pal', sprite_quadrant_pal)
+    elif port not in ('apple2', 'cpc', 'bbc', 'atari7800'):
+        lines += c_array('uint8_t', 'maco_sprite_pal', [p for _, _, p in sprite_info])
+    lines.append(f'#define MACO_SPRITE_ID_MAX {top}')
+    if level_data is None:
+        # Metatile quarters: TL, TR, BL, BR tile numbers and palettes; index 0 = sky.
+        # The precomputed-column ports do not need these at run time.
+        if port not in ('zx', 'cpc', 'atari7800'):
+            lines += c_array('uint8_t' if port in ('gbc', 'c64', 'vic20', 'atari8', 'atari5200') else 'uint16_t',
+                             'maco_meta_tile', meta_tile)
+        if port not in ('zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'vic20'):
+            lines += c_array('uint8_t', 'maco_meta_pal', meta_pal)
+        lines += c_array('uint8_t', 'maco_meta_solid', meta_solid_values)
+        if port == 'nes' and map_cells:
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKMAP")', '#endif']
+            boot_modes = []
+            for n, cells in enumerate(map_cells):
+                if n and cells == map_cells[0]:
+                    boot_modes.append(('alias', 0))
+                    continue
+                boot = nes_boot_nametables(cells, meta_tile, meta_pal)
+                # The boot nametable is uploaded during a level change while the
+                # PPU is off; a C LZ pass there would leave the screen blank for
+                # too many frames on a 1.79 MHz NES. Keep this table raw and
+                # compress only tiles/sprites, which are expanded once at boot.
+                lines += [f'#define MACO_NES_BOOT_MAP_{n}_COMPRESSED 0']
+                lines += c_array('uint8_t', f'maco_nes_boot_map_{n}', boot, '0x{:02x}')
+                boot_modes.append(('unique', n, False))
+            if len(map_cells) == 1:
+                boot_modes.append(('alias', 0))
+            while len(boot_modes) < 2:
+                boot_modes.append(('alias', 0))
+            for n, mode in enumerate(boot_modes):
+                if mode[0] != 'alias':
+                    continue
+                source = mode[1]
+                compressed = boot_modes[source][2]
+                if compressed:
+                    lines += [f'#define MACO_NES_BOOT_MAP_{n}_COMPRESSED 1',
+                              f'#define maco_nes_boot_map_{n}_lz maco_nes_boot_map_{source}_lz',
+                              f'#define maco_nes_boot_map_{n}_chunks maco_nes_boot_map_{source}_chunks',
+                              f'#define MACO_NES_BOOT_MAP_{n}_CHUNKS MACO_NES_BOOT_MAP_{source}_CHUNKS']
+                else:
+                    lines += [f'#define MACO_NES_BOOT_MAP_{n}_COMPRESSED 0',
+                              f'#define maco_nes_boot_map_{n} maco_nes_boot_map_{source}']
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
+        map_count = len(map_cells)
+        if port == 'nes':
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKMAP")', '#endif']
+        for image_id, cells in enumerate(unique_maps):
+            if pce_banked:
+                continue
+            if port != 'nes' and compress_maps and image_id in map_lz:
+                blob, chunks = map_lz[image_id]
+                lines += rom_chunks(f'maco_map_{image_id}', blob, chunks)
+                lines += [f'static uint8_t maco_map_{image_id}[{len(cells)}];']
+            else:
+                lines += c_array('uint8_t', f'maco_map_{image_id}', cells, per_line=40)
+        if port == 'nes':
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
+        if port != 'nes' and not pce_banked and not no_columns:
+            for image_id in range(len(unique_maps)):
+                values = map_columns[image_id]
+                if compress_cols and image_id in col_lz:
+                    blob, chunks = col_lz[image_id]
+                    lines += rom_chunks(f'maco_col_{image_id}', blob, chunks)
+                    lines += [f'static uint8_t maco_col_{image_id}[{len(values)}];']
+                else:
+                    lines += c_array('uint16_t' if port in ('ngpc', 'ngp') else 'uint8_t',
+                                     f'maco_col_{image_id}', values, per_line=30 - first_row)
+                if per_tile:
+                    attrs = map_attrs[image_id]
+                    if compress_attrs and image_id in attr_lz:
+                        blob, chunks = attr_lz[image_id]
+                        lines += rom_chunks(f'maco_colattr_{image_id}', blob, chunks)
+                        lines += [f'static uint8_t maco_colattr_{image_id}[{len(attrs)}];']
+                    else:
+                        lines += c_array('uint8_t', f'maco_colattr_{image_id}', attrs, per_line=30 - first_row)
+            if len(map_image_ids) == 1 or map_image_ids[1] == map_image_ids[0]:
+                lines.append('#define maco_map_1 maco_map_0')
+                lines.append('#define maco_col_1 maco_col_0')
+                if compress_cols:
+                    lines.append('#define maco_col_1_lz maco_col_0_lz')
+                    lines.append('#define maco_col_1_chunks maco_col_0_chunks')
+                    lines.append('#define MACO_COL_1_CHUNKS MACO_COL_0_CHUNKS')
+                    lines.append('#define MACO_COL_1_COMPRESSED 1')
+                if per_tile:
+                    lines.append('#define maco_colattr_1 maco_colattr_0')
+                    if compress_attrs:
+                        lines.append('#define maco_colattr_1_lz maco_colattr_0_lz')
+                        lines.append('#define maco_colattr_1_chunks maco_colattr_0_chunks')
+                        lines.append('#define MACO_COLATTR_1_CHUNKS MACO_COLATTR_0_CHUNKS')
+                        lines.append('#define MACO_COLATTR_1_COMPRESSED 1')
+            lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
+            unpack_lines = []
+            for image_id in range(len(unique_maps)):
+                if compress_maps and image_id in map_lz:
+                    unpack_lines.append(
+                        f'    maco_lz_expand(maco_map_{image_id}_lz, maco_map_{image_id}_chunks, '
+                        f'MACO_MAP_{image_id}_CHUNKS, maco_map_{image_id});')
+                if compress_cols and image_id in col_lz:
+                    unpack_lines.append(
+                        f'    maco_lz_expand(maco_col_{image_id}_lz, maco_col_{image_id}_chunks, '
+                        f'MACO_COL_{image_id}_CHUNKS, maco_col_{image_id});')
+                if per_tile and compress_attrs and image_id in attr_lz:
+                    unpack_lines.append(
+                        f'    maco_lz_expand(maco_colattr_{image_id}_lz, maco_colattr_{image_id}_chunks, '
+                        f'MACO_COLATTR_{image_id}_CHUNKS, maco_colattr_{image_id});')
+            if unpack_lines:
+                lines += ['static void maco_unpack_rom(void) {', *unpack_lines, '}']
+            else:
+                lines.append('#define maco_unpack_rom()')
+        elif port != 'nes' and no_columns:
+            if len(map_image_ids) == 1 or map_image_ids[1] == map_image_ids[0]:
+                lines.append('#define maco_map_1 maco_map_0')
+            lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
+            lines.append('#define maco_unpack_rom()')
+        if pce_banked:
+            lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
+            lines.append('#define maco_unpack_rom()')
+    else:
+        lines.append('#define maco_unpack_rom()')
+    for kind, prefix in ((ASSET_MUSIC, 'music'), (ASSET_SOUND, 'sfx')):
+        ident, notes = audio.get(kind, (0, [(0, 1)]))
+        lines.append(f'#define MACO_{prefix.upper()}_ID {ident}')
+        lines.append(f'#define MACO_{prefix.upper()}_LEN {len(notes)}')
+        lines += c_array('uint16_t', f'maco_{prefix}_period', [n[0] for n in notes])
+        lines += c_array('uint8_t', f'maco_{prefix}_frames', [n[1] for n in notes])
+    if pce_banked:
+        packer = PceBankPacker()
+        bg_desc = packer.add(b''.join(bg_tiles)) or [(0, 0, 0)]
+        sprite_desc = packer.add(b''.join(sprite_tiles)) or [(0, 0, 0)]
+        map_desc, col_desc = {}, {}
+        for image_id, cells in enumerate(unique_maps):
+            map_desc[image_id] = packer.add(bytes(cells), contiguous=True)
+        for image_id, values in map_columns.items():
+            col_desc[image_id] = packer.add(bytes(values), contiguous=True)
+        if len(packer.banks) > 124:
+            raise ValueError(f'PCE banked assets need {len(packer.banks) + 4} HuCard banks; maximum is 128')
+        bank_file = Path(bank_output)
+        bank_file.parent.mkdir(parents=True, exist_ok=True)
+        bank_file.write_bytes(packer.blob())
+        lines += ['#define MACO_PCE_BANKED 1',
+                  'typedef struct { uint8_t bank; uint16_t offset, length; } PceBlob;']
+
+        def pce_blob_array(name, descriptors):
+            lines.append(f'static const PceBlob {name}[{max(1, len(descriptors))}] = {{')
+            for bank, offset, length in descriptors or [(0, 0, 0)]:
+                lines.append(f'    {{{bank}, {offset}, {length}}},')
+            lines.append('};')
+
+        pce_blob_array('maco_pce_bg_chunks', bg_desc)
+        lines.append(f'#define MACO_PCE_BG_CHUNK_COUNT {len(bg_desc)}')
+        pce_blob_array('maco_pce_sprite_chunks', sprite_desc)
+        lines.append(f'#define MACO_PCE_SPRITE_CHUNK_COUNT {len(sprite_desc)}')
+        actual_maps = list(map_image_ids) or [0]
+        while len(actual_maps) < 2:
+            actual_maps.append(actual_maps[0])
+        pce_blob_array('maco_pce_map', [map_desc[image][0] for image in actual_maps])
+        pce_blob_array('maco_pce_col', [col_desc[image][0] for image in actual_maps])
+        lines.append(f'#define MACO_PCE_MAP_COUNT {len(actual_maps)}')
+    text = '\n'.join(lines) + '\n'
+    if port == 'wswan':
+        # The segmented V30 memory model keeps const objects in near .rodata by
+        # default. Move the bulk asset arrays to the far ROM segment; the
+        # platform layer uses far pointers for the same tables.
+        text = re.sub(r'static const (uint8_t|uint16_t) (\w+)\[',
+                      r'static const \1 __far \2[', text)
+    return text
+
+def main():
+    import argparse
+    from native_aot import parse_pcode
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('port', choices=('gbc', 'sms', 'gg', 'pce', 'ngpc', 'ngp'))
+    parser.add_argument('source', type=Path)
+    parser.add_argument('pcode', type=Path)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    program = parse_pcode(args.pcode.read_bytes())
+    cam_y = {'gbc': 96, 'sms': 48, 'gg': 96, 'pce': 16, 'ngpc': 88, 'ngp': 88}[args.port]
+    args.output.write_text(build(program.assets, args.source, args.port, SKY_DEFAULT, cam_y), encoding='ascii')
+
+
+if __name__ == '__main__':
+    main()
+

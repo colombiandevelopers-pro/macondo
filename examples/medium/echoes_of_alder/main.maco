@@ -1,0 +1,215 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// ECHOES OF ALDER
+// An original top-down action adventure in the spirit of NES-era quests.
+// Explore the village, enter the elder's house and the relic cave, find the
+// sword and two relics, then return to the village.  See GAMEPLAY.md.
+#include "config/constants.maco"
+
+#if MACONDO_DESKTOP
+// The desktop HAL draws script-map cells with the declared tile sheet; the
+// console targets use the packaged Tiled maps instead.
+#include "config/script_maps.maco"
+#endif
+
+int game_state = 0;       // 0 title, 1 village, 2 interior, 3 victory, 4 game over
+int screen_index = 0;     // current 16-column play screen
+int room_kind = 0;        // 0 elder house (with healer), 1 relic cave
+int pending_room = 0;
+int scene_change = 0;     // 1 enter room, 2 exit, 4 east screen, 5 west screen
+int dialog_id = 0;
+int dialog_timer = 0;
+int hearts = HEARTS_MAX;
+int keys = 0;
+int has_sword = 0;
+int relic_a = 0;
+int relic_b = 0;
+int hero_invuln = 0;
+int attack_timer = 0;
+int hero_face = 0;        // 0 down, 1 up, 2 left, 3 right
+int hero_x = 0;
+int hero_y = 0;
+int hero_graph = SPR_HERO_DOWN;
+int hero_moving = 0;
+int walk_timer = 0;
+int sword_x = 0;         // directional sword hit point
+int sword_y = 0;
+int camera_left = 0;
+int camera_target = 0;
+int camera_limit = 0;
+int test_x = 0;
+int test_y = 0;
+int solid = 0;
+int player_active = 0;
+int world_active = 0;
+int in_ui = 0;
+int npc_kind = 0;
+int item_kind = 0;
+int enemy_kind = 0;
+int village_spawn_x = VILLAGE_START_X;
+int village_spawn_y = VILLAGE_START_Y;
+int score = 0;
+int high_score = 0;
+int guardian_hp = 2;
+int guardian_cd = 0;
+int gem_taken = 0;
+int relic_count = 0;
+
+#if MACONDO_GB
+ASSET sprite SPR_HERO_DOWN "assets/gb/hero_down.bmp";
+ASSET sprite SPR_HERO_UP "assets/gb/hero_up.bmp";
+ASSET sprite SPR_HERO_SIDE "assets/gb/hero_side.bmp";
+ASSET sprite SPR_HERO_DOWN_WALK "assets/gb/hero_down_walk.bmp";
+ASSET sprite SPR_HERO_UP_WALK "assets/gb/hero_up_walk.bmp";
+ASSET sprite SPR_HERO_SIDE_WALK "assets/gb/hero_side_walk.bmp";
+ASSET sprite SPR_HERO_ATK_DOWN "assets/gb/hero_atk_down.bmp";
+ASSET sprite SPR_HERO_ATK_UP "assets/gb/hero_atk_up.bmp";
+ASSET sprite SPR_HERO_ATK_SIDE "assets/gb/hero_atk_side.bmp";
+ASSET sprite SPR_ELDER "assets/gb/elder.bmp";
+ASSET sprite SPR_HEALER "assets/gb/healer.bmp";
+ASSET sprite SPR_VILLAGER "assets/gb/villager.bmp";
+ASSET sprite SPR_SLIME "assets/gb/slime.bmp";
+ASSET sprite SPR_SLIME_HOP "assets/gb/slime_hop.bmp";
+ASSET sprite SPR_BAT "assets/gb/bat.bmp";
+ASSET sprite SPR_BAT2 "assets/gb/bat2.bmp";
+ASSET sprite SPR_GUARDIAN "assets/gb/guardian.bmp";
+ASSET sprite SPR_GEM "assets/gb/gem.bmp";
+ASSET sprite SPR_HEART "assets/gb/heart.bmp";
+ASSET sprite SPR_HEART_EMPTY "assets/gb/heart_empty.bmp";
+ASSET sprite SPR_KEY "assets/gb/key.bmp";
+ASSET sprite SPR_SWORD "assets/gb/sword.bmp";
+ASSET sprite SPR_RELIC_A "assets/gb/relic_a.bmp";
+ASSET sprite SPR_RELIC_B "assets/gb/relic_b.bmp";
+ASSET sprite SPR_CHEST "assets/gb/chest.bmp";
+ASSET sprite SPR_HUD_MAP "assets/gb/hud_map.bmp";
+ASSET sprite SPR_HUD_MAP_CAVE "assets/gb/hud_map_cave.bmp";
+ASSET sprite SPR_HUD_DOT "assets/gb/hud_dot.bmp";
+#elif MACONDO_GBC || MACONDO_NGPC
+// The Neo Geo Pocket Color also allows three opaque colours plus transparency
+// per 8x8 tile, so it shares the outline-free Game Boy Color sprite set.
+ASSET sprite SPR_HERO_DOWN "assets/gbc/hero_down.bmp";
+ASSET sprite SPR_HERO_UP "assets/gbc/hero_up.bmp";
+ASSET sprite SPR_HERO_SIDE "assets/gbc/hero_side.bmp";
+ASSET sprite SPR_HERO_DOWN_WALK "assets/gbc/hero_down_walk.bmp";
+ASSET sprite SPR_HERO_UP_WALK "assets/gbc/hero_up_walk.bmp";
+ASSET sprite SPR_HERO_SIDE_WALK "assets/gbc/hero_side_walk.bmp";
+ASSET sprite SPR_HERO_ATK_DOWN "assets/gbc/hero_atk_down.bmp";
+ASSET sprite SPR_HERO_ATK_UP "assets/gbc/hero_atk_up.bmp";
+ASSET sprite SPR_HERO_ATK_SIDE "assets/gbc/hero_atk_side.bmp";
+ASSET sprite SPR_ELDER "assets/gbc/elder.bmp";
+ASSET sprite SPR_HEALER "assets/gbc/healer.bmp";
+ASSET sprite SPR_VILLAGER "assets/gbc/villager.bmp";
+ASSET sprite SPR_SLIME "assets/gbc/slime.bmp";
+ASSET sprite SPR_SLIME_HOP "assets/gbc/slime_hop.bmp";
+ASSET sprite SPR_BAT "assets/gbc/bat.bmp";
+ASSET sprite SPR_BAT2 "assets/gbc/bat2.bmp";
+ASSET sprite SPR_GUARDIAN "assets/gbc/guardian.bmp";
+ASSET sprite SPR_GEM "assets/gbc/gem.bmp";
+ASSET sprite SPR_HEART "assets/gbc/heart.bmp";
+ASSET sprite SPR_HEART_EMPTY "assets/gbc/heart_empty.bmp";
+ASSET sprite SPR_KEY "assets/gbc/key.bmp";
+ASSET sprite SPR_SWORD "assets/gbc/sword.bmp";
+ASSET sprite SPR_RELIC_A "assets/gbc/relic_a.bmp";
+ASSET sprite SPR_RELIC_B "assets/gbc/relic_b.bmp";
+ASSET sprite SPR_CHEST "assets/gbc/chest.bmp";
+ASSET sprite SPR_HUD_MAP "assets/gbc/hud_map.bmp";
+ASSET sprite SPR_HUD_MAP_CAVE "assets/gbc/hud_map_cave.bmp";
+ASSET sprite SPR_HUD_DOT "assets/gbc/hud_dot.bmp";
+#else
+ASSET sprite SPR_HERO_DOWN "assets/hero_down.bmp";
+ASSET sprite SPR_HERO_UP "assets/hero_up.bmp";
+ASSET sprite SPR_HERO_SIDE "assets/hero_side.bmp";
+#if !MACONDO_NES
+// The NES code-banked profile is already at its fixed R6/CHR budget; it keeps
+// the single-frame hero sprite.
+ASSET sprite SPR_HERO_DOWN_WALK "assets/hero_down_walk.bmp";
+ASSET sprite SPR_HERO_UP_WALK "assets/hero_up_walk.bmp";
+ASSET sprite SPR_HERO_SIDE_WALK "assets/hero_side_walk.bmp";
+#endif
+ASSET sprite SPR_HERO_ATK_DOWN "assets/hero_atk_down.bmp";
+ASSET sprite SPR_HERO_ATK_UP "assets/hero_atk_up.bmp";
+ASSET sprite SPR_HERO_ATK_SIDE "assets/hero_atk_side.bmp";
+ASSET sprite SPR_ELDER "assets/elder.bmp";
+ASSET sprite SPR_HEALER "assets/healer.bmp";
+ASSET sprite SPR_VILLAGER "assets/villager.bmp";
+ASSET sprite SPR_SLIME "assets/slime.bmp";
+ASSET sprite SPR_BAT "assets/bat.bmp";
+#if !MACONDO_NES
+ASSET sprite SPR_SLIME_HOP "assets/slime_hop.bmp";
+ASSET sprite SPR_BAT2 "assets/bat2.bmp";
+ASSET sprite SPR_GUARDIAN "assets/guardian.bmp";
+ASSET sprite SPR_GEM "assets/gem.bmp";
+#endif
+ASSET sprite SPR_HEART "assets/heart.bmp";
+ASSET sprite SPR_HEART_EMPTY "assets/heart_empty.bmp";
+ASSET sprite SPR_KEY "assets/key.bmp";
+ASSET sprite SPR_SWORD "assets/sword.bmp";
+ASSET sprite SPR_RELIC_A "assets/relic_a.bmp";
+ASSET sprite SPR_RELIC_B "assets/relic_b.bmp";
+ASSET sprite SPR_CHEST "assets/chest.bmp";
+ASSET sprite SPR_HUD_MAP "assets/hud_map.bmp";
+ASSET sprite SPR_HUD_MAP_CAVE "assets/hud_map_cave.bmp";
+ASSET sprite SPR_HUD_DOT "assets/hud_dot.bmp";
+#endif
+
+// The desktop HAL renders script-map cells straight from this tile sheet.
+#if MACONDO_GB
+ASSET tile TILE_ALDER "assets/gb/alder_tiles.png";
+#elif MACONDO_SNES
+// Flat two-tone art keeps the SNES inside its 384-tile VRAM window.
+ASSET tile TILE_ALDER "assets/snes_tiles.png";
+#else
+ASSET tile TILE_ALDER "assets/alder_tiles.png";
+#endif
+
+#if !MACONDO_DESKTOP
+#if MACONDO_GB
+ASSET tiled MAP_VILLAGE "maps/village_gb.json";
+ASSET tiled MAP_INTERIOR "maps/interior_gb.json";
+#elif MACONDO_SNES
+ASSET tiled MAP_VILLAGE "maps/village_snes.json";
+ASSET tiled MAP_INTERIOR "maps/interior_snes.json";
+#elif MACONDO_NES
+ASSET tiled MAP_VILLAGE "maps/village_nes.json";
+ASSET tiled MAP_INTERIOR "maps/interior_nes.json";
+#else
+ASSET tiled MAP_VILLAGE "maps/village.json";
+ASSET tiled MAP_INTERIOR "maps/interior.json";
+#endif
+#endif
+
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_ITEM "assets/sfx.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_TALK "assets/talk.wav";
+ASSET sound SFX_ITEM "assets/item.wav";
+ASSET sound SFX_SWORD "assets/sword.wav";
+ASSET sound SFX_HURT "assets/hurt.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+
+#include "flow/scenes.maco"
+#include "entities/slots.maco"
+#include "entities/player.maco"
+#include "entities/npcs.maco"
+#include "entities/enemies.maco"
+#include "entities/items.maco"
+#include "entities/controller.maco"
+
+WORLD {
+    set_fade_color(8, 12, 24);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_font(FONT_MAIN);
+    set_text_color(1);
+#endif
+    load_resource(tile, TILE_ALDER);
+    spawn(Controller, 0, 0);
+}

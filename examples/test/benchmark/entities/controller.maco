@@ -1,0 +1,130 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// One controller + 20 scrolling tile sprites + 8 actors initially.
+// Holding FIRE adds eight actors per frame until the platform sprite limit.
+// UP cycles the map layer, LEFT cycles the desktop render mode, ENTER resets.
+ENTITY Controller { 
+    ON_CREATE {
+        sprite_limit(limit);
+        spawn(TileA, 8, 205);
+        spawn(TileB, 24, 205);
+        spawn(TileA, 40, 205);
+        spawn(TileB, 56, 205);
+        spawn(TileA, 72, 205);
+        spawn(TileB, 88, 205);
+        spawn(TileA, 104, 205);
+        spawn(TileB, 120, 205);
+        spawn(TileA, 136, 205);
+        spawn(TileB, 152, 205);
+        spawn(TileA, 168, 205);
+        spawn(TileB, 184, 205);
+        spawn(TileA, 200, 205);
+        spawn(TileB, 216, 205);
+        spawn(TileA, 232, 205);
+        spawn(TileB, 248, 205);
+        spawn(TileA, 264, 205);
+        spawn(TileB, 280, 205);
+        spawn(TileA, 296, 205);
+        spawn(TileB, 312, 205);
+        spawn(CoinActor, 30, 95);
+        spawn(EnemyActor, 70, 115);
+        spawn(CoinActor, 110, 135);
+        spawn(EnemyActor, 150, 155);
+        spawn(CoinActor, 190, 95);
+        spawn(EnemyActor, 230, 115);
+        spawn(CoinActor, 270, 135);
+        spawn(EnemyActor, 300, 155);
+    }
+    ON_UPDATE {
+        benchmark_metrics(fps, entities, sprites);
+        culled_sprites(culled);
+        get_render_mode(mode);
+        if (key_down(FIRE)) {
+            if (entities < limit) {
+                level += 1;
+                spawn(CoinActor, 30, 95);
+                spawn(EnemyActor, 70, 115);
+                spawn(CoinActor, 110, 135);
+                spawn(EnemyActor, 150, 155);
+                spawn(CoinActor, 190, 95);
+                spawn(EnemyActor, 230, 115);
+                spawn(CoinActor, 270, 135);
+                spawn(EnemyActor, 300, 155);
+            }
+        }
+        if (key_pressed(FIRE)) {
+            play_sound(SFX_BENCH);
+        }
+        // UP: 0 off -> 1 finite Tiled map -> 2 infinite Tiled scroll -> 3 infinite bitmap scroll
+        if (key_pressed(UP)) {
+            layer += 1;
+            if (layer > 3) {
+                layer = 0;
+            }
+            if (layer == 0) {
+                stop_scroll();
+                clear_tilemap();
+            }
+            if (layer == 1) {
+                set_tilemap(MAP_BENCH);
+            }
+            if (layer == 2) {
+                clear_tilemap();
+                start_scroll(tiled, MAP_BENCH, 2, 0);
+            }
+            if (layer == 3) {
+                start_scroll(sprite, SPR_BG, 1, 1);
+            }
+        }
+        if (key_pressed(DOWN)) {
+            layer = 0;
+            stop_scroll();
+            clear_tilemap();
+        }
+        // LEFT: immediate -> atlas -> instanced (desktop only; consoles stay native)
+        if (key_pressed(LEFT)) {
+            mode += 1;
+            if (mode > 2) {
+                mode = 0;
+            }
+            set_render_mode(mode);
+        }
+        if (key_pressed(RIGHT)) {
+            play_sound(SFX_BENCH);
+        }
+        if (key_pressed(ENTER)) {
+            clear_scene();
+            draw_background(SPR_BG);
+            level = 0;
+            layer = 0;
+            spawn(TileA, 8, 205);
+            spawn(TileB, 24, 205);
+            spawn(TileA, 40, 205);
+            spawn(TileB, 56, 205);
+            spawn(TileA, 72, 205);
+            spawn(TileB, 88, 205);
+            spawn(TileA, 104, 205);
+            spawn(TileB, 120, 205);
+            spawn(TileA, 136, 205);
+            spawn(TileB, 152, 205);
+            spawn(TileA, 168, 205);
+            spawn(TileB, 184, 205);
+            spawn(TileA, 200, 205);
+            spawn(TileB, 216, 205);
+            spawn(TileA, 232, 205);
+            spawn(TileB, 248, 205);
+            spawn(TileA, 264, 205);
+            spawn(TileB, 280, 205);
+            spawn(TileA, 296, 205);
+            spawn(TileB, 312, 205);
+            spawn(CoinActor, 30, 95);
+            spawn(EnemyActor, 70, 115);
+            spawn(CoinActor, 110, 135);
+            spawn(EnemyActor, 150, 155);
+            spawn(CoinActor, 190, 95);
+            spawn(EnemyActor, 230, 115);
+            spawn(CoinActor, 270, 135);
+            spawn(EnemyActor, 300, 155);
+        }
+    }
+}

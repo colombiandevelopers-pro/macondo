@@ -1,0 +1,78 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Title, HUD and two-sector campaign director.
+ENTITY Controller {
+    ON_CREATE {
+        call(show_title);
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            draw_text("IRON MERIDIAN", (VIEW_W - 13 * 8) / 2, HUD_TITLE_Y);
+            draw_text("HI", (VIEW_W - 2 * 8) / 2, HUD_HINT_Y);
+            draw_var(high_score, (VIEW_W - 2 * 8) / 2 + 24, HUD_HINT_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                call(start_game);
+            }
+        }
+
+        if (game_state == 1) {
+#if VIEW_W <= 176
+            draw_text("LIVES", HUD_LIVES_X, HUD_ROW1_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
+            draw_text("SCORE", HUD_SCORE_X, HUD_ROW2_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y);
+            draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW2_Y + 8);
+            draw_text("STAGE", HUD_LEVEL_X, HUD_ROW1_Y);
+            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
+#else
+            draw_text("LIVES", HUD_LIVES_X, HUD_ROW1_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
+            draw_text("SCORE", HUD_SCORE_X, HUD_ROW1_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
+            draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW1_Y);
+            draw_text("STAGE", HUD_LEVEL_X, HUD_ROW1_Y);
+            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
+#endif
+            if (score > high_score) {
+                high_score = score;
+            }
+            if (level_complete == 1) {
+                game_state = 2;
+                clear_timer = CLEAR_FRAMES;
+                save_var(high_score);
+            }
+        }
+
+        if (game_state == 2) {
+            draw_text("SECTOR CLEAR", (VIEW_W - 12 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("SCORE", (VIEW_W - 5 * 8) / 2, 120);
+            draw_var(score, (VIEW_W - 5 * 8) / 2 + 48, 120);
+            if (clear_timer > 0) {
+                clear_timer -= 1;
+            }
+            if (clear_timer == 0) {
+                call(next_level);
+            }
+        }
+
+        if (game_state == 3) {
+            save_var(high_score);
+            draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                call(show_title);
+            }
+        }
+
+        if (game_state == 4) {
+            save_var(high_score);
+            draw_text("WELL DONE", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                call(show_title);
+            }
+        }
+    }
+}

@@ -1,0 +1,4937 @@
+.include "hdr.asm"
+.accu 16
+.index 16
+.16bit
+.define __tccs_{WLA_FILENAME}_maco_sin_locals 2
+.define __tccs_{WLA_FILENAME}_ev_create_0_locals 0
+.define __tccs_{WLA_FILENAME}_ev_update_0_locals 8
+.define __tccs_{WLA_FILENAME}_ev_create_1_locals 0
+.define __tccs_{WLA_FILENAME}_ev_update_1_locals 8
+.define __tccs_{WLA_FILENAME}_ev_create_2_locals 6
+.define __tccs_{WLA_FILENAME}_ev_update_2_locals 0
+.define __tccs_{WLA_FILENAME}_ev_world_locals 0
+.define __maco_event_create_locals 0
+.define __maco_event_update_locals 0
+.define __maco_init_vars_locals 2
+.define __maco_event_world_locals 0
+.define __maco_draw_hud_locals 0
+
+.SECTION ".tccs_{WLA_FILENAME}_maco_sintext_0x0" SUPERFREE
+
+.define __tccs_{WLA_FILENAME}_maco_sin_ret 1
+tccs_{WLA_FILENAME}_maco_sin:
+; sub sp,#__tccs_{WLA_FILENAME}_maco_sin_locals
+.ifgr __tccs_{WLA_FILENAME}_maco_sin_locals 0
+tsa
+sec
+sbc #__tccs_{WLA_FILENAME}_maco_sin_locals
+tas
+.endif
+; load 0
+; type 0 reg 0x1f2 extra 0x1
+; ld2 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -249
+lda 3 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op %
+; div #360, tcc__r0
+ldx.b tcc__r0
+lda.w #360
+jsr.l tcc__div
+stx.b tcc__r0
+; store r 0x0 fr 0x1f2 ft 0x0 fc 0xfffffffe
+; st2 tcc__r0, [sp,-2]
+; stack adjust: fc + disp - loc - 256 -254
+lda.b tcc__r0
+sta -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+; load 0
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op 0x9c
+; cmpcd tcc__r0, #0
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #0
+tay
+bvc +
+eor #$8000
++
+bmi +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 1036 ind 1036
+; gsym_addr t 0 a 1073 ind 1073
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 1192 ind 1192
+; cmp op 0x95 inv 1 v 243 r 1192
+; cmp ne
+bne +
+; gsym_addr t 0 a 1279 ind 1279
+; ERROR no jump found to patch
+brl __local_0
++
+; gtst finished; t 1192
+; load 0
+; type 0 reg 0x1f2 extra 0x59bfec50
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op +
+; adc tcc__r240 (0xf0), tcc__r0 (0x0) (fr type 0x0 c -2 r type 0x0)
+; length xxy 2 vtop->type 0x0
+clc
+lda.b tcc__r0
+adc.w #360
+sta.b tcc__r0
+; store r 0x0 fr 0x1f2 ft 0x0 fc 0xfffffffe
+; st2 tcc__r0, [sp,-2]
+; stack adjust: fc + disp - loc - 256 -254
+lda.b tcc__r0
+sta -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+__local_0:
+; gsym_addr t 1192 a 1898 ind 1898
+; load 0
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op 0x9e
+; cmpcd tcc__r0, #90
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #90
+tay
+beq +++
+bvc +
+eor #$8000
++
+bmi +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 2247 ind 2247
+; gsym_addr t 0 a 2284 ind 2284
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 2403 ind 2403
+; cmp op 0x95 inv 1 v 243 r 2403
+; cmp ne
+bne +
+; gsym_addr t 0 a 2490 ind 2490
+; ERROR no jump found to patch
+brl __local_1
++
+; gtst finished; t 2403
+; load 0
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 292 reg 0x2f0 extra 0x0
+; ld182 #tccs_{WLA_FILENAME}_maco_sin_table + 0, tcc__r1 (type 0x124)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:tccs_{WLA_FILENAME}_maco_sin_table
+sta.b tcc__r1h
+lda.w #tccs_{WLA_FILENAME}_maco_sin_table + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0x124 c 0 r type 0x0)
+; length xxy 182 vtop->type 0x124
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gjmp_addr 0 at 3352
+jmp.w __local_2
+; gsym_addr t 3352 a 0 ind 3390
+__local_1:
+; gsym_addr t 2403 a 3422 ind 3422
+; load 0
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op 0x9e
+; cmpcd tcc__r0, #180
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #180
+tay
+beq +++
+bvc +
+eor #$8000
++
+bmi +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 3773 ind 3773
+; gsym_addr t 0 a 3810 ind 3810
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 3929 ind 3929
+; cmp op 0x95 inv 1 v 243 r 3929
+; cmp ne
+bne +
+; gsym_addr t 0 a 4016 ind 4016
+; ERROR no jump found to patch
+brl __local_3
++
+; gtst finished; t 3929
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #180,tcc__r0
+lda.w #180
+sta.b tcc__r0
+; load 1
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r1
+; gen_opi len 2 op -
+; sbc tcc__r1 (0x1), tcc__r0 (0x0) (fr type 0x0 c 180 r type 0x124)
+; length xxy 2 vtop->type 0x0
+sec
+lda.b tcc__r0
+sbc.b tcc__r1
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 292 reg 0x2f0 extra 0x0
+; ld182 #tccs_{WLA_FILENAME}_maco_sin_table + 0, tcc__r1 (type 0x124)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:tccs_{WLA_FILENAME}_maco_sin_table
+sta.b tcc__r1h
+lda.w #tccs_{WLA_FILENAME}_maco_sin_table + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0x124 c 0 r type 0x0)
+; length xxy 182 vtop->type 0x124
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gjmp_addr 3352 at 5124
+jmp.w __local_4
+; gsym_addr t 5124 a 3352 ind 5165
+__local_3:
+; gsym_addr t 3929 a 5200 ind 5200
+; load 0
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op 0x9e
+; cmpcd tcc__r0, #270
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #270
+tay
+beq +++
+bvc +
+eor #$8000
++
+bmi +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 5551 ind 5551
+; gsym_addr t 0 a 5588 ind 5588
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 5707 ind 5707
+; cmp op 0x95 inv 1 v 243 r 5707
+; cmp ne
+bne +
+; gsym_addr t 0 a 5794 ind 5794
+; ERROR no jump found to patch
+brl __local_5
++
+; gtst finished; t 5707
+; load 0
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op -
+; sbc tcc__r240 (0xf0), tcc__r0 (0x0) (fr type 0x0 c -2 r type 0x124)
+; length xxy 2 vtop->type 0x0
+sec
+lda.b tcc__r0
+sbc.w #180
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 292 reg 0x2f0 extra 0x0
+; ld182 #tccs_{WLA_FILENAME}_maco_sin_table + 0, tcc__r1 (type 0x124)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:tccs_{WLA_FILENAME}_maco_sin_table
+sta.b tcc__r1h
+lda.w #tccs_{WLA_FILENAME}_maco_sin_table + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0x124 c 0 r type 0x0)
+; length xxy 182 vtop->type 0x124
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; load 2
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r2
+lda.b [tcc__r1]
+sta.b tcc__r2
+; gen_opi len 2 op -
+; sbc tcc__r2 (0x2), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x0)
+; length xxy 2 vtop->type 0x0
+sec
+lda.b tcc__r0
+sbc.b tcc__r2
+sta.b tcc__r0
+; gjmp_addr 5124 at 7058
+jmp.w __local_6
+; gsym_addr t 7058 a 5124 ind 7099
+__local_5:
+; gsym_addr t 5707 a 7134 ind 7134
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #360,tcc__r0
+lda.w #360
+sta.b tcc__r0
+; load 1
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __tccs_{WLA_FILENAME}_maco_sin_locals + 1,s
+sta.b tcc__r1
+; gen_opi len 2 op -
+; sbc tcc__r1 (0x1), tcc__r0 (0x0) (fr type 0x0 c 360 r type 0x124)
+; length xxy 2 vtop->type 0x0
+sec
+lda.b tcc__r0
+sbc.b tcc__r1
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 292 reg 0x2f0 extra 0x0
+; ld182 #tccs_{WLA_FILENAME}_maco_sin_table + 0, tcc__r1 (type 0x124)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:tccs_{WLA_FILENAME}_maco_sin_table
+sta.b tcc__r1h
+lda.w #tccs_{WLA_FILENAME}_maco_sin_table + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0x124 c 0 r type 0x0)
+; length xxy 182 vtop->type 0x124
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; load 2
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r2
+lda.b [tcc__r1]
+sta.b tcc__r2
+; gen_opi len 2 op -
+; sbc tcc__r2 (0x2), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x0)
+; length xxy 2 vtop->type 0x0
+sec
+lda.b tcc__r0
+sbc.b tcc__r2
+sta.b tcc__r0
+; gjmp_addr 7058 at 8412
+jmp.w __local_7
+; gsym_addr t 8412 a 7058 ind 8453
+__local_2:
+__local_4:
+__local_6:
+__local_7:
+; gsym_addr t 8412 a 8488 ind 8488
+; add sp, #__tccs_{WLA_FILENAME}_maco_sin_locals
+.ifgr __tccs_{WLA_FILENAME}_maco_sin_locals 0
+tsa
+clc
+adc #__tccs_{WLA_FILENAME}_maco_sin_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".tccs_{WLA_FILENAME}_ev_create_0text_0x1" SUPERFREE
+
+.define __tccs_{WLA_FILENAME}_ev_create_0_ret 0
+tccs_{WLA_FILENAME}_ev_create_0:
+; sub sp,#__tccs_{WLA_FILENAME}_ev_create_0_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_create_0_locals 0
+tsa
+sec
+sbc #__tccs_{WLA_FILENAME}_ev_create_0_locals
+tas
+.endif
+; load 0
+; type 17 reg 0x1f2 extra 0x63742062
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_create_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p2 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p2
+sta.b tcc__r1h
+lda.w #maco_p2 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x63742062
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_create_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #2,tcc__r0
+lda.w #2
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x63742062
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_create_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; gjmp_addr 0 at 11358
+jmp.w __local_8
+; gsym_addr t 11358 a 0 ind 11397
+__local_8:
+; gsym_addr t 11358 a 11431 ind 11431
+; add sp, #__tccs_{WLA_FILENAME}_ev_create_0_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_create_0_locals 0
+tsa
+clc
+adc #__tccs_{WLA_FILENAME}_ev_create_0_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".tccs_{WLA_FILENAME}_ev_update_0text_0x2" SUPERFREE
+
+.define __tccs_{WLA_FILENAME}_ev_update_0_ret 0
+tccs_{WLA_FILENAME}_ev_update_0:
+; sub sp,#__tccs_{WLA_FILENAME}_ev_update_0_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_update_0_locals 0
+tsa
+sec
+sbc #__tccs_{WLA_FILENAME}_ev_update_0_locals
+tas
+.endif
+; push1 imm r 0xf0
+sep #$20
+lda #0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_key_down
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gtst inv 1 t 0 v 0 r 12070 ind 12070
+; gsym_addr t 0 a 12109 ind 12109
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 12230 ind 12230
+; cmp op 0x95 inv 1 v 243 r 12230
+; cmp ne
+bne +
+; gsym_addr t 0 a 12320 ind 12320
+; ERROR no jump found to patch
+brl __local_9
++
+; gtst finished; t 12230
+; gtst inv 1 t 0 v 244 r 12426 ind 12426
+; VT_jmp r 12426 t 0 ji 0 inv 1 vtop->c.i 12230
+; gjmp_addr 0 at 12515
+jmp.w __local_10
+; gsym_addr t 12515 a 0 ind 12555
+__local_9:
+; gsym_addr t 12230 a 12589 ind 12589
+; gtst finished; t 12515
+; gjmp_addr 0 at 12652
+jmp.w __local_11
+; gsym_addr t 12652 a 0 ind 12692
+__local_10:
+; gsym_addr t 12515 a 12726 ind 12726
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #-2,tcc__r0
+lda.w #65534
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p3 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p3
+sta.b tcc__r1h
+lda.w #maco_p3 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L16:
+__local_11:
+; gsym_addr t 12652 a 14341 ind 14341
+; push1 imm r 0xf0
+sep #$20
+lda #1
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_key_down
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gtst inv 1 t 0 v 0 r 14494 ind 14494
+; gsym_addr t 0 a 14533 ind 14533
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 14654 ind 14654
+; cmp op 0x95 inv 1 v 243 r 14654
+; cmp ne
+bne +
+; gsym_addr t 0 a 14744 ind 14744
+; ERROR no jump found to patch
+brl __local_12
++
+; gtst finished; t 14654
+; gtst inv 1 t 0 v 244 r 14851 ind 14851
+; VT_jmp r 14851 t 0 ji 0 inv 1 vtop->c.i 14654
+; gjmp_addr 0 at 14940
+jmp.w __local_13
+; gsym_addr t 14940 a 0 ind 14980
+__local_12:
+; gsym_addr t 14654 a 15014 ind 15014
+; gtst finished; t 14940
+; gjmp_addr 0 at 15077
+jmp.w __local_14
+; gsym_addr t 15077 a 0 ind 15117
+__local_13:
+; gsym_addr t 14940 a 15151 ind 15151
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #2,tcc__r0
+lda.w #2
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p3 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p3
+sta.b tcc__r1h
+lda.w #maco_p3 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L22:
+__local_14:
+; gsym_addr t 15077 a 16761 ind 16761
+; push1 imm r 0xf0
+sep #$20
+lda #2
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_key_down
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gtst inv 1 t 0 v 0 r 16914 ind 16914
+; gsym_addr t 0 a 16953 ind 16953
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 17074 ind 17074
+; cmp op 0x95 inv 1 v 243 r 17074
+; cmp ne
+bne +
+; gsym_addr t 0 a 17164 ind 17164
+; ERROR no jump found to patch
+brl __local_15
++
+; gtst finished; t 17074
+; gtst inv 1 t 0 v 244 r 17271 ind 17271
+; VT_jmp r 17271 t 0 ji 0 inv 1 vtop->c.i 17074
+; gjmp_addr 0 at 17360
+jmp.w __local_16
+; gsym_addr t 17360 a 0 ind 17400
+__local_15:
+; gsym_addr t 17074 a 17434 ind 17434
+; gtst finished; t 17360
+; gjmp_addr 0 at 17497
+jmp.w __local_17
+; gsym_addr t 17497 a 0 ind 17537
+__local_16:
+; gsym_addr t 17360 a 17571 ind 17571
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #-1,tcc__r0
+lda.w #65535
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L28:
+__local_17:
+; gsym_addr t 17497 a 18400 ind 18400
+; push1 imm r 0xf0
+sep #$20
+lda #3
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_key_down
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gtst inv 1 t 0 v 0 r 18553 ind 18553
+; gsym_addr t 0 a 18592 ind 18592
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 18713 ind 18713
+; cmp op 0x95 inv 1 v 243 r 18713
+; cmp ne
+bne +
+; gsym_addr t 0 a 18803 ind 18803
+; ERROR no jump found to patch
+brl __local_18
++
+; gtst finished; t 18713
+; gtst inv 1 t 0 v 244 r 18910 ind 18910
+; VT_jmp r 18910 t 0 ji 0 inv 1 vtop->c.i 18713
+; gjmp_addr 0 at 18999
+jmp.w __local_19
+; gsym_addr t 18999 a 0 ind 19039
+__local_18:
+; gsym_addr t 18713 a 19073 ind 19073
+; gtst finished; t 18999
+; gjmp_addr 0 at 19136
+jmp.w __local_20
+; gsym_addr t 19136 a 0 ind 19176
+__local_19:
+; gsym_addr t 18999 a 19210 ind 19210
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L32:
+__local_20:
+; gsym_addr t 19136 a 20034 ind 20034
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p0 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p0
+sta.b tcc__r1h
+lda.w #maco_p0 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 2
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p0 + 0, tcc__r2 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p0
+sta.b tcc__r2h
+lda.w #maco_p0 + 0
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r2 (0x2) (fr type 0xa4 c 0 r type 0x86)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r2
+adc.b tcc__r0
+sta.b tcc__r2
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 3
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r3 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r3h
+lda.w #maco_p4 + 0
+sta.b tcc__r3
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r3 (0x3) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r3
+adc.b tcc__r0
+sta.b tcc__r3
+; load 0
+; type 0 reg 0x102 extra 0x0
+; ld2 [tcc__r2,0],tcc__r0
+lda.b [tcc__r2]
+sta.b tcc__r0
+; load 2
+; type 0 reg 0x103 extra 0x0
+; ld2 [tcc__r3,0],tcc__r2
+lda.b [tcc__r3]
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r2 (0x2), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x86)
+; length xxy 2 vtop->type 0x0
+clc
+lda.b tcc__r0
+adc.b tcc__r2
+sta.b tcc__r0
+; ldpush before load type 0x0 reg 0x0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; saveregging
+; store r 0x1 fr 0x1f2 ft 0x4 fc 0xfffffffc
+; st4 tcc__r1, [sp,-4]
+; stack adjust: fc + disp - loc - 256 -252
+lda.b tcc__r1
+sta -2 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+lda.b tcc__r1h
+sta 0 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+; call r 0x2f0
+jsr.l maco_clamp_x
+; add sp, #2
+pla
+; load 1
+; type 4 reg 0x1f2 extra 0x1d4
+; ld4 [sp,-4],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -4 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+sta.b tcc__r1
+lda -2 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+sta.b tcc__r1h
+; store r 0x0 fr 0x101 ft 0x0 fc 0xfffffffc
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -247
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p1 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p1
+sta.b tcc__r1h
+lda.w #maco_p1 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -247
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 2
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p1 + 0, tcc__r2 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p1
+sta.b tcc__r2h
+lda.w #maco_p1 + 0
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r2 (0x2) (fr type 0xa4 c 0 r type 0x86)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r2
+adc.b tcc__r0
+sta.b tcc__r2
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -247
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 3
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r3 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r3h
+lda.w #maco_p5 + 0
+sta.b tcc__r3
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r3 (0x3) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r3
+adc.b tcc__r0
+sta.b tcc__r3
+; load 0
+; type 0 reg 0x102 extra 0x0
+; ld2 [tcc__r2,0],tcc__r0
+lda.b [tcc__r2]
+sta.b tcc__r0
+; load 2
+; type 0 reg 0x103 extra 0x0
+; ld2 [tcc__r3,0],tcc__r2
+lda.b [tcc__r3]
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r2 (0x2), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x86)
+; length xxy 2 vtop->type 0x0
+clc
+lda.b tcc__r0
+adc.b tcc__r2
+sta.b tcc__r0
+; ldpush before load type 0x0 reg 0x0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; saveregging
+; store r 0x1 fr 0x1f2 ft 0x4 fc 0xfffffff8
+; st4 tcc__r1, [sp,-8]
+; stack adjust: fc + disp - loc - 256 -252
+lda.b tcc__r1
+sta -6 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+lda.b tcc__r1h
+sta -4 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+; call r 0x2f0
+jsr.l maco_clamp_y
+; add sp, #2
+pla
+; load 1
+; type 4 reg 0x1f2 extra 0x1d5
+; ld4 [sp,-8],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -8 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+sta.b tcc__r1
+lda -6 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+sta.b tcc__r1h
+; store r 0x0 fr 0x101 ft 0x0 fc 0xfffffff8
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p0 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p0
+sta.b tcc__r1h
+lda.w #maco_p0 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gen_opi len 2 op 0x9f
+; cmpcd tcc__r0, #296
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #296
+tay
+beq ++
+bvc +
+eor #$8000
++
+bpl +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 26821 ind 26821
+; gsym_addr t 0 a 26860 ind 26860
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 26981 ind 26981
+; cmp op 0x95 inv 1 v 243 r 26981
+; cmp ne
+bne +
+; gsym_addr t 0 a 27071 ind 27071
+; ERROR no jump found to patch
+brl __local_21
++
+; gtst finished; t 26981
+; gtst inv 1 t 0 v 244 r 27178 ind 27178
+; VT_jmp r 27178 t 0 ji 0 inv 1 vtop->c.i 26981
+; gjmp_addr 0 at 27267
+jmp.w __local_22
+; gsym_addr t 27267 a 0 ind 27307
+__local_21:
+; gsym_addr t 26981 a 27341 ind 27341
+; gtst finished; t 27267
+; gjmp_addr 0 at 27404
+jmp.w __local_23
+; gsym_addr t 27404 a 0 ind 27444
+__local_22:
+; gsym_addr t 27267 a 27478 ind 27478
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #-2,tcc__r0
+lda.w #65534
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p3 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p3
+sta.b tcc__r1h
+lda.w #maco_p3 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L50:
+__local_23:
+; gsym_addr t 27404 a 29093 ind 29093
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p0 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p0
+sta.b tcc__r1h
+lda.w #maco_p0 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gen_opi len 2 op 0x9c
+; cmpcd tcc__r0, #24
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #24
+tay
+bvc +
+eor #$8000
++
+bmi +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 29976 ind 29976
+; gsym_addr t 0 a 30015 ind 30015
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 30136 ind 30136
+; cmp op 0x95 inv 1 v 243 r 30136
+; cmp ne
+bne +
+; gsym_addr t 0 a 30226 ind 30226
+; ERROR no jump found to patch
+brl __local_24
++
+; gtst finished; t 30136
+; gtst inv 1 t 0 v 244 r 30333 ind 30333
+; VT_jmp r 30333 t 0 ji 0 inv 1 vtop->c.i 30136
+; gjmp_addr 0 at 30422
+jmp.w __local_25
+; gsym_addr t 30422 a 0 ind 30462
+__local_24:
+; gsym_addr t 30136 a 30496 ind 30496
+; gtst finished; t 30422
+; gjmp_addr 0 at 30559
+jmp.w __local_26
+; gsym_addr t 30559 a 0 ind 30599
+__local_25:
+; gsym_addr t 30422 a 30633 ind 30633
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #2,tcc__r0
+lda.w #2
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p3 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p3
+sta.b tcc__r1h
+lda.w #maco_p3 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L58:
+__local_26:
+; gsym_addr t 30559 a 32243 ind 32243
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p1 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p1
+sta.b tcc__r1h
+lda.w #maco_p1 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gen_opi len 2 op 0x9f
+; cmpcd tcc__r0, #216
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #216
+tay
+beq ++
+bvc +
+eor #$8000
++
+bpl +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 33135 ind 33135
+; gsym_addr t 0 a 33174 ind 33174
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 33295 ind 33295
+; cmp op 0x95 inv 1 v 243 r 33295
+; cmp ne
+bne +
+; gsym_addr t 0 a 33385 ind 33385
+; ERROR no jump found to patch
+brl __local_27
++
+; gtst finished; t 33295
+; gtst inv 1 t 0 v 244 r 33492 ind 33492
+; VT_jmp r 33492 t 0 ji 0 inv 1 vtop->c.i 33295
+; gjmp_addr 0 at 33581
+jmp.w __local_28
+; gsym_addr t 33581 a 0 ind 33621
+__local_27:
+; gsym_addr t 33295 a 33655 ind 33655
+; gtst finished; t 33581
+; gjmp_addr 0 at 33718
+jmp.w __local_29
+; gsym_addr t 33718 a 0 ind 33758
+__local_28:
+; gsym_addr t 33581 a 33792 ind 33792
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #-1,tcc__r0
+lda.w #65535
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L66:
+__local_29:
+; gsym_addr t 33718 a 34621 ind 34621
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p1 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p1
+sta.b tcc__r1h
+lda.w #maco_p1 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gen_opi len 2 op 0x9c
+; cmpcd tcc__r0, #56
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #56
+tay
+bvc +
+eor #$8000
++
+bmi +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 35504 ind 35504
+; gsym_addr t 0 a 35543 ind 35543
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 35664 ind 35664
+; cmp op 0x95 inv 1 v 243 r 35664
+; cmp ne
+bne +
+; gsym_addr t 0 a 35754 ind 35754
+; ERROR no jump found to patch
+brl __local_30
++
+; gtst finished; t 35664
+; gtst inv 1 t 0 v 244 r 35861 ind 35861
+; VT_jmp r 35861 t 0 ji 0 inv 1 vtop->c.i 35664
+; gjmp_addr 0 at 35950
+jmp.w __local_31
+; gsym_addr t 35950 a 0 ind 35990
+__local_30:
+; gsym_addr t 35664 a 36024 ind 36024
+; gtst finished; t 35950
+; gjmp_addr 0 at 36087
+jmp.w __local_32
+; gsym_addr t 36087 a 0 ind 36127
+__local_31:
+; gsym_addr t 35950 a 36161 ind 36161
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L72:
+__local_32:
+; gsym_addr t 36087 a 36985 ind 36985
+; load 0
+; type 0 reg 0x3f0 extra 0x94
+; ld2 [maco_v2 + 0], tcc__r0
+lda.l maco_v2 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #0
+ldx #1
+lda.b tcc__r0
+sec
+sbc #0
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 37233 ind 37233
+; gsym_addr t 0 a 37272 ind 37272
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 37393 ind 37393
+; cmp op 0x95 inv 1 v 243 r 37393
+; cmp ne
+bne +
+; gsym_addr t 0 a 37483 ind 37483
+; ERROR no jump found to patch
+brl __local_33
++
+; gtst finished; t 37393
+; gtst inv 1 t 0 v 244 r 37590 ind 37590
+; VT_jmp r 37590 t 0 ji 0 inv 1 vtop->c.i 37393
+; gjmp_addr 0 at 37679
+jmp.w __local_34
+; gsym_addr t 37679 a 0 ind 37719
+__local_33:
+; gsym_addr t 37393 a 37753 ind 37753
+; gtst finished; t 37679
+; gjmp_addr 0 at 37816
+jmp.w __local_35
+; gsym_addr t 37816 a 0 ind 37856
+__local_34:
+; gsym_addr t 37679 a 37890 ind 37890
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p2 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p2
+sta.b tcc__r1h
+lda.w #maco_p2 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; gjmp_addr 0 at 38714
+jmp.w __local_36
+; gsym_addr t 38714 a 0 ind 38754
+tccs_L79:
+__local_35:
+; gsym_addr t 37816 a 38788 ind 38788
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656720
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_0_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p2 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p2
+sta.b tcc__r1h
+lda.w #maco_p2 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #2,tcc__r0
+lda.w #2
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L81:
+__local_36:
+; gsym_addr t 38714 a 39612 ind 39612
+; gjmp_addr 0 at 39650
+jmp.w __local_37
+; gsym_addr t 39650 a 0 ind 39690
+__local_37:
+; gsym_addr t 39650 a 39724 ind 39724
+; add sp, #__tccs_{WLA_FILENAME}_ev_update_0_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_update_0_locals 0
+tsa
+clc
+adc #__tccs_{WLA_FILENAME}_ev_update_0_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".tccs_{WLA_FILENAME}_ev_create_1text_0x3" SUPERFREE
+
+.define __tccs_{WLA_FILENAME}_ev_create_1_ret 0
+tccs_{WLA_FILENAME}_ev_create_1:
+; sub sp,#__tccs_{WLA_FILENAME}_ev_create_1_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_create_1_locals 0
+tsa
+sec
+sbc #__tccs_{WLA_FILENAME}_ev_create_1_locals
+tas
+.endif
+; load 0
+; type 17 reg 0x1f2 extra 0x7261206e
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_create_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p2 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p2
+sta.b tcc__r1h
+lda.w #maco_p2 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #3,tcc__r0
+lda.w #3
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x7261206e
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_create_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #-1,tcc__r0
+lda.w #65535
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x7261206e
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_create_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; gjmp_addr 0 at 42611
+jmp.w __local_38
+; gsym_addr t 42611 a 0 ind 42651
+__local_38:
+; gsym_addr t 42611 a 42685 ind 42685
+; add sp, #__tccs_{WLA_FILENAME}_ev_create_1_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_create_1_locals 0
+tsa
+clc
+adc #__tccs_{WLA_FILENAME}_ev_create_1_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".tccs_{WLA_FILENAME}_ev_update_1text_0x4" SUPERFREE
+
+.define __tccs_{WLA_FILENAME}_ev_update_1_ret 0
+tccs_{WLA_FILENAME}_ev_update_1:
+; sub sp,#__tccs_{WLA_FILENAME}_ev_update_1_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_update_1_locals 0
+tsa
+sec
+sbc #__tccs_{WLA_FILENAME}_ev_update_1_locals
+tas
+.endif
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p0 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p0
+sta.b tcc__r1h
+lda.w #maco_p0 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 2
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p0 + 0, tcc__r2 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p0
+sta.b tcc__r2h
+lda.w #maco_p0 + 0
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r2 (0x2) (fr type 0xa4 c 0 r type 0x86)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r2
+adc.b tcc__r0
+sta.b tcc__r2
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 3
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r3 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r3h
+lda.w #maco_p4 + 0
+sta.b tcc__r3
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r3 (0x3) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r3
+adc.b tcc__r0
+sta.b tcc__r3
+; load 0
+; type 0 reg 0x102 extra 0x0
+; ld2 [tcc__r2,0],tcc__r0
+lda.b [tcc__r2]
+sta.b tcc__r0
+; load 2
+; type 0 reg 0x103 extra 0x0
+; ld2 [tcc__r3,0],tcc__r2
+lda.b [tcc__r3]
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r2 (0x2), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x86)
+; length xxy 2 vtop->type 0x0
+clc
+lda.b tcc__r0
+adc.b tcc__r2
+sta.b tcc__r0
+; ldpush before load type 0x0 reg 0x0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; saveregging
+; store r 0x1 fr 0x1f2 ft 0x4 fc 0xfffffffc
+; st4 tcc__r1, [sp,-4]
+; stack adjust: fc + disp - loc - 256 -252
+lda.b tcc__r1
+sta -2 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+lda.b tcc__r1h
+sta 0 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+; call r 0x2f0
+jsr.l maco_clamp_x
+; add sp, #2
+pla
+; load 1
+; type 4 reg 0x1f2 extra 0x1d4
+; ld4 [sp,-4],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -4 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+sta.b tcc__r1
+lda -2 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+sta.b tcc__r1h
+; store r 0x0 fr 0x101 ft 0x0 fc 0xfffffffc
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -247
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p1 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p1
+sta.b tcc__r1h
+lda.w #maco_p1 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -247
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 2
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p1 + 0, tcc__r2 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p1
+sta.b tcc__r2h
+lda.w #maco_p1 + 0
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r2 (0x2) (fr type 0xa4 c 0 r type 0x86)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r2
+adc.b tcc__r0
+sta.b tcc__r2
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -247
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 3
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r3 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r3h
+lda.w #maco_p5 + 0
+sta.b tcc__r3
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r3 (0x3) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r3
+adc.b tcc__r0
+sta.b tcc__r3
+; load 0
+; type 0 reg 0x102 extra 0x0
+; ld2 [tcc__r2,0],tcc__r0
+lda.b [tcc__r2]
+sta.b tcc__r0
+; load 2
+; type 0 reg 0x103 extra 0x0
+; ld2 [tcc__r3,0],tcc__r2
+lda.b [tcc__r3]
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r2 (0x2), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x86)
+; length xxy 2 vtop->type 0x0
+clc
+lda.b tcc__r0
+adc.b tcc__r2
+sta.b tcc__r0
+; ldpush before load type 0x0 reg 0x0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; saveregging
+; store r 0x1 fr 0x1f2 ft 0x4 fc 0xfffffff8
+; st4 tcc__r1, [sp,-8]
+; stack adjust: fc + disp - loc - 256 -252
+lda.b tcc__r1
+sta -6 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+lda.b tcc__r1h
+sta -4 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+; call r 0x2f0
+jsr.l maco_clamp_y
+; add sp, #2
+pla
+; load 1
+; type 4 reg 0x1f2 extra 0x1d5
+; ld4 [sp,-8],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -8 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+sta.b tcc__r1
+lda -6 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+sta.b tcc__r1h
+; store r 0x0 fr 0x101 ft 0x0 fc 0xfffffff8
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p0 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p0
+sta.b tcc__r1h
+lda.w #maco_p0 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gen_opi len 2 op 0x9f
+; cmpcd tcc__r0, #296
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #296
+tay
+beq ++
+bvc +
+eor #$8000
++
+bpl +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 49958 ind 49958
+; gsym_addr t 0 a 49997 ind 49997
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 50118 ind 50118
+; cmp op 0x95 inv 1 v 243 r 50118
+; cmp ne
+bne +
+; gsym_addr t 0 a 50208 ind 50208
+; ERROR no jump found to patch
+brl __local_39
++
+; gtst finished; t 50118
+; gtst inv 1 t 0 v 244 r 50315 ind 50315
+; VT_jmp r 50315 t 0 ji 0 inv 1 vtop->c.i 50118
+; gjmp_addr 0 at 50404
+jmp.w __local_40
+; gsym_addr t 50404 a 0 ind 50444
+__local_39:
+; gsym_addr t 50118 a 50478 ind 50478
+; gtst finished; t 50404
+; gjmp_addr 0 at 50541
+jmp.w __local_41
+; gsym_addr t 50541 a 0 ind 50581
+__local_40:
+; gsym_addr t 50404 a 50615 ind 50615
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #-1,tcc__r0
+lda.w #65535
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L109:
+__local_41:
+; gsym_addr t 50541 a 51444 ind 51444
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p0 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p0
+sta.b tcc__r1h
+lda.w #maco_p0 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gen_opi len 2 op 0x9c
+; cmpcd tcc__r0, #24
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #24
+tay
+bvc +
+eor #$8000
++
+bmi +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 52327 ind 52327
+; gsym_addr t 0 a 52366 ind 52366
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 52487 ind 52487
+; cmp op 0x95 inv 1 v 243 r 52487
+; cmp ne
+bne +
+; gsym_addr t 0 a 52577 ind 52577
+; ERROR no jump found to patch
+brl __local_42
++
+; gtst finished; t 52487
+; gtst inv 1 t 0 v 244 r 52684 ind 52684
+; VT_jmp r 52684 t 0 ji 0 inv 1 vtop->c.i 52487
+; gjmp_addr 0 at 52773
+jmp.w __local_43
+; gsym_addr t 52773 a 0 ind 52813
+__local_42:
+; gsym_addr t 52487 a 52847 ind 52847
+; gtst finished; t 52773
+; gjmp_addr 0 at 52910
+jmp.w __local_44
+; gsym_addr t 52910 a 0 ind 52950
+__local_43:
+; gsym_addr t 52773 a 52984 ind 52984
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L115:
+__local_44:
+; gsym_addr t 52910 a 53808 ind 53808
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p1 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p1
+sta.b tcc__r1h
+lda.w #maco_p1 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gen_opi len 2 op 0x9f
+; cmpcd tcc__r0, #216
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #216
+tay
+beq ++
+bvc +
+eor #$8000
++
+bpl +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 54700 ind 54700
+; gsym_addr t 0 a 54739 ind 54739
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 54860 ind 54860
+; cmp op 0x95 inv 1 v 243 r 54860
+; cmp ne
+bne +
+; gsym_addr t 0 a 54950 ind 54950
+; ERROR no jump found to patch
+brl __local_45
++
+; gtst finished; t 54860
+; gtst inv 1 t 0 v 244 r 55057 ind 55057
+; VT_jmp r 55057 t 0 ji 0 inv 1 vtop->c.i 54860
+; gjmp_addr 0 at 55146
+jmp.w __local_46
+; gsym_addr t 55146 a 0 ind 55186
+__local_45:
+; gsym_addr t 54860 a 55220 ind 55220
+; gtst finished; t 55146
+; gjmp_addr 0 at 55283
+jmp.w __local_47
+; gsym_addr t 55283 a 0 ind 55323
+__local_46:
+; gsym_addr t 55146 a 55357 ind 55357
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #-1,tcc__r0
+lda.w #65535
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L123:
+__local_47:
+; gsym_addr t 55283 a 56186 ind 56186
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p1 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p1
+sta.b tcc__r1h
+lda.w #maco_p1 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x101 extra 0x0
+; ld2 [tcc__r1,0],tcc__r0
+lda.b [tcc__r1]
+sta.b tcc__r0
+; gen_opi len 2 op 0x9c
+; cmpcd tcc__r0, #56
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #56
+tay
+bvc +
+eor #$8000
++
+bmi +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 57069 ind 57069
+; gsym_addr t 0 a 57108 ind 57108
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 57229 ind 57229
+; cmp op 0x95 inv 1 v 243 r 57229
+; cmp ne
+bne +
+; gsym_addr t 0 a 57319 ind 57319
+; ERROR no jump found to patch
+brl __local_48
++
+; gtst finished; t 57229
+; gtst inv 1 t 0 v 244 r 57426 ind 57426
+; VT_jmp r 57426 t 0 ji 0 inv 1 vtop->c.i 57229
+; gjmp_addr 0 at 57515
+jmp.w __local_49
+; gsym_addr t 57515 a 0 ind 57555
+__local_48:
+; gsym_addr t 57229 a 57589 ind 57589
+; gtst finished; t 57515
+; gjmp_addr 0 at 57652
+jmp.w __local_50
+; gsym_addr t 57652 a 0 ind 57692
+__local_49:
+; gsym_addr t 57515 a 57726 ind 57726
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+tccs_L129:
+__local_50:
+; gsym_addr t 57652 a 58550 ind 58550
+; push1 imm r 0xf0
+sep #$20
+lda #0
+pha
+rep #$20
+; ldpush before load type 0x11 reg 0x1f2
+; load 0
+; type 17 reg 0x1f2 extra 0x0
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -242
+lda.w #0
+sep #$20
+lda 4 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; ldpush1 (type 0x11 reg 0x0) tcc__r0
+sep #$20
+lda.b tcc__r0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_collision
+; add sp, #2
+pla
+; gtst inv 1 t 0 v 0 r 59003 ind 59003
+; gsym_addr t 0 a 59042 ind 59042
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 59163 ind 59163
+; cmp op 0x95 inv 1 v 243 r 59163
+; cmp ne
+bne +
+; gsym_addr t 0 a 59253 ind 59253
+; ERROR no jump found to patch
+brl __local_51
++
+; gtst finished; t 59163
+; gtst inv 1 t 0 v 244 r 59360 ind 59360
+; VT_jmp r 59360 t 0 ji 0 inv 1 vtop->c.i 59163
+; gjmp_addr 0 at 59449
+jmp.w __local_52
+; gsym_addr t 59449 a 0 ind 59489
+__local_51:
+; gsym_addr t 59163 a 59523 ind 59523
+; gtst finished; t 59449
+; gjmp_addr 0 at 59586
+jmp.w __local_53
+; gsym_addr t 59586 a 0 ind 59626
+__local_52:
+; gsym_addr t 59449 a 59660 ind 59660
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v1 + 0], tcc__r0
+lda.l maco_v1 + 0
+sta.b tcc__r0
+; gen_opi len 2 op +
+; adc tcc__r240 (0xf0), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x0)
+; length xxy 2 vtop->type 0x0
+inc.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v1,0]
+lda.b tcc__r0
+sta.l maco_v1 + 0
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v1 + 0], tcc__r0
+lda.l maco_v1 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x9f
+; cmpcd tcc__r0, #999
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #999
+tay
+beq ++
+bvc +
+eor #$8000
++
+bpl +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 60269 ind 60269
+; gsym_addr t 0 a 60308 ind 60308
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 60429 ind 60429
+; cmp op 0x95 inv 1 v 243 r 60429
+; cmp ne
+bne +
+; gsym_addr t 0 a 60519 ind 60519
+; ERROR no jump found to patch
+brl __local_54
++
+; gtst finished; t 60429
+; gtst inv 1 t 0 v 244 r 60626 ind 60626
+; VT_jmp r 60626 t 0 ji 0 inv 1 vtop->c.i 60429
+; gjmp_addr 0 at 60715
+jmp.w __local_55
+; gsym_addr t 60715 a 0 ind 60755
+__local_54:
+; gsym_addr t 60429 a 60789 ind 60789
+; gtst finished; t 60715
+; gjmp_addr 0 at 60852
+jmp.w __local_56
+; gsym_addr t 60852 a 0 ind 60892
+__local_55:
+; gsym_addr t 60715 a 60926 ind 60926
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v1,0]
+lda.b tcc__r0
+sta.l maco_v1 + 0
+tccs_L141:
+__local_56:
+; gsym_addr t 60852 a 61137 ind 61137
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r1h
+lda.w #maco_p4 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 2
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p4 + 0, tcc__r2 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p4
+sta.b tcc__r2h
+lda.w #maco_p4 + 0
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r2 (0x2) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r2
+adc.b tcc__r0
+sta.b tcc__r2
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; load 3
+; type 0 reg 0x102 extra 0x0
+; ld2 [tcc__r2,0],tcc__r3
+lda.b [tcc__r2]
+sta.b tcc__r3
+; gen_opi len 2 op -
+; sbc tcc__r3 (0x3), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x0)
+; length xxy 2 vtop->type 0x0
+sec
+lda.b tcc__r0
+sbc.b tcc__r3
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r1h
+lda.w #maco_p5 + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 17 reg 0x1f2 extra 0x20676572
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -243
+lda.w #0
+sep #$20
+lda 3 + __tccs_{WLA_FILENAME}_ev_update_1_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 
+; shl tcc__r0, #1
+asl.b tcc__r0
+; load 2
+; type 164 reg 0x2f0 extra 0x0
+; ld64 #maco_p5 + 0, tcc__r2 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_p5
+sta.b tcc__r2h
+lda.w #maco_p5 + 0
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r2 (0x2) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 64 vtop->type 0xa4
+clc
+lda.b tcc__r2
+adc.b tcc__r0
+sta.b tcc__r2
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; load 3
+; type 0 reg 0x102 extra 0x0
+; ld2 [tcc__r2,0],tcc__r3
+lda.b [tcc__r2]
+sta.b tcc__r3
+; gen_opi len 2 op -
+; sbc tcc__r3 (0x3), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x0)
+; length xxy 2 vtop->type 0x0
+sec
+lda.b tcc__r0
+sbc.b tcc__r3
+sta.b tcc__r0
+; store r 0x0 fr 0x101 ft 0x0 fc 0x0
+; st2 tcc__r0, [tcc__r1,0]
+lda.b tcc__r0
+sta.b [tcc__r1]
+; gtst inv 1 t 0 v 240 r 64487 ind 64487
+; load 0
+; type 17 reg 0x53f0 extra 0x0
+; ld1 [maco_res + 4], tcc__r0
+lda.w #0
+sep #$20
+lda.l maco_res + 4
+rep #$20
+sta.b tcc__r0
+; gsym_addr t 0 a 64658 ind 64658
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 64779 ind 64779
+; cmp op 0x95 inv 1 v 243 r 64779
+; cmp ne
+bne +
+; gsym_addr t 0 a 64869 ind 64869
+; ERROR no jump found to patch
+brl __local_57
++
+; gtst finished; t 64779
+; push1 imm r 0xf0
+sep #$20
+lda #1
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_play_sound
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+__local_57:
+; gsym_addr t 64779 a 65093 ind 65093
+tccs_L150:
+__local_53:
+; gsym_addr t 59586 a 65131 ind 65131
+; gjmp_addr 0 at 65169
+jmp.w __local_58
+; gsym_addr t 65169 a 0 ind 65209
+__local_58:
+; gsym_addr t 65169 a 65243 ind 65243
+; add sp, #__tccs_{WLA_FILENAME}_ev_update_1_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_update_1_locals 0
+tsa
+clc
+adc #__tccs_{WLA_FILENAME}_ev_update_1_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".tccs_{WLA_FILENAME}_ev_create_2text_0x5" SUPERFREE
+
+.define __tccs_{WLA_FILENAME}_ev_create_2_ret 0
+tccs_{WLA_FILENAME}_ev_create_2:
+; sub sp,#__tccs_{WLA_FILENAME}_ev_create_2_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_create_2_locals 0
+tsa
+sec
+sbc #__tccs_{WLA_FILENAME}_ev_create_2_locals
+tas
+.endif
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v0,0]
+lda.b tcc__r0
+sta.l maco_v0 + 0
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v1,0]
+lda.b tcc__r0
+sta.l maco_v1 + 0
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v2,0]
+lda.b tcc__r0
+sta.l maco_v2 + 0
+; load 0
+; type 0 reg 0xf0 extra 0x5f636374
+; ld2 #100,tcc__r0
+lda.w #100
+sta.b tcc__r0
+; store r 0x0 fr 0x1f2 ft 0x0 fc 0xfffffffe
+; st2 tcc__r0, [sp,-2]
+; stack adjust: fc + disp - loc - 256 -254
+lda.b tcc__r0
+sta -2 + __tccs_{WLA_FILENAME}_ev_create_2_locals + 1,s
+; push2 imm r 0xf0
+pea.w 65531
+; call r 0x2f0
+jsr.l maco_abs
+; add sp, #2
+pla
+; push2 imm r 0xf0
+pea.w 10
+; push2 imm r 0xf0
+pea.w 0
+; push2 imm r 0xf0
+pea.w 20
+; saveregging
+; store r 0x0 fr 0x1f2 ft 0x0 fc 0xfffffffc
+; st2 tcc__r0, [sp,-4]
+; stack adjust: fc + disp - loc - 256 -248
+lda.b tcc__r0
+sta 2 + __tccs_{WLA_FILENAME}_ev_create_2_locals + 1,s
+; call r 0x2f0
+jsr.l maco_clamp
+; add sp, #6
+tsa
+clc
+adc #6
+tas
+; load 1
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-4],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -4 + __tccs_{WLA_FILENAME}_ev_create_2_locals + 1,s
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0x0 c -4 r type 0x0)
+; length xxy 2 vtop->type 0x0
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 0 reg 0x1f2 extra 0x5f636374
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -252
+lda -2 + __tccs_{WLA_FILENAME}_ev_create_2_locals + 1,s
+sta.b tcc__r0
+; saveregging
+; store r 0x1 fr 0x1f2 ft 0x0 fc 0xfffffffa
+; st2 tcc__r1, [sp,-6]
+; stack adjust: fc + disp - loc - 256 -254
+lda.b tcc__r1
+sta -6 + __tccs_{WLA_FILENAME}_ev_create_2_locals + 1,s
+; gtst inv 1 t 0 v 0 r 67681 ind 67681
+; gsym_addr t 0 a 67720 ind 67720
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 67841 ind 67841
+; cmp op 0x95 inv 1 v 243 r 67841
+; cmp ne
+bne +
+; gsym_addr t 0 a 67931 ind 67931
+; ERROR no jump found to patch
+brl __local_59
++
+; gtst finished; t 67841
+; push2 imm r 0xf0
+pea.w 90
+; call r 0x2f0
+jsr.l tccs_{WLA_FILENAME}_maco_sin
+; add sp, #2
+pla
+; load 1
+; type 0 reg 0x1f2 extra 0x10901
+; ld2 [sp,-2],tcc__r1
+; stack adjust: fc + disp - loc - 256 -250
+lda -2 + __tccs_{WLA_FILENAME}_ev_create_2_locals + 1,s
+sta.b tcc__r1
+; gen_opi len 2 op /
+; div tcc__r1,tcc__r0
+ldx.b tcc__r0
+lda.b tcc__r1
+jsr.l tcc__div
+lda.b tcc__r9
+sta.b tcc__r0
+; gjmp_addr 0 at 68424
+jmp.w __local_60
+; gsym_addr t 68424 a 0 ind 68464
+__local_59:
+; gsym_addr t 67841 a 68498 ind 68498
+; load 0
+; type 0 reg 0xf0 extra 0x1
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; gjmp_addr 0 at 68613
+jmp.w __local_61
+; gsym_addr t 68613 a 0 ind 68653
+__local_60:
+; gsym_addr t 68424 a 68687 ind 68687
+__local_61:
+; gsym_addr t 68613 a 68725 ind 68725
+; load 1
+; type 0 reg 0x1f2 extra 0x0
+; ld2 [sp,-6],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -6 + __tccs_{WLA_FILENAME}_ev_create_2_locals + 1,s
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0x0 c -6 r type 0x0)
+; length xxy 2 vtop->type 0x0
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; store r 0x1 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r1, [maco_v3,0]
+lda.b tcc__r1
+sta.l maco_v3 + 0
+; gjmp_addr 0 at 69194
+jmp.w __local_62
+; gsym_addr t 69194 a 0 ind 69234
+__local_62:
+; gsym_addr t 69194 a 69268 ind 69268
+; add sp, #__tccs_{WLA_FILENAME}_ev_create_2_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_create_2_locals 0
+tsa
+clc
+adc #__tccs_{WLA_FILENAME}_ev_create_2_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".tccs_{WLA_FILENAME}_ev_update_2text_0x6" SUPERFREE
+
+.define __tccs_{WLA_FILENAME}_ev_update_2_ret 0
+tccs_{WLA_FILENAME}_ev_update_2:
+; sub sp,#__tccs_{WLA_FILENAME}_ev_update_2_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_update_2_locals 0
+tsa
+sec
+sbc #__tccs_{WLA_FILENAME}_ev_update_2_locals
+tas
+.endif
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op +
+; adc tcc__r240 (0xf0), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x0)
+; length xxy 2 vtop->type 0x0
+inc.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v0,0]
+lda.b tcc__r0
+sta.l maco_v0 + 0
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x9f
+; cmpcd tcc__r0, #30000
+ldx #1
+lda.b tcc__r0
+sec
+sbc.w #30000
+tay
+beq ++
+bvc +
+eor #$8000
++
+bpl +++
+++
+dex
++++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 70367 ind 70367
+; gsym_addr t 0 a 70406 ind 70406
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 70527 ind 70527
+; cmp op 0x95 inv 1 v 243 r 70527
+; cmp ne
+bne +
+; gsym_addr t 0 a 70617 ind 70617
+; ERROR no jump found to patch
+brl __local_63
++
+; gtst finished; t 70527
+; gtst inv 1 t 0 v 244 r 70724 ind 70724
+; VT_jmp r 70724 t 0 ji 0 inv 1 vtop->c.i 70527
+; gjmp_addr 0 at 70813
+jmp.w __local_64
+; gsym_addr t 70813 a 0 ind 70853
+__local_63:
+; gsym_addr t 70527 a 70887 ind 70887
+; gtst finished; t 70813
+; gjmp_addr 0 at 70950
+jmp.w __local_65
+; gsym_addr t 70950 a 0 ind 70990
+__local_64:
+; gsym_addr t 70813 a 71024 ind 71024
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v0,0]
+lda.b tcc__r0
+sta.l maco_v0 + 0
+tccs_L185:
+__local_65:
+; gsym_addr t 70950 a 71235 ind 71235
+; load 0
+; type 0 reg 0x3f0 extra 0x94
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #16
+ldx #1
+lda.b tcc__r0
+sec
+sbc #16
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 71485 ind 71485
+; gsym_addr t 0 a 71524 ind 71524
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 71645 ind 71645
+; cmp op 0x95 inv 1 v 243 r 71645
+; cmp ne
+bne +
+; gsym_addr t 0 a 71735 ind 71735
+; ERROR no jump found to patch
+brl __local_66
++
+; gtst finished; t 71645
+; gtst inv 1 t 0 v 244 r 71842 ind 71842
+; VT_jmp r 71842 t 0 ji 0 inv 1 vtop->c.i 71645
+; gjmp_addr 0 at 71931
+jmp.w __local_67
+; gsym_addr t 71931 a 0 ind 71971
+__local_66:
+; gsym_addr t 71645 a 72005 ind 72005
+; gtst finished; t 71931
+; gjmp_addr 0 at 72068
+jmp.w __local_68
+; gsym_addr t 72068 a 0 ind 72108
+__local_67:
+; gsym_addr t 71931 a 72142 ind 72142
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v2,0]
+lda.b tcc__r0
+sta.l maco_v2 + 0
+tccs_L191:
+__local_68:
+; gsym_addr t 72068 a 72353 ind 72353
+; load 0
+; type 0 reg 0x3f0 extra 0x94
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #32
+ldx #1
+lda.b tcc__r0
+sec
+sbc #32
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 72603 ind 72603
+; gsym_addr t 0 a 72642 ind 72642
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 72763 ind 72763
+; cmp op 0x95 inv 1 v 243 r 72763
+; cmp ne
+bne +
+; gsym_addr t 0 a 72853 ind 72853
+; ERROR no jump found to patch
+brl __local_69
++
+; gtst finished; t 72763
+; gtst inv 1 t 0 v 244 r 72960 ind 72960
+; VT_jmp r 72960 t 0 ji 0 inv 1 vtop->c.i 72763
+; gjmp_addr 0 at 73049
+jmp.w __local_70
+; gsym_addr t 73049 a 0 ind 73089
+__local_69:
+; gsym_addr t 72763 a 73123 ind 73123
+; gtst finished; t 73049
+; gjmp_addr 0 at 73186
+jmp.w __local_71
+; gsym_addr t 73186 a 0 ind 73226
+__local_70:
+; gsym_addr t 73049 a 73260 ind 73260
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v2,0]
+lda.b tcc__r0
+sta.l maco_v2 + 0
+tccs_L197:
+__local_71:
+; gsym_addr t 73186 a 73471 ind 73471
+; load 0
+; type 0 reg 0x3f0 extra 0x94
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #64
+ldx #1
+lda.b tcc__r0
+sec
+sbc #64
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 73721 ind 73721
+; gsym_addr t 0 a 73760 ind 73760
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 73881 ind 73881
+; cmp op 0x95 inv 1 v 243 r 73881
+; cmp ne
+bne +
+; gsym_addr t 0 a 73971 ind 73971
+; ERROR no jump found to patch
+brl __local_72
++
+; gtst finished; t 73881
+; gtst inv 1 t 0 v 244 r 74078 ind 74078
+; VT_jmp r 74078 t 0 ji 0 inv 1 vtop->c.i 73881
+; gjmp_addr 0 at 74167
+jmp.w __local_73
+; gsym_addr t 74167 a 0 ind 74207
+__local_72:
+; gsym_addr t 73881 a 74241 ind 74241
+; gtst finished; t 74167
+; gjmp_addr 0 at 74304
+jmp.w __local_74
+; gsym_addr t 74304 a 0 ind 74344
+__local_73:
+; gsym_addr t 74167 a 74378 ind 74378
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #1,tcc__r0
+lda.w #1
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v2,0]
+lda.b tcc__r0
+sta.l maco_v2 + 0
+tccs_L203:
+__local_74:
+; gsym_addr t 74304 a 74589 ind 74589
+; load 0
+; type 0 reg 0x3f0 extra 0x94
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #96
+ldx #1
+lda.b tcc__r0
+sec
+sbc #96
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 74839 ind 74839
+; gsym_addr t 0 a 74878 ind 74878
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 74999 ind 74999
+; cmp op 0x95 inv 1 v 243 r 74999
+; cmp ne
+bne +
+; gsym_addr t 0 a 75089 ind 75089
+; ERROR no jump found to patch
+brl __local_75
++
+; gtst finished; t 74999
+; gtst inv 1 t 0 v 244 r 75196 ind 75196
+; VT_jmp r 75196 t 0 ji 0 inv 1 vtop->c.i 74999
+; gjmp_addr 0 at 75285
+jmp.w __local_76
+; gsym_addr t 75285 a 0 ind 75325
+__local_75:
+; gsym_addr t 74999 a 75359 ind 75359
+; gtst finished; t 75285
+; gjmp_addr 0 at 75422
+jmp.w __local_77
+; gsym_addr t 75422 a 0 ind 75462
+__local_76:
+; gsym_addr t 75285 a 75496 ind 75496
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v2,0]
+lda.b tcc__r0
+sta.l maco_v2 + 0
+tccs_L209:
+__local_77:
+; gsym_addr t 75422 a 75707 ind 75707
+; push1 imm r 0xf0
+sep #$20
+lda #4
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_key_pressed
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gtst inv 1 t 0 v 0 r 75863 ind 75863
+; gsym_addr t 0 a 75902 ind 75902
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 76023 ind 76023
+; cmp op 0x95 inv 1 v 243 r 76023
+; cmp ne
+bne +
+; gsym_addr t 0 a 76113 ind 76113
+; ERROR no jump found to patch
+brl __local_78
++
+; gtst finished; t 76023
+; gtst inv 1 t 0 v 244 r 76220 ind 76220
+; VT_jmp r 76220 t 0 ji 0 inv 1 vtop->c.i 76023
+; gjmp_addr 0 at 76309
+jmp.w __local_79
+; gsym_addr t 76309 a 0 ind 76349
+__local_78:
+; gsym_addr t 76023 a 76383 ind 76383
+; gtst finished; t 76309
+; gjmp_addr 0 at 76446
+jmp.w __local_80
+; gsym_addr t 76446 a 0 ind 76486
+__local_79:
+; gsym_addr t 76309 a 76520 ind 76520
+; gtst inv 1 t 0 v 240 r 76558 ind 76558
+; load 0
+; type 17 reg 0x53f0 extra 0x0
+; ld1 [maco_res + 4], tcc__r0
+lda.w #0
+sep #$20
+lda.l maco_res + 4
+rep #$20
+sta.b tcc__r0
+; gsym_addr t 0 a 76729 ind 76729
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 76850 ind 76850
+; cmp op 0x95 inv 1 v 243 r 76850
+; cmp ne
+bne +
+; gsym_addr t 0 a 76940 ind 76940
+; ERROR no jump found to patch
+brl __local_81
++
+; gtst finished; t 76850
+; push1 imm r 0xf0
+sep #$20
+lda #1
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_play_sound
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+__local_81:
+; gsym_addr t 76850 a 77164 ind 77164
+tccs_L212:
+__local_80:
+; gsym_addr t 76446 a 77202 ind 77202
+; load 0
+; type 0 reg 0x3f0 extra 0x94
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #30
+ldx #1
+lda.b tcc__r0
+sec
+sbc #30
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 77452 ind 77452
+; gsym_addr t 0 a 77491 ind 77491
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 77612 ind 77612
+; cmp op 0x95 inv 1 v 243 r 77612
+; cmp ne
+bne +
+; gsym_addr t 0 a 77702 ind 77702
+; ERROR no jump found to patch
+brl __local_82
++
+; gtst finished; t 77612
+; gtst inv 1 t 0 v 244 r 77809 ind 77809
+; VT_jmp r 77809 t 0 ji 0 inv 1 vtop->c.i 77612
+; gjmp_addr 0 at 77898
+jmp.w __local_83
+; gsym_addr t 77898 a 0 ind 77938
+__local_82:
+; gsym_addr t 77612 a 77972 ind 77972
+; gtst finished; t 77898
+; gjmp_addr 0 at 78035
+jmp.w __local_84
+; gsym_addr t 78035 a 0 ind 78075
+__local_83:
+; gsym_addr t 77898 a 78109 ind 78109
+; gtst inv 1 t 0 v 240 r 78147 ind 78147
+; load 0
+; type 17 reg 0x53f0 extra 0x0
+; ld1 [maco_res + 4], tcc__r0
+lda.w #0
+sep #$20
+lda.l maco_res + 4
+rep #$20
+sta.b tcc__r0
+; gsym_addr t 0 a 78318 ind 78318
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 78439 ind 78439
+; cmp op 0x95 inv 1 v 243 r 78439
+; cmp ne
+bne +
+; gsym_addr t 0 a 78529 ind 78529
+; ERROR no jump found to patch
+brl __local_85
++
+; gtst finished; t 78439
+; push1 imm r 0xf0
+sep #$20
+lda #1
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_play_sound
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+__local_85:
+; gsym_addr t 78439 a 78753 ind 78753
+tccs_L217:
+__local_84:
+; gsym_addr t 78035 a 78791 ind 78791
+; load 0
+; type 0 reg 0x3f0 extra 0x94
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #120
+ldx #1
+lda.b tcc__r0
+sec
+sbc #120
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 79043 ind 79043
+; gsym_addr t 0 a 79082 ind 79082
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 79203 ind 79203
+; cmp op 0x95 inv 1 v 243 r 79203
+; cmp ne
+bne +
+; gsym_addr t 0 a 79293 ind 79293
+; ERROR no jump found to patch
+brl __local_86
++
+; gtst finished; t 79203
+; gtst inv 1 t 0 v 244 r 79400 ind 79400
+; VT_jmp r 79400 t 0 ji 0 inv 1 vtop->c.i 79203
+; gjmp_addr 0 at 79489
+jmp.w __local_87
+; gsym_addr t 79489 a 0 ind 79529
+__local_86:
+; gsym_addr t 79203 a 79563 ind 79563
+; gtst finished; t 79489
+; gjmp_addr 0 at 79626
+jmp.w __local_88
+; gsym_addr t 79626 a 0 ind 79666
+__local_87:
+; gsym_addr t 79489 a 79700 ind 79700
+; gtst inv 1 t 0 v 240 r 79738 ind 79738
+; load 0
+; type 17 reg 0x53f0 extra 0x0
+; ld1 [maco_res + 4], tcc__r0
+lda.w #0
+sep #$20
+lda.l maco_res + 4
+rep #$20
+sta.b tcc__r0
+; gsym_addr t 0 a 79909 ind 79909
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 80030 ind 80030
+; cmp op 0x95 inv 1 v 243 r 80030
+; cmp ne
+bne +
+; gsym_addr t 0 a 80120 ind 80120
+; ERROR no jump found to patch
+brl __local_89
++
+; gtst finished; t 80030
+; push1 imm r 0xf0
+sep #$20
+lda #1
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_play_sound
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+__local_89:
+; gsym_addr t 80030 a 80344 ind 80344
+tccs_L222:
+__local_88:
+; gsym_addr t 79626 a 80382 ind 80382
+; load 0
+; type 0 reg 0x3f0 extra 0x94
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #240
+ldx #1
+lda.b tcc__r0
+sec
+sbc #240
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 80634 ind 80634
+; gsym_addr t 0 a 80673 ind 80673
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 80794 ind 80794
+; cmp op 0x95 inv 1 v 243 r 80794
+; cmp ne
+bne +
+; gsym_addr t 0 a 80884 ind 80884
+; ERROR no jump found to patch
+brl __local_90
++
+; gtst finished; t 80794
+; gtst inv 1 t 0 v 244 r 80991 ind 80991
+; VT_jmp r 80991 t 0 ji 0 inv 1 vtop->c.i 80794
+; gjmp_addr 0 at 81080
+jmp.w __local_91
+; gsym_addr t 81080 a 0 ind 81120
+__local_90:
+; gsym_addr t 80794 a 81154 ind 81154
+; gtst finished; t 81080
+; gjmp_addr 0 at 81217
+jmp.w __local_92
+; gsym_addr t 81217 a 0 ind 81257
+__local_91:
+; gsym_addr t 81080 a 81291 ind 81291
+; gtst inv 1 t 0 v 240 r 81329 ind 81329
+; load 0
+; type 17 reg 0x53f0 extra 0x0
+; ld1 [maco_res + 4], tcc__r0
+lda.w #0
+sep #$20
+lda.l maco_res + 4
+rep #$20
+sta.b tcc__r0
+; gsym_addr t 0 a 81500 ind 81500
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 81621 ind 81621
+; cmp op 0x95 inv 1 v 243 r 81621
+; cmp ne
+bne +
+; gsym_addr t 0 a 81711 ind 81711
+; ERROR no jump found to patch
+brl __local_93
++
+; gtst finished; t 81621
+; push1 imm r 0xf0
+sep #$20
+lda #1
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_play_sound
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+__local_93:
+; gsym_addr t 81621 a 81935 ind 81935
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v0,0]
+lda.b tcc__r0
+sta.l maco_v0 + 0
+tccs_L229:
+__local_92:
+; gsym_addr t 81217 a 82146 ind 82146
+; push2 imm r 0xf0
+pea.w 8
+; push2 imm r 0xf0
+pea.w 8
+; push4 imm r 0x12f0
+pea.w :tccs_{WLA_FILENAME}_maco_text_0
+pea.w tccs_{WLA_FILENAME}_maco_text_0 + 0
+; call r 0x2f0
+jsr.l maco_draw_text
+; add sp, #8
+tsa
+clc
+adc #8
+tas
+; push1 imm r 0xf0
+sep #$20
+lda #1
+pha
+rep #$20
+; ldpush before load type 0x0 reg 0x3f0
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v1 + 0], tcc__r0
+lda.l maco_v1 + 0
+sta.b tcc__r0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; ldpush before load type 0x0 reg 0x3f0
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; push4 imm r 0x12f0
+pea.w :tccs_{WLA_FILENAME}_maco_text_1
+pea.w tccs_{WLA_FILENAME}_maco_text_1 + 0
+; ldpush before load type 0x4 reg 0x3f0
+; load 0
+; type 4 reg 0x3f0 extra 0x0
+; ld4 [maco_s4 + 0], tcc__r0
+lda.l maco_s4 + 0
+sta.b tcc__r0
+lda.l maco_s4 + 0 + 2
+sta.b tcc__r0h
+; ldpush4 (type 0x4 reg 0x0) tcc__r0
+pei (tcc__r0h)
+pei (tcc__r0)
+; call r 0x2f0
+jsr.l maco_str_format
+; add sp, #13
+tsa
+clc
+adc #13
+tas
+; push2 imm r 0xf0
+pea.w 24
+; push2 imm r 0xf0
+pea.w 8
+; ldpush before load type 0x4 reg 0x3f0
+; load 0
+; type 4 reg 0x3f0 extra 0x0
+; ld4 [maco_s4 + 0], tcc__r0
+lda.l maco_s4 + 0
+sta.b tcc__r0
+lda.l maco_s4 + 0 + 2
+sta.b tcc__r0h
+; ldpush4 (type 0x4 reg 0x0) tcc__r0
+pei (tcc__r0h)
+pei (tcc__r0)
+; call r 0x2f0
+jsr.l maco_draw_text
+; add sp, #8
+tsa
+clc
+adc #8
+tas
+; push2 imm r 0xf0
+pea.w 40
+; push2 imm r 0xf0
+pea.w 8
+; ldpush before load type 0x0 reg 0x3f0
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v0 + 0], tcc__r0
+lda.l maco_v0 + 0
+sta.b tcc__r0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; call r 0x2f0
+jsr.l maco_draw_int
+; add sp, #6
+tsa
+clc
+adc #6
+tas
+; push2 imm r 0xf0
+pea.w 40
+; push2 imm r 0xf0
+pea.w 72
+; ldpush before load type 0x0 reg 0x3f0
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v1 + 0], tcc__r0
+lda.l maco_v1 + 0
+sta.b tcc__r0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; call r 0x2f0
+jsr.l maco_draw_int
+; add sp, #6
+tsa
+clc
+adc #6
+tas
+; push2 imm r 0xf0
+pea.w 40
+; push2 imm r 0xf0
+pea.w 136
+; ldpush before load type 0x0 reg 0x3f0
+; load 0
+; type 0 reg 0x3f0 extra 0x0
+; ld2 [maco_v3 + 0], tcc__r0
+lda.l maco_v3 + 0
+sta.b tcc__r0
+; ldpush2 (type 0x0 reg 0x0) tcc__r0
+pei (tcc__r0)
+; call r 0x2f0
+jsr.l maco_draw_int
+; add sp, #6
+tsa
+clc
+adc #6
+tas
+; gjmp_addr 0 at 84555
+jmp.w __local_94
+; gsym_addr t 84555 a 0 ind 84595
+__local_94:
+; gsym_addr t 84555 a 84629 ind 84629
+; add sp, #__tccs_{WLA_FILENAME}_ev_update_2_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_update_2_locals 0
+tsa
+clc
+adc #__tccs_{WLA_FILENAME}_ev_update_2_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".tccs_{WLA_FILENAME}_ev_worldtext_0x7" SUPERFREE
+
+.define __tccs_{WLA_FILENAME}_ev_world_ret 0
+tccs_{WLA_FILENAME}_ev_world:
+; sub sp,#__tccs_{WLA_FILENAME}_ev_world_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_world_locals 0
+tsa
+sec
+sbc #__tccs_{WLA_FILENAME}_ev_world_locals
+tas
+.endif
+; gtst inv 1 t 0 v 240 r 85135 ind 85135
+; load 0
+; type 17 reg 0x53f0 extra 0x0
+; ld1 [maco_res + 5], tcc__r0
+lda.w #0
+sep #$20
+lda.l maco_res + 5
+rep #$20
+sta.b tcc__r0
+; gsym_addr t 0 a 85306 ind 85306
+; ERROR no jump found to patch
+; tcc__r0 to compare reg
+lda.b tcc__r0 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 85427 ind 85427
+; cmp op 0x95 inv 1 v 243 r 85427
+; cmp ne
+bne +
+; gsym_addr t 0 a 85517 ind 85517
+; ERROR no jump found to patch
+brl __local_95
++
+; gtst finished; t 85427
+; push1 imm r 0xf0
+sep #$20
+lda #2
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_play_music
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+__local_95:
+; gsym_addr t 85427 a 85741 ind 85741
+; load 0
+; type 17 reg 0xf0 extra 0x0
+; ld1 #4,tcc__r0
+lda.w #4
+sta.b tcc__r0
+; store r 0x0 fr 0x53f0 ft 0x91 fc 0x0
+; st1 tcc__r0, [maco_background_id,0]
+sep #$20
+lda.b tcc__r0
+sta.l maco_background_id + 0
+rep #$20
+; push1 imm r 0xf0
+sep #$20
+lda #0
+pha
+rep #$20
+; push1 imm r 0xf0
+sep #$20
+lda #4
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_draw_background
+; add sp, #2
+pla
+; push2 imm r 0xf0
+pea.w 120
+; push2 imm r 0xf0
+pea.w 120
+; push1 imm r 0xf0
+sep #$20
+lda #0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_spawn
+; add sp, #5
+tsa
+clc
+adc #5
+tas
+; push2 imm r 0xf0
+pea.w 148
+; push2 imm r 0xf0
+pea.w 200
+; push1 imm r 0xf0
+sep #$20
+lda #1
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_spawn
+; add sp, #5
+tsa
+clc
+adc #5
+tas
+; push2 imm r 0xf0
+pea.w 0
+; push2 imm r 0xf0
+pea.w 0
+; push1 imm r 0xf0
+sep #$20
+lda #2
+pha
+rep #$20
+; call r 0x2f0
+jsr.l maco_spawn
+; add sp, #5
+tsa
+clc
+adc #5
+tas
+; gjmp_addr 0 at 86656
+jmp.w __local_96
+; gsym_addr t 86656 a 0 ind 86696
+__local_96:
+; gsym_addr t 86656 a 86730 ind 86730
+; add sp, #__tccs_{WLA_FILENAME}_ev_world_locals
+.ifgr __tccs_{WLA_FILENAME}_ev_world_locals 0
+tsa
+clc
+adc #__tccs_{WLA_FILENAME}_ev_world_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_event_createtext_0x8" SUPERFREE
+
+.define __maco_event_create_ret 0
+maco_event_create:
+; sub sp,#__maco_event_create_locals
+.ifgr __maco_event_create_locals 0
+tsa
+sec
+sbc #__maco_event_create_locals
+tas
+.endif
+; load 0
+; type 17 reg 0x1f2 extra 0x203b0a2b
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __maco_event_create_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld32 #maco_type + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_type
+sta.b tcc__r1h
+lda.w #maco_type + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 32 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 17 reg 0x5101 extra 0x0
+; ld1 [tcc__r1,0],tcc__r0
+lda.w #0
+sep #$20
+lda.b [tcc__r1]
+rep #$20
+sta.b tcc__r0
+; gjmp_addr 0 at 87838
+jmp.w __local_97
+; gsym_addr t 87838 a 0 ind 87878
+; gjmp_addr 0 at 87912
+jmp.w __local_98
+; gsym_addr t 87912 a 0 ind 87952
+__local_97:
+; gsym_addr t 87838 a 87986 ind 87986
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #0
+ldx #1
+lda.b tcc__r0
+sec
+sbc #0
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 88134 ind 88134
+; gsym_addr t 0 a 88173 ind 88173
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 88294 ind 88294
+; cmp op 0x95 inv 1 v 243 r 88294
+; cmp ne
+bne +
+; gsym_addr t 0 a 88384 ind 88384
+; ERROR no jump found to patch
+brl __local_99
++
+; gtst finished; t 88294
+__local_98:
+; gsym_addr t 87912 a 88491 ind 88491
+; ldpush before load type 0x11 reg 0x1f2
+; load 0
+; type 17 reg 0x1f2 extra 0x730a5d31
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __maco_event_create_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; ldpush1 (type 0x11 reg 0x0) tcc__r0
+sep #$20
+lda.b tcc__r0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l tccs_{WLA_FILENAME}_ev_create_0
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gjmp_addr 0 at 88921
+jmp.w __local_100
+; gsym_addr t 88921 a 0 ind 88962
+; gjmp_addr 0 at 88996
+jmp.w __local_101
+; gsym_addr t 88996 a 0 ind 89037
+__local_99:
+; gsym_addr t 88294 a 89071 ind 89071
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #1
+ldx #1
+lda.b tcc__r0
+sec
+sbc #1
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 89219 ind 89219
+; gsym_addr t 0 a 89258 ind 89258
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 89379 ind 89379
+; cmp op 0x95 inv 1 v 243 r 89379
+; cmp ne
+bne +
+; gsym_addr t 0 a 89469 ind 89469
+; ERROR no jump found to patch
+brl __local_102
++
+; gtst finished; t 89379
+__local_101:
+; gsym_addr t 88996 a 89577 ind 89577
+; ldpush before load type 0x11 reg 0x1f2
+; load 0
+; type 17 reg 0x1f2 extra 0x32317830
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __maco_event_create_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; ldpush1 (type 0x11 reg 0x0) tcc__r0
+sep #$20
+lda.b tcc__r0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l tccs_{WLA_FILENAME}_ev_create_1
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gjmp_addr 88921 at 90007
+jmp.w __local_103
+; gsym_addr t 90007 a 88921 ind 90052
+; gjmp_addr 0 at 90090
+jmp.w __local_104
+; gsym_addr t 90090 a 0 ind 90131
+__local_102:
+; gsym_addr t 89379 a 90165 ind 90165
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #2
+ldx #1
+lda.b tcc__r0
+sec
+sbc #2
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 90313 ind 90313
+; gsym_addr t 0 a 90352 ind 90352
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 90473 ind 90473
+; cmp op 0x95 inv 1 v 243 r 90473
+; cmp ne
+bne +
+; gsym_addr t 0 a 90563 ind 90563
+; ERROR no jump found to patch
+brl __local_105
++
+; gtst finished; t 90473
+__local_104:
+; gsym_addr t 90090 a 90671 ind 90671
+; ldpush before load type 0x11 reg 0x1f2
+; load 0
+; type 17 reg 0x1f2 extra 0x2c30202b
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __maco_event_create_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; ldpush1 (type 0x11 reg 0x0) tcc__r0
+sep #$20
+lda.b tcc__r0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l tccs_{WLA_FILENAME}_ev_create_2
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gjmp_addr 90007 at 91101
+jmp.w __local_106
+; gsym_addr t 91101 a 90007 ind 91146
+__local_105:
+; gjmp_addr 91101 at 91184
+jmp.w __local_107
+; gsym_addr t 91184 a 91101 ind 91229
+; gsym_addr t 90473 a 91184 ind 91267
+__local_100:
+__local_103:
+__local_106:
+__local_107:
+; gsym_addr t 91184 a 91305 ind 91305
+; gsym_addr t 0 a 91343 ind 91343
+; ERROR no jump found to patch
+; add sp, #__maco_event_create_locals
+.ifgr __maco_event_create_locals 0
+tsa
+clc
+adc #__maco_event_create_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_event_updatetext_0x9" SUPERFREE
+
+.define __maco_event_update_ret 0
+maco_event_update:
+; sub sp,#__maco_event_update_locals
+.ifgr __maco_event_update_locals 0
+tsa
+sec
+sbc #__maco_event_update_locals
+tas
+.endif
+; load 0
+; type 17 reg 0x1f2 extra 0x706d6f63
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __maco_event_update_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; load 1
+; type 164 reg 0x2f0 extra 0x0
+; ld32 #maco_type + 0, tcc__r1 (type 0xa4)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_type
+sta.b tcc__r1h
+lda.w #maco_type + 0
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r0 (0x0), tcc__r1 (0x1) (fr type 0xa4 c 0 r type 0x0)
+; length xxy 32 vtop->type 0xa4
+clc
+lda.b tcc__r1
+adc.b tcc__r0
+sta.b tcc__r1
+; load 0
+; type 17 reg 0x5101 extra 0x0
+; ld1 [tcc__r1,0],tcc__r0
+lda.w #0
+sep #$20
+lda.b [tcc__r1]
+rep #$20
+sta.b tcc__r0
+; gjmp_addr 0 at 92445
+jmp.w __local_108
+; gsym_addr t 92445 a 0 ind 92486
+; gjmp_addr 0 at 92520
+jmp.w __local_109
+; gsym_addr t 92520 a 0 ind 92561
+__local_108:
+; gsym_addr t 92445 a 92595 ind 92595
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #0
+ldx #1
+lda.b tcc__r0
+sec
+sbc #0
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 92743 ind 92743
+; gsym_addr t 0 a 92782 ind 92782
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 92903 ind 92903
+; cmp op 0x95 inv 1 v 243 r 92903
+; cmp ne
+bne +
+; gsym_addr t 0 a 92993 ind 92993
+; ERROR no jump found to patch
+brl __local_110
++
+; gtst finished; t 92903
+__local_109:
+; gsym_addr t 92520 a 93101 ind 93101
+; ldpush before load type 0x11 reg 0x1f2
+; load 0
+; type 17 reg 0x1f2 extra 0x74786520
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __maco_event_update_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; ldpush1 (type 0x11 reg 0x0) tcc__r0
+sep #$20
+lda.b tcc__r0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l tccs_{WLA_FILENAME}_ev_update_0
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gjmp_addr 0 at 93531
+jmp.w __local_111
+; gsym_addr t 93531 a 0 ind 93572
+; gjmp_addr 0 at 93606
+jmp.w __local_112
+; gsym_addr t 93606 a 0 ind 93647
+__local_110:
+; gsym_addr t 92903 a 93681 ind 93681
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #1
+ldx #1
+lda.b tcc__r0
+sec
+sbc #1
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 93829 ind 93829
+; gsym_addr t 0 a 93868 ind 93868
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 93989 ind 93989
+; cmp op 0x95 inv 1 v 243 r 93989
+; cmp ne
+bne +
+; gsym_addr t 0 a 94079 ind 94079
+; ERROR no jump found to patch
+brl __local_113
++
+; gtst finished; t 93989
+__local_112:
+; gsym_addr t 93606 a 94187 ind 94187
+; ldpush before load type 0x11 reg 0x1f2
+; load 0
+; type 17 reg 0x1f2 extra 0x6c0a6831
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __maco_event_update_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; ldpush1 (type 0x11 reg 0x0) tcc__r0
+sep #$20
+lda.b tcc__r0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l tccs_{WLA_FILENAME}_ev_update_1
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gjmp_addr 93531 at 94617
+jmp.w __local_114
+; gsym_addr t 94617 a 93531 ind 94662
+; gjmp_addr 0 at 94700
+jmp.w __local_115
+; gsym_addr t 94700 a 0 ind 94741
+__local_113:
+; gsym_addr t 93989 a 94775 ind 94775
+; gen_opi len 2 op 0x94
+; cmpr(n)eq tcc__r0, #2
+ldx #1
+lda.b tcc__r0
+sec
+sbc #2
+tay
+beq +
+dex
++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 94923 ind 94923
+; gsym_addr t 0 a 94962 ind 94962
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 95083 ind 95083
+; cmp op 0x95 inv 1 v 243 r 95083
+; cmp ne
+bne +
+; gsym_addr t 0 a 95173 ind 95173
+; ERROR no jump found to patch
+brl __local_116
++
+; gtst finished; t 95083
+__local_115:
+; gsym_addr t 94700 a 95281 ind 95281
+; ldpush before load type 0x11 reg 0x1f2
+; load 0
+; type 17 reg 0x1f2 extra 0x6e656c20
+; ld1 [sp,3],tcc__r0
+; stack adjust: fc + disp - loc - 256 -251
+lda.w #0
+sep #$20
+lda 3 + __maco_event_update_locals + 1,s
+rep #$20
+sta.b tcc__r0
+; ldpush1 (type 0x11 reg 0x0) tcc__r0
+sep #$20
+lda.b tcc__r0
+pha
+rep #$20
+; call r 0x2f0
+jsr.l tccs_{WLA_FILENAME}_ev_update_2
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gjmp_addr 94617 at 95711
+jmp.w __local_117
+; gsym_addr t 95711 a 94617 ind 95756
+__local_116:
+; gjmp_addr 95711 at 95794
+jmp.w __local_118
+; gsym_addr t 95794 a 95711 ind 95839
+; gsym_addr t 95083 a 95794 ind 95877
+__local_111:
+__local_114:
+__local_117:
+__local_118:
+; gsym_addr t 95794 a 95915 ind 95915
+; gsym_addr t 0 a 95953 ind 95953
+; ERROR no jump found to patch
+; add sp, #__maco_event_update_locals
+.ifgr __maco_event_update_locals 0
+tsa
+clc
+adc #__maco_event_update_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_init_varstext_0xa" SUPERFREE
+
+.define __maco_init_vars_ret 0
+maco_init_vars:
+; sub sp,#__maco_init_vars_locals
+.ifgr __maco_init_vars_locals 0
+tsa
+sec
+sbc #__maco_init_vars_locals
+tas
+.endif
+; load 0
+; type 16 reg 0xf0 extra 0x20302074
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x1f2 ft 0x10 fc 0xfffffffe
+; st2 tcc__r0, [sp,-2]
+; stack adjust: fc + disp - loc - 256 -254
+lda.b tcc__r0
+sta -2 + __maco_init_vars_locals + 1,s
+__local_121:
+; load 0
+; type 17 reg 0x53f0 extra 0x0
+; ld1 [maco_asset_count + 0], tcc__r0
+lda.w #0
+sep #$20
+lda.l maco_asset_count + 0
+rep #$20
+sta.b tcc__r0
+; load 1
+; type 16 reg 0x1f2 extra 0x17961
+; ld2 [sp,-2],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __maco_init_vars_locals + 1,s
+sta.b tcc__r1
+; gen_opi len 2 op 0x92
+; ucmpcd tcc__r1, tcc__r0
+ldx #1
+lda.b tcc__r1
+sec
+sbc.b tcc__r0
+tay
+bcc ++
++ dex
+++
+stx.b tcc__r5
+; gtst inv 1 t 0 v 5 r 97039 ind 97039
+; gsym_addr t 0 a 97078 ind 97078
+; ERROR no jump found to patch
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 1 t 0 v 243 r 97199 ind 97199
+; cmp op 0x95 inv 1 v 243 r 97199
+; cmp ne
+bne +
+; gsym_addr t 0 a 97289 ind 97289
+; ERROR no jump found to patch
+brl __local_119
++
+; gtst finished; t 97199
+; gjmp_addr 0 at 97397
+jmp.w __local_120
+; gsym_addr t 97397 a 0 ind 97438
+__local_122:
+; load 0
+; type 16 reg 0x1f2 extra 0x100
+; ld2 [sp,-2],tcc__r0
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __maco_init_vars_locals + 1,s
+sta.b tcc__r0
+; gen_opi len 2 op +
+; adc tcc__r240 (0xf0), tcc__r0 (0x0) (fr type 0x10 c -2 r type 0x10)
+; length xxy 2 vtop->type 0x10
+inc.b tcc__r0
+; store r 0x0 fr 0x1f2 ft 0x10 fc 0xfffffffe
+; st2 tcc__r0, [sp,-2]
+; stack adjust: fc + disp - loc - 256 -254
+lda.b tcc__r0
+sta -2 + __maco_init_vars_locals + 1,s
+; gjmp_addr 96609 at 97931
+jmp.w __local_121
+; gsym_addr t 97931 a 96609 ind 97976
+__local_120:
+; gsym_addr t 97397 a 98014 ind 98014
+; load 0
+; type 36 reg 0x2f0 extra 0x0
+; ld6 #maco_res + 0, tcc__r0 (type 0x24)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_res
+sta.b tcc__r0h
+lda.w #maco_res + 0
+sta.b tcc__r0
+; load 1
+; type 16 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __maco_init_vars_locals + 1,s
+sta.b tcc__r1
+; gen_opi len 2 op +
+; adc tcc__r1 (0x1), tcc__r0 (0x0) (fr type 0x24 c 0 r type 0x0)
+; length xxy 6 vtop->type 0x24
+clc
+lda.b tcc__r0
+adc.b tcc__r1
+sta.b tcc__r0
+; load 1
+; type 36 reg 0x2f0 extra 0x0
+; ld6 #maco_res_init + 0, tcc__r1 (type 0x24)
+; FISHY! length <> PTR_SIZE! (may be an array)
+lda.w #:maco_res_init
+sta.b tcc__r1h
+lda.w #maco_res_init + 0
+sta.b tcc__r1
+; load 2
+; type 16 reg 0x1f2 extra 0x0
+; ld2 [sp,-2],tcc__r2
+; stack adjust: fc + disp - loc - 256 -254
+lda -2 + __maco_init_vars_locals + 1,s
+sta.b tcc__r2
+; gen_opi len 2 op +
+; adc tcc__r2 (0x2), tcc__r1 (0x1) (fr type 0x24 c 0 r type 0x11)
+; length xxy 6 vtop->type 0x24
+clc
+lda.b tcc__r1
+adc.b tcc__r2
+sta.b tcc__r1
+; load 2
+; type 17 reg 0x5101 extra 0x0
+; ld1 [tcc__r1,0],tcc__r2
+lda.w #0
+sep #$20
+lda.b [tcc__r1]
+rep #$20
+sta.b tcc__r2
+; store r 0x2 fr 0x5100 ft 0x11 fc 0x0
+; st1 tcc__r2, [tcc__r0,0]
+sep #$20
+lda.b tcc__r2
+sta.b [tcc__r0]
+rep #$20
+; gjmp_addr 97472 at 99331
+jmp.w __local_122
+; gsym_addr t 99331 a 97472 ind 99376
+__local_119:
+; gsym_addr t 97199 a 99414 ind 99414
+; gsym_addr t 0 a 97472 ind 99452
+; ERROR no jump found to patch
+; load 0
+; type 4 reg 0x12f0 extra 0x0
+; ld4 #tccs_{WLA_FILENAME}_maco_sbuf_4 + 0, tcc__r0 (type 0x4)
+lda.w #:tccs_{WLA_FILENAME}_maco_sbuf_4
+sta.b tcc__r0h
+lda.w #tccs_{WLA_FILENAME}_maco_sbuf_4 + 0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x4 fc 0x0
+; st4 tcc__r0, [maco_s4,0]
+lda.b tcc__r0
+sta.l maco_s4 + 0
+lda.b tcc__r0h
+sta.l maco_s4 + 0 + 2
+; push4 imm r 0x12f0
+pea.w :tccs_{WLA_FILENAME}_maco_str_4
+pea.w tccs_{WLA_FILENAME}_maco_str_4 + 0
+; push4 imm r 0x12f0
+pea.w :tccs_{WLA_FILENAME}_maco_sbuf_4
+pea.w tccs_{WLA_FILENAME}_maco_sbuf_4 + 0
+; call r 0x2f0
+jsr.l maco_str_copy
+; add sp, #8
+tsa
+clc
+adc #8
+tas
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v0,0]
+lda.b tcc__r0
+sta.l maco_v0 + 0
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v1,0]
+lda.b tcc__r0
+sta.l maco_v1 + 0
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v2,0]
+lda.b tcc__r0
+sta.l maco_v2 + 0
+; load 0
+; type 0 reg 0xf0 extra 0x0
+; ld2 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; store r 0x0 fr 0x3f0 ft 0x0 fc 0x0
+; st2 tcc__r0, [maco_v3,0]
+lda.b tcc__r0
+sta.l maco_v3 + 0
+; gsym_addr t 0 a 100825 ind 100825
+; ERROR no jump found to patch
+; add sp, #__maco_init_vars_locals
+.ifgr __maco_init_vars_locals 0
+tsa
+clc
+adc #__maco_init_vars_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_event_worldtext_0xb" SUPERFREE
+
+.define __maco_event_world_ret 0
+maco_event_world:
+; sub sp,#__maco_event_world_locals
+.ifgr __maco_event_world_locals 0
+tsa
+sec
+sbc #__maco_event_world_locals
+tas
+.endif
+; push1 imm r 0xf0
+sep #$20
+lda #255
+pha
+rep #$20
+; call r 0x2f0
+jsr.l tccs_{WLA_FILENAME}_ev_world
+; add sp, #1
+tsa
+clc
+adc #1
+tas
+; gsym_addr t 0 a 101369 ind 101369
+; ERROR no jump found to patch
+; add sp, #__maco_event_world_locals
+.ifgr __maco_event_world_locals 0
+tsa
+clc
+adc #__maco_event_world_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_draw_hudtext_0xc" SUPERFREE
+
+.define __maco_draw_hud_ret 0
+maco_draw_hud:
+; sub sp,#__maco_draw_hud_locals
+.ifgr __maco_draw_hud_locals 0
+tsa
+sec
+sbc #__maco_draw_hud_locals
+tas
+.endif
+; gsym_addr t 0 a 101769 ind 101769
+; ERROR no jump found to patch
+; add sp, #__maco_draw_hud_locals
+.ifgr __maco_draw_hud_locals 0
+tsa
+clc
+adc #__maco_draw_hud_locals
+tas
+.endif
+rtl
+.ENDS
+.RAMSECTION "ram{WLA_FILENAME}.data" APPENDTO "globram.data"
+
+maco_v0 dsb 2
+maco_v1 dsb 2
+maco_v2 dsb 2
+maco_v3 dsb 2
+maco_res dsb 6
+maco_asset_count dsb 1
+maco_asset_ids dsb 6
+maco_asset_types dsb 6
+maco_sprite_res dsb 5
+maco_sprite_max dsb 1
+maco_map_res dsb 1
+
+.ENDS
+
+.SECTION "{WLA_FILENAME}.data" APPENDTO "glob.data"
+
+.db $0,$0
+.db $0,$0
+.db $0,$0
+.db $0,$0
+.db $1,$1,$1,$1,$1,$1
+.db $6
+.db $1,$2,$3,$4,$1,$2
+.db $1,$1,$1,$1,$2,$6
+.db $0,$1,$2,$3,$4
+.db $4
+.db $0
+.ENDS
+
+.SECTION ".rodata" SUPERFREE
+
+tccs_{WLA_FILENAME}_maco_sin_table: .db $0,$0,$11,$0,$23,$0,$34,$0,$46,$0,$57,$0,$69,$0,$7a,$0,$8b,$0,$9c,$0,$ae,$0,$bf,$0,$d0,$0,$e1,$0,$f2,$0,$3,$1,$14,$1,$24,$1,$35,$1,$46,$1,$56,$1,$66,$1,$77,$1,$87,$1,$97,$1,$a7,$1,$b6,$1,$c6,$1,$d5,$1,$e5,$1,$f4,$1,$3,$2,$12,$2,$21,$2,$2f,$2,$3e,$2,$4c,$2,$5a,$2,$68,$2,$75,$2,$83,$2,$90,$2,$9d,$2,$aa,$2,$b7,$2,$c3,$2,$cf,$2,$db,$2,$e7,$2,$f3,$2,$fe,$2,$9,$3,$14,$3,$1f,$3,$29,$3,$33,$3,$3d,$3,$47,$3,$50,$3,$59,$3,$62,$3,$6b,$3,$73,$3,$7b,$3,$83,$3,$8a,$3,$92,$3,$99,$3,$9f,$3,$a6,$3,$ac,$3,$b2,$3,$b7,$3,$bc,$3,$c1,$3,$c6,$3,$ca,$3,$ce,$3,$d2,$3,$d6,$3,$d9,$3,$dc,$3,$de,$3,$e1,$3,$e3,$3,$e4,$3,$e6,$3,$e7,$3,$e7,$3,$e8,$3,$e8,$3
+tccs_{WLA_FILENAME}_maco_str_4: .db $42,$4f,$4f,$54,$0
+tccs_{WLA_FILENAME}_maco_text_0: .db $4d,$41,$43,$4f,$4e,$44,$4f,$20,$45,$4e,$47,$49,$4e,$45,$20,$54,$45,$53,$54,$20,$42,$41,$54,$54,$45,$52,$59,$0
+tccs_{WLA_FILENAME}_maco_text_1: .db $52,$45,$4e,$44,$45,$52,$2b,$41,$55,$44,$20,$4f,$4b,$20,$54,$3a,$7b,$7d,$20,$48,$3a,$7b,$7d,$0
+maco_res_init: .db $1,$1,$1,$1,$1,$1
+.ENDS
+
+.RAMSECTION ".bss" BANK $7e SLOT 2
+tccs_{WLA_FILENAME}_maco_sbuf_4 dsb 128
+maco_s4 dsb 4
+.ENDS

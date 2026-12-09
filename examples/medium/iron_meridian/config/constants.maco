@@ -1,0 +1,124 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Iron Meridian resource IDs, level geometry and HUD layout.
+// Coordinates use the engine's 320x240 virtual grid on every target.
+
+#define FONT_MAIN 1
+
+#define SPR_HERO_IDLE 10
+#define SPR_HERO_WALK1 11
+#define SPR_HERO_WALK2 12
+#define SPR_BULLET 14
+#define SPR_ENEMY_BULLET 15
+#define SPR_SOLDIER1 16
+#define SPR_SOLDIER2 17
+#define SPR_DRONE1 18
+#define SPR_TURRET 20
+#define SPR_PICKUP_SPREAD 21
+#define SPR_PICKUP_LIFE 22
+#define SPR_BOSS 23
+#define SPR_BACKDROP 25
+
+#define TILE_JUNGLE 30
+#define MAP_LEVEL 31
+#define MAP_TITLE 32
+
+#if MACONDO_LOW_RESOURCE
+#define SFX_SHOT 40
+#define SFX_HIT 40
+#define SFX_HURT 40
+#define SFX_EXPLODE 40
+#define SFX_POWER 40
+#define SFX_CLEAR 40
+#else
+#define SFX_SHOT 40
+#define SFX_HIT 41
+#define SFX_HURT 42
+#define SFX_EXPLODE 43
+#define SFX_POWER 44
+#define SFX_CLEAR 45
+#endif
+#define MUSIC_THEME 50
+
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#define VIEW_W 160
+#define VIEW_H 144
+#elif MACONDO_NGPC
+#define VIEW_W 160
+#define VIEW_H 152
+#elif MACONDO_GBA
+#define VIEW_W 240
+#define VIEW_H 160
+#elif MACONDO_SMS
+#define VIEW_W 256
+#define VIEW_H 192
+#elif MACONDO_PCE || MACONDO_SNES
+#define VIEW_W 256
+#define VIEW_H 224
+#elif MACONDO_NES
+#define VIEW_W 256
+#define VIEW_H 240
+#elif MACONDO_GENESIS
+#define VIEW_W 320
+#define VIEW_H 224
+#else
+#define VIEW_W 320
+#define VIEW_H 240
+#endif
+
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_SNES
+#define BG_CAPABLE 1
+#else
+#define BG_CAPABLE 0
+#endif
+
+#define PLAYER_Y 200
+#define START_LIVES 3
+#define INVULN_FRAMES 90
+#define SHOT_DELAY 10
+#define SPREAD_DELAY 16
+#define SPREAD_FRAMES 600
+#define BOSS_HIT_COOLDOWN 12
+#define CLEAR_FRAMES 120
+
+#define LEVEL1_START_X 32
+#define LEVEL2_START_X 352
+#define LEVEL1_LIMIT 300
+#define LEVEL2_LIMIT 620
+#define LEVEL1_BOSS_X 280
+#define LEVEL2_BOSS_X 600
+#define LEVEL1_BOSS_HP 12
+#define LEVEL2_BOSS_HP 16
+#define LEVEL1_CHECKPOINT 176
+#define LEVEL2_CHECKPOINT 496
+
+#if VIEW_W <= 176
+#define HUD_ROW1_Y 4
+#define HUD_ROW2_Y 12
+#define HUD_LIVES_X 8
+#define HUD_LIVES_VALUE_X 56
+#define HUD_SCORE_X 8
+#define HUD_SCORE_VALUE_X 48
+#define HUD_WEAPON_X 8
+#define HUD_WEAPON_VALUE_X 64
+#define HUD_LEVEL_X 96
+#define HUD_LEVEL_VALUE_X 144
+#else
+#define HUD_ROW1_Y 4
+#define HUD_ROW2_Y 4
+#define HUD_LIVES_X 8
+#define HUD_LIVES_VALUE_X 56
+#define HUD_SCORE_X 96
+#define HUD_SCORE_VALUE_X 144
+#define HUD_WEAPON_X 232
+#define HUD_WEAPON_VALUE_X 288
+#define HUD_LEVEL_X 264
+#define HUD_LEVEL_VALUE_X 304
+#endif
+
+#define HUD_TITLE_Y 56
+#define HUD_SUBTITLE_Y 80
+#define HUD_PROMPT_Y 128
+#define HUD_MESSAGE_Y 88
+#define HUD_HINT_Y (VIEW_H - 40)
+#define HUD_HINT2_Y (VIEW_H - 24)

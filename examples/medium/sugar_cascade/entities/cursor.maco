@@ -1,0 +1,35 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Selection frame.  On full-board targets it sits on the selected cell; on
+// the small text-window targets it is placed relative to the visible window.
+ENTITY Cursor {
+    ON_CREATE {
+        graph = SPR_CURSOR;
+    }
+
+    ON_UPDATE {
+        if (game_state == 1) {
+            graph = SPR_CURSOR;
+#if BOARD_VIEWPORT
+            x = BOARD_X + (sel % 6 - view_x) * 16 + 8;
+            y = BOARD_Y + (sel / 6 - view_y) * 16 + 8;
+#else
+            x = BOARD_X + (sel % 6) * 16 + 8;
+            y = BOARD_Y + (sel / 6) * 16 + 8;
+#endif
+        } else {
+            if (game_state == 2) {
+                graph = SPR_CURSOR;
+#if BOARD_VIEWPORT
+                x = BOARD_X + (sel % 6 - view_x) * 16 + 8;
+                y = BOARD_Y + (sel / 6 - view_y) * 16 + 8;
+#else
+                x = BOARD_X + (sel % 6) * 16 + 8;
+                y = BOARD_Y + (sel / 6) * 16 + 8;
+#endif
+            } else {
+                graph = 0;
+            }
+        }
+    }
+}

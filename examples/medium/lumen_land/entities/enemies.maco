@@ -1,0 +1,91 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Patrol enemies: Blobs (abs(v0)==1) and Hoppers (abs(v0)==2).
+// Jumping onto an enemy while falling stomps it for +100 points.
+ENTITY Enemy {
+    ON_CREATE {
+        if (enemy_kind == 0) {
+            graph = SPR_BLOB1;
+            v0 = 1;
+        } else {
+            graph = SPR_HOPPER1;
+            v0 = -2;
+        }
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 2) {
+            graph = 0;
+        } else {
+            v1 += 1;
+            if (abs(v0) == 1) {
+                x = x + v0;
+                if (v1 > 12) {
+                    v1 = 0;
+                }
+                graph = SPR_BLOB1;
+                if (v1 > 6) {
+                    graph = SPR_BLOB2;
+                }
+            } else {
+                if (v0 > 0) {
+                    x += 1;
+                } else {
+                    x -= 1;
+                }
+                if (v1 > 40) {
+                    v1 = 0;
+                }
+                y = PLAYER_Y;
+                graph = SPR_HOPPER1;
+                if (v1 < 12) {
+                    y = PLAYER_Y - v1 * 2;
+                    graph = SPR_HOPPER2;
+                } else {
+                    if (v1 < 24) {
+                        y = PLAYER_Y - (24 - v1) * 2;
+                        graph = SPR_HOPPER2;
+                    }
+                }
+            }
+            if (current_level == 0) {
+                if (x < 64) {
+                    x = 64;
+                    v0 = -v0;
+                }
+                if (x > LEVEL1_LIMIT - 20) {
+                    x = LEVEL1_LIMIT - 20;
+                    v0 = -v0;
+                }
+            } else {
+                if (x < LEVEL2_START_X) {
+                    x = LEVEL2_START_X;
+                    v0 = -v0;
+                }
+                if (x > LEVEL2_LIMIT - 20) {
+                    x = LEVEL2_LIMIT - 20;
+                    v0 = -v0;
+                }
+            }
+
+            if (collision(Player)) {
+                if (player_falling == 1) {
+                    if (player_y < y - 3) {
+                        score += 100;
+                        if (score > high_score) {
+                            high_score = score;
+                        }
+                        stomp_bounce = 1;
+                        play_sound(SFX_STOMP);
+                        destroy();
+                    } else {
+                        player_hit = 1;
+                    }
+                } else {
+                    player_hit = 1;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,77 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Audio formats: source selection is made for the TARGET, not the host.
+// Desktop decodes MP3/OGG with Raylib; PS1/Dreamcast convert them on export.
+#if MACONDO_SOUND_OGG && MACONDO_SOUND_MP3
+ASSET music 1 "assets/music.ogg";
+ASSET music 2 "assets/music.mp3";
+ASSET sound 1 "assets/effect.ogg";
+ASSET sound 2 "assets/effect.mp3";
+#define AUDIO_BOTH_COMPRESSED 1
+#elif MACONDO_SOUND_WAV
+ASSET music 1 "assets/music.wav";
+ASSET sound 1 "assets/effect.wav";
+#define AUDIO_BOTH_COMPRESSED 0
+#elif MACONDO_SOUND_M8T
+ASSET music 1 "assets/music.m8t";
+ASSET sound 1 "assets/effect.m8t";
+#define AUDIO_BOTH_COMPRESSED 0
+#else
+#error No supported audio format for this target
+#endif
+
+// A 60 Hz timer automatically alternates the compressed formats, making the
+// example observable without input (including in emulator/audio tests).
+int tick=0;
+int format=1;
+
+ENTITY AudioTest {
+    ON_UPDATE {
+        tick += 1;
+#if AUDIO_BOTH_COMPRESSED
+        if (tick == 120) {
+            stop_music();
+            play_music(2);
+            play_sound(2);
+            format = 2;
+        }
+        if (tick == 240) {
+            stop_music();
+            play_music(1);
+            play_sound(1);
+            format = 1;
+            tick = 0;
+        }
+        if (key_pressed(FIRE)) {
+            play_sound(1);
+        }
+        if (key_pressed(ENTER)) {
+            play_sound(2);
+        }
+        draw_text("AUTO OGG / MP3 EVERY 2 SECONDS", 8, 24);
+        draw_text("SPACE OGG SFX  ENTER MP3 SFX", 8, 40);
+        draw_text("FORMAT 1 OGG / 2 MP3", 8, 56);
+#else
+        if (tick == 120) {
+            play_sound(1);
+            tick = 0;
+        }
+        if (key_pressed(FIRE)) {
+            play_sound(1);
+        }
+#if MACONDO_SOUND_WAV
+        draw_text("WAV SOURCE / TARGET CONVERSION", 8, 24);
+#else
+        draw_text("M8T SOURCE / TONE SYNTHESIS", 8, 24);
+#endif
+        draw_text("SPACE PLAYS EFFECT", 8, 40);
+#endif
+        draw_var(format, 8, 80);
+    }
+}
+
+WORLD {
+    play_music(1);
+    play_sound(1);
+    spawn(AudioTest, 0, 0);
+}

@@ -1,2 +1,367 @@
-# macondo
-An engine to create real retro video games, from idea to ROM.
+# Macondo Game Engine
+
+Copyright (C) 2021 Colombian Developers
+
+This is free software: you may redistribute and/or modify it under version 2 of the GNU General Public License, published by the Free Software Foundation.
+
+Macondo is a retro game engine for multiple platforms. It generates games that are **100% native and optimized for the target console**, ships with example games and getting-started documentation, is compatible with most open-source development SDKs, and lets you test the games you create directly in an emulator. You write a readable `.maco` script; Macondo compiles it, packages the resources, translates the events to native C and links the result with each console SDK. Native exports contain **no P-code and no virtual machine**.
+
+The complete English guide, including the function matrix, per-platform limits, SDK and emulator setup, FAQ and glossary, is in **[documentation/macondo.html](documentation/macondo.html)**.
+
+## What Macondo does
+
+- **One script, many targets.** Desktop, 8-bit, 16-bit, 32-bit, disc-based consoles and portables share the same language. `#if` branches adapt assets and functions without duplicating the game.
+- **Native AOT export.** `WORLD`, `ON_CREATE` and `ON_UPDATE` are translated into native C, one function per event. The console SDK produces the assembler and the linker builds the final ROM, disc or executable.
+- **Pay only for what you use.** The exporter scans the P-code and enables only the features the game calls: text, integer math, strings, editable maps, audio, fades and saves. Sine and `atan2` lookup tables are emitted only when the script uses trigonometry.
+- **Asset pipeline.** BMP/PNG sprites, TTF/OTF fonts, Tiled maps, WAV/OGG/MP3 audio where supported, and native `.m8t` tones. Budgets are validated before the final image is written.
+- **Game runtime.** Entities and fixed pools, collision, HUD and text, menus, backgrounds, parallax and scrolling, fades, game-over transitions, audio control and persistent variables.
+- **Tooling.** The Macondo IDE provides file browsing, syntax highlighting, compilation, execution, per-platform export, image/audio viewers and emulator launch. Test suites cover the language, AOT translation, portability, consoles, emulators and `.m8t` tools.
+- **Free original content.** Playable examples plus a bank of 50 chiptune music tracks and 50 effects that can be used without attribution in Macondo projects.
+- **Open-source SDKs.** GBDK-2020, cc65, neslib, SGDK, PVSnesLib, devkitARM/libtonc, PSn00bSDK, KallistiOS, libyaul, libdragon, jaguar-sdk, ngdevkit, NgpCraft, z88dk, libws, Raylib and others.
+
+## Quick start
+
+Compile P-code and run it on desktop (Raylib required):
+
+```powershell
+gcc -O2 -std=c99 src/compiler/main_compiler.c src/compiler/preprocessor.c src/compiler/compiler.c -o macoc.exe
+gcc -O2 -std=c99 src/vm/main_runtime.c src/vm/vm.c src/hal/hal_raylib.c -I.toolchain/raylib/raylib-5.5_win64_mingw-w64/include -o macorun.exe -L.toolchain/raylib/raylib-5.5_win64_mingw-w64/lib -lraylib -lopengl32 -lgdi32 -lwinmm
+.\macoc.exe examples/medium/platform/platform_game.maco build/platform.pcode
+.\macorun.exe build/platform.pcode
+```
+
+Export the same script to a console:
+
+```powershell
+.\macoc.exe --port gba examples/beginner/platform8bit/main.maco build/platform.gba
+.\macoc.exe --port snes examples/medium/platform/platform_game.maco build/platform.sfc
+.\macoc.exe --port ps1 examples/medium/platform/platform_game.maco build/platform.cue
+.\macoc.exe --port genesis examples/beginner/platform8bit/main.maco build/platform.bin
+```
+
+The output extension selects the format. A `.pcode` output always produces P-code and needs no console SDK, even when `--port` is present. See [Building on Windows](#building-on-windows-with-mingw-w64-and-raylib) for Makefile and host notes.
+
+## Platforms and limits at a glance
+
+Entity counts are the AOT profiles used by the repository; the exporter prints the exact budget for each build. The full matrix is in [Functions supported by platform](documentation/macondo.html#matriz) and the per-platform notes are in [Detailed limits](documentation/macondo.html#limites).
+
+| Platform | `--port` | Output | Entities | Status | Main limits and devices |
+| --- | --- | --- | ---: | --- | --- |
+| Windows / Linux / macOS | `windows`, `linux`, `macos` | `.pcode`, executable | 4096 (VM) | Stable | Free view; WAV/OGG/MP3/M8T; `.sav` file |
+| Game Boy Advance | `gba` | `.gba` | 32 | Native | 240×160 view, 640×240 world, 32 MiB ROM, `.m8t`, SRAM saves |
+| Sega Genesis / Mega Drive | `genesis` | `.bin` | 8 | Native | 320×224, hardware `.m8t`, RAM saves |
+| Super Nintendo | `snes` | `.sfc` | 32 | Native | Static Tiled level, BG text, WAV/M8T to BRR, RAM saves |
+| PlayStation | `ps1` | `.cue` / `.bin` | 80 | Native | CD streaming, VRAM/SPU limits, ADPCM audio, synchronous CD reads |
+| Dreamcast | `dreamcast` | `.elf`, `.cdi` | 32 | Experimental | 320×240, 8 PCM voices, VMU 2048 B |
+| Saturn | `saturn` | `.cue` / `.iso` | 16 | Experimental | 320×240, 8 PCM voices, BRAM 2048 B |
+| Nintendo 64 | `n64` | `.z64`, `.elf` | 16 | Experimental | 320×240, 8 PCM voices, EEPROM 512 B |
+| Atari Jaguar | `jaguar` | `.cof` | 32 | Experimental | 320×240, `.m8t` synthesis, EEPROM 128 B (AOT keeps records in RAM) |
+| Neo Geo AES/MVS | `neogeo` | `.zip` + XML | 16 | Experimental | 320×224, ADPCM-A + Z80, BRAM 512 B, MAME software-list XML |
+| 8-bit AOT family | `gb`, `gbc`, `nes`, `sms`, `gg`, `pce`, `sg1000`, `coleco`, `msx`, `atari8`, `atari5200`, `lynx`, `c64`, `wswan`, `zx`, `cpc`, `apple2`, `bbc`, `vic20`, `atari7800`, `ngpc` | `.gb`, `.gbc`, `.nes`, `.sms`, `.gg`, `.pce`, `.sg`, `.col`, `.rom`, `.xex`, `.a52`, `.lnx`, `.prg`, `.ws`, `.tap`, `.dsk`, `.ssd`, `.a78`, `.ngc` | 8 | Experimental | 16×16 sprites; GB/GBC/NGPC need three opaque colours + transparency per 8×8 tile; `.m8t`; saves are RAM-only unless the media provides battery |
+| Nano family | `atari2600`, `vectrex`, `intv` | `.a26`, `.vec`, `.int` | 2 / 8 / 4 | Experimental | Tiny instruction subset, no new math, strings, maps, music or saving |
+
+The 8-bit AOT family includes native code generation through GBDK-2020, cc65, z88dk, libws and NgpCraft; SNES and PS1 are native targets, while GB, NES, GBC, SMS, GG, PCE, SG-1000, ColecoVision, MSX, Atari 8-bit/5200, Lynx, C64, WonderSwan, ZX, CPC, Apple II, BBC, VIC-20, Atari 7800, NGPC and the Nano systems remain experimental and are not certified on physical hardware. Dreamcast, Saturn, N64, Jaguar and Neo Geo are also experimental.
+
+## Language and feature support
+
+| Feature | Where it is available |
+| --- | --- |
+| Entities, events, input, collision, HUD and text | Desktop and all native targets; the Nano subset is limited |
+| Integer math (`sin`, `cos`, `atan2`, `min`, `max`, `clamp`, `floor`, `ceil`, `abs`, `lerp`) | Every native AOT target except Nano |
+| Strings (`len`, `find`, `tonum`, `tostr`, `sub`/`slice`, `split`, `format`, `draw_string`) | Desktop, PS1, Dreamcast, Saturn, N64, Neo Geo, GBA, Genesis, SNES and Jaguar |
+| Arrays (`int a[N]`) | Desktop and PS1 |
+| `FUNCTION` / `call` | Desktop, PS1, GB and NES; other 8-bit targets do not |
+| Scripted tilemaps (`map_*`) | Desktop, GBA, Genesis, PS1, Dreamcast and N64; GB/GBC use a sparse cell/event overlay |
+| Static Tiled maps | All native targets except Nano |
+| PCM / WAV audio | Desktop, PS1, Dreamcast, Saturn, N64 and Neo Geo |
+| OGG/MP3 decoded on the host | Desktop, PS1 and Dreamcast |
+| Tone audio (`.m8t`) | Desktop, GBA, Genesis, Jaguar and the 8-bit family |
+| Fades | Desktop and native targets; Nano accepts them as no-ops |
+| Persistent saves | Desktop `.sav`; GBA SRAM; Dreamcast VMU; Saturn BRAM; N64 EEPROM; Jaguar EEPROM (AOT path uses RAM); Neo Geo BRAM/card; most 8-bit ports are RAM-only |
+
+## Building on Windows with MinGW-w64 and Raylib
+
+```powershell
+gcc -O2 -std=c99 src/compiler/main_compiler.c src/compiler/preprocessor.c src/compiler/compiler.c -o macoc.exe
+gcc -O2 -std=c99 src/vm/main_runtime.c src/vm/vm.c src/hal/hal_raylib.c -I.toolchain/raylib/raylib-5.5_win64_mingw-w64/include -o macorun.exe -L.toolchain/raylib/raylib-5.5_win64_mingw-w64/lib -lraylib -lopengl32 -lgdi32 -lwinmm
+
+.\macoc.exe game/main.maco game.pcode
+.\macorun.exe game.pcode
+```
+
+The output argument is optional: `.\macoc.exe game/main.maco` saves `game/main.pcode` beside the source. Explicit output paths remain supported. Compiler errors now include the original source path and line, including errors inside nested `#include` files; see [BUILDING.md](BUILDING.md#source-diagnostics).
+
+Alternatively, use the Windows Makefile:
+
+```powershell
+mingw32-make -f Makefile.windows
+```
+
+## Platform selection
+
+The compiler accepts `--port` before or after the paths:
+
+```bash
+./macoc --port windows game/main.maco game.pcode
+./macoc --port linux game/main.maco game.pcode
+./macoc --port macos game/main.maco game.pcode
+./macoc --port gba game/main.maco game-gba.pcode
+./macoc --port genesis game/main.maco game-genesis.pcode
+./macoc --port snes game/main.maco game-snes.pcode
+./macoc --port ps1 game/main.maco game-ps1.pcode
+./macoc --port dreamcast game/main.maco game-dreamcast.pcode
+./macoc --port saturn game/main.maco game-saturn.pcode
+./macoc --port n64 game/main.maco game-n64.pcode
+./macoc --port jaguar game/main.maco game-jaguar.pcode
+./macoc --port neogeo game/main.maco game-neogeo.pcode
+./macoc --port zx game/main.maco game-zx.tap
+./macoc --port cpc game/main.maco game-cpc.dsk
+./macoc --port apple2 game/main.maco game-apple2.dsk
+./macoc --port bbc game/main.maco game-bbc.ssd
+./macoc --port vic20 game/main.maco game-vic20.prg
+./macoc --port atari7800 game/main.maco game-7800.a78
+```
+
+Without `--port`, the compiler produces P-code for the current host: Windows, Linux or macOS. An explicit `.pcode` output also produces P-code only. SNES and PS1 also generate native `.sfc` ROM and `.cue`/`.bin` disc images respectively.
+
+## Building on Linux / macOS
+
+```bash
+make run
+make -f Makefile.macos run
+make gba
+make genesis
+```
+
+GBA requires devkitARM and libtonc; Genesis requires SGDK and Java. Configure paths in `maco.config`; see `BUILDING.md`. The corresponding HALs are `src/hal/hal_gba.c` and `src/hal/hal_genesis.c`.
+
+To generate the platform example ROMs on Windows:
+
+```powershell
+.\macoc.exe --port gba examples/platform8bit/main.maco platform-example.gba
+.\macoc.exe --port genesis examples/medium/platform/platform_game.maco platform-example.bin
+```
+
+GBA translates the supplied script's intermediate P-code to native events and converts its 16x16 sprites, Tiled maps and .m8t tones (no P-code/VM in the ROM). Genesis uses the same AOT translation and links it to its native SGDK runtime. See the native-console limits before selecting other examples. Intermediate files are placed under `build/exports/gba` or `build/exports/genesis`. GBA uses `gbafix` for the title and checksum; Genesis uses SGDK `sizebnd`.
+
+## Resources in ROMs
+
+Resource declarations belong to each game's `.maco` script. GBA and Genesis generate build-specific headers and manifests, validate the resource budget before compilation and check the ROM size before publication. An oversized ROM is not published.
+
+Desktop executables contain P-code and declared resources (`sprite`, `sound`, `music`, fonts and map/tile files), compressed with DEFLATE. The runtime decompresses them on demand in memory without extracting files or requiring `assets/` beside the executable. Distribute `raylib.dll` with Windows games. GBA and Genesis require `.m8t` sound and music and synthesize those declared tones on the target hardware; PS1 and Dreamcast can decode OGG/MP3 on the host.
+
+## Persistent variables, backgrounds and transitions
+
+`save_var(name)` and `restore_var(name)` save and restore global `int`, `long`, `float`, `double` or `string` variables in a `.sav` next to the executable or P-code file. The examples save their records and a text variable.
+
+Scripts can show a background sprite with `draw_background(ID)` and configure transitions with `set_fade_color(r, g, b)`, `fade_in(frames)` and `fade_out(frames)`. The `ship` and `platform` examples include a **PRESS ENTER TO START** menu, pixel-art backgrounds, a **GAME OVER** screen and a faded return to the menu. Enemy ships respawn at random positions.
+
+Available numeric types:
+
+```text
+int score=0;
+long population=100000;
+float speed=1.5;
+double precision=3.14159;
+string title="Macondo Platformer";
+string score_label="COINS";
+string instructions="ARROWS: MOVE  SPACE: JUMP";
+
+ENTITY Enemy {
+    int enemies=2;
+    enemies += 1;
+}
+
+score += 100;
+score = score + 100;
+
+WORLD {
+    draw_var(title, 8, 8);
+    draw_var(score_label, 8, 28);
+    draw_var(score, 78, 28);
+    draw_var(instructions, 8, 224);
+    draw_text("Literal text", 8, 48);
+}
+```
+
+Variables declared outside an `ENTITY` block are global; variables inside one belong to that entity.
+
+On GBA and Genesis, `float` and `double` use fixed two-decimal precision in P-code for low-spec hardware.
+
+`draw_var(variable, x, y)` and `draw_text("text", x, y)` are declared in `WORLD` and remain visible each frame. Declare HUD text, including the title, as `string` variables or literals; the runtime does not add a fixed HUD title.
+
+Builtins are declared in `src/compiler/builtins.maco`. `ASSET music` loops on desktop; GBA and Genesis generate their melody using hardware audio and omit the WAV to save space.
+
+### Audio control
+
+```maco
+#define SFX_EXPLOSION 2
+#define MUSIC_THEME 1
+ASSET sound SFX_EXPLOSION "assets/explosion.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+int sound_id = 0;
+int music_id = 0;
+
+WORLD {
+    sound_id = play_sound(SFX_EXPLOSION);
+    music_id = play_music(MUSIC_THEME);
+    pause_sound(sound_id);
+    pause_music(music_id);
+    stop_sound(sound_id);
+    stop_music(music_id);
+    unload_resource(music, MUSIC_THEME);
+}
+```
+
+`play_sound` and `play_music` can be called without assignment. When assigned to an `int` or `long`, they return a playback ID, or `-1` if the resource is not loaded, playback fails or the port does not support individual control. Playback initializers must be inside `WORLD` or an event. Invalid or unsupported controls do nothing. `stop_music()` stops all music, and `stop_sound_effects()` stops all effects. Unloading a resource stops playback where supported; reload it before playing again.
+
+Desktop supports stopping and pausing sound and music. Each desktop resource has one active playback; replaying it replaces its previous ID. PS1 can stop individual sounds and music but cannot pause them. SNES can stop individual music, but cannot pause or control individual effects. Unsupported controls are ignored. IDs are temporary and must not be persisted between runs.
+
+### Scene and resource cleanup
+
+Entities use a fixed pool: destroyed slots can be reused by `spawn`, without dynamic allocation. An entity's children are not destroyed automatically:
+
+- `destroy()` removes the current entity and ends its event.
+- `destroy_entities(Enemy)` removes all active instances of that type and ends the calling event if it removes the caller.
+- `destroy_all_entities()` removes every entity, including the caller, and ends its event.
+- `clear_scene()` removes all entities **except the caller**, clears temporary draws, disables the map and background and stops effects where supported. Variables, music, fade and shared resources remain. Called from `WORLD`, it removes all entities.
+- `set_tilemap(MAP_ID)` selects a declared `tiled` asset; `clear_tilemap()` disables its drawing and collision. `clear_background()` stops drawing the background. After `clear_scene()`, explicitly select the map and background required by the new scene.
+- `stop_sound_effects()` and `stop_music()` stop playback without unloading assets. On SNES, effects cannot currently be stopped separately from music, so `stop_sound_effects()` does nothing.
+
+Example transition from a controller that must survive:
+
+```c
+clear_scene();
+set_tilemap(MAP_PLATFORM_1);
+draw_background(SPR_BACKGROUND);
+spawn(Player, 32, 200);
+```
+
+`clear_scene()` does not unload shared resources or erase global variables. Loading and unloading are controlled separately:
+
+```c
+// ASSET sprite SPR_COIN_IDLE "assets/sprites/platform_coin.bmp";
+load_resource(sprite, SPR_COIN_IDLE);
+if (resource_loaded(sprite, SPR_COIN_IDLE)) {
+    spawn(Fruit, 112, 200);
+}
+// When leaving the game:
+unload_resource(sprite, SPR_COIN_IDLE);
+```
+
+Supported types are `sprite`, `sound`, `music`, `font`, `tile` and `tiled`; the ID must match a declared `ASSET`. A `load_resource(type, ID)` anywhere in an event makes that asset **explicitly managed**: it is not loaded at startup, even when the instruction is conditional. Other assets remain automatically loaded. Using only `unload_resource` does not change initial loading. Operations are idempotent; if memory is unavailable or loading fails, `resource_loaded` returns false and loading can be retried. Unloaded resources cannot be drawn or played. If the active background or font is unloaded, select it again using `draw_background` or `set_font` after loading it.
+
+On PS1, converted data resides on CD; loading allocates VRAM or SPU memory and unloading makes that space reusable. Maps occupy RAM only while loaded, and shared tiles remain until no map uses them. CD reads are synchronous and may pause the game. Separately declared `tile` assets are metadata: PS1 graphics memory is managed by the `tiled` maps that use them. Desktop releases textures and decoded audio; packaged resources remain compressed in the executable until requested. SNES ROM resources and VRAM/SPC positions are static: logical resource state is native, and unloading does not recover physical memory. GBA's AOT export implements logical load/unload and scene cleanup through the shared native runtime; Genesis's native export implements native scene/resource semantics.
+
+Declare Tiled resources alongside sprites and sounds:
+
+```text
+ASSET tile TILE_PLATFORM "examples/medium/platform/platform_tiles.png";
+ASSET tiled MAP_PLATFORM_1 "examples/medium/platform/platform_tiled_1.json";
+```
+
+For `ASSET tiled`, the packager includes the JSON/TMJ/TMX, external TSJ tilesets and their PNG images.
+
+## Extended language examples
+
+- `examples/medium/nebula_vanguard`, `lumen_land` and `echoes_of_alder` are
+  three complete original console games (Galaga-, Mario Land 2- and Zelda-style
+  respectively) with two levels, tilemaps, parallax adaptation, music/sound,
+  per-target resource conditionals and documented gameplay. See
+  [examples/medium/README.md](examples/medium/README.md).
+- `examples/test/rpg_text_effects` is a text RPG that demonstrates the
+  typewriter effect (`sub`), `len`/`find`/`split`/`tonum`/`tostr`/`format`,
+  `draw_string` and all integer math helpers, with literal fallbacks for
+  8/16-bit targets.
+- `examples/hard/procedural_cavern` demonstrates `map_generate`, `map_get`,
+  `map_set`, `map_set_solid`, per-cell events and pixel queries, using baked
+  Tiled maps on consoles.
+
+These examples include local asset generators, color/Game Boy artwork and platform
+conditionals. Console AOT code includes sine/atan2 LUTs only when the script
+uses trigonometry.
+
+## Low-spec benchmark
+
+`examples/test/benchmark/main.maco` combines animated sprites, a simulated tile strip, a Tiled map, text and audio. It displays measured FPS, active entities and sprite calls, with staged loads from 29 to 61 entities. See `examples/test/benchmark/README.md` for controls, builds, and metric and port limitations.
+
+`benchmark_metrics(fps, entities, sprites)` writes three distinct `int` or `long` variables. Call it once per frame: FPS is calculated over windows of at least one second, `entities` includes invisible entities, and `sprites` counts submissions to the HAL in the previous frame rather than visible objects. The clock uses milliseconds on desktop and native VBlank/SDK clocks on supported consoles; unsupported ports return `-1`. Measurements include their own cost.
+
+## Platform example with Tiled
+
+A Tiled-compatible example map is included in:
+
+- `examples/medium/platform/platform_tiled_1.json`
+- `examples/medium/platform/platform_tiles.tsj`
+- `examples/medium/platform/platform_game.maco`
+
+The example includes a **PRESS ENTER TO START** screen, pixel-art background, player, enemies, fruit, and a faded return to the menu after **GAME OVER**. To generate the GBA ROM:
+
+```bash
+make platform-gba
+```
+
+To create only the resource package:
+
+```bash
+make platform-resources
+```
+
+The example separates entities using `#include` under `examples/medium/platform/entities/`. The player and enemies alternate walking frames and use `flip` when changing direction; coins use four frames to simulate spinning. Additional BMPs and backgrounds can be generated with `tools/make_platform_animations.py` and `tools/make_example_backgrounds.py`. On Windows use `mingw32-make -f Makefile.windows platform-example`. Console exports expect these assets to exist and do not overwrite them automatically.
+
+`examples/medium/platform/config/constants.maco` centralizes font, sprite, map, music and sound IDs and HUD coordinates. `tools/generate_platform_music.py` creates an 8 kHz mono PCM theme also used by the ship example. Configured size limits are 32 MiB for GBA and 4 MiB for Genesis.
+
+## SNES and PlayStation ports
+
+SNES and PS1 build native `.sfc` ROM or `.cue`/`.bin` images with no embedded P-code or VM. SNES uses a static pre-rendered Tiled level, BG text and BRR audio; PS1 uses BMP sprites, supported Tiled maps, CD streaming and audio through the SPU. Font conversion requires Java 11 or later. Map limitations remain and physical hardware has not been certified; see `src/ports/snes/PORTING.md` and `src/ports/ps1/PORTING.md` for current scope.
+
+```powershell
+.\macoc.exe --port snes examples/medium/platform/platform_game.maco platform-example.sfc
+.\macoc.exe --port ps1 examples/medium/platform/platform_game.maco platform-example-ps1.cue
+```
+
+## New experimental console ports
+
+Dreamcast, Saturn, N64, Atari Jaguar and Neo Geo AES/MVS can cross-build the
+VM/platform example into ELF, CUE/ISO, Z64, RAM-loaded COFF and ZIP cartridge
+chips respectively. The shared ROM pipeline supports BMP/PNG sprites, TTF/OTF
+fonts, a finite orthogonal Tiled subset, scrolling and fades. N64, Dreamcast,
+Saturn and Jaguar have native PCM mixers; Neo Geo has a native ADPCM-A Z80/ROM
+audio driver. Jaguar and Neo Geo now include native save-device implementations.
+
+Jaguar now passes full framebuffer, clipped/faded blitter, text and audio probes
+in Virtual Jaguar. N64 passes video/audio and EEPROM round-trip smoke tests in
+ParaLLEl N64. The Z80 Neo Geo sound ROM passes its executable-register probe.
+Dreamcast produces a validated MIL-CD `.cdi`; physical hardware and a few
+full-system emulator details are still external validation tasks. **These ports
+remain experimental and are not physical-hardware-certified.**
+
+### Wave-2 software-rendered ports
+
+ZX Spectrum, Amstrad CPC, Apple II, BBC Micro, Commodore VIC-20 and Atari 7800
+export native code with a software bitmap/tile renderer. ZX and CPC use z88dk
+(TAP and DSK appmakers), Apple II uses cc65 + AppleCommander (ProDOS DSK), BBC
+uses cc65's freestanding `none` target and a DFS SSD packer, VIC-20 uses cc65
+with an 8 KiB+ RAM profile, and Atari 7800 uses a 160×64 Maria 160A window that
+fits the console's 4 KiB RAM. See [WAVE2_PORTS.md](documentation/WAVE2_PORTS.md)
+for dependencies, limits and validation commands. `python tools/setup_wave2_windows.py`
+downloads z88dk and AppleCommander into `.toolchain` when they are missing.
+
+### Neo Geo Pocket Color
+
+Neo Geo Pocket Color (`--port ngpc`, alias `--port ngp`) exports a 128 KiB
+`.ngc` cartridge using the open-source NgpCraft TLCS-900/H compiler, assembler
+and linker. The runtime uses K2GE 2bpp tiles with per-cell palettes, 16x16
+hardware sprites, a streamed 32-column map ring and T6W28 tones through a small
+Z80 driver. Run `python tools/setup_ngpc_windows.py` once to install the
+toolchain into `.toolchain/ngpc`. See [NGPC_PORT.md](documentation/NGPC_PORT.md)
+for the graphics/audio pipeline, limits and validation commands.
+
+SDKs and native tools remain in `.toolchain/console-ports`. Emulators are not
+bundled: the IDE launches the system RetroArch configured by `retroarch` in
+`maco.config`. See [console port status, reproducible setup, commands and
+limitations](src/ports/CONSOLE_PORTS.md).
+
+## License
+
+Macondo Game Engine is licensed under GNU GPL version 2. Copyright (C) 2021 Colombian Developers. It is not affiliated with other game development tools.

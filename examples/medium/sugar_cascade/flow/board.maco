@@ -1,0 +1,560 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Board storage and match-3 rules.  Console runtimes expose no writable
+// arrays, so cell access is an explicit case chain over the 30 globals and the
+// scan calls a single shared triple checker.
+
+FUNCTION read_cell() {
+    if (cell_index == 0) {
+        cell_value = c0;
+    }
+    if (cell_index == 1) {
+        cell_value = c1;
+    }
+    if (cell_index == 2) {
+        cell_value = c2;
+    }
+    if (cell_index == 3) {
+        cell_value = c3;
+    }
+    if (cell_index == 4) {
+        cell_value = c4;
+    }
+    if (cell_index == 5) {
+        cell_value = c5;
+    }
+    if (cell_index == 6) {
+        cell_value = c6;
+    }
+    if (cell_index == 7) {
+        cell_value = c7;
+    }
+    if (cell_index == 8) {
+        cell_value = c8;
+    }
+    if (cell_index == 9) {
+        cell_value = c9;
+    }
+    if (cell_index == 10) {
+        cell_value = c10;
+    }
+    if (cell_index == 11) {
+        cell_value = c11;
+    }
+    if (cell_index == 12) {
+        cell_value = c12;
+    }
+    if (cell_index == 13) {
+        cell_value = c13;
+    }
+    if (cell_index == 14) {
+        cell_value = c14;
+    }
+    if (cell_index == 15) {
+        cell_value = c15;
+    }
+    if (cell_index == 16) {
+        cell_value = c16;
+    }
+    if (cell_index == 17) {
+        cell_value = c17;
+    }
+    if (cell_index == 18) {
+        cell_value = c18;
+    }
+    if (cell_index == 19) {
+        cell_value = c19;
+    }
+    if (cell_index == 20) {
+        cell_value = c20;
+    }
+    if (cell_index == 21) {
+        cell_value = c21;
+    }
+    if (cell_index == 22) {
+        cell_value = c22;
+    }
+    if (cell_index == 23) {
+        cell_value = c23;
+    }
+    if (cell_index == 24) {
+        cell_value = c24;
+    }
+    if (cell_index == 25) {
+        cell_value = c25;
+    }
+    if (cell_index == 26) {
+        cell_value = c26;
+    }
+    if (cell_index == 27) {
+        cell_value = c27;
+    }
+    if (cell_index == 28) {
+        cell_value = c28;
+    }
+    if (cell_index == 29) {
+        cell_value = c29;
+    }
+}
+
+FUNCTION write_cell() {
+    if (cell_index == 0) {
+        c0 = cell_value;
+    }
+    if (cell_index == 1) {
+        c1 = cell_value;
+    }
+    if (cell_index == 2) {
+        c2 = cell_value;
+    }
+    if (cell_index == 3) {
+        c3 = cell_value;
+    }
+    if (cell_index == 4) {
+        c4 = cell_value;
+    }
+    if (cell_index == 5) {
+        c5 = cell_value;
+    }
+    if (cell_index == 6) {
+        c6 = cell_value;
+    }
+    if (cell_index == 7) {
+        c7 = cell_value;
+    }
+    if (cell_index == 8) {
+        c8 = cell_value;
+    }
+    if (cell_index == 9) {
+        c9 = cell_value;
+    }
+    if (cell_index == 10) {
+        c10 = cell_value;
+    }
+    if (cell_index == 11) {
+        c11 = cell_value;
+    }
+    if (cell_index == 12) {
+        c12 = cell_value;
+    }
+    if (cell_index == 13) {
+        c13 = cell_value;
+    }
+    if (cell_index == 14) {
+        c14 = cell_value;
+    }
+    if (cell_index == 15) {
+        c15 = cell_value;
+    }
+    if (cell_index == 16) {
+        c16 = cell_value;
+    }
+    if (cell_index == 17) {
+        c17 = cell_value;
+    }
+    if (cell_index == 18) {
+        c18 = cell_value;
+    }
+    if (cell_index == 19) {
+        c19 = cell_value;
+    }
+    if (cell_index == 20) {
+        c20 = cell_value;
+    }
+    if (cell_index == 21) {
+        c21 = cell_value;
+    }
+    if (cell_index == 22) {
+        c22 = cell_value;
+    }
+    if (cell_index == 23) {
+        c23 = cell_value;
+    }
+    if (cell_index == 24) {
+        c24 = cell_value;
+    }
+    if (cell_index == 25) {
+        c25 = cell_value;
+    }
+    if (cell_index == 26) {
+        c26 = cell_value;
+    }
+    if (cell_index == 27) {
+        c27 = cell_value;
+    }
+    if (cell_index == 28) {
+        c28 = cell_value;
+    }
+    if (cell_index == 29) {
+        c29 = cell_value;
+    }
+}
+
+FUNCTION swap_cells() {
+    cell_index = swap_a;
+    call(read_cell);
+    s0 = cell_value;
+    cell_index = swap_b;
+    call(read_cell);
+    s1 = cell_value;
+    cell_index = swap_a;
+    cell_value = s1;
+    call(write_cell);
+    cell_index = swap_b;
+    cell_value = s0;
+    call(write_cell);
+    board_dirty = 1;
+}
+
+// One horizontal or vertical triple starting at s4 with stride s5.
+// Matched cells become empty; an overlapping later triple sees zeroes and is
+// not double-counted.
+FUNCTION check_triple() {
+    cell_index = s4;
+    call(read_cell);
+    s0 = cell_value;
+    cell_index = s4 + s5;
+    call(read_cell);
+    s1 = cell_value;
+    cell_index = s4 + s5 + s5;
+    call(read_cell);
+    s2 = cell_value;
+    if (s0 > 0) {
+        if (s0 == s1) {
+            if (s1 == s2) {
+                match_count += 1;
+                cell_index = s4;
+                cell_value = 0;
+                call(write_cell);
+                cell_index = s4 + s5;
+                cell_value = 0;
+                call(write_cell);
+                cell_index = s4 + s5 + s5;
+                cell_value = 0;
+                call(write_cell);
+                // Extend a run of four or more to the right/up.
+                cell_index = s4 + s5 + s5 + s5;
+                if (cell_index < 30) {
+                    call(read_cell);
+                    if (cell_value == s0) {
+                        match_count += 1;
+                        cell_value = 0;
+                        call(write_cell);
+                        cell_index = s4 + s5 + s5 + s5 + s5;
+                        if (cell_index < 30) {
+                            call(read_cell);
+                            if (cell_value == s0) {
+                                match_count += 1;
+                                cell_value = 0;
+                                call(write_cell);
+                                cell_index = s4 + s5 + s5 + s5 + s5 + s5;
+                                if (cell_index < 30) {
+                                    call(read_cell);
+                                    if (cell_value == s0) {
+                                        match_count += 1;
+                                        cell_value = 0;
+                                        call(write_cell);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+FUNCTION scan_matches() {
+    match_count = 0;
+
+    // Horizontal triples.
+    s5 = 1;
+    s4 = 0;
+    call(check_triple);
+    s4 = 1;
+    call(check_triple);
+    s4 = 2;
+    call(check_triple);
+    s4 = 3;
+    call(check_triple);
+    s4 = 6;
+    call(check_triple);
+    s4 = 7;
+    call(check_triple);
+    s4 = 8;
+    call(check_triple);
+    s4 = 9;
+    call(check_triple);
+    s4 = 12;
+    call(check_triple);
+    s4 = 13;
+    call(check_triple);
+    s4 = 14;
+    call(check_triple);
+    s4 = 15;
+    call(check_triple);
+    s4 = 18;
+    call(check_triple);
+    s4 = 19;
+    call(check_triple);
+    s4 = 20;
+    call(check_triple);
+    s4 = 21;
+    call(check_triple);
+    s4 = 24;
+    call(check_triple);
+    s4 = 25;
+    call(check_triple);
+    s4 = 26;
+    call(check_triple);
+    s4 = 27;
+    call(check_triple);
+
+    // Vertical triples.
+    s5 = 6;
+    s4 = 0;
+    call(check_triple);
+    s4 = 1;
+    call(check_triple);
+    s4 = 2;
+    call(check_triple);
+    s4 = 3;
+    call(check_triple);
+    s4 = 4;
+    call(check_triple);
+    s4 = 5;
+    call(check_triple);
+    s4 = 6;
+    call(check_triple);
+    s4 = 7;
+    call(check_triple);
+    s4 = 8;
+    call(check_triple);
+    s4 = 9;
+    call(check_triple);
+    s4 = 10;
+    call(check_triple);
+    s4 = 11;
+    call(check_triple);
+    s4 = 12;
+    call(check_triple);
+    s4 = 13;
+    call(check_triple);
+    s4 = 14;
+    call(check_triple);
+    s4 = 15;
+    call(check_triple);
+    s4 = 16;
+    call(check_triple);
+    s4 = 17;
+    call(check_triple);
+
+    if (match_count > 0) {
+        board_dirty = 1;
+    }
+}
+
+// Compact one column downward and refill its top with random candies.
+FUNCTION settle_column() {
+    cell_index = settle_col + 24;
+    call(read_cell);
+    s0 = cell_value;
+    cell_index = settle_col + 18;
+    call(read_cell);
+    s1 = cell_value;
+    cell_index = settle_col + 12;
+    call(read_cell);
+    s2 = cell_value;
+    cell_index = settle_col + 6;
+    call(read_cell);
+    s3 = cell_value;
+    cell_index = settle_col;
+    call(read_cell);
+    s4 = cell_value;
+
+    write_pos = 4;
+    if (s0 != 0) {
+        cell_index = settle_col + write_pos * 6;
+        cell_value = s0;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    if (s1 != 0) {
+        cell_index = settle_col + write_pos * 6;
+        cell_value = s1;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    if (s2 != 0) {
+        cell_index = settle_col + write_pos * 6;
+        cell_value = s2;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    if (s3 != 0) {
+        cell_index = settle_col + write_pos * 6;
+        cell_value = s3;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    if (s4 != 0) {
+        cell_index = settle_col + write_pos * 6;
+        cell_value = s4;
+        call(write_cell);
+        write_pos -= 1;
+    }
+
+    if (write_pos >= 0) {
+        cell_index = settle_col + write_pos * 6;
+        v0 = random(1, 6);
+        cell_value = v0;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    if (write_pos >= 0) {
+        cell_index = settle_col + write_pos * 6;
+        v0 = random(1, 6);
+        cell_value = v0;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    if (write_pos >= 0) {
+        cell_index = settle_col + write_pos * 6;
+        v0 = random(1, 6);
+        cell_value = v0;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    if (write_pos >= 0) {
+        cell_index = settle_col + write_pos * 6;
+        v0 = random(1, 6);
+        cell_value = v0;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    if (write_pos >= 0) {
+        cell_index = settle_col + write_pos * 6;
+        v0 = random(1, 6);
+        cell_value = v0;
+        call(write_cell);
+        write_pos -= 1;
+    }
+    board_dirty = 1;
+}
+
+FUNCTION settle_board() {
+    settle_col = 0;
+    call(settle_column);
+    settle_col = 1;
+    call(settle_column);
+    settle_col = 2;
+    call(settle_column);
+    settle_col = 3;
+    call(settle_column);
+    settle_col = 4;
+    call(settle_column);
+    settle_col = 5;
+    call(settle_column);
+}
+
+FUNCTION fill_board() {
+    v0 = random(1, 6);
+    c0 = v0;
+    v0 = random(1, 6);
+    c1 = v0;
+    v0 = random(1, 6);
+    c2 = v0;
+    v0 = random(1, 6);
+    c3 = v0;
+    v0 = random(1, 6);
+    c4 = v0;
+    v0 = random(1, 6);
+    c5 = v0;
+    v0 = random(1, 6);
+    c6 = v0;
+    v0 = random(1, 6);
+    c7 = v0;
+    v0 = random(1, 6);
+    c8 = v0;
+    v0 = random(1, 6);
+    c9 = v0;
+    v0 = random(1, 6);
+    c10 = v0;
+    v0 = random(1, 6);
+    c11 = v0;
+    v0 = random(1, 6);
+    c12 = v0;
+    v0 = random(1, 6);
+    c13 = v0;
+    v0 = random(1, 6);
+    c14 = v0;
+    v0 = random(1, 6);
+    c15 = v0;
+    v0 = random(1, 6);
+    c16 = v0;
+    v0 = random(1, 6);
+    c17 = v0;
+    v0 = random(1, 6);
+    c18 = v0;
+    v0 = random(1, 6);
+    c19 = v0;
+    v0 = random(1, 6);
+    c20 = v0;
+    v0 = random(1, 6);
+    c21 = v0;
+    v0 = random(1, 6);
+    c22 = v0;
+    v0 = random(1, 6);
+    c23 = v0;
+    v0 = random(1, 6);
+    c24 = v0;
+    v0 = random(1, 6);
+    c25 = v0;
+    v0 = random(1, 6);
+    c26 = v0;
+    v0 = random(1, 6);
+    c27 = v0;
+    v0 = random(1, 6);
+    c28 = v0;
+    v0 = random(1, 6);
+    c29 = v0;
+    board_dirty = 1;
+}
+
+// Game Boy / Game Boy Color edit the preloaded Tiled board through the sparse
+// map overlay: at most one patch per board cell (30 of the 32 available).
+#if MACONDO_HAS_MAP_OVERLAY
+FUNCTION render_overlay() {
+    map_set(BOARD_MAP_X + 0, BOARD_MAP_Y + 0, c0);
+    map_set(BOARD_MAP_X + 1, BOARD_MAP_Y + 0, c1);
+    map_set(BOARD_MAP_X + 2, BOARD_MAP_Y + 0, c2);
+    map_set(BOARD_MAP_X + 3, BOARD_MAP_Y + 0, c3);
+    map_set(BOARD_MAP_X + 4, BOARD_MAP_Y + 0, c4);
+    map_set(BOARD_MAP_X + 5, BOARD_MAP_Y + 0, c5);
+    map_set(BOARD_MAP_X + 0, BOARD_MAP_Y + 1, c6);
+    map_set(BOARD_MAP_X + 1, BOARD_MAP_Y + 1, c7);
+    map_set(BOARD_MAP_X + 2, BOARD_MAP_Y + 1, c8);
+    map_set(BOARD_MAP_X + 3, BOARD_MAP_Y + 1, c9);
+    map_set(BOARD_MAP_X + 4, BOARD_MAP_Y + 1, c10);
+    map_set(BOARD_MAP_X + 5, BOARD_MAP_Y + 1, c11);
+    map_set(BOARD_MAP_X + 0, BOARD_MAP_Y + 2, c12);
+    map_set(BOARD_MAP_X + 1, BOARD_MAP_Y + 2, c13);
+    map_set(BOARD_MAP_X + 2, BOARD_MAP_Y + 2, c14);
+    map_set(BOARD_MAP_X + 3, BOARD_MAP_Y + 2, c15);
+    map_set(BOARD_MAP_X + 4, BOARD_MAP_Y + 2, c16);
+    map_set(BOARD_MAP_X + 5, BOARD_MAP_Y + 2, c17);
+    map_set(BOARD_MAP_X + 0, BOARD_MAP_Y + 3, c18);
+    map_set(BOARD_MAP_X + 1, BOARD_MAP_Y + 3, c19);
+    map_set(BOARD_MAP_X + 2, BOARD_MAP_Y + 3, c20);
+    map_set(BOARD_MAP_X + 3, BOARD_MAP_Y + 3, c21);
+    map_set(BOARD_MAP_X + 4, BOARD_MAP_Y + 3, c22);
+    map_set(BOARD_MAP_X + 5, BOARD_MAP_Y + 3, c23);
+    map_set(BOARD_MAP_X + 0, BOARD_MAP_Y + 4, c24);
+    map_set(BOARD_MAP_X + 1, BOARD_MAP_Y + 4, c25);
+    map_set(BOARD_MAP_X + 2, BOARD_MAP_Y + 4, c26);
+    map_set(BOARD_MAP_X + 3, BOARD_MAP_Y + 4, c27);
+    map_set(BOARD_MAP_X + 4, BOARD_MAP_Y + 4, c28);
+    map_set(BOARD_MAP_X + 5, BOARD_MAP_Y + 4, c29);
+}
+#endif

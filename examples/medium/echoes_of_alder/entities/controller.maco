@@ -1,0 +1,138 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// HUD, dialogue, screen changes and quest completion.  Type 7, surviving every
+// clear_scene() so room changes can be driven from one place.
+ENTITY Controller {
+    ON_CREATE {
+        call(show_title);
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            draw_text("ECHOES OF ALDER", (VIEW_W - 15 * 8) / 2, HUD_TITLE_Y);
+            draw_text("ARROWS MOVE  Z SWORD", (VIEW_W - 20 * 8) / 2, HUD_SUBTITLE_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                hearts = HEARTS_MAX;
+                keys = 0;
+                has_sword = 0;
+                relic_a = 0;
+                relic_b = 0;
+                gem_taken = 0;
+                score = 0;
+                hero_invuln = 0;
+                attack_timer = 0;
+                village_spawn_x = VILLAGE_START_X;
+                village_spawn_y = VILLAGE_START_Y;
+                call(start_village);
+            }
+        }
+
+        in_ui = 0;
+        if (game_state == 1) {
+            in_ui = 1;
+        }
+        if (game_state == 2) {
+            in_ui = 1;
+        }
+        if (in_ui == 1) {
+#if MACONDO_DESKTOP
+            relic_count = relic_a + relic_b;
+            call(draw_hud_sprites);
+            draw_text("LIFE", HUD_LIFE_X, HUD_LIFE_Y);
+            draw_var(keys, HUD_KEY_TEXT_X, HUD_KEY_TEXT_Y);
+            draw_text("SCR", 240, 4);
+            draw_var(score, 272, 4);
+#elif MACONDO_NES
+            draw_text("LIFE", 8, 4);
+            draw_var(hearts, 56, 4);
+            draw_text("KEY", 96, 4);
+            draw_var(keys, 140, 4);
+#else
+            relic_count = relic_a + relic_b;
+            draw_text("HP", 8, 4);
+            draw_var(hearts, 32, 4);
+            draw_text("KEY", 56, 4);
+            draw_var(keys, 88, 4);
+            draw_text("REL", 112, 4);
+            draw_var(relic_count, 144, 4);
+#endif
+
+            if (scene_change == 1) {
+                scene_change = 0;
+                call(enter_room);
+            }
+            if (scene_change == 2) {
+                scene_change = 0;
+                call(exit_room);
+            }
+
+            if (dialog_timer > 0) {
+                dialog_timer -= 1;
+#if !MACONDO_NES
+                if (dialog_timer < 84) {
+                    if (key_pressed(FIRE)) {
+                        dialog_timer = 0;
+                    }
+                }
+#endif
+            } else {
+                dialog_id = 0;
+            }
+            if (dialog_id == 2) {
+                draw_text("REST AND BE HEALED.", (VIEW_W - 19 * 8) / 2, DIALOG_Y);
+            }
+            if (dialog_id == 3) {
+                draw_text("TAKE THE SWORD.", (VIEW_W - 15 * 8) / 2, DIALOG_Y);
+            }
+            if (dialog_id == 5) {
+                draw_text("FIND THE ELDER.", (VIEW_W - 15 * 8) / 2, DIALOG_Y);
+            }
+            if (dialog_id == 6) {
+                draw_text("IT IS LOCKED.", (VIEW_W - 13 * 8) / 2, DIALOG_Y);
+            }
+            if (dialog_id == 7) {
+                draw_text("A TREASURE!", (VIEW_W - 11 * 8) / 2, DIALOG_Y);
+            }
+            if (dialog_id == 8) {
+                draw_text("SEEK RELICS IN CAVE.", (VIEW_W - 20 * 8) / 2, DIALOG_Y);
+            }
+            if (dialog_id == 9) {
+                draw_text("A RELIC!", (VIEW_W - 8 * 8) / 2, DIALOG_Y);
+            }
+            if (hearts < 1) {
+                game_state = 4;
+            }
+            if (game_state == 1) {
+                if (relic_a == 1) {
+                    if (relic_b == 1) {
+                        game_state = 3;
+                    }
+                }
+            }
+        }
+
+        if (game_state == 3) {
+            draw_text("THE ISLE IS AT PEACE", (VIEW_W - 20 * 8) / 2, ENDING_Y);
+            draw_text("SCORE", (VIEW_W - 11 * 8) / 2, ENDING_Y + 20);
+            draw_var(score, (VIEW_W - 11 * 8) / 2 + 48, ENDING_Y + 20);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                call(show_title);
+            }
+        }
+
+        if (game_state == 4) {
+            draw_text("YOU FELL", (VIEW_W - 8 * 8) / 2, GAMEOVER_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                hearts = HEARTS_MAX;
+                hero_invuln = 0;
+                attack_timer = 0;
+                village_spawn_x = VILLAGE_START_X;
+                village_spawn_y = VILLAGE_START_Y;
+                call(start_village);
+            }
+        }
+    }
+}

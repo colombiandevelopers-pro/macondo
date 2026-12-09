@@ -1,0 +1,12 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+# Build a Genesis ROM from existing P-code using maco.config.
+PYTHON ?= python3
+SourceMaco ?= examples/platform/platform_game.maco
+Pcode ?= game-genesis.pcode
+Output ?= platform-example.bin
+
+.PHONY: all genesis
+all: genesis
+genesis:
+	"$(PYTHON)" tools/build_port.py genesis "$(SourceMaco)" "$(Pcode)" "$(Output)"

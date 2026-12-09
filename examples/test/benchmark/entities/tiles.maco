@@ -1,0 +1,27 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// These are ordinary sprites, not dynamically streamed Tiled map cells.
+// Wrapping a fixed pool of tiles creates a continuous scrolling strip.
+ENTITY TileA {
+    ON_CREATE {
+        graph = SPR_TILE_A;
+    }
+    ON_UPDATE {
+        x -= 1;
+        if (x < 1) {
+            x = 319;
+        }
+    }
+}
+
+ENTITY TileB {
+    ON_CREATE {
+        graph = SPR_TILE_B;
+    }
+    ON_UPDATE {
+        x -= 1;
+        if (x < 1) {
+            x = 319;
+        }
+    }
+}

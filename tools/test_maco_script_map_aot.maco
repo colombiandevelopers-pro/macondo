@@ -1,0 +1,22 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// AOT scripted-tilemap test. Variable order is used by the C harness.
+int tile=0;
+int event=0;
+int solid=0;
+int width=0;
+int height=0;
+int air=0;
+
+WORLD {
+    map_generate(40, 15, 42, 2, 1);
+    map_width(width);
+    map_height(height);
+    map_get(4, 9, air);
+    map_event_set(4, 9, 7);
+    map_event_at(4 * 16 + 8, 9 * 16 + 8, event);
+    map_set(2, 2, 3);
+    map_get(2, 2, tile);
+    map_set_solid(2, 2, 1);
+    map_solid_at(2 * 16 + 8, 2 * 16 + 8, solid);
+}

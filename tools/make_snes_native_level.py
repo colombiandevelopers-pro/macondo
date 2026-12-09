@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Pre-render the Tiled platform maps into a SNES BG layer.
+
+The VM works in a 320x240 virtual screen that the SNES port maps to 256x224
+(x*4/5, y*14/15). Rendering 16px virtual cells at that scale gives cells of
+12.8x14.9 pixels, so the level is rasterized at build time into 8x8 4bpp
+tiles (deduplicated) and up to two 64x32 tile maps that the PPU scrolls in hardware.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from make_snes_map_header import TILED_ASSET_TYPE  # noqa: E402
+from make_native_8bit_assets import read_pixels, tiled_layer  # noqa: E402
+
+LEVEL_PALETTE = 2       # BG palette slot (CGRAM 32..47)
+MAX_TILES = 384         # VRAM budget between 0x5000 and the text map
+
+
+def bgr555(color):
+    blue, green, red = color
+    return (red >> 3) | ((green >> 3) << 5) | ((blue >> 3) << 10)
+
+
+def encode_tile(pixels):
+    data = bytearray(32)
+    for y in range(8):
+        for x in range(8):
+            value = pixels[y][x]
+            bit = 0x80 >> x
+            if value & 1: data[y * 2] |= bit
+            if value & 2: data[y * 2 + 1] |= bit
+            if value & 4: data[16 + y * 2] |= bit
+            if value & 8: data[16 + y * 2 + 1] |= bit
+    return bytes(data)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('manifest', type=Path)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    manifest = json.loads(args.manifest.read_text(encoding='utf-8'))
+    maps = {}
+    tile_png = None
+    for asset in manifest.get('assets', []):
+        path = Path(asset['path'])
+        if asset.get('type') == TILED_ASSET_TYPE and path.suffix.lower() == '.json' and path.is_file():
+            if json.loads(path.read_text(encoding='utf-8')).get('type') == 'map':
+                maps.setdefault(path.resolve(), path)
+        if asset.get('type') in (3, 4) and path.suffix.lower() == '.png' and tile_png is None:
+            tile_png = path
+    ordered = sorted(maps.values(), key=lambda p: p.name)
+    if len(ordered) > 2 or (ordered and tile_png is None):
+        raise ValueError('SNES native level needs one or two Tiled maps and a PNG tileset')
+    # The whole tileset is used: each Tiled cell draws its own tile (gid).
+    image = read_pixels(tile_png) if tile_png else [[None] * 16 for _ in range(16)]
+    columns = max(1, len(image[0]) // 16)
+    counts = {}
+    for row in image:
+        for c in row:
+            if c is not None:
+                counts[c] = counts.get(c, 0) + 1
+    colors = sorted(sorted(counts, key=lambda c: -counts[c])[:15])
+    index_of = {None: 0}
+    for c in counts:
+        best = min(range(len(colors)), key=lambda i: sum((colors[i][k] - c[k]) ** 2 for k in range(3)))
+        index_of[c] = best + 1
+    indexed = [[index_of[c] for c in row] for row in image]
+    palette = [0] + [bgr555(c[::-1]) for c in colors]
+    palette += [0] * (16 - len(palette))
+
+    def tile_pixel(tile_id, px, py):
+        tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
+        y, x = ty * 16 + py, tx * 16 + px
+        return indexed[y][x] if y < len(indexed) else 0
+
+    tiles = [bytes(32)]
+    lookup = {tiles[0]: 0}
+    level_maps = []
+    for map_path in ordered:
+        cells, _ = tiled_layer(map_path)
+        entries = [0] * (64 * 32)
+        for ty in range(28):
+            for tx in range(64):
+                pixels = []
+                for py in range(8):
+                    sy = ty * 8 + py
+                    vy = sy * 15 // 14
+                    row = []
+                    for px in range(8):
+                        vx = (tx * 8 + px) * 5 // 4
+                        cell_x, cell_y = vx >> 4, vy >> 4
+                        value = 0
+                        if cell_y < 15 and cell_x < 40 and cells[cell_y * 40 + cell_x]:
+                            value = tile_pixel(cells[cell_y * 40 + cell_x], vx & 15, vy & 15)
+                        row.append(value)
+                    pixels.append(row)
+                encoded = encode_tile(pixels)
+                index = lookup.get(encoded)
+                if index is None:
+                    index = len(tiles)
+                    tiles.append(encoded)
+                    lookup[encoded] = index
+                screen, column = divmod(tx, 32)
+                entries[screen * 1024 + ty * 32 + column] = index | (LEVEL_PALETTE << 10)
+        level_maps.append(entries)
+    if len(tiles) > MAX_TILES:
+        raise ValueError(f'SNES native level needs {len(tiles)} unique tiles; at most {MAX_TILES} fit in VRAM')
+    if not level_maps:
+        level_maps = [[0] * (64 * 32)]
+    tile_bytes = b''.join(tiles)
+
+    data = [f'const uint8_t macondo_snes_level_tiles[{len(tile_bytes)}] = {{']
+    for offset in range(0, len(tile_bytes), 16):
+        data.append('    ' + ', '.join(f'0x{b:02X}' for b in tile_bytes[offset:offset + 16]) + ',')
+    data.append('};')
+    for index, entries in enumerate(level_maps):
+        data.append(f'const uint16_t macondo_snes_level_map_{index}[2048] = {{')
+        for offset in range(0, 2048, 16):
+            data.append('    ' + ', '.join(f'0x{v:04X}' for v in entries[offset:offset + 16]) + ',')
+        data.append('};')
+    data.append('const uint16_t macondo_snes_level_palette[16] = {' + ', '.join(f'0x{v:04X}' for v in palette) + '};')
+    # Virtual-to-screen coordinate tables avoid software division at runtime.
+    xs = [int(v * 4 / 5) for v in range(-32, 353)]
+    ys = [int(v * 14 / 15) for v in range(-32, 273)]
+    for name, values in (('x', xs), ('y', ys)):
+        data.append(f'const int16_t macondo_snes_{name}_scale[{len(values)}] = {{')
+        for offset in range(0, len(values), 16):
+            data.append('    ' + ', '.join(str(v) for v in values[offset:offset + 16]) + ',')
+        data.append('};')
+    header = ['#pragma once', '#include <stdint.h>',
+              f'#define MACONDO_SNES_LEVEL_TILE_BYTES {len(tile_bytes)}',
+              f'#define MACONDO_SNES_LEVEL_PALETTE {LEVEL_PALETTE}',
+              f'extern const uint8_t macondo_snes_level_tiles[{len(tile_bytes)}];',
+              'extern const uint16_t macondo_snes_level_map_0[2048];',
+              ('extern const uint16_t macondo_snes_level_map_1[2048];' if len(level_maps) > 1
+               else '#define macondo_snes_level_map_1 macondo_snes_level_map_0'),
+              'extern const uint16_t macondo_snes_level_palette[16];',
+              'extern const int16_t macondo_snes_x_scale[385];',
+              'extern const int16_t macondo_snes_y_scale[305];', '']
+    args.output.write_text('\n'.join(header), encoding='ascii')
+    args.output.with_name('game_snes_level_data.inc').write_text('\n'.join(data) + '\n', encoding='ascii')
+    print(f'SNES level: {len(tiles)} unique BG tiles for {len(ordered)} map(s)')
+
+
+if __name__ == '__main__':
+    main()

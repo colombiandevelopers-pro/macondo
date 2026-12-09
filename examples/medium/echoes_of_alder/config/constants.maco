@@ -1,0 +1,191 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Echoes of Alder resource IDs, screen metrics, HUD layout and door points.
+// The playfield is a 16-column Zelda-style screen under a fixed HUD band.
+
+#define FONT_MAIN 1
+#define SPR_HERO_DOWN 10
+#define SPR_HERO_DOWN_WALK 11
+#define SPR_HERO_UP 12
+#define SPR_HERO_UP_WALK 13
+#define SPR_HERO_SIDE 14
+#define SPR_HERO_SIDE_WALK 15
+#define SPR_HERO_ATK_DOWN 16
+#define SPR_HERO_ATK_UP 17
+#define SPR_HERO_ATK_SIDE 18
+#define SPR_ELDER 19
+#define SPR_HEALER 20
+#define SPR_VILLAGER 21
+#define SPR_SLIME 22
+#define SPR_SLIME_HOP 23
+#define SPR_BAT 24
+#define SPR_BAT2 25
+#define SPR_GUARDIAN 26
+#define SPR_GEM 27
+#define SPR_HEART 28
+#define SPR_HEART_EMPTY 29
+#define SPR_KEY 30
+#define SPR_SWORD 31
+#define SPR_RELIC_A 32
+#define SPR_RELIC_B 33
+#define SPR_CHEST 34
+#define SPR_HUD_MAP 35
+#define SPR_HUD_MAP_CAVE 36
+#define SPR_HUD_DOT 37
+
+#define TILE_ALDER 40
+#define MAP_VILLAGE 41
+#define MAP_INTERIOR 42
+#define MAP_TITLE MAP_VILLAGE
+
+#if MACONDO_LOW_RESOURCE
+#define SFX_TALK 50
+#define SFX_ITEM 50
+#define SFX_SWORD 50
+#define SFX_HURT 50
+#define SFX_HIT 50
+#else
+#define SFX_TALK 50
+#define SFX_ITEM 51
+#define SFX_SWORD 52
+#define SFX_HURT 53
+#define SFX_HIT 54
+#endif
+#define MUSIC_THEME 60
+
+// Virtual view size.  The play content is always 16 cells (256 px) wide;
+// narrower screens follow the hero inside that screen, wider screens show a
+// decorative four-column margin on the right.  VIEW_H keeps text and dialogue
+// inside the visible rows of short handheld screens.
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#define VIEW_W 160
+#define VIEW_HALF 80
+#define VIEW_H 144
+#elif MACONDO_NGPC
+#define VIEW_W 160
+#define VIEW_HALF 80
+#define VIEW_H 152
+#elif MACONDO_GBA
+#define VIEW_W 240
+#define VIEW_HALF 120
+#define VIEW_H 160
+#elif MACONDO_SMS
+#define VIEW_W 256
+#define VIEW_HALF 128
+#define VIEW_H 192
+#elif MACONDO_PCE || MACONDO_SNES
+#define VIEW_W 256
+#define VIEW_HALF 128
+#define VIEW_H 224
+#elif MACONDO_GENESIS
+#define VIEW_W 320
+#define VIEW_HALF 160
+#define VIEW_H 224
+#elif MACONDO_NES
+#define VIEW_W 256
+#define VIEW_HALF 128
+#define VIEW_H 240
+#else
+#define VIEW_W 320
+#define VIEW_HALF 160
+#define VIEW_H 240
+#endif
+
+// Every map is 40x15.  A play screen occupies 16 columns at each 320-pixel
+// stride; columns 16..19 of each stride are a decorative margin.
+#define CONTENT_W 256
+#define SCREEN_STRIDE 320
+
+// The shared native runtime exposes read-only Tiled solid queries on the
+// console targets.  Desktop and SNES use the compact rectangle checks in
+// check_solid(); this also keeps the desktop script map small.
+#if MACONDO_SNES || MACONDO_DESKTOP
+#define HAS_SOLID_QUERY 0
+#else
+#define HAS_SOLID_QUERY 1
+#endif
+
+// Rows 0..2 are the HUD band, rows 3..6 are upper scenery and rows 7..14 are
+// the walkable ground.  This band is visible in every port's camera window.
+#define PLAYER_Y 200
+#define PLAY_TOP 120
+#define PLAY_BOTTOM 224
+#define HERO_SPEED 2
+#define ATTACK_FRAMES 12
+#define WALK_FRAMES 8
+#define SWORD_REACH 14
+#define INVULN_FRAMES 70
+#define HEARTS_MAX 3
+#define DIALOG_FRAMES 96
+
+// Village doors (centre pixel of the door tile).
+#define DOOR_ELDER_X 72
+#define DOOR_CAVE_X 200
+#define DOOR_CHECK_Y 136
+
+// Interior exits are on the left wall at row 12.
+#define EXIT_X 28
+#define EXIT_Y_TOP 168
+#define EXIT_Y_BOTTOM 216
+
+// Spawn points.
+#define VILLAGE_START_X 80
+#define VILLAGE_START_Y 200
+#define VILLAGE_EAST_X 344
+#define VILLAGE_WEST_X 232
+#define HOUSE_SPAWN_X 56
+#define HOUSE_SPAWN_Y 200
+#define CAVE_SPAWN_X 376
+#define CAVE_SPAWN_Y 200
+
+// HUD (sprite positions are centres, text positions are top-left corners).
+#if VIEW_W <= 176
+#define HUD_MAP_X 16
+#define HUD_MAP_Y 22
+#define HUD_DOT_X 12
+#define HUD_DOT_DX 8
+#define HUD_KEY_X 44
+#define HUD_KEY_Y 22
+#define HUD_KEY_TEXT_X 54
+#define HUD_KEY_TEXT_Y 18
+#define HUD_SWORD_X 74
+#define HUD_SWORD_Y 22
+#define HUD_LIFE_X 92
+#define HUD_LIFE_Y 4
+#define HUD_HEART_X 100
+#define HUD_HEART_Y 32
+#define HUD_HEART_DX 16
+#else
+#define HUD_MAP_X 24
+#define HUD_MAP_Y 24
+#define HUD_DOT_X 20
+#define HUD_DOT_DX 8
+#define HUD_KEY_X 56
+#define HUD_KEY_Y 24
+#define HUD_KEY_TEXT_X 68
+#define HUD_KEY_TEXT_Y 20
+#define HUD_SWORD_X 96
+#define HUD_SWORD_Y 24
+#define HUD_LIFE_X 152
+#define HUD_LIFE_Y 4
+#define HUD_HEART_X 160
+#define HUD_HEART_Y 36
+#define HUD_HEART_DX 16
+#endif
+// Full-screen message rows.  Short handheld screens keep the prompt and the
+// dialogue inside the visible text grid instead of the 320x240 desktop rows.
+#if VIEW_H <= 160
+#define HUD_TITLE_Y 40
+#define HUD_SUBTITLE_Y 64
+#define HUD_PROMPT_Y (VIEW_H - 40)
+#define DIALOG_Y (VIEW_H - 24)
+#define ENDING_Y 72
+#define GAMEOVER_Y 64
+#else
+#define HUD_TITLE_Y 64
+#define HUD_SUBTITLE_Y 88
+#define HUD_PROMPT_Y 152
+#define DIALOG_Y 216
+#define ENDING_Y 96
+#define GAMEOVER_Y 96
+#endif

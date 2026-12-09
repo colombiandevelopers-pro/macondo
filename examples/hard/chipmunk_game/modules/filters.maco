@@ -1,0 +1,13 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Scene 5: excluded collision group and moving kinematic platform.
+if (screen == 5) {
+    if (reset_scene == 1) {
+        #include "spawn_bodies.maco"
+    }
+    filtered = physics_metric(4, 0);
+    ray_hit = physics_metric(3, 0);
+    draw_text("FILTERED PAIR + MOVING PLATFORM", 8, 36);
+    draw_var(filtered, 8, 220);
+    draw_var(ray_hit, 225, 220);
+}

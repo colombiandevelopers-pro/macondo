@@ -1,0 +1,37 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Sprite IDs shared by the compiler and console ports.
+#define FONT_PLATFORM 1
+#define SPR_PLAYER_IDLE 13
+#define SPR_ENEMY_IDLE 14
+#define SPR_COIN_IDLE 15
+#define SPR_PLAYER_WALK1 16
+#define SPR_ENEMY_WALK1 17
+#define SPR_COIN_SPIN1 18
+#define SPR_COIN_SPIN2 19
+#define SPR_COIN_SPIN3 20
+#define SPR_PLAYER_WALK2 21
+#define SPR_ENEMY_WALK2 22
+#define SPR_BACKGROUND 25
+
+// Audio asset IDs.
+#define MUSIC_PLATFORM 30
+#define SFX_COIN 11
+
+// Map assets and level bounds.
+#define TILE_PLATFORM 20
+#define MAP_PLATFORM_1 21
+#define MAP_PLATFORM_2 22
+#define SCREEN_WIDTH 240
+#define SCREEN_HEIGHT 160
+#define WORLD_WIDTH 640
+#define WORLD_GROUND_Y 144
+
+// Desktop HUD coordinates.
+#define HUD_TITLE_X 8
+#define HUD_TITLE_Y 8
+#define HUD_SCORE_X 8
+#define HUD_SCORE_Y 28
+#define HUD_SCORE_VALUE_X 78
+#define HUD_INSTRUCTIONS_X 8
+#define HUD_INSTRUCTIONS_Y 224

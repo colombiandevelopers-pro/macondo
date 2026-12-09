@@ -1,0 +1,27 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+# Copyright (C) 2021 Colombian Developers
+# GNU GPL v2
+
+CC ?= clang
+CFLAGS ?= -O2 -Wall -Wextra -std=c99
+RAYLIB_LIBS ?= -lraylib -framework OpenGL -framework Cocoa -framework IOKit -lm -lpthread
+
+.PHONY: all compiler runtime game run clean
+
+all: compiler runtime
+
+compiler: src/compiler/main_compiler.c src/compiler/preprocessor.c src/compiler/compiler.c src/compiler/source_diagnostics.h src/compiler/platform_preprocessor.h
+	$(CC) $(CFLAGS) $(filter %.c,$^) -o macoc
+
+runtime: src/vm/main_runtime.c src/vm/vm.c src/vm/native_plugin.c src/vm/native_plugin.h src/hal/hal_raylib.c src/hal/m8t_wave.h
+	$(CC) $(CFLAGS) -DMACONDO_NATIVE_PLUGINS $(filter %.c,$^) -o macorun $(RAYLIB_LIBS)
+
+game: compiler
+	./macoc --port macos examples/platform/platform_game.maco game.pcode
+
+run: game runtime
+	./macorun game.pcode
+
+clean:
+	rm -f macoc macorun game.pcode

@@ -1,0 +1,76 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Animated actors used by the title screen preview.
+ENTITY DemoPlayer {
+    ON_CREATE {
+        graph = SPR_PLAYER_WALK1;
+        flip = 0;
+        v0 = 1;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            if (v0 > 0) {
+                x += 2;
+                flip = 0;
+            } else {
+                x -= 2;
+                flip = 1;
+            }
+            if (x > 132) {
+                v0 = -1;
+            }
+            if (x < 32) {
+                v0 = 1;
+            }
+            v1 += 1;
+            if (v1 > 11) {
+                v1 = 0;
+            }
+            graph = SPR_PLAYER_WALK1;
+            if (v1 > 5) {
+                graph = SPR_PLAYER_WALK2;
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}
+
+ENTITY DemoEnemy {
+    ON_CREATE {
+        graph = SPR_ENEMY_WALK1;
+        flip = 0;
+        v0 = 1;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            if (v0 > 0) {
+                x += 2;
+                flip = 0;
+            } else {
+                x -= 2;
+                flip = 1;
+            }
+            if (x > 420) {
+                v0 = -1;
+            }
+            if (x < 168) {
+                v0 = 1;
+            }
+            v1 += 1;
+            if (v1 > 11) {
+                v1 = 0;
+            }
+            graph = SPR_ENEMY_WALK1;
+            if (v1 > 5) {
+                graph = SPR_ENEMY_WALK2;
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}

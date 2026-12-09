@@ -1,0 +1,273 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Scene setup and portable top-down collision.  The village and interior maps
+// are 40x15; each play screen is 16 columns wide at a 320-pixel stride.  The
+// camera snaps to the current screen so the game reads as Zelda-style rooms.
+//
+// The compiler assigns entity type IDs in first-reference order, and function
+// bodies are compiled before any ENTITY declaration.  Touch the platform roles
+// here so the camera anchor really owns type 0 (framework scroll), the two slot
+// actors absorb the engine's built-in types 1/2, and the real actors start at
+// type 3.  Never called: this only fixes the type table at compile time.
+FUNCTION reserve_platform_slots() {
+    spawn(CameraAnchor, 0, 0);
+    spawn(SlotEnemy, 0, 0);
+    spawn(SlotItem, 0, 0);
+}
+
+FUNCTION check_solid() {
+#if HAS_SOLID_QUERY
+    map_solid_at(test_x, test_y, solid);
+#else
+    solid = 0;
+    if (test_y < 112) {
+        solid = 1;
+    }
+    if (test_y > 228) {
+        solid = 1;
+    }
+    if (game_state == 1) {
+        // Elder house.
+        if (test_x > 32) {
+            if (test_x < 112) {
+                if (test_y > 64) {
+                    if (test_y < 128) {
+                        solid = 1;
+                        if (abs(test_x - DOOR_ELDER_X) < 12) {
+                            if (test_y > 116) {
+                                solid = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Cave mouth.
+        if (test_x > 160) {
+            if (test_x < 240) {
+                if (test_y > 64) {
+                    if (test_y < 112) {
+                        solid = 1;
+                        if (abs(test_x - DOOR_CAVE_X) < 12) {
+                            if (test_y > 96) {
+                                solid = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Pond.
+        if (test_x > 112) {
+            if (test_x < 144) {
+                if (test_y > 144) {
+                    if (test_y < 176) {
+                        solid = 1;
+                    }
+                }
+            }
+        }
+    }
+    if (game_state == 2) {
+        if (screen_index == 0) {
+            // Table and chest.
+            if (test_x > 192) {
+                if (test_x < 224) {
+                    if (test_y > 128) {
+                        if (test_y < 144) {
+                            solid = 1;
+                        }
+                    }
+                }
+            }
+        } else {
+            // Cave pillars.
+            if (test_x > 496) {
+                if (test_x < 512) {
+                    if (test_y > 128) {
+                        if (test_y < 160) {
+                            solid = 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+#endif
+    // The screen edges are shared by every target: the Tiled maps keep a
+    // decorative margin to the right of each 16-column play screen, so the
+    // hero must be clamped even when the map solid query is available.
+    if (game_state == 1) {
+        if (test_x < screen_index * SCREEN_STRIDE + 8) {
+            solid = 1;
+        }
+        if (test_x > screen_index * SCREEN_STRIDE + 248) {
+            solid = 1;
+        }
+    }
+    if (game_state == 2) {
+        if (test_x < screen_index * SCREEN_STRIDE + 8) {
+            solid = 1;
+        }
+        if (test_x > screen_index * SCREEN_STRIDE + 248) {
+            solid = 1;
+        }
+    }
+}
+
+FUNCTION spawn_camera() {
+    spawn(CameraAnchor, screen_index * SCREEN_STRIDE + VIEW_HALF, PLAYER_Y);
+}
+
+FUNCTION show_title() {
+    clear_scene();
+    game_state = 0;
+    screen_index = 0;
+    world_active = 0;
+    clear_tilemap();
+}
+
+FUNCTION start_village() {
+    village_spawn_x = VILLAGE_START_X;
+    village_spawn_y = VILLAGE_START_Y;
+    call(enter_village_screen);
+    dialog_id = 5;
+    dialog_timer = 120;
+}
+
+FUNCTION enter_village_screen() {
+    clear_scene();
+    game_state = 1;
+    screen_index = 0;
+    scene_change = 0;
+    dialog_id = 0;
+    dialog_timer = 0;
+#if MACONDO_DESKTOP
+    call(build_village_map);
+#else
+    set_tilemap(MAP_VILLAGE);
+#endif
+    call(spawn_camera);
+    spawn(Player, village_spawn_x, village_spawn_y);
+    npc_kind = 2;
+    spawn(Npc, 184, 168);
+#if !MACONDO_NES
+    if (gem_taken == 0) {
+        item_kind = 5;
+        spawn(Item, 32, 168);
+    }
+#endif
+}
+
+FUNCTION enter_room() {
+    room_kind = pending_room;
+    if (pending_room == 1) {
+        screen_index = 1;
+    } else {
+        screen_index = 0;
+    }
+    clear_scene();
+    game_state = 2;
+    scene_change = 0;
+    dialog_id = 0;
+    dialog_timer = 0;
+    hero_face = 0;
+#if MACONDO_DESKTOP
+    call(build_room_map);
+#else
+    set_tilemap(MAP_INTERIOR);
+#endif
+    call(spawn_camera);
+    if (screen_index == 0) {
+        spawn(Player, HOUSE_SPAWN_X, HOUSE_SPAWN_Y);
+    } else {
+        spawn(Player, CAVE_SPAWN_X, CAVE_SPAWN_Y);
+    }
+    if (room_kind == 0) {
+        npc_kind = 0;
+        spawn(Npc, 128, 152);
+        npc_kind = 1;
+        spawn(Npc, 80, 176);
+        if (has_sword == 0) {
+            item_kind = 2;
+            spawn(Item, 176, 152);
+        }
+    } else {
+#if MACONDO_NES
+        enemy_kind = 0;
+        spawn(Enemy, 440, 200);
+#else
+        enemy_kind = 2;
+        if (relic_b == 1) {
+            enemy_kind = 0;
+        }
+        spawn(Enemy, 488, 184);
+#endif
+        enemy_kind = 1;
+        spawn(Enemy, 456, 152);
+        if (relic_a == 0) {
+            item_kind = 3;
+            spawn(Item, 376, 216);
+        }
+        if (relic_b == 0) {
+            if (keys == 0) {
+                item_kind = 1;
+                spawn(Item, 408, 152);
+            }
+            item_kind = 4;
+            spawn(Item, 536, 152);
+        }
+    }
+}
+
+FUNCTION exit_room() {
+    screen_index = 0;
+    if (room_kind == 1) {
+        village_spawn_x = DOOR_CAVE_X;
+    } else {
+        village_spawn_x = DOOR_ELDER_X;
+    }
+    village_spawn_y = DOOR_CHECK_Y;
+    call(enter_village_screen);
+}
+
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// HUD, dialogue, screen changes and quest completion.  Type 7, surviving every
+// clear_scene() so room changes can be driven from one place.
+
+#if MACONDO_DESKTOP
+FUNCTION draw_hud_sprites() {
+    if (screen_index == 1) {
+        draw_sprite(SPR_HUD_MAP_CAVE, HUD_MAP_X, HUD_MAP_Y);
+    } else {
+        draw_sprite(SPR_HUD_MAP, HUD_MAP_X, HUD_MAP_Y);
+    }
+    draw_sprite(SPR_HUD_DOT, HUD_DOT_X + screen_index * HUD_DOT_DX, HUD_MAP_Y + 4);
+    draw_sprite(SPR_KEY, HUD_KEY_X, HUD_KEY_Y);
+    if (has_sword == 1) {
+        draw_sprite(SPR_SWORD, HUD_SWORD_X, HUD_SWORD_Y);
+    }
+    if (relic_a == 1) {
+        draw_sprite(SPR_RELIC_A, HUD_SWORD_X + 20, HUD_SWORD_Y);
+    }
+    if (relic_b == 1) {
+        draw_sprite(SPR_RELIC_B, HUD_SWORD_X + 36, HUD_SWORD_Y);
+    }
+    if (hearts > 0) {
+        draw_sprite(SPR_HEART, HUD_HEART_X, HUD_HEART_Y);
+    } else {
+        draw_sprite(SPR_HEART_EMPTY, HUD_HEART_X, HUD_HEART_Y);
+    }
+    if (hearts > 1) {
+        draw_sprite(SPR_HEART, HUD_HEART_X + HUD_HEART_DX, HUD_HEART_Y);
+    } else {
+        draw_sprite(SPR_HEART_EMPTY, HUD_HEART_X + HUD_HEART_DX, HUD_HEART_Y);
+    }
+    if (hearts > 2) {
+        draw_sprite(SPR_HEART, HUD_HEART_X + HUD_HEART_DX * 2, HUD_HEART_Y);
+    } else {
+        draw_sprite(SPR_HEART_EMPTY, HUD_HEART_X + HUD_HEART_DX * 2, HUD_HEART_Y);
+    }
+}
+#endif

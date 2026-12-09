@@ -1,0 +1,125 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Scene controller: HUD metrics, render-mode cycling, background/map/scroll
+// layers, direct draw_sprite() calls and a full scene reset.
+
+ENTITY Controller {
+    ON_CREATE
+    mode = 1;
+    layer = 1;
+    star_x = 160;
+    star_y = 120;
+    star_dir = 1;
+    star_vy = 1;
+    set_render_mode(mode);
+    draw_background(SPR_BG);
+    set_tilemap(MAP_DEMO);
+
+    spawn(Player, 160, 150);
+
+    // Four flip combinations: 0, horizontal, vertical, both.
+    spawn(FlipArrow, 28, 92);
+    spawn(FlipArrow, 60, 92);
+    spawn(FlipArrow, 92, 92);
+    spawn(FlipArrow, 124, 92);
+
+    spawn(WalkDemo, 190, 92);
+    spawn(CoinSpin, 264, 92);
+    spawn(Gem, 300, 92);
+
+    spawn(Enemy, 80, 180);
+    spawn(Enemy, 260, 180);
+
+    spawn(Coin, 48, 200);
+    spawn(Coin, 112, 130);
+    spawn(Coin, 208, 200);
+    spawn(Coin, 280, 130);
+
+    ON_UPDATE
+    benchmark_metrics(fps, entities, sprites);
+    culled_sprites(culled);
+    get_render_mode(mode);
+    sprite_limit(limit);
+
+    // Direct script sprite: drawn after the entity pool and counted by the
+    // same per-frame sprite limit. Desktop and PS1 only.
+    star_x += star_dir * 2;
+    if (star_x > 296) {
+        star_dir = -1;
+    }
+    if (star_x < 24) {
+        star_dir = 1;
+    }
+    star_y += star_vy;
+    if (star_y > 140) {
+        star_vy = -1;
+    }
+    if (star_y < 108) {
+        star_vy = 1;
+    }
+    draw_sprite(SPR_STAR, star_x, star_y);
+
+    // UP: immediate -> atlas -> instanced (desktop; consoles keep native path).
+    if (key_pressed(UP)) {
+        mode += 1;
+        if (mode > 2) {
+            mode = 0;
+        }
+        set_render_mode(mode);
+    }
+
+    // DOWN: background -> Tiled map -> infinite Tiled scroll -> infinite bitmap.
+    if (key_pressed(DOWN)) {
+        layer += 1;
+        if (layer > 3) {
+            layer = 0;
+        }
+        if (layer == 0) {
+            stop_scroll();
+            clear_tilemap();
+            draw_background(SPR_BG);
+        }
+        if (layer == 1) {
+            stop_scroll();
+            draw_background(SPR_BG);
+            set_tilemap(MAP_DEMO);
+        }
+        if (layer == 2) {
+            clear_tilemap();
+            start_scroll(tiled, MAP_DEMO, 1, 0);
+        }
+        if (layer == 3) {
+            stop_scroll();
+            start_scroll(sprite, SPR_BG, 1, 1);
+        }
+    }
+
+    // ENTER: clear every entity except this controller and rebuild the scene.
+    if (key_pressed(ENTER)) {
+        clear_scene();
+        stop_scroll();
+        draw_background(SPR_BG);
+        set_tilemap(MAP_DEMO);
+        layer = 1;
+        score = 0;
+        star_x = 160;
+        star_y = 120;
+        star_dir = 1;
+        star_vy = 1;
+
+        spawn(Player, 160, 150);
+        spawn(FlipArrow, 28, 92);
+        spawn(FlipArrow, 60, 92);
+        spawn(FlipArrow, 92, 92);
+        spawn(FlipArrow, 124, 92);
+        spawn(WalkDemo, 190, 92);
+        spawn(CoinSpin, 264, 92);
+        spawn(Gem, 300, 92);
+        spawn(Enemy, 80, 180);
+        spawn(Enemy, 260, 180);
+        spawn(Coin, 48, 200);
+        spawn(Coin, 112, 130);
+        spawn(Coin, 208, 200);
+        spawn(Coin, 280, 130);
+    }
+}

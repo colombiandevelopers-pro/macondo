@@ -1,0 +1,112 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// The player ship and the player projectile (standard or twin-laser).
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_SHIP;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            v0 += 1;
+            if (v0 > 7) {
+                v0 = 0;
+            }
+            graph = SPR_SHIP;
+            if (v0 > 3) {
+                graph = SPR_SHIP2;
+            }
+            y = PLAYER_Y;
+            if (invuln > 0) {
+                invuln -= 1;
+                if (invuln % 8 < 4) {
+                    graph = 0;
+                }
+            }
+            if (dual_fire > 0) {
+                dual_fire -= 1;
+            }
+            if (shot_cd > 0) {
+                shot_cd -= 1;
+            }
+            if (player_hit == 1) {
+                player_hit = 0;
+                if (invuln == 0) {
+                    lives -= 1;
+                    streak = 0;
+                    dual_fire = 0;
+                    invuln = INVULN_FRAMES;
+                    play_sound(SFX_BOOM);
+                    if (lives < 1) {
+                        game_state = 2;
+                        graph = 0;
+                    } else {
+                        x = VIEW_W / 2;
+                        y = PLAYER_Y;
+                    }
+                }
+            }
+            if (lives > 0) {
+                if (key_down(LEFT)) {
+                    x -= PLAYER_SPEED;
+                }
+                if (key_down(RIGHT)) {
+                    x += PLAYER_SPEED;
+                }
+                if (x < PLAY_LEFT) {
+                    x = PLAY_LEFT;
+                }
+                if (x > PLAY_RIGHT) {
+                    x = PLAY_RIGHT;
+                }
+                player_x = x;
+
+                v1 = 0;
+                if (key_pressed(FIRE)) {
+                    v1 = 1;
+                }
+                if (key_down(FIRE)) {
+                    if (shot_cd == 0) {
+                        v1 = 1;
+                    }
+                }
+                if (v1 == 1) {
+                    if (player_shot_active == 0) {
+                        player_shot_active = 1;
+                        if (dual_fire > 0) {
+                            shot_cd = 8;
+                        } else {
+                            shot_cd = 14;
+                        }
+                        spawn(PlayerShot, x, y - 14);
+                        play_sound(SFX_SHOT);
+                    }
+                }
+            }
+        }
+    }
+}
+
+ENTITY PlayerShot {
+    ON_CREATE {
+        if (dual_fire > 0) {
+            graph = SPR_TWIN_SHOT;
+            v0 = TWIN_SHOT_SPEED;
+        } else {
+            graph = SPR_PLAYER_SHOT;
+            v0 = SHOT_SPEED;
+        }
+    }
+
+    ON_UPDATE {
+        y -= v0;
+        if (y < STAR_TOP) {
+            player_shot_active = 0;
+            destroy();
+        }
+    }
+}

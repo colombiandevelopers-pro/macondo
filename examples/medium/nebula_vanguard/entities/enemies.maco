@@ -1,0 +1,251 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Formation fighters (Grunt, Diver, Sector Commander), power-up pod and cannon.
+// v0 encodes both direction (sign) and kind (1=Grunt, 2=Diver, 3=Commander).
+ENTITY Enemy {
+    ON_CREATE {
+        x = random(PLAY_LEFT, PLAY_RIGHT);
+        if (enemy_kind == 0) {
+            graph = SPR_GRUNT;
+            v0 = 1;
+            if (x > VIEW_W / 2) {
+                v0 = -1;
+            }
+        } else {
+            if (enemy_kind == 1) {
+                graph = SPR_DIVER;
+                v0 = 2;
+                if (x > VIEW_W / 2) {
+                    v0 = -2;
+                }
+            } else {
+                graph = SPR_COMMANDER1;
+                x = VIEW_W / 2;
+                v0 = 3;
+            }
+        }
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            v1 += 1;
+            if (abs(v0) == 1) {
+                // Grunt: formation patrol with steady descent.
+                x = x + v0;
+                if (x < PLAY_LEFT) {
+                    v0 = 1;
+                }
+                if (x > PLAY_RIGHT) {
+                    v0 = -1;
+                }
+                y += 1;
+                if (y > PLAYER_Y - 28) {
+                    y = PLAY_TOP;
+                    x = random(PLAY_LEFT, PLAY_RIGHT);
+                }
+                graph = SPR_GRUNT;
+                if (v1 % 16 > 7) {
+                    graph = SPR_GRUNT2;
+                }
+                if (v1 > 75) {
+                    v1 = 0;
+                    if (enemy_shot_active == 0) {
+                        enemy_shot_active = 1;
+                        spawn(EnemyShot, x, y + 10);
+                    }
+                }
+            } else {
+                if (abs(v0) == 2) {
+                    // Diver: tracks player horizontally while swooping.
+                    if (v1 % 2 == 0) {
+                        if (x < player_x - 2) {
+                            x += 2;
+                        }
+                        if (x > player_x + 2) {
+                            x -= 2;
+                        }
+                    }
+                    if (x < PLAY_LEFT) {
+                        x = PLAY_LEFT;
+                    }
+                    if (x > PLAY_RIGHT) {
+                        x = PLAY_RIGHT;
+                    }
+                    y += 1;
+                    if (v1 % 3 == 0) {
+                        y += 1;
+                    }
+                    if (y > PLAYER_Y - 20) {
+                        y = PLAY_TOP;
+                        x = random(PLAY_LEFT, PLAY_RIGHT);
+                    }
+                    graph = SPR_DIVER;
+                    if (v1 % 12 > 5) {
+                        graph = SPR_DIVER2;
+                    }
+                    if (v1 > 58) {
+                        v1 = 0;
+                        if (enemy_shot_active == 0) {
+                            enemy_shot_active = 1;
+                            spawn(EnemyShot, x, y + 10);
+                        }
+                    }
+                } else {
+                    // Sector Commander: armored flagship sweeping upper arena.
+                    if (v0 > 0) {
+                        x += 2;
+                    } else {
+                        x -= 2;
+                    }
+                    if (x < PLAY_LEFT) {
+                        v0 = 3;
+                    }
+                    if (x > PLAY_RIGHT) {
+                        v0 = -3;
+                    }
+                    y = PLAY_TOP + (v1 % 32);
+                    if (v1 % 64 >= 32) {
+                        y = PLAY_TOP + 32 - (v1 % 32);
+                    }
+                    graph = SPR_COMMANDER1;
+                    if (v1 % 14 > 6) {
+                        graph = SPR_COMMANDER2;
+                    }
+                    if (v1 > 44) {
+                        v1 = 0;
+                        if (enemy_shot_active == 0) {
+                            enemy_shot_active = 1;
+                            spawn(EnemyShot, x, y + 12);
+                        }
+                    }
+                }
+            }
+
+            if (collision(PlayerShot)) {
+                player_shot_active = 0;
+                destroy_entities(PlayerShot);
+                if (abs(v0) == 3) {
+                    if (dual_fire > 0) {
+                        commander_hp -= 2;
+                    } else {
+                        commander_hp -= 1;
+                    }
+                    if (commander_hp > 0) {
+                        play_sound(SFX_HIT);
+                    } else {
+                        score += 500;
+                        kills += 1;
+                        enemies_alive -= 1;
+                        play_sound(SFX_BOOM);
+#if FX_ACTORS
+                        spawn(Explosion, x, y);
+#endif
+                        destroy();
+                    }
+                } else {
+                    streak += 1;
+                    if (streak > 6) {
+                        streak = 6;
+                    }
+                    score += 100 + streak * 25;
+                    kills += 1;
+                    enemies_alive -= 1;
+                    play_sound(SFX_HIT);
+#if FX_ACTORS
+                    spawn(Explosion, x, y);
+#endif
+                    destroy();
+                }
+            } else {
+                if (collision(Player)) {
+                    player_hit = 1;
+                    if (abs(v0) != 3) {
+                        enemies_alive -= 1;
+                        play_sound(SFX_BOOM);
+#if FX_ACTORS
+                        spawn(Explosion, x, y);
+#endif
+                        destroy();
+                    }
+                }
+            }
+        }
+    }
+}
+
+ENTITY PowerPod {
+    ON_CREATE {
+        graph = SPR_POWER_POD;
+        v0 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            power_pod_active = 0;
+            destroy();
+        } else {
+            v0 += 1;
+            y += 1;
+            if (v0 % 10 < 5) {
+                graph = SPR_POWER_POD;
+            } else {
+                graph = SPR_STAR_NEAR;
+            }
+            if (collision(Player)) {
+                dual_fire = DUAL_FIRE_FRAMES;
+                score += 150;
+                power_pod_active = 0;
+                play_sound(SFX_POWER);
+                destroy();
+            } else {
+                if (y > STAR_BOTTOM) {
+                    power_pod_active = 0;
+                    destroy();
+                }
+            }
+        }
+    }
+}
+
+ENTITY EnemyShot {
+    ON_CREATE {
+        graph = SPR_ENEMY_SHOT;
+    }
+
+    ON_UPDATE {
+        y += ENEMY_SHOT_SPEED;
+        if (stage == 1) {
+            y += 1;
+        }
+        if (y > CAM_BASE + VIEW_H - 2) {
+            enemy_shot_active = 0;
+            destroy();
+        } else {
+            if (collision(Player)) {
+                enemy_shot_active = 0;
+                player_hit = 1;
+                destroy();
+            }
+        }
+    }
+}
+
+ENTITY Explosion {
+    ON_CREATE {
+        graph = SPR_EXPLOSION;
+        v0 = 14;
+    }
+
+    ON_UPDATE {
+        v0 -= 1;
+        if (v0 < 8) {
+            graph = SPR_EXPLOSION2;
+        }
+        if (v0 < 1) {
+            destroy();
+        }
+    }
+}

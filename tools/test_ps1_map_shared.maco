@@ -1,0 +1,22 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// The two maps share a tileset. Releasing one must not evict the other.
+int result=0;
+ASSET tiled 21 "examples/platform/platform_tiled_1.json";
+ASSET tiled 22 "examples/platform/platform_tiled_2.json";
+WORLD {
+    load_resource(tiled, 21);
+    if (resource_loaded(tiled, 21)) {
+        result += 1;
+    }
+    load_resource(tiled, 22);
+    if (resource_loaded(tiled, 22)) {
+        result += 1;
+    }
+    unload_resource(tiled, 21);
+    if (resource_loaded(tiled, 22)) {
+        result += 100;
+    }
+    set_tilemap(22);
+    draw_var(result, 10, 10);
+}

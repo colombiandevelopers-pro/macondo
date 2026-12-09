@@ -1,0 +1,320 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Rules use global scratch variables because MACO functions have no local stack.
+int bracket[12];
+int directions[8];
+int knight_offsets[8];
+int castle_rights=15;
+int ep_square=-1;
+int move_from=0;
+int move_to=0;
+int move_piece=0;
+int move_target=0;
+int move_ok=0;
+int move_special=0;
+int move_delta=0;
+int rank_delta=0;
+int file_delta=0;
+int move_step=0;
+int move_ray=0;
+int rook_from=0;
+int rook_to=0;
+int ep_capture=0;
+int attack_square=0;
+int attack_side=0;
+int attacked=0;
+int attack_index=0;
+int attack_direction=0;
+int attack_ray=0;
+int attack_piece=0;
+int attack_active=0;
+int attack_diagonal=0;
+int king_square=0;
+int king_scan=0;
+
+FUNCTION init_rules() {
+    directions[0] = -17;
+    directions[1] = -16;
+    directions[2] = -15;
+    directions[3] = -1;
+    directions[4] = 1;
+    directions[5] = 15;
+    directions[6] = 16;
+    directions[7] = 17;
+    knight_offsets[0] = -33;
+    knight_offsets[1] = -31;
+    knight_offsets[2] = -18;
+    knight_offsets[3] = -14;
+    knight_offsets[4] = 14;
+    knight_offsets[5] = 18;
+    knight_offsets[6] = 31;
+    knight_offsets[7] = 33;
+    castle_rights = 15;
+    ep_square = -1;
+}
+
+// attack_square and attack_side are inputs. Result: attacked.
+FUNCTION square_attacked() {
+    attacked = 0;
+    attack_direction = 16;
+    if (attack_side < 0) {
+        attack_direction = -16;
+    }
+    if (board[attack_square + attack_direction - 1] == attack_side) {
+        attacked = 1;
+    }
+    if (board[attack_square + attack_direction + 1] == attack_side) {
+        attacked = 1;
+    }
+    attack_index = 0;
+    while (attack_index < 8) {
+        if (board[attack_square + knight_offsets[attack_index]] == attack_side * 2) {
+            attacked = 1;
+        }
+        attack_direction = directions[attack_index];
+        attack_ray = attack_square + attack_direction;
+        attack_active = 1;
+        attack_diagonal = 0;
+        if ((attack_direction == -17) | (attack_direction == -15) | (attack_direction == 15) | (attack_direction == 17)) {
+            attack_diagonal = 1;
+        }
+        if (board[attack_ray] == attack_side * 6) {
+            attacked = 1;
+        }
+        while (attack_active == 1) {
+            if ((attack_ray & 0x88) != 0) {
+                attack_active = 0;
+            } else {
+                attack_piece = board[attack_ray];
+                if (attack_piece != 0) {
+                    attack_active = 0;
+                    if (attack_piece == attack_side * 5) {
+                        attacked = 1;
+                    }
+                    if ((attack_piece == attack_side * 3) & (attack_diagonal == 1)) {
+                        attacked = 1;
+                    }
+                    if ((attack_piece == attack_side * 4) & (attack_diagonal == 0)) {
+                        attacked = 1;
+                    }
+                }
+                attack_ray = attack_ray + attack_direction;
+            }
+        }
+        attack_index += 1;
+    }
+}
+
+// move_from/move_to and chess_side are inputs. No state remains modified.
+FUNCTION legal_move() {
+    move_ok = 0;
+    move_special = 0;
+    move_piece = board[move_from];
+    move_target = board[move_to];
+    if (((move_from & 0x88) == 0) & ((move_to & 0x88) == 0)) {
+        if ((move_piece * chess_side > 0) & (move_target * chess_side <= 0)) {
+            if ((move_target != 6) & (move_target != -6)) {
+                move_delta = move_to - move_from;
+                rank_delta = (move_to >> 4) - (move_from >> 4);
+                file_delta = (move_to & 7) - (move_from & 7);
+                if (rank_delta < 0) {
+                    rank_delta = -rank_delta;
+                }
+                if (file_delta < 0) {
+                    file_delta = -file_delta;
+                }
+                if ((move_piece == chess_side) & (chess_side == 1)) {
+                    if ((move_delta == -16) & (move_target == 0)) {
+                        move_ok = 1;
+                    }
+                    if ((move_delta == -32) & ((move_from >> 4) == 6) & (move_target == 0) & (board[move_from - 16] == 0)) {
+                        move_ok = 1;
+                    }
+                    if (((move_delta == -17) | (move_delta == -15)) & (file_delta == 1)) {
+                        if (move_target < 0) {
+                            move_ok = 1;
+                        }
+                        if ((move_to == ep_square) & (move_target == 0) & (board[move_to + 16] == -1)) {
+                            move_ok = 1;
+                            move_special = 1;
+                        }
+                    }
+                }
+                if ((move_piece == chess_side) & (chess_side == -1)) {
+                    if ((move_delta == 16) & (move_target == 0)) {
+                        move_ok = 1;
+                    }
+                    if ((move_delta == 32) & ((move_from >> 4) == 1) & (move_target == 0) & (board[move_from + 16] == 0)) {
+                        move_ok = 1;
+                    }
+                    if (((move_delta == 17) | (move_delta == 15)) & (file_delta == 1)) {
+                        if (move_target > 0) {
+                            move_ok = 1;
+                        }
+                        if ((move_to == ep_square) & (move_target == 0) & (board[move_to - 16] == 1)) {
+                            move_ok = 1;
+                            move_special = 1;
+                        }
+                    }
+                }
+                if ((move_piece == chess_side * 2) & (rank_delta * file_delta == 2) & (rank_delta + file_delta == 3)) {
+                    move_ok = 1;
+                }
+                if ((move_piece == chess_side * 6) & (rank_delta <= 1) & (file_delta <= 1)) {
+                    move_ok = 1;
+                }
+                if ((move_piece == chess_side * 3) | (move_piece == chess_side * 4) | (move_piece == chess_side * 5)) {
+                    if (((rank_delta == file_delta) & (move_piece != chess_side * 4)) | (((rank_delta == 0) | (file_delta == 0)) & (move_piece != chess_side * 3))) {
+                        move_step = 0;
+                        if ((move_to >> 4) > (move_from >> 4)) {
+                            move_step += 16;
+                        }
+                        if ((move_to >> 4) < (move_from >> 4)) {
+                            move_step -= 16;
+                        }
+                        if ((move_to & 7) > (move_from & 7)) {
+                            move_step += 1;
+                        }
+                        if ((move_to & 7) < (move_from & 7)) {
+                            move_step -= 1;
+                        }
+                        if (move_step != 0) {
+                            move_ok = 1;
+                            move_ray = move_from + move_step;
+                            while (move_ray != move_to) {
+                                if (board[move_ray] != 0) {
+                                    move_ok = 0;
+                                }
+                                move_ray = move_ray + move_step;
+                            }
+                        }
+                    }
+                }
+                if ((move_piece == chess_side * 6) & (file_delta == 2) & (rank_delta == 0)) {
+                    call(check_castle);
+                }
+            }
+        }
+    }
+    if (move_ok == 1) {
+        // Temporarily apply special moves before checking king safety.
+        board[move_from] = 0;
+        board[move_to] = move_piece;
+        if (move_special == 1) {
+            ep_capture = move_to + chess_side * 16;
+            board[ep_capture] = 0;
+        }
+        if (move_special == 2) {
+            board[rook_to] = board[rook_from];
+            board[rook_from] = 0;
+        }
+        king_square = -1;
+        king_scan = 0;
+        while (king_scan < 128) {
+            if (board[king_scan] == chess_side * 6) {
+                king_square = king_scan;
+            }
+            king_scan += 1;
+        }
+        if (king_square < 0) {
+            move_ok = 0;
+        } else {
+            attack_square = king_square;
+            attack_side = -chess_side;
+            call(square_attacked);
+            if (attacked == 1) {
+                move_ok = 0;
+            }
+        }
+        board[move_from] = move_piece;
+        board[move_to] = move_target;
+        if (move_special == 1) {
+            board[ep_capture] = -chess_side;
+        }
+        if (move_special == 2) {
+            board[rook_from] = board[rook_to];
+            board[rook_to] = 0;
+        }
+    }
+}
+
+FUNCTION check_castle() {
+    // Candidate rights and empty squares; attack tests include the start and transit.
+    move_ok = 0;
+    if (((move_from == 116) & (chess_side == 1)) | ((move_from == 4) & (chess_side == -1))) {
+        if (move_to > move_from) {
+            rook_from = move_from + 3;
+            rook_to = move_from + 1;
+            if (((chess_side == 1) & ((castle_rights & 1) != 0)) | ((chess_side == -1) & ((castle_rights & 4) != 0))) {
+                if ((board[rook_from] == chess_side * 4) & (board[move_from + 1] == 0) & (board[move_from + 2] == 0)) {
+                    move_ok = 1;
+                }
+            }
+        } else {
+            rook_from = move_from - 4;
+            rook_to = move_from - 1;
+            if (((chess_side == 1) & ((castle_rights & 2) != 0)) | ((chess_side == -1) & ((castle_rights & 8) != 0))) {
+                if ((board[rook_from] == chess_side * 4) & (board[move_from - 1] == 0) & (board[move_from - 2] == 0) & (board[move_from - 3] == 0)) {
+                    move_ok = 1;
+                }
+            }
+        }
+        if (move_ok == 1) {
+            attack_side = -chess_side;
+            attack_square = move_from;
+            call(square_attacked);
+            if (attacked == 1) {
+                move_ok = 0;
+            }
+            attack_square = rook_to;
+            call(square_attacked);
+            if (attacked == 1) {
+                move_ok = 0;
+            }
+            if (move_ok == 1) {
+                move_special = 2;
+            }
+        }
+    }
+}
+
+FUNCTION apply_move() {
+    board[move_from] = 0;
+    board[move_to] = move_piece;
+    if (move_special == 1) {
+        board[move_to + chess_side * 16] = 0;
+    }
+    if (move_special == 2) {
+        board[rook_to] = board[rook_from];
+        board[rook_from] = 0;
+    }
+    if ((move_piece == 1) & ((move_to >> 4) == 0)) {
+        board[move_to] = 5;
+    }
+    if ((move_piece == -1) & ((move_to >> 4) == 7)) {
+        board[move_to] = -5;
+    }
+    if (move_piece == 6) {
+        castle_rights = castle_rights & ~3;
+    }
+    if (move_piece == -6) {
+        castle_rights = castle_rights & ~12;
+    }
+    if ((move_from == 112) | (move_to == 112)) {
+        castle_rights = castle_rights & ~2;
+    }
+    if ((move_from == 119) | (move_to == 119)) {
+        castle_rights = castle_rights & ~1;
+    }
+    if ((move_from == 0) | (move_to == 0)) {
+        castle_rights = castle_rights & ~8;
+    }
+    if ((move_from == 7) | (move_to == 7)) {
+        castle_rights = castle_rights & ~4;
+    }
+    ep_square = -1;
+    if ((move_piece == chess_side) & ((move_delta == 32) | (move_delta == -32))) {
+        ep_square = move_from - chess_side * 16;
+    }
+    chess_side = -chess_side;
+}

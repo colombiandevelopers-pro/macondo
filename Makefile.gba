@@ -1,0 +1,14 @@
+# Build a GBA ROM from existing P-code using the shared configuration.
+# Invoke macoc --port gba instead to compile P-code and build in one step.
+ifeq ($(OS),Windows_NT)
+PYTHON ?= python
+else
+PYTHON ?= python3
+endif
+SourceMaco ?= examples/platform8bit/main.maco
+Pcode ?= game-gba-temp.pcode
+Output ?= platform-example.gba
+
+.PHONY: gba
+gba:
+	"$(PYTHON)" tools/build_port.py gba "$(SourceMaco)" "$(Pcode)" "$(Output)"

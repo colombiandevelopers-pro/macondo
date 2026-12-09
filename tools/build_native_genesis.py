@@ -1,0 +1,54 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""SGDK build of the selected game through native AOT, with no fixed demo/VM."""
+from pathlib import Path
+import shutil
+from native_aot import generate, feature_defines
+from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+
+
+def build(config, source, pcode, output, run):
+    from build_port import java_environment
+    sdk = config.directory('sgdk', '.toolchain/sgdk/SGDK-master', 'makefile.gen')
+    env = java_environment(config)
+    env['PATH'] = str(sdk / 'bin') + __import__('os').pathsep + env['PATH']
+    project = config.root / 'build/exports/genesis-native/project'
+    for sub in ('src', 'inc', 'res'):
+        (project / sub).mkdir(parents=True, exist_ok=True)
+    code, program, translator = generate(pcode.read_bytes(), 'genesis',
+                                        {'text', 'tilemap', 'audio', 'fade', 'random', 'strings', 'script_map'}, 32,
+                                        max_array_cells=1024)
+    (project / 'src/game.c').write_text(code, encoding='ascii')
+    (project / 'inc/maco_config.h').write_text(
+        '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n#define MACO_VIEW_H 224\n#define MACO_CAM_Y 16\n#define MACONDO_LOW_RESOURCE 1\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator), encoding='ascii')
+    (project / 'inc/maco_assets.h').write_text(build_assets(program.assets, source, 'genesis', SKY_DEFAULT, 16), encoding='ascii')
+    (project / 'inc/stdint.h').write_text('#ifndef MACO_GENESIS_STDINT_H\n#define MACO_GENESIS_STDINT_H\n#include <types.h>\n#endif\n', encoding='ascii')
+    for name in ('maco_rt.h',):
+        shutil.copy2(config.root / 'src/ports/native' / name, project / 'inc' / name)
+    for name, original in (('core.c', 'maco_core.c'), ('main.c', 'plat_genesis.c')):
+        (project / 'src' / name).write_text('#include "' + (config.root / 'src/ports/native' / original).as_posix() + '"\n', encoding='ascii')
+    def make_path(path):
+        s = path.as_posix()
+        return '/' + s[0].lower() + s[2:] if config.host == 'windows' and len(s) > 2 and s[1] == ':' else s
+    gdk, proj = make_path(sdk), make_path(project)
+    if any(c.isspace() for c in gdk + proj):
+        raise ValueError('SGDK does not support spaces in SDK/project paths')
+    make = sdk / 'bin/make.exe' if config.host == 'windows' else config.tool('make', 'make')
+    args = [make, f'GDK={gdk}', f'GDK_WIN={gdk}', f'INC_LIB={gdk}/inc', f'SRC_LIB={gdk}/src', '-f', f'{gdk}/makefile.gen', '-C', proj]
+    extra = '-ffunction-sections -fdata-sections -Wl,--gc-sections'
+    if config.host == 'windows':
+        extra = '-I' + sdk.as_posix() + '/inc ' + extra
+    args.append('EXTRA_FLAGS=' + extra)
+    run(args, config.root, env)
+    rom = project / 'out/release/rom.bin'
+    if not rom.is_file():
+        raise ValueError('SGDK did not produce the selected native game')
+    size = rom.stat().st_size
+    limit = 4 * 1024 * 1024
+    if size > limit:
+        raise ValueError(f'Genesis ROM uses {size:,} bytes, exceeding the {limit:,}-byte cartridge limit')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(rom, output)
+    print(f'Created native Genesis ROM: {output} ({size:,}/{limit:,} ROM bytes)')

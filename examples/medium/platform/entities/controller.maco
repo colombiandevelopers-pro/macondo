@@ -1,0 +1,114 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+ENTITY Controller {
+    ON_CREATE {
+        v0 = 0;
+        v1 = 0;
+        spawn(DemoPlayer, 48, 192);
+        spawn(DemoEnemy, 192, 192);
+        spawn(DemoEnemy, 368, 192);
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            draw_text("MACONDO PLATFORMER", 78, 72);
+            draw_text("PRESS ENTER TO START", 68, 124);
+            draw_text("ARROWS: MOVE  SPACE: JUMP", 48, 196);
+            draw_var(high_score, 90, 158);
+            if (key_pressed(ENTER)) {
+                clear_scene();
+                load_resource(tiled, MAP_PLATFORM_2);
+                load_resource(sound, SFX_COIN);
+                load_resource(sprite, SPR_COIN_IDLE);
+                load_resource(sprite, SPR_COIN_SPIN1);
+                load_resource(sprite, SPR_COIN_SPIN2);
+                load_resource(sprite, SPR_COIN_SPIN3);
+                set_tilemap(MAP_PLATFORM_1);
+#if !MACONDO_NES
+                draw_background(SPR_BACKGROUND);
+#endif
+                score = 0;
+                game_state = 1;
+                v1 = 30;
+                fade_out(15);
+                save_var(player_name);
+                if (game_initialized == 0) {
+                    spawn(Fruit, 112, 200);
+                    spawn(Fruit, 300, 136);
+                    spawn(Fruit, 520, 200);
+                    spawn(Enemy, 192, 200);
+                    spawn(Enemy, 400, 200);
+                    game_initialized = 1;
+                }
+                spawn(Player, 32, 200);
+            }
+        }
+
+        if (game_state == 1) {
+            draw_var(score, 10, 10);
+            draw_var(high_score, 10, 26);
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 15) {
+                fade_in(15);
+            }
+        }
+
+        if (game_state == 2) {
+            draw_text("GAME OVER", 112, 90);
+            draw_text("PRESS ENTER TO RETURN", 70, 130);
+            if (v0 == 0) {
+                clear_scene();
+                unload_resource(tiled, MAP_PLATFORM_2);
+                unload_resource(sound, SFX_COIN);
+                unload_resource(sprite, SPR_COIN_IDLE);
+                unload_resource(sprite, SPR_COIN_SPIN1);
+                unload_resource(sprite, SPR_COIN_SPIN2);
+                unload_resource(sprite, SPR_COIN_SPIN3);
+#if !MACONDO_NES
+                draw_background(SPR_BACKGROUND);
+#endif
+                v0 = 1;
+                v1 = 60;
+                fade_out(30);
+            }
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 30) {
+                fade_in(30);
+            }
+            if (v1 == 0) {
+                if (key_pressed(ENTER)) {
+                    game_state = 3;
+                    v0 = 0;
+                    v1 = 30;
+                    fade_out(15);
+                }
+            }
+        }
+
+        if (game_state == 3) {
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 15) {
+                fade_in(15);
+            }
+            if (v1 == 1) {
+                clear_scene();
+                set_tilemap(MAP_PLATFORM_1);
+#if !MACONDO_NES
+                draw_background(SPR_BACKGROUND);
+#endif
+                spawn(DemoPlayer, 48, 192);
+                spawn(DemoEnemy, 192, 192);
+                spawn(DemoEnemy, 368, 192);
+                game_state = 0;
+                game_initialized = 0;
+                v1 = 0;
+            }
+        }
+    }
+}

@@ -1,0 +1,32 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+int screen=3;
+int mode=2;
+int color=0;
+int emotion=0;
+int depth=1;
+int profile_depth=1;
+#include "../examples/hard/chess/modules/board.maco"
+#include "../examples/hard/chess/modules/rules.maco"
+#include "../examples/hard/chess/modules/status.maco"
+#include "../examples/hard/chess/modules/draws.maco"
+#include "../examples/hard/chess/modules/pst.maco"
+int start_check=0;
+ENTITY TestStatus {
+    ON_UPDATE {
+        if (start_check == 1) {
+            start_check = 0;
+            call(start_status);
+        } else {
+            if (status_scan[0] == 1) {
+                call(step_status);
+            }
+        }
+    }
+}
+WORLD {
+    call(init_chess);
+    call(init_rules);
+    call(init_pst);
+    spawn(TestStatus, 0, 0);
+}

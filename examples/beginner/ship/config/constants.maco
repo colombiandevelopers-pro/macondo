@@ -1,0 +1,44 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Sprite IDs in the HAL resource table.
+#define SPR_SHIP      1
+#define SPR_LASER     2
+#define SPR_ENEMY     3
+#define SPR_EXPLOSION 4
+#define SPR_BACKGROUND 5
+
+// Sound effect and music IDs in the HAL audio table.
+#define SFX_LASER     1
+#if MACONDO_LOW_RESOURCE
+#define SFX_EXPLOSION 1
+#else
+#define SFX_EXPLOSION 2
+#endif
+#define MUSIC_THEME   3
+
+// Screen limits.
+#if MACONDO_LOW_RESOURCE || MACONDO_N64 || MACONDO_SATURN || MACONDO_NEOGEO
+#define SHIP_NATIVE 1
+#define ENEMY_MAX_X 144
+#define ENEMY_BOTTOM 138
+#define PLAYER_X 80
+#define PLAYER_Y 128
+#define ENEMY_X1 24
+#define ENEMY_X2 56
+#define ENEMY_X3 96
+#define ENEMY_X4 136
+#define SCREEN_W 160
+#define SCREEN_H 144
+#else
+#define SHIP_NATIVE 0
+#define ENEMY_MAX_X 304
+#define ENEMY_BOTTOM 230
+#define PLAYER_X 160
+#define PLAYER_Y 210
+#define ENEMY_X1 60
+#define ENEMY_X2 120
+#define ENEMY_X3 180
+#define ENEMY_X4 240
+#define SCREEN_W 320
+#define SCREEN_H 240
+#endif

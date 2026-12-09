@@ -1,0 +1,112 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Scene flow shared by the controller: title, stage start, stage clear and the
+// two-level campaign.  Asset selection differs by target but the gameplay
+// state machine is identical on every console.
+
+// Fix the entity type table: Slots own types 0/1/2 so real actors start at 3.
+FUNCTION reserve_platform_slots() {
+    spawn(SlotPlayer, 0, 0);
+    spawn(SlotEnemy, 0, 0);
+    spawn(SlotItem, 0, 0);
+}
+
+FUNCTION set_stage_background() {
+#if MACONDO_DESKTOP
+    if (stage == 0) {
+        start_scroll(sprite, SPR_STARFIELD_1, 0, 2);
+    } else {
+        start_scroll(sprite, SPR_STARFIELD_2, 0, 3);
+    }
+#else
+    if (stage == 0) {
+        set_tilemap(MAP_STAGE_1);
+    } else {
+        set_tilemap(MAP_STAGE_2);
+    }
+#endif
+}
+
+FUNCTION spawn_star_field() {
+    star_speed = 1;
+#if STAR_COUNT > 0
+    spawn(Star, 24, STAR_TOP);
+    star_speed = 2;
+    spawn(Star, VIEW_W - 40, STAR_TOP + 40);
+#if STAR_COUNT > 2
+    star_speed = 1;
+    spawn(Star, VIEW_W / 2, STAR_TOP + 76);
+    star_speed = 2;
+    spawn(Star, 48, STAR_TOP + 104);
+#endif
+#endif
+}
+
+FUNCTION show_title() {
+    clear_scene();
+    stage = 0;
+    stage_number = 1;
+    game_state = 0;
+    call(set_stage_background);
+    call(spawn_star_field);
+}
+
+FUNCTION start_stage() {
+    stage_number = stage + 1;
+    game_state = 1;
+    kills = 0;
+    enemies_alive = 0;
+    player_shot_active = 0;
+    enemy_shot_active = 0;
+    player_hit = 0;
+    invuln = INVULN_FRAMES;
+    spawn_delay = 35;
+    clear_timer = 0;
+    shot_cd = 0;
+    dual_fire = 0;
+    power_pod_active = 0;
+    pod_spawned = 0;
+    commander_spawned = 0;
+    if (stage == 0) {
+        commander_hp = 3;
+    } else {
+        commander_hp = 5;
+    }
+    clear_scene();
+    call(set_stage_background);
+    call(spawn_star_field);
+    spawn(Player, VIEW_W / 2, PLAYER_Y);
+}
+
+FUNCTION start_game() {
+    score = 0;
+    streak = 0;
+    lives = START_LIVES;
+    stage = 0;
+    call(start_stage);
+}
+
+FUNCTION spawn_enemy() {
+    if (kills + enemies_alive >= STAGE_QUOTA - 1) {
+        if (commander_spawned == 0) {
+            commander_spawned = 1;
+            enemy_kind = 2;
+            spawn(Enemy, VIEW_W / 2, PLAY_TOP);
+        }
+    } else {
+        enemy_kind += 1;
+        if (enemy_kind > 1) {
+            enemy_kind = 0;
+        }
+        spawn(Enemy, VIEW_W / 2, PLAY_TOP);
+    }
+}
+
+FUNCTION next_stage() {
+    if (stage == 0) {
+        stage = 1;
+        call(start_stage);
+    } else {
+        game_state = 4;
+    }
+}

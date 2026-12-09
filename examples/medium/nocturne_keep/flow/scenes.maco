@@ -1,0 +1,96 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Scene flow for Nocturne Keep.  Every scene change is requested from the
+// Controller so that it survives clear_scene() on every target.
+
+// The compiler assigns entity type IDs in first-reference order and compiles
+// function bodies before ENTITY declarations.  Touching the platform roles
+// here makes Player the real type-0 platform actor and lets the two slot
+// actors absorb the engine's built-in types 1/2.  Never called.
+FUNCTION reserve_platform_slots() {
+    spawn(Player, 0, 0);
+    spawn(SlotEnemy, 0, 0);
+    spawn(SlotItem, 0, 0);
+}
+
+FUNCTION draw_backdrop() {
+#if BG_CAPABLE
+    draw_background(SPR_BACKDROP);
+#else
+    // The Tiled keep already contains its scenery on single-layer targets.
+    level_number = level_number;
+#endif
+}
+
+FUNCTION show_title() {
+    clear_scene();
+    game_state = 0;
+    level = 0;
+    level_number = 1;
+    set_tilemap(MAP_TITLE);
+    call(draw_backdrop);
+}
+
+FUNCTION start_game() {
+    score = 0;
+    lives = START_LIVES;
+    hp = START_HP;
+    hearts = 0;
+    level = 0;
+    level_start_x = LEVEL1_START_X;
+    call(start_level);
+}
+
+FUNCTION spawn_level_entities() {
+    if (level == 0) {
+        spawn(Bat, 128, 104);
+        spawn(Bat, 216, 80);
+        spawn(Ghoul, 160, PLAYER_Y);
+        spawn(Skeleton, 240, PLAYER_Y);
+        spawn(Candle, 96, 184);
+        spawn(Candle, 208, 168);
+        spawn(Boss, LEVEL1_BOSS_X, 120);
+    } else {
+        spawn(Bat, 416, 96);
+        spawn(Bat, 520, 72);
+        spawn(Ghoul, 440, PLAYER_Y);
+        spawn(Ghoul, 552, PLAYER_Y);
+        spawn(Skeleton, 488, PLAYER_Y);
+        spawn(Candle, 384, 168);
+        spawn(Candle, 544, 184);
+        spawn(Boss, LEVEL2_BOSS_X, 120);
+    }
+}
+
+FUNCTION start_level() {
+    clear_scene();
+    game_state = 1;
+    level_complete = 0;
+    player_hit = 0;
+    invuln = INVULN_FRAMES;
+    attack_timer = 0;
+    boss_hit_cd = 0;
+    clear_timer = 0;
+    hp = MAX_HP;
+    if (level == 0) {
+        level_start_x = LEVEL1_START_X;
+        boss_hp = LEVEL1_BOSS_HP;
+    } else {
+        level_start_x = LEVEL2_START_X;
+        boss_hp = LEVEL2_BOSS_HP;
+    }
+    level_number = level + 1;
+    set_tilemap(MAP_LEVEL);
+    call(draw_backdrop);
+    spawn(Player, level_start_x, PLAYER_Y);
+    call(spawn_level_entities);
+}
+
+FUNCTION next_level() {
+    if (level == 0) {
+        level = 1;
+        call(start_level);
+    } else {
+        game_state = 4;
+    }
+}

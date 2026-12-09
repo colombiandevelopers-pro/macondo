@@ -1,0 +1,38 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// VRAM stress test: four full backgrounds fit; the fifth must fit after release.
+int result=0;
+ASSET sprite 1 "assets/backgrounds/platform.bmp";
+ASSET sprite 2 "assets/backgrounds/platform.bmp";
+ASSET sprite 3 "assets/backgrounds/platform.bmp";
+ASSET sprite 4 "assets/backgrounds/platform.bmp";
+ASSET sprite 5 "assets/backgrounds/space.bmp";
+WORLD {
+    load_resource(sprite, 1);
+    if (resource_loaded(sprite, 1)) {
+        result += 1;
+    }
+    load_resource(sprite, 2);
+    if (resource_loaded(sprite, 2)) {
+        result += 1;
+    }
+    load_resource(sprite, 3);
+    if (resource_loaded(sprite, 3)) {
+        result += 1;
+    }
+    load_resource(sprite, 4);
+    if (resource_loaded(sprite, 4)) {
+        result += 1;
+    }
+    load_resource(sprite, 5);
+    if (resource_loaded(sprite, 5)) {
+        result += 10;
+    }
+    unload_resource(sprite, 1);
+    load_resource(sprite, 5);
+    if (resource_loaded(sprite, 5)) {
+        result += 100;
+    }
+    draw_background(5);
+    draw_var(result, 10, 10);
+}

@@ -1,0 +1,18 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Menu, difficulty and opponent profile state.
+int screen=0;
+int old_screen=0;
+int depth=1;
+int mode=0;
+int color=0;
+int profile=0;
+int profile_depth=1;
+int emotion=0;
+int portrait_loaded=0;
+int portrait_requested=0;
+string mode_name="HUMANO VS CPU";
+string color_name="BLANCAS";
+string profile_name="ANA ROJAS";
+string profile_info="24 ANOS - MUJER";
+string profile_rank="COLOMBIA - ASPIRANTE";

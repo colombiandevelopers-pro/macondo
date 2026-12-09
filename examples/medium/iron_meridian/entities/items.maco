@@ -1,0 +1,47 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Pickups and the short-lived hit burst.
+ENTITY Pickup {
+    ON_CREATE {
+        v0 = pickup_kind;
+        v1 = 0;
+        if (v0 == 1) {
+            graph = SPR_PICKUP_SPREAD;
+        } else {
+            graph = SPR_PICKUP_LIFE;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            if (v0 == 1) {
+                graph = SPR_PICKUP_SPREAD;
+            } else {
+                graph = SPR_PICKUP_LIFE;
+            }
+            v1 += 1;
+            if (v1 > 24) {
+                v1 = 0;
+            }
+            if (v1 % 12 < 6) {
+                y -= 1;
+            } else {
+                y += 1;
+            }
+            if (collision(Player)) {
+                if (v0 == 1) {
+                    weapon = 2;
+                    weapon_timer = SPREAD_FRAMES;
+                } else {
+                    lives += 1;
+                }
+                score += 100;
+                play_sound(SFX_POWER);
+                destroy();
+            }
+        }
+    }
+}
+

@@ -1,0 +1,88 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Pickups: key, sword, Root relic, locked Ember chest, and gem.
+ENTITY Item {
+    ON_CREATE {
+        v0 = item_kind;
+        if (v0 == 1) {
+            graph = SPR_KEY;
+        }
+        if (v0 == 2) {
+            graph = SPR_SWORD;
+        }
+        if (v0 == 3) {
+            graph = SPR_RELIC_A;
+        }
+        if (v0 == 4) {
+            graph = SPR_CHEST;
+        }
+#if !MACONDO_NES
+        if (v0 == 5) {
+            graph = SPR_GEM;
+        }
+#endif
+    }
+
+    ON_UPDATE {
+        if (world_active == 1) {
+            if (collision(Player)) {
+                if (v0 == 1) {
+                    keys += 1;
+                    score += 50;
+                    dialog_id = 7;
+                    dialog_timer = DIALOG_FRAMES;
+                    play_sound(SFX_ITEM);
+                    destroy();
+                }
+                if (v0 == 2) {
+                    has_sword = 1;
+                    score += 100;
+                    dialog_id = 7;
+                    dialog_timer = DIALOG_FRAMES;
+                    play_sound(SFX_ITEM);
+                    destroy();
+                }
+                if (v0 == 3) {
+                    relic_a = 1;
+                    score += 200;
+                    dialog_id = 9;
+                    dialog_timer = DIALOG_FRAMES;
+                    play_sound(SFX_ITEM);
+                    destroy();
+                }
+                if (v0 == 4) {
+                    if (keys > 0) {
+                        keys -= 1;
+                        relic_b = 1;
+                        score += 250;
+                        dialog_id = 9;
+                        dialog_timer = DIALOG_FRAMES;
+                        play_sound(SFX_ITEM);
+                        destroy();
+                    } else {
+                        if (dialog_timer == 0) {
+                            dialog_id = 6;
+                            dialog_timer = DIALOG_FRAMES;
+                            play_sound(SFX_TALK);
+                        }
+                    }
+                }
+#if !MACONDO_NES
+                if (v0 == 5) {
+                    gem_taken = 1;
+                    score += 100;
+                    if (hearts < HEARTS_MAX) {
+                        hearts += 1;
+                    }
+                    dialog_id = 7;
+                    dialog_timer = DIALOG_FRAMES;
+                    play_sound(SFX_ITEM);
+                    destroy();
+                }
+#endif
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}

@@ -1,0 +1,113 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+# Copyright (C) 2021 Colombian Developers
+# License: GNU General Public License version 2
+
+CC = .toolchain/mingw/mingw64/bin/gcc.exe
+CFLAGS = -O2 -Wall -Wextra -std=c99 -I.toolchain/mingw/mingw64/include -I.toolchain/mingw/mingw64/x86_64-w64-mingw32/include
+RAYLIB_DIR = .toolchain/raylib/raylib-5.5_win64_mingw-w64
+RAYLIB_INCLUDE = -I$(RAYLIB_DIR)/include
+RAYLIB_LIB = -L$(RAYLIB_DIR)/lib -lraylib -lopengl32 -lgdi32 -lwinmm
+PYTHON ?= python3
+
+.PHONY: all compiler runtime game run platform-example ship-example benchmark-example sprite-showcase rpg-example cavern-example render-stress clean wave1 wave2 ngpc
+
+all: compiler runtime
+
+compiler: src/compiler/main_compiler.c src/compiler/preprocessor.c src/compiler/compiler.c src/compiler/source_diagnostics.h src/compiler/platform_preprocessor.h
+	$(CC) $(CFLAGS) $(filter %.c,$^) -o macoc.exe
+
+runtime: src/vm/main_runtime.c src/vm/vm.c src/vm/native_plugin.c src/vm/native_plugin.h src/hal/hal_raylib.c src/hal/m8t_wave.h
+	$(CC) $(CFLAGS) -DMACONDO_NATIVE_PLUGINS $(RAYLIB_INCLUDE) $(filter %.c,$^) -o macorun.exe $(RAYLIB_LIB)
+	"$(PYTHON)" -c "import shutil; shutil.copyfile(r'$(RAYLIB_DIR)/lib/raylib.dll', 'raylib.dll')"
+
+game: compiler
+	./macoc.exe --port windows examples/medium/platform/platform_game.maco game.pcode
+
+run: game runtime
+	./macorun.exe game.pcode
+
+platform-example: compiler runtime
+	"$(PYTHON)" tools/make_platform_animations.py
+	"$(PYTHON)" tools/make_example_backgrounds.py
+	"$(PYTHON)" tools/generate_platform_music.py
+	./macoc.exe --port windows examples/medium/platform/platform_game.maco platform-example.exe
+
+ship-example: compiler runtime
+	"$(PYTHON)" tools/make_example_backgrounds.py
+	"$(PYTHON)" tools/generate_platform_music.py
+	./macoc.exe --port windows examples/beginner/ship/main.maco ship-example.exe
+
+benchmark-example: compiler runtime
+	"$(PYTHON)" tools/make_benchmark_resources.py
+	"$(PYTHON)" -c "from pathlib import Path; Path('build/exports/benchmark').mkdir(parents=True, exist_ok=True)"
+	./macoc.exe --port windows examples/test/benchmark/main.maco build/exports/benchmark/benchmark.exe
+	"$(PYTHON)" -c "import shutil; shutil.copyfile(r'$(RAYLIB_DIR)/lib/raylib.dll', r'build/exports/benchmark/raylib.dll')"
+
+sprite-showcase: compiler runtime
+	"$(PYTHON)" tools/make_sprite_showcase_assets.py
+	"$(PYTHON)" -c "from pathlib import Path; Path('build/exports/sprite_showcase').mkdir(parents=True, exist_ok=True)"
+	./macoc.exe --port windows examples/beginner/sprite_showcase/main.maco build/exports/sprite_showcase/sprite_showcase.exe
+	"$(PYTHON)" -c "import shutil; shutil.copyfile(r'$(RAYLIB_DIR)/lib/raylib.dll', r'build/exports/sprite_showcase/raylib.dll')"
+
+rpg-example: compiler runtime
+	"$(PYTHON)" examples/test/rpg_text_effects/make_assets.py
+	"$(PYTHON)" -c "from pathlib import Path; Path('build/exports/rpg_text_effects').mkdir(parents=True, exist_ok=True)"
+	./macoc.exe --port windows examples/test/rpg_text_effects/main.maco build/exports/rpg_text_effects/rpg.exe
+	"$(PYTHON)" -c "import shutil; shutil.copyfile(r'$(RAYLIB_DIR)/lib/raylib.dll', r'build/exports/rpg_text_effects/raylib.dll')"
+
+cavern-example: compiler runtime
+	"$(PYTHON)" examples/hard/procedural_cavern/make_assets.py
+	"$(PYTHON)" -c "from pathlib import Path; Path('build/exports/procedural_cavern').mkdir(parents=True, exist_ok=True)"
+	./macoc.exe --port windows examples/hard/procedural_cavern/main.maco build/exports/procedural_cavern/cavern.exe
+	"$(PYTHON)" -c "import shutil; shutil.copyfile(r'$(RAYLIB_DIR)/lib/raylib.dll', r'build/exports/procedural_cavern/raylib.dll')"
+
+# Experimental native VM ports; SDK setup and limitations: src/ports/CONSOLE_PORTS.md.
+n64: compiler
+	./macoc.exe --port n64 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.z64
+
+dreamcast: compiler
+	./macoc.exe --port dreamcast examples/beginner/platform8bitcolor/main.maco build/exports/penguin-dreamcast.cdi
+
+saturn: compiler
+	./macoc.exe --port saturn examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit-saturn.cue
+
+jaguar: compiler
+	./macoc.exe --port jaguar examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.cof
+
+sg1000: compiler
+	./macoc.exe --port sg1000 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.sg
+
+coleco: compiler
+	./macoc.exe --port coleco examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.col
+
+neogeo: compiler
+	./macoc.exe --port neogeo examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit_neogeo.zip
+
+wave1: compiler
+	./macoc.exe --port msx examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.msx.rom
+	./macoc.exe --port atari8 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.xex
+	./macoc.exe --port atari5200 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.a52
+	./macoc.exe --port lynx examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.lnx
+	./macoc.exe --port c64 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.prg
+	./macoc.exe --port wswan examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.ws
+
+ngpc: compiler
+	./macoc.exe --port ngpc examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.ngc
+
+wave2: compiler
+	./macoc.exe --port zx examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.tap
+	./macoc.exe --port cpc examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit-cpc.dsk
+	./macoc.exe --port apple2 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit-apple2.dsk
+	./macoc.exe --port bbc examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.ssd
+	./macoc.exe --port vic20 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit-vic20.prg
+	./macoc.exe --port atari7800 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.a78
+
+.PHONY: n64 dreamcast saturn jaguar neogeo sg1000 coleco wave1 wave2 ngpc
+
+# Desktop render-mode throughput (immediate vs atlas vs instanced): ./bench_render_modes.exe [sprites]
+render-stress: tools/bench_render_modes.c src/hal/hal_raylib.c
+	$(CC) $(CFLAGS) $(RAYLIB_INCLUDE) $^ -o bench_render_modes.exe $(RAYLIB_LIB)
+
+clean:
+	del /Q macoc.exe macorun.exe divc.exe divrun.exe game.pcode raylib.dll 2>NUL

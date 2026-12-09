@@ -1,0 +1,137 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Slimes, bats and the cave Guardian chase the hero inside the current screen.
+// They die to the sword point (sword_x/sword_y); touching them costs a heart
+// unless invulnerability is active.
+ENTITY Enemy {
+    ON_CREATE {
+        v0 = enemy_kind;
+        v1 = 0;
+        if (v0 == 0) {
+            graph = SPR_SLIME;
+        } else {
+            if (v0 == 1) {
+                graph = SPR_BAT;
+            } else {
+#if MACONDO_NES
+                graph = SPR_SLIME;
+#else
+                graph = SPR_GUARDIAN;
+#endif
+                guardian_hp = 2;
+                guardian_cd = 0;
+            }
+        }
+    }
+
+    ON_UPDATE {
+        if (world_active == 1) {
+            v1 += 1;
+            if (v1 > 19) {
+                v1 = 0;
+            }
+            if (guardian_cd > 0) {
+                guardian_cd -= 1;
+            }
+            if (v0 == 0) {
+                graph = SPR_SLIME;
+#if !MACONDO_NES
+                if (v1 > 9) {
+                    graph = SPR_SLIME_HOP;
+                }
+#endif
+            }
+            if (v0 == 1) {
+                graph = SPR_BAT;
+#if !MACONDO_NES
+                if (v1 > 9) {
+                    graph = SPR_BAT2;
+                }
+#endif
+            }
+            if (v0 == 2) {
+#if MACONDO_NES
+                graph = SPR_SLIME;
+#else
+                graph = SPR_GUARDIAN;
+#endif
+                if (guardian_cd > 10) {
+                    graph = 0;
+                }
+            }
+            if (dialog_timer == 0) {
+                if (abs(hero_x - x) < 96) {
+                    test_y = y + 6;
+                    if (hero_x > x) {
+                        test_x = x + 1;
+                        call(check_solid);
+                        if (solid == 0) {
+                            x = test_x;
+                        }
+                    }
+                    if (hero_x < x) {
+                        test_x = x - 1;
+                        call(check_solid);
+                        if (solid == 0) {
+                            x = test_x;
+                        }
+                    }
+                }
+                if (v0 == 1) {
+                    if (abs(hero_y - y) < 80) {
+                        if (hero_y > y) {
+                            y = y + 1;
+                        }
+                        if (hero_y < y) {
+                            y = y - 1;
+                        }
+                    }
+                }
+                if (x < screen_index * SCREEN_STRIDE + 24) {
+                    x = screen_index * SCREEN_STRIDE + 24;
+                }
+                if (x > screen_index * SCREEN_STRIDE + 240) {
+                    x = screen_index * SCREEN_STRIDE + 240;
+                }
+                if (y < 128) {
+                    y = 128;
+                }
+                if (y > 216) {
+                    y = 216;
+                }
+            }
+
+            if (attack_timer > 0) {
+                if (abs(x - sword_x) < 14) {
+                    if (abs(y - sword_y) < 14) {
+                        if (v0 == 2) {
+                            if (guardian_cd == 0) {
+                                guardian_hp -= 1;
+                                guardian_cd = 18;
+                                play_sound(SFX_HIT);
+                                if (guardian_hp < 1) {
+                                    score += 150;
+                                    destroy();
+                                }
+                            }
+                        } else {
+                            score += 50;
+                            play_sound(SFX_HIT);
+                            destroy();
+                        }
+                    }
+                }
+            } else {
+                if (collision(Player)) {
+                    if (hero_invuln == 0) {
+                        hearts -= 1;
+                        hero_invuln = INVULN_FRAMES;
+                        play_sound(SFX_HURT);
+                    }
+                }
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}

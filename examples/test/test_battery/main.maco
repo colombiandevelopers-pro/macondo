@@ -1,0 +1,391 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Complete Engine Validation Battery (Resolution-Adapted UX):
+// Proves rendering, 2-frame sprite animation, bounce physics, collision
+// detection, input hooks, HUD text/variables, math/strings (where supported),
+// and music/SFX audio across every Macondo port.
+//
+// The layout adapts automatically to each target's native viewport via
+// MACONDO_SCREEN_W / MACONDO_SCREEN_H and capability conditionals.
+// See README.md, VALIDATION.md, and tools/test_battery.py.
+
+#define SPR_PLAYER  1
+#define SPR_PLAYER2 2
+#define SPR_ORB     3
+#define SPR_BG      4
+#define SFX_PING    1
+#define MUSIC_LOOP  2
+
+// Keep `tick` as the first global variable (maco_v0) for deterministic probes.
+int tick = 0;
+int hits = 0;
+#if !MACONDO_ATARI2600 && !MACONDO_VECTREX && !MACONDO_INTV
+int anim = 0;
+#endif
+#if MACONDO_HAS_MATH
+int math_ok = 0;
+#endif
+#if MACONDO_HAS_STRINGS
+string hud_line = "BOOT";
+#endif
+
+// ---- Resolution-adapted UX geometry ----
+// Tier 1: Ultra-compact height (Atari 7800 160x64, Atari Lynx 160x96)
+#if MACONDO_SCREEN_H <= 64
+#define PLAY_MIN_X  16
+#define PLAY_MAX_X  144
+#define PLAY_MIN_Y  24
+#define PLAY_MAX_Y  54
+#define START_PX    52
+#define START_PY    36
+#define START_OX    108
+#define START_OY    44
+#define HUD_X       8
+#define HUD_Y0      0
+#define HUD_Y1      8
+#define HUD_TICK_X  104
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  104
+#define HUD_HITS_Y  8
+#elif MACONDO_SCREEN_H <= 96
+#define PLAY_MIN_X  16
+#define PLAY_MAX_X  144
+#define PLAY_MIN_Y  28
+#define PLAY_MAX_Y  84
+#define START_PX    52
+#define START_PY    52
+#define START_OX    108
+#define START_OY    68
+#define HUD_X       8
+#define HUD_Y0      0
+#define HUD_Y1      8
+#define HUD_TICK_X  104
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  104
+#define HUD_HITS_Y  8
+// Tier 2: Compact handheld / micro (GB/GBC/GG 160x144, NGPC 160x152,
+//         Atari 5200 160x128, Atari 8 / BBC 160x192, VIC-20 176x176)
+#elif MACONDO_SCREEN_W <= 176
+#define PLAY_MIN_X  16
+#define PLAY_MAX_X  144
+#define PLAY_MIN_Y  32
+#if MACONDO_SCREEN_H <= 128
+#define PLAY_MAX_Y  114
+#else
+#define PLAY_MAX_Y  130
+#endif
+#define START_PX    56
+#define START_PY    68
+#define START_OX    108
+#define START_OY    92
+#define HUD_X       8
+#define HUD_Y0      0
+#define HUD_Y1      8
+#define HUD_TICK_X  104
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  104
+#define HUD_HITS_Y  8
+// Tier 3: Mid handheld (WonderSwan 224x144, GBA 240x160)
+#elif MACONDO_SCREEN_W <= 240
+#define PLAY_MIN_X  18
+#define PLAY_MAX_X  206
+#define PLAY_MIN_Y  32
+#define PLAY_MAX_Y  132
+#define START_PX    84
+#define START_PY    76
+#define START_OX    152
+#define START_OY    104
+#define HUD_X       8
+#define HUD_Y0      0
+#define HUD_Y1      12
+#define HUD_TICK_X  160
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  160
+#define HUD_HITS_Y  12
+// Tier 4: 256-280px wide consoles/micros (NES, SMS, PCE, SG1000, Coleco, MSX, ZX, Apple II)
+#elif MACONDO_SCREEN_W < 320
+#define PLAY_MIN_X  20
+#define PLAY_MAX_X  236
+#define PLAY_MIN_Y  40
+#if MACONDO_SCREEN_H <= 192
+#define PLAY_MAX_Y  176
+#else
+#define PLAY_MAX_Y  204
+#endif
+#define START_PX    96
+#define START_PY    96
+#define START_OX    176
+#define START_OY    132
+#define HUD_X       8
+#define HUD_Y0      8
+#define HUD_Y1      16
+#define HUD_TICK_X  184
+#define HUD_TICK_Y  8
+#define HUD_HITS_X  184
+#define HUD_HITS_Y  16
+// Tier 5: Full 320px resolution (Desktop, PS1, Dreamcast, Saturn, N64, Jaguar,
+//         Neo Geo, SNES, Genesis, C64, CPC, Nano virtual 320x240)
+#else
+#define PLAY_MIN_X  24
+#define PLAY_MAX_X  296
+#define PLAY_MIN_Y  56
+#if MACONDO_SCREEN_H <= 200
+#define PLAY_MAX_Y  184
+#elif MACONDO_SCREEN_H <= 224
+#define PLAY_MAX_Y  204
+#else
+#define PLAY_MAX_Y  216
+#endif
+#define START_PX    120
+#define START_PY    120
+#define START_OX    200
+#define START_OY    148
+#define HUD_X       8
+#define HUD_Y0      8
+#define HUD_Y1      24
+#define HUD_TICK_X  8
+#define HUD_TICK_Y  40
+#define HUD_HITS_X  72
+#define HUD_HITS_Y  40
+#endif
+
+// ---- Assets (omitted on Nano ports, which have built-in vector/GROM shapes) ----
+#if !MACONDO_ATARI2600 && !MACONDO_VECTREX && !MACONDO_INTV
+ASSET sprite SPR_PLAYER  "assets/player.bmp";
+ASSET sprite SPR_PLAYER2 "assets/player2.bmp";
+ASSET sprite SPR_ORB     "assets/orb.bmp";
+// Full-screen bitmap background on targets with a free bitmap background layer.
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_SNES || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64
+ASSET sprite SPR_BG "assets/background.bmp";
+#endif
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_PING   "assets/ping.m8t";
+ASSET music MUSIC_LOOP "assets/loop.m8t";
+#else
+ASSET sound SFX_PING   "assets/ping.wav";
+ASSET music MUSIC_LOOP "assets/loop.wav";
+#endif
+#endif
+
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_PLAYER;
+        v0 = 2;
+        v1 = 1;
+    }
+    ON_UPDATE {
+        // Optional interactive control while preserving deterministic motion.
+        if (key_down(LEFT)) {
+            v0 = -2;
+            flip = 1;
+        }
+        if (key_down(RIGHT)) {
+            v0 = 2;
+            flip = 0;
+        }
+        if (key_down(UP)) {
+            v1 = -1;
+        }
+        if (key_down(DOWN)) {
+            v1 = 1;
+        }
+        x = x + v0;
+        y = y + v1;
+        if (x > PLAY_MAX_X) {
+            v0 = -2;
+            flip = 1;
+        }
+        if (x < PLAY_MIN_X) {
+            v0 = 2;
+            flip = 0;
+        }
+        if (y > PLAY_MAX_Y) {
+            v1 = -1;
+        }
+        if (y < PLAY_MIN_Y) {
+            v1 = 1;
+        }
+#if !MACONDO_ATARI2600 && !MACONDO_VECTREX && !MACONDO_INTV
+        // 2-frame sprite animation toggled every 16 ticks.
+        if (anim == 0) {
+            graph = SPR_PLAYER;
+        } else {
+            graph = SPR_PLAYER2;
+        }
+#endif
+    }
+}
+
+// Atari 2600 Nano runtime has 2 entity slots: merge orb/controller into Driver.
+#if MACONDO_ATARI2600
+ENTITY Driver {
+    ON_CREATE {
+        tick = 0;
+    }
+    ON_UPDATE {
+        tick += 1;
+        if (tick > 30000) {
+            tick = 0;
+        }
+        if (tick == 30) {
+            play_sound(1);
+        }
+        if (tick == 120) {
+            play_sound(1);
+            tick = 0;
+        }
+    }
+}
+#else
+ENTITY Orb {
+    ON_CREATE {
+#if MACONDO_VECTREX || MACONDO_INTV
+        graph = 2;
+#else
+        graph = SPR_ORB;
+#endif
+        v0 = -1;
+        v1 = 1;
+    }
+    ON_UPDATE {
+        x = x + v0;
+        y = y + v1;
+        if (x > PLAY_MAX_X) {
+            v0 = -1;
+        }
+        if (x < PLAY_MIN_X) {
+            v0 = 1;
+        }
+        if (y > PLAY_MAX_Y) {
+            v1 = -1;
+        }
+        if (y < PLAY_MIN_Y) {
+            v1 = 1;
+        }
+        if (collision(Player)) {
+            hits += 1;
+            if (hits > 999) {
+                hits = 0;
+            }
+            v0 = 0 - v0;
+            v1 = 0 - v1;
+#if MACONDO_VECTREX || MACONDO_INTV
+            play_sound(1);
+#else
+            play_sound(SFX_PING);
+#endif
+        }
+    }
+}
+
+ENTITY Controller {
+    ON_CREATE {
+        tick = 0;
+        hits = 0;
+#if !MACONDO_VECTREX && !MACONDO_INTV
+        anim = 0;
+#endif
+#if MACONDO_HAS_MATH
+        // Verify integer math builtins: abs(-5) + clamp(20, 0, 10) + sin(90)/100 = 25.
+        math_ok = abs(-5) + clamp(20, 0, 10) + (sin(90) / 100);
+#endif
+    }
+    ON_UPDATE {
+        tick += 1;
+        if (tick > 30000) {
+            tick = 0;
+        }
+#if !MACONDO_VECTREX && !MACONDO_INTV
+        if (tick == 16) {
+            anim = 1;
+        }
+        if (tick == 32) {
+            anim = 0;
+        }
+        if (tick == 64) {
+            anim = 1;
+        }
+        if (tick == 96) {
+            anim = 0;
+        }
+        if (key_pressed(FIRE)) {
+            play_sound(SFX_PING);
+        }
+        if (tick == 30) {
+            play_sound(SFX_PING);
+        }
+        if (tick == 120) {
+            play_sound(SFX_PING);
+        }
+        if (tick == 240) {
+            play_sound(SFX_PING);
+            tick = 0;
+        }
+#else
+        if (key_pressed(FIRE)) {
+            play_sound(1);
+        }
+        if (tick == 25) {
+            play_sound(1);
+        }
+        if (tick == 120) {
+            play_sound(1);
+            tick = 0;
+        }
+#endif
+
+        // ---- Resolution-adapted HUD ----
+#if MACONDO_INTV
+        draw_text("MACO INTV TEST", HUD_X, HUD_Y0);
+        draw_text("GFX+AUD OK", HUD_X, HUD_Y1);
+        draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
+        draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
+#elif MACONDO_SCREEN_W <= 176
+        draw_text("MACO TEST", HUD_X, HUD_Y0);
+        draw_text("GFX+AUD OK", HUD_X, HUD_Y1);
+        draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
+        draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
+#elif MACONDO_SCREEN_W <= 240
+        draw_text("MACONDO BATTERY", HUD_X, HUD_Y0);
+        draw_text("GFX + AUDIO OK", HUD_X, HUD_Y1);
+        draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
+        draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
+#elif MACONDO_SCREEN_W < 320
+        draw_text("MACONDO TEST BATTERY", HUD_X, HUD_Y0);
+        draw_text("RENDER + AUDIO OK", HUD_X, HUD_Y1);
+        draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
+        draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
+#else
+        draw_text("MACONDO ENGINE TEST BATTERY", HUD_X, HUD_Y0);
+#if MACONDO_HAS_STRINGS
+        format("RENDER+AUD OK T:{} H:{}", tick, hits, hud_line);
+        draw_string(hud_line, HUD_X, HUD_Y1);
+#else
+        draw_text("RENDER + AUDIO + UX OK", HUD_X, HUD_Y1);
+#endif
+        draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
+        draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
+#if MACONDO_HAS_MATH
+        draw_var(math_ok, 136, HUD_HITS_Y);
+#endif
+#endif
+    }
+}
+#endif
+
+WORLD {
+#if MACONDO_ATARI2600
+    spawn(Player, START_PX, START_PY);
+    spawn(Driver, 0, 0);
+#else
+#if !MACONDO_VECTREX && !MACONDO_INTV
+    play_music(MUSIC_LOOP);
+#endif
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_SNES || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64
+    draw_background(SPR_BG);
+#endif
+    spawn(Player, START_PX, START_PY);
+    spawn(Orb, START_OX, START_OY);
+    spawn(Controller, 0, 0);
+#endif
+}

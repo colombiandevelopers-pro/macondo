@@ -1,0 +1,48 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Whip and thrown bone.  Enemies test collision(Whip) from their own events;
+// the bone tests collision(Player) here.
+
+ENTITY Whip {
+    ON_CREATE {
+        graph = SPR_WHIP;
+        v0 = ATTACK_FRAMES;
+        flip = player_facing;
+    }
+
+    ON_UPDATE {
+        v0 -= 1;
+        if (v0 < 1) {
+            destroy();
+        }
+    }
+}
+
+ENTITY Bone {
+    ON_CREATE {
+        graph = SPR_BONE;
+        v0 = bone_vx;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        x = x + v0;
+        v1 += 1;
+        if (x < 8) {
+            destroy();
+        } else {
+            if (x > 632) {
+                destroy();
+            } else {
+                if (v1 > 180) {
+                    destroy();
+                } else {
+                    if (collision(Player)) {
+                        player_hit = 1;
+                        destroy();
+                    }
+                }
+            }
+        }
+    }
+}

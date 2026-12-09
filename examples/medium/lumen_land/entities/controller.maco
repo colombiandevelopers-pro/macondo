@@ -1,0 +1,113 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Title, world map, level HUD and progress director.  Type 7, so it survives
+// clear_scene() and keeps the campaign state across map changes.
+ENTITY Controller {
+    ON_CREATE {
+        call(show_title);
+    }
+
+    ON_UPDATE {
+        frame += 1;
+        if (frame > 60000) {
+            frame = 0;
+        }
+
+        if (game_state == 0) {
+            draw_text("LUMEN LAND", (VIEW_W - 10 * 8) / 2, HUD_TITLE_Y);
+            draw_text("A MOONLIT PLATFORMER", (VIEW_W - 20 * 8) / 2, HUD_SUBTITLE_Y);
+            draw_text("STOMP BLOBS  GET GEMS", (VIEW_W - 21 * 8) / 2, 108);
+            draw_text("HI", HUD_HI_X, HUD_HI_Y);
+            draw_var(high_score, HUD_HI_VALUE_X, HUD_HI_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                lives = START_LIVES;
+                coins = 0;
+                score = 0;
+                level1_done = 0;
+                level2_done = 0;
+                world_spawn_x = WORLD_SPAWN_X;
+                call(start_world);
+            }
+        }
+
+        if (game_state == 1) {
+            draw_text("COINS", HUD_X, HUD_LINE_Y);
+            draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
+            draw_text("LIVES", HUD_LIVES_X, HUD_LINE_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
+            draw_text("SCR", HUD_SCORE_X, HUD_SCORE_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
+#if VIEW_W <= 176
+            draw_text("1-1", 8, 24);
+            draw_var(level1_done, 40, 24);
+            draw_text("1-2", 80, 24);
+            draw_var(level2_done, 112, 24);
+#else
+            draw_text("1-1", 240, 24);
+            draw_var(level1_done, 288, 24);
+            draw_text("1-2", 240, 40);
+            draw_var(level2_done, 288, 40);
+#endif
+            draw_text("PICK A NODE", (VIEW_W - 11 * 8) / 2, HUD_HINT_Y);
+            draw_text("UP TO ENTER", (VIEW_W - 11 * 8) / 2, HUD_HINT2_Y);
+            if (node_request == 1) {
+                node_request = 0;
+                call(enter_level);
+            }
+        }
+
+        if (game_state == 2) {
+            draw_text("COINS", HUD_X, HUD_LINE_Y);
+            draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
+            draw_text("LIVES", HUD_LIVES_X, HUD_LINE_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
+            draw_text("LVL", HUD_LEVEL_X, HUD_LEVEL_Y);
+            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_LEVEL_Y);
+            draw_text("SCR", HUD_SCORE_X, HUD_SCORE_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
+            if (score > high_score) {
+                high_score = score;
+            }
+            if (level_complete == 1) {
+                game_state = 3;
+                clear_timer = CLEAR_FRAMES;
+                save_var(high_score);
+            }
+        }
+
+        if (game_state == 3) {
+            draw_text("LEVEL CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("SCORE", (VIEW_W - 12 * 8) / 2, 120);
+            draw_var(score, (VIEW_W - 12 * 8) / 2 + 6 * 8, 120);
+            if (clear_timer > 0) {
+                clear_timer -= 1;
+            }
+            if (clear_timer == 0) {
+                call(finish_level);
+            }
+        }
+
+        if (game_state == 4) {
+            save_var(high_score);
+            draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                lives = START_LIVES;
+                world_spawn_x = WORLD_SPAWN_X;
+                call(start_world);
+            }
+        }
+
+        if (game_state == 5) {
+            save_var(high_score);
+            draw_text("ALL CLEAR", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("THE ISLES SHINE", (VIEW_W - 15 * 8) / 2, 112);
+            draw_var(score, (VIEW_W - 5 * 8) / 2, 128);
+            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y + 12);
+            if (key_pressed(ENTER)) {
+                call(show_title);
+            }
+        }
+    }
+}

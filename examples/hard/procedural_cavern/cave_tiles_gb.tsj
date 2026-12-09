@@ -1,0 +1,53 @@
+{
+  "type": "tileset",
+  "name": "cave_tiles_gb",
+  "tilewidth": 16,
+  "tileheight": 16,
+  "columns": 4,
+  "tilecount": 4,
+  "image": "assets/gb/cave_tiles.png",
+  "imagewidth": 64,
+  "imageheight": 16,
+  "tiles": [
+    {
+      "id": 0,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    }
+  ]
+}

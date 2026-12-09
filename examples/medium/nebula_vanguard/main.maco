@@ -1,0 +1,131 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// NEBULA VANGUARD
+// An original vertical-formation space shooter inspired by the NES-era
+// arcade ports.  Two stages, parallax starfields, diving formations, twin
+// laser upgrades, sector commanders and three lives.  See GAMEPLAY.md.
+#include "config/constants.maco"
+
+int game_state = 0;       // 0 title, 1 play, 2 game over, 3 stage clear, 4 victory
+int stage = 0;            // 0 = Ember Drift, 1 = Violet Rift
+int stage_number = 1;
+int score = 0;
+int high_score = 0;
+int lives = START_LIVES;
+int kills = 0;
+int enemies_alive = 0;
+int spawn_delay = 0;
+int player_shot_active = 0;
+int enemy_shot_active = 0;
+int player_hit = 0;
+int invuln = 0;
+int frame = 0;
+int clear_timer = 0;
+int enemy_kind = 0;
+int star_speed = 1;
+int player_x = 160;
+int shot_cd = 0;
+int dual_fire = 0;
+int power_pod_active = 0;
+int pod_spawned = 0;
+int commander_spawned = 0;
+int commander_hp = 0;
+int streak = 0;
+
+// The first three ENTITY declarations reserve the engine's platform slots 0/1/2.
+// This game does not use platform physics: real actors start at type 3.
+#if MACONDO_GB
+ASSET sprite SPR_SHIP "assets/gb/ship.bmp";
+ASSET sprite SPR_SHIP2 "assets/gb/ship2.bmp";
+ASSET sprite SPR_GRUNT "assets/gb/grunt.bmp";
+ASSET sprite SPR_GRUNT2 "assets/gb/grunt2.bmp";
+ASSET sprite SPR_DIVER "assets/gb/diver.bmp";
+ASSET sprite SPR_DIVER2 "assets/gb/diver2.bmp";
+ASSET sprite SPR_COMMANDER1 "assets/gb/commander1.bmp";
+ASSET sprite SPR_COMMANDER2 "assets/gb/commander2.bmp";
+ASSET sprite SPR_PLAYER_SHOT "assets/gb/player_shot.bmp";
+ASSET sprite SPR_TWIN_SHOT "assets/gb/twin_shot.bmp";
+ASSET sprite SPR_POWER_POD "assets/gb/power_pod.bmp";
+ASSET sprite SPR_ENEMY_SHOT "assets/gb/enemy_shot.bmp";
+ASSET sprite SPR_EXPLOSION "assets/gb/explosion.bmp";
+ASSET sprite SPR_EXPLOSION2 "assets/gb/explosion2.bmp";
+ASSET sprite SPR_STAR_FAR "assets/gb/star_far.bmp";
+ASSET sprite SPR_STAR_NEAR "assets/gb/star_near.bmp";
+#else
+ASSET sprite SPR_SHIP "assets/ship.bmp";
+ASSET sprite SPR_SHIP2 "assets/ship2.bmp";
+ASSET sprite SPR_GRUNT "assets/grunt.bmp";
+ASSET sprite SPR_GRUNT2 "assets/grunt2.bmp";
+ASSET sprite SPR_DIVER "assets/diver.bmp";
+ASSET sprite SPR_DIVER2 "assets/diver2.bmp";
+ASSET sprite SPR_COMMANDER1 "assets/commander1.bmp";
+ASSET sprite SPR_COMMANDER2 "assets/commander2.bmp";
+ASSET sprite SPR_PLAYER_SHOT "assets/player_shot.bmp";
+ASSET sprite SPR_TWIN_SHOT "assets/twin_shot.bmp";
+ASSET sprite SPR_POWER_POD "assets/power_pod.bmp";
+ASSET sprite SPR_ENEMY_SHOT "assets/enemy_shot.bmp";
+ASSET sprite SPR_EXPLOSION "assets/explosion.bmp";
+ASSET sprite SPR_EXPLOSION2 "assets/explosion2.bmp";
+ASSET sprite SPR_STAR_FAR "assets/star_far.bmp";
+ASSET sprite SPR_STAR_NEAR "assets/star_near.bmp";
+#endif
+
+// Tiled stages are native-console resources.  Desktop uses two smooth sprite
+// scroll layers instead, so these assets are not packaged there.
+#if !MACONDO_DESKTOP
+#if MACONDO_GB
+ASSET tile TILE_SPACE "assets/gb/space_tiles.png";
+ASSET tiled MAP_STAGE_1 "maps/stage_1_gb.json";
+ASSET tiled MAP_STAGE_2 "maps/stage_2_gb.json";
+#elif MACONDO_SNES
+ASSET tile TILE_SPACE "assets/space_tiles_snes.png";
+ASSET tiled MAP_STAGE_1 "maps/stage_1_snes.json";
+ASSET tiled MAP_STAGE_2 "maps/stage_2_snes.json";
+#else
+ASSET tile TILE_SPACE "assets/space_tiles.png";
+ASSET tiled MAP_STAGE_1 "maps/stage_1.json";
+ASSET tiled MAP_STAGE_2 "maps/stage_2.json";
+#endif
+#endif
+
+#if MACONDO_DESKTOP
+ASSET sprite SPR_STARFIELD_1 "assets/starfield_1.png";
+ASSET sprite SPR_STARFIELD_2 "assets/starfield_2.png";
+#endif
+
+#if MACONDO_LOW_RESOURCE
+// One tone channel is shared by all effects on small ports.
+ASSET sound SFX_SHOT "assets/sfx.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_SHOT "assets/shot.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_BOOM "assets/boom.wav";
+ASSET sound SFX_POWER "assets/power.wav";
+ASSET sound SFX_CLEAR "assets/clear.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+
+#include "flow/scenes.maco"
+#include "entities/slots.maco"
+#include "entities/player.maco"
+#include "entities/enemies.maco"
+#include "entities/star.maco"
+#include "entities/controller.maco"
+
+WORLD {
+    restore_var(high_score);
+    save_var(high_score);
+    set_fade_color(4, 6, 24);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_font(FONT_MAIN);
+    set_text_color(1);
+#endif
+    spawn(Controller, 0, 0);
+}

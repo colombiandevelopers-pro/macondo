@@ -1,0 +1,243 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* Native GBA: hardware tile scroll, independent HUD BG and shadow OAM.
+ * Script events are compiled ahead of time; no VM or fixed game logic. */
+#include <tonc.h>
+#include <string.h>
+#include "maco_rt.h"
+#include "maco_assets.h"
+
+static OBJ_ATTR objects[128];
+static uint8_t object_count, oam_used, keys, pressed, previous;
+static uint8_t pal_dirty = 1, hud_dirty = 1, hud_had_text;
+static uint8_t loaded_level = 255;
+static int16_t loaded_col;
+static uint8_t fade_level = 8, fade_target = 8;
+static uint16_t fade_delay, fade_left;
+static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
+static uint16_t hud[32 * 32];
+static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
+#if MACO_SCRIPT_MAP
+static uint8_t map_dirty[10];
+static void map_dirty_set(uint8_t col) {
+    if (col < 80) map_dirty[col >> 3] |= (uint8_t)(1u << (col & 7));
+}
+void plat_map_dirty(uint8_t tx, uint8_t ty) {
+    (void)ty;
+    map_dirty_set((uint8_t)(tx * 2));
+    map_dirty_set((uint8_t)(tx * 2 + 1));
+}
+void plat_map_dirty_all(void) {
+    for (uint8_t i = 0; i < 10; i++) map_dirty[i] = 0xFF;
+    loaded_level = 255;
+}
+#endif
+
+static void tone(uint8_t channel, uint16_t period) {
+    volatile uint16_t *reg = (volatile uint16_t *)(channel ? 0x04000068 : 0x04000060);
+    if (channel) {
+        reg[0] = period ? 0xA080 : 0;
+        reg[2] = 0x8000 | period;
+    } else {
+        reg[0] = 0;
+        reg[1] = period ? 0x7080 : 0;
+        reg[2] = 0x8000 | period;
+    }
+}
+void maco_play_music(uint8_t id) {
+    if (id != MACO_MUSIC_ID || music_on) return;
+    music_on = 1; music_pos = 0; music_left = maco_music_frames[0];
+    tone(0, maco_music_period[0]);
+}
+void maco_stop_music(void) { music_on = 0; tone(0, 0); }
+void maco_stop_sound_effects(void) { sfx_on = 0; tone(1, 0); }
+void plat_stop_music_if(uint8_t id) { if (id == MACO_MUSIC_ID) maco_stop_music(); }
+void maco_play_sound(uint8_t id) {
+    if (id != MACO_SFX_ID) return;
+    sfx_on = 1; sfx_pos = 0; sfx_left = maco_sfx_frames[0]; tone(1, maco_sfx_period[0]);
+}
+static void audio_tick(void) {
+    if (music_on && !--music_left) {
+        if (++music_pos == MACO_MUSIC_LEN) music_pos = 0;
+        music_left = maco_music_frames[music_pos]; tone(0, maco_music_period[music_pos]);
+    }
+    if (sfx_on && !--sfx_left) {
+        if (++sfx_pos == MACO_SFX_LEN) { sfx_on = 0; tone(1, 0); }
+        else { sfx_left = maco_sfx_frames[sfx_pos]; tone(1, maco_sfx_period[sfx_pos]); }
+    }
+}
+void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { (void)r; (void)g; (void)b; }
+void maco_set_mode(int16_t width, int16_t height) { (void)width; (void)height; }
+void maco_fade(uint8_t in, uint16_t frames) {
+    fade_target = in ? 8 : 0;
+    if (in) fade_level = 0;
+    fade_delay = (frames + 7) / 8;
+    fade_left = 1;
+    if (!frames) fade_level = fade_target;
+    pal_dirty = 1;
+}
+void plat_init(void) {
+    REG_DISPCNT = DCNT_BLANK;
+    memcpy16(&tile_mem[0][0], maco_bg_tiles, sizeof(maco_bg_tiles) / 2);
+    memcpy16(&tile_mem[4][0], maco_sprite_tiles, sizeof(maco_sprite_tiles) / 2);
+    memset16(&se_mem[28][0], 0, 1024);
+    memset16(&se_mem[29][0], 0, 1024);
+    memset16(&se_mem[30][0], 0, 1024);
+    REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_REG_64x32 | BG_PRIO(2);
+    REG_BG1CNT = BG_CBB(0) | BG_SBB(30) | BG_PRIO(0);
+    REG_BG0VOFS = MACO_CAM_Y;
+    REG_SOUNDCNT_X = 0x80;
+    REG_SOUNDCNT_L = 0x3377;
+    REG_SOUNDCNT_H = 2;
+    REG_DISPCNT = DCNT_MODE0 | DCNT_BG0 | DCNT_BG1 | DCNT_OBJ | DCNT_OBJ_1D;
+    for (unsigned i = 0; i < 128; ++i) objects[i].attr0 = ATTR0_HIDE;
+    oam_used = 128;
+    pal_dirty = 1;
+    hud_dirty = 1;
+    hud_had_text = 0;
+}
+uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
+    if (x < 0 || x >= 640 || y >= 240) return 1;
+    if (y < 0) return 0;
+#if MACO_SCRIPT_MAP
+    if (maco_script_map_active) {
+        int cell = (y >> 4) * 40 + (x >> 4);
+        if (maco_script_map_solid[cell] != 0xFF) return maco_script_map_solid[cell];
+        return maco_meta_solid[maco_script_map_cells[cell]];
+    }
+#endif
+    return maco_meta_solid[maps[level & 1][(y >> 4) * 40 + (x >> 4)]];
+}
+void plat_begin_frame(void) {
+    for (unsigned i = 0; i < object_count; ++i) objects[i].attr0 = ATTR0_HIDE;
+    object_count = 0;
+    if (hud_had_text) {
+        memset(hud, 0, sizeof(hud));
+        hud_had_text = 0;
+        hud_dirty = 1;
+    }
+}
+void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
+    if (graph > MACO_SPRITE_ID_MAX || maco_sprite_slot[graph] == 255 || object_count == 128) return;
+    x -= 8; y -= 8;
+    if (x <= -16 || x >= MACO_VIEW_W || y <= -16 || y >= MACO_VIEW_H) return;
+    OBJ_ATTR *o = &objects[object_count++];
+    o->attr0 = (y & 255) | ATTR0_SQUARE;
+    o->attr1 = (x & 511) | ATTR1_SIZE_16 | (flip ? ATTR1_HFLIP : 0);
+    o->attr2 = maco_sprite_base[maco_sprite_slot[graph]] | ATTR2_PRIO(1);
+}
+void maco_draw_text(const char *text, int16_t x, int16_t y) {
+    int col = x * 30 / 320, row = y * 20 / 240;
+    if (!text || row < 0 || row >= 20) return;
+    hud_had_text = 1;
+    hud_dirty = 1;
+    while (*text && col < 30) {
+        unsigned char c = *text++;
+        if (c >= 'a' && c <= 'z') c -= 32;
+        if (c < 32 || c > 95) c = '?';
+        if (col >= 0) hud[row * 32 + col] = MACO_FONT_BASE + c - 32;
+        col++;
+    }
+}
+void maco_draw_int(int16_t value, int16_t x, int16_t y) {
+    char buf[7]; unsigned n = 6; uint16_t v = value < 0 ? -(uint16_t)value : value;
+    buf[n] = 0;
+    do { buf[--n] = '0' + v % 10; v /= 10; } while (v);
+    if (value < 0) buf[--n] = '-';
+    maco_draw_text(buf + n, x, y);
+}
+static void column(int wc, uint8_t level) {
+    unsigned col = (unsigned)wc & 63;
+    volatile uint16_t *nt = &se_mem[28 + (col >> 5)][col & 31];
+    for (unsigned row = 0; row < 32; row++) {
+        uint16_t tile = 0;
+        if (level != 255 && wc >= 0 && wc < 80 && row >= MACO_CAM_Y / 8 + 2 && row < 30) {
+            unsigned meta;
+#if MACO_SCRIPT_MAP
+            if (maco_script_map_active)
+                meta = maco_script_map_cells[(row >> 1) * 40 + (wc >> 1)];
+            else
+#endif
+                meta = maps[level & 1][(row >> 1) * 40 + (wc >> 1)];
+            tile = maco_meta_tile[meta * 4 + (row & 1) * 2 + (wc & 1)];
+        }
+        nt[row * 32] = tile;
+    }
+}
+void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
+    uint8_t level = tiled ? maco_platform_level : 255;
+    if (!tiled) scroll_x = 0;
+    int first = scroll_x >> 3;
+    while (REG_VCOUNT >= 160) {}
+    while (REG_VCOUNT < 160) {}
+    if (level != loaded_level || first > loaded_col + 1 || first < loaded_col - 1) {
+        for (int i = 0; i < 31; i++) column(first + i, level);
+    } else if (first > loaded_col) column(first + 30, level);
+    else if (first < loaded_col) column(first, level);
+    loaded_level = level; loaded_col = first;
+#if MACO_SCRIPT_MAP
+    for (unsigned c = 0; c < 80; c++) {
+        uint8_t mask = (uint8_t)(1u << (c & 7));
+        if (!(map_dirty[c >> 3] & mask)) continue;
+        if (level != 255 && c >= (unsigned)first && c < (unsigned)first + 31)
+            column((int)c, level);
+        map_dirty[c >> 3] &= (uint8_t)~mask;
+    }
+#endif
+    REG_BG0HOFS = scroll_x;
+    if (hud_dirty) {
+        memcpy16(&se_mem[30][0], hud, 640);
+        hud_dirty = 0;
+    }
+    {
+        unsigned copy_count = object_count > oam_used ? object_count : oam_used;
+        if (copy_count) oam_copy(oam_mem, objects, copy_count);
+        oam_used = object_count;
+    }
+    if (fade_left && !--fade_left) {
+        if (fade_level < fade_target) fade_level++;
+        else if (fade_level > fade_target) fade_level--;
+        fade_left = fade_level == fade_target ? 0 : fade_delay;
+        pal_dirty = 1;
+    }
+    if (pal_dirty) {
+        memcpy16(pal_bg_mem, maco_bg_fade + fade_level * MACO_BG_FADE_STRIDE, MACO_BG_FADE_STRIDE);
+        memcpy16(pal_obj_mem, maco_spr_fade + fade_level * MACO_SPR_FADE_STRIDE, MACO_SPR_FADE_STRIDE);
+        pal_dirty = 0;
+    }
+    audio_tick();
+    unsigned input = ~REG_KEYINPUT;
+    previous = keys; keys = 0;
+    if (input & KEY_LEFT) keys |= 1;
+    if (input & KEY_RIGHT) keys |= 2;
+    if (input & KEY_UP) keys |= 4;
+    if (input & KEY_DOWN) keys |= 8;
+    if (input & (KEY_A | KEY_B)) keys |= 16;
+    if (input & KEY_START) keys |= 64;
+    if (input & KEY_SELECT) keys |= 32;
+    pressed = keys & ~previous;
+}
+void plat_clear_scene(void) {}
+uint8_t maco_key_down(uint8_t key) { return key < 7 && (keys & (1 << key)) != 0; }
+uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (pressed & (1 << key)) != 0; }
+/* SRAM save values, with a per-game namespace generated by the build driver. */
+void maco_save_var(uint8_t id, int16_t *value) {
+    volatile uint8_t *ram = (volatile uint8_t *)0x0E000000;
+    unsigned match = 1;
+    for (unsigned i = 0; i < 4; ++i) if (ram[i] != ((MACO_SAVE_ID >> (i * 8)) & 255)) match = 0;
+    if (!match) {
+        for (unsigned i = 0; i < 64; ++i) ram[6 + i * 3] = 0;
+        for (unsigned i = 0; i < 4; ++i) ram[i] = (MACO_SAVE_ID >> (i * 8)) & 255;
+    }
+    ram[4 + id * 3] = (uint16_t)*value & 255;
+    ram[5 + id * 3] = (uint16_t)*value >> 8;
+    ram[6 + id * 3] = 0xA5;
+}
+void maco_restore_var(uint8_t id, int16_t *value) {
+    volatile uint8_t *ram = (volatile uint8_t *)0x0E000000;
+    for (unsigned i = 0; i < 4; ++i) if (ram[i] != ((MACO_SAVE_ID >> (i * 8)) & 255)) return;
+    if (ram[6 + id * 3] == 0xA5) *value = ram[4 + id * 3] | ((uint16_t)ram[5 + id * 3] << 8);
+}
+/* Mesen and hardware identify the save type from this standard marker. */
+const char maco_sram_type[] __attribute__((used)) = "SRAM_V113";
+int main(void) { maco_run(); return 0; }

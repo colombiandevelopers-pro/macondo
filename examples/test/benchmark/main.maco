@@ -1,0 +1,57 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Macondo low-spec benchmark. See README.md for controls and measurement limits.
+#include "config/constants.maco"
+#if !MACONDO_DESKTOP && !MACONDO_PS1 && !MACONDO_DREAMCAST
+#include "config/native.maco"
+#else
+
+// game_state=1 suppresses the current SNES platform-example title overlay.
+int game_state=1;
+int fps=0;
+int entities=0;
+int sprites=0;
+int level=0;
+int limit=0;
+int culled=0;
+int mode=1;
+int layer=0;
+
+ASSET font FONT_BENCH "assets/fonts/default.ttf";
+ASSET tile TILE_BENCH "examples/medium/platform/platform_tiles.png";
+ASSET tiled MAP_BENCH "examples/medium/platform/platform_tiled_1.json";
+ASSET sprite SPR_TILE_A "assets/tile_a.bmp";
+ASSET sprite SPR_TILE_B "assets/tile_b.bmp";
+ASSET sprite SPR_COIN_A "assets/sprites/platform_coin.bmp";
+ASSET sprite SPR_COIN_B "assets/sprites/platform_coin_spin2.bmp";
+ASSET sprite SPR_ENEMY_A "assets/sprites/platform_enemy.bmp";
+ASSET sprite SPR_ENEMY_B "assets/sprites/platform_enemy_walk.bmp";
+ASSET sprite SPR_BG "assets/backgrounds/space.bmp";
+ASSET sound SFX_BENCH "assets/sounds/laser.wav";
+ASSET music MUSIC_BENCH "assets/music/chiptune_theme.wav";
+
+#include "entities/reserved.maco"
+#include "entities/controller.maco"
+#include "entities/tiles.maco"
+#include "entities/actors.maco"
+
+WORLD {
+    clear_tilemap();
+    draw_background(SPR_BG);
+    set_font(FONT_BENCH);
+    set_text_color(1);
+    play_music(MUSIC_BENCH);
+    draw_text("MACONDO BENCHMARK", 8, 8);
+    draw_text("HOLD FIRE:+8 START:RESET", 8, 24);
+    draw_text("UP:LAYER LEFT:MODE", 8, 40);
+    draw_var(fps, 8, 56);
+    draw_var(entities, 8, 72);
+    draw_var(sprites, 144, 56);
+    draw_var(level, 144, 72);
+    draw_var(limit, 8, 88);
+    draw_var(culled, 144, 88);
+    draw_var(mode, 8, 104);
+    draw_var(layer, 144, 104);
+    spawn(Controller, 0, 0);
+}
+#endif

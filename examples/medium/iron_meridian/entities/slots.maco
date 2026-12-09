@@ -1,0 +1,14 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Reserve platform slots 1/2 so Player stays the real type-0 platform actor.
+ENTITY SlotEnemy {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY SlotItem {
+    ON_CREATE {
+        graph = 0;
+    }
+}

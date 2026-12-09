@@ -1,0 +1,23 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Streaming-audio regression: music starts immediately, without menu input.
+#if MACONDO_LOW_RESOURCE
+ASSET music 1 "assets/theme.m8t";
+ASSET sound 2 "assets/laser.m8t";
+#else
+ASSET music 1 "assets/music/chiptune_theme.wav";
+ASSET sound 2 "assets/sounds/laser.wav";
+#endif
+ENTITY Input {
+    ON_UPDATE {
+        if (key_pressed(FIRE)) {
+            play_sound(2);
+        }
+    }
+}
+WORLD {
+    play_music(1);
+    draw_text("MACONDO PCM AUDIO TEST", 8, 24);
+    draw_text("MUSIC LOOPS - FIRE PLAYS SFX", 8, 48);
+    spawn(Input, 0, 0);
+}

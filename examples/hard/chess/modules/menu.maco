@@ -1,0 +1,315 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+ENTITY Menu {
+    ON_UPDATE {
+        old_screen = screen;
+        if (key_pressed(ENTER)) {
+            if (old_screen == 0) {
+                seed_random(v1);
+                screen = 2;
+                if (mode == 3) {
+                    screen = 1;
+                }
+                if (mode < 3) {
+                    screen = 3;
+                    selection = 0;
+                    ai_state[0] = 0;
+                    status_scan[0] = 0;
+                    status_scan[7] = 0;
+                    game_result = 0;
+                    emotion = 0;
+                    cursor_x = 0;
+                    cursor_y = 7;
+                    call(init_chess);
+                    call(init_rules);
+                    call(history_start);
+                    v0 = random(0, 9);
+                    profile = v0;
+                }
+            }
+            if (old_screen == 1) {
+                call(tournament_init);
+                screen = 3;
+                selection = 0;
+                ai_state[0] = 0;
+                status_scan[0] = 0;
+                status_scan[7] = 0;
+                game_result = 0;
+                emotion = 0;
+                cursor_x = 0;
+                cursor_y = 7;
+                call(init_chess);
+                call(init_rules);
+                call(history_start);
+            }
+            if (old_screen == 2) {
+                screen = 0;
+            }
+            if (old_screen == 3) {
+                screen = 0;
+            }
+            if (old_screen == 4) {
+                screen = 0;
+                if (mode == 3) {
+                    if (game_result == 1) {
+                        call(tournament_advance);
+                    } else {
+                        screen = 3;
+                        selection = 0;
+                        ai_state[0] = 0;
+                        status_scan[0] = 0;
+                        status_scan[7] = 0;
+                        game_result = 0;
+                        call(init_chess);
+                        call(init_rules);
+                        call(history_start);
+                    }
+                }
+            }
+            if (old_screen == 5) {
+                if (bracket[9] == 1) {
+                    if (bracket[8] < 3) {
+                        call(tournament_simulate);
+                    } else {
+                        profile = bracket[0];
+                        screen = 7;
+                        emotion = 1;
+                    }
+                } else {
+                    screen = 6;
+                    if (bracket[8] < 3) {
+                        profile = bracket[1];
+                        screen = 3;
+                        selection = 0;
+                        ai_state[0] = 0;
+                        status_scan[0] = 0;
+                        status_scan[7] = 0;
+                        game_result = 0;
+                        emotion = 0;
+                        call(init_chess);
+                        call(init_rules);
+                        call(history_start);
+                    }
+                }
+            }
+            if ((old_screen == 6) | (old_screen == 7)) {
+                screen = 0;
+            }
+        }
+        if (old_screen == 0) {
+            v1 += 1;
+            if (key_pressed(UP)) {
+                mode = mode - 1;
+                if (mode < 0) {
+                    mode = 3;
+                }
+            }
+            if (key_pressed(DOWN)) {
+                mode += 1;
+                if (mode > 3) {
+                    mode = 0;
+                }
+            }
+            if (key_pressed(LEFT)) {
+                color += 1;
+                if (color > 1) {
+                    color = 0;
+                }
+            }
+            if (key_pressed(RIGHT)) {
+                depth += 1;
+                if (depth > 4) {
+                    depth = 1;
+                }
+            }
+        }
+        if (old_screen == 1) {
+            if (key_pressed(LEFT)) {
+                profile = profile - 1;
+                if (profile < 0) {
+                    profile = 9;
+                }
+            }
+            if (key_pressed(RIGHT)) {
+                profile += 1;
+                if (profile > 9) {
+                    profile = 0;
+                }
+            }
+            if (key_pressed(FIRE)) {
+                emotion += 1;
+                if (emotion > 2) {
+                    emotion = 0;
+                }
+            }
+        }
+        if ((old_screen == 3) & (status_scan[0] == 0) & (ai_state[0] == 0)) {
+            if (key_pressed(LEFT)) {
+                cursor_x -= 1;
+                if (cursor_x < 0) {
+                    cursor_x = 0;
+                }
+                if (selection == 2) {
+                    selection = 1;
+                }
+            }
+            if (key_pressed(RIGHT)) {
+                cursor_x += 1;
+                if (cursor_x > 7) {
+                    cursor_x = 7;
+                }
+                if (selection == 2) {
+                    selection = 1;
+                }
+            }
+            if (key_pressed(UP)) {
+                cursor_y -= 1;
+                if (cursor_y < 0) {
+                    cursor_y = 0;
+                }
+                if (selection == 2) {
+                    selection = 1;
+                }
+            }
+            if (key_pressed(DOWN)) {
+                cursor_y += 1;
+                if (cursor_y > 7) {
+                    cursor_y = 7;
+                }
+                if (selection == 2) {
+                    selection = 1;
+                }
+            }
+            if (key_pressed(FIRE)) {
+                view_graph = selection;
+                call(cursor_square);
+                if (view_graph == 0) {
+                    if (board[view_square] * chess_side > 0) {
+                        move_from = view_square;
+                        selection = 1;
+                    }
+                }
+                if (view_graph == 1) {
+                    if (board[view_square] * chess_side > 0) {
+                        move_from = view_square;
+                    } else {
+                        move_to = view_square;
+                        call(legal_move);
+                        selection = 2;
+                    }
+                }
+                if (view_graph == 2) {
+                    if (move_ok == 1) {
+                        call(finish_turn);
+                        selection = 0;
+                    } else {
+                        selection = 1;
+                    }
+                }
+            }
+        }
+        if (mode == 0) {
+            set_var(mode_name, "HUMANO VS CPU");
+        }
+        if (mode == 1) {
+            set_var(mode_name, "CPU VS CPU");
+        }
+        if (mode == 2) {
+            set_var(mode_name, "HUMANO VS HUMANO");
+        }
+        if (mode == 3) {
+            set_var(mode_name, "CAMPEONATO");
+        }
+        if (color == 0) {
+            set_var(color_name, "BLANCAS");
+        }
+        if (color == 1) {
+            set_var(color_name, "NEGRAS");
+        }
+#include "profiles.maco"
+        if (screen == 0) {
+            draw_text("AJEDREZ MACONDO", 50, 20);
+            draw_text("AJEDREZ CLASICO", 30, 43);
+            draw_text("ARRIBA / ABAJO: MODO", 20, 72);
+            draw_var(mode_name, 30, 90);
+            draw_text("IZQUIERDA: COLOR", 20, 115);
+            draw_var(color_name, 30, 133);
+            draw_text("DERECHA: DEEP", 20, 158);
+            draw_var(depth, 30, 176);
+            draw_text("START: CONTINUAR", 20, 204);
+        }
+        if (screen == 1) {
+            draw_text("OPONENTES", 20, 18);
+            draw_var(profile_name, 20, 45);
+            draw_var(profile_info, 20, 65);
+            draw_var(profile_rank, 20, 85);
+            draw_text("NIVEL:", 20, 105);
+            draw_var(profile_depth, 80, 105);
+            draw_text("VISTA DE PERFIL", 20, 155);
+            draw_text("IZQ/DER: OPONENTE", 20, 178);
+            draw_text("FUEGO: EMOCION", 20, 196);
+            draw_text("START: SELECCIONAR", 20, 214);
+        }
+        if (screen == 3) {
+            draw_text("TURNO", 210, 30);
+            if (status_scan[0] == 1) {
+                if (ai_state[0] == 1) {
+                    draw_text("PENSANDO", 210, 154);
+                } else {
+                    draw_text("REVISANDO", 210, 154);
+                }
+            }
+            if (ai_state[0] == 1) {
+                if (ai_state[9] == 1) {
+                    draw_text("BLANCAS", 210, 48);
+                } else {
+                    draw_text("NEGRAS", 210, 48);
+                }
+            } else {
+                if (chess_side == 1) {
+                    draw_text("BLANCAS", 210, 48);
+                } else {
+                    draw_text("NEGRAS", 210, 48);
+                }
+            }
+            draw_text("FUEGO", 210, 176);
+            draw_text("START: MENU", 210, 198);
+        }
+        if (screen == 4) {
+            if (game_result == 1) {
+                draw_text("JAQUE MATE", 85, 55);
+                if (chess_side == 1) {
+                    draw_text("GANAN NEGRAS", 70, 90);
+                } else {
+                    draw_text("GANAN BLANCAS", 70, 90);
+                }
+            }
+            if (game_result == 2) {
+                draw_text("TABLAS: AHOGADO", 60, 75);
+            }
+            if (game_result == 3) {
+                draw_text("TABLAS: 50 JUGADAS", 50, 75);
+            }
+            if (game_result == 4) {
+                draw_text("TABLAS: REPETICION", 50, 75);
+            }
+            if (game_result == 5) {
+                draw_text("TABLAS: MATERIAL", 50, 75);
+            }
+            draw_text("START: CONTINUAR", 55, 160);
+        }
+#include "standings.maco"
+        if (screen == 6) {
+            draw_text("CAMPEON NACIONAL", 55, 55);
+            draw_sprite(CHESS_PORTRAIT_PLAYER_HAPPY, 160, 120);
+            draw_sprite(CHESS_QUOTE_PLAYER, 160, 174);
+            draw_text("START: MENU", 90, 205);
+        }
+        if (screen == 7) {
+            draw_text("CAMPEON NACIONAL", 20, 25);
+            draw_var(profile_name, 20, 50);
+            draw_text("ELIMINADO", 60, 90);
+            draw_text("START: MENU", 90, 205);
+        }
+    }
+}

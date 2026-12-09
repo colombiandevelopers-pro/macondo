@@ -1,0 +1,57 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Modular Macondo chess game. See README.md for rule and port limitations.
+#include "constants.maco"
+#include "modules/state.maco"
+
+ASSET sprite CHESS_BG_MENU "examples/hard/chess/assets/menu.bmp";
+ASSET sprite CHESS_BG_PROFILES "examples/hard/chess/assets/profiles.bmp";
+ASSET sprite CHESS_BG_BOARD "examples/hard/chess/assets/board.bmp";
+ASSET sprite CHESS_BG_STANDINGS "examples/hard/chess/assets/standings.bmp";
+ASSET sprite CHESS_BG_VICTORY "examples/hard/chess/assets/victory.bmp";
+ASSET sprite CHESS_BG_GAMEOVER "examples/hard/chess/assets/gameover.bmp";
+ASSET sprite CHESS_PORTRAIT_PLAYER_HAPPY "examples/hard/chess/assets/portrait_11_happy.bmp";
+ASSET sprite CHESS_QUOTE_PLAYER "examples/hard/chess/assets/quote_11.bmp";
+ASSET sprite CHESS_WHITE_PAWN "examples/hard/chess/assets/white_1.bmp";
+ASSET sprite CHESS_WHITE_KNIGHT "examples/hard/chess/assets/white_2.bmp";
+ASSET sprite CHESS_WHITE_BISHOP "examples/hard/chess/assets/white_3.bmp";
+ASSET sprite CHESS_WHITE_ROOK "examples/hard/chess/assets/white_4.bmp";
+ASSET sprite CHESS_WHITE_QUEEN "examples/hard/chess/assets/white_5.bmp";
+ASSET sprite CHESS_WHITE_KING "examples/hard/chess/assets/white_6.bmp";
+ASSET sprite CHESS_BLACK_PAWN "examples/hard/chess/assets/black_1.bmp";
+ASSET sprite CHESS_BLACK_KNIGHT "examples/hard/chess/assets/black_2.bmp";
+ASSET sprite CHESS_BLACK_BISHOP "examples/hard/chess/assets/black_3.bmp";
+ASSET sprite CHESS_BLACK_ROOK "examples/hard/chess/assets/black_4.bmp";
+ASSET sprite CHESS_BLACK_QUEEN "examples/hard/chess/assets/black_5.bmp";
+ASSET sprite CHESS_BLACK_KING "examples/hard/chess/assets/black_6.bmp";
+ASSET sprite CHESS_CURSOR "examples/hard/chess/assets/cursor.bmp";
+ASSET sprite CHESS_MOVE_VALID "examples/hard/chess/assets/valid.bmp";
+ASSET sprite CHESS_MOVE_INVALID "examples/hard/chess/assets/invalid.bmp";
+#include "modules/portraits_assets.maco"
+
+#include "modules/board.maco"
+#include "modules/rules.maco"
+#include "modules/status.maco"
+#include "modules/draws.maco"
+#include "modules/pst.maco"
+#include "modules/tournament.maco"
+#include "modules/view.maco"
+#include "modules/menu.maco"
+#include "modules/portrait.maco"
+#include "modules/victory_quote.maco"
+
+WORLD {
+    call(init_chess);
+    call(init_rules);
+    call(init_pst);
+    call(history_start);
+    call(evaluate_chess);
+    draw_background(CHESS_BG_MENU);
+    spawn(Menu, 0, 0);
+    spawn(Portrait, 255, 108);
+    spawn(BoardView, 0, 0);
+#include "modules/workers.maco"
+    spawn(CpuControl, 0, 0);
+    spawn(ChessBackground, 0, 0);
+    spawn(VictoryQuote, 0, 0);
+}

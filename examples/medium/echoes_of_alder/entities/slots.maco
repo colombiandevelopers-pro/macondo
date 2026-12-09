@@ -1,0 +1,39 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Type 0 is an invisible camera anchor.  It snaps to the current screen and
+// follows the hero only on narrow displays, giving Zelda-style flip screens on
+// 256/320-pixel targets and a small scroll on 160-pixel handhelds.
+ENTITY CameraAnchor {
+    ON_CREATE {
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        camera_left = screen_index * SCREEN_STRIDE;
+        camera_target = hero_x - VIEW_HALF;
+        camera_limit = camera_left + CONTENT_W - VIEW_W;
+        if (camera_limit < camera_left) {
+            camera_limit = camera_left;
+        }
+        if (camera_target < camera_left) {
+            camera_target = camera_left;
+        }
+        if (camera_target > camera_limit) {
+            camera_target = camera_limit;
+        }
+        x = camera_target + VIEW_HALF;
+        y = PLAYER_Y;
+    }
+}
+
+ENTITY SlotEnemy {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY SlotItem {
+    ON_CREATE {
+        graph = 0;
+    }
+}

@@ -1,0 +1,97 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Variables declared outside ENTITY are global; variables inside are local.
+
+int score=0;
+long population=100000;
+float speed=1.0;
+double precision=3.14159;
+string game_title="Macondo Platformer";
+
+// Built-in functions.
+FUNCTION draw_var(variable_name, x, y);
+FUNCTION benchmark_metrics(fps_variable, entities_variable, sprites_variable);
+FUNCTION add_score(amount);
+FUNCTION play_sound(sound_id);
+FUNCTION play_music(track_id);
+FUNCTION stop_sound(playback_id);
+FUNCTION pause_sound(playback_id);
+FUNCTION stop_music(playback_id); // stop_music() also stops all music
+FUNCTION pause_music(playback_id);
+FUNCTION stop_sound_effects();
+FUNCTION spawn(entity_name, x, y);
+FUNCTION destroy();
+FUNCTION destroy_entities(entity_name);
+FUNCTION destroy_all_entities();
+FUNCTION clear_scene();
+FUNCTION load_resource(asset_type, asset_id);
+FUNCTION unload_resource(asset_type, asset_id);
+FUNCTION resource_loaded(asset_type, asset_id);
+FUNCTION set_tilemap(tilemap_id);
+FUNCTION clear_tilemap();
+FUNCTION clear_background();
+FUNCTION collision(entity_name);
+FUNCTION key_down(key_name);
+FUNCTION key_pressed(key_name);
+FUNCTION save_var(variable_name);
+FUNCTION restore_var(variable_name);
+FUNCTION set_var(variable_name, value);
+FUNCTION draw_background(sprite_id); // legacy single background
+// draw_background(sprite_id, layer) selects parallax layers 0..3 (2 = slowest).
+FUNCTION set_fade_color(red, green, blue);
+FUNCTION fade_in(frames);
+FUNCTION fade_out(frames);
+FUNCTION random(minimum, maximum);
+FUNCTION seed_random(value); // mezcla entropia en el PRNG de la VM
+// Collision respawning belongs in game-defined FUNCTION blocks, not a builtin.
+FUNCTION set_render_mode(mode); // RENDER_IMMEDIATE=0, RENDER_ATLAS=1, RENDER_INSTANCED=2 (desktop)
+FUNCTION set_mode(width, height); // changes the display mode only when the platform supports it
+FUNCTION get_render_mode(variable_name);
+FUNCTION sprite_limit(variable_name); // per-platform sprites per frame
+FUNCTION culled_sprites(variable_name); // sprites skipped by camera culling last frame
+FUNCTION start_scroll(asset_type, asset_id, speed_x, speed_y); // sprite|tiled infinite layer
+FUNCTION stop_scroll();
+
+// Integer math (usable inside expressions on every target).
+// sin/cos take degrees and return -1000..1000. atan2(y, x) returns degrees.
+// floor/ceil round a value expressed in hundredths to a whole number (x100).
+// lerp(a, b, percent) uses a 0..100 percentage.
+FUNCTION sin(degrees);
+FUNCTION cos(degrees);
+FUNCTION atan2(y, x);
+FUNCTION min(a, b);
+FUNCTION max(a, b);
+FUNCTION clamp(value, minimum, maximum);
+FUNCTION floor(value);
+FUNCTION ceil(value);
+FUNCTION abs(value);
+FUNCTION lerp(a, b, percent);
+
+// String services (desktop plus 16/32-bit AOT ports with MACO_USE_STRINGS).
+// The destination is always the final arg. Use #if MACONDO_HAS_STRINGS.
+// draw_string draws a string variable without the "name: " prefix on every target.
+FUNCTION draw_string(string_variable, x, y);
+FUNCTION len(source_string, int_variable);
+FUNCTION find(source_string, needle, int_variable);
+FUNCTION tonum(source_string, int_variable);
+FUNCTION tostr(integer_expression, string_variable);
+FUNCTION sub(source_string, start, count, string_variable); // alias: slice
+FUNCTION split(source_string, separator, index, string_variable);
+FUNCTION format(template, value [, value2], string_variable); // {} or %d placeholders
+
+// In-memory tilemap services (desktop targets). Cells are 16x16 pixels.
+FUNCTION map_create(width, height, fill_tile);
+FUNCTION map_generate(width, height, seed, floor_tile, wall_tile);
+FUNCTION map_fill(tile);
+FUNCTION map_set(tile_x, tile_y, tile);
+FUNCTION map_set_solid(tile_x, tile_y, solid);
+FUNCTION map_get(tile_x, tile_y, int_variable);
+FUNCTION map_width(int_variable);
+FUNCTION map_height(int_variable);
+FUNCTION map_event_set(tile_x, tile_y, event_id);
+FUNCTION map_event_get(tile_x, tile_y, int_variable);
+FUNCTION map_event_at(pixel_x, pixel_y, int_variable);
+FUNCTION map_solid_at(pixel_x, pixel_y, int_variable);
+FUNCTION map_enable();
+FUNCTION map_disable();
+FUNCTION map_clear_events();

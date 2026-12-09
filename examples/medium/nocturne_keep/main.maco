@@ -1,0 +1,128 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// NOCTURNE KEEP
+// An original gothic action-platformer inspired by the NES-era castle games.
+// Whip your way through the Marble Hall and the Sunken Crypt, break candles
+// and defeat the Bell Warden.  Two levels, tilemaps, music and sound.
+// See GAMEPLAY.md for controls and rules.
+#include "config/constants.maco"
+
+#if MACONDO_DESKTOP
+// The desktop HAL does not read Tiled JSON for platform solids, so the same
+// cells that make the console maps are emitted as a script map here.
+#include "config/script_maps.maco"
+#endif
+
+int game_state = 0;       // 0 title, 1 play, 2 level clear, 3 game over, 4 victory
+int level = 0;
+int level_number = 1;
+int score = 0;
+int high_score = 0;
+int lives = START_LIVES;
+int hp = START_HP;
+int hearts = 0;
+int invuln = 0;
+int attack_timer = 0;
+int player_facing = 0;     // 0 right, 1 left
+int player_hit = 0;
+int player_x = LEVEL1_START_X;
+int player_y = PLAYER_Y;
+int boss_hp = 0;
+int boss_hit_cd = 0;
+int level_complete = 0;
+int clear_timer = 0;
+int frame = 0;
+int level_start_x = LEVEL1_START_X;
+int bone_vx = 2;
+
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
+ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
+ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
+ASSET sprite SPR_HERO_WALK2 "assets/gb/hero_walk2.bmp";
+ASSET sprite SPR_HERO_JUMP "assets/gb/hero_jump.bmp";
+ASSET sprite SPR_HERO_ATTACK "assets/gb/hero_attack.bmp";
+ASSET sprite SPR_WHIP "assets/gb/whip.bmp";
+ASSET sprite SPR_BAT1 "assets/gb/bat1.bmp";
+ASSET sprite SPR_BAT2 "assets/gb/bat2.bmp";
+ASSET sprite SPR_GHOUL1 "assets/gb/ghoul1.bmp";
+ASSET sprite SPR_GHOUL2 "assets/gb/ghoul2.bmp";
+ASSET sprite SPR_SKELETON "assets/gb/skeleton.bmp";
+ASSET sprite SPR_BONE "assets/gb/bone.bmp";
+ASSET sprite SPR_CANDLE "assets/gb/candle.bmp";
+ASSET sprite SPR_HEART "assets/gb/heart.bmp";
+ASSET sprite SPR_BOSS "assets/gb/boss.bmp";
+#else
+ASSET sprite SPR_HERO_IDLE "assets/hero_idle.bmp";
+ASSET sprite SPR_HERO_WALK1 "assets/hero_walk1.bmp";
+ASSET sprite SPR_HERO_WALK2 "assets/hero_walk2.bmp";
+ASSET sprite SPR_HERO_JUMP "assets/hero_jump.bmp";
+ASSET sprite SPR_HERO_ATTACK "assets/hero_attack.bmp";
+ASSET sprite SPR_WHIP "assets/whip.bmp";
+ASSET sprite SPR_BAT1 "assets/bat1.bmp";
+ASSET sprite SPR_BAT2 "assets/bat2.bmp";
+ASSET sprite SPR_GHOUL1 "assets/ghoul1.bmp";
+ASSET sprite SPR_GHOUL2 "assets/ghoul2.bmp";
+ASSET sprite SPR_SKELETON "assets/skeleton.bmp";
+ASSET sprite SPR_BONE "assets/bone.bmp";
+ASSET sprite SPR_CANDLE "assets/candle.bmp";
+ASSET sprite SPR_HEART "assets/heart.bmp";
+ASSET sprite SPR_BOSS "assets/boss.bmp";
+#endif
+
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
+ASSET tile TILE_KEEP "assets/gb/keep_tiles.png";
+ASSET tiled MAP_LEVEL "maps/level_gb.json";
+ASSET tiled MAP_TITLE "maps/title_gb.json";
+#elif MACONDO_SNES
+// Flat 8x8 motifs keep the pre-rasterised SNES level inside 384 VRAM tiles.
+ASSET tile TILE_KEEP "assets/snes_tiles.png";
+ASSET tiled MAP_LEVEL "maps/level_snes.json";
+ASSET tiled MAP_TITLE "maps/title_snes.json";
+#else
+ASSET tile TILE_KEEP "assets/keep_tiles.png";
+ASSET tiled MAP_LEVEL "maps/level.json";
+ASSET tiled MAP_TITLE "maps/title.json";
+#endif
+
+#if BG_CAPABLE
+ASSET sprite SPR_BACKDROP "assets/backdrop.png";
+#endif
+
+#if MACONDO_LOW_RESOURCE
+// One tone channel is shared by whip, impact, pickup, hurt and jump.
+ASSET sound SFX_WHIP "assets/sfx.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_WHIP "assets/whip.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_HEART "assets/heart.wav";
+ASSET sound SFX_HURT "assets/hurt.wav";
+ASSET sound SFX_JUMP "assets/jump.wav";
+ASSET sound SFX_CLEAR "assets/clear.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+
+#include "flow/scenes.maco"
+#include "entities/slots.maco"
+#include "entities/player.maco"
+#include "entities/combat.maco"
+#include "entities/enemies.maco"
+#include "entities/items.maco"
+#include "entities/controller.maco"
+
+WORLD {
+    restore_var(high_score);
+    save_var(high_score);
+    set_fade_color(8, 8, 20);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_font(FONT_MAIN);
+    set_text_color(1);
+#endif
+    spawn(Controller, 0, 0);
+}

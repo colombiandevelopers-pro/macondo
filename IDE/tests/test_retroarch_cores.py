@@ -1,0 +1,78 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Catalogue builder tests: metadata matching and preferred defaults."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import retroarch_cores
+
+
+class RetroArchCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        (self.root / "retroarch.exe").write_bytes(b"")
+        self.cores = self.root / "cores"
+        self.info = self.root / "info"
+        self.cores.mkdir()
+        self.info.mkdir()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def core(self, ident, systemid, extensions, display=None):
+        (self.cores / f"{ident}_libretro.dll").write_bytes(b"")
+        (self.info / f"{ident}_libretro.info").write_text(
+            f'display_name = "{display or ident}"\n'
+            f'supported_extensions = "{extensions}"\n'
+            f'corename = "{ident}"\n'
+            f'systemid = "{systemid}"\n', encoding="utf-8")
+
+    def build(self):
+        return retroarch_cores.build_catalog(
+            str(self.root / "retroarch.exe"), str(self.cores))
+
+    def test_extension_and_system_metadata_choose_the_cores(self):
+        self.core("mednafen_ngp", "neo_geo_pocket", "ngp|ngc|ngpc|npc", "Beetle NeoPop")
+        self.core("race", "neo_geo_pocket", "ngp|ngc", "RACE")
+        self.core("gambatte", "game_boy", "gb|gbc", "Gambatte")
+        self.core("mgba", "game_boy_advance", "gba", "mGBA")
+        self.core("wrong_ngp", "game_boy", "ngc", "Wrong")
+        catalog = self.build()
+        ngpc = [record["file"] for record in catalog["ports"]["ngpc"]["cores"]]
+        self.assertEqual(ngpc, ["mednafen_ngp_libretro.dll", "race_libretro.dll"])
+        self.assertEqual(catalog["ports"]["ngpc"]["default"], "mednafen_ngp_libretro.dll")
+        self.assertEqual([record["file"] for record in catalog["ports"]["gba"]["cores"]],
+                         ["mgba_libretro.dll"])
+        self.assertEqual(catalog["ports"]["bbc"]["cores"], [])
+
+    def test_neogeo_rejects_generic_fb_alpha_variants(self):
+        self.core("fbneo", "fb_alpha", "zip|7z", "FinalBurn Neo")
+        self.core("fbalpha2012_neogeo", "fb_alpha", "zip", "FB Alpha 2012 Neo Geo")
+        self.core("fbalpha2012_cps1", "fb_alpha", "zip", "FB Alpha 2012 CPS-1")
+        self.core("geolith", "neogeo", "neo|cue|chd", "Geolith")
+        catalog = self.build()
+        files = [record["file"] for record in catalog["ports"]["neogeo"]["cores"]]
+        self.assertIn("geolith_libretro.dll", files)
+        self.assertEqual(catalog["ports"]["neogeo"]["default"], "geolith_libretro.dll")
+        self.assertIn("fbneo_libretro.dll", files)
+        self.assertIn("fbalpha2012_neogeo_libretro.dll", files)
+        self.assertNotIn("fbalpha2012_cps1_libretro.dll", files)
+
+    def test_main_writes_the_cached_file(self):
+        self.core("fuse", "zx_spectrum", "tap|tzx", "Fuse")
+        output = self.root / "config" / "retroarch_cores.json"
+        self.assertEqual(retroarch_cores.main(
+            ["--retroarch", str(self.root / "retroarch.exe"),
+             "--cores", str(self.cores), "--output", str(output)]), 0)
+        data = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(data["schema"], retroarch_cores.SCHEMA)
+        self.assertEqual(data["ports"]["zx"]["default"], "fuse_libretro.dll")
+
+
+if __name__ == "__main__":
+    unittest.main()

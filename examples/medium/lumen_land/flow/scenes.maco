@@ -1,0 +1,144 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// World-map and level flow.  All scene changes are requested by the controller
+// so the controller survives clear_scene() on every target.
+
+FUNCTION reserve_platform_slots() {
+    spawn(Player, 0, 0);
+    spawn(SlotEnemy, 0, 0);
+    spawn(SlotItem, 0, 0);
+}
+
+FUNCTION draw_sky() {
+#if MACONDO_DESKTOP
+    draw_background(SPR_SKY_BLUE, 0);
+    draw_background(SPR_SKY_FAR, 3);
+    draw_background(SPR_SKY_MID, 2);
+    draw_background(SPR_SKY_NEAR, 1);
+#elif BG_CAPABLE
+    draw_background(SPR_SKY_FAR, 2);
+    draw_background(SPR_SKY_MID, 1);
+    draw_background(SPR_SKY_NEAR, 0);
+#else
+    level_number = level_number;
+#endif
+}
+
+FUNCTION set_world_scene() {
+#if MACONDO_DESKTOP
+    call(build_world_map);
+#else
+    set_tilemap(MAP_WORLD);
+#endif
+    call(draw_sky);
+}
+
+FUNCTION set_level_scene() {
+#if MACONDO_DESKTOP
+    call(build_level_map);
+#else
+    set_tilemap(MAP_LEVEL);
+#endif
+    call(draw_sky);
+}
+
+FUNCTION show_title() {
+    clear_scene();
+    game_state = 0;
+    call(set_world_scene);
+}
+
+FUNCTION spawn_nodes() {
+    node_kind = 0;
+    spawn(Node, NODE1_X, PLAYER_Y);
+    node_kind = 1;
+    spawn(Node, NODE2_X, PLAYER_Y);
+}
+
+FUNCTION start_world() {
+    clear_scene();
+    game_state = 1;
+    level_complete = 0;
+    node_request = 0;
+    player_hit = 0;
+    invuln = 0;
+    call(set_world_scene);
+    spawn(Player, world_spawn_x, PLAYER_Y);
+    call(spawn_nodes);
+}
+
+FUNCTION spawn_level_entities() {
+    if (current_level == 0) {
+        coin_kind = 0;
+        spawn(Coin, 72, 136);
+        spawn(Coin, 192, 136);
+        coin_kind = 1;
+        spawn(Coin, 88, 96);
+        enemy_kind = 0;
+        spawn(Enemy, 152, PLAYER_Y);
+        enemy_kind = 1;
+        spawn(Enemy, 256, PLAYER_Y);
+#if EXTRA_ACTORS
+        coin_kind = 0;
+        spawn(Coin, 260, 152);
+#endif
+        spawn(Goal, GOAL_X1, PLAYER_Y);
+    } else {
+        coin_kind = 0;
+        spawn(Coin, 368, 152);
+        spawn(Coin, 464, 120);
+        coin_kind = 1;
+        spawn(Coin, 568, 96);
+        enemy_kind = 0;
+        spawn(Enemy, 400, PLAYER_Y);
+        enemy_kind = 1;
+        spawn(Enemy, 540, PLAYER_Y);
+#if EXTRA_ACTORS
+        coin_kind = 0;
+        spawn(Coin, 520, 152);
+#endif
+        spawn(Goal, GOAL_X2, PLAYER_Y);
+    }
+}
+
+FUNCTION enter_level() {
+    current_level = selected_level;
+    level_number = current_level + 1;
+    if (current_level == 0) {
+        level_start_x = LEVEL1_START_X;
+    } else {
+        level_start_x = LEVEL2_START_X;
+    }
+    checkpoint_x = level_start_x;
+    clear_scene();
+    game_state = 2;
+    level_complete = 0;
+    player_hit = 0;
+    invuln = 0;
+    stomp_bounce = 0;
+    prev_y = PLAYER_Y;
+    was_grounded = 1;
+    call(set_level_scene);
+    spawn(Player, level_start_x, PLAYER_Y);
+    call(spawn_level_entities);
+}
+
+FUNCTION finish_level() {
+    if (current_level == 0) {
+        level1_done = 1;
+    } else {
+        level2_done = 1;
+    }
+    if (level1_done == 1) {
+        if (level2_done == 1) {
+            game_state = 5;
+            clear_timer = 0;
+        } else {
+            world_spawn_x = NODE2_X;
+            call(start_world);
+        }
+    } else {
+        world_spawn_x = NODE1_X;
+        call(start_world);
+    }
+}

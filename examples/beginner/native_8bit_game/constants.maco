@@ -1,0 +1,9 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Asset IDs for Star Dodge; shared by desktop, GB and NES exports.
+#define SPR_PLAYER 1
+#define SPR_ENEMY 2
+#define SPR_STARS 3
+#define SPR_LIFE 4
+#define MUSIC_THEME 4
+#define SFX_HIT 5

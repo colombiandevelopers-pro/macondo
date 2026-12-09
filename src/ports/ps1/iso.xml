@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<iso_project>
+    <track type="data">
+        <identifiers
+            system="PLAYSTATION"
+            volume="MACONDO_PS1"
+            volume_set="MACONDO_PS1"
+            publisher="MACONDO"
+            data_preparer="MACONDO GAME ENGINE"
+            application="PLAYSTATION"
+            copyright="README.TXT;1" />
+        <directory_tree>
+            <file name="SYSTEM.CNF" type="data" source="${PROJECT_SOURCE_DIR}/system.cnf" />
+            <file name="MACONDO.EXE" type="data" source="macondo_ps1.exe" />
+            <file name="README.TXT" type="data" source="${PROJECT_SOURCE_DIR}/README.TXT" />
+            <file name="TEXTURES.DAT" type="data" source="${MACONDO_GENERATED_DIR}/ps1_textures.dat" />
+            <file name="MAPS.DAT" type="data" source="${MACONDO_GENERATED_DIR}/ps1_maps.dat" />
+            <file name="AUDIO.DAT" type="data" source="${MACONDO_GENERATED_DIR}/ps1_audio.dat" />
+            <dummy sectors="256" />
+        </directory_tree>
+    </track>
+</iso_project>

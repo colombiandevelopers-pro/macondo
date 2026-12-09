@@ -1,0 +1,57 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Breakable candles and their pickups.  Candles are static wall decorations;
+// the whip is the only thing that can open them.
+
+ENTITY Candle {
+    ON_CREATE {
+        graph = SPR_CANDLE;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            graph = SPR_CANDLE;
+            if (collision(Whip)) {
+                play_sound(SFX_HIT);
+                spawn(Heart, x, y);
+                destroy();
+            }
+        }
+    }
+}
+
+ENTITY Heart {
+    ON_CREATE {
+        graph = SPR_HEART;
+        v0 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            graph = SPR_HEART;
+            v0 += 1;
+            if (v0 > 24) {
+                v0 = 0;
+            }
+            if (v0 % 12 < 6) {
+                y -= 1;
+            } else {
+                y += 1;
+            }
+            if (collision(Player)) {
+                if (hp < MAX_HP) {
+                    hp += 1;
+                } else {
+                    hearts += 1;
+                }
+                score += 50;
+                play_sound(SFX_HEART);
+                destroy();
+            }
+        }
+    }
+}

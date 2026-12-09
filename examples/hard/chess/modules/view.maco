@@ -1,0 +1,144 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Cursor and drawing state for the local two-player board.
+int cursor_x=0;
+int cursor_y=7;
+int selection=0;
+int view_row=0;
+int view_col=0;
+int view_square=0;
+int view_piece=0;
+int view_graph=0;
+
+FUNCTION cursor_square() {
+    view_square = cursor_y * 16 + cursor_x;
+    if (color == 1) {
+        view_square = (7 - cursor_y) * 16 + (7 - cursor_x);
+    }
+}
+
+FUNCTION draw_chess() {
+    view_row = 0;
+    while (view_row < 8) {
+        view_col = 0;
+        while (view_col < 8) {
+            view_square = view_row * 16 + view_col;
+            if (color == 1) {
+                view_square = (7 - view_row) * 16 + (7 - view_col);
+            }
+            view_piece = board[view_square];
+            if (ai_state[0] == 1) {
+                view_piece = think_board[view_square];
+            }
+            if (view_piece > 0) {
+                view_graph = (CHESS_WHITE_PAWN - 1) + view_piece;
+                draw_sprite(view_graph, 20 + view_col * 24, 36 + view_row * 24);
+            }
+            if (view_piece < 0) {
+                view_graph = (CHESS_BLACK_PAWN - 1) - view_piece;
+                draw_sprite(view_graph, 20 + view_col * 24, 36 + view_row * 24);
+            }
+            view_col += 1;
+        }
+        view_row += 1;
+    }
+    view_graph = CHESS_CURSOR;
+    if (selection == 2) {
+        view_graph = CHESS_MOVE_INVALID;
+        if (move_ok == 1) {
+            view_graph = CHESS_MOVE_VALID;
+        }
+    }
+    draw_sprite(view_graph, 20 + cursor_x * 24, 36 + cursor_y * 24);
+}
+
+ENTITY BoardView {
+    ON_UPDATE {
+        if (screen == 3) {
+            call(draw_chess);
+        }
+    }
+}
+
+ENTITY Adjudicator {
+    ON_UPDATE {
+        if ((screen == 3) & (status_scan[0] == 1)) {
+            call(step_status);
+        }
+    }
+}
+
+// Keep only the active 320x240 background resident on PS1.
+ENTITY ChessBackground {
+    ON_CREATE {
+        v0 = -1;
+    }
+    ON_UPDATE {
+        if (v0 != screen) {
+            unload_resource(sprite, CHESS_BG_MENU);
+            unload_resource(sprite, CHESS_BG_PROFILES);
+            unload_resource(sprite, CHESS_BG_BOARD);
+            unload_resource(sprite, CHESS_BG_STANDINGS);
+            unload_resource(sprite, CHESS_BG_VICTORY);
+            unload_resource(sprite, CHESS_BG_GAMEOVER);
+            if ((screen == 0) | (screen == 2)) {
+                load_resource(sprite, CHESS_BG_MENU);
+                draw_background(CHESS_BG_MENU);
+            }
+            if (screen == 1) {
+                load_resource(sprite, CHESS_BG_PROFILES);
+                draw_background(CHESS_BG_PROFILES);
+            }
+            if (screen == 3) {
+                load_resource(sprite, CHESS_BG_BOARD);
+                draw_background(CHESS_BG_BOARD);
+            }
+            if ((screen == 4) & (game_result == 1)) {
+                load_resource(sprite, CHESS_BG_VICTORY);
+                draw_background(CHESS_BG_VICTORY);
+            }
+            if ((screen == 4) & (game_result != 1)) {
+                load_resource(sprite, CHESS_BG_STANDINGS);
+                draw_background(CHESS_BG_STANDINGS);
+            }
+            if (screen == 5) {
+                load_resource(sprite, CHESS_BG_STANDINGS);
+                draw_background(CHESS_BG_STANDINGS);
+            }
+            if (screen == 6) {
+                load_resource(sprite, CHESS_BG_VICTORY);
+                draw_background(CHESS_BG_VICTORY);
+            }
+            if (screen == 7) {
+                load_resource(sprite, CHESS_BG_GAMEOVER);
+                draw_background(CHESS_BG_GAMEOVER);
+            }
+            v0 = screen;
+        }
+    }
+}
+
+ENTITY CpuControl {
+    ON_UPDATE {
+        if (screen == 3) {
+            if ((status_scan[0] == 0) & (ai_state[0] == 2)) {
+                ai_state[0] = 0;
+                if (ai_state[4] == 1) {
+                    move_from = ai_state[2];
+                    move_to = ai_state[3];
+                    call(legal_move);
+                    if (move_ok == 1) {
+                        call(finish_turn);
+                    }
+                } else {
+                    call(start_status);
+                }
+            }
+            if ((status_scan[0] == 0) & (ai_state[0] == 0)) {
+                if ((mode == 1) | (((mode == 0) | (mode == 3)) & (((color == 0) & (chess_side == -1)) | ((color == 1) & (chess_side == 1))))) {
+                    call(start_cpu);
+                }
+            }
+        }
+    }
+}

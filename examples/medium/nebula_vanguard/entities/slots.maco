@@ -1,0 +1,21 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Types 0/1/2 are reserved by the shared platform runtime.  This game never
+// spawns them, so no automatic platform physics or camera scrolling runs.
+ENTITY SlotPlayer {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY SlotEnemy {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY SlotItem {
+    ON_CREATE {
+        graph = 0;
+    }
+}

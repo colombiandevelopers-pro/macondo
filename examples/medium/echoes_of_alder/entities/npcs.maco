@@ -1,0 +1,47 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Villagers and the two house residents.  Dialogue ids are literal branches in
+// the controller so 8-bit ports do not need string buffers.
+ENTITY Npc {
+    ON_CREATE {
+        v0 = npc_kind;
+        if (v0 == 0) {
+            graph = SPR_ELDER;
+        }
+        if (v0 == 1) {
+            graph = SPR_HEALER;
+        }
+        if (v0 == 2) {
+            graph = SPR_VILLAGER;
+        }
+    }
+
+    ON_UPDATE {
+        if (world_active == 1) {
+            if (dialog_timer == 0) {
+                if (collision(Player)) {
+                    if (key_pressed(FIRE)) {
+                        dialog_timer = DIALOG_FRAMES;
+                        play_sound(SFX_TALK);
+                        if (v0 == 0) {
+                            dialog_id = 3;
+                        }
+                        if (v0 == 1) {
+                            dialog_id = 2;
+                            hearts = HEARTS_MAX;
+                        }
+                        if (v0 == 2) {
+                            if (has_sword == 0) {
+                                dialog_id = 3;
+                            } else {
+                                dialog_id = 8;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}

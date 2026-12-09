@@ -1,0 +1,40 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// One Maco entity per Chipmunk body. v0 is its stable index in the current
+// Chipmunk space, copied synchronously during spawn. Each entity reads its
+// own position after the Controller has advanced physics once per frame.
+ENTITY PhysicsBody {
+    ON_CREATE {
+        v0 = body_index;
+        graph = physics_sprite(v0, 0);
+        x = physics_x(v0, 0);
+        y = physics_y(v0, 0);
+    }
+    ON_UPDATE {
+        x = physics_x(v0, 0);
+        y = physics_y(v0, 0);
+    }
+}
+
+// A joint is shown with five separate dot entities. Each dot stores its joint
+// index in v0 and its interpolation position (0..4) in v1.
+ENTITY JointDot {
+    ON_CREATE {
+        v0 = link_index;
+        v1 = link_part;
+        graph = 5;
+        x = physics_link_x(v0, v1);
+        y = physics_link_y(v0, v1);
+    }
+    ON_UPDATE {
+        x = physics_link_x(v0, v1);
+        y = physics_link_y(v0, v1);
+    }
+}
+
+// The green ring is a static visualization of the scene's Chipmunk sensor.
+ENTITY SensorGraphic {
+    ON_CREATE {
+        graph = 4;
+    }
+}

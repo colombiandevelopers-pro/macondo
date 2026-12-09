@@ -1,0 +1,40 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// The platform controller moves the player; this event handles its animation.
+ENTITY Player {
+    ON_CREATE
+    graph = SPR_PLAYER_WALK1;
+    flip = 0;
+    v1 = 0;
+
+    ON_UPDATE
+    graph = SPR_PLAYER_WALK1;
+    if (key_down(LEFT)) {
+        flip = 1;
+        v1 += 1;
+        if (v1 > 11) {
+            v1 = 0;
+        }
+        graph = SPR_PLAYER_WALK1;
+        if (v1 > 5) {
+            graph = SPR_PLAYER_WALK2;
+        }
+    }
+    if (key_down(RIGHT)) {
+        flip = 0;
+        v1 += 1;
+        if (v1 > 11) {
+            v1 = 0;
+        }
+        graph = SPR_PLAYER_WALK1;
+        if (v1 > 5) {
+            graph = SPR_PLAYER_WALK2;
+        }
+    }
+    if (game_state == 1) {
+        if (collision(Enemy)) {
+            game_state = 2;
+            destroy();
+        }
+    }
+}

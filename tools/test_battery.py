@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Build and run the engine-validation battery on every emulatable port.
+
+The battery (``examples/test/test_battery/main.maco``) draws two bouncing
+sprites, prints text and plays looping music plus a periodic effect. For each
+port this script:
+
+  1. compiles the ROM/image with ``macoc --port``;
+  2. runs it headlessly through a libretro core and captures the last frame
+     (PPM) and the stereo audio (WAV);
+  3. checks the renderer drew non-black pixels and the audio path emitted
+     non-zero samples.
+
+Desktop (``windows``) has no emulator: it is exercised through the real VM
+(``src/vm/vm.c``) which reports music/sound/sprite/text draw counts.
+
+A port whose SDK, core or firmware is absent is recorded as SKIP, never FAIL.
+Results land in ``build/exports/battery-validation/`` as ``report.json`` and
+``report.md``. This is a boot/render/audio smoke check, not a listening test or
+physical-hardware certification.
+
+Usage:
+  python tools/test_battery.py                 # every port
+  python tools/test_battery.py --ports gba,nes,ps1
+  python tools/test_battery.py --workers 4
+"""
+import argparse
+import array
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import emulator_paths
+
+ROOT = Path(__file__).resolve().parent.parent
+MAIN = ROOT / 'examples/test/test_battery/main.maco'
+COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
+RUNNER = ROOT / 'tools/run_libretro_frame.py'
+CC = os.environ.get('MACO_TEST_CC') or (
+    str(ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe') if os.name == 'nt' else 'cc')
+CORES = emulator_paths.cores_dir()
+SYSTEM = emulator_paths.system_dir()
+OUT = ROOT / 'build/exports/battery-validation'
+
+# port -> runtime description. ``core`` is the libretro core basename; None
+# means "build only, no emulator core is available here".
+PORTS = [
+    dict(port='windows', kind='desktop'),
+    dict(port='gb', core='gambatte_libretro', suffix='.gb'),
+    dict(port='gbc', core='gambatte_libretro', suffix='.gbc'),
+    dict(port='nes', core='nestopia_libretro', suffix='.nes'),
+    dict(port='snes', core='snes9x_libretro', suffix='.sfc'),
+    dict(port='gba', core='mgba_libretro', suffix='.gba'),
+    dict(port='genesis', core='genesis_plus_gx_libretro', suffix='.bin'),
+    dict(port='sms', core='genesis_plus_gx_libretro', suffix='.sms'),
+    dict(port='gg', core='genesis_plus_gx_libretro', suffix='.gg'),
+    dict(port='pce', core='mednafen_pce_fast_libretro', suffix='.pce'),
+    dict(port='sg1000', core='gearsystem_libretro', suffix='.sg'),
+    dict(port='coleco', core='gearcoleco_libretro', suffix='.col'),
+    dict(port='msx', core='bluemsx_libretro', suffix='.rom',
+         firmware=['Machines/MSX - C-BIOS/cbios_main_msx1.rom']),
+    dict(port='atari8', core='atari800_libretro', suffix='.xex'),
+    dict(port='atari5200', core='atari800_libretro', suffix='.a52'),
+    dict(port='lynx', core='mednafen_lynx_libretro', suffix='.lnx',
+         firmware=['lynxboot.img']),
+    dict(port='c64', core='vice_x64_libretro', suffix='.prg'),
+    dict(port='wswan', core='mednafen_wswan_libretro', suffix='.ws'),
+    dict(port='zx', core='fuse_libretro', suffix='.tap'),
+    dict(port='cpc', core='crocods_libretro', suffix='.dsk'),
+    dict(port='apple2', core='applewin_libretro', suffix='.dsk'),
+    dict(port='bbc', core='b2_libretro', suffix='.ssd'),
+    dict(port='vic20', core='vice_xvic_libretro', suffix='.prg', frames=420),
+    dict(port='atari7800', core='prosystem_libretro', suffix='.a78'),
+    dict(port='ngpc', core='mednafen_ngp_libretro', suffix='.ngc'),
+    dict(port='ps1', core='pcsx_rearmed_libretro', suffix='.cue'),
+    dict(port='dreamcast', core='flycast_libretro', suffix='.cdi',
+         firmware=['dc/dc_boot.bin', 'dc/dc_flash.bin'],
+         kind='hw_emulator', frames=1000),
+    dict(port='saturn', core='mednafen_saturn_libretro', suffix='.cue',
+         firmware=['mpr-17933.bin']),
+    dict(port='n64', core='parallel_n64_libretro', suffix='.z64'),
+    dict(port='jaguar', core='virtualjaguar_libretro', suffix='.cof'),
+    dict(port='neogeo', core=None, suffix='.zip', kind='mame'),
+    dict(port='atari2600', core='stella_libretro', suffix='.a26'),
+    dict(port='vectrex', core='vecx_libretro', suffix='.vec', frames=2000,
+         min_nonblack=1),
+    dict(port='intv', core='freeintv_libretro', suffix='.int',
+         firmware=['exec.bin', 'grom.bin'], frames=450),
+]
+
+
+def run(argv, timeout=600):
+    result = subprocess.run([str(x) for x in argv], cwd=ROOT,
+                            capture_output=True, text=True, errors='replace',
+                            timeout=timeout)
+    return result
+
+
+def core_path(core):
+    suffix = '.dll' if os.name == 'nt' else ('.dylib' if sys.platform == 'darwin' else '.so')
+    return CORES / (core + suffix)
+
+
+def firmware_ok(spec):
+    for name in spec.get('firmware', []):
+        if not (SYSTEM / name).is_file():
+            return False
+    return True
+
+
+def build(port, workdir):
+    suffix = {'windows': '.pcode'}.get(port) or next(
+        (s['suffix'] for s in PORTS if s['port'] == port), None) or '.bin'
+    out = workdir / ('game' + suffix)
+    result = run([COMPILER, '--port', port, MAIN, out])
+    if result.returncode != 0:
+        return {'build': 'FAIL', 'build_log': (result.stdout + result.stderr)[-4000:]}
+    if not out.is_file():
+        return {'build': 'FAIL', 'build_log': 'compiler returned 0 but no output file'}
+    return {'build': 'OK', 'rom': str(out), 'bytes': out.stat().st_size,
+            'build_log': (result.stdout + result.stderr)[-4000:]}
+
+
+def run_desktop(workdir):
+    probe = workdir / ('vm_probe.exe' if os.name == 'nt' else 'vm_probe')
+    compile_result = run([CC, '-std=c99', ROOT / 'tools/test_battery_vm.c',
+                          ROOT / 'src/vm/vm.c', '-o', probe])
+    if compile_result.returncode != 0:
+        return {'run': 'FAIL', 'log': compile_result.stdout + compile_result.stderr}
+    result = run([probe, str(workdir / 'game.pcode')], timeout=60)
+    text = result.stdout + result.stderr
+    match = re.search(r'music=(\d+) sounds=(\d+) sprites=(\d+) texts=(\d+) backgrounds=(\d+)', text)
+    record = {'run': 'OK' if result.returncode == 0 else 'FAIL', 'log': text[-2000:]}
+    if match:
+        record.update(music=int(match.group(1)), sounds=int(match.group(2)),
+                      sprites=int(match.group(3)), texts=int(match.group(4)),
+                      backgrounds=int(match.group(5)))
+    return record
+
+
+def run_emulator(spec, rom, workdir):
+    if spec.get('no_headless'):
+        return {'run': 'SKIP', 'log': 'headless: ' + spec['no_headless']}
+    core = spec.get('core')
+    if not core:
+        return {'run': 'SKIP', 'log': 'no libretro core configured for this port'}
+    path = core_path(core)
+    if not path.is_file():
+        return {'run': 'SKIP', 'log': f'missing core: {path}'}
+    if not firmware_ok(spec):
+        return {'run': 'SKIP', 'log': 'missing firmware/BIOS in ' + str(SYSTEM)}
+    frames = spec.get('frames', 300)
+    min_nonblack = spec.get('min_nonblack', 50)
+    ppm = workdir / 'frame.ppm'
+    wav = workdir / 'audio.wav'
+    result = run([sys.executable, str(RUNNER), str(path), str(rom), str(ppm),
+                  '--frames', str(frames), '--audio-wav', str(wav),
+                  '--system-dir', str(SYSTEM)], timeout=900)
+    text = result.stdout + result.stderr
+    nonblack_match = re.search(r'non-black pixels (\d+)', text)
+    peak_match = re.search(r'audio peak (\d+)', text)
+    nonblack = int(nonblack_match.group(1)) if nonblack_match else 0
+    peak = int(peak_match.group(1)) if peak_match else 0
+    record = {'frames': frames, 'nonblack': nonblack, 'audio_peak': peak,
+              'log': text[-2000:]}
+    if result.returncode != 0:
+        record['run'] = 'FAIL'
+        return record
+    render_ok = nonblack >= min_nonblack
+    audio_ok = peak > 0
+    record['run'] = 'OK' if render_ok and audio_ok else 'FAIL'
+    record['render_ok'] = render_ok
+    record['audio_ok'] = audio_ok
+    if not render_ok:
+        record['log'] += f'\n[render] {nonblack} non-black pixels < {min_nonblack}'
+    if not audio_ok:
+        record['log'] += '\n[audio] no non-zero samples captured'
+    return record
+
+
+def run_hw_emulator(spec, rom, workdir):
+    """Run GPU-only libretro cores (e.g. Flycast for Dreamcast) via WGL FBO."""
+    core = spec.get('core')
+    path = core_path(core)
+    if not path.is_file():
+        return {'run': 'SKIP', 'log': f'missing core: {path}'}
+    if not firmware_ok(spec):
+        return {'run': 'SKIP', 'log': 'missing firmware/BIOS in ' + str(SYSTEM)}
+    harness = OUT / ('console_hw_headless.exe' if os.name == 'nt' else 'console_hw_headless')
+    src = ROOT / 'tools/console_hw_headless.c'
+    if not harness.is_file() or harness.stat().st_mtime < src.stat().st_mtime:
+        compile_res = run([CC, '-O2', str(src), '-o', str(harness), '-lopengl32', '-lgdi32'])
+        if compile_res.returncode != 0:
+            return {'run': 'FAIL', 'log': compile_res.stdout + compile_res.stderr}
+    frames = spec.get('frames', 1000)
+    min_nonblack = spec.get('min_nonblack', 50)
+    ppm = workdir / 'frame.ppm'
+    wav = workdir / 'audio.wav'
+    result = run([str(harness), str(path), str(rom), str(ppm), str(frames), str(wav), str(SYSTEM)],
+                 timeout=900)
+    text = result.stdout + result.stderr
+    nonblack_match = re.search(r'non-black pixels (\d+)', text)
+    peak_match = re.search(r'audio peak (\d+)', text)
+    nonblack = int(nonblack_match.group(1)) if nonblack_match else 0
+    peak = int(peak_match.group(1)) if peak_match else 0
+    record = {'frames': frames, 'nonblack': nonblack, 'audio_peak': peak,
+              'log': text[-2000:]}
+    render_ok = nonblack >= min_nonblack
+    audio_ok = peak > 0
+    record['run'] = 'OK' if (result.returncode == 0 and render_ok and audio_ok) else 'FAIL'
+    record['render_ok'] = render_ok
+    record['audio_ok'] = audio_ok
+    if not render_ok:
+        record['log'] += f'\n[render] {nonblack} non-black pixels < {min_nonblack}'
+    if not audio_ok:
+        record['log'] += '\n[audio] no non-zero samples captured'
+    return record
+
+
+def run_mame_neogeo(spec, rom, workdir):
+    """Boot the Neo Geo cart through standalone MAME (software-list).
+
+    The Neo Geo export is a MAME software-list cartridge, so it is exercised
+    with MAME rather than a libretro core. Audio is captured with ``-wavwrite``
+    and the render is probed by reading the fix-layer and sprite RAM.
+    """
+    mame = Path(os.environ.get('MACO_MAME') or (
+        'C:/Users/Incheon/Downloads/emulators/neogeo mame0289b_x64/mame.exe'
+        if os.name == 'nt' else 'mame'))
+    if not mame.is_file():
+        return {'run': 'SKIP', 'log': f'missing standalone MAME: {mame}'}
+    build_dir = ROOT / 'build/exports/neogeo-native'
+    cart_zip = build_dir / 'macondo.zip'
+    cart_xml = build_dir / 'macondo.xml'
+    if not cart_zip.is_file() or not cart_xml.is_file():
+        return {'run': 'SKIP', 'log': 'Neo Geo cart (macondo.zip/macondo.xml) not found'}
+    tick_addr = 0
+    map_text = (build_dir / 'macondo.map').read_text(errors='replace')
+    match = re.search(r'0x([0-9a-fA-F]+)\s+maco_v0\b', map_text)
+    if match:
+        tick_addr = int(match.group(1), 16)
+    (workdir / 'hash').mkdir(parents=True, exist_ok=True)
+    (workdir / 'roms' / 'neogeo').mkdir(parents=True, exist_ok=True)
+    shutil.copy2(cart_xml, workdir / 'hash' / 'neogeo.xml')
+    shutil.copy2(cart_zip, workdir / 'roms' / 'neogeo' / 'game.zip')
+    rompath = str(workdir / 'roms')
+    bios = mame.parent / 'roms' / 'neogeo.zip'
+    if bios.is_file():
+        rompath += ';' + str(bios.parent)
+    lua = workdir / 'probe.lua'
+    lua.write_text(
+        'local sp = manager.machine.devices[":maincpu"].spaces["program"]\n'
+        'local fix, spr, t0, t1, f = 0, 0, 0, 0, 0\n'
+        'emu.register_frame_done(function()\n'
+        '  f = f + 1\n'
+        f'  if f == 120 then t0 = sp:read_u16({tick_addr}) end\n'
+        '  if f == 240 then\n'
+        f'    t1 = sp:read_u16({tick_addr})\n'
+        '    for i = 0, 0x7FF do\n'
+        '      if sp:read_u8(0x300000 + i) ~= 0 then fix = fix + 1 end\n'
+        '      if sp:read_u8(0x380000 + i) ~= 0 then spr = spr + 1 end\n'
+        '    end\n'
+        '    print(string.format("RESULT tick0=%d tick1=%d fix_nonzero=%d spr_nonzero=%d", t0, t1, fix, spr))\n'
+        '  end\n'
+        'end)\n', encoding='ascii')
+    wav = workdir / 'audio.wav'
+    result = run([str(mame), 'neogeo', '-cart1', 'neogeo:game',
+                  '-rompath', rompath, '-hashpath', str(workdir / 'hash'),
+                  '-video', 'none', '-wavwrite', str(wav),
+                  '-nothrottle', '-autoboot_delay', '0',
+                  '-autoboot_script', str(lua), '-seconds_to_run', '10'], timeout=300)
+    text = result.stdout + result.stderr
+    record = {'log': text[-2000:], 'audio_peak': wav_peak(wav)}
+    match = re.search(r'RESULT tick0=(\d+) tick1=(\d+) fix_nonzero=(\d+) spr_nonzero=(\d+)', text)
+    if not match:
+        record['run'] = 'FAIL'
+        record['log'] += '\n[neogeo] no MAME probe result'
+        return record
+    tick0, tick1, fix, spr = (int(g) for g in match.groups())
+    render_ok = fix > 0 and spr > 0 and tick0 > 0
+    audio_ok = record['audio_peak'] > 0
+    record.update(nonblack=fix + spr, render_ok=render_ok, audio_ok=audio_ok,
+                  run='OK' if render_ok and audio_ok else 'FAIL')
+    if not render_ok:
+        record['log'] += f'\n[render] fix={fix} spr={spr} tick0={tick0} tick1={tick1}'
+    if not audio_ok:
+        record['log'] += '\n[audio] no non-zero samples captured'
+    return record
+
+
+def wav_peak(path):
+    try:
+        with wave.open(str(path), 'rb') as sound:
+            count = sound.getnframes()
+            width = sound.getsampwidth()
+            channels = sound.getnchannels()
+            data = sound.readframes(count)
+        if width == 2 and data:
+            samples = array.array('h', data[:count * channels * 2])
+            return max((abs(sample) for sample in samples), default=0)
+        return 1 if any(data) else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def check(port):
+    spec = next(s for s in PORTS if s['port'] == port)
+    with tempfile.TemporaryDirectory(prefix=f'battery-{port}-', dir=OUT) as name:
+        workdir = Path(name)
+        record = {'port': port, 'kind': spec.get('kind', 'emulator'),
+                  'core': spec.get('core'), 'suffix': spec.get('suffix')}
+        try:
+            record.update(build(port, workdir))
+        except subprocess.TimeoutExpired:
+            record['build'] = 'TIMEOUT'
+        if record.get('build') == 'OK':
+            if spec.get('kind') == 'desktop':
+                record.update(run_desktop(workdir))
+            elif spec.get('kind') == 'mame':
+                record.update(run_mame_neogeo(spec, Path(record['rom']), workdir))
+            elif spec.get('kind') == 'hw_emulator':
+                record.update(run_hw_emulator(spec, Path(record['rom']), workdir))
+            else:
+                record.update(run_emulator(spec, Path(record['rom']), workdir))
+            for ext in ('.ppm', '.wav'):
+                src = workdir / ('frame' + ext)
+                if src.is_file():
+                    dest = OUT / f'{port}{ext}'
+                    os.replace(src, dest)
+        return record
+
+
+def verdict(record):
+    if record.get('build') != 'OK':
+        return 'SKIP' if record['build'] == 'SKIP' else 'FAIL'
+    if record.get('run') == 'OK':
+        return 'PASS'
+    if record.get('run') == 'SKIP':
+        return 'BUILD'
+    return 'FAIL'
+
+
+def markdown(records):
+    lines = ['# Engine validation battery - results', '',
+             'Automated boot/render/audio smoke check. `PASS` = built and the',
+             'emulator rendered non-black pixels and emitted non-zero audio.',
+             '`BUILD` = built but not emulated here (no core/firmware, or the core',
+             'is not headless-compatible). `FAIL` = a check did not pass.',
+             'See `report.json` for the full logs.', '',
+             '| Port | Build | Run | Render | Audio |',
+             '| --- | --- | --- | ---: | ---: |']
+    for record in records:
+        build = record.get('build', '?')
+        run_state = record.get('run', '?')
+        if record.get('kind') == 'desktop':
+            render = f"music {record.get('music', '?')} / sprites {record.get('sprites', '?')}"
+            audio = f"sounds {record.get('sounds', '?')}"
+        elif record.get('kind') == 'mame':
+            render = f"fix+spr {record.get('nonblack', '?')} non-zero"
+            audio = str(record.get('audio_peak', '?'))
+        else:
+            nonblack = record.get('nonblack')
+            peak = record.get('audio_peak')
+            render = str(nonblack) if nonblack is not None else '-'
+            audio = str(peak) if peak is not None else '-'
+        lines.append(f"| {record['port']} | {build} | {run_state} | {render} | {audio} |")
+    lines += ['', 'Desktop is exercised through the real VM (music/sound/sprite/text',
+              'draw counts), not an emulator. Console `Render`/`Audio` columns are',
+              'non-black pixels and peak sample from the libretro capture.',
+              'Neo Geo render is the non-zero fix-layer/sprite RAM byte count from MAME.']
+    return '\n'.join(lines) + '\n'
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--ports', default='all',
+                        help="comma-separated ports or 'all' (default)")
+    parser.add_argument('--workers', type=int, default=1)
+    args = parser.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    selected = PORTS if args.ports == 'all' else [
+        s for s in PORTS if s['port'] in args.ports.split(',')]
+    records = []
+    if args.workers <= 1:
+        for spec in selected:
+            record = check(spec['port'])
+            print(json.dumps(record), flush=True)
+            records.append(record)
+    else:
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            for record in pool.map(check, [s['port'] for s in selected]):
+                print(json.dumps(record), flush=True)
+                records.append(record)
+    records.sort(key=lambda r: r['port'])
+    for record in records:
+        record['verdict'] = verdict(record)
+    (OUT / 'report.json').write_text(json.dumps(records, indent=2) + '\n', encoding='utf-8')
+    (OUT / 'report.md').write_text(markdown(records), encoding='utf-8')
+    passed = sum(1 for r in records if r['verdict'] == 'PASS')
+    built = sum(1 for r in records if r['verdict'] in ('PASS', 'BUILD'))
+    failed = sum(1 for r in records if r['verdict'] == 'FAIL')
+    print(f'\nBattery: {len(records)} ports, {passed} PASS, {built - passed} BUILD-only, '
+          f'{failed} FAIL. Report: {OUT / "report.md"}')
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

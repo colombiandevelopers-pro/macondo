@@ -1,0 +1,13 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+int count=0;
+int after=0;
+FUNCTION recurse() {
+    count += 1;
+    call(recurse);
+    count += 100;
+}
+WORLD {
+    call(recurse);
+    after = 1;
+}

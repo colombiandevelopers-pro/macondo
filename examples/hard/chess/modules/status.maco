@@ -1,0 +1,295 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Incremental terminal-position scan; work is spread across frames.
+// [0]=active [1]=source [2]=destination [3]=iteration budget
+// [4]=in check [5]=candidate [6]=one expensive test completed [7]=half-moves.
+int status_scan[8];
+int ai_state[2330];
+int think_board[128];
+int game_result=0;
+
+FUNCTION start_status() {
+    status_scan[0] = 1;
+    status_scan[1] = 0;
+    status_scan[2] = 0;
+    game_result = 0;
+    king_square = -1;
+    king_scan = 0;
+    while (king_scan < 128) {
+        if (board[king_scan] == chess_side * 6) {
+            king_square = king_scan;
+        }
+        king_scan += 1;
+    }
+    attack_square = king_square;
+    attack_side = -chess_side;
+    call(square_attacked);
+    status_scan[4] = attacked;
+    call(insufficient_material);
+}
+
+FUNCTION finish_turn() {
+    if (((mode == 0) | (mode == 3)) & ((move_target != 0) | (move_special == 1))) {
+        emotion = 1;
+        if (((color == 0) & (chess_side == 1)) | ((color == 1) & (chess_side == -1))) {
+            emotion = 2;
+        }
+    }
+    status_scan[7] = status_scan[7] + 1;
+    if ((move_piece == 1) | (move_piece == -1) | (move_target != 0) | (move_special == 1)) {
+        status_scan[7] = 0;
+    }
+    call(apply_move);
+    call(history_begin);
+    call(start_status);
+}
+
+// Search is iterative: each frame stores its cursors, alpha/beta and undo data
+// in ai_state. The displayed board is copied before the first speculative move.
+FUNCTION start_cpu() {
+    chess_scan = 0;
+    while (chess_scan < 128) {
+        think_board[chess_scan] = board[chess_scan];
+        chess_scan += 1;
+    }
+    ai_state[0] = 1;
+    ai_state[1] = -30000;
+    ai_state[4] = 0;
+    ai_state[6] = depth;
+    if (mode == 3) {
+        ai_state[6] = profile_depth;
+    }
+    ai_state[7] = 0;
+    ai_state[9] = chess_side;
+    ai_state[18] = -30000;
+    ai_state[19] = 30000;
+    ai_state[20] = 0;
+    ai_state[30] = 0;
+    ai_state[31] = 0;
+    status_scan[0] = 1;
+    status_scan[1] = 0;
+    status_scan[2] = 0;
+}
+
+// Determine check without disturbing the search cursors.
+FUNCTION search_check() {
+    king_square = -1;
+    king_scan = 0;
+    while (king_scan < 128) {
+        if (board[king_scan] == chess_side * 6) {
+            king_square = king_scan;
+        }
+        king_scan += 1;
+    }
+    attack_square = king_square;
+    attack_side = -chess_side;
+    call(square_attacked);
+}
+
+// ai_state[5] carries the negated child score into the parent.
+FUNCTION search_pop() {
+    ai_state[7] = ai_state[7] - 1;
+    chess_scan = 16 + ai_state[7] * 16;
+    chess_side = -chess_side;
+    castle_rights = ai_state[chess_scan + 12];
+    ep_square = ai_state[chess_scan + 13];
+    board[ai_state[chess_scan + 5]] = ai_state[chess_scan + 7];
+    board[ai_state[chess_scan + 6]] = ai_state[chess_scan + 8];
+    if (ai_state[chess_scan + 9] == 1) {
+        board[ai_state[chess_scan + 6] + chess_side * 16] = -chess_side;
+    }
+    if (ai_state[chess_scan + 9] == 2) {
+        board[ai_state[chess_scan + 10]] = board[ai_state[chess_scan + 11]];
+        board[ai_state[chess_scan + 11]] = 0;
+    }
+    status_scan[1] = ai_state[chess_scan];
+    status_scan[2] = ai_state[chess_scan + 1];
+    if (ai_state[5] > ai_state[chess_scan + 2]) {
+        ai_state[chess_scan + 2] = ai_state[5];
+        if (ai_state[7] == 0) {
+            ai_state[1] = ai_state[5];
+            ai_state[2] = ai_state[chess_scan + 5];
+            ai_state[3] = ai_state[chess_scan + 6];
+            ai_state[4] = 1;
+        }
+    }
+    if (ai_state[chess_scan + 2] >= ai_state[chess_scan + 3]) {
+        status_scan[1] = 128;
+    }
+}
+
+FUNCTION search_push() {
+    chess_scan = 16 + ai_state[7] * 16;
+    ai_state[chess_scan] = status_scan[1];
+    ai_state[chess_scan + 1] = status_scan[2];
+    ai_state[chess_scan + 4] = 1;
+    ai_state[chess_scan + 5] = move_from;
+    ai_state[chess_scan + 6] = move_to;
+    ai_state[chess_scan + 7] = move_piece;
+    ai_state[chess_scan + 8] = move_target;
+    ai_state[chess_scan + 9] = move_special;
+    ai_state[chess_scan + 10] = rook_from;
+    ai_state[chess_scan + 11] = rook_to;
+    ai_state[chess_scan + 12] = castle_rights;
+    ai_state[chess_scan + 13] = ep_square;
+    call(apply_move);
+    ai_state[7] = ai_state[7] + 1;
+    if (ai_state[7] >= ai_state[6] + 4) {
+        call(evaluate_chess);
+        ai_state[5] = -chess_score;
+        call(search_pop);
+    } else {
+        // Child's window is [-beta, -alpha].
+        ai_state[chess_scan + 18] = -ai_state[chess_scan + 3];
+        ai_state[chess_scan + 19] = -ai_state[chess_scan + 2];
+        ai_state[chess_scan + 20] = 0;
+        ai_state[chess_scan + 30] = 0;
+        ai_state[chess_scan + 31] = 0;
+        status_scan[1] = 0;
+        status_scan[2] = 0;
+        if (ai_state[7] >= ai_state[6]) {
+            call(search_check);
+            chess_scan = 16 + ai_state[7] * 16;
+            ai_state[chess_scan + 14] = attacked;
+            ai_state[chess_scan + 15] = 1;
+            if (attacked == 0) {
+                call(evaluate_chess);
+                chess_scan = 16 + ai_state[7] * 16;
+                if (chess_score > ai_state[chess_scan + 2]) {
+                    ai_state[chess_scan + 2] = chess_score;
+                }
+                if (ai_state[chess_scan + 2] >= ai_state[chess_scan + 3]) {
+                    ai_state[chess_scan + 4] = 1;
+                    status_scan[1] = 128;
+                }
+            }
+        }
+    }
+}
+
+FUNCTION search_done() {
+    chess_scan = 16 + ai_state[7] * 16;
+    if (ai_state[chess_scan + 4] == 0) {
+        // Quiet nodes with no captures retain stand-pat. In check, all
+        // evasions were generated and no legal move means mate.
+        if ((ai_state[chess_scan + 15] == 0) | (ai_state[chess_scan + 14] == 1)) {
+            call(search_check);
+            chess_scan = 16 + ai_state[7] * 16;
+            ai_state[chess_scan + 2] = 0;
+            if (attacked == 1) {
+                ai_state[chess_scan + 2] = -29000 + ai_state[7];
+            }
+        }
+    }
+    if (ai_state[7] == 0) {
+        ai_state[0] = 2;
+        status_scan[0] = 0;
+    } else {
+        ai_state[5] = -ai_state[chess_scan + 2];
+        call(search_pop);
+    }
+}
+
+FUNCTION step_status() {
+    if (ai_state[153] == 1) {
+        call(history_step);
+        return;
+    }
+    status_scan[3] = 0;
+    status_scan[6] = 0;
+    while ((status_scan[3] < 32) & (status_scan[6] == 0) & (status_scan[0] == 1)) {
+        if (status_scan[1] >= 128) {
+            if (ai_state[0] == 1) {
+                call(search_done);
+            } else {
+                status_scan[0] = 0;
+                game_result = 2;
+                if (status_scan[4] == 1) {
+                    game_result = 1;
+                }
+                screen = 4;
+            }
+        } else {
+            move_from = status_scan[1];
+            if (((move_from & 0x88) != 0) | (board[move_from] * chess_side <= 0)) {
+                status_scan[1] = status_scan[1] + 1;
+                status_scan[2] = 0;
+            } else {
+                move_to = status_scan[2];
+                status_scan[5] = 0;
+                if (((move_to & 0x88) == 0) & (board[move_to] * chess_side <= 0)) {
+                    move_piece = board[move_from] * chess_side;
+                    rank_delta = (move_to >> 4) - (move_from >> 4);
+                    file_delta = (move_to & 7) - (move_from & 7);
+                    if (rank_delta < 0) {
+                        rank_delta = -rank_delta;
+                    }
+                    if (file_delta < 0) {
+                        file_delta = -file_delta;
+                    }
+                    if ((move_piece == 1) & (rank_delta <= 2) & (file_delta <= 1)) {
+                        status_scan[5] = 1;
+                    }
+                    if ((move_piece == 2) & (rank_delta * file_delta == 2) & (rank_delta + file_delta == 3)) {
+                        status_scan[5] = 1;
+                    }
+                    if ((move_piece == 3) & (rank_delta == file_delta)) {
+                        status_scan[5] = 1;
+                    }
+                    if ((move_piece == 4) & ((rank_delta == 0) | (file_delta == 0))) {
+                        status_scan[5] = 1;
+                    }
+                    if ((move_piece == 5) & ((rank_delta == file_delta) | (rank_delta == 0) | (file_delta == 0))) {
+                        status_scan[5] = 1;
+                    }
+                    if ((move_piece == 6) & (rank_delta <= 1) & (file_delta <= 2)) {
+                        status_scan[5] = 1;
+                    }
+                }
+                status_scan[2] = status_scan[2] + 1;
+                if (status_scan[2] >= 128) {
+                    status_scan[2] = 0;
+                    status_scan[1] = status_scan[1] + 1;
+                }
+                if ((status_scan[5] == 1) & (ai_state[0] == 1) & (ai_state[7] >= ai_state[6])) {
+                    chess_scan = 16 + ai_state[7] * 16;
+                    if (ai_state[chess_scan + 14] == 0) {
+                        if (board[move_to] == 0) {
+                            status_scan[5] = 0;
+                            if ((move_piece == 1) & (move_to == ep_square)) {
+                                status_scan[5] = 1;
+                            }
+                            if ((move_piece == 1) & (((move_to >> 4) == 0) | ((move_to >> 4) == 7))) {
+                                status_scan[5] = 1;
+                            }
+                        }
+                    }
+                }
+                if (status_scan[5] == 1) {
+                    status_scan[6] = 1;
+                    call(legal_move);
+                    if (move_ok == 1) {
+                        if (ai_state[0] == 1) {
+                            call(search_push);
+                        } else {
+                            status_scan[0] = 0;
+                            if (status_scan[7] >= 100) {
+                                game_result = 3;
+                                screen = 4;
+                            }
+                            if (ai_state[154] == 1) {
+                                game_result = 4;
+                                screen = 4;
+                            }
+                            if (ai_state[158] == 1) {
+                                game_result = 5;
+                                screen = 4;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        status_scan[3] = status_scan[3] + 1;
+    }
+}

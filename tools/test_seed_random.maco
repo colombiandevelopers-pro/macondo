@@ -1,0 +1,13 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+int result=0;
+ENTITY SeedTest {
+    ON_CREATE {
+        seed_random(123);
+        v0 = random(0, 1000);
+        result = v0;
+    }
+}
+WORLD {
+    spawn(SeedTest, 0, 0);
+}

@@ -1,0 +1,45 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// End-to-end test for integer math, string services and scripted tilemaps.
+int result=0;
+int length=0;
+int position=0;
+int number=0;
+int width=0;
+int height=0;
+int tile=0;
+int solid=0;
+int event=0;
+int math1=0;
+int math2=0;
+int math3=0;
+string text="HELLO|WORLD|MACONDO";
+string part="";
+string formatted="";
+string number_text="";
+string visible="";
+
+WORLD {
+    len(text, length);
+    find(text, "WORLD", position);
+    tonum("-123", number);
+    sub(text, 0, 5, visible);
+    split(text, "|", 1, part);
+    tostr(77, number_text);
+    format("HP {}/{}", 3, 9, formatted);
+    draw_string(visible, 16, 16);
+    map_create(8, 6, 0);
+    map_generate(16, 12, 42, 2, 1);
+    map_width(width);
+    map_height(height);
+    map_set(2, 3, 5);
+    map_get(2, 3, tile);
+    map_set_solid(2, 3, 1);
+    map_solid_at(40, 56, solid);
+    map_event_set(2, 3, 7);
+    map_event_at(40, 56, event);
+    math1 = sin(90) + cos(0) + abs(-5);
+    math2 = clamp(30, 0, 10) + min(4, 2) + max(4, 2);
+    math3 = lerp(0, 100, 50) + floor(-375) + ceil(375);
+    result = length + position + number;
+}

@@ -1,0 +1,4 @@
+/.toolchain/
+/documentation/*
+!/documentation/*.html
+/build/

@@ -1,0 +1,349 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Procedural cavern: scripted tilemap generation, cell queries/mutations and
+// per-cell events. Desktop owns an in-memory 64x20 map; 8/16-bit targets use
+// two equivalent Tiled maps and the shared platform physics. See README.md.
+
+#define SPR_HERO 10
+#define SPR_HERO_WALK 11
+#define SPR_SLIME 12
+#define SPR_SLIME_WALK 13
+#define SPR_COIN 14
+#define SPR_COIN_SPIN 15
+#define TILE_CAVE 20
+#define MAP_CAVE_A 21
+#define MAP_CAVE_B 22
+#define FONT_MAIN 1
+// GBA's native asset budget allows one sound and one music track.
+#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#define SFX_COIN 1
+#define SFX_HIT 1
+#define SFX_LEVEL 1
+#else
+#define SFX_COIN 1
+#define SFX_HIT 2
+#define SFX_LEVEL 3
+#endif
+#define MUSIC_THEME 1
+
+int game_state=1;
+int level=0;
+int seed=1234;
+int score=0;
+int coins=0;
+int hp=3;
+int frame=0;
+int hero_x=24;
+int hero_y=120;
+int last_hero_x=0;
+int event=0;
+int tile=0;
+int solid=0;
+int map_w=0;
+int map_h=0;
+int cell_x=0;
+int cell_y=0;
+int spawn_x=0;
+int spawn_y=0;
+
+#if MACONDO_GB
+ASSET sprite SPR_HERO "assets/gb/hero.bmp";
+ASSET sprite SPR_HERO_WALK "assets/gb/hero_walk.bmp";
+ASSET sprite SPR_SLIME "assets/gb/slime.bmp";
+ASSET sprite SPR_SLIME_WALK "assets/gb/slime_walk.bmp";
+ASSET sprite SPR_COIN "assets/gb/coin.bmp";
+ASSET sprite SPR_COIN_SPIN "assets/gb/coin_spin.bmp";
+#elif MACONDO_GBC || MACONDO_NGPC
+ASSET sprite SPR_HERO "assets/4c/hero.bmp";
+ASSET sprite SPR_HERO_WALK "assets/4c/hero_walk.bmp";
+ASSET sprite SPR_SLIME "assets/4c/slime.bmp";
+ASSET sprite SPR_SLIME_WALK "assets/4c/slime_walk.bmp";
+ASSET sprite SPR_COIN "assets/4c/coin.bmp";
+ASSET sprite SPR_COIN_SPIN "assets/4c/coin_spin.bmp";
+#else
+ASSET sprite SPR_HERO "assets/hero.bmp";
+ASSET sprite SPR_HERO_WALK "assets/hero_walk.bmp";
+ASSET sprite SPR_SLIME "assets/slime.bmp";
+ASSET sprite SPR_SLIME_WALK "assets/slime_walk.bmp";
+ASSET sprite SPR_COIN "assets/coin.bmp";
+ASSET sprite SPR_COIN_SPIN "assets/coin_spin.bmp";
+#endif
+#if !MACONDO_DESKTOP
+#if MACONDO_GB
+ASSET tile TILE_CAVE "assets/gb/cave_tiles.png";
+ASSET tiled MAP_CAVE_A "cave_a_gb.json";
+ASSET tiled MAP_CAVE_B "cave_b_gb.json";
+#elif MACONDO_GBC || MACONDO_NGPC
+ASSET tile TILE_CAVE "assets/4c/cave_tiles.png";
+ASSET tiled MAP_CAVE_A "cave_a_4c.json";
+ASSET tiled MAP_CAVE_B "cave_b_4c.json";
+#else
+ASSET tile TILE_CAVE "assets/cave_tiles.png";
+ASSET tiled MAP_CAVE_A "cave_a.json";
+ASSET tiled MAP_CAVE_B "cave_b.json";
+#endif
+#endif
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+ASSET sound SFX_COIN "assets/coin.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#elif MACONDO_LOW_RESOURCE
+ASSET sound SFX_COIN "assets/coin.m8t";
+ASSET sound SFX_HIT "assets/hit.m8t";
+ASSET sound SFX_LEVEL "assets/level.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_COIN "assets/coin.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_LEVEL "assets/level.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+FUNCTION start_level() {
+    game_state = 1;
+    hp = 3;
+    clear_scene();
+#if MACONDO_HAS_SCRIPT_MAPS
+    seed = seed + 17;
+    if (seed > 9000) {
+        seed = 1234;
+    }
+#if MACONDO_DESKTOP
+    map_generate(64, 20, seed, 2, 1);
+#else
+    map_generate(40, 15, seed, 2, 1);
+#endif
+    map_enable();
+    map_width(map_w);
+    map_height(map_h);
+    /* One hand-placed event beside the start demonstrates map_event_set. */
+    map_event_set(4, 9, 1);
+    spawn(Hero, 24, 120);
+#else
+    set_tilemap(MAP_CAVE_A);
+    spawn(Hero, 32, 200);
+    spawn(Coin, 112, 200);
+    spawn(Coin, 300, 136);
+    spawn(Coin, 520, 200);
+    spawn(Slime, 192, 200);
+    spawn(Slime, 400, 200);
+#if MACONDO_HAS_MAP_OVERLAY
+    /* A Tiled map has no event metadata: place two cell events over it. */
+    map_event_set(4, 12, 1);
+    map_event_set(36, 12, 3);
+#endif
+#endif
+}
+
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+FUNCTION next_level() {
+    level += 1;
+    play_sound(SFX_LEVEL);
+    call(start_level);
+}
+
+FUNCTION handle_events() {
+    cell_x = hero_x / 16;
+    cell_y = hero_y / 16;
+    map_event_get(cell_x, cell_y, event);
+    if (event == 1) {
+        map_event_set(cell_x, cell_y, 0);
+        spawn_x = cell_x * 16 + 8;
+        spawn_y = cell_y * 16 + 8;
+        spawn(Coin, 0, 0);
+        play_sound(SFX_COIN);
+    }
+    if (event == 2) {
+        map_event_set(cell_x, cell_y, 0);
+        spawn_x = cell_x * 16 + 8;
+        spawn_y = cell_y * 16 + 8;
+        spawn(Slime, 0, 0);
+    }
+    if (event == 3) {
+        call(next_level);
+    }
+}
+
+FUNCTION dig_down() {
+    if (key_pressed(DOWN)) {
+        cell_x = hero_x / 16;
+        cell_y = (hero_y + 12) / 16;
+        map_get(cell_x, cell_y, tile);
+        if (tile > 0) {
+            map_set(cell_x, cell_y, 0);
+            map_set_solid(cell_x, cell_y, 0);
+            play_sound(SFX_HIT);
+        }
+    }
+}
+#endif
+
+ENTITY Hero {
+    ON_CREATE {
+        graph = SPR_HERO;
+        flip = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        hero_x = x;
+        hero_y = y;
+        graph = SPR_HERO;
+        v1 += 1;
+        if (v1 > 15) {
+            v1 = 0;
+        }
+        if (key_down(LEFT)) {
+            flip = 1;
+            graph = SPR_HERO_WALK;
+        }
+        if (key_down(RIGHT)) {
+            flip = 0;
+            graph = SPR_HERO_WALK;
+        }
+        if (game_state == 2) {
+            destroy();
+        }
+    }
+}
+
+ENTITY Slime {
+    ON_CREATE {
+        graph = SPR_SLIME;
+        v1 = 0;
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+        x = spawn_x;
+        y = spawn_y;
+#endif
+    }
+
+    ON_UPDATE {
+        if (game_state == 1) {
+            v1 += 1;
+            if (v1 > 15) {
+                v1 = 0;
+            }
+            graph = SPR_SLIME;
+            if (v1 > 7) {
+                graph = SPR_SLIME_WALK;
+            }
+            if (collision(Hero)) {
+                hp -= 1;
+                play_sound(SFX_HIT);
+                destroy();
+                if (hp <= 0) {
+                    game_state = 2;
+                }
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}
+
+ENTITY Coin {
+    ON_CREATE {
+        graph = SPR_COIN;
+        v1 = 0;
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+        x = spawn_x;
+        y = spawn_y;
+#endif
+    }
+
+    ON_UPDATE {
+        if (game_state == 1) {
+            v1 += 1;
+            if (v1 > 23) {
+                v1 = 0;
+            }
+            graph = SPR_COIN;
+            if (v1 > 11) {
+                graph = SPR_COIN_SPIN;
+            }
+            if (collision(Hero)) {
+                score += 10;
+                coins += 1;
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+                map_get(x / 16, y / 16, tile);
+                if (tile == 0) {
+                    map_set(x / 16, y / 16, 3);
+                }
+#endif
+                play_sound(SFX_COIN);
+                destroy();
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}
+
+ENTITY Controller {
+    ON_CREATE {
+        call(start_level);
+    }
+
+    ON_UPDATE {
+        frame += 1;
+        if (frame > 6000) {
+            frame = 0;
+        }
+
+        if (game_state == 1) {
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+            call(handle_events);
+            call(dig_down);
+            map_solid_at(hero_x, hero_y + 9, solid);
+#else
+            /* The legacy right-edge transition changes the Tiled level. */
+            if (hero_x < 48) {
+                if (last_hero_x > 600) {
+                    level += 1;
+                }
+            }
+            last_hero_x = hero_x;
+#endif
+            draw_text("COINS", 8, 8);
+            draw_var(coins, 64, 8);
+            draw_text("HP", 8, 24);
+            draw_var(hp, 48, 24);
+            draw_text("LEVEL", 112, 8);
+            draw_var(level, 176, 8);
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+            draw_text("MAP", 112, 24);
+            draw_var(map_w, 152, 24);
+            draw_var(map_h, 192, 24);
+            draw_text("GROUND", 8, 40);
+            draw_var(solid, 72, 40);
+#endif
+            draw_text("DOWN: DIG", 112, 224);
+        }
+
+        if (game_state == 2) {
+            draw_text("CAVE COLLAPSE", 80, 80);
+            draw_text("PRESS ENTER", 96, 120);
+            if (key_pressed(ENTER)) {
+                score = 0;
+                coins = 0;
+                level = 0;
+                seed = 1234;
+                call(start_level);
+            }
+        }
+    }
+}
+
+WORLD {
+    restore_var(score);
+    set_fade_color(10, 12, 20);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_font(FONT_MAIN);
+    set_text_color(1);
+#endif
+    spawn(Controller, 0, 0);
+}

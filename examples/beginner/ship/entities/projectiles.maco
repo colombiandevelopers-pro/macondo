@@ -1,0 +1,16 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+ENTITY Laser {
+    ON_CREATE {
+        graph = SPR_LASER;
+        play_sound(SFX_LASER);
+    }
+
+    ON_UPDATE {
+        y -= 6;
+        if (y < 7) {
+            shot_active = 0;
+            destroy();
+        }
+    }
+}

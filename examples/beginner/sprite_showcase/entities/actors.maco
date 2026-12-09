@@ -1,0 +1,263 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Actor entities used by the sprite showcase.
+//
+// Every entity exposes exactly six writable sprite properties in the Macondo
+// VM: x, y, graph, flip, v0 and v1.  The demo uses all six:
+//   x/y    position (also camera-relative on Tiled levels)
+//   graph  sprite/asset ID, swapped here for frame animation
+//   flip   bit 0 = horizontal mirror, bit 1 = vertical mirror
+//   v0/v1  free per-entity integer state (direction, velocity, timers)
+
+// Static gallery: the four flip combinations (0, H, V, H+V).
+ENTITY FlipArrow {
+    ON_CREATE
+    graph = SPR_ARROW;
+    flip = 0;
+    if (x > 40) {
+        flip = 1;
+    }
+    if (x > 70) {
+        flip = 2;
+    }
+    if (x > 100) {
+        flip = 3;
+    }
+}
+
+// Two-frame walk cycle plus horizontal flip driven by v0 (direction).
+ENTITY WalkDemo {
+    ON_CREATE
+    graph = SPR_PLAYER_WALK1;
+    v0 = 1;
+    v1 = 0;
+
+    ON_UPDATE
+    x = x + v0;
+    if (x > 232) {
+        v0 = -1;
+    }
+    if (x < 156) {
+        v0 = 1;
+    }
+    if (v0 < 0) {
+        flip = 1;
+    } else {
+        flip = 0;
+    }
+    v1 += 1;
+    if (v1 > 11) {
+        v1 = 0;
+    }
+    graph = SPR_PLAYER_WALK1;
+    if (v1 > 5) {
+        graph = SPR_PLAYER_WALK2;
+    }
+}
+
+// Four-frame graph animation without movement.
+ENTITY CoinSpin {
+    ON_CREATE
+    graph = SPR_COIN0;
+    v1 = 0;
+
+    ON_UPDATE
+    v1 += 1;
+    if (v1 > 24) {
+        v1 = 0;
+    }
+    graph = SPR_COIN0;
+    if (v1 > 6) {
+        graph = SPR_COIN1;
+    }
+    if (v1 > 12) {
+        graph = SPR_COIN2;
+    }
+    if (v1 > 18) {
+        graph = SPR_COIN3;
+    }
+}
+
+// Alternates between two different assets to show graph swapping.
+ENTITY Gem {
+    ON_CREATE
+    graph = SPR_GEM;
+    v1 = 0;
+
+    ON_UPDATE
+    v1 += 1;
+    if (v1 > 60) {
+        v1 = 0;
+    }
+    graph = SPR_GEM;
+    if (v1 > 30) {
+        graph = SPR_STAR;
+    }
+}
+
+// Patrol with v0 as direction and v1 as the animation clock.
+ENTITY Enemy {
+    ON_CREATE
+    graph = SPR_ENEMY;
+    v0 = 1;
+    v1 = 0;
+
+    ON_UPDATE
+    x = x + v0;
+    if (x > 288) {
+        v0 = -1;
+    }
+    if (x < 32) {
+        v0 = 1;
+    }
+    if (v0 < 0) {
+        flip = 1;
+    } else {
+        flip = 0;
+    }
+    v1 += 1;
+    if (v1 > 11) {
+        v1 = 0;
+    }
+    graph = SPR_ENEMY;
+    if (v1 > 5) {
+        graph = SPR_ENEMY_WALK1;
+    }
+    if (v1 > 9) {
+        graph = SPR_ENEMY_WALK2;
+    }
+}
+
+// Collectible: four-frame spin, collision with the player, score, sound and a
+// random respawn using the property form x = random(min, max).
+ENTITY Coin {
+    ON_CREATE
+    graph = SPR_COIN0;
+    v1 = 0;
+
+    ON_UPDATE
+    v1 += 1;
+    if (v1 > 24) {
+        v1 = 0;
+    }
+    graph = SPR_COIN0;
+    if (v1 > 6) {
+        graph = SPR_COIN1;
+    }
+    if (v1 > 12) {
+        graph = SPR_COIN2;
+    }
+    if (v1 > 18) {
+        graph = SPR_COIN3;
+    }
+    if (collision(Player)) {
+        score += 100;
+        if (score > high_score) {
+            high_score = score;
+            save_var(high_score);
+        }
+        play_sound(SFX_DEMO);
+        x = random(24, 296);
+        y = random(112, 200);
+        v1 = 0;
+    }
+}
+
+// Short-lived particles spawned by the player. v0/v1 are random velocities.
+ENTITY Spark {
+    ON_CREATE
+    graph = SPR_SPARK;
+    v0 = random(-3, 3);
+    v1 = random(-3, 3);
+    if (v0 == 0) {
+        v0 = 1;
+    }
+    if (v1 == 0) {
+        v1 = 1;
+    }
+
+    ON_UPDATE
+    x = x + v0;
+    y = y + v1;
+    if (x < 0) {
+        destroy();
+    }
+    if (x > 320) {
+        destroy();
+    }
+    if (y < 0) {
+        destroy();
+    }
+    if (y > 240) {
+        destroy();
+    }
+}
+
+// Playable sprite: arrows move, FIRE spawns sparks, collision with Enemy
+// returns the player to the start. v0 marks movement, v1 drives the walk cycle.
+ENTITY Player {
+    ON_CREATE
+    graph = SPR_PLAYER;
+    flip = 0;
+    v0 = 0;
+    v1 = 0;
+
+    ON_UPDATE
+    v0 = 0;
+    if (key_down(LEFT)) {
+        x -= 2;
+        flip = 1;
+        v0 = 1;
+    }
+    if (key_down(RIGHT)) {
+        x += 2;
+        flip = 0;
+        v0 = 1;
+    }
+    if (key_down(UP)) {
+        y -= 2;
+    }
+    if (key_down(DOWN)) {
+        y += 2;
+    }
+    if (x < 16) {
+        x = 16;
+    }
+    if (x > 304) {
+        x = 304;
+    }
+    if (y < 112) {
+        y = 112;
+    }
+    if (y > 216) {
+        y = 216;
+    }
+    if (v0 == 0) {
+        v1 = 0;
+    } else {
+        v1 += 1;
+        if (v1 > 11) {
+            v1 = 0;
+        }
+    }
+    graph = SPR_PLAYER;
+    if (v0 == 1) {
+        graph = SPR_PLAYER_WALK1;
+        if (v1 > 5) {
+            graph = SPR_PLAYER_WALK2;
+        }
+    }
+    if (collision(Enemy)) {
+        x = 160;
+        y = 150;
+        v1 = 0;
+        play_sound(SFX_DEMO);
+    }
+    if (key_pressed(FIRE)) {
+        spawn(Spark, x, y);
+        spawn(Spark, x+6, y+4);
+        spawn(Spark, x-6, y-4);
+        spawn(Spark, x+4, y-6);
+        spawn(Spark, x-4, y+6);
+    }
+}

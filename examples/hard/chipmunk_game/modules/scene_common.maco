@@ -1,0 +1,38 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Input and lifecycle shared by all five scenes. Only the Controller calls
+// physics_step: each visual entity merely reads the already-updated space.
+left = 0;
+right = 0;
+impulse = 0;
+if (key_down(LEFT)) {
+    left = 1;
+}
+if (key_down(RIGHT)) {
+    right = 1;
+}
+if (key_pressed(UP)) {
+    impulse = 1;
+}
+if (key_pressed(DOWN)) {
+    reset_scene = 1;
+}
+
+if (reset_scene == 1) {
+    // Remove old visual entities before replacing their native body indices.
+    destroy_entities(PhysicsBody);
+    destroy_entities(JointDot);
+    destroy_entities(SensorGraphic);
+    physics_open(screen, 0);
+    bodies = physics_count(0, 0);
+    // The active scene module spawns its own entities below. Keep the flag
+    // set until that module has run, then clear it in return_menu.maco.
+}
+
+direction = menu_axis(left, right);
+physics_step(direction, impulse);
+contacts = physics_metric(0, 0);
+draw_text("ARROWS MOVE/IMPULSE  DOWN RESET", 8, 4);
+draw_text("SPACE MENU", 8, 20);
+draw_var(contacts, 160, 20);
+draw_text("______________________________________", 8, 205);

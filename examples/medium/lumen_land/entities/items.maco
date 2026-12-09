@@ -1,0 +1,108 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Coins (v0=0), Star Gems (v0=1), the level goal and world-map nodes.
+ENTITY Coin {
+    ON_CREATE {
+        v0 = coin_kind;
+        v1 = 0;
+        if (v0 == 1) {
+            graph = SPR_STAR_GEM;
+        } else {
+            graph = SPR_COIN1;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != 2) {
+            graph = 0;
+        } else {
+            v1 += 1;
+            if (v1 > 15) {
+                v1 = 0;
+            }
+            if (v0 == 1) {
+                graph = SPR_STAR_GEM;
+            } else {
+                graph = SPR_COIN1;
+                if (v1 > 3) {
+                    graph = SPR_COIN2;
+                }
+                if (v1 > 7) {
+                    graph = SPR_COIN3;
+                }
+                if (v1 > 11) {
+                    graph = SPR_COIN4;
+                }
+            }
+            if (collision(Player)) {
+                if (v0 == 1) {
+                    coins += 3;
+                    score += 50;
+                } else {
+                    coins += 1;
+                    score += 10;
+                }
+                if (score > high_score) {
+                    high_score = score;
+                }
+                play_sound(SFX_COIN);
+                destroy();
+            }
+        }
+    }
+}
+
+ENTITY Goal {
+    ON_CREATE {
+        graph = SPR_GOAL;
+    }
+
+    ON_UPDATE {
+        if (game_state != 2) {
+            graph = 0;
+        } else {
+            graph = SPR_GOAL;
+            if (collision(Player)) {
+                if (level_complete == 0) {
+                    level_complete = 1;
+                    score += 100;
+                    if (score > high_score) {
+                        high_score = score;
+                    }
+                    play_sound(SFX_GOAL);
+                }
+            }
+        }
+    }
+}
+
+ENTITY Node {
+    ON_CREATE {
+        graph = SPR_NODE;
+        v0 = node_kind;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            graph = SPR_NODE;
+            if (v0 == 0) {
+                if (level1_done == 1) {
+                    graph = SPR_NODE_DONE;
+                }
+            } else {
+                if (level2_done == 1) {
+                    graph = SPR_NODE_DONE;
+                }
+            }
+            if (collision(Player)) {
+                if (key_pressed(UP)) {
+                    selected_level = v0;
+                    node_request = 1;
+                    play_sound(SFX_COIN);
+                }
+            }
+        }
+    }
+}

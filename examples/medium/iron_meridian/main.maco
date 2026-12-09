@@ -1,0 +1,123 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// IRON MERIDIAN
+// An original run-and-gun inspired by the NES-era commando games.  Two
+// sectors, auto-fire in eight directions, spread weapon, one-hit deaths and a
+// sector core boss.  See GAMEPLAY.md.
+#include "config/constants.maco"
+
+#if MACONDO_DESKTOP
+// Desktop platform physics uses the script-map solid table; the console
+// targets read the packaged Tiled map.
+#include "config/script_maps.maco"
+#endif
+
+int game_state = 0;       // 0 title, 1 play, 2 sector clear, 3 game over, 4 victory
+int level = 0;
+int level_number = 1;
+int score = 0;
+int high_score = 0;
+int lives = START_LIVES;
+int invuln = 0;
+int player_hit = 0;
+int player_x = LEVEL1_START_X;
+int player_y = PLAYER_Y;
+int player_facing = 0;     // 0 right, 1 left
+int shot_timer = 0;
+int weapon = 1;           // 1 rifle, 2 spread
+int weapon_timer = 0;
+int boss_hp = 0;
+int boss_hit_cd = 0;
+int level_complete = 0;
+int clear_timer = 0;
+int level_start_x = LEVEL1_START_X;
+int checkpoint_x = LEVEL1_START_X;
+int bullet_vx = 2;
+int bullet_vy = 0;
+int pickup_kind = 0;
+int shot_x = 0;
+int shot_y = 0;
+
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
+ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
+ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
+ASSET sprite SPR_HERO_WALK2 "assets/gb/hero_walk2.bmp";
+ASSET sprite SPR_BULLET "assets/gb/bullet.bmp";
+ASSET sprite SPR_ENEMY_BULLET "assets/gb/enemy_bullet.bmp";
+ASSET sprite SPR_SOLDIER1 "assets/gb/soldier1.bmp";
+ASSET sprite SPR_SOLDIER2 "assets/gb/soldier2.bmp";
+ASSET sprite SPR_DRONE1 "assets/gb/drone1.bmp";
+ASSET sprite SPR_TURRET "assets/gb/turret.bmp";
+ASSET sprite SPR_PICKUP_SPREAD "assets/gb/pickup_spread.bmp";
+ASSET sprite SPR_PICKUP_LIFE "assets/gb/pickup_life.bmp";
+ASSET sprite SPR_BOSS "assets/gb/boss.bmp";
+#else
+ASSET sprite SPR_HERO_IDLE "assets/hero_idle.bmp";
+ASSET sprite SPR_HERO_WALK1 "assets/hero_walk1.bmp";
+ASSET sprite SPR_HERO_WALK2 "assets/hero_walk2.bmp";
+ASSET sprite SPR_BULLET "assets/bullet.bmp";
+ASSET sprite SPR_ENEMY_BULLET "assets/enemy_bullet.bmp";
+ASSET sprite SPR_SOLDIER1 "assets/soldier1.bmp";
+ASSET sprite SPR_SOLDIER2 "assets/soldier2.bmp";
+ASSET sprite SPR_DRONE1 "assets/drone1.bmp";
+ASSET sprite SPR_TURRET "assets/turret.bmp";
+ASSET sprite SPR_PICKUP_SPREAD "assets/pickup_spread.bmp";
+ASSET sprite SPR_PICKUP_LIFE "assets/pickup_life.bmp";
+ASSET sprite SPR_BOSS "assets/boss.bmp";
+#endif
+
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
+ASSET tile TILE_JUNGLE "assets/gb/jungle_tiles.png";
+ASSET tiled MAP_LEVEL "maps/level_gb.json";
+ASSET tiled MAP_TITLE "maps/title_gb.json";
+#elif MACONDO_SNES
+ASSET tile TILE_JUNGLE "assets/snes_tiles.png";
+ASSET tiled MAP_LEVEL "maps/level_snes.json";
+ASSET tiled MAP_TITLE "maps/title_snes.json";
+#else
+ASSET tile TILE_JUNGLE "assets/jungle_tiles.png";
+ASSET tiled MAP_LEVEL "maps/level.json";
+ASSET tiled MAP_TITLE "maps/title.json";
+#endif
+
+#if BG_CAPABLE
+ASSET sprite SPR_BACKDROP "assets/backdrop.png";
+#endif
+
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_SHOT "assets/sfx.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_SHOT "assets/shot.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_HURT "assets/hurt.wav";
+ASSET sound SFX_EXPLODE "assets/explode.wav";
+ASSET sound SFX_POWER "assets/power.wav";
+ASSET sound SFX_CLEAR "assets/clear.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+
+#include "flow/scenes.maco"
+#include "entities/slots.maco"
+#include "entities/player.maco"
+#include "entities/projectiles.maco"
+#include "entities/enemies.maco"
+#include "entities/items.maco"
+#include "entities/controller.maco"
+
+WORLD {
+    restore_var(high_score);
+    save_var(high_score);
+    set_fade_color(6, 16, 10);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_font(FONT_MAIN);
+    set_text_color(1);
+#endif
+    spawn(Controller, 0, 0);
+}

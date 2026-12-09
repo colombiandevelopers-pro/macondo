@@ -1,0 +1,130 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Sugar Cascade resource IDs, board geometry and HUD layout.
+// The board is a 6x5 grid stored in individual global variables: console
+// runtimes have no writable arrays, so every cell is a named value and the
+// board routines are explicit case chains.
+
+#define FONT_MAIN 1
+#define SPR_CURSOR 10
+
+#define TILE_SWEEP 30
+#define MAP_BOARD_1 31
+#define MAP_BOARD_2 32
+
+#if MACONDO_LOW_RESOURCE
+#define SFX_SWAP 40
+#define SFX_MATCH 40
+#define SFX_INVALID 40
+#define SFX_CLEAR 40
+#else
+#define SFX_SWAP 40
+#define SFX_MATCH 41
+#define SFX_INVALID 42
+#define SFX_CLEAR 43
+#endif
+#define MUSIC_THEME 50
+
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#define VIEW_W 160
+#define VIEW_H 144
+#elif MACONDO_NGPC
+#define VIEW_W 160
+#define VIEW_H 152
+#elif MACONDO_GBA
+#define VIEW_W 240
+#define VIEW_H 160
+#elif MACONDO_SMS
+#define VIEW_W 256
+#define VIEW_H 192
+#elif MACONDO_PCE || MACONDO_SNES
+#define VIEW_W 256
+#define VIEW_H 224
+#elif MACONDO_NES
+#define VIEW_W 256
+#define VIEW_H 240
+#elif MACONDO_GENESIS
+#define VIEW_W 320
+#define VIEW_H 224
+#else
+#define VIEW_W 320
+#define VIEW_H 240
+#endif
+
+#define BOARD_COLS 6
+#define BOARD_ROWS 5
+#define CELL 16
+#define BOARD_X 32
+#define BOARD_Y 32
+#define BOARD_MAP_X 2
+#define BOARD_MAP_Y 2
+#define BOARD_CELLS 30
+
+// HUD.  Labels are one character so the 64-entry NES text queue and the
+// 12-entry Game Boy queue both stay comfortable.
+#define HUD_VALUE_DX 16
+#if VIEW_W <= 176
+#define HUD_ROW_Y 4
+#define HUD_S_X 4
+#define HUD_M_X 64
+#define HUD_T_X 4
+#define HUD_L_X 64
+#define HUD_C_X 112
+#define HUD_T_Y 120
+#define HUD_L_Y 120
+#define HUD_C_Y 120
+#elif VIEW_W <= 256
+#define HUD_ROW_Y 4
+#define HUD_S_X 4
+#define HUD_M_X 72
+#define HUD_T_X 136
+#define HUD_L_X 208
+#define HUD_C_X 4
+#define HUD_T_Y 4
+#define HUD_L_Y 4
+#define HUD_C_Y 120
+#else
+#define HUD_ROW_Y 4
+#define HUD_S_X 8
+#define HUD_M_X 96
+#define HUD_T_X 176
+#define HUD_L_X 264
+#define HUD_C_X 8
+#define HUD_T_Y 4
+#define HUD_L_Y 4
+#define HUD_C_Y 120
+#endif
+
+#define HUD_TITLE_Y 40
+#define HUD_SUBTITLE_Y 64
+#define HUD_PROMPT_Y 120
+#define HUD_MESSAGE_Y 56
+#define HUD_SUB_MESSAGE_Y 80
+
+#define TARGET_LEVEL_1 300
+#define TARGET_LEVEL_2 800
+#define MOVES_LEVEL_1 12
+#define MOVES_LEVEL_2 14
+#define CLEAR_FRAMES 90
+
+// Some native text layers hold only a handful of queued strings per frame.
+// There the board is shown through a small window that follows the cursor
+// instead of all 30 cells; the underlying board is still 6x5.
+//   SNES 16 slots, PC Engine 12, Neo Geo Pocket Color 10.
+#if MACONDO_SNES
+#define BOARD_VIEWPORT 1
+#define BOARD_VW 4
+#define BOARD_VH 3
+#elif MACONDO_PCE
+#define BOARD_VIEWPORT 1
+#define BOARD_VW 4
+#define BOARD_VH 2
+#elif MACONDO_NGPC
+#define BOARD_VIEWPORT 1
+#define BOARD_VW 3
+#define BOARD_VH 2
+#else
+#define BOARD_VIEWPORT 0
+#define BOARD_VW 6
+#define BOARD_VH 5
+#endif

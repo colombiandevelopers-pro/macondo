@@ -1,0 +1,20 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* Clipped software rasterizer shared by framebuffer consoles. GPL-2.0. */
+#ifndef MACONDO_CONSOLE_RASTER_H
+#define MACONDO_CONSOLE_RASTER_H
+#include "console_assets.h"
+#define CONSOLE_RGBA5551 0
+#define CONSOLE_RGB565 1
+#define CONSOLE_BGR555 2
+#define CONSOLE_RBG556 3
+typedef struct {
+    uint16_t* pixels;
+    uint16_t width, height, stride;
+    uint8_t format;
+} ConsoleCanvas;
+ConsoleCanvas console_video_canvas(void);
+void console_raster_image(ConsoleCanvas canvas, const ConsoleImage* image, uint16_t sx, uint16_t sy,
+                          uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip);
+void console_raster_overlay(ConsoleCanvas canvas, uint8_t r, uint8_t g, uint8_t b, uint8_t alpha);
+#endif

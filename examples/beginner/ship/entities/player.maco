@@ -1,0 +1,34 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_SHIP;
+    }
+
+    ON_UPDATE {
+        if (key_down(LEFT)) {
+            x -= 3;
+        }
+        if (key_down(RIGHT)) {
+            x += 3;
+        }
+        if (x < 16) {
+            x = 16;
+        }
+        if (x > ENEMY_MAX_X) {
+            x = ENEMY_MAX_X;
+        }
+        if (key_pressed(FIRE)) {
+            if (shot_active == 0) {
+                shot_active = 1;
+                spawn(Laser, x, y-12);
+            }
+        }
+        if (game_state == 1) {
+            if (collision(Enemy)) {
+                game_state = 2;
+                destroy();
+            }
+        }
+    }
+}

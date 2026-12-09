@@ -1,0 +1,9 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Scene 2: box stack, friction and mass. Push it using the blue body.
+if (screen == 2) {
+    if (reset_scene == 1) {
+        #include "spawn_bodies.maco"
+    }
+    draw_text("PUSH THE BOX STACK", 8, 36);
+}

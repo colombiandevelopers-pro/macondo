@@ -1,0 +1,67 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Demonstrates x/y, graph, horizontal flip and per-entity v0/v1 state.
+ENTITY CoinActor {
+    ON_CREATE {
+        graph = SPR_COIN_A;
+        v0 = 1;
+        v1 = 0;
+    }
+    ON_UPDATE {
+        if (v0 > 0) {
+            x += 2;
+            flip = 0;
+        } else {
+            x -= 2;
+            flip = 1;
+        }
+        if (x > 300) {
+            v0 = -1;
+        }
+        if (x < 12) {
+            v0 = 1;
+        }
+        v1 += 1;
+        if (v1 > 30) {
+            v1 = 0;
+        }
+        graph = SPR_COIN_A;
+        if (v1 > 15) {
+            graph = SPR_COIN_B;
+            y += 1;
+        } else {
+            y -= 1;
+        }
+    }
+}
+
+ENTITY EnemyActor {
+    ON_CREATE {
+        graph = SPR_ENEMY_A;
+        v0 = -1;
+        v1 = 0;
+    }
+    ON_UPDATE {
+        if (v0 > 0) {
+            x += 1;
+            flip = 0;
+        } else {
+            x -= 1;
+            flip = 1;
+        }
+        if (x > 300) {
+            v0 = -1;
+        }
+        if (x < 12) {
+            v0 = 1;
+        }
+        v1 += 1;
+        if (v1 > 20) {
+            v1 = 0;
+        }
+        graph = SPR_ENEMY_A;
+        if (v1 > 10) {
+            graph = SPR_ENEMY_B;
+        }
+    }
+}

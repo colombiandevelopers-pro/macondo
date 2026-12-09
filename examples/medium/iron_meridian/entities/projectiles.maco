@@ -1,0 +1,58 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Player and enemy projectiles.  Velocities are copied from globals at spawn
+// time so the same pair of variables can feed every direction.
+
+ENTITY Bullet {
+    ON_CREATE {
+        graph = SPR_BULLET;
+        v0 = bullet_vx;
+        v1 = bullet_vy;
+    }
+
+    ON_UPDATE {
+        x = x + v0;
+        y = y + v1;
+        if (x < 4) {
+            destroy();
+        }
+        if (x > 636) {
+            destroy();
+        }
+        if (y < 4) {
+            destroy();
+        }
+        if (y > 236) {
+            destroy();
+        }
+    }
+}
+
+ENTITY EnemyBullet {
+    ON_CREATE {
+        graph = SPR_ENEMY_BULLET;
+        v0 = bullet_vx;
+        v1 = bullet_vy;
+    }
+
+    ON_UPDATE {
+        x = x + v0;
+        y = y + v1;
+        if (x < 4) {
+            destroy();
+        }
+        if (x > 636) {
+            destroy();
+        }
+        if (y < 4) {
+            destroy();
+        }
+        if (y > 236) {
+            destroy();
+        }
+        if (collision(Player)) {
+            player_hit = 1;
+            destroy();
+        }
+    }
+}

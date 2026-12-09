@@ -1,0 +1,20 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Scene 3: pivot, pins and spring. JointDot entities follow the anchors.
+if (screen == 3) {
+    if (reset_scene == 1) {
+        links = physics_metric(5, 0);
+        link_index = 0;
+        while (link_index < links) {
+            link_part = 0;
+            while (link_part < 5) {
+                spawn(JointDot, 0, 0);
+                link_part += 1;
+            }
+            link_index += 1;
+        }
+        // Spawn dots first so the physical bodies appear in front of them.
+        #include "spawn_bodies.maco"
+    }
+    draw_text("PIVOT / PIN / SPRING", 8, 36);
+}

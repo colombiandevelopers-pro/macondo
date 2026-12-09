@@ -1,0 +1,59 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Eight participants: the human plus seven preset opponents.
+// bracket[0..7] holds the current field, [8] is rounds completed,
+// [9] marks human elimination. Non-human pairings are simulated randomly.
+FUNCTION tournament_init() {
+    bracket[0] = 10;
+    bracket[1] = profile;
+    bracket[2] = (profile + 1) % 10;
+    bracket[3] = (profile + 2) % 10;
+    bracket[4] = (profile + 3) % 10;
+    bracket[5] = (profile + 4) % 10;
+    bracket[6] = (profile + 5) % 10;
+    bracket[7] = (profile + 6) % 10;
+    bracket[8] = 0;
+    bracket[9] = 0;
+}
+
+FUNCTION tournament_advance() {
+    // chess_side is the checkmated side after the match.
+    if (((chess_side == 1) & (color == 0)) | ((chess_side == -1) & (color == 1))) {
+        bracket[0] = profile;
+        bracket[9] = 1;
+    } else {
+        bracket[0] = 10;
+    }
+    if (bracket[8] == 0) {
+        v0 = random(0, 1);
+        bracket[1] = bracket[2 + v0];
+        v0 = random(0, 1);
+        bracket[2] = bracket[4 + v0];
+        v0 = random(0, 1);
+        bracket[3] = bracket[6 + v0];
+    }
+    if (bracket[8] == 1) {
+        v0 = random(0, 1);
+        bracket[1] = bracket[2 + v0];
+    }
+    bracket[8] = bracket[8] + 1;
+    screen = 5;
+}
+
+// Once the human is eliminated, simulate the remaining pairings one round
+// at a time so START still advances through standings and the final.
+FUNCTION tournament_simulate() {
+    chess_scan = bracket[8];
+    if (chess_scan == 1) {
+        v0 = random(0, 1);
+        bracket[0] = bracket[v0];
+        v0 = random(0, 1);
+        bracket[1] = bracket[2 + v0];
+        bracket[8] = 2;
+    }
+    if (chess_scan == 2) {
+        v0 = random(0, 1);
+        bracket[0] = bracket[v0];
+        bracket[8] = 3;
+    }
+}

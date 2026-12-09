@@ -1,0 +1,66 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// SUGAR CASCADE
+// An original match-three puzzle inspired by the mobile sweet-matching games.
+// Swap adjacent candies, clear triples, let gravity refill the board and reach
+// the target score before the moves run out.  Two levels.  See GAMEPLAY.md.
+#include "config/constants.maco"
+#include "config/board_state.maco"
+
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
+ASSET sprite SPR_CURSOR "assets/gb/cursor.bmp";
+#else
+ASSET sprite SPR_CURSOR "assets/cursor.bmp";
+#endif
+
+// Game Boy and Game Boy Color edit the board through the map overlay, so
+// their tileset contains the six candy metatiles.  Text-rendered targets only
+// need the empty slots and the frame.
+#if MACONDO_HAS_MAP_OVERLAY
+ASSET tile TILE_SWEEP "assets/sweep_gb.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_gb.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_gb.json";
+#elif MACONDO_SNES
+ASSET tile TILE_SWEEP "assets/sweep_snes.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_snes.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_snes.json";
+#else
+ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2.json";
+#endif
+
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_SWAP "assets/sfx.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_SWAP "assets/swap.wav";
+ASSET sound SFX_MATCH "assets/match.wav";
+ASSET sound SFX_INVALID "assets/invalid.wav";
+ASSET sound SFX_CLEAR "assets/clear.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+
+#include "flow/board.maco"
+#include "flow/input.maco"
+#include "flow/scenes.maco"
+#include "entities/cursor.maco"
+#include "entities/controller.maco"
+
+WORLD {
+    restore_var(high_score);
+    save_var(high_score);
+    set_fade_color(32, 8, 32);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_font(FONT_MAIN);
+    set_text_color(1);
+#endif
+    spawn(Controller, 0, 0);
+    spawn(Cursor, 0, 0);
+}

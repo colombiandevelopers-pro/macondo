@@ -1,0 +1,27 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Shared asset IDs for the sprite showcase.
+// Asset IDs are independent per type, so sound/music IDs may repeat sprite IDs.
+
+#define FONT_DEMO 1
+
+#define SPR_BG 2
+#define SPR_ARROW 3
+#define SPR_PLAYER 4
+#define SPR_PLAYER_WALK1 5
+#define SPR_PLAYER_WALK2 6
+#define SPR_ENEMY 7
+#define SPR_ENEMY_WALK1 8
+#define SPR_ENEMY_WALK2 9
+#define SPR_COIN0 10
+#define SPR_COIN1 11
+#define SPR_COIN2 12
+#define SPR_COIN3 13
+#define SPR_SPARK 14
+#define SPR_STAR 15
+#define SPR_GEM 16
+
+#define TILE_DEMO 1
+#define MAP_DEMO 1
+#define SFX_DEMO 1
+#define MUSIC_DEMO 1

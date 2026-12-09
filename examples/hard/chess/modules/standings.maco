@@ -1,0 +1,145 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Generated from the roster; included inside Menu.ON_UPDATE.
+if (screen == 5) {
+    draw_text("CLASIFICADOS", 80, 20);
+    draw_text("START: CONTINUAR", 55, 205);
+        if (bracket[0] == 0) {
+            draw_text("ANA ROJAS", 60, 55);
+        }
+        if (bracket[0] == 1) {
+            draw_text("MATEO CRUZ", 60, 55);
+        }
+        if (bracket[0] == 2) {
+            draw_text("LUCIA VEGA", 60, 55);
+        }
+        if (bracket[0] == 3) {
+            draw_text("DANIEL LARA", 60, 55);
+        }
+        if (bracket[0] == 4) {
+            draw_text("SARA LEON", 60, 55);
+        }
+        if (bracket[0] == 5) {
+            draw_text("IVAN MORA", 60, 55);
+        }
+        if (bracket[0] == 6) {
+            draw_text("NORA REYES", 60, 55);
+        }
+        if (bracket[0] == 7) {
+            draw_text("PABLO RIOS", 60, 55);
+        }
+        if (bracket[0] == 8) {
+            draw_text("ELENA SOLIS", 60, 55);
+        }
+        if (bracket[0] == 9) {
+            draw_text("ANDRES PAZ", 60, 55);
+        }
+        if (bracket[0] == 10) {
+            draw_text("JUGADOR", 60, 55);
+        }
+    if (bracket[8] < 3) {
+        if (bracket[1] == 0) {
+            draw_text("ANA ROJAS", 60, 85);
+        }
+        if (bracket[1] == 1) {
+            draw_text("MATEO CRUZ", 60, 85);
+        }
+        if (bracket[1] == 2) {
+            draw_text("LUCIA VEGA", 60, 85);
+        }
+        if (bracket[1] == 3) {
+            draw_text("DANIEL LARA", 60, 85);
+        }
+        if (bracket[1] == 4) {
+            draw_text("SARA LEON", 60, 85);
+        }
+        if (bracket[1] == 5) {
+            draw_text("IVAN MORA", 60, 85);
+        }
+        if (bracket[1] == 6) {
+            draw_text("NORA REYES", 60, 85);
+        }
+        if (bracket[1] == 7) {
+            draw_text("PABLO RIOS", 60, 85);
+        }
+        if (bracket[1] == 8) {
+            draw_text("ELENA SOLIS", 60, 85);
+        }
+        if (bracket[1] == 9) {
+            draw_text("ANDRES PAZ", 60, 85);
+        }
+        if (bracket[1] == 10) {
+            draw_text("JUGADOR", 60, 85);
+        }
+    }
+    if (bracket[8] == 1) {
+        if (bracket[2] == 0) {
+            draw_text("ANA ROJAS", 60, 115);
+        }
+        if (bracket[2] == 1) {
+            draw_text("MATEO CRUZ", 60, 115);
+        }
+        if (bracket[2] == 2) {
+            draw_text("LUCIA VEGA", 60, 115);
+        }
+        if (bracket[2] == 3) {
+            draw_text("DANIEL LARA", 60, 115);
+        }
+        if (bracket[2] == 4) {
+            draw_text("SARA LEON", 60, 115);
+        }
+        if (bracket[2] == 5) {
+            draw_text("IVAN MORA", 60, 115);
+        }
+        if (bracket[2] == 6) {
+            draw_text("NORA REYES", 60, 115);
+        }
+        if (bracket[2] == 7) {
+            draw_text("PABLO RIOS", 60, 115);
+        }
+        if (bracket[2] == 8) {
+            draw_text("ELENA SOLIS", 60, 115);
+        }
+        if (bracket[2] == 9) {
+            draw_text("ANDRES PAZ", 60, 115);
+        }
+        if (bracket[2] == 10) {
+            draw_text("JUGADOR", 60, 115);
+        }
+    }
+    if (bracket[8] == 1) {
+        if (bracket[3] == 0) {
+            draw_text("ANA ROJAS", 60, 145);
+        }
+        if (bracket[3] == 1) {
+            draw_text("MATEO CRUZ", 60, 145);
+        }
+        if (bracket[3] == 2) {
+            draw_text("LUCIA VEGA", 60, 145);
+        }
+        if (bracket[3] == 3) {
+            draw_text("DANIEL LARA", 60, 145);
+        }
+        if (bracket[3] == 4) {
+            draw_text("SARA LEON", 60, 145);
+        }
+        if (bracket[3] == 5) {
+            draw_text("IVAN MORA", 60, 145);
+        }
+        if (bracket[3] == 6) {
+            draw_text("NORA REYES", 60, 145);
+        }
+        if (bracket[3] == 7) {
+            draw_text("PABLO RIOS", 60, 145);
+        }
+        if (bracket[3] == 8) {
+            draw_text("ELENA SOLIS", 60, 145);
+        }
+        if (bracket[3] == 9) {
+            draw_text("ANDRES PAZ", 60, 145);
+        }
+        if (bracket[3] == 10) {
+            draw_text("JUGADOR", 60, 145);
+        }
+    }
+}

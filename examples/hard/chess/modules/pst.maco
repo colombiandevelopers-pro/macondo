@@ -1,0 +1,247 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Generated from the provided PST values by tools/chess/generate_pst.py.
+// ai_state[224..479] holds four tables. Initialization runs once at boot.
+FUNCTION init_pst() {
+    ai_state[232] = 50;
+    ai_state[233] = 50;
+    ai_state[234] = 50;
+    ai_state[235] = 50;
+    ai_state[236] = 50;
+    ai_state[237] = 50;
+    ai_state[238] = 50;
+    ai_state[239] = 50;
+    ai_state[240] = 10;
+    ai_state[241] = 10;
+    ai_state[242] = 20;
+    ai_state[243] = 30;
+    ai_state[244] = 30;
+    ai_state[245] = 20;
+    ai_state[246] = 10;
+    ai_state[247] = 10;
+    ai_state[248] = 5;
+    ai_state[249] = 5;
+    ai_state[250] = 10;
+    ai_state[251] = 25;
+    ai_state[252] = 25;
+    ai_state[253] = 10;
+    ai_state[254] = 5;
+    ai_state[255] = 5;
+    ai_state[259] = 20;
+    ai_state[260] = 20;
+    ai_state[264] = 5;
+    ai_state[265] = -5;
+    ai_state[266] = -10;
+    ai_state[269] = -10;
+    ai_state[270] = -5;
+    ai_state[271] = 5;
+    ai_state[272] = 5;
+    ai_state[273] = 10;
+    ai_state[274] = 10;
+    ai_state[275] = -20;
+    ai_state[276] = -20;
+    ai_state[277] = 10;
+    ai_state[278] = 10;
+    ai_state[279] = 5;
+    ai_state[288] = -50;
+    ai_state[289] = -40;
+    ai_state[290] = -30;
+    ai_state[291] = -30;
+    ai_state[292] = -30;
+    ai_state[293] = -30;
+    ai_state[294] = -40;
+    ai_state[295] = -50;
+    ai_state[296] = -40;
+    ai_state[297] = -20;
+    ai_state[302] = -20;
+    ai_state[303] = -40;
+    ai_state[304] = -30;
+    ai_state[306] = 10;
+    ai_state[307] = 15;
+    ai_state[308] = 15;
+    ai_state[309] = 10;
+    ai_state[311] = -30;
+    ai_state[312] = -30;
+    ai_state[313] = 5;
+    ai_state[314] = 15;
+    ai_state[315] = 20;
+    ai_state[316] = 20;
+    ai_state[317] = 15;
+    ai_state[318] = 5;
+    ai_state[319] = -30;
+    ai_state[320] = -30;
+    ai_state[322] = 15;
+    ai_state[323] = 20;
+    ai_state[324] = 20;
+    ai_state[325] = 15;
+    ai_state[327] = -30;
+    ai_state[328] = -30;
+    ai_state[329] = 5;
+    ai_state[330] = 10;
+    ai_state[331] = 15;
+    ai_state[332] = 15;
+    ai_state[333] = 10;
+    ai_state[334] = 5;
+    ai_state[335] = -30;
+    ai_state[336] = -40;
+    ai_state[337] = -20;
+    ai_state[339] = 5;
+    ai_state[340] = 5;
+    ai_state[342] = -20;
+    ai_state[343] = -40;
+    ai_state[344] = -50;
+    ai_state[345] = -40;
+    ai_state[346] = -30;
+    ai_state[347] = -30;
+    ai_state[348] = -30;
+    ai_state[349] = -30;
+    ai_state[350] = -40;
+    ai_state[351] = -50;
+    ai_state[352] = -20;
+    ai_state[353] = -10;
+    ai_state[354] = -10;
+    ai_state[355] = -10;
+    ai_state[356] = -10;
+    ai_state[357] = -10;
+    ai_state[358] = -10;
+    ai_state[359] = -20;
+    ai_state[360] = -10;
+    ai_state[367] = -10;
+    ai_state[368] = -10;
+    ai_state[370] = 5;
+    ai_state[371] = 10;
+    ai_state[372] = 10;
+    ai_state[373] = 5;
+    ai_state[375] = -10;
+    ai_state[376] = -10;
+    ai_state[377] = 5;
+    ai_state[378] = 5;
+    ai_state[379] = 10;
+    ai_state[380] = 10;
+    ai_state[381] = 5;
+    ai_state[382] = 5;
+    ai_state[383] = -10;
+    ai_state[384] = -10;
+    ai_state[386] = 10;
+    ai_state[387] = 10;
+    ai_state[388] = 10;
+    ai_state[389] = 10;
+    ai_state[391] = -10;
+    ai_state[392] = -10;
+    ai_state[393] = 10;
+    ai_state[394] = 10;
+    ai_state[395] = 10;
+    ai_state[396] = 10;
+    ai_state[397] = 10;
+    ai_state[399] = -10;
+    ai_state[400] = -10;
+    ai_state[401] = 5;
+    ai_state[406] = 5;
+    ai_state[407] = -10;
+    ai_state[408] = -20;
+    ai_state[409] = -10;
+    ai_state[410] = -10;
+    ai_state[411] = -10;
+    ai_state[412] = -10;
+    ai_state[413] = -10;
+    ai_state[414] = -10;
+    ai_state[415] = -20;
+    ai_state[416] = -30;
+    ai_state[417] = -40;
+    ai_state[418] = -40;
+    ai_state[419] = -50;
+    ai_state[420] = -50;
+    ai_state[421] = -40;
+    ai_state[422] = -40;
+    ai_state[423] = -30;
+    ai_state[424] = -30;
+    ai_state[425] = -40;
+    ai_state[426] = -40;
+    ai_state[427] = -50;
+    ai_state[428] = -50;
+    ai_state[429] = -40;
+    ai_state[430] = -40;
+    ai_state[431] = -30;
+    ai_state[432] = -30;
+    ai_state[433] = -40;
+    ai_state[434] = -40;
+    ai_state[435] = -50;
+    ai_state[436] = -50;
+    ai_state[437] = -40;
+    ai_state[438] = -40;
+    ai_state[439] = -30;
+    ai_state[440] = -30;
+    ai_state[441] = -40;
+    ai_state[442] = -40;
+    ai_state[443] = -50;
+    ai_state[444] = -50;
+    ai_state[445] = -40;
+    ai_state[446] = -40;
+    ai_state[447] = -30;
+    ai_state[448] = -20;
+    ai_state[449] = -30;
+    ai_state[450] = -30;
+    ai_state[451] = -40;
+    ai_state[452] = -40;
+    ai_state[453] = -30;
+    ai_state[454] = -30;
+    ai_state[455] = -20;
+    ai_state[456] = -10;
+    ai_state[457] = -20;
+    ai_state[458] = -20;
+    ai_state[459] = -20;
+    ai_state[460] = -20;
+    ai_state[461] = -20;
+    ai_state[462] = -20;
+    ai_state[463] = -10;
+    ai_state[464] = 20;
+    ai_state[465] = 20;
+    ai_state[470] = 20;
+    ai_state[471] = 20;
+    ai_state[472] = 20;
+    ai_state[473] = 30;
+    ai_state[474] = 10;
+    ai_state[477] = 10;
+    ai_state[478] = 30;
+    ai_state[479] = 20;
+}
+
+FUNCTION evaluate_chess() {
+    chess_score = 0;
+    chess_scan = 0;
+    while (chess_scan < 128) {
+        if ((chess_scan & 0x88) == 0) {
+            chess_piece = board[chess_scan];
+            if (chess_piece != 0) {
+                move_piece = chess_piece;
+                move_target = ((chess_scan >> 4) * 8) + (chess_scan & 7);
+                if (chess_piece < 0) {
+                    move_piece = -chess_piece;
+                    move_target = move_target ^ 56;
+                }
+                move_delta = piece_values[move_piece];
+                if (move_piece == 1) {
+                    move_delta = move_delta + ai_state[224 + move_target];
+                }
+                if (move_piece == 2) {
+                    move_delta = move_delta + ai_state[288 + move_target];
+                }
+                if ((move_piece == 3) | (move_piece == 4) | (move_piece == 5)) {
+                    move_delta = move_delta + ai_state[352 + move_target];
+                }
+                if (move_piece == 6) {
+                    move_delta = move_delta + ai_state[416 + move_target];
+                }
+                if (chess_piece > 0) {
+                    chess_score = chess_score + move_delta;
+                } else {
+                    chess_score = chess_score - move_delta;
+                }
+            }
+        }
+        chess_scan += 1;
+    }
+    if (chess_side < 0) {
+        chess_score = -chess_score;
+    }
+}

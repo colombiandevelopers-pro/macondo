@@ -1,0 +1,342 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* Copyright 2021 (c) Colombian Developers. GPL-2.0. */
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include <stdio.h>
+#include <stdbool.h>
+#include <string.h>
+#include <stdlib.h>
+#include <ctype.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <unistd.h>
+#include <sys/wait.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#endif
+#include "../vm/bytecode.h"
+
+bool preprocess_for_port(const char* filepath, FILE* out, uint8_t port);
+bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port);
+
+#define PATH_CAP 8192
+
+static uint8_t host_port(void) {
+#if defined(_WIN32)
+    return PCODE_PORT_WINDOWS;
+#elif defined(__APPLE__)
+    return PCODE_PORT_MACOS;
+#else
+    return PCODE_PORT_LINUX;
+#endif
+}
+
+static const char* host_name(void) {
+#if defined(_WIN32)
+    return "windows";
+#elif defined(__APPLE__)
+    return "macos";
+#else
+    return "linux";
+#endif
+}
+
+static bool parse_port(const char* name, uint8_t* port) {
+    if (!strcmp(name, "windows")) *port = PCODE_PORT_WINDOWS;
+    else if (!strcmp(name, "linux")) *port = PCODE_PORT_LINUX;
+    else if (!strcmp(name, "macos")) *port = PCODE_PORT_MACOS;
+    else if (!strcmp(name, "gba")) *port = PCODE_PORT_GBA;
+    else if (!strcmp(name, "genesis")) *port = PCODE_PORT_GENESIS;
+    else if (!strcmp(name, "snes")) *port = PCODE_PORT_SNES;
+    else if (!strcmp(name, "ps1")) *port = PCODE_PORT_PS1;
+    else if (!strcmp(name, "dreamcast")) *port = PCODE_PORT_DREAMCAST;
+    else if (!strcmp(name, "saturn")) *port = PCODE_PORT_SATURN;
+    else if (!strcmp(name, "n64")) *port = PCODE_PORT_N64;
+    else if (!strcmp(name, "jaguar")) *port = PCODE_PORT_JAGUAR;
+    else if (!strcmp(name, "neogeo")) *port = PCODE_PORT_NEOGEO;
+    else if (!strcmp(name, "gb")) *port = PCODE_PORT_GB;
+    else if (!strcmp(name, "nes")) *port = PCODE_PORT_NES;
+    else if (!strcmp(name, "gbc")) *port = PCODE_PORT_GBC;
+    else if (!strcmp(name, "sms")) *port = PCODE_PORT_SMS;
+    else if (!strcmp(name, "gg")) *port = PCODE_PORT_GG;
+    else if (!strcmp(name, "pce")) *port = PCODE_PORT_PCE;
+    else if (!strcmp(name, "sg1000")) *port = PCODE_PORT_SG1000;
+    else if (!strcmp(name, "coleco")) *port = PCODE_PORT_COLECO;
+    else if (!strcmp(name, "msx")) *port = PCODE_PORT_MSX;
+    else if (!strcmp(name, "atari8")) *port = PCODE_PORT_ATARI8;
+    else if (!strcmp(name, "atari5200")) *port = PCODE_PORT_ATARI5200;
+    else if (!strcmp(name, "lynx")) *port = PCODE_PORT_LYNX;
+    else if (!strcmp(name, "c64")) *port = PCODE_PORT_C64;
+    else if (!strcmp(name, "wswan")) *port = PCODE_PORT_WSWAN;
+    else if (!strcmp(name, "zx")) *port = PCODE_PORT_ZX;
+    else if (!strcmp(name, "cpc")) *port = PCODE_PORT_CPC;
+    else if (!strcmp(name, "apple2")) *port = PCODE_PORT_APPLE2;
+    else if (!strcmp(name, "bbc")) *port = PCODE_PORT_BBC;
+    else if (!strcmp(name, "vic20")) *port = PCODE_PORT_VIC20;
+    else if (!strcmp(name, "atari7800")) *port = PCODE_PORT_ATARI7800;
+    else if (!strcmp(name, "ngpc") || !strcmp(name, "ngp")) *port = PCODE_PORT_NGPC;
+    else if (!strcmp(name, "vectrex")) *port = PCODE_PORT_VECTREX;
+    else if (!strcmp(name, "intv") || !strcmp(name, "intellivision")) *port = PCODE_PORT_INTV;
+    else if (!strcmp(name, "atari2600") || !strcmp(name, "vcs")) *port = PCODE_PORT_ATARI2600;
+    else return false;
+    return true;
+}
+
+static bool executable_directory(char* dir, size_t size) {
+#ifdef _WIN32
+    DWORD n = GetModuleFileNameA(NULL, dir, (DWORD)size);
+    if (!n || n >= size) return false;
+#elif defined(__APPLE__)
+    uint32_t n = (uint32_t)size;
+    if (_NSGetExecutablePath(dir, &n) != 0) return false;
+#else
+    ssize_t n = readlink("/proc/self/exe", dir, size - 1);
+    if (n <= 0 || (size_t)n >= size - 1) return false;
+    dir[n] = '\0';
+#endif
+    char* slash = strrchr(dir, '/');
+#ifdef _WIN32
+    char* backslash = strrchr(dir, '\\');
+    if (!slash || (backslash && backslash > slash)) slash = backslash;
+#endif
+    if (!slash) return false;
+    if (slash == dir) slash[1] = '\0'; else *slash = '\0';
+    return true;
+}
+
+static char* trim(char* s) {
+    while (isspace((unsigned char)*s)) s++;
+    char* end = s + strlen(s);
+    while (end > s && isspace((unsigned char)end[-1])) *--end = '\0';
+    return s;
+}
+
+/* Bootstrap only: the Python build driver reads and validates the full config. */
+static bool read_python(const char* config, const char* dir, char* result, size_t size) {
+    FILE* file = fopen(config, "r");
+    char common[PATH_CAP] = "", host[PATH_CAP] = "", section[64] = "", line[PATH_CAP];
+    if (file) {
+        while (fgets(line, sizeof(line), file)) {
+            char* s = trim(line);
+            if (*s == '#' || *s == ';' || !*s) continue;
+            if (*s == '[') {
+                char* end = strchr(s + 1, ']');
+                if (end) { *end = '\0'; snprintf(section, sizeof(section), "%s", trim(s + 1)); }
+            } else {
+                char* equal = strchr(s, '=');
+                if (!equal) continue;
+                *equal++ = '\0';
+                if (strcmp(trim(s), "python")) continue;
+                if (!strcmp(section, "common")) snprintf(common, sizeof(common), "%s", trim(equal));
+                if (!strcmp(section, host_name())) snprintf(host, sizeof(host), "%s", trim(equal));
+            }
+        }
+        fclose(file);
+    }
+    const char* value = *host ? host : common;
+    if (!*value) value = getenv("MACO_PYTHON");
+    if (!value || !*value) value = "python3";
+    bool absolute = value[0] == '/' || value[0] == '\\';
+#ifdef _WIN32
+    absolute = absolute || (isalpha((unsigned char)value[0]) && value[1] == ':');
+#endif
+    bool path = strchr(value, '/') || strchr(value, '\\');
+    int n = (!absolute && path) ? snprintf(result, size, "%s/%s", dir, value) : snprintf(result, size, "%s", value);
+    return n >= 0 && (size_t)n < size;
+}
+
+static bool run_process(const char* const* args) {
+#ifdef _WIN32
+    /* Quote each argument according to the Windows C runtime parsing rules. */
+    char command[32768]; size_t pos = 0;
+    for (size_t i = 0; args[i]; i++) {
+        if (pos + 3 >= sizeof(command)) return false;
+        if (i) command[pos++] = ' ';
+        command[pos++] = '"';
+        const char* p = args[i];
+        while (*p) {
+            size_t slashes = 0;
+            while (*p == '\\') { slashes++; p++; }
+            size_t count = (*p == '"' || !*p) ? slashes * 2 : slashes;
+            if (pos + count + 3 >= sizeof(command)) return false;
+            while (count--) command[pos++] = '\\';
+            if (*p == '"') command[pos++] = '\\';
+            if (*p) command[pos++] = *p++;
+        }
+        command[pos++] = '"';
+    }
+    command[pos] = '\0';
+    STARTUPINFOA startup; PROCESS_INFORMATION process;
+    memset(&startup, 0, sizeof(startup)); memset(&process, 0, sizeof(process)); startup.cb = sizeof(startup);
+    if (!CreateProcessA(NULL, command, NULL, NULL, TRUE, 0, NULL, NULL, &startup, &process)) {
+        fprintf(stderr, "Error: cannot start Python '%s' (Windows error %lu). Install Python 3.9+ or set python in maco.config.\n", args[0], (unsigned long)GetLastError());
+        return false;
+    }
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD status = 1; GetExitCodeProcess(process.hProcess, &status);
+    CloseHandle(process.hThread); CloseHandle(process.hProcess);
+    return status == 0;
+#else
+    pid_t pid = fork();
+    if (pid < 0) { perror("Error starting Python"); return false; }
+    if (!pid) {
+        execvp(args[0], (char* const*)args);
+        fprintf(stderr, "Error: cannot start Python '%s'. Install Python 3.9+ or set python in maco.config.\n", args[0]);
+        _exit(127);
+    }
+    int status;
+    if (waitpid(pid, &status, 0) < 0) { perror("Error waiting for Python"); return false; }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+#endif
+}
+
+static bool temporary_path(char* path, size_t size) {
+#ifdef _WIN32
+    char dir[MAX_PATH], name[MAX_PATH];
+    DWORD n = GetTempPathA(MAX_PATH, dir);
+    if (!n || n >= MAX_PATH || !GetTempFileNameA(dir, "mco", 0, name)) return false;
+    return snprintf(path, size, "%s", name) >= 0 && strlen(name) < size;
+#else
+    const char* dir = getenv("TMPDIR");
+    if (!dir || !*dir) dir = "/tmp";
+    int n = snprintf(path, size, "%s/maco-XXXXXX", dir);
+    if (n < 0 || (size_t)n >= size) return false;
+    int fd = mkstemp(path);
+    if (fd < 0) return false;
+    close(fd); return true;
+#endif
+}
+
+static bool ends_with(const char* value, const char* suffix) {
+    size_t a = strlen(value), b = strlen(suffix);
+    return a >= b && !strcmp(value + a - b, suffix);
+}
+
+int main(int argc, char** argv) {
+    const char *input = NULL, *output = NULL, *port_name = host_name();
+    uint8_t port = host_port(); bool explicit_port = false, preprocess_only = false;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--port")) {
+            if (++i >= argc || !parse_port(argv[i], &port)) {
+                fprintf(stderr, "Error: --port must be windows, linux, macos, gba, genesis, snes, ps1, dreamcast, saturn, n64, jaguar, neogeo, gb, nes, gbc, sms, gg, pce, sg1000, coleco, msx, atari8, atari5200, lynx, c64, wswan, zx, cpc, apple2, bbc, vic20, atari7800, ngpc, vectrex, intv, or atari2600.\n"); return 1;
+            }
+            port_name = argv[i]; explicit_port = true;
+        } else if (!strcmp(argv[i], "--preprocess")) preprocess_only = true;
+        else if (!input) input = argv[i];
+        else if (!output) output = argv[i];
+        else { fprintf(stderr, "Error: too many arguments.\n"); return 1; }
+    }
+    if (!input) {
+        fprintf(stderr, "Usage: %s [--port windows|linux|macos|gba|genesis|snes|ps1|dreamcast|saturn|n64|jaguar|neogeo|gb|nes|gbc|sms|gg|pce|sg1000|coleco|msx|atari8|atari5200|lynx|c64|wswan|zx|cpc|apple2|bbc|vic20|atari7800|ngpc|vectrex|intv|atari2600] <input.maco> [output]\n"
+                        "Without an output path, P-code is saved next to the input as <name>.pcode.\n", argv[0]); return 1;
+    }
+    char default_output[PATH_CAP];
+    if (!output) {
+        const char* slash = strrchr(input, '/');
+        const char* backslash = strrchr(input, '\\');
+        if (!slash || (backslash && backslash > slash)) slash = backslash;
+        const char* dot = strrchr(input, '.');
+        size_t length = dot && (!slash || dot > slash + 1) ? (size_t)(dot - input) : strlen(input);
+        if (length + sizeof(".pcode") > sizeof(default_output)) {
+            fprintf(stderr, "Error: default P-code output path is too long.\n"); return 1;
+        }
+        memcpy(default_output, input, length);
+        strcpy(default_output + length, ".pcode");
+        output = default_output;
+    }
+    bool pcode_only = preprocess_only || !explicit_port || ends_with(output, ".pcode");
+    if (!pcode_only && ((port == PCODE_PORT_SNES && !ends_with(output, ".sfc")) ||
+                        (port == PCODE_PORT_PS1 && !ends_with(output, ".cue")) ||
+                        (port == PCODE_PORT_GB && !ends_with(output, ".gb")) ||
+                        (port == PCODE_PORT_NES && !ends_with(output, ".nes")) ||
+                        (port == PCODE_PORT_GBC && !ends_with(output, ".gbc")) ||
+                        (port == PCODE_PORT_SMS && !ends_with(output, ".sms")) ||
+                        (port == PCODE_PORT_GG && !ends_with(output, ".gg")) ||
+                        (port == PCODE_PORT_PCE && !ends_with(output, ".pce")) ||
+                        (port == PCODE_PORT_SG1000 && !ends_with(output, ".sg")) ||
+                        (port == PCODE_PORT_COLECO && !ends_with(output, ".col")) ||
+                        (port == PCODE_PORT_MSX && !ends_with(output, ".rom")) ||
+                        (port == PCODE_PORT_ATARI8 && !ends_with(output, ".xex")) ||
+                        (port == PCODE_PORT_ATARI5200 && !ends_with(output, ".a52")) ||
+                        (port == PCODE_PORT_LYNX && !ends_with(output, ".lnx")) ||
+                        (port == PCODE_PORT_C64 && !ends_with(output, ".prg")) ||
+                        (port == PCODE_PORT_WSWAN && !ends_with(output, ".ws")) ||
+                        (port == PCODE_PORT_ZX && !ends_with(output, ".tap")) ||
+                        (port == PCODE_PORT_CPC && !ends_with(output, ".dsk")) ||
+                        (port == PCODE_PORT_APPLE2 && !ends_with(output, ".dsk")) ||
+                        (port == PCODE_PORT_BBC && !ends_with(output, ".ssd")) ||
+                        (port == PCODE_PORT_VIC20 && !ends_with(output, ".prg")) ||
+                        (port == PCODE_PORT_ATARI7800 && !ends_with(output, ".a78")) ||
+                        (port == PCODE_PORT_NGPC && !ends_with(output, ".ngc")) ||
+                        (port == PCODE_PORT_VECTREX && !ends_with(output, ".vec")) ||
+                        (port == PCODE_PORT_INTV && !ends_with(output, ".int")) ||
+                        (port == PCODE_PORT_ATARI2600 && !ends_with(output, ".a26")))) {
+        const char* extension = port == PCODE_PORT_SNES ? ".sfc" : port == PCODE_PORT_PS1 ? ".cue" : port == PCODE_PORT_GB ? ".gb" :
+                                port == PCODE_PORT_NES ? ".nes" : port == PCODE_PORT_GBC ? ".gbc" : port == PCODE_PORT_SMS ? ".sms" :
+                                port == PCODE_PORT_GG ? ".gg" : port == PCODE_PORT_SG1000 ? ".sg" :
+                                port == PCODE_PORT_COLECO ? ".col" : port == PCODE_PORT_MSX ? ".rom" :
+                                port == PCODE_PORT_ATARI8 ? ".xex" : port == PCODE_PORT_ATARI5200 ? ".a52" :
+                                port == PCODE_PORT_LYNX ? ".lnx" : port == PCODE_PORT_C64 ? ".prg" :
+                                port == PCODE_PORT_WSWAN ? ".ws" : port == PCODE_PORT_ZX ? ".tap" :
+                                port == PCODE_PORT_CPC ? ".dsk" : port == PCODE_PORT_APPLE2 ? ".dsk" :
+                                port == PCODE_PORT_BBC ? ".ssd" : port == PCODE_PORT_VIC20 ? ".prg" :
+                                port == PCODE_PORT_ATARI7800 ? ".a78" : port == PCODE_PORT_NGPC ? ".ngc" :
+                                port == PCODE_PORT_VECTREX ? ".vec" : port == PCODE_PORT_INTV ? ".int" :
+                                port == PCODE_PORT_ATARI2600 ? ".a26" : ".pce";
+        fprintf(stderr, "Error: %s output must be %s or .pcode.\n", port_name, extension); return 1;
+    }
+    char temporary[PATH_CAP]; const char* pcode = output;
+    if (!pcode_only) {
+        if (!temporary_path(temporary, sizeof(temporary))) { fprintf(stderr, "Error: cannot create temporary P-code file.\n"); return 1; }
+        pcode = temporary;
+    }
+    char preprocessed[PATH_CAP];
+    if (!temporary_path(preprocessed, sizeof(preprocessed))) {
+        fprintf(stderr, "Error: cannot create temporary preprocessed file.\n");
+        if (!pcode_only) remove(temporary);
+        return 1;
+    }
+    FILE* tmp = fopen(preprocessed, "w+b");
+    if (!tmp || !preprocess_for_port(input, tmp, port)) {
+        if (!tmp) fprintf(stderr, "Error: cannot open temporary preprocessed file: %s\n", preprocessed);
+        if (tmp) fclose(tmp);
+        remove(preprocessed);
+        if (!pcode_only) remove(temporary);
+        return 1;
+    }
+    rewind(tmp);
+    bool ok;
+    if (preprocess_only) {
+        FILE* destination = fopen(output, "wb");
+        ok = destination != NULL;
+        if (destination) {
+            char buffer[4096]; size_t size;
+            while ((size = fread(buffer, 1, sizeof(buffer), tmp)))
+                if (fwrite(buffer, 1, size, destination) != size) { ok = false; break; }
+            if (ferror(tmp)) ok = false;
+            if (fclose(destination)) ok = false;
+        }
+        if (!ok) fprintf(stderr, "Error: cannot write preprocessed source: %s\n", output);
+    } else ok = compile_preprocessed(tmp, pcode, port);
+    fclose(tmp);
+    remove(preprocessed);
+    if (!ok) { if (!pcode_only) remove(temporary); return 1; }
+    if (pcode_only) return 0;
+
+    char dir[PATH_CAP], config[PATH_CAP], script[PATH_CAP], python[PATH_CAP];
+    if (!executable_directory(dir, sizeof(dir)) ||
+        snprintf(config, sizeof(config), "%s/maco.config", dir) >= (int)sizeof(config) ||
+        snprintf(script, sizeof(script), "%s/tools/build_port.py", dir) >= (int)sizeof(script) ||
+        !read_python(config, dir, python, sizeof(python))) {
+        fprintf(stderr, "Error: cannot locate macoc configuration or build tools.\n"); remove(temporary); return 1;
+    }
+    const char* args[] = {python, script, "--config", config, port_name, input, pcode, output, NULL};
+    ok = run_process(args);
+    remove(temporary);
+    return ok ? 0 : 1;
+}

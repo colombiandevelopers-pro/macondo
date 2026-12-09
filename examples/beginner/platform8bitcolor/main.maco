@@ -1,0 +1,407 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Platform 8-bit: a colour platformer for the native GB Color, Master
+// System, Game Gear, PC Engine, SNES, GBA, Jaguar, SG-1000 and ColecoVision
+// ports (also runs on desktop). TMS9918 targets quantize to their fixed palette.
+// Text uses the 320x240 virtual screen; each console maps it to its own
+// character grid, so lines are kept within 20 characters.
+#define SPR_HERO_IDLE 10
+#define SPR_HERO_WALK1 11
+#define SPR_HERO_WALK2 12
+#define SPR_BLOB_WALK1 13
+#define SPR_BLOB_WALK2 14
+#define SPR_GEM0 15
+#define SPR_GEM1 16
+#define SPR_GEM2 17
+#define SPR_GEM3 18
+#define SPR_SKY 19
+#define SPR_SKY_FAR 23
+#define SPR_SKY_NEAR 24
+#define TILE_SET 20
+#define MAP_LEVEL_1 21
+#define MAP_LEVEL_2 22
+#define SFX_GEM 30
+#define MUSIC_THEME 31
+
+int score = 0;
+int game_state = 0;
+int high_score = 0;
+int game_initialized = 0;
+int current_level = 0;
+
+// Three independent cloud bands on ports with a free bitmap layer. The layer
+// index selects the scroll fraction: 2 = far (slow), 1 = middle, 0 = near.
+#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_DESKTOP
+FUNCTION draw_sky() {
+    draw_background(SPR_SKY_FAR, 2);
+    draw_background(SPR_SKY, 1);
+    draw_background(SPR_SKY_NEAR, 0);
+}
+#endif
+
+#if MACONDO_GB
+// Purpose-drawn grayscale artwork with a white sky and four DMG tones.
+ASSET tile TILE_SET "assets/gb/tiles8.png";
+ASSET tiled MAP_LEVEL_1 "level1_baked.json";
+ASSET tiled MAP_LEVEL_2 "level2_baked.json";
+ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
+ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
+ASSET sprite SPR_HERO_WALK2 "assets/gb/hero_walk2.bmp";
+ASSET sprite SPR_BLOB_WALK1 "assets/gb/blob_walk1.bmp";
+ASSET sprite SPR_BLOB_WALK2 "assets/gb/blob_walk2.bmp";
+ASSET sprite SPR_GEM0 "assets/gb/gem0.bmp";
+ASSET sprite SPR_GEM1 "assets/gb/gem1.bmp";
+ASSET sprite SPR_GEM2 "assets/gb/gem2.bmp";
+ASSET sprite SPR_GEM3 "assets/gb/gem3.bmp";
+#else
+ASSET tile TILE_SET "assets/tiles8.png";
+#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_DESKTOP
+ASSET tiled MAP_LEVEL_1 "level1.json";
+ASSET tiled MAP_LEVEL_2 "level2.json";
+#else
+ASSET tiled MAP_LEVEL_1 "level1_baked.json";
+ASSET tiled MAP_LEVEL_2 "level2_baked.json";
+#endif
+ASSET sprite SPR_HERO_IDLE "assets/hero_idle.bmp";
+ASSET sprite SPR_HERO_WALK1 "assets/hero_walk1.bmp";
+ASSET sprite SPR_HERO_WALK2 "assets/hero_walk2.bmp";
+ASSET sprite SPR_BLOB_WALK1 "assets/blob_walk1.bmp";
+ASSET sprite SPR_BLOB_WALK2 "assets/blob_walk2.bmp";
+ASSET sprite SPR_GEM0 "assets/gem0.bmp";
+ASSET sprite SPR_GEM1 "assets/gem1.bmp";
+ASSET sprite SPR_GEM2 "assets/gem2.bmp";
+ASSET sprite SPR_GEM3 "assets/gem3.bmp";
+#endif
+// Targets with a bitmap background layer draw this strip at half the camera
+// speed. Other targets bake the same clouds into the level tilemap.
+#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_DESKTOP
+ASSET sprite SPR_SKY "assets/sky.png";
+ASSET sprite SPR_SKY_FAR "assets/sky_far.png";
+ASSET sprite SPR_SKY_NEAR "assets/sky_near.png";
+#endif
+// ASSET selection happens before compilation: only this target's files enter the ROM.
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_GEM "assets/gem.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+// PCM WAV works on desktop, PS1, Dreamcast, N64, Saturn and Neo Geo.
+ASSET sound SFX_GEM "assets/gem.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+// Entity order matters: the engine's platform physics drives type 0 (the
+// hero) and walks type 1 (enemies). Level entities are spawned explicitly below.
+ENTITY Hero {
+    ON_CREATE {
+        graph = SPR_HERO_IDLE;
+        flip = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        graph = SPR_HERO_IDLE;
+        if (key_down(LEFT)) {
+            flip = 1;
+            v1 += 1;
+        }
+        if (key_down(RIGHT)) {
+            flip = 0;
+            v1 += 1;
+        }
+        if (v1 > 11) {
+            v1 = 0;
+        }
+        if (key_down(LEFT) || key_down(RIGHT)) {
+            graph = SPR_HERO_WALK1;
+            if (v1 > 5) {
+                graph = SPR_HERO_WALK2;
+            }
+        }
+        if (game_state == 1) {
+            // Change before the engine's legacy right-edge transition. Every
+            // replacement entity is created explicitly by this script.
+            if (x > 620) {
+                destroy_entities(Blob);
+                destroy_entities(Gem);
+                if (current_level == 0) {
+                    current_level = 1;
+                    set_tilemap(MAP_LEVEL_2);
+                    spawn(Gem, 96, 200);
+                    spawn(Gem, 256, 120);
+                    spawn(Gem, 500, 136);
+                    spawn(Blob, 160, 200);
+                    spawn(Blob, 430, 200);
+                } else {
+                    current_level = 0;
+                    set_tilemap(MAP_LEVEL_1);
+                    spawn(Gem, 112, 200);
+                    spawn(Gem, 300, 136);
+                    spawn(Gem, 520, 200);
+                    spawn(Blob, 192, 200);
+                    spawn(Blob, 400, 200);
+                }
+                x = 32;
+                y = 200;
+            }
+            if (collision(Blob)) {
+                game_state = 2;
+                destroy();
+            }
+        }
+    }
+}
+
+ENTITY Blob {
+    ON_CREATE {
+        graph = SPR_BLOB_WALK1;
+        v0 = 1;
+        v1 = 0;
+        if (x > 300) {
+            v0 = -1;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state == 2) {
+            destroy();
+        }
+        flip = 0;
+        if (v0 < 0) {
+            flip = 1;
+        }
+        v1 += 1;
+        if (v1 > 15) {
+            v1 = 0;
+        }
+        graph = SPR_BLOB_WALK1;
+        if (v1 > 7) {
+            graph = SPR_BLOB_WALK2;
+        }
+    }
+}
+
+ENTITY Gem {
+    ON_CREATE {
+        graph = SPR_GEM0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state == 2) {
+            destroy();
+        }
+        v1 += 1;
+        if (v1 > 23) {
+            v1 = 0;
+        }
+        graph = SPR_GEM0;
+        if (v1 > 5) {
+            graph = SPR_GEM1;
+        }
+        if (v1 > 11) {
+            graph = SPR_GEM2;
+        }
+        if (v1 > 17) {
+            graph = SPR_GEM3;
+        }
+        if (collision(Hero)) {
+            score += 10;
+            if (score > high_score) {
+                high_score = score;
+                save_var(high_score);
+            }
+            play_sound(SFX_GEM);
+            destroy();
+        }
+    }
+}
+
+ENTITY Controller {
+    ON_CREATE {
+        v0 = 0;
+        v1 = 0;
+        spawn(DemoHero, 40, 200);
+        spawn(DemoBlob, 120, 200);
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            draw_text("PLATFORM 8BIT", 56, 48);
+            draw_text("PRESS START", 72, 96);
+            draw_text("HI", 96, 128);
+            draw_var(high_score, 144, 128);
+            if (key_pressed(ENTER)) {
+                clear_scene();
+                load_resource(tiled, MAP_LEVEL_2);
+                load_resource(sound, SFX_GEM);
+                set_tilemap(MAP_LEVEL_1);
+#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_DESKTOP
+                call(draw_sky);
+#endif
+                score = 0;
+                current_level = 0;
+                game_state = 1;
+                v1 = 30;
+                fade_out(15);
+                if (game_initialized == 0) {
+                    spawn(Gem, 112, 200);
+                    spawn(Gem, 300, 136);
+                    spawn(Gem, 520, 200);
+                    spawn(Blob, 192, 200);
+                    spawn(Blob, 400, 200);
+                    game_initialized = 1;
+                }
+                spawn(Hero, 32, 200);
+            }
+        }
+
+        if (game_state == 1) {
+            draw_text("SCORE", 8, 4);
+            draw_var(score, 96, 4);
+            draw_text("HI", 176, 4);
+            draw_var(high_score, 224, 4);
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 15) {
+                fade_in(15);
+            }
+        }
+
+        if (game_state == 2) {
+            draw_text("GAME OVER", 88, 80);
+            draw_text("PRESS START", 72, 128);
+            if (v0 == 0) {
+                clear_scene();
+#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_DESKTOP
+                call(draw_sky);
+#endif
+                unload_resource(tiled, MAP_LEVEL_2);
+                unload_resource(sound, SFX_GEM);
+                v0 = 1;
+                v1 = 60;
+                fade_out(30);
+            }
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 30) {
+                fade_in(30);
+            }
+            if (v1 == 0) {
+                if (key_pressed(ENTER)) {
+                    game_state = 3;
+                    v0 = 0;
+                    v1 = 30;
+                    fade_out(15);
+                }
+            }
+        }
+
+        if (game_state == 3) {
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 15) {
+                fade_in(15);
+            }
+            if (v1 == 1) {
+                clear_scene();
+                set_tilemap(MAP_LEVEL_1);
+#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_DESKTOP
+                call(draw_sky);
+#endif
+                spawn(DemoHero, 40, 200);
+                spawn(DemoBlob, 120, 200);
+                game_state = 0;
+                game_initialized = 0;
+                v1 = 0;
+            }
+        }
+    }
+}
+
+// Title screen actors.
+ENTITY DemoHero {
+    ON_CREATE {
+        graph = SPR_HERO_WALK1;
+        v0 = 1;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            if (v0 > 0) {
+                x += 1;
+                flip = 0;
+            } else {
+                x -= 1;
+                flip = 1;
+            }
+            if (x > 140) {
+                v0 = -1;
+            }
+            if (x < 24) {
+                v0 = 1;
+            }
+            v1 += 1;
+            if (v1 > 11) {
+                v1 = 0;
+            }
+            graph = SPR_HERO_WALK1;
+            if (v1 > 5) {
+                graph = SPR_HERO_WALK2;
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}
+
+ENTITY DemoBlob {
+    ON_CREATE {
+        graph = SPR_BLOB_WALK1;
+        v0 = -1;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            if (v0 > 0) {
+                x += 1;
+                flip = 0;
+            } else {
+                x -= 1;
+                flip = 1;
+            }
+            if (x > 144) {
+                v0 = -1;
+            }
+            if (x < 20) {
+                v0 = 1;
+            }
+            v1 += 1;
+            if (v1 > 15) {
+                v1 = 0;
+            }
+            graph = SPR_BLOB_WALK1;
+            if (v1 > 7) {
+                graph = SPR_BLOB_WALK2;
+            }
+        } else {
+            graph = 0;
+        }
+    }
+}
+
+WORLD {
+    restore_var(high_score);
+    set_fade_color(88, 176, 248);
+    fade_in(30);
+    play_music(MUSIC_THEME);
+    set_tilemap(MAP_LEVEL_1);
+#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_DESKTOP
+    call(draw_sky);
+#endif
+    spawn(Controller, 0, 0);
+}

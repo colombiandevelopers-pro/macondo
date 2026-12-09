@@ -1,0 +1,56 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Cursor movement and swap requests.  Hold FIRE plus a direction to swap the
+// selected candy with its neighbour; without FIRE the D-pad only moves.
+
+FUNCTION try_swap_left() {
+    if (sel % 6 > 0) {
+        swap_a = sel;
+        swap_b = sel - 1;
+        sel = sel - 1;
+        call(attempt_swap);
+    }
+}
+
+FUNCTION try_swap_right() {
+    if (sel % 6 < 5) {
+        swap_a = sel;
+        swap_b = sel + 1;
+        sel = sel + 1;
+        call(attempt_swap);
+    }
+}
+
+FUNCTION try_swap_up() {
+    if (sel >= 6) {
+        swap_a = sel;
+        swap_b = sel - 6;
+        sel = sel - 6;
+        call(attempt_swap);
+    }
+}
+
+FUNCTION try_swap_down() {
+    if (sel < 24) {
+        swap_a = sel;
+        swap_b = sel + 6;
+        sel = sel + 6;
+        call(attempt_swap);
+    }
+}
+
+FUNCTION attempt_swap() {
+    call(swap_cells);
+    call(scan_matches);
+    if (match_count == 0) {
+        // No triple: put both candies back and keep the move.
+        call(swap_cells);
+        play_sound(SFX_INVALID);
+    } else {
+        moves_left -= 1;
+        combo = 1;
+        score += match_count * 10;
+        play_sound(SFX_MATCH);
+        game_state = 2;
+    }
+}

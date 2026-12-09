@@ -1,0 +1,94 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Native stress test: controller + at most seven actors. Counts are script
+// state, not fabricated FPS/CPU measurements. START resets the fixed pool.
+int level=0;
+ASSET sprite SPR_COIN_A "assets/16/coin1.bmp";
+ASSET sprite SPR_COIN_B "assets/16/coin2.bmp";
+ASSET sprite SPR_ENEMY_A "assets/16/enemy1.bmp";
+ASSET sprite SPR_ENEMY_B "assets/16/enemy2.bmp";
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_BENCH "assets/laser.m8t";
+ASSET music MUSIC_BENCH "assets/theme.m8t";
+#else
+ASSET sound SFX_BENCH "assets/sounds/laser.wav";
+ASSET music MUSIC_BENCH "assets/music/chiptune_theme.wav";
+#endif
+FUNCTION reset_benchmark() {
+    clear_scene();
+    level = 3;
+    spawn(CoinActor, 32, 48);
+    spawn(EnemyActor, 80, 80);
+    spawn(CoinActor, 128, 112);
+}
+ENTITY CoinActor {
+    ON_CREATE {
+        v0 = 1;
+    }
+    ON_UPDATE {
+        x = x + v0;
+        if (x > 144) {
+            v0 = -1;
+            flip = 1;
+        }
+        if (x < 16) {
+            v0 = 1;
+            flip = 0;
+        }
+        v1 += 1;
+        if (v1 > 23) {
+            v1 = 0;
+        }
+        graph = SPR_COIN_A;
+        if (v1 > 11) {
+            graph = SPR_COIN_B;
+        }
+    }
+}
+ENTITY EnemyActor {
+    ON_CREATE {
+        v0 = -1;
+    }
+    ON_UPDATE {
+        x = x + v0;
+        if (x > 144) {
+            v0 = -1;
+            flip = 1;
+        }
+        if (x < 16) {
+            v0 = 1;
+            flip = 0;
+        }
+        v1 += 1;
+        if (v1 > 15) {
+            v1 = 0;
+        }
+        graph = SPR_ENEMY_A;
+        if (v1 > 7) {
+            graph = SPR_ENEMY_B;
+        }
+    }
+}
+ENTITY Controller {
+    ON_CREATE {
+        call(reset_benchmark);
+    }
+    ON_UPDATE {
+        draw_text("NATIVE BENCH", 8, 8);
+        draw_var(level, 224, 8);
+        if (key_pressed(FIRE)) {
+            if (level < 7) {
+                spawn(CoinActor, 48, 48);
+                level += 1;
+            }
+            play_sound(SFX_BENCH);
+        }
+        if (key_pressed(ENTER)) {
+            call(reset_benchmark);
+        }
+    }
+}
+WORLD {
+    play_music(MUSIC_BENCH);
+    spawn(Controller, 0, 0);
+}

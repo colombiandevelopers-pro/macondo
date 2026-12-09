@@ -1,0 +1,20 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+# Copyright (C) 2021 Colombian Developers
+# GNU GPL v2
+
+MINGW_DIR = .toolchain/mingw/mingw64
+
+.PHONY: gba genesis compiler clean
+
+compiler:
+	$(MINGW_DIR)/bin/gcc.exe -O2 -Wall -Wextra -std=c99 src/compiler/main_compiler.c src/compiler/preprocessor.c src/compiler/compiler.c -o macoc.exe
+
+gba: compiler
+	./macoc.exe --port gba examples/platform8bit/main.maco platform-example.gba
+
+genesis: compiler
+	./macoc.exe --port genesis examples/platform/platform_game.maco platform-example.bin
+
+clean:
+	del /Q macoc.exe macorun.exe game.pcode game-gba.pcode game-genesis.pcode 2>NUL

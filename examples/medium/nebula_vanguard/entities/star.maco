@@ -1,0 +1,22 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Efficient console parallax: instead of moving the whole tilemap, two (or
+// four) star sprites stream down at different speeds over the fixed stage.
+ENTITY Star {
+    ON_CREATE {
+        if (star_speed > 1) {
+            graph = SPR_STAR_NEAR;
+        } else {
+            graph = SPR_STAR_FAR;
+        }
+        v0 = star_speed;
+    }
+
+    ON_UPDATE {
+        y = y + v0;
+        if (y > STAR_BOTTOM) {
+            y = STAR_TOP;
+            x = random(8, STAR_RIGHT);
+        }
+    }
+}

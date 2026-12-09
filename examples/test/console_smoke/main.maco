@@ -1,0 +1,47 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Asset-free VM/video/input bring-up for the five experimental console ports.
+// A/FIRE increments once per press; START resets. D-pad changes the counter.
+int counter=0;
+int fps=0;
+int entities=0;
+int sprites=0;
+
+ENTITY Controller {
+    ON_UPDATE {
+        if (key_pressed(FIRE)) {
+            counter += 1;
+        }
+        if (key_down(RIGHT)) {
+            counter += 1;
+        }
+        if (key_down(LEFT)) {
+            counter -= 1;
+        }
+        if (key_pressed(ENTER)) {
+            counter = 0;
+        }
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST
+        benchmark_metrics(fps, entities, sprites);
+#else
+        // Native backends do not supply a timing probe; never invent FPS.
+        fps = -1;
+        entities = 1;
+#endif
+    }
+}
+
+WORLD {
+    clear_tilemap();
+    draw_text("MACONDO CONSOLE BRING-UP", 8, 8);
+    draw_text("A/FIRE: ADD  START: RESET", 8, 32);
+    draw_text("LEFT/RIGHT: HOLD TO COUNT", 8, 56);
+    draw_text("COUNTER", 8, 80);
+    draw_var(counter, 112, 80);
+    draw_text("FPS (-1 IF UNAVAILABLE)", 8, 104);
+    draw_var(fps, 224, 104);
+    draw_text("ENTITIES", 8, 128);
+    draw_var(entities, 112, 128);
+    draw_text("TEXT/INPUT ONLY - NO ASSETS YET", 8, 160);
+    spawn(Controller, 0, 0);
+}

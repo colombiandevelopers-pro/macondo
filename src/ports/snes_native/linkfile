@@ -1,0 +1,17 @@
+[objects]
+src/audio_assets.obj
+src/background_assets.obj
+src/core.obj
+src/game.obj
+src/level_assets.obj
+src/platform.obj
+hdr.obj
+src/audio_assets.obj
+src/background_assets.obj
+src/core.obj
+src/level_assets.obj
+src/spc_ipl.obj
+d:\proyectos\cge\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_SlowROM/crt0_snes.obj
+d:\proyectos\cge\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_SlowROM/libc.obj
+d:\proyectos\cge\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_SlowROM/libm.obj
+d:\proyectos\cge\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_SlowROM/libtcc.obj

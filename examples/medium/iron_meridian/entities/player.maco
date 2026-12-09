@@ -1,0 +1,160 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// The commando is the engine's type-0 platform actor.  Movement and jumping
+// come from the shared physics; this event adds facing, animation, directional
+// auto-fire, the spread power-up, checkpoints and one-hit respawning.
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_HERO_IDLE;
+        v0 = 0;
+        v1 = 0;
+        flip = 0;
+    }
+
+    ON_UPDATE {
+        player_x = x;
+        player_y = y;
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            if (key_down(LEFT)) {
+                flip = 1;
+                player_facing = 1;
+            }
+            if (key_down(RIGHT)) {
+                flip = 0;
+                player_facing = 0;
+            }
+
+            graph = SPR_HERO_IDLE;
+            if (key_down(LEFT)) {
+                v0 += 1;
+                if (v0 > 11) {
+                    v0 = 0;
+                }
+                graph = SPR_HERO_WALK1;
+                if (v0 > 5) {
+                    graph = SPR_HERO_WALK2;
+                }
+            } else {
+                if (key_down(RIGHT)) {
+                    v0 += 1;
+                    if (v0 > 11) {
+                        v0 = 0;
+                    }
+                    graph = SPR_HERO_WALK1;
+                    if (v0 > 5) {
+                        graph = SPR_HERO_WALK2;
+                    }
+                } else {
+                    v0 = 0;
+                }
+            }
+
+            // Directional auto-fire.
+            if (shot_timer > 0) {
+                shot_timer -= 1;
+            }
+            if (shot_timer == 0) {
+                bullet_vx = 2;
+                bullet_vy = 0;
+                if (player_facing == 1) {
+                    bullet_vx = -2;
+                }
+                if (key_down(UP)) {
+                    bullet_vx = 0;
+                    bullet_vy = -2;
+                    if (key_down(LEFT)) {
+                        bullet_vx = -2;
+                    }
+                    if (key_down(RIGHT)) {
+                        bullet_vx = 2;
+                    }
+                }
+                if (key_down(DOWN)) {
+                    if (y < 190) {
+                        bullet_vx = 0;
+                        bullet_vy = 2;
+                    }
+                }
+                shot_x = x;
+                shot_y = y;
+                if (bullet_vx > 0) {
+                    shot_x = x + 12;
+                }
+                if (bullet_vx < 0) {
+                    shot_x = x - 12;
+                }
+                if (bullet_vy < 0) {
+                    shot_y = y - 12;
+                }
+                if (bullet_vy > 0) {
+                    shot_y = y + 12;
+                }
+                spawn(Bullet, shot_x, shot_y);
+                if (weapon == 2) {
+                    bullet_vy = bullet_vy + 1;
+                    spawn(Bullet, shot_x, shot_y);
+                    bullet_vy = bullet_vy - 2;
+                    spawn(Bullet, shot_x, shot_y);
+                    bullet_vy = bullet_vy + 1;
+                    shot_timer = SPREAD_DELAY;
+                } else {
+                    shot_timer = SHOT_DELAY;
+                }
+                play_sound(SFX_SHOT);
+            }
+
+            if (weapon_timer > 0) {
+                weapon_timer -= 1;
+                if (weapon_timer == 0) {
+                    weapon = 1;
+                }
+            }
+
+            if (invuln > 0) {
+                invuln -= 1;
+                if (invuln % 16 < 8) {
+                    graph = 0;
+                }
+            }
+            if (player_hit == 1) {
+                player_hit = 0;
+                if (invuln == 0) {
+                    play_sound(SFX_HURT);
+                    lives -= 1;
+                    if (lives < 1) {
+                        game_state = 3;
+                    } else {
+                        x = checkpoint_x;
+                        y = PLAYER_Y;
+                        invuln = INVULN_FRAMES;
+                    }
+                }
+            }
+
+            // Checkpoints and level bounds.
+            if (level == 0) {
+                if (x > LEVEL1_CHECKPOINT) {
+                    checkpoint_x = LEVEL1_CHECKPOINT;
+                }
+                if (x < 8) {
+                    x = 8;
+                }
+                if (x > LEVEL1_LIMIT) {
+                    x = LEVEL1_LIMIT;
+                }
+            } else {
+                if (x > LEVEL2_CHECKPOINT) {
+                    checkpoint_x = LEVEL2_CHECKPOINT;
+                }
+                if (x < LEVEL2_START_X) {
+                    x = LEVEL2_START_X;
+                }
+                if (x > LEVEL2_LIMIT) {
+                    x = LEVEL2_LIMIT;
+                }
+            }
+        }
+    }
+}

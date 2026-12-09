@@ -1,0 +1,41 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// VCS Brick - a small one-button reflex game for the Atari 2600 Nano port.
+// The 2600 cannot show text, so the README and the IDE note explain it:
+// press FIRE to start, then press FIRE again when the block is in the
+// lower zone. Each hit increases the score bar at the top.
+
+int score = 0;
+int state = 0;
+
+ENTITY Ball {
+    ON_CREATE {
+        graph = 1;
+        x = 160;
+        y = 20;
+    }
+
+    ON_UPDATE {
+        if (state == 0) {
+            if (key_pressed(FIRE)) {
+                state = 1;
+                score = 0;
+            }
+        } else {
+            y = y + 1;
+            if (y > 210) {
+                y = 20;
+            }
+            if (key_pressed(FIRE)) {
+                if (y > 150) {
+                    score = score + 1;
+                }
+                y = 20;
+            }
+        }
+    }
+}
+
+WORLD {
+    spawn(Ball, 160, 20);
+}

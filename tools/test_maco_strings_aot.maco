@@ -1,0 +1,27 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// AOT string-service test. Variable order is used by test_maco_strings_aot.c.
+string src="HELLO|WORLD|MACONDO";
+string sub_result="";
+string split_result="";
+string number_result="";
+string formatted="";
+string formatted2="";
+int length=0;
+int position=0;
+int parsed=0;
+int result=0;
+int math=0;
+
+WORLD {
+    len(src, length);
+    find(src, "WORLD", position);
+    sub(src, 0, 5, sub_result);
+    split(src, "|", 1, split_result);
+    tonum("-123", parsed);
+    tostr(77, number_result);
+    format("HP {}/{}", 3, 9, formatted);
+    format("SCORE %d", 500, formatted2);
+    math = sin(90) + cos(0);
+    result = length + position + parsed;
+}

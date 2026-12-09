@@ -1,0 +1,1034 @@
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Ahead-of-time translation of Macondo P-code into C for native console ports.
+
+The compiler front end still produces its intermediate P-code on the host;
+this module parses it and emits one C function per entity event. The ROM
+links the generated C with a small per-console runtime (``maco_rt.h``): no
+P-code, opcode dispatcher or interpreter is embedded in the console image.
+
+Everything not explicitly supported is rejected so that a game never
+silently changes meaning on a console.
+"""
+import re
+import struct
+from dataclasses import dataclass, field
+
+HEADER_SIZE = 14 + 16 * 5 + 96 * 130 + 64 * 130 + 2 + 64 * 164 + 2 + 32 * 6
+ASSET_OFFSET = 14 + 16 * 5
+TEXT_OFFSET = ASSET_OFFSET + 96 * 130
+VARIABLE_COUNT_OFFSET = TEXT_OFFSET + 64 * 130
+VARIABLE_OFFSET = VARIABLE_COUNT_OFFSET + 2
+HUD_COUNT_OFFSET = VARIABLE_OFFSET + 64 * 164
+HUD_OFFSET = HUD_COUNT_OFFSET + 2
+
+PORT_IDS = {'gba': 3, 'genesis': 4, 'snes': 5, 'ps1': 6, 'dreamcast': 7, 'saturn': 8, 'n64': 9, 'jaguar': 10, 'neogeo': 11, 'gb': 12, 'nes': 13,
+            'gbc': 14, 'sms': 15, 'gg': 16, 'pce': 17, 'sg1000': 18, 'coleco': 19,
+            'msx': 20, 'atari8': 21, 'atari5200': 22, 'lynx': 23, 'c64': 24, 'wswan': 25,
+            'zx': 26, 'cpc': 27, 'apple2': 28, 'bbc': 29, 'vic20': 30, 'atari7800': 31,
+            'ngpc': 32, 'ngp': 32, 'vectrex': 33, 'intv': 34, 'atari2600': 35}
+
+_NAMES = ('NOP LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSED '
+          'CMP_LT CMP_GT CMP_EQ JMP JMP_FALSE SPAWN DESTROY COLLISION ADD_SCORE '
+          'PLAY_SOUND SET_FONT SET_TEXT_COLOR DRAW_TEXT DRAW_SCORE SET_POSITION '
+          'INCREMENT_SCORE DRAW_SCORE_TEXT LOAD_VAR STORE_VAR DRAW_VAR MOVE_LEFT '
+          'MOVE_RIGHT MOVE_BY_V0 RET PLAY_MUSIC DRAW_BACKGROUND SET_FADE_COLOR FADE_IN '
+          'FADE_OUT SAVE_VAR RESTORE_VAR SET_STRING COPY_VAR RANDOM_PROP RESPAWN_COLLISION '
+          'DESTROY_ENTITIES DESTROY_ALL CLEAR_SCENE SET_TILEMAP CLEAR_TILEMAP CLEAR_BACKGROUND '
+          'STOP_SOUND_EFFECTS STOP_MUSIC LOAD_RESOURCE UNLOAD_RESOURCE RESOURCE_READY '
+          'PLAY_SOUND_HANDLE PLAY_MUSIC_HANDLE STOP_SOUND_HANDLE PAUSE_SOUND_HANDLE '
+          'STOP_MUSIC_HANDLE PAUSE_MUSIC_HANDLE BENCHMARK_METRICS SET_RENDER_MODE RENDER_INFO '
+          'START_SCROLL STOP_SCROLL ARRAY_LOAD ARRAY_STORE MUL DIV MOD BIT_AND BIT_OR BIT_XOR '
+          'SHL SHR CMP_NE CMP_LE CMP_GE CALL DRAW_SPRITE RANDOM_SEED SET_MODE '
+          'NATIVE_CALL NATIVE_SYMBOL DRAW_BACKGROUND_LAYER '
+          'MATH STRING_SUB STRING_LEN STRING_FIND STRING_TONUM STRING_TOSTR '
+          'STRING_SPLIT STRING_FORMAT DRAW_STRING '
+          'MAP_CREATE MAP_GENERATE MAP_FILL MAP_SET MAP_SET_SOLID MAP_GET MAP_INFO '
+          'MAP_EVENT_SET MAP_EVENT_GET MAP_EVENT_AT MAP_SOLID_AT MAP_ENABLE MAP_DISABLE '
+          'MAP_CLEAR_EVENTS').split()
+OP_NAMES = dict(enumerate(_NAMES))
+
+ASSET_SPRITE, ASSET_SOUND, ASSET_TILE, ASSET_TILED, ASSET_FONT, ASSET_MUSIC = 1, 2, 3, 4, 5, 6
+VAR_INT, VAR_LONG, VAR_FLOAT, VAR_DOUBLE, VAR_STRING, VAR_INT_ARRAY = 1, 2, 3, 4, 5, 6
+
+
+@dataclass
+class Program:
+    port: int
+    entry: int
+    words: list
+    blueprints: list
+    assets: list = field(default_factory=list)      # (id, type, path)
+    texts: list = field(default_factory=list)       # (id, text)
+    variables: list = field(default_factory=list)   # (id, scope, type, name, value)
+    hud: list = field(default_factory=list)         # (kind, id, x, y)
+
+
+def _cstr(raw):
+    return raw.split(b'\0')[0].decode('utf-8', 'replace')
+
+
+def parse_pcode(data):
+    if len(data) < HEADER_SIZE:
+        raise ValueError('native AOT: truncated intermediate header')
+    magic, count, port, _, entry, asset_count, text_count = struct.unpack_from('<IHBBHHH', data)
+    if magic != 0x4d434d32 or len(data) != HEADER_SIZE + count * 4:
+        raise ValueError('native AOT: invalid intermediate format or instruction count')
+    if asset_count > 96 or text_count > 64:
+        raise ValueError('native AOT: invalid asset or text count')
+    blueprints = [struct.unpack_from('<HHB', data, 14 + i * 5) for i in range(16)]
+    assets = []
+    for i in range(asset_count):
+        off = ASSET_OFFSET + i * 130
+        assets.append((data[off], data[off + 1], _cstr(data[off + 2:off + 130])))
+    texts = []
+    for i in range(text_count):
+        off = TEXT_OFFSET + i * 130
+        texts.append((struct.unpack_from('<H', data, off)[0], _cstr(data[off + 2:off + 130])))
+    var_count = struct.unpack_from('<H', data, VARIABLE_COUNT_OFFSET)[0]
+    if var_count > 64:
+        raise ValueError('native AOT: invalid variable count')
+    variables = []
+    for i in range(var_count):
+        off = VARIABLE_OFFSET + i * 164
+        ident, scope, kind = struct.unpack_from('<HBB', data, off)
+        name = _cstr(data[off + 4:off + 36])
+        raw = data[off + 36:off + 164]
+        if kind in (VAR_INT, VAR_LONG, VAR_INT_ARRAY):
+            value = struct.unpack_from('<i', raw)[0]
+        elif kind == VAR_FLOAT:
+            value = struct.unpack_from('<f', raw)[0]
+        elif kind == VAR_DOUBLE:
+            value = struct.unpack_from('<d', raw)[0]
+        elif kind == VAR_STRING:
+            value = _cstr(raw)
+        else:
+            value = 0
+        variables.append((ident, scope, kind, name, value))
+    hud_count = struct.unpack_from('<H', data, HUD_COUNT_OFFSET)[0]
+    if hud_count > 32:
+        raise ValueError('native AOT: invalid HUD count')
+    hud = [struct.unpack_from('<BBhh', data, HUD_OFFSET + i * 6) for i in range(hud_count)]
+    words = list(struct.unpack_from('<' + 'I' * count, data, HEADER_SIZE))
+    return Program(port, entry, words, blueprints, assets, texts, variables, hud)
+
+
+def _s8(value):
+    return value - 256 if value >= 128 else value
+
+
+def _s16(value):
+    return value - 65536 if value >= 32768 else value
+
+
+# Registers each opcode reads or writes; used to validate indices.
+_REG_USE = {
+    'LOADI': 'a', 'MOV': 'ab', 'ADD': 'abc', 'SUB': 'abc', 'ADDI': 'ab', 'SUBI': 'ab',
+    'MUL': 'abc', 'DIV': 'abc', 'MOD': 'abc', 'BIT_AND': 'abc', 'BIT_OR': 'abc', 'BIT_XOR': 'abc',
+    'SHL': 'abc', 'SHR': 'abc', 'CMP_LT': 'abc', 'CMP_GT': 'abc', 'CMP_EQ': 'abc', 'CMP_NE': 'abc',
+    'CMP_LE': 'abc', 'CMP_GE': 'abc', 'GET_PROP': 'a', 'SET_PROP': 'b', 'KEY_DOWN': 'a',
+    'KEY_PRESSED': 'a', 'JMP_FALSE': 'a', 'SPAWN': 'bc', 'COLLISION': 'a', 'LOAD_VAR': 'a',
+    'STORE_VAR': 'b', 'ARRAY_LOAD': 'ac', 'ARRAY_STORE': 'bc', 'DRAW_TEXT': 'bc', 'DRAW_VAR': 'bc', 'SET_FADE_COLOR': 'abc',
+    'SET_POSITION': 'bc', 'RANDOM_PROP': 'bc', 'RANDOM_SEED': 'a', 'DRAW_SPRITE': 'abc',
+    'MATH': 'ac', 'DRAW_STRING': 'bc',
+    'STRING_SUB': 'c', 'STRING_TOSTR': 'c', 'STRING_FORMAT': 'c',
+}
+
+
+# Opcodes whose destination is register A, and the side-effect-free subset
+# that may be folded into the following statement.
+_WRITERS = {'LOADI', 'MOV', 'ADD', 'SUB', 'ADDI', 'SUBI', 'MUL', 'DIV', 'MOD', 'BIT_AND', 'BIT_OR',
+            'BIT_XOR', 'SHL', 'SHR', 'CMP_LT', 'CMP_GT', 'CMP_EQ', 'CMP_NE', 'CMP_LE', 'CMP_GE',
+            'GET_PROP', 'KEY_DOWN', 'KEY_PRESSED', 'COLLISION', 'LOAD_VAR', 'ARRAY_LOAD', 'RESOURCE_READY',
+            'MATH'}
+_PURE = _WRITERS
+
+_MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID',
+            'MAP_GET', 'MAP_INFO', 'MAP_EVENT_SET', 'MAP_EVENT_GET', 'MAP_EVENT_AT',
+            'MAP_SOLID_AT'}
+_ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
+SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64'}
+MAP_OVERLAY_PORTS = {'gb', 'gbc', 'sms', 'gg'}
+MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
+
+
+def program_uses_script_map(program):
+    # MAP_SOLID_AT is a read-only Tiled query.  The shared native runtime can
+    # answer it with plat_solid() without reserving a writable script map.
+    declared_map_ops = _ALL_MAP_OPS - {'MAP_SOLID_AT'}
+    return any(OP_NAMES.get(word >> 24) in declared_map_ops for word in program.words)
+
+
+def program_uses_map_generate(program):
+    return any(OP_NAMES.get(word >> 24) in MAP_GENERATE_OPS for word in program.words)
+
+
+def feature_defines(translator):
+    """Return #define lines for the optional runtime features this script uses.
+
+    The configuration is consumed by ``maco_core.c`` and by the per-port build
+    scripts. Optional features that are absent are not compiled into the ROM.
+    """
+    ops = {OP_NAMES.get(word >> 24) for word in translator.p.words}
+
+    def used(*names):
+        return any(name in ops for name in names)
+
+    features = {
+        'TEXT': used('DRAW_TEXT', 'DRAW_VAR', 'DRAW_STRING', 'DRAW_SCORE',
+                     'DRAW_SCORE_TEXT', 'SET_FONT', 'SET_TEXT_COLOR'),
+        'SPAWN': 'SPAWN' in ops,
+        'DESTROY': used('DESTROY', 'DESTROY_ENTITIES', 'DESTROY_ALL', 'CLEAR_SCENE'),
+        'COLLISION': 'COLLISION' in ops,
+        'RANDOM': used('RANDOM_PROP', 'RANDOM_SEED'),
+        'ARRAYS': used('ARRAY_LOAD', 'ARRAY_STORE'),
+        'MATH': 'MATH' in ops,
+        'STRINGS': 'strings' in translator.caps,
+        'SCRIPT_MAP': bool(translator.uses_script_map),
+        'MAP_OVERLAY': bool(translator.uses_map_overlay),
+        'MAP_SOLID': 'MAP_SOLID_AT' in ops,
+        'AUDIO': used('PLAY_SOUND', 'PLAY_MUSIC', 'STOP_SOUND_EFFECTS', 'STOP_MUSIC',
+                      'STOP_SOUND_HANDLE', 'PAUSE_SOUND_HANDLE', 'STOP_MUSIC_HANDLE',
+                      'PAUSE_MUSIC_HANDLE'),
+        'FADE': used('SET_FADE_COLOR', 'FADE_IN', 'FADE_OUT'),
+        'SAVE': used('SAVE_VAR', 'RESTORE_VAR'),
+        'BACKGROUND': used('DRAW_BACKGROUND', 'DRAW_BACKGROUND_LAYER', 'CLEAR_BACKGROUND'),
+        'SCROLL': used('START_SCROLL', 'STOP_SCROLL'),
+        'RESOURCES': used('LOAD_RESOURCE', 'UNLOAD_RESOURCE', 'RESOURCE_READY'),
+        'BENCHMARK': 'BENCHMARK_METRICS' in ops,
+        'RENDER_MODE': used('SET_RENDER_MODE', 'RENDER_INFO'),
+        'TILEMAP': used('SET_TILEMAP', 'CLEAR_TILEMAP'),
+    }
+    return ''.join(f'#define MACO_ENABLE_{name} {1 if enabled else 0}\n'
+                   for name, enabled in features.items())
+
+
+def required_array_cells(program):
+    """Return the highest allocated cell plus one, or one for array-free C builds."""
+    required = 0
+    for _, _, kind, name, value in program.variables:
+        if kind != VAR_INT_ARRAY:
+            continue
+        metadata = int(value)
+        length = (metadata >> 16) & 0xffff
+        base = metadata & 0xffff
+        if length <= 0 or base + length > 4096:
+            raise ValueError(f'native AOT: invalid array bounds for {name}')
+        required = max(required, base + length)
+    return max(1, required)
+
+
+class Translator:
+    """Translate a parsed program into C source for a runtime with ``maco_rt.h``.
+
+    ``caps`` lists optional runtime features the target implements, e.g.
+    ``{'text', 'tilemap', 'background', 'fade', 'save', 'audio', 'random'}``.
+    """
+
+    def __init__(self, program, caps, max_entities):
+        self.p = program
+        self.caps = set(caps)
+        self.max_entities = max_entities
+        self.array_cells = required_array_cells(program)
+        self.regs = set()
+        self.var_index = {}
+        self.events = []
+        self.used = set()
+        self.math_used = set()
+        self.writable = set()
+        self.uses_script_map = False
+        self.uses_map_overlay = False
+
+    def require(self, cap, name, ip):
+        if cap not in self.caps:
+            raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
+        self.used.add(cap)
+
+    def require_map(self, name, ip):
+        if 'script_map' in self.caps or 'map_overlay' in self.caps:
+            return
+        if name == 'MAP_SOLID_AT' and self.p.port <= PORT_IDS['ngpc']:
+            return
+        raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
+
+    def res_index(self, ident, kind):
+        for index, (asset_id, asset_kind, _) in enumerate(self.p.assets):
+            if asset_id == ident and asset_kind == kind:
+                return index
+        return None
+
+    def when_ready(self, ident, kind, call):
+        # Undeclared IDs behave as ready, matching the VM.
+        index = self.res_index(ident, kind)
+        return call if index is None else f'if (maco_res[{index}]) {{ {call} }}'
+
+    def writable_strings(self, include_assignments=False):
+        """String variables that receive a value need RAM buffers.
+
+        ``include_assignments`` is used on ports with the ``strings``
+        capability so SET_STRING/COPY_VAR copy values instead of aliasing a
+        previous buffer. Ports without that capability keep pointer assignment
+        for literal fallbacks.
+        """
+        result = set()
+        for word in self.p.words:
+            name = OP_NAMES.get(word >> 24)
+            a = (word >> 16) & 0x7f
+            if name in ('STRING_SUB', 'STRING_TOSTR', 'STRING_SPLIT', 'STRING_FORMAT'):
+                result.add(a)
+            elif include_assignments and name == 'SET_STRING':
+                result.add(a)
+            elif include_assignments and name == 'COPY_VAR':
+                if a < len(self.p.variables) and self.p.variables[a][2] == VAR_STRING:
+                    result.add(a)
+        return result
+
+    def string_operand(self, token, ip):
+        if token & 0x80:
+            ident = token & 0x7f
+            if ident >= len(self.p.texts):
+                raise ValueError(f'native AOT: invalid text source at instruction {ip}')
+            return f'maco_text_{ident}'
+        if token >= len(self.p.variables):
+            raise ValueError(f'native AOT: invalid string variable at instruction {ip}')
+        if self.p.variables[token][2] != VAR_STRING:
+            raise ValueError(f'native AOT: source is not a string at instruction {ip}')
+        return f'maco_s{token}'
+
+    def managed(self):
+        result = set()
+        for word in self.p.words:
+            if OP_NAMES.get(word >> 24) == 'LOAD_RESOURCE':
+                index = self.res_index((word >> 16) & 255, (word >> 8) & 255)
+                if index is not None:
+                    result.add(index)
+        return result
+
+    def asset_ids(self, kind):
+        return [ident for ident, t, _ in self.p.assets if t == kind]
+
+    def split_events(self):
+        p = self.p
+        count = len(p.words)
+        starts = {}
+        if p.entry != 0xffff:
+            if p.entry >= count:
+                raise ValueError('native AOT: invalid WORLD address')
+            starts[p.entry] = 'world'
+        for i, (create, update, defined) in enumerate(p.blueprints):
+            if not defined:
+                continue
+            for ip, prefix in ((create, 'create'), (update, 'update')):
+                if ip == 0xffff:
+                    continue
+                if ip >= count or ip in starts:
+                    raise ValueError('native AOT: invalid or shared event address')
+                starts[ip] = f'{prefix}_{i}'
+        self.functions = set()
+        for word in p.words:
+            if OP_NAMES.get(word >> 24) == 'CALL':
+                target = word & 0xffff
+                if target >= count or target in starts:
+                    raise ValueError('native AOT: invalid function address')
+                self.functions.add(target)
+        starts.update({ip: f'function_{ip}' for ip in self.functions})
+        positions = sorted(starts)
+        if not positions:
+            raise ValueError('native AOT: the program has no events')
+        result = []
+        for n, begin in enumerate(positions):
+            end = positions[n + 1] if n + 1 < len(positions) else count
+            result.append((starts[begin], begin, end))
+        graph = {begin: {word & 0xffff for word in p.words[begin:end] if OP_NAMES.get(word >> 24) == 'CALL'} for _, begin, end in result}
+        self_ops = {'GET_PROP', 'SET_PROP', 'SET_POSITION', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_BY_V0', 'DESTROY', 'COLLISION', 'RANDOM_PROP'}
+        needs_self = {begin for _, begin, end in result if any(OP_NAMES.get(word >> 24) in self_ops for word in p.words[begin:end])}
+        changed = True
+        while changed:
+            previous = set(needs_self)
+            needs_self.update(ip for ip, calls in graph.items() if calls & needs_self)
+            changed = previous != needs_self
+        if p.entry in needs_self:
+            raise ValueError('native AOT: WORLD calls code that requires an entity')
+        def check(ip, stack):
+            if ip in stack or len(stack) >= 8:
+                raise ValueError('native AOT: recursive or excessively nested script function')
+            for target in graph[ip]:
+                check(target, stack + (ip,))
+        for ip in graph:
+            check(ip, ())
+        return result
+
+    def translate(self):
+        p = self.p
+        self.writable = self.writable_strings('strings' in self.caps)
+        for ident, scope, kind, name, _ in p.variables:
+            if scope != 1:
+                raise ValueError('native AOT: only global variables are supported')
+            if kind not in (VAR_INT, VAR_LONG, VAR_FLOAT, VAR_DOUBLE, VAR_STRING, VAR_INT_ARRAY):
+                raise ValueError(f'native AOT: variable {name} has an unsupported type')
+        out = []
+        for event, begin, end in self.split_events():
+            out.append(self.translate_event(event, begin, end))
+        self.event_names = sorted(name for name, _ in out if not name.startswith('function_'))
+        self.function_names = sorted(name for name, _ in out if name.startswith('function_'))
+        return out
+
+    def translate_event(self, event, begin, end):
+        p = self.p
+        lines = [f'static void ev_{event}(uint8_t s) {{']
+        if event == 'world':
+            lines.append('    (void)s;')
+        targets = set()
+        decoded = []
+        for ip in range(begin, end):
+            word = p.words[ip]
+            op, a, b, c = word >> 24, (word >> 16) & 255, (word >> 8) & 255, word & 255
+            imm = word & 0xffff
+            name = OP_NAMES.get(op, f'opcode {op}')
+            for reg_field in _REG_USE.get(name, ''):
+                reg = {'a': a, 'b': b, 'c': c}[reg_field]
+                if reg >= 16:
+                    raise ValueError(f'native AOT: invalid register at instruction {ip}')
+                self.regs.add(reg)
+            if name in ('JMP', 'JMP_FALSE'):
+                if not begin <= imm < end:
+                    raise ValueError(f'native AOT: cross-event jump at instruction {ip}')
+                targets.add(imm)
+            decoded.append((ip, name, a, b, c, imm))
+        if not decoded or decoded[-1][1] != 'RET':
+            raise ValueError(f'native AOT: event {event} must end in RET')
+        in_world = event == 'world'
+        self.function_context = event.startswith('function_')
+        has_self = not in_world
+        self.guard_self = False
+        rendered = [self.statement(ip, name, a, b, c, imm, has_self) for ip, name, a, b, c, imm in decoded]
+        rendered = self.forward_expressions(decoded, rendered, targets)
+        body = []
+        dead = False
+        for (ip, *_), text in zip(decoded, rendered):
+            if ip in targets:
+                body.append(f'L{ip}:')
+                dead = False
+            if text is None or text == ';' or dead:
+                continue
+            body.append('    ' + text)
+            dead = text.startswith('goto ') or (text.endswith('return;') and 'if (' not in text)
+        if body and body[-1].endswith(':'):
+            body.append('    ;')
+        if self.guard_self:
+            lines.append('    uint8_t g = s == MACO_NONE ? 0 : maco_gen[s];' if self.function_context else '    uint8_t g = maco_gen[s];')
+        used = sorted({int(n) for text in rendered if text for n in re.findall(r'\br(\d+)\b', text)})
+        if used:
+            lines.append('    int16_t ' + ', '.join(f'r{n}' for n in used) + ';')
+        lines += body
+        lines.append('}')
+        return event, lines
+
+    def forward_expressions(self, decoded, rendered, targets):
+        """Fold single-use register definitions into the next statement.
+
+        Registers become C locals; a value computed for the very next
+        instruction is inlined (for example ``if (!(maco_v1 == 2)) goto L``)
+        so the target compiler sees whole expressions instead of temporaries.
+        """
+        count = len(decoded)
+        index_of = {ip: k for k, (ip, *_) in enumerate(decoded)}
+        reads, writes, succ = [], [], []
+        for k, (ip, name, a, b, c, imm) in enumerate(decoded):
+            fields = _REG_USE.get(name, '')
+            regs = {'a': a, 'b': b, 'c': c}
+            w = {a} if name in _WRITERS else set()
+            r = {regs[f] for f in (fields[1:] if name in _WRITERS else fields)}
+            if name == 'SET_FADE_COLOR':
+                r = {a, b, c}
+            if name == 'MATH':
+                arity = 1 if b in (0, 1, 6, 7, 8) else 2 if b in (2, 3, 4) else 3
+                r = {c + i for i in range(arity)}
+            if name in _MAP_OPS:
+                r = {1, 2, 3, 4, 5}
+            if name in ('STRING_SUB', 'STRING_FORMAT'):
+                r.add(c + 1)
+            if name == 'STRING_SPLIT':
+                r.add(1)
+            reads.append(r)
+            writes.append(w)
+            if name == 'RET' or (name == 'DESTROY'):
+                succ.append([])
+            elif name == 'JMP':
+                succ.append([index_of[imm]])
+            elif name == 'JMP_FALSE':
+                succ.append([k + 1, index_of[imm]] if k + 1 < count else [index_of[imm]])
+            else:
+                succ.append([k + 1] if k + 1 < count else [])
+        live_in = [set() for _ in range(count)]
+        live_out = [set() for _ in range(count)]
+        changed = True
+        while changed:
+            changed = False
+            for k in range(count - 1, -1, -1):
+                out = set().union(*(live_in[n] for n in succ[k])) if succ[k] else set()
+                new_in = reads[k] | (out - writes[k])
+                if out != live_out[k] or new_in != live_in[k]:
+                    live_out[k], live_in[k] = out, new_in
+                    changed = True
+        result = list(rendered)
+        for k in range(count - 1):
+            ip, name = decoded[k][0], decoded[k][1]
+            text = result[k]
+            if name not in _PURE or text is None or decoded[k + 1][0] in targets:
+                continue
+            nxt = None
+            reg = decoded[k][2]
+            prefix = f'r{reg} = '
+            if not text.startswith(prefix) or not text.endswith(';') or text.count(';') != 1:
+                continue
+            expression_regs = {int(n) for n in re.findall(r'\br(\d+)\b', text[len(prefix):])}
+            j = k + 1
+            while j < count and decoded[j][0] not in targets and result[j] is not None:
+                if reg in reads[j]:
+                    break
+                if decoded[j][1] not in _PURE or reg in writes[j] or writes[j] & expression_regs:
+                    j = count
+                    break
+                j += 1
+            if j >= count or decoded[j][0] in targets or result[j] is None:
+                continue
+            nxt = result[j]
+            if reg in live_out[j] and reg not in writes[j]:
+                continue
+            pattern = re.compile(rf'\br{reg}\b')
+            head, tail = '', nxt
+            if writes[j] and nxt.startswith(f'r{decoded[j][2]} = '):
+                head, tail = nxt.split(' = ', 1)
+                head += ' = '
+            if len(pattern.findall(tail)) != 1:
+                continue
+            expression = '(' + text[len(prefix):-1] + ')'
+            result[j] = head + pattern.sub(lambda _: expression, tail)
+            result[k] = None
+        return result
+
+    def array_bounds(self, index, ip):
+        if index >= len(self.p.variables):
+            raise ValueError(f'native AOT: invalid array at instruction {ip}')
+        ident, scope, kind, name, value = self.p.variables[index]
+        if kind != VAR_INT_ARRAY:
+            raise ValueError(f'native AOT: variable {name} is not an array at instruction {ip}')
+        metadata = int(value)
+        length = (metadata >> 16) & 0xffff
+        base = metadata & 0xffff
+        if length <= 0 or base + length > 4096:
+            raise ValueError(f'native AOT: invalid array bounds for {name}')
+        return base, length
+
+    def var_kind(self, index, ip):
+        if index >= len(self.p.variables):
+            raise ValueError(f'native AOT: invalid variable at instruction {ip}')
+        return self.p.variables[index][2]
+
+    def statement(self, ip, name, a, b, c, imm, has_self):
+        simm = _s16(imm)
+        small = _s8(c)
+        guard = 's != MACO_NONE && (!maco_active[s] || maco_gen[s] != g)' if self.function_context else '!maco_active[s] || maco_gen[s] != g'
+
+        def need_self():
+            if not has_self:
+                raise ValueError(f'native AOT: {name} requires an entity at instruction {ip}')
+
+        if name == 'NOP': return ';'
+        if name == 'LOADI': return f'r{a} = {simm};'
+        if name == 'MOV': return f'r{a} = r{b};'
+        if name in ('ADD', 'SUB', 'BIT_AND', 'BIT_OR', 'BIT_XOR'):
+            sym = {'ADD': '+', 'SUB': '-', 'BIT_AND': '&', 'BIT_OR': '|', 'BIT_XOR': '^'}[name]
+            return f'r{a} = (int16_t)(r{b} {sym} r{c});'
+        if name in ('ADDI', 'SUBI'):
+            sym = '+' if name == 'ADDI' else '-'
+            return f'r{a} = (int16_t)(r{b} {sym} ({small}));'
+        if name == 'MUL': return f'r{a} = (int16_t)(r{b} * r{c});'
+        if name == 'DIV': return f'r{a} = r{c} ? (int16_t)(r{b} / r{c}) : 0;'
+        if name == 'MOD': return f'r{a} = r{c} ? (int16_t)(r{b} % r{c}) : 0;'
+        if name in ('SHL', 'SHR'):
+            sym = '<<' if name == 'SHL' else '>>'
+            return f'r{a} = ((uint16_t)r{c} < 16) ? (int16_t)((uint16_t)r{b} {sym} r{c}) : 0;'
+        if name in ('CMP_LT', 'CMP_GT', 'CMP_EQ', 'CMP_NE', 'CMP_LE', 'CMP_GE'):
+            sym = {'CMP_LT': '<', 'CMP_GT': '>', 'CMP_EQ': '==', 'CMP_NE': '!=', 'CMP_LE': '<=', 'CMP_GE': '>='}[name]
+            return f'r{a} = r{b} {sym} r{c};'
+        if name == 'JMP': return f'goto L{imm};'
+        if name == 'JMP_FALSE': return f'if (!r{a}) goto L{imm};'
+        if name == 'RET': return 'return;'
+        if name == 'CALL':
+            if imm not in self.functions:
+                raise ValueError(f'native AOT: invalid function call at {ip}')
+            if has_self:
+                self.guard_self = True
+                return f'ev_function_{imm}(s); if ({guard}) return;'
+            return f'ev_function_{imm}(s);'
+        if name == 'GET_PROP':
+            need_self()
+            if b >= 6: raise ValueError(f'native AOT: invalid property at {ip}')
+            return f'r{a} = maco_p{b}[s];'
+        if name == 'SET_PROP':
+            need_self()
+            if a >= 6: raise ValueError(f'native AOT: invalid property at {ip}')
+            if a == 0: return f'maco_p0[s] = maco_clamp_x(r{b});'
+            if a == 1: return f'maco_p1[s] = maco_clamp_y(r{b});'
+            return f'maco_p{a}[s] = r{b};'
+        if name == 'SET_POSITION':
+            need_self()
+            return f'maco_p0[s] = maco_clamp_x(r{b}); maco_p1[s] = maco_clamp_y(r{c});'
+        if name in ('KEY_DOWN', 'KEY_PRESSED'):
+            if b >= 7: return f'r{a} = 0;'
+            fn = 'maco_key_down' if name == 'KEY_DOWN' else 'maco_key_pressed'
+            return f'r{a} = {fn}({b});'
+        if name in ('MOVE_LEFT', 'MOVE_RIGHT'):
+            need_self()
+            sym = '-' if name == 'MOVE_LEFT' else '+'
+            return f'if (maco_key_down({b})) maco_p0[s] = maco_clamp_x(maco_p0[s] {sym} {small});' if b < 7 else ';'
+        if name == 'MOVE_BY_V0':
+            need_self()
+            return 'maco_p0[s] = maco_clamp_x(maco_p0[s] + maco_p4[s]);'
+        if name == 'SPAWN':
+            if a >= 16 or not self.p.blueprints[a][2]:
+                raise ValueError(f'native AOT: spawn of an undeclared entity at {ip}')
+            if has_self:
+                self.guard_self = True
+                return f'maco_spawn({a}, r{b}, r{c}); if ({guard}) return;'
+            return f'maco_spawn({a}, r{b}, r{c});'
+        if name == 'DESTROY':
+            need_self()
+            return 'maco_active[s] = 0; return;'
+        if name == 'DESTROY_ENTITIES':
+            if has_self:
+                return f'if (maco_destroy_type({a}, s)) return;'
+            return f'(void)maco_destroy_type({a}, MACO_NONE);'
+        if name == 'DESTROY_ALL':
+            if self.function_context:
+                return 'maco_destroy_all(); if (s != MACO_NONE) return;'
+            return 'maco_destroy_all(); return;' if has_self else 'maco_destroy_all();'
+        if name == 'COLLISION':
+            need_self()
+            if b >= 16: raise ValueError(f'native AOT: invalid entity at {ip}')
+            return f'r{a} = maco_collision(s, {b});'
+        if name == 'ARRAY_LOAD':
+            base, length = self.array_bounds(b, ip)
+            return f'r{a} = maco_array_load({base}, {length}, r{c});'
+        if name == 'ARRAY_STORE':
+            base, length = self.array_bounds(a, ip)
+            return f'maco_array_store({base}, {length}, r{b}, r{c});'
+        if name == 'LOAD_VAR':
+            kind = self.var_kind(b, ip)
+            if kind == VAR_STRING: return f'r{a} = 0;'
+            return f'r{a} = maco_v{b};'
+        if name == 'STORE_VAR':
+            kind = self.var_kind(a, ip)
+            if kind == VAR_STRING: return ';'
+            return f'maco_v{a} = r{b};'
+        if name == 'COPY_VAR':
+            ka, kb = self.var_kind(a, ip), self.var_kind(b, ip)
+            if ka != kb: return ';'
+            if ka == VAR_STRING:
+                if a in self.writable:
+                    self.require('strings', name, ip)
+                    return f'maco_str_copy(maco_s{a}, maco_s{b});'
+                return f'maco_s{a} = maco_s{b};'
+            return f'maco_v{a} = maco_v{b};'
+        if name == 'SET_STRING':
+            if self.var_kind(a, ip) != VAR_STRING: return ';'
+            if b >= len(self.p.texts): raise ValueError(f'native AOT: invalid text at {ip}')
+            if a in self.writable:
+                self.require('strings', name, ip)
+                return f'maco_str_copy(maco_s{a}, maco_text_{b});'
+            return f'maco_s{a} = maco_text_{b};'
+        if name == 'STRING_SUB':
+            self.require('strings', name, ip)
+            if c + 1 >= 16: raise ValueError(f'native AOT: invalid string registers at {ip}')
+            if self.var_kind(a, ip) != VAR_STRING: return ';'
+            return f'maco_str_sub(maco_s{a}, {self.string_operand(b, ip)}, r{c}, r{c + 1});'
+        if name == 'STRING_LEN':
+            self.require('strings', name, ip)
+            return f'maco_v{a} = maco_str_len({self.string_operand(b, ip)});'
+        if name == 'STRING_FIND':
+            self.require('strings', name, ip)
+            return f'maco_v{a} = maco_str_find({self.string_operand(b, ip)}, {self.string_operand(c, ip)});'
+        if name == 'STRING_TONUM':
+            self.require('strings', name, ip)
+            return f'maco_v{a} = maco_str_tonum({self.string_operand(b, ip)});'
+        if name == 'STRING_TOSTR':
+            self.require('strings', name, ip)
+            if self.var_kind(a, ip) != VAR_STRING: return ';'
+            return f'maco_str_tostr(maco_s{a}, r{c});'
+        if name == 'STRING_SPLIT':
+            self.require('strings', name, ip)
+            if self.var_kind(a, ip) != VAR_STRING: return ';'
+            return (f'maco_str_split(maco_s{a}, {self.string_operand(b, ip)}, '
+                    f'{self.string_operand(c, ip)}, r1);')
+        if name == 'STRING_FORMAT':
+            self.require('strings', name, ip)
+            if c + 1 >= 16: raise ValueError(f'native AOT: invalid string registers at {ip}')
+            destination = a & 0x7f
+            if self.var_kind(destination, ip) != VAR_STRING: return ';'
+            second = f'r{c + 1}' if (a & 0x80) else '0'
+            return (f'maco_str_format(maco_s{destination}, {self.string_operand(b, ip)}, '
+                    f'r{c}, {second}, {1 if a & 0x80 else 0});')
+        if name == 'DRAW_SPRITE':
+            return f'maco_draw_sprite((uint8_t)r{a}, r{b}, r{c}, 0);'
+        if name in ('DRAW_TEXT', 'DRAW_VAR'):
+            self.require('text', name, ip)
+            if name == 'DRAW_TEXT':
+                if a >= len(self.p.texts): raise ValueError(f'native AOT: invalid text at {ip}')
+                return f'maco_draw_text(maco_text_{a}, r{b}, r{c});'
+            kind = self.var_kind(a, ip)
+            if kind == VAR_STRING: return f'maco_draw_text(maco_s{a}, r{b}, r{c});'
+            return f'maco_draw_int(maco_v{a}, r{b}, r{c});'
+        if name in ('SET_FONT', 'SET_TEXT_COLOR'):
+            return ';'
+        if name in ('SAVE_VAR', 'RESTORE_VAR'):
+            kind = self.var_kind(a, ip)
+            if 'save' not in self.caps or kind == VAR_STRING:
+                return ';'  # Persistence falls back to the RAM value on this console.
+            self.used.add('save')
+            fn = 'maco_save_var' if name == 'SAVE_VAR' else 'maco_restore_var'
+            return f'{fn}({a}, &maco_v{a});'
+        if name in ('PLAY_SOUND', 'PLAY_MUSIC'):
+            if 'audio' not in self.caps: return ';'
+            self.used.add('audio')
+            call = f'maco_play_sound({a});' if name == 'PLAY_SOUND' else f'maco_play_music({a});'
+            return self.when_ready(a, ASSET_SOUND if name == 'PLAY_SOUND' else ASSET_MUSIC, call)
+        if name == 'STOP_MUSIC':
+            return 'maco_stop_music();' if 'audio' in self.caps else ';'
+        if name == 'STOP_SOUND_EFFECTS':
+            return 'maco_stop_sound_effects();' if 'audio' in self.caps else ';'
+        if name == 'BENCHMARK_METRICS':
+            if (self.var_kind(a, ip) == VAR_STRING or self.var_kind(b, ip) == VAR_STRING or
+                    self.var_kind(c, ip) == VAR_STRING):
+                return ';'
+            return (f'maco_v{a} = 60; maco_v{b} = (int16_t)maco_active_count(); '
+                    f'maco_v{c} = (int16_t)maco_drawn_sprites;')
+        if name == 'RENDER_INFO':
+            if self.var_kind(a, ip) == VAR_STRING:
+                return ';'
+            if b == 1:
+                return f'maco_v{a} = MACO_MAX_ENTITIES;'
+            if b == 2:
+                return f'maco_v{a} = (int16_t)maco_culled_sprites;'
+            return f'maco_v{a} = 0;'
+        if name == 'SET_RENDER_MODE':
+            return ';'
+        if name == 'DRAW_BACKGROUND':
+            self.require('background', name, ip)
+            # Keep the public runtime field in sync for platform layers and
+            # tests that inspect the single-layer selection.
+            return f'maco_background_id = {a}; maco_draw_background({a}, 0);'
+        if name == 'DRAW_BACKGROUND_LAYER':
+            self.require('background', name, ip)
+            return f'maco_draw_background({a}, {b});'
+        if name == 'CLEAR_BACKGROUND':
+            return 'maco_clear_background();'
+        if name == 'SET_FADE_COLOR':
+            return f'maco_set_fade_color(r{a}, r{b}, r{c});' if 'fade' in self.caps else ';'
+        if name in ('FADE_IN', 'FADE_OUT'):
+            if 'fade' not in self.caps: return ';'
+            return f'maco_fade({1 if name == "FADE_IN" else 0}, {imm});'
+        if name == 'CLEAR_SCENE':
+            return 'maco_clear_scene(s);' if has_self else 'maco_clear_scene(MACO_NONE);'
+        if name == 'SET_TILEMAP':
+            self.require('tilemap', name, ip)
+            maps = self.asset_ids(ASSET_TILED)
+            if a not in maps: raise ValueError(f'native AOT: undeclared tilemap at {ip}')
+            return self.when_ready(a, ASSET_TILED, f'maco_set_tilemap({maps.index(a)});')
+        if name == 'CLEAR_TILEMAP':
+            return 'maco_tilemap_enabled = 0; maco_platform_level = 0;'
+        if name in ('LOAD_RESOURCE', 'UNLOAD_RESOURCE'):
+            # Assets are linked into ROM; only the script-visible state changes.
+            index = self.res_index(a, b)
+            if index is None: return ';'
+            if name == 'LOAD_RESOURCE': return f'maco_load_resource({index});'
+            return f'maco_unload_resource({index});'
+        if name == 'RESOURCE_READY':
+            index = self.res_index(c, b)
+            return f'r{a} = maco_res[{index}];' if index is not None else f'r{a} = 0;'
+        if name == 'RANDOM_PROP':
+            need_self()
+            if a >= 6: raise ValueError(f'native AOT: invalid property at {ip}')
+            return f'maco_p{a}[s] = maco_random_range(r{b}, r{c});'
+        if name == 'RANDOM_SEED':
+            return f'maco_random_seed(r{a});'
+        if name == 'SET_MODE':
+            if 'mode' not in self.caps:
+                return ';'
+            self.used.add('mode')
+            return f'maco_set_mode(r{a}, r{b});'
+        if name == 'MATH':
+            functions = {0: ('sin', 1), 1: ('cos', 1), 2: ('atan2', 2), 3: ('min', 2),
+                         4: ('max', 2), 5: ('clamp', 3), 6: ('floor', 1), 7: ('ceil', 1),
+                         8: ('abs', 1), 9: ('lerp', 3)}
+            if b not in functions:
+                raise ValueError(f'native AOT: invalid math function at instruction {ip}')
+            fn, arity = functions[b]
+            if c + arity > 16:
+                raise ValueError(f'native AOT: invalid math registers at instruction {ip}')
+            self.math_used.add(fn)
+            args = ', '.join(f'r{c + i}' for i in range(arity))
+            return f'r{a} = maco_{fn}({args});'
+        if name == 'DRAW_STRING':
+            if self.var_kind(a, ip) != VAR_STRING:
+                return ';'
+            self.require('text', name, ip)
+            return f'maco_draw_text(maco_s{a}, r{b}, r{c});'
+        if name == 'MAP_CREATE':
+            self.require('script_map', name, ip)
+            return 'maco_map_create(r1, r2, r3);'
+        if name == 'MAP_GENERATE':
+            self.require('script_map', name, ip)
+            return 'maco_map_generate(r1, r2, r3, r4, r5);'
+        if name == 'MAP_FILL':
+            self.require('script_map', name, ip)
+            return 'maco_map_fill(r1);'
+        if name == 'MAP_SET':
+            self.require_map(name, ip)
+            return 'maco_map_set(r1, r2, r3);'
+        if name == 'MAP_SET_SOLID':
+            self.require_map(name, ip)
+            return 'maco_map_set_solid(r1, r2, r3);'
+        if name == 'MAP_GET':
+            self.require_map(name, ip)
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            return f'maco_v{a} = maco_map_get(r1, r2);'
+        if name == 'MAP_INFO':
+            self.require_map(name, ip)
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            return f'maco_v{a} = maco_map_info({b});'
+        if name == 'MAP_EVENT_SET':
+            self.require_map(name, ip)
+            return 'maco_map_event_set(r1, r2, r3);'
+        if name == 'MAP_EVENT_GET':
+            self.require_map(name, ip)
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            return f'maco_v{a} = maco_map_event_get(r1, r2);'
+        if name == 'MAP_EVENT_AT':
+            self.require_map(name, ip)
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            return f'maco_v{a} = maco_map_event_at(r1, r2);'
+        if name == 'MAP_SOLID_AT':
+            self.require_map(name, ip)
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            return f'maco_v{a} = maco_map_solid_at(r1, r2);'
+        if name == 'MAP_ENABLE':
+            self.require_map(name, ip)
+            return 'maco_map_enable();'
+        if name == 'MAP_DISABLE':
+            self.require_map(name, ip)
+            return 'maco_map_disable();'
+        if name == 'MAP_CLEAR_EVENTS':
+            self.require_map(name, ip)
+            return 'maco_map_clear_events();'
+        raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
+
+
+_SIN_LUT = (
+    '0, 17, 35, 52, 70, 87, 105, 122, 139, 156, 174, 191, 208, 225, 242, 259, '
+    '276, 292, 309, 326, 342, 358, 375, 391, 407, 423, 438, 454, 469, 485, 500, '
+    '515, 530, 545, 559, 574, 588, 602, 616, 629, 643, 656, 669, 682, 695, 707, '
+    '719, 731, 743, 755, 766, 777, 788, 799, 809, 819, 829, 839, 848, 857, 866, '
+    '875, 883, 891, 899, 906, 914, 921, 927, 934, 940, 946, 951, 956, 961, 966, '
+    '970, 974, 978, 982, 985, 988, 990, 993, 995, 996, 998, 999, 999, 1000, 1000'
+)
+_ATAN_LUT = '0, 3, 6, 9, 11, 14, 17, 19, 22, 24, 27, 29, 31, 33, 35, 37, 39, 40, 42, 44, 45'
+
+
+def trig_lut_source(math_used):
+    """Emit trig LUTs only into games that actually call sin/cos/atan2.
+
+    Keeping the tables in the generated translation unit means a console ROM
+    without trigonometry pays no ROM bytes and no extra code. When present,
+    the table lookup replaces floating-point/libm calls on 8/16-bit CPUs.
+    """
+    lines = []
+    if 'sin' in math_used or 'cos' in math_used:
+        lines += [
+            '/* 0..90 degree sine LUT (x1000), emitted because the script uses sin/cos. */',
+            'static const int16_t maco_sin_table[91] = {' + _SIN_LUT + '};',
+            'static int16_t maco_sin(int16_t degrees) {',
+            '    int d = degrees % 360;',
+            '    if (d < 0) d += 360;',
+            '    if (d <= 90) return maco_sin_table[d];',
+            '    if (d <= 180) return maco_sin_table[180 - d];',
+            '    if (d <= 270) return (int16_t)-maco_sin_table[d - 180];',
+            '    return (int16_t)-maco_sin_table[360 - d];',
+            '}',
+        ]
+    if 'cos' in math_used:
+        lines += [
+            'static int16_t maco_cos(int16_t degrees) {',
+            '    return maco_sin((int16_t)(degrees + 90));',
+            '}',
+        ]
+    if 'atan2' in math_used:
+        lines += [
+            '/* 0..45 degree atan LUT for ratios 0..1000 (step 50), emitted for atan2. */',
+            'static const uint8_t maco_atan_table[21] = {' + _ATAN_LUT + '};',
+            'static int16_t maco_atan2(int16_t y, int16_t x) {',
+            '    int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;',
+            '    int index, angle;',
+            '    if (!ax && !ay) return 0;',
+            '    /* Scale both operands below 256 so every product fits 16 bits. */',
+            '    while (ax > 255 || ay > 255) { ax >>= 1; ay >>= 1; }',
+            '    if (!ax) return (int16_t)(y < 0 ? -90 : 90);',
+            '    if (ax >= ay) {',
+            '        index = ((ay * 100) / ax + 2) / 5;',
+            '        if (index > 20) index = 20;',
+            '        angle = maco_atan_table[index];',
+            '    } else {',
+            '        index = ((ax * 100) / ay + 2) / 5;',
+            '        if (index > 20) index = 20;',
+            '        angle = 90 - maco_atan_table[index];',
+            '    }',
+            '    if (x < 0) angle = 180 - angle;',
+            '    if (y < 0) angle = -angle;',
+            '    return (int16_t)angle;',
+            '}',
+        ]
+    if lines:
+        lines.append('')
+    return lines
+
+
+def generate(data, port, caps, max_entities, extra_header='', max_array_cells=4096,
+             event_segments=False):
+    """Return (C source, Program, translator) for ``port``.
+
+    ``max_array_cells`` is the target's hard storage budget. The runtime can
+    then reserve only the cells declared by this game rather than a fixed pool.
+
+    ``event_segments`` emits each event as an exported function in its own
+    ``E_<event>`` code segment and dispatches through ``maco_thunk_<event>``.
+    Script functions stay in the default (fixed) code segment so events in any
+    bank can call them directly; the caller must still provide the event thunks
+    and map the event segments to code banks.
+    """
+    program = parse_pcode(data)
+    if program.port != PORT_IDS[port]:
+        raise ValueError('native AOT: intermediate target does not match selected port')
+    uses_map = program_uses_script_map(program)
+    uses_generate = program_uses_map_generate(program)
+    if uses_map and port not in SCRIPT_MAP_PORTS and port not in MAP_OVERLAY_PORTS:
+        raise ValueError(f'native AOT: {port} does not support scripted tilemaps in this runtime')
+    if uses_map and port in MAP_OVERLAY_PORTS and uses_generate:
+        raise ValueError(f'native AOT: {port} supports map edits on a preloaded Tiled map, but not map_generate/map_create')
+    required_cells = required_array_cells(program)
+    if required_cells > max_array_cells:
+        raise ValueError(f'native AOT: arrays require {required_cells} cells, but {port} supports '
+                         f'at most {max_array_cells}')
+    tr = Translator(program, caps, max_entities)
+    if uses_map and port in SCRIPT_MAP_PORTS:
+        tr.caps.add('script_map')
+        tr.uses_script_map = True
+    elif uses_map and port in MAP_OVERLAY_PORTS:
+        tr.caps.add('map_overlay')
+        tr.uses_map_overlay = True
+    events = tr.translate()
+    names = {name for name, _ in events}
+    function_names = {name for name in names if name.startswith('function_')}
+    lines = ['/* Generated by tools/native_aot.py: native C, no P-code interpreter. */',
+             '#include "maco_rt.h"', extra_header, '']
+    lines += trig_lut_source(tr.math_used)
+    string_inits = []
+    # WonderSwan's segmented model keeps read-only strings in a far segment;
+    # declare them explicitly so passing them to the text API is type-correct.
+    far = '__far ' if port == 'wswan' else ''
+    for ident, _, kind, name, value in program.variables:
+        if kind == VAR_STRING:
+            text = value.replace('\\', '\\\\').replace('"', '\\"')
+            lines.append(f'static const char {far}maco_str_{ident}[] = "{text}"; /* {name} */')
+            if ident in tr.writable:
+                lines.append(f'static char maco_sbuf_{ident}[MACO_STRING_MAX];')
+                lines.append(f'char *maco_s{ident};')
+                string_inits.append(f'    maco_s{ident} = maco_sbuf_{ident};')
+                string_inits.append(f'    maco_str_copy(maco_sbuf_{ident}, maco_str_{ident});')
+            else:
+                lines.append(f'const char {far}*maco_s{ident};')
+                string_inits.append(f'    maco_s{ident} = maco_str_{ident};')
+        elif kind == VAR_INT_ARRAY:
+            continue
+        elif kind in (VAR_INT, VAR_LONG):
+            v = (int(value) + 32768) % 65536 - 32768
+            lines.append(f'int16_t maco_v{ident} = {v}; /* {name} */')
+        else:
+            v = (int(round(value * 100)) + 32768) % 65536 - 32768
+            lines.append(f'int16_t maco_v{ident} = {v}; /* {name} (x100) */')
+    if port == 'nes':
+        # Text literals are read-only and never modify the R6 code bank; keeping
+        # them in the fixed RODATA window frees space for the generated events.
+        lines.append('#pragma rodata-name(push, "RODATA")')
+    for index, (_, text) in enumerate(program.texts):
+        safe = text.replace('\\', '\\\\').replace('"', '\\"')
+        lines.append(f'static const char {far}maco_text_{index}[] = "{safe}";')
+    if port == 'nes':
+        lines.append('#pragma rodata-name(pop)')
+    managed = tr.managed()
+    res = [0 if i in managed else 1 for i in range(len(program.assets))] or [1]
+    lines.append(f'uint8_t maco_res[{len(res)}] = {{{", ".join(map(str, res))}}};')
+    lines.append(f'const uint8_t maco_res_init[{len(res)}] = {{{", ".join(map(str, res))}}};')
+    lines.append(f'const uint8_t maco_asset_count = {len(program.assets)};')
+    asset_ids = [asset_id for asset_id, _, _ in program.assets] or [0]
+    asset_types = [kind for _, kind, _ in program.assets] or [0]
+    lines.append(f'const uint8_t maco_asset_ids[{len(asset_ids)}] = {{' +
+                 ', '.join(map(str, asset_ids)) + '};')
+    lines.append(f'const uint8_t maco_asset_types[{len(asset_types)}] = {{' +
+                 ', '.join(map(str, asset_types)) + '};')
+    sprites = {ident: i for i, (ident, kind, _) in reversed(list(enumerate(program.assets))) if kind == ASSET_SPRITE}
+    top = max(sprites, default=0)
+    lines.append(f'const uint8_t maco_sprite_res[{top + 1}] = {{' +
+                 ', '.join(str(sprites[i] + 1 if i in sprites else 0) for i in range(top + 1)) + '};')
+    lines.append(f'const uint8_t maco_sprite_max = {top};')
+    maps = [i for i, (_, kind, _) in enumerate(program.assets) if kind == ASSET_TILED] or [0]
+    lines.append(f'const uint8_t maco_map_res[{len(maps)}] = {{{", ".join(map(str, maps))}}};')
+    declaration = '' if event_segments else 'static '
+    lines += [f'{declaration}void ev_{name}(uint8_t s);' for name in sorted(names)]
+    if event_segments:
+        lines += [f'void maco_thunk_{name}(uint8_t s);' for name in sorted(names - function_names)]
+    for name, body in events:
+        if event_segments:
+            body = list(body)
+            body[0] = body[0].replace('static void ev_', 'void ev_', 1)
+            if name not in function_names:
+                body = [f'#pragma code-name(push, "E_{name}")'] + body + ['#pragma code-name(pop)']
+        lines += body
+    call = 'maco_thunk_' if event_segments else 'ev_'
+    lines += ['void maco_event_create(uint8_t s) {', '    switch (maco_type[s]) {']
+    lines += [f'    case {i}: {call}create_{i}(s); break;' for i in range(16) if f'create_{i}' in names]
+    lines += ['    default: break;', '    }', '}']
+    lines += ['void maco_event_update(uint8_t s) {', '    switch (maco_type[s]) {']
+    lines += [f'    case {i}: {call}update_{i}(s); break;' for i in range(16) if f'update_{i}' in names]
+    lines += ['    default: break;', '    }', '}']
+    # Pointer initializers are assigned at run time; some console compilers
+    # cannot relocate address constants in initialized data.
+    # Consoles without a C startup (for example Neo Geo Pocket) do not copy
+    # initialised data from ROM.  Re-apply every scalar/string initializer and
+    # the resource map explicitly before the world script runs.
+    init_lines = ['void maco_init_vars(void) {', '    uint16_t i;',
+                  '    for (i = 0; i < maco_asset_count; ++i) maco_res[i] = maco_res_init[i];']
+    init_lines += string_inits
+    for ident, _, kind, name, value in program.variables:
+        if kind in (VAR_INT, VAR_LONG):
+            v = (int(value) + 32768) % 65536 - 32768
+            init_lines.append(f'    maco_v{ident} = {v};')
+        elif kind in (VAR_FLOAT, VAR_DOUBLE):
+            v = (int(round(value * 100)) + 32768) % 65536 - 32768
+            init_lines.append(f'    maco_v{ident} = {v};')
+    init_lines += ['}']
+    lines += init_lines
+    lines += ['void maco_event_world(void) {'] + [f'    {call}world(MACO_NONE);' if 'world' in names else '', '}']
+    # HUD entries are compiled into a fixed draw list.
+    lines += ['void maco_draw_hud(void) {']
+    for kind, ident, x, y in program.hud:
+        if kind == 1 and ident < len(program.texts):
+            lines.append(f'    maco_draw_text(maco_text_{ident}, {x}, {y});')
+        elif kind == 2 and ident < len(program.variables):
+            vk = program.variables[ident][2]
+            lines.append(f'    maco_draw_text(maco_s{ident}, {x}, {y});' if vk == VAR_STRING
+                         else f'    maco_draw_int(maco_v{ident}, {x}, {y});')
+        elif kind == 3 and ident < len(program.variables):
+            lines.append(f'    maco_draw_text(maco_s{ident}, {x}, {y});')
+    lines += ['}', '']
+    return '\n'.join(lines), program, tr

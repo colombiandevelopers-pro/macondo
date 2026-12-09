@@ -1,0 +1,16 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Re-launch the same game with the same save device: the number increments.
+int stored=0;
+WORLD {
+    restore_var(stored);
+    stored += 1;
+    save_var(stored);
+    #if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_GBA
+    draw_text("PERSISTENT SAVE", 8, 24);
+#else
+    // These ports keep saves in RAM, not in battery/EEPROM storage.
+    draw_text("SAVE TEST (RAM)", 8, 24);
+#endif
+    draw_var(stored, 8, 48);
+}

@@ -1,0 +1,139 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// The relic hunter is the engine's type-0 platform actor: left/right and jump
+// come from the shared physics.  This event adds the whip, the heart bomb,
+// damage, invulnerability and level limits.
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_HERO_IDLE;
+        v0 = 0;
+        v1 = 0;
+        flip = 0;
+    }
+
+    ON_UPDATE {
+        player_x = x;
+        player_y = y;
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            if (key_down(LEFT)) {
+                flip = 1;
+                player_facing = 1;
+            }
+            if (key_down(RIGHT)) {
+                flip = 0;
+                player_facing = 0;
+            }
+
+            // Walk animation (nested because conditions do not combine).
+            graph = SPR_HERO_IDLE;
+            if (key_down(LEFT)) {
+                v0 += 1;
+                if (v0 > 11) {
+                    v0 = 0;
+                }
+                graph = SPR_HERO_WALK1;
+                if (v0 > 5) {
+                    graph = SPR_HERO_WALK2;
+                }
+            } else {
+                if (key_down(RIGHT)) {
+                    v0 += 1;
+                    if (v0 > 11) {
+                        v0 = 0;
+                    }
+                    graph = SPR_HERO_WALK1;
+                    if (v0 > 5) {
+                        graph = SPR_HERO_WALK2;
+                    }
+                } else {
+                    v0 = 0;
+                }
+            }
+
+            // Jump pose (the engine performs the actual jump on FIRE).
+            if (key_pressed(FIRE)) {
+                play_sound(SFX_JUMP);
+                v1 = 14;
+            }
+            if (v1 > 0) {
+                v1 -= 1;
+                graph = SPR_HERO_JUMP;
+            }
+
+            // Whip attack.
+            if (attack_timer > 0) {
+                attack_timer -= 1;
+                graph = SPR_HERO_ATTACK;
+            }
+            if (key_pressed(UP)) {
+                if (attack_timer == 0) {
+                    attack_timer = ATTACK_FRAMES;
+                    play_sound(SFX_WHIP);
+                    if (player_facing == 0) {
+                        spawn(Whip, x + 16, y);
+                    } else {
+                        spawn(Whip, x - 16, y);
+                    }
+                }
+            }
+
+            // Heart bomb: clears the room and wounds the boss.
+            if (key_pressed(DOWN)) {
+                if (hearts >= HEART_BOMB_COST) {
+                    hearts -= HEART_BOMB_COST;
+                    play_sound(SFX_CLEAR);
+                    destroy_entities(Bat);
+                    destroy_entities(Ghoul);
+                    destroy_entities(Skeleton);
+                    destroy_entities(Bone);
+                    boss_hp -= 3;
+                }
+            }
+
+            // Damage and invulnerability.
+            if (invuln > 0) {
+                invuln -= 1;
+                if (invuln % 16 < 8) {
+                    graph = 0;
+                }
+            }
+            if (player_hit == 1) {
+                player_hit = 0;
+                if (invuln == 0) {
+                    hp -= 1;
+                    play_sound(SFX_HURT);
+                    invuln = INVULN_FRAMES;
+                    if (hp < 1) {
+                        lives -= 1;
+                        if (lives < 1) {
+                            game_state = 3;
+                        } else {
+                            hp = MAX_HP;
+                            x = level_start_x;
+                            y = PLAYER_Y;
+                        }
+                    }
+                }
+            }
+
+            // Keep the hero inside the active half of the combined keep map.
+            if (level == 0) {
+                if (x < 8) {
+                    x = 8;
+                }
+                if (x > LEVEL1_LIMIT) {
+                    x = LEVEL1_LIMIT;
+                }
+            } else {
+                if (x < LEVEL2_START_X) {
+                    x = LEVEL2_START_X;
+                }
+                if (x > LEVEL2_LIMIT) {
+                    x = LEVEL2_LIMIT;
+                }
+            }
+        }
+    }
+}

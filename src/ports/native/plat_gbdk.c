@@ -1,0 +1,757 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* GBDK-2020 platform layer for the native Game Boy Color, Master System and
+ * Game Gear ports. The world (640x240) is shown 1:1 through a camera; the
+ * level scrolls horizontally with one name-table column streamed per 8 px.
+ *
+ * The top 16 lines are a fixed HUD band: an LCD/line interrupt switches the
+ * horizontal scroll from 0 (HUD) to the camera, so script text drawn in the
+ * first two text rows stays still while the level scrolls underneath.
+ *
+ *            name table rows        HUD rows   view        line split
+ *   GBC      world row = NT row     12-13      160x144     LYC 15
+ *   SMS      world row - 6          0-1        256x192     line 15
+ *   GG       world row - 12         0-1        160x144     line 39 (vscroll 200)
+ */
+#include <gbdk/platform.h>
+#include <string.h>
+#include "maco_rt.h"
+#include "maco_assets.h"
+#include "maco_compress.h"
+
+#if defined(__TARGET_gb)
+#ifdef MACO_MONO_GB
+/* CGB hardware running a DMG-only cartridge ignores VRAM bank switching;
+ * writing CGB attributes would overwrite the actual tile numbers. */
+#define MACO_COLOR_GB 0
+#else
+#define MACO_COLOR_GB (_cpu == CGB_TYPE)
+#endif
+#endif
+
+#if defined(__TARGET_gb)
+#define NT_HUD_ROW 12
+#define NT_ROW_OFFSET 0
+#define TEXT_COLS 20
+#define TEXT_ROWS 18
+/* Keep one off-screen column on each side so both scroll directions update a
+ * hidden cell before the hardware scroll register exposes it. With only a
+ * right-hand lookahead, moving left revealed a column while GBDK was still
+ * writing it, which showed as a one-frame flicker. */
+#define LOAD_COLS 22
+#define LOAD_SHIFT (-1)
+#define HUD_COL0 0
+#define SPR_TILE_BASE 128
+#elif defined(__TARGET_sms)
+#define NT_HUD_ROW 0
+#define NT_ROW_OFFSET (-6)
+#define TEXT_COLS 31
+#define TEXT_ROWS 24
+#define LOAD_COLS 32
+#define LOAD_SHIFT 1
+#define HUD_COL0 0
+#define SPR_TILE_BASE 0
+#define SPLIT_LINE 15
+#else
+#define NT_HUD_ROW 0
+#define NT_ROW_OFFSET (-12)
+#define TEXT_COLS 20
+#define TEXT_ROWS 18
+/* Same two-sided lookahead as the Game Boy path. */
+#define LOAD_COLS 22
+#define LOAD_SHIFT (-1)
+#define HUD_COL0 6
+#define SPR_TILE_BASE 0
+#define SPLIT_LINE 39
+#endif
+
+/* The SMS hides its leftmost column (scroll artefacts): text starts at 1. */
+#if defined(__TARGET_sms)
+#define TEXT_COL0 1
+#else
+#define TEXT_COL0 0
+#endif
+#define FIRST_WORLD_ROW (MACO_CAM_Y / 8 + 2)
+#define LEVEL_ROWS (30 - FIRST_WORLD_ROW)
+#define MAX_TEXTS 12
+
+typedef struct {
+    const char *text;
+    int16_t value, x, y;
+    uint8_t row, column, is_int, length;
+} TextDraw;
+
+static TextDraw texts[MAX_TEXTS], shown[MAX_TEXTS];
+static TextDraw *next_text, *next_shown;
+static uint8_t text_count, shown_count, text_force, text_changed;
+static uint8_t keys, previous_keys, pressed_keys;
+static uint8_t oam_count, oam_used;
+static uint8_t loaded_level;          /* 0xFF: name table holds no level */
+static int16_t loaded_col;            /* first world column in the name table */
+static int16_t cam_x;
+static uint8_t hud_scroll, level_scroll;
+static uint8_t fade_level, fade_target, fade_delay, fade_count;
+static const uint8_t *level_cells;
+static const uint8_t *const level_maps[2] = {maco_map_0, maco_map_1};
+static const uint16_t row40[15] = {0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560};
+
+/* ---- audio: square tones (.m8t) ---------------------------------------- */
+static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
+
+static void tone(uint8_t channel, uint16_t period) {
+#if defined(__TARGET_gb)
+    if (channel == 0) {
+        if (!period) { NR12_REG = 0; NR14_REG = 0x80; return; }
+        NR11_REG = 0x80; NR12_REG = 0x73; NR13_REG = (uint8_t)period; NR14_REG = 0x80 | (uint8_t)(period >> 8);
+    } else {
+        if (!period) { NR22_REG = 0; NR24_REG = 0x80; return; }
+        NR21_REG = 0x80; NR22_REG = 0xA1; NR23_REG = (uint8_t)period; NR24_REG = 0x80 | (uint8_t)(period >> 8);
+    }
+#else
+    uint8_t ch = channel ? PSG_CH1 : PSG_CH0;
+    if (!period) { PSG = PSG_LATCH | ch | PSG_VOLUME | 0x0F; return; }
+    PSG = PSG_LATCH | ch | (uint8_t)(period & 0x0F);
+    PSG = (uint8_t)((period >> 4) & 0x3F);
+    PSG = PSG_LATCH | ch | PSG_VOLUME | (channel ? 0x00 : 0x03);
+#endif
+}
+
+static void audio_tick(void) {
+    if (music_on && !--music_left) {
+        if (++music_pos >= MACO_MUSIC_LEN) music_pos = 0;
+        music_left = maco_music_frames[music_pos];
+        tone(0, maco_music_period[music_pos]);
+    }
+    if (sfx_on && !--sfx_left) {
+        if (++sfx_pos >= MACO_SFX_LEN) { sfx_on = 0; tone(1, 0); }
+        else { sfx_left = maco_sfx_frames[sfx_pos]; tone(1, maco_sfx_period[sfx_pos]); }
+    }
+}
+
+void maco_play_music(uint8_t id) {
+    if (id != MACO_MUSIC_ID || music_on) return;
+    music_on = 1; music_pos = 0; music_left = maco_music_frames[0];
+    tone(0, maco_music_period[0]);
+}
+
+void maco_stop_music(void) { music_on = 0; tone(0, 0); }
+void maco_stop_sound_effects(void) { sfx_on = 0; tone(1, 0); }
+void plat_stop_music_if(uint8_t id) { if (id == MACO_MUSIC_ID) maco_stop_music(); }
+
+void maco_play_sound(uint8_t id) {
+    if (id != MACO_SFX_ID) return;
+    sfx_on = 1; sfx_pos = 0; sfx_left = maco_sfx_frames[0];
+    tone(1, maco_sfx_period[0]);
+}
+
+/* ---- palettes and fades -------------------------------------------------- */
+/* Palettes for each fade level (0..8) are precomputed by the asset tool. */
+static void apply_palettes(void) {
+#if defined(__TARGET_gb)
+#ifdef MACO_MONO_GB
+    {
+        uint8_t i, bg = 0, spr0 = 0, spr1 = 0;
+        for (i = 0; i < 4; ++i) {
+            bg |= (uint8_t)maco_bg_palette[i] << (i * 2);
+            spr0 |= (uint8_t)maco_spr_palette[i] << (i * 2);
+            spr1 |= (uint8_t)maco_spr_palette[4 + i] << (i * 2);
+        }
+        BGP_REG = fade_level ? bg : 0xff;
+        OBP0_REG = fade_level ? spr0 : 0xff;
+        OBP1_REG = fade_level ? spr1 : 0xff;
+    }
+#else
+    if (_cpu != CGB_TYPE) return;
+    set_bkg_palette(0, MACO_BG_PALETTES, maco_bg_fade + (uint16_t)fade_level * MACO_BG_FADE_STRIDE);
+    set_sprite_palette(0, MACO_SPR_PALETTES, maco_spr_fade + (uint16_t)fade_level * MACO_SPR_FADE_STRIDE);
+#endif
+#else
+    set_palette(0, 1, maco_bg_fade + (uint16_t)fade_level * MACO_BG_FADE_STRIDE);
+    set_palette(1, 1, maco_spr_fade + (uint16_t)fade_level * MACO_SPR_FADE_STRIDE);
+#endif
+}
+
+void maco_fade(uint8_t fade_in, uint16_t frames) {
+    fade_target = fade_in ? 8 : 0;
+    if (fade_in) fade_level = 0;
+    fade_delay = (uint8_t)(frames >= 8 * 255 ? 255 : (frames + 7) >> 3);
+    if (!frames) fade_level = fade_target;
+    fade_count = 1;
+}
+
+void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { (void)r; (void)g; (void)b; }
+void maco_set_mode(int16_t width, int16_t height) { (void)width; (void)height; }
+
+/* ---- name table access ---------------------------------------------------- */
+#if !defined(__TARGET_gb)
+static uint16_t nt_base;
+
+/* Direct VDP port writes; callers run with interrupts disabled so the line
+   interrupt cannot interleave a register write with the address latch. */
+static void put_cell(uint8_t col, uint8_t row, uint8_t tile) {
+    uint16_t addr = nt_base + ((((uint16_t)row << 5) | col) << 1);
+    VDP_CMD = (uint8_t)addr;
+    VDP_CMD = (uint8_t)(addr >> 8);
+    VDP_DATA = tile;
+    VDP_DATA = 0;
+}
+#endif
+
+static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
+    uint8_t meta, q;
+    if (loaded_level == 0xFF || wc < 0 || wc >= 80) { *pal = MACO_FONT_PALETTE; return 0; }
+    meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (wc & 1));
+    *pal = maco_meta_pal[q];
+    return (uint8_t)maco_meta_tile[q];
+}
+
+/* Column-major tile data (MACO_COL_ROWS per world column) is precomputed by
+   the asset tool, so streaming a column is a straight copy. */
+static const uint8_t blank_column[MACO_COL_ROWS];
+#if defined(__TARGET_gb)
+static const uint8_t blank_attrs[MACO_COL_ROWS] = {MACO_FONT_PALETTE};
+#endif
+
+static void write_column(int16_t wc) {
+    uint8_t col = (uint8_t)wc & 31;
+#if !defined(__TARGET_gb)
+    uint8_t i;
+#endif
+    const uint8_t *tiles = blank_column;
+#if defined(__TARGET_gb)
+    const uint8_t *attrs = blank_attrs;
+#endif
+    if (loaded_level != 0xFF && wc >= 0 && wc < 80) {
+        uint16_t offset = (uint16_t)wc * MACO_COL_ROWS;
+        tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
+#if defined(__TARGET_gb)
+        attrs = (loaded_level ? maco_colattr_1 : maco_colattr_0) + offset;
+#endif
+    }
+#if defined(__TARGET_gb)
+    set_bkg_tiles(col, FIRST_WORLD_ROW + NT_ROW_OFFSET, 1, LEVEL_ROWS, tiles);
+    if (MACO_COLOR_GB) {
+        VBK_REG = 1;
+        set_bkg_tiles(col, FIRST_WORLD_ROW + NT_ROW_OFFSET, 1, LEVEL_ROWS, attrs);
+        VBK_REG = 0;
+    }
+#else
+    {
+        uint16_t addr = nt_base + ((((uint16_t)(FIRST_WORLD_ROW + NT_ROW_OFFSET) << 5) | col) << 1);
+        __asm__("di");
+        for (i = LEVEL_ROWS; i; --i) {
+            VDP_CMD = (uint8_t)addr;
+            VDP_CMD = (uint8_t)(addr >> 8);
+            VDP_DATA = *tiles++;
+            VDP_DATA = 0;
+            addr += 64;
+        }
+        __asm__("ei");
+    }
+#endif
+#if MACO_MAP_OVERLAY
+    maco_overlay_apply_column(wc);
+#endif
+}
+
+#if MACO_MAP_OVERLAY
+uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
+    const uint8_t* cells;
+    if (tx >= 40 || ty >= 15) return 0;
+    cells = maco_platform_level ? maco_map_1 : maco_map_0;
+    return cells[(uint16_t)ty * 40 + tx];
+}
+
+void plat_map_dirty(uint8_t tx, uint8_t ty) {
+    uint8_t meta, r, c;
+    if (tx >= 40 || ty >= 15) return;
+    meta = (uint8_t)maco_map_get(tx, ty);
+    for (r = 0; r < 2; r++) {
+        uint8_t row = (uint8_t)(NT_ROW_OFFSET + ty * 2 + r);
+        if (row < FIRST_WORLD_ROW + NT_ROW_OFFSET ||
+            row >= FIRST_WORLD_ROW + NT_ROW_OFFSET + LEVEL_ROWS) continue;
+        for (c = 0; c < 2; c++) {
+            uint8_t col = (uint8_t)((tx * 2 + c) & 31);
+            uint8_t q = (uint8_t)(meta * 4 + r * 2 + c);
+#if defined(__TARGET_gb)
+            set_bkg_tile_xy(col, row, maco_meta_tile[q]);
+            if (MACO_COLOR_GB) {
+                VBK_REG = 1;
+                set_bkg_tile_xy(col, row, maco_meta_pal[q]);
+                VBK_REG = 0;
+            }
+#else
+            set_bkg_tile_xy(col, row, maco_meta_tile[q]);
+#endif
+        }
+    }
+}
+
+void plat_map_dirty_all(void) {
+    maco_overlay_apply_all();
+}
+#endif
+
+static void put_text_cell(uint8_t col, uint8_t row, uint8_t tile, uint8_t pal) {
+#if defined(__TARGET_gb)
+    set_bkg_tile_xy(col, row, tile);
+    if (MACO_COLOR_GB) { VBK_REG = 1; set_bkg_tile_xy(col, row, pal); VBK_REG = 0; }
+#else
+    (void)pal;
+    __asm__("di");
+    put_cell(col, row, tile);
+    __asm__("ei");
+#endif
+}
+
+/* ---- interrupts: HUD band split ----------------------------------------- */
+static void vbl_isr(void) {
+#if defined(__TARGET_gb)
+    SCX_REG = hud_scroll;
+#else
+    __WRITE_VDP_REG_UNSAFE(VDP_RSCX, hud_scroll);
+    /* Re-arm the single line interrupt for the next frame. */
+    __WRITE_VDP_REG_UNSAFE(VDP_R10, SPLIT_LINE);
+#endif
+}
+
+static void line_isr(void) {
+#if defined(__TARGET_gb)
+    SCX_REG = level_scroll;
+#else
+    __WRITE_VDP_REG_UNSAFE(VDP_RSCX, level_scroll);
+    /* The VDP reloads its line counter after each interrupt; disable further
+       ones this frame so none coincides with the VBlank interrupt. */
+    __WRITE_VDP_REG_UNSAFE(VDP_R10, R10_INT_OFF);
+#endif
+}
+
+static void init_sprite_table(void);
+
+/* ROM resources are expanded one 256-byte block at a time. Tiles go straight
+   to VRAM; maps/columns are unpacked to WRAM by maco_unpack_rom(). */
+#if defined(MACO_BG_TILES_COMPRESSED) || defined(MACO_SPRITE_TILES_COMPRESSED)
+static uint8_t rom_gfx_buffer[256];
+#endif
+
+static void upload_bkg_tiles(void) {
+#if defined(MACO_BG_TILES_COMPRESSED)
+    uint8_t i;
+#if defined(__TARGET_gb)
+    uint8_t tile = 0;
+#else
+    uint16_t tile = 0;
+#endif
+    for (i = 0; i < MACO_BG_TILES_CHUNKS; ++i) {
+        const MacoRomChunk *chunk = &maco_bg_tiles_chunks[i];
+        maco_lz_decompress(maco_bg_tiles_lz + chunk->offset, chunk->packed,
+                           rom_gfx_buffer, chunk->out);
+#if defined(__TARGET_gb)
+        set_bkg_data(tile, (uint8_t)(chunk->out / MACO_BG_TILE_BYTES), rom_gfx_buffer);
+#else
+        set_bkg_4bpp_data(tile, (uint16_t)(chunk->out / MACO_BG_TILE_BYTES), rom_gfx_buffer);
+#endif
+        tile += (uint16_t)(chunk->out / MACO_BG_TILE_BYTES);
+    }
+#else
+#if defined(__TARGET_gb)
+    set_bkg_data(0, MACO_BG_TILE_COUNT, maco_bg_tiles);
+#else
+    set_bkg_4bpp_data(0, MACO_BG_TILE_COUNT, maco_bg_tiles);
+#endif
+#endif
+}
+
+static void upload_sprite_tiles(void) {
+#if defined(MACO_SPRITE_TILES_COMPRESSED)
+    uint8_t i;
+    uint8_t tile = SPR_TILE_BASE;
+    for (i = 0; i < MACO_SPRITE_TILES_CHUNKS; ++i) {
+        const MacoRomChunk *chunk = &maco_sprite_tiles_chunks[i];
+        maco_lz_decompress(maco_sprite_tiles_lz + chunk->offset, chunk->packed,
+                           rom_gfx_buffer, chunk->out);
+#if defined(__TARGET_gb)
+        set_sprite_data(tile, (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES), rom_gfx_buffer);
+#else
+        set_sprite_4bpp_data(tile, (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES), rom_gfx_buffer);
+#endif
+        tile += (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES);
+    }
+#else
+#if defined(__TARGET_gb)
+    set_sprite_data(SPR_TILE_BASE, MACO_SPRITE_TILE_COUNT, maco_sprite_tiles);
+#else
+    set_sprite_4bpp_data(SPR_TILE_BASE, MACO_SPRITE_TILE_COUNT, maco_sprite_tiles);
+#endif
+#endif
+}
+
+void plat_init(void) {
+    uint8_t i;
+    maco_unpack_rom();
+    DISPLAY_OFF;
+    text_count = shown_count = text_force = text_changed = keys = previous_keys = pressed_keys = 0;
+    oam_count = oam_used = 0;
+    loaded_level = 0xFF;
+    loaded_col = 0;
+    cam_x = 0;
+    music_on = sfx_on = 0;
+    fade_level = fade_target = 8;
+    fade_count = 0;
+#if defined(__TARGET_gb)
+    if (MACO_COLOR_GB) cpu_fast();
+    NR52_REG = 0x80; NR50_REG = 0x77; NR51_REG = 0x33; NR10_REG = 0;
+    upload_bkg_tiles();
+    upload_sprite_tiles();
+    fill_bkg_rect(0, 0, 32, 32, 1);
+    if (MACO_COLOR_GB) { VBK_REG = 1; fill_bkg_rect(0, 0, 32, 32, MACO_FONT_PALETTE); VBK_REG = 0; }
+    BGP_REG = 0xe4;
+    OBP0_REG = 0xe4;
+    hud_scroll = 0;
+    SCY_REG = MACO_CAM_Y;
+    SPRITES_8x16;
+    for (i = 0; i < 40; ++i) hide_sprite(i);
+    CRITICAL {
+        STAT_REG |= STATF_LYC;
+        LYC_REG = 15;
+        add_VBL(vbl_isr);
+        add_LCD(line_isr);
+    }
+    set_interrupts(VBL_IFLAG | LCD_IFLAG);
+    SHOW_BKG; SHOW_SPRITES;
+#else
+    /* The name table is 2 KiB aligned; masking drops GBDK's Game Gear offset. */
+    nt_base = (uint16_t)get_bkg_xy_addr(0, 0) & 0xF800u;
+    upload_bkg_tiles();
+    upload_sprite_tiles();
+    __asm__("di");
+    for (i = 0; i < 28; ++i) {
+        uint8_t c;
+        for (c = 0; c < 32; ++c) put_cell(c, i, 0);
+    }
+    __asm__("ei");
+    hud_scroll = 0;
+#if defined(__TARGET_gg)
+    __WRITE_VDP_REG(VDP_RSCY, 200);
+#else
+    __WRITE_VDP_REG(VDP_RSCY, 0);
+    HIDE_LEFT_COLUMN;
+#endif
+    SPRITES_8x16;
+    for (i = 0; i < 64; ++i) hide_sprite(i);
+    PSG = PSG_LATCH | PSG_CH0 | PSG_VOLUME | 0x0F;
+    PSG = PSG_LATCH | PSG_CH1 | PSG_VOLUME | 0x0F;
+    PSG = PSG_LATCH | PSG_CH2 | PSG_VOLUME | 0x0F;
+    PSG = PSG_LATCH | PSG_CH3 | PSG_VOLUME | 0x0F;
+    __WRITE_VDP_REG(VDP_R10, SPLIT_LINE);
+    CRITICAL {
+        add_VBL(vbl_isr);
+        add_LCD(line_isr);
+    }
+    set_interrupts(VBL_IFLAG | LCD_IFLAG);
+#endif
+    init_sprite_table();
+    apply_palettes();
+#if defined(__TARGET_gb)
+    fill_bkg_rect(0, FIRST_WORLD_ROW + NT_ROW_OFFSET, 32, LEVEL_ROWS, 0);
+    if (MACO_COLOR_GB) { VBK_REG = 1; fill_bkg_rect(0, FIRST_WORLD_ROW + NT_ROW_OFFSET, 32, LEVEL_ROWS, MACO_FONT_PALETTE); VBK_REG = 0; }
+#endif
+    DISPLAY_ON;
+}
+
+uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
+    const uint8_t *cells;
+    if (x < 0 || x >= 640 || y >= 240) return 1;
+    if (y < 0) return 0;
+#if MACO_MAP_OVERLAY
+    {
+        int16_t override = maco_overlay_solid((int16_t)(x >> 4), (int16_t)(y >> 4));
+        if (override >= 0) return (uint8_t)override;
+    }
+#endif
+    cells = level_maps[level & 1];
+    return maco_meta_solid[cells[row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+}
+
+void plat_begin_frame(void) {
+    text_count = 0;
+    next_text = texts;
+    next_shown = shown;
+    oam_count = 0;
+}
+
+static uint8_t spr_tile[MACO_SPRITE_ID_MAX + 1];
+#if defined(__TARGET_gb)
+static uint8_t spr_pal[MACO_SPRITE_ID_MAX + 1];
+#endif
+
+static void init_sprite_table(void) {
+    uint8_t g, slot;
+    for (g = 0; g <= MACO_SPRITE_ID_MAX; ++g) {
+        slot = maco_sprite_slot[g];
+        spr_tile[g] = slot == 0xFF ? 0xFF : (uint8_t)(SPR_TILE_BASE + maco_sprite_base[slot]);
+#if defined(__TARGET_gb)
+        spr_pal[g] = slot == 0xFF ? 0 : maco_sprite_pal[slot];
+#endif
+    }
+}
+
+/* Writes the two 8x16 halves of a 16x16 actor straight into shadow OAM. */
+void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
+    uint8_t tile, n, sy;
+    int16_t sx;
+    if (graph > MACO_SPRITE_ID_MAX || (tile = spr_tile[graph]) == 0xFF) return;
+    sx = x - 8;
+    if (sx <= -16 || sx >= MACO_VIEW_W || y <= -8 || y >= MACO_VIEW_H + 8) return;
+    n = oam_count;
+#if defined(__TARGET_gb)
+    if (n > 38) return;
+    oam_count = n + 2;
+    {
+        OAM_item_t *o = &shadow_OAM[n];
+        uint8_t prop = spr_pal[graph];
+#ifdef MACO_MONO_GB
+        if (prop) prop = S_PALETTE;
+#endif
+        sy = (uint8_t)(y - 8 + DEVICE_SPRITE_PX_OFFSET_Y);
+        sx += DEVICE_SPRITE_PX_OFFSET_X;
+        if (flip) { prop |= S_FLIPX; tile += 2; }
+        o->y = sy; o->x = (uint8_t)sx; o->tile = tile; o->prop = prop;
+        ++o;
+        o->y = sy; o->x = (uint8_t)(sx + 8); o->tile = flip ? tile - 2 : tile + 2; o->prop = prop;
+    }
+#else
+    if (n > 62) return;
+    oam_count = n + 2;
+    {
+        uint8_t *xt = (uint8_t *)&shadow_OAM[0x40 + (n << 1)];
+        sy = (uint8_t)(y - 8 + DEVICE_SPRITE_PX_OFFSET_Y);
+        if (sy == VDP_SAT_TERM) sy++;
+        sx += DEVICE_SPRITE_PX_OFFSET_X;
+        if (flip) tile += 4;
+        shadow_OAM[n] = sx >= 0 ? sy : 0xC0;
+        shadow_OAM[n + 1] = sy;
+        xt[0] = (uint8_t)sx; xt[1] = tile;
+        xt[2] = (uint8_t)(sx + 8); xt[3] = tile + 2;
+    }
+#endif
+}
+
+static uint8_t text_col(int16_t x) {
+    int16_t c;
+#if defined(__TARGET_sms)
+    c = x >> 3;
+#else
+    c = (int16_t)(x * TEXT_COLS) / 320;
+#endif
+    if (c < 0) return TEXT_COL0;
+    return (uint8_t)((c >= TEXT_COLS ? TEXT_COLS - 1 : c) + TEXT_COL0);
+}
+
+static uint8_t text_row(int16_t y) {
+    int16_t r;
+#if defined(__TARGET_sms)
+    r = y >> 3;
+#else
+    r = (int16_t)(y * TEXT_ROWS) / 240;
+#endif
+    if (r < 0) return 0;
+    return r >= TEXT_ROWS ? TEXT_ROWS - 1 : (uint8_t)r;
+}
+
+/* Draws are compared with the previous frame as they are queued; the name
+   table is only touched (and grid positions computed) when something changed. */
+
+static void queue_text(const char *text, int16_t value, uint8_t is_int, int16_t x, int16_t y) {
+    TextDraw *t = next_text, *old = next_shown;
+    if (text_count >= MAX_TEXTS) return;
+    if (text_count >= shown_count || old->text != text || old->value != value ||
+        old->x != x || old->y != y || old->is_int != is_int)
+        text_changed = 1;
+    text_count++;
+    next_text = t + 1;
+    next_shown = old + 1;
+    t->text = text; t->value = value; t->is_int = is_int; t->x = x; t->y = y;
+}
+
+void maco_draw_text(const char *text, int16_t x, int16_t y) { if (text) queue_text(text, 0, 0, x, y); }
+void maco_draw_int(int16_t value, int16_t x, int16_t y) { queue_text(0, value, 1, x, y); }
+
+/* Screen text position -> name table cell (column relative to the camera
+   outside the HUD band so the text appears where it was drawn). */
+static uint8_t nt_row(uint8_t row) {
+#if defined(__TARGET_gb)
+    return row < 2 ? (uint8_t)(NT_HUD_ROW + row) : (uint8_t)(row + 12);
+#else
+    return row;
+#endif
+}
+
+static void restore_cell(uint8_t row, int16_t wc) {
+    uint8_t pal, tile = 0;
+    if (row < 2) { put_text_cell((uint8_t)(HUD_COL0 + wc), nt_row(row), 0, MACO_FONT_PALETTE); return; }
+    tile = level_tile(wc, (uint8_t)(nt_row(row) - NT_ROW_OFFSET), &pal);
+    put_text_cell((uint8_t)wc & 31, nt_row(row), tile, pal);
+}
+
+static uint8_t write_text(TextDraw *t) {
+    char digits[7];
+    const char *s = t->text;
+    uint8_t col = t->column, length = 0, c;
+    int16_t base = t->row < 2 ? 0 : (cam_x >> 3);
+    if (t->is_int) {
+        uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
+        uint8_t n = 6;
+        digits[6] = 0;
+        do { digits[--n] = (char)('0' + v % 10); v /= 10; } while (v);
+        if (t->value < 0) digits[--n] = '-';
+        s = &digits[n];
+    }
+    while (*s && col < TEXT_COLS + TEXT_COL0) {
+        c = (uint8_t)*s++;
+        if (c >= 'a' && c <= 'z') c -= 32;
+        if (c < MACO_FONT_FIRST || c >= MACO_FONT_FIRST + MACO_FONT_COUNT) c = '?';
+        if (t->row < 2) put_text_cell((uint8_t)(HUD_COL0 + col), nt_row(t->row), (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST), MACO_FONT_PALETTE);
+        else put_text_cell((uint8_t)(base + col) & 31, nt_row(t->row), (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST), MACO_FONT_PALETTE);
+        col++; length++;
+    }
+    t->length = length;
+    return length;
+}
+
+static uint8_t text_base_col[MAX_TEXTS];
+
+static void commit_text(void) {
+    uint8_t i, j, force = text_force;
+    if (text_count == shown_count && !force && !text_changed) return;
+    text_force = 0;
+    text_changed = 0;
+    /* Erase removed trailing entries first. */
+    for (i = text_count; i < shown_count; i++)
+        for (j = 0; j < shown[i].length; j++)
+            restore_cell(shown[i].row, (int16_t)(text_base_col[i] + shown[i].column + j));
+    /* Update only entries that actually changed (or all when forced). */
+    for (i = 0; i < text_count; i++) {
+        uint8_t same = !force && i < shown_count &&
+                       texts[i].text == shown[i].text &&
+                       texts[i].value == shown[i].value &&
+                       texts[i].x == shown[i].x &&
+                       texts[i].y == shown[i].y &&
+                       texts[i].is_int == shown[i].is_int;
+        if (same) {
+            texts[i].column = shown[i].column;
+            texts[i].row = shown[i].row;
+            texts[i].length = shown[i].length;
+            continue;
+        }
+        texts[i].column = text_col(texts[i].x);
+        texts[i].row = text_row(texts[i].y);
+        {
+            uint8_t new_base = texts[i].row < 2 ? 0 : (uint8_t)(cam_x >> 3);
+            uint8_t old_len = (i < shown_count) ? shown[i].length : 0;
+            uint8_t same_pos = (i < shown_count) &&
+                               shown[i].row == texts[i].row &&
+                               shown[i].column == texts[i].column &&
+                               text_base_col[i] == new_base;
+            if (old_len && !same_pos) {
+                for (j = 0; j < old_len; j++)
+                    restore_cell(shown[i].row, (int16_t)(text_base_col[i] + shown[i].column + j));
+            }
+            text_base_col[i] = new_base;
+            write_text(&texts[i]);
+            if (same_pos && texts[i].length < old_len) {
+                for (j = texts[i].length; j < old_len; j++)
+                    restore_cell(texts[i].row, (int16_t)(new_base + texts[i].column + j));
+            }
+        }
+        shown[i] = texts[i];
+    }
+    shown_count = text_count;
+}
+
+static void load_view(void) {
+    uint8_t i;
+    int16_t first = (cam_x >> 3) + LOAD_SHIFT;
+    DISPLAY_OFF;
+    for (i = 0; i < LOAD_COLS; ++i) write_column(first + i);
+    loaded_col = first;
+    text_force = 1;       /* text cells may have been overwritten */
+    DISPLAY_ON;
+}
+
+static void stream_columns(void) {
+    int16_t first = (cam_x >> 3) + LOAD_SHIFT;
+    if (first == loaded_col) return;
+    if (first == loaded_col + 1) { write_column(first + LOAD_COLS - 1); loaded_col = first; }
+    else if (first == loaded_col - 1) { write_column(first); loaded_col = first; }
+    else load_view();
+}
+
+void plat_clear_scene(void) {}
+
+void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
+    uint8_t i, level = has_tiled ? maco_platform_level : 0xFF;
+    for (i = oam_count; i < oam_used; ++i) hide_sprite(i);
+    oam_used = oam_count;
+    if (!has_tiled) scroll_x = 0;
+    vsync();
+    /* VRAM updates run at the start of vertical blank. */
+    if (level != loaded_level) {
+        loaded_level = level;
+        if (level != 0xFF) level_cells = level_maps[level & 1];
+        cam_x = scroll_x;
+        load_view();
+    } else if (level != 0xFF) {
+        cam_x = scroll_x;
+        stream_columns();
+    }
+#if defined(__TARGET_gb)
+    level_scroll = (uint8_t)cam_x;
+#elif defined(__TARGET_gg)
+    level_scroll = (uint8_t)(48 - cam_x);
+#else
+    level_scroll = (uint8_t)(-cam_x);
+#endif
+    commit_text();
+    if (fade_count && !--fade_count) {
+        if (fade_level < fade_target) fade_level++;
+        else if (fade_level > fade_target) fade_level--;
+        apply_palettes();
+        fade_count = fade_level != fade_target ? fade_delay : 0;
+    }
+    audio_tick();
+    previous_keys = keys;
+    keys = joypad();
+    pressed_keys = keys & ~previous_keys;
+}
+
+static uint8_t key_mask(uint8_t key) {
+    switch (key) {
+        case 0: return J_LEFT;
+        case 1: return J_RIGHT;
+        case 2: return J_UP;
+        case 3: return J_DOWN;
+        case 4: return J_A | J_B;
+#if defined(__TARGET_gb)
+        case 5: return J_START;
+        case 6: return J_START | J_SELECT;
+#elif defined(__TARGET_gg)
+        case 5: return J_START;
+        case 6: return J_START | J_A;
+#else
+        case 5: return J_B;
+        case 6: return J_A | J_B;
+#endif
+        default: return 0;
+    }
+}
+
+uint8_t maco_key_down(uint8_t key) { return (keys & key_mask(key)) != 0; }
+uint8_t maco_key_pressed(uint8_t key) { return (pressed_keys & key_mask(key)) != 0; }
+void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+
+void main(void) {
+    maco_run();
+}

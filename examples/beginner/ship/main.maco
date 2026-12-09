@@ -1,0 +1,52 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+#include "config/constants.maco"
+
+int game_state=0;
+int score=0;
+int high_score=0;
+int shot_active=0;
+string pilot_name="STAR PILOT";
+
+#if MACONDO_LOW_RESOURCE || MACONDO_N64 || MACONDO_SATURN || MACONDO_NEOGEO
+ASSET sprite SPR_SHIP "assets/16/ship.bmp";
+ASSET sprite SPR_LASER "assets/16/laser.bmp";
+ASSET sprite SPR_ENEMY "assets/16/enemy.bmp";
+ASSET sprite SPR_EXPLOSION "assets/16/explosion.bmp";
+#else
+ASSET sprite 1 "assets/sprites/ship.bmp";
+ASSET sprite 2 "assets/sprites/laser.bmp";
+ASSET sprite 3 "assets/sprites/enemy.bmp";
+ASSET sprite 4 "assets/sprites/explosion.bmp";
+ASSET sprite SPR_BACKGROUND "assets/backgrounds/space.bmp";
+#endif
+#if MACONDO_LOW_RESOURCE
+// Small tone ports have one SFX channel; both actions share this sound ID.
+ASSET sound SFX_LASER "assets/laser.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound 1 "assets/sounds/laser.wav";
+ASSET sound 2 "assets/sounds/explosion.wav";
+ASSET music MUSIC_THEME "assets/music/chiptune_theme.wav";
+#endif
+
+#include "respawn_collision.maco"
+#include "entities/effects.maco"
+#include "entities/projectiles.maco"
+#include "entities/enemies.maco"
+#include "entities/player.maco"
+#include "entities/controller.maco"
+
+WORLD {
+    restore_var(high_score);
+    restore_var(pilot_name);
+    save_var(high_score);
+    save_var(pilot_name);
+#if !SHIP_NATIVE
+    draw_background(SPR_BACKGROUND);
+#endif
+    set_fade_color(2, 4, 20);
+    fade_in(45);
+    play_music(MUSIC_THEME);
+    spawn(Controller, 0, 0);
+}

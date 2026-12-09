@@ -1,0 +1,182 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// The same sprite exercises, within an eight-entity budget. Hardware ports
+// don't expose desktop batching/instancing statistics or arbitrary scrolling.
+ASSET sprite SPR_ARROW "assets/16/flip_arrow.bmp";
+ASSET sprite SPR_PLAYER "assets/16/hero_idle.bmp";
+ASSET sprite SPR_PLAYER_WALK1 "assets/16/hero_walk1.bmp";
+ASSET sprite SPR_PLAYER_WALK2 "assets/16/hero_walk2.bmp";
+ASSET sprite SPR_ENEMY "assets/16/enemy1.bmp";
+ASSET sprite SPR_ENEMY_WALK1 "assets/16/enemy2.bmp";
+ASSET sprite SPR_COIN0 "assets/16/coin1.bmp";
+ASSET sprite SPR_COIN2 "assets/16/coin2.bmp";
+ASSET sprite SPR_GEM "assets/16/gem.bmp";
+ASSET sprite SPR_STAR "assets/16/star.bmp";
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_DEMO "assets/laser.m8t";
+ASSET music MUSIC_DEMO "assets/theme.m8t";
+#else
+ASSET sound SFX_DEMO "assets/sounds/laser.wav";
+ASSET music MUSIC_DEMO "assets/music/chiptune_theme.wav";
+#endif
+int score=0;
+int high_score=0;
+
+FUNCTION rebuild_gallery() {
+    clear_scene();
+    score = 0;
+    spawn(Player, 80, 112);
+    spawn(Arrow, 24, 48);
+    spawn(Arrow, 56, 48);
+    spawn(Walker, 96, 48);
+    spawn(Coin, 32, 96);
+    spawn(Enemy, 128, 112);
+    spawn(Gem, 136, 48);
+}
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_PLAYER;
+    }
+    ON_UPDATE {
+        graph = SPR_PLAYER;
+        if (key_down(LEFT)) {
+            x -= 1;
+            flip = 1;
+            graph = SPR_PLAYER_WALK1;
+        }
+        if (key_down(RIGHT)) {
+            x += 1;
+            flip = 0;
+            graph = SPR_PLAYER_WALK2;
+        }
+        if (key_down(UP)) {
+            y -= 1;
+        }
+        if (key_down(DOWN)) {
+            y += 1;
+        }
+        if (x < 8) {
+            x = 8;
+        }
+        if (x > 144) {
+            x = 144;
+        }
+        if (y < 64) {
+            y = 64;
+        }
+        if (y > 136) {
+            y = 136;
+        }
+        if (collision(Enemy)) {
+            x = 80;
+            y = 80;
+            play_sound(SFX_DEMO);
+        }
+    }
+}
+ENTITY Arrow {
+    ON_CREATE {
+        graph = SPR_ARROW;
+        if (x > 40) {
+            flip = 1;
+        }
+    }
+}
+ENTITY Walker {
+    ON_CREATE {
+        v0 = 1;
+    }
+    ON_UPDATE {
+        x = x + v0;
+        if (x > 120) {
+            v0 = -1;
+            flip = 1;
+        }
+        if (x < 88) {
+            v0 = 1;
+            flip = 0;
+        }
+        v1 += 1;
+        if (v1 > 11) {
+            v1 = 0;
+        }
+        graph = SPR_PLAYER_WALK1;
+        if (v1 > 5) {
+            graph = SPR_PLAYER_WALK2;
+        }
+    }
+}
+ENTITY Coin {
+    ON_CREATE {
+        graph = SPR_COIN0;
+    }
+    ON_UPDATE {
+        v1 += 1;
+        if (v1 > 23) {
+            v1 = 0;
+        }
+        graph = SPR_COIN0;
+        if (v1 > 11) {
+            graph = SPR_COIN2;
+        }
+        if (collision(Player)) {
+            score += 10;
+            if (score > high_score) {
+                high_score = score;
+                save_var(high_score);
+            }
+            play_sound(SFX_DEMO);
+            x = random(16, 144);
+            y = random(72, 128);
+        }
+    }
+}
+ENTITY Enemy {
+    ON_CREATE {
+        v0 = -1;
+    }
+    ON_UPDATE {
+        x = x + v0;
+        if (x < 16) {
+            v0 = 1;
+            flip = 0;
+        }
+        if (x > 144) {
+            v0 = -1;
+            flip = 1;
+        }
+        v1 += 1;
+        if (v1 > 15) {
+            v1 = 0;
+        }
+        graph = SPR_ENEMY;
+        if (v1 > 7) {
+            graph = SPR_ENEMY_WALK1;
+        }
+    }
+}
+ENTITY Gem {
+    ON_UPDATE {
+        graph = SPR_GEM;
+        if (key_down(FIRE)) {
+            graph = SPR_STAR;
+        }
+    }
+}
+ENTITY Controller {
+    ON_CREATE {
+        call(rebuild_gallery);
+    }
+    ON_UPDATE {
+        draw_text("SPRITE LAB", 8, 8);
+        draw_var(score, 176, 8);
+        if (key_pressed(ENTER)) {
+            call(rebuild_gallery);
+        }
+    }
+}
+WORLD {
+    restore_var(high_score);
+    play_music(MUSIC_DEMO);
+    spawn(Controller, 0, 0);
+}

@@ -1,0 +1,9 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Included once by the active scene on entry/reset. ON_CREATE copies
+// body_index into v0, so subsequent frames do not depend on this variable.
+body_index = 0;
+while (body_index < bodies) {
+    spawn(PhysicsBody, 0, 0);
+    body_index += 1;
+}

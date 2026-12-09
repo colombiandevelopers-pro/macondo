@@ -1,0 +1,139 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Nocturne Keep resource IDs, level geometry and HUD layout.
+// Every coordinate is expressed on the engine's 320x240 virtual grid; the
+// native ports scale text and sprites to their own screen size.
+
+#define FONT_MAIN 1
+
+// Sprites (16x16).  IDs 10..25 are the whole cast.
+#define SPR_HERO_IDLE 10
+#define SPR_HERO_WALK1 11
+#define SPR_HERO_WALK2 12
+#define SPR_HERO_JUMP 13
+#define SPR_HERO_ATTACK 14
+#define SPR_WHIP 15
+#define SPR_BAT1 16
+#define SPR_BAT2 17
+#define SPR_GHOUL1 18
+#define SPR_GHOUL2 19
+#define SPR_SKELETON 20
+#define SPR_BONE 21
+#define SPR_CANDLE 22
+#define SPR_HEART 23
+#define SPR_BOSS 25
+#define SPR_BACKDROP 26
+
+// Tiles and maps.
+#define TILE_KEEP 30
+#define MAP_LEVEL 31
+#define MAP_TITLE 32
+
+// Audio.  Low-resource targets share a single tone channel, so every effect
+// constant points at the same asset there.
+#if MACONDO_LOW_RESOURCE
+#define SFX_WHIP 40
+#define SFX_HIT 40
+#define SFX_HEART 40
+#define SFX_HURT 40
+#define SFX_JUMP 40
+#define SFX_CLEAR 40
+#else
+#define SFX_WHIP 40
+#define SFX_HIT 41
+#define SFX_HEART 42
+#define SFX_HURT 43
+#define SFX_JUMP 44
+#define SFX_CLEAR 45
+#endif
+#define MUSIC_THEME 50
+
+// Virtual viewport.  HUD and message rows adapt to the shortest handheld
+// screens while the playfield keeps the engine's 320x240 coordinates.
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#define VIEW_W 160
+#define VIEW_H 144
+#elif MACONDO_NGPC
+#define VIEW_W 160
+#define VIEW_H 152
+#elif MACONDO_GBA
+#define VIEW_W 240
+#define VIEW_H 160
+#elif MACONDO_SMS
+#define VIEW_W 256
+#define VIEW_H 192
+#elif MACONDO_PCE || MACONDO_SNES
+#define VIEW_W 256
+#define VIEW_H 224
+#elif MACONDO_NES
+#define VIEW_W 256
+#define VIEW_H 240
+#elif MACONDO_GENESIS
+#define VIEW_W 320
+#define VIEW_H 224
+#else
+#define VIEW_W 320
+#define VIEW_H 240
+#endif
+
+// Ports with a free bitmap background layer draw the night sky separately;
+// the rest rely only on the Tiled keep, which already carries the scenery.
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_SNES
+#define BG_CAPABLE 1
+#else
+#define BG_CAPABLE 0
+#endif
+
+// Shared platform geometry.  Ground row 13 starts at y=208, matching the
+// engine's feet check for a player centred at y=200.
+#define PLAYER_Y 200
+#define START_LIVES 3
+#define START_HP 5
+#define MAX_HP 5
+#define INVULN_FRAMES 80
+#define ATTACK_FRAMES 12
+#define ATTACK_COOLDOWN 10
+#define BOSS_HIT_COOLDOWN 18
+#define CLEAR_FRAMES 120
+#define HEART_BOMB_COST 5
+
+#define LEVEL1_START_X 32
+#define LEVEL2_START_X 352
+#define LEVEL1_LIMIT 300
+#define LEVEL2_LIMIT 620
+#define LEVEL1_BOSS_X 272
+#define LEVEL2_BOSS_X 592
+#define LEVEL1_BOSS_HP 8
+#define LEVEL2_BOSS_HP 14
+
+// HUD.  Short screens use two rows of compact labels.
+#if VIEW_W <= 176
+#define HUD_ROW1_Y 4
+#define HUD_ROW2_Y 12
+#define HUD_HP_X 8
+#define HUD_HP_VALUE_X 32
+#define HUD_HEART_X 56
+#define HUD_HEART_VALUE_X 88
+#define HUD_LIVES_X 8
+#define HUD_LIVES_VALUE_X 56
+#define HUD_SCORE_X 8
+#define HUD_SCORE_VALUE_X 48
+#else
+#define HUD_ROW1_Y 4
+#define HUD_ROW2_Y 4
+#define HUD_HP_X 8
+#define HUD_HP_VALUE_X 32
+#define HUD_HEART_X 64
+#define HUD_HEART_VALUE_X 112
+#define HUD_LIVES_X 152
+#define HUD_LIVES_VALUE_X 200
+#define HUD_SCORE_X 264
+#define HUD_SCORE_VALUE_X 304
+#endif
+
+#define HUD_TITLE_Y 56
+#define HUD_SUBTITLE_Y 80
+#define HUD_PROMPT_Y 128
+#define HUD_MESSAGE_Y 88
+#define HUD_HINT_Y (VIEW_H - 40)
+#define HUD_HINT2_Y (VIEW_H - 24)

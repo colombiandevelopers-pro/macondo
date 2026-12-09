@@ -1,0 +1,26 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Included inside Controller.ON_UPDATE: choose and open a scene. The menu
+// uses the *second* library to wrap selection through the range 1..5.
+if (screen == 0) {
+    if (key_pressed(LEFT)) {
+        selection = menu_wrap(selection, -1);
+    }
+    if (key_pressed(RIGHT)) {
+        selection = menu_wrap(selection, 1);
+    }
+    draw_text("CHIPMUNK LAB / TWO DLLS", 8, 8);
+    draw_text("LEFT/RIGHT CHOOSE    ENTER START", 8, 25);
+    draw_var(selection, 8, 47);
+    draw_text("1 BOUNCE AND MULTIPLE BALLS", 8, 72);
+    draw_text("2 BOX STACK / FRICTION AND MASS", 8, 94);
+    draw_text("3 PIVOT, PINS AND DAMPED SPRING", 8, 116);
+    draw_text("4 SENSOR, POINT AND RAY QUERIES", 8, 138);
+    draw_text("5 FILTERS AND KINEMATIC PLATFORM", 8, 160);
+    draw_text("BLUE BODY: MOVE AND APPLY IMPULSE", 8, 191);
+    draw_text("ESC CLOSES THE APPLICATION", 8, 210);
+    if (key_pressed(ENTER)) {
+        screen = selection;
+        reset_scene = 1;
+    }
+}

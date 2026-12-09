@@ -1,0 +1,148 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Exact threefold history: 16 packed 16-bit cells plus castling/turn and
+// effective en-passant target per position, up to 101 reversible plies.
+// History uses ai_state[512..2329], never touched by the search stack/PST.
+FUNCTION history_build() {
+    king_scan = 0;
+    while (king_scan < 16) {
+        ai_state[176 + king_scan] = 0;
+        king_scan += 1;
+    }
+    chess_scan = 0;
+    while (chess_scan < 128) {
+        if ((chess_scan & 0x88) == 0) {
+            move_piece = board[chess_scan];
+            if (move_piece < 0) {
+                move_piece = 6 - move_piece;
+            }
+            move_target = (chess_scan >> 4) * 8 + (chess_scan & 7);
+            move_step = move_target / 4;
+            rank_delta = (move_target % 4) * 4;
+            ai_state[176 + move_step] = ai_state[176 + move_step] | (move_piece << rank_delta);
+        }
+        chess_scan += 1;
+    }
+    ai_state[192] = castle_rights;
+    if (chess_side < 0) {
+        ai_state[192] = ai_state[192] | 16;
+    }
+    ai_state[193] = -1;
+    // FIDE positions differ only when an en-passant capture is actually legal.
+    if (ep_square >= 0) {
+        move_to = ep_square;
+        move_from = ep_square + chess_side * 16 - 1;
+        if (((move_from & 0x88) == 0) & (board[move_from] == chess_side)) {
+            call(legal_move);
+            if (move_ok == 1) {
+                ai_state[193] = ep_square;
+            }
+        }
+        move_to = ep_square;
+        move_from = ep_square + chess_side * 16 + 1;
+        if (((move_from & 0x88) == 0) & (board[move_from] == chess_side)) {
+            call(legal_move);
+            if (move_ok == 1) {
+                ai_state[193] = ep_square;
+            }
+        }
+    }
+}
+
+FUNCTION history_add() {
+    move_step = 512 + ai_state[150] * 18;
+    king_scan = 0;
+    while (king_scan < 18) {
+        ai_state[move_step + king_scan] = ai_state[176 + king_scan];
+        king_scan += 1;
+    }
+    ai_state[150] = ai_state[150] + 1;
+}
+
+FUNCTION history_start() {
+    ai_state[150] = 0;
+    ai_state[153] = 0;
+    ai_state[154] = 0;
+    call(history_build);
+    call(history_add);
+}
+
+FUNCTION history_begin() {
+    if (status_scan[7] == 0) {
+        ai_state[150] = 0;
+    }
+    ai_state[151] = 0;
+    ai_state[152] = 0;
+    ai_state[153] = 1;
+    ai_state[154] = 0;
+    call(history_build);
+}
+
+FUNCTION history_step() {
+    if (ai_state[151] < ai_state[150]) {
+        move_step = 512 + ai_state[151] * 18;
+        ai_state[155] = 1;
+        if ((ai_state[move_step + 16] != ai_state[192]) | (ai_state[move_step + 17] != ai_state[193])) {
+            ai_state[155] = 0;
+        }
+        king_scan = 0;
+        while ((king_scan < 16) & (ai_state[155] == 1)) {
+            if (ai_state[move_step + king_scan] != ai_state[176 + king_scan]) {
+                ai_state[155] = 0;
+            }
+            king_scan += 1;
+        }
+        if (ai_state[155] == 1) {
+            ai_state[152] = ai_state[152] + 1;
+        }
+        ai_state[151] = ai_state[151] + 1;
+    } else {
+        if (ai_state[152] >= 2) {
+            ai_state[154] = 1;
+        }
+        call(history_add);
+        ai_state[153] = 0;
+    }
+}
+
+// Common dead material: bare kings, a single minor, or only bishops
+// confined to one square color. Other rare dead positions need deeper analysis.
+FUNCTION insufficient_material() {
+    ai_state[155] = 0;
+    ai_state[156] = 0;
+    ai_state[157] = -1;
+    ai_state[158] = 1;
+    chess_scan = 0;
+    while (chess_scan < 128) {
+        if ((chess_scan & 0x88) == 0) {
+            move_piece = board[chess_scan];
+            if (move_piece < 0) {
+                move_piece = -move_piece;
+            }
+            if ((move_piece == 1) | (move_piece == 4) | (move_piece == 5)) {
+                ai_state[158] = 0;
+            }
+            if (move_piece == 2) {
+                ai_state[155] = ai_state[155] + 1;
+            }
+            if (move_piece == 3) {
+                ai_state[155] = ai_state[155] + 1;
+                ai_state[156] = ai_state[156] + 1;
+                move_target = ((chess_scan >> 4) + (chess_scan & 7)) & 1;
+                if (ai_state[157] < 0) {
+                    ai_state[157] = move_target;
+                } else {
+                    if (ai_state[157] != move_target) {
+                        ai_state[157] = 2;
+                    }
+                }
+            }
+        }
+        chess_scan += 1;
+    }
+    if (ai_state[155] > 1) {
+        if ((ai_state[156] != ai_state[155]) | (ai_state[157] == 2)) {
+            ai_state[158] = 0;
+        }
+    }
+}

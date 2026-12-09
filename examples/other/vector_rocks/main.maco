@@ -1,0 +1,130 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Vector Rocks - a small shooter for the Macondo Nano ports.
+// Move with left/right, fire with the primary button. The title screen
+// explains the controls in-game, so no external manual is required.
+
+int score = 0;
+int lives = 3;
+int state = 0;
+
+ENTITY Ship {
+    ON_CREATE {
+        graph = 1;
+    }
+
+    ON_UPDATE {
+        if (state == 0) {
+            draw_text("VECTOR ROCKS", 108, 36);
+#if MACONDO_VECTREX
+            draw_text("VECTREX", 140, 58);
+#elif MACONDO_INTV
+            draw_text("INTELLIVISION", 100, 58);
+#else
+            draw_text("ATARI 2600", 120, 58);
+#endif
+#if MACONDO_INTV
+            draw_text("MOVE LEFT RIGHT", 74, 96);
+#else
+            draw_text("LEFT RIGHT TO MOVE", 74, 96);
+#endif
+            draw_text("FIRE TO SHOOT", 104, 116);
+#if MACONDO_INTV
+            draw_text("DONT LET ROCKS LAND", 8, 140);
+            draw_text("FIRE TO START", 76, 180);
+#else
+            draw_text("DO NOT LET ROCKS LAND", 58, 140);
+            draw_text("PRESS FIRE TO START", 76, 180);
+#endif
+            if (key_pressed(FIRE)) {
+                state = 1;
+                score = 0;
+                lives = 3;
+                spawn(Rock, 160, 24);
+            }
+        }
+
+        if (state == 1) {
+            draw_var(score, 10, 10);
+            draw_var(lives, 286, 10);
+            if (key_down(LEFT)) {
+                x -= 4;
+            }
+            if (key_down(RIGHT)) {
+                x += 4;
+            }
+            if (x < 16) {
+                x = 16;
+            }
+            if (x > 304) {
+                x = 304;
+            }
+            if (key_pressed(FIRE)) {
+                spawn(Bullet, x, y - 14);
+                play_sound(1);
+            }
+            if (collision(Rock)) {
+                state = 2;
+            }
+        }
+
+        if (state == 2) {
+            draw_text("GAME OVER", 122, 90);
+            draw_var(score, 158, 120);
+            draw_text("PRESS FIRE", 120, 160);
+            if (key_pressed(FIRE)) {
+                state = 1;
+                score = 0;
+                lives = 3;
+                destroy_entities(Rock);
+                x = 160;
+                y = 210;
+                spawn(Rock, 160, 24);
+            }
+        }
+    }
+}
+
+ENTITY Bullet {
+    ON_CREATE {
+        graph = 3;
+    }
+
+    ON_UPDATE {
+        y -= 7;
+        if (y < 6) {
+            destroy();
+        }
+        if (collision(Rock)) {
+            destroy_entities(Rock);
+            score += 1;
+            spawn(Rock, 160, 24);
+            destroy();
+        }
+    }
+}
+
+ENTITY Rock {
+    ON_CREATE {
+        graph = 2;
+        v0 = random(1, 3);
+    }
+
+    ON_UPDATE {
+        y = y + v0;
+        if (y > 236) {
+            lives -= 1;
+            if (lives <= 0) {
+                state = 2;
+            }
+            if (lives > 0) {
+                spawn(Rock, 160, 24);
+            }
+            destroy();
+        }
+    }
+}
+
+WORLD {
+    spawn(Ship, 160, 210);
+}

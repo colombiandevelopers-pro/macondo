@@ -1,0 +1,87 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+ENTITY Controller {
+    ON_CREATE {
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            draw_text("GALACTIC DEFENDER", 76, 80);
+            draw_text("PRESS ENTER TO START", 68, 128);
+            draw_var(high_score, 105, 165);
+            if (key_pressed(ENTER)) {
+                clear_scene();
+#if !SHIP_NATIVE
+                draw_background(SPR_BACKGROUND);
+#endif
+                score = 0;
+                shot_active = 0;
+                game_state = 1;
+                v1 = 30;
+                fade_out(15);
+                save_var(pilot_name);
+                spawn(Player, PLAYER_X, PLAYER_Y);
+                spawn(Enemy, ENEMY_X1, 30);
+                spawn(Enemy, ENEMY_X2, 50);
+                spawn(Enemy, ENEMY_X3, 25);
+#if !SHIP_NATIVE
+                spawn(Enemy, ENEMY_X4, 45);
+#endif
+            }
+        }
+
+        if (game_state == 1) {
+            draw_var(score, 10, 10);
+            draw_var(high_score, 10, 26);
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 15) {
+                fade_in(15);
+            }
+        }
+
+        if (game_state == 2) {
+            draw_text("GAME OVER", 112, 90);
+            draw_text("PRESS ENTER TO RETURN", 70, 130);
+            if (v0 == 0) {
+                clear_scene();
+#if !SHIP_NATIVE
+                draw_background(SPR_BACKGROUND);
+#endif
+                v0 = 1;
+                v1 = 60;
+                fade_out(30);
+            }
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 30) {
+                fade_in(30);
+            }
+            if (v1 == 0) {
+                if (key_pressed(ENTER)) {
+                    game_state = 3;
+                    v0 = 0;
+                    v1 = 30;
+                    fade_out(15);
+                }
+            }
+        }
+
+        if (game_state == 3) {
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (v1 == 15) {
+                fade_in(15);
+            }
+            if (v1 == 1) {
+                game_state = 0;
+                v1 = 0;
+            }
+        }
+    }
+}

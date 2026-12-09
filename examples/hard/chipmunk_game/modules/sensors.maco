@@ -1,0 +1,17 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Scene 4: a sensor plus point and segment queries. The SensorGraphic
+// entity is created once on entry; it does not draw itself in a loop.
+if (screen == 4) {
+    if (reset_scene == 1) {
+        spawn(SensorGraphic, 132, 117);
+        #include "spawn_bodies.maco"
+    }
+    sensors = physics_metric(1, 0);
+    point_hit = physics_metric(2, 0);
+    ray_hit = physics_metric(3, 0);
+    draw_text("SENSOR / POINT / RAY", 8, 36);
+    draw_var(sensors, 8, 220);
+    draw_var(point_hit, 115, 220);
+    draw_var(ray_hit, 225, 220);
+}
