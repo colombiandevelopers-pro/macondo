@@ -273,12 +273,25 @@ def main():
         "",
         "typedef struct { uint16_t id; uint16_t tile_offset; } MacondoSnesSpriteInfo;",
         "",
+        "#ifdef MACONDO_SNES_GFX_EXTERN",
+        f"extern const uint8_t macondo_snes_sprite_tiles[{len(all_tiles)}];",
+        "#else",
+        "#ifdef MACONDO_SNES_GFX_DATA_ONLY",
+        f"const uint8_t macondo_snes_sprite_tiles[{len(all_tiles)}] = {{",
+        "#else",
         f"static const uint8_t macondo_snes_sprite_tiles[{len(all_tiles)}] = {{",
+        "#endif",
     ]
     for offset in range(0, len(all_tiles), 16):
         chunk = all_tiles[offset : offset + 16]
         lines.append("    " + ", ".join(f"0x{value:02X}" for value in chunk) + ",")
-    lines.extend(["};", "", f"static const uint8_t macondo_snes_sprite_palette[{len(shared_palette)}] = {{"])
+    lines.extend([
+        "};",
+        "#endif",
+        "",
+        "#ifndef MACONDO_SNES_GFX_DATA_ONLY",
+        f"static const uint8_t macondo_snes_sprite_palette[{len(shared_palette)}] = {{",
+    ])
     for offset in range(0, len(shared_palette), 16):
         chunk = shared_palette[offset : offset + 16]
         lines.append("    " + ", ".join(f"0x{value:02X}" for value in chunk) + ",")
@@ -287,6 +300,7 @@ def main():
         lines.append(f"    {{{sprite_id}, {tile_offset}}},")
     lines.extend([
         "};",
+        "#endif",
         f"#define MACONDO_SNES_PLATFORM_TILE_OFFSET {platform_tile_offset}",
         f"#define MACONDO_SNES_PLATFORM_LARGE_TILE_OFFSET {large_tile_offset}",
         f"#define MACONDO_SNES_SPRITE_COUNT {len(sprite_entries)}",

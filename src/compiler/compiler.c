@@ -1148,17 +1148,21 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                 !compile_int_expr(args[2],3,code,&code_len)) return compiler_failure();
             emit(code,&code_len,ENCODE_ABC(OP_DRAW_SPRITE,1,2,3));
         } else if (strncmp(line, "draw_var(", 9) == 0) {
-            char name[32] = {0}; int x = 0, y = 0;
+            char name[32] = {0}, x_expr[128] = {0}, y_expr[128] = {0};
             char* first = strchr(line, '(');
             char* comma1 = first ? strchr(first + 1, ',') : NULL;
             char* comma2 = comma1 ? strchr(comma1 + 1, ',') : NULL;
-            char* close = comma2 ? strchr(comma2 + 1, ')') : NULL;
+            char* close = comma2 ? strrchr(comma2 + 1, ')') : NULL;
             if (first && comma1 && comma2 && close) {
                 size_t name_len = (size_t)(comma1 - first - 1);
+                size_t x_len = (size_t)(comma2 - comma1 - 1);
+                size_t y_len = (size_t)(close - comma2 - 1);
                 if (name_len >= sizeof(name)) name_len = sizeof(name) - 1;
-                memcpy(name, first + 1, name_len); name[name_len] = '\0';
-                x = atoi(comma1 + 1);
-                y = atoi(comma2 + 1);
+                if (x_len >= sizeof(x_expr)) x_len = sizeof(x_expr) - 1;
+                if (y_len >= sizeof(y_expr)) y_len = sizeof(y_expr) - 1;
+                memcpy(name, first + 1, name_len); name[name_len] = '\0'; trim(name);
+                memcpy(x_expr, comma1 + 1, x_len); x_expr[x_len] = '\0';
+                memcpy(y_expr, comma2 + 1, y_len); y_expr[y_len] = '\0';
                 int var_id = find_variable(name);
                 if (var_id >= 0) {
                     if (compiler_variables[var_id].type == VAR_INT_ARRAY) {
@@ -1168,11 +1172,11 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                         HudEntry* hud = &header.hud[header.hud_count++];
                         hud->kind = HUD_DRAW_VAR;
                         hud->id = (uint8_t)var_id;
-                        hud->x = (int16_t)x;
-                        hud->y = (int16_t)y;
+                        hud->x = (int16_t)atoi(x_expr);
+                        hud->y = (int16_t)atoi(y_expr);
                     } else {
-                        emit(code, &code_len, ENCODE_AI(OP_LOADI, 1, x));
-                        emit(code, &code_len, ENCODE_AI(OP_LOADI, 2, y));
+                        if (!compile_int_expr(x_expr, 1, code, &code_len) ||
+                            !compile_int_expr(y_expr, 2, code, &code_len)) return compiler_failure();
                         emit(code, &code_len, ENCODE_ABC(OP_DRAW_VAR, (uint8_t)var_id, 1, 2));
                     }
                 } else {
@@ -1517,22 +1521,28 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             char* quote2 = quote1 ? strchr(quote1 + 1, '"') : NULL;
             char* comma1 = quote2 ? strchr(quote2 + 1, ',') : NULL;
             char* comma2 = comma1 ? strchr(comma1 + 1, ',') : NULL;
-            if (quote1 && quote2 && comma1 && comma2) {
-                char text[MAX_TEXT_LENGTH] = {0};
+            char* close = comma2 ? strrchr(comma2 + 1, ')') : NULL;
+            if (quote1 && quote2 && comma1 && comma2 && close) {
+                char text[MAX_TEXT_LENGTH] = {0}, x_expr[128] = {0}, y_expr[128] = {0};
                 size_t len = (size_t)(quote2 - quote1 - 1);
+                size_t x_len = (size_t)(comma2 - comma1 - 1);
+                size_t y_len = (size_t)(close - comma2 - 1);
                 if (len >= sizeof(text)) len = sizeof(text) - 1;
+                if (x_len >= sizeof(x_expr)) x_len = sizeof(x_expr) - 1;
+                if (y_len >= sizeof(y_expr)) y_len = sizeof(y_expr) - 1;
                 memcpy(text, quote1 + 1, len);
+                memcpy(x_expr, comma1 + 1, x_len); x_expr[x_len] = '\0';
+                memcpy(y_expr, comma2 + 1, y_len); y_expr[y_len] = '\0';
                 uint16_t text_id = add_text(&header, text);
-                int x = atoi(comma1 + 1), y = atoi(comma2 + 1);
                 if (current_ent < 0 && header.hud_count < MAX_HUD_ENTRIES) {
                     HudEntry* hud = &header.hud[header.hud_count++];
                     hud->kind = HUD_DRAW_TEXT;
                     hud->id = (uint8_t)text_id;
-                    hud->x = (int16_t)x;
-                    hud->y = (int16_t)y;
+                    hud->x = (int16_t)atoi(x_expr);
+                    hud->y = (int16_t)atoi(y_expr);
                 } else {
-                    emit(code, &code_len, ENCODE_AI(OP_LOADI, 1, x));
-                    emit(code, &code_len, ENCODE_AI(OP_LOADI, 2, y));
+                    if (!compile_int_expr(x_expr, 1, code, &code_len) ||
+                        !compile_int_expr(y_expr, 2, code, &code_len)) return compiler_failure();
                     emit(code, &code_len, ENCODE_ABC(OP_DRAW_TEXT, (uint8_t)text_id, 1, 2));
                 }
             }

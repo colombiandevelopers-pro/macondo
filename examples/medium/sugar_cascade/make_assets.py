@@ -552,7 +552,7 @@ def main():
         for suffix, (bx, by, bw, bh) in viewports.items():
             data = board_map(bx, by, bw, bh, variant, 1, 2, 3, 4)
             tiled_map(MAPS / f'board_{index}{suffix}.json', data, 'sweep.tsj', layer_name='Board')
-        snes_data = board_map(5, 3, 6, 5, variant, 1, 2, 3, 4)
+        snes_data = board_map(4, 3, 6, 5, variant, 1, 2, 3, 4)
         tiled_map(MAPS / f'board_{index}_snes.json', snes_data, 'sweep_snes.tsj', layer_name='Board')
         for suffix, (bx, by, bw, bh, tsj) in overlay_viewports.items():
             data = board_map(bx, by, bw, bh, variant, 1, 16, 17, 18)

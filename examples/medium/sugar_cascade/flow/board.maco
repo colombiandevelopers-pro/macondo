@@ -1,8 +1,7 @@
 // Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
-// Compact shared board functions (kept minimal so NES 8/16 KiB fixed window stays roomy).
-
-// Swap candy+special payloads between swap_a and swap_b while keeping jelly fixed.
+// Minimal shared swap helper; scan_matches lives in BoardScanner entity so NES
+// keeps it in an 8 KiB R7 bank rather than the 16 KiB fixed runtime window.
 FUNCTION swap_cells() {
     s0 = board[swap_a];
     s1 = board[swap_b];
@@ -13,7 +12,6 @@ FUNCTION swap_cells() {
     board_dirty = 1;
 }
 
-// Clear mark digits (thousands) across board[0..29].
 FUNCTION clear_marks() {
     bi = 0;
     while (bi < BOARD_CELLS) {
@@ -21,131 +19,4 @@ FUNCTION clear_marks() {
         bi += 1;
     }
     match_count = 0;
-}
-
-// Scan horizontal & vertical 3+ runs; tag mark=1 (pop), 3/4 (Striped), 5 (Wrapped), 6 (Bomb).
-FUNCTION scan_matches() {
-    call(clear_marks);
-
-    // Horizontal runs
-    br = 0;
-    while (br < BOARD_ROWS) {
-        bc = 0;
-        while (bc < BOARD_COLS) {
-            s0 = br * BOARD_COLS + bc;
-            s1 = board[s0] % 10;
-            s2 = 1;
-            if (s1 >= 1) {
-                if (s1 <= 6) {
-                    s3 = 1;
-                    while (s3 == 1) {
-                        if (bc + s2 < BOARD_COLS) {
-                            if (board[s0 + s2] % 10 == s1) {
-                                s2 += 1;
-                            } else {
-                                s3 = 0;
-                            }
-                        } else {
-                            s3 = 0;
-                        }
-                    }
-                }
-            }
-            if (s2 >= 3) {
-                s4 = s0;
-                s3 = 0;
-                while (s3 < s2) {
-                    s5 = s0 + s3;
-                    if (board[s5] / 1000 == 0) {
-                        board[s5] = 1000 + board[s5] % 1000;
-                        match_count += 1;
-                    }
-                    if (s5 == swap_a) {
-                        s4 = s5;
-                    }
-                    if (s5 == swap_b) {
-                        s4 = s5;
-                    }
-                    s3 += 1;
-                }
-                if (s2 >= 4) {
-                    if (s2 >= 5) {
-                        board[s4] = 6000 + board[s4] % 1000;
-                    } else {
-                        board[s4] = 4000 + board[s4] % 1000;
-                    }
-                }
-            }
-            bc += s2;
-        }
-        br += 1;
-    }
-
-    // Vertical runs (detect T/L overlaps -> mark=5 Wrapped Bomb)
-    bc = 0;
-    while (bc < BOARD_COLS) {
-        br = 0;
-        while (br < BOARD_ROWS) {
-            s0 = br * BOARD_COLS + bc;
-            s1 = board[s0] % 10;
-            s2 = 1;
-            if (s1 >= 1) {
-                if (s1 <= 6) {
-                    s3 = 1;
-                    while (s3 == 1) {
-                        if (br + s2 < BOARD_ROWS) {
-                            if (board[s0 + s2 * BOARD_COLS] % 10 == s1) {
-                                s2 += 1;
-                            } else {
-                                s3 = 0;
-                            }
-                        } else {
-                            s3 = 0;
-                        }
-                    }
-                }
-            }
-            if (s2 >= 3) {
-                s4 = -1;
-                s3 = 0;
-                while (s3 < s2) {
-                    s5 = s0 + s3 * BOARD_COLS;
-                    if (board[s5] / 1000 > 0) {
-                        s4 = s5;
-                    } else {
-                        board[s5] = 1000 + board[s5] % 1000;
-                        match_count += 1;
-                    }
-                    s3 += 1;
-                }
-                if (s4 >= 0) {
-                    if (board[s4] / 1000 != 6) {
-                        board[s4] = 5000 + board[s4] % 1000;
-                    }
-                } else {
-                    if (s2 >= 4) {
-                        s4 = s0;
-                        s3 = 0;
-                        while (s3 < s2) {
-                            s5 = s0 + s3 * BOARD_COLS;
-                            if (s5 == swap_a) {
-                                s4 = s5;
-                            }
-                            if (s5 == swap_b) {
-                                s4 = s5;
-                            }
-                            s3 += 1;
-                        }
-                        if (s2 >= 5) {
-                            board[s4] = 6000 + board[s4] % 1000;
-                        } else {
-                            board[s4] = 3000 + board[s4] % 1000;
-                        }
-                    }
-                }
-            }
-            br += s2;
-        }
-        bc += 1;
-    }
 }

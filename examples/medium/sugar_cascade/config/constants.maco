@@ -121,10 +121,10 @@
 #define VIEW_W 256
 #define VIEW_H 224
 #define CAM_BASE 0
-#define BOARD_MAP_X 5
+#define BOARD_MAP_X 4
 #define BOARD_MAP_Y 3
 // SNES plat_draw_sprite scales virtual 320x240 coords by 4/5 and 14/15 with top-left anchor.
-#define BOARD_SX 100
+#define BOARD_SX 80
 #define BOARD_SY 52
 #define CELL_DX 20
 #define CELL_DY 17
@@ -240,6 +240,19 @@
 #define HUD_C_X 200
 #define HUD_TITLE_Y 56
 #define HUD_SUB_Y 96
+#define HUD_PROMPT_Y 168
+#define HUD_MSG_Y 96
+#elif MACONDO_SNES
+#define HUD_ROW_Y 12
+#define HUD_S_X 16
+#define HUD_M_X 112
+#define HUD_J_X 208
+#define HUD_BOT_Y 192
+#define HUD_T_X 16
+#define HUD_L_X 128
+#define HUD_C_X 216
+#define HUD_TITLE_Y 48
+#define HUD_SUB_Y 88
 #define HUD_PROMPT_Y 168
 #define HUD_MSG_Y 96
 #elif VIEW_W <= 256

@@ -110,6 +110,7 @@ WORLD {
 #endif
     spawn(Controller, 0, 0);
     spawn(BoardSetup, 0, 0);
+    spawn(BoardScanner, 0, 0);
     spawn(BoardPopper, 0, 0);
     spawn(Cursor, 0, 0);
 }

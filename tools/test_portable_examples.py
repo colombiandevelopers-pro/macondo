@@ -71,7 +71,8 @@ class PortableExamples(unittest.TestCase):
         self.assertIn('if (tiled) draw_hud();\n        ppu_on_all();', frame)
         self.assertIn('queue_frame_update(tiled, stream_needed, stream_edge, camera_col, small_change,', frame)
         self.assertNotIn('ring_rebase', frame)
-        self.assertIn('scroll(tiled ? sx : 0, 0);\n    ppu_wait_nmi();', frame)
+        self.assertIn('scroll(0, 0);\n    ppu_wait_nmi();', frame)
+        self.assertIn('PPU_STATUS & 0x40', frame)
         self.assertIn('set_vram_update(text_buffer)', source)
         self.assertNotIn('if (tiled) draw_hud();\n    if (fade_level', frame)
 

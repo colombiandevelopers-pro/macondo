@@ -707,6 +707,9 @@ static void change_level(uint8_t p) {
         maco_spawn(2, coin_positions[level & 1][slot][0], coin_positions[level & 1][slot][1]);
 }
 
+#ifdef __CC65__
+#pragma static-locals(push, on)
+#endif
 static void platform_physics(uint8_t p) {
     uint8_t i, level = maco_platform_level;
     int16_t next_y, x, vy, v;
@@ -747,9 +750,6 @@ static void platform_physics(uint8_t p) {
     }
 }
 
-#ifdef __CC65__
-#pragma static-locals(push, on)
-#endif
 static uint8_t find_player(void) {
     uint8_t i;
     for (i = 0; i < maco_pool_count; ++i)

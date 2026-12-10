@@ -87,7 +87,7 @@ def _pack(segments):
 def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
     lines = [
         '# Generated MMC3 code-banked linker configuration.',
-        'SYMBOLS {', '    __STACKSIZE__: type = weak, value = $0140;',
+        'SYMBOLS {', '    __STACKSIZE__: type = weak, value = $0080;',
         '    __RAM_START__: type = export, value = $0300;',
         '    __RAM_SIZE__: type = export, value = $0500;',
         '    NES_MAPPER: type = weak, value = 4;',
@@ -105,7 +105,7 @@ def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
         '    FIXED: start = $C000, size = $3FC0, file = %O, fill = yes, fillval = $FF, define = yes;',
         '    DMC: start = $FFC0, size = $003A, file = %O, fill = yes;',
         '    VECTORS: start = $FFFA, size = $0006, file = %O, fill = yes;',
-        '    RAM: start = $0300, size = $03C0, type = rw;', '}', 'SEGMENTS {',
+        '    RAM: start = $0300, size = $0480, type = rw;', '}', 'SEGMENTS {',
         '    HEADER: load = HEADER, type = ro;',
         '    STARTUP: load = FIXED, type = ro, define = yes;',
         '    LOWCODE: load = FIXED, type = ro, optional = yes;',
@@ -145,6 +145,7 @@ def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=Fal
              f'#define MACONDO_ARRAY_CELLS {translator.array_cells}',
              f'#define MACO_MAP_COUNT {map_count}',
              f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}',
+             '#define MACO_DIRECT_KEYS 1',
              '#define MACO_NES_MMC3 1', '#define MACO_NES_CODE_BANKING 1']
     if level_tilesets:
         lines.append('#define MACO_NES_LEVEL_TILESETS 1')

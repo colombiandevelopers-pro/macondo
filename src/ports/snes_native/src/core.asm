@@ -61,7 +61,7 @@ cmp 5 + 1,s
 bcs __local_1
 clc
 adc 3 + 1,s
-cmp.w #60
+cmp.w #30
 bcc +
 __local_0:
 brl __local_1
@@ -91,7 +91,7 @@ cmp 5 + 1,s
 bcs __local_8
 clc
 adc 3 + 1,s
-cmp.w #60
+cmp.w #30
 bcc +
 __local_5:
 bra __local_8
@@ -4451,7 +4451,7 @@ sta.w maco_pool_count + 0
 rep #$20
 sta -4 + __maco_native_start_locals + 1,s
 __local_348:
-cmp.w #60
+cmp.w #30
 bcc __local_347
 brl __local_346
 __local_349:
@@ -4600,7 +4600,7 @@ sta.w maco_pool_count + 0
 rep #$20
 sta -4 + __maco_run_locals + 1,s
 __local_361:
-cmp.w #60
+cmp.w #30
 bcc __local_360
 brl __local_359
 __local_362:
@@ -4732,5 +4732,5 @@ maco_background_ids dsb 4
 maco_background_count dsb 1
 tccs_{WLA_FILENAME}_spawn_depth dsb 1
 tccs_{WLA_FILENAME}_player dsb 1
-tccs_{WLA_FILENAME}_maco_array_cells dsb 120
+tccs_{WLA_FILENAME}_maco_array_cells dsb 60
 .ENDS

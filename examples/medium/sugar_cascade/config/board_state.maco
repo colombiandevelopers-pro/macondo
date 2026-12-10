@@ -33,6 +33,7 @@ int view_x = 0;
 int view_y = 0;
 int op_req = 1;       // 1=init title, 2=start level, 3=check valid move
 int pop_req = 0;      // 1=detonate specials & tally score
+int scan_req = 0;     // 1=post-swap match scan, 2=post-fall match scan
 
 // Compact shared registers (minimal BSS footprint for 2 KiB NES RAM).
 int s0 = 0;

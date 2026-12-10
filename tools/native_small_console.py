@@ -18,7 +18,8 @@ def write_program(data, port, source, output):
         f'#define MACO_VIEW_W {width}\n#define MACO_VIEW_H {height}\n#define MACO_CAM_Y {cam_y}\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         f'#define MACO_MAP_COUNT {map_count}\n'
-        f'#define MACO_MAP_OVERLAY {1 if port in ("gb", "gbc", "nes") and translator.uses_map_overlay else 0}\n' +
+        f'#define MACO_MAP_OVERLAY {1 if port in ("gb", "gbc", "nes") and getattr(translator, "uses_map_overlay", False) else 0}\n' +
+        ('#define MACO_DIRECT_KEYS 1\n' if port == 'nes' else '') +
         ('#define MACO_MONO_GB 1\n' if port == 'gb' else '') + '#endif\n' + feature_defines(translator), encoding='ascii')
     sky = (255, 255, 255) if port == 'gb' else SKY_DEFAULT
     (output.parent / 'maco_assets.h').write_text(build(program.assets, source, port, sky, cam_y), encoding='ascii')

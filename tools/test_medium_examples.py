@@ -25,9 +25,8 @@ GAMES = {
                    {'windows': 'pcode', 'gb': 'gb', 'nes': 'nes', 'snes': 'sfc'}),
     'echoes_of_alder': ('examples/medium/echoes_of_alder/main.maco',
                         {'windows': 'pcode', 'gb': 'gb', 'nes': 'nes', 'snes': 'sfc'}),
-    # NES is not a supported target for Sugar Cascade (fixed helper bank).
     'sugar_cascade': ('examples/medium/sugar_cascade/main.maco',
-                      {'windows': 'pcode', 'gb': 'gb', 'sms': 'sms'}),
+                      {'windows': 'pcode', 'gb': 'gb', 'nes': 'nes', 'sms': 'sms', 'snes': 'sfc'}),
     'nocturne_keep': ('examples/medium/nocturne_keep/main.maco',
                       {'windows': 'pcode', 'gb': 'gb', 'nes': 'nes', 'snes': 'sfc'}),
     'iron_meridian': ('examples/medium/iron_meridian/main.maco',

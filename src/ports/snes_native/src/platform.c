@@ -13,6 +13,7 @@
 #include <snes.h>
 #include <string.h>
 #include "maco_rt.h"
+#define MACONDO_SNES_GFX_EXTERN
 #include "game_snes_gfx.h"
 #include "game_snes_map.h"
 #include "game_snes_bg.h"

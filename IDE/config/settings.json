@@ -15,6 +15,6 @@
   "restore_session": true,
   "search_globs": "*.maco;*.h;*.hpp;*.c;*.cpp;*.json;*.xml;*.txt;*.md;*.config;*.tmx;*.tsx;*.tmj;*.tsj",
   "search_max_kb": 2048,
-  "export_port": "nes",
+  "export_port": "n64",
   "export_run_emulator": true
 }

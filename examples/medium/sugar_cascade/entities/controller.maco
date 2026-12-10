@@ -53,12 +53,12 @@ ENTITY Controller {
                         }
                     }
                     if (s0 == 7) {
-                        s2 = 7;
+                        s2 = 8;
                     } else {
                         if (s1 == 1) {
-                            s2 = 8 + s0;
+                            s2 = 9 + s0;
                         } else {
-                            s2 = s0;
+                            s2 = 1 + s0;
                         }
                     }
                     map_set(BOARD_MAP_X + bc, BOARD_MAP_Y + br, s2);
@@ -385,15 +385,7 @@ ENTITY Controller {
                             }
                         }
                         if (s4 == 0) {
-                            call(scan_matches);
-                            if (match_count > 0) {
-                                s4 = 1;
-                            } else {
-                                swap_rev = 1;
-                                anim_t = SWAP_FRAMES;
-                                board_dirty = 1;
-                                play_sound(SFX_INVALID);
-                            }
+                            scan_req = 1;
                         }
                         if (s4 == 1) {
                             moves_left -= 1;
@@ -410,8 +402,8 @@ ENTITY Controller {
         if (game_state == STATE_TITLE) {
             draw_text("SUGAR CASCADE", (VIEW_W - 13 * 8) / 2, HUD_TITLE_Y);
             draw_text("MATCH 3+  JELLY", (VIEW_W - 15 * 8) / 2, HUD_SUB_Y);
-            draw_text("HI", (VIEW_W - 8 * 8) / 2, HUD_SUB_Y + 24);
-            draw_var(high_score, (VIEW_W + 2 * 8) / 2, HUD_SUB_Y + 24);
+            draw_text("HI", (VIEW_W - 8 * 8) / 2, HUD_SUB_Y + 32);
+            draw_var(high_score, (VIEW_W + 2 * 8) / 2, HUD_SUB_Y + 32);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
             if (key_pressed(ENTER)) {
                 level = 0;

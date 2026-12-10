@@ -267,7 +267,7 @@ def snes(config, source, pcode, output):
         if any(c.isspace() for c in sdk_path + port_path + build_path):
             raise BuildError('PVSnesLib Makefiles do not support spaces in SDK or project paths.')
         env['PVSNESLIB_HOME'] = sdk_path
-        run([bash, '-c', 'set -e; cd "$1"; make clean; make buildActual GENERATED_DIR="$2"', 'maco', port_path, build_path], config.root, env)
+        run([bash, '-c', 'set -e; cd "$1"; rm -f src/*.ps src/*.asp src/*.obj; make clean; make -j1 buildActual GENERATED_DIR="$2"', 'maco', port_path, build_path], config.root, env)
     else:
         if any(c.isspace() for c in str(sdk) + str(port) + str(build)):
             raise BuildError('PVSnesLib Makefiles do not support spaces in SDK or project paths.')

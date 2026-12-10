@@ -18,6 +18,7 @@ src/platform.ps: $(GENERATED_DIR)/game_snes_gfx.h $(GENERATED_DIR)/game_snes_map
 src/background_assets.ps: $(GENERATED_DIR)/game_snes_bg.h $(GENERATED_DIR)/game_snes_bg_data.inc
 src/audio_assets.ps: $(GENERATED_DIR)/game_snes_audio.h $(GENERATED_DIR)/game_snes_audio_data.inc
 src/level_assets.ps: $(GENERATED_DIR)/game_snes_level.h $(GENERATED_DIR)/game_snes_spc.h $(GENERATED_DIR)/game_snes_level_data.inc
+src/sprite_assets.ps: $(GENERATED_DIR)/game_snes_gfx.h
 
 # Large constant tables live in generated includes; constify moves them to ROM.
 src/audio_assets.asm: src/audio_assets.ps $(GENERATED_DIR)/game_snes_audio_data.inc
@@ -33,6 +34,11 @@ src/background_assets.asm: src/background_assets.ps $(GENERATED_DIR)/game_snes_b
 src/level_assets.asm: src/level_assets.ps $(GENERATED_DIR)/game_snes_level_data.inc
 	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
 	$(CTF) $(GENERATED_DIR)/game_snes_level_data.inc $(@:.asm=.asp) $@
+	@rm $(@:.asm=.asp)
+
+src/sprite_assets.asm: src/sprite_assets.ps $(GENERATED_DIR)/game_snes_gfx.h
+	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
+	$(CTF) $(GENERATED_DIR)/game_snes_gfx.h $(@:.asm=.asp) $@
 	@rm $(@:.asm=.asp)
 
 .PHONY: all buildActual clean
