@@ -20,3 +20,37 @@ FUNCTION clear_marks() {
     }
     match_count = 0;
 }
+
+#if MACONDO_DESKTOP
+FUNCTION setup_desktop_tilemap() {
+    load_resource(tile, TILE_SWEEP);
+    map_create(20, 15, 3);
+    bc = 0;
+    while (bc < 20) {
+        map_set(bc, 13, 4);
+        map_set(bc, 14, 4);
+        bc += 1;
+    }
+    bc = 6;
+    while (bc <= 13) {
+        map_set(bc, 3, 2);
+        map_set(bc, 9, 2);
+        bc += 1;
+    }
+    br = 4;
+    while (br <= 8) {
+        map_set(6, br, 2);
+        map_set(13, br, 2);
+        bc = 7;
+        while (bc <= 12) {
+            map_set(bc, br, 1);
+            bc += 1;
+        }
+        if (level == 1) {
+            map_set(15, br, 2);
+        }
+        br += 1;
+    }
+    map_enable();
+}
+#endif

@@ -9,6 +9,17 @@ ENTITY BoardSetup {
     }
 
     ON_UPDATE {
+#if MACONDO_DESKTOP
+        if (op_req == 1) {
+            game_state = STATE_TITLE;
+            level = 0;
+            call(setup_desktop_tilemap);
+        }
+        if (op_req == 2) {
+            call(setup_desktop_tilemap);
+            game_state = STATE_PLAY;
+        }
+#else
         if (op_req == 1) {
             game_state = STATE_TITLE;
             level = 0;
@@ -22,6 +33,7 @@ ENTITY BoardSetup {
             }
             game_state = STATE_PLAY;
         }
+#endif
         if (op_req >= 1) {
             if (op_req <= 2) {
                 level_number = level + 1;

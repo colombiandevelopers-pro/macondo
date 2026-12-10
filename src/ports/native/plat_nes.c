@@ -18,6 +18,14 @@ uint8_t maco_keys, maco_pressed;
 #endif
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 extern void maco_nes_use_palette_lut(void);
+extern volatile uint8_t maco_frame_ready;
+extern uint8_t maco_split_next_active, maco_split_next_ctrl, maco_split_next_x;
+#ifdef __CC65__
+#pragma zpsym("maco_frame_ready")
+#pragma zpsym("maco_split_next_active")
+#pragma zpsym("maco_split_next_ctrl")
+#pragma zpsym("maco_split_next_x")
+#endif
 extern const uint8_t *maco_stream_cells, *maco_stream_r2;
 extern const void *maco_stream_meta;
 extern uint8_t *maco_stream_out;
@@ -44,9 +52,21 @@ extern void maco_nes_expand_row(void);
 #endif
 #define MACO_NES_SELECT_GFX() maco_mmc3_set_data(MACO_GFX_BANK)
 #define MACO_NES_SELECT_MAP() maco_mmc3_set_data(MACO_MAP_BANK)
+#ifdef MACO_NES_CODE_BANKING
+#define NES_BANK_ENTER(b) maco_mmc3_data_enter(b)
+#define NES_BANK_LEAVE() maco_mmc3_data_leave()
+#else
+#define NES_BANK_ENTER(b) (maco_mmc3_set_data(b), 1)
+#define NES_BANK_LEAVE() ((void)0)
+#endif
 #else
 #define MACO_NES_SELECT_GFX() ((void)0)
 #define MACO_NES_SELECT_MAP() ((void)0)
+#define NES_BANK_ENTER(b) (1)
+#define NES_BANK_LEAVE() ((void)0)
+#endif
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
+#pragma rodata-name(push, "GAMEDATA")
 #endif
 const uint8_t maco_nes_palette_lut[64] = {
     0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
@@ -54,6 +74,9 @@ const uint8_t maco_nes_palette_lut[64] = {
     32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,
     48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63
 };
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
+#pragma rodata-name(pop)
+#endif
 static uint8_t loaded_level = 255, loaded_tiled;
 static int16_t loaded_x = -1;
 static uint8_t stream_update_queued;
@@ -61,7 +84,8 @@ static uint8_t stream_update_queued;
    also doubles as lz_buffer during ppu_off boot asset decompression. */
 static uint8_t text_buffer[132];
 #if MACO_MAP_OVERLAY
-static uint8_t overlay_dirty_x[14], overlay_dirty_y[14];
+#define NES_OVERLAY_DIRTY_MAX 32
+static uint8_t overlay_dirty_x[NES_OVERLAY_DIRTY_MAX], overlay_dirty_y[NES_OVERLAY_DIRTY_MAX];
 static uint8_t overlay_dirty_count, overlay_dirty_full, overlay_direct_vram;
 static uint8_t make_attribute(uint8_t tiled, int16_t first_col, uint8_t pcol, uint8_t arow, uint8_t hud_top);
 #endif
@@ -124,25 +148,52 @@ static void tone(uint8_t channel, uint16_t period) {
 }
 void maco_play_music(uint8_t id) {
     if (!id || id != MACO_MUSIC_ID || music_on) return;
-    music_on = 1; music_pos = 0; music_left = maco_music_frames[0];
+    music_on = 1; music_pos = 0;
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_LEVEL_TILESETS)
+    if (NES_BANK_ENTER(MACO_GFX_BANK)) {
+        music_left = maco_music_frames[0];
+        tone(0, maco_music_period[0]);
+        NES_BANK_LEAVE();
+    }
+#else
+    music_left = maco_music_frames[0];
     tone(0, maco_music_period[0]);
+#endif
 }
 void maco_stop_music(void) { music_on = 0; tone(0, 0); }
 void maco_stop_sound_effects(void) { sfx_on = 0; tone(1, 0); }
 void plat_stop_music_if(uint8_t id) { if (id == MACO_MUSIC_ID) maco_stop_music(); }
 void maco_play_sound(uint8_t id) {
     if (!id || id != MACO_SFX_ID) return;
-    sfx_on = 1; sfx_pos = 0; sfx_left = maco_sfx_frames[0]; tone(1, maco_sfx_period[0]);
+    sfx_on = 1; sfx_pos = 0;
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_LEVEL_TILESETS)
+    if (NES_BANK_ENTER(MACO_GFX_BANK)) {
+        sfx_left = maco_sfx_frames[0];
+        tone(1, maco_sfx_period[0]);
+        NES_BANK_LEAVE();
+    }
+#else
+    sfx_left = maco_sfx_frames[0]; tone(1, maco_sfx_period[0]);
+#endif
 }
 static void audio_tick(void) {
-    if (music_on && !--music_left) {
+    uint8_t adv_m = music_on && !--music_left;
+    uint8_t adv_s = sfx_on && !--sfx_left;
+    if (!adv_m && !adv_s) return;
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_LEVEL_TILESETS)
+    if (!NES_BANK_ENTER(MACO_GFX_BANK)) return;
+#endif
+    if (adv_m) {
         if (++music_pos >= MACO_MUSIC_LEN) music_pos = 0;
         music_left = maco_music_frames[music_pos]; tone(0, maco_music_period[music_pos]);
     }
-    if (sfx_on && !--sfx_left) {
+    if (adv_s) {
         if (++sfx_pos >= MACO_SFX_LEN) { sfx_on = 0; tone(1, 0); }
         else { sfx_left = maco_sfx_frames[sfx_pos]; tone(1, maco_sfx_period[sfx_pos]); }
     }
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_LEVEL_TILESETS)
+    NES_BANK_LEAVE();
+#endif
 }
 #ifndef MACO_DIRECT_KEYS
 uint8_t maco_key_down(uint8_t key) { return key < 7 && (keys & key_masks[key]); }
@@ -156,40 +207,33 @@ static uint8_t glyph_tile(uint8_t ch) {
 #ifdef __CC65__
 #pragma static-locals(push, on)
 #endif
-void maco_draw_text(const char *text, int16_t x, int16_t y) {
-    uint8_t col, row, i = ntext_count;
-    NesText *t, *s;
-    if (!text || (uint16_t)x >= 256u || (uint16_t)y >= 240u || i >= 8) return;
-    col = (uint8_t)((uint8_t)x >> 3); row = (uint8_t)((uint8_t)y >> 3);
-    t = &ntexts[i];
-    t->text = text; t->value = 0; t->col = col; t->row = row; t->is_int = 0; t->len = 0;
-    if (i >= nshown_count) {
-        ntext_changed = 1;
-    } else {
-        s = &nshown[i];
-        if (s->text != text || s->value != 0 || s->col != col || s->row != row || s->is_int != 0)
-            ntext_changed = 1;
-    }
-    ntext_count = (uint8_t)(i + 1);
-}
-void maco_draw_int(int16_t value, int16_t x, int16_t y) {
+static void queue_nes_text(const char *text, int16_t value, uint8_t is_int, int16_t x, int16_t y) {
     uint8_t col, row, i = ntext_count;
     NesText *t, *s;
     if ((uint16_t)x >= 256u || (uint16_t)y >= 240u || i >= 8) return;
     col = (uint8_t)((uint8_t)x >> 3); row = (uint8_t)((uint8_t)y >> 3);
     t = &ntexts[i];
-    t->text = 0; t->value = value; t->col = col; t->row = row; t->is_int = 1; t->len = 0;
+    t->text = text; t->value = value; t->col = col; t->row = row; t->is_int = is_int; t->len = 0;
     if (i >= nshown_count) {
         ntext_changed = 1;
     } else {
         s = &nshown[i];
-        if (s->text != 0 || s->value != value || s->col != col || s->row != row || s->is_int != 1)
+        if (s->text != text || s->value != value || s->col != col || s->row != row || s->is_int != is_int)
             ntext_changed = 1;
     }
     ntext_count = (uint8_t)(i + 1);
 }
 #ifdef __CC65__
 #pragma static-locals(pop)
+#endif
+void maco_draw_text(const char *text, int16_t x, int16_t y) {
+    if (text) queue_nes_text(text, 0, 0, x, y);
+}
+void maco_draw_int(int16_t value, int16_t x, int16_t y) {
+    queue_nes_text(0, value, 1, x, y);
+}
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
+#pragma code-name(push, "GAMECODE")
 #endif
 void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { (void)r; (void)g; (void)b; }
 void maco_set_mode(int16_t width, int16_t height) { (void)width; (void)height; }
@@ -200,6 +244,9 @@ void maco_fade(uint8_t in, uint16_t frames) {
 }
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
+#pragma code-name(pop)
+#endif
 static const uint16_t nes_row40[15] = {
     0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560
 };
@@ -249,6 +296,9 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 #endif
 #endif
 }
+#ifdef __CC65__
+#pragma static-locals(pop)
+#endif
 
 static uint8_t palette_at(uint8_t tiled, int16_t wc, uint8_t row) {
     uint8_t meta;
@@ -283,21 +333,28 @@ static uint8_t palette_at(uint8_t tiled, int16_t wc, uint8_t row) {
 #endif
     }
 #endif
+#if MACO_MAP_COUNT > 0
+    {
+        const uint8_t *cells =
 #if MACO_MAP_COUNT > 1
-    {
-        const uint8_t *cells = maco_platform_level ? maco_map_1 : maco_map_0;
+            maco_platform_level ? maco_map_1 : maco_map_0;
+#else
+            maco_map_0;
+#endif
+#ifdef MACO_NES_CODE_BANKING
+        if (!maco_mmc3_data_enter(MACO_MAP_BANK)) return MACO_FONT_PALETTE;
+#else
         MACO_NES_SELECT_MAP();
+#endif
         meta = cells[nes_row40[row >> 1] + ((uint8_t)wc >> 1)];
         quarter = (uint16_t)(meta * 4 + (row & 1) * 2 + (wc & 1));
-        return (uint8_t)(maco_meta_pal[quarter] & 3);
-    }
-#elif MACO_MAP_COUNT > 0
-    {
-        const uint8_t *cells = maco_map_0;
-        MACO_NES_SELECT_MAP();
-        meta = cells[nes_row40[row >> 1] + ((uint8_t)wc >> 1)];
-        quarter = (uint16_t)(meta * 4 + (row & 1) * 2 + (wc & 1));
-        return (uint8_t)(maco_meta_pal[quarter] & 3);
+        {
+            uint8_t p = (uint8_t)(maco_meta_pal[quarter] & 3);
+#ifdef MACO_NES_CODE_BANKING
+            maco_mmc3_data_leave();
+#endif
+            return p;
+        }
     }
 #else
     return MACO_FONT_PALETTE;
@@ -325,7 +382,7 @@ static uint8_t make_attribute(uint8_t tiled, int16_t first_col, uint8_t physical
     return (uint8_t)(p0 | (p1 << 2) | (p2 << 4) | (p3 << 6));
 }
 
-#ifndef MACO_NES_LEVEL_TILESETS
+#if !defined(MACO_NES_LEVEL_TILESETS) && MACO_MAP_COUNT == 0
 static void draw_attributes(uint8_t tiled, int16_t first_col) {
     uint8_t table, row, col;
     for (table = 0; table < 2; ++table) {
@@ -353,6 +410,9 @@ static void draw_hud_attributes(int16_t camera_col, uint8_t hud_text_mask) {
     }
 }
 
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING) && !defined(MACO_NES_LEVEL_TILESETS)
+#pragma code-name(push, "GAMECODE")
+#endif
 static void write_palette(void) {
     uint8_t palette[16], i, k;
     uint16_t bg_base = (uint16_t)fade_level * MACO_BG_FADE_STRIDE;
@@ -370,6 +430,9 @@ static void write_palette(void) {
             for (i = 0; i < 16; ++i) palette[i] = (uint8_t)maco_bg_fade[bg_base + i];
     }
 #else
+#ifdef MACO_NES_MMC3
+    if (!NES_BANK_ENTER(MACO_GFX_BANK)) return;
+#endif
     k = 0;
     for (i = 0; i < 16; ++i) {
         palette[i] = (uint8_t)maco_bg_fade[bg_base + k];
@@ -382,12 +445,12 @@ static void write_palette(void) {
         if (i & 3) palette[i] = (uint8_t)maco_spr_fade[spr_base + k];
         if (++k >= MACO_SPR_FADE_STRIDE) k = 0;
     }
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_LEVEL_TILESETS)
+    NES_BANK_LEAVE();
+#endif
     pal_spr(palette);
     maco_nes_use_palette_lut();
 }
-#ifdef __CC65__
-#pragma static-locals(pop)
-#endif
 
 #if defined(MACO_BG_TILES_COMPRESSED) || defined(MACO_SPRITE_TILES_COMPRESSED)
 static void upload_lz_to_vram(const uint8_t *lz, const MacoRomChunk *chunks,
@@ -471,6 +534,9 @@ static void upload_boot_map(uint8_t level) {
 #endif
 }
 #endif
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING) && !defined(MACO_NES_LEVEL_TILESETS)
+#pragma code-name(pop)
+#endif
 
 void plat_init(void) {
     uint8_t ppu_ctrl;
@@ -507,6 +573,7 @@ void plat_init(void) {
     overlay_dirty_count = overlay_dirty_full = 0;
 #endif
     music_on = sfx_on = 0; loaded_level = 255; loaded_x = -1; loaded_tiled = 0;
+    maco_split_next_active = 0; maco_frame_ready = 1;
     ppu_on_all();
 }
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
@@ -537,10 +604,13 @@ void plat_begin_frame(void) {
 }
 #define OAM_BUF ((uint8_t *)0x0200)
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
-    uint8_t slot, attr, q, tile, flip_bit, base_tile, on_screen;
+    uint8_t slot, attr, q, tile, flip_bit, on_screen;
+#ifndef MACO_SPRITE_QUADRANT_TILES
+    uint8_t base_tile;
+#endif
     int16_t x0, y0, px, py;
     uint8_t x8, y8;
-    if (graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 255 || oam > 240) return;
+    if (graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 255 || oam >= 252) return;
     x0 = x - 8; y0 = y - 9;
     flip_bit = flip & 1;
     on_screen = ((uint16_t)x0 <= 240u && (uint16_t)y0 <= 223u);
@@ -552,6 +622,7 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
         uint8_t source_q = (uint8_t)(flip_bit ? (q ^ 2) : q);
         uint8_t idx = (uint8_t)(slot * 4 + source_q);
         uint8_t *op;
+        if (oam >= 252) return;
         if (on_screen) {
             px = (q & 2) ? (uint8_t)(x8 + 8) : x8;
             py = (q & 1) ? (uint8_t)(y8 + 8) : y8;
@@ -578,9 +649,6 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 void plat_clear_scene(void) { loaded_x = -1; nshown_count = 0; }
 #ifdef __CC65__
 #pragma static-locals(pop)
-#endif
-#ifdef __CC65__
-#pragma static-locals(push, on)
 #endif
 static uint8_t tile_at(uint8_t tiled, int16_t wc, uint8_t row) {
     uint8_t meta;
@@ -615,36 +683,37 @@ static uint8_t tile_at(uint8_t tiled, int16_t wc, uint8_t row) {
 #endif
     }
 #endif
+#if MACO_MAP_COUNT > 0
+    {
+        const uint8_t *cells =
 #if MACO_MAP_COUNT > 1
-    {
-        const uint8_t *cells = maco_platform_level ? maco_map_1 : maco_map_0;
+            maco_platform_level ? maco_map_1 : maco_map_0;
+#else
+            maco_map_0;
+#endif
+#ifdef MACO_NES_CODE_BANKING
+        if (!maco_mmc3_data_enter(MACO_MAP_BANK)) return 0;
+#else
         MACO_NES_SELECT_MAP();
+#endif
         meta = cells[nes_row40[row >> 1] + ((uint8_t)wc >> 1)];
         quarter = (uint16_t)(meta * 4 + (row & 1) * 2 + (wc & 1));
-        return maco_meta_tile[quarter];
-    }
-#elif MACO_MAP_COUNT > 0
-    {
-        const uint8_t *cells = maco_map_0;
-        MACO_NES_SELECT_MAP();
-        meta = cells[nes_row40[row >> 1] + ((uint8_t)wc >> 1)];
-        quarter = (uint16_t)(meta * 4 + (row & 1) * 2 + (wc & 1));
-        return maco_meta_tile[quarter];
+        {
+            uint8_t tile = maco_meta_tile[quarter];
+#ifdef MACO_NES_CODE_BANKING
+            maco_mmc3_data_leave();
+#endif
+            return tile;
+        }
     }
 #else
     return 0;
 #endif
 #endif
 }
-#ifdef __CC65__
-#pragma static-locals(pop)
-#endif
 
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
 #pragma code-name(push, "CODE")
-#endif
-#ifdef __CC65__
-#pragma static-locals(push, on)
 #endif
 #if MACO_MAP_OVERLAY
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
@@ -687,13 +756,16 @@ void plat_map_dirty(uint8_t tx, uint8_t ty) {
     uint8_t i;
     if (tx >= 40 || ty >= 15) return;
     if (overlay_direct_vram) {
+        int16_t camera_col = loaded_x >= 0 ? (loaded_x >> 3) : 0;
         uint8_t wc2 = (uint8_t)(tx * 2), r0 = (uint8_t)(ty * 2);
         uint8_t pcol = (uint8_t)(wc2 & 63), tbl = (uint8_t)(pcol >> 5);
         uint8_t arow = (uint8_t)(r0 >> 2), acol = (uint8_t)((pcol & 31) >> 2);
         uint16_t address = (uint16_t)(0x2000 + ((uint16_t)tbl << 10) + (uint16_t)r0 * 32 + (pcol & 31));
-        uint8_t t0 = tile_at(1, wc2, r0), t1 = tile_at(1, wc2 + 1, r0);
-        uint8_t t2 = tile_at(1, wc2, r0 + 1), t3 = tile_at(1, wc2 + 1, r0 + 1);
-        uint8_t attr = make_attribute(1, 0, (uint8_t)(pcol & ~3), arow, arow == 0 && tbl == 0);
+        uint8_t t0, t1, t2, t3, attr;
+        if ((int16_t)wc2 < camera_col || (int16_t)wc2 + 1 >= camera_col + 64) return;
+        t0 = tile_at(1, wc2, r0); t1 = tile_at(1, wc2 + 1, r0);
+        t2 = tile_at(1, wc2, r0 + 1); t3 = tile_at(1, wc2 + 1, r0 + 1);
+        attr = make_attribute(1, camera_col & ~1, (uint8_t)(pcol & ~3), arow, arow == 0 && tbl == 0);
         ppu_vram_adr(address); vram_put(t0); vram_put(t1);
         ppu_vram_adr((uint16_t)(address + 32)); vram_put(t2); vram_put(t3);
         ppu_vram_adr((uint16_t)(0x23c0 + ((uint16_t)tbl << 10) + (uint16_t)arow * 8 + acol));
@@ -704,7 +776,7 @@ void plat_map_dirty(uint8_t tx, uint8_t ty) {
     for (i = 0; i < overlay_dirty_count; ++i) {
         if (overlay_dirty_x[i] == tx && overlay_dirty_y[i] == ty) return;
     }
-    if (overlay_dirty_count >= 14) {
+    if (overlay_dirty_count >= NES_OVERLAY_DIRTY_MAX) {
         overlay_dirty_full = 1;
         overlay_dirty_count = 0;
         return;
@@ -723,6 +795,9 @@ void plat_map_dirty_all(void) {
    text_buffer while the level bank stays open. Running this from fixed PRG
    keeps the scroll path cheap: the per-tile helper would cost several frames
    per column on a 1.79 MHz CPU. */
+#ifdef __CC65__
+#pragma static-locals(push, on)
+#endif
 static uint8_t prepare_stream_column(uint8_t tiled, int16_t wc, int16_t camera_col, uint8_t update_attrs) {
     uint8_t row, out, col = (uint8_t)wc & 63;
     uint8_t table = col >> 5;
@@ -934,9 +1009,6 @@ static uint8_t prepare_stream_column(uint8_t tiled, int16_t wc, int16_t camera_c
 #pragma code-name(pop)
 #endif
 
-#ifdef __CC65__
-#pragma static-locals(push, on)
-#endif
 static uint16_t world_cell_addr(int16_t wc, uint8_t row) {
     uint8_t col = (uint8_t)wc & 63;
     uint8_t hi = (uint8_t)(0x20 + ((col >> 3) & 4) + (row >> 3));
@@ -1016,18 +1088,21 @@ static uint8_t draw_level_banked(int16_t first_col) {
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
 #pragma code-name(push, "CODE")
 #endif
-static void draw_level(uint8_t tiled, int16_t first_col) {
-#ifndef MACO_NES_LEVEL_TILESETS
-    uint8_t row, col, table, tiles[32];
+#if !defined(MACO_NES_LEVEL_TILESETS) && MACO_MAP_COUNT > 0
+static uint8_t raw_pal(const uint8_t *crow, uint8_t wc) {
+    if (!crow || wc >= 80) return MACO_FONT_PALETTE;
+    return (uint8_t)(maco_meta_pal[(uint16_t)crow[wc >> 1] * 4 + (wc & 1)] & 3);
+}
 #endif
+
+static void draw_level(uint8_t tiled, int16_t first_col) {
     if (!tiled) {
         ppu_vram_adr(0x2000); vram_fill(0, 2048);
         return;
     }
 #ifdef MACO_NES_LEVEL_TILESETS
     if (!draw_level_banked(first_col)) { ppu_vram_adr(0x2000); vram_fill(0, 2048); }
-#else
-#if MACO_MAP_COUNT > 0
+#elif MACO_MAP_COUNT > 0
     if (first_col == 0) {
 #ifdef MACO_NES_CODE_BANKING
         if (maco_mmc3_data_enter(MACO_MAP_BANK)) {
@@ -1038,38 +1113,80 @@ static void draw_level(uint8_t tiled, int16_t first_col) {
         MACO_NES_SELECT_MAP();
         upload_boot_map(maco_platform_level);
 #endif
-#if MACO_MAP_OVERLAY
-        if (maco_overlay_active) {
-            overlay_direct_vram = 1;
-            maco_overlay_apply_all();
-            overlay_direct_vram = 0;
-        }
+    } else {
+        uint8_t row, col, table, fcol = (uint8_t)first_col;
+        const uint8_t *cells =
+#if MACO_MAP_COUNT > 1
+            maco_platform_level ? maco_map_1 : maco_map_0;
+#else
+            maco_map_0;
 #endif
-        return;
-    }
+#ifdef MACO_NES_CODE_BANKING
+        if (maco_mmc3_data_enter(MACO_MAP_BANK)) {
+#else
+        MACO_NES_SELECT_MAP();
+        {
 #endif
-    for (row = 0; row < 30; ++row) {
-        for (table = 0; table < 2; ++table) {
-            for (col = 0; col < 32; ++col) {
-                uint8_t physical = (uint8_t)(table * 32 + col);
-                uint8_t offset = (uint8_t)(physical - ((uint8_t)first_col & 63));
-                int16_t wc = first_col + (offset & 63);
-                tiles[col] = tile_at(tiled, wc, row);
+            for (row = 0; row < 30; ++row) {
+                const uint8_t *crow = cells + nes_row40[row >> 1];
+                uint8_t half = (uint8_t)((row & 1) << 1);
+                for (table = 0; table < 2; ++table) {
+                    uint8_t pbase = (uint8_t)(table << 5);
+                    ppu_vram_adr((uint16_t)(0x2000 + ((uint16_t)table << 10) + (uint16_t)row * 32));
+                    for (col = 0; col < 32; ++col) {
+                        uint8_t wc = (uint8_t)(fcol + (uint8_t)((pbase + col - fcol) & 63));
+                        PPU_DATA = (wc < 80) ? (uint8_t)maco_meta_tile[(uint16_t)crow[wc >> 1] * 4 + half + (wc & 1)] : 0;
+                    }
+                }
             }
-            ppu_vram_adr((uint16_t)(0x2000 + ((uint16_t)table << 10) + (uint16_t)row * 32));
-            vram_write(tiles, 32);
+            for (table = 0; table < 2; ++table) {
+                for (row = 0; row < 8; ++row) {
+                    const uint8_t *c0 = cells + nes_row40[row * 2];
+                    const uint8_t *c1 = row < 7 ? (c0 + 40) : 0;
+                    uint8_t pbase = (uint8_t)(table << 5);
+                    ppu_vram_adr((uint16_t)(0x23c0 + ((uint16_t)table << 10) + (uint16_t)row * 8));
+                    for (col = 0; col < 8; ++col) {
+                        uint8_t phys = (uint8_t)(pbase + (col << 2));
+                        uint8_t wc0 = (uint8_t)(fcol + (uint8_t)((phys - fcol) & 63));
+                        uint8_t wc2 = (uint8_t)(fcol + (uint8_t)((phys + 2 - fcol) & 63));
+                        PPU_DATA = (uint8_t)(raw_pal(c0, wc0) | (raw_pal(c0, wc2) << 2) |
+                                             (raw_pal(c1, wc0) << 4) | (raw_pal(c1, wc2) << 6));
+                    }
+                }
+            }
+#ifdef MACO_NES_CODE_BANKING
+            maco_mmc3_data_leave();
+#endif
         }
     }
-    draw_attributes(tiled, first_col);
+#if MACO_MAP_OVERLAY
+    if (maco_overlay_active) {
+        overlay_direct_vram = 1;
+        maco_overlay_apply_all();
+        overlay_direct_vram = 0;
+    }
+#endif
+#else
+    {
+        uint8_t row, col, table;
+        uint8_t *tiles = text_buffer;
+        for (row = 0; row < 30; ++row) {
+            for (table = 0; table < 2; ++table) {
+                for (col = 0; col < 32; ++col) {
+                    uint8_t physical = (uint8_t)(table * 32 + col);
+                    uint8_t offset = (uint8_t)(physical - ((uint8_t)first_col & 63));
+                    int16_t wc = first_col + (offset & 63);
+                    tiles[col] = tile_at(tiled, wc, row);
+                }
+                ppu_vram_adr((uint16_t)(0x2000 + ((uint16_t)table << 10) + (uint16_t)row * 32));
+                vram_write(tiles, 32);
+            }
+        }
+        draw_attributes(tiled, first_col);
+    }
 #endif
 }
-#ifdef __CC65__
-#pragma static-locals(pop)
-#endif
 
-#ifdef __CC65__
-#pragma static-locals(push, on)
-#endif
 static const char *format_nes_text(const NesText *t, char buf[7]) {
     if (!t->is_int) return t->text;
     if (t->value >= 0 && t->value < 10) {
@@ -1099,12 +1216,14 @@ static const char *format_nes_text(const NesText *t, char buf[7]) {
     }
 }
 
+static char fmt_buf[7];
+
 /* HUD rows live in nametable 0 ($2000, rows 0..1) at scroll 0 and stay fixed
    while the level below scanline 15 scrolls via Sprite 0 split. */
 static void draw_hud(void) {
-    uint8_t row, i, cells[32], hud_mask = 0;
+    uint8_t row, i, hud_mask = 0;
+    uint8_t *cells = text_buffer + 96;
     int16_t camera_col = loaded_x >= 0 ? (loaded_x >> 3) : 0;
-    char buf[7];
     for (i = 0; i < ntext_count; ++i) {
         if (ntexts[i].row < 2) hud_mask = 0xFF;
     }
@@ -1145,7 +1264,7 @@ static void draw_hud(void) {
 #endif
         for (i = 0; i < ntext_count; ++i) {
             if (ntexts[i].row == row) {
-                const char *s = format_nes_text(&ntexts[i], buf);
+                const char *s = format_nes_text(&ntexts[i], fmt_buf);
                 uint8_t c = ntexts[i].col;
                 while (s && *s && c < 32) cells[c++] = glyph_tile((uint8_t)*s++);
             }
@@ -1164,7 +1283,7 @@ static void draw_hud(void) {
 static void queue_frame_update(uint8_t tiled, uint8_t stream, int16_t wc, int16_t camera_col,
                                uint8_t changed, uint8_t update_attrs, const uint8_t *tiles,
                                const uint8_t *attrs, const uint8_t *diff_upd, uint8_t diff_len) {
-    uint8_t i, out = stream ? (uint8_t)(update_attrs ? 55 : 31) : 0;
+    uint8_t out = stream ? (uint8_t)(update_attrs ? 55 : 31) : 0;
     (void)tiled; (void)wc; (void)camera_col; (void)tiles; (void)attrs;
     if (changed) {
         memcpy(text_buffer + out, diff_upd, diff_len);
@@ -1172,25 +1291,52 @@ static void queue_frame_update(uint8_t tiled, uint8_t stream, int16_t wc, int16_
     }
 #if MACO_MAP_OVERLAY
     if (!stream && !changed && tiled && overlay_dirty_count > 0) {
-        uint8_t batch = overlay_dirty_count > 4 ? 4 : overlay_dirty_count;
+        uint8_t i, batch = overlay_dirty_count > 4 ? 4 : overlay_dirty_count;
         uint16_t address;
         for (i = 0; i < batch; ++i) {
             uint8_t tx = overlay_dirty_x[i], ty = overlay_dirty_y[i];
             uint8_t wc2 = (uint8_t)(tx * 2), r0 = (uint8_t)(ty * 2);
             uint8_t pcol = (uint8_t)(wc2 & 63), tbl = (uint8_t)(pcol >> 5);
             uint8_t arow = (uint8_t)(r0 >> 2), acol = (uint8_t)((pcol & 31) >> 2);
+            uint8_t t0 = 0, t1 = 0, t2 = 0, t3 = 0;
+#ifndef MACO_NES_LEVEL_TILESETS
+            if (maco_overlay_active) {
+                uint16_t q = (uint16_t)((uint8_t)maco_map_get(tx, ty) << 2);
+#ifdef MACO_NES_CODE_BANKING
+                if (maco_mmc3_data_enter(MACO_MAP_BANK)) {
+                    t0 = maco_meta_tile[q];
+                    t1 = maco_meta_tile[q + 1];
+                    t2 = maco_meta_tile[q + 2];
+                    t3 = maco_meta_tile[q + 3];
+                    maco_mmc3_data_leave();
+                }
+#else
+                MACO_NES_SELECT_MAP();
+                t0 = maco_meta_tile[q];
+                t1 = maco_meta_tile[q + 1];
+                t2 = maco_meta_tile[q + 2];
+                t3 = maco_meta_tile[q + 3];
+#endif
+            } else
+#endif
+            {
+                t0 = tile_at(tiled, wc2, r0);
+                t1 = tile_at(tiled, wc2 + 1, r0);
+                t2 = tile_at(tiled, wc2, r0 + 1);
+                t3 = tile_at(tiled, wc2 + 1, r0 + 1);
+            }
             address = (uint16_t)(0x2000 + ((uint16_t)tbl << 10) + (uint16_t)r0 * 32 + (pcol & 31));
             text_buffer[out++] = (uint8_t)((address >> 8) | NT_UPD_HORZ);
             text_buffer[out++] = (uint8_t)address;
             text_buffer[out++] = 2;
-            text_buffer[out++] = tile_at(tiled, wc2, r0);
-            text_buffer[out++] = tile_at(tiled, wc2 + 1, r0);
+            text_buffer[out++] = t0;
+            text_buffer[out++] = t1;
             address += 32;
             text_buffer[out++] = (uint8_t)((address >> 8) | NT_UPD_HORZ);
             text_buffer[out++] = (uint8_t)address;
             text_buffer[out++] = 2;
-            text_buffer[out++] = tile_at(tiled, wc2, r0 + 1);
-            text_buffer[out++] = tile_at(tiled, wc2 + 1, r0 + 1);
+            text_buffer[out++] = t2;
+            text_buffer[out++] = t3;
             address = (uint16_t)(0x23c0 + ((uint16_t)tbl << 10) + (uint16_t)arow * 8 + acol);
             text_buffer[out++] = (uint8_t)(address >> 8);
             text_buffer[out++] = (uint8_t)address;
@@ -1207,11 +1353,26 @@ static void queue_frame_update(uint8_t tiled, uint8_t stream, int16_t wc, int16_
     set_vram_update(text_buffer);
     stream_update_queued = 1;
 }
-#ifdef __CC65__
-#pragma static-locals(pop)
-#endif
 
 static uint8_t diff_upd[64];
+
+static uint8_t append_diff_restore(uint8_t tiled, int16_t base_col, uint8_t row,
+                                   uint8_t start_j, uint8_t end_j, uint8_t max_bytes,
+                                   uint8_t *diff_len) {
+    uint8_t j;
+    for (j = start_j; j < end_j; ++j) {
+        uint8_t restore = (!tiled) ? 0 : tile_at(tiled, base_col + j, row);
+        uint16_t address;
+        if (tiled && row == 1 && base_col + j == 0 && (restore == 0 || restore == MACO_FONT_BASE))
+            restore = 255;
+        if (*diff_len + 3 > max_bytes) return 0;
+        address = world_cell_addr(base_col + j, row);
+        diff_upd[(*diff_len)++] = (uint8_t)(address >> 8);
+        diff_upd[(*diff_len)++] = (uint8_t)address;
+        diff_upd[(*diff_len)++] = restore;
+    }
+    return 1;
+}
 
 #ifdef __CC65__
 #pragma static-locals(push, on)
@@ -1223,15 +1384,11 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
     int16_t old_col = loaded_x >> 3, stream_edge = 0;
     uint8_t map_changed = loaded_x < 0 || loaded_tiled != tiled || loaded_level != maco_platform_level;
     uint8_t full_reload;
-    char buf[7];
     full_reload = map_changed || (camera_col - old_col > 1) || (old_col - camera_col > 1);
 #if MACO_MAP_OVERLAY
     if (overlay_dirty_full) {
         full_reload = 1;
         overlay_dirty_full = 0;
-        overlay_dirty_count = 0;
-    } else if (overlay_dirty_count > 12) {
-        full_reload = 1;
         overlay_dirty_count = 0;
     }
 #endif
@@ -1253,17 +1410,10 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
         uint16_t address;
         for (i = ntext_count; i < nshown_count; ++i) {
             int16_t prev_col = (tiled && nshown[i].row < 2) ? 0 : shown_col;
-            for (j = 0; j < nshown[i].len; ++j) {
-                uint8_t restore = (!tiled) ? 0 : tile_at(tiled, prev_col + nshown[i].col + j, nshown[i].row);
-                if (tiled && nshown[i].row == 1 && nshown[i].col + j == 0 && (restore == 0 || restore == MACO_FONT_BASE))
-                    restore = 255;
-                if (diff_len + 3 > max_bytes) { small_change = 0; break; }
-                address = world_cell_addr(prev_col + nshown[i].col + j, nshown[i].row);
-                diff_upd[diff_len++] = (uint8_t)(address >> 8);
-                diff_upd[diff_len++] = (uint8_t)address;
-                diff_upd[diff_len++] = restore;
+            if (!append_diff_restore(tiled, prev_col + nshown[i].col, nshown[i].row,
+                                     0, nshown[i].len, max_bytes, &diff_len)) {
+                small_change = 0; break;
             }
-            if (!small_change) break;
         }
         for (i = 0; i < ntext_count && small_change; ++i) {
             NesText *t = &ntexts[i];
@@ -1278,22 +1428,15 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
                 continue;
             }
             {
-                const char *s = format_nes_text(t, buf);
+                const char *s = format_nes_text(t, fmt_buf);
                 uint8_t c = t->col, len = 0;
                 uint8_t same_pos = (s_prev && prev_col == target_col &&
                                     s_prev->col == t->col && s_prev->row == t->row);
                 if (s_prev && !same_pos) {
-                    for (j = 0; j < s_prev->len; ++j) {
-                        uint8_t restore = (!tiled) ? 0 : tile_at(tiled, prev_col + s_prev->col + j, s_prev->row);
-                        if (tiled && s_prev->row == 1 && s_prev->col + j == 0 && (restore == 0 || restore == MACO_FONT_BASE))
-                            restore = 255;
-                        if (diff_len + 3 > max_bytes) { small_change = 0; break; }
-                        address = world_cell_addr(prev_col + s_prev->col + j, s_prev->row);
-                        diff_upd[diff_len++] = (uint8_t)(address >> 8);
-                        diff_upd[diff_len++] = (uint8_t)address;
-                        diff_upd[diff_len++] = restore;
+                    if (!append_diff_restore(tiled, prev_col + s_prev->col, s_prev->row,
+                                             0, s_prev->len, max_bytes, &diff_len)) {
+                        small_change = 0; break;
                     }
-                    if (!small_change) break;
                 }
                 while (s && *s && c < 32) {
                     if (diff_len + 3 > max_bytes) { small_change = 0; break; }
@@ -1305,19 +1448,23 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
                 }
                 t->len = len;
                 if (small_change && same_pos && len < s_prev->len) {
-                    for (j = len; j < s_prev->len; ++j) {
-                        uint8_t restore = (!tiled) ? 0 : tile_at(tiled, target_col + t->col + j, t->row);
-                        if (tiled && t->row == 1 && t->col + j == 0 && (restore == 0 || restore == MACO_FONT_BASE))
-                            restore = 255;
-                        if (diff_len + 3 > max_bytes) { small_change = 0; break; }
-                        address = world_cell_addr(target_col + t->col + j, t->row);
-                        diff_upd[diff_len++] = (uint8_t)(address >> 8);
-                        diff_upd[diff_len++] = (uint8_t)address;
-                        diff_upd[diff_len++] = restore;
+                    if (!append_diff_restore(tiled, target_col + t->col, t->row,
+                                             len, s_prev->len, max_bytes, &diff_len)) {
+                        small_change = 0;
                     }
                 }
             }
         }
+    }
+    if (fade_level != fade_target && (!fade_left || !--fade_left)) {
+        fade_left = fade_delay; fade_level += fade_level < fade_target ? 1 : -1;
+        palette_changed = 1;
+    }
+    if (palette_changed) write_palette();
+    maco_split_next_active = (uint8_t)(tiled && sx != 0);
+    if (maco_split_next_active) {
+        maco_split_next_ctrl = (uint8_t)((get_ppu_ctrl_var() & ~0x01) | (((uint16_t)sx >> 8) & 1));
+        maco_split_next_x = (uint8_t)sx;
     }
     if (full_reload || (changed && !small_change)) {
         ppu_off();
@@ -1339,7 +1486,7 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
             }
         }
         for (i = 0; i < ntext_count; ++i) {
-            const char *s = format_nes_text(&ntexts[i], buf);
+            const char *s = format_nes_text(&ntexts[i], fmt_buf);
             uint8_t c = ntexts[i].col, len = 0;
             while (s && *s && c < 32) {
                 if (!tiled || ntexts[i].row >= 2) {
@@ -1356,6 +1503,8 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
             loaded_tiled = tiled; loaded_level = maco_platform_level;
             loaded_x = camera_col * 8;
         } else if (tiled) loaded_x = camera_col * 8;
+        scroll(0, 0);
+        maco_frame_ready = 1;
         /* Keep the direct nametable writes out of active rendering. */
         if (tiled) draw_hud();
         ppu_on_all();
@@ -1372,32 +1521,18 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
                            update_attrs, 0, 0, diff_upd, diff_len);
         if (stream_needed) loaded_x = camera_col * 8;
     } else if (full_reload) loaded_x = camera_col * 8;
-    if (fade_level != fade_target && (!fade_left || !--fade_left)) {
-        fade_left = fade_delay; fade_level += fade_level < fade_target ? 1 : -1;
-        palette_changed = 1;
-    }
-    if (palette_changed) write_palette();
     scroll(0, 0);
+    maco_frame_ready = 1;
     ppu_wait_nmi();
     if (stream_update_queued) {
         set_vram_update(0); stream_update_queued = 0;
     }
-    if (tiled && sx) {
-        uint8_t split_ctrl = (uint8_t)((get_ppu_ctrl_var() & ~0x01) | (((uint16_t)sx >> 8) & 1));
-        uint8_t split_x = (uint8_t)sx;
-        uint8_t g1 = 250, g2 = 250;
-        while ((PPU_STATUS & 0x40) && --g1) {}
-        while (!(PPU_STATUS & 0x40) && --g2) {}
-        PPU_CTRL = split_ctrl;
-        PPU_SCROLL = split_x;
-        PPU_SCROLL = 0;
-    }
     audio_tick();
 }
-#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
-#pragma code-name(pop)
-#endif
 #ifdef __CC65__
 #pragma static-locals(pop)
+#endif
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
+#pragma code-name(pop)
 #endif
 void main(void) { maco_run(); }

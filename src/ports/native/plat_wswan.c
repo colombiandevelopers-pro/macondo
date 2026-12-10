@@ -302,8 +302,9 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (pad & WS_KEY_X2) next |= 2;
         if (pad & WS_KEY_X1) next |= 4;
         if (pad & WS_KEY_X3) next |= 8;
-        if (pad & (WS_KEY_A | WS_KEY_B)) next |= 16 | 32;
-        if (pad & WS_KEY_START) next |= 32;
+        if (pad & WS_KEY_A) next |= 16;
+        if (pad & WS_KEY_B) next |= 32;
+        if (pad & WS_KEY_START) next |= 64;
         maco_pressed = next & (uint8_t)~maco_keys; maco_keys = next;
     }
 }

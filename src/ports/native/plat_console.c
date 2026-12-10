@@ -17,7 +17,8 @@ static uint8_t keys, pressed, sprite_count, text_count, music_id;
 #ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
 static uint8_t graphics_ready;
 #endif
-static struct { uint8_t graph, flip; int16_t x, y; } sprites[MACO_MAX_ENTITIES];
+#define CONSOLE_SPRITE_CAP (MACO_MAX_ENTITIES < 64 ? 64 : MACO_MAX_ENTITIES)
+static struct { uint8_t graph, flip; int16_t x, y; } sprites[CONSOLE_SPRITE_CAP];
 static struct { const char *text; int16_t value, x, y; uint8_t number; } texts[16];
 static uint16_t sprite_image[256];
 static uint16_t fade_alpha, fade_target, fade_frames, fade_left;
@@ -142,7 +143,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 }
 void plat_begin_frame(void) { sprite_count = text_count = 0; }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
-    if (sprite_image[graph] == 0xffff || sprite_count == MACO_MAX_ENTITIES) return;
+    if (sprite_image[graph] == 0xffff || sprite_count == CONSOLE_SPRITE_CAP) return;
     sprites[sprite_count].graph = graph; sprites[sprite_count].flip = flip;
     sprites[sprite_count].x = x;
     sprites[sprite_count++].y = y;

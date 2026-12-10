@@ -514,8 +514,9 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (v & JOYPAD_RIGHT) next |= 2;
         if (v & JOYPAD_UP) next |= 4;
         if (v & JOYPAD_DOWN) next |= 8;
-        if (v & (BUTTON_OUTER | BUTTON_INNER)) next |= 16;
-        if (SUZY.switches & BUTTON_PAUSE) next |= 32;
+        if (v & BUTTON_OUTER) next |= 16;
+        if (v & BUTTON_INNER) next |= 32;
+        if (SUZY.switches & BUTTON_PAUSE) next |= 64;
         maco_pressed = next & (uint8_t)~maco_keys; maco_keys = next;
     }
 }

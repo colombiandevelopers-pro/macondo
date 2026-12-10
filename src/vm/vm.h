@@ -17,7 +17,11 @@
 #include <stdbool.h>
 #endif
 
+#if defined(MACONDO_PVS) || defined(MACONDO_SGDK) || defined(MACONDO_GBA) || defined(MACONDO_EXPERIMENTAL_CONSOLE) || defined(MACONDO_PS1)
 #define MAX_FRAME_DRAWS 64
+#else
+#define MAX_FRAME_DRAWS 128
+#endif
 #ifdef MACONDO_NATIVE_PLUGINS
 #include "native_plugin.h"
 typedef struct {

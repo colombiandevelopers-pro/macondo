@@ -9,7 +9,8 @@
 
 static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
 static uint8_t keys, pressed, sprite_count, text_count;
-static struct { uint8_t graph, flip; int16_t x, y; } sprites[MACO_MAX_ENTITIES];
+#define JAGUAR_SPRITE_CAP (MACO_MAX_ENTITIES < 64 ? 64 : MACO_MAX_ENTITIES)
+static struct { uint8_t graph, flip; int16_t x, y; } sprites[JAGUAR_SPRITE_CAP];
 static struct { const char *text; int16_t value, x, y; uint8_t number; } texts[16];
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint32_t phase[2], step[2];
@@ -164,7 +165,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 }
 void plat_begin_frame(void) { sprite_count = text_count = 0; }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
-    if (graph > MACO_SPRITE_ID_MAX || maco_sprite_slot[graph] == 255 || sprite_count == MACO_MAX_ENTITIES) return;
+    if (graph > MACO_SPRITE_ID_MAX || maco_sprite_slot[graph] == 255 || sprite_count == JAGUAR_SPRITE_CAP) return;
     sprites[sprite_count].graph = graph; sprites[sprite_count].flip = flip;
     sprites[sprite_count].x = x - 8; sprites[sprite_count++].y = y - 8;
 }

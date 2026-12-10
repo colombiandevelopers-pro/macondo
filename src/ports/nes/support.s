@@ -23,6 +23,15 @@ _oam_off: .res 1
 .endproc
 
 .segment "ZEROPAGE"
+.export _maco_frame_ready, _maco_split_next_active, _maco_split_next_ctrl, _maco_split_next_x
+_maco_frame_ready:       .res 1
+_maco_split_next_active: .res 1
+_maco_split_next_ctrl:   .res 1
+_maco_split_next_x:      .res 1
+split_active:            .res 1
+split_ctrl:              .res 1
+split_x:                 .res 1
+
 st_cells: .res 2
 st_r2:    .res 2
 st_meta:  .res 2
@@ -249,6 +258,58 @@ _maco_stream_hud:   .res 1
     cmp #8
     beq @done
     jmp @loop
+@done:
+    rts
+.endproc
+
+.export _maco_nes_nmi_commit, _maco_nes_nmi_split
+; Commit next frame's scroll-split parameters if the main thread finished its frame.
+; Returns A=1 (Z=0) when OAM/VRAM updates should run, or A=0 (Z=1) on a lag frame.
+.proc _maco_nes_nmi_commit
+    lda _maco_frame_ready
+    beq @skip
+    lda #0
+    sta _maco_frame_ready
+    lda _maco_split_next_active
+    sta split_active
+    lda _maco_split_next_ctrl
+    sta split_ctrl
+    lda _maco_split_next_x
+    sta split_x
+    lda #1
+@skip:
+    rts
+.endproc
+
+; Perform the Sprite-0 scroll split inside NMI so lag frames keep the HUD and
+; playfield split aligned instead of snapping back to scroll 0.
+.proc _maco_nes_nmi_split
+    lda split_active
+    beq @done
+    ldx #0
+@wait_clr:
+    bit $2002
+    bvc @wait_hit_init
+    dex
+    bne @wait_clr
+@wait_hit_init:
+    ldy #4
+    ldx #0
+@wait_hit:
+    bit $2002
+    bvs @hit
+    dex
+    bne @wait_hit
+    dey
+    bne @wait_hit
+    rts
+@hit:
+    lda split_ctrl
+    sta $2000
+    lda split_x
+    sta $2005
+    lda #0
+    sta $2005
 @done:
     rts
 .endproc

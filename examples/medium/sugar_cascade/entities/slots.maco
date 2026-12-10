@@ -1,0 +1,9 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Reserve platform slot 0 so no live entity is ever driven by the engine's
+// built-in platform physics or camera scroll on any port.
+ENTITY SlotPlayer {
+    ON_CREATE {
+        graph = 0;
+    }
+}

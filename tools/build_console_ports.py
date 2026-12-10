@@ -22,13 +22,13 @@ PORTS = {
 DISK_HEADER_SIZE = 14 + 16 * 5 + 96 * 130 + 64 * 130 + 2 + 64 * 164 + 2 + 32 * 6
 
 
-def validate_pcode(data, port):
+def validate_pcode(data, port, native=False):
     if len(data) < DISK_HEADER_SIZE:
         raise ValueError('Truncated console P-code header.')
     magic, count, target, reserved, entry, assets, texts = struct.unpack_from('<IHBBHHH', data)
     if magic != 0x4D434D32 or target != PORTS[port]['id']:
         raise ValueError(f'P-code is not compiled for {port}. Use macoc --port {port}.')
-    limit = 2048 if port == 'neogeo' else 8192
+    limit = 2048 if (port == 'neogeo' and not native) else 8192
     if count == 0 or count > limit or entry >= count or len(data) != DISK_HEADER_SIZE + count * 4:
         raise ValueError(f'Invalid {port} P-code length/entry (maximum {limit} instructions).')
     if assets > 96:
@@ -43,7 +43,7 @@ def validate_pcode(data, port):
 
 def prepare(config, port, source, pcode, project, native=False):
     data = pcode.read_bytes()
-    validate_pcode(data, port)
+    validate_pcode(data, port, native=native)
     if project.exists() and (not project.is_dir() or
                              (any(project.iterdir()) and not (project / 'port.json').is_file())):
         raise ValueError(f'Refusing to overwrite an unmanaged console project: {project}')

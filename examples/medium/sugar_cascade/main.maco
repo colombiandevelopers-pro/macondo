@@ -66,10 +66,24 @@ ASSET tiled MAP_BOARD_2 "maps/board_2_pce.json";
 ASSET tile TILE_SWEEP "assets/sweep.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_ngpc.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_ngpc.json";
+#elif MACONDO_WSWAN
+ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_wswan.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_wswan.json";
+#elif MACONDO_LYNX
+ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_lynx.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_lynx.json";
+#elif MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_tms.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_tms.json";
 #elif MACONDO_SNES
 ASSET tile TILE_SWEEP "assets/sweep_snes.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_snes.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_snes.json";
+#elif MACONDO_DESKTOP
+ASSET tile TILE_SWEEP "assets/sweep.png";
 #else
 ASSET tile TILE_SWEEP "assets/sweep.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1.json";
@@ -94,7 +108,7 @@ ASSET font FONT_MAIN "assets/fonts/default.ttf";
 #include "flow/board.maco"
 #include "flow/input.maco"
 #include "flow/scenes.maco"
-#include "entities/cursor.maco"
+#include "entities/slots.maco"
 #include "entities/board_workers.maco"
 #include "entities/controller.maco"
 
@@ -108,9 +122,8 @@ WORLD {
     set_font(FONT_MAIN);
     set_text_color(1);
 #endif
-    spawn(Controller, 0, 0);
     spawn(BoardSetup, 0, 0);
     spawn(BoardScanner, 0, 0);
     spawn(BoardPopper, 0, 0);
-    spawn(Cursor, 0, 0);
+    spawn(Controller, 0, 0);
 }

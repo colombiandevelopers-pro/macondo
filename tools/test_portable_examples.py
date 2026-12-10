@@ -67,12 +67,14 @@ class PortableExamples(unittest.TestCase):
 
     def test_nes_hud_and_scroll_writes_are_scheduled_safely(self):
         source = (ROOT / 'src/ports/native/plat_nes.c').read_text(encoding='ascii')
+        support = (ROOT / 'src/ports/nes/support.s').read_text(encoding='ascii')
         frame = source[source.index('void plat_end_frame'):]
         self.assertIn('if (tiled) draw_hud();\n        ppu_on_all();', frame)
         self.assertIn('queue_frame_update(tiled, stream_needed, stream_edge, camera_col, small_change,', frame)
         self.assertNotIn('ring_rebase', frame)
-        self.assertIn('scroll(0, 0);\n    ppu_wait_nmi();', frame)
-        self.assertIn('PPU_STATUS & 0x40', frame)
+        self.assertIn('scroll(0, 0);\n    maco_frame_ready = 1;\n    ppu_wait_nmi();', frame)
+        self.assertIn('_maco_nes_nmi_split', support)
+        self.assertIn('bit $2002', support)
         self.assertIn('set_vram_update(text_buffer)', source)
         self.assertNotIn('if (tiled) draw_hud();\n    if (fade_level', frame)
 

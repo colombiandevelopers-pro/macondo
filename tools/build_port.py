@@ -496,9 +496,30 @@ def prepare_neslib_native_audio(neslib, dest, disable_famitone=True, error_cls=B
         crt_text = crt_text.replace('.define FT_SFX_ENABLE   1', '.define FT_SFX_ENABLE   0', 1)
         crt_text = crt_text.replace('jsr FamiToneInit', '; FamiTone disabled for Macondo native tones', 1)
     crt_copy.write_text(crt_text, encoding='ascii')
+    neslib_copy = dest / 'neslib.sinc'
+    text = neslib_copy.read_text(encoding='ascii')
+    nmi_tokens = (
+        '@doUpdate:\n\n\tlda #>OAM_BUF\t\t;update OAM',
+        '@skipAll:\n\n\tlda <PPU_MASK_VAR\n\tsta PPU_MASK',
+    )
+    if any(text.count(token) != 1 for token in nmi_tokens):
+        raise error_cls('Unsupported neslib revision: NMI hooks are unavailable for scroll split')
+    text = text.replace(
+        '\t.export _nesclock\n',
+        '\t.export _nesclock\n\t.import _maco_nes_nmi_commit, _maco_nes_nmi_split\n',
+        1,
+    )
+    text = text.replace(
+        '@doUpdate:\n\n\tlda #>OAM_BUF\t\t;update OAM',
+        '@doUpdate:\n\n\tjsr _maco_nes_nmi_commit\n\tbne @commitFrame\n\tjmp @skipUpd\n\n@commitFrame:\n\tlda #>OAM_BUF\t\t;update OAM',
+        1,
+    )
+    text = text.replace(
+        '@skipAll:\n\n\tlda <PPU_MASK_VAR\n\tsta PPU_MASK',
+        '@skipAll:\n\n\tlda <PPU_MASK_VAR\n\tsta PPU_MASK\n\tand #%00011000\n\tbeq @noMacoSplit\n\tjsr _maco_nes_nmi_split\n@noMacoSplit:',
+        1,
+    )
     if disable_famitone:
-        neslib_copy = dest / 'neslib.sinc'
-        text = neslib_copy.read_text(encoding='ascii')
         required = (
             'jsr FamiToneUpdate',
             '_music_play=FamiToneMusicPlay',
@@ -513,7 +534,7 @@ def prepare_neslib_native_audio(neslib, dest, disable_famitone=True, error_cls=B
         text = text.replace('_music_stop=FamiToneMusicStop', '_music_stop:\n\trts', 1)
         text = text.replace('_music_pause=FamiToneMusicPause', '_music_pause:\n\trts', 1)
         text = text.replace('.include "famitone2.sinc"', '; FamiTone disabled for Macondo native tones', 1)
-        neslib_copy.write_text(text, encoding='ascii')
+    neslib_copy.write_text(text, encoding='ascii')
     return crt_copy
 
 

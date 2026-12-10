@@ -1302,6 +1302,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         lines += c_array(ctype, 'maco_spr_palette', [c for p in spr_palettes for c in p], '0x{:04x}')
     # Pre-faded palettes (levels 0..8) avoid multiplications at run time.
     if not no_runtime_palette:
+        if port == 'nes' and level_data is None:
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKGFX")', '#endif']
         for name, palettes in (('bg', bg_palettes), ('spr', spr_palettes)):
             flat = [c for p in palettes for c in p]
             levels = range(5) if port == 'nes' else range(9)
@@ -1309,6 +1311,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                              [_fade_color(port, c, level) for level in levels for c in flat],
                              '0x{:04x}')
             lines.append(f'#define MACO_{name.upper()}_FADE_STRIDE {len(flat)}')
+        if port == 'nes' and level_data is None:
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
     sky_native = quantize(sky, port)[0]
     lines.append(f'#define MACO_SKY_COLOR 0x{sky_native:04x}')
     top = max(i for i, _, _ in sprite_info)
@@ -1334,12 +1338,16 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     if level_data is None:
         # Metatile quarters: TL, TR, BL, BR tile numbers and palettes; index 0 = sky.
         # The precomputed-column ports do not need these at run time.
+        if port == 'nes':
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKMAP")', '#endif']
         if port not in ('zx', 'cpc', 'atari7800'):
             lines += c_array('uint8_t' if port in ('gbc', 'c64', 'vic20', 'atari8', 'atari5200') else 'uint16_t',
                              'maco_meta_tile', meta_tile)
         if port not in ('zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'vic20'):
             lines += c_array('uint8_t', 'maco_meta_pal', meta_pal)
         lines += c_array('uint8_t', 'maco_meta_solid', meta_solid_values)
+        if port == 'nes':
+            lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
         if port == 'nes' and map_cells:
             lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKMAP")', '#endif']
             boot_modes = []
@@ -1449,12 +1457,16 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             lines.append('#define maco_unpack_rom()')
     else:
         lines.append('#define maco_unpack_rom()')
+    if port == 'nes' and level_data is None:
+        lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKGFX")', '#endif']
     for kind, prefix in ((ASSET_MUSIC, 'music'), (ASSET_SOUND, 'sfx')):
         ident, notes = audio.get(kind, (0, [(0, 1)]))
         lines.append(f'#define MACO_{prefix.upper()}_ID {ident}')
         lines.append(f'#define MACO_{prefix.upper()}_LEN {len(notes)}')
         lines += c_array('uint16_t', f'maco_{prefix}_period', [n[0] for n in notes])
         lines += c_array('uint8_t', f'maco_{prefix}_frames', [n[1] for n in notes])
+    if port == 'nes' and level_data is None:
+        lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
     if pce_banked:
         packer = PceBankPacker()
         bg_desc = packer.add(b''.join(bg_tiles)) or [(0, 0, 0)]

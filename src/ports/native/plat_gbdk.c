@@ -62,7 +62,7 @@
 #define LOAD_SHIFT (-1)
 #define HUD_COL0 6
 #define SPR_TILE_BASE 0
-#define SPLIT_LINE 39
+#define SPLIT_LINE 38
 #endif
 
 /* The SMS hides its leftmost column (scroll artefacts): text starts at 1. */
@@ -200,7 +200,12 @@ static void put_cell(uint8_t col, uint8_t row, uint8_t tile) {
 static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
     uint8_t meta, q;
     if (loaded_level == 0xFF || wc < 0 || wc >= 80) { *pal = MACO_FONT_PALETTE; return 0; }
+#if MACO_MAP_OVERLAY
+    meta = maco_overlay_active ? (uint8_t)maco_map_get((uint8_t)(wc >> 1), wr >> 1)
+                               : level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+#else
     meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+#endif
     q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (wc & 1));
     *pal = maco_meta_pal[q];
     return (uint8_t)maco_meta_tile[q];
@@ -256,6 +261,13 @@ static void write_column(int16_t wc) {
 }
 
 #if MACO_MAP_OVERLAY
+#define GBDK_OVERLAY_DIRTY_MAX 32
+static uint8_t overlay_dirty_x[GBDK_OVERLAY_DIRTY_MAX];
+static uint8_t overlay_dirty_y[GBDK_OVERLAY_DIRTY_MAX];
+static uint8_t overlay_dirty_count;
+static uint8_t overlay_dirty_full;
+static uint8_t overlay_direct;
+
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     const uint8_t* cells;
     if (tx >= 40 || ty >= 15) return 0;
@@ -263,10 +275,10 @@ uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     return cells[(uint16_t)ty * 40 + tx];
 }
 
-void plat_map_dirty(uint8_t tx, uint8_t ty) {
+static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     uint8_t meta, r, c;
-    if (tx >= 40 || ty >= 15) return;
     meta = (uint8_t)maco_map_get(tx, ty);
+#if defined(__TARGET_gb)
     for (r = 0; r < 2; r++) {
         uint8_t row = (uint8_t)(NT_ROW_OFFSET + ty * 2 + r);
         if (row < FIRST_WORLD_ROW + NT_ROW_OFFSET ||
@@ -274,22 +286,72 @@ void plat_map_dirty(uint8_t tx, uint8_t ty) {
         for (c = 0; c < 2; c++) {
             uint8_t col = (uint8_t)((tx * 2 + c) & 31);
             uint8_t q = (uint8_t)(meta * 4 + r * 2 + c);
-#if defined(__TARGET_gb)
             set_bkg_tile_xy(col, row, maco_meta_tile[q]);
             if (MACO_COLOR_GB) {
                 VBK_REG = 1;
                 set_bkg_tile_xy(col, row, maco_meta_pal[q]);
                 VBK_REG = 0;
             }
-#else
-            set_bkg_tile_xy(col, row, maco_meta_tile[q]);
-#endif
         }
     }
+#else
+    __asm__("di");
+    for (r = 0; r < 2; r++) {
+        uint8_t row = (uint8_t)(NT_ROW_OFFSET + ty * 2 + r);
+        if (row < FIRST_WORLD_ROW + NT_ROW_OFFSET ||
+            row >= FIRST_WORLD_ROW + NT_ROW_OFFSET + LEVEL_ROWS) continue;
+        for (c = 0; c < 2; c++) {
+            uint8_t col = (uint8_t)((tx * 2 + c) & 31);
+            uint8_t q = (uint8_t)(meta * 4 + r * 2 + c);
+            put_cell(col, row, maco_meta_tile[q]);
+        }
+    }
+    __asm__("ei");
+#endif
+}
+
+void plat_map_dirty(uint8_t tx, uint8_t ty) {
+    uint8_t i;
+    if (tx >= 40 || ty >= 15) return;
+    if (overlay_direct) {
+        write_overlay_cell(tx, ty);
+        return;
+    }
+    if (overlay_dirty_full) return;
+    for (i = 0; i < overlay_dirty_count; ++i) {
+        if (overlay_dirty_x[i] == tx && overlay_dirty_y[i] == ty) return;
+    }
+    if (overlay_dirty_count >= GBDK_OVERLAY_DIRTY_MAX) {
+        overlay_dirty_full = 1;
+        overlay_dirty_count = 0;
+        return;
+    }
+    overlay_dirty_x[overlay_dirty_count] = tx;
+    overlay_dirty_y[overlay_dirty_count] = ty;
+    overlay_dirty_count++;
 }
 
 void plat_map_dirty_all(void) {
-    maco_overlay_apply_all();
+    overlay_dirty_full = 1;
+    overlay_dirty_count = 0;
+}
+
+static void flush_overlay_vblank(void) {
+    uint8_t i, batch;
+    if (!overlay_dirty_count) return;
+#if defined(__TARGET_gb)
+    batch = overlay_dirty_count > 6 ? 6 : overlay_dirty_count;
+#else
+    batch = overlay_dirty_count > 5 ? 5 : overlay_dirty_count;
+#endif
+    for (i = 0; i < batch; ++i) {
+        write_overlay_cell(overlay_dirty_x[i], overlay_dirty_y[i]);
+    }
+    for (i = batch; i < overlay_dirty_count; ++i) {
+        overlay_dirty_x[i - batch] = overlay_dirty_x[i];
+        overlay_dirty_y[i - batch] = overlay_dirty_y[i];
+    }
+    overlay_dirty_count = (uint8_t)(overlay_dirty_count - batch);
 }
 #endif
 
@@ -674,7 +736,15 @@ static void load_view(void) {
     uint8_t i;
     int16_t first = (cam_x >> 3) + LOAD_SHIFT;
     DISPLAY_OFF;
+#if MACO_MAP_OVERLAY
+    overlay_direct = 1;
+#endif
     for (i = 0; i < LOAD_COLS; ++i) write_column(first + i);
+#if MACO_MAP_OVERLAY
+    overlay_direct = 0;
+    overlay_dirty_full = 0;
+    overlay_dirty_count = 0;
+#endif
     loaded_col = first;
     text_force = 1;       /* text cells may have been overwritten */
     DISPLAY_ON;
@@ -706,6 +776,10 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
     } else if (level != 0xFF) {
         cam_x = scroll_x;
         stream_columns();
+#if MACO_MAP_OVERLAY
+        if (overlay_dirty_full) load_view();
+        else flush_overlay_vblank();
+#endif
     }
 #if defined(__TARGET_gb)
     level_scroll = (uint8_t)cam_x;

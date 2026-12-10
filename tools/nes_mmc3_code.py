@@ -233,6 +233,33 @@ def build_code_banked(config, source, pcode, staged, build_directory):
     code, program, translator = generate(pcode.read_bytes(), 'nes', CAPS, 8,
                                          max_array_cells=64, event_segments=True)
     events = sorted(translator.event_names)
+    for fn_name in sorted(translator.function_names):
+        decl = f'void ev_{fn_name}(uint8_t s);'
+        defn = f'\nvoid ev_{fn_name}(uint8_t s) {{'
+        if decl in code and defn in code:
+            code = code.replace(decl, f'{decl}\nvoid maco_thunk_{fn_name}(uint8_t s);', 1)
+            start_idx = code.index(defn) + 1
+            end_idx = code.index('\n}\n', start_idx) + 3
+            body = code[start_idx:end_idx]
+            wrapped = f'#pragma code-name(push, "E_{fn_name}")\n{body}#pragma code-name(pop)\n'
+            code = code[:start_idx] + wrapped + code[end_idx:]
+            code = code.replace(f'ev_{fn_name}(s);', f'maco_thunk_{fn_name}(s);')
+            events.append(fn_name)
+    events = sorted(set(events))
+    init_sig = '\nvoid maco_init_vars(void) {\n    uint16_t i;\n'
+    world_sig = '\n}\nvoid maco_event_world(void) {'
+    if init_sig in code and world_sig in code:
+        code = code.replace(
+            init_sig,
+            '\n#pragma code-name(push, "E_init_vars")\nvoid ev_init_vars(uint8_t s) {\n    uint16_t i;\n    (void)s;\n',
+            1,
+        ).replace(
+            world_sig,
+            '\n}\n#pragma code-name(pop)\nvoid maco_thunk_init_vars(uint8_t s);\n'
+            'void maco_init_vars(void) { maco_thunk_init_vars(0); }\nvoid maco_event_world(void) {',
+            1,
+        )
+        events = sorted(set(events) | {'init_vars'})
     map_count = max(1, sum(1 for _ident, kind, _rel in program.assets if kind == 4))
     try:
         asset_text = build_assets(program.assets, source, 'nes', SKY_DEFAULT, 0)

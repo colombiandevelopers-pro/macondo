@@ -67,7 +67,9 @@ void user_init(void) {
 }
 #define SATURN_MAX_DIRTY 48
 typedef struct { uint16_t x0, y0, x1, y1; } SaturnRect;
-static uint16_t bg_cache[320 * 240];
+/* Stage the converted 320x240 background in uncached Low Work RAM so High RAM
+   has enough room for large native AOT assets and runtime buffers. */
+static uint16_t *const bg_cache = (uint16_t *)0x20200000u;
 static const ConsoleImage *bg_cached_img;
 static const ConsoleImage *buf_bg[2];
 static SaturnRect buf_dirty[2][SATURN_MAX_DIRTY];
