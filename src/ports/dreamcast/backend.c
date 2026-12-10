@@ -12,7 +12,7 @@
 /* Boot diagnostics must never draw through KOS's framebuffer console. Its
  * boot-time 640x480 stride is incompatible with our 320x240 game buffers. */
 KOS_INIT_FLAGS(INIT_DEFAULT | INIT_QUIET);
-#define PCM_BYTES 32768
+#define PCM_BYTES 16384
 static snd_stream_hnd_t stream;
 static int16_t pcm_buffer[PCM_BYTES/2] __attribute__((aligned(32)));
 /* The PVR exposes two field-address registers. KOS only programs the second

@@ -84,6 +84,7 @@ CORE_VALUES = {
     'parallel-n64-rspplugin': 'cxd4',
     'parallel-n64-cpucore': 'cached_interpreter',
     'vice_vic20_memory_expansions': '24kB',
+    'applewin_machine': 'Apple //e (enhanced)',
 }
 
 

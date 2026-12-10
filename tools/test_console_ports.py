@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import struct
 import subprocess
@@ -14,6 +15,7 @@ from unittest.mock import Mock
 import build_console_ports as console
 import build_port
 import bootstrap_console_sdks as bootstrap
+import setup_dreamcast_sdk as dreamcast
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPILER = os.environ.get('MACO_TEST_COMPILER')
@@ -86,6 +88,28 @@ class ValidationTests(unittest.TestCase):
                         console.build(config, port, root / 'game.maco', compiled, output, Mock(), build_port.BuildError)
                     prepare.assert_called_once()
                 self.assertEqual(output.read_bytes(), b'previous user output')
+
+
+class DreamcastEnvironmentTests(unittest.TestCase):
+    def test_paths_are_relative_to_the_environment_file(self):
+        with tempfile.TemporaryDirectory() as name:
+            base = Path(name) / '.toolchain/console-ports'
+            kos, sh, arm = base / 'dreamcast', base / 'sh4-toolchain/sh-elf', base / 'arm-dc-toolchain/arm-eabi'
+            text = dreamcast.environment_text(base / 'dreamcast-macondo.env', kos, sh, arm)
+            self.assertIn('MACONDO_DC_BASE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"\n', text)
+            self.assertIn('export KOS_BASE="$MACONDO_DC_BASE/dreamcast"\n', text)
+            self.assertIn('export KOS_CC_BASE="$MACONDO_DC_BASE/sh4-toolchain/sh-elf"\n', text)
+            self.assertIn('export DC_ARM_BASE="$MACONDO_DC_BASE/arm-dc-toolchain/arm-eabi"\n', text)
+            self.assertIn('export KOS_GENROMFS="$MACONDO_DC_BASE/dreamcast/utils/genromfs/genromfs"\n', text)
+            self.assertNotIn(Path(name).as_posix(), text)
+
+    def test_tools_outside_the_tree_stay_absolute(self):
+        with tempfile.TemporaryDirectory() as name:
+            base = Path(name) / '.toolchain/console-ports'
+            outside = Path(name) / 'external/kos'
+            text = dreamcast.environment_text(base / 'dreamcast-macondo.env', outside,
+                                              base / 'sh4-toolchain/sh-elf', base / 'arm-dc-toolchain/arm-eabi')
+            self.assertIn('export KOS_BASE=' + shlex.quote(dreamcast.shell_path(outside)) + '\n', text)
 
 
 @unittest.skipUnless(COMPILER, 'Set MACO_TEST_COMPILER to a freshly built macoc')

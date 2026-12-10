@@ -8,6 +8,10 @@ Macondo is a retro game engine for multiple platforms. It generates games that a
 
 The complete English guide, including the function matrix, per-platform limits, SDK and emulator setup, FAQ and glossary, is in **[documentation/macondo.html](documentation/macondo.html)**.
 
+## Community and support
+
+Macondo has a Discord server for **questions, news and bug reports**: <https://discord.gg/wg8GFz2EU>. Join to ask for help, follow engine updates and report issues with the compiler, runtime, IDE or any console export. When reporting a bug, include the target platform, the `macoc` command you ran, the script or a minimal reproduction, and the full compiler output.
+
 ## What Macondo does
 
 - **One script, many targets.** Desktop, 8-bit, 16-bit, 32-bit, disc-based consoles and portables share the same language. `#if` branches adapt assets and functions without duplicating the game.

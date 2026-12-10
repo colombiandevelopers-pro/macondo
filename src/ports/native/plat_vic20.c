@@ -35,6 +35,7 @@ static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,4
 uint8_t maco_keys, maco_pressed;
 static uint8_t loaded_level = 255;
 static int16_t loaded_col = -1;
+static uint8_t vbl_line;
 static uint8_t fade_level, fade_target, fade_delay, fade_count;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t text_force;
@@ -46,16 +47,13 @@ static uint8_t text_count, shown_count;
 typedef struct { uint8_t graph; int16_t x, y; uint8_t flip; } QueuedSprite;
 static QueuedSprite queue[8];
 static uint8_t queue_count;
-static uint8_t dirty_col[32], dirty_row[32], dirty_count;
+static uint8_t dirty_col[16], dirty_row[16], dirty_count;
+static uint16_t dirty_at[16];
 
 #define WORLD_ROW0 (MACO_CAM_Y / 8)
 
 static uint8_t bg_color(void) {
     return (uint8_t)maco_bg_fade[fade_level * MACO_BG_FADE_STRIDE + 1];
-}
-
-static uint8_t sprite_color(uint8_t palette) {
-    return (uint8_t)maco_spr_fade[fade_level * MACO_SPR_FADE_STRIDE + palette * 16 + 1];
 }
 
 static const uint16_t row22[CELL_H] = {
@@ -106,20 +104,14 @@ static void draw_view(int16_t first) {
 
 static void restore_dirty(void) {
     uint8_t i;
+    if (loaded_level == 0xFF) {
+        for (i = 0; i < dirty_count; ++i) M_SCREEN[dirty_at[i]] = 0;
+        dirty_count = 0;
+        return;
+    }
     for (i = 0; i < dirty_count; ++i)
         write_cell(loaded_col + dirty_col[i], dirty_col[i], dirty_row[i]);
     dirty_count = 0;
-}
-
-static void mark_dirty(uint8_t col, uint8_t row) {
-    uint8_t i;
-    for (i = 0; i < dirty_count; ++i)
-        if (dirty_col[i] == col && dirty_row[i] == row) return;
-    if (dirty_count < sizeof(dirty_col) / sizeof(dirty_col[0])) {
-        dirty_col[dirty_count] = col;
-        dirty_row[dirty_count] = row;
-        dirty_count++;
-    }
 }
 
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
@@ -137,13 +129,16 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
 
 static void draw_texts(void) {
     uint8_t i;
+    static const uint16_t p10[4] = {10000, 1000, 100, 10};
+    uint8_t bgc = bg_color();
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
-        uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
-        uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
+        uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x >> 3);
+        uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y >> 3);
         char digits[7];
         const char *s = t->text;
         uint8_t pad = 0;
+        uint16_t at;
         if (row >= CELL_H) { shown[i] = *t; continue; }
         if (!text_force && i < shown_count &&
             t->text == shown[i].text && t->value == shown[i].value &&
@@ -152,24 +147,33 @@ static void draw_texts(void) {
         }
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
-            uint8_t n = 6;
-            digits[6] = 0;
-            do { digits[--n] = (char)('0' + v % 10); v /= 10; } while (v);
-            if (t->value < 0) digits[--n] = '-';
-            s = &digits[n];
+            uint8_t n = 0, k, started = 0;
+            if (t->value < 0) digits[n++] = '-';
+            for (k = 0; k < 4; ++k) {
+                uint16_t unit = p10[k];
+                uint8_t d = 0;
+                while (v >= unit) { v -= unit; d++; }
+                if (d || started) { digits[n++] = (char)('0' + d); started = 1; }
+            }
+            digits[n++] = (char)('0' + (uint8_t)v);
+            digits[n] = 0;
+            s = digits;
             pad = 4;
         }
+        at = row22[row] + col;
         while (s && *s && col < CELL_W) {
             uint8_t c = (uint8_t)*s++;
             /* cc65 encodes VIC-20 string literals in PETSCII: A..Z = 0xC1..0xDA */
             if (c >= 0xC1u && c <= 0xDAu) c = (uint8_t)(c - 0x80u);
             else if (c >= 0x61u && c <= 0x7Au) c = (uint8_t)(c - 0x20u);
             if (c < MACO_FONT_FIRST || c >= MACO_FONT_FIRST + MACO_FONT_COUNT) c = '?';
-            put_cell(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST), bg_color());
+            M_SCREEN[at] = (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST);
+            M_COLOR[at] = bgc;
+            at++;
             col++;
             if (pad) pad--;
         }
-        while (pad-- && col < CELL_W) put_cell(col++, row, 0, bg_color());
+        while (pad-- && col < CELL_W) { M_SCREEN[at++] = 0; col++; }
         shown[i] = texts[i];
     }
     shown_count = text_count;
@@ -292,6 +296,7 @@ void plat_init(void) {
     queue_count = dirty_count = 0;
     music_on = sfx_on = 0;
 
+    vbl_line = VIC.upperborder >= 32u ? 115u : 105u;
     VIC.charsperline = CELL_W;
     VIC.linecount = (uint8_t)(CELL_H << 1);   /* bits 1..6 are the row count */
     VIC.addr = 0xCE;                  /* screen $1000 (0xC0), charset $1800 (0x0E) */
@@ -326,25 +331,35 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 
 static void draw_sprites(void) {
     uint8_t n, q;
+    const uint8_t *spr_fade = &maco_spr_fade[(uint16_t)fade_level * MACO_SPR_FADE_STRIDE];
     for (n = 0; n < queue_count; ++n) {
         uint8_t slot = maco_sprite_slot[queue[n].graph];
         uint8_t base;
-        int16_t sx, sy;
+        int16_t c0, r0;
+        const uint8_t *qp;
         if (slot == 0xFF) continue;
-        base = maco_sprite_base[slot];
-        sx = queue[n].x - 4;
-        sy = queue[n].y - 2;
+        base = (uint8_t)(MACO_BG_TILE_COUNT + maco_sprite_base[slot]);
+        c0 = (queue[n].x - 4) >> 3;
+        r0 = (queue[n].y - 2) >> 3;
+        qp = &maco_sprite_qpal[slot * 4];
         for (q = 0; q < 4; ++q) {
-            uint8_t qx = (q >= 2) ? 8 : 0;
-            uint8_t qy = (q & 1) ? 8 : 0;
-            int16_t px = sx + qx, py = sy + qy;
-            int16_t col = px >> 3, row = py >> 3;
-            uint8_t tile;
-            if (px <= -8 || px >= CELL_W * 8 || py <= -8 || py >= CELL_H * 8) continue;
-            if (col < 0 || col >= CELL_W || row < 0 || row >= CELL_H) continue;
-            tile = (uint8_t)(MACO_BG_TILE_COUNT + base + q);
-            put_cell((uint8_t)col, (uint8_t)row, tile, sprite_color(maco_sprite_qpal[slot * 4 + q]));
-            mark_dirty((uint8_t)col, (uint8_t)row);
+            uint8_t col = (uint8_t)(c0 + (q >= 2 ? 1 : 0));
+            uint8_t row = (uint8_t)(r0 + (q & 1));
+            uint16_t at;
+            uint8_t i;
+            if (col >= CELL_W || row >= CELL_H) continue;
+            at = row22[row] + col;
+            M_SCREEN[at] = (uint8_t)(base + q);
+            M_COLOR[at] = spr_fade[(uint8_t)(qp[q] << 4) + 1];
+            for (i = 0; i < dirty_count; ++i)
+                if (dirty_at[i] == at) goto next_q;
+            if (dirty_count < 16) {
+                dirty_col[dirty_count] = col;
+                dirty_row[dirty_count] = row;
+                dirty_at[dirty_count] = at;
+                dirty_count++;
+            }
+        next_q:;
         }
     }
 }
@@ -361,8 +376,8 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (a->text != b->text || a->value != b->value || a->x != b->x ||
             a->y != b->y || a->is_int != b->is_int) text_changed = 1;
     }
-    while (VIC.rasterline != 0) { }
-    while (VIC.rasterline == 0) { }
+    while (VIC.rasterline >= vbl_line) { }
+    while (VIC.rasterline < vbl_line) { }
     if (level != loaded_level || first != loaded_col) {
         if (level != loaded_level) { loaded_level = level; loaded_col = -1; dirty_count = 0; }
         if (!tiled) draw_view(0);

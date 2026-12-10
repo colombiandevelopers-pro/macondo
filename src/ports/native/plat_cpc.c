@@ -30,19 +30,30 @@ typedef struct { const char *text; int16_t value, x, y; uint8_t is_int; } Text;
 static Text texts[12], shown[12];
 static uint8_t text_count, shown_count;
 
-/* Firmware ink mapping for the four asset-pipeline pens. */
-static const uint8_t cpc_ink[4] = {0, 1, 9, 13};
-/* A coarse fade table: each logical pen reaches black at level 0. */
+static const uint16_t row80[25] = {
+    0, 80, 160, 240, 320, 400, 480, 560, 640, 720,
+    800, 880, 960, 1040, 1120, 1200, 1280, 1360, 1440, 1520,
+    1600, 1680, 1760, 1840, 1920
+};
+typedef struct { uint8_t graph; int16_t x, y; uint8_t flip; } QueuedSprite;
+static QueuedSprite queue[8];
+static uint8_t queue_count;
+static uint8_t box_c0[8], box_c1[8], box_r0[8], box_r1[8], box_count;
+static uint16_t scr_y[200];
+
+/* Gate Array hardware colour indices (0..31) for pens 0..3:
+ * Pen 0 = Blue BG (0x04), Pen 1 = Green Orb/Shadow (0x12),
+ * Pen 2 = White Text/Player (0x0B), Pen 3 = Yellow (0x18). */
 static const uint8_t cpc_fade_ink[9][4] = {
-    {0, 0, 0, 0},
-    {0, 0, 0, 0},
-    {0, 0, 0, 0},
-    {0, 0, 0, 0},
-    {0, 1, 1, 1},
-    {0, 1, 1, 9},
-    {0, 1, 9, 9},
-    {0, 1, 9, 13},
-    {0, 1, 9, 13},
+    {0x14, 0x14, 0x14, 0x14},
+    {0x14, 0x14, 0x14, 0x14},
+    {0x14, 0x14, 0x14, 0x14},
+    {0x14, 0x14, 0x14, 0x14},
+    {0x04, 0x04, 0x00, 0x00},
+    {0x04, 0x16, 0x00, 0x18},
+    {0x04, 0x12, 0x0B, 0x18},
+    {0x04, 0x12, 0x0B, 0x18},
+    {0x04, 0x12, 0x0B, 0x18},
 };
 
 static void psg_write(uint8_t reg, uint8_t value) {
@@ -97,35 +108,42 @@ static uint8_t cpc_scan(uint8_t line) {
     return psg_result;
 }
 
-static void cpc_set_ink(uint8_t pen, uint8_t colour) {
-    psg_reg = pen; psg_val = colour;
+static void cpc_set_ink(uint8_t pen, uint8_t hw_col) {
+    psg_reg = (uint8_t)(pen & 0x1Fu);
+    psg_val = (uint8_t)(0x40u | (hw_col & 0x1Fu));
     __asm
+        ld b, #0x7f
         ld a, (_psg_reg)
+        out (c), a
         ld a, (_psg_val)
-        ld b, a
-        ld c, b
-        ld a, (_psg_reg)
-        call 0xbc32
+        out (c), a
     __endasm;
 }
 
-static uint8_t cpc_set_mode(uint8_t mode) {
-    psg_val = mode;
+static void cpc_set_mode(uint8_t mode) {
+    psg_val = (uint8_t)(0x8Cu | (mode & 3u));
     __asm
+        ld b, #0x7f
         ld a, (_psg_val)
-        call 0xbc0e
+        out (c), a
     __endasm;
-    return 0;
+}
+
+static uint8_t cpc_vsync(void) {
+    __asm
+        ld b, #0xf5
+        in a, (c)
+        and #0x01
+        ld (_psg_result), a
+    __endasm;
+    return psg_result;
 }
 
 static void apply_fade(void) {
     uint8_t i;
     uint8_t level = fade_level > 8 ? 8 : fade_level;
     for (i = 0; i < 4; ++i) cpc_set_ink(i, cpc_fade_ink[level][i]);
-}
-
-static volatile uint8_t *pixel_addr(uint8_t col, uint8_t row, uint8_t y) {
-    return SCREEN + (uint16_t)(row * 8u + y) * 80u + (uint16_t)col * 2u;
+    cpc_set_ink(16, cpc_fade_ink[level][0]);
 }
 
 static void put_tile(uint8_t col, uint8_t row, uint8_t tile) {
@@ -134,13 +152,23 @@ static void put_tile(uint8_t col, uint8_t row, uint8_t tile) {
     uint8_t y;
     if (tile >= MACO_BG_TILE_COUNT || col >= SCREEN_COLS || row >= SCREEN_ROWS) return;
     src = MACO_BG_TILES + (uint16_t)tile * MACO_BG_TILE_BYTES;
-    dst = pixel_addr(col, row, 0);
+    dst = SCREEN + row80[row] + (uint16_t)col * 2u;
     for (y = 0; y < 8; ++y) {
         dst[0] = src[0];
         dst[1] = src[1];
         src += 2;
-        dst += 80;
+        dst += 0x800u;
     }
+}
+
+static void write_cell(int16_t wc, uint8_t screen_col, uint8_t screen_row) {
+    const uint8_t *tiles;
+    if (loaded_level == 0xFF || wc < 0 || wc >= 80 || screen_row >= LEVEL_ROWS) {
+        put_tile(screen_col, screen_row, 0);
+        return;
+    }
+    tiles = (loaded_level ? maco_col_1 : maco_col_0) + (uint16_t)wc * MACO_COL_ROWS;
+    put_tile(screen_col, screen_row, tiles[screen_row]);
 }
 
 static void write_column(int16_t wc, uint8_t screen_col) {
@@ -177,26 +205,47 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
 
 static void draw_texts(void) {
     uint8_t i;
+    static const uint16_t p10[4] = {10000, 1000, 100, 10};
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
-        uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
-        uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
+        Text *s_old = &shown[i];
+        uint8_t col, row;
         char digits[7];
         const char *s = t->text;
+        uint8_t pad = 0;
+        if (!text_force && i < shown_count &&
+            t->text == s_old->text && t->value == s_old->value &&
+            t->x == s_old->x && t->y == s_old->y && t->is_int == s_old->is_int) {
+            continue;
+        }
+        col = t->x < 0 ? 0 : (uint8_t)(t->x >> 3);
+        row = t->y < 0 ? 0 : (uint8_t)(t->y >> 3);
         if (row >= SCREEN_ROWS) { shown[i] = *t; continue; }
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
-            uint8_t n = 6;
-            digits[6] = 0;
-            do { digits[--n] = (char)('0' + v % 10); v /= 10; } while (v);
-            if (t->value < 0) digits[--n] = '-';
-            s = &digits[n];
+            uint8_t n = 0, k, started = 0;
+            if (t->value < 0) digits[n++] = '-';
+            for (k = 0; k < 4; ++k) {
+                uint16_t unit = p10[k];
+                uint8_t d = 0;
+                while (v >= unit) { v -= unit; d++; }
+                if (d || started) { digits[n++] = (char)('0' + d); started = 1; }
+            }
+            digits[n++] = (char)('0' + (uint8_t)v);
+            digits[n] = 0;
+            s = digits;
+            pad = 4;
         }
         while (s && *s && col < SCREEN_COLS) {
             uint8_t c = (uint8_t)*s++;
             if (c >= 'a' && c <= 'z') c -= 32;
             if (c < MACO_FONT_FIRST || c >= MACO_FONT_FIRST + MACO_FONT_COUNT) c = '?';
             put_tile(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST));
+            col++;
+            if (pad) pad--;
+        }
+        while (pad-- && col < SCREEN_COLS) {
+            write_cell(loaded_col + col, col, row);
             col++;
         }
         shown[i] = texts[i];
@@ -255,6 +304,9 @@ static void audio_tick(void) {
 
 void plat_init(void) {
     uint16_t i;
+    __asm di __endasm;
+    for (i = 0; i < 200u; ++i)
+        scr_y[i] = (uint16_t)(0xC000u + (uint16_t)(i & 7u) * 0x800u + row80[(uint8_t)(i >> 3)]);
     maco_unpack_rom();
     maco_prepare_tiles();
     loaded_level = 0xFF;
@@ -263,16 +315,16 @@ void plat_init(void) {
     fade_count = 0;
     text_count = shown_count = 0;
     text_force = 1;
+    queue_count = box_count = 0;
     music_on = sfx_on = 0;
     tone_a = tone_b = 0;
     cpc_set_mode(1);
-    for (i = 0; i < 16 * 1024; ++i) SCREEN[i] = 0;
+    for (i = 0; i < 16384u; ++i) SCREEN[i] = 0;
     psg_write(7, 0x38);                    /* tone A/B/C, no noise */
     psg_write(8, 0);
     psg_write(9, 0);
     psg_write(10, 0);
     apply_fade();
-    __asm ei __endasm;
 }
 
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
@@ -281,39 +333,100 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }
 
-void plat_begin_frame(void) { text_count = 0; }
+void plat_begin_frame(void) { text_count = 0; queue_count = 0; }
 
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
-    uint8_t slot, q, yb, srcx;
-    uint8_t base;
-    int16_t sx, sy;
-    if (graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 0xFF) return;
-    base = maco_sprite_base[slot];
-    sx = x - 8;
-    sy = y - 8;
-    for (q = 0; q < 4; ++q) {
-        uint8_t qx = (q & 2) ? 8 : 0;
-        uint8_t qy = (q & 1) ? 8 : 0;
-        const uint8_t *tile = MACO_SPRITE_TILES + (uint16_t)(base + q) * MACO_SPRITE_TILE_BYTES;
-        for (yb = 0; yb < 8; ++yb) {
-            int16_t py = sy + qy + yb;
-            if (py < 0 || py >= 200) continue;
-            for (srcx = 0; srcx < 8; ++srcx) {
-                uint8_t bit = flip ? (uint8_t)(7 - srcx) : srcx;
-                uint8_t value, byte;
-                int16_t px = sx + qx + srcx;
-                uint8_t within = (uint8_t)(bit & 3);
-                if (px < 0 || px >= 320) continue;
-                byte = tile[yb * 2 + (bit >> 2)];
-                value = (uint8_t)(((byte >> within) & 1) | (((byte >> (within + 4)) & 1) << 1));
-                if (!value) continue;
-                {
-                    uint8_t row = (uint8_t)(py >> 3);
-                    uint8_t col = (uint8_t)(px >> 3);
-                    volatile uint8_t *dst = pixel_addr(col, row, (uint8_t)(py & 7));
-                    uint8_t shift = (uint8_t)(6 - (px & 3) * 2);
-                    dst[(px & 7) >> 2] = (uint8_t)((dst[(px & 7) >> 2] & ~(3u << shift)) |
-                                                    ((value << shift) & (3u << shift)));
+    if (graph > MACO_SPRITE_ID_MAX || queue_count == 8) return;
+    queue[queue_count].graph = graph;
+    queue[queue_count].x = x;
+    queue[queue_count].y = y;
+    queue[queue_count].flip = flip;
+    queue_count++;
+}
+
+static void erase_sprite_boxes(void) {
+    uint8_t i, r, c, y;
+    for (i = 0; i < box_count; ++i) {
+        if (loaded_level == 0xFF) {
+            uint8_t y0 = (uint8_t)(box_r0[i] << 3);
+            uint8_t y1 = (uint8_t)((box_r1[i] << 3) + 8u);
+            uint8_t x0 = (uint8_t)(box_c0[i] << 1);
+            uint8_t span = (uint8_t)((box_c1[i] - box_c0[i] + 1u) << 1);
+            for (y = y0; y < y1; ++y) {
+                volatile uint8_t *d = (volatile uint8_t *)scr_y[y] + x0;
+                uint8_t k;
+                for (k = 0; k < span; ++k) d[k] = 0;
+            }
+        } else {
+            for (r = box_r0[i]; r <= box_r1[i]; ++r)
+                for (c = box_c0[i]; c <= box_c1[i]; ++c)
+                    write_cell(loaded_col + c, c, r);
+        }
+    }
+    box_count = 0;
+}
+
+static void draw_sprites(void) {
+    static const uint8_t rev4[16] = {0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15};
+    uint8_t n, q, yb, bx;
+    for (n = 0; n < queue_count; ++n) {
+        uint8_t slot = maco_sprite_slot[queue[n].graph];
+        uint8_t base, flip = queue[n].flip;
+        int16_t sx, sy, c0, c1, r0, r1;
+        uint8_t sh, nsh;
+        if (slot == 0xFF) continue;
+        base = maco_sprite_base[slot];
+        sx = queue[n].x - 8;
+        sy = queue[n].y - 8;
+        c0 = sx >> 3; c1 = (sx + 15) >> 3;
+        r0 = sy >> 3; r1 = (sy + 15) >> 3;
+        if (c1 >= 0 && c0 < SCREEN_COLS && r1 >= 0 && r0 < SCREEN_ROWS && box_count < 8) {
+            box_c0[box_count] = c0 < 0 ? 0 : (uint8_t)c0;
+            box_c1[box_count] = c1 >= SCREEN_COLS ? SCREEN_COLS - 1 : (uint8_t)c1;
+            box_r0[box_count] = r0 < 0 ? 0 : (uint8_t)r0;
+            box_r1[box_count] = r1 >= SCREEN_ROWS ? SCREEN_ROWS - 1 : (uint8_t)r1;
+            box_count++;
+        }
+        sh = (uint8_t)(sx & 3);
+        nsh = (uint8_t)(4u - sh);
+        for (q = 0; q < 4; ++q) {
+            uint8_t qx = flip ? ((q & 2) ? 0 : 8) : ((q & 2) ? 8 : 0);
+            uint8_t qy = (q & 1) ? 8 : 0;
+            const uint8_t *tile = MACO_SPRITE_TILES + (uint16_t)(base + q) * MACO_SPRITE_TILE_BYTES;
+            for (yb = 0; yb < 8; ++yb) {
+                int16_t py = sy + qy + yb;
+                volatile uint8_t *row_ptr;
+                if ((uint16_t)py >= 200u) continue;
+                row_ptr = (volatile uint8_t *)scr_y[(uint8_t)py];
+                for (bx = 0; bx < 2; ++bx) {
+                    uint8_t b = tile[yb * 2 + bx];
+                    int16_t px0, dcol;
+                    if (!b) continue;
+                    if (flip) b = (uint8_t)(rev4[b & 0x0Fu] | (rev4[b >> 4] << 4));
+                    px0 = sx + qx + (int16_t)((flip ? (1u - bx) : bx) << 2);
+                    dcol = px0 >> 2;
+                    if (!sh) {
+                        if ((uint16_t)dcol < 80u) {
+                            uint8_t m = (uint8_t)((b | (b >> 4)) & 0x0Fu);
+                            uint8_t mask = (uint8_t)(m | (m << 4));
+                            row_ptr[dcol] = (uint8_t)((row_ptr[dcol] & ~mask) | b);
+                        }
+                    } else {
+                        uint8_t lo = (uint8_t)(b & 0x0Fu);
+                        uint8_t hi = (uint8_t)(b & 0xF0u);
+                        uint8_t bL = (uint8_t)((lo >> sh) | ((hi >> sh) & 0xF0u));
+                        uint8_t bR = (uint8_t)(((lo << nsh) & 0x0Fu) | (hi << nsh));
+                        if (bL && (uint16_t)dcol < 80u) {
+                            uint8_t m = (uint8_t)((bL | (bL >> 4)) & 0x0Fu);
+                            uint8_t mask = (uint8_t)(m | (m << 4));
+                            row_ptr[dcol] = (uint8_t)((row_ptr[dcol] & ~mask) | bL);
+                        }
+                        if (bR && (uint16_t)(dcol + 1) < 80u) {
+                            uint8_t m = (uint8_t)((bR | (bR >> 4)) & 0x0Fu);
+                            uint8_t mask = (uint8_t)(m | (m << 4));
+                            row_ptr[dcol + 1] = (uint8_t)((row_ptr[dcol + 1] & ~mask) | bR);
+                        }
+                    }
                 }
             }
         }
@@ -332,14 +445,24 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (a->text != b->text || a->value != b->value || a->x != b->x ||
             a->y != b->y || a->is_int != b->is_int) text_changed = 1;
     }
+    {
+        uint16_t w = 8000;
+        while (cpc_vsync() && --w) { }
+        w = 8000;
+        while (!cpc_vsync() && --w) { }
+    }
+    erase_sprite_boxes();
     if (level != loaded_level || first != loaded_col) {
-        if (level != loaded_level) { loaded_level = level; loaded_col = -1; }
+        if (level != loaded_level) { loaded_level = level; loaded_col = -1; box_count = 0; }
         if (!tiled) draw_view(0);
         else if (loaded_col < 0) draw_view(first);
         else if (first == loaded_col + 1) { write_column(first + SCREEN_COLS - 1, SCREEN_COLS - 1); loaded_col = first; }
         else if (first == loaded_col - 1) { write_column(first, 0); loaded_col = first; }
         else draw_view(first);
+        text_force = 1;
+        text_changed = 1;
     }
+    draw_sprites();
     if (text_changed) { draw_texts(); text_force = 0; }
     if (fade_count && !--fade_count) {
         if (fade_level < fade_target) fade_level++;
@@ -348,7 +471,6 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         fade_count = fade_level != fade_target ? fade_delay : 0;
     }
     audio_tick();
-    __asm halt __endasm;
     {
         uint8_t k = cpc_scan(9);
         next = 0;

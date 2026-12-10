@@ -76,20 +76,34 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
 
 static void draw_texts(void) {
     uint8_t i;
+    static const uint16_t p10[4] = {10000, 1000, 100, 10};
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
-        uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
-        uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
+        uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x >> 3);
+        uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y >> 3);
         char digits[7];
         const char __far *s = t->text;
+        uint8_t pad = 0;
         if (row >= CELL_H) { shown[i] = *t; continue; }
+        if (!text_force && i < shown_count &&
+            t->text == shown[i].text && t->value == shown[i].value &&
+            t->x == shown[i].x && t->y == shown[i].y && t->is_int == shown[i].is_int) {
+            continue;
+        }
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
-            uint8_t n = 6;
-            digits[6] = 0;
-            do { digits[--n] = (char)('0' + v % 10); v /= 10; } while (v);
-            if (t->value < 0) digits[--n] = '-';
-            s = &digits[n];
+            uint8_t n = 0, k, started = 0;
+            if (t->value < 0) digits[n++] = '-';
+            for (k = 0; k < 4; ++k) {
+                uint16_t unit = p10[k];
+                uint8_t d = 0;
+                while (v >= unit) { v -= unit; d++; }
+                if (d || started) { digits[n++] = (char)('0' + d); started = 1; }
+            }
+            digits[n++] = (char)('0' + (uint8_t)v);
+            digits[n] = 0;
+            s = digits;
+            pad = 4;
         }
         while (s && *s && col < CELL_W) {
             uint8_t c = (uint8_t)*s++;
@@ -97,7 +111,9 @@ static void draw_texts(void) {
             if (c < MACO_FONT_FIRST || c >= MACO_FONT_FIRST + MACO_FONT_COUNT) c = '?';
             put_cell(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST));
             col++;
+            if (pad) pad--;
         }
+        while (pad-- && col < CELL_W) { put_cell(col, row, 0); col++; }
         shown[i] = texts[i];
     }
     shown_count = text_count;
@@ -108,10 +124,10 @@ static void apply_palette(void) {
                               (uint16_t)fade_level * MACO_BG_FADE_STRIDE * 2u;
     const uint8_t __far *spr = (const uint8_t __far *)maco_spr_fade +
                                (uint16_t)fade_level * MACO_SPR_FADE_STRIDE * 2u;
-    ws_display_load_palette_color_4bpp(bg, 0, 1);
+    ws_display_load_palette_color_4bpp(bg, 0, MACO_BG_PALETTES);
     /* Sprites use palettes 8-15; loading the background palette here made
        actors either transparent or the wrong colour. */
-    ws_sprite_load_palette_color_4bpp(spr, 0, 1);
+    ws_sprite_load_palette_color_4bpp(spr, 0, MACO_SPR_PALETTES);
 }
 
 void maco_fade(uint8_t fade_in, uint16_t frames) {
@@ -208,21 +224,22 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }
 
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
-    uint8_t slot, base, q, n;
+    uint8_t slot, base, pal, q, n;
     int16_t sx, sy;
     if (graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 0xFF) return;
     if (sprite_count >= 8) return;
     base = maco_sprite_base[slot];
+    pal = maco_sprite_pal[slot];
     sx = x - 8;
     sy = y - 8;
     n = sprite_count * 4;
     sprite_count++;
     for (q = 0; q < 4; ++q) {
-        uint8_t qx = (q & 2) ? 8 : 0;
+        uint8_t qx = flip ? ((q & 2) ? 0 : 8) : ((q & 2) ? 8 : 0);
         uint8_t qy = (q & 1) ? 8 : 0;
         int16_t px = sx + qx, py = sy + qy;
         uint16_t attr = WS_SPRITE_ATTR_TILE((uint16_t)(SPRITE_TILE_BASE + base + q)) |
-                        WS_SPRITE_ATTR_PALETTE(0) | WS_SPRITE_ATTR_PRIORITY;
+                        WS_SPRITE_ATTR_PALETTE(pal) | WS_SPRITE_ATTR_PRIORITY;
         if (flip) attr |= WS_SPRITE_ATTR_FLIP_H;
         sprites1.entry[n + q].attr = attr;
         sprites1.entry[n + q].y = (uint8_t)py;
@@ -232,10 +249,13 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 
 static void finish_sprites(void) {
     uint8_t i;
-    for (i = sprite_count * 4; i < 32; ++i) {
+    uint8_t count = (uint8_t)(sprite_count * 4u);
+    for (i = count; i < 32; ++i) {
         sprites1.entry[i].attr = 0;
         sprites1.entry[i].y = OFFSCREEN_Y;
     }
+    outportb(WS_SPR_FIRST_PORT, 0);
+    outportb(WS_SPR_COUNT_PORT, count);
 }
 
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
@@ -250,13 +270,20 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (a->text != b->text || a->value != b->value || a->x != b->x ||
             a->y != b->y || a->is_int != b->is_int) text_changed = 1;
     }
-    if (level != loaded_level || first != loaded_col || text_changed) {
+    while (inportb(WS_DISPLAY_LINE_PORT) >= 144u) { }
+    while (inportb(WS_DISPLAY_LINE_PORT) < 144u) { }
+    if (level != loaded_level || first != loaded_col) {
         if (level != loaded_level) { loaded_level = level; loaded_col = -1; }
         if (!tiled) draw_view(0);
         else if (loaded_col < 0) draw_view(first);
         else if (first == loaded_col + 1) write_column(first + CELL_W - 1, CELL_W - 1);
         else if (first == loaded_col - 1) write_column(first, 0);
         else draw_view(first);
+        loaded_col = first;
+        text_force = 1;
+        text_changed = 1;
+    }
+    if (text_changed) {
         draw_texts();
         text_force = 0;
     }

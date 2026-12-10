@@ -682,9 +682,10 @@ static void load_view(void) {
 
 static void stream_columns(void) {
     int16_t first = (cam_x >> 3) + LOAD_SHIFT;
-    if (first == loaded_col) return;
-    if (first == loaded_col + 1) { write_column(first + LOAD_COLS - 1); loaded_col = first; }
-    else if (first == loaded_col - 1) { write_column(first); loaded_col = first; }
+    int16_t diff = first - loaded_col;
+    if (!diff) return;
+    if (diff == 1) { write_column(first + LOAD_COLS - 1); loaded_col = first; }
+    else if (diff == -1) { write_column(first); loaded_col = first; }
     else load_view();
 }
 

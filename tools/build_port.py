@@ -1151,6 +1151,175 @@ def vic20(config, source, pcode, output):
     print(f'Created native VIC-20 PRG: {output}')
 
 
+def _apple2_install_boot0(sdk, suffix, temp, dsk_path, data_len):
+    """Write a 256-byte Disk II Boot0 to Track 0 Sector 0 so the image boots straight into $4000."""
+    num_pages = (data_len + 255) // 256
+    end_page = 0x40 + num_pages
+    if end_page > 0xBF:
+        raise BuildError(f'Apple II GAME binary too large for $4000..$BEFF ({data_len} bytes)')
+    dsk = bytearray(dsk_path.read_bytes())
+    # Sanity-check AppleCommander placed GAME sequentially across ProDOS blocks 7, 9..N.
+    num_blocks = (data_len + 511) // 512
+    idx_lo = dsk[8 * 512:8 * 512 + 256]
+    idx_hi = dsk[8 * 512 + 256:8 * 512 + 512]
+    blocks = [idx_lo[i] | (idx_hi[i] << 8) for i in range(num_blocks)]
+    expected_blocks = [7] + list(range(9, 8 + num_blocks))
+    if blocks != expected_blocks:
+        raise BuildError(f'Unexpected ProDOS block layout for Apple II GAME: {blocks[:10]}')
+    ca65 = require_file(sdk / 'bin' / ('ca65' + suffix), 'ca65 assembler', 'cc65', None)
+    ld65 = require_file(sdk / 'bin' / ('ld65' + suffix), 'ld65 linker', 'cc65', None)
+    asm = f""".setcpu "6502"
+.org $0800
+    .byte $01
+start:
+    sei
+    cld
+    lda #$00
+    sta $26
+    sta $3D
+    sta $3F
+    lda #$40
+    sta $27
+    lda #$0E
+    sta $3E
+wait_hdr:
+    jsr wait_sync
+    cmp #$96
+    bne wait_hdr
+    jsr read44
+    jsr read44
+    cmp $3D
+    bne wait_hdr
+    jsr read44
+    lsr a
+    bcc @even
+    ora #$08
+@even:
+    cmp $3E
+    bne wait_hdr
+    jsr wait_sync
+    cmp #$AD
+    beq read_data
+retry_hdr:
+    jmp wait_hdr
+read_data:
+    lda #$00
+    ldx #$56
+@sec_loop:
+    ldy $C0EC
+    bpl @sec_loop
+    eor $02D6,y
+    dex
+    sta $0300,x
+    bne @sec_loop
+    ldy #$00
+@pri_loop:
+    ldx $C0EC
+    bpl @pri_loop
+    eor $02D6,x
+    sta ($26),y
+    iny
+    bne @pri_loop
+@chk:
+    ldx $C0EC
+    bpl @chk
+    eor $02D6,x
+    bne retry_hdr
+@decode:
+    ldx #$56
+@post_inner:
+    dex
+    bmi @decode
+    lda ($26),y
+    lsr $0300,x
+    rol a
+    lsr $0300,x
+    rol a
+    sta ($26),y
+    iny
+    bne @post_inner
+    inc $27
+    lda $27
+    cmp #${end_page:02X}
+    beq boot_done
+    inc $3E
+    lda $3E
+    cmp #$10
+    bne retry_hdr
+    inc $3D
+    jsr half_step
+    jsr half_step
+    lda #$00
+    ldx $3D
+    cpx #$01
+    bne @set_w
+    lda #$02
+@set_w:
+    sta $3E
+    jmp wait_hdr
+boot_done:
+    lda $C0E8
+    lda #$00
+    sta $73
+    lda #$A0
+    sta $74
+    cli
+    jmp $4000
+wait_sync:
+@w1:
+    lda $C0EC
+    bpl @w1
+    cmp #$D5
+    bne @w1
+@w2:
+    lda $C0EC
+    bpl @w2
+    cmp #$AA
+    bne @w1
+@w3:
+    lda $C0EC
+    bpl @w3
+    rts
+read44:
+    lda $C0EC
+    bpl read44
+    sec
+    rol a
+    sta $3C
+@r2:
+    lda $C0EC
+    bpl @r2
+    and $3C
+    rts
+half_step:
+    ldx $3F
+    lda $C0E0,x
+    inx
+    inx
+    txa
+    and #$06
+    sta $3F
+    tax
+    lda $C0E1,x
+    lda #$40
+    jmp $FCA8
+"""
+    src = temp / 'boot0.s'
+    obj = temp / 'boot0.o'
+    cfg = temp / 'boot0.cfg'
+    out = temp / 'boot0.bin'
+    src.write_text(asm, encoding='ascii')
+    cfg.write_text('MEMORY { ZP: start=0, size=$100; RAM: start=$0800, size=$100; }\n'
+                   'SEGMENTS { CODE: load=RAM, type=ro; }\n', encoding='ascii')
+    run([ca65, str(src), '-o', str(obj)], temp)
+    run([ld65, '-C', str(cfg), str(obj), '-o', str(out)], temp)
+    boot0 = out.read_bytes()
+    if len(boot0) > 256:
+        raise BuildError(f'Apple II Boot0 exceeded 256 bytes ({len(boot0)})')
+    dsk[0:256] = boot0.ljust(256, b'\x00')
+    dsk_path.write_bytes(dsk)
+
+
 def apple2(config, source, pcode, output):
     """Apple II: HGR software renderer and a ProDOS disk image."""
     sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
@@ -1207,6 +1376,7 @@ def apple2(config, source, pcode, output):
             raise BuildError(f'AppleCommander failed to add GAME: {error}') from error
         if staged.stat().st_size != 143360:
             raise BuildError('AppleCommander did not produce a 140 KiB ProDOS disk')
+        _apple2_install_boot0(sdk, suffix, temp, staged, len(data))
         os.replace(staged, output)
         print(f'Apple II: {len(data):,} binary bytes, {translator.array_cells} array cells')
     from console_binary import validate_native_console_artifact

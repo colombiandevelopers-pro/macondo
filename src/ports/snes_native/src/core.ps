@@ -177,13 +177,13 @@ brl __local_0
 +
 ; gtst finished; t 2381
 ; load 0
-; type 16 reg 0x1f2 extra 0x485fed20
+; type 16 reg 0x1f2 extra 0x7affeb50
 ; ld2 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda 3 + __maco_array_load_locals + 1,s
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x1f2 extra 0x485fed20
+; type 16 reg 0x1f2 extra 0x7affeb50
 ; ld2 [sp,7],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -247
 lda 7 + __maco_array_load_locals + 1,s
@@ -344,13 +344,13 @@ brl __local_5
 +
 ; gtst finished; t 5985
 ; load 0
-; type 16 reg 0x1f2 extra 0x485fed20
+; type 16 reg 0x1f2 extra 0x7affeb50
 ; ld2 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda 3 + __maco_array_store_locals + 1,s
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x1f2 extra 0x485fed20
+; type 16 reg 0x1f2 extra 0x7affeb50
 ; ld2 [sp,7],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -247
 lda 7 + __maco_array_store_locals + 1,s
@@ -1333,7 +1333,7 @@ jmp.w __local_35
 __local_34:
 ; gsym_addr t 25396 a 26059 ind 26059
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fea20
+; type 0 reg 0x1f2 extra 0x7affe850
 ; ld2 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda 3 + __maco_abs_locals + 1,s
@@ -2965,14 +2965,14 @@ brl __local_81
 ; VT_jmp r 61288 t 0 ji 1 inv 1 vtop->c.i 61114
 ; gtst finished; t 61114
 ; load 0
-; type 12 reg 0x1f2 extra 0x485fee4c
+; type 12 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -4 + __maco_str_tonum_locals + 1,s
 sta.b tcc__r0
 ; pushit type 0xc
 ; load 1
-; type 0 reg 0xf2 extra 0x485fee4c
+; type 0 reg 0xf2 extra 0x7affec7c
 ; ld4 #(sp) + -4,tcc__r1 (fr 0xf2 ft 0x0 fc 0xfffffffc)
 stz.b tcc__r1h
 tsa
@@ -2986,12 +2986,12 @@ inc.b tcc__r1
 inc.b tcc__r1
 ; endpush
 ; load 2
-; type 0 reg 0x101 extra 0x485fee4c
+; type 0 reg 0x101 extra 0x7affec7c
 ; ld2 [tcc__r1,0],tcc__r2
 lda.b [tcc__r1]
 sta.b tcc__r2
 ; load 1
-; type 12 reg 0xf0 extra 0x485fee4c
+; type 12 reg 0xf0 extra 0x7affec7c
 ; ld2 #10,tcc__r1
 lda.w #10
 sta.b tcc__r1
@@ -3070,7 +3070,7 @@ lda.b tcc__r1
 sbc.w #48
 sta.b tcc__r1
 ; load 0
-; type 0 reg 0x1 extra 0x485fee4c
+; type 0 reg 0x1 extra 0x7affec7c
 ; mov tcc__r1, tcc__r0
 lda.b tcc__r1
 sta.b tcc__r0
@@ -3124,7 +3124,7 @@ inc.b tcc__r0
 lda.b tcc__r4
 sta.b [tcc__r0]
 ; load 0
-; type 12 reg 0x1f2 extra 0x485fee4c
+; type 12 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -4 + __maco_str_tonum_locals + 1,s
@@ -3150,7 +3150,7 @@ inc.b tcc__r1
 lda.b [tcc__r1]
 sta.b tcc__r2
 ; load 1
-; type 12 reg 0xf0 extra 0x485fee4c
+; type 12 reg 0xf0 extra 0x7affec7c
 ; ld2 #32767,tcc__r1
 lda.w #32767
 sta.b tcc__r1
@@ -3743,7 +3743,7 @@ lda.b tcc__r0
 adc.b tcc__r1
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x1f2 extra 0x485fee4c
+; type 16 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-12],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __tccs_{WLA_FILENAME}_maco_str_append_int_locals + 1,s
@@ -3785,7 +3785,7 @@ lda.b tcc__r1
 sta.b [tcc__r0]
 rep #$20
 ; load 0
-; type 16 reg 0x1f2 extra 0x485feca0
+; type 16 reg 0x1f2 extra 0x7affead0
 ; ld2 [sp,-12],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __tccs_{WLA_FILENAME}_maco_str_append_int_locals + 1,s
@@ -4703,13 +4703,13 @@ lda.b tcc__r0
 adc.b tcc__r1
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0x1f2 extra 0x485fed6c
+; type 0 reg 0x1f2 extra 0x7affeb9c
 ; ld2 [sp,11],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -237
 lda 11 + __maco_str_sub_locals + 1,s
 sta.b tcc__r1
 ; load 2
-; type 0 reg 0x1f2 extra 0x485fed6c
+; type 0 reg 0x1f2 extra 0x7affeb9c
 ; ld2 [sp,-6],tcc__r2
 ; stack adjust: fc + disp - loc - 256 -254
 lda -6 + __maco_str_sub_locals + 1,s
@@ -5100,7 +5100,7 @@ tas
 lda.b tcc__r0
 sta -8 + __maco_str_split_locals + 1,s
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -8 + __maco_str_split_locals + 1,s
@@ -5164,13 +5164,13 @@ jmp.w __local_127
 __local_126:
 ; gsym_addr t 110701 a 111558 ind 111558
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -8 + __maco_str_split_locals + 1,s
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-6],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -250
 lda -6 + __maco_str_split_locals + 1,s
@@ -5183,7 +5183,7 @@ lda.b tcc__r0
 adc.b tcc__r1
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0x1f2 extra 0x485feca0
+; type 0 reg 0x1f2 extra 0x7affead0
 ; ld2 [sp,-2],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -246
 lda -2 + __maco_str_split_locals + 1,s
@@ -5201,7 +5201,7 @@ sta.b tcc__r1
 lda.b tcc__r1
 sta -2 + __maco_str_split_locals + 1,s
 ; load 0
-; type 0 reg 0x1f2 extra 0x485feae0
+; type 0 reg 0x1f2 extra 0x7affe910
 ; ld2 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -248
 lda -4 + __maco_str_split_locals + 1,s
@@ -7549,13 +7549,13 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -6 + __maco_collision_locals + 1,s
 sta.b tcc__r0
 ; load 2
-; type 0 reg 0x101 extra 0x485fee4c
+; type 0 reg 0x101 extra 0x7affec7c
 ; ld2 [tcc__r1,0],tcc__r2
 lda.b [tcc__r1]
 sta.b tcc__r2
@@ -7572,7 +7572,7 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta -4 + __maco_collision_locals + 1,s
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -4 + __maco_collision_locals + 1,s
@@ -7642,13 +7642,13 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -8 + __maco_collision_locals + 1,s
 sta.b tcc__r0
 ; load 2
-; type 0 reg 0x101 extra 0x485fee4c
+; type 0 reg 0x101 extra 0x7affec7c
 ; ld2 [tcc__r1,0],tcc__r2
 lda.b [tcc__r1]
 sta.b tcc__r2
@@ -7665,7 +7665,7 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta -4 + __maco_collision_locals + 1,s
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -4 + __maco_collision_locals + 1,s
@@ -9874,7 +9874,7 @@ bne -
 +
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x3f0 extra 0x485fee60
+; type 16 reg 0x3f0 extra 0x7affec90
 ; ld2 [tccs_{WLA_FILENAME}_random_state + 0], tcc__r1
 lda.l tccs_{WLA_FILENAME}_random_state + 0
 sta.b tcc__r1
@@ -9905,7 +9905,7 @@ bne -
 +
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x3f0 extra 0x485fee60
+; type 16 reg 0x3f0 extra 0x7affec90
 ; ld2 [tccs_{WLA_FILENAME}_random_state + 0], tcc__r1
 lda.l tccs_{WLA_FILENAME}_random_state + 0
 sta.b tcc__r1
@@ -9932,7 +9932,7 @@ xba
 and #$ff00
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x3f0 extra 0x485fee60
+; type 16 reg 0x3f0 extra 0x7affec90
 ; ld2 [tccs_{WLA_FILENAME}_random_state + 0], tcc__r1
 lda.l tccs_{WLA_FILENAME}_random_state + 0
 sta.b tcc__r1
@@ -10141,7 +10141,7 @@ sta.b tcc__r10
 jsr.l tcc__mul
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x3f0 extra 0x485fee60
+; type 16 reg 0x3f0 extra 0x7affec90
 ; ld2 [tccs_{WLA_FILENAME}_random_state + 0], tcc__r1
 lda.l tccs_{WLA_FILENAME}_random_state + 0
 sta.b tcc__r1
@@ -10918,7 +10918,7 @@ jmp.w __local_249
 __local_248:
 ; gsym_addr t 235198 a 235480 ind 235480
 ; load 0
-; type 0 reg 0xf0 extra 0xa68d0000
+; type 0 reg 0xf0 extra 0x87060000
 ; ld2 #1,tcc__r0
 lda.w #1
 sta.b tcc__r0
@@ -10928,7 +10928,7 @@ jmp.w __local_250
 __local_249:
 ; gsym_addr t 235402 a 235683 ind 235683
 ; load 0
-; type 0 reg 0xf0 extra 0xa68d0000
+; type 0 reg 0xf0 extra 0x87060000
 ; ld2 #-1,tcc__r0
 lda.w #65535
 sta.b tcc__r0
@@ -11397,7 +11397,7 @@ brl __local_258
 +
 ; gtst finished; t 245930
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fed80
+; type 0 reg 0x1f2 extra 0x7affebb0
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -11441,7 +11441,7 @@ brl __local_259
 +
 ; gtst finished; t 246971
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fed80
+; type 0 reg 0x1f2 extra 0x7affebb0
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -12773,12 +12773,12 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 0 reg 0x101 extra 0x485fee4c
+; type 0 reg 0x101 extra 0x7affec7c
 ; ld2 [tcc__r1,0],tcc__r0
 lda.b [tcc__r1]
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-10],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -10 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -12833,7 +12833,7 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta.b [tcc__r1]
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -12906,7 +12906,7 @@ sta.b [tcc__r1]
 __local_281:
 ; gsym_addr t 279470 a 280460 ind 280460
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -14766,7 +14766,7 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-12],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -14810,7 +14810,7 @@ lda.l maco_sprite_max + 0
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0x1f2 extra 0x485feb60
+; type 0 reg 0x1f2 extra 0x7affe990
 ; ld2 [sp,-12],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -15104,7 +15104,7 @@ sta.b tcc__r0
 __local_346:
 ; gsym_addr t 329415 a 329612 ind 329612
 ; load 1
-; type 0 reg 0x1f1 extra 0x485fee4c
+; type 0 reg 0x1f1 extra 0x7affec7c
 ; load 10
 ; type 4 reg 0x1f2 extra 0x0
 ; ld4 [sp,-16],tcc__r10
@@ -15152,13 +15152,13 @@ brl __local_347
 +
 ; gtst finished; t 330724
 ; load 0
-; type 0 reg 0x1f2 extra 0x485febc0
+; type 0 reg 0x1f2 extra 0x7affe9f0
 ; ld2 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -246
 lda -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0x1f2 extra 0x485febc0
+; type 0 reg 0x1f2 extra 0x7affe9f0
 ; ld2 [sp,-6],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -244
 lda -6 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -15178,7 +15178,7 @@ sta -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 __local_347:
 ; gsym_addr t 330724 a 331633 ind 331633
 ; load 0
-; type 0 reg 0x1f2 extra 0x485fee4c
+; type 0 reg 0x1f2 extra 0x7affec7c
 ; ld2 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -246
 lda -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -15248,7 +15248,7 @@ brl __local_349
 +
 ; gtst finished; t 332824
 ; load 0
-; type 0 reg 0x1f2 extra 0x485feb60
+; type 0 reg 0x1f2 extra 0x7affe990
 ; ld2 [sp,-10],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -248
 lda -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -15435,7 +15435,7 @@ brl __local_355
 ; VT_jmp r 336822 t 0 ji 1 inv 1 vtop->c.i 336639
 ; gtst finished; t 336639
 ; load 0
-; type 0 reg 0x1f2 extra 0x485febc0
+; type 0 reg 0x1f2 extra 0x7affe9f0
 ; ld2 [sp,-10],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -248
 lda -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s

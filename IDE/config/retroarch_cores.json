@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-09T20:25:40+00:00",
+  "generated": "2026-12-10T00:12:50+00:00",
   "retroarch": "C:\\RetroArch-Win64\\retroarch.exe",
   "cores_dir": "C:\\RetroArch-Win64\\cores",
   "info_dir": "C:\\RetroArch-Win64\\info",
@@ -781,19 +781,19 @@
     },
     "cpc": {
       "label": "Amstrad CPC",
-      "default": "crocods_libretro.dll",
+      "default": "cap32_libretro.dll",
       "cores": [
-        {
-          "file": "crocods_libretro.dll",
-          "id": "crocods",
-          "name": "CrocoDS",
-          "display": "Amstrad - CPC (CrocoDS)"
-        },
         {
           "file": "cap32_libretro.dll",
           "id": "cap32",
           "name": "Caprice32",
           "display": "Amstrad - CPC/GX4000 (Caprice32)"
+        },
+        {
+          "file": "crocods_libretro.dll",
+          "id": "crocods",
+          "name": "CrocoDS",
+          "display": "Amstrad - CPC (CrocoDS)"
         }
       ]
     },

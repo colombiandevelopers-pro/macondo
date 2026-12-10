@@ -137,7 +137,7 @@ PREFERRED = {
     "c64": ("vice_x64sc", "vice_x64", "vice_xscpu64"),
     "wswan": ("mednafen_wswan",),
     "zx": ("fuse",),
-    "cpc": ("crocods", "cap32"),
+    "cpc": ("cap32", "crocods"),
     "apple2": ("applewin",),
     "bbc": ("b2",),
     "vic20": ("vice_xvic",),

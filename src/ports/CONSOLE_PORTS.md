@@ -59,6 +59,12 @@ presence does not mean they are linked into a game.
 & 'C:/Program Files/PyManager/python.exe' tools/setup_ngpc_windows.py
 ```
 
+The generated KallistiOS environment file resolves its paths relative to its
+own location, so moving the kit and the toolchain together keeps Dreamcast
+builds working. Use `tools/setup_dreamcast_sdk.py --env-only` to rewrite it
+without rebuilding KallistiOS, for example after changing `kallistios`,
+`sh4_toolchain` or `dreamcast_arm` in `maco.config`.
+
 All downloaded/built tools remain in `.toolchain/console-ports`: KallistiOS,
 SH4/ARM tools, packaged libyaul/SH2/xorrisofs, libdragon/MIPS64 tools, img4dc,
 source snapshots and archive inventories. Jaguar/Neo Geo reuse the existing
