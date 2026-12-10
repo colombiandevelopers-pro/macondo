@@ -31,8 +31,10 @@ FUNCTION spawn_star_field() {
     star_speed = 1;
 #if STAR_COUNT > 0
     spawn(Star, 24, STAR_TOP);
+#if STAR_COUNT > 1
     star_speed = 2;
     spawn(Star, VIEW_W - 40, STAR_TOP + 40);
+#endif
 #if STAR_COUNT > 2
     star_speed = 1;
     spawn(Star, VIEW_W / 2, STAR_TOP + 76);
@@ -56,7 +58,7 @@ FUNCTION start_stage() {
     game_state = 1;
     kills = 0;
     enemies_alive = 0;
-    player_shot_active = 0;
+    player_shots = 0;
     enemy_shot_active = 0;
     player_hit = 0;
     invuln = INVULN_FRAMES;
@@ -65,12 +67,13 @@ FUNCTION start_stage() {
     shot_cd = 0;
     dual_fire = 0;
     power_pod_active = 0;
-    pod_spawned = 0;
+    pod_wave = 0;
     commander_spawned = 0;
+    boss_hit_cd = 0;
     if (stage == 0) {
-        commander_hp = 3;
+        commander_hp = 4;
     } else {
-        commander_hp = 5;
+        commander_hp = 6;
     }
     clear_scene();
     call(set_stage_background);

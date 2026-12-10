@@ -1,12 +1,23 @@
 // Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
-// Sugar Cascade resource IDs, board geometry and HUD layout.
-// The board is a 6x5 grid stored in individual global variables: console
-// runtimes have no writable arrays, so every cell is a named value and the
-// board routines are explicit case chains.
+// Sugar Cascade resource IDs, Candy Crush states, geometry and console capability tiers.
 
 #define FONT_MAIN 1
+
 #define SPR_CURSOR 10
+#define SPR_SELECT 11
+#define SPR_POP 12
+#define SPR_STRIPE_H 13
+#define SPR_STRIPE_V 14
+#define SPR_WRAPPED 15
+#define SPR_JELLY 16
+#define SPR_CANDY_1 17
+#define SPR_CANDY_2 18
+#define SPR_CANDY_3 19
+#define SPR_CANDY_4 20
+#define SPR_CANDY_5 21
+#define SPR_CANDY_6 22
+#define SPR_BOMB 23
 
 #define TILE_SWEEP 30
 #define MAP_BOARD_1 31
@@ -25,106 +36,236 @@
 #endif
 #define MUSIC_THEME 50
 
+// Rendering tier by hardware capability:
+//   SC_MODE_TILE   : GB, GBC, SMS, GG, NES (tilemap overlay + swap/badge sprites)
+//   SC_MODE_NGPC   : NGPC (3x2 zoomed real-candy sprites under 8-sprite cap)
+//   SC_MODE_SPRITE : Desktop, GBA, SNES, PCE, Genesis (full 6x5 sprite board)
+#if MACONDO_HAS_MAP_OVERLAY
+#define SC_MODE_TILE 1
+#define SC_MODE_NGPC 0
+#define SC_MODE_SPRITE 0
+#define MAX_OVERLAY_SPRITES 1
+#elif MACONDO_NGPC
+#define SC_MODE_TILE 0
+#define SC_MODE_NGPC 1
+#define SC_MODE_SPRITE 0
+#define MAX_OVERLAY_SPRITES 0
+#else
+#define SC_MODE_TILE 0
+#define SC_MODE_NGPC 0
+#define SC_MODE_SPRITE 1
+#if MACONDO_GENESIS
+#define MAX_OVERLAY_SPRITES 0
+#else
+#define MAX_OVERLAY_SPRITES 1
+#endif
+#endif
+
+// Viewport dimensions, camera offset, map origin and screen-space board coordinates.
 #if MACONDO_GB || MACONDO_GBC || MACONDO_GG
 #define VIEW_W 160
 #define VIEW_H 144
+#define CAM_BASE 96
+#define BOARD_MAP_X 2
+#define BOARD_MAP_Y 8
+#define BOARD_SX 32
+#define BOARD_SY 32
+#define CELL_DX 16
+#define CELL_DY 16
+#define SPR_OFF 8
 #elif MACONDO_NGPC
 #define VIEW_W 160
 #define VIEW_H 152
+#define CAM_BASE 88
+#define BOARD_MAP_X 3
+#define BOARD_MAP_Y 9
+#define BOARD_SX 48
+#define BOARD_SY 56
+#define CELL_DX 16
+#define CELL_DY 16
+#define SPR_OFF 8
 #elif MACONDO_GBA
 #define VIEW_W 240
 #define VIEW_H 160
+#define CAM_BASE 80
+#define BOARD_MAP_X 4
+#define BOARD_MAP_Y 7
+#define BOARD_SX 64
+#define BOARD_SY 32
+#define CELL_DX 16
+#define CELL_DY 16
+#define SPR_OFF 8
 #elif MACONDO_SMS
 #define VIEW_W 256
 #define VIEW_H 192
-#elif MACONDO_PCE || MACONDO_SNES
+#define CAM_BASE 48
+#define BOARD_MAP_X 5
+#define BOARD_MAP_Y 6
+#define BOARD_SX 80
+#define BOARD_SY 48
+#define CELL_DX 16
+#define CELL_DY 16
+#define SPR_OFF 8
+#elif MACONDO_PCE
 #define VIEW_W 256
 #define VIEW_H 224
+#define CAM_BASE 16
+#define BOARD_MAP_X 5
+#define BOARD_MAP_Y 4
+#define BOARD_SX 80
+#define BOARD_SY 48
+#define CELL_DX 16
+#define CELL_DY 16
+#define SPR_OFF 8
+#elif MACONDO_SNES
+#define VIEW_W 256
+#define VIEW_H 224
+#define CAM_BASE 0
+#define BOARD_MAP_X 5
+#define BOARD_MAP_Y 3
+// SNES plat_draw_sprite scales virtual 320x240 coords by 4/5 and 14/15 with top-left anchor.
+#define BOARD_SX 100
+#define BOARD_SY 52
+#define CELL_DX 20
+#define CELL_DY 17
+#define SPR_OFF 0
 #elif MACONDO_NES
 #define VIEW_W 256
 #define VIEW_H 240
+#define CAM_BASE 0
+#define BOARD_MAP_X 5
+#define BOARD_MAP_Y 4
+#define BOARD_SX 80
+#define BOARD_SY 64
+#define CELL_DX 16
+#define CELL_DY 16
+#define SPR_OFF 8
 #elif MACONDO_GENESIS
 #define VIEW_W 320
 #define VIEW_H 224
+#define CAM_BASE 16
+#define BOARD_MAP_X 7
+#define BOARD_MAP_Y 4
+#define BOARD_SX 112
+#define BOARD_SY 48
+#define CELL_DX 16
+#define CELL_DY 16
+#define SPR_OFF 8
 #else
 #define VIEW_W 320
 #define VIEW_H 240
+#define CAM_BASE 0
+#define BOARD_MAP_X 7
+#define BOARD_MAP_Y 4
+#define BOARD_SX 112
+#define BOARD_SY 64
+#define CELL_DX 16
+#define CELL_DY 16
+#define SPR_OFF 8
 #endif
 
 #define BOARD_COLS 6
 #define BOARD_ROWS 5
-#define CELL 16
-#define BOARD_X 32
-#define BOARD_Y 32
-#define BOARD_MAP_X 2
-#define BOARD_MAP_Y 2
 #define BOARD_CELLS 30
 
-// HUD.  Labels are one character so the 64-entry NES text queue and the
-// 12-entry Game Boy queue both stay comfortable.
+// States
+#define STATE_TITLE 0
+#define STATE_PLAY 1
+#define STATE_SWAP 2
+#define STATE_POP 3
+#define STATE_FALL 4
+#define STATE_CLEAR 5
+#define STATE_OVER 6
+#define STATE_VICTORY 7
+
+#define SWAP_FRAMES 10
+#define POP_FRAMES 12
+#define FALL_FRAMES 6
+#define CLEAR_FRAMES 110
+
+#define MOVES_LEVEL_1 20
+#define TARGET_LEVEL_1 600
+#define MOVES_LEVEL_2 22
+#define TARGET_LEVEL_2 1400
+
+// HUD layout per screen height/text grid
 #define HUD_VALUE_DX 16
 #if VIEW_W <= 176
 #define HUD_ROW_Y 4
-#define HUD_S_X 4
-#define HUD_M_X 64
-#define HUD_T_X 4
-#define HUD_L_X 64
-#define HUD_C_X 112
-#define HUD_T_Y 120
-#define HUD_L_Y 120
-#define HUD_C_Y 120
+#define HUD_S_X 8
+#define HUD_M_X 120
+#define HUD_J_X 216
+#define HUD_BOT_Y 216
+#define HUD_T_X 8
+#define HUD_L_X 152
+#define HUD_C_X 232
+#define HUD_TITLE_Y 64
+#define HUD_SUB_Y 104
+#define HUD_PROMPT_Y 176
+#define HUD_MSG_Y 96
+#elif MACONDO_SMS
+#define HUD_ROW_Y 4
+#define HUD_S_X 12
+#define HUD_M_X 96
+#define HUD_J_X 168
+#define HUD_BOT_Y 176
+#define HUD_T_X 12
+#define HUD_L_X 112
+#define HUD_C_X 192
+#define HUD_TITLE_Y 48
+#define HUD_SUB_Y 80
+#define HUD_PROMPT_Y 144
+#define HUD_MSG_Y 88
+#elif MACONDO_GBA
+#define HUD_ROW_Y 4
+#define HUD_S_X 16
+#define HUD_M_X 128
+#define HUD_J_X 224
+#define HUD_BOT_Y 216
+#define HUD_T_X 16
+#define HUD_L_X 136
+#define HUD_C_X 224
+#define HUD_TITLE_Y 48
+#define HUD_SUB_Y 88
+#define HUD_PROMPT_Y 168
+#define HUD_MSG_Y 88
+#elif MACONDO_NES
+#define HUD_ROW_Y 8
+#define HUD_S_X 16
+#define HUD_M_X 104
+#define HUD_J_X 184
+#define HUD_BOT_Y 192
+#define HUD_T_X 16
+#define HUD_L_X 128
+#define HUD_C_X 200
+#define HUD_TITLE_Y 56
+#define HUD_SUB_Y 96
+#define HUD_PROMPT_Y 168
+#define HUD_MSG_Y 96
 #elif VIEW_W <= 256
 #define HUD_ROW_Y 4
-#define HUD_S_X 4
-#define HUD_M_X 72
-#define HUD_T_X 136
-#define HUD_L_X 208
-#define HUD_C_X 4
-#define HUD_T_Y 4
-#define HUD_L_Y 4
-#define HUD_C_Y 120
+#define HUD_S_X 16
+#define HUD_M_X 112
+#define HUD_J_X 208
+#define HUD_BOT_Y 192
+#define HUD_T_X 16
+#define HUD_L_X 128
+#define HUD_C_X 216
+#define HUD_TITLE_Y 48
+#define HUD_SUB_Y 88
+#define HUD_PROMPT_Y 168
+#define HUD_MSG_Y 96
 #else
 #define HUD_ROW_Y 4
-#define HUD_S_X 8
-#define HUD_M_X 96
-#define HUD_T_X 176
-#define HUD_L_X 264
-#define HUD_C_X 8
-#define HUD_T_Y 4
-#define HUD_L_Y 4
-#define HUD_C_Y 120
-#endif
-
-#define HUD_TITLE_Y 40
-#define HUD_SUBTITLE_Y 64
-#define HUD_PROMPT_Y 120
-#define HUD_MESSAGE_Y 56
-#define HUD_SUB_MESSAGE_Y 80
-
-#define TARGET_LEVEL_1 300
-#define TARGET_LEVEL_2 800
-#define MOVES_LEVEL_1 12
-#define MOVES_LEVEL_2 14
-#define CLEAR_FRAMES 90
-
-// Some native text layers hold only a handful of queued strings per frame.
-// There the board is shown through a small window that follows the cursor
-// instead of all 30 cells; the underlying board is still 6x5.
-//   SNES 16 slots, PC Engine 12, Neo Geo Pocket Color 10.
-#if MACONDO_SNES
-#define BOARD_VIEWPORT 1
-#define BOARD_VW 4
-#define BOARD_VH 3
-#elif MACONDO_PCE
-#define BOARD_VIEWPORT 1
-#define BOARD_VW 4
-#define BOARD_VH 2
-#elif MACONDO_NGPC
-#define BOARD_VIEWPORT 1
-#define BOARD_VW 3
-#define BOARD_VH 2
-#else
-#define BOARD_VIEWPORT 0
-#define BOARD_VW 6
-#define BOARD_VH 5
+#define HUD_S_X 16
+#define HUD_M_X 128
+#define HUD_J_X 232
+#define HUD_BOT_Y 192
+#define HUD_T_X 16
+#define HUD_L_X 144
+#define HUD_C_X 240
+#define HUD_TITLE_Y 48
+#define HUD_SUB_Y 88
+#define HUD_PROMPT_Y 168
+#define HUD_MSG_Y 96
 #endif

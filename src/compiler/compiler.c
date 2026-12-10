@@ -519,7 +519,8 @@ static bool string_port(uint8_t port) {
 /* Desktop plus the native AOT renderers with a writable scripted map layer. */
 static bool overlay_map_port(uint8_t port) {
     return port == PCODE_PORT_GB || port == PCODE_PORT_GBC ||
-           port == PCODE_PORT_SMS || port == PCODE_PORT_GG;
+           port == PCODE_PORT_SMS || port == PCODE_PORT_GG ||
+           port == PCODE_PORT_NES;
 }
 
 static bool map_port(uint8_t port) {
@@ -828,16 +829,16 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             (!strchr(line + 4, '=') || strchr(line + 4, '[') < strchr(line + 4, '='))) {
             char name[32], *open=strchr(line+4,'['), *end;
             long length; size_t n=(size_t)(open-(line+4)); int id;
-            if (n==0 || n>=sizeof(name) || current_ent>=0 || header.entry_ip!=0xFFFF ||
-                (port!=PCODE_PORT_WINDOWS && port!=PCODE_PORT_LINUX && port!=PCODE_PORT_MACOS && port!=PCODE_PORT_PS1 && port!=PCODE_PORT_DREAMCAST)) {
+            uint16_t max_cells = (port >= PCODE_PORT_GB || port == PCODE_PORT_GBA) ? 64 : MACONDO_ARRAY_CELLS;
+            if (n==0 || n>=sizeof(name) || current_ent>=0 || header.entry_ip!=0xFFFF || port > PCODE_PORT_NGPC) {
                 compiler_error("this console does not support script arrays\n"); return compiler_failure();
             }
             memcpy(name,line+4,n); name[n]='\0'; trim(name);
             if (!(isalpha((unsigned char)name[0]) || name[0]=='_')) return compiler_failure();
             for (n=1;name[n];n++) if (!(isalnum((unsigned char)name[n]) || name[n]=='_')) return compiler_failure();
             length=strtol(open+1,&end,10);
-            if (end==open+1 || *end!=']' || end[1]!='\0' || length<=0 || length>MACONDO_ARRAY_CELLS ||
-                compiler_array_cells+length>MACONDO_ARRAY_CELLS || find_variable(name)>=0) {
+            if (end==open+1 || *end!=']' || end[1]!='\0' || length<=0 || length>max_cells ||
+                compiler_array_cells+length>max_cells || find_variable(name)>=0) {
                 compiler_error("invalid array declaration or array budget exceeded: %s\n",line); return compiler_failure();
             }
             id=add_variable(VAR_GLOBAL,VAR_INT_ARRAY,name,NULL);
@@ -1803,44 +1804,30 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                 }
             }
 
-            char* minus_assignment = strstr(line, "-= ");
-            if (minus_assignment) {
-                char lname[32] = {0};
-                size_t n = (size_t)(minus_assignment - line);
-                while (n > 0 && isspace((unsigned char)line[n - 1])) n--;
-                if (n >= sizeof(lname)) n = sizeof(lname) - 1;
-                memcpy(lname, line, n); lname[n] = '\0';
-                int p = parse_prop(lname);
-                if (p >= 0) {
-                    int val = atoi(minus_assignment + 3);
-                    emit(code, &code_len, ENCODE_ABC(OP_GET_PROP, 1, p, 0));
-                    emit(code, &code_len, ENCODE_ABC(OP_SUBI, 1, 1, (uint8_t)val));
-                    emit(code, &code_len, ENCODE_ABC(OP_SET_PROP, p, 1, 0));
-                    continue;
-                }
-                return compiler_error("Unknown assignment target: %s\n", lname);
-            }
-            char prop_lhs[32], prop_op[8];
-            int val;
-            if (sscanf(line, "%31s %7s %d", prop_lhs, prop_op, &val) == 3) {
-                int p = parse_prop(prop_lhs);
-                if (p >= 0) {
-                    if (strcmp(prop_op, "=") == 0) {
-                        emit(code, &code_len, ENCODE_AI(OP_LOADI, 1, val));
-                        emit(code, &code_len, ENCODE_ABC(OP_SET_PROP, p, 1, 0));
-                    } else if (strcmp(prop_op, "+=") == 0) {
-                        emit(code, &code_len, ENCODE_ABC(OP_GET_PROP, 1, p, 0));
-                        emit(code, &code_len, ENCODE_ABC(OP_ADDI, 1, 1, val));
-                        emit(code, &code_len, ENCODE_ABC(OP_SET_PROP, p, 1, 0));
-                    } else if (strcmp(prop_op, "-=") == 0) {
-                        emit(code, &code_len, ENCODE_ABC(OP_GET_PROP, 1, p, 0));
-                        emit(code, &code_len, ENCODE_ABC(OP_SUBI, 1, 1, val));
-                        emit(code, &code_len, ENCODE_ABC(OP_SET_PROP, p, 1, 0));
+            if (plus_equal || minus_equal) {
+                char* compound = plus_equal ? plus_equal : minus_equal;
+                size_t lhs_len = (size_t)(compound - line);
+                while (lhs_len > 0 && isspace((unsigned char)line[lhs_len - 1])) lhs_len--;
+                if (lhs_len >= sizeof(var_lhs)) lhs_len = sizeof(var_lhs) - 1;
+                memcpy(var_lhs, line, lhs_len); var_lhs[lhs_len] = '\0';
+                int prop = parse_prop(var_lhs);
+                if (prop >= 0) {
+                    char rhs_expr[128] = {0};
+                    char* endptr = NULL;
+                    strncpy(rhs_expr, compound + 2, sizeof(rhs_expr) - 1);
+                    trim(rhs_expr);
+                    long literal = strtol(rhs_expr, &endptr, 10);
+                    emit(code, &code_len, ENCODE_ABC(OP_GET_PROP, 1, (uint8_t)prop, 0));
+                    if (endptr != rhs_expr && *endptr == '\0' && literal >= 0 && literal <= 255) {
+                        emit(code, &code_len, ENCODE_ABC(plus_equal ? OP_ADDI : OP_SUBI, 1, 1, (uint8_t)literal));
                     } else {
-                        return compiler_error("Unsupported assignment operator: %s\n", prop_op);
+                        if (!compile_int_expr(rhs_expr, 2, code, &code_len)) return compiler_failure();
+                        emit(code, &code_len, ENCODE_ABC(plus_equal ? OP_ADD : OP_SUB, 1, 1, 2));
                     }
+                    emit(code, &code_len, ENCODE_ABC(OP_SET_PROP, (uint8_t)prop, 1, 0));
                     continue;
                 }
+                return compiler_error("Unknown assignment target: %s\n", var_lhs);
             }
             return compiler_error("Unrecognized statement: %s\n", line);
         }

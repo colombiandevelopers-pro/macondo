@@ -35,6 +35,15 @@ ENTITY Controller {
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW2_Y);
             draw_text("SCORE", HUD_SCORE_X, HUD_ROW2_Y + 8);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y + 8);
+#elif VIEW_W <= 256
+            draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
+            draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
+            draw_text("HR", HUD_HEART_X, HUD_ROW1_Y);
+            draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
+            draw_text("LV", HUD_LIVES_X, HUD_ROW1_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
+            draw_text("SC", HUD_SCORE_X, HUD_ROW1_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
 #else
             draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
             draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);

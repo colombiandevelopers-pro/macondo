@@ -15,7 +15,7 @@ int lives = START_LIVES;
 int kills = 0;
 int enemies_alive = 0;
 int spawn_delay = 0;
-int player_shot_active = 0;
+int player_shots = 0;
 int enemy_shot_active = 0;
 int player_hit = 0;
 int invuln = 0;
@@ -27,9 +27,10 @@ int player_x = 160;
 int shot_cd = 0;
 int dual_fire = 0;
 int power_pod_active = 0;
-int pod_spawned = 0;
+int pod_wave = 0;
 int commander_spawned = 0;
 int commander_hp = 0;
+int boss_hit_cd = 0;
 int streak = 0;
 
 // The first three ENTITY declarations reserve the engine's platform slots 0/1/2.

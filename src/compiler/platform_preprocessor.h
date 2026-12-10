@@ -74,7 +74,7 @@ static void platform_macros(uint8_t port) {
             port == 6 /* PS1 */ || port == 7 /* Dreamcast */ ||
             port == 8 /* Saturn */ || port == 9 /* N64 */);
     builtin("MACONDO_HAS_MAP_OVERLAY",
-            port == 12 /* GB */ || port == 14 /* GBC */ ||
+            port == 12 /* GB */ || port == 13 /* NES */ || port == 14 /* GBC */ ||
             port == 15 /* SMS */ || port == 16 /* GG */);
 }
 

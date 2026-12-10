@@ -24,7 +24,11 @@ FUNCTION show_title() {
     game_state = 0;
     level = 0;
     level_number = 1;
-    set_tilemap(MAP_TITLE);
+#if MACONDO_DESKTOP
+    call(build_mission_map_1);
+#else
+    set_tilemap(MAP_LEVEL_1);
+#endif
     call(draw_backdrop);
 }
 
@@ -40,23 +44,28 @@ FUNCTION start_game() {
 
 FUNCTION spawn_level_entities() {
     if (level == 0) {
-        spawn(Soldier, 128, PLAYER_Y);
-        spawn(Soldier, 208, PLAYER_Y);
-        spawn(Drone, 168, 96);
-        spawn(Turret, 248, PLAYER_Y);
+        spawn(Soldier, 144, PLAYER_Y);
+        spawn(Soldier, 304, PLAYER_Y);
+        spawn(Soldier, 448, PLAYER_Y);
+        spawn(Drone, 192, 96);
+        spawn(Drone, 400, 88);
+        spawn(Turret, 256, PLAYER_Y);
+        spawn(Turret, 488, PLAYER_Y);
         pickup_kind = 1;
-        spawn(Pickup, 184, 160);
+        spawn(Pickup, 224, 160);
         spawn(Boss, LEVEL1_BOSS_X, 120);
     } else {
-        spawn(Soldier, 400, PLAYER_Y);
-        spawn(Soldier, 488, PLAYER_Y);
-        spawn(Drone, 432, 88);
-        spawn(Drone, 536, 112);
-        spawn(Turret, 560, PLAYER_Y);
+        spawn(Soldier, 160, PLAYER_Y);
+        spawn(Soldier, 336, PLAYER_Y);
+        spawn(Soldier, 472, PLAYER_Y);
+        spawn(Drone, 216, 88);
+        spawn(Drone, 416, 112);
+        spawn(Turret, 272, PLAYER_Y);
+        spawn(Turret, 504, PLAYER_Y);
         pickup_kind = 1;
-        spawn(Pickup, 448, 160);
+        spawn(Pickup, 200, 160);
         pickup_kind = 2;
-        spawn(Pickup, 520, 144);
+        spawn(Pickup, 400, 144);
         spawn(Boss, LEVEL2_BOSS_X, 120);
     }
 }
@@ -73,13 +82,22 @@ FUNCTION start_level() {
     if (level == 0) {
         level_start_x = LEVEL1_START_X;
         boss_hp = LEVEL1_BOSS_HP;
+#if MACONDO_DESKTOP
+        call(build_mission_map_1);
+#else
+        set_tilemap(MAP_LEVEL_1);
+#endif
     } else {
         level_start_x = LEVEL2_START_X;
         boss_hp = LEVEL2_BOSS_HP;
+#if MACONDO_DESKTOP
+        call(build_mission_map_2);
+#else
+        set_tilemap(MAP_LEVEL_2);
+#endif
     }
     checkpoint_x = level_start_x;
     level_number = level + 1;
-    set_tilemap(MAP_LEVEL);
     call(draw_backdrop);
     spawn(Player, level_start_x, PLAYER_Y);
     call(spawn_level_entities);

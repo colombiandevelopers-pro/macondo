@@ -91,9 +91,9 @@
 #define VIEW_H 240
 #endif
 
-// Every map is 40x15.  A play screen occupies 16 columns at each 320-pixel
-// stride; columns 16..19 of each stride are a decorative margin.
-#define CONTENT_W 256
+// Every map is 40x15.  The village spans the full 640-pixel overworld;
+// interiors occupy two 20-column (320-pixel) rooms at SCREEN_STRIDE = 320.
+#define CONTENT_W 320
 #define SCREEN_STRIDE 320
 
 // The shared native runtime exposes read-only Tiled solid queries on the
@@ -120,7 +120,7 @@
 
 // Village doors (centre pixel of the door tile).
 #define DOOR_ELDER_X 72
-#define DOOR_CAVE_X 200
+#define DOOR_CAVE_X 488
 #define DOOR_CHECK_Y 136
 
 // Interior exits are on the left wall at row 12.

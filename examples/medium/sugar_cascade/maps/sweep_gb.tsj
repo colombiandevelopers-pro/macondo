@@ -3,10 +3,10 @@
   "name": "sweep_gb",
   "tilewidth": 16,
   "tileheight": 16,
-  "columns": 10,
-  "tilecount": 10,
+  "columns": 18,
+  "tilecount": 18,
   "image": "../assets/sweep_gb.png",
-  "imagewidth": 160,
+  "imagewidth": 288,
   "imageheight": 16,
   "tiles": [
     {
@@ -101,6 +101,86 @@
     },
     {
       "id": 9,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 17,
       "properties": [
         {
           "name": "solid",

@@ -1060,7 +1060,7 @@ def place_cave(data, x, y):
 
 
 def village_map():
-    """One 16-column play screen plus a decorative right margin."""
+    """Full 40-column scrolling village & east woodland bounded by trees at cols 0 and 39."""
     data = blank_map(40, 15, gid(T_GRASS))
     # HUD band at the top of the map.
     rect(data, 0, 0, 40, 3, gid(T_VOID))
@@ -1072,23 +1072,22 @@ def village_map():
     for x in range(40):
         put(data, x, 3, gid(T_TREE))
     place_house(data, 2, 4)      # elder house, door (4, 7)
-    place_cave(data, 10, 4)      # cave mouth, door (12, 6)
+    place_cave(data, 28, 4)      # cave mouth in east woodland, door (30, 6)
 
-    # Side tree borders.
-    for y in (8, 9, 10, 11, 13):
+    # Outer tree borders at the real map edges (cols 0 and 39).
+    for y in range(4, 14):
         put(data, 0, y, gid(T_TREE))
-        put(data, 15, y, gid(T_TREE))
-        for x in range(16, 40):
-            put(data, x, y, gid(T_TREE))
+        put(data, 39, y, gid(T_TREE))
 
-    # Road across the screen and up to the house and cave doors.
-    for x in range(0, 20):
+    # Main road from col 1 to col 38 and up to the house and cave doors.
+    for x in range(1, 39):
         put(data, x, 12, gid(T_PATH))
     for y in range(8, 12):
         put(data, 4, y, gid(T_PATH))
-        put(data, 12, y, gid(T_PATH))
+    for y in range(7, 12):
+        put(data, 30, y, gid(T_PATH))
 
-    # Pond and scenery.
+    # Pond and scenery across west village and east woodland.
     rect(data, 7, 9, 2, 2, gid(T_WATER))
     put(data, 1, 13, gid(T_SIGN))
     put(data, 3, 8, gid(T_FLOWER))
@@ -1098,35 +1097,40 @@ def village_map():
     put(data, 6, 13, gid(T_FLOWER))
     put(data, 10, 13, gid(T_FLOWER))
     put(data, 17, 9, gid(T_WELL))
-    put(data, 19, 8, gid(T_TREE))
-    put(data, 19, 13, gid(T_TREE))
+    put(data, 15, 7, gid(T_TREE))
+    put(data, 20, 6, gid(T_TREE))
+    put(data, 23, 8, gid(T_TREE))
+    put(data, 21, 13, gid(T_FLOWER))
+    put(data, 26, 10, gid(T_FLOWER))
+    put(data, 34, 9, gid(T_WELL))
+    put(data, 36, 13, gid(T_FLOWER))
     return data
 
 
 def interior_map():
-    """Two screens: the house (elder or healer) and the relic cave."""
+    """Two full 20-column screens: the house (cols 0..19) and the relic cave (cols 20..39)."""
     data = blank_map(40, 15, gid(T_VOID))
 
-    # --- House screen ---------------------------------------------------
-    rect(data, 0, 3, 16, 12, gid(T_WALL))
-    rect(data, 1, 4, 14, 10, gid(T_RUG))
+    # --- House screen (cols 0..19) --------------------------------------
+    rect(data, 0, 3, 20, 12, gid(T_WALL))
+    rect(data, 1, 4, 18, 10, gid(T_RUG))
     put(data, 0, 12, gid(T_DOOR))
     put(data, 3, 5, gid(T_TORCH))
-    put(data, 12, 5, gid(T_TORCH))
-    put(data, 12, 8, gid(T_TABLE))
-    put(data, 13, 8, gid(T_CHEST))
+    put(data, 15, 5, gid(T_TORCH))
+    put(data, 13, 8, gid(T_TABLE))
+    put(data, 14, 8, gid(T_CHEST))
     put(data, 2, 9, gid(T_TABLE))
 
-    # --- Cave screen ----------------------------------------------------
-    rect(data, 20, 3, 16, 12, gid(T_CAVE_WALL))
-    rect(data, 21, 4, 14, 10, gid(T_ROCK_FLOOR))
+    # --- Cave screen (cols 20..39) --------------------------------------
+    rect(data, 20, 3, 20, 12, gid(T_CAVE_WALL))
+    rect(data, 21, 4, 18, 10, gid(T_ROCK_FLOOR))
     put(data, 20, 12, gid(T_DOOR))
     put(data, 31, 8, gid(T_PILLAR))
     put(data, 31, 9, gid(T_PILLAR))
     put(data, 25, 5, gid(T_TORCH))
-    put(data, 33, 5, gid(T_TORCH))
+    put(data, 35, 5, gid(T_TORCH))
     put(data, 22, 10, gid(T_ROCK))
-    put(data, 34, 9, gid(T_ROCK))
+    put(data, 36, 9, gid(T_ROCK))
     return data
 
 

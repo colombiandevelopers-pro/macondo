@@ -33,20 +33,11 @@ ENTITY Soldier {
                 }
             }
             x = x + v0;
-            if (level == 0) {
-                if (x < 64) {
-                    v0 = 1;
-                }
-                if (x > LEVEL1_LIMIT - 16) {
-                    v0 = -1;
-                }
-            } else {
-                if (x < LEVEL2_START_X + 24) {
-                    v0 = 1;
-                }
-                if (x > LEVEL2_LIMIT - 16) {
-                    v0 = -1;
-                }
+            if (x < 48) {
+                v0 = 1;
+            }
+            if (x > LEVEL1_LIMIT - 24) {
+                v0 = -1;
             }
             flip = 0;
             if (v0 < 0) {
@@ -83,20 +74,11 @@ ENTITY Drone {
         } else {
             v1 += 1;
             x = x + v0;
-            if (level == 0) {
-                if (x < 48) {
-                    v0 = 1;
-                }
-                if (x > LEVEL1_LIMIT - 8) {
-                    v0 = -1;
-                }
-            } else {
-                if (x < LEVEL2_START_X + 16) {
-                    v0 = 1;
-                }
-                if (x > LEVEL2_LIMIT - 8) {
-                    v0 = -1;
-                }
+            if (x < 48) {
+                v0 = 1;
+            }
+            if (x > LEVEL1_LIMIT - 16) {
+                v0 = -1;
             }
             y = 80 + (v1 % 60);
             if (v1 % 120 >= 60) {
@@ -186,20 +168,11 @@ ENTITY Boss {
                 if (abs(x - player_x) < 200) {
                     v1 += 1;
                     x = x + v0;
-                    if (level == 0) {
-                        if (x < 248) {
-                            v0 = 1;
-                        }
-                        if (x > LEVEL1_LIMIT - 8) {
-                            v0 = -1;
-                        }
-                    } else {
-                        if (x < LEVEL2_START_X + 200) {
-                            v0 = 1;
-                        }
-                        if (x > LEVEL2_LIMIT - 8) {
-                            v0 = -1;
-                        }
+                    if (x < 480) {
+                        v0 = 1;
+                    }
+                    if (x > LEVEL1_LIMIT - 12) {
+                        v0 = -1;
                     }
                     y = 100 + (v1 % 80);
                     if (v1 % 160 >= 80) {

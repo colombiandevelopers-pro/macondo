@@ -26,8 +26,8 @@
 
 // Tiles and maps.
 #define TILE_KEEP 30
-#define MAP_LEVEL 31
-#define MAP_TITLE 32
+#define MAP_LEVEL_1 31
+#define MAP_LEVEL_2 32
 
 // Audio.  Low-resource targets share a single tone channel, so every effect
 // constant points at the same asset there.
@@ -98,15 +98,16 @@
 #define HEART_BOMB_COST 5
 
 #define LEVEL1_START_X 32
-#define LEVEL2_START_X 352
-#define LEVEL1_LIMIT 300
-#define LEVEL2_LIMIT 620
-#define LEVEL1_BOSS_X 272
-#define LEVEL2_BOSS_X 592
+#define LEVEL2_START_X 32
+#define LEVEL1_LIMIT 616
+#define LEVEL2_LIMIT 616
+#define LEVEL1_BOSS_X 576
+#define LEVEL2_BOSS_X 576
 #define LEVEL1_BOSS_HP 8
 #define LEVEL2_BOSS_HP 14
 
-// HUD.  Short screens use two rows of compact labels.
+// HUD.  Short screens use two rows of compact labels; 256px targets keep
+// all four stats inside 0..255 on row 1 (y=8, safe inside NTSC overscan).
 #if VIEW_W <= 176
 #define HUD_ROW1_Y 4
 #define HUD_ROW2_Y 12
@@ -118,6 +119,17 @@
 #define HUD_LIVES_VALUE_X 56
 #define HUD_SCORE_X 8
 #define HUD_SCORE_VALUE_X 48
+#elif VIEW_W <= 256
+#define HUD_ROW1_Y 8
+#define HUD_ROW2_Y 8
+#define HUD_HP_X 8
+#define HUD_HP_VALUE_X 32
+#define HUD_HEART_X 56
+#define HUD_HEART_VALUE_X 80
+#define HUD_LIVES_X 104
+#define HUD_LIVES_VALUE_X 128
+#define HUD_SCORE_X 152
+#define HUD_SCORE_VALUE_X 184
 #else
 #define HUD_ROW1_Y 4
 #define HUD_ROW2_Y 4

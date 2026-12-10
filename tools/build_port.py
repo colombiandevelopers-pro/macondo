@@ -481,6 +481,42 @@ def try_nes_nrom_link(args, cwd, env):
     raise BuildError(f'NES NROM linker failed with exit code {result.returncode}; no ROM was published')
 
 
+def prepare_neslib_native_audio(neslib, dest, disable_famitone=True, error_cls=BuildError):
+    """Copy neslib into dest, export palette LUT pointers, and strip FamiTone when unused."""
+    for name in ('crt0.s', 'display.sinc', 'neslib.sinc', 'famitone2.sinc'):
+        shutil.copy2(neslib / name, dest / name)
+    crt_copy = dest / 'crt0.s'
+    crt_text = crt_copy.read_text(encoding='ascii')
+    if crt_text.count('PAL_SPR_PTR:') != 1:
+        raise error_cls('Unsupported neslib revision: palette pointers are not available for color mode')
+    crt_text = crt_text.replace('PAL_SPR_PTR:', '.export PAL_BG_PTR, PAL_SPR_PTR\nPAL_SPR_PTR:', 1)
+    if disable_famitone:
+        if crt_text.count('.define FT_SFX_ENABLE   1') != 1 or crt_text.count('jsr FamiToneInit') != 1:
+            raise error_cls('Unsupported neslib revision: cannot disable FamiTone init for native audio')
+        crt_text = crt_text.replace('.define FT_SFX_ENABLE   1', '.define FT_SFX_ENABLE   0', 1)
+        crt_text = crt_text.replace('jsr FamiToneInit', '; FamiTone disabled for Macondo native tones', 1)
+    crt_copy.write_text(crt_text, encoding='ascii')
+    if disable_famitone:
+        neslib_copy = dest / 'neslib.sinc'
+        text = neslib_copy.read_text(encoding='ascii')
+        required = (
+            'jsr FamiToneUpdate',
+            '_music_play=FamiToneMusicPlay',
+            '_music_stop=FamiToneMusicStop',
+            '_music_pause=FamiToneMusicPause',
+            '.include "famitone2.sinc"',
+        )
+        if any(text.count(token) != 1 for token in required):
+            raise error_cls('Unsupported neslib revision: cannot disable FamiTone NMI for native audio')
+        text = text.replace('jsr FamiToneUpdate', '; FamiTone disabled for Macondo native tones', 1)
+        text = text.replace('_music_play=FamiToneMusicPlay', '_music_play:\n\trts', 1)
+        text = text.replace('_music_stop=FamiToneMusicStop', '_music_stop:\n\trts', 1)
+        text = text.replace('_music_pause=FamiToneMusicPause', '_music_pause:\n\trts', 1)
+        text = text.replace('.include "famitone2.sinc"', '; FamiTone disabled for Macondo native tones', 1)
+        neslib_copy.write_text(text, encoding='ascii')
+    return crt_copy
+
+
 def native_8bit(config, port, source, pcode, output, build_directory=None):
     from native_8bit import write_program
     from make_native_8bit_assets import NesCodeBankingRequired
@@ -527,26 +563,12 @@ def native_8bit(config, port, source, pcode, output, build_directory=None):
             asm = build / 'game.s'
             run([compiler, '-t', 'nes', '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I', neslib, '-I', build, '-I', config.root / 'src/ports/native', '-o', asm, generated], config.root, env)
             run([assembler, '-t', 'nes', '-o', temp / 'game.o', asm], config.root, env)
-            crt = neslib / 'crt0.s'
-            include_dir = neslib
-            if '#define MACO_USE_AUDIO 1' in generated.read_text(encoding='ascii'):
-                # neslib's FamiTone NMI would overwrite the native tone player.
-                # Patch a temporary copy only; the installed SDK remains untouched.
-                for name in ('crt0.s', 'display.sinc', 'neslib.sinc', 'famitone2.sinc'):
-                    shutil.copy2(neslib / name, temp / name)
-                crt_copy = temp / 'crt0.s'
-                crt_text = crt_copy.read_text(encoding='ascii')
-                if crt_text.count('PAL_SPR_PTR:') != 1:
-                    raise BuildError('Unsupported neslib revision: palette pointers are not available for color mode')
-                crt_copy.write_text(
-                    crt_text.replace('PAL_SPR_PTR:', '.export PAL_BG_PTR, PAL_SPR_PTR\nPAL_SPR_PTR:', 1),
-                    encoding='ascii')
-                neslib_copy = temp / 'neslib.sinc'
-                text = neslib_copy.read_text(encoding='ascii')
-                if text.count('jsr FamiToneUpdate') != 1:
-                    raise BuildError('Unsupported neslib revision: cannot disable FamiTone NMI for native audio')
-                neslib_copy.write_text(text.replace('jsr FamiToneUpdate', '; FamiTone disabled for Macondo native tones'), encoding='ascii')
-                crt, include_dir = temp / 'crt0.s', temp
+            # neslib's FamiTone NMI would overwrite the native tone player, and
+            # Macondo's identity palette LUT needs PAL_BG_PTR/PAL_SPR_PTR exported.
+            # Patch a temporary copy only; the installed SDK remains untouched.
+            use_audio = '#define MACO_USE_AUDIO 1' in generated.read_text(encoding='ascii')
+            crt = prepare_neslib_native_audio(neslib, temp, disable_famitone=use_audio)
+            include_dir = temp
             run([assembler, '-t', 'nes', '-I', include_dir, '-o', temp / 'crt0.o', crt], config.root, env)
             run([assembler, '-t', 'nes', '-o', temp / 'support.o', config.root / 'src/ports/nes/support.s'], config.root, env)
             nrom = [linker, '-t', 'nes', '-C', config.root / 'src/ports/nes/nrom.cfg',

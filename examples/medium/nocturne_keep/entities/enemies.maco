@@ -56,20 +56,11 @@ ENTITY Ghoul {
         } else {
             v1 += 1;
             x = x + v0;
-            if (level == 0) {
-                if (x < 48) {
-                    v0 = 1;
-                }
-                if (x > LEVEL1_LIMIT - 16) {
-                    v0 = -1;
-                }
-            } else {
-                if (x < LEVEL2_START_X + 16) {
-                    v0 = 1;
-                }
-                if (x > LEVEL2_LIMIT - 16) {
-                    v0 = -1;
-                }
+            if (x < 48) {
+                v0 = 1;
+            }
+            if (x > LEVEL1_LIMIT - 24) {
+                v0 = -1;
             }
             flip = 0;
             if (v0 < 0) {
@@ -157,20 +148,11 @@ ENTITY Boss {
                 if (abs(x - player_x) < 190) {
                     v1 += 1;
                     x = x + v0;
-                    if (level == 0) {
-                        if (x < 232) {
-                            v0 = 1;
-                        }
-                        if (x > LEVEL1_LIMIT - 8) {
-                            v0 = -1;
-                        }
-                    } else {
-                        if (x < LEVEL2_START_X + 176) {
-                            v0 = 1;
-                        }
-                        if (x > LEVEL2_LIMIT - 8) {
-                            v0 = -1;
-                        }
+                    if (x < 480) {
+                        v0 = 1;
+                    }
+                    if (x > LEVEL1_LIMIT - 12) {
+                        v0 = -1;
                     }
                     // Triangular hover low enough for the whip to reach while
                     // jumping; avoids the trigonometric LUT on 8-bit ROMs.

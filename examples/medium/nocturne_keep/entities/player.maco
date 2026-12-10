@@ -118,21 +118,12 @@ ENTITY Player {
                 }
             }
 
-            // Keep the hero inside the active half of the combined keep map.
-            if (level == 0) {
-                if (x < 8) {
-                    x = 8;
-                }
-                if (x > LEVEL1_LIMIT) {
-                    x = LEVEL1_LIMIT;
-                }
-            } else {
-                if (x < LEVEL2_START_X) {
-                    x = LEVEL2_START_X;
-                }
-                if (x > LEVEL2_LIMIT) {
-                    x = LEVEL2_LIMIT;
-                }
+            // Keep the hero inside the keep walls (col 0 and col 39).
+            if (x < 20) {
+                x = 20;
+            }
+            if (x > LEVEL1_LIMIT) {
+                x = LEVEL1_LIMIT;
             }
         }
     }

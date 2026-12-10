@@ -121,24 +121,30 @@ ENTITY Player {
             }
 
             if (game_state == 1) {
-                if (x > 360) {
-                    x = 360;
+                if (x < 20) {
+                    x = 20;
+                }
+                if (x > 616) {
+                    x = 616;
                 }
             }
             if (game_state == 2) {
                 if (current_level == 0) {
+                    if (x < 20) {
+                        x = 20;
+                    }
                     if (x > LEVEL1_LIMIT) {
                         x = LEVEL1_LIMIT;
                         level_complete = 1;
                     }
                 } else {
+                    if (x < LEVEL2_START_X) {
+                        x = LEVEL2_START_X;
+                    }
                     if (x > LEVEL2_LIMIT) {
                         x = LEVEL2_LIMIT;
                         level_complete = 1;
                     }
-                }
-                if (x < 8) {
-                    x = 8;
                 }
             }
         } else {

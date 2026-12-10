@@ -26,6 +26,15 @@ ENTITY Controller {
             draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW2_Y + 8);
             draw_text("STAGE", HUD_LEVEL_X, HUD_ROW1_Y);
             draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
+#elif VIEW_W <= 256
+            draw_text("LV", HUD_LIVES_X, HUD_ROW1_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
+            draw_text("SC", HUD_SCORE_X, HUD_ROW1_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
+            draw_text("WP", HUD_WEAPON_X, HUD_ROW1_Y);
+            draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW1_Y);
+            draw_text("ST", HUD_LEVEL_X, HUD_ROW1_Y);
+            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
 #else
             draw_text("LIVES", HUD_LIVES_X, HUD_ROW1_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);

@@ -42,9 +42,9 @@ FUNCTION check_solid() {
                 }
             }
         }
-        // Cave mouth.
-        if (test_x > 160) {
-            if (test_x < 240) {
+        // Cave mouth (cols 28..32).
+        if (test_x > 448) {
+            if (test_x < 528) {
                 if (test_y > 64) {
                     if (test_y < 112) {
                         solid = 1;
@@ -67,12 +67,40 @@ FUNCTION check_solid() {
                 }
             }
         }
+        // East trees and well.
+        if (test_x > 240) {
+            if (test_x < 256) {
+                if (test_y > 112) {
+                    if (test_y < 128) {
+                        solid = 1;
+                    }
+                }
+            }
+        }
+        if (test_x > 272) {
+            if (test_x < 288) {
+                if (test_y > 144) {
+                    if (test_y < 160) {
+                        solid = 1;
+                    }
+                }
+            }
+        }
+        if (test_x > 544) {
+            if (test_x < 560) {
+                if (test_y > 144) {
+                    if (test_y < 160) {
+                        solid = 1;
+                    }
+                }
+            }
+        }
     }
     if (game_state == 2) {
         if (screen_index == 0) {
             // Table and chest.
-            if (test_x > 192) {
-                if (test_x < 224) {
+            if (test_x > 208) {
+                if (test_x < 240) {
                     if (test_y > 128) {
                         if (test_y < 144) {
                             solid = 1;
@@ -94,22 +122,21 @@ FUNCTION check_solid() {
         }
     }
 #endif
-    // The screen edges are shared by every target: the Tiled maps keep a
-    // decorative margin to the right of each 16-column play screen, so the
-    // hero must be clamped even when the map solid query is available.
+    // Clamp only at the actual outer borders (cols 0 and 39 in the village,
+    // and cols 0/19 or 20/39 in the two 20-column interiors).
     if (game_state == 1) {
-        if (test_x < screen_index * SCREEN_STRIDE + 8) {
+        if (test_x < 20) {
             solid = 1;
         }
-        if (test_x > screen_index * SCREEN_STRIDE + 248) {
+        if (test_x > 618) {
             solid = 1;
         }
     }
     if (game_state == 2) {
-        if (test_x < screen_index * SCREEN_STRIDE + 8) {
+        if (test_x < screen_index * SCREEN_STRIDE + 20) {
             solid = 1;
         }
-        if (test_x > screen_index * SCREEN_STRIDE + 248) {
+        if (test_x > screen_index * SCREEN_STRIDE + 298) {
             solid = 1;
         }
     }
@@ -154,7 +181,7 @@ FUNCTION enter_village_screen() {
 #if !MACONDO_NES
     if (gem_taken == 0) {
         item_kind = 5;
-        spawn(Item, 32, 168);
+        spawn(Item, 360, 168);
     }
 #endif
 }

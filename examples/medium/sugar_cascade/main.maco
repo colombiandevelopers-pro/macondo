@@ -1,25 +1,71 @@
 // Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
-// SUGAR CASCADE
-// An original match-three puzzle inspired by the mobile sweet-matching games.
-// Swap adjacent candies, clear triples, let gravity refill the board and reach
-// the target score before the moves run out.  Two levels.  See GAMEPLAY.md.
+// SUGAR CASCADE — Candy Crush Edition
+// Match 3+ sweets, forge Striped / Wrapped / Color Bombs, detonate chain
+// cascades, clear frosted jelly slots and beat each stage target.
 #include "config/constants.maco"
 #include "config/board_state.maco"
 
-#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
+#if MACONDO_GB
 ASSET sprite SPR_CURSOR "assets/gb/cursor.bmp";
+ASSET sprite SPR_SELECT "assets/gb/select.bmp";
+ASSET sprite SPR_POP "assets/gb/pop.bmp";
+ASSET sprite SPR_STRIPE_H "assets/gb/stripe_h.bmp";
+ASSET sprite SPR_STRIPE_V "assets/gb/stripe_v.bmp";
+ASSET sprite SPR_WRAPPED "assets/gb/wrapped.bmp";
+ASSET sprite SPR_JELLY "assets/gb/jelly.bmp";
+ASSET sprite SPR_CANDY_1 "assets/gb/candy1.bmp";
+ASSET sprite SPR_CANDY_2 "assets/gb/candy2.bmp";
+ASSET sprite SPR_CANDY_3 "assets/gb/candy3.bmp";
+ASSET sprite SPR_CANDY_4 "assets/gb/candy4.bmp";
+ASSET sprite SPR_CANDY_5 "assets/gb/candy5.bmp";
+ASSET sprite SPR_CANDY_6 "assets/gb/candy6.bmp";
+ASSET sprite SPR_BOMB "assets/gb/bomb.bmp";
 #else
 ASSET sprite SPR_CURSOR "assets/cursor.bmp";
+ASSET sprite SPR_SELECT "assets/select.bmp";
+ASSET sprite SPR_POP "assets/pop.bmp";
+ASSET sprite SPR_STRIPE_H "assets/stripe_h.bmp";
+ASSET sprite SPR_STRIPE_V "assets/stripe_v.bmp";
+ASSET sprite SPR_WRAPPED "assets/wrapped.bmp";
+ASSET sprite SPR_JELLY "assets/jelly.bmp";
+ASSET sprite SPR_CANDY_1 "assets/candy1.bmp";
+ASSET sprite SPR_CANDY_2 "assets/candy2.bmp";
+ASSET sprite SPR_CANDY_3 "assets/candy3.bmp";
+ASSET sprite SPR_CANDY_4 "assets/candy4.bmp";
+ASSET sprite SPR_CANDY_5 "assets/candy5.bmp";
+ASSET sprite SPR_CANDY_6 "assets/candy6.bmp";
+ASSET sprite SPR_BOMB "assets/bomb.bmp";
 #endif
 
-// Game Boy and Game Boy Color edit the board through the map overlay, so
-// their tileset contains the six candy metatiles.  Text-rendered targets only
-// need the empty slots and the frame.
-#if MACONDO_HAS_MAP_OVERLAY
+#if MACONDO_GB
 ASSET tile TILE_SWEEP "assets/sweep_gb.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_gb.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_gb.json";
+#elif MACONDO_GBC || MACONDO_GG
+ASSET tile TILE_SWEEP "assets/sweep_8bit.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_c8.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_c8.json";
+#elif MACONDO_SMS
+ASSET tile TILE_SWEEP "assets/sweep_8bit.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_sms.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_sms.json";
+#elif MACONDO_NES
+ASSET tile TILE_SWEEP "assets/sweep_8bit.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_nes.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_nes.json";
+#elif MACONDO_GBA
+ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_gba.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_gba.json";
+#elif MACONDO_PCE
+ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_pce.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_pce.json";
+#elif MACONDO_NGPC
+ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_ngpc.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_ngpc.json";
 #elif MACONDO_SNES
 ASSET tile TILE_SWEEP "assets/sweep_snes.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_snes.json";
@@ -49,6 +95,7 @@ ASSET font FONT_MAIN "assets/fonts/default.ttf";
 #include "flow/input.maco"
 #include "flow/scenes.maco"
 #include "entities/cursor.maco"
+#include "entities/board_workers.maco"
 #include "entities/controller.maco"
 
 WORLD {
@@ -62,5 +109,7 @@ WORLD {
     set_text_color(1);
 #endif
     spawn(Controller, 0, 0);
+    spawn(BoardSetup, 0, 0);
+    spawn(BoardPopper, 0, 0);
     spawn(Cursor, 0, 0);
 }

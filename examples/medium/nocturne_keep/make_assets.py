@@ -545,69 +545,71 @@ def solids_for(data):
 # ---------------------------------------------------------------------------
 # Maps
 # ---------------------------------------------------------------------------
-def level_map():
+def level_1_map():
+    """Marble Hall: full 40-column keep traversal bounded by walls at cols 0 and 39."""
     data = blank_map()
-    # Continuous ground keeps both halves traversable on every physics port.
     for x in range(40):
         put(data, x, 13, gid(T_GROUND_TOP))
         put(data, x, 14, gid(T_GROUND_FILL))
 
-    # ---- Level 1: Marble Hall (columns 0..19) ----
     for y in range(3, 13):
         put(data, 0, y, gid(T_PILLAR))
+        put(data, 39, y, gid(T_WALL))
     for x in (3, 4, 5, 6):
         put(data, x, 10, gid(T_PLATFORM))
     for x in (10, 11, 12, 13):
         put(data, x, 8, gid(T_PLATFORM))
-    for x in (16, 17):
+    for x in (16, 17, 18):
         put(data, x, 11, gid(T_PLATFORM))
+    for x in (22, 23, 24, 25):
+        put(data, x, 9, gid(T_PLATFORM))
+    for x in (28, 29, 30):
+        put(data, x, 7, gid(T_PLATFORM))
+    for x in (33, 34, 35):
+        put(data, x, 10, gid(T_PLATFORM))
     for y in (5, 9):
         put(data, 2, y, gid(T_TORCH))
-    put(data, 7, 4, gid(T_WINDOW))
-    put(data, 14, 4, gid(T_WINDOW))
-    put(data, 18, 6, gid(T_BANNER))
-    put(data, 9, 12, gid(T_ALTAR))
-
-    # ---- Level 2: Sunken Crypt (columns 20..39) ----
-    for y in range(4, 13):
-        put(data, 39, y, gid(T_WALL))
-    for x in (21, 22, 23):
-        put(data, x, 11, gid(T_PLATFORM))
-    for x in (25, 26, 27, 28):
-        put(data, x, 9, gid(T_PLATFORM))
-    for x in (31, 32):
-        put(data, x, 7, gid(T_PLATFORM))
-    for x in (34, 35, 36):
-        put(data, x, 10, gid(T_PLATFORM))
-    for y in (5, 10):
         put(data, 38, y, gid(T_TORCH))
-    put(data, 24, 4, gid(T_WINDOW))
-    put(data, 33, 4, gid(T_BANNER))
-    put(data, 29, 12, gid(T_ALTAR))
+    for x in (7, 14, 21, 31):
+        put(data, x, 4, gid(T_WINDOW))
+    put(data, 18, 6, gid(T_BANNER))
+    put(data, 27, 6, gid(T_BANNER))
+    put(data, 9, 12, gid(T_ALTAR))
+    put(data, 26, 12, gid(T_ALTAR))
     return data
 
 
-def title_map():
+def level_2_map():
+    """Sunken Crypt: full 40-column keep traversal bounded by walls at cols 0 and 39."""
     data = blank_map()
     for x in range(40):
         put(data, x, 13, gid(T_GROUND_TOP))
         put(data, x, 14, gid(T_GROUND_FILL))
-    # A keep facade framed by two towers.
-    for y in range(5, 13):
-        for x in list(range(6, 10)) + list(range(30, 34)):
-            put(data, x, y, gid(T_WALL))
-    for y in range(4, 13):
-        for x in range(12, 28):
-            put(data, x, y, gid(T_BRICK))
-    for y in (6, 9):
-        put(data, 14, y, gid(T_WINDOW))
-        put(data, 20, y, gid(T_WINDOW))
-        put(data, 25, y, gid(T_WINDOW))
-    put(data, 17, 3, gid(T_MOON))
-    put(data, 22, 3, gid(T_MOON))
-    put(data, 11, 11, gid(T_TORCH))
-    put(data, 28, 11, gid(T_TORCH))
-    put(data, 19, 12, gid(T_ALTAR))
+
+    for y in range(3, 13):
+        put(data, 0, y, gid(T_WALL))
+        put(data, 39, y, gid(T_WALL))
+    for x in (4, 5, 6):
+        put(data, x, 11, gid(T_PLATFORM))
+    for x in (9, 10, 11, 12):
+        put(data, x, 9, gid(T_PLATFORM))
+    for x in (15, 16, 17):
+        put(data, x, 7, gid(T_PLATFORM))
+    for x in (20, 21, 22, 23):
+        put(data, x, 10, gid(T_PLATFORM))
+    for x in (26, 27, 28):
+        put(data, x, 8, gid(T_PLATFORM))
+    for x in (32, 33, 34, 35):
+        put(data, x, 10, gid(T_PLATFORM))
+    for y in (5, 10):
+        put(data, 2, y, gid(T_TORCH))
+        put(data, 38, y, gid(T_TORCH))
+    for x in (8, 24):
+        put(data, x, 4, gid(T_WINDOW))
+    for x in (14, 30):
+        put(data, x, 4, gid(T_BANNER))
+    put(data, 13, 12, gid(T_ALTAR))
+    put(data, 29, 12, gid(T_ALTAR))
     return data
 
 
@@ -651,19 +653,21 @@ def main():
     tileset_json(MAPS / 'keep_tiles_snes.tsj', 'keep_tiles_snes', '../assets/snes_tiles.png',
                  len(TILES), SOLID)
 
-    level = level_map()
-    title = title_map()
-    tiled_map(MAPS / 'level.json', level, 'keep_tiles.tsj', layer_name='Keep')
-    tiled_map(MAPS / 'level_gb.json', level, 'keep_tiles_gb.tsj', layer_name='Keep')
-    tiled_map(MAPS / 'level_snes.json', level, 'keep_tiles_snes.tsj', layer_name='Keep')
-    tiled_map(MAPS / 'title.json', title, 'keep_tiles.tsj', layer_name='Title')
-    tiled_map(MAPS / 'title_gb.json', title, 'keep_tiles_gb.tsj', layer_name='Title')
-    tiled_map(MAPS / 'title_snes.json', title, 'keep_tiles_snes.tsj', layer_name='Title')
+    level1 = level_1_map()
+    level2 = level_2_map()
+    tiled_map(MAPS / 'level_1.json', level1, 'keep_tiles.tsj', layer_name='Keep')
+    tiled_map(MAPS / 'level_1_gb.json', level1, 'keep_tiles_gb.tsj', layer_name='Keep')
+    tiled_map(MAPS / 'level_1_snes.json', level1, 'keep_tiles_snes.tsj', layer_name='Keep')
+    tiled_map(MAPS / 'level_2.json', level2, 'keep_tiles.tsj', layer_name='Keep')
+    tiled_map(MAPS / 'level_2_gb.json', level2, 'keep_tiles_gb.tsj', layer_name='Keep')
+    tiled_map(MAPS / 'level_2_snes.json', level2, 'keep_tiles_snes.tsj', layer_name='Keep')
 
-    # Desktop platform physics uses the script-map solid table, so mirror the
-    # combined level exactly.
+    # Desktop platform physics uses the script-map solid table, so mirror both
+    # full 40x15 levels exactly.
     lines = ['// Generated by make_assets.py. Do not edit by hand.', '']
-    lines += script_map_calls(level, solids_for(level), 'build_keep_map')
+    lines += script_map_calls(level1, solids_for(level1), 'build_keep_map_1')
+    lines += ['']
+    lines += script_map_calls(level2, solids_for(level2), 'build_keep_map_2')
     (CONFIG / 'script_maps.maco').write_text('\n'.join(lines) + '\n', encoding='ascii')
 
     # Night backdrop for ports with a free background layer.

@@ -1,0 +1,386 @@
+// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+// Modular board worker entities so each ON_UPDATE fits comfortably inside
+// small 8-bit code banks (NES MMC3 R7) and optimizes fast under SDCC (GB/SMS/GG).
+
+// BoardSetup handles level/title board filling, deadlock shuffling and gravity cascades.
+ENTITY BoardSetup {
+    ON_CREATE {
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        if (op_req == 1) {
+            game_state = STATE_TITLE;
+            level = 0;
+            set_tilemap(MAP_BOARD_1);
+        }
+        if (op_req == 2) {
+            if (level == 0) {
+                set_tilemap(MAP_BOARD_1);
+            } else {
+                set_tilemap(MAP_BOARD_2);
+            }
+            game_state = STATE_PLAY;
+        }
+        if (op_req >= 1) {
+            if (op_req <= 2) {
+                level_number = level + 1;
+                if (level == 0) {
+                    level_target = TARGET_LEVEL_1;
+                    moves_left = MOVES_LEVEL_1;
+                } else {
+                    level_target = TARGET_LEVEL_2;
+                    moves_left = MOVES_LEVEL_2;
+                }
+                if (op_req == 1) {
+                    score = 0;
+                } else {
+                    if (level == 0) {
+                        score = 0;
+                    }
+                }
+                combo = 0;
+                sel = 14;
+                selected = -1;
+                swap_rev = 0;
+                anim_t = 0;
+
+                jelly_left = 0;
+                br = 0;
+                while (br < BOARD_ROWS) {
+                    bc = 0;
+                    while (bc < BOARD_COLS) {
+                        bi = br * BOARD_COLS + bc;
+                        v0 = random(1, 6);
+                        if (bc >= 2) {
+                            if (board[bi - 1] % 10 == v0) {
+                                if (board[bi - 2] % 10 == v0) {
+                                    v0 = v0 % 6 + 1;
+                                }
+                            }
+                        }
+                        if (br >= 2) {
+                            if (board[bi - BOARD_COLS] % 10 == v0) {
+                                if (board[bi - 12] % 10 == v0) {
+                                    v0 = v0 % 6 + 1;
+                                    if (bc >= 2) {
+                                        if (board[bi - 1] % 10 == v0) {
+                                            if (board[bi - 2] % 10 == v0) {
+                                                v0 = v0 % 6 + 1;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        s0 = 0;
+                        if (level == 0) {
+                            if (br >= 1) {
+                                if (br <= 2) {
+                                    if (bc >= 1) {
+                                        if (bc <= 3) {
+                                            s0 = 1;
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            if (br >= 1) {
+                                if (br <= 3) {
+                                    if (bc >= 1) {
+                                        if (bc <= 4) {
+                                            s0 = 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (s0 == 1) {
+                            jelly_left += 1;
+                        }
+                        board[bi] = s0 * 100 + v0;
+                        bc += 1;
+                    }
+                    br += 1;
+                }
+                board_dirty = 1;
+                op_req = 3;
+            }
+        }
+
+        if (op_req == 3) {
+            op_req = 0;
+            s5 = 0;
+            v1 = 0;
+            while (v1 == 0) {
+                s5 += 1;
+                v0 = 0;
+                br = 0;
+                while (br < BOARD_ROWS) {
+                    bc = 0;
+                    while (bc < BOARD_COLS) {
+                        bi = br * BOARD_COLS + bc;
+                        if (board[bi] % 10 == 7) {
+                            v0 = 1;
+                        }
+                        if (v0 == 0) {
+                            if (bc + 1 < BOARD_COLS) {
+                                swap_a = bi;
+                                swap_b = bi + 1;
+                                call(swap_cells);
+                                call(scan_matches);
+                                if (match_count > 0) {
+                                    v0 = 1;
+                                }
+                                call(swap_cells);
+                                call(clear_marks);
+                            }
+                        }
+                        if (v0 == 0) {
+                            if (br + 1 < BOARD_ROWS) {
+                                swap_a = bi;
+                                swap_b = bi + BOARD_COLS;
+                                call(swap_cells);
+                                call(scan_matches);
+                                if (match_count > 0) {
+                                    v0 = 1;
+                                }
+                                call(swap_cells);
+                                call(clear_marks);
+                            }
+                        }
+                        if (v0 == 1) {
+                            bc = BOARD_COLS;
+                            br = BOARD_ROWS;
+                        } else {
+                            bc += 1;
+                        }
+                    }
+                    br += 1;
+                }
+                if (v0 == 0) {
+                    bi = 0;
+                    while (bi < BOARD_CELLS) {
+                        s0 = (board[bi] / 100) % 10;
+                        v0 = random(1, 6);
+                        board[bi] = s0 * 100 + v0;
+                        bi += 1;
+                    }
+                    board_dirty = 1;
+                } else {
+                    v1 = 1;
+                }
+                if (s5 > 3) {
+                    v1 = 1;
+                }
+            }
+        }
+
+        if (game_state == STATE_FALL) {
+            if (anim_t > 0) {
+                anim_t -= 1;
+            }
+            if (anim_t == 0) {
+                v0 = 0;
+                bc = 0;
+                while (bc < BOARD_COLS) {
+                    br = BOARD_ROWS - 1;
+                    while (br > 0) {
+                        bi = br * BOARD_COLS + bc;
+                        if (board[bi] % 10 == 0) {
+                            s0 = (br - 1) * BOARD_COLS + bc;
+                            if (board[s0] % 10 > 0) {
+                                s1 = (board[bi] / 100) % 10;
+                                s2 = (board[s0] / 100) % 10;
+                                board[bi] = s1 * 100 + board[s0] % 100;
+                                board[s0] = s2 * 100;
+                                v0 = 1;
+                            }
+                        }
+                        br -= 1;
+                    }
+                    if (board[bc] % 10 == 0) {
+                        s1 = (board[bc] / 100) % 10;
+                        v1 = random(1, 6);
+                        board[bc] = s1 * 100 + v1;
+                        v0 = 1;
+                    }
+                    bc += 1;
+                }
+                board_dirty = 1;
+                if (v0 == 1) {
+                    anim_t = FALL_FRAMES;
+                } else {
+                    call(scan_matches);
+                    if (match_count > 0) {
+                        combo += 1;
+                        pop_req = 1;
+                        anim_t = POP_FRAMES;
+                        game_state = STATE_POP;
+                        play_sound(SFX_MATCH);
+                    } else {
+                        s0 = 0;
+                        if (jelly_left == 0) {
+                            if (score >= level_target) {
+                                s0 = 1;
+                            }
+                        }
+                        if (s0 == 1) {
+                            score += moves_left * 40;
+                            game_state = STATE_CLEAR;
+                            clear_timer = CLEAR_FRAMES;
+                            if (score > high_score) {
+                                high_score = score;
+                            }
+                            save_var(high_score);
+                            play_sound(SFX_CLEAR);
+                        } else {
+                            if (moves_left < 1) {
+                                game_state = STATE_OVER;
+                            } else {
+                                combo = 0;
+                                game_state = STATE_PLAY;
+                                op_req = 3;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// BoardPopper expands special-candy chain reactions, awards points & clears popped slots.
+ENTITY BoardPopper {
+    ON_CREATE {
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        if (pop_req == 1) {
+            pop_req = 0;
+            v0 = 1;
+            while (v0 == 1) {
+                v0 = 0;
+                bi = 0;
+                while (bi < BOARD_CELLS) {
+                    if (board[bi] / 1000 == 1) {
+                        s2 = (board[bi] / 10) % 10;
+                        if (s2 > 0) {
+                            board[bi] = 2000 + board[bi] % 1000;
+                            br = bi / BOARD_COLS;
+                            bc = bi % BOARD_COLS;
+                            if (s2 == 1) {
+                                s0 = 0;
+                                while (s0 < BOARD_COLS) {
+                                    s1 = br * BOARD_COLS + s0;
+                                    if (board[s1] / 1000 == 0) {
+                                        board[s1] = 1000 + board[s1] % 1000;
+                                        v0 = 1;
+                                    }
+                                    s0 += 1;
+                                }
+                            }
+                            if (s2 == 2) {
+                                s0 = 0;
+                                while (s0 < BOARD_ROWS) {
+                                    s1 = s0 * BOARD_COLS + bc;
+                                    if (board[s1] / 1000 == 0) {
+                                        board[s1] = 1000 + board[s1] % 1000;
+                                        v0 = 1;
+                                    }
+                                    s0 += 1;
+                                }
+                            }
+                            if (s2 == 3) {
+                                s0 = br - 1;
+                                while (s0 <= br + 1) {
+                                    if (s0 >= 0) {
+                                        if (s0 < BOARD_ROWS) {
+                                            s3 = bc - 1;
+                                            while (s3 <= bc + 1) {
+                                                if (s3 >= 0) {
+                                                    if (s3 < BOARD_COLS) {
+                                                        s1 = s0 * BOARD_COLS + s3;
+                                                        if (board[s1] / 1000 == 0) {
+                                                            board[s1] = 1000 + board[s1] % 1000;
+                                                            v0 = 1;
+                                                        }
+                                                    }
+                                                }
+                                                s3 += 1;
+                                            }
+                                        }
+                                    }
+                                    s0 += 1;
+                                }
+                            }
+                            if (s2 == 4) {
+                                s3 = (bi + combo) % 6 + 1;
+                                s0 = 0;
+                                while (s0 < BOARD_CELLS) {
+                                    if (board[s0] % 10 == s3) {
+                                        if (board[s0] / 1000 == 0) {
+                                            board[s0] = 1000 + board[s0] % 1000;
+                                            v0 = 1;
+                                        }
+                                    }
+                                    s0 += 1;
+                                }
+                            }
+                        }
+                    }
+                    bi += 1;
+                }
+            }
+
+            bi = 0;
+            while (bi < BOARD_CELLS) {
+                s0 = board[bi] / 1000;
+                if (s0 >= 3) {
+                    if ((board[bi] / 100) % 10 == 1) {
+                        jelly_left -= 1;
+                        score += 30;
+                    }
+                    if (s0 == 6) {
+                        board[bi] = 47;
+                    } else {
+                        board[bi] = (s0 - 2) * 10 + board[bi] % 10;
+                    }
+                    score += 40 * combo;
+                } else {
+                    if (s0 > 0) {
+                        score += 15 * combo;
+                        if ((board[bi] / 100) % 10 == 1) {
+                            score += 30;
+                        }
+                    }
+                }
+                bi += 1;
+            }
+            board_dirty = 1;
+        }
+
+        if (game_state == STATE_POP) {
+            if (anim_t > 0) {
+                anim_t -= 1;
+            }
+            if (anim_t == 0) {
+                bi = 0;
+                while (bi < BOARD_CELLS) {
+                    if (board[bi] / 1000 > 0) {
+                        if ((board[bi] / 100) % 10 == 1) {
+                            jelly_left -= 1;
+                        }
+                        board[bi] = 0;
+                    }
+                    bi += 1;
+                }
+                board_dirty = 1;
+                anim_t = FALL_FRAMES;
+                game_state = STATE_FALL;
+            }
+        }
+    }
+}

@@ -20,7 +20,6 @@ ENTITY Player {
             if (v0 > 3) {
                 graph = SPR_SHIP2;
             }
-            y = PLAYER_Y;
             if (invuln > 0) {
                 invuln -= 1;
                 if (invuln % 8 < 4) {
@@ -57,11 +56,23 @@ ENTITY Player {
                 if (key_down(RIGHT)) {
                     x += PLAYER_SPEED;
                 }
+                if (key_down(UP)) {
+                    y -= PLAYER_SPEED - 1;
+                }
+                if (key_down(DOWN)) {
+                    y += PLAYER_SPEED - 1;
+                }
                 if (x < PLAY_LEFT) {
                     x = PLAY_LEFT;
                 }
                 if (x > PLAY_RIGHT) {
                     x = PLAY_RIGHT;
+                }
+                if (y < PLAYER_MIN_Y) {
+                    y = PLAYER_MIN_Y;
+                }
+                if (y > PLAYER_MAX_Y) {
+                    y = PLAYER_MAX_Y;
                 }
                 player_x = x;
 
@@ -75,12 +86,12 @@ ENTITY Player {
                     }
                 }
                 if (v1 == 1) {
-                    if (player_shot_active == 0) {
-                        player_shot_active = 1;
+                    if (player_shots < MAX_PLAYER_SHOTS) {
+                        player_shots += 1;
                         if (dual_fire > 0) {
-                            shot_cd = 8;
+                            shot_cd = 7;
                         } else {
-                            shot_cd = 14;
+                            shot_cd = 11;
                         }
                         spawn(PlayerShot, x, y - 14);
                         play_sound(SFX_SHOT);
@@ -100,13 +111,34 @@ ENTITY PlayerShot {
             graph = SPR_PLAYER_SHOT;
             v0 = SHOT_SPEED;
         }
+        v1 = 0;
     }
 
     ON_UPDATE {
-        y -= v0;
-        if (y < STAR_TOP) {
-            player_shot_active = 0;
+        if (game_state != 1) {
+            if (player_shots > 0) {
+                player_shots -= 1;
+            }
             destroy();
+        } else {
+            if (v1 > 0) {
+                if (player_shots > 0) {
+                    player_shots -= 1;
+                }
+                destroy();
+            } else {
+                y -= v0;
+                if (y < STAR_TOP) {
+                    if (player_shots > 0) {
+                        player_shots -= 1;
+                    }
+                    destroy();
+                } else {
+                    if (collision(Enemy)) {
+                        v1 = 1;
+                    }
+                }
+            }
         }
     }
 }

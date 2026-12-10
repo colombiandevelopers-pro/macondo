@@ -31,22 +31,45 @@ ENTITY Controller {
         }
 
         if (game_state == 1) {
+            if (boss_hit_cd > 0) {
+                boss_hit_cd -= 1;
+            }
             draw_text("SCORE", HUD_SCORE_X, HUD_SCORE_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
             draw_text("LIVES", HUD_LIVES_X, HUD_LIVES_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_LIVES_Y);
-            draw_text("STAGE", HUD_STAGE_X, HUD_STAGE_Y);
-            draw_var(stage_number, HUD_STAGE_VALUE_X, HUD_STAGE_Y);
+            if (commander_spawned == 1) {
+                if (commander_hp > 0) {
+                    draw_text("BOSS", HUD_STAGE_X, HUD_STAGE_Y);
+                    draw_var(commander_hp, HUD_STAGE_VALUE_X, HUD_STAGE_Y);
+                } else {
+                    draw_text("STAGE", HUD_STAGE_X, HUD_STAGE_Y);
+                    draw_var(stage_number, HUD_STAGE_VALUE_X, HUD_STAGE_Y);
+                }
+            } else {
+                draw_text("STAGE", HUD_STAGE_X, HUD_STAGE_Y);
+                draw_var(stage_number, HUD_STAGE_VALUE_X, HUD_STAGE_Y);
+            }
             if (score > high_score) {
                 high_score = score;
             }
 
-            if (pod_spawned == 0) {
-                if (kills >= 4) {
-                    if (enemies_alive < MAX_ENEMIES) {
-                        pod_spawned = 1;
-                        power_pod_active = 1;
-                        spawn(PowerPod, VIEW_W / 2, PLAY_TOP);
+            if (power_pod_active == 0) {
+                if (enemies_alive < MAX_ENEMIES) {
+                    if (pod_wave == 0) {
+                        if (kills >= 3) {
+                            pod_wave = 1;
+                            power_pod_active = 1;
+                            spawn(PowerPod, VIEW_W / 2, PLAY_TOP);
+                        }
+                    } else {
+                        if (pod_wave == 1) {
+                            if (kills >= 7) {
+                                pod_wave = 2;
+                                power_pod_active = 1;
+                                spawn(PowerPod, VIEW_W / 2, PLAY_TOP);
+                            }
+                        }
                     }
                 }
             }

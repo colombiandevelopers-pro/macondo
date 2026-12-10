@@ -52,7 +52,7 @@
 #define VIEW_W 160
 #define VIEW_H 144
 #define CAM_BASE 96
-#define STAR_COUNT 2
+#define STAR_COUNT 1
 #define PLAY_RIGHT 136
 #define STAR_RIGHT 152
 #elif MACONDO_NGPC
@@ -60,28 +60,28 @@
 #define VIEW_W 160
 #define VIEW_H 152
 #define CAM_BASE 88
-#define STAR_COUNT 2
+#define STAR_COUNT 1
 #define PLAY_RIGHT 136
 #define STAR_RIGHT 152
 #elif MACONDO_SMS
 #define VIEW_W 256
 #define VIEW_H 192
 #define CAM_BASE 48
-#define STAR_COUNT 2
+#define STAR_COUNT 1
 #define PLAY_RIGHT 232
 #define STAR_RIGHT 248
 #elif MACONDO_PCE
 #define VIEW_W 256
 #define VIEW_H 224
 #define CAM_BASE 16
-#define STAR_COUNT 2
+#define STAR_COUNT 1
 #define PLAY_RIGHT 232
 #define STAR_RIGHT 248
 #elif MACONDO_GENESIS
 #define VIEW_W 320
 #define VIEW_H 224
 #define CAM_BASE 16
-#define STAR_COUNT 2
+#define STAR_COUNT 1
 #define PLAY_RIGHT 296
 #define STAR_RIGHT 312
 #elif MACONDO_GBA
@@ -95,7 +95,7 @@
 #define VIEW_W 256
 #define VIEW_H 240
 #define CAM_BASE 0
-#define STAR_COUNT 2
+#define STAR_COUNT 1
 #define PLAY_RIGHT 232
 #define STAR_RIGHT 248
 #elif MACONDO_SNES
@@ -118,18 +118,26 @@
 #define PLAY_LEFT 24
 #define PLAY_TOP (CAM_BASE + 24)
 #define PLAYER_Y (CAM_BASE + VIEW_H - 28)
-#define STAR_TOP (CAM_BASE + 8)
+#define PLAYER_MIN_Y (CAM_BASE + VIEW_H - 56)
+#define PLAYER_MAX_Y (CAM_BASE + VIEW_H - 22)
+#if VIEW_W <= 176
+#define STAR_TOP (CAM_BASE + 20)
+#else
+#define STAR_TOP (CAM_BASE + 16)
+#endif
 #define STAR_BOTTOM (CAM_BASE + VIEW_H - 8)
 
 // Eight-actor ports (GB, GBC, NGPC, NES, SMS, GG, PCE, Genesis) run at the
-// 8-entity ceiling.  They cap simultaneous enemies at 2 (1 while a power pod
-// is drifting) and skip transient explosion actors so spawns never fail.
+// 8-entity ceiling.  With one parallax star, they support 2 simultaneous player
+// shots plus 2 enemies (or 1 enemy + 1 pod) and 1 enemy shot = 8 slots.
 #if MACONDO_DESKTOP || MACONDO_GBA || MACONDO_SNES
 #define FX_ACTORS 1
 #define MAX_ENEMIES 3
+#define MAX_PLAYER_SHOTS 3
 #else
 #define FX_ACTORS 0
 #define MAX_ENEMIES 2
+#define MAX_PLAYER_SHOTS 2
 #endif
 
 #define STAGE_QUOTA 10
@@ -153,6 +161,16 @@
 #define HUD_STAGE_X 88
 #define HUD_STAGE_Y 12
 #define HUD_STAGE_VALUE_X 136
+#elif MACONDO_NES
+#define HUD_SCORE_X 16
+#define HUD_SCORE_Y 8
+#define HUD_SCORE_VALUE_X 64
+#define HUD_LIVES_X 120
+#define HUD_LIVES_Y 8
+#define HUD_LIVES_VALUE_X 168
+#define HUD_STAGE_X 192
+#define HUD_STAGE_Y 8
+#define HUD_STAGE_VALUE_X 240
 #else
 #define HUD_SCORE_X 8
 #define HUD_SCORE_Y 4

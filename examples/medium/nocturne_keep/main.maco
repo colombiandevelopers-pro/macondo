@@ -71,17 +71,17 @@ ASSET sprite SPR_BOSS "assets/boss.bmp";
 
 #if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
 ASSET tile TILE_KEEP "assets/gb/keep_tiles.png";
-ASSET tiled MAP_LEVEL "maps/level_gb.json";
-ASSET tiled MAP_TITLE "maps/title_gb.json";
+ASSET tiled MAP_LEVEL_1 "maps/level_1_gb.json";
+ASSET tiled MAP_LEVEL_2 "maps/level_2_gb.json";
 #elif MACONDO_SNES
 // Flat 8x8 motifs keep the pre-rasterised SNES level inside 384 VRAM tiles.
 ASSET tile TILE_KEEP "assets/snes_tiles.png";
-ASSET tiled MAP_LEVEL "maps/level_snes.json";
-ASSET tiled MAP_TITLE "maps/title_snes.json";
+ASSET tiled MAP_LEVEL_1 "maps/level_1_snes.json";
+ASSET tiled MAP_LEVEL_2 "maps/level_2_snes.json";
 #else
 ASSET tile TILE_KEEP "assets/keep_tiles.png";
-ASSET tiled MAP_LEVEL "maps/level.json";
-ASSET tiled MAP_TITLE "maps/title.json";
+ASSET tiled MAP_LEVEL_1 "maps/level_1.json";
+ASSET tiled MAP_LEVEL_2 "maps/level_2.json";
 #endif
 
 #if BG_CAPABLE
@@ -123,6 +123,7 @@ WORLD {
 #if MACONDO_DESKTOP
     set_font(FONT_MAIN);
     set_text_color(1);
+    load_resource(tile, TILE_KEEP);
 #endif
     spawn(Controller, 0, 0);
 }

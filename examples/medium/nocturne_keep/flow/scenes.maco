@@ -27,7 +27,11 @@ FUNCTION show_title() {
     game_state = 0;
     level = 0;
     level_number = 1;
-    set_tilemap(MAP_TITLE);
+#if MACONDO_DESKTOP
+    call(build_keep_map_1);
+#else
+    set_tilemap(MAP_LEVEL_1);
+#endif
     call(draw_backdrop);
 }
 
@@ -43,21 +47,28 @@ FUNCTION start_game() {
 
 FUNCTION spawn_level_entities() {
     if (level == 0) {
-        spawn(Bat, 128, 104);
-        spawn(Bat, 216, 80);
-        spawn(Ghoul, 160, PLAYER_Y);
-        spawn(Skeleton, 240, PLAYER_Y);
+        spawn(Bat, 144, 104);
+        spawn(Bat, 320, 88);
+        spawn(Bat, 464, 96);
+        spawn(Ghoul, 192, PLAYER_Y);
+        spawn(Ghoul, 384, PLAYER_Y);
+        spawn(Skeleton, 280, PLAYER_Y);
+        spawn(Skeleton, 480, PLAYER_Y);
         spawn(Candle, 96, 184);
-        spawn(Candle, 208, 168);
+        spawn(Candle, 256, 168);
+        spawn(Candle, 432, 168);
         spawn(Boss, LEVEL1_BOSS_X, 120);
     } else {
-        spawn(Bat, 416, 96);
-        spawn(Bat, 520, 72);
-        spawn(Ghoul, 440, PLAYER_Y);
-        spawn(Ghoul, 552, PLAYER_Y);
+        spawn(Bat, 160, 96);
+        spawn(Bat, 340, 72);
+        spawn(Bat, 480, 96);
+        spawn(Ghoul, 200, PLAYER_Y);
+        spawn(Ghoul, 400, PLAYER_Y);
+        spawn(Skeleton, 288, PLAYER_Y);
         spawn(Skeleton, 488, PLAYER_Y);
-        spawn(Candle, 384, 168);
-        spawn(Candle, 544, 184);
+        spawn(Candle, 112, 168);
+        spawn(Candle, 272, 184);
+        spawn(Candle, 448, 168);
         spawn(Boss, LEVEL2_BOSS_X, 120);
     }
 }
@@ -75,12 +86,21 @@ FUNCTION start_level() {
     if (level == 0) {
         level_start_x = LEVEL1_START_X;
         boss_hp = LEVEL1_BOSS_HP;
+#if MACONDO_DESKTOP
+        call(build_keep_map_1);
+#else
+        set_tilemap(MAP_LEVEL_1);
+#endif
     } else {
         level_start_x = LEVEL2_START_X;
         boss_hp = LEVEL2_BOSS_HP;
+#if MACONDO_DESKTOP
+        call(build_keep_map_2);
+#else
+        set_tilemap(MAP_LEVEL_2);
+#endif
     }
     level_number = level + 1;
-    set_tilemap(MAP_LEVEL);
     call(draw_backdrop);
     spawn(Player, level_start_x, PLAYER_Y);
     call(spawn_level_entities);

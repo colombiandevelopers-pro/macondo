@@ -86,17 +86,17 @@
 // Shared geometry.  Ground row 13 starts at y=208, which matches the engine's
 // platform feet check for a player centred at y=200.
 #define PLAYER_Y 200
-#define WORLD_SPAWN_X 32
-#define NODE1_X 120
-#define NODE2_X 280
+#define WORLD_SPAWN_X 48
+#define NODE1_X 160
+#define NODE2_X 480
 #define LEVEL1_START_X 32
-#define LEVEL2_START_X 352
+#define LEVEL2_START_X 344
 #define LEVEL1_MID_X 160
 #define LEVEL2_MID_X 480
-#define LEVEL1_LIMIT 300
-#define LEVEL2_LIMIT 620
-#define GOAL_X1 296
-#define GOAL_X2 616
+#define LEVEL1_LIMIT 296
+#define LEVEL2_LIMIT 616
+#define GOAL_X1 292
+#define GOAL_X2 612
 #define START_LIVES 3
 #define INVULN_FRAMES 72
 #define CLEAR_FRAMES 110
@@ -119,6 +119,23 @@
 #define HUD_HI_VALUE_X 40
 #define HUD_HINT_Y (VIEW_H - 40)
 #define HUD_HINT2_Y (VIEW_H - 24)
+#elif VIEW_W <= 256
+#define HUD_LINE_Y 8
+#define HUD_X 8
+#define HUD_VALUE_X 32
+#define HUD_LIVES_X 64
+#define HUD_LIVES_VALUE_X 88
+#define HUD_LEVEL_X 112
+#define HUD_LEVEL_Y HUD_LINE_Y
+#define HUD_LEVEL_VALUE_X 136
+#define HUD_SCORE_X 168
+#define HUD_SCORE_Y HUD_LINE_Y
+#define HUD_SCORE_VALUE_X 200
+#define HUD_HI_Y 156
+#define HUD_HI_X 96
+#define HUD_HI_VALUE_X 128
+#define HUD_HINT_Y 200
+#define HUD_HINT2_Y 216
 #else
 #define HUD_LINE_Y 4
 #define HUD_X 8

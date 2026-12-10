@@ -133,27 +133,15 @@ ENTITY Player {
                 }
             }
 
-            // Checkpoints and level bounds.
-            if (level == 0) {
-                if (x > LEVEL1_CHECKPOINT) {
-                    checkpoint_x = LEVEL1_CHECKPOINT;
-                }
-                if (x < 8) {
-                    x = 8;
-                }
-                if (x > LEVEL1_LIMIT) {
-                    x = LEVEL1_LIMIT;
-                }
-            } else {
-                if (x > LEVEL2_CHECKPOINT) {
-                    checkpoint_x = LEVEL2_CHECKPOINT;
-                }
-                if (x < LEVEL2_START_X) {
-                    x = LEVEL2_START_X;
-                }
-                if (x > LEVEL2_LIMIT) {
-                    x = LEVEL2_LIMIT;
-                }
+            // Checkpoints and sector walls (cols 0 and 39).
+            if (x > LEVEL1_CHECKPOINT) {
+                checkpoint_x = LEVEL1_CHECKPOINT;
+            }
+            if (x < 20) {
+                x = 20;
+            }
+            if (x > LEVEL1_LIMIT) {
+                x = LEVEL1_LIMIT;
             }
         }
     }

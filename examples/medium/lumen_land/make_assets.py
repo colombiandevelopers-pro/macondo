@@ -351,21 +351,25 @@ def world_map(baked: bool):
         put(data, x, 13, gid(T_GRASS))
         put(data, x, 14, gid(T_DIRT))
         put(data, x, 12, gid(T_PATH))
-    # Scenic lagoon edge past the reachable path on the right.
-    for x in range(25, 31):
-        put(data, x, 13, gid(T_WATER))
+    # Visible stone/pipe borders at the extreme left and right edges.
+    for y in range(9, 13):
+        put(data, 0, y, gid(T_BRICK))
+        put(data, 39, y, gid(T_BRICK))
+    # Lagoon bridge in the eastern half so the full 40-column path is walkable.
+    for x in range(22, 27):
+        put(data, x, 13, gid(T_BRICK))
         put(data, x, 14, gid(T_WATER))
-    # Two level nodes sit on this path.
-    for x in (7, 17):
+    # Two level nodes sit at cols 10 (x=160) and 30 (x=480).
+    for x in (10, 30):
         put(data, x, 12, gid(T_GOAL))
     # Pipes, hills, bushes and flowers frame the world map route.
-    put(data, 12, 12, gid(T_PIPE))
+    put(data, 15, 12, gid(T_PIPE))
     put(data, 20, 12, gid(T_PIPE))
-    for x in (2, 3, 22, 23, 32, 33):
+    for x in (3, 4, 17, 18, 33, 34):
         put(data, x, 12, gid(T_BUSH))
-    for x in (5, 9, 15, 19):
+    for x in (6, 12, 28, 36):
         put(data, x, 12, gid(T_FLOWER))
-    for x in (0, 1, 18, 21, 35, 36):
+    for x in (1, 13, 21, 35, 37):
         put(data, x, 11, gid(T_HILL))
         put(data, x, 12, gid(T_HILL))
     if baked:
@@ -382,7 +386,14 @@ def level_map(baked: bool):
         put(data, x, 13, gid(T_GRASS))
         put(data, x, 14, gid(T_DIRT))
 
-    # ---- Level 1-1 (columns 0..19) ----
+    # Visible brick walls mark the edges of Stage 1-1 (cols 0..19) and 1-2 (cols 20..39).
+    for y in range(6, 13):
+        put(data, 0, y, gid(T_BRICK))
+        put(data, 19, y, gid(T_BRICK))
+        put(data, 20, y, gid(T_BRICK))
+        put(data, 39, y, gid(T_BRICK))
+
+    # ---- Level 1-1 (columns 1..18) ----
     for x in range(3, 7):
         put(data, x, 10, gid(T_BRICK))
     put(data, 5, 7, gid(T_BLOCK))
@@ -398,7 +409,7 @@ def level_map(baked: bool):
         put(data, x, 11, gid(T_BRICK))
     put(data, 18, 12, gid(T_GOAL))
 
-    # ---- Level 1-2 (columns 20..39) ----
+    # ---- Level 1-2 (columns 21..38) ----
     for x in range(21, 25):
         put(data, x, 11, gid(T_BRICK))
     put(data, 23, 8, gid(T_BLOCK))

@@ -9,9 +9,14 @@ ENTITY CameraAnchor {
     }
 
     ON_UPDATE {
-        camera_left = screen_index * SCREEN_STRIDE;
+        if (game_state == 1) {
+            camera_left = 0;
+            camera_limit = 640 - VIEW_W;
+        } else {
+            camera_left = screen_index * SCREEN_STRIDE;
+            camera_limit = camera_left + CONTENT_W - VIEW_W;
+        }
         camera_target = hero_x - VIEW_HALF;
-        camera_limit = camera_left + CONTENT_W - VIEW_W;
         if (camera_limit < camera_left) {
             camera_limit = camera_left;
         }

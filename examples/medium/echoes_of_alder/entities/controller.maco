@@ -44,10 +44,12 @@ ENTITY Controller {
             draw_text("SCR", 240, 4);
             draw_var(score, 272, 4);
 #elif MACONDO_NES
-            draw_text("LIFE", 8, 4);
-            draw_var(hearts, 56, 4);
-            draw_text("KEY", 96, 4);
-            draw_var(keys, 140, 4);
+            draw_text("LIFE", 8, 8);
+            draw_var(hearts, 56, 8);
+            draw_text("KEY", 96, 8);
+            draw_var(keys, 140, 8);
+            draw_text("SCR", 176, 8);
+            draw_var(score, 208, 8);
 #else
             relic_count = relic_a + relic_b;
             draw_text("HP", 8, 4);

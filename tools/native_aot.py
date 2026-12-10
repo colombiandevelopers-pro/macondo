@@ -148,7 +148,7 @@ _MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID'
             'MAP_SOLID_AT'}
 _ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
 SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64'}
-MAP_OVERLAY_PORTS = {'gb', 'gbc', 'sms', 'gg'}
+MAP_OVERLAY_PORTS = {'gb', 'gbc', 'nes', 'sms', 'gg'}
 MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
 
 

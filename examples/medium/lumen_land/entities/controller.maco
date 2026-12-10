@@ -32,18 +32,35 @@ ENTITY Controller {
         }
 
         if (game_state == 1) {
+#if VIEW_W <= 176
             draw_text("COINS", HUD_X, HUD_LINE_Y);
             draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
             draw_text("LIVES", HUD_LIVES_X, HUD_LINE_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
             draw_text("SCR", HUD_SCORE_X, HUD_SCORE_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
-#if VIEW_W <= 176
             draw_text("1-1", 8, 24);
             draw_var(level1_done, 40, 24);
             draw_text("1-2", 80, 24);
             draw_var(level2_done, 112, 24);
+#elif VIEW_W <= 256
+            draw_text("CN", HUD_X, HUD_LINE_Y);
+            draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
+            draw_text("LV", HUD_LIVES_X, HUD_LINE_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
+            draw_text("SC", HUD_SCORE_X, HUD_SCORE_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
+            draw_text("1-1", 168, 24);
+            draw_var(level1_done, 208, 24);
+            draw_text("1-2", 168, 40);
+            draw_var(level2_done, 208, 40);
 #else
+            draw_text("COINS", HUD_X, HUD_LINE_Y);
+            draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
+            draw_text("LIVES", HUD_LIVES_X, HUD_LINE_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
+            draw_text("SCR", HUD_SCORE_X, HUD_SCORE_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
             draw_text("1-1", 240, 24);
             draw_var(level1_done, 288, 24);
             draw_text("1-2", 240, 40);
@@ -58,6 +75,16 @@ ENTITY Controller {
         }
 
         if (game_state == 2) {
+#if VIEW_W <= 256 && VIEW_W > 176
+            draw_text("CN", HUD_X, HUD_LINE_Y);
+            draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
+            draw_text("LV", HUD_LIVES_X, HUD_LINE_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
+            draw_text("ST", HUD_LEVEL_X, HUD_LEVEL_Y);
+            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_LEVEL_Y);
+            draw_text("SC", HUD_SCORE_X, HUD_SCORE_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
+#else
             draw_text("COINS", HUD_X, HUD_LINE_Y);
             draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
             draw_text("LIVES", HUD_LIVES_X, HUD_LINE_Y);
@@ -66,6 +93,7 @@ ENTITY Controller {
             draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_LEVEL_Y);
             draw_text("SCR", HUD_SCORE_X, HUD_SCORE_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
+#endif
             if (score > high_score) {
                 high_score = score;
             }

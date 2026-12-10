@@ -1,62 +1,46 @@
 // Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
-// Board cells, row-major: c0..c5 are row 0, c6..c11 row 1, and so on.
-// Values 1..6 are candy kinds; 0 means an empty cell waiting for gravity.
-int c0 = 0;
-int c1 = 0;
-int c2 = 0;
-int c3 = 0;
-int c4 = 0;
-int c5 = 0;
-int c6 = 0;
-int c7 = 0;
-int c8 = 0;
-int c9 = 0;
-int c10 = 0;
-int c11 = 0;
-int c12 = 0;
-int c13 = 0;
-int c14 = 0;
-int c15 = 0;
-int c16 = 0;
-int c17 = 0;
-int c18 = 0;
-int c19 = 0;
-int c20 = 0;
-int c21 = 0;
-int c22 = 0;
-int c23 = 0;
-int c24 = 0;
-int c25 = 0;
-int c26 = 0;
-int c27 = 0;
-int c28 = 0;
-int c29 = 0;
+// Single-array packed Candy Crush board:
+//   board[i] = mark * 1000 + jelly * 100 + special * 10 + candy
+//   candy:   0=empty, 1..6=candies, 7=Color Bomb
+//   special: 0=normal, 1=Striped-H, 2=Striped-V, 3=Wrapped, 4=Color Bomb
+//   jelly:   0=clean, 1=frosted jelly
+//   mark:    0=none, 1=pop pending, 2=detonated, 3=Striped-H, 4=Striped-V, 5=Wrapped, 6=Bomb
 
-int game_state = 0;       // 0 title, 1 play, 2 resolve, 3 level clear, 4 game over, 5 victory
+int board[30];
+
+int game_state = 0;
 int level = 0;
 int level_number = 1;
 int level_target = TARGET_LEVEL_1;
 int moves_left = MOVES_LEVEL_1;
+int jelly_left = 0;
 int score = 0;
 int high_score = 0;
-int sel = 0;
-int cell_index = 0;
-int cell_value = 0;
-int s0 = 0;               // scratch values shared by swap/match/settle
+
+int sel = 14;
+int selected = -1;
+int swap_a = 0;
+int swap_b = 0;
+int swap_rev = 0;
+int anim_t = 0;
+int frame = 0;
+int combo = 0;
+int match_count = 0;
+int clear_timer = 0;
+int board_dirty = 1;
+int view_x = 0;
+int view_y = 0;
+int op_req = 1;       // 1=init title, 2=start level, 3=check valid move
+int pop_req = 0;      // 1=detonate specials & tally score
+
+// Compact shared registers (minimal BSS footprint for 2 KiB NES RAM).
+int s0 = 0;
 int s1 = 0;
 int s2 = 0;
 int s3 = 0;
-int s4 = 0;               // triple base while scanning
-int s5 = 0;               // triple step while scanning
-int match_count = 0;
-int combo = 0;
-int settle_col = 0;
-int write_pos = 0;
-int swap_a = 0;
-int swap_b = 0;
-int clear_timer = 0;
-int board_dirty = 1;
-int board_visible = 0;
-int view_x = 0;
-int view_y = 0;
+int s4 = 0;
+int s5 = 0;
+int bi = 0;
+int br = 0;
+int bc = 0;

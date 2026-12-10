@@ -1,273 +1,454 @@
 // Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
-// Board presentation, HUD and the match-3 state machine.
+// HUD, rendering across 8-bit/16-bit tiers, player input and swap handling.
 ENTITY Controller {
     ON_CREATE {
-        call(show_title);
+        game_state = STATE_TITLE;
+        op_req = 1;
     }
 
     ON_UPDATE {
-        // Board and HUD are visible during play and cascade resolution.
-        // Keeping them out of the message screens also keeps the NES text
-        // queue and the Game Boy 12-entry text queue small.
-        board_visible = 0;
-        if (game_state == 1) {
-            board_visible = 1;
-        }
-        if (game_state == 2) {
-            board_visible = 1;
+        frame += 1;
+        if (frame > 60000) {
+            frame = 0;
         }
 
-        if (board_visible == 1) {
-#if MACONDO_HAS_MAP_OVERLAY
+#if SC_MODE_NGPC
+        view_x = sel % BOARD_COLS - 1;
+        if (view_x < 0) {
+            view_x = 0;
+        }
+        if (view_x > BOARD_COLS - 3) {
+            view_x = BOARD_COLS - 3;
+        }
+        view_y = sel / BOARD_COLS;
+        if (view_y > BOARD_ROWS - 2) {
+            view_y = BOARD_ROWS - 2;
+        }
+#endif
+
+        // Render active board + HUD
+        s3 = 0;
+        if (game_state >= STATE_PLAY) {
+            if (game_state <= STATE_FALL) {
+                s3 = 1;
+            }
+        }
+        if (s3 == 1) {
+#if SC_MODE_TILE
             if (board_dirty == 1) {
                 board_dirty = 0;
-                call(render_overlay);
+                bi = 0;
+                while (bi < BOARD_CELLS) {
+                    br = bi / BOARD_COLS;
+                    bc = bi % BOARD_COLS;
+                    s0 = board[bi] % 10;
+                    s1 = (board[bi] / 100) % 10;
+                    if (game_state == STATE_SWAP) {
+                        if (bi == swap_a) {
+                            s0 = 0;
+                        }
+                        if (bi == swap_b) {
+                            s0 = 0;
+                        }
+                    }
+                    if (s0 == 7) {
+                        s2 = 7;
+                    } else {
+                        if (s1 == 1) {
+                            s2 = 8 + s0;
+                        } else {
+                            s2 = s0;
+                        }
+                    }
+                    map_set(BOARD_MAP_X + bc, BOARD_MAP_Y + br, s2);
+                    bi += 1;
+                }
             }
-#elif BOARD_VIEWPORT
-            // Keep the cursor centred in a small window on text layers with
-            // only 10..16 queued strings per frame.
-            view_x = sel % 6 - BOARD_VW / 2;
-            if (view_x < 0) {
-                view_x = 0;
+            if (selected >= 0) {
+                draw_sprite(SPR_SELECT, BOARD_SX + (selected % BOARD_COLS) * CELL_DX + SPR_OFF, BOARD_SY + (selected / BOARD_COLS) * CELL_DY + SPR_OFF);
             }
-            if (view_x > 6 - BOARD_VW) {
-                view_x = 6 - BOARD_VW;
+            bi = 0;
+            while (bi < BOARD_CELLS) {
+                br = bi / BOARD_COLS;
+                bc = bi % BOARD_COLS;
+                s0 = BOARD_SX + bc * CELL_DX + SPR_OFF;
+                s1 = BOARD_SY + br * CELL_DY + SPR_OFF;
+                s2 = (board[bi] / 10) % 10;
+                if (game_state == STATE_POP) {
+                    if (board[bi] / 1000 > 0) {
+                        if (anim_t % 4 < 2) {
+                            draw_sprite(SPR_POP, s0, s1);
+                        }
+                    }
+                } else {
+                    if (s2 >= 1) {
+                        if (s2 <= 3) {
+                            draw_sprite(SPR_STRIPE_H + s2 - 1, s0, s1);
+                        }
+                    }
+                }
+                bi += 1;
             }
-            view_y = sel / 6 - BOARD_VH / 2;
-            if (view_y < 0) {
-                view_y = 0;
+            if (game_state == STATE_SWAP) {
+                s2 = SWAP_FRAMES - anim_t;
+                bc = (swap_b % BOARD_COLS - swap_a % BOARD_COLS) * CELL_DX * s2 / SWAP_FRAMES;
+                br = (swap_b / BOARD_COLS - swap_a / BOARD_COLS) * CELL_DY * s2 / SWAP_FRAMES;
+                s0 = BOARD_SX + (swap_a % BOARD_COLS) * CELL_DX + SPR_OFF;
+                s1 = BOARD_SY + (swap_a / BOARD_COLS) * CELL_DY + SPR_OFF;
+                v0 = board[swap_a] % 10;
+                if (v0 == 7) {
+                    draw_sprite(SPR_BOMB, s0 + bc, s1 + br);
+                } else {
+                    if (v0 > 0) {
+                        draw_sprite(SPR_CANDY_1 + v0 - 1, s0 + bc, s1 + br);
+                    }
+                }
+                s0 = BOARD_SX + (swap_b % BOARD_COLS) * CELL_DX + SPR_OFF;
+                s1 = BOARD_SY + (swap_b / BOARD_COLS) * CELL_DY + SPR_OFF;
+                v0 = board[swap_b] % 10;
+                if (v0 == 7) {
+                    draw_sprite(SPR_BOMB, s0 - bc, s1 - br);
+                } else {
+                    if (v0 > 0) {
+                        draw_sprite(SPR_CANDY_1 + v0 - 1, s0 - bc, s1 - br);
+                    }
+                }
             }
-            if (view_y > 5 - BOARD_VH) {
-                view_y = 5 - BOARD_VH;
+#elif SC_MODE_NGPC
+            br = 0;
+            while (br < 2) {
+                bc = 0;
+                while (bc < 3) {
+                    bi = (view_y + br) * BOARD_COLS + view_x + bc;
+                    s0 = BOARD_SX + bc * CELL_DX + SPR_OFF;
+                    s1 = BOARD_SY + br * CELL_DY + SPR_OFF;
+                    s2 = board[bi] % 10;
+                    s4 = (board[bi] / 10) % 10;
+                    s5 = (board[bi] / 100) % 10;
+                    if (game_state == STATE_POP) {
+                        if (board[bi] / 1000 > 0) {
+                            draw_sprite(SPR_POP, s0, s1);
+                            s2 = 0;
+                        }
+                    }
+                    if (s2 > 0) {
+                        v0 = SPR_CANDY_1 + s2 - 1;
+                        if (s2 == 7) {
+                            v0 = SPR_BOMB;
+                        }
+                        if (s4 >= 1) {
+                            if (s4 <= 3) {
+                                if (frame % 14 < 5) {
+                                    v0 = SPR_STRIPE_H + s4 - 1;
+                                }
+                            }
+                        } else {
+                            if (s5 == 1) {
+                                if (frame % 24 >= 20) {
+                                    v0 = SPR_JELLY;
+                                }
+                            }
+                        }
+                        draw_sprite(v0, s0, s1);
+                    }
+                    bc += 1;
+                }
+                br += 1;
             }
-#if BOARD_VW == 4 && BOARD_VH == 3
-            cell_index = (view_y + 0) * 6 + view_x + 0;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 4);
-            cell_index = (view_y + 0) * 6 + view_x + 1;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 4);
-            cell_index = (view_y + 0) * 6 + view_x + 2;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 4);
-            cell_index = (view_y + 0) * 6 + view_x + 3;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 4);
-            cell_index = (view_y + 1) * 6 + view_x + 0;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 20);
-            cell_index = (view_y + 1) * 6 + view_x + 1;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 20);
-            cell_index = (view_y + 1) * 6 + view_x + 2;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 20);
-            cell_index = (view_y + 1) * 6 + view_x + 3;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 20);
-            cell_index = (view_y + 2) * 6 + view_x + 0;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 36);
-            cell_index = (view_y + 2) * 6 + view_x + 1;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 36);
-            cell_index = (view_y + 2) * 6 + view_x + 2;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 36);
-            cell_index = (view_y + 2) * 6 + view_x + 3;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 36);
-#elif BOARD_VW == 4 && BOARD_VH == 2
-            cell_index = (view_y + 0) * 6 + view_x + 0;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 4);
-            cell_index = (view_y + 0) * 6 + view_x + 1;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 4);
-            cell_index = (view_y + 0) * 6 + view_x + 2;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 4);
-            cell_index = (view_y + 0) * 6 + view_x + 3;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 4);
-            cell_index = (view_y + 1) * 6 + view_x + 0;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 20);
-            cell_index = (view_y + 1) * 6 + view_x + 1;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 20);
-            cell_index = (view_y + 1) * 6 + view_x + 2;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 20);
-            cell_index = (view_y + 1) * 6 + view_x + 3;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 52, BOARD_Y + 20);
 #else
-            cell_index = (view_y + 0) * 6 + view_x + 0;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 4);
-            cell_index = (view_y + 0) * 6 + view_x + 1;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 4);
-            cell_index = (view_y + 0) * 6 + view_x + 2;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 4);
-            cell_index = (view_y + 1) * 6 + view_x + 0;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 4, BOARD_Y + 20);
-            cell_index = (view_y + 1) * 6 + view_x + 1;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 20, BOARD_Y + 20);
-            cell_index = (view_y + 1) * 6 + view_x + 2;
-            call(read_cell);
-            draw_var(cell_value, BOARD_X + 36, BOARD_Y + 20);
-#endif
+            if (selected >= 0) {
+                draw_sprite(SPR_SELECT, BOARD_SX + (selected % BOARD_COLS) * CELL_DX + SPR_OFF, BOARD_SY + (selected / BOARD_COLS) * CELL_DY + SPR_OFF);
+            }
+            bi = 0;
+            while (bi < BOARD_CELLS) {
+                br = bi / BOARD_COLS;
+                bc = bi % BOARD_COLS;
+                s0 = BOARD_SX + bc * CELL_DX + SPR_OFF;
+                s1 = BOARD_SY + br * CELL_DY + SPR_OFF;
+                if (game_state == STATE_SWAP) {
+                    s2 = SWAP_FRAMES - anim_t;
+                    if (bi == swap_a) {
+                        s0 += (swap_b % BOARD_COLS - swap_a % BOARD_COLS) * CELL_DX * s2 / SWAP_FRAMES;
+                        s1 += (swap_b / BOARD_COLS - swap_a / BOARD_COLS) * CELL_DY * s2 / SWAP_FRAMES;
+                    }
+                    if (bi == swap_b) {
+                        s0 += (swap_a % BOARD_COLS - swap_b % BOARD_COLS) * CELL_DX * s2 / SWAP_FRAMES;
+                        s1 += (swap_a / BOARD_COLS - swap_b / BOARD_COLS) * CELL_DY * s2 / SWAP_FRAMES;
+                    }
+                }
+                s2 = board[bi] % 10;
+                s4 = (board[bi] / 10) % 10;
+                s5 = (board[bi] / 100) % 10;
+#if MAX_OVERLAY_SPRITES
+                if (s5 == 1) {
+                    draw_sprite(SPR_JELLY, s0, s1);
+                }
+                if (s2 == 7) {
+                    draw_sprite(SPR_BOMB, s0, s1);
+                } else {
+                    if (s2 > 0) {
+                        draw_sprite(SPR_CANDY_1 + s2 - 1, s0, s1);
+                    }
+                }
+                if (s4 >= 1) {
+                    if (s4 <= 3) {
+                        draw_sprite(SPR_STRIPE_H + s4 - 1, s0, s1);
+                    }
+                }
+                if (game_state == STATE_POP) {
+                    if (board[bi] / 1000 > 0) {
+                        draw_sprite(SPR_POP, s0, s1);
+                    }
+                }
 #else
-            draw_var(c0, BOARD_X + 4, BOARD_Y + 4);
-            draw_var(c1, BOARD_X + 20, BOARD_Y + 4);
-            draw_var(c2, BOARD_X + 36, BOARD_Y + 4);
-            draw_var(c3, BOARD_X + 52, BOARD_Y + 4);
-            draw_var(c4, BOARD_X + 68, BOARD_Y + 4);
-            draw_var(c5, BOARD_X + 84, BOARD_Y + 4);
-            draw_var(c6, BOARD_X + 4, BOARD_Y + 20);
-            draw_var(c7, BOARD_X + 20, BOARD_Y + 20);
-            draw_var(c8, BOARD_X + 36, BOARD_Y + 20);
-            draw_var(c9, BOARD_X + 52, BOARD_Y + 20);
-            draw_var(c10, BOARD_X + 68, BOARD_Y + 20);
-            draw_var(c11, BOARD_X + 84, BOARD_Y + 20);
-            draw_var(c12, BOARD_X + 4, BOARD_Y + 36);
-            draw_var(c13, BOARD_X + 20, BOARD_Y + 36);
-            draw_var(c14, BOARD_X + 36, BOARD_Y + 36);
-            draw_var(c15, BOARD_X + 52, BOARD_Y + 36);
-            draw_var(c16, BOARD_X + 68, BOARD_Y + 36);
-            draw_var(c17, BOARD_X + 84, BOARD_Y + 36);
-            draw_var(c18, BOARD_X + 4, BOARD_Y + 52);
-            draw_var(c19, BOARD_X + 20, BOARD_Y + 52);
-            draw_var(c20, BOARD_X + 36, BOARD_Y + 52);
-            draw_var(c21, BOARD_X + 52, BOARD_Y + 52);
-            draw_var(c22, BOARD_X + 68, BOARD_Y + 52);
-            draw_var(c23, BOARD_X + 84, BOARD_Y + 52);
-            draw_var(c24, BOARD_X + 4, BOARD_Y + 68);
-            draw_var(c25, BOARD_X + 20, BOARD_Y + 68);
-            draw_var(c26, BOARD_X + 36, BOARD_Y + 68);
-            draw_var(c27, BOARD_X + 52, BOARD_Y + 68);
-            draw_var(c28, BOARD_X + 68, BOARD_Y + 68);
-            draw_var(c29, BOARD_X + 84, BOARD_Y + 68);
+                if (game_state == STATE_POP) {
+                    if (board[bi] / 1000 > 0) {
+                        if (anim_t % 4 < 2) {
+                            draw_sprite(SPR_POP, s0, s1);
+                            s2 = 0;
+                        }
+                    }
+                }
+                if (s2 > 0) {
+                    v0 = SPR_CANDY_1 + s2 - 1;
+                    if (s2 == 7) {
+                        v0 = SPR_BOMB;
+                    }
+                    if (s4 >= 1) {
+                        if (s4 <= 3) {
+                            if (frame % 16 < 5) {
+                                v0 = SPR_STRIPE_H + s4 - 1;
+                            }
+                        }
+                    } else {
+                        if (s5 == 1) {
+                            if (frame % 24 >= 20) {
+                                v0 = SPR_JELLY;
+                            }
+                        }
+                    }
+                    draw_sprite(v0, s0, s1);
+                }
 #endif
-#if BOARD_VIEWPORT
-            // Two labels and two values leave the remaining slots to the
-            // board window.  Target, level and combo appear on the clear
-            // and title screens.
+                bi += 1;
+            }
+#endif
+
             draw_text("S", HUD_S_X, HUD_ROW_Y);
             draw_var(score, HUD_S_X + HUD_VALUE_DX, HUD_ROW_Y);
             draw_text("M", HUD_M_X, HUD_ROW_Y);
             draw_var(moves_left, HUD_M_X + HUD_VALUE_DX, HUD_ROW_Y);
-#else
-            draw_text("S", HUD_S_X, HUD_ROW_Y);
-            draw_var(score, HUD_S_X + HUD_VALUE_DX, HUD_ROW_Y);
-            draw_text("M", HUD_M_X, HUD_ROW_Y);
-            draw_var(moves_left, HUD_M_X + HUD_VALUE_DX, HUD_ROW_Y);
-            draw_text("T", HUD_T_X, HUD_T_Y);
-            draw_var(level_target, HUD_T_X + HUD_VALUE_DX, HUD_T_Y);
-            draw_text("L", HUD_L_X, HUD_L_Y);
-            draw_var(level_number, HUD_L_X + HUD_VALUE_DX, HUD_L_Y);
-            draw_text("C", HUD_C_X, HUD_C_Y);
-            draw_var(combo, HUD_C_X + HUD_VALUE_DX, HUD_C_Y);
-#endif
+            draw_text("J", HUD_J_X, HUD_ROW_Y);
+            draw_var(jelly_left, HUD_J_X + HUD_VALUE_DX, HUD_ROW_Y);
+            if (combo > 1) {
+                draw_text("X", HUD_T_X, HUD_BOT_Y);
+                draw_var(combo, HUD_T_X + HUD_VALUE_DX, HUD_BOT_Y);
+            } else {
+                draw_text("T", HUD_T_X, HUD_BOT_Y);
+                draw_var(level_target, HUD_T_X + HUD_VALUE_DX, HUD_BOT_Y);
+            }
         }
 
-        // Input is only accepted while the board is idle.
-        if (game_state == 1) {
+        // Input & Swap Resolution
+        if (game_state == STATE_PLAY) {
+            s0 = 0;
             if (key_down(FIRE)) {
+                if (key_pressed(FIRE)) {
+                    if (selected == sel) {
+                        selected = -1;
+                    } else {
+                        selected = sel;
+                    }
+                }
+                s1 = 1;
+            } else {
+                s1 = 0;
+                if (selected >= 0) {
+                    sel = selected;
+                    s1 = 1;
+                }
+            }
+            if (s1 == 1) {
                 if (key_pressed(LEFT)) {
-                    call(try_swap_left);
+                    if (sel % BOARD_COLS > 0) {
+                        s0 = -1;
+                    }
                 }
                 if (key_pressed(RIGHT)) {
-                    call(try_swap_right);
+                    if (sel % BOARD_COLS < BOARD_COLS - 1) {
+                        s0 = 1;
+                    }
                 }
                 if (key_pressed(UP)) {
-                    call(try_swap_up);
+                    if (sel >= BOARD_COLS) {
+                        s0 = -BOARD_COLS;
+                    }
                 }
                 if (key_pressed(DOWN)) {
-                    call(try_swap_down);
+                    if (sel < BOARD_CELLS - BOARD_COLS) {
+                        s0 = BOARD_COLS;
+                    }
+                }
+                if (s0 != 0) {
+                    swap_a = sel;
+                    swap_b = sel + s0;
+                    sel = swap_b;
+                    selected = -1;
+                    swap_rev = 0;
+                    combo = 1;
+                    anim_t = SWAP_FRAMES;
+                    game_state = STATE_SWAP;
+                    board_dirty = 1;
+                    play_sound(SFX_SWAP);
                 }
             } else {
                 if (key_pressed(LEFT)) {
-                    if (sel % 6 > 0) {
+                    if (sel % BOARD_COLS > 0) {
                         sel -= 1;
                     }
                 }
                 if (key_pressed(RIGHT)) {
-                    if (sel % 6 < 5) {
+                    if (sel % BOARD_COLS < BOARD_COLS - 1) {
                         sel += 1;
                     }
                 }
                 if (key_pressed(UP)) {
-                    if (sel >= 6) {
-                        sel -= 6;
+                    if (sel >= BOARD_COLS) {
+                        sel -= BOARD_COLS;
                     }
                 }
                 if (key_pressed(DOWN)) {
-                    if (sel < 24) {
-                        sel += 6;
+                    if (sel < BOARD_CELLS - BOARD_COLS) {
+                        sel += BOARD_COLS;
                     }
                 }
-                // Shuffle the board at the cost of one move (deadlock escape).
-                if (key_pressed(ENTER)) {
-                    if (moves_left > 1) {
-                        moves_left -= 1;
-                        call(mix_board);
+            }
+        } else {
+            if (game_state == STATE_SWAP) {
+                if (anim_t > 0) {
+                    anim_t -= 1;
+                }
+                if (anim_t == 0) {
+                    call(swap_cells);
+                    if (swap_rev == 1) {
+                        swap_rev = 0;
+                        game_state = STATE_PLAY;
+                        board_dirty = 1;
+                    } else {
+                        s4 = 0;
+                        s0 = board[swap_a] % 10;
+                        s1 = (board[swap_a] / 10) % 10;
+                        s2 = board[swap_b] % 10;
+                        s3 = (board[swap_b] / 10) % 10;
+                        v0 = 0;
+                        if (s0 == 7) {
+                            v0 = s2;
+                            v1 = swap_a;
+                        }
+                        if (s2 == 7) {
+                            v0 = s0;
+                            v1 = swap_b;
+                        }
+                        if (s0 == 7) {
+                            if (s2 == 7) {
+                                call(clear_marks);
+                                bi = 0;
+                                while (bi < BOARD_CELLS) {
+                                    board[bi] = 1000 + board[bi] % 1000;
+                                    bi += 1;
+                                }
+                                s4 = 1;
+                            }
+                        }
+                        if (s4 == 0) {
+                            if (v0 > 0) {
+                                call(clear_marks);
+                                board[v1] = 1000 + board[v1] % 1000;
+                                bi = 0;
+                                while (bi < BOARD_CELLS) {
+                                    if (board[bi] % 10 == v0) {
+                                        board[bi] = 1000 + board[bi] % 1000;
+                                    }
+                                    bi += 1;
+                                }
+                                s4 = 1;
+                            } else {
+                                if (s1 > 0) {
+                                    if (s3 > 0) {
+                                        call(clear_marks);
+                                        board[swap_a] = 1000 + board[swap_a] % 1000;
+                                        board[swap_b] = 1000 + board[swap_b] % 1000;
+                                        s4 = 1;
+                                    }
+                                }
+                            }
+                        }
+                        if (s4 == 0) {
+                            call(scan_matches);
+                            if (match_count > 0) {
+                                s4 = 1;
+                            } else {
+                                swap_rev = 1;
+                                anim_t = SWAP_FRAMES;
+                                board_dirty = 1;
+                                play_sound(SFX_INVALID);
+                            }
+                        }
+                        if (s4 == 1) {
+                            moves_left -= 1;
+                            pop_req = 1;
+                            anim_t = POP_FRAMES;
+                            game_state = STATE_POP;
+                            play_sound(SFX_MATCH);
+                        }
                     }
                 }
             }
         }
 
-        if (game_state == 2) {
-            call(settle_board);
-            call(scan_matches);
-            if (match_count > 0) {
-                combo += 1;
-                score += match_count * 10 * combo;
-                play_sound(SFX_MATCH);
-            } else {
-                call(check_goal);
-            }
-        }
-
-        if (game_state == 0) {
+        if (game_state == STATE_TITLE) {
             draw_text("SUGAR CASCADE", (VIEW_W - 13 * 8) / 2, HUD_TITLE_Y);
-            draw_text("MATCH THREE SWEETS", (VIEW_W - 18 * 8) / 2, HUD_SUBTITLE_Y);
+            draw_text("MATCH 3+  JELLY", (VIEW_W - 15 * 8) / 2, HUD_SUB_Y);
+            draw_text("HI", (VIEW_W - 8 * 8) / 2, HUD_SUB_Y + 24);
+            draw_var(high_score, (VIEW_W + 2 * 8) / 2, HUD_SUB_Y + 24);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
             if (key_pressed(ENTER)) {
-                call(start_game);
+                level = 0;
+                op_req = 2;
             }
         }
 
-        if (game_state == 3) {
-            draw_text("LEVEL CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MESSAGE_Y);
-            draw_var(score, (VIEW_W - 5 * 8) / 2, HUD_SUB_MESSAGE_Y);
+        if (game_state == STATE_CLEAR) {
+            draw_text("STAGE CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MSG_Y);
+            draw_var(score, (VIEW_W - 5 * 8) / 2, HUD_MSG_Y + 24);
             if (clear_timer > 0) {
                 clear_timer -= 1;
             }
             if (clear_timer == 0) {
-                call(next_level);
+                if (level == 0) {
+                    level = 1;
+                    op_req = 2;
+                } else {
+                    game_state = STATE_VICTORY;
+                }
             }
         }
 
-        if (game_state == 4) {
-            draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+        if (game_state == STATE_OVER) {
+            draw_text("OUT OF MOVES", (VIEW_W - 12 * 8) / 2, HUD_MSG_Y);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
             if (key_pressed(ENTER)) {
-                call(show_title);
+                op_req = 1;
             }
         }
 
-        if (game_state == 5) {
-            draw_text("ALL CLEAR", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+        if (game_state == STATE_VICTORY) {
+            draw_text("SWEET VICTORY", (VIEW_W - 13 * 8) / 2, HUD_MSG_Y);
+            draw_var(score, (VIEW_W - 5 * 8) / 2, HUD_MSG_Y + 24);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
             if (key_pressed(ENTER)) {
-                call(show_title);
+                op_req = 1;
             }
         }
     }
