@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Title, HUD and campaign director.  Survives clear_scene() because every
 // scene change is requested from this entity.
 ENTITY Controller {

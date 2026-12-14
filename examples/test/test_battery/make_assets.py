@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate the engine-validation battery assets.
 
 The battery proves render, animation, collision, HUD text, and audio output on

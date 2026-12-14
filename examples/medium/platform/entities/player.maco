@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // The platform controller moves the player; this event handles its animation.
 ENTITY Player {
     ON_CREATE

@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // The platform controller moves enemies; this event handles animation and facing.
 ENTITY Enemy {
     ON_CREATE

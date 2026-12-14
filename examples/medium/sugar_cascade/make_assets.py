@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate every original resource for Sugar Cascade.
 
 Produces colorful 16x16 candy sprites, special power-up indicators, jelly

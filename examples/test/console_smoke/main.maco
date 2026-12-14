@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Asset-free VM/video/input bring-up for the five experimental console ports.
 // A/FIRE increments once per press; START resets. D-pad changes the counter.
 int counter=0;

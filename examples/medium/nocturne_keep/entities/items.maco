@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Breakable candles and their pickups.  Candles are static wall decorations;
 // the whip is the only thing that can open them.
 

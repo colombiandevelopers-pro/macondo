@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Sector garrison.  Aiming is intentionally axis-based instead of
 // trigonometric: the NES build has no room for the sine/atan2 lookup tables.
 ENTITY Soldier {

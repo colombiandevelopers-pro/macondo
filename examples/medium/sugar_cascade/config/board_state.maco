@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Single-array packed Candy Crush board:
 //   board[i] = mark * 1000 + jelly * 100 + special * 10 + candy
 //   candy:   0=empty, 1..6=candies, 7=Color Bomb

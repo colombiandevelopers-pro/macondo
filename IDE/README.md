@@ -42,7 +42,7 @@ Select native `macoc` and `macorun` executables in **Macondo > Settings**. The c
 
 ## Session and recovery
 
-`config/settings.json` stores preferences and engine paths. Relative tool paths in that file are resolved relative to this `IDE` directory, **not** to the launcher's working directory. Settings saved from the UI use resolved absolute paths; update them after moving the installation.
+`config/settings.json` stores preferences and engine paths. Relative tool paths in that file are resolved relative to this `IDE` directory, **not** to the launcher's working directory. Settings saved from the UI use resolved absolute paths; after moving the installation run `maco-doctor.bat --fix` on Windows or `python3 tools/maco_doctor.py --fix` on Linux/macOS to update `settings.json`, `session.json` and the cached emulator paths, or update them from the UI.
 
 `config/retroarch_cores.json` is the cached compatibility list used by **Run the game in the emulator**: for every console port it stores the installed cores that can open that port's output and the preferred default. The IDE only reads this file at startup; it never scans RetroArch's cores or `.info` files itself. After installing, removing or updating cores, rebuild the cache from the engine directory:
 

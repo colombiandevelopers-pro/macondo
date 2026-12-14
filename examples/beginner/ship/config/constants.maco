@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Sprite IDs in the HAL resource table.
 #define SPR_SHIP      1
 #define SPR_LASER     2

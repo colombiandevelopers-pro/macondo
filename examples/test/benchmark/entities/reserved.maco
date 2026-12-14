@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // The current VM reserves entity types 0-2 for platform player/enemy/coin
 // behavior whenever a Tiled map is enabled. Keep the benchmark independent.
 ENTITY ReservedPlayer {

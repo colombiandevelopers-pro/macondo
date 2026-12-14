@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate cavern sprites, tilesets, Tiled fallback maps and tones.
 
 The desktop build generates its map at run time; these 40x15 maps are the

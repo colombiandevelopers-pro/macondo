@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Scene 4: a sensor plus point and segment queries. The SensorGraphic
 // entity is created once on entry; it does not draw itself in a loop.
 if (screen == 4) {

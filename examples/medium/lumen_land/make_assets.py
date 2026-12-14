@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate every original resource for Lumen Land.
 
 The game has a world map plus one combined 40x15 level map containing two

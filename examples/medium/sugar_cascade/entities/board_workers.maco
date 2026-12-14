@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Modular board worker entities: each ON_UPDATE compiles fast on SDCC and
 // lives in its own banked 8 KiB NES MMC3 R7 slot.
 

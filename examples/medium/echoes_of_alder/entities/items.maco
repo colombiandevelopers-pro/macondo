@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Pickups: key, sword, Root relic, locked Ember chest, and gem.
 ENTITY Item {
     ON_CREATE {

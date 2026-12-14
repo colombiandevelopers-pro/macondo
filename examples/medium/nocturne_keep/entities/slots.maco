@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Reserve platform slots 1/2.  Player is the real type-0 platform actor, so
 // enemies, candles, pickups and the boss can stay as ordinary type-3+ entities.
 ENTITY SlotEnemy {

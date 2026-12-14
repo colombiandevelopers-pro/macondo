@@ -54,6 +54,29 @@ Use a toolchain built for the **host operating system and CPU**. The Windows SDK
 
 SGDK and PVSnesLib Makefiles do not reliably support spaces in the SDK or project installation directory; the driver rejects such paths. Other paths, including Python, source files and outputs, may contain spaces. SNES builds clean generated files in `src/ports/snes_native`; the other intermediate files are placed in `build/exports/<port>`. Genesis uses a generated project under `build/exports/genesis`, not inside the SDK. Build directories are shared per port; do not run exports for the same port concurrently.
 
+## Diagnose and relocate the installation
+
+`tools/maco_doctor.py` is a cross-platform Python 3.9+ diagnostic tool for moving the project to another directory or checking a host configuration. It uses only the standard library and reads the active host section of `maco.config`:
+
+```sh
+# Linux / macOS: diagnostics only
+python3 tools/maco_doctor.py
+
+# Apply safe path/config fixes
+python3 tools/maco_doctor.py --fix
+```
+
+On Windows use the included batch launcher (it tries `py -3`, then `python`, then `python3`):
+
+```bat
+maco-doctor.bat
+maco-doctor.bat --fix
+```
+
+The diagnostic checks the installed `macoc`/`macorun` binaries and their host executable format, `maco.config` syntax, configured tools and SDK directories, Python 3.9+, host/toolchain mismatches, and the IDE configuration (`IDE/config/settings.json`, `session.json` and cached emulator paths). When something is missing, the final summary lists the corresponding download/setup URL for each missing tool or SDK. Use `--strict` to return a non-zero exit code for warnings as well as errors, or `--host linux|macos|windows` to inspect a specific configuration section.
+
+`--fix` preserves comments in `maco.config` and only applies safe changes: it rewrites absolute paths inside a moved installation to relative paths, fills missing/empty tools or SDK entries when a candidate already exists on `PATH` or under `.toolchain`, updates the IDE engine/compiler/runtime paths, remaps session paths from the previous engine root, and refreshes cached RetroArch/RetroBat paths when possible. It does **not** download SDKs, modify `.toolchain` contents, or convert Windows binaries for another operating system. On Linux/macOS install native toolchains and rebuild `macoc`/`macorun` first; `.toolchain/` is git-ignored and is not included in a fresh clone.
+
 ## Build and export
 
 Rebuild `macoc` after changing its source, for example:
@@ -145,6 +168,7 @@ The compiler is line-oriented: use one statement per line, terminated by `;`, an
 
 ```sh
 python3 -m unittest discover -s tools -p 'test_build_port.py'
+python3 -m unittest tools.test_maco_doctor -v
 python3 -m unittest discover -s tools -p 'test_console*.py'
 python3 -m unittest discover -s tools -p 'test_native_platforms.py'
 python3 -m unittest discover -s tools -p 'test_native_console_aot.py'

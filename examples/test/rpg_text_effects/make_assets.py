@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate sprites, a desktop background and chiptune tones for the RPG demo.
 
 The 16x16 BMPs use magenta transparency. A separate four-tone Game Boy set is

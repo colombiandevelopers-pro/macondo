@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Four frames squash and stretch the coin to create a spinning animation.
 ENTITY Fruit {
     ON_CREATE

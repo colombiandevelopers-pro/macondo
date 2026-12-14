@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Incremental terminal-position scan; work is spread across frames.
 // [0]=active [1]=source [2]=destination [3]=iteration budget
 // [4]=in check [5]=candidate [6]=one expensive test completed [7]=half-moves.

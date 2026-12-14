@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Whip and thrown bone.  Enemies test collision(Whip) from their own events;
 // the bone tests collision(Player) here.
 

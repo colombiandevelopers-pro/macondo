@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Lumen Land resource IDs, world/level coordinates and HUD layout.
 // The game keeps the same 320x240 virtual layout on every target; native text
 // and sprites are scaled by their platform layers.

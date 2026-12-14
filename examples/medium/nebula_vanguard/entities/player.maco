@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // The player ship and the player projectile (standard or twin-laser).
 ENTITY Player {
     ON_CREATE {

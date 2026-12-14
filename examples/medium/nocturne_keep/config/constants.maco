@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Nocturne Keep resource IDs, level geometry and HUD layout.
 // Every coordinate is expressed on the engine's 320x240 virtual grid; the
 // native ports scale text and sprites to their own screen size.

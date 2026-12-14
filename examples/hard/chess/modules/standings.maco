@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Generated from the roster; included inside Menu.ON_UPDATE.
 if (screen == 5) {
     draw_text("CLASIFICADOS", 80, 20);

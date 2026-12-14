@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 ENTITY Controller {
     ON_CREATE {
         v0 = 0;

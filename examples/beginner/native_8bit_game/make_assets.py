@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Create the 8x8, 2-bit-friendly artwork for the native scrolling demo."""
 import struct
 from pathlib import Path

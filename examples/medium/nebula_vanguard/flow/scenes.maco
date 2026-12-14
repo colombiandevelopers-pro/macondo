@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Scene flow shared by the controller: title, stage start, stage clear and the
 // two-level campaign.  Asset selection differs by target but the gameplay
 // state machine is identical on every console.

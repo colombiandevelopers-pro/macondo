@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
 """Regenerate the original synthetic audio used by the format test.
 

@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Scene 5: excluded collision group and moving kinematic platform.
 if (screen == 5) {
     if (reset_scene == 1) {

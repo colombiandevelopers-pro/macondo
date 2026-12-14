@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Ordinary Maco function, called by Enemy with that enemy as self.
 // Only one laser is active: removing it cannot erase unrelated shots.
 // Collision, effects, score and replacement spawn are all visible here.

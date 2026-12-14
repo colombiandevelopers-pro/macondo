@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // INTV Lander - a gravity demo aimed at the Intellivision Nano port.
 // Hold the primary button to thrust. Land softly on the pad (the square
 // below); a hard touchdown crashes the lander. The title explains it.

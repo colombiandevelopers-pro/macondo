@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Menu, difficulty and opponent profile state.
 int screen=0;
 int old_screen=0;

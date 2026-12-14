@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Generated from the roster; resources are loaded on demand.
 ENTITY VictoryQuote {
     ON_UPDATE {

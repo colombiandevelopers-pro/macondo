@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Slimes, bats and the cave Guardian chase the hero inside the current screen.
 // They die to the sword point (sword_x/sword_y); touching them costs a heart
 // unless invulnerability is active.

@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Re-launch the same game with the same save device: the number increments.
 int stored=0;
 WORLD {

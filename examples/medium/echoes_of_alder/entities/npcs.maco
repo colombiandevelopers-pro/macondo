@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Villagers and the two house residents.  Dialogue ids are literal branches in
 // the controller so 8-bit ports do not need string buffers.
 ENTITY Npc {

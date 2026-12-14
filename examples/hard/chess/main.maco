@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Modular Macondo chess game. See README.md for rule and port limitations.
 #include "constants.maco"
 #include "modules/state.maco"

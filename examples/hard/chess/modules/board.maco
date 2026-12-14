@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // 0x88 board setup and material evaluation. Move validation lives in rules.maco.
 int board[128];
 int back_rank[8];

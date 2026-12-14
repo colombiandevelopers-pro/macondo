@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Four-way hero with a directional sword swing.  Movement tests the tile solid
 // map at the hero's feet; the camera anchor (type 0) only snaps/follows inside
 // the current 16-column screen.

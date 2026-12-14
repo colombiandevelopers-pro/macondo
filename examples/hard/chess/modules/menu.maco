@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 ENTITY Menu {
     ON_UPDATE {
         old_screen = screen;

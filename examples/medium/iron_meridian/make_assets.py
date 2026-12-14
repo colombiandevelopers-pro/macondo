@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate every original resource for Iron Meridian.
 
 Pixel patterns, tile layouts, maps and tone lists are original work written for

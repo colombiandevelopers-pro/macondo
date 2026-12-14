@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate small original BMP sprites for Chipmunk Lab (no dependencies)."""
 from pathlib import Path
 import math

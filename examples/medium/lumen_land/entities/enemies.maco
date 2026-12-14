@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Patrol enemies: Blobs (abs(v0)==1) and Hoppers (abs(v0)==2).
 // Jumping onto an enemy while falling stomps it for +100 points.
 ENTITY Enemy {

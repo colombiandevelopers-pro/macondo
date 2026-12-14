@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Enemies keep cycling through the screen and re-enter from the top.
 ENTITY Enemy {
     ON_CREATE {

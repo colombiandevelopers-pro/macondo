@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Scene 1: multiple balls, masses, restitution and contacts.
 if (screen == 1) {
     if (reset_scene == 1) {

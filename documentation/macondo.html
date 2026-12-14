@@ -189,6 +189,7 @@ details p:last-child{margin-bottom:0}
 
     <p class="nav-group">Guide</p>
     <a href="#configuracion">Settings</a>
+    <a href="#doctor">Diagnostics and relocation</a>
     <a href="#dependencias">Dependencies and toolchain</a>
     <a href="#hola">Hello world</a>
     <a href="#lenguaje">The Maco language</a>
@@ -365,6 +366,7 @@ WORLD {
   maco.config                  host, SDK and emulator paths
   Makefile.windows             Windows build
   Makefile.macos / Makefile    host variants
+  maco-doctor.bat              Windows diagnostic/relocation launcher
   src/                         compiler, VM, HAL and native ports
   examples/                    games and demos ready to build
   documentation/               this guide and port notes
@@ -409,12 +411,44 @@ WORLD {
     <li>Relative paths for <code>maco.config</code> resolve from the file directory, not the current directory.</li>
     <li>Environment variables such as <code>MACO_PYTHON</code> or <code>MACONDO_FFMPEG</code> can override some tools.</li>
     <li>Some SDKs (SGDK, PVSnesLib) reject paths with spaces. Install them in short paths without spaces.</li>
-    <li>Do not rename or move an SDK without updating <code>maco.config</code>: several Makefiles and scripts store absolute internal paths.</li>
+    <li>Do not rename or move an SDK without updating <code>maco.config</code>: several Makefiles and scripts store absolute internal paths. Run <code>tools/maco_doctor.py --fix</code> after moving the installation to correct safe paths.</li>
   </ul>
 
   <div class="callout warning">
     <h4>Windows binaries are not portable to other hosts</h4>
     <p>The paths included in the repository are Windows paths. <code>.toolchain</code> executables do not run natively on Linux or macOS. Each host needs its own toolchains and the corresponding <code>maco.config</code> section.</p>
+  </div>
+</section>
+
+<section id="doctor">
+  <h2>Portability diagnostics and relocation</h2>
+  <p><code>tools/maco_doctor.py</code> is a cross-platform Python 3.9+ diagnostic and safe-configuration tool. It uses only the standard library and reads the active host section of <code>maco.config</code>. Use it after moving the installation to another directory or when checking a host configuration.</p>
+
+  <h3>Run the diagnostics</h3>
+  <p>On Windows use the included batch launcher:</p>
+  <pre><code><span class="cmd">maco-doctor.bat</span>
+<span class="cmd">maco-doctor.bat --fix</span></code></pre>
+  <p>On Linux or macOS run the Python tool directly:</p>
+  <pre><code><span class="cmd">python3 tools/maco_doctor.py</span>
+<span class="cmd">python3 tools/maco_doctor.py --fix</span></code></pre>
+  <p>The Windows launcher tries <code>py -3</code>, then <code>python</code>, then <code>python3</code>. The diagnostic exits with code 1 on errors, or on warnings too when <code>--strict</code> is supplied.</p>
+
+  <h3>What it checks</h3>
+  <ul>
+    <li>The presence of <code>maco.config</code>, <code>tools/build_port.py</code> and the compiler sources, plus INI syntax errors.</li>
+    <li><code>macoc</code>/<code>macorun</code> for the active host and that their executable format (PE, ELF or Mach-O) matches that host.</li>
+    <li>Configured tools and SDK directories: Python 3.9+, Java, FFmpeg, CMake, Ninja, GNU Make, Bash, RetroArch, devkitPro, SGDK, PVSnesLib, PSn00bSDK and the experimental console SDKs.</li>
+    <li>Windows binaries or permissions in a non-Windows host, and desktop runtime files for other targets.</li>
+    <li>IDE configuration in <code>IDE/config/settings.json</code>, <code>IDE/config/session.json</code> and cached RetroArch/RetroBat paths.</li>
+  </ul>
+
+  <h3>Safe fixes and missing-resource URLs</h3>
+  <p>With <code>--fix</code>, the tool preserves comments in <code>maco.config</code> and only applies safe changes: it rewrites absolute paths inside a moved installation to relative paths, fills empty or broken entries when a candidate already exists on <code>PATH</code> or under <code>.toolchain</code>, updates the IDE engine/compiler/runtime paths, remaps session paths from the previous engine root and refreshes cached emulator paths when possible. It does not download SDKs, modify <code>.toolchain</code> contents or convert Windows binaries for another operating system.</p>
+  <p>When one or more resources are missing, the final report lists each missing tool or SDK together with the official URL where it can be obtained. This URL list is omitted when the diagnostics find no missing resources.</p>
+  <p>Additional options: <code>--host linux|macos|windows</code> inspects a specific configuration section, <code>--config PATH</code> selects another <code>maco.config</code>, and <code>--root PATH</code> points the doctor at a different installation root.</p>
+  <div class="callout note">
+    <h4>Changing operating system</h4>
+    <p>On Linux or macOS, install native toolchains, configure the corresponding <code>maco.config</code> section and rebuild <code>macoc</code>/<code>macorun</code> first. <code>.toolchain/</code> is git-ignored and is not included in a fresh clone. See <code>BUILDING.md</code> for host-specific dependencies and setup scripts.</p>
   </div>
 </section>
 
@@ -477,7 +511,9 @@ WORLD {
   </table></div>
 
   <h3>Installation and verification</h3>
-  <pre><code><span class="cmd">python tools/setup_8bit_windows.py</span>
+  <pre><code><span class="cmd">maco-doctor.bat</span>   <span class="comment"># Windows: diagnose paths and missing tools/SDKs</span>
+<span class="cmd">python3 tools/maco_doctor.py</span>   <span class="comment"># Linux/macOS equivalent</span>
+<span class="cmd">python tools/setup_8bit_windows.py</span>
 <span class="cmd">python tools/bootstrap_console_sdks.py --n64-windows-toolchain</span>
 <span class="cmd">python tools/fetch_native_console_sdks.py</span>
 <span class="cmd">python tools/setup_n64_sdk.py</span>

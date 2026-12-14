@@ -1,4 +1,2 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Navigation cursor sprite is rendered directly by Controller in every port so
 // it never occupies entity slot 0 or triggers background camera scroll.

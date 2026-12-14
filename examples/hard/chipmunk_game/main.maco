@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // CHIPMUNK LAB -- two independent native libraries in one Maco program.
 // This file declares the interface and assembles the modules; see README.md.
 import "chipmunk_game.dll"; // index 0: Chipmunk2D bridge

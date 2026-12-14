@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate all original resources for Nebula Vanguard.
 
 Run from anywhere:

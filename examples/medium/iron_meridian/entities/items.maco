@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Pickups and the short-lived hit burst.
 ENTITY Pickup {
     ON_CREATE {

@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Eight participants: the human plus seven preset opponents.
 // bracket[0..7] holds the current field, [8] is rounds completed,
 // [9] marks human elimination. Non-human pairings are simulated randomly.

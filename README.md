@@ -19,7 +19,7 @@ Macondo has a Discord server for **questions, news and bug reports**: <https://d
 - **Pay only for what you use.** The exporter scans the P-code and enables only the features the game calls: text, integer math, strings, editable maps, audio, fades and saves. Sine and `atan2` lookup tables are emitted only when the script uses trigonometry.
 - **Asset pipeline.** BMP/PNG sprites, TTF/OTF fonts, Tiled maps, WAV/OGG/MP3 audio where supported, and native `.m8t` tones. Budgets are validated before the final image is written.
 - **Game runtime.** Entities and fixed pools, collision, HUD and text, menus, backgrounds, parallax and scrolling, fades, game-over transitions, audio control and persistent variables.
-- **Tooling.** The Macondo IDE provides file browsing, syntax highlighting, compilation, execution, per-platform export, image/audio viewers and emulator launch. Test suites cover the language, AOT translation, portability, consoles, emulators and `.m8t` tools.
+- **Tooling.** The Macondo IDE provides file browsing, syntax highlighting, compilation, execution, per-platform export, image/audio viewers and emulator launch. The cross-platform `maco_doctor.py` tool diagnoses configuration, host binaries, SDKs and IDE paths after moving the installation. Test suites cover the language, AOT translation, portability, consoles, emulators and `.m8t` tools.
 - **Free original content.** Playable examples plus a bank of 50 chiptune music tracks and 50 effects that can be used without attribution in Macondo projects.
 - **Open-source SDKs.** GBDK-2020, cc65, neslib, SGDK, PVSnesLib, devkitARM/libtonc, PSn00bSDK, KallistiOS, libyaul, libdragon, jaguar-sdk, ngdevkit, NgpCraft, z88dk, libws, Raylib and others.
 
@@ -113,6 +113,35 @@ Alternatively, use the Windows Makefile:
 ```powershell
 mingw32-make -f Makefile.windows
 ```
+
+## Portability diagnostics and relocation
+
+`tools/maco_doctor.py` is a cross-platform Python 3.9+ diagnostic and safe-configuration tool for moving Macondo to another directory or checking a host installation. It uses only the standard library and reads the active host section of `maco.config`.
+
+On Windows, use the included batch launcher:
+
+```bat
+maco-doctor.bat
+maco-doctor.bat --fix
+```
+
+On Linux/macOS:
+
+```sh
+python3 tools/maco_doctor.py
+python3 tools/maco_doctor.py --fix
+```
+
+The doctor checks:
+
+- `maco.config` syntax, `macoc`/`macorun` presence and host executable format (PE, ELF or Mach-O).
+- Python 3.9+, configured tools and SDK directories (Java, FFmpeg, CMake, Ninja, Make, Bash, RetroArch, devkitPro, SGDK, PVSnesLib, PSn00bSDK and experimental console SDKs).
+- Windows binaries or permissions on Linux/macOS hosts.
+- IDE configuration in `IDE/config/settings.json`, `IDE/config/session.json` and cached RetroArch/RetroBat paths.
+
+`--fix` preserves comments in `maco.config` and applies only safe changes: it rewrites absolute paths from a moved installation to relative paths, fills empty or broken tool/SDK entries when a candidate exists on `PATH` or under `.toolchain`, updates IDE engine/compiler/runtime paths, remaps session paths and refreshes cached emulator paths. It does not download SDKs, modify `.toolchain` contents or convert Windows binaries for another operating system.
+
+When something is missing, the final report lists each missing tool or SDK with the official URL where it can be obtained; this list is omitted when there are no missing resources. Additional options include `--strict` (warnings also fail), `--host linux|macos|windows` (inspect a specific section), `--config PATH` and `--root PATH`. See [BUILDING.md](BUILDING.md#diagnose-and-relocate-the-installation) for the full host notes.
 
 ## Platform selection
 

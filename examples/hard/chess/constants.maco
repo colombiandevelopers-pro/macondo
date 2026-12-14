@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Asset IDs. Piece and portrait ranges are contiguous; the drawing and
 // on-demand loading code relies on these numeric layouts.
 #define CHESS_BG_MENU 1

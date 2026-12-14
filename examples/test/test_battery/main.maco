@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Complete Engine Validation Battery (Resolution-Adapted UX):
 // Proves rendering, 2-frame sprite animation, bounce physics, collision
 // detection, input hooks, HUD text/variables, math/strings (where supported),

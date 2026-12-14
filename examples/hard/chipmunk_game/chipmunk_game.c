@@ -1,8 +1,6 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
-
 /*
  * Chipmunk Lab: a deliberately small, documented bridge from Maco to
- * Chipmunk2D. GPL-2.0; Chipmunk itself is MIT (see CHIPMUNK_LICENSE.txt).
+ * Chipmunk2D.
  *
  * Each MACONDO_PLUGIN_EXPORT function below has the Macondo named-function
  * signature: int16_t function(void *state, int16_t a, int16_t b). The VM

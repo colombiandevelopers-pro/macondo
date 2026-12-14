@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Native stress test: controller + at most seven actors. Counts are script
 // state, not fabricated FPS/CPU measurements. START resets the fixed pool.
 int level=0;

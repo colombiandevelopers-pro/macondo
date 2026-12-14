@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Echoes of Alder resource IDs, screen metrics, HUD layout and door points.
 // The playfield is a 16-column Zelda-style screen under a fixed HUD band.
 

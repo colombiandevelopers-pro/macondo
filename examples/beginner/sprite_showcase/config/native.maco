@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // The same sprite exercises, within an eight-entity budget. Hardware ports
 // don't expose desktop batching/instancing statistics or arbitrary scrolling.
 ASSET sprite SPR_ARROW "assets/16/flip_arrow.bmp";

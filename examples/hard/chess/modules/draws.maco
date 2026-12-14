@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Exact threefold history: 16 packed 16-bit cells plus castling/turn and
 // effective en-passant target per position, up to 101 reversible plies.
 // History uses ai_state[512..2329], never touched by the search stack/PST.

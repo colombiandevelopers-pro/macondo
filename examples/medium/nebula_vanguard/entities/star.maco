@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Efficient console parallax: instead of moving the whole tilemap, two (or
 // four) star sprites stream down at different speeds over the fixed stage.
 ENTITY Star {

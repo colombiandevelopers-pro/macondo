@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Streaming-audio regression: music starts immediately, without menu input.
 #if MACONDO_LOW_RESOURCE
 ASSET music 1 "assets/theme.m8t";

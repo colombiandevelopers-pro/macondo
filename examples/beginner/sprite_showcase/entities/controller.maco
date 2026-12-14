@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Scene controller: HUD metrics, render-mode cycling, background/map/scroll
 // layers, direct draw_sprite() calls and a full scene reset.
 

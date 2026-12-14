@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Minimal shared swap helper; scan_matches lives in BoardScanner entity so NES
 // keeps it in an 8 KiB R7 bank rather than the 16 KiB fixed runtime window.
 FUNCTION swap_cells() {

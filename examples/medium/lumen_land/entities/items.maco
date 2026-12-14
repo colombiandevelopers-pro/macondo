@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Coins (v0=0), Star Gems (v0=1), the level goal and world-map nodes.
 ENTITY Coin {
     ON_CREATE {

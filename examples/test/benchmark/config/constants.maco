@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Asset IDs are unique within each resource type.
 #define FONT_BENCH 1
 #define SPR_TILE_A 1

@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Sector flow for Iron Meridian.  The Controller requests every change so it
 // survives clear_scene().
 

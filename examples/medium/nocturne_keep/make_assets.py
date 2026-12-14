@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate every original resource for Nocturne Keep.
 
 All pixel patterns, tile layouts, maps and tone lists in this file are original

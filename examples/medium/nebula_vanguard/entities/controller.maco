@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Menu, HUD and spawning director.  This entity is type 10, so it survives
 // clear_scene() and never participates in platform physics.
 ENTITY Controller {

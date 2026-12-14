@@ -1,2 +1,1 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 // Scene transitions flag op_req so Controller.ON_UPDATE performs initialization inside its banked window.

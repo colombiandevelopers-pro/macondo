@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Macondo low-spec benchmark. See README.md for controls and measurement limits.
 #include "config/constants.maco"
 #if !MACONDO_DESKTOP && !MACONDO_PS1 && !MACONDO_DREAMCAST

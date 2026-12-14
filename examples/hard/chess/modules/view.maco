@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Cursor and drawing state for the local two-player board.
 int cursor_x=0;
 int cursor_y=7;

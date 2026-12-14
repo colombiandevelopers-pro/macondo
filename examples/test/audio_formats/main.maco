@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Audio formats: source selection is made for the TARGET, not the host.
 // Desktop decodes MP3/OGG with Raylib; PS1/Dreamcast convert them on export.
 #if MACONDO_SOUND_OGG && MACONDO_SOUND_MP3

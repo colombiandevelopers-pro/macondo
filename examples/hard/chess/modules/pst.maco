@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Generated from the provided PST values by tools/chess/generate_pst.py.
 // ai_state[224..479] holds four tables. Initialization runs once at boot.
 FUNCTION init_pst() {

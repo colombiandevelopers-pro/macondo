@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
     spawn(Adjudicator, 0, 0);
     spawn(Adjudicator, 0, 0);
     spawn(Adjudicator, 0, 0);

@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Sprite Lab: a small interactive showcase of every sprite property exposed
 // by the Macondo VM, plus the raylib desktop rendering features around it.
 #include "config/constants.maco"

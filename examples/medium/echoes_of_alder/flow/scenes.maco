@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Scene setup and portable top-down collision.  The village and interior maps
 // are 40x15; each play screen is 16 columns wide at a 320-pixel stride.  The
 // camera snaps to the current screen so the game reads as Zelda-style rooms.
@@ -257,8 +255,6 @@ FUNCTION exit_room() {
     village_spawn_y = DOOR_CHECK_Y;
     call(enter_village_screen);
 }
-
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
 // HUD, dialogue, screen changes and quest completion.  Type 7, surviving every
 // clear_scene() so room changes can be driven from one place.

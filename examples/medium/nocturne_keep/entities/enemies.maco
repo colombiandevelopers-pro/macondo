@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Castle enemies.  Each actor owns only two scratch values (v0/v1); shared
 // counters such as boss_hp live as globals.
 

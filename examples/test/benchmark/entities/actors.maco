@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Demonstrates x/y, graph, horizontal flip and per-entity v0/v1 state.
 ENTITY CoinActor {
     ON_CREATE {

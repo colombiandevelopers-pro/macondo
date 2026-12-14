@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Early native-code smoke test: 16-bit wrap and both branch directions.
 int score=32767;
 WORLD {

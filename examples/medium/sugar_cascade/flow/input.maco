@@ -1,3 +1,2 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 // Input & swap helpers are handled directly in Controller.ON_UPDATE to fit inside
 // NES's 8 KiB banked event slot while keeping the fixed window slim.

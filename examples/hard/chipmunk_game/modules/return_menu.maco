@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Every active scene has had the opportunity to spawn its entities.
 reset_scene = 0;
 // Destroy visuals before releasing the Chipmunk space and its body indices.

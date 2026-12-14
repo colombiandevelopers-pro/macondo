@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Rules use global scratch variables because MACO functions have no local stack.
 int bracket[12];
 int directions[8];

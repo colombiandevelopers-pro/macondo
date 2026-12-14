@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Animated actors used by the title screen preview.
 ENTITY DemoPlayer {
     ON_CREATE {

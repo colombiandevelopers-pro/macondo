@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // HUD, dialogue, screen changes and quest completion.  Type 7, surviving every
 // clear_scene() so room changes can be driven from one place.
 ENTITY Controller {

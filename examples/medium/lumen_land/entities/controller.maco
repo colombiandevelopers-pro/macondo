@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Title, world map, level HUD and progress director.  Type 7, so it survives
 // clear_scene() and keeps the campaign state across map changes.
 ENTITY Controller {

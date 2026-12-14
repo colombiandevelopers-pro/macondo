@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Generate color/DMG artwork, Tiled maps and tones for platform8bitcolor.
 
 Color artwork fits the GBC, Master System, Game Gear, PC Engine and SNES

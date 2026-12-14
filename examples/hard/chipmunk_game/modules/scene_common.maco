@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Input and lifecycle shared by all five scenes. Only the Controller calls
 // physics_step: each visual entity merely reads the already-updated space.
 left = 0;

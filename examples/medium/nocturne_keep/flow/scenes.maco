@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Scene flow for Nocturne Keep.  Every scene change is requested from the
 // Controller so that it survives clear_scene() on every target.
 

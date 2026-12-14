@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Player and enemy projectiles.  Velocities are copied from globals at spawn
 // time so the same pair of variables can feed every direction.
 

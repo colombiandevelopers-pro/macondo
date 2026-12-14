@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // The hero is the engine's type-0 platform actor: left/right and jump come
 // from the shared physics, while this event adds animation, stomp feedback,
 // water hazard checks, checkpoints, invulnerability and level limits.

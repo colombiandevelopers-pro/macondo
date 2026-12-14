@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Actor entities used by the sprite showcase.
 //
 // Every entity exposes exactly six writable sprite properties in the Macondo

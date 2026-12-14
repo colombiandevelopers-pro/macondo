@@ -1,5 +1,3 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
-
 /* Independent second DLL: ordinary menu/input helpers, not Chipmunk.
  * It demonstrates binding functions from another library in the same game. */
 #include "../../../src/vm/native_plugin.h"

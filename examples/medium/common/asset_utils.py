@@ -1,5 +1,3 @@
-# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 """Small, dependency-free helpers shared by the medium example asset builders.
 
 Everything generated here is original: pixel patterns are defined in the

@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // HUD, rendering across 8-bit/16-bit tiers, player input and swap handling.
 ENTITY Controller {
     ON_CREATE {

@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // One Maco entity per Chipmunk body. v0 is its stable index in the current
 // Chipmunk space, copied synchronously during spawn. Each entity reads its
 // own position after the Controller has advanced physics once per frame.

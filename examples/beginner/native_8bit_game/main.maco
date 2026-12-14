@@ -1,5 +1,3 @@
-// Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
-
 // Star Dodge: D-pad moves. Avoid the enemies; three hits ends the run.
 // Press A/FIRE after losing to restart. The three top-left dots are lives.
 #include "constants.maco"
