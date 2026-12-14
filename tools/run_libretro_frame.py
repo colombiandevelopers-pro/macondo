@@ -28,6 +28,9 @@ RETRO_ENVIRONMENT_GET_VARIABLE = 15
 RETRO_ENVIRONMENT_SET_VARIABLES = 16
 RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE = 17
 RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME = 18
+RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2 = 67
+RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL = 68
+RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK = 69
 RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY = 31
 RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY = 30
 RETRO_ENVIRONMENT_GET_USERNAME = 38
@@ -83,6 +86,11 @@ CORE_VALUES = {
     'parallel-n64-gfxplugin': 'angrylion',
     'parallel-n64-rspplugin': 'cxd4',
     'parallel-n64-cpucore': 'cached_interpreter',
+    # PCEE2 (pcee2_libretro.dll) is the RetroArch core that renders Macondo
+    # PS2 ELFs; LRPS2 (pcsx2_libretro.dll) returns black frames for homebrew.
+    # The renderer value must match the core option enum exactly: 'Software'
+    # is rejected and produces no video frames in the headless probe.
+    'pcsx2_renderer': 'Software (SW)',
     'vice_vic20_memory_expansions': '24kB',
     'applewin_machine': 'Apple //e (enhanced)',
 }
@@ -109,6 +117,33 @@ class RetroSystemAVInfo(ctypes.Structure):
 
 class RetroVariable(ctypes.Structure):
     _fields_ = [('key', ctypes.c_char_p), ('value', ctypes.c_char_p)]
+
+
+class RetroCoreOptionValue(ctypes.Structure):
+    _fields_ = [('value', ctypes.c_char_p), ('label', ctypes.c_char_p)]
+
+
+class RetroCoreOptionV2Definition(ctypes.Structure):
+    _fields_ = [
+        ('key', ctypes.c_char_p),
+        ('desc', ctypes.c_char_p),
+        ('desc_categorized', ctypes.c_char_p),
+        ('info', ctypes.c_char_p),
+        ('info_categorized', ctypes.c_char_p),
+        ('category_key', ctypes.c_char_p),
+        ('default_value', ctypes.c_char_p),
+        ('values', RetroCoreOptionValue * 128),
+    ]
+
+
+class RetroCoreOptionsV2(ctypes.Structure):
+    _fields_ = [('categories', ctypes.c_void_p),
+                ('definitions', ctypes.POINTER(RetroCoreOptionV2Definition))]
+
+
+class RetroCoreOptionsV2Intl(ctypes.Structure):
+    _fields_ = [('us', ctypes.POINTER(RetroCoreOptionsV2)),
+                ('local', ctypes.POINTER(RetroCoreOptionsV2))]
 
 
 def _pixel_format(value, pixel_format):
@@ -198,6 +233,35 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
                     print(f'  option {arr[i].key!r} = {arr[i].value!r}', file=sys.stderr)
                 i += 1
             return True
+        if cmd in (RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,
+                   RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL):
+            if cmd == RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL:
+                intl = ctypes.cast(data, ctypes.POINTER(RetroCoreOptionsV2Intl)).contents
+                options = intl.us.contents if intl.us else None
+            else:
+                options = ctypes.cast(data, ctypes.POINTER(RetroCoreOptionsV2)).contents
+            if options and options.definitions:
+                definitions = options.definitions
+                i = 0
+                while definitions[i].key:
+                    definition = definitions[i]
+                    key = definition.key.decode('utf-8', 'replace')
+                    default = (definition.default_value.decode('utf-8', 'replace')
+                               if definition.default_value else '')
+                    if default:
+                        variable_defaults.setdefault(key, default)
+                    if verbose:
+                        allowed = []
+                        value = 0
+                        while value < 128 and definition.values[value].value:
+                            allowed.append(definition.values[value].value.decode('utf-8', 'replace'))
+                            value += 1
+                        print(f'  option {key!r} default={default!r} values={allowed!r}',
+                              file=sys.stderr)
+                    i += 1
+            return True
+        if cmd == RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK:
+            return False
         if cmd == RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
             ctypes.cast(data, ctypes.POINTER(ctypes.c_bool))[0] = False
             return True
@@ -331,8 +395,6 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
         print(f'{ram_dump}: dumped {len(data)} bytes of system RAM', file=sys.stderr)
     lib.retro_unload_game()
     lib.retro_deinit()
-    if not last['frame']:
-        raise RuntimeError('core produced no video frame')
     peak = max((abs(sample) for sample in audio_samples), default=0)
     if audio_wav:
         sample_rate = int(round(av.timing.sample_rate)) or 44100
@@ -341,6 +403,8 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
             stream.setsampwidth(2)
             stream.setframerate(sample_rate)
             stream.writeframes(struct.pack(f'<{len(audio_samples)}h', *audio_samples))
+    if not last['frame']:
+        raise RuntimeError('core produced no video frame')
     width, height, pitch = last['width'], last['height'], last['pitch']
     raw = last['frame']
     fmt = pixel_format.value

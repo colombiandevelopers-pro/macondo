@@ -1,0 +1,520 @@
+#!/usr/bin/env python3
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Build the native PlayStation 2, PSP, Xbox and Android ports.
+
+All four targets use the shared 320x240 RGB565 software rasterizer from
+src/ports/{native,common}.  The AOT exporter emits the game as native C; no
+P-code interpreter or VM source is linked.  Per-port backends only provide the
+platform video, input, audio and storage glue.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+from xbox_iso import XisoError, create_xiso
+
+PORTS = {
+    'ps2': {'id': 44, 'macro': 'PS2', 'suffix': '.elf', 'title': 'PlayStation 2'},
+    'psp': {'id': 45, 'macro': 'PSP', 'suffix': '.pbp', 'title': 'PlayStation Portable'},
+    'xbox': {'id': 46, 'macro': 'XBOX', 'suffix': '.xbe', 'title': 'Xbox'},
+    'android': {'id': 47, 'macro': 'ANDROID', 'suffix': '.apk', 'title': 'Android'},
+}
+
+COMMON_SOURCES = ('maco_game.c', 'maco_core.c', 'plat_console.c',
+                  'backend.c', 'text.c', 'raster.c', 'audio.c', 'save.c',
+                  'storage.c', 'main_native.c')
+
+
+def _exe(config):
+    return '.exe' if config.host == 'windows' else ''
+
+
+def _tool(config, key, default, label):
+    return config.tool(key, default, label)
+
+
+def _require(path, label, key, error):
+    if not path.is_file():
+        raise error(f'Missing {label}: {path}. Run tools/setup_next_ports.py or set {key} in maco.config.')
+    return path
+
+
+def _sources(config, port, build):
+    native = config.root / 'src/ports/native'
+    common = config.root / 'src/ports/common'
+    port_src = config.root / 'src/ports' / port
+    return [
+        build / 'maco_game.c',
+        native / 'maco_core.c',
+        native / 'plat_console.c',
+        port_src / 'backend.c',
+        common / 'text.c',
+        common / 'raster.c',
+        common / 'audio.c',
+        common / 'save.c',
+        port_src / 'storage.c',
+        port_src / 'main_native.c',
+    ]
+
+
+def _flags(config, port, build, extra=()):
+    info = PORTS[port]
+    native = config.root / 'src/ports/native'
+    common = config.root / 'src/ports/common'
+    port_src = config.root / 'src/ports' / port
+    return [
+        '-O2', '-std=gnu99', '-Wall', '-Wextra',
+        '-ffunction-sections', '-fdata-sections',
+        *extra,
+        '-DMACONDO_NATIVE_AOT', f'-DMACONDO_NATIVE_{info["macro"]}',
+        '-DMACONDO_CONSOLE_PCM', '-DMACONDO_CONSOLE_SAVE',
+        '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+        f'-DMACONDO_TARGET_PORT={info["id"]}',
+        '-I' + str(build), '-I' + str(native), '-I' + str(common),
+        '-I' + str(port_src),
+    ]
+
+
+def _publish(config, artifact, output, suffix, error):
+    if not artifact.is_file():
+        raise error(f'Expected {suffix} was not produced: {artifact}')
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staged = output.with_name('.maco-' + output.name)
+    try:
+        shutil.copy2(artifact, staged)
+        os.replace(staged, output)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def _compile_objects(config, run, compiler, flags, sources, build, env=None):
+    objects = []
+    for index, source in enumerate(sources):
+        obj = build / f'native-{index}.o'
+        if env is None:
+            run([str(compiler), *flags, '-c', str(source), '-o', str(obj)], config.root)
+        else:
+            command = [str(compiler), *flags, '-c', str(source), '-o', str(obj)]
+            print('+ ' + ' '.join(str(arg) for arg in command), flush=True)
+            result = subprocess.run(command, cwd=config.root, env=env,
+                                    capture_output=True, text=True, errors='replace')
+            if result.stdout:
+                print(result.stdout, end='', flush=True)
+            if result.stderr:
+                print(result.stderr, end='', file=sys.stderr, flush=True)
+            if result.returncode:
+                raise RuntimeError(f'Compile failed for {source} (exit {result.returncode})')
+        objects.append(obj)
+    return objects
+
+
+def _write_irx_header(irx: Path, header: Path) -> None:
+    data = irx.read_bytes()
+    lines = ['/* Generated from audsrv.irx: embedded PS2 IOP module. */',
+             '#pragma once', '#include <stddef.h>',
+             # SifExecModuleBuffer loads the module in place; keep the IRX data
+             # 16-byte aligned for the IOP loader.
+             f'static const unsigned char macondo_audsrv_irx[{len(data)}] __attribute__((aligned(16))) = {{']
+    for i in range(0, len(data), 16):
+        lines.append('    ' + ','.join(f'0x{b:02x}' for b in data[i:i + 16]) + ',')
+    lines += ['};', f'#define MACONDO_AUDSRV_IRX_SIZE {len(data)}', '']
+    header.write_text('\n'.join(lines), encoding='ascii')
+
+
+def build_ps2(config, source, pcode, output, run, error, prepare):
+    info = PORTS['ps2']
+    if output.suffix.lower() != '.elf':
+        raise error('ps2: output must be .elf or .pcode.')
+    exe = _exe(config)
+    root = config.directory('ps2dev', '.toolchain/ps2dev', 'ee/bin')
+    sdk = root / 'ps2sdk'
+    gskit = root / 'gsKit'
+    cc = root / 'ee' / 'bin' / f'mips64r5900el-ps2-elf-gcc{exe}'
+    _require(cc, 'EE compiler', 'ps2dev', error)
+    _require(sdk / 'ee' / 'lib' / 'libkernel.a', 'PS2SDK EE libraries', 'ps2dev', error)
+    _require(gskit / 'lib' / 'libgskit.a', 'gsKit', 'ps2dev', error)
+    irx = sdk / 'iop' / 'irx' / 'audsrv.irx'
+    _require(irx, 'audsrv IOP module', 'ps2dev', error)
+
+    build = config.root / 'build/exports/ps2-native'
+    translator, resources, raw_title = prepare(config, 'ps2', source, pcode, build)
+    _write_irx_header(irx, build / 'maco_audsrv_irx.h')
+
+    flags = _flags(config, 'ps2', build, [
+        '-D_EE', '-G0',
+        '-I' + str(sdk / 'ee' / 'include'),
+        '-I' + str(sdk / 'common' / 'include'),
+        '-I' + str(gskit / 'include'),
+    ])
+    env = os.environ.copy()
+    env['PS2DEV'] = str(root)
+    env['PS2SDK'] = str(sdk)
+    env['GSKIT'] = str(gskit)
+    paths = [root / 'ee' / 'bin', root / 'bin', sdk / 'bin',
+             config.root / '.toolchain/mingw/mingw64/bin']
+    env['PATH'] = os.pathsep.join(str(p) for p in paths) + os.pathsep + env.get('PATH', '')
+    objects = _compile_objects(config, run, cc, flags, _sources(config, 'ps2', build), build, env)
+
+    elf = build / 'macondo.elf'
+    run([
+        str(cc), f'-T{sdk / "ee" / "startup" / "linkfile"}',
+        '-Wl,-zmax-page-size=128', '-Wl,--gc-sections',
+        '-Wl,-Map=' + str(build / 'macondo.map'), '-o', str(elf),
+        *map(str, objects),
+        '-L' + str(sdk / 'ee' / 'lib'), '-L' + str(gskit / 'lib'),
+        '-Wl,--start-group', '-lgskit', '-lgskit_toolkit', '-ldmakit',
+        '-laudsrv', '-lpad', '-lm', '-lc', '-lkernel', '-Wl,--end-group',
+    ], config.root, env)
+
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(elf.read_bytes(), 'ps2')
+    _publish(config, elf, output, info['suffix'], error)
+    # audsrv.irx is loaded through host: so the emulated IOP starts its RPC
+    # thread (SifExecModuleBuffer()-loaded modules are not started by PCSX2).
+    shutil.copy2(irx, output.with_name('audsrv.irx'))
+    print(f'PlayStation 2: {elf.stat().st_size:,} ELF bytes, '
+          f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
+          f'{translator.array_cells} array cells')
+    print(f'Created native PlayStation 2 ELF: {output}')
+
+
+def build_psp(config, source, pcode, output, run, error, prepare):
+    info = PORTS['psp']
+    if output.suffix.lower() != '.pbp':
+        raise error('psp: output must be .pbp or .pcode.')
+    exe = _exe(config)
+    root = config.directory('pspdev', '.toolchain/pspdev', f'bin/psp-gcc{exe}')
+    cc = root / 'bin' / f'psp-gcc{exe}'
+    fixup = root / 'bin' / f'psp-fixup-imports{exe}'
+    strip = root / 'bin' / f'psp-strip{exe}'
+    mksfo = root / 'bin' / f'mksfo{exe}'
+    pack = root / 'bin' / f'pack-pbp{exe}'
+    _require(cc, 'PSP compiler', 'pspdev', error)
+    _require(fixup, 'psp-fixup-imports', 'pspdev', error)
+    _require(mksfo, 'mksfo', 'pspdev', error)
+    _require(pack, 'pack-pbp', 'pspdev', error)
+    _require(root / 'psp' / 'sdk' / 'lib' / 'libpspgu.a', 'PSP GU library', 'pspdev', error)
+
+    build = config.root / 'build/exports/psp-native'
+    translator, resources, raw_title = prepare(config, 'psp', source, pcode, build)
+    flags = _flags(config, 'psp', build, [
+        '-D_PSP_FW_VERSION=660', '-G0',
+        '-I' + str(root / 'psp' / 'sdk' / 'include'),
+    ])
+    env = os.environ.copy()
+    env['PSPDEV'] = str(root)
+    env['PATH'] = os.pathsep.join([str(root / 'bin'), str(root / 'psp' / 'bin')]) + os.pathsep + env.get('PATH', '')
+    objects = _compile_objects(config, run, cc, flags, _sources(config, 'psp', build), build, env)
+
+    elf = build / 'macondo.elf'
+    # Do not pass -Wl,--gc-sections for PSP: with pspdev 15.2.0 it drops
+    # .lib.ent/.rodata.sceNid and fills .sceStub.text with relocation data, so
+    # the first imported call jumps into garbage (PPSSPP Bad Execution Address).
+    run([
+        str(cc), '-Wl,-Map=' + str(build / 'macondo.map'),
+        '-o', str(elf), *map(str, objects),
+        '-L' + str(root / 'psp' / 'sdk' / 'lib'), '-L' + str(root / 'psp' / 'lib'),
+        '-lpspgu', '-lpspgum', '-lpspctrl', '-lpspaudio', '-lpsprtc',
+        '-lpspdisplay', '-lpspge', '-lpspkernel', '-lm',
+    ], config.root, env)
+    # Newer pspdev resolves userland imports through .lib.stub; the legacy
+    # fixup tool is a no-op for such ELFs and reports "no nid section".
+    fixed = subprocess.run([str(fixup), str(elf)], cwd=config.root, env=env,
+                           capture_output=True, text=True, errors='replace')
+    if fixed.returncode:
+        print(f'Note: psp-fixup-imports skipped: {(fixed.stderr or fixed.stdout).strip()}')
+    stripped = elf
+    run([str(strip), str(elf)], config.root, env)
+
+    title = re.sub(r'[^ -~]', '_', (raw_title or 'Macondo'))[:52] or 'Macondo'
+    sfo = build / 'PARAM.SFO'
+    pbp = build / 'EBOOT.PBP'
+    run([str(mksfo), title, str(sfo)], config.root, env)
+    run([str(pack), str(pbp), str(sfo), 'NULL', 'NULL', 'NULL', 'NULL',
+         'NULL', str(stripped), 'NULL'], config.root, env)
+
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(elf.read_bytes(), 'psp')
+    _publish(config, pbp, output, info['suffix'], error)
+    print(f'PlayStation Portable: {pbp.stat().st_size:,} PBP bytes, '
+          f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
+          f'{translator.array_cells} array cells')
+    print(f'Created native PlayStation Portable EBOOT: {output}')
+
+
+def _find_bash(config):
+    candidates = []
+    configured = config.value('next_bash', '')
+    if configured:
+        candidates.append(Path(configured).expanduser())
+    candidates += [Path(r'C:\Program Files\Git\bin\bash.exe'),
+                   Path(r'C:\Program Files\Git\usr\bin\bash.exe')]
+    found = shutil.which('bash')
+    if found:
+        candidates.append(Path(found))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _posix(path):
+    text = Path(path).resolve().as_posix()
+    return text
+
+
+def _clean_xbox_objects(sources, build):
+    for source in sources:
+        source.with_suffix('.obj').unlink(missing_ok=True)
+        source.with_suffix('.c.d').unlink(missing_ok=True)
+    (build / 'maco_game.obj').unlink(missing_ok=True)
+    (build / 'maco_game.c.d').unlink(missing_ok=True)
+
+
+def _write_xiso(config, xbe, output):
+    """Write the xemu disc companion for an nxdk XBE build.
+
+    The .xbe remains the primary homebrew artifact; xemu needs an xISO that
+    contains default.xbe.  A missing packer is a note, not a build failure, so
+    the XBE still works on hardware and in Cxbx-Reloaded.
+    """
+    iso = Path(output).with_suffix('.iso')
+    try:
+        create_xiso(config, xbe.parent, iso)
+    except XisoError as error:
+        print(f'Note: Xbox xISO not created ({error}). '
+              'Run tools/setup_next_ports.py to build extract-xiso.', file=sys.stderr)
+        return None
+    print(f'Created Xbox xISO for xemu: {iso}')
+    return iso
+
+
+def build_xbox(config, source, pcode, output, run, error, prepare):
+    info = PORTS['xbox']
+    if output.suffix.lower() != '.xbe':
+        raise error('xbox: output must be .xbe or .pcode.')
+    nxdk = config.directory('nxdk', '.toolchain/next/xbox/nxdk', 'Makefile')
+    make = _tool(config, 'make', 'make', 'GNU make')
+    bash = _find_bash(config)
+    if bash is None:
+        raise error('xbox: a MINGW64-compatible bash is required. Install Git for Windows or set next_bash.')
+
+    build = config.root / 'build/exports/xbox-native'
+    translator, resources, raw_title = prepare(config, 'xbox', source, pcode, build)
+    project = build / 'nxdk-project'
+    project.mkdir(parents=True, exist_ok=True)
+    sources = _sources(config, 'xbox', build)
+    cflags = [flag.replace('\\', '/') for flag in _flags(config, 'xbox', build)
+              if not flag.startswith('-std=')]
+    title = re.sub(r'[^ -~]', '_', (raw_title or 'Macondo'))[:40] or 'Macondo'
+    relative_sources = ['$(CURDIR)/' + os.path.relpath(p, project).replace('\\', '/') for p in sources]
+    makefile = [
+        f'XBE_TITLE = {title}',
+        'NXDK_DIR ?= ' + _posix(nxdk),
+        'NXDK_SDL = y',
+        'OUTPUT_DIR = bin',
+        'SRCS = ' + ' \\\n       '.join(relative_sources),
+        'NXDK_CFLAGS += ' + ' '.join(cflags),
+        'include $(NXDK_DIR)/Makefile',
+        'NXDK_CFLAGS := $(filter-out -DUSBH_USE_EXTERNAL_CONFIG=%,$(NXDK_CFLAGS))',
+        "NXDK_CFLAGS += '-DUSBH_USE_EXTERNAL_CONFIG=<usbh_config_xbox.h>'",
+        'NXDK_CXXFLAGS := $(filter-out -DUSBH_USE_EXTERNAL_CONFIG=%,$(NXDK_CXXFLAGS))',
+        "NXDK_CXXFLAGS += '-DUSBH_USE_EXTERNAL_CONFIG=<usbh_config_xbox.h>'",
+        '',
+    ]
+    (project / 'Makefile').write_text('\n'.join(makefile), encoding='utf-8')
+    _clean_xbox_objects(sources, build)
+
+    llvm = config.path_value('llvm', '.toolchain/next/llvm')
+    flex = config.path_value('winflexbison', '.toolchain/next/winflexbison')
+    env = os.environ.copy()
+    path_parts = [nxdk / 'bin', config.root / '.toolchain/mingw/mingw64/bin', project]
+    if llvm and llvm.is_dir():
+        path_parts.append(llvm / 'bin')
+    if flex and flex.is_dir():
+        path_parts.append(flex)
+    path_text = ':'.join(_posix(p) for p in path_parts)
+    env['PATH'] = os.pathsep.join(str(p) for p in path_parts) + os.pathsep + env.get('PATH', '')
+    env['NXDK_DIR'] = str(nxdk)
+    env.pop('CC', None)
+    env.pop('CXX', None)
+    script = (
+        'set -e; '
+        f'export NXDK_DIR="{_posix(nxdk)}"; '
+        f'export PATH="{path_text}:$PATH"; '
+        f'unset CC CXX; '
+        f'cd "{_posix(project)}"; '
+        f'"{_posix(make)}" SHELL=/usr/bin/bash -j2'
+    )
+    try:
+        run([str(bash), '-lc', script], config.root, env)
+        xbe = project / 'bin' / 'default.xbe'
+        if not xbe.is_file():
+            raise error(f'xbox: nxdk did not produce {xbe}')
+        from console_binary import validate_native_console_artifact
+        validate_native_console_artifact(xbe.read_bytes(), 'xbox')
+        _publish(config, xbe, output, info['suffix'], error)
+        _write_xiso(config, xbe, output)
+    finally:
+        _clean_xbox_objects(sources, build)
+    print(f'Xbox: {xbe.stat().st_size:,} XBE bytes, '
+          f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
+          f'{translator.array_cells} array cells')
+    print(f'Created native Xbox executable: {output}')
+
+
+def _find_build_tools(sdk: Path) -> Path:
+    candidates = sorted((sdk / 'build-tools').glob('*'))
+    for candidate in reversed(candidates):
+        if (candidate / 'aapt2.exe').is_file() or (candidate / 'aapt2').is_file():
+            return candidate
+    raise FileNotFoundError(sdk / 'build-tools')
+
+
+def _find_platform(sdk: Path) -> Path:
+    candidates = sorted((sdk / 'platforms').glob('android-*'))
+    for candidate in reversed(candidates):
+        if (candidate / 'android.jar').is_file():
+            return candidate
+    raise FileNotFoundError(sdk / 'platforms')
+
+
+def _apk_manifest(build: Path, title: str, package: str) -> Path:
+    manifest = f'''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="{package}">
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <application android:label="{title}" android:hasCode="false"
+        android:allowBackup="false" android:extractNativeLibs="true">
+        <activity android:name="android.app.NativeActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:screenOrientation="landscape"
+            android:exported="true">
+            <meta-data android:name="android.app.lib_name" android:value="macondo" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+'''
+    path = build / 'AndroidManifest.xml'
+    path.write_text(manifest, encoding='utf-8')
+    return path
+
+
+def _android_keystore(config, error):
+    java = Path(config.tool('java', 'java', 'Java 11+'))
+    keytool = java.with_name('keytool.exe' if os.name == 'nt' else 'keytool')
+    if not keytool.is_file():
+        keytool = Path(shutil.which('keytool') or keytool)
+    if not keytool.is_file():
+        raise error('android: keytool is required to create the debug signing key. Install a JDK or set java in maco.config.')
+    keystore = config.root / '.toolchain/next/android/debug.keystore'
+    if not keystore.is_file():
+        keystore.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([
+            str(keytool), '-genkeypair', '-v', '-keystore', str(keystore),
+            '-storepass', 'android', '-alias', 'androiddebugkey',
+            '-keypass', 'android', '-keyalg', 'RSA', '-keysize', '2048',
+            '-validity', '10000', '-dname', 'CN=Android Debug,O=Android,C=US',
+        ], check=True, cwd=config.root)
+    return keystore
+
+
+def build_android(config, source, pcode, output, run, error, prepare):
+    info = PORTS['android']
+    if output.suffix.lower() != '.apk':
+        raise error('android: output must be .apk or .pcode.')
+    exe = _exe(config)
+    ndk = config.directory('android_ndk', '.toolchain/android-ndk-r30',
+                           'toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe')
+    sdk = config.directory('android_sdk', '.toolchain/android-sdk', 'build-tools')
+    toolchain = ndk / 'toolchains/llvm/prebuilt/windows-x86_64'
+    cc = toolchain / 'bin' / f'clang{exe}'
+    _require(cc, 'Android NDK clang', 'android_ndk', error)
+    build_tools = _find_build_tools(sdk)
+    platform = _find_platform(sdk)
+    aapt2 = build_tools / ('aapt2.exe' if os.name == 'nt' else 'aapt2')
+    zipalign = build_tools / ('zipalign.exe' if os.name == 'nt' else 'zipalign')
+    apksigner = build_tools / 'lib' / 'apksigner.jar'
+    _require(aapt2, 'aapt2', 'android_sdk', error)
+    _require(platform / 'android.jar', 'Android platform', 'android_sdk', error)
+
+    build = config.root / 'build/exports/android-native'
+    translator, resources, raw_title = prepare(config, 'android', source, pcode, build)
+    flags = _flags(config, 'android', build, [
+        '--target=aarch64-linux-android24', '-fPIC', '-DANDROID',
+        '-I' + str(ndk / 'sources/android/native_app_glue'),
+    ])
+    sources = _sources(config, 'android', build)
+    sources.append(ndk / 'sources/android/native_app_glue' / 'android_native_app_glue.c')
+    objects = _compile_objects(config, run, cc, flags, sources, build)
+
+    so = build / 'lib' / 'arm64-v8a' / 'libmacondo.so'
+    so.parent.mkdir(parents=True, exist_ok=True)
+    run([
+        str(cc), '--target=aarch64-linux-android24', '-shared', '-fPIC',
+        '-Wl,--gc-sections', '-Wl,-soname,libmacondo.so',
+        '-o', str(so), *map(str, objects),
+        '-landroid', '-llog', '-lEGL', '-lGLESv2', '-lOpenSLES', '-lm', '-ldl',
+    ], config.root)
+
+    slug = re.sub(r'[^a-z0-9]+', '_', (source.parent.name or source.stem).lower()).strip('_') or 'game'
+    package = f'org.macondo.{slug}'
+    manifest = _apk_manifest(build, re.sub(r'[<>&"]', '_', raw_title or 'Macondo')[:40], package)
+    unsigned = build / 'macondo-unsigned.apk'
+    run([
+        str(aapt2), 'link', '-o', str(unsigned), '-I', str(platform / 'android.jar'),
+        '--manifest', str(manifest), '--min-sdk-version', '24',
+        '--target-sdk-version', '36', '--version-code', '1', '--version-name', '1.0',
+    ], config.root)
+    with zipfile.ZipFile(unsigned, 'a', compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.write(so, 'lib/arm64-v8a/libmacondo.so')
+
+    aligned = build / 'macondo-aligned.apk'
+    if zipalign.is_file():
+        run([str(zipalign), '-f', '4', str(unsigned), str(aligned)], config.root)
+    else:
+        shutil.copy2(unsigned, aligned)
+
+    keystore = _android_keystore(config, error)
+    java = config.tool('java', 'java', 'Java 11+')
+    signed = build / 'macondo.apk'
+    if apksigner.is_file():
+        run([
+            java, '-jar', str(apksigner), 'sign',
+            '--ks', str(keystore), '--ks-pass', 'pass:android',
+            '--key-pass', 'pass:android', '--out', str(signed), str(aligned),
+        ], config.root)
+    else:
+        shutil.copy2(aligned, signed)
+
+    from console_binary import validate_native_console_artifact
+    validate_native_console_artifact(so.read_bytes(), 'android')
+    _publish(config, signed, output, info['suffix'], error)
+    print(f'Android: {signed.stat().st_size:,} APK bytes, '
+          f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
+          f'{translator.array_cells} array cells')
+    print(f'Created native Android package: {output}')
+
+
+def build(config, port, source, pcode, output, run, error, prepare):
+    if port == 'ps2':
+        return build_ps2(config, source, pcode, output, run, error, prepare)
+    if port == 'psp':
+        return build_psp(config, source, pcode, output, run, error, prepare)
+    if port == 'xbox':
+        return build_xbox(config, source, pcode, output, run, error, prepare)
+    if port == 'android':
+        return build_android(config, source, pcode, output, run, error, prepare)
+    raise error(f'Unknown next-generation port: {port}')

@@ -56,6 +56,10 @@ Entity counts are the AOT profiles used by the repository; the exporter prints t
 | Sega Genesis / Mega Drive | `genesis` | `.bin` | 8 | Native | 320×224, hardware `.m8t`, RAM saves |
 | Super Nintendo | `snes` | `.sfc` | 32 | Native | Static Tiled level, BG text, WAV/M8T to BRR, RAM saves |
 | PlayStation | `ps1` | `.cue` / `.bin` | 80 | Native | CD streaming, VRAM/SPU limits, ADPCM audio, synchronous CD reads |
+| PlayStation 2 | `ps2` | `.elf` | 64 | Experimental | gsKit 320×240, audsrv PCM, libpad, memory-card saves |
+| PlayStation Portable | `psp` | `.pbp` | 64 | Experimental | GU 320×240, hardware PCM, controller input, Memory Stick saves |
+| Xbox | `xbox` | `.xbe` | 64 | Experimental | nxdk/SDL2, 640×480 output, queued PCM, controller input |
+| Android | `android` | `.apk` | 64 | Experimental | NativeActivity, EGL/GLES2, OpenSL ES, key/gamepad input |
 | Dreamcast | `dreamcast` | `.elf`, `.cdi` | 32 | Experimental | 320×240, 8 PCM voices, VMU 2048 B |
 | Saturn | `saturn` | `.cue` / `.iso` | 16 | Experimental | 320×240, 8 PCM voices, BRAM 2048 B |
 | Nintendo 64 | `n64` | `.z64`, `.elf` | 16 | Experimental | 320×240, 8 PCM voices, EEPROM 512 B |
@@ -64,7 +68,7 @@ Entity counts are the AOT profiles used by the repository; the exporter prints t
 | 8-bit AOT family | `gb`, `gbc`, `nes`, `sms`, `gg`, `pce`, `sg1000`, `coleco`, `msx`, `atari8`, `atari5200`, `lynx`, `c64`, `wswan`, `zx`, `cpc`, `apple2`, `bbc`, `vic20`, `atari7800`, `ngpc` | `.gb`, `.gbc`, `.nes`, `.sms`, `.gg`, `.pce`, `.sg`, `.col`, `.rom`, `.xex`, `.a52`, `.lnx`, `.prg`, `.ws`, `.tap`, `.dsk`, `.ssd`, `.a78`, `.ngc` | 8 | Experimental | 16×16 sprites; GB/GBC/NGPC need three opaque colours + transparency per 8×8 tile; `.m8t`; saves are RAM-only unless the media provides battery |
 | Nano family | `atari2600`, `vectrex`, `intv` | `.a26`, `.vec`, `.int` | 2 / 8 / 4 | Experimental | Tiny instruction subset, no new math, strings, maps, music or saving |
 
-The 8-bit AOT family includes native code generation through GBDK-2020, cc65, z88dk, libws and NgpCraft; SNES and PS1 are native targets, while GB, NES, GBC, SMS, GG, PCE, SG-1000, ColecoVision, MSX, Atari 8-bit/5200, Lynx, C64, WonderSwan, ZX, CPC, Apple II, BBC, VIC-20, Atari 7800, NGPC and the Nano systems remain experimental and are not certified on physical hardware. Dreamcast, Saturn, N64, Jaguar and Neo Geo are also experimental.
+The 8-bit AOT family includes native code generation through GBDK-2020, cc65, z88dk, libws and NgpCraft; SNES and PS1 are native targets, while GB, NES, GBC, SMS, GG, PCE, SG-1000, ColecoVision, MSX, Atari 8-bit/5200, Lynx, C64, WonderSwan, ZX, CPC, Apple II, BBC, VIC-20, Atari 7800, NGPC and the Nano systems remain experimental and are not certified on physical hardware. PS2, PSP, Xbox and Android use the shared native RGB565 runtime; see [NEXT_PORTS.md](documentation/NEXT_PORTS.md). Dreamcast, Saturn, N64, Jaguar and Neo Geo are also experimental. The **high-resource native group** used in the tables below is `msdos`, `portmaster`, `wasm`, `gamecube`, `wii`, `nds`, `3ds`, `switch`, `ps2`, `psp`, `xbox` and `android`; it links the same shared native runtime and exposes the desktop builtin set.
 
 ## Language and feature support
 
@@ -72,16 +76,17 @@ The 8-bit AOT family includes native code generation through GBDK-2020, cc65, z8
 | --- | --- |
 | Entities, events, input, collision, HUD and text | Desktop and all native targets; the Nano subset is limited |
 | Integer math (`sin`, `cos`, `atan2`, `min`, `max`, `clamp`, `floor`, `ceil`, `abs`, `lerp`) | Every native AOT target except Nano |
-| Strings (`len`, `find`, `tonum`, `tostr`, `sub`/`slice`, `split`, `format`, `draw_string`) | Desktop, PS1, Dreamcast, Saturn, N64, Neo Geo, GBA, Genesis, SNES and Jaguar |
-| Arrays (`int a[N]`) | Desktop and PS1 |
-| `FUNCTION` / `call` | Desktop, PS1, GB and NES; other 8-bit targets do not |
-| Scripted tilemaps (`map_*`) | Desktop, GBA, Genesis, PS1, Dreamcast and N64; GB/GBC use a sparse cell/event overlay |
+| Strings (`len`, `find`, `tonum`, `tostr`, `sub`/`slice`, `split`, `format`, `draw_string`) | Desktop, PS1, Dreamcast, Saturn, N64, Neo Geo, GBA, Genesis, SNES, Jaguar and the high-resource native group (`msdos`, `portmaster`, `wasm`, `gamecube`, `wii`, `nds`, `3ds`, `switch`, `ps2`, `psp`, `xbox`, `android`) |
+| Arrays (`int a[N]`) | Desktop, PS1 and the high-resource native group |
+| `FUNCTION` / `call` | Desktop, PS1, GB, NES and the high-resource native group |
+| Scripted tilemaps (`map_*`) | Desktop, GBA, Genesis, PS1, Dreamcast, N64 and the high-resource native group; GB/GBC use a sparse cell/event overlay |
 | Static Tiled maps | All native targets except Nano |
-| PCM / WAV audio | Desktop, PS1, Dreamcast, Saturn, N64 and Neo Geo |
-| OGG/MP3 decoded on the host | Desktop, PS1 and Dreamcast |
+| PCM / WAV audio | Desktop, PS1, Dreamcast, Saturn, N64, Neo Geo and the high-resource native group |
+| OGG/MP3 decoded on the host | Desktop, PS1, Dreamcast and the high-resource native group |
 | Tone audio (`.m8t`) | Desktop, GBA, Genesis, Jaguar and the 8-bit family |
 | Fades | Desktop and native targets; Nano accepts them as no-ops |
-| Persistent saves | Desktop `.sav`; GBA SRAM; Dreamcast VMU; Saturn BRAM; N64 EEPROM; Jaguar EEPROM (AOT path uses RAM); Neo Geo BRAM/card; most 8-bit ports are RAM-only |
+| Persistent saves | Desktop `.sav`; GBA SRAM; Dreamcast VMU; Saturn BRAM; N64 EEPROM; Jaguar EEPROM (AOT path uses RAM); Neo Geo BRAM/card; the high-resource native group saves through its shared device layer; most 8-bit ports are RAM-only |
+| Desktop builtins (`start_scroll`, `stop_scroll`, `set_render_mode`, `get_render_mode`, `sprite_limit`, `culled_sprites`, `benchmark_metrics`, per-playback audio control, TTF/OTF fonts) | Desktop and the high-resource native group |
 
 ## Building on Windows with MinGW-w64 and Raylib
 
@@ -113,6 +118,10 @@ The compiler accepts `--port` before or after the paths:
 ./macoc --port genesis game/main.maco game-genesis.pcode
 ./macoc --port snes game/main.maco game-snes.pcode
 ./macoc --port ps1 game/main.maco game-ps1.pcode
+./macoc --port ps2 game/main.maco game-ps2.pcode
+./macoc --port psp game/main.maco game-psp.pcode
+./macoc --port xbox game/main.maco game-xbox.pcode
+./macoc --port android game/main.maco game-android.pcode
 ./macoc --port dreamcast game/main.maco game-dreamcast.pcode
 ./macoc --port saturn game/main.maco game-saturn.pcode
 ./macoc --port n64 game/main.maco game-n64.pcode
@@ -152,7 +161,7 @@ GBA translates the supplied script's intermediate P-code to native events and co
 
 Resource declarations belong to each game's `.maco` script. GBA and Genesis generate build-specific headers and manifests, validate the resource budget before compilation and check the ROM size before publication. An oversized ROM is not published.
 
-Desktop executables contain P-code and declared resources (`sprite`, `sound`, `music`, fonts and map/tile files), compressed with DEFLATE. The runtime decompresses them on demand in memory without extracting files or requiring `assets/` beside the executable. Distribute `raylib.dll` with Windows games. GBA and Genesis require `.m8t` sound and music and synthesize those declared tones on the target hardware; PS1 and Dreamcast can decode OGG/MP3 on the host.
+Desktop executables contain P-code and declared resources (`sprite`, `sound`, `music`, fonts and map/tile files), compressed with DEFLATE. The runtime decompresses them on demand in memory without extracting files or requiring `assets/` beside the executable. Distribute `raylib.dll` with Windows games. GBA and Genesis require `.m8t` sound and music and synthesize those declared tones on the target hardware; PS1, Dreamcast, MS-DOS, PortMaster, WebAssembly and the devkitPro/next-console ports can decode OGG/MP3 on the host.
 
 ## Persistent variables, backgrounds and transitions
 
@@ -333,6 +342,11 @@ fonts, a finite orthogonal Tiled subset, scrolling and fades. N64, Dreamcast,
 Saturn and Jaguar have native PCM mixers; Neo Geo has a native ADPCM-A Z80/ROM
 audio driver. Jaguar and Neo Geo now include native save-device implementations.
 
+PS2, PSP, Xbox and Android use the same native RGB565 runtime with gsKit,
+PSP GU, nxdk/SDL2 and EGL/GLES2 backends. Install their SDKs with
+`python tools/setup_next_ports.py`; see
+[NEXT_PORTS.md](documentation/NEXT_PORTS.md).
+
 Jaguar now passes full framebuffer, clipped/faded blitter, text and audio probes
 in Virtual Jaguar. N64 passes video/audio and EEPROM round-trip smoke tests in
 ParaLLEl N64. The Z80 Neo Geo sound ROM passes its executable-register probe.
@@ -361,10 +375,16 @@ Z80 driver. Run `python tools/setup_ngpc_windows.py` once to install the
 toolchain into `.toolchain/ngpc`. See [NGPC_PORT.md](documentation/NGPC_PORT.md)
 for the graphics/audio pipeline, limits and validation commands.
 
-SDKs and native tools remain in `.toolchain/console-ports`. Emulators are not
-bundled: the IDE launches the system RetroArch configured by `retroarch` in
-`maco.config`. See [console port status, reproducible setup, commands and
-limitations](src/ports/CONSOLE_PORTS.md).
+SDKs and native tools remain in `.toolchain` (`console-ports`, `devkitPro`,
+`ps2dev`, `pspdev`, `android-ndk-r30`, `android-sdk` and `next`). Emulators are
+not bundled: the IDE launches the configured RetroArch (`retroarch` in
+`maco.config`) and falls back to [RetroBat](https://www.retrobat.ovh/) when a
+port such as Switch only has a standalone RetroBat emulator. Configure both in
+**Macondo > Settings**; the IDE caches their compatibility lists in
+`IDE/config/retroarch_cores.json` and `IDE/config/retrobat_systems.json`. See
+[console port status, reproducible setup, commands and
+limitations](src/ports/CONSOLE_PORTS.md) and the
+[devkitPro port notes](src/ports/DEVKIT_PORTS.md).
 
 ## License
 

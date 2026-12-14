@@ -38,15 +38,31 @@
 #define MAX_TYPES     16
 #define NUM_REGS      16
 #if defined(MACONDO_PVS) || defined(MACONDO_SGDK)
+#ifndef MAX_TEXTURES
 #define MAX_TEXTURES 16
+#endif
+#ifndef MAX_SOUNDS
 #define MAX_SOUNDS   8
+#endif
+#ifndef MAX_TEXT_ENTRIES
 #define MAX_TEXT_ENTRIES 8
+#endif
+#ifndef MAX_VARIABLES
 #define MAX_VARIABLES 12
+#endif
 #else
+#ifndef MAX_TEXTURES
 #define MAX_TEXTURES 64
+#endif
+#ifndef MAX_SOUNDS
 #define MAX_SOUNDS   32
+#endif
+#ifndef MAX_TEXT_ENTRIES
 #define MAX_TEXT_ENTRIES 64
+#endif
+#ifndef MAX_VARIABLES
 #define MAX_VARIABLES 64
+#endif
 #endif
 #define MAX_ASSETS   (MAX_TEXTURES + MAX_SOUNDS)
 #define MAX_RESOURCE_PATH 128
@@ -121,6 +137,18 @@
 #define PCODE_PORT_VECTREX  33 
 #define PCODE_PORT_INTV     34 
 #define PCODE_PORT_ATARI2600 35
+#define PCODE_PORT_MSDOS   36
+#define PCODE_PORT_PORTMASTER 37
+#define PCODE_PORT_WASM    38
+#define PCODE_PORT_GAMECUBE 39
+#define PCODE_PORT_WII     40
+#define PCODE_PORT_NDS     41
+#define PCODE_PORT_3DS     42
+#define PCODE_PORT_SWITCH  43
+#define PCODE_PORT_PS2     44
+#define PCODE_PORT_PSP     45
+#define PCODE_PORT_XBOX    46
+#define PCODE_PORT_ANDROID 47
 
 typedef struct {
     uint8_t  id;

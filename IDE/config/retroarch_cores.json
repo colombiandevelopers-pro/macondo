@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-10T00:12:50+00:00",
+  "generated": "2026-12-14T17:19:50+00:00",
   "retroarch": "C:\\RetroArch-Win64\\retroarch.exe",
   "cores_dir": "C:\\RetroArch-Win64\\cores",
   "info_dir": "C:\\RetroArch-Win64\\info",
@@ -860,6 +860,155 @@
           "id": "race",
           "name": "RACE",
           "display": "SNK - Neo Geo Pocket / Color (RACE)"
+        }
+      ]
+    },
+    "msdos": {
+      "label": "MS-DOS",
+      "default": "dosbox_pure_libretro.dll",
+      "cores": [
+        {
+          "file": "dosbox_pure_libretro.dll",
+          "id": "dosbox_pure",
+          "name": "DOSBox-pure",
+          "display": "DOS (DOSBox-Pure)"
+        },
+        {
+          "file": "dosbox_core_libretro.dll",
+          "id": "dosbox_core",
+          "name": "DOSBox-core",
+          "display": "DOS (DOSBox-core)"
+        },
+        {
+          "file": "dosbox_svn_libretro.dll",
+          "id": "dosbox_svn",
+          "name": "DOSBox-SVN",
+          "display": "DOS (DOSBox-SVN)"
+        },
+        {
+          "file": "dosbox_libretro.dll",
+          "id": "dosbox",
+          "name": "DOSBox",
+          "display": "DOS (DOSBox)"
+        }
+      ]
+    },
+    "gamecube": {
+      "label": "GameCube",
+      "default": "dolphin_libretro.dll",
+      "cores": [
+        {
+          "file": "dolphin_libretro.dll",
+          "id": "dolphin",
+          "name": "Dolphin",
+          "display": "Nintendo - GameCube / Wii (Dolphin)"
+        }
+      ]
+    },
+    "wii": {
+      "label": "Wii",
+      "default": "dolphin_libretro.dll",
+      "cores": [
+        {
+          "file": "dolphin_libretro.dll",
+          "id": "dolphin",
+          "name": "Dolphin",
+          "display": "Nintendo - GameCube / Wii (Dolphin)"
+        }
+      ]
+    },
+    "nds": {
+      "label": "Nintendo DS",
+      "default": "melonds_libretro.dll",
+      "cores": [
+        {
+          "file": "melonds_libretro.dll",
+          "id": "melonds",
+          "name": "melonDS",
+          "display": "Nintendo - DS (melonDS)"
+        },
+        {
+          "file": "melondsds_libretro.dll",
+          "id": "melondsds",
+          "name": "melonDS DS",
+          "display": "Nintendo - DS (melonDS DS)"
+        },
+        {
+          "file": "desmume_libretro.dll",
+          "id": "desmume",
+          "name": "DeSmuME",
+          "display": "Nintendo - DS (DeSmuME)"
+        },
+        {
+          "file": "desmume2015_libretro.dll",
+          "id": "desmume2015",
+          "name": "DeSmuME 2015",
+          "display": "Nintendo - DS (DeSmuME 2015)"
+        },
+        {
+          "file": "noods_libretro.dll",
+          "id": "noods",
+          "name": "NooDS",
+          "display": "Nintendo - DS (NooDS)"
+        }
+      ]
+    },
+    "3ds": {
+      "label": "Nintendo 3DS",
+      "default": "citra_libretro.dll",
+      "cores": [
+        {
+          "file": "citra_libretro.dll",
+          "id": "citra",
+          "name": "Citra",
+          "display": "Nintendo - 3DS (Citra)"
+        },
+        {
+          "file": "citra2018_libretro.dll",
+          "id": "citra2018",
+          "name": "Citra 2018",
+          "display": "Nintendo - 3DS (Citra 2018)"
+        },
+        {
+          "file": "azahar_libretro.dll",
+          "id": "azahar",
+          "name": "Azahar",
+          "display": "Nintendo - 3DS (Azahar)"
+        }
+      ]
+    },
+    "switch": {
+      "label": "Switch",
+      "default": "",
+      "cores": []
+    },
+    "ps2": {
+      "label": "PlayStation 2",
+      "default": "pcee2_libretro.dll",
+      "cores": [
+        {
+          "file": "pcee2_libretro.dll",
+          "id": "pcee2",
+          "name": "PCEE2",
+          "display": "Sony - PlayStation 2 (PCEE2)"
+        },
+        {
+          "file": "pcsx2_libretro.dll",
+          "id": "pcsx2",
+          "name": "LRPS2",
+          "display": "Sony - PlayStation 2 (LRPS2)"
+        }
+      ]
+    },
+    "psp": {
+      "label": "PlayStation Portable",
+      "default": "ppsspp_libretro.dll",
+      "cores": [
+        {
+          "file": "ppsspp_libretro.dll",
+          "id": "ppsspp",
+          "name": "PPSSPP",
+          "display": "Sony - PlayStation Portable (PPSSPP)"
         }
       ]
     }

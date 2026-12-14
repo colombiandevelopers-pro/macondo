@@ -83,6 +83,18 @@ static bool parse_port(const char* name, uint8_t* port) {
     else if (!strcmp(name, "vectrex")) *port = PCODE_PORT_VECTREX;
     else if (!strcmp(name, "intv") || !strcmp(name, "intellivision")) *port = PCODE_PORT_INTV;
     else if (!strcmp(name, "atari2600") || !strcmp(name, "vcs")) *port = PCODE_PORT_ATARI2600;
+    else if (!strcmp(name, "msdos") || !strcmp(name, "dos")) *port = PCODE_PORT_MSDOS;
+    else if (!strcmp(name, "portmaster")) *port = PCODE_PORT_PORTMASTER;
+    else if (!strcmp(name, "wasm") || !strcmp(name, "web") || !strcmp(name, "emscripten")) *port = PCODE_PORT_WASM;
+    else if (!strcmp(name, "gamecube") || !strcmp(name, "gc") || !strcmp(name, "ngc")) *port = PCODE_PORT_GAMECUBE;
+    else if (!strcmp(name, "wii")) *port = PCODE_PORT_WII;
+    else if (!strcmp(name, "nds") || !strcmp(name, "ds")) *port = PCODE_PORT_NDS;
+    else if (!strcmp(name, "3ds") || !strcmp(name, "3dsx")) *port = PCODE_PORT_3DS;
+    else if (!strcmp(name, "switch") || !strcmp(name, "nx")) *port = PCODE_PORT_SWITCH;
+    else if (!strcmp(name, "ps2")) *port = PCODE_PORT_PS2;
+    else if (!strcmp(name, "psp")) *port = PCODE_PORT_PSP;
+    else if (!strcmp(name, "xbox")) *port = PCODE_PORT_XBOX;
+    else if (!strcmp(name, "android") || !strcmp(name, "apk")) *port = PCODE_PORT_ANDROID;
     else return false;
     return true;
 }
@@ -223,7 +235,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--port")) {
             if (++i >= argc || !parse_port(argv[i], &port)) {
-                fprintf(stderr, "Error: --port must be windows, linux, macos, gba, genesis, snes, ps1, dreamcast, saturn, n64, jaguar, neogeo, gb, nes, gbc, sms, gg, pce, sg1000, coleco, msx, atari8, atari5200, lynx, c64, wswan, zx, cpc, apple2, bbc, vic20, atari7800, ngpc, vectrex, intv, or atari2600.\n"); return 1;
+                fprintf(stderr, "Error: --port must be windows, linux, macos, gba, genesis, snes, ps1, dreamcast, saturn, n64, jaguar, neogeo, gb, nes, gbc, sms, gg, pce, sg1000, coleco, msx, atari8, atari5200, lynx, c64, wswan, zx, cpc, apple2, bbc, vic20, atari7800, ngpc, vectrex, intv, atari2600, msdos, portmaster, wasm, gamecube, wii, nds, 3ds, switch, ps2, psp, xbox, or android.\n"); return 1;
             }
             port_name = argv[i]; explicit_port = true;
         } else if (!strcmp(argv[i], "--preprocess")) preprocess_only = true;
@@ -232,7 +244,7 @@ int main(int argc, char** argv) {
         else { fprintf(stderr, "Error: too many arguments.\n"); return 1; }
     }
     if (!input) {
-        fprintf(stderr, "Usage: %s [--port windows|linux|macos|gba|genesis|snes|ps1|dreamcast|saturn|n64|jaguar|neogeo|gb|nes|gbc|sms|gg|pce|sg1000|coleco|msx|atari8|atari5200|lynx|c64|wswan|zx|cpc|apple2|bbc|vic20|atari7800|ngpc|vectrex|intv|atari2600] <input.maco> [output]\n"
+        fprintf(stderr, "Usage: %s [--port windows|linux|macos|gba|genesis|snes|ps1|dreamcast|saturn|n64|jaguar|neogeo|gb|nes|gbc|sms|gg|pce|sg1000|coleco|msx|atari8|atari5200|lynx|c64|wswan|zx|cpc|apple2|bbc|vic20|atari7800|ngpc|vectrex|intv|atari2600|msdos|portmaster|wasm|gamecube|wii|nds|3ds|switch|ps2|psp|xbox|android] <input.maco> [output]\n"
                         "Without an output path, P-code is saved next to the input as <name>.pcode.\n", argv[0]); return 1;
     }
     char default_output[PATH_CAP];
@@ -275,7 +287,18 @@ int main(int argc, char** argv) {
                         (port == PCODE_PORT_NGPC && !ends_with(output, ".ngc")) ||
                         (port == PCODE_PORT_VECTREX && !ends_with(output, ".vec")) ||
                         (port == PCODE_PORT_INTV && !ends_with(output, ".int")) ||
-                        (port == PCODE_PORT_ATARI2600 && !ends_with(output, ".a26")))) {
+                        (port == PCODE_PORT_ATARI2600 && !ends_with(output, ".a26")) ||
+                        (port == PCODE_PORT_MSDOS && !ends_with(output, ".exe") && !ends_with(output, ".EXE")) ||
+                        (port == PCODE_PORT_PORTMASTER && !ends_with(output, ".zip")) ||
+                        (port == PCODE_PORT_WASM && !ends_with(output, ".html")) ||
+                        ((port == PCODE_PORT_GAMECUBE || port == PCODE_PORT_WII) && !ends_with(output, ".dol")) ||
+                        (port == PCODE_PORT_NDS && !ends_with(output, ".nds")) ||
+                        (port == PCODE_PORT_3DS && !ends_with(output, ".3dsx")) ||
+                        (port == PCODE_PORT_SWITCH && !ends_with(output, ".nro")) ||
+                        (port == PCODE_PORT_PS2 && !ends_with(output, ".elf")) ||
+                        (port == PCODE_PORT_PSP && !ends_with(output, ".pbp")) ||
+                        (port == PCODE_PORT_XBOX && !ends_with(output, ".xbe")) ||
+                        (port == PCODE_PORT_ANDROID && !ends_with(output, ".apk")))) {
         const char* extension = port == PCODE_PORT_SNES ? ".sfc" : port == PCODE_PORT_PS1 ? ".cue" : port == PCODE_PORT_GB ? ".gb" :
                                 port == PCODE_PORT_NES ? ".nes" : port == PCODE_PORT_GBC ? ".gbc" : port == PCODE_PORT_SMS ? ".sms" :
                                 port == PCODE_PORT_GG ? ".gg" : port == PCODE_PORT_SG1000 ? ".sg" :
@@ -287,7 +310,13 @@ int main(int argc, char** argv) {
                                 port == PCODE_PORT_BBC ? ".ssd" : port == PCODE_PORT_VIC20 ? ".prg" :
                                 port == PCODE_PORT_ATARI7800 ? ".a78" : port == PCODE_PORT_NGPC ? ".ngc" :
                                 port == PCODE_PORT_VECTREX ? ".vec" : port == PCODE_PORT_INTV ? ".int" :
-                                port == PCODE_PORT_ATARI2600 ? ".a26" : ".pce";
+                                port == PCODE_PORT_ATARI2600 ? ".a26" : port == PCODE_PORT_MSDOS ? ".exe" :
+                                port == PCODE_PORT_PORTMASTER ? ".zip" : port == PCODE_PORT_WASM ? ".html" :
+                                port == PCODE_PORT_GAMECUBE || port == PCODE_PORT_WII ? ".dol" :
+                                port == PCODE_PORT_NDS ? ".nds" : port == PCODE_PORT_3DS ? ".3dsx" :
+                                port == PCODE_PORT_SWITCH ? ".nro" : port == PCODE_PORT_PS2 ? ".elf" :
+                                port == PCODE_PORT_PSP ? ".pbp" : port == PCODE_PORT_XBOX ? ".xbe" :
+                                port == PCODE_PORT_ANDROID ? ".apk" : ".pce";
         fprintf(stderr, "Error: %s output must be %s or .pcode.\n", port_name, extension); return 1;
     }
     char temporary[PATH_CAP]; const char* pcode = output;

@@ -587,7 +587,7 @@ WORLD {
       <tr><td><code>float</code></td><td><code>float speed=1.5;</code></td><td>Decimal scalar. GBA/Genesis use fixed precision of two decimal places in P-code.</td></tr>
       <tr><td><code>double</code></td><td><code>double precision=3.14159;</code></td><td>Scalar and persistable, depending on the types supported by the port.</td></tr>
       <tr><td><code>string</code></td><td><code>string title="Game";</code></td><td>Text for HUD and persistence. On capable ports it reserves a writable buffer.</td></tr>
-      <tr><td><code>int nombre[N]</code></td><td><code>int board[128];</code></td><td>Global array of integers. Desktop and PS1 only; without initializers and without <code>+=</code> indexed.</td></tr>
+      <tr><td><code>int nombre[N]</code></td><td><code>int board[128];</code></td><td>Global array of integers. Desktop, PS1, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android; without initializers and without <code>+=</code> indexed.</td></tr>
     </tbody>
   </table></div>
 
@@ -749,7 +749,7 @@ WORLD {
       <tr><td><code>draw_var(var, x, y)</code></td><td>Draws the current value of a variable.</td><td>Targets with text.</td></tr>
       <tr><td><code>draw_text("text", x, y)</code></td><td>Draw a literal.</td><td>Targets with text.</td></tr>
       <tr><td><code>draw_string(var, x, y)</code></td><td>Draws a variable <code>string</code> without the <code>name:</code> prefix.</td><td>All native targets; on 8-bit targets it uses literals when there are no buffers.</td></tr>
-      <tr><td><code>draw_sprite(id, x, y)</code></td><td>Draw a centered dynamic sprite.</td><td>Desktop and PS1; up to 64 scripted draws per frame.</td></tr>
+      <tr><td><code>draw_sprite(id, x, y)</code></td><td>Draw a centered dynamic sprite.</td><td>Desktop, PS1, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android; up to 64 scripted draws per frame.</td></tr>
       <tr><td><code>draw_background(id)</code></td><td>Shows the sprite declared as background.</td><td>Ports with bitmap backgrounds; not on small 8-bit targets.</td></tr>
       <tr><td><code>draw_background(id, layer)</code></td><td>Select parallax layers 0..3 (2 = slowest).</td><td>Supported on desktop and some ports.</td></tr>
       <tr><td><code>clear_background()</code></td><td>Stops drawing the active background.</td><td>Targets with backgrounds.</td></tr>
@@ -758,13 +758,13 @@ WORLD {
       <tr><td><code>set_fade_color(r, g, b)</code></td><td>Sets the color of the fade available on the port.</td><td>Fades by palette, brightness or dithering.</td></tr>
       <tr><td><code>fade_in(frames)</code> / <code>fade_out(frames)</code></td><td>Starts a gradual fade-in or fade-out.</td><td>Non-blocking on native ports.</td></tr>
       <tr><td><code>set_mode(width, height)</code></td><td>Changes the display mode if the platform allows it.</td><td>Desktop and ports supported.</td></tr>
-      <tr><td><code>set_render_mode(mode)</code></td><td>Selects <code>RENDER_IMMEDIATE=0</code>, <code>RENDER_ATLAS=1</code> or <code>RENDER_INSTANCED=2</code>.</td><td>Mainly desktop.</td></tr>
-      <tr><td><code>get_render_mode(var)</code></td><td>Stores the current render mode.</td><td>Desktop.</td></tr>
+      <tr><td><code>set_render_mode(mode)</code></td><td>Selects <code>RENDER_IMMEDIATE=0</code>, <code>RENDER_ATLAS=1</code> or <code>RENDER_INSTANCED=2</code>.</td><td>Desktop and the high-resource native group (which records the requested mode and keeps its native rendering path).</td></tr>
+      <tr><td><code>get_render_mode(var)</code></td><td>Stores the current render mode.</td><td>Desktop and the high-resource native group.</td></tr>
       <tr><td><code>sprite_limit(var)</code></td><td>Stores the port's sprite limit per frame.</td><td>Desktop and consoles supported.</td></tr>
-      <tr><td><code>culled_sprites(var)</code></td><td>Stores the number of sprites culled by the camera in the previous frame.</td><td>Desktop.</td></tr>
-      <tr><td><code>start_scroll(type, id, speed_x, speed_y)</code></td><td>Scrolls an infinite layer (<code>sprite</code> or <code>tiled</code>).</td><td>Desktop; not on small 8-bit targets.</td></tr>
-      <tr><td><code>stop_scroll()</code></td><td>Stops infinite scroll.</td><td>Desktop.</td></tr>
-      <tr><td><code>benchmark_metrics(fps, entities, sprites)</code></td><td>Writes the FPS, active entities and sprite draws from the previous frame.</td><td>Desktop and consoles with a clock/VBlank; not on small 8-bit targets.</td></tr>
+      <tr><td><code>culled_sprites(var)</code></td><td>Stores the number of sprites culled by the camera in the previous frame.</td><td>Desktop and the high-resource native group.</td></tr>
+      <tr><td><code>start_scroll(type, id, speed_x, speed_y)</code></td><td>Scrolls an infinite layer (<code>sprite</code> or <code>tiled</code>).</td><td>Desktop and the high-resource native group; not on small 8-bit targets.</td></tr>
+      <tr><td><code>stop_scroll()</code></td><td>Stops infinite scroll.</td><td>Desktop and the high-resource native group.</td></tr>
+      <tr><td><code>benchmark_metrics(fps, entities, sprites)</code></td><td>Writes the FPS, active entities and sprite draws from the previous frame.</td><td>Desktop and consoles with a clock/VBlank, including the high-resource native group; not on small 8-bit targets.</td></tr>
     </tbody>
   </table></div>
 
@@ -952,7 +952,7 @@ spawn(Player, 32, 200);</code></pre>
 
 <section id="arreglos">
   <h2>Arrays, expressions and functions</h2>
-  <p>This extension is available only for desktop and PS1, and requires recompiling the engine and runtime. The compiler rejects arrays and functions on GBA, Genesis and SNES in the described path. GB and NES support parameterless Maco functions with an eight-level recursion limit, but not arrays.</p>
+  <p>Arrays and <code>FUNCTION</code>/<code>call</code> are available on desktop, PS1, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android. The compiler rejects arrays on the smallest 8/16-bit paths. GB and NES support parameterless Maco functions with an eight-level recursion limit, but not arrays.</p>
 
   <pre><code>int board[128];
 int index=0;
@@ -1024,7 +1024,7 @@ bar = lerp(bar, hp * 10, 20);</code></pre>
 
 <section id="cadenas">
   <h2>Text strings</h2>
-  <p>String helpers are available on desktop and in native AOT ports whose runtime allocates writable string buffers: PS1, Dreamcast, Saturn, N64, Neo Geo, GBA, Genesis, SNES and Jaguar. The preprocessor exposes <code>MACONDO_HAS_STRINGS=1</code> on those destinations and <code>0</code> on the rest. They are statements with the target variable as the last argument, following the style of the language.</p>
+  <p>String helpers are available on desktop and in native AOT ports whose runtime allocates writable string buffers: PS1, Dreamcast, Saturn, N64, Neo Geo, GBA, Genesis, SNES, Jaguar, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android. The preprocessor exposes <code>MACONDO_HAS_STRINGS=1</code> on those destinations and <code>0</code> on the rest. They are statements with the target variable as the last argument, following the style of the language.</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Function</th><th>Effect</th></tr></thead>
     <tbody>
@@ -1062,7 +1062,7 @@ draw_string(line, 16, 168);</code></pre>
 
 <section id="mapas">
   <h2>Tilemaps by script</h2>
-  <p>On desktop you can create and edit an in-memory tilemap of up to 64x32 cells of 16x16 pixels. GBA, Genesis, PS1, Dreamcast and N64 use a fixed 40x15 grid in RAM. The API is the same in all of them:</p>
+  <p>On desktop you can create and edit an in-memory tilemap of up to 64x32 cells of 16x16 pixels. GBA, Genesis, PS1, Dreamcast, N64, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android use a fixed 40x15 grid in RAM. The API is the same in all of them:</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Function</th><th>Effect</th></tr></thead>
     <tbody>
@@ -1095,7 +1095,7 @@ map_solid_at(hero_x, hero_y + 9, solid);</code></pre>
   <p>The shared runtime has a 40x15 writable grid, an overwritten solids layer, and an events layer. Each port implements two hooks:</p>
   <pre><code>void plat_map_dirty(uint8_t tx, uint8_t ty);
 void plat_map_dirty_all(void);</code></pre>
-  <p>GBA reloads only the two affected 8-pixel columns; Genesis updates the four VDP tiles of the edited cell; PS1 copies the 8-bit grid to its map layer in RAM; Dreamcast and N64 maintain a writable copy of the pre-rendered map image: editing a cell is a 16x16 blit, with no extra cost per frame. These five targets expose <code>MACONDO_HAS_SCRIPT_MAPS=1</code>. SNES still uses the static Tiled renderer and sets the macro to <code>0</code>: its pre-rasterized level in VRAM would need a separate nametable pipeline, so it remains Tiled for performance.</p>
+  <p>GBA reloads only the two affected 8-pixel columns; Genesis updates the four VDP tiles of the edited cell; PS1 copies the 8-bit grid to its map layer in RAM; Dreamcast and N64 maintain a writable copy of the pre-rendered map image: editing a cell is a 16x16 blit, with no extra cost per frame. MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android use the same writable 40x15 grid through shared platform code. These targets expose <code>MACONDO_HAS_SCRIPT_MAPS=1</code>. SNES still uses the static Tiled renderer and sets the macro to <code>0</code>: its pre-rasterized level in VRAM would need a separate nametable pipeline, so it remains Tiled for performance.</p>
   <p>The game <code>examples/hard/procedural_cavern</code> selects the scripted path using <code>#if MACONDO_HAS_SCRIPT_MAPS</code> and falls back to Tiled elsewhere.</p>
 
   <h3>Automatic selection and low-level overlay</h3>
@@ -1129,14 +1129,14 @@ ASSET music MUSIC_THEME "music.ogg";
 #elif MACONDO_SOUND_M8T
 ASSET music MUSIC_THEME "music.m8t";
 #endif</code></pre>
-  <p>The four <code>MACONDO_SOUND_*</code> macros always evaluate to 0 or 1; use <code>#if</code>, not <code>#ifdef</code>. They describe accepted <em>source</em> formats, not necessarily native decoders. Desktop accepts WAV, M8T, OGG and MP3 based on Raylib codecs. PS1 and Dreamcast accept WAV, OGG and MP3; the exporter decodes OGG/MP3 on the host with FFmpeg. The supplied WAVs are mono, 16-bit PCM at 16 kHz and can be regenerated with <code>python tools/make_port_audio.py</code>.</p>
+  <p>The four <code>MACONDO_SOUND_*</code> macros always evaluate to 0 or 1; use <code>#if</code>, not <code>#ifdef</code>. They describe accepted <em>source</em> formats, not necessarily native decoders. Desktop accepts WAV, M8T, OGG and MP3 based on Raylib codecs. PS1, Dreamcast, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android accept WAV, OGG and MP3; the exporter decodes OGG/MP3 on the host with FFmpeg and embeds PCM. The supplied WAVs are mono, 16-bit PCM at 16 kHz and can be regenerated with <code>python tools/make_port_audio.py</code>.</p>
 
   <div class="table-wrap"><table>
     <thead><tr><th>Target</th><th>Example audio formats</th></tr></thead>
     <tbody>
       <tr><td>Tone ports</td><td><code>.m8t</code>, with native synthesis.</td></tr>
       <tr><td>Desktop</td><td>WAV, <code>.m8t</code>, MP3/OGG depending on runtime codecs.</td></tr>
-      <tr><td>PS1, Dreamcast</td><td>WAV PCM; MP3/OGG are decoded with FFmpeg during export, not in the console.</td></tr>
+      <tr><td>PS1, Dreamcast, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox, Android</td><td>WAV PCM; MP3/OGG are decoded with FFmpeg during export, not in the console.</td></tr>
       <tr><td>N64, Saturn</td><td>WAV PCM.</td></tr>
       <tr><td>Neo Geo</td><td>WAV PCM converted to ADPCM-A for your Z80/YM2610.</td></tr>
       <tr><td>GBA, Genesis, Jaguar and 8-bit consoles</td><td><code>.m8t</code>.</td></tr>
@@ -1152,7 +1152,7 @@ ASSET music MUSIC_THEME "music.m8t";
       <tr><td><code>MACONDO_PCM_AUDIO</code></td><td>1 for targets with PCM audio.</td></tr>
       <tr><td><code>MACONDO_HAS_MATH</code></td><td>1 on all native AOT targets; 0 in Nano.</td></tr>
       <tr><td><code>MACONDO_HAS_STRINGS</code></td><td>1 on desktop and 16/32-bit AOT targets with string buffers; 0 on small 8-bit targets and Nano.</td></tr>
-      <tr><td><code>MACONDO_HAS_SCRIPT_MAPS</code></td><td>1 on desktop, GBA, Genesis, PS1, Dreamcast and N64.</td></tr>
+      <tr><td><code>MACONDO_HAS_SCRIPT_MAPS</code></td><td>1 on desktop, GBA, Genesis, PS1, Dreamcast, N64, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android.</td></tr>
       <tr><td><code>MACONDO_HAS_MAP_OVERLAY</code></td><td>1 on GB and GBC: editing cells/events on a preloaded Tiled map.</td></tr>
       <tr><td><code>MACONDO_GBA</code>, <code>MACONDO_GENESIS</code>, <code>MACONDO_SNES</code>, <code>MACONDO_PS1</code></td><td>Specific target.</td></tr>
       <tr><td><code>MACONDO_DREAMCAST</code>, <code>MACONDO_SATURN</code>, <code>MACONDO_N64</code>, <code>MACONDO_JAGUAR</code>, <code>MACONDO_NEOGEO</code></td><td>Specific target.</td></tr>
@@ -1332,6 +1332,7 @@ if (score &gt; high_score) {
     <li><strong>PS1 · Dreamcast · N64:</strong> Arrays and functions only on PS1. OGG/MP3 PS1 and Dreamcast only, decoded on host. Save: VMU on Dreamcast, EEPROM on N64; PS1 has no certified save on this AOT path. TTF/OTF fonts: PS1 and shared Dreamcast/N64 pipeline.</li>
     <li><strong>Saturn · Jaguar · Neo Geo:</strong> Saturn and Neo Geo use PCM/WAV (Neo Geo converts to ADPCM-A); Jaguar uses <code>.m8t</code> synthesis. Save: BRAM on Saturn, EEPROM on Jaguar (AOT route holds records in RAM), BRAM/card on Neo Geo. No scripted maps; they use static Tiled. TTF/OTF fonts according to the shared pipeline.</li>
     <li><strong>Nano:</strong> Atari 2600, Vectrex and Intellivision. Minimal subset: entities, input, comparisons, jumps, spawn/destroy, collision, variables, text and simple sound. No new math, strings, maps, music or saving. Fades and styles are accepted as no-ops when they only affect presentation.</li>
+    <li><strong>High-resource native group:</strong> MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android implement the desktop builtin set: arrays and <code>FUNCTION</code>/<code>call</code>, writable strings, scripted maps, PCM and host-decoded OGG/MP3, TTF/OTF fonts rasterized at build time, per-playback audio control, <code>start_scroll</code>/<code>stop_scroll</code>, render information and clock-based <code>benchmark_metrics</code>. They link native C only (no VM or P-code).</li>
   </ol>
 </section>
 

@@ -82,6 +82,14 @@ PORT_SYSTEMS = {
     "vic20": ("commodore_vic20",),
     "atari7800": ("atari_7800",),
     "ngpc": ("neo_geo_pocket",),
+    "msdos": ("dos",),
+    "gamecube": ("gamecube",),
+    "wii": ("gamecube", "wii"),
+    "nds": ("nds",),
+    "3ds": ("3ds",),
+    "switch": ("switch", "nintendo_switch"),
+    "ps2": ("playstation2",),
+    "psp": ("playstation_portable",),
 }
 
 # Extra cores whose systemid only names the vendor family but that accept this
@@ -143,6 +151,16 @@ PREFERRED = {
     "vic20": ("vice_xvic",),
     "atari7800": ("prosystem",),
     "ngpc": ("mednafen_ngp", "race"),
+    "msdos": ("dosbox_pure", "dosbox_core", "dosbox_svn", "dosbox"),
+    "gamecube": ("dolphin", "dolphin_launcher"),
+    "wii": ("dolphin", "dolphin_launcher"),
+    "nds": ("melonds", "melondsds", "desmume", "desmume2015"),
+    "3ds": ("citra", "citra_canary", "citra2018"),
+    "switch": ("ryujinx", "yuzu", "sudachi"),
+    # PCEE2 shares the modern PCSX2 Vulkan output path and renders Macondo ELF
+    # homebrew; LRPS2 (pcsx2_libretro.dll) hands back black frames for ELFs.
+    "ps2": ("pcee2", "pcsx2", "swanstation", "lrps2"),
+    "psp": ("ppsspp", "ppsspp_2021"),
 }
 
 

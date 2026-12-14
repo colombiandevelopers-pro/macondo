@@ -2,10 +2,10 @@
 
 
 a = Analysis(
-    ['D:/proyectos/cge/IDE/main.py'],
-    pathex=['D:/proyectos/cge/IDE'],
+    ['D:/proyectos/macondo/macondo/IDE/main.py'],
+    pathex=['D:/proyectos/macondo/macondo/IDE'],
     binaries=[],
-    datas=[('D:/proyectos/cge/IDE/assets', 'assets'), ('D:/proyectos/cge/tools/m8t', 'tools/m8t')],
+    datas=[('D:/proyectos/macondo/macondo/IDE/assets', 'assets'), ('D:/proyectos/macondo/macondo/tools/m8t', 'tools/m8t')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -32,7 +32,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['D:/proyectos/cge/IDE/assets/macondo.ico'],
+    icon=['D:/proyectos/macondo/macondo/IDE/assets/macondo.ico'],
 )
 coll = COLLECT(
     exe,

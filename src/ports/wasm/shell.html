@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macondo WebAssembly</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #0b111c;
+    color: #dbe6f2;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  .stage {
+    position: relative;
+    width: min(96vw, calc(82vh * 4 / 3));
+    aspect-ratio: 4 / 3;
+    background: #000;
+    border: 1px solid #243348;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    outline: none;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 13px;
+    color: #9bb0c7;
+  }
+  button {
+    background: #1b2c42;
+    color: #eaf2fa;
+    border: 1px solid #2d4666;
+    border-radius: 6px;
+    padding: 5px 12px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover { background: #243b57; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+  </div>
+  <div class="bar">
+    <span id="status">Loading...</span>
+    <span>Arrows / WASD: Move &middot; Space / Z: Action &middot; Enter: Start</span>
+    <button id="fullscreen" type="button">Fullscreen</button>
+  </div>
+  <script>
+    var statusEl = document.getElementById('status');
+    var canvasEl = document.getElementById('canvas');
+    var Module = {
+      canvas: canvasEl,
+      setStatus: function(text) {
+        statusEl.textContent = text || 'Running';
+      },
+      onRuntimeInitialized: function() {
+        statusEl.textContent = 'Running';
+        canvasEl.focus();
+      }
+    };
+    document.getElementById('fullscreen').addEventListener('click', function() {
+      if (canvasEl.requestFullscreen) canvasEl.requestFullscreen();
+      canvasEl.focus();
+    });
+    window.addEventListener('keydown', function(e) {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) !== -1) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

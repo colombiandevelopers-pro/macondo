@@ -10,7 +10,9 @@ static const char* const platform_names[] = {
     "SATURN", "N64", "JAGUAR", "NEOGEO", "GB", "NES", "GBC", "SMS", "GG", "PCE", "SG1000", "COLECO",
     "MSX", "ATARI8", "ATARI5200", "LYNX", "C64", "WSWAN",
     "ZX", "CPC", "APPLE2", "BBC", "VIC20", "ATARI7800", "NGPC",
-    "VECTREX", "INTV", "ATARI2600"
+    "VECTREX", "INTV", "ATARI2600", "MSDOS", "PORTMASTER", "WASM",
+    "GAMECUBE", "WII", "NDS", "3DS", "SWITCH",
+    "PS2", "PSP", "XBOX", "ANDROID"
 };
 /* Script-space viewport dimensions for each port (matches MACO_VIEW_W/H). */
 static const uint16_t platform_screen_w[] = {
@@ -18,14 +20,18 @@ static const uint16_t platform_screen_w[] = {
     320, 320, 320, 320, 160, 256, 160, 256, 160, 256, 256, 256,
     256, 160, 160, 160, 320, 224,
     256, 320, 280, 160, 176, 160, 160,
-    320, 320, 320
+    320, 320, 320, 320, 320, 320,
+    320, 320, 320, 320, 320,
+    320, 320, 320, 320
 };
 static const uint16_t platform_screen_h[] = {
     240, 240, 240, 160, 224, 240, 240, 240,
     240, 240, 240, 224, 144, 240, 144, 192, 144, 224, 192, 192,
     192, 192, 128, 96, 200, 144,
     192, 200, 192, 192, 176, 64, 152,
-    240, 240, 240
+    240, 240, 240, 240, 240, 240,
+    240, 240, 240, 240, 240,
+    240, 240, 240, 240
 };
 static int macro_index(const char* name) {
     for (int i = 0; i < macro_count; i++) if (!strcmp(macros[i].name, name)) return i;
@@ -57,22 +63,23 @@ static void platform_macros(uint8_t port) {
     builtin("MACONDO_PLATFORM", port);
     builtin("current_platform", port);
     builtin("MACONDO_DESKTOP", port <= 2);
-    builtin("MACONDO_LOW_RESOURCE", port == 3 || port == 4 || port == 5 || port == 10 || port >= 12);
-    builtin("MACONDO_PCM_AUDIO", !(port == 3 || port == 4 || port == 5 || port == 10 || port >= 12));
+    builtin("MACONDO_LOW_RESOURCE", port == 3 || port == 4 || port == 5 || port == 10 || (port >= 12 && port < 36));
+    builtin("MACONDO_PCM_AUDIO", !(port == 3 || port == 4 || port == 5 || port == 10 || (port >= 12 && port < 36)));
     /* Source formats accepted by the export pipeline, not necessarily native
-       decoder formats: PS1/Dreamcast convert MP3/OGG on the build host. */
-    builtin("MACONDO_SOUND_WAV", port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 11);
-    builtin("MACONDO_SOUND_OGG", port <= 2 || port == 6 || port == 7);
-    builtin("MACONDO_SOUND_MP3", port <= 2 || port == 6 || port == 7);
-    builtin("MACONDO_SOUND_M8T", port <= 5 || port == 10 || port >= 12);
+       decoder formats: PS1/Dreamcast/MS-DOS/PortMaster/WASM convert MP3/OGG on the build host. */
+    builtin("MACONDO_SOUND_WAV", port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 11 || port >= 36);
+    builtin("MACONDO_SOUND_OGG", port <= 2 || port == 6 || port == 7 || port >= 36);
+    builtin("MACONDO_SOUND_MP3", port <= 2 || port == 6 || port == 7 || port >= 36);
+    builtin("MACONDO_SOUND_M8T", port <= 5 || port == 10 || (port >= 12 && port < 36));
     /* Runtime capabilities, not hardware guesses: these match the AOT/VM
        feature sets wired in build_port.py and the native runtime. */
-    builtin("MACONDO_HAS_STRINGS", port <= 11);
-    builtin("MACONDO_HAS_MATH", port <= 32);
+    builtin("MACONDO_HAS_STRINGS", port <= 11 || port >= 36);
+    builtin("MACONDO_HAS_MATH", port <= 32 || port >= 36);
     builtin("MACONDO_HAS_SCRIPT_MAPS",
             port <= 2 || port == 3 /* GBA */ || port == 4 /* Genesis */ ||
             port == 6 /* PS1 */ || port == 7 /* Dreamcast */ ||
-            port == 8 /* Saturn */ || port == 9 /* N64 */);
+            port == 8 /* Saturn */ || port == 9 /* N64 */ ||
+            port >= 36 /* MS-DOS/PortMaster/WASM/GameCube/Wii/NDS/3DS/Switch */);
     builtin("MACONDO_HAS_MAP_OVERLAY",
             port == 12 /* GB */ || port == 13 /* NES */ || port == 14 /* GBC */ ||
             port == 15 /* SMS */ || port == 16 /* GG */);

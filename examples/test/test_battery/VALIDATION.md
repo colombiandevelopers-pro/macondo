@@ -9,10 +9,10 @@ render y sonido; no sustituye pruebas en hardware físico.
 
 | Verdicto | Cantidad | Significado |
 | --- | ---: | --- |
-| **PASS** | 34 | Compila, arranca en emulador/VM, dibuja píxeles no negros y emite audio no nulo. |
+| **PASS** | 35 | Compila, arranca en emulador/VM, dibuja píxeles no negros y emite audio no nulo. |
 | **BUILD** | 0 | Compila sin emulación. |
 | **FAIL** | 0 | Fallo de compilación, render o audio. |
-| **Total** | 34 | **100 % de los ports emulables validados (34/34 PASS).** |
+| **Total** | 35 | **100 % de los ports emulables validados (35/35 PASS).** |
 
 ## Resultados por port
 
@@ -42,6 +42,7 @@ render y sonido; no sustituye pruebas en hardware físico.
 | neogeo | 4 096 (RAM fix+sprite) | 4 537 | **PASS** |
 | nes | 134 833 | 7 961 | **PASS** |
 | ngpc | 24 320 | 4 372 | **PASS** |
+| nds (NooDS) | 639; 421 píxeles de juego cambian | 20 341 | **PASS** |
 | pce | 56 923 | 7 067 | **PASS** |
 | ps1 | 76 800 | 7 680 | **PASS** |
 | saturn | 17 503 | 9 428 | **PASS** |
@@ -53,7 +54,7 @@ render y sonido; no sustituye pruebas en hardware físico.
 | wswan | 32 256 | 11 673 | **PASS** |
 | zx | 75 913 | 11 923 | **PASS** |
 
-## Bugs reales resueltos para llegar a 34/34 PASS
+## Bugs reales resueltos para llegar a 35/35 PASS
 
 Además de los 7 bugs previos (`tick > 30000`, BRR SNES, opciones N64, log VICE,
 direcciones POKEY/GTIA en Atari 5200, `mstereo`/prescaler en Lynx y BIOS de
@@ -84,19 +85,28 @@ Saturn), se descubrieron y corrigieron 5 defectos reales en puertos y runner:
 5. **ZX Spectrum (tick de audio faltante → PASS):** `plat_zx.c` no llamaba a
    `audio_tick()` antes de `beeper_frame()` en `plat_end_frame()`, impidiendo
    avanzar música/SFX de forma consistente.
+6. **Nintendo DS (frame congelado / HUD invisible / audio cortado → PASS):**
+   el backend ya no bloquea el loop esperando `VCOUNT` dentro de la llamada de
+   frame, que algunos cores libretro no avanzan; el HUD BGR555 ahora activa el
+   bit de opacidad. `soundPreparePcm` usa las 512 palabras completas del bloque
+   mono, no la mitad. La IDE prefiere NooDS para ROMs homebrew cuando está
+   disponible; RetroArch y
+   Dolphin reciben un override temporal que evita pausar al perder el foco. La
+   batería verifica movimiento entre los frames 40 y 240.
 
 ## Cómo reproducir
 
 ```powershell
-# Regenerar recursos y ejecutar la batería completa (34 ports)
+# Regenerar recursos y ejecutar la batería completa (35 ports)
 python examples/test/test_battery/make_assets.py
 python tools/test_battery.py --workers 1
 
 # Subconjunto de ports
 python tools/test_battery.py --ports gba,nes,ps1,dreamcast,vic20,intv,atari7800
+python tools/test_battery.py --ports nds
 ```
 
 Nota: Saturn comparte recursos temporales si se compila en paralelo con PS1;
-ejecute con `--workers 1` para una corrida determinista de los 34 ports.
+ejecute con `--workers 1` para una corrida determinista de los 35 ports.
 El informe en máquina queda en `build/exports/battery-validation/report.json` y
 `report.md`, con las capturas `<port>.ppm` y `<port>.wav`.

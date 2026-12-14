@@ -63,6 +63,25 @@ class RetroArchCatalogTests(unittest.TestCase):
         self.assertIn("fbalpha2012_neogeo_libretro.dll", files)
         self.assertNotIn("fbalpha2012_cps1_libretro.dll", files)
 
+    def test_ps2_prefers_pcee2_for_elf_homebrew(self):
+        self.core("pcsx2", "playstation2", "elf|iso", "Sony - PlayStation 2 (LRPS2)")
+        self.core("pcee2", "playstation2", "iso|elf", "Sony - PlayStation 2 (PCEE2)")
+        catalog = self.build()
+        files = [record["file"] for record in catalog["ports"]["ps2"]["cores"]]
+        self.assertEqual(files[0], "pcee2_libretro.dll")
+        self.assertEqual(catalog["ports"]["ps2"]["default"], "pcee2_libretro.dll")
+
+    def test_devkit_ports_match_their_cores(self):
+        self.core("dolphin", "gamecube", "gcm|iso|dol", "Dolphin")
+        self.core("melonds", "nds", "nds|ids|dsi", "melonDS")
+        self.core("citra", "3ds", "3ds|3dsx|elf", "Citra")
+        catalog = self.build()
+        self.assertEqual(catalog["ports"]["gamecube"]["default"], "dolphin_libretro.dll")
+        self.assertEqual(catalog["ports"]["wii"]["default"], "dolphin_libretro.dll")
+        self.assertEqual(catalog["ports"]["nds"]["default"], "melonds_libretro.dll")
+        self.assertEqual(catalog["ports"]["3ds"]["default"], "citra_libretro.dll")
+        self.assertEqual(catalog["ports"]["switch"]["cores"], [])
+
     def test_main_writes_the_cached_file(self):
         self.core("fuse", "zx_spectrum", "tap|tzx", "Fuse")
         output = self.root / "config" / "retroarch_cores.json"

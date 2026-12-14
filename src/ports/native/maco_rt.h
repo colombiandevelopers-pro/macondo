@@ -169,6 +169,24 @@ void maco_array_store(uint16_t base, uint16_t length, int16_t offset, int16_t va
 void maco_random_seed(int16_t value);
 void maco_run(void);
 uint8_t maco_active_count(void);
+uint16_t maco_sprite_limit(void);
+void maco_benchmark_tick(void);
+int16_t maco_benchmark_fps(void);
+void maco_set_render_mode(int16_t mode);
+int16_t maco_render_mode(void);
+void maco_start_scroll(uint8_t type, uint8_t id, int16_t speed_x, int16_t speed_y);
+void maco_stop_scroll(void);
+void maco_set_font(uint8_t id);
+int16_t maco_play_sound_handle(uint8_t id);
+int16_t maco_play_music_handle(uint8_t id);
+void maco_stop_sound_handle(int16_t handle);
+void maco_pause_sound_handle(int16_t handle);
+void maco_stop_music_handle(int16_t handle);
+void maco_pause_music_handle(int16_t handle);
+#if MACO_USE_STRINGS
+void maco_save_string(uint8_t id, char* value);
+void maco_restore_string(uint8_t id, char* value);
+#endif
 uint8_t maco_background_ready(void);
 uint8_t maco_background_ready_layer(uint8_t layer);
 void maco_draw_background(uint8_t id, uint8_t layer);

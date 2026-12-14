@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDockWi
 from . import __version__
 from .core import (APP_NAME, AUDIO_SUFFIXES, CONFIG_DIR, IDE_ROOT, IMAGE_SUFFIXES, PORTS, TEXT_SUFFIXES,
                    TextFile, atomic_write, build_command, decode_text, default_settings,
-                   emulator_command, load_core_catalog, load_json, replace_matches, save_json,
-                   port_label)
+                   emulator_command, export_filename, load_core_catalog, load_retrobat_catalog,
+                   load_json, replace_matches, save_json, port_label)
 from .audio import AudioPlayer
 from .editor import CodeEditor, ImageViewer
 from .export import ExportDialog
@@ -62,14 +62,18 @@ class MainWindow(QMainWindow):
         saved = load_json(self.config_dir / "settings.json", {})
         if isinstance(saved, dict):
             self.settings.update({k: v for k, v in saved.items() if k in self.settings})
-        for key in ("engine_root", "compiler", "runtime", "retroarch"):
-            path = Path(self.settings[key]).expanduser()
+        for key in ("engine_root", "compiler", "runtime", "retroarch", "retrobat"):
+            value = str(self.settings.get(key, "")).strip()
+            if not value:
+                continue
+            path = Path(value).expanduser()
             self.settings[key] = str((IDE_ROOT / path).resolve() if not path.is_absolute() else path)
         self.root = Path(self.settings["engine_root"])
         if not self.root.is_dir():
             self.root = IDE_ROOT.parent
-        # Cached at startup: rebuilding it is the job of IDE/retroarch_cores.py.
+        # Cached at startup: rebuilding is the job of the two catalogue scripts.
         self.core_catalog = load_core_catalog(self.config_dir)
+        self.retrobat_catalog = load_retrobat_catalog(self.config_dir)
         self.last_directory = self.root
         self.recent_files = []
         self.search_worker = None
@@ -122,10 +126,10 @@ class MainWindow(QMainWindow):
         self.autosave.start()
         self.resizeDocks([self.tree_dock], [255], Qt.Orientation.Horizontal)
         QApplication.instance().applicationStateChanged.connect(self.application_state_changed)
-        if not self.core_catalog:
+        if not self.core_catalog and not self.retrobat_catalog:
             self.statusBar().showMessage(
-                "RetroArch core list not found. Run IDE/retroarch_cores.py to enable emulator launch.",
-                12000)
+                "Emulator lists not found. Run IDE/retroarch_cores.py and IDE/retrobat_systems.py "
+                "to enable emulator launch.", 12000)
 
     def application_state_changed(self, state):
         if state == Qt.ApplicationState.ApplicationActive and not self.closing:
@@ -771,7 +775,10 @@ class MainWindow(QMainWindow):
         dialog = ExportDialog(source, self.root / "build" / "exports", self.settings.get("export_port"),
                               parent=self, run_emulator=self.settings.get("export_run_emulator", False),
                               core_catalog=self.core_catalog,
-                              core_map=self.settings.get("retroarch_core_map", {}))
+                              core_map=self.settings.get("retroarch_core_map", {}),
+                              retrobat_catalog=self.retrobat_catalog,
+                              backend_map=self.settings.get("emulator_backend_map", {}),
+                              retrobat_emulator_map=self.settings.get("retrobat_emulator_map", {}))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         port, output = dialog.result_values()
@@ -791,7 +798,7 @@ class MainWindow(QMainWindow):
                 return
             suffix = PORTS[port]
             if output is None:
-                suggestion = self.root / "build" / "exports" / f"{source.stem}-{port}{suffix}"
+                suggestion = self.root / "build" / "exports" / export_filename(source, port)
                 name, _ = QFileDialog.getSaveFileName(self, f"Export to {port}", str(suggestion), f"{port} output (*{suffix});;All files (*)")
                 if not name:
                     return
@@ -813,7 +820,8 @@ class MainWindow(QMainWindow):
 
     def run_exported_game(self, port, output):
         try:
-            program, args, cwd = emulator_command(self.settings, port, output, self.core_catalog)
+            program, args, cwd = emulator_command(self.settings, port, output, self.core_catalog,
+                                                  self.retrobat_catalog)
         except (OSError, ValueError) as error:
             self.error("Cannot run emulator", error)
             return
@@ -821,7 +829,7 @@ class MainWindow(QMainWindow):
         self.output.appendPlainText(f"\nLaunching emulator:\n> {subprocess.list2cmdline([program] + args)}\n")
         started, _pid = QProcess.startDetached(program, args, cwd)
         if not started:
-            self.error("Cannot run emulator", f"RetroArch could not start: {program}")
+            self.error("Cannot run emulator", f"The emulator could not start: {program}")
 
     def run_pcode(self, path):
         runtime = Path(self.settings["runtime"])
@@ -915,7 +923,7 @@ class MainWindow(QMainWindow):
             self.output.appendPlainText("\nStop requested.")
 
     def open_settings(self):
-        dialog = SettingsDialog(self.settings, self.core_catalog, self)
+        dialog = SettingsDialog(self.settings, self.core_catalog, self, self.retrobat_catalog)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.settings = dialog.result_settings()
             for editor in self.editors():

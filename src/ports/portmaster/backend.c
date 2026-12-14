@@ -1,0 +1,495 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* Native PortMaster backend: aarch64 SDL2 + OpenGL ES 2.0 (dynamic resolution,
+ * gamecontrollerdb.txt mappings, queued SDL2 stereo PCM). GPL-2.0. */
+#include <SDL.h>
+#include <GLES2/gl2.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../common/console_backend.h"
+#include "../common/raster.h"
+#include "../common/audio.h"
+#include "game_console_font.h"
+#include "game_console_save.h"
+
+#define PM_WIDTH        320
+#define PM_HEIGHT       240
+#define PM_AUDIO_RATE   22050
+#define PM_AUDIO_FRAMES 512
+#define PM_MAX_PADS     4
+
+static uint16_t frame_pixels[PM_WIDTH * PM_HEIGHT];
+static SDL_Window *window = NULL;
+static SDL_GLContext gl_ctx = NULL;
+static SDL_Renderer *renderer = NULL;
+static SDL_Texture *sw_texture = NULL;
+
+static GLuint gl_program = 0;
+static GLuint gl_tex = 0;
+static GLint attr_pos = -1;
+static GLint attr_uv = -1;
+static GLint unif_tex = -1;
+
+static SDL_AudioDeviceID audio_dev = 0;
+static int16_t mix_buffer[PM_AUDIO_FRAMES * 2];
+static bool audio_ready = false;
+
+static SDL_GameController *controllers[PM_MAX_PADS];
+static SDL_Joystick *joysticks[PM_MAX_PADS];
+static bool quit_requested = false;
+static uint32_t last_frame_ms = 0;
+
+bool portmaster_should_quit(void) {
+    return quit_requested;
+}
+
+static GLuint compile_shader(GLenum type, const char *src) {
+    GLuint shader = glCreateShader(type);
+    if (!shader) return 0;
+    glShaderSource(shader, 1, &src, NULL);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+static bool init_gles2(void) {
+    static const char *vs_src =
+        "attribute vec2 a_pos;\n"
+        "attribute vec2 a_uv;\n"
+        "varying vec2 v_uv;\n"
+        "void main() {\n"
+        "    v_uv = a_uv;\n"
+        "    gl_Position = vec4(a_pos, 0.0, 1.0);\n"
+        "}\n";
+    static const char *fs_src =
+        "precision mediump float;\n"
+        "varying vec2 v_uv;\n"
+        "uniform sampler2D u_tex;\n"
+        "void main() {\n"
+        "    gl_FragColor = texture2D(u_tex, v_uv);\n"
+        "}\n";
+
+    GLuint vs = compile_shader(GL_VERTEX_SHADER, vs_src);
+    GLuint fs = compile_shader(GL_FRAGMENT_SHADER, fs_src);
+    if (!vs || !fs) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        return false;
+    }
+    gl_program = glCreateProgram();
+    glAttachShader(gl_program, vs);
+    glAttachShader(gl_program, fs);
+    glLinkProgram(gl_program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+
+    GLint linked = 0;
+    glGetProgramiv(gl_program, GL_LINK_STATUS, &linked);
+    if (!linked) {
+        glDeleteProgram(gl_program);
+        gl_program = 0;
+        return false;
+    }
+
+    attr_pos = glGetAttribLocation(gl_program, "a_pos");
+    attr_uv = glGetAttribLocation(gl_program, "a_uv");
+    unif_tex = glGetUniformLocation(gl_program, "u_tex");
+
+    glGenTextures(1, &gl_tex);
+    glBindTexture(GL_TEXTURE_2D, gl_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, PM_WIDTH, PM_HEIGHT, 0,
+                 GL_RGB, GL_UNSIGNED_SHORT_5_6_5, frame_pixels);
+    return true;
+}
+
+static void load_controller_mappings(void) {
+    const char *env_db = SDL_getenv("SDL_GAMECONTROLLERCONFIG_FILE");
+    if (env_db && *env_db) {
+        SDL_GameControllerAddMappingsFromFile(env_db);
+    }
+    SDL_GameControllerAddMappingsFromFile("gamecontrollerdb.txt");
+    SDL_GameControllerAddMappingsFromFile("../gamecontrollerdb.txt");
+}
+
+static void refresh_pads(void) {
+    for (int i = 0; i < PM_MAX_PADS; i++) {
+        if (controllers[i]) {
+            SDL_GameControllerClose(controllers[i]);
+            controllers[i] = NULL;
+        }
+        if (joysticks[i]) {
+            SDL_JoystickClose(joysticks[i]);
+            joysticks[i] = NULL;
+        }
+    }
+    int count = SDL_NumJoysticks();
+    int pad_idx = 0;
+    for (int i = 0; i < count && pad_idx < PM_MAX_PADS; i++) {
+        if (SDL_IsGameController(i)) {
+            controllers[pad_idx] = SDL_GameControllerOpen(i);
+            if (controllers[pad_idx]) pad_idx++;
+        } else {
+            joysticks[pad_idx] = SDL_JoystickOpen(i);
+            if (joysticks[pad_idx]) pad_idx++;
+        }
+    }
+}
+
+bool console_audio_platform_init(void) {
+    if (audio_ready) return true;
+    SDL_AudioSpec want, have;
+    SDL_zero(want);
+    want.freq = PM_AUDIO_RATE;
+    want.format = AUDIO_S16SYS;
+    want.channels = 2;
+    want.samples = PM_AUDIO_FRAMES;
+    want.callback = NULL;
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (!audio_dev) return false;
+    SDL_PauseAudioDevice(audio_dev, 0);
+    audio_ready = true;
+    return true;
+}
+
+void console_audio_platform_shutdown(void) {
+    if (!audio_ready) return;
+    if (audio_dev) {
+        SDL_CloseAudioDevice(audio_dev);
+        audio_dev = 0;
+    }
+    audio_ready = false;
+}
+
+void console_audio_platform_pump(void) {
+    if (!audio_ready || !audio_dev) return;
+    /* Keep ~45 ms buffered via main-thread queueing so audio globals stay race-free. */
+    const Uint32 target_bytes = (Uint32)(PM_AUDIO_FRAMES * 2 * sizeof(int16_t) * 2);
+    while (SDL_GetQueuedAudioSize(audio_dev) < target_bytes) {
+        console_audio_mix(mix_buffer, PM_AUDIO_FRAMES, PM_AUDIO_RATE);
+        if (SDL_QueueAudio(audio_dev, mix_buffer, sizeof(mix_buffer)) != 0) {
+            break;
+        }
+    }
+}
+
+void console_video_init(void) {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
+        exit(1);
+    }
+    load_controller_mappings();
+    refresh_pads();
+
+    SDL_DisplayMode dm;
+    int win_w = 640;
+    int win_h = 480;
+    if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0) {
+        win_w = dm.w;
+        win_h = dm.h;
+    }
+
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+
+    window = SDL_CreateWindow(
+        MACONDO_GAME_TITLE,
+        SDL_WINDOWPOS_CENTERED,
+        SDL_WINDOWPOS_CENTERED,
+        win_w,
+        win_h,
+        SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_RESIZABLE
+    );
+    if (window) {
+        gl_ctx = SDL_GL_CreateContext(window);
+        if (gl_ctx && init_gles2()) {
+            SDL_GL_SetSwapInterval(1);
+        } else {
+            if (gl_ctx) {
+                SDL_GL_DeleteContext(gl_ctx);
+                gl_ctx = NULL;
+            }
+            SDL_DestroyWindow(window);
+            window = NULL;
+        }
+    }
+
+    if (!window) {
+        window = SDL_CreateWindow(
+            MACONDO_GAME_TITLE,
+            SDL_WINDOWPOS_CENTERED,
+            SDL_WINDOWPOS_CENTERED,
+            win_w,
+            win_h,
+            SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_RESIZABLE
+        );
+        if (!window) {
+            SDL_Quit();
+            exit(1);
+        }
+        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+        if (!renderer) {
+            renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
+        }
+        if (!renderer) {
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+            exit(1);
+        }
+        SDL_RenderSetLogicalSize(renderer, PM_WIDTH, PM_HEIGHT);
+        sw_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING,
+                                       PM_WIDTH, PM_HEIGHT);
+    }
+
+    SDL_ShowCursor(SDL_DISABLE);
+    memset(frame_pixels, 0, sizeof(frame_pixels));
+    last_frame_ms = SDL_GetTicks();
+}
+
+void console_video_shutdown(void) {
+    for (int i = 0; i < PM_MAX_PADS; i++) {
+        if (controllers[i]) {
+            SDL_GameControllerClose(controllers[i]);
+            controllers[i] = NULL;
+        }
+        if (joysticks[i]) {
+            SDL_JoystickClose(joysticks[i]);
+            joysticks[i] = NULL;
+        }
+    }
+    if (sw_texture) {
+        SDL_DestroyTexture(sw_texture);
+        sw_texture = NULL;
+    }
+    if (renderer) {
+        SDL_DestroyRenderer(renderer);
+        renderer = NULL;
+    }
+    if (gl_ctx) {
+        if (gl_tex) glDeleteTextures(1, &gl_tex);
+        if (gl_program) glDeleteProgram(gl_program);
+        gl_tex = 0;
+        gl_program = 0;
+        SDL_GL_DeleteContext(gl_ctx);
+        gl_ctx = NULL;
+    }
+    if (window) {
+        SDL_DestroyWindow(window);
+        window = NULL;
+    }
+    SDL_Quit();
+}
+
+void console_video_begin(void) {
+    memset(frame_pixels, 0, sizeof(frame_pixels));
+}
+
+void console_video_text(const char *text, int16_t x, int16_t y, uint8_t color) {
+    (void)color;
+    if (!text) return;
+    int16_t cx = x;
+    while (*text) {
+        unsigned char ch = (unsigned char)*text++;
+        if (ch == '\n') {
+            cx = x;
+            y += 8;
+            continue;
+        }
+        if (ch >= 128) ch = '?';
+        for (int row = 0; row < 8; row++) {
+            int16_t py = y + row;
+            if (py < 0 || py >= PM_HEIGHT) continue;
+            unsigned char bits = console_font[ch][row];
+            for (int col = 0; col < 8; col++) {
+                int16_t px = cx + col;
+                if (px < 0 || px >= PM_WIDTH) continue;
+                if (bits & (0x80u >> col)) {
+                    frame_pixels[py * PM_WIDTH + px] = 0xFFFFu;
+                }
+            }
+        }
+        cx += 8;
+    }
+}
+
+void console_video_present(void) {
+    console_audio_platform_pump();
+
+    if (gl_ctx && gl_program) {
+        static const GLfloat pos[8] = {
+            -1.0f,  1.0f,
+             1.0f,  1.0f,
+            -1.0f, -1.0f,
+             1.0f, -1.0f,
+        };
+        static const GLfloat uv[8] = {
+            0.0f, 0.0f,
+            1.0f, 0.0f,
+            0.0f, 1.0f,
+            1.0f, 1.0f,
+        };
+        int draw_w = 0, draw_h = 0;
+        SDL_GL_GetDrawableSize(window, &draw_w, &draw_h);
+        if (draw_w <= 0 || draw_h <= 0) {
+            SDL_GetWindowSize(window, &draw_w, &draw_h);
+        }
+        if (draw_w <= 0) draw_w = PM_WIDTH;
+        if (draw_h <= 0) draw_h = PM_HEIGHT;
+
+        int vp_w = draw_w;
+        int vp_h = (draw_w * PM_HEIGHT) / PM_WIDTH;
+        if (vp_h > draw_h) {
+            vp_h = draw_h;
+            vp_w = (draw_h * PM_WIDTH) / PM_HEIGHT;
+        }
+        int vp_x = (draw_w - vp_w) / 2;
+        int vp_y = (draw_h - vp_h) / 2;
+
+        glViewport(0, 0, draw_w, draw_h);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        glViewport(vp_x, vp_y, vp_w, vp_h);
+        glUseProgram(gl_program);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, gl_tex);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, PM_WIDTH, PM_HEIGHT,
+                        GL_RGB, GL_UNSIGNED_SHORT_5_6_5, frame_pixels);
+        glUniform1i(unif_tex, 0);
+
+        glEnableVertexAttribArray((GLuint)attr_pos);
+        glVertexAttribPointer((GLuint)attr_pos, 2, GL_FLOAT, GL_FALSE, 0, pos);
+        glEnableVertexAttribArray((GLuint)attr_uv);
+        glVertexAttribPointer((GLuint)attr_uv, 2, GL_FLOAT, GL_FALSE, 0, uv);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDisableVertexAttribArray((GLuint)attr_pos);
+        glDisableVertexAttribArray((GLuint)attr_uv);
+
+        SDL_GL_SwapWindow(window);
+    } else if (renderer && sw_texture) {
+        SDL_UpdateTexture(sw_texture, NULL, frame_pixels, PM_WIDTH * (int)sizeof(uint16_t));
+        SDL_RenderClear(renderer);
+        SDL_RenderCopy(renderer, sw_texture, NULL, NULL);
+        SDL_RenderPresent(renderer);
+    }
+
+    /* Cap at ~60 Hz when running on a driver without VSync throttling. */
+    uint32_t now = SDL_GetTicks();
+    uint32_t elapsed = now - last_frame_ms;
+    if (elapsed < 16u) {
+        SDL_Delay(16u - elapsed);
+        now = SDL_GetTicks();
+    }
+    last_frame_ms = now;
+}
+
+uint8_t console_input_poll(void) {
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+        if (ev.type == SDL_QUIT) {
+            quit_requested = true;
+        } else if (ev.type == SDL_CONTROLLERDEVICEADDED || ev.type == SDL_CONTROLLERDEVICEREMOVED) {
+            refresh_pads();
+        }
+    }
+
+    uint8_t keys = 0;
+    const Uint8 *kb = SDL_GetKeyboardState(NULL);
+    if (kb) {
+        if ((kb[SDL_SCANCODE_LCTRL] || kb[SDL_SCANCODE_RCTRL]) && kb[SDL_SCANCODE_Q]) {
+            quit_requested = true;
+        }
+        if (kb[SDL_SCANCODE_LEFT] || kb[SDL_SCANCODE_A]) keys |= 1u << HAL_KEY_LEFT;
+        if (kb[SDL_SCANCODE_RIGHT] || kb[SDL_SCANCODE_D]) keys |= 1u << HAL_KEY_RIGHT;
+        if (kb[SDL_SCANCODE_UP] || kb[SDL_SCANCODE_W]) keys |= 1u << HAL_KEY_UP;
+        if (kb[SDL_SCANCODE_DOWN] || kb[SDL_SCANCODE_S]) keys |= 1u << HAL_KEY_DOWN;
+        if (kb[SDL_SCANCODE_SPACE] || kb[SDL_SCANCODE_Z] || kb[SDL_SCANCODE_LCTRL]) keys |= 1u << HAL_KEY_FIRE;
+        if (kb[SDL_SCANCODE_ESCAPE]) keys |= 1u << HAL_KEY_ESC;
+        if (kb[SDL_SCANCODE_RETURN] || kb[SDL_SCANCODE_KP_ENTER]) keys |= 1u << HAL_KEY_ENTER;
+    }
+
+    for (int i = 0; i < PM_MAX_PADS; i++) {
+        SDL_GameController *pad = controllers[i];
+        if (pad) {
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK) &&
+                SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START)) {
+                quit_requested = true;
+            }
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT)) keys |= 1u << HAL_KEY_LEFT;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) keys |= 1u << HAL_KEY_RIGHT;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP)) keys |= 1u << HAL_KEY_UP;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN)) keys |= 1u << HAL_KEY_DOWN;
+
+            Sint16 ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+            Sint16 ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+            if (ax < -8000) keys |= 1u << HAL_KEY_LEFT;
+            if (ax > 8000) keys |= 1u << HAL_KEY_RIGHT;
+            if (ay < -8000) keys |= 1u << HAL_KEY_UP;
+            if (ay > 8000) keys |= 1u << HAL_KEY_DOWN;
+
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A) ||
+                SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X)) {
+                keys |= 1u << HAL_KEY_FIRE;
+            }
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B) ||
+                SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) {
+                keys |= 1u << HAL_KEY_ESC;
+            }
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START)) {
+                keys |= 1u << HAL_KEY_ENTER;
+            }
+            continue;
+        }
+        SDL_Joystick *joy = joysticks[i];
+        if (joy) {
+            Sint16 ax = SDL_JoystickGetAxis(joy, 0);
+            Sint16 ay = SDL_JoystickGetAxis(joy, 1);
+            Uint8 hat = SDL_JoystickGetHat(joy, 0);
+            if (ax < -8000 || (hat & SDL_HAT_LEFT)) keys |= 1u << HAL_KEY_LEFT;
+            if (ax > 8000 || (hat & SDL_HAT_RIGHT)) keys |= 1u << HAL_KEY_RIGHT;
+            if (ay < -8000 || (hat & SDL_HAT_UP)) keys |= 1u << HAL_KEY_UP;
+            if (ay > 8000 || (hat & SDL_HAT_DOWN)) keys |= 1u << HAL_KEY_DOWN;
+            if (SDL_JoystickGetButton(joy, 0)) keys |= 1u << HAL_KEY_FIRE;
+            if (SDL_JoystickGetButton(joy, 1)) keys |= 1u << HAL_KEY_ESC;
+            if (SDL_JoystickGetButton(joy, 7) || SDL_JoystickGetButton(joy, 9)) keys |= 1u << HAL_KEY_ENTER;
+        }
+    }
+    return keys;
+}
+
+uint16_t console_clock(void) {
+    return (uint16_t)SDL_GetTicks();
+}
+
+void console_hal_poll(void) {
+    (void)console_input_poll();
+    console_audio_platform_pump();
+}
+
+uint16_t console_clock_hz(void) {
+    return 1000;
+}
+
+ConsoleCanvas console_video_canvas(void) {
+    ConsoleCanvas canvas = {
+        frame_pixels,
+        PM_WIDTH,
+        PM_HEIGHT,
+        PM_WIDTH,
+        CONSOLE_RGB565
+    };
+    return canvas;
+}

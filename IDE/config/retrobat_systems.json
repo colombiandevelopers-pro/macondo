@@ -1,0 +1,2255 @@
+{
+  "schema": 1,
+  "generated": "2026-12-11T01:18:10+00:00",
+  "retrobat": "C:\\retrobat",
+  "launcher": "C:\\retrobat\\emulationstation\\emulatorLauncher.exe",
+  "systems_file": "C:\\retrobat\\emulationstation\\.emulationstation\\es_systems.cfg",
+  "settings_file": "C:\\retrobat\\emulationstation\\.emulationstation\\es_settings.cfg",
+  "ports": {
+    "vectrex": {
+      "label": "Vectrex",
+      "system": "vectrex",
+      "system_label": "Vectrex",
+      "extensions": [
+        "bin",
+        "gam",
+        "vec",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:vecx",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "vecx",
+          "display": "RetroBat RetroArch — vecx",
+          "available": true
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "VectrexHawk",
+          "display": "BizHawk (VectrexHawk)",
+          "available": false
+        }
+      ]
+    },
+    "intv": {
+      "label": "Intellivision",
+      "system": "intellivision",
+      "system_label": "Mattel Intellivision",
+      "extensions": [
+        "int",
+        "bin",
+        "rom",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:freeintv",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "freeintv",
+          "display": "RetroBat RetroArch — FreeIntv",
+          "available": true
+        },
+        {
+          "emulator": "jzintv",
+          "core": "",
+          "display": "Jzintv",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "IntelliHawk",
+          "display": "BizHawk (IntelliHawk)",
+          "available": false
+        }
+      ]
+    },
+    "atari2600": {
+      "label": "Atari 2600",
+      "system": "atari2600",
+      "system_label": "Atari 2600",
+      "extensions": [
+        "7z",
+        "a26",
+        "bin",
+        "gz",
+        "rom",
+        "zip"
+      ],
+      "default": "libretro:stella",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "stella",
+          "display": "RetroBat RetroArch — Stella",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "stella2014",
+          "display": "RetroBat RetroArch — Stella 2014",
+          "available": true
+        },
+        {
+          "emulator": "stella",
+          "core": "",
+          "display": "Stella",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Atari2600Hawk",
+          "display": "BizHawk (Atari2600Hawk)",
+          "available": false
+        }
+      ]
+    },
+    "gba": {
+      "label": "GBA",
+      "system": "gba",
+      "system_label": "Game Boy Advance",
+      "extensions": [
+        "gba",
+        "zip",
+        "7z",
+        "decomp"
+      ],
+      "default": "libretro:mednafen_gba",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "mgba",
+          "display": "RetroBat RetroArch — mGBA",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "mednafen_gba",
+          "display": "RetroBat RetroArch — Beetle GBA",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "gpsp",
+          "display": "RetroBat RetroArch — gpSP",
+          "available": true
+        },
+        {
+          "emulator": "mgba",
+          "core": "mgba",
+          "display": "Mgba (mgba)",
+          "available": false
+        },
+        {
+          "emulator": "jgenesis",
+          "core": "",
+          "display": "Jgenesis",
+          "available": false
+        },
+        {
+          "emulator": "mesen",
+          "core": "",
+          "display": "Mesen",
+          "available": false
+        },
+        {
+          "emulator": "nosgba",
+          "core": "",
+          "display": "Nosgba",
+          "available": false
+        },
+        {
+          "emulator": "mednafen",
+          "core": "gba",
+          "display": "Mednafen (gba)",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "GameBoyAdvance",
+          "display": "Ares (GameBoyAdvance)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "mGBA",
+          "display": "BizHawk (mGBA)",
+          "available": false
+        }
+      ]
+    },
+    "genesis": {
+      "label": "Genesis",
+      "system": "megadrive",
+      "system_label": "Megadrive - Genesis",
+      "extensions": [
+        "68k",
+        "sgd",
+        "smd",
+        "bin",
+        "gen",
+        "md",
+        "sg",
+        "wad",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:fbneo",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "genesis_plus_gx",
+          "display": "RetroBat RetroArch — Genesis Plus GX",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "genesis_plus_gx_wide",
+          "display": "RetroBat RetroArch — Genesis Plus GX Wide",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "genesis_plus_gx_expanded",
+          "display": "RetroBat RetroArch — genesis_plus_gx_expanded",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "picodrive",
+          "display": "RetroBat RetroArch — PicoDrive",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "jgenesis",
+          "core": "",
+          "display": "Jgenesis",
+          "available": false
+        },
+        {
+          "emulator": "blastem",
+          "core": "",
+          "display": "Blastem",
+          "available": false
+        },
+        {
+          "emulator": "mednafen",
+          "core": "megadrive",
+          "display": "Mednafen (megadrive)",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "MegaDrive",
+          "display": "Ares (MegaDrive)",
+          "available": false
+        },
+        {
+          "emulator": "kega-fusion",
+          "core": "auto",
+          "display": "Kega Fusion (auto)",
+          "available": false
+        },
+        {
+          "emulator": "kega-fusion",
+          "core": "megadrive",
+          "display": "Kega Fusion (megadrive)",
+          "available": false
+        },
+        {
+          "emulator": "kega-fusion",
+          "core": "genesis",
+          "display": "Kega Fusion (genesis)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Genplus-gx",
+          "display": "BizHawk (Genplus-gx)",
+          "available": false
+        }
+      ]
+    },
+    "snes": {
+      "label": "SNES",
+      "system": "snes",
+      "system_label": "Super Nintendo Entertainment System",
+      "extensions": [
+        "smc",
+        "fig",
+        "sfc",
+        "gd3",
+        "gd7",
+        "dx2",
+        "bsx",
+        "swc",
+        "rom",
+        "wad",
+        "zip",
+        "7z",
+        "decomp"
+      ],
+      "default": "libretro:mednafen_snes",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "snes9x",
+          "display": "RetroBat RetroArch — Snes9x",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "bsnes-jg",
+          "display": "RetroBat RetroArch — bsnes-jg",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "bsnes",
+          "display": "RetroBat RetroArch — bsnes",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "bsnes_hd_beta",
+          "display": "RetroBat RetroArch — bsnes-hd beta",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "mednafen_snes",
+          "display": "RetroBat RetroArch — Beetle bsnes",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "mesen-s",
+          "display": "RetroBat RetroArch — Mesen-S",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "snes9x2005",
+          "display": "RetroBat RetroArch — Snes9x 2005",
+          "available": true
+        },
+        {
+          "emulator": "mednafen",
+          "core": "snes",
+          "display": "Mednafen (snes)",
+          "available": false
+        },
+        {
+          "emulator": "mesen",
+          "core": "",
+          "display": "Mesen",
+          "available": false
+        },
+        {
+          "emulator": "snes9x",
+          "core": "",
+          "display": "Snes9X",
+          "available": false
+        },
+        {
+          "emulator": "jgenesis",
+          "core": "",
+          "display": "Jgenesis",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "SuperFamicom",
+          "display": "Ares (SuperFamicom)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "BSNES",
+          "display": "BizHawk (BSNES)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Faust",
+          "display": "BizHawk (Faust)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Snes9x",
+          "display": "BizHawk (Snes9x)",
+          "available": false
+        }
+      ]
+    },
+    "ps1": {
+      "label": "PS1",
+      "system": "psx",
+      "system_label": "PlayStation",
+      "extensions": [
+        "cue",
+        "img",
+        "mdf",
+        "pbp",
+        "toc",
+        "cbn",
+        "m3u",
+        "ccd",
+        "chd",
+        "zip",
+        "7z",
+        "iso",
+        "cso",
+        "squashfs",
+        "decomp"
+      ],
+      "default": "duckstation",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "mednafen_psx_hw",
+          "display": "RetroBat RetroArch — Beetle PSX HW",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "pcsx_rearmed",
+          "display": "RetroBat RetroArch — PCSX-ReARMed",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "swanstation",
+          "display": "RetroBat RetroArch — SwanStation",
+          "available": true
+        },
+        {
+          "emulator": "duckstation",
+          "core": "",
+          "display": "Duckstation",
+          "available": true
+        },
+        {
+          "emulator": "mednafen",
+          "core": "psx",
+          "display": "Mednafen (psx)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Nymashock",
+          "display": "BizHawk (Nymashock)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Octoshock",
+          "display": "BizHawk (Octoshock)",
+          "available": false
+        }
+      ]
+    },
+    "dreamcast": {
+      "label": "Dreamcast",
+      "system": "dreamcast",
+      "system_label": "Dreamcast",
+      "extensions": [
+        "mds",
+        "mdf",
+        "cue",
+        "cdi",
+        "gdi",
+        "chd",
+        "m3u"
+      ],
+      "default": "flycast:dreamcast",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "flycast",
+          "display": "RetroBat RetroArch — Flycast",
+          "available": true
+        },
+        {
+          "emulator": "flycast",
+          "core": "dreamcast",
+          "display": "Flycast (dreamcast)",
+          "available": true
+        },
+        {
+          "emulator": "redream",
+          "core": "redream",
+          "display": "Redream (redream)",
+          "available": false
+        },
+        {
+          "emulator": "demul",
+          "core": "dreamcast",
+          "display": "Demul (dreamcast)",
+          "available": true
+        }
+      ]
+    },
+    "saturn": {
+      "label": "Saturn",
+      "system": "saturn",
+      "system_label": "Saturn",
+      "extensions": [
+        "zip",
+        "cue",
+        "toc",
+        "m3u",
+        "ccd",
+        "chd",
+        "iso",
+        "cso",
+        "mds",
+        "squashfs",
+        "decomp"
+      ],
+      "default": "libretro:mednafen_saturn",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "kronos",
+          "display": "RetroBat RetroArch — Kronos",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "mednafen_saturn",
+          "display": "RetroBat RetroArch — Beetle Saturn",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "ymir",
+          "display": "RetroBat RetroArch — ymir",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "yabasanshiro",
+          "display": "RetroBat RetroArch — YabaSanshiro",
+          "available": true
+        },
+        {
+          "emulator": "ymir",
+          "core": "",
+          "display": "Ymir",
+          "available": false
+        },
+        {
+          "emulator": "mednafen",
+          "core": "saturn",
+          "display": "Mednafen (saturn)",
+          "available": false
+        },
+        {
+          "emulator": "yabasanshiro",
+          "core": "",
+          "display": "Yabasanshiro",
+          "available": false
+        },
+        {
+          "emulator": "kronos",
+          "core": "",
+          "display": "Kronos",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Saturnus",
+          "display": "BizHawk (Saturnus)",
+          "available": false
+        },
+        {
+          "emulator": "ssf",
+          "core": "",
+          "display": "SSF",
+          "available": true
+        }
+      ]
+    },
+    "n64": {
+      "label": "N64",
+      "system": "n64",
+      "system_label": "Nintendo 64",
+      "extensions": [
+        "v64",
+        "z64",
+        "n64",
+        "zip",
+        "7z",
+        "decomp"
+      ],
+      "default": "libretro:mupen64plus_next",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "mupen64plus_next",
+          "display": "RetroBat RetroArch — Mupen64Plus-Next",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "parallel_n64",
+          "display": "RetroBat RetroArch — ParaLLEl N64",
+          "available": true
+        },
+        {
+          "emulator": "mupen64",
+          "core": "",
+          "display": "Mupen64Plus",
+          "available": false
+        },
+        {
+          "emulator": "gopher64",
+          "core": "",
+          "display": "Gopher64",
+          "available": false
+        },
+        {
+          "emulator": "simple64",
+          "core": "",
+          "display": "Simple64",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "Nintendo64",
+          "display": "Ares (Nintendo64)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Ares64",
+          "display": "BizHawk (Ares64)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Mupen64Plus",
+          "display": "BizHawk (Mupen64Plus)",
+          "available": false
+        },
+        {
+          "emulator": "project64",
+          "core": "",
+          "display": "Project64",
+          "available": false
+        }
+      ]
+    },
+    "jaguar": {
+      "label": "Atari Jaguar",
+      "system": "jaguar",
+      "system_label": "Jaguar",
+      "extensions": [
+        "zip",
+        "7z",
+        "cue",
+        "cdi",
+        "j64",
+        "jag",
+        "rom",
+        "abs",
+        "cof",
+        "bin",
+        "prg",
+        "squashfs"
+      ],
+      "default": "libretro:virtualjaguar",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "virtualjaguar",
+          "display": "RetroBat RetroArch — Virtual Jaguar",
+          "available": true
+        },
+        {
+          "emulator": "bigpemu",
+          "core": "",
+          "display": "Bigpemu",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Jaguar",
+          "display": "BizHawk (Jaguar)",
+          "available": false
+        },
+        {
+          "emulator": "phoenix",
+          "core": "",
+          "display": "Phoenix",
+          "available": false
+        }
+      ]
+    },
+    "neogeo": {
+      "label": "Neo Geo",
+      "system": "neogeo",
+      "system_label": "Neo Geo",
+      "extensions": [
+        "zip",
+        "wad",
+        "neo",
+        "7z"
+      ],
+      "default": "libretro:fbalpha2012_neogeo",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "geolith",
+          "display": "RetroBat RetroArch — Geolith",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbalpha",
+          "display": "RetroBat RetroArch — fbalpha",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbalpha2012_neogeo",
+          "display": "RetroBat RetroArch — FB Alpha 2012 Neo Geo",
+          "available": true
+        },
+        {
+          "emulator": "fbneo",
+          "core": "",
+          "display": "Fbneo",
+          "available": false
+        },
+        {
+          "emulator": "raine",
+          "core": "",
+          "display": "Raine",
+          "available": true
+        },
+        {
+          "emulator": "mame64",
+          "core": "neogeo",
+          "display": "Mame64 (neogeo)",
+          "available": false
+        }
+      ]
+    },
+    "gb": {
+      "label": "GB",
+      "system": "gb",
+      "system_label": "Game Boy",
+      "extensions": [
+        "gb",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:DoubleCherryGB",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "gambatte",
+          "display": "RetroBat RetroArch — Gambatte",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "mesen-s",
+          "display": "RetroBat RetroArch — Mesen-S",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "tgbdual",
+          "display": "RetroBat RetroArch — TGB Dual",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "sameboy",
+          "display": "RetroBat RetroArch — SameBoy",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "DoubleCherryGB",
+          "display": "RetroBat RetroArch — DoubleCherryGB",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "gearboy",
+          "display": "RetroBat RetroArch — Gearboy",
+          "available": true
+        },
+        {
+          "emulator": "mesen",
+          "core": "",
+          "display": "Mesen",
+          "available": false
+        },
+        {
+          "emulator": "jgenesis",
+          "core": "",
+          "display": "Jgenesis",
+          "available": false
+        },
+        {
+          "emulator": "mgba",
+          "core": "mgba",
+          "display": "Mgba (mgba)",
+          "available": false
+        },
+        {
+          "emulator": "mednafen",
+          "core": "gb",
+          "display": "Mednafen (gb)",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "GameBoy",
+          "display": "Ares (GameBoy)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Gambatte",
+          "display": "BizHawk (Gambatte)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "GBHawk",
+          "display": "BizHawk (GBHawk)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "SameBoy",
+          "display": "BizHawk (SameBoy)",
+          "available": false
+        }
+      ]
+    },
+    "nes": {
+      "label": "NES",
+      "system": "nes",
+      "system_label": "Nintendo Entertainment System - Famicom",
+      "extensions": [
+        "fds",
+        "nes",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:fceumm",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "fceumm",
+          "display": "RetroBat RetroArch — FCEUmm",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "nestopia",
+          "display": "RetroBat RetroArch — Nestopia",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "mesen",
+          "display": "RetroBat RetroArch — Mesen",
+          "available": true
+        },
+        {
+          "emulator": "mednafen",
+          "core": "nes",
+          "display": "Mednafen (nes)",
+          "available": false
+        },
+        {
+          "emulator": "mesen",
+          "core": "",
+          "display": "Mesen",
+          "available": false
+        },
+        {
+          "emulator": "jgenesis",
+          "core": "",
+          "display": "Jgenesis",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "Famicom",
+          "display": "Ares (Famicom)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "NesHawk",
+          "display": "BizHawk (NesHawk)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "quickerNES",
+          "display": "BizHawk (quickerNES)",
+          "available": false
+        }
+      ]
+    },
+    "gbc": {
+      "label": "Game Boy Color",
+      "system": "gbc",
+      "system_label": "Game Boy Color",
+      "extensions": [
+        "gbc",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:DoubleCherryGB",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "gambatte",
+          "display": "RetroBat RetroArch — Gambatte",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "tgbdual",
+          "display": "RetroBat RetroArch — TGB Dual",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "sameboy",
+          "display": "RetroBat RetroArch — SameBoy",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "DoubleCherryGB",
+          "display": "RetroBat RetroArch — DoubleCherryGB",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "gearboy",
+          "display": "RetroBat RetroArch — Gearboy",
+          "available": true
+        },
+        {
+          "emulator": "mesen",
+          "core": "",
+          "display": "Mesen",
+          "available": false
+        },
+        {
+          "emulator": "jgenesis",
+          "core": "",
+          "display": "Jgenesis",
+          "available": false
+        },
+        {
+          "emulator": "mgba",
+          "core": "mgba",
+          "display": "Mgba (mgba)",
+          "available": false
+        },
+        {
+          "emulator": "mednafen",
+          "core": "gbc",
+          "display": "Mednafen (gbc)",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "GameBoyColor",
+          "display": "Ares (GameBoyColor)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Gambatte",
+          "display": "BizHawk (Gambatte)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "GBHawk",
+          "display": "BizHawk (GBHawk)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "SameBoy",
+          "display": "BizHawk (SameBoy)",
+          "available": false
+        }
+      ]
+    },
+    "sms": {
+      "label": "Master System",
+      "system": "mastersystem",
+      "system_label": "Master System - Mark III",
+      "extensions": [
+        "bin",
+        "sms",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:fbneo",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "genesis_plus_gx",
+          "display": "RetroBat RetroArch — Genesis Plus GX",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "picodrive",
+          "display": "RetroBat RetroArch — PicoDrive",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "gearsystem",
+          "display": "RetroBat RetroArch — Gearsystem",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "jgenesis",
+          "core": "",
+          "display": "Jgenesis",
+          "available": false
+        },
+        {
+          "emulator": "blastem",
+          "core": "",
+          "display": "Blastem",
+          "available": false
+        },
+        {
+          "emulator": "mednafen",
+          "core": "mastersystem",
+          "display": "Mednafen (mastersystem)",
+          "available": false
+        },
+        {
+          "emulator": "mesen",
+          "core": "",
+          "display": "Mesen",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "MasterSystem",
+          "display": "Ares (MasterSystem)",
+          "available": false
+        },
+        {
+          "emulator": "kega-fusion",
+          "core": "auto",
+          "display": "Kega Fusion (auto)",
+          "available": false
+        },
+        {
+          "emulator": "kega-fusion",
+          "core": "mastersystem",
+          "display": "Kega Fusion (mastersystem)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "SMSHawk",
+          "display": "BizHawk (SMSHawk)",
+          "available": false
+        }
+      ]
+    },
+    "gg": {
+      "label": "Game Gear",
+      "system": "gamegear",
+      "system_label": "Game Gear",
+      "extensions": [
+        "gg",
+        "bin",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:fbneo",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "genesis_plus_gx",
+          "display": "RetroBat RetroArch — Genesis Plus GX",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "picodrive",
+          "display": "RetroBat RetroArch — PicoDrive",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "gearsystem",
+          "display": "RetroBat RetroArch — Gearsystem",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "jgenesis",
+          "core": "",
+          "display": "Jgenesis",
+          "available": false
+        },
+        {
+          "emulator": "blastem",
+          "core": "",
+          "display": "Blastem",
+          "available": false
+        },
+        {
+          "emulator": "mednafen",
+          "core": "gg",
+          "display": "Mednafen (gg)",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "GameGear",
+          "display": "Ares (GameGear)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "SMSHawk",
+          "display": "BizHawk (SMSHawk)",
+          "available": false
+        }
+      ]
+    },
+    "pce": {
+      "label": "PC Engine",
+      "system": "pcengine",
+      "system_label": "PC Engine",
+      "extensions": [
+        "pce",
+        "bin",
+        "zip",
+        "7z",
+        "wad",
+        "squashfs"
+      ],
+      "default": "libretro:mednafen_pce",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "mednafen_pce",
+          "display": "RetroBat RetroArch — Beetle PCE",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "mednafen_pce_fast",
+          "display": "RetroBat RetroArch — Beetle PCE Fast",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "geargrafx",
+          "display": "RetroBat RetroArch — Geargrafx",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "mednafen",
+          "core": "pce",
+          "display": "Mednafen (pce)",
+          "available": false
+        },
+        {
+          "emulator": "mesen",
+          "core": "",
+          "display": "Mesen",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "PCEngine",
+          "display": "Ares (PCEngine)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "HyperNyma",
+          "display": "BizHawk (HyperNyma)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "PCEHawk",
+          "display": "BizHawk (PCEHawk)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "TurboNyma",
+          "display": "BizHawk (TurboNyma)",
+          "available": false
+        },
+        {
+          "emulator": "magicengine",
+          "core": "",
+          "display": "Magicengine",
+          "available": false
+        }
+      ]
+    },
+    "sg1000": {
+      "label": "SG-1000",
+      "system": "sg1000",
+      "system_label": "SG-1000",
+      "extensions": [
+        "sms",
+        "gg",
+        "sg",
+        "bin",
+        "rom",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:fbneo",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "gearsystem",
+          "display": "RetroBat RetroArch — Gearsystem",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "genesis_plus_gx",
+          "display": "RetroBat RetroArch — Genesis Plus GX",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "picodrive",
+          "display": "RetroBat RetroArch — PicoDrive",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "ares",
+          "core": "SG-1000",
+          "display": "Ares (SG-1000)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "SMSHawk",
+          "display": "BizHawk (SMSHawk)",
+          "available": false
+        }
+      ]
+    },
+    "coleco": {
+      "label": "ColecoVision",
+      "system": "colecovision",
+      "system_label": "ColecoVision",
+      "extensions": [
+        "rom",
+        "ri",
+        "mx1",
+        "mx2",
+        "col",
+        "dsk",
+        "ddp",
+        "cas",
+        "sg",
+        "sc",
+        "m3u",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:bluemsx",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "gearcoleco",
+          "display": "RetroBat RetroArch — Gearcoleco",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "jollycv",
+          "display": "RetroBat RetroArch — JollyCV",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "bluemsx",
+          "display": "RetroBat RetroArch — blueMSX",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "openmsx",
+          "core": "",
+          "display": "Openmsx",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "ColecoVision",
+          "display": "Ares (ColecoVision)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Coleco",
+          "display": "BizHawk (Coleco)",
+          "available": false
+        },
+        {
+          "emulator": "mesen",
+          "core": "",
+          "display": "Mesen",
+          "available": false
+        }
+      ]
+    },
+    "msx": {
+      "label": "MSX",
+      "system": "msx1",
+      "system_label": "MSX",
+      "extensions": [
+        "zip",
+        "7z",
+        "rom",
+        "ri",
+        "mx1",
+        "mx2",
+        "dsk",
+        "cas",
+        "wav",
+        "ogv",
+        "m3u"
+      ],
+      "default": "libretro:bluemsx",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "bluemsx",
+          "display": "RetroBat RetroArch — blueMSX",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "openmsx",
+          "core": "",
+          "display": "Openmsx",
+          "available": false
+        }
+      ]
+    },
+    "atari8": {
+      "label": "Atari 8-bit",
+      "system": "atari800",
+      "system_label": "Atari 800",
+      "extensions": [
+        "rom",
+        "xfd",
+        "atr",
+        "atx",
+        "dcm",
+        "cas",
+        "bin",
+        "car",
+        "a52",
+        "xex",
+        "com",
+        "m3u",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:atari800",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "atari800",
+          "display": "RetroBat RetroArch — Atari800",
+          "available": true
+        },
+        {
+          "emulator": "altirra",
+          "core": "",
+          "display": "Altirra",
+          "available": true
+        }
+      ]
+    },
+    "atari5200": {
+      "label": "Atari 5200",
+      "system": "atari5200",
+      "system_label": "Atari 5200",
+      "extensions": [
+        "a52",
+        "bin",
+        "rom",
+        "car",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:a5200",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "a5200",
+          "display": "RetroBat RetroArch — a5200",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "atari800",
+          "display": "RetroBat RetroArch — Atari800",
+          "available": true
+        },
+        {
+          "emulator": "altirra",
+          "core": "",
+          "display": "Altirra",
+          "available": true
+        }
+      ]
+    },
+    "lynx": {
+      "label": "Atari Lynx",
+      "system": "lynx",
+      "system_label": "Lynx",
+      "extensions": [
+        "lnx",
+        "zip",
+        "o",
+        "7z"
+      ],
+      "default": "libretro:mednafen_lynx",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "mednafen_lynx",
+          "display": "RetroBat RetroArch — Beetle Lynx",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "handy",
+          "display": "RetroBat RetroArch — Handy",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "holani",
+          "display": "RetroBat RetroArch — Holani",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "gearlynx",
+          "display": "RetroBat RetroArch — gearlynx",
+          "available": true
+        },
+        {
+          "emulator": "mednafen",
+          "core": "lynx",
+          "display": "Mednafen (lynx)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Handy",
+          "display": "BizHawk (Handy)",
+          "available": false
+        }
+      ]
+    },
+    "c64": {
+      "label": "Commodore 64",
+      "system": "c64",
+      "system_label": "Commodore 64",
+      "extensions": [
+        "crt",
+        "d64",
+        "d71",
+        "d81",
+        "g64",
+        "nib",
+        "prg",
+        "t64",
+        "tap",
+        "m3u",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:frodo",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "vice_x64",
+          "display": "RetroBat RetroArch — VICE x64",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "vice_x64sc",
+          "display": "RetroBat RetroArch — VICE x64sc",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "frodo",
+          "display": "RetroBat RetroArch — Frodo",
+          "available": true
+        }
+      ]
+    },
+    "wswan": {
+      "label": "WonderSwan",
+      "system": "wswan",
+      "system_label": "WonderSwan",
+      "extensions": [
+        "ws",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:mednafen_wswan",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "mednafen_wswan",
+          "display": "RetroBat RetroArch — Beetle WonderSwan",
+          "available": true
+        },
+        {
+          "emulator": "mednafen",
+          "core": "wswan",
+          "display": "Mednafen (wswan)",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "WonderSwan",
+          "display": "Ares (WonderSwan)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Cygne",
+          "display": "BizHawk (Cygne)",
+          "available": false
+        }
+      ]
+    },
+    "zx": {
+      "label": "ZX Spectrum",
+      "system": "zxspectrum",
+      "system_label": "ZX Spectrum",
+      "extensions": [
+        "tzx",
+        "tap",
+        "z80",
+        "rzx",
+        "scl",
+        "trd",
+        "dsk",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:fbneo",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "fuse",
+          "display": "RetroBat RetroArch — Fuse",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "fbneo",
+          "display": "RetroBat RetroArch — FinalBurn Neo",
+          "available": true
+        },
+        {
+          "emulator": "zesarux",
+          "core": "",
+          "display": "Zesarux",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "ZXHawk",
+          "display": "BizHawk (ZXHawk)",
+          "available": false
+        }
+      ]
+    },
+    "cpc": {
+      "label": "Amstrad CPC",
+      "system": "amstradcpc",
+      "system_label": "Amstrad CPC",
+      "extensions": [
+        "dsk",
+        "kcr",
+        "sna",
+        "tap",
+        "cdt",
+        "voc",
+        "m3u",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:cap32",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "cap32",
+          "display": "RetroBat RetroArch — Caprice32",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "crocods",
+          "display": "RetroBat RetroArch — CrocoDS",
+          "available": true
+        },
+        {
+          "emulator": "capriceforever",
+          "core": "",
+          "display": "Capriceforever",
+          "available": false
+        }
+      ]
+    },
+    "apple2": {
+      "label": "Apple II",
+      "system": "apple2",
+      "system_label": "Apple II",
+      "extensions": [
+        "nib",
+        "do",
+        "po",
+        "dsk",
+        "woz",
+        "d13",
+        "2mg",
+        "m3u",
+        "hdv",
+        "zip"
+      ],
+      "default": "libretro:applewin",
+      "emulators": [
+        {
+          "emulator": "applewin",
+          "core": "applewin",
+          "display": "Applewin (applewin)",
+          "available": false
+        },
+        {
+          "emulator": "pom2",
+          "core": "pom2",
+          "display": "Pom2 (pom2)",
+          "available": true
+        },
+        {
+          "emulator": "mednafen",
+          "core": "apple2",
+          "display": "Mednafen (apple2)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "AppleII",
+          "display": "BizHawk (AppleII)",
+          "available": false
+        },
+        {
+          "emulator": "libretro",
+          "core": "applewin",
+          "display": "RetroBat RetroArch — applewin",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "pom2",
+          "display": "RetroBat RetroArch — POM2",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "mame",
+          "display": "RetroBat RetroArch — MAME",
+          "available": true
+        },
+        {
+          "emulator": "mame64",
+          "core": "",
+          "display": "Mame64",
+          "available": false
+        }
+      ]
+    },
+    "bbc": {
+      "label": "BBC Micro",
+      "system": "bbcmicro",
+      "system_label": "BBC Micro",
+      "extensions": [
+        "ssd",
+        "dsd",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:b2",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "mame",
+          "display": "RetroBat RetroArch — MAME",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "b2",
+          "display": "RetroBat RetroArch — b2",
+          "available": true
+        },
+        {
+          "emulator": "mame64",
+          "core": "bbcmicro",
+          "display": "Mame64 (bbcmicro)",
+          "available": false
+        }
+      ]
+    },
+    "atari7800": {
+      "label": "Atari 7800",
+      "system": "atari7800",
+      "system_label": "Atari 7800",
+      "extensions": [
+        "a78",
+        "bin",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:prosystem",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "prosystem",
+          "display": "RetroBat RetroArch — ProSystem",
+          "available": true
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "A78",
+          "display": "BizHawk (A78)",
+          "available": false
+        }
+      ]
+    },
+    "ngpc": {
+      "label": "Neo Geo Pocket Color",
+      "system": "ngpc",
+      "system_label": "Neo Geo Pocket Color",
+      "extensions": [
+        "ngp",
+        "ngc",
+        "zip",
+        "7z"
+      ],
+      "default": "libretro:mednafen_ngp",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "mednafen_ngp",
+          "display": "RetroBat RetroArch — Beetle NeoPop",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "race",
+          "display": "RetroBat RetroArch — RACE",
+          "available": true
+        },
+        {
+          "emulator": "mednafen",
+          "core": "ngp",
+          "display": "Mednafen (ngp)",
+          "available": false
+        },
+        {
+          "emulator": "ares",
+          "core": "NeoGeoPocketColor",
+          "display": "Ares (NeoGeoPocketColor)",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "NeoPop",
+          "display": "BizHawk (NeoPop)",
+          "available": false
+        }
+      ]
+    },
+    "msdos": {
+      "label": "MS-DOS",
+      "system": "dos",
+      "system_label": "DOS",
+      "extensions": [
+        "dosbox",
+        "pc",
+        "dos",
+        "dosz",
+        "zip",
+        "m3u8",
+        "bat"
+      ],
+      "default": "libretro:dosbox_pure",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "dosbox_pure",
+          "display": "RetroBat RetroArch — DOSBox-pure",
+          "available": true
+        },
+        {
+          "emulator": "dosbox-staging",
+          "core": "",
+          "display": "Dosbox Staging",
+          "available": false
+        },
+        {
+          "emulator": "dosbox-pure",
+          "core": "",
+          "display": "Dosbox Pure",
+          "available": false
+        },
+        {
+          "emulator": "dosbox",
+          "core": "",
+          "display": "Dosbox",
+          "available": false
+        }
+      ]
+    },
+    "gamecube": {
+      "label": "GameCube",
+      "system": "gamecube",
+      "system_label": "GameCube",
+      "extensions": [
+        "dol",
+        "gcm",
+        "tgc",
+        "gcz",
+        "iso",
+        "ciso",
+        "wbfs",
+        "wad",
+        "rvz",
+        "wia",
+        "m3u",
+        "zip",
+        "7z",
+        "squashfs",
+        "json",
+        "decomp"
+      ],
+      "default": "dolphin:dolphin",
+      "emulators": [
+        {
+          "emulator": "dolphin",
+          "core": "dolphin",
+          "display": "Dolphin (dolphin)",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "dolphin",
+          "display": "RetroBat RetroArch — Dolphin",
+          "available": true
+        }
+      ]
+    },
+    "wii": {
+      "label": "Wii",
+      "system": "wii",
+      "system_label": "Wii",
+      "extensions": [
+        "gcz",
+        "iso",
+        "ciso",
+        "dol",
+        "wbfs",
+        "wad",
+        "rvz",
+        "wia",
+        "zip",
+        "7z",
+        "squashfs",
+        "json",
+        "elf",
+        "decomp"
+      ],
+      "default": "dolphin:dolphin",
+      "emulators": [
+        {
+          "emulator": "dolphin",
+          "core": "dolphin",
+          "display": "Dolphin (dolphin)",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "dolphin",
+          "display": "RetroBat RetroArch — Dolphin",
+          "available": true
+        }
+      ]
+    },
+    "nds": {
+      "label": "Nintendo DS",
+      "system": "nds",
+      "system_label": "Nintendo DS",
+      "extensions": [
+        "nds",
+        "bin",
+        "zip",
+        "7z",
+        "decomp"
+      ],
+      "default": "libretro:melonds",
+      "emulators": [
+        {
+          "emulator": "libretro",
+          "core": "melondsds",
+          "display": "RetroBat RetroArch — melonDS DS",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "desmume",
+          "display": "RetroBat RetroArch — DeSmuME",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "desmume2015",
+          "display": "RetroBat RetroArch — DeSmuME 2015",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "melonds",
+          "display": "RetroBat RetroArch — melonDS",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "noods",
+          "display": "RetroBat RetroArch — NooDS",
+          "available": true
+        },
+        {
+          "emulator": "melonds",
+          "core": "",
+          "display": "melonDS",
+          "available": false
+        },
+        {
+          "emulator": "desmume",
+          "core": "",
+          "display": "Desmume",
+          "available": false
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "melonDS",
+          "display": "BizHawk (melonDS)",
+          "available": false
+        }
+      ]
+    },
+    "3ds": {
+      "label": "Nintendo 3DS",
+      "system": "3ds",
+      "system_label": "Nintendo 3DS",
+      "extensions": [
+        "3ds",
+        "3dsx",
+        "z3dsx",
+        "cia",
+        "zcia",
+        "elf",
+        "axf",
+        "cci",
+        "zcci",
+        "cxi",
+        "zcxi",
+        "app",
+        "m3u",
+        "zip",
+        "7z",
+        "squashfs",
+        "decomp"
+      ],
+      "default": "citra:citra-qt",
+      "emulators": [
+        {
+          "emulator": "azahar",
+          "core": "",
+          "display": "Azahar",
+          "available": false
+        },
+        {
+          "emulator": "libretro",
+          "core": "azahar",
+          "display": "RetroBat RetroArch — Azahar",
+          "available": true
+        },
+        {
+          "emulator": "azahar-plus",
+          "core": "",
+          "display": "Azahar Plus",
+          "available": false
+        },
+        {
+          "emulator": "mandarine",
+          "core": "",
+          "display": "Mandarine",
+          "available": false
+        },
+        {
+          "emulator": "citra",
+          "core": "citra-qt",
+          "display": "Citra (citra-qt)",
+          "available": true
+        },
+        {
+          "emulator": "bizhawk",
+          "core": "Encore",
+          "display": "BizHawk (Encore)",
+          "available": false
+        }
+      ]
+    },
+    "switch": {
+      "label": "Switch",
+      "system": "switch",
+      "system_label": "Switch",
+      "extensions": [
+        "nso",
+        "nro",
+        "nca",
+        "xci",
+        "nsp",
+        "kip",
+        "decomp"
+      ],
+      "default": "eden",
+      "emulators": [
+        {
+          "emulator": "eden",
+          "core": "",
+          "display": "Eden",
+          "available": true
+        },
+        {
+          "emulator": "ryujinx",
+          "core": "",
+          "display": "Ryujinx",
+          "available": true
+        },
+        {
+          "emulator": "citron",
+          "core": "",
+          "display": "Citron",
+          "available": false
+        },
+        {
+          "emulator": "sudachi",
+          "core": "",
+          "display": "Sudachi",
+          "available": true
+        },
+        {
+          "emulator": "yuzu",
+          "core": "",
+          "display": "yuzu",
+          "available": false
+        }
+      ]
+    },
+    "ps2": {
+      "label": "PlayStation 2",
+      "system": "ps2",
+      "system_label": "Playstation 2",
+      "extensions": [
+        "iso",
+        "cso",
+        "bin",
+        "mdf",
+        "gz",
+        "chd",
+        "m3u",
+        "zip",
+        "7z",
+        "squashfs",
+        "decomp"
+      ],
+      "default": "pcsx2:pcsx2",
+      "emulators": [
+        {
+          "emulator": "pcsx2",
+          "core": "pcsx2",
+          "display": "PCSX2 (pcsx2)",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "pcsx2",
+          "display": "RetroBat RetroArch — LRPS2",
+          "available": true
+        },
+        {
+          "emulator": "play",
+          "core": "",
+          "display": "Play",
+          "available": false
+        },
+        {
+          "emulator": "pcsx2-16",
+          "core": "",
+          "display": "PCSX2 1.6",
+          "available": false
+        }
+      ]
+    },
+    "psp": {
+      "label": "PlayStation Portable",
+      "system": "psp",
+      "system_label": "PlayStation Portable",
+      "extensions": [
+        "iso",
+        "cso",
+        "pbp",
+        "elf",
+        "prx",
+        "chd",
+        "zip",
+        "7z",
+        "squashfs",
+        "decomp"
+      ],
+      "default": "ppsspp",
+      "emulators": [
+        {
+          "emulator": "ppsspp",
+          "core": "",
+          "display": "PPSSPP",
+          "available": true
+        },
+        {
+          "emulator": "libretro",
+          "core": "ppsspp",
+          "display": "RetroBat RetroArch — PPSSPP",
+          "available": true
+        }
+      ]
+    },
+    "xbox": {
+      "label": "Xbox",
+      "system": "xbox",
+      "system_label": "Xbox",
+      "extensions": [
+        "xbe",
+        "iso",
+        "chd",
+        "decomp"
+      ],
+      "default": "xemu",
+      "emulators": [
+        {
+          "emulator": "xemu",
+          "core": "",
+          "display": "xemu",
+          "available": true
+        },
+        {
+          "emulator": "xbased",
+          "core": "",
+          "display": "Xbased",
+          "available": false
+        },
+        {
+          "emulator": "cxbx",
+          "core": "",
+          "display": "Cxbx",
+          "available": false
+        }
+      ]
+    }
+  }
+}

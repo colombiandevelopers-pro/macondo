@@ -513,7 +513,7 @@ static bool extended_port(uint8_t port) {
 /* Desktop plus the 16/32-bit native AOT ports whose runtime allocates writable
    string buffers. Small 8-bit and Nano targets keep the literal fallback. */
 static bool string_port(uint8_t port) {
-    return port <= PCODE_PORT_NEOGEO;
+    return port <= PCODE_PORT_NEOGEO || port >= PCODE_PORT_MSDOS;
 }
 
 /* Desktop plus the native AOT renderers with a writable scripted map layer. */
@@ -527,13 +527,14 @@ static bool map_port(uint8_t port) {
     return extended_port(port) || port == PCODE_PORT_GBA || port == PCODE_PORT_GENESIS ||
            port == PCODE_PORT_PS1 || port == PCODE_PORT_DREAMCAST ||
            port == PCODE_PORT_SATURN || port == PCODE_PORT_N64 ||
+           port >= PCODE_PORT_MSDOS ||
            overlay_map_port(port);
 }
 
 /* Read-only Tiled solid queries are implemented by the shared native runtime on
    every AOT target (including SNES, which links maco_core.c and plat_solid). */
 static bool solid_query_port(uint8_t port) {
-    return port <= PCODE_PORT_NGPC;
+    return port <= PCODE_PORT_NGPC || port >= PCODE_PORT_MSDOS;
 }
 
 static bool compile_string_statement(const char* line, PCodeHeader* header,
@@ -829,8 +830,8 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             (!strchr(line + 4, '=') || strchr(line + 4, '[') < strchr(line + 4, '='))) {
             char name[32], *open=strchr(line+4,'['), *end;
             long length; size_t n=(size_t)(open-(line+4)); int id;
-            uint16_t max_cells = (port >= PCODE_PORT_GB || port == PCODE_PORT_GBA) ? 64 : MACONDO_ARRAY_CELLS;
-            if (n==0 || n>=sizeof(name) || current_ent>=0 || header.entry_ip!=0xFFFF || port > PCODE_PORT_NGPC) {
+            uint16_t max_cells = ((port >= PCODE_PORT_GB && port < PCODE_PORT_MSDOS) || port == PCODE_PORT_GBA) ? 64 : MACONDO_ARRAY_CELLS;
+            if (n==0 || n>=sizeof(name) || current_ent>=0 || header.entry_ip!=0xFFFF || (port > PCODE_PORT_NGPC && port < PCODE_PORT_MSDOS)) {
                 compiler_error("this console does not support script arrays\n"); return compiler_failure();
             }
             memcpy(name,line+4,n); name[n]='\0'; trim(name);
@@ -1128,7 +1129,7 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             emit(code,&code_len,ENCODE_ABC(OP_RANDOM_SEED,1,0,0));
         } else if (strncmp(line, "draw_sprite(", 12) == 0) {
             char* p=line+12; char* start=p; char args[3][160]; int part=0, nesting=0;
-            if (port > PCODE_PORT_NGPC && port != PCODE_PORT_VECTREX) {
+            if (port > PCODE_PORT_NGPC && port != PCODE_PORT_VECTREX && port < PCODE_PORT_MSDOS) {
                 compiler_error("this console does not support draw_sprite\n"); return compiler_failure();
             }
             for (;;) {
@@ -1514,7 +1515,7 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             if (sscanf(args, "%63[^,],%63s", xs, ys) == 2) {
                 emit(code, &code_len, ENCODE_AI(OP_LOADI, 1, atoi(xs)));
                 emit(code, &code_len, ENCODE_AI(OP_LOADI, 2, atoi(ys)));
-                emit(code, &code_len, ENCODE_ABC(OP_SET_POSITION, 1, 2, 0));
+                emit(code, &code_len, ENCODE_ABC(OP_SET_POSITION, 0, 1, 2));
             }
         } else if (strncmp(line, "draw_text(", 10) == 0) {
             char* quote1 = strchr(line, '"');

@@ -1,4 +1,4 @@
-# Native Dreamcast, Saturn, N64, Jaguar, Neo Geo and Neo Geo Pocket Color ports
+# Native console ports (Dreamcast, Saturn, N64, Jaguar, Neo Geo, NGPC and devkitPro targets)
 
 > The six Wave-1 8-bit ports (MSX, Atari 8-bit, Atari 5200, Atari Lynx,
 > Commodore 64 and WonderSwan) are documented in
@@ -8,6 +8,12 @@
 > The six Wave-2 software-rendered ports (ZX Spectrum, Amstrad CPC, Apple II,
 > BBC Micro, Commodore VIC-20 and Atari 7800) are documented in
 > [WAVE2_PORTS.md](../../documentation/WAVE2_PORTS.md).
+>
+> The native GameCube, Wii, Nintendo DS, Nintendo 3DS and Nintendo Switch ports
+> are documented in [DEVKIT_PORTS.md](DEVKIT_PORTS.md).
+>
+> The native PlayStation 2, PSP, Xbox and Android ports are documented in
+> [NEXT_PORTS.md](../../documentation/NEXT_PORTS.md).
 
 Dreamcast exports native AOT code. Normal Saturn, N64 and Neo Geo exports
 now compile `platform8bit` events to native AOT code with pre-rendered/hardware

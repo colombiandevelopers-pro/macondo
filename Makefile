@@ -80,6 +80,39 @@ neogeo: macoc
 ngpc: macoc
 	./macoc --port ngpc examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.ngc
 
+portmaster: macoc
+	./macoc --port portmaster examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit_portmaster.zip
+
+wasm: macoc
+	./macoc --port wasm examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.html
+
+ps2: macoc
+	./macoc --port ps2 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.elf
+
+psp: macoc
+	./macoc --port psp examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.pbp
+
+xbox: macoc
+	./macoc --port xbox examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.xbe
+
+android: macoc
+	./macoc --port android examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.apk
+
+gamecube: macoc
+	./macoc --port gamecube examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit_gc.dol
+
+wii: macoc
+	./macoc --port wii examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit_wii.dol
+
+nds: macoc
+	./macoc --port nds examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.nds
+
+3ds: macoc
+	./macoc --port 3ds examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.3dsx
+
+switch: macoc
+	./macoc --port switch examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.nro
+
 wave2: macoc
 	./macoc --port zx examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.tap
 	./macoc --port cpc examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit-cpc.dsk
@@ -88,7 +121,7 @@ wave2: macoc
 	./macoc --port vic20 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit-vic20.prg
 	./macoc --port atari7800 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.a78
 
-.PHONY: n64 dreamcast saturn jaguar neogeo wave2 ngpc
+.PHONY: n64 dreamcast saturn jaguar neogeo wave2 ngpc portmaster wasm gamecube wii nds 3ds switch ps2 psp xbox android
 
 clean:
 	rm -f macoc macorun divc divrun game.pcode game-gba.pcode game-genesis.pcode

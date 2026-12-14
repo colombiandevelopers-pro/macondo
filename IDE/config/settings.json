@@ -7,7 +7,21 @@
     "ps1": "swanstation_libretro.dll",
     "dreamcast": "parallel_dc_libretro.dll",
     "saturn": "yabasanshiro_libretro.dll",
-    "neogeo": "geolith_libretro.dll"
+    "neogeo": "geolith_libretro.dll",
+    "wii": "dolphin_libretro.dll",
+    "nds": "noods_libretro.dll",
+    "ps2": "pcee2_libretro.dll"
+  },
+  "retrobat": "C:\\retrobat",
+  "retrobat_emulator_map": {
+    "wii": "dolphin:dolphin",
+    "switch": "eden",
+    "ps2": "pcsx2:pcsx2"
+  },
+  "emulator_backend_map": {
+    "intv": "retrobat",
+    "wii": "retrobat",
+    "gamecube": "retrobat"
   },
   "font_size": 11,
   "tab_width": 3,
@@ -15,6 +29,6 @@
   "restore_session": true,
   "search_globs": "*.maco;*.h;*.hpp;*.c;*.cpp;*.json;*.xml;*.txt;*.md;*.config;*.tmx;*.tsx;*.tmj;*.tsj",
   "search_max_kb": 2048,
-  "export_port": "nes",
-  "export_run_emulator": true
+  "export_port": "wasm",
+  "export_run_emulator": false
 }

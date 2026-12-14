@@ -30,7 +30,8 @@ class PlatformConditionals(unittest.TestCase):
         for example in ('platform8bitcolor', 'native_8bit_game'):
             source = ROOT / 'examples/beginner' / example / 'main.maco'
             for port in ('windows', 'ps1', 'dreamcast', 'n64', 'saturn', 'neogeo', 'gb', 'gbc', 'nes', 'gba', 'sg1000', 'coleco', 'jaguar',
-                         'msx', 'atari8', 'atari5200', 'lynx', 'c64', 'wswan'):
+                         'msx', 'atari8', 'atari5200', 'lynx', 'c64', 'wswan', 'msdos', 'portmaster', 'wasm',
+                         'gamecube', 'wii', 'nds', '3ds', 'switch'):
                 assets = find_assets(source, port)
                 suffix = '.m8t' if port in ('gb', 'gbc', 'nes', 'gba', 'sg1000', 'coleco', 'jaguar',
                                             'msx', 'atari8', 'atari5200', 'lynx', 'c64', 'wswan') else '.wav'

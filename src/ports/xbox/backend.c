@@ -1,0 +1,288 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* Native Xbox (nxdk) backend: SDL2 video, queued stereo PCM and Xbox
+ * controller input. SDL2 is provided by nxdk; memory is constrained, so the
+ * shared 320x240 RGB565 canvas is scaled 2x into the 640x480 framebuffer.
+ * GPL-2.0. */
+#include <SDL.h>
+#include <hal/video.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../common/console_backend.h"
+#include "../common/raster.h"
+#include "../common/audio.h"
+
+#define XBOX_W 320
+#define XBOX_H 240
+/* nxdk's SDL2 Xbox audio driver runs the hardware at 48 kHz.  Producing at
+ * 44.1 kHz leaves the queue short and causes crackling/underruns. */
+#define XBOX_AUDIO_RATE 48000
+#define XBOX_AUDIO_FRAMES 1024
+
+static uint16_t frame_pixels[XBOX_W * XBOX_H];
+static SDL_Window *window;
+static SDL_Renderer *renderer;
+static SDL_Texture *texture;
+static SDL_GameController *controller;
+static SDL_Joystick *joystick;
+static SDL_AudioDeviceID audio_device;
+static int16_t audio_buffer[XBOX_AUDIO_FRAMES * 2];
+static bool audio_ready;
+static bool video_ready;
+static bool quit_requested;
+static uint8_t held_keys;
+static uint8_t axis_keys;
+static uint32_t last_frame_ms;
+
+static void refresh_controller(void) {
+    /* Do not leave a button stuck down when the pad is unplugged or replaced. */
+    held_keys = 0;
+    axis_keys = 0;
+    if (controller) {
+        SDL_GameControllerClose(controller);
+        controller = NULL;
+    }
+    if (joystick) {
+        SDL_JoystickClose(joystick);
+        joystick = NULL;
+    }
+    for (int i = 0; i < SDL_NumJoysticks(); i++) {
+        if (SDL_IsGameController(i)) {
+            controller = SDL_GameControllerOpen(i);
+            if (controller) return;
+        }
+    }
+    if (SDL_NumJoysticks() > 0) joystick = SDL_JoystickOpen(0);
+}
+
+bool console_audio_platform_init(void) {
+    SDL_AudioSpec want, have;
+    SDL_zero(want);
+    want.freq = XBOX_AUDIO_RATE;
+    want.format = AUDIO_S16LSB;
+    want.channels = 2;
+    want.samples = XBOX_AUDIO_FRAMES;
+    want.callback = NULL;
+    audio_device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (!audio_device) return false;
+    SDL_PauseAudioDevice(audio_device, 0);
+    audio_ready = true;
+    return true;
+}
+
+void console_audio_platform_shutdown(void) {
+    if (!audio_ready) return;
+    if (audio_device) SDL_CloseAudioDevice(audio_device);
+    audio_device = 0;
+    audio_ready = false;
+}
+
+void console_audio_platform_pump(void) {
+    const Uint32 target = (Uint32)(XBOX_AUDIO_FRAMES * 2 * sizeof(int16_t) * 3);
+    if (!audio_ready || !audio_device) return;
+    while (SDL_GetQueuedAudioSize(audio_device) < target) {
+        console_audio_mix(audio_buffer, XBOX_AUDIO_FRAMES, XBOX_AUDIO_RATE);
+        if (SDL_QueueAudio(audio_device, audio_buffer, sizeof(audio_buffer)) != 0) break;
+    }
+}
+
+void console_video_init(void) {
+    /* Video is required; audio and controller support are not.  nxdk SDL2 can
+     * fail to initialise audio or the game-controller/joystick subsystems on
+     * a unit without the corresponding device, and aborting here leaves the
+     * title on a black screen.  Keep the optional subsystems isolated so the
+     * game still renders when only video is available. */
+    /* Nearest-neighbour keeps the 320x240 canvas crisp when xemu/SDL scale it
+     * to 640x480; linear filtering would blur every pixel-art edge. */
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    /* nxdk's SDL2 Xbox video driver reads XVideoGetMode() during SDL_Init and
+     * pixelFormatSelector() aborts when no mode has been selected (bpp 0).
+     * Select the native 640x480 mode before initialising SDL. */
+    if (!XVideoSetMode(640, 480, 32, 60) &&
+        !XVideoSetMode(640, 480, 16, 60)) {
+        fprintf(stderr, "Xbox video: no 640x480 video mode available\n");
+        exit(1);
+    }
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        fprintf(stderr, "Xbox video: cannot initialise SDL video: %s\n", SDL_GetError());
+        exit(1);
+    }
+    SDL_InitSubSystem(SDL_INIT_AUDIO);
+    SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+    SDL_InitSubSystem(SDL_INIT_JOYSTICK);
+    window = SDL_CreateWindow("Macondo", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                              640, 480, 0);
+    if (!window) {
+        fprintf(stderr, "Xbox video: cannot create the SDL window: %s\n", SDL_GetError());
+        SDL_Quit();
+        exit(1);
+    }
+    renderer = SDL_CreateRenderer(window, -1, 0);
+    if (!renderer) {
+        fprintf(stderr, "Xbox video: cannot create the SDL renderer: %s\n", SDL_GetError());
+        SDL_DestroyWindow(window);
+        window = NULL;
+        SDL_Quit();
+        exit(1);
+    }
+    SDL_RenderSetLogicalSize(renderer, 640, 480);
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING,
+                                XBOX_W, XBOX_H);
+    if (!texture) {
+        fprintf(stderr, "Xbox video: cannot create the RGB565 texture: %s\n", SDL_GetError());
+        SDL_DestroyRenderer(renderer);
+        SDL_DestroyWindow(window);
+        renderer = NULL;
+        window = NULL;
+        SDL_Quit();
+        exit(1);
+    }
+    SDL_ShowCursor(SDL_DISABLE);
+    refresh_controller();
+    memset(frame_pixels, 0, sizeof(frame_pixels));
+    last_frame_ms = SDL_GetTicks();
+    video_ready = true;
+}
+
+void console_video_shutdown(void) {
+    video_ready = false;
+    if (controller) SDL_GameControllerClose(controller);
+    if (joystick) SDL_JoystickClose(joystick);
+    if (texture) SDL_DestroyTexture(texture);
+    if (renderer) SDL_DestroyRenderer(renderer);
+    if (window) SDL_DestroyWindow(window);
+    controller = NULL;
+    joystick = NULL;
+    texture = NULL;
+    renderer = NULL;
+    window = NULL;
+    SDL_Quit();
+}
+
+void console_video_begin(void) {
+    memset(frame_pixels, 0, sizeof(frame_pixels));
+}
+
+void console_video_present(void) {
+    uint32_t now;
+    if (video_ready && texture && renderer) {
+        SDL_UpdateTexture(texture, NULL, frame_pixels, XBOX_W * sizeof(uint16_t));
+        SDL_RenderClear(renderer);
+        SDL_RenderCopy(renderer, texture, NULL, NULL);
+        SDL_RenderPresent(renderer);
+    }
+    /* The nxdk software renderer presents without waiting for VBlank.  Without
+     * a frame cap the game runs many times faster than real time and the
+     * queued audio is starved.  Pace against the previous present so the time
+     * spent updating the game counts towards the 60 Hz budget. */
+    now = SDL_GetTicks();
+    if ((uint32_t)(now - last_frame_ms) < 16u) {
+        SDL_Delay(16u - (uint32_t)(now - last_frame_ms));
+        now = SDL_GetTicks();
+    }
+    last_frame_ms = now;
+}
+
+static void button_state(uint8_t bit, bool down) {
+    if (down) held_keys |= bit;
+    else held_keys &= (uint8_t)~bit;
+}
+
+static void axis_state(uint8_t bit, bool active) {
+    if (active) axis_keys |= bit;
+}
+
+static void poll_events(void) {
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        switch (event.type) {
+            case SDL_QUIT:
+                quit_requested = true;
+                break;
+            case SDL_KEYDOWN:
+            case SDL_KEYUP: {
+                bool down = event.type == SDL_KEYDOWN;
+                switch (event.key.keysym.sym) {
+                    case SDLK_LEFT: button_state(1u << HAL_KEY_LEFT, down); break;
+                    case SDLK_RIGHT: button_state(1u << HAL_KEY_RIGHT, down); break;
+                    case SDLK_UP: button_state(1u << HAL_KEY_UP, down); break;
+                    case SDLK_DOWN: button_state(1u << HAL_KEY_DOWN, down); break;
+                    case SDLK_SPACE: case SDLK_z: button_state(1u << HAL_KEY_FIRE, down); break;
+                    case SDLK_ESCAPE: case SDLK_BACKSPACE: button_state(1u << HAL_KEY_ESC, down); break;
+                    case SDLK_RETURN: button_state(1u << HAL_KEY_ENTER, down); break;
+                    default: break;
+                }
+                break;
+            }
+            case SDL_CONTROLLERBUTTONDOWN:
+            case SDL_CONTROLLERBUTTONUP: {
+                bool down = event.type == SDL_CONTROLLERBUTTONDOWN;
+                switch (event.cbutton.button) {
+                    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: button_state(1u << HAL_KEY_LEFT, down); break;
+                    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: button_state(1u << HAL_KEY_RIGHT, down); break;
+                    case SDL_CONTROLLER_BUTTON_DPAD_UP: button_state(1u << HAL_KEY_UP, down); break;
+                    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: button_state(1u << HAL_KEY_DOWN, down); break;
+                    case SDL_CONTROLLER_BUTTON_A: button_state(1u << HAL_KEY_FIRE, down); break;
+                    case SDL_CONTROLLER_BUTTON_B: button_state(1u << HAL_KEY_ESC, down); break;
+                    case SDL_CONTROLLER_BUTTON_START: button_state(1u << HAL_KEY_ENTER, down); break;
+                    case SDL_CONTROLLER_BUTTON_BACK: button_state(1u << HAL_KEY_ESC, down); break;
+                    default: break;
+                }
+                break;
+            }
+            case SDL_CONTROLLERDEVICEADDED:
+            case SDL_CONTROLLERDEVICEREMOVED:
+                refresh_controller();
+                break;
+            default:
+                break;
+        }
+    }
+    /* Recompute stick directions separately: clearing them through
+     * button_state() would also erase a D-pad press handled above. */
+    axis_keys = 0;
+    if (controller) {
+        Sint16 x = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTX);
+        Sint16 y = SDL_GameControllerGetAxis(controller, SDL_CONTROLLER_AXIS_LEFTY);
+        axis_state(1u << HAL_KEY_LEFT, x < -16000);
+        axis_state(1u << HAL_KEY_RIGHT, x > 16000);
+        axis_state(1u << HAL_KEY_UP, y < -16000);
+        axis_state(1u << HAL_KEY_DOWN, y > 16000);
+    } else if (joystick) {
+        Sint16 x = SDL_JoystickGetAxis(joystick, 0);
+        Sint16 y = SDL_JoystickGetAxis(joystick, 1);
+        axis_state(1u << HAL_KEY_LEFT, x < -16000);
+        axis_state(1u << HAL_KEY_RIGHT, x > 16000);
+        axis_state(1u << HAL_KEY_UP, y < -16000);
+        axis_state(1u << HAL_KEY_DOWN, y > 16000);
+    }
+}
+
+uint8_t console_input_poll(void) {
+    poll_events();
+    return held_keys | axis_keys;
+}
+
+void console_hal_poll(void) {
+    (void)console_input_poll();
+}
+
+uint16_t console_clock(void) {
+    return (uint16_t)SDL_GetTicks();
+}
+
+uint16_t console_clock_hz(void) {
+    return 1000;
+}
+
+bool macondo_xbox_should_quit(void) {
+    return quit_requested;
+}
+
+ConsoleCanvas console_video_canvas(void) {
+    ConsoleCanvas canvas = {frame_pixels, XBOX_W, XBOX_H, XBOX_W, CONSOLE_RGB565};
+    return canvas;
+}

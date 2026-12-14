@@ -2,6 +2,7 @@
 
 /* GPL-2.0. Canonical texture format is RGBA5551, target framebuffer is native. */
 #include "raster.h"
+#include <stdint.h>
 #ifdef MACONDO_JAGUAR
 #include "audio.h"
 #define RASTER_AUDIO_PUMP(row) do { if (!((row)&7)) console_audio_update(); } while (0)
@@ -11,7 +12,9 @@
 static uint16_t encode(uint16_t pixel, uint8_t format) {
     unsigned r = pixel >> 11, g = (pixel >> 6) & 31, b = (pixel >> 1) & 31;
     if (format == CONSOLE_RGB565) return (r << 11) | (g << 6) | (g << 1 & 32) | b;
-    if (format == CONSOLE_BGR555) return 0x8000 | (b << 10) | (g << 5) | r;
+    if (format == CONSOLE_BGR555)
+        return (uint16_t)(0x8000u | ((pixel >> 11) & 31u) |
+                          ((pixel >> 1) & 0x03E0u) | ((pixel << 9) & 0x7C00u));
     if (format == CONSOLE_RBG556) return (r << 11) | (b << 6) | (g << 1) | (g >> 4);
     return pixel;
 }
@@ -66,12 +69,49 @@ void console_raster_image(ConsoleCanvas c, const ConsoleImage* image, uint16_t s
                     }
                 }
             } else if (fmt == CONSOLE_BGR555) {
-                for (int n = 0; n < span; n++) {
+                /* Sky strips are mostly transparent. Scan aligned 32-bit pairs
+                 * (and 8-pixel groups) so runs of transparent pixels are
+                 * skipped without a per-pixel branch/encode. */
+                int n = 0;
+                while (n < span && (((uintptr_t)(s + n)) & 3u)) {
                     uint16_t pixel = s[n];
-                    if (pixel & 1) {
-                        unsigned r = pixel >> 11, g = (pixel >> 6) & 31, b = (pixel >> 1) & 31;
-                        out[n] = (uint16_t)(0x8000u | (b << 10) | (g << 5) | r);
+                    if (pixel & 1) out[n] = encode(pixel, fmt);
+                    n++;
+                }
+                while (n + 8 <= span) {
+                    const uint32_t* w = (const uint32_t*)(const void*)(s + n);
+                    uint32_t w0 = w[0], w1 = w[1], w2 = w[2], w3 = w[3];
+                    if (((w0 | w1 | w2 | w3) & 0x00010001u) == 0u) { n += 8; continue; }
+                    if (w0 & 0x00010001u) {
+                        if (w0 & 1u) out[n] = encode((uint16_t)w0, fmt);
+                        if (w0 & 0x00010000u) out[n + 1] = encode((uint16_t)(w0 >> 16), fmt);
                     }
+                    if (w1 & 0x00010001u) {
+                        if (w1 & 1u) out[n + 2] = encode((uint16_t)w1, fmt);
+                        if (w1 & 0x00010000u) out[n + 3] = encode((uint16_t)(w1 >> 16), fmt);
+                    }
+                    if (w2 & 0x00010001u) {
+                        if (w2 & 1u) out[n + 4] = encode((uint16_t)w2, fmt);
+                        if (w2 & 0x00010000u) out[n + 5] = encode((uint16_t)(w2 >> 16), fmt);
+                    }
+                    if (w3 & 0x00010001u) {
+                        if (w3 & 1u) out[n + 6] = encode((uint16_t)w3, fmt);
+                        if (w3 & 0x00010000u) out[n + 7] = encode((uint16_t)(w3 >> 16), fmt);
+                    }
+                    n += 8;
+                }
+                while (n + 2 <= span) {
+                    const uint32_t* w = (const uint32_t*)(const void*)(s + n);
+                    uint32_t v = *w;
+                    if (v & 0x00010001u) {
+                        if (v & 1u) out[n] = encode((uint16_t)v, fmt);
+                        if (v & 0x00010000u) out[n + 1] = encode((uint16_t)(v >> 16), fmt);
+                    }
+                    n += 2;
+                }
+                for (; n < span; n++) {
+                    uint16_t pixel = s[n];
+                    if (pixel & 1) out[n] = encode(pixel, fmt);
                 }
             } else {
                 for (int n = 0; n < span; n++) {

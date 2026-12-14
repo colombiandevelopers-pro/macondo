@@ -1,18 +1,25 @@
 # Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
 """Convert PCM WAV declarations to target-endian ROM sample arrays."""
+import os
 import struct
 import wave
+from pathlib import Path
 
 from audio_decode import pcm_source
 
 
 def compile_audio(declarations, project, port, header_path):
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
     assets, unsupported = [], []
     for ident, kind, path in declarations:
         if kind not in (2, 6):
             continue
-        if port not in ('n64', 'dreamcast', 'saturn', 'jaguar', 'neogeo'):
+        if port not in ('n64', 'dreamcast', 'saturn', 'jaguar', 'neogeo', 'msdos', 'portmaster', 'wasm',
+                        'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android'):
             unsupported.append({'id': ident, 'type': kind, 'path': str(path)})
             continue
         with pcm_source(path, port) as decoded:
@@ -29,7 +36,7 @@ def compile_audio(declarations, project, port, header_path):
     if port=='neogeo':
         from neogeo_audio import build
         native=build(assets,project)
-        lines=['#pragma once','#include "'+header_path.as_posix()+'"',f'#define CONSOLE_PCM_COUNT {len(native)}',
+        lines=['#pragma once','#include "'+header_include+'"',f'#define CONSOLE_PCM_COUNT {len(native)}',
                'static const ConsolePcm console_pcm[] = {']
         lines.extend(f'    {{{a["id"]},{a["type"]},{a["rate"]},{a["count"]},NULL}},' for a in native)
         lines+=['    {0,0,0,0,NULL}','};','']
@@ -37,7 +44,7 @@ def compile_audio(declarations, project, port, header_path):
         return unsupported,(project/'macondo-v1.bin').stat().st_size
     if sum(len(asset['samples'])*2 for asset in assets) > 1024*1024:
         raise ValueError('Console PCM assets exceed 1 MiB.')
-    lines = ['#pragma once', '#include "' + header_path.as_posix() + '"']
+    lines = ['#pragma once', '#include "' + header_include + '"']
     if port == 'dreamcast':
         blob = bytearray()
         offsets = []

@@ -2,6 +2,7 @@
 
 """Compile BMP/PNG sprites, TrueType fonts and finite orthogonal Tiled maps."""
 import json
+import os
 from pathlib import Path
 import struct
 
@@ -61,7 +62,9 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             rows = load_image(path)
             # Systems with a bitmap/software sprite layer accept full-width
             # background strips; 8/16-bit OAM ports still require 16x16.
-            if native_maps and port not in ('dreamcast', 'n64', 'saturn') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
+            if native_maps and port not in ('dreamcast', 'n64', 'saturn', 'msdos', 'portmaster', 'wasm',
+                                           'gamecube', 'wii', 'nds', '3ds', 'switch',
+                                           'ps2', 'psp', 'xbox', 'android') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
                 raise ValueError(f'Native {port} sprites must be 16x16: {path}')
             assets.append({'id': ident, 'type': kind, 'image': image(rows), 'advances': None})
         elif kind == 5:
@@ -196,7 +199,9 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
     limit = 1024*1024 if port in ('jaguar', 'saturn') else 8*1024*1024
     if memory > limit:
         raise ValueError(f'{port} graphics exceed the {limit}-byte asset budget.')
-    lines = ['#pragma once', '#include "' + (Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h').as_posix() + '"']
+    lines = ['#pragma once', '#include "' + os.path.relpath(
+        Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+        project).replace('\\', '/') + '"']
     disc = port == 'dreamcast'
     blob = bytearray()
     offsets = {}
@@ -227,6 +232,16 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             lines.append('#elif defined(MACONDO_NATIVE_SATURN)')
             bgr = [0x8000 | ((p >> 11) & 31) | (((p >> 6) & 31) << 5) | (((p >> 1) & 31) << 10) for p in item['pixels']]
             array(f'pixels_{i}', bgr, 'uint16_t', True)
+            lines.append(f'#define PIXELS_{i} pixels_{i}')
+            lines.append('#elif defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_PORTMASTER) || defined(MACONDO_NATIVE_WASM) || '
+                         'defined(MACONDO_NATIVE_GAMECUBE) || defined(MACONDO_NATIVE_WII) || defined(MACONDO_NATIVE_3DS) || '
+                         'defined(MACONDO_NATIVE_SWITCH) || defined(MACONDO_NATIVE_XBOX) || defined(MACONDO_NATIVE_ANDROID)')
+            rgb565 = [((p >> 11) << 11) | (((p >> 6) & 31) << 6) | (((p >> 6) & 1) << 5) | ((p >> 1) & 31) for p in item['pixels']]
+            array(f'pixels_{i}', rgb565, 'uint16_t', True)
+            lines.append(f'#define PIXELS_{i} pixels_{i}')
+            lines.append('#elif defined(MACONDO_NATIVE_NDS) || defined(MACONDO_NATIVE_PS2) || defined(MACONDO_NATIVE_PSP)')
+            bgr555 = [0x8000 | ((p >> 11) & 31) | (((p >> 6) & 31) << 5) | (((p >> 1) & 31) << 10) for p in item['pixels']]
+            array(f'pixels_{i}', bgr555, 'uint16_t', True)
             lines.append(f'#define PIXELS_{i} pixels_{i}')
         lines.append('#elif !defined(MACONDO_NEOGEO)')
         array(f'pixels_{i}', item['pixels'], 'uint16_t', True)

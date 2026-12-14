@@ -1,0 +1,44 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* Android app-private save storage. GPL-2.0. */
+#include <stdio.h>
+#include <string.h>
+#include "../common/save.h"
+#include "game_console_save.h"
+
+static char save_path[512] = "MACONDO.SAV";
+
+void console_storage_set_dir(const char *dir) {
+    if (!dir || !*dir) return;
+    snprintf(save_path, sizeof(save_path), "%s/MACONDO.SAV", dir);
+}
+
+size_t console_storage_capacity(void) {
+    return CONSOLE_SAVE_MAX;
+}
+
+bool console_storage_load(uint8_t *data, size_t size) {
+    FILE *file;
+    size_t got;
+    if (!data || !size || size > CONSOLE_SAVE_MAX) return false;
+    file = fopen(save_path, "rb");
+    if (!file) {
+        memset(data, 0xFF, size);
+        return true;
+    }
+    got = fread(data, 1, size, file);
+    fclose(file);
+    if (got != size) memset(data, 0xFF, size);
+    return true;
+}
+
+bool console_storage_store(const uint8_t *data, size_t size) {
+    FILE *file;
+    size_t wrote;
+    if (!data || !size || size > CONSOLE_SAVE_MAX) return false;
+    file = fopen(save_path, "wb");
+    if (!file) return false;
+    wrote = fwrite(data, 1, size, file);
+    if (fclose(file) != 0) return false;
+    return wrote == size;
+}

@@ -10,8 +10,10 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from macondo_ide.core import (TextFile, atomic_write, build_command, compile_pattern,
-                              core_files, default_core, default_settings, emulator_command,
-                              iter_search_files, load_core_catalog, read_text, selected_core,
+                              core_files, default_core, default_settings, emulator_backend,
+                              emulator_command, export_filename, iter_search_files,
+                              load_core_catalog, load_retrobat_catalog, read_text,
+                              retrobat_choices, selected_core, selected_retrobat,
                               replace_matches, save_json, load_json, PORTS, port_label)
 from macondo_ide.search import SearchWorker
 
@@ -29,7 +31,9 @@ class CoreTests(unittest.TestCase):
                     "gbc": ".gbc", "sms": ".sms", "gg": ".gg", "pce": ".pce", "sg1000": ".sg", "coleco": ".col",
                     "msx": ".rom", "atari8": ".xex", "atari5200": ".a52", "lynx": ".lnx", "c64": ".prg",
                     "wswan": ".ws", "zx": ".tap", "cpc": ".dsk", "apple2": ".dsk", "bbc": ".ssd",
-                    "vic20": ".prg", "atari7800": ".a78", "ngpc": ".ngc"}
+                    "vic20": ".prg", "atari7800": ".a78", "ngpc": ".ngc", "msdos": ".exe",
+                    "gamecube": ".dol", "wii": ".dol", "nds": ".nds", "3ds": ".3dsx",
+                    "switch": ".nro"}
         for port, suffix in expected.items():
             self.assertEqual(PORTS[port], suffix)
             self.assertIn("experimental", port_label(port))
@@ -38,6 +42,28 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(port_label("sg1000").startswith("SG-1000"))
         self.assertTrue(port_label("coleco").startswith("ColecoVision"))
         self.assertTrue(port_label("ngpc").startswith("Neo Geo Pocket Color"))
+
+    def test_msdos_export_uses_8_3_name_and_wraps_long_exe_for_dosbox_pure(self):
+        self.assertEqual(export_filename(self.root / "main.maco", "msdos"), "main_dos.exe")
+        self.assertEqual(export_filename(self.root / "platform8bit.maco", "msdos"), "platform.exe")
+        retroarch = self.root / "retroarch.exe"
+        retroarch.write_bytes(b"MZ")
+        core = self.root / "cores" / "dosbox_pure_libretro.dll"
+        core.parent.mkdir(parents=True, exist_ok=True)
+        core.write_bytes(b"MZ")
+        long_exe = self.root / "main-msdos.exe"
+        long_exe.write_bytes(b"MZfake")
+        catalog = {"ports": {"msdos": {"default": "dosbox_pure_libretro.dll", "cores": [{"file": "dosbox_pure_libretro.dll"}]}}}
+        settings = {"retroarch": str(retroarch)}
+        _, args, _ = emulator_command(settings, "msdos", long_exe, catalog)
+        launched = next(Path(a) for a in reversed(args) if not a.startswith("-"))
+        self.assertEqual(launched.suffix, ".zip")
+        self.assertTrue(launched.is_file())
+        short_exe = self.root / "main_dos.exe"
+        short_exe.write_bytes(b"MZfake")
+        _, args_short, _ = emulator_command(settings, "msdos", short_exe, catalog)
+        self.assertEqual(next(Path(a) for a in reversed(args_short) if not a.startswith("-")).name,
+                         "main_dos.exe")
 
     def test_m8t_tone_files_are_searchable_by_default(self):
         path = self.root / "music.m8t"
@@ -154,10 +180,83 @@ class CoreTests(unittest.TestCase):
         settings = {"retroarch": str(emulator), "retroarch_core_map": {}}
         program, args, cwd = emulator_command(settings, "ngpc", rom, catalog)
         self.assertEqual(program, str(emulator))
-        self.assertEqual(args, ["-L", str(core), str(rom.resolve())])
+        self.assertEqual(len(args), 4)
+        self.assertTrue(args[0].startswith("--appendconfig="))
+        self.assertEqual(args[1:], ["-L", str(core), str(rom.resolve())])
+        # The launch config disables pause-on-focus-loss so IDE runs keep moving.
+        launch_config = Path(args[0].split("=", 1)[1]).read_text(encoding="utf-8")
+        self.assertIn('pause_nonactive = "false"', launch_config)
+        self.assertIn('config_save_on_exit = "false"', launch_config)
         self.assertEqual(cwd, str(self.root))
         with self.assertRaises(ValueError):
             emulator_command(settings, "ngpc", rom, {})
+
+    def test_retrobat_choice_and_launcher_command(self):
+        launcher = self.root / "retrobat" / "emulationstation" / "emulatorLauncher.exe"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_bytes(b"")
+        rom = self.root / "game.nro"
+        rom.write_bytes(b"NRO")
+        catalog = {"launcher": str(launcher), "ports": {"switch": {
+            "system": "switch", "default": "ryujinx", "emulators": [
+                {"emulator": "ryujinx", "display": "Ryujinx", "available": True},
+                {"emulator": "yuzu", "display": "yuzu", "available": False}]}}}
+        settings = {"retrobat": str(launcher.parent.parent)}
+        self.assertEqual(emulator_backend(settings, "switch", {}, catalog), "retrobat")
+        self.assertEqual(selected_retrobat(settings, catalog, "switch")["emulator"], "ryujinx")
+        program, args, cwd = emulator_command(settings, "switch", rom, {}, catalog)
+        self.assertEqual(program, str(launcher))
+        self.assertEqual(args, ["-system", "switch", "-emulator", "ryujinx",
+                                "-rom", str(rom.resolve())])
+        self.assertEqual(cwd, str(launcher.parent))
+        self.assertEqual(retrobat_choices(catalog, "switch")[1]["available"], False)
+        with self.assertRaises(ValueError):
+            emulator_command({"retrobat": str(launcher.parent.parent),
+                              "retrobat_emulator_map": {"switch": "yuzu"}},
+                             "switch", rom, {}, catalog)
+
+    def test_xbox_xemu_launches_the_xiso_companion(self):
+        launcher = self.root / "retrobat" / "emulationstation" / "emulatorLauncher.exe"
+        launcher.parent.mkdir(parents=True)
+        launcher.write_bytes(b"")
+        xbe = self.root / "game-xbox.xbe"
+        xbe.write_bytes(b"XBEH")
+        iso = xbe.with_suffix(".iso")
+        iso.write_bytes(b"xiso")
+        catalog = {"ports": {"xbox": {"system": "xbox", "default": "xemu",
+                                      "emulators": [{"emulator": "xemu", "display": "xemu",
+                                                     "available": True}]}}}
+        settings = {"retrobat": str(launcher.parent.parent)}
+        _, args, _ = emulator_command(settings, "xbox", xbe, {}, catalog)
+        self.assertEqual(args[-1], str(iso.resolve()))
+        iso.unlink()
+        with self.assertRaises(ValueError):
+            emulator_command(settings, "xbox", xbe, {}, catalog)
+
+    def test_auto_backend_prefers_retroarch_and_falls_back_to_retrobat(self):
+        core_catalog = {"ports": {"gba": {"default": "mgba_libretro.dll",
+                                           "cores": [{"file": "mgba_libretro.dll"}]}}}
+        retrobat_catalog = {"ports": {"gba": {"default": "mgba", "emulators": [
+            {"emulator": "mgba", "display": "mGBA", "available": True}]}}}
+        self.assertEqual(emulator_backend({}, "gba", core_catalog, retrobat_catalog),
+                         "retroarch")
+        self.assertEqual(emulator_backend({}, "switch", core_catalog,
+                                          {"ports": {"switch": {"default": "ryujinx",
+                                                                "emulators": [
+                                                                    {"emulator": "ryujinx",
+                                                                     "display": "Ryujinx",
+                                                                     "available": True}]}}}),
+                         "retrobat")
+        forced = {"emulator_backend_map": {"gba": "retrobat"}}
+        self.assertEqual(emulator_backend(forced, "gba", core_catalog, retrobat_catalog),
+                         "retrobat")
+
+    def test_load_retrobat_catalog_rejects_missing_or_invalid_files(self):
+        self.assertEqual(load_retrobat_catalog(self.root), {})
+        (self.root / "retrobat_systems.json").write_text('{"ports": 3}', encoding="utf-8")
+        self.assertEqual(load_retrobat_catalog(self.root), {})
+        save_json(self.root / "retrobat_systems.json", {"ports": {"switch": {}}})
+        self.assertIn("switch", load_retrobat_catalog(self.root)["ports"])
 
     def test_load_core_catalog_rejects_missing_or_invalid_files(self):
         self.assertEqual(load_core_catalog(self.root), {})

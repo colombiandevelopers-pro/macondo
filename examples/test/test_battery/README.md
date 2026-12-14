@@ -1,7 +1,7 @@
 # Batería de validación del motor Macondo
 
 `main.maco` es un único guion con **UX adaptada por resolución** que valida en
-**los 34 ports emulables** que el motor renderiza correctamente (píxeles no
+**los 35 ports emulables** que el motor renderiza correctamente (píxeles no
 negros), anima sprites, procesa física/colisiones/HUD/matemáticas/cadenas
 (según capacidades) y emite muestras de audio no nulas.
 
@@ -27,6 +27,7 @@ tiempo de compilación usando `MACONDO_SCREEN_W` y `MACONDO_SCREEN_H`:
 - **Portátiles medios (ancho ≤ 240):** WonderSwan (`224×144`), GBA (`240×160`).
 - **Consolas/micros 256–280 px:** NES (`256×240`), SMS/SG-1000/Coleco/MSX/ZX (`256×192`), PCE (`256×224`), Apple II (`280×192`).
 - **Resolución completa 320 px:** Escritorio, PS1, Dreamcast, Saturn, N64, Jaguar (`320×240`), Genesis, Neo Geo (`320×224`), SNES (virtual `320×240`), C64, CPC (`320×200`), Vectrex (`320×240` virtual).
+- **Nintendo DS:** lienzo lógico `320×240`, escalado a la pantalla `256×192`.
 - **Nano especiales:** Atari 2600 (escena de 2 entidades sin texto) e Intellivision (HUD compacto de 20 columnas para BACKTAB).
 
 ## Recursos
@@ -53,10 +54,13 @@ python examples/test/test_battery/make_assets.py
 `tools/test_battery.py` compila el guion para cada port, lo ejecuta en su core
 libretro (o en `tools/console_hw_headless.c` con WGL/OpenGL FBO para Dreamcast,
 MAME standalone para Neo Geo y la VM real para Windows) y valida render y audio:
+en Nintendo DS usa NooDS y comprueba además que cambien los píxeles del área de
+juego entre dos capturas, para detectar sprites congelados.
 
 ```powershell
-python tools/test_battery.py --workers 1       # todos los 34 ports (secuencial)
+python tools/test_battery.py --workers 1       # todos los 35 ports (secuencial)
 python tools/test_battery.py --ports gba,nes,ps1,dreamcast,vic20,intv,atari7800
+python tools/test_battery.py --ports nds       # homebrew NDS + movimiento de sprites
 # Neo Geo usa MAME standalone (configurable con MACO_MAME):
 $env:MACO_MAME = 'C:/Users/Incheon/Downloads/emulators/neogeo mame0289b_x64/mame.exe'
 python tools/test_battery.py --ports neogeo

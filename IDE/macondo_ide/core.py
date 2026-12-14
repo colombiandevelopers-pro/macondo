@@ -11,6 +11,7 @@ import re
 import shutil
 import sys
 import tempfile
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
@@ -33,14 +34,19 @@ PORTS = {"windows": ".exe", "linux": "", "macos": "",
          "gbc": ".gbc", "sms": ".sms", "gg": ".gg", "pce": ".pce", "sg1000": ".sg", "coleco": ".col",
          "msx": ".rom", "atari8": ".xex", "atari5200": ".a52", "lynx": ".lnx", "c64": ".prg", "wswan": ".ws",
          "zx": ".tap", "cpc": ".dsk", "apple2": ".dsk", "bbc": ".ssd", "vic20": ".prg", "atari7800": ".a78",
-         "ngpc": ".ngc"}
-# Cached catalogue written by IDE/retroarch_cores.py.  The editor reads this
-# file at startup instead of scanning RetroArch's cores and .info files.
+         "ngpc": ".ngc", "msdos": ".exe", "portmaster": ".zip", "wasm": ".html",
+         "gamecube": ".dol", "wii": ".dol", "nds": ".nds", "3ds": ".3dsx", "switch": ".nro",
+         "ps2": ".elf", "psp": ".pbp", "xbox": ".xbe", "android": ".apk"}
+# Cached catalogues.  retroarch_cores.py and retrobat_systems.py write these
+# files; the editor reads them at startup instead of scanning emulators.
 CORE_CATALOG_FILE = "retroarch_cores.json"
+RETROBAT_CATALOG_FILE = "retrobat_systems.json"
 EXPERIMENTAL_PORTS = {"dreamcast", "saturn", "n64", "jaguar", "neogeo", "gb", "nes", "gbc", "sms", "gg", "pce",
                       "sg1000", "coleco", "msx", "atari8", "atari5200", "lynx", "c64", "wswan",
-                      "zx", "cpc", "apple2", "bbc", "vic20", "atari7800", "ngpc",
-                      "vectrex", "intv", "atari2600"}
+                      "zx", "cpc", "apple2", "bbc", "vic20", "atari7800", "ngpc", "msdos",
+                      "portmaster", "wasm", "vectrex", "intv", "atari2600",
+                      "gamecube", "wii", "nds", "3ds", "switch",
+                      "ps2", "psp", "xbox", "android"}
 # Short explanations shown in the export dialog.
 PORT_NOTES = {
     "dreamcast": "Self-boot MIL-CD (.cdi); graphics/audio are files on the disc, not embedded in the ELF. .elf is diagnostic only.",
@@ -72,9 +78,21 @@ PORT_NOTES = {
     "vic20": "Native 6502; VIC-I character playfield, software sprites, colour RAM and VIC tones; needs 8 KiB+ RAM (.prg).",
     "atari7800": "Native 6502; Maria 160A direct window (160x64), TIA tones and joystick; 4 KiB RAM profile (.a78).",
     "ngpc": "Native TLCS-900/H; K2GE 2bpp tiles, 64 sprites, 16 palettes, streamed columns and T6W28 tones (.ngc).",
+    "msdos": "Native 32-bit DJGPP + Allegro 4; 320x240 RGB565 software framebuffer, Sound Blaster/PCM WAV audio and .SAV persistence (.exe).",
+    "portmaster": "Native aarch64 (glibc 2.31) + SDL2 + OpenGL ES 2.0; dynamic screen scaling, gamecontrollerdb.txt and launch script (.zip).",
+    "wasm": "Native WebAssembly (Emscripten + SDL2); self-contained HTML5 canvas, WebAudio PCM and localStorage persistence (.html).",
     "vectrex": "Native 6809 Nano runtime; vector shapes, BIOS text, 8 entities, original kernel (no BIOS ROM included).",
     "intv": "Native CP1610 Nano runtime; STIC cards, four entities, text/score, hand controller and PSG beep. Needs exec.bin/grom.bin.",
     "atari2600": "Native 6507 Nano runtime; two entities, TIA playfield graphics, joystick fire and TIA beep, no in-game text (README/port note).",
+    "gamecube": "Native AOT (devkitPPC/libogc); 320x240 RGB565 GX texture, AESND PCM and 2048-byte memory-card saves (.dol).",
+    "wii": "Native AOT (devkitPPC/libogc); 320x240 GX texture, AESND PCM, Wii Remote input and sd:/ MCS3 saves (.dol).",
+    "nds": "Native AOT (devkitARM/libnds); 320x240 BGR555 canvas on the mode-5 bitmap BG, maxmod PCM and sd:/ saves (.nds).",
+    "3ds": "Native AOT (devkitARM/libctru); 320x240 canvas on the top screen, NDSP PCM and sdmc:/ MCS3 saves (.3dsx).",
+    "switch": "Native AOT (devkitA64/libnx); 320x240 canvas scaled to 720p, audout PCM and MCS3 saves next to the NRO (.nro).",
+    "ps2": "Native AOT; gsKit 320x240 RGB565 framebuffer, audsrv PCM audio and libpad input (.elf for ps2link/PCSX2).",
+    "psp": "Native AOT; GU 320x240 RGB565 framebuffer, hardware PCM audio and controller input (.pbp EBOOT).",
+    "xbox": "Native AOT with nxdk/SDL2; 320x240 scaled to 640x480, queued PCM audio and Xbox controller input (.xbe).",
+    "android": "Native AOT NativeActivity; EGL/GLES2 320x240 canvas, OpenSL ES PCM audio and key/gamepad input (.apk).",
 }
 
 
@@ -85,8 +103,13 @@ def port_label(port: str) -> str:
              "atari5200": "Atari 5200", "lynx": "Atari Lynx", "c64": "Commodore 64",
              "wswan": "WonderSwan", "msx": "MSX", "zx": "ZX Spectrum", "cpc": "Amstrad CPC",
              "apple2": "Apple II", "bbc": "BBC Micro", "vic20": "Commodore VIC-20",
-             "atari7800": "Atari 7800", "ngpc": "Neo Geo Pocket Color",
-             "vectrex": "Vectrex", "intv": "Intellivision", "atari2600": "Atari 2600"}.get(
+             "atari7800": "Atari 7800", "ngpc": "Neo Geo Pocket Color", "msdos": "MS-DOS",
+             "portmaster": "PortMaster", "wasm": "WebAssembly",
+             "vectrex": "Vectrex", "intv": "Intellivision", "atari2600": "Atari 2600",
+             "gamecube": "GameCube", "wii": "Wii", "nds": "Nintendo DS",
+             "3ds": "Nintendo 3DS", "switch": "Switch",
+             "ps2": "PlayStation 2", "psp": "PlayStation Portable",
+             "xbox": "Xbox", "android": "Android"}.get(
         port, port.upper() if port in {"gb", "nes", "gba", "snes", "ps1"} else port.capitalize())
     return label + (" (experimental)" if port in EXPERIMENTAL_PORTS else "")
 
@@ -128,12 +151,23 @@ def default_retroarch() -> str:
     return "retroarch"
 
 
+def default_retrobat() -> str:
+    """Return the RetroBat installation directory configured for this machine."""
+    candidates = [os.environ.get("RETROBAT", ""), "C:/retrobat", "C:/RetroBat"]
+    for value in candidates:
+        if value and Path(value).expanduser().is_dir():
+            return str(Path(value).expanduser())
+    return ""
+
+
 def default_settings() -> dict:
     engine = IDE_ROOT.parent
     suffix = ".exe" if sys.platform == "win32" else ""
     return {"engine_root": str(engine), "compiler": str(engine / ("macoc" + suffix)),
             "runtime": str(engine / ("macorun" + suffix)),
             "retroarch": default_retroarch(), "retroarch_core_map": {},
+            "retrobat": default_retrobat(), "retrobat_emulator_map": {},
+            "emulator_backend_map": {},
             "font_size": 11,
             "tab_width": 4, "word_wrap": False, "restore_session": True,
             "search_globs": "*.maco;*.m8t;*.h;*.hpp;*.c;*.cpp;*.json;*.xml;*.txt;*.md;*.config;*.tmx;*.tsx;*.tmj;*.tsj",
@@ -143,6 +177,12 @@ def default_settings() -> dict:
 def load_core_catalog(config_dir: Path) -> dict:
     """Read the per-port core catalogue cached by IDE/retroarch_cores.py."""
     data = load_json(Path(config_dir) / CORE_CATALOG_FILE, {})
+    return data if isinstance(data, dict) and isinstance(data.get("ports"), dict) else {}
+
+
+def load_retrobat_catalog(config_dir: Path) -> dict:
+    """Read the system/emulator catalogue cached by IDE/retrobat_systems.py."""
+    data = load_json(Path(config_dir) / RETROBAT_CATALOG_FILE, {})
     return data if isinstance(data, dict) and isinstance(data.get("ports"), dict) else {}
 
 
@@ -168,7 +208,23 @@ def core_files(catalog: dict, port: str) -> list[str]:
 def default_core(catalog: dict, port: str) -> str:
     entry = (catalog.get("ports") or {}).get(port) if isinstance(catalog, dict) else None
     value = entry.get("default", "") if isinstance(entry, dict) else ""
-    files = core_files(catalog, port)
+    records = core_records(catalog, port)
+    files = [record["file"] for record in records]
+    if port == "nds":
+        # NooDS boots homebrew ROMs without a retail BIOS and correctly advances
+        # the NDS framebuffer loop used by Macondo's native .nds exports.
+        homebrew = next((record["file"] for record in records
+                         if record["file"].lower().startswith("noods")), "")
+        if homebrew:
+            return homebrew
+    if port == "ps2":
+        # LRPS2 (pcsx2_libretro.dll) presents black frames for PS2 ELF
+        # homebrew in RetroArch. PCEE2 uses the upstream Vulkan output path
+        # and renders the native PS2 exports correctly.
+        homebrew = next((record["file"] for record in records
+                         if record["file"].lower().startswith("pcee2")), "")
+        if homebrew:
+            return homebrew
     return value if value in files else (files[0] if files else "")
 
 
@@ -179,6 +235,76 @@ def selected_core(settings: dict, catalog: dict, port: str) -> str:
     if isinstance(chosen, str) and chosen in files:
         return chosen
     return default_core(catalog, port)
+
+
+def retrobat_key(record: dict) -> str:
+    """Stable identifier for one emulator/core pair in the RetroBat catalogue."""
+    emulator = str(record.get("emulator") or record.get("name") or "").strip()
+    core = str(record.get("core") or "").strip()
+    return f"{emulator}:{core}" if core else emulator
+
+
+def retrobat_choices(catalog: dict, port: str) -> list[dict]:
+    """Return the RetroBat emulators declared for one Macondo port."""
+    entry = (catalog.get("ports") or {}).get(port) if isinstance(catalog, dict) else None
+    items = entry.get("emulators", []) if isinstance(entry, dict) else []
+    records = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        emulator = str(item.get("emulator") or item.get("name") or "").strip()
+        if not emulator:
+            continue
+        core = str(item.get("core") or "").strip()
+        display = str(item.get("display") or emulator)
+        records.append({"emulator": emulator, "core": core, "display": display,
+                        "key": retrobat_key({"emulator": emulator, "core": core}),
+                        "available": bool(item.get("available", True))})
+    return records
+
+
+def retrobat_default(catalog: dict, port: str) -> str:
+    """Return the preferred RetroBat emulator key for one port."""
+    entry = (catalog.get("ports") or {}).get(port) if isinstance(catalog, dict) else None
+    value = str(entry.get("default", "")) if isinstance(entry, dict) else ""
+    records = retrobat_choices(catalog, port)
+    keys = [record["key"] for record in records]
+    if value in keys:
+        return value
+    available = next((record for record in records if record["available"]), None)
+    return available["key"] if available else (keys[0] if keys else "")
+
+
+def selected_retrobat(settings: dict, catalog: dict, port: str) -> dict | None:
+    """Choose the user's RetroBat emulator override, else the detected default."""
+    records = retrobat_choices(catalog, port)
+    wanted = str((settings.get("retrobat_emulator_map") or {}).get(port, ""))
+    chosen = next((record for record in records if record["key"] == wanted), None)
+    if chosen:
+        return chosen
+    default = retrobat_default(catalog, port)
+    return next((record for record in records if record["key"] == default),
+                records[0] if records else None)
+
+
+def emulator_backend(settings: dict, port: str, catalog: dict | None = None,
+                     retrobat_catalog: dict | None = None) -> str:
+    """Return ``retroarch``, ``retrobat`` or an empty string for one port.
+
+    An explicit choice in ``emulator_backend_map`` always wins.  Otherwise the
+    IDE prefers RetroArch when a compatible core is cached and falls back to
+    RetroBat when no core exists but one of its emulators does.
+    """
+    catalog = catalog or {}
+    retrobat_catalog = retrobat_catalog or {}
+    forced = str((settings.get("emulator_backend_map") or {}).get(port, "")).lower()
+    if forced in ("retroarch", "retrobat"):
+        return forced
+    if core_files(catalog, port):
+        return "retroarch"
+    if any(record["available"] for record in retrobat_choices(retrobat_catalog, port)):
+        return "retrobat"
+    return ""
 
 
 @dataclass
@@ -259,8 +385,82 @@ def build_command(settings: dict, source: Path, output: Path, port: str | None =
     return str(compiler), args, str(root)
 
 
-def emulator_command(settings: dict, port: str, rom: Path,
-                     catalog: dict | None = None) -> tuple[str, list[str], str]:
+def export_filename(source: Path, port: str) -> str:
+    """Suggest a target-compatible output filename for an exported script."""
+    suffix = PORTS[port]
+    if port == "msdos":
+        clean = re.sub(r"[^A-Za-z0-9_]", "_", source.stem).strip("_") or "game"
+        stem = f"{clean}_dos" if len(clean) <= 4 else clean[:8]
+        return f"{stem}{suffix}"
+    return f"{source.stem}-{port}{suffix}"
+
+
+def _is_dos_8_3_exe(name: str) -> bool:
+    stem, ext = os.path.splitext(name)
+    return ext.lower() == ".exe" and 1 <= len(stem) <= 8 and bool(re.fullmatch(r"[A-Za-z0-9_-]+", stem))
+
+
+def _dosbox_pure_package(rom: Path) -> Path:
+    bundle = rom.with_suffix(".zip")
+    rom_stat = rom.stat()
+    if bundle.is_file() and bundle.stat().st_mtime >= rom_stat.st_mtime:
+        return bundle
+    fd, temporary = tempfile.mkstemp(prefix=".macondo-dos-", suffix=".zip", dir=rom.parent)
+    os.close(fd)
+    try:
+        with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.write(rom, "GAME.EXE")
+        os.replace(temporary, bundle)
+    except Exception:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+    return bundle
+
+
+def _xbox_disc(emulator: str, rom: Path) -> Path:
+    """Return the xISO companion xemu needs, or keep the .xbe for other emulators.
+
+    xemu opens Xbox disc images (xdvdfs/xiso) and does not launch a bare XBE.
+    Macondo writes ``<game>.iso`` next to every exported ``<game>.xbe``.
+    Cxbx-Reloaded still accepts the .xbe, so only xemu/xbased are rewritten.
+    """
+    if rom.suffix.lower() != ".xbe":
+        return rom
+    if not any(name in emulator.lower() for name in ("xemu", "xbased")):
+        return rom
+    iso = rom.with_suffix(".iso")
+    if iso.is_file():
+        return iso
+    raise ValueError(f"xemu needs the xISO companion {iso.name}, but it is missing. "
+                     "Re-export the game so Macondo writes it, and run "
+                     "python tools/setup_next_ports.py if extract-xiso is not installed.")
+
+
+RETROARCH_LAUNCH_CONFIG = "macondo-retroarch-launch.cfg"
+
+
+def retroarch_launch_config() -> Path | None:
+    """Write the appendconfig that keeps IDE-launched games running.
+
+    RetroArch's ``pause_nonactive`` pauses the core as soon as its window loses
+    focus.  The IDE starts the emulator detached, so the editor keeps focus and
+    the game froze on its first frame (black on GameCube/Wii, white on NDS).
+    An appendconfig disables that pause for the launch only.
+    """
+    path = Path(tempfile.gettempdir()) / RETROARCH_LAUNCH_CONFIG
+    try:
+        path.write_text(
+            'pause_nonactive = "false"\n'
+            'config_save_on_exit = "false"\n',
+            encoding="utf-8",
+        )
+    except OSError:
+        return None
+    return path
+
+
+def _retroarch_command(settings: dict, port: str, rom: Path,
+                       catalog: dict | None = None) -> tuple[str, list[str], str]:
     """Build a RetroArch command for one exported ROM, or raise ValueError."""
     catalog = catalog or {}
     core_name = selected_core(settings, catalog, port)
@@ -294,4 +494,142 @@ def emulator_command(settings: dict, port: str, rom: Path,
             raise ValueError(f"Geolith requires {neo}. Re-export the Neo Geo project to generate it.")
     if not rom.is_file():
         raise ValueError(f"The exported file does not exist: {rom}")
-    return str(emulator), ["-L", str(core), str(rom.resolve())], str(emulator.parent)
+    if port == "xbox":
+        rom = _xbox_disc(core.name, rom)
+    if port == "msdos" and core.name.lower().startswith("dosbox_pure") and not _is_dos_8_3_exe(rom.name):
+        # DOSBox Pure executes the filename literally on its mounted DOS drive,
+        # which rejects names longer than 8.3 unless wrapped inside a ZIP.
+        rom = _dosbox_pure_package(rom)
+    args = []
+    launch_config = retroarch_launch_config()
+    if launch_config is not None:
+        args.append(f"--appendconfig={launch_config}")
+    args += ["-L", str(core), str(rom.resolve())]
+    return str(emulator), args, str(emulator.parent)
+
+
+def retrobat_launcher(settings: dict, catalog: dict | None = None) -> Path:
+    """Resolve RetroBat's emulatorLauncher executable from settings/cache."""
+    catalog = catalog or {}
+    raw = str(catalog.get("launcher") or settings.get("retrobat") or "").strip()
+    candidates = []
+    if raw:
+        path = Path(raw).expanduser()
+        if path.is_dir():
+            candidates.append(path / "emulationstation" / "emulatorLauncher.exe")
+            candidates.append(path / "EmulationStation" / "emulatorLauncher.exe")
+        else:
+            candidates.append(path)
+            if path.parent.name.lower() == "emulationstation":
+                candidates.insert(0, path)
+    candidates.append(Path("C:/retrobat/emulationstation/emulatorLauncher.exe"))
+    candidates.append(Path("C:/RetroBat/emulationstation/emulatorLauncher.exe"))
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[0]
+
+
+def retrobat_dolphin_executable(settings: dict, catalog: dict | None = None) -> Path | None:
+    """Find RetroBat's standalone Dolphin binary for direct homebrew DOL launch."""
+    catalog = catalog or {}
+    root = str(catalog.get("retrobat") or settings.get("retrobat") or "").strip()
+    candidates = []
+    if root:
+        path = Path(root).expanduser()
+        if path.name.lower() == "emulatorlauncher.exe":
+            path = path.parent.parent
+        candidates.extend((
+            path / "emulators" / "dolphin-emu" / "Dolphin.exe",
+            path / "emulators" / "dolphin" / "Dolphin.exe",
+        ))
+    launcher = retrobat_launcher(settings, catalog)
+    if launcher.parent.name.lower() == "emulationstation":
+        root = launcher.parent.parent
+        candidates.append(root / "emulators" / "dolphin-emu" / "Dolphin.exe")
+    return next((candidate for candidate in candidates if candidate.is_file()), None)
+
+
+def _dolphin_homebrew_command(settings: dict, port: str, rom: Path,
+                              catalog: dict) -> tuple[str, list[str], str] | None:
+    """Launch a DOL in standalone Dolphin without its pause-on-focus-loss setting."""
+    rom = Path(rom).expanduser()
+    if port not in ("gamecube", "wii") or rom.suffix.lower() != ".dol":
+        return None
+    choice = selected_retrobat(settings, catalog, port)
+    if not choice or choice["emulator"].lower() not in ("dolphin", "dolphin-emu"):
+        return None
+    dolphin = retrobat_dolphin_executable(settings, catalog)
+    if not dolphin:
+        return None
+    if not rom.is_file():
+        raise ValueError(f"The exported file does not exist: {rom}")
+    return (str(dolphin),
+            ["-C", "Interface.PauseOnFocusLost=False", "-e", str(rom.resolve())],
+            str(dolphin.parent))
+
+
+def _retrobat_command(settings: dict, port: str, rom: Path,
+                      catalog: dict | None = None) -> tuple[str, list[str], str]:
+    """Build a RetroBat emulatorLauncher command for one exported ROM."""
+    catalog = catalog or {}
+    entry = (catalog.get("ports") or {}).get(port)
+    if not isinstance(entry, dict):
+        raise ValueError(f"RetroBat does not provide a system for {port_label(port)}. "
+                         "Run IDE/retrobat_systems.py after installing RetroBat.")
+    choice = selected_retrobat(settings, catalog, port)
+    if not choice:
+        raise ValueError(f"No RetroBat emulator is available for {port_label(port)}. "
+                         "Run IDE/retrobat_systems.py to rebuild the emulator list.")
+    if not choice.get("available", True):
+        raise ValueError(f"RetroBat reports that {choice['display']} is not installed. "
+                         "Install it in RetroBat or rebuild the emulator list.")
+    launcher = retrobat_launcher(settings, catalog)
+    if not launcher.is_file():
+        raise ValueError("RetroBat launcher not found. Set the RetroBat directory in Macondo > Settings.")
+    rom = Path(rom).expanduser()
+    if not rom.is_file():
+        raise ValueError(f"The exported file does not exist: {rom}")
+    if port == "xbox":
+        rom = _xbox_disc(str(choice.get("emulator") or ""), rom)
+    system = str(entry.get("system") or port)
+    args = ["-system", system, "-emulator", choice["emulator"]]
+    if choice.get("core"):
+        args += ["-core", choice["core"]]
+    args += ["-rom", str(rom.resolve())]
+    return str(launcher), args, str(launcher.parent)
+
+
+def emulator_command(settings: dict, port: str, rom: Path, catalog: dict | None = None,
+                     retrobat_catalog: dict | None = None) -> tuple[str, list[str], str]:
+    """Build the command for one exported ROM using the selected backend.
+
+    The IDE uses RetroArch when a compatible cached core exists and RetroBat
+    otherwise.  ``emulator_backend_map`` can force either backend per port.
+    """
+    catalog = catalog or {}
+    retrobat_catalog = retrobat_catalog or {}
+    backend = emulator_backend(settings, port, catalog, retrobat_catalog)
+    if backend == "retrobat":
+        dolphin_command = _dolphin_homebrew_command(
+            settings, port, rom, retrobat_catalog)
+        if dolphin_command:
+            return dolphin_command
+        return _retrobat_command(settings, port, rom, retrobat_catalog)
+    if backend == "retroarch":
+        try:
+            return _retroarch_command(settings, port, rom, catalog)
+        except ValueError:
+            forced = str((settings.get("emulator_backend_map") or {}).get(port, "")).lower()
+            fallback = any(record["available"] for record in retrobat_choices(retrobat_catalog, port))
+            if forced == "retroarch" or not fallback:
+                raise
+            # The cached core may have been removed: use RetroBat if it can run it.
+            return _retrobat_command(settings, port, rom, retrobat_catalog)
+    has_catalog = bool((catalog.get("ports") or {}).get(port) or
+                       (retrobat_catalog.get("ports") or {}).get(port))
+    if not has_catalog:
+        raise ValueError("No emulator catalogue is available. Run IDE/retroarch_cores.py "
+                         "and/or IDE/retrobat_systems.py from the engine directory, then reopen the IDE.")
+    raise ValueError(f"No compatible RetroArch core or RetroBat emulator is installed for "
+                     f"{port_label(port)}. Rebuild the emulator lists to refresh them.")

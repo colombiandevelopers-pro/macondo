@@ -21,7 +21,7 @@ libtonc = /opt/devkitpro/libtonc
 gbafix = /opt/devkitpro/tools/bin/gbafix
 ```
 
-The checked-in Windows settings reflect the tools found on the current machine. Python is installed outside `.toolchain`; devkitARM, libtonc, gbafix, MSYS2 and the Wonderful Toolchain are under `.toolchain/devkitPro` (Wonderful is at `.toolchain/devkitPro/msys2/opt/wonderful`). Update the paths when moving the project, or install tools elsewhere and point the configuration there. Normal exports do not download or install SDKs. The optional `tools/bootstrap_console_sdks.py` downloads source snapshots for the new experimental ports into `.toolchain`; `tools/setup_n64_sdk.py` builds the downloaded N64 SDK locally; `tools/setup_wave2_windows.py` downloads z88dk 2.5 and AppleCommander 1.9.0 for the ZX/CPC/Apple II ports; `tools/setup_ngpc_windows.py` installs the open-source NgpCraft TLCS-900/H toolchain for Neo Geo Pocket Color. See [the new console port status](src/ports/CONSOLE_PORTS.md). To bootstrap Python, `macoc` selects a nonempty host `python`, then `[common]` `python`, then `MACO_PYTHON`, then `python3` on `PATH`. An explicitly configured but missing Python is an error. Python 3.9 or later is required for exports; compiling P-code alone does not require Python or a console SDK. If the file is absent, the build driver warns and uses defaults.
+The checked-in Windows settings reflect the tools found on the current machine. Python is installed outside `.toolchain`; devkitARM, libtonc, gbafix, MSYS2 and the Wonderful Toolchain are under `.toolchain/devkitPro` (Wonderful is at `.toolchain/devkitPro/msys2/opt/wonderful`). Update the paths when moving the project, or install tools elsewhere and point the configuration there. Normal exports do not download or install SDKs. The optional `tools/bootstrap_console_sdks.py` downloads source snapshots for the new experimental ports into `.toolchain`; `tools/setup_n64_sdk.py` builds the downloaded N64 SDK locally; `tools/setup_wave2_windows.py` downloads z88dk 2.5 and AppleCommander 1.9.0 for the ZX/CPC/Apple II ports; `tools/setup_ngpc_windows.py` installs the open-source NgpCraft TLCS-900/H toolchain for Neo Geo Pocket Color; `tools/setup_next_ports.py` downloads PS2DEV, PSPDEV, nxdk/LLVM and the Android NDK/SDK. See [the new console port status](src/ports/CONSOLE_PORTS.md) and [PS2/PSP/Xbox/Android](documentation/NEXT_PORTS.md). To bootstrap Python, `macoc` selects a nonempty host `python`, then `[common]` `python`, then `MACO_PYTHON`, then `python3` on `PATH`. An explicitly configured but missing Python is an error. Python 3.9 or later is required for exports; compiling P-code alone does not require Python or a console SDK. If the file is absent, the build driver warns and uses defaults.
 
 Use a toolchain built for the **host operating system and CPU**. The Windows SDK binaries currently under `.toolchain` cannot run natively on Linux or macOS. Install native equivalents and configure the corresponding section. Executable formats and architectures must be compatible with the host.
 
@@ -50,6 +50,7 @@ Use a toolchain built for the **host operating system and CPU**. The Windows SDK
 | Jaguar (experimental) | Generic m68k-elf GCC/binutils/libgcc (Windows reuses SGDK's tools in `.toolchain`), freestanding GNU startup and local COFF packager. Native AOT events, pre-rendered maps, blitter sprites and .m8t tones; BigPEmu smoke-tested with `platform8bit`. Scores currently stay in RAM. |
 | SG-1000, ColecoVision (experimental) | SDCC Z80 compiler, ASxxxx assembler, makebin and `z80.lib` from the existing GBDK installation in `.toolchain`. Original freestanding startup; no additional SDK needed. ColecoVision requires a BIOS supplied by the user to test in Mesen. |
 | Neo Geo AES/MVS (experimental) | Original GPL-2.0 freestanding m68k CRT, M1 Z80 ADPCM-A driver, generic m68k tools and local chip/software-list packager. Default AOT export uses `platform8bit`, hardware map strips and PCM WAV converted to ADPCM-A; scores stay in RAM. MAME requires the ZIP and companion XML. Explicit `.project` retains the VM/BRAM/card SDK project. |
+| PS2, PSP, Xbox, Android (experimental) | ps2dev/gsKit, pspdev, nxdk + LLVM + SDL2, and the Android NDK/SDK. Run `python tools/setup_next_ports.py` to download the pinned SDKs into `.toolchain`; it also builds nxdk's `extract-xiso` under `.toolchain/next/xbox/tools` for xemu xISO images. All four share the native RGB565 AOT runtime; see [NEXT_PORTS.md](documentation/NEXT_PORTS.md). |
 
 SGDK and PVSnesLib Makefiles do not reliably support spaces in the SDK or project installation directory; the driver rejects such paths. Other paths, including Python, source files and outputs, may contain spaces. SNES builds clean generated files in `src/ports/snes_native`; the other intermediate files are placed in `build/exports/<port>`. Genesis uses a generated project under `build/exports/genesis`, not inside the SDK. Build directories are shared per port; do not run exports for the same port concurrently.
 
@@ -78,6 +79,10 @@ The Makefiles used to build the compiler itself have their own compiler/Raylib s
 ./macoc --port genesis examples/platform/platform_game.maco game.bin
 ./macoc --port snes examples/platform/platform_game.maco game.sfc
 ./macoc --port ps1 examples/platform/platform_game.maco game.cue
+./macoc --port ps2 examples/beginner/platform8bitcolor/main.maco game.elf
+./macoc --port psp examples/beginner/platform8bitcolor/main.maco game.pbp
+./macoc --port xbox examples/beginner/platform8bitcolor/main.maco game.xbe
+./macoc --port android examples/beginner/platform8bitcolor/main.maco game.apk
 ```
 
 The output argument is optional. `macoc path/to/game.maco` writes `path/to/game.pcode`, next to the source rather than in the current working directory. `macoc --port gba path/to/game.maco` also writes P-code there without requiring the GBA SDK. An explicit output argument keeps its existing behavior.
@@ -148,6 +153,8 @@ python3 -m unittest discover -s tools -p 'test_audio_formats.py'
 python3 -m unittest discover -s tools -p 'test_audio_conversion.py'
 python3 -m unittest discover -s tools -p 'test_compiler_diagnostics.py'
 python3 -m unittest discover -s tools -p 'test_ps1*.py'
+python3 -m unittest tools.test_next_ports -v
+python3 tools/validate_next_ports.py
 ```
 
 Set `MACO_TEST_COMPILER` to the absolute path of a freshly built `macoc` to enable the compiler/configuration integration cases in `test_build_port.py`. Console integration tests require actual SDKs and are host-specific; successful cross-platform source handling does not prove that the configured SDK supports that host.

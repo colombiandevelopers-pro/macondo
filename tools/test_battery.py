@@ -94,7 +94,11 @@ PORTS = [
     dict(port='vectrex', core='vecx_libretro', suffix='.vec', frames=2000,
          min_nonblack=1),
     dict(port='intv', core='freeintv_libretro', suffix='.int',
-         firmware=['exec.bin', 'grom.bin'], frames=450),
+          firmware=['exec.bin', 'grom.bin'], frames=450),
+    # Native homebrew uses NooDS: the melonDS libretro variants currently
+    # stall this AOT runtime in their PXI/VCOUNT emulation path.
+    dict(port='nds', core='noods_libretro', suffix='.nds', frames=240,
+         motion_probe_frames=40, requires_nds_sdk=True),
 ]
 
 
@@ -177,14 +181,63 @@ def run_emulator(spec, rom, workdir):
         return record
     render_ok = nonblack >= min_nonblack
     audio_ok = peak > 0
-    record['run'] = 'OK' if render_ok and audio_ok else 'FAIL'
+    motion_ok = True
+    if spec.get('motion_probe_frames'):
+        early = workdir / 'frame-early.ppm'
+        probe = run([sys.executable, str(RUNNER), str(path), str(rom), str(early),
+                     '--frames', str(spec['motion_probe_frames']),
+                     '--system-dir', str(SYSTEM)], timeout=900)
+        if probe.returncode == 0:
+            try:
+                first, final = early.read_bytes(), ppm_bytes(ppm)
+                width, height, first_pixels = parse_ppm(first)
+                final_width, final_height, final_pixels = parse_ppm(final)
+                y0 = min(64, height)
+                y1 = min(192, height)
+                if width != final_width or height != final_height or y1 <= y0:
+                    changed = 0
+                else:
+                    start, end = y0 * width * 3, y1 * width * 3
+                    changed = sum(
+                        first_pixels[i:i + 3] != final_pixels[i:i + 3]
+                        for i in range(start, end, 3))
+                motion_ok = changed > 0
+                record['motion_changed_pixels'] = changed
+                record['motion_ok'] = motion_ok
+            except (OSError, ValueError):
+                motion_ok = False
+                record['motion_ok'] = False
+        else:
+            motion_ok = False
+            record['motion_ok'] = False
+            record['log'] += '\n[motion] earlier-frame capture failed: ' + (
+                probe.stdout + probe.stderr)[-1000:]
+    record['run'] = 'OK' if render_ok and audio_ok and motion_ok else 'FAIL'
     record['render_ok'] = render_ok
     record['audio_ok'] = audio_ok
     if not render_ok:
         record['log'] += f'\n[render] {nonblack} non-black pixels < {min_nonblack}'
     if not audio_ok:
         record['log'] += '\n[audio] no non-zero samples captured'
+    if not motion_ok:
+        record['log'] += '\n[motion] sprite playfield did not change between captures'
     return record
+
+
+def parse_ppm(data):
+    """Return P6 dimensions and RGB bytes, validating the header."""
+    parts = data.split(b'\n', 3)
+    if len(parts) != 4 or parts[0] != b'P6' or parts[2] != b'255':
+        raise ValueError('invalid PPM frame')
+    width, height = (int(value) for value in parts[1].split())
+    pixels = parts[3]
+    if width <= 0 or height <= 0 or len(pixels) != width * height * 3:
+        raise ValueError('invalid PPM dimensions')
+    return width, height, pixels
+
+
+def ppm_bytes(path):
+    return Path(path).read_bytes()
 
 
 def run_hw_emulator(spec, rom, workdir):
@@ -314,6 +367,16 @@ def wav_peak(path):
 
 def check(port):
     spec = next(s for s in PORTS if s['port'] == port)
+    if spec.get('requires_nds_sdk'):
+        suffix = '.exe' if os.name == 'nt' else ''
+        nds_cc = (ROOT / '.toolchain/devkitPro/devkitARM/bin' /
+                  f'arm-none-eabi-gcc{suffix}')
+    else:
+        nds_cc = None
+    if nds_cc is not None and not nds_cc.is_file():
+        return {'port': port, 'kind': 'emulator', 'core': spec.get('core'),
+                'suffix': spec.get('suffix'), 'build': 'SKIP',
+                'build_log': 'Missing devkitARM; cannot build the native Nintendo DS ROM.'}
     with tempfile.TemporaryDirectory(prefix=f'battery-{port}-', dir=OUT) as name:
         workdir = Path(name)
         record = {'port': port, 'kind': spec.get('kind', 'emulator'),
@@ -331,8 +394,8 @@ def check(port):
                 record.update(run_hw_emulator(spec, Path(record['rom']), workdir))
             else:
                 record.update(run_emulator(spec, Path(record['rom']), workdir))
-            for ext in ('.ppm', '.wav'):
-                src = workdir / ('frame' + ext)
+            for source, ext in (('frame.ppm', '.ppm'), ('audio.wav', '.wav')):
+                src = workdir / source
                 if src.is_file():
                     dest = OUT / f'{port}{ext}'
                     os.replace(src, dest)
@@ -356,8 +419,8 @@ def markdown(records):
              '`BUILD` = built but not emulated here (no core/firmware, or the core',
              'is not headless-compatible). `FAIL` = a check did not pass.',
              'See `report.json` for the full logs.', '',
-             '| Port | Build | Run | Render | Audio |',
-             '| --- | --- | --- | ---: | ---: |']
+              '| Port | Build | Run | Render | Motion | Audio |',
+              '| --- | --- | --- | ---: | ---: | ---: |']
     for record in records:
         build = record.get('build', '?')
         run_state = record.get('run', '?')
@@ -372,7 +435,9 @@ def markdown(records):
             peak = record.get('audio_peak')
             render = str(nonblack) if nonblack is not None else '-'
             audio = str(peak) if peak is not None else '-'
-        lines.append(f"| {record['port']} | {build} | {run_state} | {render} | {audio} |")
+        motion = str(record.get('motion_changed_pixels', '-'))
+        lines.append(
+            f"| {record['port']} | {build} | {run_state} | {render} | {motion} | {audio} |")
     lines += ['', 'Desktop is exercised through the real VM (music/sound/sprite/text',
               'draw counts), not an emulator. Console `Render`/`Audio` columns are',
               'non-black pixels and peak sample from the libretro capture.',

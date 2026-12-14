@@ -9,6 +9,9 @@
 #ifdef MACONDO_PS1
 #include "../../hal/hal_gfx.h"
 #endif
+#ifdef MACONDO_NATIVE_NDS
+void maco_nds_early_init(void);
+#endif
 
 #ifndef MACO_MAP_COUNT
 #define MACO_MAP_COUNT 2
@@ -27,8 +30,10 @@ uint8_t maco_background_ids[MACO_BACKGROUND_LAYERS];
 uint8_t maco_background_count;
 static uint8_t spawn_depth;
 static uint8_t player;
+static uint8_t script_sprites;
 static uint16_t random_state = 0x79F5u;
 void maco_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
+    if (script_sprites < 255) script_sprites++;
     plat_draw_sprite(graph, x, y, flip);
 }
 #ifdef MACONDO_LOW_RESOURCE
@@ -788,11 +793,17 @@ uint8_t maco_active_count(void) {
     return count;
 }
 
+uint16_t maco_sprite_limit(void) {
+    return MACO_MAX_ENTITIES;
+}
+
 static void render_frame(void) {
-    uint8_t i, tiled = has_tiled(), res;
+    uint8_t i, tiled = has_tiled(), res, submitted;
     int16_t scroll_x = 0, x, y, g;
-    maco_drawn_sprites = 0;
+    maco_drawn_sprites = script_sprites;
+    script_sprites = 0;
     maco_culled_sprites = 0;
+    submitted = maco_drawn_sprites;
     if (tiled) {
         /* Scripts may have destroyed or replaced the player during the step. */
         if (player == MACO_NONE || !maco_active[player] || maco_type[player]) player = find_player();
@@ -815,10 +826,15 @@ static void render_frame(void) {
             maco_culled_sprites++;
             continue;
         }
+        if (submitted >= maco_sprite_limit()) {
+            maco_culled_sprites++;
+            continue;
+        }
 #ifdef MACO_TILED_SPRITE_Y_OFFSET
         if (tiled && maco_type[i] <= 2) y -= MACO_TILED_SPRITE_Y_OFFSET;
 #endif
         plat_draw_sprite((uint8_t)g, x, y, (uint8_t)(maco_p3[i] & 1));
+        submitted++;
         maco_drawn_sprites++;
     }
     maco_draw_hud();
@@ -847,6 +863,7 @@ void maco_native_start(void) {
     maco_pool_count = 0;
     { uint16_t ai; for (ai = 0; ai < MACONDO_ARRAY_CELLS; ++ai) maco_array_cells[ai] = 0; }
     spawn_depth = 0;
+    script_sprites = 0;
     maco_platform_level = 0;
     maco_tilemap_enabled = 0;
 #if MACO_SCRIPT_MAP
@@ -870,11 +887,15 @@ void maco_native_frame(void) {
 
 void maco_run(void) {
     uint8_t i;
+#ifdef MACONDO_NATIVE_NDS
+    maco_nds_early_init();
+#endif
     /* Some console startups do not clear RAM: initialize all runtime state. */
     for (i = 0; i < MACO_MAX_ENTITIES; ++i) { maco_active[i] = 0; maco_gen[i] = 0; maco_type[i] = 0; }
     maco_pool_count = 0;
     { uint16_t ai; for (ai = 0; ai < MACONDO_ARRAY_CELLS; ++ai) maco_array_cells[ai] = 0; }
     spawn_depth = 0;
+    script_sprites = 0;
     maco_platform_level = 0;
     maco_tilemap_enabled = 0;
 #if MACO_SCRIPT_MAP

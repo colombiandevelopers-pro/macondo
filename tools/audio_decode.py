@@ -30,13 +30,19 @@ def ffmpeg_executable():
     return 'ffmpeg'
 
 
+HOST_DECODE_PORTS = {
+    'ps1', 'dreamcast', 'msdos', 'portmaster', 'wasm', 'gamecube', 'wii',
+    'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android',
+}
+
+
 @contextmanager
 def pcm_source(path, port):
     path = Path(path)
     suffix = path.suffix.lower()
-    if suffix != '.wav' and (port not in ('ps1', 'dreamcast') or suffix not in ('.ogg', '.mp3')):
+    if suffix != '.wav' and (port not in HOST_DECODE_PORTS or suffix not in ('.ogg', '.mp3')):
         raise ValueError(f'{port} audio requires PCM WAV' +
-                         (' or OGG/MP3' if port in ('ps1', 'dreamcast') else '') + f': {path}')
+                         (' or OGG/MP3' if port in HOST_DECODE_PORTS else '') + f': {path}')
     if not path.is_file():
         raise ValueError(f'Audio source does not exist: {path}')
     if suffix == '.wav':

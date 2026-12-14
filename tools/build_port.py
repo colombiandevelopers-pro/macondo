@@ -3,7 +3,10 @@
 
 """Build Macondo desktop executables and console ports using maco.config."""
 import argparse
+import base64
 import configparser
+import hashlib
+import json
 import os
 import re
 import shlex
@@ -12,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 
@@ -1644,6 +1648,391 @@ def ngpc(config, source, pcode, output):
           f'{translator.array_cells} array cells')
 
 
+def msdos(config, source, pcode, output):
+    """MS-DOS (32-bit DJGPP + Allegro 4): RGB565 software framebuffer and PCM WAV/OGG/MP3."""
+    if output.suffix.lower() != '.exe':
+        raise BuildError('msdos: output must be .exe or .pcode.')
+    djgpp = config.directory('djgpp', '.toolchain/djgpp/djgpp', 'bin/i586-pc-msdosdjgpp-gcc' + ('.exe' if config.host == 'windows' else ''))
+    allegro = config.directory('allegro4', '.toolchain/allegro4/DOSlegro-main', 'lib/liballeg.a')
+    if not (allegro / 'include' / 'allegro.h').is_file():
+        raise BuildError(f'Missing Allegro 4 headers in {allegro / "include"}')
+    suffix = '.exe' if config.host == 'windows' else ''
+    cc = require_file(djgpp / 'bin' / ('i586-pc-msdosdjgpp-gcc' + suffix), 'DJGPP compiler', 'djgpp', config)
+    from native_aot import generate, feature_defines
+    from make_console_assets import compile_assets
+    from console_font import write_header
+    import hashlib
+    build = config.root / 'build/exports/msdos-native'
+    build.mkdir(parents=True, exist_ok=True)
+    pcode_bytes = pcode.read_bytes()
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'background', 'script_map', 'mode'}
+    entities = 64
+    code, program, translator = generate(pcode_bytes, 'msdos', caps, entities, max_array_cells=4096)
+    (build / 'maco_game.c').write_text(code, encoding='ascii')
+    try:
+        namespace = source.resolve().relative_to(config.root).as_posix()
+    except ValueError:
+        namespace = source.parent.name + '/' + source.name
+    save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+    title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_' for c in source.stem.upper())[:16].ljust(16)
+    (build / 'maco_config.h').write_text(
+        f'#pragma once\n#define MACO_MAX_ENTITIES {entities}\n'
+        '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
+        '#define MACO_USE_STRINGS 1\n'
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator),
+        encoding='ascii')
+    (build / 'game_console_save.h').write_text(
+        f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+        f'#define MACONDO_GAME_TITLE "{title}"\n',
+        encoding='ascii')
+    write_header(build / 'game_console_font.h')
+    asset_count = struct.unpack_from('<H', pcode_bytes, 10)[0]
+    font_declared = any(pcode_bytes[95 + i * 130] == 5 for i in range(asset_count))
+    java = config.tool('java', 'java', 'Java 11+ JDK for font conversion') if font_declared else None
+    resources = compile_assets(source, pcode_bytes, build, 'msdos', java=java, native_maps=True)
+    if resources['unsupported_audio']:
+        print(f'Warning: msdos audio conversion is unavailable; {len(resources["unsupported_audio"])} audio assets will report not loaded.')
+    native = config.root / 'src/ports/native'
+    common = config.root / 'src/ports/common'
+    msdos_src = config.root / 'src/ports/msdos'
+    output.parent.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    env['PATH'] = str(djgpp / 'bin') + os.pathsep + env.get('PATH', '')
+    flags = [
+        '-O2', '-march=i386', '-mtune=i586', '-std=gnu99', '-fgnu89-inline',
+        '-Wall', '-Wextra', '-ffunction-sections', '-fdata-sections',
+        '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_MSDOS', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+        '-DMACONDO_TARGET_PORT=36',
+        '-I' + str(build), '-I' + str(native), '-I' + str(common), '-I' + str(allegro / 'include'),
+    ]
+    sources = [
+        build / 'maco_game.c',
+        native / 'maco_core.c',
+        native / 'plat_console.c',
+        msdos_src / 'main_native.c',
+        msdos_src / 'backend.c',
+        common / 'raster.c',
+        common / 'audio.c',
+        common / 'save.c',
+        msdos_src / 'storage.c',
+    ]
+    with tempfile.TemporaryDirectory(prefix='.maco-msdos-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / 'game.exe'
+        objects = []
+        for index, src in enumerate(sources):
+            obj = build / f'msdos-{index}.o'
+            run([cc, *flags, '-c', src, '-o', obj], config.root, env)
+            objects.append(obj)
+        run([cc, '-s', '-Wl,--gc-sections,-Map=' + str(build / 'game.map'),
+             '-o', staged, *objects, '-L' + str(allegro / 'lib'), '-lalleg', '-lm'], config.root, env)
+        data = staged.read_bytes()
+        if len(data) < 64 or data[:2] != b'MZ':
+            raise BuildError('DJGPP did not produce an MS-DOS MZ executable')
+        stub_path = config.path_value('cwsdstub', '.toolchain/djgpp/cwsdpmi/bin/CWSDSTUB.EXE')
+        if stub_path and stub_path.is_file():
+            cblp, cp = struct.unpack_from('<HH', data, 2)
+            coff_off = (cp - 1) * 512 + cblp if cblp else cp * 512
+            if coff_off < len(data) and data[coff_off:coff_off + 2] == b'\x4c\x01':
+                data = stub_path.read_bytes() + data[coff_off:]
+                staged.write_bytes(data)
+        from console_binary import validate_native_console_artifact
+        validate_native_console_artifact(data, 'msdos')
+        os.replace(staged, output)
+        print(f'MS-DOS: {len(data):,} EXE bytes, {resources["graphics_bytes"]:,} gfx bytes, '
+              f'{resources["audio_bytes"]:,} audio bytes, {translator.array_cells} array cells')
+    print(f'Created native MS-DOS executable: {output}')
+
+
+def _prepare_native_framebuffer_build(config, port, source, pcode, build_dir, entities=64):
+    """Shared AOT, config, save metadata, font and console asset setup for RGB565 ports."""
+    from native_aot import generate, feature_defines
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    build_dir.mkdir(parents=True, exist_ok=True)
+    pcode_bytes = pcode.read_bytes()
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'background', 'script_map', 'mode'}
+    code, _, translator = generate(pcode_bytes, port, caps, entities, max_array_cells=4096)
+    (build_dir / 'maco_game.c').write_text(code, encoding='ascii')
+    try:
+        namespace = source.resolve().relative_to(config.root).as_posix()
+    except ValueError:
+        namespace = source.parent.name + '/' + source.name
+    save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+    raw_title = source.parent.name if source.stem.lower() == 'main' and source.parent.name else source.stem
+    title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_' for c in raw_title.upper())[:24] or 'MACONDO'
+    (build_dir / 'maco_config.h').write_text(
+        f'#pragma once\n#define MACO_MAX_ENTITIES {entities}\n'
+        '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n'
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
+        '#define MACO_USE_STRINGS 1\n'
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator),
+        encoding='ascii',
+    )
+    (build_dir / 'game_console_save.h').write_text(
+        f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+        f'#define MACONDO_GAME_TITLE "{title}"\n',
+        encoding='ascii',
+    )
+    write_header(build_dir / 'game_console_font.h')
+    asset_count = struct.unpack_from('<H', pcode_bytes, 10)[0]
+    font_declared = any(pcode_bytes[95 + i * 130] == 5 for i in range(asset_count))
+    java = config.tool('java', 'java', 'Java 11+ JDK for font conversion') if font_declared else None
+    resources = compile_assets(source, pcode_bytes, build_dir, port, java=java, native_maps=True)
+    if resources['unsupported_audio']:
+        print(f'Warning: {port} audio conversion is unavailable; {len(resources["unsupported_audio"])} audio assets will report not loaded.')
+    return translator, resources, raw_title
+
+
+def _portmaster_slug(source):
+    base = source.parent.name if source.stem.lower() == 'main' and source.parent.name else source.stem
+    slug = re.sub(r'[^A-Za-z0-9_-]+', '_', base).strip('_').lower()
+    return slug or 'macondo_game'
+
+
+def portmaster(config, source, pcode, output):
+    """PortMaster: aarch64 glibc 2.31 ELF, SDL2 + OpenGL ES 2.0, dynamic resolution (.zip)."""
+    if output.suffix.lower() != '.zip':
+        raise BuildError('portmaster: output must be .zip or .pcode.')
+    default_zig = '.toolchain/zig/zig-windows-x86_64-0.14.0/zig.exe' if config.host == 'windows' else 'zig'
+    zig = config.tool('zig', default_zig, 'Zig compiler (for aarch64 glibc 2.31)')
+    sysroot = config.directory('portmaster_sysroot', '.toolchain/portmaster/sysroot', 'usr/include/SDL2/SDL.h')
+    require_file(sysroot / 'usr/include/GLES2/gl2.h', 'PortMaster GLES2 headers', 'portmaster_sysroot', config)
+    if not (sysroot / 'usr/lib/aarch64-linux-gnu/libSDL2.so').is_file():
+        raise BuildError(f'Missing aarch64 libSDL2.so in {sysroot / "usr/lib/aarch64-linux-gnu"}')
+    if not (sysroot / 'usr/lib/aarch64-linux-gnu/libGLESv2.so').is_file():
+        raise BuildError(f'Missing aarch64 libGLESv2.so in {sysroot / "usr/lib/aarch64-linux-gnu"}')
+
+    build = config.root / 'build/exports/portmaster-native'
+    translator, resources, raw_title = _prepare_native_framebuffer_build(config, 'portmaster', source, pcode, build)
+    native = config.root / 'src/ports/native'
+    common = config.root / 'src/ports/common'
+    pm_src = config.root / 'src/ports/portmaster'
+    slug = _portmaster_slug(source)
+
+    env = os.environ.copy()
+    zig_cache = build / '.zig-cache'
+    zig_cache.mkdir(parents=True, exist_ok=True)
+    env['ZIG_LOCAL_CACHE_DIR'] = str(zig_cache)
+    env['ZIG_GLOBAL_CACHE_DIR'] = str(zig_cache)
+
+    flags = [
+        'cc', '-target', 'aarch64-linux-gnu.2.31',
+        '-O2', '-std=gnu99', '-Wall', '-Wextra',
+        '-ffunction-sections', '-fdata-sections',
+        '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PORTMASTER', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+        '-DMACONDO_TARGET_PORT=37',
+        '-I' + str(build), '-I' + str(native), '-I' + str(common),
+        '-I' + str(sysroot / 'usr/include'),
+        '-I' + str(sysroot / 'usr/include/aarch64-linux-gnu'),
+        '-I' + str(sysroot / 'usr/include/SDL2'),
+    ]
+    sources = [
+        build / 'maco_game.c',
+        native / 'maco_core.c',
+        native / 'plat_console.c',
+        pm_src / 'main_native.c',
+        pm_src / 'backend.c',
+        common / 'raster.c',
+        common / 'audio.c',
+        common / 'save.c',
+        pm_src / 'storage.c',
+    ]
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.maco-pm-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        elf_path = temp / slug
+        objects = []
+        for index, src in enumerate(sources):
+            obj = build / f'pm-{index}.o'
+            run([zig, *flags, '-c', src, '-o', obj], config.root, env)
+            objects.append(obj)
+        run([
+            zig, 'cc', '-target', 'aarch64-linux-gnu.2.31',
+            '-s', '-Wl,--gc-sections', '-Wl,--as-needed',
+            '-Wl,-rpath,$ORIGIN/libs',
+            '-o', elf_path, *objects,
+            '-L' + str(sysroot / 'usr/lib/aarch64-linux-gnu'),
+            '-lSDL2', '-lGLESv2', '-lm', '-lpthread', '-ldl',
+        ], config.root, env)
+        elf_data = elf_path.read_bytes()
+        from console_binary import validate_native_console_artifact, validate_portmaster_elf
+        validate_native_console_artifact(elf_data, 'portmaster')
+        validate_portmaster_elf(elf_data, max_glibc=(2, 31))
+
+        launch_sh = (
+            '#!/bin/bash\n'
+            '\n'
+            'XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}\n'
+            '\n'
+            'if [ -d "/opt/system/Tools/PortMaster/" ]; then\n'
+            '  controlfolder="/opt/system/Tools/PortMaster"\n'
+            'elif [ -d "/opt/tools/PortMaster/" ]; then\n'
+            '  controlfolder="/opt/tools/PortMaster"\n'
+            'elif [ -d "$XDG_DATA_HOME/PortMaster/" ]; then\n'
+            '  controlfolder="$XDG_DATA_HOME/PortMaster"\n'
+            'else\n'
+            '  controlfolder="/roms/ports/PortMaster"\n'
+            'fi\n'
+            '\n'
+            'source $controlfolder/control.txt\n'
+            '[ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"\n'
+            'get_controls\n'
+            '\n'
+            f'GAMEDIR="/$directory/ports/{slug}"\n'
+            'cd "$GAMEDIR" || exit 1\n'
+            '\n'
+            '> "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1\n'
+            '\n'
+            'export LD_LIBRARY_PATH="$GAMEDIR/libs:$LD_LIBRARY_PATH"\n'
+            'export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"\n'
+            'if [ -z "$SDL_GAMECONTROLLERCONFIG_FILE" ] && [ -f "$controlfolder/gamecontrollerdb.txt" ]; then\n'
+            '  export SDL_GAMECONTROLLERCONFIG_FILE="$controlfolder/gamecontrollerdb.txt"\n'
+            'fi\n'
+            'export MACONDO_SAVE_DIR="$GAMEDIR/saves"\n'
+            'mkdir -p "$GAMEDIR/saves"\n'
+            '\n'
+            f'$GPTOKEYB "{slug}" &\n'
+            f'command -v pm_platform_helper >/dev/null 2>&1 && pm_platform_helper "$GAMEDIR/{slug}"\n'
+            f'./{slug}\n'
+            'command -v pm_finish >/dev/null 2>&1 && pm_finish\n'
+        )
+        manifest = {
+            'version': 3,
+            'name': f'{slug}.zip',
+            'items': [f'{slug}.sh', slug],
+            'items_opt': [],
+            'attr': {
+                'title': raw_title,
+                'porter': 'Macondo Game Engine',
+                'desc': f'Macondo native PortMaster build ({slug}).',
+                'inst': 'Copy to your PortMaster ports directory and launch from Ports.',
+                'genres': ['arcade'],
+                'arch': ['aarch64'],
+                'runtime': None,
+            },
+        }
+        staged_zip = temp / 'portmaster.zip'
+        with zipfile.ZipFile(staged_zip, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+            sh_info = zipfile.ZipInfo(f'{slug}.sh')
+            sh_info.external_attr = (0o100755 << 16)
+            zf.writestr(sh_info, launch_sh.encode('utf-8'))
+
+            bin_info = zipfile.ZipInfo(f'{slug}/{slug}')
+            bin_info.external_attr = (0o100755 << 16)
+            zf.writestr(bin_info, elf_data)
+
+            zf.writestr(f'{slug}/port.json', json.dumps(manifest, indent=2) + '\n')
+
+            libs_dir = zipfile.ZipInfo(f'{slug}/libs/')
+            libs_dir.external_attr = (0o40755 << 16) | 0x10
+            zf.writestr(libs_dir, b'')
+
+            saves_dir = zipfile.ZipInfo(f'{slug}/saves/')
+            saves_dir.external_attr = (0o40755 << 16) | 0x10
+            zf.writestr(saves_dir, b'')
+
+        os.replace(staged_zip, output)
+        print(f'PortMaster (aarch64 glibc 2.31): {len(elf_data):,} ELF bytes, '
+              f'{output.stat().st_size:,} ZIP bytes, {resources["graphics_bytes"]:,} gfx bytes, '
+              f'{resources["audio_bytes"]:,} audio bytes, {translator.array_cells} array cells')
+    print(f'Created native PortMaster bundle: {output}')
+
+
+def _extract_single_file_wasm(html_text):
+    match = re.search(
+        r'(?:data:application/(?:wasm|octet-stream);base64,|["\'])(AGFzbQ[A-Za-z0-9+/=]+)',
+        html_text,
+    )
+    if not match:
+        raise BuildError('Emscripten single-file output did not embed a WebAssembly binary.')
+    wasm_bytes = base64.b64decode(match.group(1))
+    if not wasm_bytes.startswith(b'\x00asm\x01\x00\x00\x00'):
+        raise BuildError('Embedded WebAssembly payload is missing the \\0asm header.')
+    return wasm_bytes
+
+
+def wasm(config, source, pcode, output):
+    """WebAssembly (Emscripten + SDL2): self-contained HTML5/WASM bundle (.html)."""
+    if output.suffix.lower() != '.html':
+        raise BuildError('wasm: output must be .html or .pcode.')
+    suffix = '.bat' if config.host == 'windows' else ''
+    default_emsdk = '.toolchain/emsdk/emsdk-4.0.9' if config.host == 'windows' else '.toolchain/emsdk'
+    emsdk = config.directory('emsdk', default_emsdk, f'upstream/emscripten/emcc{suffix}')
+    emcc = emsdk / 'upstream' / 'emscripten' / f'emcc{suffix}'
+
+    build = config.root / 'build/exports/wasm-native'
+    translator, resources, _ = _prepare_native_framebuffer_build(config, 'wasm', source, pcode, build)
+    native = config.root / 'src/ports/native'
+    common = config.root / 'src/ports/common'
+    wasm_src = config.root / 'src/ports/wasm'
+
+    env = os.environ.copy()
+    env['EMSDK'] = str(emsdk)
+    env['EM_CACHE'] = str(emsdk / 'upstream' / 'emscripten' / 'cache')
+    path_parts = [str(emsdk), str(emsdk / 'upstream' / 'emscripten')]
+    node_dirs = sorted((emsdk / 'node').glob('*/bin')) if (emsdk / 'node').is_dir() else []
+    if node_dirs:
+        env['EMSDK_NODE'] = str(node_dirs[0] / ('node.exe' if config.host == 'windows' else 'node'))
+        path_parts.insert(1, str(node_dirs[0]))
+    py_dirs = sorted((emsdk / 'python').glob('*')) if (emsdk / 'python').is_dir() else []
+    for py_dir in py_dirs:
+        py_exe = py_dir / ('python.exe' if config.host == 'windows' else 'bin/python3')
+        if py_exe.is_file():
+            env['EMSDK_PYTHON'] = str(py_exe)
+            break
+    env['PATH'] = os.pathsep.join(path_parts) + os.pathsep + env.get('PATH', '')
+
+    flags = [
+        '-O2', '-std=gnu99', '-Wall', '-Wextra',
+        '-ffunction-sections', '-fdata-sections',
+        '-sUSE_SDL=2',
+        '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_WASM', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+        '-DMACONDO_TARGET_PORT=38',
+        '-I' + str(build), '-I' + str(native), '-I' + str(common),
+    ]
+    sources = [
+        build / 'maco_game.c',
+        native / 'maco_core.c',
+        native / 'plat_console.c',
+        wasm_src / 'main_native.c',
+        wasm_src / 'backend.c',
+        common / 'raster.c',
+        common / 'audio.c',
+        common / 'save.c',
+        wasm_src / 'storage.c',
+    ]
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='.maco-wasm-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        staged = temp / 'game.html'
+        objects = []
+        for index, src in enumerate(sources):
+            obj = build / f'wasm-{index}.o'
+            run([emcc, *flags, '-c', src, '-o', obj], config.root, env)
+            objects.append(obj)
+        run([
+            emcc, '-O2', '-sUSE_SDL=2', '-sALLOW_MEMORY_GROWTH=1', '-sSINGLE_FILE=1',
+            '-Wl,--gc-sections',
+            '--shell-file', str(wasm_src / 'shell.html'),
+            '-o', staged, *objects,
+        ], config.root, env)
+        html_text = staged.read_text(encoding='utf-8')
+        wasm_bytes = _extract_single_file_wasm(html_text)
+        from console_binary import validate_native_console_artifact
+        validate_native_console_artifact(wasm_bytes, 'wasm')
+        os.replace(staged, output)
+        print(f'WebAssembly: {len(wasm_bytes):,} WASM bytes, {output.stat().st_size:,} HTML bytes, '
+              f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
+              f'{translator.array_cells} array cells')
+    print(f'Created native WebAssembly bundle: {output}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', default=str(Path(__file__).resolve().parent.parent / 'maco.config'))
@@ -1652,7 +2041,10 @@ def main():
                                         'gbc', 'sms', 'gg', 'pce', 'sg1000', 'coleco', 'msx', 'atari8',
                                         'atari5200', 'lynx', 'c64', 'wswan',
                                         'zx', 'cpc', 'apple2', 'bbc', 'vic20', 'atari7800',
-                                        'ngpc', 'ngp', 'vectrex', 'intv', 'atari2600'])
+                                        'ngpc', 'ngp', 'vectrex', 'intv', 'atari2600', 'msdos', 'dos',
+                                        'portmaster', 'wasm', 'web', 'emscripten',
+                                        'gamecube', 'gc', 'ngc', 'wii', 'nds', 'ds', '3ds', '3dsx',
+                                        'switch', 'nx', 'ps2', 'psp', 'xbox', 'android', 'apk'])
     parser.add_argument('source', type=Path)
     parser.add_argument('pcode', type=Path)
     parser.add_argument('output', type=Path)
@@ -1669,6 +2061,10 @@ def main():
             raise BuildError(f'Missing source file: {source}')
         if not pcode.is_file():
             raise BuildError(f'Missing P-code file: {pcode}')
+        aliases = {'dos': 'msdos', 'web': 'wasm', 'emscripten': 'wasm',
+                   'gc': 'gamecube', 'ngc': 'gamecube', 'ds': 'nds',
+                   '3dsx': '3ds', 'nx': 'switch', 'apk': 'android'}
+        args.port = aliases.get(args.port, args.port)
         if args.port in ('windows', 'linux', 'macos'):
             desktop(config, args.port, source, pcode, output)
         elif args.port in ('vectrex', 'intv', 'atari2600'):
@@ -1698,6 +2094,20 @@ def main():
             atari7800(config, source, pcode, output)
         elif args.port in ('ngpc', 'ngp'):
             ngpc(config, source, pcode, output)
+        elif args.port == 'msdos':
+            msdos(config, source, pcode, output)
+        elif args.port == 'portmaster':
+            portmaster(config, source, pcode, output)
+        elif args.port == 'wasm':
+            wasm(config, source, pcode, output)
+        elif args.port in ('gamecube', 'wii', 'nds', '3ds', 'switch'):
+            from build_devkit_ports import build as build_devkit
+            build_devkit(config, args.port, source, pcode, output, run, BuildError,
+                         _prepare_native_framebuffer_build)
+        elif args.port in ('ps2', 'psp', 'xbox', 'android'):
+            from build_next_ports import build as build_next
+            build_next(config, args.port, source, pcode, output, run, BuildError,
+                       _prepare_native_framebuffer_build)
         elif args.port in ('gb', 'nes'):
             native_8bit(config, args.port, source, pcode, output)
         elif args.port in NATIVE_CONSOLES:

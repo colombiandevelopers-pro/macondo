@@ -26,7 +26,10 @@ PORT_IDS = {'gba': 3, 'genesis': 4, 'snes': 5, 'ps1': 6, 'dreamcast': 7, 'saturn
             'gbc': 14, 'sms': 15, 'gg': 16, 'pce': 17, 'sg1000': 18, 'coleco': 19,
             'msx': 20, 'atari8': 21, 'atari5200': 22, 'lynx': 23, 'c64': 24, 'wswan': 25,
             'zx': 26, 'cpc': 27, 'apple2': 28, 'bbc': 29, 'vic20': 30, 'atari7800': 31,
-            'ngpc': 32, 'ngp': 32, 'vectrex': 33, 'intv': 34, 'atari2600': 35}
+            'ngpc': 32, 'ngp': 32, 'vectrex': 33, 'intv': 34, 'atari2600': 35, 'msdos': 36,
+            'portmaster': 37, 'wasm': 38, 'web': 38, 'emscripten': 38,
+            'gamecube': 39, 'wii': 40, 'nds': 41, '3ds': 42, 'switch': 43,
+            'ps2': 44, 'psp': 45, 'xbox': 46, 'android': 47}
 
 _NAMES = ('NOP LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSED '
           'CMP_LT CMP_GT CMP_EQ JMP JMP_FALSE SPAWN DESTROY COLLISION ADD_SCORE '
@@ -132,6 +135,7 @@ _REG_USE = {
     'SET_POSITION': 'bc', 'RANDOM_PROP': 'bc', 'RANDOM_SEED': 'a', 'DRAW_SPRITE': 'abc',
     'MATH': 'ac', 'DRAW_STRING': 'bc',
     'STRING_SUB': 'c', 'STRING_TOSTR': 'c', 'STRING_FORMAT': 'c',
+    'SET_RENDER_MODE': 'a', 'START_SCROLL': 'c',
 }
 
 
@@ -147,7 +151,8 @@ _MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID'
             'MAP_GET', 'MAP_INFO', 'MAP_EVENT_SET', 'MAP_EVENT_GET', 'MAP_EVENT_AT',
             'MAP_SOLID_AT'}
 _ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
-SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64'}
+SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64', 'msdos', 'portmaster', 'wasm',
+                    'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android'}
 MAP_OVERLAY_PORTS = {'gb', 'gbc', 'nes', 'sms', 'gg'}
 MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
 
@@ -244,10 +249,14 @@ class Translator:
             raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
         self.used.add(cap)
 
+    def full_features(self):
+        """High-resource framebuffer targets share the desktop builtin set."""
+        return self.p.port >= PORT_IDS['msdos']
+
     def require_map(self, name, ip):
         if 'script_map' in self.caps or 'map_overlay' in self.caps:
             return
-        if name == 'MAP_SOLID_AT' and self.p.port <= PORT_IDS['ngpc']:
+        if name == 'MAP_SOLID_AT' and (self.p.port <= PORT_IDS['ngpc'] or self.p.port >= PORT_IDS['msdos']):
             return
         raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
 
@@ -279,6 +288,9 @@ class Translator:
             elif include_assignments and name == 'SET_STRING':
                 result.add(a)
             elif include_assignments and name == 'COPY_VAR':
+                if a < len(self.p.variables) and self.p.variables[a][2] == VAR_STRING:
+                    result.add(a)
+            elif include_assignments and name == 'RESTORE_VAR' and self.p.port >= PORT_IDS['msdos']:
                 if a < len(self.p.variables) and self.p.variables[a][2] == VAR_STRING:
                     result.add(a)
         return result
@@ -444,6 +456,8 @@ class Translator:
             if name == 'MATH':
                 arity = 1 if b in (0, 1, 6, 7, 8) else 2 if b in (2, 3, 4) else 3
                 r = {c + i for i in range(arity)}
+            if name == 'START_SCROLL':
+                r = {c, c + 1}
             if name in _MAP_OPS:
                 r = {1, 2, 3, 4, 5}
             if name in ('STRING_SUB', 'STRING_FORMAT'):
@@ -681,11 +695,19 @@ class Translator:
             if kind == VAR_STRING: return f'maco_draw_text(maco_s{a}, r{b}, r{c});'
             return f'maco_draw_int(maco_v{a}, r{b}, r{c});'
         if name in ('SET_FONT', 'SET_TEXT_COLOR'):
+            if name == 'SET_FONT' and self.full_features():
+                return f'maco_set_font({a});'
             return ';'
         if name in ('SAVE_VAR', 'RESTORE_VAR'):
             kind = self.var_kind(a, ip)
-            if 'save' not in self.caps or kind == VAR_STRING:
+            if 'save' not in self.caps:
                 return ';'  # Persistence falls back to the RAM value on this console.
+            if kind == VAR_STRING:
+                if not self.full_features():
+                    return ';'
+                self.require('strings', name, ip)
+                fn = 'maco_save_string' if name == 'SAVE_VAR' else 'maco_restore_string'
+                return f'{fn}({a}, maco_s{a});'
             self.used.add('save')
             fn = 'maco_save_var' if name == 'SAVE_VAR' else 'maco_restore_var'
             return f'{fn}({a}, &maco_v{a});'
@@ -694,6 +716,27 @@ class Translator:
             self.used.add('audio')
             call = f'maco_play_sound({a});' if name == 'PLAY_SOUND' else f'maco_play_music({a});'
             return self.when_ready(a, ASSET_SOUND if name == 'PLAY_SOUND' else ASSET_MUSIC, call)
+        if name in ('PLAY_SOUND_HANDLE', 'PLAY_MUSIC_HANDLE'):
+            if not self.full_features():
+                raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
+            if 'audio' not in self.caps: return ';'
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            self.used.add('audio')
+            sound = name == 'PLAY_SOUND_HANDLE'
+            call = (f'maco_v{a} = maco_play_sound_handle({b});' if sound else
+                    f'maco_v{a} = maco_play_music_handle({b});')
+            return self.when_ready(b, ASSET_SOUND if sound else ASSET_MUSIC, call)
+        if name in ('STOP_SOUND_HANDLE', 'PAUSE_SOUND_HANDLE', 'STOP_MUSIC_HANDLE', 'PAUSE_MUSIC_HANDLE'):
+            if not self.full_features():
+                raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
+            if 'audio' not in self.caps: return ';'
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            self.used.add('audio')
+            function = {'STOP_SOUND_HANDLE': 'maco_stop_sound_handle',
+                        'PAUSE_SOUND_HANDLE': 'maco_pause_sound_handle',
+                        'STOP_MUSIC_HANDLE': 'maco_stop_music_handle',
+                        'PAUSE_MUSIC_HANDLE': 'maco_pause_music_handle'}[name]
+            return f'{function}(maco_v{a});'
         if name == 'STOP_MUSIC':
             return 'maco_stop_music();' if 'audio' in self.caps else ';'
         if name == 'STOP_SOUND_EFFECTS':
@@ -702,18 +745,30 @@ class Translator:
             if (self.var_kind(a, ip) == VAR_STRING or self.var_kind(b, ip) == VAR_STRING or
                     self.var_kind(c, ip) == VAR_STRING):
                 return ';'
+            if self.full_features():
+                return (f'maco_benchmark_tick(); maco_v{a} = maco_benchmark_fps(); '
+                        f'maco_v{b} = (int16_t)maco_active_count(); '
+                        f'maco_v{c} = (int16_t)maco_drawn_sprites;')
             return (f'maco_v{a} = 60; maco_v{b} = (int16_t)maco_active_count(); '
                     f'maco_v{c} = (int16_t)maco_drawn_sprites;')
         if name == 'RENDER_INFO':
             if self.var_kind(a, ip) == VAR_STRING:
                 return ';'
+            if not self.full_features():
+                if b == 0:
+                    return f'maco_v{a} = MACO_MAX_ENTITIES;'
+                if b == 1:
+                    return f'maco_v{a} = (int16_t)maco_culled_sprites;'
+                return f'maco_v{a} = 0;'
+            if b == 0:
+                return f'maco_v{a} = (int16_t)maco_sprite_limit();'
             if b == 1:
-                return f'maco_v{a} = MACO_MAX_ENTITIES;'
-            if b == 2:
                 return f'maco_v{a} = (int16_t)maco_culled_sprites;'
-            return f'maco_v{a} = 0;'
-        if name == 'SET_RENDER_MODE':
+            if b == 2:
+                return f'maco_v{a} = maco_render_mode();'
             return ';'
+        if name == 'SET_RENDER_MODE':
+            return f'maco_set_render_mode(r{a});' if self.full_features() else ';'
         if name == 'DRAW_BACKGROUND':
             self.require('background', name, ip)
             # Keep the public runtime field in sync for platform layers and
@@ -775,6 +830,28 @@ class Translator:
                 return ';'
             self.require('text', name, ip)
             return f'maco_draw_text(maco_s{a}, r{b}, r{c});'
+        if name == 'START_SCROLL':
+            if not self.full_features():
+                raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
+            if a == ASSET_SPRITE:
+                sprites = self.asset_ids(ASSET_SPRITE)
+                if b not in sprites:
+                    raise ValueError(f'native AOT: start_scroll references an undeclared sprite at {ip}')
+                source = b
+            elif a == ASSET_TILED:
+                maps = self.asset_ids(ASSET_TILED)
+                if b not in maps:
+                    raise ValueError(f'native AOT: start_scroll references an undeclared tilemap at {ip}')
+                source = maps.index(b)
+            else:
+                raise ValueError(f'native AOT: start_scroll requires a sprite or tiled asset at {ip}')
+            if c + 1 >= 16:
+                raise ValueError(f'native AOT: invalid scroll speed registers at {ip}')
+            return f'maco_start_scroll({a}, {source}, r{c}, r{c + 1});'
+        if name == 'STOP_SCROLL':
+            if not self.full_features():
+                raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
+            return 'maco_stop_scroll();'
         if name == 'MAP_CREATE':
             self.require('script_map', name, ip)
             return 'maco_map_create(r1, r2, r3);'

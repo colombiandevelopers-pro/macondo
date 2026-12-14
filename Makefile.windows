@@ -10,7 +10,7 @@ RAYLIB_INCLUDE = -I$(RAYLIB_DIR)/include
 RAYLIB_LIB = -L$(RAYLIB_DIR)/lib -lraylib -lopengl32 -lgdi32 -lwinmm
 PYTHON ?= python3
 
-.PHONY: all compiler runtime game run platform-example ship-example benchmark-example sprite-showcase rpg-example cavern-example render-stress clean wave1 wave2 ngpc
+.PHONY: all compiler runtime game run platform-example ship-example benchmark-example sprite-showcase rpg-example cavern-example render-stress clean wave1 wave2 ngpc msdos portmaster wasm gamecube wii nds 3ds switch ps2 psp xbox android
 
 all: compiler runtime
 
@@ -78,6 +78,18 @@ jaguar: compiler
 sg1000: compiler
 	./macoc.exe --port sg1000 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.sg
 
+ps2: compiler
+	./macoc.exe --port ps2 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.elf
+
+psp: compiler
+	./macoc.exe --port psp examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.pbp
+
+xbox: compiler
+	./macoc.exe --port xbox examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.xbe
+
+android: compiler
+	./macoc.exe --port android examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.apk
+
 coleco: compiler
 	./macoc.exe --port coleco examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.col
 
@@ -95,6 +107,30 @@ wave1: compiler
 ngpc: compiler
 	./macoc.exe --port ngpc examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.ngc
 
+msdos: compiler
+	./macoc.exe --port msdos examples/beginner/platform8bitcolor/main.maco build/exports/PLAT8.EXE
+
+portmaster: compiler
+	./macoc.exe --port portmaster examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit_portmaster.zip
+
+wasm: compiler
+	./macoc.exe --port wasm examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.html
+
+gamecube: compiler
+	./macoc.exe --port gamecube examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit_gc.dol
+
+wii: compiler
+	./macoc.exe --port wii examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit_wii.dol
+
+nds: compiler
+	./macoc.exe --port nds examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.nds
+
+3ds: compiler
+	./macoc.exe --port 3ds examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.3dsx
+
+switch: compiler
+	./macoc.exe --port switch examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.nro
+
 wave2: compiler
 	./macoc.exe --port zx examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.tap
 	./macoc.exe --port cpc examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit-cpc.dsk
@@ -103,7 +139,7 @@ wave2: compiler
 	./macoc.exe --port vic20 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit-vic20.prg
 	./macoc.exe --port atari7800 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.a78
 
-.PHONY: n64 dreamcast saturn jaguar neogeo sg1000 coleco wave1 wave2 ngpc
+.PHONY: n64 dreamcast saturn jaguar neogeo sg1000 coleco wave1 wave2 ngpc msdos portmaster wasm gamecube wii nds 3ds switch
 
 # Desktop render-mode throughput (immediate vs atlas vs instanced): ./bench_render_modes.exe [sprites]
 render-stress: tools/bench_render_modes.c src/hal/hal_raylib.c
