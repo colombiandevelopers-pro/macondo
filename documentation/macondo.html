@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="MACONDO: a retro game engine and compiler for more than 30 platforms. Native exports, examples, open-source SDKs, emulators and complete documentation.">
+<meta name="description" content="MACONDO: a retro game engine and compiler for 48 platforms and formats. Native exports, examples, open-source SDKs, emulators and complete documentation.">
 <title>MACONDO — Complete engine documentation</title>
 <style>
 :root{
@@ -178,7 +178,7 @@ details p:last-child{margin-bottom:0}
 <nav class="sidebar" aria-label="Documentation index">
   <div class="brand"><span class="brand-mark">M</span><h1>MACONDO</h1></div>
   <p class="tagline">Retro video game engine · Complete guide</p>
-  <div class="side-badges"><span>GPL v2</span><span>30+ targets</span><span>Native AOT</span></div>
+  <div class="side-badges"><span>GPL v2</span><span>48 targets</span><span>Native AOT</span></div>
   <input class="search" id="doc-search" type="search" placeholder="Search the index..." aria-label="Search sections">
   <div class="toc" id="toc">
     <p class="nav-group">Introduction</p>
@@ -241,7 +241,7 @@ details p:last-child{margin-bottom:0}
     <p class="lead"><strong>MACONDO is a retro video game engine available for several platforms.</strong> It produces games that are <strong>100% native and optimized for the target console</strong>, ships with example games and getting-started documentation, works with most open-source development SDKs, and lets you <strong>test the games you create directly in an emulator</strong>.</p>
     <p class="lead">You write a readable <code>.maco</code> script; Macondo compiles it, converts the resources, translates it to native code and links it with the SDK of each console. The final ROM, disk or executable <strong>does not contain P-code or a virtual machine</strong>: it contains the game translated for that CPU.</p>
     <div class="hero-badges">
-      <span>Windows · Linux · macOS</span><span>More than 30 targets</span><span>No VM in ROM</span><span>Open source SDK</span><span>Playable examples</span><span>GPL v2</span>
+      <span>Windows · Linux · macOS</span><span>48 targets</span><span>No VM in ROM</span><span>Open source SDK</span><span>Playable examples</span><span>GPL v2</span>
     </div>
     <div class="cta">
       <a class="btn btn-primary" href="#inicio-rapido">Start now</a>
@@ -250,10 +250,10 @@ details p:last-child{margin-bottom:0}
       <a class="btn btn-ghost" href="#ejemplos">Example games</a>
     </div>
     <ul class="hero-stats">
-      <li><b>30+</b><span>output platforms and formats</span></li>
+      <li><b>48</b><span>--port targets and output formats</span></li>
       <li><b>0</b><span>P-code or VM in native exports</span></li>
       <li><b>50 + 50</b><span>free chiptune music and effects</span></li>
-      <li><b>11+</b><span>games and demos included</span></li>
+      <li><b>20+</b><span>games and demos included</span></li>
     </ul>
   </div>
 </section>
@@ -299,7 +299,7 @@ details p:last-child{margin-bottom:0}
     <div class="step"><div><h4>Compile to P-code</h4><p><code>macoc juego.maco juego.pcode</code>. The compiler validates syntax, resources, types and language boundaries.</p></div></div>
     <div class="step"><div><h4>Run on desktop</h4><p><code>macorun juego.pcode</code> opens the Raylib window and lets you debug the game without a console SDK.</p></div></div>
     <div class="step"><div><h4>Export to a target</h4><p><code>macoc --port gba juego.maco juego.gba</code>. The exporter converts assets, translates events, and links to the SDK. If the game does not fit, the export fails before releasing a broken ROM.</p></div></div>
-    <div class="step"><div><h4>Try in the emulator</h4><p>Open the ROM or disk in Mesen, Fusion, DuckStation, ParaLLEl, MAME, BigPEmu, Yaba Sanshiro or a core configured in RetroArch. Check video, input, audio and save.</p></div></div>
+    <div class="step"><div><h4>Try in the emulator</h4><p>Open the ROM or disk in Mesen, Fusion, DuckStation, ParaLLEl, MAME, BigPEmu, Yaba Sanshiro, PPSSPP, Dolphin, melonDS, DOSBox, xemu or a core configured in RetroArch/RetroBat. Check video, input, audio and save.</p></div></div>
     <div class="step"><div><h4>Iterate and publish</h4><p>Tweak assets and entities, re-export, and keep the build capabilities report so you know which features were included.</p></div></div>
   </div>
 
@@ -393,7 +393,12 @@ WORLD {
       <tr><td><code>sgdk</code>, <code>pvsneslib</code>, <code>psn00bsdk</code></td><td>Genesis, SNES and PlayStation SDK.</td></tr>
       <tr><td><code>kallistios</code>, <code>libyaul</code>, <code>n64_inst</code></td><td>Dreamcast, Saturn and N64 SDK.</td></tr>
       <tr><td><code>z88dk</code>, <code>wonderful</code>, <code>ngpcraft</code></td><td>ZX/CPC, WonderSwan and Neo Geo Pocket Color.</td></tr>
-      <tr><td><code>ffmpeg</code>, <code>cmake</code>, <code>ninja</code>, <code>bash</code></td><td>Host audio conversion, PS1 build and shell utilities on Windows.</td></tr>
+      <tr><td><code>djgpp</code>, <code>allegro4</code>, <code>cwsdstub</code></td><td>MS-DOS compiler, Allegro 4 (DOSlegro) library and CWSDPMI stub.</td></tr>
+      <tr><td><code>zig</code>, <code>portmaster_sysroot</code></td><td>PortMaster aarch64 compiler and glibc 2.31 sysroot with SDL2/GLES2.</td></tr>
+      <tr><td><code>emsdk</code></td><td>Emscripten SDK for the WebAssembly/HTML5 port.</td></tr>
+      <tr><td><code>devkitpro</code>, <code>devkitppc</code>, <code>devkitarm</code>, <code>devkita64</code>, <code>libogc</code>, <code>libnds</code>, <code>libctru</code>, <code>libnx</code>, <code>calico</code></td><td>GameCube/Wii/NDS/3DS/Switch toolchains and libraries.</td></tr>
+      <tr><td><code>ps2dev</code>, <code>pspdev</code>, <code>nxdk</code>, <code>llvm</code>, <code>winflexbison</code>, <code>xiso</code>, <code>next_bash</code>, <code>android_ndk</code>, <code>android_sdk</code></td><td>PS2, PSP, Xbox and Android toolchains, SDKs and packaging tools.</td></tr>
+      <tr><td><code>ffmpeg</code>, <code>cmake</code>, <code>ninja</code>, <code>bash</code></td><td>Host audio conversion (PS1, Dreamcast and the high-resource native group), PS1 build and shell utilities on Windows.</td></tr>
       <tr><td><code>java</code></td><td>SGDK resource JAR and conversion of TTF/OTF fonts to compatible targets.</td></tr>
       <tr><td><code>retroarch</code></td><td>Frontend used by the IDE to launch the exported game emulator.</td></tr>
     </tbody>
@@ -460,7 +465,14 @@ WORLD {
       <tr><td>N64 MIPS64 Windows</td><td>GCC 16.2.0 (continuous prerelease)</td><td><code>.toolchain/console-ports/n64-toolchain</code></td></tr>
       <tr><td>Jaguar SDK</td><td><code>b806b6fb</code></td><td><code>.toolchain/console-ports/jaguar</code></td></tr>
       <tr><td>Neo Geo SDK (ngdevkit)</td><td><code>6962480b</code>; toolchain <code>5479fbf1</code></td><td><code>.toolchain/console-ports/neogeo</code></td></tr>
-      <tr><td>Optional libretro cores</td><td>virtualjaguar and parallel_n64 nightlies</td><td><code>C:/RetroArch-Win64/cores</code> (configured in <code>maco.config</code>)</td></tr>
+      <tr><td>MS-DOS toolchain</td><td>DJGPP GCC 12.2.0 standalone, DOSlegro (Allegro 4), CWSDPMI r7b</td><td><code>.toolchain/djgpp/djgpp</code>, <code>.toolchain/allegro4/DOSlegro-main</code>, <code>.toolchain/djgpp/cwsdpmi</code></td></tr>
+      <tr><td>PortMaster toolchain</td><td>Zig 0.14.0 + Ubuntu Focal arm64 sysroot (SDL2 2.0.10, GLES2 1.3.1)</td><td><code>.toolchain/zig/zig-windows-x86_64-0.14.0</code>, <code>.toolchain/portmaster/sysroot</code></td></tr>
+      <tr><td>WebAssembly toolchain</td><td>Emscripten SDK 4.0.9 with SDL2</td><td><code>.toolchain/emsdk/emsdk-4.0.9</code></td></tr>
+      <tr><td>devkitPro console targets</td><td><code>gamecube-dev</code>, <code>wii-dev</code>, <code>nds-dev</code>, <code>3ds-dev</code>, <code>switch-dev</code> (devkitPPC, devkitARM, devkitA64, libogc, libnds/calico, libctru, libnx)</td><td><code>.toolchain/devkitPro</code></td></tr>
+      <tr><td>PS2 / PSP toolchains</td><td>ps2dev v2.0.0 + gsKit; pspdev-win 15.2.0</td><td><code>.toolchain/ps2dev</code>, <code>.toolchain/pspdev</code></td></tr>
+      <tr><td>Xbox toolchain</td><td>nxdk, LLVM 18.1.8, winflexbison; <code>extract-xiso</code> built from nxdk sources</td><td><code>.toolchain/next/xbox/nxdk</code>, <code>.toolchain/next/llvm</code>, <code>.toolchain/next/winflexbison</code>, <code>.toolchain/next/xbox/tools/extract-xiso</code></td></tr>
+      <tr><td>Android toolchain</td><td>Android NDK r30, SDK platform 36 and build-tools 36</td><td><code>.toolchain/android-ndk-r30</code>, <code>.toolchain/android-sdk</code></td></tr>
+      <tr><td>Optional libretro cores</td><td>virtualjaguar, parallel_n64, mednafen_ngp, dosbox_pure, melonDS, Dolphin, PPSSPP, PCEE2 and others</td><td><code>C:/RetroArch-Win64/cores</code> (configured in <code>maco.config</code>)</td></tr>
     </tbody>
   </table></div>
 
@@ -472,9 +484,14 @@ WORLD {
 <span class="cmd">python tools/setup_dreamcast_sdk.py</span>
 <span class="cmd">python tools/setup_ngpc_windows.py</span>
 <span class="cmd">python tools/setup_wave2_windows.py</span>
+<span class="cmd">python tools/setup_msdos_windows.py</span>
+<span class="cmd">python tools/setup_portmaster_windows.py</span>
+<span class="cmd">python tools/setup_wasm_windows.py</span>
+<span class="cmd">python tools/setup_devkit_ports.py --install</span>
+<span class="cmd">python tools/setup_next_ports.py</span>
 <span class="cmd">python tools/fetch_console_emulators.py</span>   <span class="comment"># optional test cores</span></code></pre>
   <p>The scripts write bookmarks (<code>.macondo-revision</code>, <code>.macondo-package</code> or <code>.macondo-installed</code>) and refuse to overwrite an unmanaged SDK or a different revision. They do not install global packages, they do not change the registry and they do not distribute commercial BIOSes or ROMs. Nightly mutable cores are installed in the configured RetroArch <code>cores</code> directory; the script saves its hashes in <code>build/console-emulators.json</code>.</p>
-  <p>For the complete list of keys and host notes, see <code>BUILDING.md</code> and <code>.toolchain/README.md</code>. For the current status of the ports, <code>documentation/NATIVE_CONSOLES.md</code>, <code>documentation/NATIVE_8BIT.md</code> and <code>src/ports/CONSOLE_PORTS.md</code>.</p>
+  <p>For the complete list of keys and host notes, see <code>BUILDING.md</code> and <code>.toolchain/README.md</code>. For the current status of the ports, see <code>documentation/NATIVE_CONSOLES.md</code>, <code>documentation/NATIVE_8BIT.md</code>, <code>documentation/WAVE1_PORTS.md</code>, <code>documentation/WAVE2_PORTS.md</code>, <code>src/ports/DEVKIT_PORTS.md</code>, <code>documentation/NEXT_PORTS.md</code>, <code>documentation/NGPC_PORT.md</code> and <code>src/ports/CONSOLE_PORTS.md</code>.</p>
 </section>
 
 <section id="hola">
@@ -587,7 +604,7 @@ WORLD {
       <tr><td><code>float</code></td><td><code>float speed=1.5;</code></td><td>Decimal scalar. GBA/Genesis use fixed precision of two decimal places in P-code.</td></tr>
       <tr><td><code>double</code></td><td><code>double precision=3.14159;</code></td><td>Scalar and persistable, depending on the types supported by the port.</td></tr>
       <tr><td><code>string</code></td><td><code>string title="Game";</code></td><td>Text for HUD and persistence. On capable ports it reserves a writable buffer.</td></tr>
-      <tr><td><code>int nombre[N]</code></td><td><code>int board[128];</code></td><td>Global array of integers. Desktop, PS1, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android; without initializers and without <code>+=</code> indexed.</td></tr>
+      <tr><td><code>int nombre[N]</code></td><td><code>int board[128];</code></td><td>Global array of 16-bit integers. Desktop and every native AOT target except Nano; without initializers and without <code>+=</code> indexed. Each exporter applies its cell budget (commonly 64 cells on 8-bit ports and GBA, 512 on Neo Geo, 1024 on Genesis, up to 4096 on 32-bit ports).</td></tr>
     </tbody>
   </table></div>
 
@@ -697,7 +714,7 @@ WORLD {
         call(reset);
     }
 }</code></pre>
-  <p>Forward and recursive calls are allowed, with a maximum call depth of 16. When the limit is exceeded, the event is interrupted without reverting changes. <code>return;</code> ends the function or event. A function called from <code>WORLD</code> cannot read or write properties of a particular entity.</p>
+  <p>Functions are available on desktop and every native AOT target. The desktop VM allows forward and recursive calls with a maximum call depth of 16; the AOT translators emit native C functions and reject recursive calls or nesting deeper than 8. When the limit is exceeded, the event is interrupted without reverting changes. <code>return;</code> ends the function or event. A function called from <code>WORLD</code> cannot read or write properties of a particular entity. In the Nano runtime only Vectrex implements <code>call</code>.</p>
 
   <h3><code>#include</code></h3>
   <p>Divide the project into modules. Only the active branch of the preprocessor is opened; an inactive <code>#include</code> is not read and its definitions have no effect.</p>
@@ -749,9 +766,9 @@ WORLD {
       <tr><td><code>draw_var(var, x, y)</code></td><td>Draws the current value of a variable.</td><td>Targets with text.</td></tr>
       <tr><td><code>draw_text("text", x, y)</code></td><td>Draw a literal.</td><td>Targets with text.</td></tr>
       <tr><td><code>draw_string(var, x, y)</code></td><td>Draws a variable <code>string</code> without the <code>name:</code> prefix.</td><td>All native targets; on 8-bit targets it uses literals when there are no buffers.</td></tr>
-      <tr><td><code>draw_sprite(id, x, y)</code></td><td>Draw a centered dynamic sprite.</td><td>Desktop, PS1, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android; up to 64 scripted draws per frame.</td></tr>
-      <tr><td><code>draw_background(id)</code></td><td>Shows the sprite declared as background.</td><td>Ports with bitmap backgrounds; not on small 8-bit targets.</td></tr>
-      <tr><td><code>draw_background(id, layer)</code></td><td>Select parallax layers 0..3 (2 = slowest).</td><td>Supported on desktop and some ports.</td></tr>
+      <tr><td><code>draw_sprite(id, x, y)</code></td><td>Draw a centered dynamic sprite.</td><td>Desktop and all native AOT targets except Intellivision and Atari 2600; shares the port sprite limit.</td></tr>
+      <tr><td><code>draw_background(id)</code></td><td>Shows the sprite declared as background.</td><td>Desktop, SNES, PS1, Dreamcast, Saturn, N64 and the high-resource native group; not on small 8-bit targets.</td></tr>
+      <tr><td><code>draw_background(id, layer)</code></td><td>Select parallax layers 0..3 (2 = slowest).</td><td>Desktop and ports with background support; multi-layer parallax is implemented by the shared native framebuffer runtime, including Dreamcast, Saturn, N64 and the high-resource native group.</td></tr>
       <tr><td><code>clear_background()</code></td><td>Stops drawing the active background.</td><td>Targets with backgrounds.</td></tr>
       <tr><td><code>set_tilemap(id)</code></td><td>Activates a declared <code>tiled</code> map.</td><td>All natives with Tiled maps.</td></tr>
       <tr><td><code>clear_tilemap()</code></td><td>Disables map drawing and collision.</td><td>Same as above.</td></tr>
@@ -789,7 +806,7 @@ unload_resource(music, MUSIC_THEME);</code></pre>
       <tr><td><code>stop_sound_effects()</code></td><td>Stops all effects.</td></tr>
     </tbody>
   </table></div>
-  <p>If the resource is not loaded, playback fails, or the port does not support individual control, the functions return <code>-1</code>. Unsupported operations are ignored. IDs are temporary and should not be persisted between runs. On desktop, each resource has an active playback: playing it again replaces the previous ID. PS1 can stop individual sounds and music, but not pause them. SNES can pause individual music, but not pause or control individual effects.</p>
+  <p>If the resource is not loaded, playback fails, or the port does not support individual control, the functions return <code>-1</code>. Unsupported operations are ignored. IDs are temporary and should not be persisted between runs. On desktop, each resource has an active playback: playing it again replaces the previous ID. PS1 can stop individual sounds and music, but not pause them. SNES can stop individual music, but cannot pause or control individual effects. The high-resource native group implements per-playback pause/stop control through the shared native audio layer.</p>
 
   <h3>Resources and saves</h3>
   <div class="table-wrap"><table>
@@ -952,7 +969,7 @@ spawn(Player, 32, 200);</code></pre>
 
 <section id="arreglos">
   <h2>Arrays, expressions and functions</h2>
-  <p>Arrays and <code>FUNCTION</code>/<code>call</code> are available on desktop, PS1, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android. The compiler rejects arrays on the smallest 8/16-bit paths. GB and NES support parameterless Maco functions with an eight-level recursion limit, but not arrays.</p>
+  <p>Arrays and <code>FUNCTION</code>/<code>call</code> are available on desktop and on every native AOT target except the Nano runtime (Atari 2600, Vectrex and Intellivision reject arrays). The compiler and exporters apply a per-port array budget: 64 cells on 8-bit AOT ports and GBA, 512 on Neo Geo, 1024 on Genesis, and up to 4096 on the other 32-bit targets. Native AOT translators emit parameterless functions as C functions; recursion is rejected and nesting is limited to eight levels. The desktop VM allows recursion up to depth 16.</p>
 
   <pre><code>int board[128];
 int index=0;
@@ -979,13 +996,13 @@ WORLD {
       <tr><td>Indices</td><td>16-bit signed integers. Reading out of range returns zero; writing out of range is ignored.</td></tr>
       <tr><td>Indexed mapping</td><td><code>a[expresion] = expresion;</code> (includes nested indexes). <code>a[i] += valor</code> is not supported.</td></tr>
       <tr><td>Loops</td><td><code>while (expresion) {</code> with braces; without <code>break</code> or <code>continue</code>.</td></tr>
-      <tr><td>Functions</td><td>No parameters or local variables; call with <code>call(nombre)</code>; maximum call depth of 16; they are not called within an expression.</td></tr>
+      <tr><td>Functions</td><td>No parameters or local variables; call with <code>call(nombre)</code>; they are not called within an expression. Desktop VM: recursion up to depth 16. Native AOT: emitted as C functions, recursion rejected, nesting up to 8. Nano: <code>call</code> only on Vectrex.</td></tr>
       <tr><td>Instructions per event</td><td>40,000; when the limit is reached, the event is interrupted.</td></tr>
       <tr><td>P-code size</td><td>8192 instructions on desktop/PS1; 4096 on other consoles; 2048 in Neo Geo.</td></tr>
     </tbody>
   </table></div>
 
-  <p>On native ports, arrays are sized per game: <code>native_aot.required_array_cells()</code> and <code>MACONDO_ARRAY_CELLS</code> reserve only the declared cells (minimum one). Exporters reject projects that exceed 64 cells in 8-bit targets.</p>
+  <p>On native ports, arrays are sized per game: <code>native_aot.required_array_cells()</code> and <code>MACONDO_ARRAY_CELLS</code> reserve only the declared cells (minimum one). Exporters reject projects that exceed their budget: 64 cells on 8-bit targets and GBA, 512 on Neo Geo, 1024 on Genesis, and up to 4096 on the other 32-bit targets.</p>
 </section>
 
 <section id="matematicas">
@@ -1062,7 +1079,7 @@ draw_string(line, 16, 168);</code></pre>
 
 <section id="mapas">
   <h2>Tilemaps by script</h2>
-  <p>On desktop you can create and edit an in-memory tilemap of up to 64x32 cells of 16x16 pixels. GBA, Genesis, PS1, Dreamcast, N64, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android use a fixed 40x15 grid in RAM. The API is the same in all of them:</p>
+  <p>On desktop you can create and edit an in-memory tilemap of up to 64x32 cells of 16x16 pixels. GBA, Genesis, PS1, Dreamcast, Saturn, N64, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android use a fixed 40x15 grid in RAM. The API is the same in all of them:</p>
   <div class="table-wrap"><table>
     <thead><tr><th>Function</th><th>Effect</th></tr></thead>
     <tbody>
@@ -1095,12 +1112,12 @@ map_solid_at(hero_x, hero_y + 9, solid);</code></pre>
   <p>The shared runtime has a 40x15 writable grid, an overwritten solids layer, and an events layer. Each port implements two hooks:</p>
   <pre><code>void plat_map_dirty(uint8_t tx, uint8_t ty);
 void plat_map_dirty_all(void);</code></pre>
-  <p>GBA reloads only the two affected 8-pixel columns; Genesis updates the four VDP tiles of the edited cell; PS1 copies the 8-bit grid to its map layer in RAM; Dreamcast and N64 maintain a writable copy of the pre-rendered map image: editing a cell is a 16x16 blit, with no extra cost per frame. MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android use the same writable 40x15 grid through shared platform code. These targets expose <code>MACONDO_HAS_SCRIPT_MAPS=1</code>. SNES still uses the static Tiled renderer and sets the macro to <code>0</code>: its pre-rasterized level in VRAM would need a separate nametable pipeline, so it remains Tiled for performance.</p>
+  <p>GBA reloads only the two affected 8-pixel columns; Genesis updates the four VDP tiles of the edited cell; PS1 copies the 8-bit grid to its map layer in RAM; Dreamcast, Saturn and N64 maintain a writable copy of the pre-rendered map image: editing a cell is a 16x16 blit, with no extra cost per frame. MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android use the same writable 40x15 grid through shared platform code. These targets expose <code>MACONDO_HAS_SCRIPT_MAPS=1</code>. SNES still uses the static Tiled renderer and sets the macro to <code>0</code>: its pre-rasterized level in VRAM would need a separate nametable pipeline, so it remains Tiled for performance.</p>
   <p>The game <code>examples/hard/procedural_cavern</code> selects the scripted path using <code>#if MACONDO_HAS_SCRIPT_MAPS</code> and falls back to Tiled elsewhere.</p>
 
   <h3>Automatic selection and low-level overlay</h3>
   <p>The build scans the P-code. <code>MACO_SCRIPT_MAP</code> is set to 1 only when the script actually calls <code>map_*</code>; otherwise, the port compiles with the current Tiled renderer, without extra 40x15 grid or dirty column hooks. A script without map operations does not pay for this feature.</p>
-  <p>Game Boy and Game Boy Color use a patch table scattered over a preloaded Tiled map. <code>map_set</code>, <code>map_set_solid</code> and <code>map_event_*</code> modify only the cells that the script touches; the renderer only writes those 2×2 tilemap entries. They expose <code>MACONDO_HAS_MAP_OVERLAY=1</code>. Complete <code>map_generate</code>/<code>map_create</code> are still rejected there, because they would require a large writable world and an expensive redraw.</p>
+  <p>Game Boy, Game Boy Color, NES, Master System and Game Gear use a patch table scattered over a preloaded Tiled map. <code>map_set</code>, <code>map_set_solid</code> and <code>map_event_*</code> modify only the cells that the script touches; the renderer only writes those 2×2 tilemap entries. They expose <code>MACONDO_HAS_MAP_OVERLAY=1</code>. Complete <code>map_generate</code>/<code>map_create</code> are still rejected there, because they would require a large writable world and an expensive redraw.</p>
   <div class="callout limit">
     <h4>Other targets</h4>
     <p>8-bit targets without an overlay renderer reject <code>map_*</code> when compiling unless the call is protected. This is an implementation budget decision, not a statement that those CPUs cannot edit individual tiles.</p>
@@ -1129,7 +1146,7 @@ ASSET music MUSIC_THEME "music.ogg";
 #elif MACONDO_SOUND_M8T
 ASSET music MUSIC_THEME "music.m8t";
 #endif</code></pre>
-  <p>The four <code>MACONDO_SOUND_*</code> macros always evaluate to 0 or 1; use <code>#if</code>, not <code>#ifdef</code>. They describe accepted <em>source</em> formats, not necessarily native decoders. Desktop accepts WAV, M8T, OGG and MP3 based on Raylib codecs. PS1, Dreamcast, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android accept WAV, OGG and MP3; the exporter decodes OGG/MP3 on the host with FFmpeg and embeds PCM. The supplied WAVs are mono, 16-bit PCM at 16 kHz and can be regenerated with <code>python tools/make_port_audio.py</code>.</p>
+  <p>The four <code>MACONDO_SOUND_*</code> macros always evaluate to 0 or 1; use <code>#if</code>, not <code>#ifdef</code>. They describe accepted <em>source</em> formats, not necessarily native decoders. Desktop accepts WAV, M8T, OGG and MP3 based on Raylib codecs. PS1, Dreamcast, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android accept WAV, OGG and MP3; the exporter decodes OGG/MP3 on the host with FFmpeg and embeds PCM. SNES accepts WAV and <code>.m8t</code> converted to BRR; GBA, Genesis, Jaguar and the 8-bit family use <code>.m8t</code>. The supplied WAVs are mono, 16-bit PCM at 16 kHz and can be regenerated with <code>python tools/make_port_audio.py</code>.</p>
 
   <div class="table-wrap"><table>
     <thead><tr><th>Target</th><th>Example audio formats</th></tr></thead>
@@ -1137,6 +1154,7 @@ ASSET music MUSIC_THEME "music.m8t";
       <tr><td>Tone ports</td><td><code>.m8t</code>, with native synthesis.</td></tr>
       <tr><td>Desktop</td><td>WAV, <code>.m8t</code>, MP3/OGG depending on runtime codecs.</td></tr>
       <tr><td>PS1, Dreamcast, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox, Android</td><td>WAV PCM; MP3/OGG are decoded with FFmpeg during export, not in the console.</td></tr>
+      <tr><td>SNES</td><td>WAV or <code>.m8t</code> converted to BRR and played by the SPC700 driver.</td></tr>
       <tr><td>N64, Saturn</td><td>WAV PCM.</td></tr>
       <tr><td>Neo Geo</td><td>WAV PCM converted to ADPCM-A for your Z80/YM2610.</td></tr>
       <tr><td>GBA, Genesis, Jaguar and 8-bit consoles</td><td><code>.m8t</code>.</td></tr>
@@ -1148,18 +1166,22 @@ ASSET music MUSIC_THEME "music.m8t";
     <thead><tr><th>Macro</th><th>Meaning</th></tr></thead>
     <tbody>
       <tr><td><code>MACONDO_DESKTOP</code>, <code>MACONDO_WIN</code>, <code>MACONDO_LINUX</code>, <code>MACONDO_MACOS</code></td><td>Desktop host type.</td></tr>
-      <tr><td><code>MACONDO_LOW_RESOURCE</code></td><td>1 on GB, GBC, NES, GBA, Genesis, SNES, SMS, GG, PCE, Jaguar, SG-1000 and ColecoVision. Static classification of the ports with tone audio of the examples.</td></tr>
-      <tr><td><code>MACONDO_PCM_AUDIO</code></td><td>1 for targets with PCM audio.</td></tr>
-      <tr><td><code>MACONDO_HAS_MATH</code></td><td>1 on all native AOT targets; 0 in Nano.</td></tr>
-      <tr><td><code>MACONDO_HAS_STRINGS</code></td><td>1 on desktop and 16/32-bit AOT targets with string buffers; 0 on small 8-bit targets and Nano.</td></tr>
-      <tr><td><code>MACONDO_HAS_SCRIPT_MAPS</code></td><td>1 on desktop, GBA, Genesis, PS1, Dreamcast, N64, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android.</td></tr>
-      <tr><td><code>MACONDO_HAS_MAP_OVERLAY</code></td><td>1 on GB and GBC: editing cells/events on a preloaded Tiled map.</td></tr>
+      <tr><td><code>MACONDO_LOW_RESOURCE</code></td><td>1 on every non-high-resource native target: GBA, Genesis, SNES, Jaguar, GB, GBC, NES, SMS, GG, PCE, SG-1000, ColecoVision, MSX, Atari 8-bit/5200/7800, Lynx, C64, WonderSwan, ZX Spectrum, CPC, Apple II, BBC Micro, VIC-20, NGPC and the Nano consoles. Static classification; 0 on desktop and the high-resource native group.</td></tr>
+      <tr><td><code>MACONDO_PCM_AUDIO</code></td><td>1 for desktop and the high-resource native group (PCM audio); 0 on tone/low-resource targets.</td></tr>
+      <tr><td><code>MACONDO_HAS_MATH</code></td><td>1 on desktop and all native AOT targets except Nano; 0 in Nano.</td></tr>
+      <tr><td><code>MACONDO_HAS_STRINGS</code></td><td>1 on desktop and 16/32-bit AOT targets with writable string buffers (GBA, Genesis, SNES, PS1, Dreamcast, Saturn, N64, Jaguar, Neo Geo and the high-resource native group); 0 on small 8-bit targets and Nano.</td></tr>
+      <tr><td><code>MACONDO_HAS_SCRIPT_MAPS</code></td><td>1 on desktop, GBA, Genesis, PS1, Dreamcast, Saturn, N64, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android.</td></tr>
+      <tr><td><code>MACONDO_HAS_MAP_OVERLAY</code></td><td>1 on GB, GBC, NES, SMS and GG: editing cells/events on a preloaded Tiled map with a sparse patch table.</td></tr>
+      <tr><td><code>MACONDO_SCREEN_W</code> / <code>MACONDO_SCREEN_H</code></td><td>Script-space viewport size of the target, e.g. 320×240 on desktop/PS1/Dreamcast/Saturn/N64/Jaguar/high-resource group, 240×160 on GBA, 160×144 on GB/GBC/GG, 160×64 on Atari 7800, 176×176 on VIC-20. Useful with <code>#if</code> for HUD layout.</td></tr>
       <tr><td><code>MACONDO_GBA</code>, <code>MACONDO_GENESIS</code>, <code>MACONDO_SNES</code>, <code>MACONDO_PS1</code></td><td>Specific target.</td></tr>
       <tr><td><code>MACONDO_DREAMCAST</code>, <code>MACONDO_SATURN</code>, <code>MACONDO_N64</code>, <code>MACONDO_JAGUAR</code>, <code>MACONDO_NEOGEO</code></td><td>Specific target.</td></tr>
       <tr><td><code>MACONDO_GB</code>, <code>MACONDO_NES</code>, <code>MACONDO_GBC</code>, <code>MACONDO_SMS</code>, <code>MACONDO_GG</code>, <code>MACONDO_PCE</code></td><td>Specific 8/16-bit target.</td></tr>
-      <tr><td><code>MACONDO_SG1000</code>, <code>MACONDO_COLECO</code>, <code>MACONDO_MSX</code>, <code>MACONDO_ATARI8</code>, <code>MACONDO_ATARI5200</code>, <code>MACONDO_LYNX</code></td><td>Specific target.</td></tr>
+      <tr><td><code>MACONDO_SG1000</code>, <code>MACONDO_COLECO</code> (also <code>MACONDO_COLECOVISION</code>), <code>MACONDO_MSX</code>, <code>MACONDO_ATARI8</code>, <code>MACONDO_ATARI5200</code>, <code>MACONDO_LYNX</code></td><td>Specific target.</td></tr>
       <tr><td><code>MACONDO_C64</code>, <code>MACONDO_WSWAN</code>, <code>MACONDO_ZX</code>, <code>MACONDO_CPC</code>, <code>MACONDO_APPLE2</code>, <code>MACONDO_BBC</code></td><td>Specific target.</td></tr>
       <tr><td><code>MACONDO_VIC20</code>, <code>MACONDO_ATARI7800</code>, <code>MACONDO_NGPC</code>, <code>MACONDO_ATARI2600</code>, <code>MACONDO_VECTREX</code>, <code>MACONDO_INTV</code></td><td>Specific target.</td></tr>
+      <tr><td><code>MACONDO_MSDOS</code>, <code>MACONDO_PORTMASTER</code>, <code>MACONDO_WASM</code></td><td>Specific high-resource native target.</td></tr>
+      <tr><td><code>MACONDO_GAMECUBE</code>, <code>MACONDO_WII</code>, <code>MACONDO_NDS</code>, <code>MACONDO_3DS</code>, <code>MACONDO_SWITCH</code></td><td>Specific Nintendo console target.</td></tr>
+      <tr><td><code>MACONDO_PS2</code>, <code>MACONDO_PSP</code>, <code>MACONDO_XBOX</code>, <code>MACONDO_ANDROID</code></td><td>Specific next-generation native target.</td></tr>
     </tbody>
   </table></div>
   <p>Only the active individual macro is defined; you can use <code>#ifdef</code> with it. Group macros are always set to 0/1: use <code>#if</code>. <code>#if</code>, <code>#elif</code>, <code>#else</code>, <code>#endif</code>, <code>#ifdef</code>, <code>#ifndef</code>, nesting, <code>defined(NAME)</code>, <code>!</code>, <code>&amp;&amp;</code>, <code>||</code>, comparisons, integers and parentheses are supported. Undefined identifiers are zero in <code>#if</code>. It is not a complete C preprocessor: it does not support parameterized macros or all C arithmetic operators.</p>
@@ -1170,7 +1192,7 @@ ASSET music MUSIC_THEME "music.m8t";
         play_music(MUSIC_THEME);
     }
 }</code></pre>
-  <p><code>MACONDO_PLATFORM</code> and <code>current_platform</code> are constants expanded by the preprocessor. There are <code>MACONDO_PLATFORM_GBA</code>, etc., and aliases such as <code>windows_os</code>, <code>linux_os</code>, <code>macos_os</code>, <code>gba_os</code>, <code>ps1_os</code>, <code>dreamcast_os</code>, <code>n64_os</code>, <code>saturn_os</code> and <code>neogeo_os</code>. For <code>ASSET</code> declarations or functions not implemented in a port use <strong><code>#if</code></strong>, not an <code>if</code> inside <code>WORLD</code>: resources are chosen at compile time and excluded branches should not reach the AOT translator.</p>
+  <p><code>MACONDO_PLATFORM</code> and <code>current_platform</code> are constants expanded by the preprocessor. There are <code>MACONDO_PLATFORM_&lt;NAME&gt;</code> constants for every target and <code>&lt;target&gt;_os</code> aliases such as <code>windows_os</code>, <code>linux_os</code>, <code>macos_os</code>, <code>gba_os</code>, <code>ps1_os</code>, <code>dreamcast_os</code>, <code>n64_os</code>, <code>saturn_os</code>, <code>neogeo_os</code>, <code>msdos_os</code>, <code>portmaster_os</code>, <code>wasm_os</code>, <code>gamecube_os</code>, <code>wii_os</code>, <code>nds_os</code>, <code>3ds_os</code>, <code>switch_os</code>, <code>ps2_os</code>, <code>psp_os</code>, <code>xbox_os</code> and <code>android_os</code>. <code>--port</code> also accepts the aliases <code>ngp</code> (NGPC), <code>intellivision</code> (Intellivision), <code>vcs</code> (Atari 2600), <code>dos</code> (MS-DOS), <code>web</code>/<code>emscripten</code> (WebAssembly), <code>gc</code>/<code>ngc</code> (GameCube), <code>ds</code> (NDS), <code>3dsx</code> (3DS), <code>nx</code> (Switch) and <code>apk</code> (Android). Note that <code>--port ngc</code> selects GameCube, while the NGPC cartridge extension is also <code>.ngc</code>: use <code>--port ngpc</code> for Neo Geo Pocket Color. For <code>ASSET</code> declarations or functions not implemented in a port use <strong><code>#if</code></strong>, not an <code>if</code> inside <code>WORLD</code>: resources are chosen at compile time and excluded branches should not reach the AOT translator.</p>
 </section>
 
 <section id="guardar">
@@ -1181,7 +1203,7 @@ if (score &gt; high_score) {
     high_score = score;
     save_var(high_score);
 }</code></pre>
-  <p><code>save_var(name)</code> and <code>restore_var(name)</code> save and restore global variables <code>int</code>, <code>long</code>, <code>float</code>, <code>double</code> or <code>string</code> on the port device. The examples save their records and a text variable.</p>
+  <p><code>save_var(name)</code> and <code>restore_var(name)</code> save and restore global variables <code>int</code>, <code>long</code>, <code>float</code>, <code>double</code> or <code>string</code> on the port device. String persistence is available on desktop and the high-resource native group (MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android); other native ports persist numeric variables. The examples save their records and a text variable.</p>
 
   <div class="table-wrap"><table>
     <thead><tr><th>Platform</th><th>Device</th><th>Storage</th></tr></thead>
@@ -1193,11 +1215,23 @@ if (score &gt; high_score) {
       <tr><td>N64</td><td>Cartridge EEPROM</td><td>512 bytes.</td></tr>
       <tr><td>Jaguar</td><td>Microwire EEPROM (if equipped)</td><td>128 bytes; the AOT route holds the records in RAM.</td></tr>
       <tr><td>Neo Geo</td><td>MVS BRAM per game or AES/MVS memory card</td><td>512 bytes of payload.</td></tr>
+      <tr><td>MS-DOS</td><td>File <code>Mxxxxxxx.SAV</code> (8.3) in the working directory</td><td>2048-byte MCS3 record with CRC16.</td></tr>
+      <tr><td>PortMaster</td><td>File <code>saves/Mxxxxxxx.SAV</code>; <code>MACONDO_SAVE_DIR</code> overrides the directory, with fallback to the working directory</td><td>2048-byte MCS3 record.</td></tr>
+      <tr><td>WebAssembly</td><td>Browser <code>localStorage</code> key <code>macondo_&lt;save id&gt;</code></td><td>2048-byte MCS3 record; fails safely if storage is unavailable.</td></tr>
+      <tr><td>GameCube</td><td>Memory card, per-game card directory</td><td>2048-byte payload in a sector-sized file.</td></tr>
+      <tr><td>Wii</td><td><code>sd:/MCxxxxxxxx.SAV</code> through libfat</td><td>2048-byte MCS3 record.</td></tr>
+      <tr><td>Nintendo DS</td><td>Storage disabled in the current calico/PXI build</td><td>Values stay in RAM; SD save is planned after the libfat/calico glue is fixed.</td></tr>
+      <tr><td>Nintendo 3DS</td><td><code>sdmc:/MCxxxxxxxx.SAV</code> through libctru</td><td>2048-byte MCS3 record.</td></tr>
+      <tr><td>Nintendo Switch</td><td><code>MCxxxxxxxx.SAV</code> next to the NRO</td><td>2048-byte MCS3 record.</td></tr>
+      <tr><td>PlayStation 2</td><td>Memory card <code>mc0:/MACONDO/MACONDO.SAV</code> (fallback <code>mc0:/MACONDO.SAV</code>)</td><td>2048-byte MCS3 record.</td></tr>
+      <tr><td>PlayStation Portable</td><td>Memory Stick <code>ms0:/MACONDO.SAV</code></td><td>2048-byte MCS3 record.</td></tr>
+      <tr><td>Xbox</td><td><code>E:\UDATA\MACONDO\MACONDO.SAV</code></td><td>2048-byte MCS3 record.</td></tr>
+      <tr><td>Android</td><td>App-private storage (<code>MACONDO.SAV</code>)</td><td>2048-byte MCS3 record.</td></tr>
       <tr><td>GB/GBC, NES, SMS, GG, PCE, SG-1000, Coleco, MSX, Atari, Lynx, C64, WonderSwan, ZX, CPC, Apple II, BBC, VIC-20, 7800</td><td>RAM</td><td>Values do not survive shutdown unless the port implements battery or disk.</td></tr>
       <tr><td>NGPC</td><td>RAM</td><td>Flash saving is a planned extension.</td></tr>
     </tbody>
   </table></div>
-  <p>Oversized or corrupted operations fail safely. Save IDs change if the project is moved or renamed, because they are derived from the relative path or the game identity.</p>
+  <p>Oversized or corrupted operations fail safely. Native console saves use the shared MCS3 format (game identity, variable hash, type/length, endian-neutral values and CRC16); unchanged values avoid redundant writes and missing or foreign devices fail safely without formatting. Save IDs change if the project is moved or renamed, because they are derived from the relative path or the game identity.</p>
 </section>
 
 <section id="plataformas">
@@ -1208,15 +1242,27 @@ if (score &gt; high_score) {
     <thead><tr><th>Platform</th><th><code>--port</code></th><th>Output</th><th>Main SDK</th><th class="center">Entities</th><th>View</th><th>Audio</th><th>Save</th><th>Status</th></tr></thead>
     <tbody>
       <tr><td>Windows / Linux / macOS</td><td><code>windows</code>, <code>linux</code>, <code>macos</code></td><td><code>.pcode</code>, executable</td><td>Raylib</td><td class="center">4096 (VM)</td><td>Free</td><td>WAV, OGG, MP3, M8T</td><td><code>.sav</code></td><td>Stable</td></tr>
+      <tr><td>MS-DOS</td><td><code>msdos</code>, <code>dos</code></td><td><code>.exe</code></td><td>DJGPP + Allegro 4 (DOSlegro)</td><td class="center">64</td><td>320×240</td><td>WAV/OGG/MP3 → PCM 22 kHz</td><td><code>.SAV</code> (8.3)</td><td>Experimental</td></tr>
+      <tr><td>PortMaster</td><td><code>portmaster</code></td><td><code>.zip</code></td><td>Zig (aarch64) + SDL2/GLES2</td><td class="center">64</td><td>320×240, dynamic scaling</td><td>WAV/OGG/MP3 → PCM 22 kHz</td><td><code>saves/*.SAV</code></td><td>Experimental</td></tr>
+      <tr><td>WebAssembly</td><td><code>wasm</code>, <code>web</code>, <code>emscripten</code></td><td><code>.html</code></td><td>Emscripten + SDL2</td><td class="center">64</td><td>320×240 canvas</td><td>WAV/OGG/MP3 → WebAudio PCM</td><td><code>localStorage</code></td><td>Experimental</td></tr>
       <tr><td>Game Boy Advance</td><td><code>gba</code></td><td><code>.gba</code></td><td>devkitARM + libtonc</td><td class="center">32</td><td>240×160 (world 640×240)</td><td>M8T</td><td>SRAM</td><td>Native</td></tr>
       <tr><td>Genesis / Mega Drive</td><td><code>genesis</code></td><td><code>.bin</code></td><td>SGDK</td><td class="center">8</td><td>320×224</td><td>M8T hardware</td><td>RAM</td><td>Native</td></tr>
       <tr><td>Super Nintendo</td><td><code>snes</code></td><td><code>.sfc</code></td><td>PVSnesLib</td><td class="center">32</td><td>256×224</td><td>WAV/M8T → BRR</td><td>RAM</td><td>Native</td></tr>
       <tr><td>PlayStation</td><td><code>ps1</code></td><td><code>.cue</code>/<code>.bin</code></td><td>PSn00bSDK</td><td class="center">80</td><td>320×240</td><td>WAV/OGG/MP3 → ADPCM</td><td>RAM</td><td>Native</td></tr>
+      <tr><td>PlayStation 2</td><td><code>ps2</code></td><td><code>.elf</code> + <code>audsrv.irx</code></td><td>ps2dev + gsKit</td><td class="center">64</td><td>320×240 (centred)</td><td>WAV/OGG/MP3 → audsrv PCM</td><td>Memory card</td><td>Experimental</td></tr>
+      <tr><td>PlayStation Portable</td><td><code>psp</code></td><td><code>.pbp</code></td><td>pspdev + GU</td><td class="center">64</td><td>320×240 (centred on 480×272)</td><td>WAV/OGG/MP3 → sceAudio PCM</td><td>Memory Stick</td><td>Experimental</td></tr>
+      <tr><td>Xbox</td><td><code>xbox</code></td><td><code>.xbe</code> + <code>.iso</code></td><td>nxdk + SDL2</td><td class="center">64</td><td>320×240 scaled to 640×480</td><td>WAV/OGG/MP3 → queued PCM</td><td><code>E:\UDATA</code></td><td>Experimental</td></tr>
+      <tr><td>Android</td><td><code>android</code>, <code>apk</code></td><td><code>.apk</code></td><td>Android NDK + NativeActivity EGL/GLES2</td><td class="center">64</td><td>320×240 aspect-fitted</td><td>WAV/OGG/MP3 → OpenSL ES PCM</td><td>App-private file</td><td>Experimental</td></tr>
       <tr><td>Dreamcast</td><td><code>dreamcast</code></td><td><code>.elf</code>, <code>.cdi</code></td><td>KallistiOS</td><td class="center">32</td><td>320×240</td><td>PCM, 8 voices</td><td>VMU 2048 B</td><td>Experimental</td></tr>
       <tr><td>Saturn</td><td><code>saturn</code></td><td><code>.cue</code>/<code>.iso</code></td><td>libyaul</td><td class="center">16</td><td>320×240</td><td>PCM, 8 voices</td><td>BRAM 2048 B</td><td>Experimental</td></tr>
       <tr><td>Nintendo 64</td><td><code>n64</code></td><td><code>.z64</code>, <code>.elf</code></td><td>libdragon</td><td class="center">16</td><td>320×240</td><td>PCM, 8 voices</td><td>EEPROM 512 B</td><td>Experimental</td></tr>
       <tr><td>Atari Jaguar</td><td><code>jaguar</code></td><td><code>.cof</code></td><td>jaguar-sdk + m68k</td><td class="center">32</td><td>320×240</td><td>M8T synthesized</td><td>EEPROM 128 B / RAM</td><td>Experimental</td></tr>
       <tr><td>Neo Geo AES/MVS</td><td><code>neogeo</code></td><td><code>.zip</code> + <code>.xml</code></td><td>ngdevkit + SjASM</td><td class="center">16</td><td>320×224</td><td>ADPCM-A + Z80</td><td>BRAM 512 B</td><td>Experimental</td></tr>
+      <tr><td>GameCube</td><td><code>gamecube</code>, <code>gc</code>, <code>ngc</code></td><td><code>.dol</code></td><td>devkitPPC + libogc</td><td class="center">64</td><td>320×240 GX texture</td><td>WAV/OGG/MP3 → AESND 48 kHz</td><td>Memory card 2048 B</td><td>Experimental</td></tr>
+      <tr><td>Wii</td><td><code>wii</code></td><td><code>.dol</code></td><td>devkitPPC + libogc</td><td class="center">64</td><td>320×240 GX texture</td><td>WAV/OGG/MP3 → AESND 48 kHz</td><td><code>sd:/</code> 2048 B</td><td>Experimental</td></tr>
+      <tr><td>Nintendo DS</td><td><code>nds</code>, <code>ds</code></td><td><code>.nds</code></td><td>devkitARM + libnds/calico</td><td class="center">64</td><td>320×240 → 256×192</td><td>WAV/OGG/MP3 → maxmod PCM</td><td>Disabled (RAM only)</td><td>Experimental</td></tr>
+      <tr><td>Nintendo 3DS</td><td><code>3ds</code>, <code>3dsx</code></td><td><code>.3dsx</code></td><td>devkitARM + libctru</td><td class="center">64</td><td>320×240 centred in 400×240</td><td>WAV/OGG/MP3 → NDSP 48 kHz</td><td><code>sdmc:/</code> 2048 B</td><td>Experimental</td></tr>
+      <tr><td>Nintendo Switch</td><td><code>switch</code>, <code>nx</code></td><td><code>.nro</code></td><td>devkitA64 + libnx</td><td class="center">64</td><td>320×240 scaled to 1280×720</td><td>WAV/OGG/MP3 → audout 48 kHz</td><td>Next to NRO, 2048 B</td><td>Experimental</td></tr>
       <tr><td>Game Boy</td><td><code>gb</code></td><td><code>.gb</code></td><td>GBDK-2020</td><td class="center">8</td><td>160×144</td><td>M8T</td><td>RAM</td><td>Experimental</td></tr>
       <tr><td>Game Boy Color</td><td><code>gbc</code></td><td><code>.gbc</code></td><td>GBDK-2020</td><td class="center">8</td><td>160×144</td><td>M8T</td><td>RAM</td><td>Experimental</td></tr>
       <tr><td>Master System</td><td><code>sms</code></td><td><code>.sms</code></td><td>GBDK-2020</td><td class="center">8</td><td>256×192</td><td>M8T SN76489</td><td>RAM</td><td>Experimental</td></tr>
@@ -1251,6 +1297,14 @@ if (score &gt; high_score) {
       <li><strong>Saturn:</strong> <code>.cue</code> requires its corresponding <code>.iso</code>.</li>
       <li><strong>Neo Geo:</strong> the <code>.zip</code> needs its software-list XML for MAME; it is not disguised as a commercial ROM.</li>
       <li><strong>Jaguar:</strong> <code>.cof</code> is a homebrew program loaded into RAM, not an encrypted retail cartridge image.</li>
+      <li><strong>MS-DOS:</strong> the 32-bit DJGPP <code>.exe</code> uses a DOS extender (CWSDPMI stub when configured); the filename should stay 8.3 for DOSBox Pure.</li>
+      <li><strong>PortMaster:</strong> the <code>.zip</code> contains an aarch64 ELF (glibc 2.31), launch script, <code>port.json</code>, <code>libs/</code> and <code>saves/</code>; extract it into the device's PortMaster ports directory.</li>
+      <li><strong>WebAssembly:</strong> the <code>.html</code> is a self-contained HTML5 canvas + embedded WASM bundle; open it from a local web server or compatible browser context.</li>
+      <li><strong>PlayStation 2:</strong> the <code>.elf</code> is accompanied by <code>audsrv.irx</code>; with PCSX2 HostFs enabled and that file beside the ELF audio is active, otherwise an embedded fallback starts silently.</li>
+      <li><strong>Xbox:</strong> every <code>.xbe</code> export also writes a <code>.iso</code> xISO/xdvdfs image; xemu boots the <code>.iso</code>, not a bare <code>.xbe</code>.</li>
+      <li><strong>Nintendo DS:</strong> the <code>.nds</code> uses a <code>-h 0x200</code> header so emulators boot it without a BIOS dump; saves are currently disabled (RAM only).</li>
+      <li><strong>PlayStation Portable:</strong> the <code>.pbp</code> is a raw signed EBOOT; install it as <code>ms0:/PSP/GAME/&lt;name&gt;/EBOOT.PBP</code>.</li>
+      <li><strong>Android:</strong> the <code>.apk</code> is a debug-signed NativeActivity package for arm64-v8a.</li>
       <li><strong>Atari 2600 / Vectrex / Intellivision:</strong> use the Nano runtime with a very small subset of instructions; they are not ports of all functions.</li>
     </ul>
   </div>
@@ -1279,7 +1333,18 @@ if (score &gt; high_score) {
       <tr><td>libws / Wonderful</td><td>C SDK for WonderSwan</td><td>WonderSwan</td><td><code>wf-wswantool</code>; IRAM and ROM with usage report.</td></tr>
       <tr><td>naken_asm + own kernels</td><td>Multi assembler</td><td>Atari 2600, Vectrex, Intellivision</td><td>Original Nano interpreters in 6502, 6809 and CP1610.</td></tr>
       <tr><td>Raylib</td><td>Multimedia library</td><td>Windows, Linux, macOS</td><td>Desktop runtime window, input, graphics and audio.</td></tr>
-      <tr><td>FFmpeg</td><td>Conversion tool</td><td>PS1 and Dreamcast Build</td><td>Decodes OGG/MP3 on host; does not link in-game.</td></tr>
+      <tr><td>DJGPP + Allegro 4 (DOSlegro)</td><td>32-bit DOS C compiler and Allegro 4</td><td>MS-DOS</td><td>RGB565 software framebuffer, PCM audio; CWSDPMI stub optional.</td></tr>
+      <tr><td>Zig + SDL2/GLES2 sysroot</td><td>Cross compiler and aarch64 glibc 2.31 libraries</td><td>PortMaster</td><td>Builds the <code>.zip</code> port bundle with launch script and controller mappings.</td></tr>
+      <tr><td>Emscripten (emsdk) + SDL2</td><td>LLVM-to-WebAssembly toolchain</td><td>WebAssembly</td><td>Single-file HTML5 bundle with WebAudio and localStorage saves.</td></tr>
+      <tr><td>devkitPro: devkitPPC/libogc</td><td>C SDK + GX/AESND</td><td>GameCube, Wii</td><td>GX staging texture, AESND streaming audio, memory card/SD saves.</td></tr>
+      <tr><td>devkitPro: devkitARM/libnds + calico</td><td>C SDK for ARM9/ARM7</td><td>Nintendo DS</td><td>Mode-5 bitmap presentation, maxmod audio; saves disabled in current calico/PXI build.</td></tr>
+      <tr><td>devkitPro: devkitARM/libctru</td><td>C SDK for 3DS</td><td>Nintendo 3DS</td><td><code>.3dsx</code>, NDSP PCM audio, sdmc saves.</td></tr>
+      <tr><td>devkitPro: devkitA64/libnx</td><td>C SDK for Switch</td><td>Nintendo Switch</td><td><code>.nro</code>, audout PCM, saves next to the NRO.</td></tr>
+      <tr><td>ps2dev + gsKit</td><td>PS2 toolchain and graphics library</td><td>PlayStation 2</td><td><code>.elf</code> with gsKit textures, audsrv PCM and memory-card saves.</td></tr>
+      <tr><td>pspdev + GU</td><td>PSP toolchain and graphics library</td><td>PlayStation Portable</td><td><code>.pbp</code> EBOOT, GU textures, sceAudio PCM and Memory Stick saves.</td></tr>
+      <tr><td>nxdk + SDL2 / LLVM</td><td>Xbox homebrew SDK</td><td>Xbox</td><td><code>.xbe</code> plus xISO <code>.iso</code>; SDL2 video/audio/input.</td></tr>
+      <tr><td>Android NDK r30 + SDK</td><td>Clang/NDK and build tools</td><td>Android</td><td>NativeActivity EGL/GLES2, OpenSL ES PCM, arm64-v8a APK.</td></tr>
+      <tr><td>FFmpeg</td><td>Conversion tool</td><td>PS1, Dreamcast and high-resource native builds</td><td>Decodes OGG/MP3 on host; does not link in-game.</td></tr>
       <tr><td>Java (Temurin)</td><td>Runtime</td><td>SGDK, PS1 and sources</td><td>JAR resources and TTF/OTF conversion to supported targets.</td></tr>
     </tbody>
   </table></div>
@@ -1298,41 +1363,42 @@ if (score &gt; high_score) {
       <th class="center">GBA · Genesis · SNES<sup>2</sup></th>
       <th class="center">PS1 · Dreamcast · N64<sup>3</sup></th>
       <th class="center">Saturn · Jaguar · Neo Geo<sup>4</sup></th>
+      <th class="center">High-res<sup>6</sup></th>
       <th class="center">Nano<sup>5</sup></th>
     </tr></thead>
     <tbody>
-      <tr><td>Entities, events, <code>spawn</code>/<code>destroy</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td></tr>
-      <tr><td>Input and collisions</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td></tr>
-      <tr><td>HUD and text</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td></tr>
-      <tr><td>16×16 color sprites</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>Static Tiled maps</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td><code>map_generate</code>/<code>map_set</code> complete</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>Overlay of cells on Tiled</td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td><code>map_solid_at</code> (read only)</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>Integer mathematics</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>Strings (<code>len</code>, <code>sub</code>, <code>format</code>…)</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td><code>draw_string</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>Arrays <code>int a[N]</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td><code>FUNCTION</code> / <code>call</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td></tr>
-      <tr><td>Tone audio <code>.m8t</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>PCM / WAV audio</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>OGG/MP3 decoded on host</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>Fades</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">No-op</span></td></tr>
-      <tr><td>Persistent saves</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td><code>benchmark_metrics</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>Render / instancing modes</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>Native plugins (DLL/SO/DYLIB)</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
-      <tr><td>TTF/OTF fonts</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Entities, events, <code>spawn</code>/<code>destroy</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td></tr>
+      <tr><td>Input and collisions</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td></tr>
+      <tr><td>HUD and text</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td></tr>
+      <tr><td>16×16 color sprites</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Static Tiled maps</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td><code>map_generate</code>/<code>map_set</code> complete</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Overlay of cells on Tiled</td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td><code>map_solid_at</code> (read only)</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Integer mathematics</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Strings (<code>len</code>, <code>sub</code>, <code>format</code>…)</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td><code>draw_string</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Arrays <code>int a[N]</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Yes<sup>1</sup></span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td><code>FUNCTION</code> / <code>call</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td></tr>
+      <tr><td>Tone audio <code>.m8t</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>PCM / WAV audio</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>OGG/MP3 decoded on host</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Fades</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill part">No-op</span></td></tr>
+      <tr><td>Persistent saves</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td><code>benchmark_metrics</code></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Render / instancing modes</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>Native plugins (DLL/SO/DYLIB)</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td></tr>
+      <tr><td>TTF/OTF fonts</td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill no">No</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill part">Partial</span></td><td class="center"><span class="pill yes">Yes</span></td><td class="center"><span class="pill no">No</span></td></tr>
     </tbody>
   </table></div>
 
   <ol class="table-caption">
-    <li><strong>8-bit:</strong> GB, GBC, NES, SMS, GG, PCE, SG-1000, ColecoVision, NGPC, MSX, Atari 8-bit/5200, Lynx, C64, WonderSwan, ZX, CPC, Apple II, BBC, VIC-20 and Atari 7800. Sprites: GB/GBC/NGPC limited to three opaque colors + transparency per tile 8×8; Apple II is monochrome; SG-1000/Coleco use monochrome sprites. Cell overlay only in GB/GBC. Language features: GB and NES support parameterless <code>FUNCTION</code>/<code>call</code> with limited recursion. Save: RAM unless the cartridge or media provides battery. Colors: hardware dependent; Apple II does not change its palette and SG-1000 performs a timed shutdown.</li>
-    <li><strong>GBA · Genesis · SNES:</strong> full script maps on GBA and Genesis; SNES uses static Tiled and own collision. <code>map_solid_at</code> exists on GBA/Genesis; SNES needs its own routine. Audio: M8T on GBA/Genesis; SNES accepts WAV/M8T converted to BRR. Save: SRAM on GBA; RAM on Genesis/SNES. Arrays and functions are not part of this native path.</li>
-    <li><strong>PS1 · Dreamcast · N64:</strong> Arrays and functions only on PS1. OGG/MP3 PS1 and Dreamcast only, decoded on host. Save: VMU on Dreamcast, EEPROM on N64; PS1 has no certified save on this AOT path. TTF/OTF fonts: PS1 and shared Dreamcast/N64 pipeline.</li>
-    <li><strong>Saturn · Jaguar · Neo Geo:</strong> Saturn and Neo Geo use PCM/WAV (Neo Geo converts to ADPCM-A); Jaguar uses <code>.m8t</code> synthesis. Save: BRAM on Saturn, EEPROM on Jaguar (AOT route holds records in RAM), BRAM/card on Neo Geo. No scripted maps; they use static Tiled. TTF/OTF fonts according to the shared pipeline.</li>
-    <li><strong>Nano:</strong> Atari 2600, Vectrex and Intellivision. Minimal subset: entities, input, comparisons, jumps, spawn/destroy, collision, variables, text and simple sound. No new math, strings, maps, music or saving. Fades and styles are accepted as no-ops when they only affect presentation.</li>
-    <li><strong>High-resource native group:</strong> MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android implement the desktop builtin set: arrays and <code>FUNCTION</code>/<code>call</code>, writable strings, scripted maps, PCM and host-decoded OGG/MP3, TTF/OTF fonts rasterized at build time, per-playback audio control, <code>start_scroll</code>/<code>stop_scroll</code>, render information and clock-based <code>benchmark_metrics</code>. They link native C only (no VM or P-code).</li>
+    <li><strong>8-bit:</strong> GB, GBC, NES, SMS, GG, PCE, SG-1000, ColecoVision, NGPC, MSX, Atari 8-bit/5200, Lynx, C64, WonderSwan, ZX, CPC, Apple II, BBC, VIC-20 and Atari 7800. Sprites: GB/GBC/NGPC limited to three opaque colors + transparency per tile 8×8; Apple II is monochrome; SG-1000/Coleco use monochrome sprites. Cell overlay only in GB, GBC, NES, SMS and GG. Language features: arrays up to 64 cells and parameterless <code>FUNCTION</code>/<code>call</code> are supported on the AOT path (non-recursive, up to 8 nested calls). Save: RAM unless the cartridge or media provides battery. Colors: hardware dependent; Apple II does not change its palette and SG-1000 performs a timed shutdown.</li>
+    <li><strong>GBA · Genesis · SNES:</strong> full script maps on GBA and Genesis; SNES uses static Tiled and own collision. <code>map_solid_at</code> exists on GBA/Genesis; SNES uses its own collision routine. Audio: M8T on GBA/Genesis; SNES accepts WAV/M8T converted to BRR. Save: SRAM on GBA; RAM on Genesis/SNES. Arrays (per-port budget) and parameterless functions are supported by the AOT path; recursion is rejected.</li>
+    <li><strong>PS1 · Dreamcast · N64:</strong> Arrays and functions are supported (functions are non-recursive in AOT). OGG/MP3 PS1 and Dreamcast only, decoded on host. Save: VMU on Dreamcast, EEPROM on N64; PS1 has no certified save on this AOT path. TTF/OTF fonts: PS1 supports host-converted TTF/OTF; native Dreamcast/N64 exports use the built-in ASCII font unless a compatible VM project is used.</li>
+    <li><strong>Saturn · Jaguar · Neo Geo:</strong> Saturn and Neo Geo use PCM/WAV (Neo Geo converts to ADPCM-A); Jaguar uses <code>.m8t</code> synthesis. Save: BRAM on Saturn, EEPROM on Jaguar (AOT route holds records in RAM), BRAM/card on Neo Geo. Saturn supports writable script maps; Jaguar and Neo Geo use static Tiled. Arrays and functions are supported. TTF/OTF fonts are limited to the built-in ASCII atlas in native AOT.</li>
+    <li><strong>Nano:</strong> Atari 2600, Vectrex and Intellivision. Minimal subset: entities, input, comparisons, jumps, spawn/destroy, collision, variables, text and simple sound. Vectrex also supports <code>call</code>; Intellivision and Atari 2600 do not. No arrays, math, strings, maps, music or saving. Fades and styles are accepted as no-ops when they only affect presentation.</li>
+    <li><strong>High-resource native group:</strong> MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android implement the desktop builtin set: arrays up to 4096 cells and <code>FUNCTION</code>/<code>call</code> (non-recursive, nesting 8), writable strings, scripted 40×15 maps, PCM and host-decoded OGG/MP3, TTF/OTF fonts rasterized at build time, per-playback audio control, <code>start_scroll</code>/<code>stop_scroll</code>, render information and clock-based <code>benchmark_metrics</code>. They use 64 entity slots and a 320×240 RGB565 staging canvas (scaled or fitted by the backend), link native C only (no VM or P-code), and expose persistent MCS3 saves on every target except NDS, where storage is currently disabled.</li>
   </ol>
 </section>
 
@@ -1354,14 +1420,15 @@ if (score &gt; high_score) {
     <li>GB, GBC and NGPC: three opaque colors plus transparency per 8×8 tile. Use <code>assets/gb</code> or <code>assets/4c</code>; the exporter points out the offending sprite and quadrant.</li>
     <li>There are no bitmap backgrounds on 8-bit targets (SNES does have them). The text is distributed proportionally on the grid of each console; keep lines to 20 characters or less in GBC/GG.</li>
     <li>Audio <code>.m8t</code>: a music and an effect, on separate channels. GB uses grayscale and two 8x16 halves; NES uses color, NROM-256/CHR-RAM and four 8x8 sprites per actor, each with three opaque colors.</li>
+    <li>NES automatically retries with MMC3 banking when NROM overflows: data-banked MMC3 first, then code-banked MMC3 with per-level tilesets (up to 512 KiB PRG and up to 200 levels) when the project needs it. If all profiles fail, the exporter reports the exhausted section and does not replace the output. See <code>documentation/NES_MMC3.md</code>.</li>
     <li>Persistence: RAM, not battery, unless the cartridge provides a battery-backed save. GB checks the link map and reserves 256 bytes of the 8 KiB of WRAM for the stack; if it does not fit, it fails instead of producing a broken ROM.</li>
-    <li>Arrays, loops, <code>start_scroll</code>, benchmark metrics, advanced audio drivers, and desktop render modes are not supported. GB and NES are the exception among Maco functions: they support <code>FUNCTION</code>/<code>call</code> without parameters and recursion limited to eight levels; the rest of the 8-bit targets do not.</li>
+    <li>Arrays are supported up to a 64-cell budget and parameterless <code>FUNCTION</code>/<code>call</code> is supported on the AOT path (non-recursive, up to 8 nested calls). <code>start_scroll</code>, benchmark metrics, advanced audio drivers, and desktop render modes are not supported.</li>
   </ul>
 
   <h3>GBA</h3>
   <ul>
     <li>240x160 view of a 640x240 world; up to 32 entities; 16x16 sprites; 16 bits per value.</li>
-    <li>Tiled maps and 40x15 script maps; strings and integer mathematics; M8T with two square channels.</li>
+    <li>Tiled maps and 40x15 script maps; strings and integer mathematics; arrays up to 64 cells; parameterless functions (non-recursive); M8T with two square channels.</li>
     <li>16-bit integer saves in SRAM, separated by game identity. Fade to black; no arbitrary fade color is applied.</li>
     <li>Start starts, A/B jumps, Select corresponds to ESC. 32 MiB ROM budget; the exporter rejects an oversized ROM.</li>
   </ul>
@@ -1369,7 +1436,7 @@ if (score &gt; high_score) {
   <h3>SNES</h3>
   <ul>
     <li>32 entities, pre-rendered level, up to two maps, 16x16 sprites, BG text and BRR/<code>.m8t</code> audio.</li>
-    <li>Unsupported opcodes are rejected; a VM is not running. Scripted maps are not available: static Tiled and its own collision are used.</li>
+    <li>Strings, integer mathematics, arrays (up to 4096 cells) and parameterless functions (non-recursive) are supported in the AOT path. Unsupported opcodes are rejected; a VM is not running. Scripted maps are not available: static Tiled and its own collision are used.</li>
     <li>The level is pre-rendered on 64x32 BG1 tiles and scrolled by hardware; the text uses BG3 and is only rewritten if it changes. Non-locking fades in NMI.</li>
   </ul>
 
@@ -1440,9 +1507,89 @@ if (score &gt; high_score) {
 
   <h3>Nano: Atari 2600, Vectrex and Intellivision</h3>
   <ul>
-    <li>Instruction subset: <code>LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSED CMP_* JMP JMP_FALSE SPAWN DESTROY COLLISION PLAY_SOUND DRAW_TEXT SET_POSITION LOAD_VAR STORE_VAR DRAW_VAR MOVE_* RANDOM_PROP RANDOM_SEED DESTROY_ENTITIES DESTROY_ALL CLEAR_SCENE CALL DRAW_SPRITE</code>.</li>
+    <li>Instruction subset: <code>LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSED CMP_* JMP JMP_FALSE SPAWN DESTROY COLLISION PLAY_SOUND DRAW_TEXT SET_POSITION LOAD_VAR STORE_VAR DRAW_VAR MOVE_* RANDOM_PROP RANDOM_SEED DESTROY_ENTITIES DESTROY_ALL CLEAR_SCENE CALL DRAW_SPRITE</code>. <code>CALL</code> is only accepted on Vectrex; Atari 2600 and Intellivision do not implement it, and Intellivision also omits <code>DRAW_SPRITE</code> and the movement opcodes.</li>
     <li>Atari 2600: two entities, eight registers and four variables. Intellivision: four entities, 16 records, six properties per entity and four variables. Vectrex: 6809 kernel with vector draw queue.</li>
-    <li>No new math, strings, maps, music or saving. Fades and styles are accepted as no-ops when they only affect presentation. The exporter rejects the rest before writing the ROM.</li>
+    <li>No arrays, new math, strings, maps, music or saving. Fades and styles are accepted as no-ops when they only affect presentation. The exporter rejects the rest before writing the ROM.</li>
+  </ul>
+
+  <h3>High-resource native family: MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android</h3>
+  <ul>
+    <li>All twelve targets translate the script to native C and link the shared RGB565 software rasterizer, PCM mixer, MCS3 save codec and diagnostic font. No VM, opcode dispatcher or P-code is embedded.</li>
+    <li>Shared profile: 320×240 staging canvas, 64 entity slots, 16×16 sprites, finite orthogonal Tiled maps, 4096 array cells, writable string buffers, integer math, writable 40×15 script maps, TTF/OTF fonts rasterized on the build host into the shared 16×16 atlas, and host-decoded OGG/MP3 embedded as PCM.</li>
+    <li>Desktop builtin set: per-playback audio control, <code>start_scroll</code>/<code>stop_scroll</code>, <code>set_render_mode</code>/<code>get_render_mode</code> (recorded; native rendering path), <code>sprite_limit</code>, <code>culled_sprites</code> and real clock-based <code>benchmark_metrics</code>. Optional runtime sections are compiled only when the script uses them, and the linkers garbage-collect unreferenced sections (except PSP, where pspdev 15.2.0 breaks imported stubs with <code>--gc-sections</code>).</li>
+    <li>Saves use the shared MCS3 format (2048-byte payload, game identity, CRC16). NDS currently reports no storage because libfat's calico mount stalls the render path; its values stay in RAM.</li>
+  </ul>
+
+  <h3>MS-DOS</h3>
+  <ul>
+    <li>32-bit DJGPP executable with Allegro 4 (DOSlegro); 320×240 RGB565 framebuffer with 8bpp fallback modes (320×240 or 320×200).</li>
+    <li>PCM output at 22.05 kHz through Allegro's sound driver; keyboard and joystick input; 64 entities and 4096 array cells.</li>
+    <li>OGG/MP3 sources are decoded on the host. Saves are 8.3 files <code>Mxxxxxxx.SAV</code> in the working directory.</li>
+  </ul>
+
+  <h3>PortMaster</h3>
+  <ul>
+    <li>aarch64 ELF built for glibc 2.31, packaged as <code>.zip</code> with a launch script, <code>port.json</code>, <code>libs/</code>, <code>saves/</code> and <code>gamecontrollerdb.txt</code> loading.</li>
+    <li>SDL2 + OpenGL ES 2.0, dynamic resolution scaling for handheld screens, up to four controllers and queued 22.05 kHz stereo PCM.</li>
+    <li>64 entities and 4096 array cells; saves live under <code>saves/</code> (or <code>MACONDO_SAVE_DIR</code>).</li>
+  </ul>
+
+  <h3>WebAssembly</h3>
+  <ul>
+    <li>Self-contained <code>.html</code> bundle with embedded WASM built by Emscripten + SDL2; 320×240 HTML5 canvas and queued WebAudio stereo PCM at 22.05 kHz.</li>
+    <li>Keyboard and gamepad input, up to four pads. Saves persist in browser <code>localStorage</code> under <code>macondo_&lt;save id&gt;</code>; unavailable storage fails safely and leaves values in RAM.</li>
+  </ul>
+
+  <h3>GameCube and Wii</h3>
+  <ul>
+    <li>devkitPPC/libogc <code>.dol</code>; 320×240 RGB565 staging texture uploaded to GX and scaled by the GPU, using a 1024×256 tile-grid texture so Dolphin's default texture-cache hashing sees every frame.</li>
+    <li>AESND streaming callback at 48 kHz; D-pad, A/2 = FIRE, B = ESC, Start/Plus = ENTER; Wii also accepts the Wii Remote D-pad, A/2, B, Plus and Home.</li>
+    <li>GameCube saves to a per-game memory-card directory (2048-byte payload); Wii saves to <code>sd:/MCxxxxxxxx.SAV</code> through libfat.</li>
+  </ul>
+
+  <h3>Nintendo DS</h3>
+  <ul>
+    <li>devkitARM/libnds with calico and the <code>-h 0x200</code> header so emulators such as melonDS and DeSmuME boot without a BIOS dump. 64 entities and 4096 array cells.</li>
+    <li>320×240 BGR555 staging canvas DMA-uploaded to a 512×256 mode-5 BG3 bitmap; the 2D engine applies the 4:5 scale to 256×192.</li>
+    <li>Maxmod stream on the calico ARM7 with four rotating 16-bit PCM channels pumped from the game loop; polled PXI and VBlank IRQ disabled to avoid calico stalls.</li>
+    <li>Saves are currently disabled: libfat's calico mount hangs the render path, so <code>save_var</code> keeps values in RAM only. SD saving is a planned extension.</li>
+  </ul>
+
+  <h3>Nintendo 3DS</h3>
+  <ul>
+    <li>devkitARM/libctru <code>.3dsx</code>; 320×240 RGB565 staging canvas centred in the 400×240 top framebuffer.</li>
+    <li>NDSP stereo PCM16 stream at 48 kHz; saves to <code>sdmc:/MCxxxxxxxx.SAV</code>. 64 entities and 4096 array cells.</li>
+  </ul>
+
+  <h3>Nintendo Switch</h3>
+  <ul>
+    <li>devkitA64/libnx <code>.nro</code>; 320×240 RGB565 staging canvas nearest-neighbour scaled to the 1280×720 linear framebuffer.</li>
+    <li>libnx <code>audout</code> stereo PCM16 stream at 48 kHz; saves to <code>MCxxxxxxxx.SAV</code> next to the NRO. 64 entities and 4096 array cells.</li>
+  </ul>
+
+  <h3>PlayStation 2</h3>
+  <ul>
+    <li>ps2dev/gsKit <code>.elf</code> with a 320×240 CT16 texture centred on the output; libpad input and memory-card saves at <code>mc0:/MACONDO/MACONDO.SAV</code> (fallback <code>mc0:/MACONDO.SAV</code>).</li>
+    <li>Audio uses <code>audsrv</code>; the build writes <code>audsrv.irx</code> beside the ELF. In PCSX2 enable <code>HostFs</code> and keep that file beside the ELF for audio; without host access an embedded IRX fallback runs silently instead of hanging.</li>
+    <li>RetroArch users should select the PCEE2 core (<code>pcee2_libretro.dll</code>); LRPS2 can present black frames for ELF homebrew.</li>
+  </ul>
+
+  <h3>PlayStation Portable</h3>
+  <ul>
+    <li>pspdev GU <code>.pbp</code> signed raw EBOOT (no kernel exploit required); 320×240 5551 texture centred on the 480×272 screen.</li>
+    <li><code>sceAudio</code> PCM output, <code>sceCtrl</code> input and Memory Stick saves at <code>ms0:/MACONDO.SAV</code>. 64 entities and 4096 array cells.</li>
+  </ul>
+
+  <h3>Xbox</h3>
+  <ul>
+    <li>nxdk/SDL2 <code>.xbe</code> with 320×240 streaming texture scaled 2× to 640×480, SDL2 queued PCM audio and controller input.</li>
+    <li>Every export also writes a companion <code>.iso</code> xISO/xdvdfs image for xemu; xemu boots the ISO rather than a bare XBE. Saves go to <code>E:\UDATA\MACONDO\MACONDO.SAV</code>.</li>
+  </ul>
+
+  <h3>Android</h3>
+  <ul>
+    <li>Debug-signed NativeActivity <code>.apk</code> for arm64-v8a (<code>minSdk 24</code>, <code>targetSdk 36</code>) with EGL/GLES2 320×240 canvas aspect-fitted to the screen.</li>
+    <li>OpenSL ES PCM audio, keyboard/gamepad/touch input and app-private file storage for the MCS3 save. Only the arm64-v8a ABI is built by default.</li>
   </ul>
 
   <h3>Common resources</h3>
@@ -1537,8 +1684,18 @@ if (score &gt; high_score) {
 <span class="cmd">macoc.exe --port gba examples/beginner/platform8bit/main.maco game.gba</span>
 <span class="cmd">macoc.exe --port snes examples/medium/platform/platform_game.maco game.sfc</span>
 <span class="cmd">macoc.exe --port ps1 examples/medium/platform/platform_game.maco game.cue</span>
-<span class="cmd">macoc.exe --port genesis examples/beginner/platform8bit/main.maco game.bin</span></code></pre>
-  <p>Cross-desktop exports do not compile the runtime for the other system: provide a <code>runtime_&lt;target&gt;</code> built on the target system.</p>
+<span class="cmd">macoc.exe --port genesis examples/beginner/platform8bit/main.maco game.bin</span>
+
+<span class="comment"># High-resource native targets (experimental; SDK required)</span>
+<span class="cmd">macoc.exe --port msdos examples/beginner/platform8bitcolor/main.maco game.exe</span>
+<span class="cmd">macoc.exe --port portmaster examples/beginner/platform8bitcolor/main.maco game.zip</span>
+<span class="cmd">macoc.exe --port wasm examples/beginner/platform8bitcolor/main.maco game.html</span>
+<span class="cmd">macoc.exe --port gamecube examples/beginner/platform8bitcolor/main.maco game.dol</span>
+<span class="cmd">macoc.exe --port ps2 examples/beginner/platform8bitcolor/main.maco game.elf</span>
+<span class="cmd">macoc.exe --port psp examples/beginner/platform8bitcolor/main.maco game.pbp</span>
+<span class="cmd">macoc.exe --port xbox examples/beginner/platform8bitcolor/main.maco game.xbe</span>
+<span class="cmd">macoc.exe --port android examples/beginner/platform8bitcolor/main.maco game.apk</span></code></pre>
+  <p>Cross-desktop exports do not compile the runtime for the other system: provide a <code>runtime_&lt;target&gt;</code> built on the target system. A <code>.pcode</code> output always compiles without any SDK, including for all high-resource targets.</p>
 
   <h3>Capabilities report by script</h3>
   <p>The AOT exporter parses the P-code and writes a function manifest to <code>maco_config.h</code> of the target:</p>
@@ -1602,6 +1759,18 @@ if (score &gt; high_score) {
       <tr><td>Apple II</td><td>AppleWin</td><td><code>.dsk</code></td><td>ProDOS volume with <code>GAME</code> and <code>STARTUP</code>; boot ProDOS or mount the volume and run <code>-GAME</code>/<code>BRUN GAME</code>.</td></tr>
       <tr><td>BBC Micro</td><td>b2</td><td><code>.ssd</code></td><td>The <code>!BOOT</code> runs <code>*RUN GAME</code>.</td></tr>
       <tr><td>Atari 7800</td><td>ProSystem</td><td><code>.a78</code></td><td>160×64 “mini” profile.</td></tr>
+      <tr><td>Neo Geo Pocket Color</td><td>Mednafen NGP libretro core</td><td><code>.ngc</code></td><td>The <code>mednafen_ngp</code> core does not require a BIOS image.</td></tr>
+      <tr><td>MS-DOS</td><td>DOSBox Pure / DOSBox-X</td><td><code>.exe</code></td><td>Keep an 8.3 filename; the IDE packages long names for DOSBox Pure.</td></tr>
+      <tr><td>PortMaster</td><td>PortMaster-capable handheld / Linux ARM device</td><td><code>.zip</code></td><td>Requires aarch64 Linux with glibc 2.31 or newer; extract into the PortMaster ports directory and launch from the Ports menu.</td></tr>
+      <tr><td>WebAssembly</td><td>Modern browser (Chrome, Edge, Firefox)</td><td><code>.html</code></td><td>Self-contained HTML5 canvas + WASM bundle; serve it locally if the browser restricts local file APIs.</td></tr>
+      <tr><td>GameCube, Wii</td><td>Dolphin (standalone or libretro)</td><td><code>.dol</code></td><td>Works with default texture-cache accuracy; the engine uses a 1024×256 GX staging texture to avoid stale frames in Dolphin.</td></tr>
+      <tr><td>Nintendo DS</td><td>melonDS or melonDS DS libretro core</td><td><code>.nds</code></td><td>Boots without a BIOS dump thanks to the <code>-h 0x200</code> header. For libretro BIOS files, see <code>documentation/NEXT_PORTS.md</code>. Saves are disabled.</td></tr>
+      <tr><td>Nintendo 3DS</td><td>Citra / Lime3DS or RetroBat</td><td><code>.3dsx</code></td><td>Homebrew executable launched from the SD card or an emulator.</td></tr>
+      <tr><td>Nintendo Switch</td><td>Ryujinx or Eden via RetroBat</td><td><code>.nro</code></td><td>Configured through RetroBat when no RetroArch core is suitable.</td></tr>
+      <tr><td>PlayStation 2</td><td>PCSX2 standalone or RetroArch PCEE2 core</td><td><code>.elf</code> + <code>audsrv.irx</code></td><td>Enable HostFs and keep <code>audsrv.irx</code> beside the ELF for audio. Use PCEE2 (<code>pcee2_libretro.dll</code>), not LRPS2.</td></tr>
+      <tr><td>PlayStation Portable</td><td>PPSSPP</td><td><code>.pbp</code></td><td>Install as <code>ms0:/PSP/GAME/&lt;name&gt;/EBOOT.PBP</code> or load it directly in PPSSPP.</td></tr>
+      <tr><td>Xbox</td><td>xemu</td><td><code>.iso</code> (companion to <code>.xbe</code>)</td><td>xemu boots the exported xISO image, not a bare XBE; it requires the user-supplied Xbox base files/HDD image.</td></tr>
+      <tr><td>Android</td><td>Android device or emulator (API 24+)</td><td><code>.apk</code></td><td>Debug-signed arm64-v8a APK; install with <code>adb install</code>.</td></tr>
       <tr><td>Atari 2600</td><td>Stella</td><td><code>.a26</code></td><td>Nano 6502; the game uses the joystick and the fire button.</td></tr>
       <tr><td>Vectrex</td><td>vecx</td><td><code>.vec</code></td><td>The BIOS title screen lasts 600–1800 frames; use at least 2000 frames in headless tests.</td></tr>
       <tr><td>Intellivision</td><td>freeintv</td><td><code>.int</code></td><td>Requires user-supplied <code>exec.bin</code> and <code>grom.bin</code>; they are copyrighted and are not distributed.</td></tr>
@@ -1722,9 +1891,13 @@ if (score &gt; high_score) {
     <article class="card"><h4>Ship</h4><p><code>examples/beginner/ship/main.maco</code></p><p>Shooting, enemies, effects, score and persistence. Menu, pixel-art background and game over.</p></article>
     <article class="card"><h4>Platform</h4><p><code>examples/medium/platform/platform_game.maco</code></p><p>Player, enemies, coins, background, HUD and Tiled map. The reference demo for 16/32-bit consoles.</p></article>
     <article class="card"><h4>8-bit Platform</h4><p><code>examples/beginner/platform8bit/main.maco</code></p><p>Compact version with resource branches per target; ideal for GBA, SNES, Genesis, SMS, GG and PCE.</p></article>
+    <article class="card"><h4>8-bit Platform Color</h4><p><code>examples/beginner/platform8bitcolor/main.maco</code></p><p>Colour penguin platformer used by the native GB/GBC/SMS/GG/PCE/SNES/GBA/Genesis/Jaguar/SG-1000/Coleco/Dreamcast/N64/Saturn and high-resource example builds; parallax sky on desktop, Dreamcast, Saturn and N64.</p></article>
     <article class="card"><h4>Nebula Vanguard</h4><p><code>examples/medium/nebula_vanguard</code></p><p>Complete Galaga-style game with two levels, tilemaps, parallax, music and sound.</p></article>
     <article class="card"><h4>Lumen Land</h4><p><code>examples/medium/lumen_land</code></p><p>Mario Land 2-style platforming with two levels, conditional per target and documented gameplay.</p></article>
     <article class="card"><h4>Echoes of Alder</h4><p><code>examples/medium/echoes_of_alder</code></p><p>Zelda-style adventure with two levels, maps, parallax adaptation and resources per platform.</p></article>
+    <article class="card"><h4>Sugar Cascade</h4><p><code>examples/medium/sugar_cascade</code></p><p>Original match-three puzzle with two boards, cursor-following reduced board on text-limited targets and console builds for GB/GBC/SMS/GG/PCE/GBA/Genesis/SNES/NGPC.</p></article>
+    <article class="card"><h4>Nocturne Keep</h4><p><code>examples/medium/nocturne_keep</code></p><p>Gothic action-platformer with two castle stages, tilemaps, music, effects and modular entity code.</p></article>
+    <article class="card"><h4>Iron Meridian</h4><p><code>examples/medium/iron_meridian</code></p><p>Run-and-gun with two jungle sectors, weapons, tilemaps and conditional resources for 8/16-bit targets.</p></article>
     <article class="card"><h4>RPG text effects</h4><p><code>examples/test/rpg_text_effects/main.maco</code></p><p>Typewriter effect with <code>sub</code>/<code>len</code>, <code>find</code>, <code>split</code>, <code>tonum</code>/<code>tostr</code>, <code>format</code> and integer math.</p></article>
     <article class="card"><h4>Procedural cavern</h4><p><code>examples/hard/procedural_cavern/main.maco</code></p><p><code>map_generate</code>, cell queries and editing, collision and events per cell. On consoles it falls back to Tiled.</p></article>
     <article class="card"><h4>Chess</h4><p><code>examples/hard/chess/main.maco</code></p><p>Modular project with many states and modules; useful for studying code organization.</p></article>
