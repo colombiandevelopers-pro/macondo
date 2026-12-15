@@ -44,10 +44,8 @@ FUNCTION sync_board_all() {
 // Search cancellation when the player leaves a game mid-think.
 // ---------------------------------------------------------------------------
 FUNCTION search_cancel() {
-    while (s_ply > 0) {
-        call(unmake_child);
-        s_ply -= 1;
-    }
+    // search_run() restores the root board before returning each frame, so the
+    // board is already clean here; just drop the resumable search state.
     s_ply = -1;
 }
 
@@ -76,6 +74,29 @@ FUNCTION start_game() {
     if (mode == 1) {
         call(search_init);
         game_state = 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Activate the focused main-menu row (FIRE or ENTER).
+// ---------------------------------------------------------------------------
+FUNCTION menu_activate() {
+    if (menu_cur == 0) {
+        if (mode == 0) {
+            mode = 1;
+        } else {
+            mode = 0;
+        }
+    } else {
+        if (menu_cur == 1) {
+            if (difficulty == 2) {
+                difficulty = 0;
+            } else {
+                difficulty += 1;
+            }
+        } else {
+            call(start_game);
+        }
     }
 }
 

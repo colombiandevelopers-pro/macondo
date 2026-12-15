@@ -2,7 +2,7 @@
 // because Macondo resolves global variables in source order.
 
 int screen=0;          // 0 menu, 1 game
-int menu_cur=0;        // 0 PvC, 1 CvC, 2 easy, 3 medium, 4 hard, 5 start
+int menu_cur=0;        // 0 game mode, 1 difficulty, 2 start game
 int mode=0;            // 0 player vs cpu, 1 cpu vs cpu
 int difficulty=1;      // 0 easy, 1 medium, 2 hard
 int turn_side=1;       // side to move in the game: 1 white, -1 black

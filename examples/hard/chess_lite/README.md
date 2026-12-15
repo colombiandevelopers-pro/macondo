@@ -13,7 +13,7 @@ búsqueda entre frames para poder animar el indicador de "pensando".
 
 | Pantalla | D-Pad | FIRE (A / Espacio) | ENTER (START / OPTION) |
 |---|---|---|---|
-| Menú principal | Mueve el cursor entre botones | Activa el botón enfocado | Activa el botón enfocado |
+| Menú principal | Arriba/abajo: elige fila; izquierda/derecha: cambia modo o dificultad | Cambia el ajuste enfocado / inicia partida en START GAME | Cambia el ajuste enfocado / inicia partida en START GAME |
 | Partida (turno humano) | Mueve el cursor por el tablero | Selecciona pieza / confirma destino | Cancela la partida y vuelve al menú |
 | Partida (CPU pensando) | — | — | Cancela la búsqueda y vuelve al menú |
 | Fin de partida | — | Vuelve al menú | Vuelve al menú |
@@ -23,15 +23,17 @@ del puerto `gb` de Macondo).
 
 ## Menú principal y modos
 
-El menú principal contiene botones seleccionables:
+El menú principal es una lista vertical despejada con tres filas:
 
-- **PLAYER VS CPU**: el jugador controla las blancas; la CPU juega las negras.
-- **CPU VS CPU**: la CPU juega ambos bandos.
-- **EASY / MEDIUM / HARD**: nivel de dificultad.
+- **GAME MODE**: `PLAYER VS CPU` (el jugador controla las blancas; la CPU juega
+  las negras) o `CPU VS CPU` (la CPU juega ambos bandos).
+- **DIFFICULTY**: `EASY`, `MEDIUM` o `HARD`.
 - **START GAME**: inicia la partida con el modo y nivel activos.
 
-El cursor (flecha) señala el botón enfocado y una marca de verificación indica el
-modo y la dificultad activos. Todos los botones se activan con FIRE o ENTER.
+La fila enfocada se resalta entre guiones (`- ... -`). Arriba/abajo cambia la
+fila, izquierda/derecha (o FIRE/ENTER en las filas de ajuste) cambia el valor, y
+FIRE/ENTER sobre `START GAME` inicia la partida. La línea inferior muestra la
+ayuda contextual (`LEFT/RIGHT: CHANGE` o `FIRE/ENTER: START`).
 
 Mientras la CPU busca su jugada se muestra `CPU THINKING` y un spinner animado
 de 4 fotogramas (`think1..think4.bmp`) junto a la barra de estado. La búsqueda se
@@ -63,7 +65,10 @@ nivel.
   al rey como jugada de mate.
 - **Búsqueda reanudable**: `search_step` ejecuta una iteración del bucle
   iterativo; `search_run` consume un presupuesto de iteraciones por frame. El
-  tablero real se restaura siempre al terminar o cancelar.
+  tablero real se restaura al final de cada frame de búsqueda y se vuelve a
+  aplicar al reanudar (usando los registros de deshacer de `st[]`), de modo que
+  el renderizador nunca ve posiciones temporales de la búsqueda; al terminar o
+  cancelar también queda siempre en la posición raíz.
 - **Límites heredados del motor C**: no hay enroque, captura al paso ni
   validación de jaque; el rey puede ser capturado (gana quien captura al rey) y
   los peones promocionan siempre a dama. Si el bando no tiene jugadas se declara

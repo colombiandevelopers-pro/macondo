@@ -872,7 +872,38 @@ FUNCTION search_step() {
     }
 }
 
+// The search mutates the real board while descending, but the board must show
+// the root position whenever ON_UPDATE returns (it is also what the renderer
+// reads).  Between search_run() slices the open path is therefore unmade and
+// re-applied at the start of the next slice.  The undo records in st[] already
+// contain everything needed for both directions, so no extra array is needed.
+FUNCTION search_redo_path() {
+    if (s_ply > 0) {
+        search_steps = s_ply;
+        search_found = 1;
+        while (search_found <= search_steps) {
+            arg_tmp3 = search_found * 6;
+            mm_from = (st[arg_tmp3 + 4] >> 7) & 63;
+            mm_to = st[arg_tmp3 + 5] & 63;
+            call(make_search_move);
+            search_found += 1;
+        }
+    }
+}
+
+FUNCTION search_restore_path() {
+    search_steps = s_ply;
+    while (s_ply > 0) {
+        call(unmake_child);
+        s_ply -= 1;
+    }
+    s_ply = search_steps;
+}
+
 FUNCTION search_run() {
+    if (s_ply > 0) {
+        call(search_redo_path);
+    }
     search_steps = SEARCH_STEPS;
     while ((s_ply >= 0) & (search_steps > 0)) {
         if (search_nodes >= search_limit) {
@@ -886,6 +917,9 @@ FUNCTION search_run() {
             search_steps -= 1;
             call(search_step);
         }
+    }
+    if (s_ply > 0) {
+        call(search_restore_path);
     }
 }
 

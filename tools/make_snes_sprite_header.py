@@ -202,21 +202,51 @@ def main():
         indexed_platform_tile.append(indexed_row)
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    # Keep one complete 16x16 OAM frame of transparent tiles at character 0.
-    # This leaves the zero character as a safe transparent fallback and keeps
-    # every converted gfx4snes 32-tile sprite block aligned.
+    # The SNES OBJ name table addresses 512 4bpp tiles (9-bit tile number), and
+    # a 16x16 OBJ at base tile n reads n, n+1, n+16 and n+17 from a 16-tile-wide
+    # tile grid.  gfx4snes pads each 16x16 BMP to 32 tiles, which wastes 28
+    # tiles per frame; appending those full blocks made the 19 chess sprites
+    # reach tile 608, wrapping offsets >=512 onto the cursor/arrow/select tiles
+    # (and setting bogus palette bits).  Pack only the 2x2 active tiles of each
+    # frame into the 16-wide grid, keeping base 0 as a transparent 16x16 OBJ.
     all_tiles = bytearray(32 * 32)
     sprite_entries = []
     frame_offsets = {bytes(128): 0}
+    next_frame_slot = 0
     shared_palette = None
 
+    def active_frame_bytes(tile_data):
+        if len(tile_data) < 18 * 32:
+            raise ValueError("gfx4snes returned an incomplete 16x16 sprite frame")
+        return (tile_data[0:32] + tile_data[32:64] +
+                tile_data[16 * 32:17 * 32] + tile_data[17 * 32:18 * 32])
+
     def add_frame(tile_data):
-        offset = frame_offsets.get(tile_data)
+        nonlocal next_frame_slot
+        frame = active_frame_bytes(tile_data)
+        offset = frame_offsets.get(frame)
         if offset is not None:
             return offset
-        offset = len(all_tiles) // 32
-        frame_offsets[tile_data] = offset
-        all_tiles.extend(tile_data)
+        slot = next_frame_slot
+        next_frame_slot += 1
+        if slot < 7:
+            # Band 0 keeps tiles 0,1,16,17 free for the transparent fallback.
+            offset = 2 + slot * 2
+        else:
+            slot -= 7
+            band = 1 + slot // 8
+            offset = band * 32 + (slot % 8) * 2
+        if offset + 17 > 511:
+            raise ValueError("SNES sprite set exceeds the 512 OBJ tile limit")
+        tile_rows = offset // 16 + 2
+        needed = tile_rows * 16 * 32
+        if len(all_tiles) < needed:
+            all_tiles.extend(bytes(needed - len(all_tiles)))
+        all_tiles[offset * 32:(offset + 1) * 32] = frame[0:32]
+        all_tiles[(offset + 1) * 32:(offset + 2) * 32] = frame[32:64]
+        all_tiles[(offset + 16) * 32:(offset + 17) * 32] = frame[64:96]
+        all_tiles[(offset + 17) * 32:(offset + 18) * 32] = frame[96:128]
+        frame_offsets[frame] = offset
         return offset
 
     for sprite_id, source_path, pixels in sprites:
@@ -256,6 +286,8 @@ def main():
     # Grouping the two solid ground rows into one large OBJ avoids the SNES 32-OBJ
     # per scanline limit that otherwise makes the floor flicker.
     large_tile_offset = ((len(all_tiles) // 32 + 63) // 64) * 64
+    if large_tile_offset + 51 > 511:
+        raise ValueError("SNES large OBJ tile exceeds the 512 OBJ tile limit")
     all_tiles.extend(bytes((large_tile_offset - len(all_tiles) // 32) * 32))
     large_tile_data = bytearray(64 * 32)
     for tile_y in range(4):
