@@ -1,7 +1,8 @@
 #include <stdint.h>
 
 /* ============================================================================
- * MOTOR DE AJEDREZ ITERATIVO PARA NES (6502) - NIVEL ~1400 ELO
+ * MOTOR DE AJEDREZ ITERATIVO PARA NES (6502) - NIVEL ~1400 ELO 
+ * Colombian Developers - MIT license
  * Caracteristicas:
  *  - Cero llamadas recursivas (pila manual estatica de 80 bytes)
  *  - Uso total de RAM < 450 bytes (compatible con los 2KB internos de NES)
