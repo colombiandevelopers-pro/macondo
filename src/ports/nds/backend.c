@@ -14,14 +14,13 @@
  * calico 1.2.0's IRQ-driven PXI path resets the console in melonDS DS, so the
  * port replaces it with a polled PXI backend (calico_pxi.c).  Audio uses
  * calico's native sound driver directly (calico_sound.c + soundPreparePcm),
- * with four rotating PCM channels pumped from the game loop.  Rendering does
- * not wait on VCOUNT: some libretro DS cores do not advance that register
- * inside a frame callback, which otherwise freezes the game loop after one
- * present.  libnds systemStartup() also enables the VBlank IRQ; calico's IRQ
- * path does not resume the game loop after the first VBlank, so the port
- * disables that IRQ explicitly in maco_nds_early_init().  Save storage is
- * disabled: melonDS applies the DLDI patch and fatInitDefault() returns true,
- * but libfat's calico mount then leaves the render path hung. */
+ * with four rotating PCM channels pumped from the game loop.  The game loop is
+ * paced at 60 Hz by polling REG_VCOUNT in console_video_present() instead of
+ * enabling VBlank callbacks.  libnds systemStartup() also enables the VBlank
+ * IRQ; calico's IRQ path does not resume the game loop after the first VBlank,
+ * so the port disables that IRQ explicitly in maco_nds_early_init().  Save
+ * storage is disabled: melonDS applies the DLDI patch and fatInitDefault()
+ * returns true, but libfat's calico mount then leaves the render path hung. */
 #include <nds.h>
 #include <calico/nds/arm9/sound.h>
 #include <nds/dma.h>
@@ -147,6 +146,11 @@ void console_video_present(void) {
                          320u * sizeof(uint16_t));
         }
     }
+    /* Pace the game loop at 60 Hz by polling VCOUNT instead of enabling the
+     * VBlank IRQ (see maco_nds_early_init).  Waiting until VBlank ends first
+     * avoids running two frames inside one vertical blank. */
+    while (REG_VCOUNT >= 192) {}
+    while (REG_VCOUNT < 192) {}
     frame_count++;
 }
 

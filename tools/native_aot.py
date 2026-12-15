@@ -153,7 +153,7 @@ _MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID'
 _ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
 SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64', 'msdos', 'portmaster', 'wasm',
                     'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android'}
-MAP_OVERLAY_PORTS = {'gb', 'gbc', 'nes', 'sms', 'gg'}
+MAP_OVERLAY_PORTS = {'gb', 'gbc', 'nes', 'sms', 'gg', 'ngpc', 'ngp'}
 MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
 
 
@@ -192,6 +192,8 @@ def feature_defines(translator):
         'SCRIPT_MAP': bool(translator.uses_script_map),
         'MAP_OVERLAY': bool(translator.uses_map_overlay),
         'MAP_SOLID': 'MAP_SOLID_AT' in ops,
+        'MAP_SOLID_EDIT': 'MAP_SET_SOLID' in ops,
+        'MAP_EVENTS': used('MAP_EVENT_SET', 'MAP_EVENT_GET', 'MAP_EVENT_AT', 'MAP_CLEAR_EVENTS'),
         'AUDIO': used('PLAY_SOUND', 'PLAY_MUSIC', 'STOP_SOUND_EFFECTS', 'STOP_MUSIC',
                       'STOP_SOUND_HANDLE', 'PAUSE_SOUND_HANDLE', 'STOP_MUSIC_HANDLE',
                       'PAUSE_MUSIC_HANDLE'),

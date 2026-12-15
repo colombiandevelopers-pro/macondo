@@ -19,6 +19,7 @@ def write_program(data, port, source, output):
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         f'#define MACO_MAP_COUNT {map_count}\n'
         f'#define MACO_MAP_OVERLAY {1 if port in ("gb", "gbc", "nes") and getattr(translator, "uses_map_overlay", False) else 0}\n' +
+        ('#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n' if getattr(translator, "uses_map_overlay", False) else '') +
         ('#define MACO_DIRECT_KEYS 1\n' if port == 'nes' else '') +
         ('#define MACO_MONO_GB 1\n' if port == 'gb' else '') + '#endif\n' + feature_defines(translator), encoding='ascii')
     sky = (255, 255, 255) if port == 'gb' else SKY_DEFAULT

@@ -1,0 +1,328 @@
+// CHESS LITE - lightweight chess for 8/16-bit Macondo targets.
+// Port of the attached optimized NES chess engine (engine/nes_chess_engine.c).
+// Board/piece logic: engine/chess_engine.maco.  Menu, input, HUD and rendering:
+// game.maco.  See README.md for controls, limits and build commands.
+
+#include "config/config.maco"
+#include "modules/state.maco"
+
+// ---------------------------------------------------------------------------
+// Scaled resources per console family.
+//   GB               : monochrome 16x16 UI sprites + grayscale board tiles.
+//   GBC / NGPC       : 4-colour (3 opaque + transparency) sprites/tiles.
+//   NES/SMS/GG       : colour 16x16 UI sprites + colour board tiles (tile
+//                      overlay board, no piece sprites needed).
+//   16-bit / desktop : full-colour 16x16 piece/UI sprites + colour board tiles
+//                      (static Tiled board, pieces drawn as sprites).
+// ---------------------------------------------------------------------------
+#if CHESS_VARIANT_GB
+ASSET sprite SPR_CURSOR "examples/hard/chess_lite/assets/gb/cursor.bmp";
+ASSET sprite SPR_ARROW "examples/hard/chess_lite/assets/gb/arrow.bmp";
+ASSET sprite SPR_SELECT "examples/hard/chess_lite/assets/gb/select.bmp";
+ASSET sprite SPR_THINK1 "examples/hard/chess_lite/assets/gb/think1.bmp";
+ASSET sprite SPR_THINK2 "examples/hard/chess_lite/assets/gb/think2.bmp";
+ASSET sprite SPR_THINK3 "examples/hard/chess_lite/assets/gb/think3.bmp";
+ASSET sprite SPR_THINK4 "examples/hard/chess_lite/assets/gb/think4.bmp";
+ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/gb/board_tiles.png";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_gb.json";
+#else
+#if CHESS_VARIANT_4C
+ASSET sprite SPR_CURSOR "examples/hard/chess_lite/assets/4c/cursor.bmp";
+ASSET sprite SPR_ARROW "examples/hard/chess_lite/assets/4c/arrow.bmp";
+ASSET sprite SPR_SELECT "examples/hard/chess_lite/assets/4c/select.bmp";
+ASSET sprite SPR_THINK1 "examples/hard/chess_lite/assets/4c/think1.bmp";
+ASSET sprite SPR_THINK2 "examples/hard/chess_lite/assets/4c/think2.bmp";
+ASSET sprite SPR_THINK3 "examples/hard/chess_lite/assets/4c/think3.bmp";
+ASSET sprite SPR_THINK4 "examples/hard/chess_lite/assets/4c/think4.bmp";
+ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/4c/board_tiles.png";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_4c.json";
+#else
+#if CHESS_TILE_MODE
+ASSET sprite SPR_CURSOR "examples/hard/chess_lite/assets/cursor.bmp";
+ASSET sprite SPR_ARROW "examples/hard/chess_lite/assets/arrow.bmp";
+ASSET sprite SPR_SELECT "examples/hard/chess_lite/assets/select.bmp";
+ASSET sprite SPR_THINK1 "examples/hard/chess_lite/assets/think1.bmp";
+ASSET sprite SPR_THINK2 "examples/hard/chess_lite/assets/think2.bmp";
+ASSET sprite SPR_THINK3 "examples/hard/chess_lite/assets/think3.bmp";
+ASSET sprite SPR_THINK4 "examples/hard/chess_lite/assets/think4.bmp";
+#else
+ASSET sprite SPR_CURSOR "examples/hard/chess_lite/assets/cursor.bmp";
+ASSET sprite SPR_ARROW "examples/hard/chess_lite/assets/arrow.bmp";
+ASSET sprite SPR_SELECT "examples/hard/chess_lite/assets/select.bmp";
+ASSET sprite SPR_THINK1 "examples/hard/chess_lite/assets/think1.bmp";
+ASSET sprite SPR_THINK2 "examples/hard/chess_lite/assets/think2.bmp";
+ASSET sprite SPR_THINK3 "examples/hard/chess_lite/assets/think3.bmp";
+ASSET sprite SPR_THINK4 "examples/hard/chess_lite/assets/think4.bmp";
+ASSET sprite SPR_W_PAWN "examples/hard/chess_lite/assets/w_pawn.bmp";
+ASSET sprite SPR_W_KNIGHT "examples/hard/chess_lite/assets/w_knight.bmp";
+ASSET sprite SPR_W_BISHOP "examples/hard/chess_lite/assets/w_bishop.bmp";
+ASSET sprite SPR_W_ROOK "examples/hard/chess_lite/assets/w_rook.bmp";
+ASSET sprite SPR_W_QUEEN "examples/hard/chess_lite/assets/w_queen.bmp";
+ASSET sprite SPR_W_KING "examples/hard/chess_lite/assets/w_king.bmp";
+ASSET sprite SPR_B_PAWN "examples/hard/chess_lite/assets/b_pawn.bmp";
+ASSET sprite SPR_B_KNIGHT "examples/hard/chess_lite/assets/b_knight.bmp";
+ASSET sprite SPR_B_BISHOP "examples/hard/chess_lite/assets/b_bishop.bmp";
+ASSET sprite SPR_B_ROOK "examples/hard/chess_lite/assets/b_rook.bmp";
+ASSET sprite SPR_B_QUEEN "examples/hard/chess_lite/assets/b_queen.bmp";
+ASSET sprite SPR_B_KING "examples/hard/chess_lite/assets/b_king.bmp";
+#endif
+#if MACONDO_DESKTOP
+// The desktop VM has no general Tiled-map background renderer; draw the
+// checkerboard as a bitmap background and keep the 32 pieces as sprites.
+ASSET sprite SPR_BOARD_BG "examples/hard/chess_lite/assets/desktop/board_bg.bmp";
+#else
+ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/board_tiles.png";
+#if MACONDO_SNES
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_snes.json";
+#elif MACONDO_NES
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_nes.json";
+#else
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map.json";
+#endif
+#endif
+#endif
+#endif
+
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_MOVE "examples/hard/chess_lite/assets/move.m8t";
+#else
+ASSET sound SFX_MOVE "examples/hard/chess_lite/assets/move.wav";
+#endif
+
+#include "engine/chess_engine.maco"
+#include "modules/game.maco"
+
+ENTITY Game {
+    ON_CREATE {
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        anim_tick += 1;
+        if (anim_tick > 30000) {
+            anim_tick = 0;
+        }
+
+        if (screen == 0) {
+            // ---------------- MAIN MENU ----------------
+            if (key_pressed(UP)) {
+                if (menu_cur == 2) {
+                    menu_cur = 0;
+                } else {
+                    if (menu_cur == 3) {
+                        menu_cur = 0;
+                    } else {
+                        if (menu_cur == 4) {
+                            menu_cur = 1;
+                        } else {
+                            if (menu_cur == 5) {
+                                if (difficulty == 0) {
+                                    menu_cur = 2;
+                                } else {
+                                    if (difficulty == 1) {
+                                        menu_cur = 3;
+                                    } else {
+                                        menu_cur = 4;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (key_pressed(DOWN)) {
+                if (menu_cur == 0) {
+                    menu_cur = 2;
+                } else {
+                    if (menu_cur == 1) {
+                        if (difficulty == 0) {
+                            menu_cur = 2;
+                        } else {
+                            if (difficulty == 1) {
+                                menu_cur = 3;
+                            } else {
+                                menu_cur = 4;
+                            }
+                        }
+                    } else {
+                        if (menu_cur == 2) {
+                            menu_cur = 5;
+                        } else {
+                            if (menu_cur == 3) {
+                                menu_cur = 5;
+                            } else {
+                                if (menu_cur == 4) {
+                                    menu_cur = 5;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (key_pressed(LEFT)) {
+                if (menu_cur == 1) {
+                    menu_cur = 0;
+                } else {
+                    if (menu_cur == 3) {
+                        menu_cur = 2;
+                    } else {
+                        if (menu_cur == 4) {
+                            menu_cur = 3;
+                        }
+                    }
+                }
+            }
+            if (key_pressed(RIGHT)) {
+                if (menu_cur == 0) {
+                    menu_cur = 1;
+                } else {
+                    if (menu_cur == 2) {
+                        menu_cur = 3;
+                    } else {
+                        if (menu_cur == 3) {
+                            menu_cur = 4;
+                        }
+                    }
+                }
+            }
+            if (key_pressed(FIRE) | key_pressed(ENTER)) {
+                if (menu_cur == 0) {
+                    mode = 0;
+                }
+                if (menu_cur == 1) {
+                    mode = 1;
+                }
+                if (menu_cur == 2) {
+                    difficulty = 0;
+                }
+                if (menu_cur == 3) {
+                    difficulty = 1;
+                }
+                if (menu_cur == 4) {
+                    difficulty = 2;
+                }
+                if (menu_cur == 5) {
+                    call(start_game);
+                }
+            }
+        } else {
+            // ---------------- GAME ----------------
+            if (game_state == 0) {
+                // Player (White) turn.
+                if (key_pressed(ENTER)) {
+                    screen = 0;
+                    call(search_cancel);
+                    clear_tilemap();
+#if MACONDO_DESKTOP
+                    clear_background();
+#endif
+                } else {
+                    if (key_pressed(LEFT)) {
+                        if (cur_x > 0) {
+                            cur_x -= 1;
+                        }
+                    }
+                    if (key_pressed(RIGHT)) {
+                        if (cur_x < 7) {
+                            cur_x += 1;
+                        }
+                    }
+                    if (key_pressed(UP)) {
+                        if (cur_y > 0) {
+                            cur_y -= 1;
+                        }
+                    }
+                    if (key_pressed(DOWN)) {
+                        if (cur_y < 7) {
+                            cur_y += 1;
+                        }
+                    }
+                    if (key_pressed(FIRE)) {
+                        arg_sq = (cur_y << 3) + cur_x;
+                        call(get_piece);
+                        if (arg_piece > 0) {
+                            if (sel_sq == arg_sq) {
+                                sel_sq = -1;
+                            } else {
+                                sel_sq = arg_sq;
+                            }
+                        } else {
+                            if (sel_sq >= 0) {
+                                mm_from = sel_sq;
+                                mm_to = arg_sq;
+                                call(legal_check);
+                                if (legal_ok == 1) {
+                                    call(commit_move);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                if (game_state == 1) {
+                    // CPU turn: advance the resumable search, then commit.
+                    if (key_pressed(ENTER)) {
+                        screen = 0;
+                        call(search_cancel);
+                        clear_tilemap();
+#if MACONDO_DESKTOP
+                        clear_background();
+#endif
+                    } else {
+                        think_timer += 1;
+                        if (s_ply >= 0) {
+                            call(search_run);
+                            if (s_ply < 0) {
+                                if (best_move == 0) {
+                                    call(fallback_move);
+                                    if (mv_from >= 0) {
+                                        best_move = (mv_from + 1) | (mv_to << 7);
+                                    }
+                                }
+                            }
+                        }
+                        pst_sq = MIN_THINK_EASY;
+                        if (difficulty == 1) {
+                            pst_sq = MIN_THINK_MEDIUM;
+                        }
+                        if (difficulty == 2) {
+                            pst_sq = MIN_THINK_HARD;
+                        }
+                        if ((s_ply < 0) & (think_timer >= pst_sq)) {
+                            if (best_move == 0) {
+                                game_state = 4;
+                            } else {
+                                mm_from = (best_move & 127) - 1;
+                                mm_to = (best_move >> 7) & 63;
+                                call(commit_move);
+                            }
+                        }
+                    }
+                } else {
+                    // Game over: FIRE or ENTER returns to the menu.
+                    if (key_pressed(FIRE) | key_pressed(ENTER)) {
+                        screen = 0;
+                        clear_tilemap();
+#if MACONDO_DESKTOP
+                        clear_background();
+#endif
+                    }
+                }
+            }
+        }
+
+        if (screen == 0) {
+#include "modules/menu_view.maco"
+        } else {
+#include "modules/game_view.maco"
+        }
+    }
+}
+
+WORLD {
+    clear_tilemap();
+#if MACONDO_DESKTOP
+    clear_background();
+#endif
+    spawn(Game, 0, 0);
+}

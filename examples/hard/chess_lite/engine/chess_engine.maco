@@ -1,0 +1,931 @@
+// CHESS LITE - port of the attached optimized NES chess engine
+// (engine/nes_chess_engine.c) to Macondo script.
+//
+// The original engine uses a 128-byte 0x88 board, an 80-byte manual search
+// stack and a 32-byte undo history.  On 8-bit Macondo targets scripts have a
+// budget of 64 int16 array cells (128 bytes total!), so this port:
+//   * stores the 64-square board as 32 cells of packed 4-bit piece codes;
+//   * stores each search ply (alpha, beta, best, generator state and the
+//     undo record of the move that entered the ply) in 6 cells;
+//   * keeps the current node in scalar variables and resumes the iterative
+//     negative-max / alpha-beta / quiescence loop across frames, so the CPU
+//     can animate the "thinking" spinner while it searches.
+//
+// Evaluation (material + PST), move generation, alpha-beta and quiescence
+// follow the attached engine.  As in the original there is no castling, en
+// passant or check validation: capturing the king wins and pawns promote
+// automatically to queens.  MAX_PLY is 5 instead of 8 because of the 8-bit
+// array budget (5 plies * 6 cells + 32 board cells = 62 of 64 cells).
+
+// ---------------------------------------------------------------------------
+// Packed state.
+//   board[sq >> 1]: low nibble = even sq, high nibble = odd sq.
+//     code 0 = empty, 1..6 = white P/N/B/R/Q/K, 9..14 = black P/N/B/R/Q/K.
+//   st[ply * 6 + 0..5]:
+//     +0 alpha, +1 beta, +2 best score,
+//     +3 sq (bits 0..6) | dir_idx (bits 7..10) | phase (bits 11..12),
+//     +4 target (bits 0..6) | incoming undo_from (bits 7..12),
+//     +5 incoming undo_to (bits 0..5) | undo_cap code (bits 6..9) |
+//        undo_moved code (bits 10..13).
+// ---------------------------------------------------------------------------
+int board[32];
+int st[30];
+
+int current_eval=0;
+
+// Board helper scratch.
+int arg_sq=0;
+int arg_piece=0;
+int arg_tmp1=0;
+int arg_tmp2=0;
+int arg_tmp3=0;
+
+// Evaluation helper scratch.
+int pst_piece=0;
+int pst_sq=0;
+int pst_val=0;
+
+// Move-generator scratch.  The pst_* and nm_* slots are reused by the
+// move-application helpers (aliases below) and by drawing while the search is
+// idle, keeping the global variable count inside the 8-bit RAM budget.
+int nm_piece=0;
+int nm_to=0;
+int nm_row=0;
+int nm_col=0;
+int nm_dr=0;
+int nm_dc=0;
+int nm_maxd=0;
+#define nm_abs pst_piece
+#define nm_fwd nm_maxd
+
+// Resumable search state (the current node lives in n_* scalars, parents are
+// packed into st[] while the search descends).
+int s_ply=-1;
+int s_side=1;
+int n_alpha=0;
+int n_beta=0;
+int n_best=0;
+int n_sq=0;
+int n_dir=0;
+int n_target=64;
+int n_phase=1;
+int n_captures=0;
+int mv_from=-1;
+int mv_to=0;
+int search_depth=0;
+int search_limit=0;
+int search_nodes=0;
+// Packed best root move: 0 = none, otherwise (from + 1) | (to << 7).
+int best_move=0;
+int legal_ok=0;
+int search_steps=0;
+int search_final=0;
+int search_found=0;
+
+// Move application scratch (aliases reuse move-generator variables because
+// next_move() is not active while a move is being made or unmade).
+int mm_from=0;
+int mm_to=0;
+#define mm_piece nm_piece
+#define mm_cap nm_col
+#define mm_new nm_dr
+
+// ===========================================================================
+// Board access (packed 4-bit codes).
+// ===========================================================================
+
+// arg_sq -> arg_piece (signed: white > 0, black < 0, empty = 0).
+FUNCTION get_piece() {
+    arg_tmp1 = (board[arg_sq >> 1] >> ((arg_sq & 1) << 2)) & 15;
+    arg_piece = arg_tmp1;
+    if (arg_tmp1 > 8) {
+        arg_piece = 8 - arg_tmp1;
+    }
+}
+
+// arg_sq, arg_piece -> board cell.
+FUNCTION set_piece() {
+    if (arg_piece > 0) {
+        arg_tmp1 = arg_piece;
+    } else {
+        if (arg_piece < 0) {
+            arg_tmp1 = 8 - arg_piece;
+        } else {
+            arg_tmp1 = 0;
+        }
+    }
+    arg_tmp2 = arg_sq >> 1;
+    arg_tmp3 = (arg_sq & 1) << 2;
+    board[arg_tmp2] = (board[arg_tmp2] & ~(15 << arg_tmp3)) | (arg_tmp1 << arg_tmp3);
+}
+
+FUNCTION init_board() {
+    arg_tmp1 = 0;
+    while (arg_tmp1 < 32) {
+        board[arg_tmp1] = 0;
+        arg_tmp1 += 1;
+    }
+    current_eval = 0;
+    // a8..h8 is row 0 (black back rank), a1..h1 is row 7 (white back rank).
+    // pst_sq is the loop column here because set_piece() clobbers arg_tmp1..3.
+    pst_sq = 0;
+    while (pst_sq < 8) {
+        if ((pst_sq == 0) | (pst_sq == 7)) {
+            arg_piece = ROOK;
+        } else {
+            if ((pst_sq == 1) | (pst_sq == 6)) {
+                arg_piece = KNIGHT;
+            } else {
+                if ((pst_sq == 2) | (pst_sq == 5)) {
+                    arg_piece = BISHOP;
+                } else {
+                    if (pst_sq == 3) {
+                        arg_piece = QUEEN;
+                    } else {
+                        arg_piece = KING;
+                    }
+                }
+            }
+        }
+        // White back rank (row 7), black back rank (row 0).
+        arg_sq = 56 + pst_sq;
+        call(set_piece);
+        arg_piece = -arg_piece;
+        arg_sq = pst_sq;
+        call(set_piece);
+        // Pawns: white row 6, black row 1.
+        arg_piece = PAWN;
+        arg_sq = 48 + pst_sq;
+        call(set_piece);
+        arg_piece = -PAWN;
+        arg_sq = 8 + pst_sq;
+        call(set_piece);
+        pst_sq += 1;
+    }
+}
+
+// ===========================================================================
+// Evaluation: material + piece-square table from the attached engine.
+// pst_piece (signed), pst_sq (0..63) -> pst_val.
+// ===========================================================================
+FUNCTION pst_calc() {
+    // Effective row: flip for White as in get_pst() (sq64 ^ 56).
+    arg_tmp1 = pst_sq >> 3;
+    if (pst_piece > 0) {
+        arg_tmp1 = 7 - arg_tmp1;
+    }
+    // Horizontal mirror: PST is symmetric, fold columns 4..7 onto 3..0.
+    arg_tmp2 = pst_sq & 7;
+    if (arg_tmp2 > 3) {
+        arg_tmp2 = 7 - arg_tmp2;
+    }
+    pst_val = 0;
+    if (arg_tmp1 == 1) {
+        if (arg_tmp2 == 0) {
+            pst_val = 5;
+        } else {
+            if (arg_tmp2 == 3) {
+                pst_val = -20;
+            } else {
+                pst_val = 10;
+            }
+        }
+    } else {
+        if (arg_tmp1 == 2) {
+            if (arg_tmp2 == 0) {
+                pst_val = 5;
+            } else {
+                if (arg_tmp2 == 1) {
+                    pst_val = -5;
+                } else {
+                    if (arg_tmp2 == 2) {
+                        pst_val = -10;
+                    } else {
+                        pst_val = 0;
+                    }
+                }
+            }
+        } else {
+            if (arg_tmp1 == 3) {
+                if (arg_tmp2 == 3) {
+                    pst_val = 20;
+                } else {
+                    pst_val = 0;
+                }
+            } else {
+                if (arg_tmp1 == 4) {
+                    if (arg_tmp2 == 3) {
+                        pst_val = 25;
+                    } else {
+                        if (arg_tmp2 == 2) {
+                            pst_val = 10;
+                        } else {
+                            pst_val = 5;
+                        }
+                    }
+                } else {
+                    if (arg_tmp1 == 5) {
+                        if (arg_tmp2 == 3) {
+                            pst_val = 30;
+                        } else {
+                            if (arg_tmp2 == 2) {
+                                pst_val = 20;
+                            } else {
+                                pst_val = 10;
+                            }
+                        }
+                    } else {
+                        if (arg_tmp1 == 6) {
+                            pst_val = 50;
+                        } else {
+                            pst_val = 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (pst_piece < 0) {
+        pst_val = -pst_val;
+    }
+}
+
+// pst_piece -> pst_val (positive material value, PIECE_VAL[]).
+FUNCTION value_calc() {
+    arg_tmp1 = pst_piece;
+    if (arg_tmp1 < 0) {
+        arg_tmp1 = -arg_tmp1;
+    }
+    if (arg_tmp1 == PAWN) {
+        pst_val = 100;
+    } else {
+        if (arg_tmp1 == KNIGHT) {
+            pst_val = 320;
+        } else {
+            if (arg_tmp1 == BISHOP) {
+                pst_val = 330;
+            } else {
+                if (arg_tmp1 == ROOK) {
+                    pst_val = 500;
+                } else {
+                    if (arg_tmp1 == QUEEN) {
+                        pst_val = 900;
+                    } else {
+                        if (arg_tmp1 == KING) {
+                            pst_val = 20000;
+                        } else {
+                            pst_val = 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ===========================================================================
+// Stateful move generator (same protocol as next_move() in the C engine).
+// Uses s_side, n_captures, n_sq, n_dir, n_target; returns mv_from = -1 when
+// exhausted, otherwise mv_from/mv_to hold the move.
+// ===========================================================================
+FUNCTION next_move_pawn() {
+    while (n_dir < 4) {
+        nm_col = n_sq & 7;
+        nm_to = 64;
+        if (n_dir == 0) {
+            if (nm_col > 0) {
+                nm_to = n_sq + nm_fwd - 1;
+            }
+        } else {
+            if (n_dir == 1) {
+                if (nm_col < 7) {
+                    nm_to = n_sq + nm_fwd + 1;
+                }
+            } else {
+                if (n_dir == 2) {
+                    if (n_captures == 0) {
+                        nm_to = n_sq + nm_fwd;
+                    }
+                } else {
+                    if (n_captures == 0) {
+                        if (s_side > 0) {
+                            nm_row = 6;
+                        } else {
+                            nm_row = 1;
+                        }
+                        if ((n_sq >> 3) == nm_row) {
+                            arg_sq = n_sq + nm_fwd;
+                            call(get_piece);
+                            if (arg_piece == 0) {
+                                nm_to = n_sq + nm_fwd + nm_fwd;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        arg_tmp2 = n_dir;
+        n_dir += 1;
+        if (nm_to < 64) {
+            arg_sq = nm_to;
+            call(get_piece);
+            if (arg_tmp2 < 2) {
+                if (((s_side > 0) & (arg_piece < 0)) | ((s_side < 0) & (arg_piece > 0))) {
+                    mv_from = n_sq;
+                    mv_to = nm_to;
+                    return;
+                }
+            } else {
+                if (arg_piece == 0) {
+                    mv_from = n_sq;
+                    mv_to = nm_to;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+FUNCTION next_move_knight() {
+    while (n_dir < 8) {
+        arg_tmp2 = n_dir;
+        n_dir += 1;
+        arg_tmp1 = arg_tmp2 >> 1;
+        nm_dr = (arg_tmp1 >> 1) * 3 - 2 + (arg_tmp1 & 1);
+        if (nm_dr < 0) {
+            arg_tmp1 = -nm_dr;
+        } else {
+            arg_tmp1 = nm_dr;
+        }
+        arg_tmp1 = 3 - arg_tmp1;
+        if ((arg_tmp2 & 1) == 0) {
+            nm_dc = -arg_tmp1;
+        } else {
+            nm_dc = arg_tmp1;
+        }
+        nm_row = (n_sq >> 3) + nm_dr;
+        nm_col = (n_sq & 7) + nm_dc;
+        if ((nm_row >= 0) & (nm_row < 8) & (nm_col >= 0) & (nm_col < 8)) {
+            nm_to = (nm_row << 3) + nm_col;
+            arg_sq = nm_to;
+            call(get_piece);
+            if (arg_piece == 0) {
+                if (n_captures == 0) {
+                    mv_from = n_sq;
+                    mv_to = nm_to;
+                    return;
+                }
+            } else {
+                if (((s_side > 0) & (arg_piece < 0)) | ((s_side < 0) & (arg_piece > 0))) {
+                    mv_from = n_sq;
+                    mv_to = nm_to;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+FUNCTION next_move_king() {
+    while (n_dir < 8) {
+        arg_tmp2 = n_dir;
+        n_dir += 1;
+        if (arg_tmp2 < 4) {
+            if (arg_tmp2 >> 1) {
+                nm_dr = 1;
+            } else {
+                nm_dr = -1;
+            }
+            if (arg_tmp2 & 1) {
+                nm_dc = 1;
+            } else {
+                nm_dc = -1;
+            }
+        } else {
+            if (arg_tmp2 == 4) {
+                nm_dr = -1;
+                nm_dc = 0;
+            } else {
+                if (arg_tmp2 == 5) {
+                    nm_dr = 1;
+                    nm_dc = 0;
+                } else {
+                    if (arg_tmp2 == 6) {
+                        nm_dr = 0;
+                        nm_dc = -1;
+                    } else {
+                        nm_dr = 0;
+                        nm_dc = 1;
+                    }
+                }
+            }
+        }
+        nm_row = (n_sq >> 3) + nm_dr;
+        nm_col = (n_sq & 7) + nm_dc;
+        if ((nm_row >= 0) & (nm_row < 8) & (nm_col >= 0) & (nm_col < 8)) {
+            nm_to = (nm_row << 3) + nm_col;
+            arg_sq = nm_to;
+            call(get_piece);
+            if (arg_piece == 0) {
+                if (n_captures == 0) {
+                    mv_from = n_sq;
+                    mv_to = nm_to;
+                    return;
+                }
+            } else {
+                if (((s_side > 0) & (arg_piece < 0)) | ((s_side < 0) & (arg_piece > 0))) {
+                    mv_from = n_sq;
+                    mv_to = nm_to;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+FUNCTION next_move_slider() {
+    if (nm_abs == QUEEN) {
+        nm_maxd = 8;
+    } else {
+        nm_maxd = 4;
+    }
+    while (n_dir < nm_maxd) {
+        if (nm_abs == ROOK) {
+            arg_tmp2 = n_dir + 4;
+        } else {
+            arg_tmp2 = n_dir;
+        }
+        if (arg_tmp2 < 4) {
+            if (arg_tmp2 >> 1) {
+                nm_dr = 1;
+            } else {
+                nm_dr = -1;
+            }
+            if (arg_tmp2 & 1) {
+                nm_dc = 1;
+            } else {
+                nm_dc = -1;
+            }
+        } else {
+            if (arg_tmp2 == 4) {
+                nm_dr = -1;
+                nm_dc = 0;
+            } else {
+                if (arg_tmp2 == 5) {
+                    nm_dr = 1;
+                    nm_dc = 0;
+                } else {
+                    if (arg_tmp2 == 6) {
+                        nm_dr = 0;
+                        nm_dc = -1;
+                    } else {
+                        nm_dr = 0;
+                        nm_dc = 1;
+                    }
+                }
+            }
+        }
+        if (n_target == 64) {
+            nm_row = (n_sq >> 3) + nm_dr;
+            nm_col = (n_sq & 7) + nm_dc;
+        } else {
+            nm_row = (n_target >> 3) + nm_dr;
+            nm_col = (n_target & 7) + nm_dc;
+        }
+        if ((nm_row < 0) | (nm_row > 7) | (nm_col < 0) | (nm_col > 7)) {
+            n_dir += 1;
+            n_target = 64;
+        } else {
+            nm_to = (nm_row << 3) + nm_col;
+            arg_sq = nm_to;
+            call(get_piece);
+            if (arg_piece == 0) {
+                n_target = nm_to;
+                if (n_captures == 0) {
+                    mv_from = n_sq;
+                    mv_to = nm_to;
+                    return;
+                }
+            } else {
+                n_dir += 1;
+                n_target = 64;
+                if (((s_side > 0) & (arg_piece < 0)) | ((s_side < 0) & (arg_piece > 0))) {
+                    mv_from = n_sq;
+                    mv_to = nm_to;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+FUNCTION next_move() {
+    mv_from = -1;
+    while (n_sq < 64) {
+        arg_sq = n_sq;
+        call(get_piece);
+        nm_piece = arg_piece;
+        if (((s_side > 0) & (nm_piece > 0)) | ((s_side < 0) & (nm_piece < 0))) {
+            if (nm_piece > 0) {
+                nm_abs = nm_piece;
+            } else {
+                nm_abs = -nm_piece;
+            }
+            if (nm_abs == PAWN) {
+                if (s_side > 0) {
+                    nm_fwd = -8;
+                } else {
+                    nm_fwd = 8;
+                }
+                call(next_move_pawn);
+            } else {
+                if (nm_abs == KNIGHT) {
+                    call(next_move_knight);
+                } else {
+                    if (nm_abs == KING) {
+                        call(next_move_king);
+                    } else {
+                        call(next_move_slider);
+                    }
+                }
+            }
+            if (mv_from >= 0) {
+                return;
+            }
+        }
+        n_sq += 1;
+        n_dir = 0;
+        n_target = 64;
+    }
+}
+
+// ===========================================================================
+// Incremental make/unmake (same evaluation updates as the C engine).
+// make_search_move reads mm_from/mm_to and fills mm_piece/mm_cap/mm_new.
+// ===========================================================================
+FUNCTION make_search_move() {
+    arg_sq = mm_from;
+    call(get_piece);
+    mm_piece = arg_piece;
+    arg_sq = mm_to;
+    call(get_piece);
+    mm_cap = arg_piece;
+
+    pst_piece = mm_piece;
+    pst_sq = mm_from;
+    call(pst_calc);
+    current_eval -= pst_val;
+
+    if (mm_cap != 0) {
+        pst_piece = mm_cap;
+        pst_sq = mm_to;
+        call(pst_calc);
+        arg_tmp2 = pst_val;          // saved PST(captured, to)
+        pst_piece = mm_cap;
+        call(value_calc);            // value_calc only touches arg_tmp1
+        if (mm_cap < 0) {
+            current_eval += pst_val - arg_tmp2;
+        } else {
+            current_eval -= pst_val + arg_tmp2;
+        }
+    }
+
+    mm_new = mm_piece;
+    if ((mm_piece == PAWN) & (mm_to < 8)) {
+        mm_new = QUEEN;
+        current_eval += 800;
+    } else {
+        if ((mm_piece == -PAWN) & (mm_to >= 56)) {
+            mm_new = -QUEEN;
+            current_eval -= 800;
+        }
+    }
+
+    arg_sq = mm_to;
+    arg_piece = mm_new;
+    call(set_piece);
+    arg_sq = mm_from;
+    arg_piece = 0;
+    call(set_piece);
+
+    pst_piece = mm_new;
+    pst_sq = mm_to;
+    call(pst_calc);
+    current_eval += pst_val;
+}
+
+// Undo the move stored in the child slot s_ply*6 (s_ply > 0).
+FUNCTION unmake_child() {
+    arg_tmp3 = s_ply * 6;
+    mm_from = (st[arg_tmp3 + 4] >> 7) & 63;
+    mm_to = st[arg_tmp3 + 5] & 63;
+    arg_tmp1 = (st[arg_tmp3 + 5] >> 6) & 15;
+    arg_tmp2 = (st[arg_tmp3 + 5] >> 10) & 15;
+    if (arg_tmp1 > 8) {
+        mm_cap = 8 - arg_tmp1;
+    } else {
+        mm_cap = arg_tmp1;
+    }
+    if (arg_tmp2 > 8) {
+        mm_piece = 8 - arg_tmp2;
+    } else {
+        mm_piece = arg_tmp2;
+    }
+
+    arg_sq = mm_to;
+    call(get_piece);
+    mm_new = arg_piece;              // current piece at destination
+
+    pst_piece = mm_new;
+    pst_sq = mm_to;
+    call(pst_calc);
+    current_eval -= pst_val;
+
+    if ((mm_piece == PAWN) & (mm_new == QUEEN)) {
+        current_eval -= 800;
+    } else {
+        if ((mm_piece == -PAWN) & (mm_new == -QUEEN)) {
+            current_eval += 800;
+        }
+    }
+
+    arg_sq = mm_from;
+    arg_piece = mm_piece;
+    call(set_piece);
+    arg_sq = mm_to;
+    arg_piece = mm_cap;
+    call(set_piece);
+
+    pst_piece = mm_piece;
+    pst_sq = mm_from;
+    call(pst_calc);
+    current_eval += pst_val;
+
+    if (mm_cap > 0) {
+        pst_piece = mm_cap;
+        pst_sq = mm_to;
+        call(pst_calc);
+        arg_tmp2 = pst_val;
+        pst_piece = mm_cap;
+        call(value_calc);
+        current_eval += pst_val + arg_tmp2;
+    } else {
+        if (mm_cap < 0) {
+            pst_piece = mm_cap;
+            pst_sq = mm_to;
+            call(pst_calc);
+            arg_tmp2 = pst_val;
+            pst_piece = mm_cap;
+            call(value_calc);
+            current_eval -= pst_val - arg_tmp2;
+        }
+    }
+}
+
+// ===========================================================================
+// Resumable iterative negamax + alpha-beta + quiescence (zero recursion).
+// ===========================================================================
+FUNCTION search_init() {
+    s_ply = 0;
+    s_side = turn_side;
+    n_alpha = -INF;
+    n_beta = INF;
+    n_best = -INF;
+    n_sq = 0;
+    n_dir = 0;
+    n_target = 64;
+    n_phase = 1;
+    best_move = 0;
+    search_nodes = 0;
+    think_timer = 0;
+    if (difficulty == 0) {
+        search_depth = 1;
+        search_limit = LIMIT_EASY;
+    } else {
+        if (difficulty == 1) {
+            search_depth = 2;
+            search_limit = LIMIT_MEDIUM;
+        } else {
+            search_depth = 3;
+            search_limit = LIMIT_HARD;
+        }
+    }
+}
+
+FUNCTION search_standpat() {
+    if ((s_ply >= search_depth) & (n_phase == 1) & (n_sq == 0) & (n_dir == 0)) {
+        if (s_side > 0) {
+            search_final = current_eval;
+        } else {
+            search_final = -current_eval;
+        }
+        if (search_final >= n_beta) {
+            legal_ok = 1;
+        } else {
+            if (search_final > n_alpha) {
+                n_alpha = search_final;
+            }
+            n_best = search_final;
+        }
+    }
+}
+
+FUNCTION search_descend() {
+    // Make the move on the real board.
+    mm_from = mv_from;
+    mm_to = mv_to;
+    call(make_search_move);
+
+    // Save the parent node before descending.
+    nm_maxd = s_ply * 6;
+    st[nm_maxd] = n_alpha;
+    st[nm_maxd + 1] = n_beta;
+    st[nm_maxd + 2] = n_best;
+    st[nm_maxd + 3] = (n_sq & 127) | (n_dir << 7) | (n_phase << 11);
+    st[nm_maxd + 4] = (st[nm_maxd + 4] & ~127) | (n_target & 127);
+
+    // Pack the undo record into the child slot.
+    if (mm_piece > 0) {
+        arg_tmp1 = mm_piece;
+    } else {
+        arg_tmp1 = 8 - mm_piece;
+    }
+    if (mm_cap == 0) {
+        arg_tmp2 = 0;
+    } else {
+        if (mm_cap > 0) {
+            arg_tmp2 = mm_cap;
+        } else {
+            arg_tmp2 = 8 - mm_cap;
+        }
+    }
+    s_ply += 1;
+    arg_tmp3 = s_ply * 6;
+    st[arg_tmp3 + 4] = 64 | (mm_from << 7);
+    st[arg_tmp3 + 5] = mm_to | (arg_tmp2 << 6) | (arg_tmp1 << 10);
+
+    // Child window: alpha = -parent.beta, beta = -parent.alpha.
+    n_alpha = 0 - st[arg_tmp3 - 5];
+    n_beta = 0 - st[arg_tmp3 - 6];
+    n_best = -INF;
+    n_sq = 0;
+    n_dir = 0;
+    n_target = 64;
+    n_phase = 1;
+    s_side = -s_side;
+}
+
+FUNCTION search_expand() {
+    search_found = 0;
+    if (s_ply == MAX_PLY - 1) {
+        // Hard leaf: evaluate only, never descend past the stack.
+        n_phase = 3;
+    } else {
+        if (n_phase == 1) {
+            n_captures = 1;
+            call(next_move);
+            if (mv_from >= 0) {
+                search_found = 1;
+            } else {
+                if ((s_ply >= search_depth) | (s_ply == MAX_PLY - 1)) {
+                    n_phase = 3;
+                } else {
+                    n_phase = 2;
+                    n_sq = 0;
+                    n_dir = 0;
+                    n_target = 64;
+                }
+            }
+        }
+        if (n_phase == 2) {
+            n_captures = 0;
+            call(next_move);
+            if (mv_from >= 0) {
+                search_found = 1;
+            } else {
+                n_phase = 3;
+            }
+        }
+    }
+    if ((search_found == 1) & (n_alpha < n_beta)) {
+        arg_sq = mv_to;
+        call(get_piece);
+        if ((arg_piece == KING) | (arg_piece == -KING)) {
+            // King capture: mate score, exactly like the C engine.
+            n_best = MATE_SCORE - s_ply;
+            n_alpha = n_best;
+            n_phase = 3;
+            if (s_ply == 0) {
+                best_move = (mv_from + 1) | (mv_to << 7);
+            }
+        } else {
+            call(search_descend);
+        }
+    } else {
+        search_final = n_best;
+        legal_ok = 1;
+    }
+}
+
+FUNCTION search_ascend() {
+    if (s_ply > 0) {
+        nm_maxd = s_ply * 6;
+        search_found = (st[nm_maxd + 4] >> 7) & 63;   // moved_from
+        call(unmake_child);                           // leaves moved_to in mm_to
+        s_ply -= 1;
+        s_side = -s_side;
+
+        nm_maxd = s_ply * 6;
+        n_alpha = st[nm_maxd];
+        n_beta = st[nm_maxd + 1];
+        n_best = st[nm_maxd + 2];
+        n_phase = (st[nm_maxd + 3] >> 11) & 3;
+        n_dir = (st[nm_maxd + 3] >> 7) & 15;
+        n_sq = st[nm_maxd + 3] & 127;
+        n_target = st[nm_maxd + 4] & 127;
+
+        search_final = -search_final;
+        if (search_final > n_best) {
+            n_best = search_final;
+            if (s_ply == 0) {
+                best_move = (search_found + 1) | (mm_to << 7);
+            }
+        }
+        if (search_final > n_alpha) {
+            n_alpha = search_final;
+        }
+    } else {
+        s_ply = -1;
+        s_side = -s_side;
+    }
+}
+
+FUNCTION search_step() {
+    search_nodes += 1;
+    legal_ok = 0;
+    call(search_standpat);
+    if (legal_ok == 0) {
+        call(search_expand);
+    }
+    if (legal_ok == 1) {
+        call(search_ascend);
+    }
+}
+
+FUNCTION search_run() {
+    search_steps = SEARCH_STEPS;
+    while ((s_ply >= 0) & (search_steps > 0)) {
+        if (search_nodes >= search_limit) {
+            // Abort: restore the root board by undoing every open ply.
+            while (s_ply > 0) {
+                call(unmake_child);
+                s_ply -= 1;
+            }
+            s_ply = -1;
+        } else {
+            search_steps -= 1;
+            call(search_step);
+        }
+    }
+}
+
+// Pick any pseudo-legal move for s_side (fallback if the node limit hits
+// before the first root move completes).  Result in mv_from/mv_to.
+FUNCTION fallback_move() {
+    s_side = turn_side;
+    n_sq = 0;
+    n_dir = 0;
+    n_target = 64;
+    n_captures = 0;
+    call(next_move);
+}
+
+// Check whether (mm_from -> mm_to) is generated for White.  Result legal_ok.
+FUNCTION legal_check() {
+    legal_ok = 0;
+    s_side = 1;
+    n_sq = 0;
+    n_dir = 0;
+    n_target = 64;
+    n_phase = 1;
+    n_captures = 1;
+    while (legal_ok == 0) {
+        call(next_move);
+        if (mv_from >= 0) {
+            if ((mv_from == mm_from) & (mv_to == mm_to)) {
+                legal_ok = 1;
+            }
+        } else {
+            if (n_phase == 1) {
+                n_phase = 2;
+                n_sq = 0;
+                n_dir = 0;
+                n_target = 64;
+                n_captures = 0;
+            } else {
+                n_phase = 3;
+                return;
+            }
+        }
+    }
+}

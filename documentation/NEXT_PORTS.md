@@ -8,7 +8,7 @@ P-code interpreter or VM source is linked.
 
 | Port | `--port` | Output | Video | Audio | Input | Save |
 | --- | --- | --- | --- | --- | --- | --- |
-| PlayStation 2 | `ps2` | `.elf` + `audsrv.irx` | gsKit CT16 texture | audsrv PCM (`host:`) | libpad | memory card |
+| PlayStation 2 | `ps2` | `.elf` | gsKit CT16 texture | audsrv PCM (embedded IRX) | libpad | memory card |
 | PlayStation Portable | `psp` | `.pbp` | GU 5551 texture | `sceAudio` PCM | `sceCtrl` | Memory Stick |
 | Xbox | `xbox` | `.xbe` + `.iso` | nxdk SDL2 streaming texture | SDL2 queued PCM | SDL2 controller | `E:\UDATA` |
 | Android | `android` | `.apk` | NativeActivity EGL/GLES2 | OpenSL ES | key/gamepad/touch | app-private file |
@@ -72,12 +72,14 @@ PCEE2 uses the modern PCSX2 Vulkan output path and renders both
 `platform8bitcolor` and `sprite_showcase`. PCEE2 also expects the matching
 PCSX2 `resources` directory in `system/pcsx2/resources` (the info file requires
 it); the IDE defaults to PCEE2 and its RetroBat mapping uses standalone PCSX2.
-The build also writes `audsrv.irx` next to the `.elf`; PCSX2 only starts the IOP
-module's RPC thread when it is loaded from `host:`, so keep that file beside the
-ELF and enable `HostFs = true` (Emulation -> Host Filesystem) to get audio. If
-host access is disabled the game still runs, silently, using the embedded IRX
-fallback. PSP `.pbp` is a signed raw EBOOT (no kernel exploit required) and runs
-from `ms0:/PSP/GAME/<name>/EBOOT.PBP`. Xbox `.xbe` is an nxdk homebrew
+The `.elf` is self-contained: `audsrv.irx` is embedded in the ELF, copied to
+IOP RAM and started with `SifExecModuleBuffer()` after `sbv_patch_enable_lmb()`
+enables `LOADFILE_F_MOD_BUF_LOAD` in `rom0:LOADFILE`. Audio works on real
+hardware, ps2link, standalone PCSX2 and PCEE2 without a companion file,
+`HostFs = true`, or a writable host filesystem. If the SBV patch is unavailable
+the backend still falls back to `host:audsrv.irx`. PSP `.pbp` is a signed raw
+EBOOT (no kernel exploit required) and runs from
+`ms0:/PSP/GAME/<name>/EBOOT.PBP`. Xbox `.xbe` is an nxdk homebrew
 executable (`default.xbe` renamed). Android `.apk` is a debug-signed
 NativeActivity package for arm64-v8a (`minSdk 24`, `targetSdk 36`).
 
@@ -135,16 +137,20 @@ the DS core; melonDS DS also keeps `firmware.bin`, `dldi_sd_card.bin` and
 > required: with `-h 0x4000` melonDS tries to decrypt the secure area, fails,
 > and never loads the ARM9 binary.
 >
-> **PS2 audio status.** The previous hang was caused by module loading, not by
-> audsrv itself: modules loaded through `SifExecModuleBuffer()` are not started
-> by PCSX2's real-mode IOP (their RPC server never registers), while the same
-> modules loaded from `host:` work.  The PS2 backend now loads
-> `rom0:LIBSD` plus `host:audsrv.irx`; `tools/build_next_ports.py` copies
-> `audsrv.irx` next to the exported `.elf`.  With `HostFs = true` in PCSX2,
-> `audsrv_init()` and `audsrv_set_format()` return 0 and audio is active
-> (validated in PCSX2 standalone: `load=26 init=0 format=0`, title screen and
-> gameplay render).  When the host filesystem is disabled, the backend falls
-> back to the embedded IRX and the game starts silently instead of hanging.
+> **PS2 audio status.** Audio now works from the embedded IRX alone. The old
+> `SifExecModuleBuffer()` failure was not a PCSX2 limitation: `rom0:LOADFILE`
+> predates `LF_F_MOD_BUF_LOAD`, so it leaves the RPC result as the buffer
+> pointer and returns without loading anything (module IDs like `0x49900` and a
+> subsequent `audsrv_init()` hang). Calling `sbv_patch_enable_lmb()` after
+> `sceSifInitRpc(0)` patches the IOP loadfile service; the backend then loads
+> `rom0:LIBSD` and the embedded `audsrv.irx` and keeps `host:audsrv.irx` only as
+> a fallback. The 2-second audio-init timeout also now uses
+> `MSec2TimerBusClock(2000)` because `GetTimerSystemTime()` counts 147.456 MHz
+> EE bus clocks (the old `576`-tick constant expired in 7.8 ms, racing the
+> audio thread and leaving audio permanently disabled). Validated with the
+> PCEE2 libretro core with `HostFs` disabled and no `audsrv.irx` beside the ELF:
+> `platform8bitcolor` starts gameplay and captures non-silent stereo PCM
+> (peak 1276).
 >
 > **PS2 black-screen cause (emulator core).** The gsKit CT16 texture path in
 > `src/ports/ps2/backend.c` is fine: both `platform8bitcolor` and

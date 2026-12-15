@@ -41,7 +41,11 @@
 #define LOAD_COLS 22
 #define LOAD_SHIFT (-1)
 #define HUD_COL0 0
+#ifdef MACO_SPRITE_TILE_BASE
+#define SPR_TILE_BASE MACO_SPRITE_TILE_BASE
+#else
 #define SPR_TILE_BASE 128
+#endif
 #elif defined(__TARGET_sms)
 #define NT_HUD_ROW 0
 #define NT_ROW_OFFSET (-6)
@@ -50,7 +54,11 @@
 #define LOAD_COLS 32
 #define LOAD_SHIFT 1
 #define HUD_COL0 0
+#ifdef MACO_SPRITE_TILE_BASE
+#define SPR_TILE_BASE MACO_SPRITE_TILE_BASE
+#else
 #define SPR_TILE_BASE 0
+#endif
 #define SPLIT_LINE 15
 #else
 #define NT_HUD_ROW 0
@@ -61,7 +69,11 @@
 #define LOAD_COLS 22
 #define LOAD_SHIFT (-1)
 #define HUD_COL0 6
+#ifdef MACO_SPRITE_TILE_BASE
+#define SPR_TILE_BASE MACO_SPRITE_TILE_BASE
+#else
 #define SPR_TILE_BASE 0
+#endif
 #define SPLIT_LINE 38
 #endif
 

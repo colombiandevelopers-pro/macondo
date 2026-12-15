@@ -1,0 +1,67 @@
+// CHESS LITE - main menu drawing.
+// Included directly inside Game.ON_UPDATE: Macondo only compiles draw_text()
+// with runtime coordinates inside an entity event, not inside FUNCTION bodies.
+
+draw_text("CHESS LITE", ((UI_COLS - 10) / 2) * GX, 1 * GY);
+draw_text("PLAYER VS CPU", ((UI_COLS - 13) / 2) * GX, 4 * GY);
+draw_text("CPU VS CPU", ((UI_COLS - 10) / 2) * GX, 7 * GY);
+
+pst_piece = (UI_COLS - 18) / 2;
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+// Leave a two-cell gutter on the left for the active check mark.
+pst_piece += 1;
+#endif
+draw_text("EASY", pst_piece * GX, 10 * GY);
+draw_text("MEDIUM", (pst_piece + 6) * GX, 10 * GY);
+draw_text("HARD", (pst_piece + 14) * GX, 10 * GY);
+
+draw_text("START GAME", ((UI_COLS - 10) / 2) * GX, 13 * GY);
+draw_text("D-PAD MOVE FIRE:OK", ((UI_COLS - 19) / 2) * GX, 16 * GY);
+
+// Check mark beside the active mode and difficulty buttons.
+if (mode == 0) {
+    draw_sprite(SPR_SELECT, ((UI_COLS - 13) / 2) * 8 - 8, 4 * 8 + 4);
+} else {
+    draw_sprite(SPR_SELECT, ((UI_COLS - 10) / 2) * 8 - 8, 7 * 8 + 4);
+}
+// Check mark immediately before the active difficulty label.
+if (difficulty == 0) {
+    pst_sq = (pst_piece - 1) * CHK_X_UNIT;
+} else {
+    if (difficulty == 1) {
+        pst_sq = (pst_piece + 5) * CHK_X_UNIT;
+    } else {
+        pst_sq = (pst_piece + 13) * CHK_X_UNIT;
+    }
+}
+draw_sprite(SPR_SELECT, pst_sq, 10 * 8 + 4);
+
+// Focus pointer under the selected button (view pixel coordinates).
+if (menu_cur == 0) {
+    pst_sq = (((UI_COLS - 13) / 2) + 6) * 8 + 4;
+    pst_val = 4 * 8 + 16;
+} else {
+    if (menu_cur == 1) {
+        pst_sq = (((UI_COLS - 10) / 2) + 5) * 8;
+        pst_val = 7 * 8 + 16;
+    } else {
+        if (menu_cur == 2) {
+            pst_sq = (pst_piece + 2) * 8;
+            pst_val = 10 * 8 + 16;
+        } else {
+            if (menu_cur == 3) {
+                pst_sq = (pst_piece + 9) * 8;
+                pst_val = 10 * 8 + 16;
+            } else {
+                if (menu_cur == 4) {
+                    pst_sq = (pst_piece + 16) * 8;
+                    pst_val = 10 * 8 + 16;
+                } else {
+                    pst_sq = (((UI_COLS - 10) / 2) + 5) * 8;
+                    pst_val = 13 * 8 + 16;
+                }
+            }
+        }
+    }
+}
+draw_sprite(SPR_ARROW, pst_sq, pst_val);

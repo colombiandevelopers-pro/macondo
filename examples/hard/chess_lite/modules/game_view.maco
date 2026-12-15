@@ -1,0 +1,77 @@
+// CHESS LITE - game screen drawing and board sprite rendering.
+// Included directly inside Game.ON_UPDATE (see menu_view.maco).
+
+// ---- status line (row 0) ----
+if (game_state == 0) {
+    draw_text("YOUR MOVE", HUD_X, HUD_Y1);
+} else {
+    if (game_state == 1) {
+        draw_text("CPU THINKING", HUD_X, HUD_Y1);
+        pst_sq = (anim_tick >> 3) & 3;
+        draw_sprite(SPR_THINK1 + pst_sq, SPIN_X, SPIN_Y);
+    } else {
+        if (game_state == 2) {
+            draw_text("WHITE WINS", HUD_X, HUD_Y1);
+        } else {
+            if (game_state == 3) {
+                draw_text("BLACK WINS", HUD_X, HUD_Y1);
+            } else {
+                draw_text("STALEMATE", HUD_X, HUD_Y1);
+            }
+        }
+    }
+}
+
+// ---- mode / difficulty line (row 1) ----
+if (game_state >= 2) {
+    draw_text("FIRE=MENU", HUD_X, HUD_Y2);
+} else {
+    if (mode == 0) {
+        draw_text("VS CPU", HUD_X, HUD_Y2);
+        pst_piece = 7;
+    } else {
+        draw_text("CPU/CPU", HUD_X, HUD_Y2);
+        pst_piece = 8;
+    }
+    if (difficulty == 0) {
+        draw_text("EASY", HUD_X + pst_piece * GX, HUD_Y2);
+    } else {
+        if (difficulty == 1) {
+            draw_text("MEDIUM", HUD_X + pst_piece * GX, HUD_Y2);
+        } else {
+            draw_text("HARD", HUD_X + pst_piece * GX, HUD_Y2);
+        }
+    }
+}
+
+// ---- pieces ----
+#if CHESS_TILE_MODE == 0
+// Sprite-mode targets (16/32-bit/desktop): the Tiled map only shows empty
+// squares, so every piece is submitted with draw_sprite each frame.
+pst_piece = 0;
+while (pst_piece < 8) {
+    pst_sq = 0;
+    while (pst_sq < 8) {
+        arg_sq = (pst_piece << 3) + pst_sq;
+        call(get_piece);
+        if (arg_piece > 0) {
+            draw_sprite(SPR_W_PAWN + arg_piece - 1, BPX + pst_sq * BDX, BPY + pst_piece * BDY);
+        } else {
+            if (arg_piece < 0) {
+                draw_sprite(SPR_B_PAWN + (0 - arg_piece) - 1, BPX + pst_sq * BDX, BPY + pst_piece * BDY);
+            }
+        }
+        pst_sq += 1;
+    }
+    pst_piece += 1;
+}
+#endif
+
+// ---- cursor and selected-square frame (player turn) ----
+if (game_state == 0) {
+    draw_sprite(SPR_CURSOR, BPX + cur_x * BDX, BPY + cur_y * BDY);
+    if (sel_sq >= 0) {
+        pst_sq = sel_sq;
+        draw_sprite(SPR_SELECT, BPX + (pst_sq & 7) * BDX, BPY + (pst_sq >> 3) * BDY);
+    }
+}

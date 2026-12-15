@@ -177,6 +177,42 @@ static void put_cell2(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
     HW_SCR2_MAP[(uint16_t)row * 32u + col] = cell_entry(tile, pal);
 }
 
+#if MACO_MAP_OVERLAY
+#define OVERLAY_FIRST_ROW (MACO_CAM_Y / 8)
+
+uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty)
+{
+    const uint8_t *cells;
+    if (tx >= 40 || ty >= 15) return 0;
+    cells = loaded_level == 1 ? maco_map_1 : maco_map_0;
+    return cells[(uint16_t)ty * 40u + tx];
+}
+
+void plat_map_dirty(uint8_t tx, uint8_t ty)
+{
+    uint8_t meta, r, c, wr, wc, nt_row, q;
+    if (tx >= 40 || ty >= 15) return;
+    meta = (uint8_t)maco_map_get(tx, ty);
+    for (r = 0; r < 2; ++r) {
+        wr = (uint8_t)((ty << 1) + r);
+        if (wr < OVERLAY_FIRST_ROW) continue;
+        nt_row = (uint8_t)(wr - OVERLAY_FIRST_ROW);
+        if (nt_row >= CELL_H) continue;
+        for (c = 0; c < 2; ++c) {
+            wc = (uint8_t)((tx << 1) + c);
+            q = (uint8_t)((meta << 2) | (r << 1) | c);
+            put_cell((uint8_t)(wc & 31), nt_row, maco_meta_tile[q], maco_meta_pal[q]);
+        }
+    }
+}
+
+void plat_map_dirty_all(void)
+{
+    loaded_level = 0xFF;
+    loaded_first = -1;
+}
+#endif
+
 static void write_column(int16_t wc, uint8_t screen_col)
 {
     uint8_t row;
@@ -187,6 +223,19 @@ static void write_column(int16_t wc, uint8_t screen_col)
         for (row = 0; row < CELL_H; ++row) put_cell(screen_col, row, 0, 0);
         return;
     }
+#if MACO_MAP_OVERLAY
+    if (maco_overlay_active) {
+        uint8_t wx = (uint8_t)(wc >> 1);
+        uint8_t odd = (uint8_t)(wc & 1);
+        for (row = 0; row < CELL_H; ++row) {
+            uint8_t wr = (uint8_t)(row + OVERLAY_FIRST_ROW);
+            uint8_t meta = (uint8_t)maco_map_get(wx, (uint8_t)(wr >> 1));
+            uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | odd);
+            put_cell(screen_col, row, maco_meta_tile[q], maco_meta_pal[q]);
+        }
+        return;
+    }
+#endif
     offset = (uint16_t)wc * CELL_H;
     tiles = (const uint16_t *)column_image(loaded_level) + offset;
     pals = column_palette(loaded_level) + offset;

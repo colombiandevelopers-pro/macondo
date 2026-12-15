@@ -1,0 +1,269 @@
+// CHESS LITE - constants, platform tiers and layout.
+//
+// The same script targets 8-bit consoles (GB/GBC/NES/NGPC/SMS/GG), 16-bit
+// consoles (GBA/Genesis/SNES/PCE) and desktop/32-bit targets.  The macros below
+// select scaled resources and the rendering method for each family.
+
+// ---------------------------------------------------------------------------
+// Engine limits (the attached 0x88 engine used MAX_PLY=8 with 3+5 plies).
+// On 8-bit targets Macondo has a 64-cell script-array budget, so the board and
+// the iterative search stack are bit-packed into 62 cells and MAX_PLY is 5
+// (depth 3 + quiescence on HARD, depth 2 on MEDIUM, depth 1 on EASY).
+// ---------------------------------------------------------------------------
+#define MAX_PLY 5
+#define INF 30000
+#define MATE_SCORE 29000
+
+#define EMPTY 0
+#define PAWN 1
+#define KNIGHT 2
+#define BISHOP 3
+#define ROOK 4
+#define QUEEN 5
+#define KING 6
+
+// ---------------------------------------------------------------------------
+// Platform tiers.
+// ---------------------------------------------------------------------------
+#if MACONDO_GB
+#define CHESS_VARIANT_GB 1
+#else
+#define CHESS_VARIANT_GB 0
+#endif
+#if MACONDO_GBC || MACONDO_NGPC
+#define CHESS_VARIANT_4C 1
+#else
+#define CHESS_VARIANT_4C 0
+#endif
+// 8-bit tile-overlay targets: pieces live in a 16x16 Tiled board and only the
+// cursor, selection frame and thinking spinner are hardware sprites.
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES || MACONDO_SMS || MACONDO_GG
+#define CHESS_TILE_MODE 1
+#else
+#define CHESS_TILE_MODE 0
+#endif
+
+// ---------------------------------------------------------------------------
+// Resource IDs.
+// ---------------------------------------------------------------------------
+#define SFX_MOVE 1
+
+#define SPR_CURSOR 10
+#define SPR_ARROW 11
+#define SPR_SELECT 12
+#define SPR_THINK1 13
+#define SPR_THINK2 14
+#define SPR_THINK3 15
+#define SPR_THINK4 16
+
+#define SPR_W_PAWN 20
+#define SPR_W_KNIGHT 21
+#define SPR_W_BISHOP 22
+#define SPR_W_ROOK 23
+#define SPR_W_QUEEN 24
+#define SPR_W_KING 25
+
+#define SPR_B_PAWN 30
+#define SPR_B_KNIGHT 31
+#define SPR_B_BISHOP 32
+#define SPR_B_ROOK 33
+#define SPR_B_QUEEN 34
+#define SPR_B_KING 35
+
+#define SPR_BOARD_BG 50
+
+#define TILE_BOARD 40
+#define MAP_BOARD 41
+
+// ---------------------------------------------------------------------------
+// Text grid.  GB/GBC/GG address text in a virtual 320x240 space; the other
+// targets use 8x8 character cells in view pixels.  NGPC/GBA have narrower
+// views, so UI_COLS is the number of usable text columns for centring.
+// ---------------------------------------------------------------------------
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+// Game Boy / GBC / Game Gear: text is addressed in virtual 320x240 space
+// (20 columns x 18 rows).  GX/GY map a column/row to that virtual space.
+#define GX 16
+#define GY 14
+#define UI_COLS 20
+#elif MACONDO_GBA
+// GBA: 30x20 text grid sampled from virtual 320x240 (x*30/320, y*20/240).
+#define GX 11
+#define GY 12
+#define UI_COLS 30
+#elif MACONDO_PCE || MACONDO_SNES
+// PCE: 32x28 grid, SNES: 32x28 scaled grid; both from virtual 320x240.
+#define GX 10
+#define GY 9
+#define UI_COLS 32
+#elif MACONDO_GENESIS
+// Genesis text rows are sampled over 28 rows (8.57 px each); 9px row steps
+// keep the two HUD lines in separate rows instead of colliding at the top.
+#define GX 8
+#define GY 9
+#define UI_COLS 40
+#elif MACONDO_NGPC
+#define GX 8
+#define GY 8
+#define UI_COLS 20
+#elif MACONDO_SMS
+#define GX 8
+#define GY 8
+#define UI_COLS 31
+#else
+// NES, Genesis and desktop/32-bit targets address text in view pixels.
+#define GX 8
+#define GY 8
+#if MACONDO_NES
+#define UI_COLS 32
+#else
+#define UI_COLS 40
+#endif
+#endif
+
+// Board occupies map cells (1..8, 7..14) = world pixels x 16..144, y 112..240.
+// BPX/BPY are the screen-pixel centre of the first square (col 0, row 0) for
+// draw_sprite coordinates; BDX/BDY are the per-square steps.
+#define BOARD_TX 1
+#if MACONDO_NES
+// NES overscan hides the first/last 8 lines; the NES map shifts the board to
+// cells 6..13 (y 96..224).
+#define BOARD_TY 6
+#else
+#define BOARD_TY 7
+#endif
+
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#define BPX 24
+#define BPY 24
+#define BDX 16
+#define BDY 16
+#elif MACONDO_NGPC
+#define BPX 24
+#define BPY 32
+#define BDX 16
+#define BDY 16
+#elif MACONDO_NES
+#define BPX 24
+#define BPY 104
+#define BDX 16
+#define BDY 16
+#elif MACONDO_SMS
+#define BPX 24
+#define BPY 72
+#define BDX 16
+#define BDY 16
+#elif MACONDO_GBA
+#define BPX 24
+#define BPY 40
+#define BDX 16
+#define BDY 16
+#elif MACONDO_GENESIS
+// Genesis scrolls BG_A vertically by MACO_CAM_Y (16 px), so the board map
+// rows 7..14 appear at screen y 96..224 and pieces match at y=96.
+#define BPX 24
+#define BPY 96
+#define BDX 16
+#define BDY 16
+#elif MACONDO_PCE
+#define BPX 24
+#define BPY 104
+#define BDX 16
+#define BDY 16
+#elif MACONDO_SNES
+// SNES native sprites scale virtual 320x240 positions (x*4/5, y*14/15).
+// The SNES Tiled map is rendered unscaled (snes_unscaled property) with the
+// board at screen (16,0)-(144,128); virtual (20,1) + (20,17) steps land
+// exactly on the 16x16 cells.  HUD text lives in the right sidebar.
+#define BPX 20
+#define BPY 1
+#define BDX 20
+#define BDY 17
+#else
+#define BPX 24
+#define BPY 120
+#define BDX 16
+#define BDY 16
+#endif
+
+// HUD text anchor (virtual 320x240 pixels).  All targets keep the status
+// lines at the top-left; the SNES sidebar places them right of the board.
+#if MACONDO_SNES
+#define HUD_X 200
+#define HUD_Y1 18
+#define HUD_Y2 35
+#elif MACONDO_GENESIS
+#define HUD_X 0
+#define HUD_Y1 9
+#define HUD_Y2 18
+#elif MACONDO_NES
+// Keep HUD lines below the 8-line NES top overscan (rows 1 and 2).
+#define HUD_X 0
+#define HUD_Y1 8
+#define HUD_Y2 16
+#else
+#define HUD_X 0
+#define HUD_Y1 0
+#define HUD_Y2 GY
+#endif
+
+// Menu checkmark horizontal unit: view pixels on most targets; the SNES
+// scales sprite coordinates by 4/5, so 10 virtual units = 8 screen pixels.
+#if MACONDO_SNES
+#define CHK_X_UNIT 10
+#else
+#define CHK_X_UNIT 8
+#endif
+
+// Thinking spinner anchor (view pixels / virtual coordinates as above).
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG || MACONDO_NGPC
+#define SPIN_X 148
+#define SPIN_Y 9
+#elif MACONDO_NES
+#define SPIN_X 236
+#define SPIN_Y 18
+#elif MACONDO_GBA
+#define SPIN_X 226
+#define SPIN_Y 10
+#elif MACONDO_SMS || MACONDO_PCE
+#define SPIN_X 240
+#define SPIN_Y 10
+#elif MACONDO_SNES
+#define SPIN_X 280
+#define SPIN_Y 60
+#else
+#define SPIN_X 304
+#define SPIN_Y 10
+#endif
+
+// ---------------------------------------------------------------------------
+// Search budgets.  8-bit CPUs advance the resumable search a few iterations
+// per frame so the spinner keeps animating; desktop/16-bit targets run larger
+// slices.  Node limits bound the response time of each difficulty.
+// ---------------------------------------------------------------------------
+#if MACONDO_DESKTOP
+// Desktop P-code VM: one ON_UPDATE is interrupted after 40,000 instructions
+// and does not resume, so advance at most two search iterations per frame to
+// keep the event bounded; node limits keep HARD responsive (~7 s worst case).
+#define SEARCH_STEPS 2
+#define LIMIT_EASY 120
+#define LIMIT_MEDIUM 350
+#define LIMIT_HARD 800
+#elif CHESS_TILE_MODE
+// 8-bit tile-overlay targets: a few resumable iterations per frame keep the
+// spinner moving.  Limits bound the think time on 1-8 MHz CPUs.
+#define SEARCH_STEPS 4
+#define LIMIT_EASY 500
+#define LIMIT_MEDIUM 1800
+#define LIMIT_HARD 4500
+#else
+// 16-bit native AOT targets (GBA, Genesis, SNES, PCE...): larger slices.
+#define SEARCH_STEPS 8
+#define LIMIT_EASY 900
+#define LIMIT_MEDIUM 4000
+#define LIMIT_HARD 12000
+#endif
+
+#define MIN_THINK_EASY 16
+#define MIN_THINK_MEDIUM 26
+#define MIN_THINK_HARD 36

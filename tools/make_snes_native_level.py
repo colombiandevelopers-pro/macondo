@@ -84,16 +84,21 @@ def main():
     level_maps = []
     for map_path in ordered:
         cells, _ = tiled_layer(map_path)
+        doc = json.loads(map_path.read_text(encoding='utf-8'))
+        unscaled = any(prop.get('name') == 'snes_unscaled' and
+                       prop.get('value') is True
+                       for prop in doc.get('properties', []))
         entries = [0] * (64 * 32)
         for ty in range(28):
             for tx in range(64):
                 pixels = []
                 for py in range(8):
                     sy = ty * 8 + py
-                    vy = sy * 15 // 14
+                    vy = sy if unscaled else sy * 15 // 14
                     row = []
                     for px in range(8):
-                        vx = (tx * 8 + px) * 5 // 4
+                        sx = tx * 8 + px
+                        vx = sx if unscaled else sx * 5 // 4
                         cell_x, cell_y = vx >> 4, vy >> 4
                         value = 0
                         if cell_y < 15 and cell_x < 40 and cells[cell_y * 40 + cell_x]:

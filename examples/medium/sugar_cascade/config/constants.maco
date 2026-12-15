@@ -34,7 +34,12 @@
 #endif
 #define MUSIC_THEME 1
 
-#if MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_JAGUAR || MACONDO_NEOGEO || MACONDO_LYNX
+// Native framebuffer ports (desktop, Dreamcast/Saturn/N64/Jaguar/Neo Geo,
+// MS-DOS/PortMaster/WASM and the devkitPro/next-console ports) composite
+// sprites in draw order, so later draws are on top. Paint the cursor and
+// selection ring after the board so jelly/candy sprites cannot hide them.
+// Tile/OAM consoles keep their hardware sprite priority and draw first.
+#if MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_JAGUAR || MACONDO_NEOGEO || MACONDO_LYNX || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_PS2 || MACONDO_PSP || MACONDO_XBOX || MACONDO_ANDROID
 #define SC_PAINTER_ORDER 1
 #else
 #define SC_PAINTER_ORDER 0

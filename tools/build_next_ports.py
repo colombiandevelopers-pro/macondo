@@ -170,15 +170,13 @@ def build_ps2(config, source, pcode, output, run, error, prepare):
         *map(str, objects),
         '-L' + str(sdk / 'ee' / 'lib'), '-L' + str(gskit / 'lib'),
         '-Wl,--start-group', '-lgskit', '-lgskit_toolkit', '-ldmakit',
-        '-laudsrv', '-lpad', '-lm', '-lc', '-lkernel', '-Wl,--end-group',
+        '-laudsrv', '-lpad', '-lpatches', '-lm', '-lc', '-lkernel',
+        '-Wl,--end-group',
     ], config.root, env)
 
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(elf.read_bytes(), 'ps2')
     _publish(config, elf, output, info['suffix'], error)
-    # audsrv.irx is loaded through host: so the emulated IOP starts its RPC
-    # thread (SifExecModuleBuffer()-loaded modules are not started by PCSX2).
-    shutil.copy2(irx, output.with_name('audsrv.irx'))
     print(f'PlayStation 2: {elf.stat().st_size:,} ELF bytes, '
           f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
           f'{translator.array_cells} array cells')

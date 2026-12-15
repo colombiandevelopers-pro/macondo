@@ -17,10 +17,9 @@ sound, documented gameplay and resource constants, and a modular source layout.
 engine's portability tests and documentation reference
 `examples/medium/platform/platform_game.maco`.
 
-Every game builds for NES except Sugar Cascade: its unrolled 30-cell board
-helpers overflow the NES fixed 8 KiB helper bank. Sugar Cascade still ships for
-eight other 8/16-bit targets (GB, GBC, SMS, GG, PC Engine, GBA, Genesis, SNES)
-and NGPC; see [its README](sugar_cascade/README.md).
+Every game builds for NES. Sugar Cascade uses the code-banked MMC3 profile for
+NES and also ships for GB, GBC, SMS, GG, PC Engine, GBA, Genesis, SNES, NGPC and
+the native Wii framebuffer port; see [its README](sugar_cascade/README.md).
 
 ## Build all six
 
@@ -75,7 +74,8 @@ The per-game README files list every target command.
 - **UX scaling:** all HUD/dialogue positions are stored in constants and use the
   engine's 320×240 virtual grid, which native ports map to their own resolution.
   Sugar Cascade additionally shrinks its visible board to a cursor-following
-  window on text layers with only 10–16 queued strings per frame.
+  sprite window on NGPC/WonderSwan/Lynx-sized viewports and uses full colour
+  sprites over the Tiled board on the 320×240 native ports (including Wii).
 - **Modules:** constants, scene flow, player, enemies, items and controller live
   in separate files per game.
 

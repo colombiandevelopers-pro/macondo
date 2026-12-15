@@ -1,0 +1,16 @@
+// CHESS LITE - shared UI / game state.  Declared before the engine functions
+// because Macondo resolves global variables in source order.
+
+int screen=0;          // 0 menu, 1 game
+int menu_cur=0;        // 0 PvC, 1 CvC, 2 easy, 3 medium, 4 hard, 5 start
+int mode=0;            // 0 player vs cpu, 1 cpu vs cpu
+int difficulty=1;      // 0 easy, 1 medium, 2 hard
+int turn_side=1;       // side to move in the game: 1 white, -1 black
+int game_state=0;      // 0 player turn, 1 thinking, 2 white wins, 3 black wins, 4 stalemate
+int cur_x=4;
+int cur_y=6;
+int sel_sq=-1;         // selected square (0..63) or -1
+int anim_tick=0;       // frame counter for spinner animation
+int think_timer=0;     // frames spent in the current CPU turn
+int cap_flag=0;        // 1 when the last committed move captured a king
+

@@ -31,7 +31,9 @@ uint8_t maco_background_count;
 static uint8_t spawn_depth;
 static uint8_t player;
 static uint8_t script_sprites;
+#if MACO_ENABLE_RANDOM
 static uint16_t random_state = 0x79F5u;
+#endif
 void maco_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     if (script_sprites < 255) script_sprites++;
     plat_draw_sprite(graph, x, y, flip);
@@ -394,11 +396,39 @@ void maco_map_clear_events(void) {
 #ifdef __CC65__
 #pragma static-locals(push, on)
 #endif
-static uint8_t patch_x[MACO_MAP_PATCHES];
-static uint8_t patch_y[MACO_MAP_PATCHES];
-static uint8_t patch_tile[MACO_MAP_PATCHES];
-static uint8_t patch_solid[MACO_MAP_PATCHES];
-static uint8_t patch_event[MACO_MAP_PATCHES];
+/* Overlay patch table. Compact mode packs x (6 bits), y (4 bits) and a
+   6-bit tile id into one uint16_t per patch (tilesets limited to 62 tiles,
+   63 = unset); other targets use three plain byte arrays. */
+#ifndef MACO_MAP_COMPACT_PATCHES
+#define MACO_MAP_COMPACT_PATCHES 0
+#endif
+#if MACO_MAP_COMPACT_PATCHES
+#define MACO_PATCH_UNSET 63u
+#define MACO_PATCH_MASK 0x3Fu
+static uint16_t maco_patch_cell[MACO_MAP_PATCHES];
+#define MACO_PATCH_X(i) ((uint8_t)(maco_patch_cell[i] & 0x3Fu))
+#define MACO_PATCH_Y(i) ((uint8_t)((maco_patch_cell[i] >> 6) & 0x0Fu))
+#define MACO_PATCH_TILE(i) ((uint8_t)((maco_patch_cell[i] >> 10) & 0x3Fu))
+#define MACO_PATCH_INIT(i, x, y) (maco_patch_cell[i] = (uint16_t)(((x) & 0x3Fu) | (uint16_t)(((y) & 0x0Fu) << 6) | ((uint16_t)MACO_PATCH_UNSET << 10)))
+#define MACO_PATCH_SET_TILE(i, tile) (maco_patch_cell[i] = (uint16_t)((maco_patch_cell[i] & 0x03FFu) | ((uint16_t)(tile) << 10)))
+#else
+#define MACO_PATCH_UNSET 0xFFu
+#define MACO_PATCH_MASK 0xFFu
+static uint8_t maco_patch_x[MACO_MAP_PATCHES];
+static uint8_t maco_patch_y[MACO_MAP_PATCHES];
+static uint8_t maco_patch_tile[MACO_MAP_PATCHES];
+#define MACO_PATCH_X(i) (maco_patch_x[i])
+#define MACO_PATCH_Y(i) (maco_patch_y[i])
+#define MACO_PATCH_TILE(i) (maco_patch_tile[i])
+#define MACO_PATCH_INIT(i, x, y) do { maco_patch_x[i] = (x); maco_patch_y[i] = (y); maco_patch_tile[i] = MACO_PATCH_UNSET; } while (0)
+#define MACO_PATCH_SET_TILE(i, tile) (maco_patch_tile[i] = (tile))
+#endif
+#if MACO_ENABLE_MAP_SOLID_EDIT || MACO_ENABLE_MAP_SOLID
+static uint8_t maco_patch_solid[MACO_MAP_PATCHES];
+#endif
+#if MACO_ENABLE_MAP_EVENTS
+static uint8_t maco_patch_event[MACO_MAP_PATCHES];
+#endif
 static uint8_t maco_patch_count;
 uint8_t maco_overlay_active = 1;
 
@@ -409,8 +439,9 @@ static void maco_overlay_clear(void) {
 
 static uint8_t maco_patch_find(uint8_t bx, uint8_t by) {
     uint8_t i, n = maco_patch_count;
-    for (i = 0; i < n; ++i)
-        if (patch_x[i] == bx && patch_y[i] == by) return i;
+    for (i = 0; i < n; ++i) {
+        if (MACO_PATCH_X(i) == bx && MACO_PATCH_Y(i) == by) return i;
+    }
     return 0xFF;
 }
 
@@ -419,63 +450,75 @@ static uint8_t maco_patch_get(uint8_t bx, uint8_t by) {
     if (i != 0xFF) return i;
     if (maco_patch_count >= MACO_MAP_PATCHES) return 0xFF;
     i = maco_patch_count++;
-    patch_x[i] = bx;
-    patch_y[i] = by;
-    patch_tile[i] = 0xFF;
-    patch_solid[i] = 0xFF;
-    patch_event[i] = 0;
+    MACO_PATCH_INIT(i, bx, by);
+#if MACO_ENABLE_MAP_SOLID_EDIT || MACO_ENABLE_MAP_SOLID
+    maco_patch_solid[i] = 0xFF;
+#endif
+#if MACO_ENABLE_MAP_EVENTS
+    maco_patch_event[i] = 0;
+#endif
     return i;
 }
 
 void maco_map_set(int16_t x, int16_t y, int16_t tile) {
     uint8_t i;
-    uint8_t next = (uint8_t)(tile & 0xff);
+    uint8_t next = (uint8_t)(tile & MACO_PATCH_MASK);
     if (x < 0 || y < 0 || x >= 40 || y >= 15) return;
     i = maco_patch_get((uint8_t)x, (uint8_t)y);
-    if (i == 0xFF || patch_tile[i] == next) return;
-    patch_tile[i] = next;
+    if (i == 0xFF) return;
+    if (MACO_PATCH_TILE(i) == next) return;
+    MACO_PATCH_SET_TILE(i, next);
     plat_map_dirty((uint8_t)x, (uint8_t)y);
 }
 
+#if MACO_ENABLE_MAP_SOLID_EDIT || MACO_ENABLE_MAP_SOLID
 void maco_map_set_solid(int16_t x, int16_t y, int16_t solid) {
     uint8_t i;
     if (x < 0 || y < 0 || x >= 40 || y >= 15) return;
     i = maco_patch_get((uint8_t)x, (uint8_t)y);
-    if (i != 0xFF) patch_solid[i] = solid ? 1 : 0;
+    if (i != 0xFF) maco_patch_solid[i] = solid ? 1 : 0;
 }
+#endif
 
 int16_t maco_map_get(int16_t x, int16_t y) {
     uint8_t i;
     if (x < 0 || y < 0 || x >= 40 || y >= 15) return 0;
     if (!maco_overlay_active) return plat_map_base_tile((uint8_t)x, (uint8_t)y);
     i = maco_patch_find((uint8_t)x, (uint8_t)y);
-    if (i != 0xFF && patch_tile[i] != 0xFF) return patch_tile[i];
+    if (i != 0xFF) {
+        uint8_t tile = MACO_PATCH_TILE(i);
+        if (tile != MACO_PATCH_UNSET) return tile;
+    }
     return plat_map_base_tile((uint8_t)x, (uint8_t)y);
 }
 
 int16_t maco_map_info(int16_t kind) { return kind == 0 ? 40 : 15; }
 
+#if MACO_ENABLE_MAP_EVENTS
 void maco_map_event_set(int16_t x, int16_t y, int16_t event) {
     uint8_t i;
     if (x < 0 || y < 0 || x >= 40 || y >= 15) return;
     i = maco_patch_get((uint8_t)x, (uint8_t)y);
-    if (i != 0xFF) patch_event[i] = (uint8_t)(event & 0xff);
+    if (i != 0xFF) maco_patch_event[i] = (uint8_t)(event & 0xff);
 }
 
 int16_t maco_map_event_get(int16_t x, int16_t y) {
     uint8_t i;
     if (x < 0 || y < 0 || x >= 40 || y >= 15) return 0;
     i = maco_patch_find((uint8_t)x, (uint8_t)y);
-    return i != 0xFF ? patch_event[i] : 0;
+    return i != 0xFF ? maco_patch_event[i] : 0;
 }
 
 int16_t maco_map_event_at(int16_t px, int16_t py) {
     return maco_map_event_get((int16_t)(px / 16), (int16_t)(py / 16));
 }
+#endif
 
 int16_t maco_map_solid_at(int16_t px, int16_t py) {
+#if MACO_ENABLE_MAP_SOLID_EDIT || MACO_ENABLE_MAP_SOLID
     int16_t override = maco_overlay_solid((int16_t)(px / 16), (int16_t)(py / 16));
     if (override >= 0) return override;
+#endif
     return plat_solid(maco_platform_level, px, py);
 }
 
@@ -490,31 +533,37 @@ void maco_map_disable(void) {
     plat_map_dirty_all();
 }
 
+#if MACO_ENABLE_MAP_EVENTS
 void maco_map_clear_events(void) {
     uint8_t i;
-    for (i = 0; i < maco_patch_count; i++) patch_event[i] = 0;
+    for (i = 0; i < maco_patch_count; i++) maco_patch_event[i] = 0;
 }
+#endif
 
+#if MACO_ENABLE_MAP_SOLID_EDIT || MACO_ENABLE_MAP_SOLID
 int16_t maco_overlay_solid(int16_t tx, int16_t ty) {
     uint8_t i;
     if (!maco_overlay_active || tx < 0 || ty < 0 || tx >= 40 || ty >= 15) return -1;
     i = maco_patch_find((uint8_t)tx, (uint8_t)ty);
-    if (i != 0xFF && patch_solid[i] != 0xFF) return patch_solid[i];
+    if (i != 0xFF && maco_patch_solid[i] != 0xFF) return maco_patch_solid[i];
     return -1;
 }
+#else
+int16_t maco_overlay_solid(int16_t tx, int16_t ty) { (void)tx; (void)ty; return -1; }
+#endif
 
 void maco_overlay_apply_all(void) {
     uint8_t i;
     for (i = 0; i < maco_patch_count; i++)
-        plat_map_dirty(patch_x[i], patch_y[i]);
+        plat_map_dirty(MACO_PATCH_X(i), MACO_PATCH_Y(i));
 }
 
 void maco_overlay_apply_column(int16_t wc) {
     uint8_t i;
     for (i = 0; i < maco_patch_count; i++) {
-        int column = (int)patch_x[i] * 2;
+        int column = (int)MACO_PATCH_X(i) * 2;
         if (column == wc || column + 1 == wc)
-            plat_map_dirty(patch_x[i], patch_y[i]);
+            plat_map_dirty(MACO_PATCH_X(i), MACO_PATCH_Y(i));
     }
 }
 #ifdef __CC65__
@@ -572,6 +621,7 @@ void maco_spawn(uint8_t type, int16_t x, int16_t y) {
     }
 }
 
+#if MACO_ENABLE_COLLISION
 #ifdef __CC65__
 #pragma static-locals(push, on)
 #endif
@@ -592,7 +642,9 @@ uint8_t maco_collision(uint8_t s, uint8_t type) {
 #ifdef __CC65__
 #pragma static-locals(pop)
 #endif
+#endif
 
+#if MACO_ENABLE_DESTROY
 uint8_t maco_destroy_type(uint8_t type, uint8_t s) {
     uint8_t i, mine = s != MACO_NONE && maco_active[s] && maco_type[s] == type;
     for (i = 0; i < maco_pool_count; ++i)
@@ -623,7 +675,9 @@ void maco_clear_scene(uint8_t s) {
     maco_clear_background();
     plat_clear_scene();
 }
+#endif
 
+#if MACO_ENABLE_BACKGROUND
 void maco_draw_background(uint8_t id, uint8_t layer) {
     if (layer >= MACO_BACKGROUND_LAYERS) return;
     maco_background_ids[layer] = id;
@@ -632,11 +686,15 @@ void maco_draw_background(uint8_t id, uint8_t layer) {
     if (!layer) maco_background_id = id;
 }
 
+#endif
+
 void maco_clear_background(void) {
+#if MACO_ENABLE_BACKGROUND
     uint8_t i;
     for (i = 0; i < MACO_BACKGROUND_LAYERS; ++i) maco_background_ids[i] = 0;
     maco_background_count = 0;
     maco_background_id = 0;
+#endif
 }
 
 void maco_set_tilemap(uint8_t index) {
@@ -658,6 +716,7 @@ void maco_load_resource(uint8_t index) {
 #endif
 }
 
+#if MACO_ENABLE_RESOURCES
 void maco_unload_resource(uint8_t index) {
     if (index >= maco_asset_count || !maco_res[index]) return;
 #ifdef MACONDO_PS1
@@ -676,7 +735,9 @@ void maco_resource_unloaded(uint8_t id, uint8_t type) {
     }
     if (type == 6) plat_stop_music_if(id);
 }
+#endif
 
+#if MACO_ENABLE_RANDOM
 int16_t maco_random_range(int16_t low, int16_t high) {
     uint16_t span;
     if (high <= low) return low;
@@ -693,6 +754,7 @@ void maco_random_seed(int16_t value) {
     random_state ^= (uint16_t)value * 0x9E37u;
     if (!random_state) random_state = 1;
 }
+#endif
 #ifdef MACO_NES_MMC3
 #pragma code-name(pop)
 #endif
@@ -869,6 +931,9 @@ void maco_native_start(void) {
 #if MACO_SCRIPT_MAP
     maco_script_map_active = 0;
 #endif
+#if MACO_MAP_OVERLAY && !MACO_SCRIPT_MAP
+    maco_overlay_clear();
+#endif
     maco_clear_background();
     player = MACO_NONE;
     maco_init_vars();
@@ -900,6 +965,9 @@ void maco_run(void) {
     maco_tilemap_enabled = 0;
 #if MACO_SCRIPT_MAP
     maco_script_map_active = 0;
+#endif
+#if MACO_MAP_OVERLAY && !MACO_SCRIPT_MAP
+    maco_overlay_clear();
 #endif
     maco_clear_background();
     player = MACO_NONE;

@@ -84,7 +84,7 @@ static uint8_t stream_update_queued;
    also doubles as lz_buffer during ppu_off boot asset decompression. */
 static uint8_t text_buffer[132];
 #if MACO_MAP_OVERLAY
-#define NES_OVERLAY_DIRTY_MAX 32
+#define NES_OVERLAY_DIRTY_MAX 16
 static uint8_t overlay_dirty_x[NES_OVERLAY_DIRTY_MAX], overlay_dirty_y[NES_OVERLAY_DIRTY_MAX];
 static uint8_t overlay_dirty_count, overlay_dirty_full, overlay_direct_vram;
 static uint8_t make_attribute(uint8_t tiled, int16_t first_col, uint8_t pcol, uint8_t arow, uint8_t hud_top);

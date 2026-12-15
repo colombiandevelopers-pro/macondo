@@ -893,7 +893,14 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         image = read_pixels(tile_png)
         columns = len(image[0]) // 16
         used = sorted({c for cells in map_cells for c in cells if c})
-        for tile_id in range(1, max(used, default=0) + 1):
+        max_tile = max(used, default=0)
+        if port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg'):
+            # Map-overlay targets can patch cells with any tile in the sheet
+            # (map_set), even tiles that do not appear in the base Tiled map.
+            sheet_tiles = columns * (len(image) // 16)
+            if sheet_tiles > max_tile:
+                max_tile = sheet_tiles
+        for tile_id in range(1, max_tile + 1):
             tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
             if ty * 16 + 16 > len(image):
                 source_tile = [[None] * 16 for _ in range(16)]
@@ -944,6 +951,13 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                         quarters.append((add_bg(q, palette), palette))
             metatiles.append(quarters)
             meta_solid.append(1 if (tile_id - 1) in solid_ids else 0)
+
+    if maps and port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg') and len(metatiles) > 62:
+        # The shared map-overlay patch table stores meta IDs (1..N) in six
+        # bits with 63 reserved as "unset", so overlay maps allow 62 tiles.
+        raise ValueError(
+            f'native {port}: {len(metatiles)} Tiled tiles exceed the 62-tile '
+            'limit of the map-overlay patch table')
 
     # Sprites: 4 tiles each (8x16 order TL, BL, TR, BR); SMS/GG add mirrored copies.
     # Identical frames share one tile block. NES sprites are four independent
@@ -1238,6 +1252,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         raise ValueError('native wswan: background/sprite tiles exceed their 512-tile banks')
     if port in ('ngpc', 'ngp') and len(bg_tiles) + len(sprite_tiles) > 512:
         raise ValueError('native ngpc: background and sprite tiles exceed the 512-tile Character RAM')
+    if port in ('gb', 'gbc', 'sms', 'gg') and (len(bg_tiles) + 1) + len(sprite_tiles) > 256:
+        raise ValueError(
+            f'native {port}: {len(bg_tiles)} background + {len(sprite_tiles)} sprite tiles '
+            'exceed the 256-tile 8-bit pattern index space')
     if use_compression:
         # Defined before the header so the shared decoder is only compiled for
         # ports that actually reference it (uncompressed bitmap builds such as
@@ -1253,8 +1271,11 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             lines += sprite_lines
         if port == 'nes':
             lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
-        if port in ('ngpc', 'ngp'):
-            lines.append(f'#define MACO_SPRITE_TILE_BASE {len(bg_tiles)}')
+        if port in ('ngpc', 'ngp', 'gb', 'gbc', 'sms', 'gg'):
+            sprite_base = len(bg_tiles)
+            if port in ('gb', 'gbc') and (sprite_base & 1):
+                sprite_base += 1  # 8x16 OAM tiles are fetched in aligned pairs
+            lines.append(f'#define MACO_SPRITE_TILE_BASE {sprite_base}')
     else:
         lines += ['extern const uint8_t maco_nes_level_bank[];',
                   'extern const uint8_t maco_nes_level_count;',

@@ -1,16 +1,15 @@
 /* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
 
 /* Native PlayStation 2 backend: gsKit A1B5G5R5 texture, audsrv PCM and libpad
- * input.  The audsrv IOP module is loaded from host: when available (PCSX2's
- * real-mode IOP only starts host:-loaded modules), with the embedded copy as
- * a fallback for hardware and host-less emulators. GPL-2.0. */
+ * input.  The audsrv IOP module is embedded in the ELF and loaded with
+ * SifExecModuleBuffer() after patching rom0:LOADFILE with sbv_patch_enable_lmb(),
+ * so audio works without host: files or HostFs. GPL-2.0. */
 #include <tamtypes.h>
 #include <kernel.h>
 #include <delaythread.h>
 #include <sifrpc.h>
-#include <sifdma.h>
-#include <iopheap.h>
 #include <loadfile.h>
+#include <sbv_patches.h>
 #include <libpad.h>
 #include <timer.h>
 #include <audsrv.h>
@@ -30,9 +29,9 @@
 #define PS2_AUDIO_FRAMES 1024
 /* audsrv_init() spins forever if the IOP module is not answering, so audio is
  * brought up on a worker thread and the game starts without it if it does not
- * finish in time.  GetTimerSystemTime() is divided by 576 to get milliseconds
- * (see console_clock below). */
-#define PS2_AUDIO_INIT_TIMEOUT_TICKS (2u * 1000u * 576u)
+ * finish in time.  GetTimerSystemTime() counts EE bus clocks (147.456 MHz), so
+ * use the SDK helper instead of assuming a tick rate. */
+#define PS2_AUDIO_INIT_TIMEOUT_TICKS ((u32)MSec2TimerBusClock(2000))
 
 static uint16_t frame_pixels[PS2_W * PS2_H] __attribute__((aligned(64)));
 static GSGLOBAL *gs;
@@ -52,29 +51,10 @@ extern void *_gp;
 static void ps2_rpc_init(void) {
     if (rpc_ready) return;
     sceSifInitRpc(0);
+    /* rom0:LOADFILE predates LOADFILE_F_MOD_BUF_LOAD and silently fails for
+     * SifExecModuleBuffer() unless this SBV patch is applied to IOP RAM. */
+    sbv_patch_enable_lmb();
     rpc_ready = true;
-}
-
-/* SifExecModuleBuffer() copies the IRX into the IOP heap and then frees that
- * heap block.  Keep a copy allocated for the embedded fallback so the module
- * cannot be overwritten by the next allocation. */
-static int ps2_exec_irx_keep(const unsigned char *irx, unsigned size) {
-    unsigned aligned = (size + 15u) & ~15u;
-    SifDmaTransfer_t dmat;
-    void *iop_addr;
-    int qid;
-    iop_addr = SifAllocIopHeap((int)aligned);
-    if (!iop_addr) return -1;
-    dmat.src = (void *)irx;
-    dmat.dest = iop_addr;
-    dmat.size = aligned;
-    dmat.attr = 0;
-    FlushCache(WRITEBACK_DCACHE);
-    qid = sceSifSetDma(&dmat, 1);
-    if (!qid) return -1;
-    while (sceSifDmaStat(qid) >= 0) {
-    }
-    return SifLoadModuleBuffer(iop_addr, 0, NULL);
 }
 
 static void ps2_audio_init_thread(void *arg) {
@@ -82,15 +62,12 @@ static void ps2_audio_init_thread(void *arg) {
     struct audsrv_fmt_t format;
     (void)arg;
     ps2_rpc_init();
-    /* PCSX2's real-mode IOP does not start/import modules loaded through
-     * SifExecModuleBuffer(); loading the module from host: makes its RPC
-     * thread register correctly.  Keep the embedded fallback for real
-     * hardware and for emulators with the host filesystem enabled. */
     SifLoadModule("rom0:LIBSD", 0, NULL);
-    result = SifLoadModule("host:audsrv.irx", 0, NULL);
+    result = SifExecModuleBuffer((void *)macondo_audsrv_irx,
+                                 MACONDO_AUDSRV_IRX_SIZE, 0, NULL, NULL);
     if (result < 0) {
-        result = ps2_exec_irx_keep((const unsigned char *)macondo_audsrv_irx,
-                                   MACONDO_AUDSRV_IRX_SIZE);
+        /* Fallback for setups where the SBV patch cannot be applied. */
+        result = SifLoadModule("host:audsrv.irx", 0, NULL);
     }
     if (result >= 0 && audsrv_init() == 0) {
         format.freq = PS2_AUDIO_RATE;
@@ -227,7 +204,11 @@ uint8_t console_input_poll(void) {
     uint8_t keys = 0;
     ps2_pad_init();
     if (padGetState(0, 0) != PAD_STATE_STABLE) return 0;
-    if (!padRead(0, 0, &buttons) || !buttons.ok) return 0;
+    /* padRead()'s return value is the success flag (as in the PS2SDK pad
+     * sample); padman can leave buttons.ok at zero even while filling btns,
+     * which previously discarded every input and made static title screens
+     * look frozen. */
+    if (!padRead(0, 0, &buttons)) return 0;
     pressed = (uint16_t)~buttons.btns;
     if (pressed & PAD_LEFT) keys |= 1u << HAL_KEY_LEFT;
     if (pressed & PAD_RIGHT) keys |= 1u << HAL_KEY_RIGHT;

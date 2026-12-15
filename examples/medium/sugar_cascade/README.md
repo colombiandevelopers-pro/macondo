@@ -1,7 +1,8 @@
 # Sugar Cascade
 
 Original match-three puzzle for the Macondo native console ports. See
-[GAMEPLAY.md](GAMEPLAY.md) for controls, scoring and platform adaptations.
+[GAMEPLAY.md](GAMEPLAY.md) for controls, scoring, special candies and platform
+adaptations.
 
 ## Build
 
@@ -12,6 +13,7 @@ python examples/medium/sugar_cascade/make_assets.py
 
 .\macoc.exe --port gb      examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.gb
 .\macoc.exe --port gbc     examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.gbc
+.\macoc.exe --port nes     examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.nes
 .\macoc.exe --port sms     examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.sms
 .\macoc.exe --port gg      examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.gg
 .\macoc.exe --port pce     examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.pce
@@ -19,32 +21,53 @@ python examples/medium/sugar_cascade/make_assets.py
 .\macoc.exe --port genesis examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.bin
 .\macoc.exe --port snes    examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.sfc
 .\macoc.exe --port ngpc    examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade.ngc
+.\macoc.exe --port wii     examples/medium/sugar_cascade/main.maco build/exports/sugar_cascade_wii.dol
 ```
 
-All commands above were build-verified locally. The NES export is intentionally
-not listed: the script's unrolled board helpers overflow the NES fixed 8 KiB
-helper bank. Every other verified 8/16-bit target builds.
+All commands above were build-verified locally. The NES export uses the
+code-banked MMC3 profile and fits its fixed and banked windows.
 
 ## Resource selection
 
 | Target group | Board rendering | Assets |
 |---|---|---|
-| GB, GBC | map overlay (30 patches) | `assets/sweep_gb.png`, `board_*_gb.json`, `.m8t` |
-| SNES, PCE, NGPC | text window (4×3 / 4×2 / 3×2) | `assets/sweep[_snes].png`, `board_*.json`, `.m8t` |
-| SMS, GG, GBA, Genesis | full text board | `assets/sweep.png`, `board_*.json`, `.m8t` |
-| Desktop | full text board | colour assets, `default.ttf`, `.wav` |
+| GB | map overlay (30 patches) | `assets/gb/`, `assets/sweep_gb.png`, `board_*_gb.json`, `.m8t` |
+| GBC, GG | map overlay (30 patches) | `assets/sweep_8bit.png`, `board_*_c8.json`, `.m8t` |
+| SMS, NES | map overlay (30 patches) | `assets/sweep_8bit.png`, `board_*_sms.json` / `board_*_nes.json`, `.m8t` |
+| NGPC, WonderSwan, Lynx | cursor-following sprite window | `assets/sweep.png`, `board_*_ngpc/wswan/lynx.json`, `.m8t` |
+| PCE, GBA, Genesis, SNES | full 6×5 sprite board | `assets/sweep.png` (SNES: `sweep_snes.png`), `board_*.json`, `.m8t` |
+| Desktop | editable Tiled map + colour sprites | colour assets, `assets/fonts/default.ttf`, `.wav` |
+| Wii / native framebuffer ports | pre-rendered Tiled board + full 6×5 colour sprites | `assets/sweep.png`, `maps/board_*.json`, colour sprites, `.wav` |
+
+Wii, GameCube, NDS, 3DS, Switch, PS2, PSP, Xbox, Android, MS-DOS, PortMaster
+and WebAssembly use the default full-board branch. Sprite order for cursor and
+selection overlays follows the native framebuffer painter order.
 
 ## Constants and modules
 
-- Sprite ID 10: selection frame.
+- Sprites: `SPR_CURSOR` 10, `SPR_SELECT` 11, `SPR_POP` 12, striped/wrapped/jelly
+  badges 13–16, candy sprites 17–22 and `SPR_BOMB` 23.
 - Tile/map IDs: `TILE_SWEEP` 30, `MAP_BOARD_1` 31, `MAP_BOARD_2` 32.
-- Audio: shared low-resource effect 40, music 50; PCM targets use effects 40–43.
-- Board geometry (`BOARD_COLS`, `BOARD_ROWS`, `BOARD_X`, `BOARD_Y`), HUD
-  positions, level targets and move limits are all named constants.
+- Audio: PCM targets use effects 1–4 (swap, match, invalid, clear) and music 1;
+  low-resource targets share effect 1 (`sfx.m8t`) and music 1 (`theme.m8t`).
+- Board geometry (`BOARD_COLS`, `BOARD_ROWS`, `BOARD_CELLS`, `BOARD_MAP_X/Y`,
+  `BOARD_SX/SY`, `CELL_DX/DY`, `SPR_OFF`, `VIEW_W/H`, `CAM_BASE`), HUD positions
+  and level moves/targets (`MOVES_LEVEL_1/2`, `TARGET_LEVEL_1/2`) are named
+  constants in `config/constants.maco`.
 
-Gameplay lives in `flow/board.maco` (cell storage, matching, gravity, fill),
-`flow/input.maco` (cursor and swap requests), `flow/scenes.maco` (levels and
-goals), `entities/cursor.maco` and `entities/controller.maco`.
+Modules:
+
+- `config/board_state.maco`: 30 cell globals and all game state.
+- `entities/board_workers.maco`: `BoardSetup` (levels, deadlock check, gravity
+  and refill), `BoardScanner` (match scanning, special creation, win/lose) and
+  `BoardPopper` (special detonation, jelly clearing and scoring).
+- `entities/controller.maco`: title/play input, swap resolution and all HUD,
+  board and message rendering.
+- `entities/slots.maco`: reserves entity slot 0 (`SlotPlayer`).
+- `flow/board.maco`: `swap_cells`, `clear_marks` and desktop tilemap setup.
+- `flow/input.maco`, `flow/scenes.maco` and `entities/cursor.maco`: layout
+  notes only; their logic lives in the controller/worker entities to keep the
+  NES 8 KiB banked helper slots small.
 
 ## Verification
 
@@ -52,9 +75,14 @@ goals), `entities/cursor.maco` and `entities/controller.maco`.
 |---|---|
 | Desktop P-code | compiled |
 | GB / GBC | native ROMs (map-overlay board) |
-| SMS / GG / PC Engine | native ROMs (text board / window) |
+| SMS / GG / PC Engine | native ROMs (map overlay / sprite board) |
 | GBA / Genesis / SNES | native ROMs |
-| NGPC | native `.ngc` (3×2 window) |
-| NES | not supported (fixed helper bank overflow) |
+| NGPC | native `.ngc` (3×2 sprite window) |
+| NES | native MMC3 code-banked ROM (fits fixed/pinned windows) |
+| Wii | native `.dol` (devkitPPC/libogc), booted and played in Dolphin 2609b |
 
-Emulator behaviour and physical hardware are not certified by this example.
+Wii smoke result: title screen, stage start, D-pad cursor movement, swaps,
+jelly matches, cascades, HUD updates and `STAGE CLEAR` were observed in
+Dolphin 2609b; the 48 kHz AESND dump contained non-silent music. Physical
+hardware, save devices and the other native console targets were not
+hardware-tested.

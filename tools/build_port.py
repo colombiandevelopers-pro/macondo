@@ -704,6 +704,7 @@ def native_console(config, port, source, pcode, output):
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         f'#define MACO_MAP_COUNT {map_count}\n'
         f'#define MACO_MAP_OVERLAY {1 if port in ("gbc", "sms", "gg") and translator.uses_map_overlay else 0}\n'
+        + ('#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n' if port in ("gbc", "sms", "gg") and translator.uses_map_overlay else '') +
         '#endif\n' + feature_defines(translator), encoding='ascii')
     bank_file = build / 'pce_banks.bin' if port == 'pce' else None
     (build / 'maco_assets.h').write_text(
@@ -1618,6 +1619,8 @@ def ngpc(config, source, pcode, output):
         '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 152\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}\n'
+        + ('#define MACO_MAP_PATCHES 64\n' if translator.uses_map_overlay else '') +
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
     (include / 'maco_assets.h').write_text(
         build_assets(program.assets, source, 'ngpc', SKY_DEFAULT, cam_y), encoding='ascii')

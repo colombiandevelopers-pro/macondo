@@ -145,6 +145,7 @@ def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=Fal
              f'#define MACONDO_ARRAY_CELLS {translator.array_cells}',
              f'#define MACO_MAP_COUNT {map_count}',
              f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}',
+             *((['#define MACO_MAP_PATCHES 64', '#define MACO_MAP_COMPACT_PATCHES 1']) if translator.uses_map_overlay else []),
              '#define MACO_DIRECT_KEYS 1',
              '#define MACO_NES_MMC3 1', '#define MACO_NES_CODE_BANKING 1']
     if level_tilesets:

@@ -82,7 +82,7 @@ static void platform_macros(uint8_t port) {
             port >= 36 /* MS-DOS/PortMaster/WASM/GameCube/Wii/NDS/3DS/Switch */);
     builtin("MACONDO_HAS_MAP_OVERLAY",
             port == 12 /* GB */ || port == 13 /* NES */ || port == 14 /* GBC */ ||
-            port == 15 /* SMS */ || port == 16 /* GG */);
+            port == 15 /* SMS */ || port == 16 /* GG */ || port == 32 /* NGPC */);
 }
 
 typedef struct { const char* p; bool ok; unsigned depth; } IfExpr;

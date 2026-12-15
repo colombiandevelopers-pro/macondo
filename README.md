@@ -64,7 +64,7 @@ Entity counts are the AOT profiles used by the repository; the exporter prints t
 | Sega Genesis / Mega Drive | `genesis` | `.bin` | 8 | Native | 320×224, hardware `.m8t`, RAM saves |
 | Super Nintendo | `snes` | `.sfc` | 32 | Native | Static Tiled level, BG text, WAV/M8T to BRR, RAM saves |
 | PlayStation | `ps1` | `.cue` / `.bin` | 80 | Native | CD streaming, VRAM/SPU limits, ADPCM audio, synchronous CD reads |
-| PlayStation 2 | `ps2` | `.elf` + `audsrv.irx` | 64 | Experimental | gsKit 320×240, audsrv PCM (HostFs + IRX file for audio), libpad, memory-card saves |
+| PlayStation 2 | `ps2` | `.elf` | 64 | Experimental | gsKit 320×240, audsrv PCM (embedded IRX driver in the ELF), libpad, memory-card saves |
 | PlayStation Portable | `psp` | `.pbp` | 64 | Experimental | GU 320×240 centred on 480×272, sceAudio PCM, controller input, Memory Stick saves |
 | Xbox | `xbox` | `.xbe` + `.iso` | 64 | Experimental | nxdk/SDL2, 640×480 output, queued PCM, controller input, `E:\UDATA` saves; xemu boots the companion `.iso` |
 | Android | `android`, `apk` | `.apk` | 64 | Experimental | NativeActivity, EGL/GLES2, OpenSL ES, key/gamepad/touch input, arm64-v8a debug APK, app-private saves |
@@ -397,8 +397,8 @@ with FFmpeg and embedded as PCM. See
 [DEVKIT_PORTS.md](src/ports/DEVKIT_PORTS.md) for GameCube, Wii, NDS, 3DS and
 Switch (note: NDS saves are currently disabled, values stay in RAM) and
 [NEXT_PORTS.md](documentation/NEXT_PORTS.md) for PS2, PSP, Xbox and Android
-(PS2 needs `audsrv.irx` beside the ELF for audio; Xbox also writes a companion
-`.iso` for xemu; Android builds an arm64-v8a APK).
+(PS2 embeds its `audsrv.irx` audio driver in the ELF; Xbox also writes a
+companion `.iso` for xemu; Android builds an arm64-v8a APK).
 
 ## New experimental console ports
 

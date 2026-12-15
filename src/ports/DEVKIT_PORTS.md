@@ -94,7 +94,10 @@ The same targets exist in `Makefile`/`Makefile.windows` as `gamecube`, `wii`,
   engine performs the exact 4:5 320x240 -> 256x192 scale in hardware.
   `armDCacheFlushAll()` cleans/invalidates the 4 KiB ARM9 D-cache before DMA.
   `maco_nds_early_init()` also disables the VBlank IRQ enabled by libnds
-  `systemStartup()` (see the NDS render fix below).
+  `systemStartup()` (see the NDS render fix below). `console_video_present()`
+  polls `REG_VCOUNT` to pace the game loop at 60 Hz without re-enabling that
+  IRQ. The NDS build of `common/text.c` renders the 5x7 diagnostic font on the
+  native 256x192 output grid so the 5:4 hardware scaler cannot drop strokes.
 - **Input:** D-pad directions; A (or GameCube Z) = FIRE; B = ESC; START/Plus =
   ENTER. A also confirms (starts from the "PRESS START" title screen), so the
   usual action button is enough on every port. Wii also accepts the Wii Remote
@@ -228,8 +231,8 @@ The NDS fixes therefore live in the Macondo backend/runtime.
 **Verification (melonDS DS libretro core, `tools/run_libretro_frame.py`,
 `--system-dir build/nds-sysdir`; 600-emulated-frame runs):**
 
-- `sprite_showcase`: present counter 1250 (125.0 fps), captures at frames
-  5/20/60/120 all differ, no frame stalls.
+- `sprite_showcase`: present counter 1250 (125.0 fps before the frame pacing
+  fix below), captures at frames 5/20/60/120 all differ, no frame stalls.
 - `platform8bitcolor`: title present counter 698 (69.8 fps average including
   the fade; 60.0 fps over the first 60 frames) and gameplay after `START`
   (injected at frames 20-24) 702 (70.2 fps), captures at frames 120/240/360/480
@@ -241,6 +244,55 @@ The NDS fixes therefore live in the Macondo backend/runtime.
   clear 2.29 ms, sprites 0.88 ms, audio 0.76 ms).
 - These checks use the melonDS DS libretro core only; physical DS hardware
   still needs external validation.
+
+## NDS frame pacing and diagnostic text fix
+
+**Symptom.** `sprite_showcase` ran roughly twice as fast as intended on the NDS
+port: the present counter reached 1250 over 600 emulated frames (~125 fps) and
+animations (walk cycle, enemy patrol, coin spin) advanced about two game steps
+per 60 Hz LCD refresh. Diagnostic text was also hard to read: `"SPRITE LAB"`
+rendered as something close to `"SPRITF I AR"` because several glyph rows and
+columns disappeared.
+
+**Root causes.**
+
+1. **No frame pacing.** `console_video_present()` uploaded the canvas and
+   returned immediately, with no wait for VBlank or VCOUNT. On the 67 MHz ARM9
+   the game loop ran at its own rendering speed (~125 iterations/s) while the
+   LCD still refreshed at 60 Hz.
+2. **Sub-pixel strokes dropped by the 4:5 hardware scale.** The shared 5x7
+   diagnostic font was drawn as 8x8 cells in the 320x240 staging canvas, then
+   the mode-5 BG affine matrix sampled source pixels on a 5:4 grid (output
+   pixel `o` samples source coordinate `o + o/4`). Source rows/columns with
+   coordinate `== 4 (mod 5)` were never sampled, deleting thin strokes from
+   glyphs (for `"SPRITE LAB"` at y=8 rows 9 and 14, i.e. glyph rows 1 and 6,
+   were skipped).
+
+**Fix.**
+
+- `src/ports/nds/backend.c`: `console_video_present()` now waits for VBlank by
+  polling `REG_VCOUNT` (if already in VBlank, wait for it to end, then wait
+  for the next VBlank start). This paces the loop at 60 Hz without enabling
+  the VBlank IRQ that stalls calico's IRQ path. `console_clock()` remains the
+  60 Hz frame counter.
+- `src/ports/common/text.c`: under `MACONDO_NATIVE_NDS`, diagnostic text is
+  rendered directly on the native 256x192 output grid. Each 5x7 glyph pixel is
+  mapped to the exact source staging pixel the 2D engine will sample
+  (`x + x/4`, `y + y/4`), while the 8-pixel source advance is preserved so text
+  stays within existing layouts.
+
+**Verification (melonDS DS libretro core, `tools/run_libretro_frame.py`,
+`--system-dir build/nds-sysdir`, 600-emulated-frame runs):**
+
+- `sprite_showcase`: enemy sprite moves exactly one source unit per emulated
+  frame (frames 60 and 61 differ by one pixel on the 256x192 top screen), so
+  game logic advances at 60 Hz; 600-frame run completes without stalls and the
+  captured WAV is non-silent (peak 19175).
+- `sprite_showcase` text: `"SPRITE LAB"` and `"0"` render as crisp 5x7 glyphs
+  (7 visible glyph rows instead of the previous 5 clipped rows).
+- `platform8bitcolor`: title and post-START gameplay runs complete 600 emulated
+  frames without stalls; `"PLATFORM 8BIT"`, `"PRESS START"`, `"SCORE"` and
+  `"HI"` are crisp and retain their original positions; audio peak 10774.
 
 ## Validation status
 

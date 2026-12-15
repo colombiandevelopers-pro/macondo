@@ -1,0 +1,122 @@
+// CHESS LITE - game flow, menu, input and rendering.
+// Included after state.maco and engine/chess_engine.maco.
+
+// ---------------------------------------------------------------------------
+// Board map synchronisation (tile-overlay 8-bit targets only).
+// gid layout in board_tiles.png / board palette:
+//   1 light empty, 2 dark empty,
+//   3..8   white pieces on light,  9..14  white pieces on dark,
+//   15..20 black pieces on light,  21..26 black pieces on dark.
+// ---------------------------------------------------------------------------
+FUNCTION sync_cell() {
+#if CHESS_TILE_MODE == 1
+    arg_sq = pst_sq;
+    call(get_piece);
+    arg_tmp1 = ((pst_sq >> 3) + (pst_sq & 7)) & 1;
+    if (arg_piece > 0) {
+        arg_tmp2 = 3 + (arg_piece - 1) + (arg_tmp1 * 6);
+    } else {
+        if (arg_piece < 0) {
+            arg_tmp2 = 15 + (0 - arg_piece - 1) + (arg_tmp1 * 6);
+        } else {
+            arg_tmp2 = 1 + arg_tmp1;
+        }
+    }
+    map_set(BOARD_TX + (pst_sq & 7), BOARD_TY + (pst_sq >> 3), arg_tmp2);
+#endif
+}
+
+FUNCTION sync_board_all() {
+#if CHESS_TILE_MODE == 1
+    pst_sq = 0;
+    while (pst_sq < 64) {
+        arg_sq = pst_sq;
+        call(get_piece);
+        if (arg_piece != 0) {
+            call(sync_cell);
+        }
+        pst_sq += 1;
+    }
+#endif
+}
+
+// ---------------------------------------------------------------------------
+// Search cancellation when the player leaves a game mid-think.
+// ---------------------------------------------------------------------------
+FUNCTION search_cancel() {
+    while (s_ply > 0) {
+        call(unmake_child);
+        s_ply -= 1;
+    }
+    s_ply = -1;
+}
+
+// ---------------------------------------------------------------------------
+// Start a new game from the menu.
+// ---------------------------------------------------------------------------
+FUNCTION start_game() {
+    call(search_cancel);
+    screen = 1;
+    call(init_board);
+    turn_side = 1;
+    sel_sq = -1;
+    cur_x = 4;
+    cur_y = 6;
+    anim_tick = 0;
+    think_timer = 0;
+    game_state = 0;
+#if MACONDO_DESKTOP
+    draw_background(SPR_BOARD_BG);
+#else
+    set_tilemap(MAP_BOARD);
+#endif
+#if CHESS_TILE_MODE == 1
+    call(sync_board_all);
+#endif
+    if (mode == 1) {
+        call(search_init);
+        game_state = 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Commit mm_from -> mm_to to the real board and advance the turn.
+// ---------------------------------------------------------------------------
+FUNCTION commit_move() {
+    arg_sq = mm_to;
+    call(get_piece);
+    if ((arg_piece == KING) | (arg_piece == -KING)) {
+        cap_flag = 1;
+    } else {
+        cap_flag = 0;
+    }
+    call(make_search_move);
+    play_sound(SFX_MOVE);
+#if CHESS_TILE_MODE == 1
+    pst_sq = mm_from;
+    call(sync_cell);
+    pst_sq = mm_to;
+    call(sync_cell);
+#endif
+    sel_sq = -1;
+    if (cap_flag == 1) {
+        if (turn_side > 0) {
+            game_state = 2;
+        } else {
+            game_state = 3;
+        }
+    } else {
+        turn_side = -turn_side;
+        if (mode == 1) {
+            call(search_init);
+            game_state = 1;
+        } else {
+            if (turn_side < 0) {
+                call(search_init);
+                game_state = 1;
+            } else {
+                game_state = 0;
+            }
+        }
+    }
+}

@@ -46,6 +46,21 @@
 #ifndef MACO_ENABLE_MATH
 #define MACO_ENABLE_MATH 1
 #endif
+#ifndef MACO_ENABLE_DESTROY
+#define MACO_ENABLE_DESTROY 1
+#endif
+#ifndef MACO_ENABLE_COLLISION
+#define MACO_ENABLE_COLLISION 1
+#endif
+#ifndef MACO_ENABLE_RANDOM
+#define MACO_ENABLE_RANDOM 1
+#endif
+#ifndef MACO_ENABLE_BACKGROUND
+#define MACO_ENABLE_BACKGROUND 1
+#endif
+#ifndef MACO_ENABLE_RESOURCES
+#define MACO_ENABLE_RESOURCES 1
+#endif
 
 /* Scripted tilemaps. Full mode keeps a writable 40x15 RAM grid; overlay mode
    edits a preloaded Tiled map through a small sparse patch table. */
@@ -90,6 +105,12 @@ int16_t maco_map_solid_at(int16_t px, int16_t py);
 #if MACO_MAP_OVERLAY
 #ifndef MACO_MAP_PATCHES
 #define MACO_MAP_PATCHES 32
+#endif
+#ifndef MACO_ENABLE_MAP_SOLID_EDIT
+#define MACO_ENABLE_MAP_SOLID_EDIT 1
+#endif
+#ifndef MACO_ENABLE_MAP_EVENTS
+#define MACO_ENABLE_MAP_EVENTS 1
 #endif
 extern uint8_t maco_overlay_active;
 int16_t maco_overlay_solid(int16_t tx, int16_t ty);

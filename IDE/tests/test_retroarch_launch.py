@@ -50,12 +50,28 @@ class RetroArchLaunchTests(unittest.TestCase):
                                    "available": True}],
                 }},
             }
-            program, args, _cwd = core.emulator_command(
-                {"retrobat": str(root)}, "gamecube", rom, {}, catalog)
+            with mock.patch.object(core.tempfile, "gettempdir", return_value=str(root)):
+                program, args, _cwd = core.emulator_command(
+                    {"retrobat": str(root)}, "gamecube", rom, {}, catalog)
+            user_dir = root / core.DOLPHIN_LAUNCH_DIR
             self.assertEqual(program, str(dolphin))
             self.assertEqual(args, [
-                "-C", "Interface.PauseOnFocusLost=False", "-e", str(rom.resolve()),
+                "-u", str(user_dir),
+                "-C", "Dolphin.Interface.PauseOnFocusLost=False",
+                "-e", str(rom.resolve()),
             ])
+            dolphin_ini = (user_dir / "Config" / "Dolphin.ini").read_text(encoding="utf-8")
+            self.assertIn("[Interface]\nPauseOnFocusLost = False", dolphin_ini)
+            self.assertIn("[Analytics]\nPermissionAsked = True\nEnabled = False", dolphin_ini)
+            wiimote_ini = (user_dir / "Config" / "WiimoteNew.ini").read_text(encoding="utf-8")
+            self.assertIn("[Wiimote1]\nDevice = DInput/0/Keyboard Mouse", wiimote_ini)
+            self.assertIn("Buttons/A = `X`", wiimote_ini)
+            self.assertIn("Buttons/+ = `RETURN`", wiimote_ini)
+            self.assertIn("D-Pad/Up = `UP`", wiimote_ini)
+            gc_ini = (user_dir / "Config" / "GCPadNew.ini").read_text(encoding="utf-8")
+            self.assertIn("[GCPad1]\nDevice = DInput/0/Keyboard Mouse", gc_ini)
+            self.assertIn("Buttons/Start = `RETURN`", gc_ini)
+            self.assertIn("D-Pad/Right = `RIGHT`", gc_ini)
 
     def test_append_config_precedes_core_and_disables_focus_pause(self):
         with tempfile.TemporaryDirectory() as temp:

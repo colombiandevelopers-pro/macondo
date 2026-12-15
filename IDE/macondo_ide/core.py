@@ -89,7 +89,7 @@ PORT_NOTES = {
     "nds": "Native AOT (devkitARM/libnds); 320x240 BGR555 canvas on the mode-5 bitmap BG, maxmod PCM and sd:/ saves (.nds).",
     "3ds": "Native AOT (devkitARM/libctru); 320x240 canvas on the top screen, NDSP PCM and sdmc:/ MCS3 saves (.3dsx).",
     "switch": "Native AOT (devkitA64/libnx); 320x240 canvas scaled to 720p, audout PCM and MCS3 saves next to the NRO (.nro).",
-    "ps2": "Native AOT; gsKit 320x240 RGB565 framebuffer, audsrv PCM audio and libpad input (.elf for ps2link/PCSX2).",
+    "ps2": "Native AOT; gsKit 320x240 RGB565 framebuffer, embedded audsrv PCM audio and libpad input (.elf for ps2link/PCSX2).",
     "psp": "Native AOT; GU 320x240 RGB565 framebuffer, hardware PCM audio and controller input (.pbp EBOOT).",
     "xbox": "Native AOT with nxdk/SDL2; 320x240 scaled to 640x480, queued PCM audio and Xbox controller input (.xbe).",
     "android": "Native AOT NativeActivity; EGL/GLES2 320x240 canvas, OpenSL ES PCM audio and key/gamepad input (.apk).",
@@ -550,9 +550,131 @@ def retrobat_dolphin_executable(settings: dict, catalog: dict | None = None) -> 
     return next((candidate for candidate in candidates if candidate.is_file()), None)
 
 
+DOLPHIN_LAUNCH_DIR = "macondo-dolphin-user"
+DOLPHIN_WIIMOTE1_SECTION = """[Wiimote1]
+Device = DInput/0/Keyboard Mouse
+Buttons/A = `X`
+Buttons/B = `Z`
+Buttons/1 = `1`
+Buttons/2 = `C`
+Buttons/- = Q
+Buttons/+ = `RETURN`
+Buttons/Home = `HOME`
+D-Pad/Up = `UP`
+D-Pad/Down = `DOWN`
+D-Pad/Left = `LEFT`
+D-Pad/Right = `RIGHT`
+Extension = None"""
+DOLPHIN_GCPAD1_SECTION = """[GCPad1]
+Device = DInput/0/Keyboard Mouse
+Buttons/A = `X`
+Buttons/B = `Z`
+Buttons/Start = `RETURN`
+D-Pad/Up = `UP`
+D-Pad/Down = `DOWN`
+D-Pad/Left = `LEFT`
+D-Pad/Right = `RIGHT`"""
+
+
+def _set_ini_key(text: str, section: str, key: str, value: str) -> str:
+    lines = text.splitlines()
+    start = None
+    end = len(lines)
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if start is not None:
+                end = index
+                break
+            if stripped.lower() == f"[{section.lower()}]":
+                start = index
+    if start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append(f"[{section}]")
+        lines.append(f"{key} = {value}")
+        return "\n".join(lines) + "\n"
+    for index in range(start + 1, end):
+        if "=" in lines[index] and lines[index].split("=", 1)[0].strip().lower() == key.lower():
+            lines[index] = f"{key} = {value}"
+            return "\n".join(lines) + "\n"
+    insert_at = end
+    while insert_at > start + 1 and not lines[insert_at - 1].strip():
+        insert_at -= 1
+    lines.insert(insert_at, f"{key} = {value}")
+    return "\n".join(lines) + "\n"
+
+
+def _replace_ini_section(text: str, section: str, block: str) -> str:
+    lines = text.splitlines()
+    start = None
+    end = len(lines)
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if start is not None:
+                end = index
+                break
+            if stripped.lower() == f"[{section.lower()}]":
+                start = index
+    replacement = block.strip().splitlines()
+    if start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.extend(replacement)
+    else:
+        lines[start:end] = replacement
+    return "\n".join(lines) + "\n"
+
+
+def dolphin_launch_user_dir(dolphin: Path) -> Path:
+    """Create a launch-only Dolphin user folder with working keyboard controls.
+
+    RetroBat's portable Dolphin profile is configured for its libretro flow:
+    player 1 has no explicit standalone controller binding and focus-loss pause
+    is enabled.  Standalone Dolphin launched from the IDE starts behind the
+    editor, so the game stayed paused on its first frame (the title screen)
+    and ignored keyboard input.  Copy the existing Config, disable focus-loss
+    pause, and bind player 1 on both the Wii Remote and GameCube pad to
+    keyboard arrows + X (action) + Enter (start).
+    """
+    user_dir = Path(tempfile.gettempdir()) / DOLPHIN_LAUNCH_DIR
+    config_dir = user_dir / "Config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    source_config = dolphin.parent / "User" / "Config"
+    if source_config.is_dir():
+        for entry in source_config.iterdir():
+            if entry.is_file():
+                try:
+                    shutil.copy2(entry, config_dir / entry.name)
+                except OSError:
+                    pass
+
+    def read(name: str) -> str:
+        path = config_dir / name
+        try:
+            return path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+
+    dolphin_ini = _set_ini_key(read("Dolphin.ini"), "Interface", "PauseOnFocusLost", "False")
+    dolphin_ini = _set_ini_key(dolphin_ini, "Analytics", "PermissionAsked", "True")
+    dolphin_ini = _set_ini_key(dolphin_ini, "Analytics", "Enabled", "False")
+    (config_dir / "Dolphin.ini").write_text(dolphin_ini, encoding="utf-8")
+
+    wiimote_ini = _replace_ini_section(read("WiimoteNew.ini"), "Wiimote1",
+                                       DOLPHIN_WIIMOTE1_SECTION)
+    (config_dir / "WiimoteNew.ini").write_text(wiimote_ini, encoding="utf-8")
+
+    gc_pad_ini = _replace_ini_section(read("GCPadNew.ini"), "GCPad1",
+                                      DOLPHIN_GCPAD1_SECTION)
+    (config_dir / "GCPadNew.ini").write_text(gc_pad_ini, encoding="utf-8")
+    return user_dir
+
+
 def _dolphin_homebrew_command(settings: dict, port: str, rom: Path,
                               catalog: dict) -> tuple[str, list[str], str] | None:
-    """Launch a DOL in standalone Dolphin without its pause-on-focus-loss setting."""
+    """Launch a DOL in standalone Dolphin without focus pause or missing keys."""
     rom = Path(rom).expanduser()
     if port not in ("gamecube", "wii") or rom.suffix.lower() != ".dol":
         return None
@@ -564,8 +686,11 @@ def _dolphin_homebrew_command(settings: dict, port: str, rom: Path,
         return None
     if not rom.is_file():
         raise ValueError(f"The exported file does not exist: {rom}")
+    user_dir = dolphin_launch_user_dir(dolphin)
     return (str(dolphin),
-            ["-C", "Interface.PauseOnFocusLost=False", "-e", str(rom.resolve())],
+            ["-u", str(user_dir),
+             "-C", "Dolphin.Interface.PauseOnFocusLost=False",
+             "-e", str(rom.resolve())],
             str(dolphin.parent))
 
 
