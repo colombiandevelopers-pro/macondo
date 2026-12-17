@@ -1,0 +1,371 @@
+// STEEL CITADEL — Enemy tanks (entity type 2).
+//
+// Enemies move cell-to-cell along grid lanes: at a cell anchor they choose a
+// direction (biased down toward the eagle), test the adjacent cell once, then
+// interpolate toward the next cell anchor.  This removes per-pixel probing
+// from the enemy hot path.  A two-phase schedule (v0 bit 0 compared with
+// frame bit 0) updates each enemy every second frame with doubled speed and
+// doubled timer steps, keeping the average speed while halving per-frame work.
+//
+//   v0 bit   0    = update phase (0/1)
+//   v0 bits 12-13 = type (0 basic, 1 fast, 2 quick-gun, 3 armoured 4 hits)
+//   v0 bits 10-11 = direction (DIR_UP/DOWN/LEFT/RIGHT)
+//   v0 bits  6-8  = remaining hit points (1..4)
+//   v0 bit   5    = flashing bonus tank (drops a power-up on first hit)
+//   v0 bit   4    = power-up already dropped
+//   v1 high byte  = countdown to next patrol turn
+//   v1 low byte   = countdown to next shot
+//   flip bits 2-7 = target grid cell index (cell << 2); bit 0 stays clear.
+
+ENTITY Enemy {
+    ON_CREATE {
+        v0 = (spawn_type << 12) + (DIR_DOWN << 10) + 64 + (spawn_flash << 5) + (spawn_slot & 1);
+        if (spawn_type == 3) {
+            v0 = v0 + 192;
+        }
+        v1 = (50 << 8) + 80;
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+        flip = ((qrow << 4) + qcol) << 2;
+#else
+        flip = ((qrow << 3) + qcol) << 2;
+#endif
+        graph = SPR_E_BASIC_DOWN + (spawn_type << 2);
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAY) {
+            graph = 0;
+        } else {
+            if ((frame & 1) == (v0 & 1)) {
+                // Hit request left by a friendly bullet this/previous frame.
+                if (enemy_hit_valid == 1) {
+                    if (abs(x - enemy_hit_x) < 14) {
+                        if (abs(y - enemy_hit_y) < 14) {
+                            enemy_hit_valid = 0;
+                            if (((v0 >> 5) & 1) == 1) {
+                                if (((v0 >> 4) & 1) == 0) {
+                                    // Clear flashing (bit 5) and mark drop (bit 4).
+                                    v0 = v0 - 16;
+                                    powerup_pending = 1;
+                                }
+                            }
+                            tmp1 = (v0 >> 6) & 7;
+                            v0 = v0 - 64;
+                            if (tmp1 <= 1) {
+                                tmp2 = (v0 >> 12) & 3;
+                                score += 100 + (tmp2 << 6) + (tmp2 << 5) + (tmp2 << 2);
+                                enemies_alive -= 1;
+                                enemies_remaining -= 1;
+                                play_sound(SFX_EXPLODE);
+                                destroy();
+                            } else {
+                                play_sound(SFX_HIT);
+                            }
+                        }
+                    }
+                }
+
+                if (freeze_timer == 0) {
+                    // Advance both timers by two frames.
+                    tmp1 = (v1 >> 8) & 255;
+                    tmp2 = v1 & 255;
+                    if (tmp1 > 2) {
+                        tmp1 = tmp1 - 2;
+                    } else {
+                        tmp1 = 0;
+                    }
+                    if (tmp2 > 2) {
+                        tmp2 = tmp2 - 2;
+                    } else {
+                        tmp2 = 0;
+                    }
+                    tmp3 = (v0 >> 12) & 3;
+                    // Target cell anchor (current cell = last cell reached).
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                    tmp4 = flip >> 2;
+                    qrow = tmp4 >> 4;
+                    qcol = tmp4 & 15;
+#if USE_TERRAIN_ENTITIES
+                    qx = (qcol << 4) + (qcol << 2);
+                    qy = (qrow << 4) + qrow;
+#else
+                    qx = 8 + (qcol << 4);
+                    qy = 8 + (qrow << 4);
+#endif
+                    if (x == qx) {
+                        if (y == qy) {
+                            if (tmp1 == 0) {
+                                graph = random(0, 99);
+                                if (abs(x - BASE_X) < CELL_W) {
+                                    graph = graph - 32;
+                                    if (graph < 0) {
+                                        graph = 0;
+                                    }
+                                }
+                                tmp1 = 0;
+                                if (graph < 38) {
+                                    tmp4 = DIR_DOWN;
+                                } else {
+                                    if (graph < 55) {
+                                        tmp4 = DIR_LEFT;
+                                    } else {
+                                        if (graph < 72) {
+                                            tmp4 = DIR_RIGHT;
+                                        } else {
+                                            tmp4 = DIR_UP;
+                                        }
+                                    }
+                                }
+                                v0 = v0 - (v0 & 0x0C00) + (tmp4 << 10);
+                                tmp1 = 50;
+                            }
+                            // Test the adjacent cell in the current direction.
+                            mv_dir = (v0 >> 10) & 3;
+                            tile_blocked = 0;
+                            ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+                            if (mv_dir == DIR_UP) {
+                                if (qrow == 0) {
+                                    tile_blocked = 1;
+                                } else {
+                                    ti = ti - 13;
+                                }
+                            }
+                            if (mv_dir == DIR_DOWN) {
+                                if (qrow == 12) {
+                                    tile_blocked = 1;
+                                } else {
+                                    ti = ti + 13;
+                                }
+                            }
+                            if (mv_dir == DIR_LEFT) {
+                                if (qcol == 0) {
+                                    tile_blocked = 1;
+                                } else {
+                                    ti = ti - 1;
+                                }
+                            }
+                            if (mv_dir == DIR_RIGHT) {
+                                if (qcol == 12) {
+                                    tile_blocked = 1;
+                                } else {
+                                    ti = ti + 1;
+                                }
+                            }
+                            if (tile_blocked == 0) {
+                                call(grid_get);
+                                call(check_tile);
+                            }
+                            if (tile_blocked == 0) {
+                                if (mv_dir == DIR_UP) {
+                                    qrow = qrow - 1;
+                                    qy = qy - CELL_H;
+                                }
+                                if (mv_dir == DIR_DOWN) {
+                                    qrow = qrow + 1;
+                                    qy = qy + CELL_H;
+                                }
+                                if (mv_dir == DIR_LEFT) {
+                                    qcol = qcol - 1;
+                                    qx = qx - CELL_W;
+                                }
+                                if (mv_dir == DIR_RIGHT) {
+                                    qcol = qcol + 1;
+                                    qx = qx + CELL_W;
+                                }
+                                flip = ((qrow << 4) + qcol) << 2;
+                            } else {
+                                tmp1 = 0;
+                            }
+                        }
+                    }
+#else
+                    tmp4 = flip >> 2;
+                    qrow = tmp4 >> 3;
+                    qcol = tmp4 & 7;
+#if USE_TERRAIN_ENTITIES
+                    qx = 40 + (qcol << 4) + (qcol << 2);
+                    qy = 35 + (qrow << 4) + qrow;
+#elif MACONDO_DESKTOP
+                    qx = 40 + (qcol << 4);
+                    qy = 40 + (qrow << 4);
+#else
+                    qx = 24 + (qcol << 4);
+                    qy = 120 + (qrow << 4);
+#endif
+                    if (x == qx) {
+                        if (y == qy) {
+                            // At an anchor: maybe choose a new patrol direction.
+                            if (tmp1 == 0) {
+                                graph = random(0, 99);
+                                if (abs(x - BASE_X) < CELL_W) {
+                                    // Shift the roll toward the eagle column.
+                                    graph = graph - 32;
+                                    if (graph < 0) {
+                                        graph = 0;
+                                    }
+                                }
+                                tmp1 = 0;
+                                if (graph < 38) {
+                                    tmp4 = DIR_DOWN;
+                                } else {
+                                    if (graph < 55) {
+                                        tmp4 = DIR_LEFT;
+                                    } else {
+                                        if (graph < 72) {
+                                            tmp4 = DIR_RIGHT;
+                                        } else {
+                                            tmp4 = DIR_UP;
+                                        }
+                                    }
+                                }
+                                v0 = v0 - (v0 & 0x0C00) + (tmp4 << 10);
+                                tmp1 = 50;
+                            }
+                            // Test the adjacent cell in the current direction.
+                            mv_dir = (v0 >> 10) & 3;
+                            tile_blocked = 0;
+                            if (mv_dir == DIR_UP) {
+                                if (qrow == 0) {
+                                    tile_blocked = 1;
+                                } else {
+                                    tmp4 = ((qrow - 1) << 3) + qcol;
+                                }
+                            }
+                            if (mv_dir == DIR_DOWN) {
+                                if (qrow == 7) {
+                                    tile_blocked = 1;
+                                } else {
+                                    tmp4 = ((qrow + 1) << 3) + qcol;
+                                }
+                            }
+                            if (mv_dir == DIR_LEFT) {
+                                if (qcol == 0) {
+                                    tile_blocked = 1;
+                                } else {
+                                    tmp4 = (qrow << 3) + qcol - 1;
+                                }
+                            }
+                            if (mv_dir == DIR_RIGHT) {
+                                if (qcol == 7) {
+                                    tile_blocked = 1;
+                                } else {
+                                    tmp4 = (qrow << 3) + qcol + 1;
+                                }
+                            }
+                            if (tile_blocked == 0) {
+                                qtile = grid[tmp4];
+                                call(check_tile);
+                            }
+                            if (tile_blocked == 0) {
+                                // Enter the next cell: set it as the target.
+                                flip = tmp4 << 2;
+                                if (mv_dir == DIR_UP) {
+                                    qy = qy - CELL_H;
+                                }
+                                if (mv_dir == DIR_DOWN) {
+                                    qy = qy + CELL_H;
+                                }
+                                if (mv_dir == DIR_LEFT) {
+                                    qx = qx - CELL_W;
+                                }
+                                if (mv_dir == DIR_RIGHT) {
+                                    qx = qx + CELL_W;
+                                }
+                            } else {
+                                // Turns again on the next active update.
+                                tmp1 = 0;
+                            }
+                        }
+                    }
+#endif
+                    v1 = (tmp1 << 8) + tmp2;
+                    // Interpolate toward the target cell anchor.
+                    mv_speed = 2;
+                    if (tmp3 == 1) {
+                        mv_speed = 4;
+                    }
+                    if (x < qx) {
+                        x = x + mv_speed;
+                        if (x > qx) {
+                            x = qx;
+                        }
+                    } else {
+                        if (x > qx) {
+                            x = x - mv_speed;
+                            if (x < qx) {
+                                x = qx;
+                            }
+                        }
+                    }
+                    if (y < qy) {
+                        y = y + mv_speed;
+                        if (y > qy) {
+                            y = qy;
+                        }
+                    } else {
+                        if (y > qy) {
+                            y = y - mv_speed;
+                            if (y < qy) {
+                                y = qy;
+                            }
+                        }
+                    }
+                    // Fire when the low-byte timer is exhausted.
+                    tmp1 = (v0 >> 12) & 3;
+                    tmp2 = v1 & 255;
+                    if (tmp2 == 0) {
+                        if (bullets_live < MAX_BULLETS) {
+                            shot_owner = 1;
+                            tmp4 = 2;
+                            if (tmp1 == 2) {
+                                tmp4 = 3;
+                            }
+                            mv_dir = (v0 >> 10) & 3;
+                            mv_speed = tmp4;
+                            qx = x;
+                            qy = y;
+                            call(setup_shot);
+                            call(spawn_shot);
+                            if (tmp3 == 1) {
+                                play_sound(SFX_SHOOT);
+                            }
+                        }
+                        tmp2 = 110;
+                        if (tmp1 == 1) {
+                            tmp2 = 90;
+                        }
+                        if (tmp1 == 2) {
+                            tmp2 = 45;
+                        }
+                        if (tmp1 == 3) {
+                            tmp2 = 85;
+                        }
+                        v1 = v1 - (v1 & 255) + tmp2;
+                    }
+                }
+                graph = SPR_E_BASIC_UP + (((v0 >> 12) & 3) << 2) + ((v0 >> 10) & 3);
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                gm3 = flip >> 2;
+                qrow = gm3 >> 4;
+                qcol = gm3 & 15;
+                ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+                call(grid_get);
+                if (qtile == TERRAIN_FOREST) {
+                    graph = 0;
+                }
+#else
+                if (grid[flip >> 2] == TERRAIN_FOREST) {
+                    graph = 0;
+                }
+#endif
+                if (freeze_timer == 0) {
+                    if (((v0 >> 5) & 1) == 1) {
+                        if ((frame & 15) < 5) {
+                            graph = 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

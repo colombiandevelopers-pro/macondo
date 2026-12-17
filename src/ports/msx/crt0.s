@@ -19,6 +19,19 @@
 boot:
     di
     im 1
+    ; A 32 KiB cartridge spans 0x4000-0xBFFF. C-BIOS/MSX BIOS scans the ROM
+    ; through page 1 (0x4000-0x7FFF); mirror that primary slot into page 2
+    ; (0x8000-0xBFFF) before calling code placed above 0x7FFF.
+    in a,(0xa8)
+    ld b,a
+    and #0x0c
+    rlca
+    rlca
+    ld c,a
+    ld a,b
+    and #0xcf
+    or c
+    out (0xa8),a
     ld sp,#0xf380
     ; Initialised data lives at $c000; clear enough RAM for BSS + arrays.
     ld hl,#0xc000

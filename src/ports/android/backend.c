@@ -1,4 +1,4 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+﻿/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
 
 /* Native Android backend: NativeActivity + EGL/OpenGL ES 2.0, OpenSL ES
  * stereo PCM and Android key/gamepad input. The shared 320x240 RGB565
@@ -257,7 +257,7 @@ static int32_t input_event(struct android_app *app, AInputEvent *event) {
             case AKEYCODE_DPAD_UP: bit = 1u << HAL_KEY_UP; break;
             case AKEYCODE_DPAD_DOWN: bit = 1u << HAL_KEY_DOWN; break;
             case AKEYCODE_BUTTON_A: case AKEYCODE_SPACE: bit = 1u << HAL_KEY_FIRE; break;
-            case AKEYCODE_BUTTON_B: case AKEYCODE_BACK: bit = 1u << HAL_KEY_ESC; break;
+            case AKEYCODE_BUTTON_B: case AKEYCODE_BACK: case AKEYCODE_X: bit = 1u << HAL_KEY_ESC; break;
             case AKEYCODE_BUTTON_START: case AKEYCODE_ENTER: bit = 1u << HAL_KEY_ENTER; break;
             default: break;
         }

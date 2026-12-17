@@ -1,0 +1,80 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* Minimal SGDK-compatible declarations for the freestanding Sega CD runtime.
+ * Only the subset used by src/ports/native/plat_genesis.c is provided; the
+ * implementation is our own direct Genesis VDP/PSG/controller code. */
+#ifndef MACONDO_SEGACD_GENESIS_H
+#define MACONDO_SEGACD_GENESIS_H
+
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+
+typedef uint8_t u8;
+typedef uint16_t u16;
+typedef uint32_t u32;
+typedef int8_t s8;
+typedef int16_t s16;
+typedef int32_t s32;
+
+#define TRUE 1
+#define FALSE 0
+
+typedef enum
+{
+    BG_A = 0,
+    BG_B = 1,
+    WINDOW = 2
+} VDPPlane;
+
+typedef enum
+{
+    CPU = 0,
+    DMA = 1
+} TransferMethod;
+
+#define PAL0 0
+#define PAL1 1
+
+#define JOY_1 0
+#define BUTTON_UP 0x0001
+#define BUTTON_DOWN 0x0002
+#define BUTTON_LEFT 0x0004
+#define BUTTON_RIGHT 0x0008
+#define BUTTON_B 0x0010
+#define BUTTON_C 0x0020
+#define BUTTON_A 0x0040
+#define BUTTON_START 0x0080
+
+#define TILE_ATTR_HFLIP_SFT 11
+#define TILE_ATTR_VFLIP_SFT 12
+#define TILE_ATTR_PALETTE_SFT 13
+#define TILE_ATTR_PRIORITY_SFT 15
+#define TILE_ATTR_FULL(pal, prio, flipV, flipH, index) \
+    (((flipH) << TILE_ATTR_HFLIP_SFT) + ((flipV) << TILE_ATTR_VFLIP_SFT) + \
+     ((pal) << TILE_ATTR_PALETTE_SFT) + ((prio) << TILE_ATTR_PRIORITY_SFT) + (index))
+#define SPRITE_SIZE(w, h) ((((w) - 1) << 2) | ((h) - 1))
+
+void VDP_setScreenWidth320(void);
+void VDP_setPlaneSize(u16 w, u16 h, bool setupVram);
+void VDP_clearPlane(VDPPlane plane, bool wait);
+void VDP_loadTileData(const u32 *data, u16 index, u16 num, TransferMethod tm);
+void PAL_setColors(u16 index, const u16 *pal, u16 count, TransferMethod tm);
+void VDP_setTileMapXY(VDPPlane plane, u16 tile, u16 x, u16 y);
+void VDP_setSpriteFull(u16 index, s16 x, s16 y, u8 size, u16 attribut, u8 link);
+void VDP_setSpriteLink(u16 index, u8 link);
+void VDP_setSpritePosition(u16 index, s16 x, s16 y);
+void VDP_updateSprites(u16 num, TransferMethod tm);
+void VDP_setHorizontalScroll(VDPPlane plane, s16 value);
+void VDP_setVerticalScroll(VDPPlane plane, s16 value);
+
+void PSG_reset(void);
+void PSG_setEnvelope(u8 channel, u8 value);
+void PSG_setTone(u8 channel, u16 value);
+
+void JOY_init(void);
+u16 JOY_readJoypad(u16 joy);
+
+void SYS_doVBlankProcess(void);
+
+#endif

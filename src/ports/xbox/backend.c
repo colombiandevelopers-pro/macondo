@@ -1,4 +1,4 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+﻿/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
 
 /* Native Xbox (nxdk) backend: SDL2 video, queued stereo PCM and Xbox
  * controller input. SDL2 is provided by nxdk; memory is constrained, so the
@@ -211,7 +211,7 @@ static void poll_events(void) {
                     case SDLK_UP: button_state(1u << HAL_KEY_UP, down); break;
                     case SDLK_DOWN: button_state(1u << HAL_KEY_DOWN, down); break;
                     case SDLK_SPACE: case SDLK_z: button_state(1u << HAL_KEY_FIRE, down); break;
-                    case SDLK_ESCAPE: case SDLK_BACKSPACE: button_state(1u << HAL_KEY_ESC, down); break;
+                    case SDLK_ESCAPE: case SDLK_BACKSPACE: case SDLK_x: button_state(1u << HAL_KEY_ESC, down); break;
                     case SDLK_RETURN: button_state(1u << HAL_KEY_ENTER, down); break;
                     default: break;
                 }

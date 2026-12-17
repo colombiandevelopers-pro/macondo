@@ -88,9 +88,11 @@ ASSET sprite SPR_HUD_DOT "assets/gb/hud_dot.bmp";
 ASSET sprite SPR_HERO_DOWN "assets/gbc/hero_down.bmp";
 ASSET sprite SPR_HERO_UP "assets/gbc/hero_up.bmp";
 ASSET sprite SPR_HERO_SIDE "assets/gbc/hero_side.bmp";
+#if !COMPACT_SPRITES
 ASSET sprite SPR_HERO_DOWN_WALK "assets/gbc/hero_down_walk.bmp";
 ASSET sprite SPR_HERO_UP_WALK "assets/gbc/hero_up_walk.bmp";
 ASSET sprite SPR_HERO_SIDE_WALK "assets/gbc/hero_side_walk.bmp";
+#endif
 ASSET sprite SPR_HERO_ATK_DOWN "assets/gbc/hero_atk_down.bmp";
 ASSET sprite SPR_HERO_ATK_UP "assets/gbc/hero_atk_up.bmp";
 ASSET sprite SPR_HERO_ATK_SIDE "assets/gbc/hero_atk_side.bmp";
@@ -98,11 +100,15 @@ ASSET sprite SPR_ELDER "assets/gbc/elder.bmp";
 ASSET sprite SPR_HEALER "assets/gbc/healer.bmp";
 ASSET sprite SPR_VILLAGER "assets/gbc/villager.bmp";
 ASSET sprite SPR_SLIME "assets/gbc/slime.bmp";
+#if !COMPACT_SPRITES
 ASSET sprite SPR_SLIME_HOP "assets/gbc/slime_hop.bmp";
 ASSET sprite SPR_BAT "assets/gbc/bat.bmp";
 ASSET sprite SPR_BAT2 "assets/gbc/bat2.bmp";
 ASSET sprite SPR_GUARDIAN "assets/gbc/guardian.bmp";
 ASSET sprite SPR_GEM "assets/gbc/gem.bmp";
+#else
+ASSET sprite SPR_BAT "assets/gbc/bat.bmp";
+#endif
 ASSET sprite SPR_HEART "assets/gbc/heart.bmp";
 ASSET sprite SPR_HEART_EMPTY "assets/gbc/heart_empty.bmp";
 ASSET sprite SPR_KEY "assets/gbc/key.bmp";
@@ -117,37 +123,47 @@ ASSET sprite SPR_HUD_DOT "assets/gbc/hud_dot.bmp";
 ASSET sprite SPR_HERO_DOWN "assets/hero_down.bmp";
 ASSET sprite SPR_HERO_UP "assets/hero_up.bmp";
 ASSET sprite SPR_HERO_SIDE "assets/hero_side.bmp";
-#if !MACONDO_NES
-// The NES code-banked profile is already at its fixed R6/CHR budget; it keeps
-// the single-frame hero sprite.
+#if !COMPACT_SPRITES
+// 8-bit consoles with a 256-tile pattern budget (NES, GBC, SMS, GG) keep
+// the single-frame hero sprite and skip extra enemy/gem frames.
 ASSET sprite SPR_HERO_DOWN_WALK "assets/hero_down_walk.bmp";
 ASSET sprite SPR_HERO_UP_WALK "assets/hero_up_walk.bmp";
 ASSET sprite SPR_HERO_SIDE_WALK "assets/hero_side_walk.bmp";
 #endif
 ASSET sprite SPR_HERO_ATK_DOWN "assets/hero_atk_down.bmp";
+#if !ULTRA_COMPACT_SPRITES
 ASSET sprite SPR_HERO_ATK_UP "assets/hero_atk_up.bmp";
 ASSET sprite SPR_HERO_ATK_SIDE "assets/hero_atk_side.bmp";
+#endif
 ASSET sprite SPR_ELDER "assets/elder.bmp";
+#if !ULTRA_COMPACT_SPRITES
 ASSET sprite SPR_HEALER "assets/healer.bmp";
 ASSET sprite SPR_VILLAGER "assets/villager.bmp";
+#endif
 ASSET sprite SPR_SLIME "assets/slime.bmp";
 ASSET sprite SPR_BAT "assets/bat.bmp";
-#if !MACONDO_NES
+#if !COMPACT_SPRITES
 ASSET sprite SPR_SLIME_HOP "assets/slime_hop.bmp";
 ASSET sprite SPR_BAT2 "assets/bat2.bmp";
 ASSET sprite SPR_GUARDIAN "assets/guardian.bmp";
 ASSET sprite SPR_GEM "assets/gem.bmp";
 #endif
 ASSET sprite SPR_HEART "assets/heart.bmp";
+#if !ULTRA_COMPACT_SPRITES
 ASSET sprite SPR_HEART_EMPTY "assets/heart_empty.bmp";
+#endif
 ASSET sprite SPR_KEY "assets/key.bmp";
 ASSET sprite SPR_SWORD "assets/sword.bmp";
 ASSET sprite SPR_RELIC_A "assets/relic_a.bmp";
+#if !ULTRA_COMPACT_SPRITES
 ASSET sprite SPR_RELIC_B "assets/relic_b.bmp";
+#endif
 ASSET sprite SPR_CHEST "assets/chest.bmp";
 ASSET sprite SPR_HUD_MAP "assets/hud_map.bmp";
+#if !ULTRA_COMPACT_SPRITES
 ASSET sprite SPR_HUD_MAP_CAVE "assets/hud_map_cave.bmp";
 ASSET sprite SPR_HUD_DOT "assets/hud_dot.bmp";
+#endif
 #endif
 
 // The desktop HAL renders script-map cells straight from this tile sheet.

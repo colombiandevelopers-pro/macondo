@@ -778,7 +778,8 @@ class MainWindow(QMainWindow):
                               core_map=self.settings.get("retroarch_core_map", {}),
                               retrobat_catalog=self.retrobat_catalog,
                               backend_map=self.settings.get("emulator_backend_map", {}),
-                              retrobat_emulator_map=self.settings.get("retrobat_emulator_map", {}))
+                              retrobat_emulator_map=self.settings.get("retrobat_emulator_map", {}),
+                              custom_emulator_map=self.settings.get("custom_emulator_map", {}))
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         port, output = dialog.result_values()

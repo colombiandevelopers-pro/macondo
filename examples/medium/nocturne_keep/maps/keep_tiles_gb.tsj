@@ -3,10 +3,10 @@
   "name": "keep_tiles_gb",
   "tilewidth": 16,
   "tileheight": 16,
-  "columns": 12,
-  "tilecount": 12,
+  "columns": 20,
+  "tilecount": 20,
   "image": "../assets/gb/keep_tiles.png",
-  "imagewidth": 192,
+  "imagewidth": 320,
   "imageheight": 16,
   "tiles": [
     {
@@ -85,7 +85,7 @@
         {
           "name": "solid",
           "type": "bool",
-          "value": true
+          "value": false
         }
       ]
     },
@@ -121,6 +121,86 @@
     },
     {
       "id": 11,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 19,
       "properties": [
         {
           "name": "solid",

@@ -1,8 +1,13 @@
 # Medium examples — original 8/16-bit console games
 
 Six complete, original games built with the Macondo scripting language and
-native console pipeline. Each one has two playable levels, tilemaps, music and
-sound, documented gameplay and resource constants, and a modular source layout.
+native console pipeline, plus **Brickbound** (a Mario-style platformer with
+deterministic fixed-point physics for desktop, GB, SNES and NGPC) and
+**Cobalt Jackal** (a Contra-style run-and-gun vertical slice with custom
+60 Hz physics, pooled weapons, camera scroll and enemy FSMs for desktop, GB,
+SNES and NGPC). Each game has tilemaps, music and sound, documented gameplay
+and resource constants, and a modular source layout; the first six have two
+playable levels each.
 
 | Game | Inspiration | New name | Gameplay document |
 |---|---|---|---|
@@ -12,6 +17,8 @@ sound, documented gameplay and resource constants, and a modular source layout.
 | `sugar_cascade` | Candy Crush (Android) | **Sugar Cascade** | [GAMEPLAY.md](sugar_cascade/GAMEPLAY.md) |
 | `nocturne_keep` | NES Castlevania | **Nocturne Keep** | [GAMEPLAY.md](nocturne_keep/GAMEPLAY.md) |
 | `iron_meridian` | NES Contra | **Iron Meridian** | [GAMEPLAY.md](iron_meridian/GAMEPLAY.md) |
+| `brickbound` | NES Super Mario Bros. (1985) | **Brickbound** | [GAMEPLAY.md](brickbound/GAMEPLAY.md) |
+| `cobalt_jackal` | NES Contra | **Cobalt Jackal** (vertical slice) | [GAMEPLAY.md](cobalt_jackal/GAMEPLAY.md) |
 
 `platform/` is the existing platform example restored in this folder because the
 engine's portability tests and documentation reference

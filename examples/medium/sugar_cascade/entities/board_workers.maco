@@ -21,7 +21,11 @@ ENTITY BoardSetup {
         if (op_req == 1) {
             game_state = STATE_TITLE;
             level = 0;
+#if MACONDO_NGPC || MACONDO_WSWAN || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
             set_tilemap(MAP_BOARD_1);
+#else
+            clear_tilemap();
+#endif
         }
         if (op_req == 2) {
             if (level == 0) {
@@ -52,6 +56,8 @@ ENTITY BoardSetup {
                 combo = 0;
                 sel = 14;
                 selected = -1;
+                swap_a = -1;
+                swap_b = -1;
                 swap_rev = 0;
                 anim_t = 0;
                 jelly_left = 0;
@@ -61,25 +67,25 @@ ENTITY BoardSetup {
                     while (bc < BOARD_COLS) {
                         bi = br * BOARD_COLS + bc;
                         v0 = random(1, 6);
-                        if (bc >= 2) {
-                            if (board[bi - 1] % 10 == v0) {
-                                if (board[bi - 2] % 10 == v0) {
-                                    v0 = v0 % 6 + 1;
-                                }
-                            }
-                        }
-                        if (br >= 2) {
-                            if (board[bi - BOARD_COLS] % 10 == v0) {
-                                if (board[bi - 12] % 10 == v0) {
-                                    v0 = v0 % 6 + 1;
-                                    if (bc >= 2) {
-                                        if (board[bi - 1] % 10 == v0) {
-                                            if (board[bi - 2] % 10 == v0) {
-                                                v0 = v0 % 6 + 1;
-                                            }
-                                        }
+                        s1 = 1;
+                        while (s1 == 1) {
+                            s1 = 0;
+                            if (bc >= 2) {
+                                if (board[bi - 1] % 10 == v0) {
+                                    if (board[bi - 2] % 10 == v0) {
+                                        s1 = 1;
                                     }
                                 }
+                            }
+                            if (br >= 2) {
+                                if (board[bi - BOARD_COLS] % 10 == v0) {
+                                    if (board[bi - 12] % 10 == v0) {
+                                        s1 = 1;
+                                    }
+                                }
+                            }
+                            if (s1 == 1) {
+                                v0 = v0 % 6 + 1;
                             }
                         }
                         s0 = 0;
@@ -113,65 +119,90 @@ ENTITY BoardSetup {
                     br += 1;
                 }
                 board_dirty = 1;
+#if MACONDO_NGPC || MACONDO_WSWAN || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+                if (game_state == STATE_TITLE) {
+                    br = 0;
+                    while (br < BOARD_ROWS) {
+                        bc = 0;
+                        while (bc < BOARD_COLS) {
+                            map_set(BOARD_MAP_X + bc, BOARD_MAP_Y + br, 1);
+                            bc += 1;
+                        }
+                        br += 1;
+                    }
+                }
+#endif
                 op_req = 3;
             }
         }
 
-        // Fast deadlock check: ensure a Color Bomb or 2-adjacent + 1-offset matchable pair exists;
-        // if none, plant one subtle playable pair so the player is never stuck.
+        // Deadlock check: test every adjacent swap through the shared match
+        // helper (including bombs and adjacent special pairs). If truly no
+        // legal move exists, plant a safe 13/14/21 pattern.
         if (op_req == 3) {
             op_req = 0;
             v0 = 0;
-            bi = 0;
-            while (bi < BOARD_CELLS) {
-                s0 = board[bi] % 10;
-                bc = bi % BOARD_COLS;
-                br = bi / BOARD_COLS;
-                if (s0 == 7) {
-                    v0 = 1;
-                }
-                if (bc + 2 < BOARD_COLS) {
-                    if (board[bi + 1] % 10 == s0) {
-                        if (br > 0) {
-                            if (board[bi + 2 - BOARD_COLS] % 10 == s0) {
-                                v0 = 1;
-                            }
-                        }
-                        if (br + 1 < BOARD_ROWS) {
-                            if (board[bi + 2 + BOARD_COLS] % 10 == s0) {
-                                v0 = 1;
-                            }
-                        }
+            v1 = 0;
+            while ((v1 < BOARD_CELLS) & (v0 == 0)) {
+                if ((((v1 % BOARD_COLS) + 1) < BOARD_COLS) & (v0 == 0)) {
+                    swap_a = v1;
+                    swap_b = v1 + 1;
+                    call(test_swap);
+                    if (move_ok == 1) {
+                        v0 = 1;
                     }
                 }
-                if (br + 2 < BOARD_ROWS) {
-                    if (board[bi + BOARD_COLS] % 10 == s0) {
-                        if (bc > 0) {
-                            if (board[bi + 12 - 1] % 10 == s0) {
-                                v0 = 1;
-                            }
-                        }
-                        if (bc + 1 < BOARD_COLS) {
-                            if (board[bi + 12 + 1] % 10 == s0) {
-                                v0 = 1;
-                            }
-                        }
+                if ((((v1 / BOARD_COLS) + 1) < BOARD_ROWS) & (v0 == 0)) {
+                    swap_a = v1;
+                    swap_b = v1 + BOARD_COLS;
+                    call(test_swap);
+                    if (move_ok == 1) {
+                        v0 = 1;
                     }
                 }
-                bi += 1;
+                v1 += 1;
             }
             if (v0 == 0) {
-                s0 = board[13] % 10;
-                if (s0 < 1) {
-                    s0 = 1;
+                plant_color = board[13] % 10;
+                if (plant_color < 1) {
+                    plant_color = 1;
                 }
-                if (s0 > 6) {
-                    s0 = 1;
+                if (plant_color > 6) {
+                    plant_color = 1;
                 }
-                board[14] = ((board[14] / 100) % 10) * 100 + s0;
-                board[21] = ((board[21] / 100) % 10) * 100 + s0;
+                plant_done = 0;
+                plant_tries = 0;
+                while (plant_done == 0) {
+                    board[13] = board[13] - board[13] % 10 + plant_color;
+                    board[14] = board[14] - board[14] % 10 + plant_color;
+                    board[21] = board[21] - board[21] % 10 + plant_color;
+                    bi = 13;
+                    call(cell_has_match);
+                    s3 = s5;
+                    bi = 14;
+                    call(cell_has_match);
+                    s3 = s3 | s5;
+                    bi = 21;
+                    call(cell_has_match);
+                    s3 = s3 | s5;
+                    if (s3 == 0) {
+                        plant_done = 1;
+                    } else {
+                        plant_tries += 1;
+                        if (plant_tries >= 6) {
+                            plant_done = 1;
+                            if (game_state != STATE_TITLE) {
+                                scan_req = 3;
+                            }
+                        } else {
+                            plant_color = plant_color % 6 + 1;
+                        }
+                    }
+                }
                 board_dirty = 1;
             }
+            swap_a = -1;
+            swap_b = -1;
         }
 
         if (game_state == STATE_FALL) {
@@ -354,6 +385,8 @@ ENTITY BoardScanner {
                     anim_t = POP_FRAMES;
                     game_state = STATE_POP;
                     play_sound(SFX_MATCH);
+                    swap_a = -1;
+                    swap_b = -1;
                 } else {
                     swap_rev = 1;
                     anim_t = SWAP_FRAMES;
@@ -386,9 +419,12 @@ ENTITY BoardScanner {
                         play_sound(SFX_CLEAR);
                     } else {
                         if (moves_left < 1) {
+                            if (score > high_score) {
+                                high_score = score;
+                                save_var(high_score);
+                            }
                             game_state = STATE_OVER;
                         } else {
-                            combo = 0;
                             game_state = STATE_PLAY;
                             op_req = 3;
                         }

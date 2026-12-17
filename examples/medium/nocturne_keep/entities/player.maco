@@ -1,6 +1,6 @@
 // The relic hunter is the engine's type-0 platform actor: left/right and jump
-// come from the shared physics.  This event adds the whip, the heart bomb,
-// damage, invulnerability and level limits.
+// come from the shared physics.  This event adds the whip, relic subweapons,
+// knockback, checkpoints, the arena lock and damage handling.
 ENTITY Player {
     ON_CREATE {
         graph = SPR_HERO_IDLE;
@@ -24,7 +24,7 @@ ENTITY Player {
                 player_facing = 0;
             }
 
-            // Walk animation (nested because conditions do not combine).
+            // Walk cycle.
             graph = SPR_HERO_IDLE;
             if (key_down(LEFT)) {
                 v0 += 1;
@@ -50,7 +50,7 @@ ENTITY Player {
                 }
             }
 
-            // Jump pose (the engine performs the actual jump on FIRE).
+            // FIRE jumps through the engine; pose and sound are handled here.
             if (key_pressed(FIRE)) {
                 play_sound(SFX_JUMP);
                 v1 = 14;
@@ -60,68 +60,111 @@ ENTITY Player {
                 graph = SPR_HERO_JUMP;
             }
 
-            // Whip attack.
             if (attack_timer > 0) {
                 attack_timer -= 1;
                 graph = SPR_HERO_ATTACK;
             }
+            // UP: whip.  DOWN: selected relic subweapon.
             if (key_pressed(UP)) {
                 if (attack_timer == 0) {
-                    attack_timer = ATTACK_FRAMES;
-                    play_sound(SFX_WHIP);
-                    if (player_facing == 0) {
-                        spawn(Whip, x + 16, y);
-                    } else {
-                        spawn(Whip, x - 16, y);
-                    }
+                    call(fire_whip);
+                    graph = SPR_HERO_ATTACK;
                 }
             }
-
-            // Heart bomb: clears the room and wounds the boss.
             if (key_pressed(DOWN)) {
-                if (hearts >= HEART_BOMB_COST) {
-                    hearts -= HEART_BOMB_COST;
-                    play_sound(SFX_CLEAR);
-                    destroy_entities(Bat);
-                    destroy_entities(Ghoul);
-                    destroy_entities(Skeleton);
-                    destroy_entities(Bone);
-                    boss_hp -= 3;
-                }
+                call(fire_shot);
             }
 
-            // Damage and invulnerability.
+            // Invulnerability blink.
             if (invuln > 0) {
                 invuln -= 1;
                 if (invuln % 16 < 8) {
                     graph = 0;
                 }
             }
+
+            // Damage, knockback, life loss and checkpoint respawn.
             if (player_hit == 1) {
                 player_hit = 0;
                 if (invuln == 0) {
                     hp -= 1;
                     play_sound(SFX_HURT);
                     invuln = INVULN_FRAMES;
+                    if (player_facing == 0) {
+                        x -= 14;
+                    } else {
+                        x += 14;
+                    }
                     if (hp < 1) {
                         lives -= 1;
                         if (lives < 1) {
                             game_state = 3;
                         } else {
                             hp = MAX_HP;
-                            x = level_start_x;
+                            attack_timer = 0;
+                            destroy_entities(Bone);
+                            destroy_entities(Shot);
+                            if (boss_active == 1) {
+                                boss_active = 0;
+                                boss_hp = boss_hp_max;
+                                boss_intro = 0;
+                            }
+                            x = checkpoint_x;
                             y = PLAYER_Y;
+                            invuln = INVULN_FRAMES;
                         }
                     }
                 }
             }
 
-            // Keep the hero inside the keep walls (col 0 and col 39).
+            // Mid-stage checkpoint when standing on the main floor.
+            if (level == 0) {
+                if (x > LEVEL1_MID_X) {
+                    if (checkpoint_x < LEVEL1_MID_X) {
+                        if (y > 190) {
+                            checkpoint_x = LEVEL1_MID_X;
+                        }
+                    }
+                }
+            } else {
+                if (x > LEVEL2_MID_X) {
+                    if (checkpoint_x < LEVEL2_MID_X) {
+                        if (y > 190) {
+                            checkpoint_x = LEVEL2_MID_X;
+                        }
+                    }
+                }
+            }
+
+            // Entering the right end of the keep wakes the Bell Warden.
+            if (x >= BOSS_TRIGGER) {
+                if (boss_active == 0) {
+                    if (level_complete == 0) {
+                        boss_active = 1;
+                        boss_phase = 0;
+                        boss_intro = BOSS_INTRO_FRAMES;
+                        checkpoint_x = BOSS_ENTRY;
+                    }
+                }
+            }
+            if (boss_active == 1) {
+                if (x < BOSS_ENTRY) {
+                    x = BOSS_ENTRY;
+                }
+            }
+
+            // Keep the hero inside the keep walls.
             if (x < 20) {
                 x = 20;
             }
-            if (x > LEVEL1_LIMIT) {
-                x = LEVEL1_LIMIT;
+            if (level == 0) {
+                if (x > LEVEL1_LIMIT) {
+                    x = LEVEL1_LIMIT;
+                }
+            } else {
+                if (x > LEVEL2_LIMIT) {
+                    x = LEVEL2_LIMIT;
+                }
             }
         }
     }

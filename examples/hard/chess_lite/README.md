@@ -19,7 +19,11 @@ búsqueda entre frames para poder animar el indicador de "pensando".
 | Fin de partida | — | Vuelve al menú | Vuelve al menú |
 
 En Game Boy, `FIRE` corresponde a A/B y `ENTER` a START/SELECT (mapeo estándar
-del puerto `gb` de Macondo).
+del puerto `gb` de Macondo). En MSX, SG-1000, ColecoVision, Master System, Game
+Gear, WonderSwan y Commodore 64, el botón A del joystick/pad actúa como `FIRE`
+(selecciona y confirma jugadas); en C64 el disparo del joystick también sirve
+para navegar el menú. En SG-1000 ambos botones del mando actúan como `FIRE` para
+que cualquier botón sea utilizable en partida.
 
 ## Menú principal y modos
 
@@ -87,7 +91,8 @@ estrategia de render por familia de consola:
 |---|---|---|---|---|
 | Game Boy | `MACONDO_GB` | `assets/gb/` (3 tonos + transparencia por tile 8×8), `assets/gb/board_tiles.png` monocromo | Overlay de mapa Tiled (`map_set`) | `.m8t` |
 | GBC / Neo Geo Pocket Color | `MACONDO_GBC \|\| MACONDO_NGPC` | `assets/4c/` (3 colores opacos + transparencia), `assets/4c/board_tiles.png` | Overlay de mapa Tiled (`map_set`) | `.m8t` |
-| NES / SMS / GG | `CHESS_TILE_MODE` (resto de 8 bits) | `assets/` UI color + `assets/board_tiles.png` | Overlay de mapa Tiled (`map_set`) | `.m8t` |
+| NES / SMS / GG / MSX / SG-1000 / ColecoVision / WonderSwan | `CHESS_TILE_MODE == 1` | `assets/` UI color + `assets/board_tiles.png` | Overlay de mapa Tiled (`map_set`) | `.m8t` |
+| Commodore 64 | `MACONDO_C64` (`CHESS_TILE_MODE == 1`) | `assets/` UI color + `assets/c64/board_tiles.png` (2 colores: negro + 1 color por celda) | Overlay de mapa Tiled (`map_set`) sobre fondo negro | `.m8t` |
 | GBA / Genesis / SNES / PCE y resto AOT | `CHESS_TILE_MODE == 0` | `assets/` sprites 16×16 de piezas + UI, `assets/board_tiles.png` | Tablero Tiled estático + piezas como sprites (`draw_sprite`) | `.m8t` |
 | Escritorio / 32 bits | `else` | `assets/` sprites color | Fondo bitmap `assets/desktop/board_bg.bmp` + piezas como sprites | `.wav` |
 
@@ -102,7 +107,11 @@ estrategia de render por familia de consola:
   compensa `MACO_CAM_Y` (16 px) con piezas en y=96 y texto de 9 px por fila;
   SNES usa `maps/board_map_snes.json` con la propiedad `snes_unscaled` para que
   el nivel se rasterice 1:1 (celdas de 16x16 px) y el HUD vaya en la columna
-  lateral derecha.
+  lateral derecha. SMS, MSX, SG-1000 y ColecoVision usan
+  `maps/board_map_tms.json` (tablero centrado en celdas 4..11), WonderSwan
+  `maps/board_map_wswan.json` (celdas 3..10) y C64 `maps/board_map_c64.json`
+  (celdas 6..13) para centrar el tablero de 128 px en el viewport de cada
+  consola.
 - El escritorio no tiene renderizador Tiled genérico: usa `board_bg.bmp` como
   fondo y las mismas 32 piezas como sprites.
 - `CHESS_TILE_MODE` y los recursos se eligen en tiempo de compilación; las ramas
@@ -121,10 +130,14 @@ Salidas principales:
 - `assets/*.bmp`, `assets/gb/*.bmp`, `assets/4c/*.bmp`: 19 sprites 16×16 por
   variante (12 piezas, cursor, flecha, marca y 4 fotogramas de spinner).
 - `assets/board_tiles.png`, `assets/gb/board_tiles.png`,
-  `assets/4c/board_tiles.png`: hoja de 26 tiles de 16×16.
+  `assets/4c/board_tiles.png`: hoja de 26 tiles de 16×16;
+  `assets/c64/board_tiles.png` es la variante de 2 colores para VIC-II.
 - `maps/board_tiles*.tsj` y `maps/board_map*.json`: mapas Tiled 40×15 con el
   tablero en las celdas (1..8, 7..14); `board_map_nes.json` lo coloca en las
-  filas 6..13 y `board_map_snes.json` pide rasterizado sin escalar.
+  filas 6..13 y `board_map_snes.json` pide rasterizado sin escalar;
+  `board_map_tms.json`, `board_map_sms.json`, `board_map_wswan.json` y
+  `board_map_c64.json` desplazan el tablero horizontalmente para centrarlo en
+  esos viewports.
 - `assets/desktop/board_bg.bmp`: fondo 320×240 con el tablero para escritorio.
 - `assets/move.m8t` y `assets/move.wav`: sonido de jugada.
 
@@ -143,8 +156,13 @@ Desde la raíz del repositorio (Windows):
 .\macoc.exe --port gbc  examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.gbc
 .\macoc.exe --port nes  examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.nes
 .\macoc.exe --port ngpc examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.ngc
-.\macoc.exe --port sms  examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.sms
-.\macoc.exe --port gg   examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.gg
+.\macoc.exe --port sms    examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.sms
+.\macoc.exe --port gg     examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.gg
+.\macoc.exe --port msx    examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.rom
+.\macoc.exe --port sg1000 examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.sg
+.\macoc.exe --port coleco examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.col
+.\macoc.exe --port c64    examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.prg
+.\macoc.exe --port wswan  examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.ws
 
 # 16 bits
 .\macoc.exe --port gba     examples\hard\chess_lite\main.maco build\chess_lite\chess_lite.gba
@@ -162,9 +180,12 @@ Notas:
   tarda varios minutos (dos pasadas de `lcc`/SDCC) en este entorno; es normal.
 - La exportación a NGPC usa el soporte de overlay de mapas añadido al runtime
   (`map_set` sobre el mapa Tiled precargado, con tabla de parches compacta).
-- NES/GB/NGPC/GBC/SMS/GG usan overlay de mapa para las piezas: el tileset
-  completo (26 tiles de tablero) se empaqueta y `map_set` actualiza solo la
-  casilla movida; el cursor, la selección y el spinner son sprites hardware.
+- NES/GB/NGPC/GBC/SMS/GG/MSX/SG-1000/ColecoVision/C64/WonderSwan usan overlay
+  de mapa para las piezas: el tileset completo (26 tiles de tablero) se empaqueta
+  y `map_set` actualiza solo la casilla movida; el cursor, la selección y el
+  spinner son sprites hardware. En MSX el `crt0.s` replica el slot de cartucho
+  de la página 1 en la página 2 para que C-BIOS y MSX reales vean el código por
+  encima de `$7FFF`; en C64 el tablero usa la hoja de 2 colores `assets/c64/`.
 
 ## Archivos
 
@@ -179,7 +200,7 @@ Notas:
 | `engine/chess_engine.maco` | Port del motor C: tablero empaquetado, evaluación, generador, make/unmake y búsqueda reanudable. |
 | `engine/nes_chess_engine.c` | Copia del motor C optimizado adjunto, como referencia. |
 | `make_assets.py` | Generador de sprites, tiles, mapas Tiled, fondo de escritorio y audio. |
-| `assets/`, `maps/` | Recursos escalados (`assets/gb`, `assets/4c`, `assets/desktop`) y mapas Tiled. |
+| `assets/`, `maps/` | Recursos escalados (`assets/gb`, `assets/4c`, `assets/c64`, `assets/desktop`), hojas de tiles y mapas Tiled con los desplazamientos por consola. |
 
 ## Verificación realizada
 
@@ -189,14 +210,18 @@ Notas:
   estado `CPU THINKING`, jugada de CPU, cancelación con ENTER, e2-e4 del jugador
   y respuesta de la CPU en EASY).
 - **ROMs nativas generadas**: GB, NES (MMC3 code-banked), NGPC, GBA, Genesis,
-  SNES y PC Engine. Los recursos escalados se empaquetan según la rama `#if`
-  activa.
+  SNES, PC Engine, SMS, GG, MSX, SG-1000, ColecoVision, Commodore 64 y
+  WonderSwan. Los recursos escalados se empaquetan según la rama `#if` activa.
 - **Verificación visual**: menú y partida CPU vs CPU (EASY, con spinner
   `CPU THINKING`, tablero completo y piezas) capturados con RetroArch
-  (gambatte, fceumm, mednafen_ngp, mgba, genesis_plus_gx, snes9x y
-  mednafen_pce_fast) y con el ejecutable de escritorio (`PrintWindow` /
-  captura de cliente). Se comprobaron las correcciones de layout de NES
-  (overscan), Genesis (scroll vertical/HUD), SNES (nivel sin escalar y HUD
-  lateral) y NGPC (overlay de piezas).
+  (gambatte, fceumm, mednafen_ngp, mgba, genesis_plus_gx, snes9x,
+  mednafen_pce_fast, gearsystem, gearcoleco, bluemsx, vice_x64 y
+  mednafen_wswan) y con el ejecutable de escritorio (`PrintWindow` /
+  captura de cliente). En MSX, SG-1000, ColecoVision, SMS, GG, Commodore 64 y
+  WonderSwan se comprobó el menú, el tablero centrado con piezas, la selección
+  de piezas y el movimiento del jugador con respuesta de la CPU. Se comprobaron
+  además las correcciones de layout de NES (overscan), Genesis (scroll
+  vertical/HUD), SNES (nivel sin escalar y HUD lateral) y NGPC (overlay de
+  piezas).
 - No se ha probado hardware físico ni se ha medido Elo; los puertos de consola
   de Macondo siguen siendo exportaciones nativas experimentales en su mayoría.

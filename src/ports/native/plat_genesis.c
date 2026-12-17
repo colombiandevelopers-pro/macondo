@@ -87,7 +87,7 @@ void plat_begin_frame(void) {
     previous = keys; keys = 0;
     if (b & BUTTON_LEFT) keys |= 1; if (b & BUTTON_RIGHT) keys |= 2;
     if (b & BUTTON_UP) keys |= 4; if (b & BUTTON_DOWN) keys |= 8;
-    if (b & (BUTTON_A | BUTTON_C)) keys |= 16; if (b & BUTTON_B) keys |= 32; if (b & BUTTON_START) keys |= 64;
+    if (b & BUTTON_A) keys |= 16; if (b & (BUTTON_B | BUTTON_C)) keys |= 32; if (b & BUTTON_START) keys |= 64;
     pressed = keys & ~previous; sprite_count = 0; memset(texts, 0, sizeof(texts));
 }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {

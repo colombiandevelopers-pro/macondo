@@ -223,6 +223,15 @@ COLOR_TILE_COLORS = {
     'K': (28, 28, 44), 'W': (255, 255, 255),
 }
 
+# C64 VIC-II hires characters: one foreground colour per 8x8 cell plus the
+# global background (black).  Each 8x8 quadrant therefore uses at most two
+# colours: black/background and one C64 palette colour.
+C64_BLACK = (0, 0, 0)
+C64_WHITE = (255, 255, 255)
+C64_LIGHT = (184, 199, 111)   # C64 colour 7 (light yellow)
+C64_DARK = (111, 79, 37)      # C64 colour 8 (brown)
+C64_TILE_COLORS = {'K': C64_BLACK, 'W': C64_WHITE, 'C': C64_LIGHT, 'B': C64_DARK}
+
 
 def make_think_frames():
     """Four 16x16 spinner frames (8 dots around a circle, 3 lit)."""
@@ -353,10 +362,51 @@ def build_board_tiles(mono=False):
     return tiles
 
 
+def c64_empty_tile(square):
+    rows = []
+    for y in range(16):
+        row = []
+        for x in range(16):
+            row.append('K' if x in (0, 15) or y in (0, 15) else square)
+        rows.append(''.join(row))
+    return rows
+
+
+def c64_piece_tile(mask, white, square):
+    rows = []
+    for y, line in enumerate(mask):
+        out = []
+        for x, ch in enumerate(line):
+            piece = ch in ('X', 'O')
+            if white:
+                # Background is black; white pieces are white-on-black blocks.
+                out.append('W' if piece and x not in (0, 15) and y not in (0, 15) else 'K')
+            else:
+                # Black pieces are black silhouettes carved out of the square
+                # colour, with a black 1px border.
+                if x in (0, 15) or y in (0, 15) or piece:
+                    out.append('K')
+                else:
+                    out.append(square)
+        rows.append(''.join(out))
+    return rows
+
+
+def build_c64_board_tiles():
+    tiles = [c64_empty_tile('C'), c64_empty_tile('B')]
+    for square, white in (('C', True), ('B', True), ('C', False), ('B', False)):
+        for name in PIECE_ORDER:
+            tiles.append(c64_piece_tile(PIECES[name], white, square))
+    assert len(tiles) == 26
+    for i, tile in enumerate(tiles):
+        check_tile_quadrants(f'c64 board tile {i + 1}', tile)
+    return tiles
+
+
 def main():
     ASSETS.mkdir(parents=True, exist_ok=True)
     MAPS.mkdir(parents=True, exist_ok=True)
-    for sub in ('gb', '4c'):
+    for sub in ('gb', '4c', 'c64'):
         (ASSETS / sub).mkdir(parents=True, exist_ok=True)
 
     think = make_think_frames()
@@ -401,6 +451,9 @@ def main():
     tile_sheet(ASSETS / 'board_tiles.png', tiles, COLOR_TILE_COLORS)
     tile_sheet(ASSETS / 'gb' / 'board_tiles.png', tiles, GB_TILE_COLORS)
     tile_sheet(ASSETS / '4c' / 'board_tiles.png', tiles, COLOR_TILE_COLORS)
+    (ASSETS / 'c64').mkdir(parents=True, exist_ok=True)
+    c64_tiles = build_c64_board_tiles()
+    tile_sheet(ASSETS / 'c64' / 'board_tiles.png', c64_tiles, C64_TILE_COLORS)
 
     tileset_json(MAPS / 'board_tiles.tsj', 'board_tiles',
                  '../assets/board_tiles.png', len(tiles))
@@ -408,6 +461,8 @@ def main():
                  '../assets/gb/board_tiles.png', len(tiles))
     tileset_json(MAPS / 'board_tiles_4c.tsj', 'board_tiles_4c',
                  '../assets/4c/board_tiles.png', len(tiles))
+    tileset_json(MAPS / 'board_tiles_c64.tsj', 'board_tiles_c64',
+                 '../assets/c64/board_tiles.png', len(c64_tiles))
 
     # ---- base board maps: empty squares at tx 1..8, ty 7..14 ----
     data = blank_map()
@@ -418,6 +473,18 @@ def main():
     tiled_map(MAPS / 'board_map.json', data, 'board_tiles.tsj', layer_name='Board')
     tiled_map(MAPS / 'board_map_gb.json', data, 'board_tiles_gb.tsj', layer_name='Board')
     tiled_map(MAPS / 'board_map_4c.json', data, 'board_tiles_4c.tsj', layer_name='Board')
+
+    def shifted_board_map(path, tsj, tx):
+        board = blank_map()
+        for row in range(8):
+            for col in range(8):
+                put(board, tx + col, 7 + row, 1 + ((row + col) & 1))
+        tiled_map(path, board, tsj, layer_name='Board')
+
+    shifted_board_map(MAPS / 'board_map_sms.json', 'board_tiles.tsj', 4)
+    shifted_board_map(MAPS / 'board_map_tms.json', 'board_tiles.tsj', 4)
+    shifted_board_map(MAPS / 'board_map_wswan.json', 'board_tiles.tsj', 3)
+    shifted_board_map(MAPS / 'board_map_c64.json', 'board_tiles_c64.tsj', 6)
     # SNES: the native port pre-renders Tiled maps with virtual->256x224
     # scaling, which would shrink 16px cells to 12.8x14.9 px while hardware
     # sprites stay 16x16.  This variant requests an unscaled 1:1 level and

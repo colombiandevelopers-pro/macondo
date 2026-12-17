@@ -36,7 +36,13 @@ PORTS = {"windows": ".exe", "linux": "", "macos": "",
          "zx": ".tap", "cpc": ".dsk", "apple2": ".dsk", "bbc": ".ssd", "vic20": ".prg", "atari7800": ".a78",
          "ngpc": ".ngc", "msdos": ".exe", "portmaster": ".zip", "wasm": ".html",
          "gamecube": ".dol", "wii": ".dol", "nds": ".nds", "3ds": ".3dsx", "switch": ".nro",
-         "ps2": ".elf", "psp": ".pbp", "xbox": ".xbe", "android": ".apk"}
+         "ps2": ".elf", "psp": ".pbp", "xbox": ".xbe", "android": ".apk",
+         "pcfx": ".cue", "3do": ".iso", "ti99": ".bin", "astrocade": ".bin",
+         "loopy": ".bin", "channelf": ".bin", "odyssey2": ".bin",
+         "xbox360": ".xex", "pc88": ".d88", "fmtowns": ".iso", "cdi": ".cue",
+         "pokemini": ".min", "coco": ".ccc", "x68000": ".xdf", "amiga": ".adf", "ps3": ".self",
+         "ngage": ".sis", "vita": ".vpk", "vb": ".vb", "playdate": ".pdx", "gw_stm32": ".bin",
+         "neogeocd": ".cue", "segacd": ".cue", "atarist": ".st", "sega32x": ".32x"}
 # Cached catalogues.  retroarch_cores.py and retrobat_systems.py write these
 # files; the editor reads them at startup instead of scanning emulators.
 CORE_CATALOG_FILE = "retroarch_cores.json"
@@ -46,7 +52,12 @@ EXPERIMENTAL_PORTS = {"dreamcast", "saturn", "n64", "jaguar", "neogeo", "gb", "n
                       "zx", "cpc", "apple2", "bbc", "vic20", "atari7800", "ngpc", "msdos",
                       "portmaster", "wasm", "vectrex", "intv", "atari2600",
                       "gamecube", "wii", "nds", "3ds", "switch",
-                      "ps2", "psp", "xbox", "android"}
+                      "ps2", "psp", "xbox", "android",
+                      "pcfx", "3do", "ti99", "astrocade", "loopy", "channelf", "odyssey2",
+                      "xbox360", "pc88", "fmtowns", "cdi",
+                      "pokemini", "coco", "x68000", "amiga", "ps3",
+                      "ngage", "vita", "vb", "playdate", "gw_stm32",
+                      "neogeocd", "segacd", "atarist", "sega32x"}
 # Short explanations shown in the export dialog.
 PORT_NOTES = {
     "dreamcast": "Self-boot MIL-CD (.cdi); graphics/audio are files on the disc, not embedded in the ELF. .elf is diagnostic only.",
@@ -93,6 +104,31 @@ PORT_NOTES = {
     "psp": "Native AOT; GU 320x240 RGB565 framebuffer, hardware PCM audio and controller input (.pbp EBOOT).",
     "xbox": "Native AOT with nxdk/SDL2; 320x240 scaled to 640x480, queued PCM audio and Xbox controller input (.xbe).",
     "android": "Native AOT NativeActivity; EGL/GLES2 320x240 canvas, OpenSL ES PCM audio and key/gamepad input (.apk).",
+    "pcfx": "Phase 5 R&D PoC (NEC V810); bootable Mode-1 CUE/BIN CD image. Requires user-supplied PC-FX BIOS in Mednafen.",
+    "3do": "Phase 5 R&D PoC (ARM60 big-endian ARMv3); AIF LaunchMe + OperaFS .iso. Requires user-supplied 3DO BIOS in Opera.",
+    "ti99": "Phase 5 R&D PoC (TMS9900 + TMS9918A); 8 KiB cartridge ROM (.bin) assembled with naken_asm. Requires TI-99/4A system ROMs in MAME.",
+    "astrocade": "Phase 5 R&D PoC (Z80); 8 KiB cartridge ROM (.bin) assembled with naken_asm. Requires Astrocade BIOS in MAME.",
+    "loopy": "Phase 5 R&D PoC (Hitachi SH-1 big-endian); 64 KiB cartridge ROM (.bin). Experimental; MAME emulation is incomplete.",
+    "channelf": "Phase 5 R&D PoC (Fairchild F8); 2 KiB cartridge ROM (.bin) assembled with naken_asm. Requires Channel F BIOS in FreeChaF/MAME.",
+    "odyssey2": "Phase 5 R&D PoC (Intel 8048); 2 KiB cartridge ROM (.bin) assembled with naken_asm. Requires o2rom.bin BIOS in O2EM/MAME.",
+    "xbox360": "Phase 4 PoC (Xenon PowerPC64); XEX2 executable (.xex). Requires RGH/JTAG on hardware; limited homebrew support in Xenia.",
+    "pc88": "Phase 4 Native AOT (NEC PC-88 Z80); z88dk +pc88 .d88 boot image with 640x200 8-colour GVRAM bitplanes, tilemap/sprites, keyboard-matrix input and YM2203 SSG tones. Validated in Quasi88 with user-supplied PC-88 BIOS.",
+    "fmtowns": "Phase 4 Native AOT (FM Towns x86/32-bit); DJGPP + IPL4 loader + ISO9660 (.iso). Requires FM Towns BIOS in system/geartowns (or configured system dir).",
+    "cdi": "Phase 4 PoC (Philips CD-i 68000); Green Book Mode-2/2352 (.cue/.bin). Requires CD-i BIOS in same_cdi/cdi2015/MAME.",
+    "pokemini": "Phase 3 PoC (S1C88); 64 KiB .min cartridge ROM. Validated in PokeMini with bios.min.",
+    "coco": "Phase 3 PoC (TRS-80 CoCo 6809); 8 KiB .ccc Program Pak assembled with naken_asm.",
+    "x68000": "Phase 3 PoC (Sharp X68000 68000); 1232 KiB .xdf floppy image. Validated in PX68K with keropi/iplrom.dat.",
+    "amiga": "Phase 3 PoC (Amiga/AGA 68000); 880 KiB .adf bootblock. Validated in PUAE with AROS or Kickstart.",
+    "ps3": "Phase 3 PoC (Cell PPU64); SCE FSELF (.self). Requires ps3dev/PSL1GHT and legal PS3UPDAT.PUP in RPCS3.",
+    "ngage": "Phase 2 Native AOT (Nokia N-Gage ARMv4T); Symbian 6.1 framebuffer 176x208, deduplicated assets (.sis).",
+    "vita": "Phase 2 Native AOT (PS Vita ARMv7-A); 960x544 GXM/libvita2d, ux0:data saves, deduplicated assets (.vpk).",
+    "vb": "Phase 2 Native AOT (Virtual Boy V810); 384x224 stereo red VIP, deduplicated assets (.vb). Validated in mednafen_vb.",
+    "playdate": "Phase 2 Native AOT (Playdate Cortex-M7); 400x240 1-bit + crank, deduplicated assets (.pdx).",
+    "gw_stm32": "Phase 2 Native AOT (Game & Watch 2020/2021 STM32H7B0); 320x240 RGB565 TFT + QSPI BIOS nano (.bin). Not SM5xx.",
+    "neogeocd": "Phase 1 Native AOT (Neo Geo CD 68000); ISO9660 IPL.TXT + PRG.PRG (.cue/.bin). Validated in NeoCD with user BIOS.",
+    "segacd": "Phase 1 Native AOT (Sega CD / Mega-CD 68000); freestanding Genesis VDP/PSG runtime in Word RAM + ISO9660 payload, region security program extracted at build time from local legal BIOS (.cue/.bin). Validated in Genesis Plus GX and PicoDrive.",
+    "atarist": "Phase 1 Native AOT (Atari ST/STE 68000); 720 KiB .st floppy with XBIOS Floprd boot-sector payload loader, Shifter 320x200 16-colour bitplanes, IKBD input and YM2149 tones. Validated in Hatari with TOS/EmuTOS.",
+    "sega32x": "Phase 1 Native AOT (Sega 32X); Genesis/MD 68k runtime with sprites, Tiled scroll, HUD text and audio wrapped in a 32X ROM (.32x). Validated in PicoDrive and BlastEm.",
 }
 
 
@@ -109,7 +145,20 @@ def port_label(port: str) -> str:
              "gamecube": "GameCube", "wii": "Wii", "nds": "Nintendo DS",
              "3ds": "Nintendo 3DS", "switch": "Switch",
              "ps2": "PlayStation 2", "psp": "PlayStation Portable",
-             "xbox": "Xbox", "android": "Android"}.get(
+             "xbox": "Xbox", "android": "Android",
+             "pcfx": "PC-FX", "3do": "3DO", "ti99": "TI-99/4A",
+             "astrocade": "Bally Astrocade", "loopy": "Casio Loopy",
+             "channelf": "Fairchild Channel F", "odyssey2": "Odyssey 2",
+             "xbox360": "Xbox 360", "pc88": "NEC PC-88",
+             "fmtowns": "FM Towns", "cdi": "Philips CD-i",
+             "pokemini": "Pokemon Mini", "coco": "TRS-80 CoCo",
+             "x68000": "Sharp X68000", "amiga": "Amiga / AGA",
+             "ps3": "PlayStation 3",
+             "ngage": "Nokia N-Gage", "vita": "PS Vita",
+             "vb": "Virtual Boy", "playdate": "Playdate",
+             "gw_stm32": "Game & Watch (STM32)",
+             "neogeocd": "Neo Geo CD", "segacd": "Sega CD",
+             "atarist": "Atari ST / STE", "sega32x": "Sega 32X"}.get(
         port, port.upper() if port in {"gb", "nes", "gba", "snes", "ps1"} else port.capitalize())
     return label + (" (experimental)" if port in EXPERIMENTAL_PORTS else "")
 
@@ -160,6 +209,15 @@ def default_retrobat() -> str:
     return ""
 
 
+def default_other_emulators() -> str:
+    """Return the extra standalone emulators directory configured for this machine."""
+    candidates = [os.environ.get("MACONDO_OTHER_EMULATORS", ""), "C:/otrosemuladores"]
+    for value in candidates:
+        if value and Path(value).expanduser().is_dir():
+            return str(Path(value).expanduser())
+    return ""
+
+
 def default_settings() -> dict:
     engine = IDE_ROOT.parent
     suffix = ".exe" if sys.platform == "win32" else ""
@@ -167,6 +225,7 @@ def default_settings() -> dict:
             "runtime": str(engine / ("macorun" + suffix)),
             "retroarch": default_retroarch(), "retroarch_core_map": {},
             "retrobat": default_retrobat(), "retrobat_emulator_map": {},
+            "other_emulators": default_other_emulators(), "custom_emulator_map": {},
             "emulator_backend_map": {},
             "font_size": 11,
             "tab_width": 4, "word_wrap": False, "restore_session": True,
@@ -287,23 +346,43 @@ def selected_retrobat(settings: dict, catalog: dict, port: str) -> dict | None:
                 records[0] if records else None)
 
 
+def custom_emulator_entry(settings: dict, port: str) -> dict | None:
+    """Return a configured or auto-detected standalone emulator from ``other_emulators``."""
+    entry = (settings.get("custom_emulator_map") or {}).get(port)
+    if isinstance(entry, dict) and entry.get("command"):
+        cmd = str(entry["command"])
+        cmd_path = Path(cmd)
+        if cmd_path.is_file() or shutil.which(cmd):
+            return {"display": str(entry.get("display") or cmd_path.stem),
+                    "command": cmd,
+                    "args": [str(a) for a in (entry.get("args") or [])]}
+    base = str(settings.get("other_emulators") or default_other_emulators()).strip()
+    if base and port == "ngage":
+        eka = Path(base) / "eka2l1" / ("eka2l1_qt.exe" if os.name == "nt" else "eka2l1_qt")
+        if eka.is_file():
+            return {"display": "EKA2L1 (N-Gage)", "command": str(eka), "args": []}
+    return None
+
+
 def emulator_backend(settings: dict, port: str, catalog: dict | None = None,
                      retrobat_catalog: dict | None = None) -> str:
-    """Return ``retroarch``, ``retrobat`` or an empty string for one port.
+    """Return ``retroarch``, ``retrobat``, ``custom`` or an empty string for one port.
 
     An explicit choice in ``emulator_backend_map`` always wins.  Otherwise the
-    IDE prefers RetroArch when a compatible core is cached and falls back to
-    RetroBat when no core exists but one of its emulators does.
+    IDE prefers RetroArch when a compatible core is cached, falls back to
+    RetroBat, and finally checks ``other_emulators`` / ``custom_emulator_map``.
     """
     catalog = catalog or {}
     retrobat_catalog = retrobat_catalog or {}
     forced = str((settings.get("emulator_backend_map") or {}).get(port, "")).lower()
-    if forced in ("retroarch", "retrobat"):
+    if forced in ("retroarch", "retrobat", "custom"):
         return forced
     if core_files(catalog, port):
         return "retroarch"
     if any(record["available"] for record in retrobat_choices(retrobat_catalog, port)):
         return "retrobat"
+    if custom_emulator_entry(settings, port):
+        return "custom"
     return ""
 
 
@@ -735,6 +814,13 @@ def emulator_command(settings: dict, port: str, rom: Path, catalog: dict | None 
     catalog = catalog or {}
     retrobat_catalog = retrobat_catalog or {}
     backend = emulator_backend(settings, port, catalog, retrobat_catalog)
+    if backend == "custom":
+        entry = custom_emulator_entry(settings, port)
+        if not entry:
+            raise ValueError(f"No custom emulator configured for {port_label(port)}.")
+        cmd_path = Path(entry["command"])
+        cwd = str(cmd_path.parent) if cmd_path.is_file() else str(rom.resolve().parent)
+        return entry["command"], [*entry["args"], str(rom.resolve())], cwd
     if backend == "retrobat":
         dolphin_command = _dolphin_homebrew_command(
             settings, port, rom, retrobat_catalog)
@@ -754,6 +840,9 @@ def emulator_command(settings: dict, port: str, rom: Path, catalog: dict | None 
     has_catalog = bool((catalog.get("ports") or {}).get(port) or
                        (retrobat_catalog.get("ports") or {}).get(port))
     if not has_catalog:
+        if catalog.get("ports") or retrobat_catalog.get("ports"):
+            raise ValueError(f"No compatible RetroArch core or RetroBat emulator is installed for "
+                             f"{port_label(port)}. Rebuild the emulator lists to refresh them.")
         raise ValueError("No emulator catalogue is available. Run IDE/retroarch_cores.py "
                          "and/or IDE/retrobat_systems.py from the engine directory, then reopen the IDE.")
     raise ValueError(f"No compatible RetroArch core or RetroBat emulator is installed for "

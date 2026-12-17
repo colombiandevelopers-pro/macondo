@@ -28,7 +28,7 @@ static uint8_t text_force;
 static uint8_t speaker, tone_counter;
 static uint16_t tone_period;
 
-typedef struct { const char *text; int16_t value, x, y; uint8_t is_int; } Text;
+typedef struct { const char *text; int16_t value, x, y; uint8_t is_int, len; } Text;
 typedef struct { uint8_t graph, flip; int16_t x, y; } SpriteDraw;
 static Text texts[12], shown[12];
 static uint8_t text_count, shown_count;
@@ -88,6 +88,11 @@ static uint8_t attr_for_sprite(uint8_t palette, uint8_t paper_bits) {
     return (uint8_t)((ink & 7) | (paper_bits & 0x38) | (((ink & 8) || (paper_bits & 0x40)) ? 0x40 : 0));
 }
 
+static uint8_t attr_inverse_cell(uint8_t old) {
+    uint8_t paper = (uint8_t)(old & 7);
+    return (uint8_t)((paper << 3) | (old & 0x40));
+}
+
 static volatile uint8_t *pixel_addr(uint8_t col, uint8_t row, uint8_t y) {
     uint16_t line = (uint16_t)row * 8u + y;
     return PIXELS + ((line & 0xC0u) << 5) + ((line & 7u) << 8) +
@@ -105,19 +110,93 @@ static void put_tile(uint8_t col, uint8_t row, uint8_t tile, uint8_t palette) {
     ATTRS[((uint16_t)row << 5) + col] = attr_for(palette);
 }
 
-static void write_column(int16_t wc, uint8_t screen_col) {
+#if MACO_MAP_OVERLAY
+#define OVERLAY_FIRST_ROW (MACO_CAM_Y / 8)
+static void put_meta_tile(uint8_t col, uint8_t row, uint8_t q) {
+    uint16_t tp = maco_meta_tile_pal[q];
+    put_tile(col, row, (uint8_t)tp, (uint8_t)(tp >> 8));
+}
+uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
+    if (tx >= 40 || ty >= 15) return 0;
+    return maps[maco_platform_level & 1][(uint16_t)ty * 40u + tx];
+}
+void plat_map_dirty(uint8_t tx, uint8_t ty) {
+    uint8_t meta, r, c;
+    if (tx >= 40 || ty >= 15) return;
+    if (!maco_overlay_active || loaded_level >= 2 || loaded_col < 0) return;
+    meta = (uint8_t)maco_map_get(tx, ty);
+    for (r = 0; r < 2; ++r) {
+        int16_t row = (int16_t)ty * 2 + r - OVERLAY_FIRST_ROW;
+        if (row < 0 || row >= SCREEN_ROWS) continue;
+        for (c = 0; c < 2; ++c) {
+            int16_t col = (int16_t)tx * 2 + c - loaded_col;
+            uint8_t q;
+            if (col < 0 || col >= SCREEN_COLS) continue;
+            q = (uint8_t)(meta * 4 + r * 2 + c);
+            put_meta_tile((uint8_t)col, (uint8_t)row, q);
+        }
+    }
+}
+void plat_map_dirty_all(void) { loaded_level = 0xFF; }
+#endif
+
+static void write_column_from(int16_t wc, uint8_t screen_col, uint8_t first_row) {
     uint8_t row;
     uint16_t offset;
     const uint8_t *tiles, *attrs;
     if (loaded_level == 0xFF || wc < 0 || wc >= 80) {
-        for (row = 0; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, 0, MACO_FONT_PALETTE);
+        for (row = first_row; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, 0, MACO_FONT_PALETTE);
         return;
     }
+#if MACO_MAP_OVERLAY
+    if (maco_overlay_active) {
+        uint8_t tx = (uint8_t)(wc >> 1);
+        uint8_t odd = (uint8_t)(wc & 1);
+        for (row = first_row; row < LEVEL_ROWS; ++row) {
+            uint8_t wr = (uint8_t)(row + OVERLAY_FIRST_ROW);
+            uint8_t meta = (uint8_t)maco_map_get(tx, (int16_t)(wr >> 1));
+            uint8_t q = (uint8_t)(meta * 4 + ((wr & 1) << 1) + odd);
+            put_meta_tile(screen_col, row, q);
+        }
+        return;
+    }
+    for (row = first_row; row < LEVEL_ROWS; ++row)
+        put_tile(screen_col, row, 0, MACO_FONT_PALETTE);
+#else
     offset = (uint16_t)wc * MACO_COL_ROWS;
     tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
     attrs = (loaded_level ? maco_colattr_1 : maco_colattr_0) + offset;
-    for (row = 0; row < LEVEL_ROWS; ++row)
+    for (row = first_row; row < LEVEL_ROWS; ++row)
         put_tile(screen_col, row, tiles[row], attrs[row]);
+#endif
+}
+
+static void write_column(int16_t wc, uint8_t screen_col) {
+    write_column_from(wc, screen_col, 0);
+}
+
+static void shift_view(uint8_t left) {
+    uint8_t row, y, col;
+    for (row = 1; row < SCREEN_ROWS; ++row) {
+        volatile uint8_t *line;
+        for (y = 0; y < 8; ++y) {
+            uint16_t ln = (uint16_t)row * 8u + y;
+            line = PIXELS + ((ln & 0xC0u) << 5) + ((ln & 7u) << 8) + ((ln & 0x38u) << 2);
+            if (left) {
+                for (col = 0; col < 31; ++col) line[col] = line[col + 1];
+            } else {
+                for (col = 31; col > 0; --col) line[col] = line[col - 1];
+            }
+        }
+        {
+            volatile uint8_t *ar = ATTRS + (uint16_t)row * 32u;
+            if (left) {
+                for (col = 0; col < 31; ++col) ar[col] = ar[col + 1];
+            } else {
+                for (col = 31; col > 0; --col) ar[col] = ar[col - 1];
+            }
+        }
+    }
 }
 
 static void draw_view(int16_t first) {
@@ -141,6 +220,20 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
 
 static void restore_cell(uint8_t col, uint8_t row) {
     if (col >= SCREEN_COLS || row >= SCREEN_ROWS) return;
+#if MACO_MAP_OVERLAY
+    if (maco_overlay_active && loaded_level < 2) {
+        int16_t wc = loaded_col + col;
+        if (wc >= 0 && wc < 80) {
+            uint8_t wr = (uint8_t)(row + OVERLAY_FIRST_ROW);
+            uint8_t q = (uint8_t)((uint8_t)maco_map_get((int16_t)(wc >> 1),
+                                                       (int16_t)(wr >> 1)) * 4 +
+                                  ((wr & 1) << 1) + (wc & 1));
+            put_meta_tile(col, row, q);
+            return;
+        }
+    }
+    put_tile(col, row, 0, MACO_FONT_PALETTE);
+#else
     if (loaded_level != 0xFF && row < LEVEL_ROWS) {
         int16_t wc = loaded_col + col;
         if (wc >= 0 && wc < 80) {
@@ -152,6 +245,7 @@ static void restore_cell(uint8_t col, uint8_t row) {
         }
     }
     put_tile(col, row, 0, MACO_FONT_PALETTE);
+#endif
 }
 
 static void erase_sprite_box(int16_t x, int16_t y) {
@@ -172,19 +266,25 @@ static void erase_sprite_box(int16_t x, int16_t y) {
 
 static void draw_texts(void) {
     uint8_t i;
+    for (i = 0; i < shown_count; ++i) {
+        uint8_t col = shown[i].x < 0 ? 0 : (uint8_t)(shown[i].x / 8);
+        uint8_t row = shown[i].y < 0 ? 0 : (uint8_t)(shown[i].y / 8);
+        uint8_t n = shown[i].len;
+        if (row >= SCREEN_ROWS) continue;
+        while (n-- && col < SCREEN_COLS) {
+            restore_cell(col, row);
+            col++;
+        }
+    }
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
         uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
         uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
+        uint8_t start_col = col;
         char digits[7];
         const char *s = t->text;
         uint8_t pad = 0;
-        if (row >= SCREEN_ROWS) { shown[i] = *t; continue; }
-        if (!text_force && i < shown_count &&
-            t->text == shown[i].text && t->value == shown[i].value &&
-            t->x == shown[i].x && t->y == shown[i].y && t->is_int == shown[i].is_int) {
-            continue;
-        }
+        if (row >= SCREEN_ROWS) { t->len = 0; shown[i] = *t; continue; }
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
             uint8_t n = 6;
@@ -198,12 +298,14 @@ static void draw_texts(void) {
             uint8_t c = (uint8_t)*s++;
             if (c >= 'a' && c <= 'z') c -= 32;
             if (c < MACO_FONT_FIRST || c >= MACO_FONT_FIRST + MACO_FONT_COUNT) c = '?';
-            put_tile(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST), MACO_FONT_PALETTE);
+            if (row == 0) put_tile(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST), MACO_FONT_PALETTE);
+            else put_tile(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST), MACO_FONT_PALETTE);
             col++;
             if (pad) pad--;
         }
         while (pad-- && col < SCREEN_COLS) restore_cell(col++, row);
-        shown[i] = texts[i];
+        t->len = (uint8_t)(col - start_col);
+        shown[i] = *t;
     }
     shown_count = text_count;
 }
@@ -250,17 +352,34 @@ static void audio_tick(void) {
     }
 }
 
+static uint8_t beep_loops;
+
+static void beep_delay(uint16_t cycles) {
+    uint16_t n = cycles >> 4;
+    if (n < 1) n = 1;
+    if (n > 255) n = 255;
+    beep_loops = (uint8_t)n;
+    __asm
+        ld a, (_beep_loops)
+        ld b, a
+    beep_wait_loop:
+        dec b
+        jr nz, beep_wait_loop
+    __endasm;
+}
+
 static void beeper_frame(void) {
-    uint8_t n;
+    uint8_t n, count;
     uint16_t period = tone_period;
     if (!period || (!music_on && !sfx_on)) return;
-    /* The ULA has no timed tone generator; toggle a bounded number of times
-       per frame so gameplay remains responsive on the 3.5 MHz Z80. */
+    /* The ULA has no timed tone generator; emit a short tone burst with a
+       cycle-aware delay loop so gameplay stays responsive on the 3.5 MHz Z80. */
     if (period < 32) period = 32;
-    for (n = 0; n < 16; ++n) {
-        uint16_t d = (uint16_t)(period >> 2);
-        if (d < 8) d = 8;
-        while (d--) __asm nop __endasm;
+    count = (uint8_t)(22000u / period);
+    if (count > 16) count = 16;
+    if (count < 1) count = 1;
+    for (n = 0; n < count; ++n) {
+        beep_delay(period);
         speaker ^= 0x10;
         zx_out((uint8_t)(border_color() | speaker));
     }
@@ -312,7 +431,7 @@ static const uint8_t zx_rev_nibble[16] = {
 };
 
 static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
-    uint8_t slot, q, yb;
+    uint8_t slot, q, yb, solid;
     uint8_t base, pal;
     int16_t sx, sy;
     if (graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 0xFF) return;
@@ -321,6 +440,27 @@ static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     sx = x - 8;
     sy = y - 8;
     if (sx <= -16 || sx >= 256 || sy <= -16 || sy >= 192) return;
+    solid = 1;
+    for (q = 0; q < 4 && solid; ++q) {
+        const uint8_t *tile = MACO_SPRITE_TILES + (uint16_t)(base + q) * MACO_SPRITE_TILE_BYTES;
+        for (yb = 0; yb < 8; ++yb)
+            if (tile[yb] != 0xFF) { solid = 0; break; }
+    }
+    if (solid) {
+        /* Full mask = inverse-video cell marker (cursor/selection). */
+        int16_t r0 = sy >> 3, r1 = (sy + 15) >> 3;
+        int16_t c0 = sx >> 3, c1 = (sx + 15) >> 3;
+        if (r0 < 0) r0 = 0;
+        if (c0 < 0) c0 = 0;
+        if (r1 >= SCREEN_ROWS) r1 = SCREEN_ROWS - 1;
+        if (c1 >= SCREEN_COLS) c1 = SCREEN_COLS - 1;
+        for (; r0 <= r1; ++r0)
+            for (q = (uint8_t)c0; q <= (uint8_t)c1; ++q) {
+                uint16_t cell = ((uint16_t)r0 << 5) + q;
+                ATTRS[cell] = attr_inverse_cell(ATTRS[cell]);
+            }
+        return;
+    }
     for (q = 0; q < 4; ++q) {
         uint8_t qx = (q & 2) ? 8 : 0;
         uint8_t qy = (q & 1) ? 8 : 0;
@@ -370,9 +510,26 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
             a->y != b->y || a->is_int != b->is_int) text_changed = 1;
     }
     __asm halt __endasm;
-    if (level != loaded_level || first != loaded_col) {
-        if (level != loaded_level) { loaded_level = level; loaded_col = -1; }
+    if (level != loaded_level || (first != loaded_col && (first < loaded_col - 1 || first > loaded_col + 1))) {
+        if (level != loaded_level) loaded_level = level;
         draw_view(tiled ? first : 0);
+        loaded_col = tiled ? first : 0;
+        text_force = 1;
+        text_changed = 1;
+        redrew = 1;
+        prev_sprite_count = 0;
+    } else if (first != loaded_col) {
+        for (i = 0; i < prev_sprite_count; ++i)
+            erase_sprite_box(prev_sprites[i].x, prev_sprites[i].y);
+        prev_sprite_count = 0;
+        if (first > loaded_col) {
+            shift_view(1);
+            write_column_from((int16_t)(first + 31), 31, 1);
+        } else {
+            shift_view(0);
+            write_column_from(first, 0, 1);
+        }
+        loaded_col = first;
         text_changed = 1;
         text_force = 1;
         redrew = 1;
@@ -403,13 +560,14 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (k & 0x01) next |= 2;
         if (k & 0x08) next |= 4;
         if (k & 0x04) next |= 8;
-        if (k & 0x10) next |= 16 | 32;
+        if (k & 0x10) next |= 16 | 32 | 64;
     }
     if ((zx_in(0xFD) & 0x01) == 0 || (zx_in(0xFB) & 0x01) == 0) next |= 1;  /* A / Q */
     if ((zx_in(0xFD) & 0x04) == 0 || (zx_in(0xDF) & 0x01) == 0) next |= 2;  /* D / P */
     if ((zx_in(0xFB) & 0x02) == 0 || (zx_in(0xDF) & 0x02) == 0) next |= 4;  /* W / O */
     if ((zx_in(0xFD) & 0x02) == 0 || (zx_in(0x7F) & 0x02) == 0) next |= 8;  /* S / M */
-    if ((zx_in(0x7F) & 0x01) == 0) next |= 16 | 32;                         /* SPACE */
+    if ((zx_in(0x7F) & 0x01) == 0) next |= 16 | 32 | 64;                      /* SPACE */
+    if ((zx_in(0xBF) & 0x01) == 0) next |= 64;                                /* ENTER */
     maco_pressed = next & (uint8_t)~maco_keys;
     maco_keys = next;
 }

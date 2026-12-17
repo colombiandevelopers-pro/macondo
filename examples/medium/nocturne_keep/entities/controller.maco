@@ -1,5 +1,6 @@
 // Title, HUD and campaign director.  Survives clear_scene() because every
 // scene change is requested from this entity.
+
 ENTITY Controller {
     ON_CREATE {
         call(show_title);
@@ -12,32 +13,86 @@ ENTITY Controller {
         }
 
         if (game_state == 0) {
-            draw_text("NOCTURNE KEEP", (VIEW_W - 13 * 8) / 2, HUD_TITLE_Y);
-            draw_text("A GOTHIC ACTION QUEST", (VIEW_W - 21 * 8) / 2, HUD_SUBTITLE_Y);
-            draw_text("UP WHIP  DOWN BOMB", (VIEW_W - 19 * 8) / 2, 104);
-            draw_text("HI", (VIEW_W - 2 * 8) / 2, HUD_HINT_Y);
-            draw_var(high_score, (VIEW_W - 2 * 8) / 2 + 24, HUD_HINT_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            draw_text("NOCTURNE KEEP", (TEXT_W - 13 * TEXT_CELL_W) / 2, HUD_TITLE_Y);
+            draw_text("A GOTHIC QUEST", (TEXT_W - 14 * TEXT_CELL_W) / 2, HUD_SUBTITLE_Y);
+            draw_text("MOVE ARROWS JUMP A", (TEXT_W - 19 * TEXT_CELL_W) / 2, HUD_HINT_Y);
+            draw_text("UP WHIP  DOWN RELIC", (TEXT_W - 19 * TEXT_CELL_W) / 2, HUD_HINT2_Y);
+            draw_text("HI", (TEXT_W - 9 * TEXT_CELL_W) / 2, HUD_HI_Y);
+            draw_var(high_score, (TEXT_W - 9 * TEXT_CELL_W) / 2 + 3 * TEXT_CELL_W, HUD_HI_Y);
+            if (frame % 64 < 40) {
+                draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
+            }
             if (key_pressed(ENTER)) {
                 call(start_game);
             }
-        }
+        } else {
 
         if (game_state == 1) {
+            call(update_spawns);
+
 #if VIEW_W <= 176
             draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
             draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
             draw_text("HRT", HUD_HEART_X, HUD_ROW1_Y);
             draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
+            draw_text("SU", HUD_SUB_X, HUD_ROW1_Y);
+            if (subweapon == SUB_DAGGER) {
+                draw_text("DAG", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+            } else {
+                if (subweapon == SUB_AXE) {
+                    draw_text("AXE", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+                } else {
+                    draw_text("HW", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+                }
+            }
             draw_text("LIVES", HUD_LIVES_X, HUD_ROW2_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW2_Y);
-            draw_text("SCORE", HUD_SCORE_X, HUD_ROW2_Y + 8);
-            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y + 8);
+#if MACONDO_NGPC
+            // NGPC draws at most 10 text entries; the Warden readout replaces
+            // the score pair during a boss fight.
+            if (boss_active == 0) {
+                draw_text("SC", HUD_SCORE_X, HUD_SCORE_Y);
+                draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
+            }
+#else
+            draw_text("SC", HUD_SCORE_X, HUD_SCORE_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
+#endif
+#elif MACONDO_NES
+            // NES shows at most 8 text entries: compact stats without the
+            // subweapon label; the score card appears between stages.
+            draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
+            draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
+            draw_text("HR", HUD_HEART_X, HUD_ROW1_Y);
+            draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
+            if (subweapon == SUB_DAGGER) {
+                draw_text("DAG", HUD_SUB_X, HUD_ROW1_Y);
+            } else {
+                if (subweapon == SUB_AXE) {
+                    draw_text("AXE", HUD_SUB_X, HUD_ROW1_Y);
+                } else {
+                    draw_text("HW", HUD_SUB_X, HUD_ROW1_Y);
+                }
+            }
+            if (boss_active == 0) {
+                draw_text("LV", HUD_LIVES_X, HUD_ROW1_Y);
+                draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
+            }
 #elif VIEW_W <= 256
             draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
             draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
             draw_text("HR", HUD_HEART_X, HUD_ROW1_Y);
             draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
+            draw_text("SU", HUD_SUB_X, HUD_ROW1_Y);
+            if (subweapon == SUB_DAGGER) {
+                draw_text("DAG", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+            } else {
+                if (subweapon == SUB_AXE) {
+                    draw_text("AXE", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+                } else {
+                    draw_text("HW", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+                }
+            }
             draw_text("LV", HUD_LIVES_X, HUD_ROW1_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
             draw_text("SC", HUD_SCORE_X, HUD_ROW1_Y);
@@ -47,11 +102,52 @@ ENTITY Controller {
             draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
             draw_text("HRT", HUD_HEART_X, HUD_ROW1_Y);
             draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
+            draw_text("SUB", HUD_SUB_X, HUD_ROW1_Y);
+            if (subweapon == SUB_DAGGER) {
+                draw_text("DAG", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+            } else {
+                if (subweapon == SUB_AXE) {
+                    draw_text("AXE", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+                } else {
+                    draw_text("HW", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+                }
+            }
             draw_text("LIVES", HUD_LIVES_X, HUD_ROW1_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
-            draw_text("SCORE", HUD_SCORE_X, HUD_ROW1_Y);
+            draw_text("SC", HUD_SCORE_X, HUD_ROW1_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
 #endif
+
+            if (boss_active == 1) {
+                if (boss_intro == 0) {
+                    draw_text("WARDEN", HUD_BOSS_LABEL_X, HUD_BOSS_Y);
+                    draw_var(boss_hp, HUD_BOSS_VALUE_X, HUD_BOSS_Y);
+                }
+            }
+
+#if VIEW_W > 176
+            // Keep the header uncluttered on 8-bit families with tiny text
+            // buffers; medium and wide screens show the stage card.
+            if (intro_timer > 0) {
+                intro_timer -= 1;
+                if (level == 0) {
+                    draw_text("STAGE 1", (TEXT_W - 7 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+                    draw_text("MARBLE HALL", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + TEXT_ROW_H);
+                } else {
+                    draw_text("STAGE 2", (TEXT_W - 7 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+                    draw_text("SUNKEN CRYPT", (TEXT_W - 12 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + TEXT_ROW_H);
+                }
+            }
+            if (boss_intro > 0) {
+                draw_text("BELL WARDEN", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+            }
+#endif
+
+            if (score >= next_life_score) {
+                next_life_score += 10000;
+                lives += 1;
+                play_sound(SFX_CLEAR);
+            }
             if (score > high_score) {
                 high_score = score;
             }
@@ -63,9 +159,14 @@ ENTITY Controller {
         }
 
         if (game_state == 2) {
-            draw_text("LEVEL CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("SCORE", (VIEW_W - 5 * 8) / 2, 120);
-            draw_var(score, (VIEW_W - 5 * 8) / 2 + 48, 120);
+            draw_text("STAGE CLEAR", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+            draw_text("SCORE", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
+            draw_var(score, (TEXT_W - 11 * TEXT_CELL_W) / 2 + 6 * TEXT_CELL_W, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
+            if (level == 0) {
+                draw_text("NEXT: SUNKEN CRYPT", (TEXT_W - 18 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 4 * TEXT_ROW_H);
+            } else {
+                draw_text("THE NIGHT IS ENDED", (TEXT_W - 19 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 4 * TEXT_ROW_H);
+            }
             if (clear_timer > 0) {
                 clear_timer -= 1;
             }
@@ -76,8 +177,10 @@ ENTITY Controller {
 
         if (game_state == 3) {
             save_var(high_score);
-            draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            draw_text("GAME OVER", (TEXT_W - 9 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+            draw_text("SCORE", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
+            draw_var(score, (TEXT_W - 11 * TEXT_CELL_W) / 2 + 6 * TEXT_CELL_W, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
+            draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
             if (key_pressed(ENTER)) {
                 call(show_title);
             }
@@ -85,12 +188,17 @@ ENTITY Controller {
 
         if (game_state == 4) {
             save_var(high_score);
-            draw_text("VICTORY", (VIEW_W - 7 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("TWO KEEPS CLEARED", (VIEW_W - 17 * 8) / 2, 120);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            draw_text("VICTORY", (TEXT_W - 7 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+            draw_text("THE NIGHT IS ENDED", (TEXT_W - 19 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + TEXT_ROW_H);
+            draw_text("HI", (TEXT_W - 9 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
+            draw_var(high_score, (TEXT_W - 9 * TEXT_CELL_W) / 2 + 3 * TEXT_CELL_W, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
+            if (frame % 64 < 40) {
+                draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
+            }
             if (key_pressed(ENTER)) {
                 call(show_title);
             }
+        }
         }
     }
 }

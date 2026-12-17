@@ -7,7 +7,11 @@
 #include "console_backend.h"
 typedef struct {
     uint16_t width, height;
+#ifdef MACONDO_NATIVE_PC88
+    const uint8_t* pixels; /* PC-88 3bpp planar rows expanded 2x horizontally */
+#else
     const uint16_t* pixels; /* RGBA5551, alpha=0 transparent */
+#endif
     uint32_t native_tile;
     uint16_t native_palette;
     const uint16_t* native_tile_map; /* optional per-16x16 C-ROM tile remap */
@@ -35,4 +39,7 @@ typedef struct {
 void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
                          uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip);
 void console_video_overlay(uint8_t r, uint8_t g, uint8_t b, uint8_t alpha);
+#if defined(MACONDO_NATIVE_ATARIST) || defined(MACONDO_NATIVE_PC88)
+void console_video_map(const ConsoleImage* image, int16_t scroll);
+#endif
 #endif

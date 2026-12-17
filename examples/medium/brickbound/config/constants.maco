@@ -1,0 +1,203 @@
+// BRICKBOUND - resource IDs, platform geometry and deterministic physics
+// constants.  Physics uses 1/16 pixel fixed point (FP = 16).
+
+#define FP 16
+
+// ---- assets -------------------------------------------------------------
+#define FONT_MAIN 9
+#define TILE_MAIN 10
+#define MAP_MAIN 11
+
+#define SPR_SMALL 12
+#define SPR_BIG_TOP 13
+#define SPR_BIG_BOT 14
+#define SPR_FIRE_TOP 15
+#define SPR_FIRE_BOT 16
+#define SPR_GOOMBA 17
+#define SPR_GOOMBA_FLAT 18
+#define SPR_KOOPA 19
+#define SPR_SHELL 20
+#define SPR_MUSHROOM 21
+#define SPR_FLOWER 22
+#define SPR_FIREBALL 23
+#define SPR_DEBRIS 24
+#define SPR_BLANK 25
+#define SPR_BRICK 26
+#define SPR_QBLOCK 27
+#define SPR_USED 28
+#define SPR_COIN 29
+
+#if MACONDO_LOW_RESOURCE
+// GB, NGPC and SNES share one short native tone to stay inside tight ROM
+// and sound-driver budgets.
+#define SFX_JUMP 40
+#define SFX_COIN 40
+#define SFX_STOMP 40
+#define SFX_POWER 40
+#define SFX_HURT 40
+#define SFX_BRICK 40
+#define SFX_FIRE 40
+#define SFX_KICK 40
+#define SFX_GOAL 40
+#else
+#define SFX_JUMP 40
+#define SFX_COIN 41
+#define SFX_STOMP 42
+#define SFX_POWER 43
+#define SFX_HURT 44
+#define SFX_BRICK 45
+#define SFX_FIRE 46
+#define SFX_KICK 47
+#define SFX_GOAL 48
+#endif
+#define MUSIC_THEME 50
+
+// ---- screen / camera geometry ------------------------------------------
+// Desktop shows the requested 256x240 logical frame; SNES maps the engine's
+// 320x240 virtual frame to 256x224; GB and NGPC show a 160 px window into
+// the same 576 px wide playable level.
+#if MACONDO_DESKTOP
+#define GAME_VIEW_W 256
+#define GAME_VIEW_H 240
+#define CAM_Y 0
+#define ENGINE_CENTER_X 160
+#define MAX_SCROLL 320
+#define CAMERA_HALF 128
+#elif MACONDO_SNES
+#define GAME_VIEW_W 320
+#define GAME_VIEW_H 240
+#define CAM_Y 0
+#define ENGINE_CENTER_X 160
+#define MAX_SCROLL 256
+#define CAMERA_HALF 160
+#elif MACONDO_GB
+#define GAME_VIEW_W 160
+#define GAME_VIEW_H 144
+#define CAM_Y 96
+#define ENGINE_CENTER_X 80
+#define MAX_SCROLL 416
+#define CAMERA_HALF 80
+#elif MACONDO_NGPC
+#define GAME_VIEW_W 160
+#define GAME_VIEW_H 152
+#define CAM_Y 88
+#define ENGINE_CENTER_X 80
+#define MAX_SCROLL 416
+#define CAMERA_HALF 80
+#else
+#define GAME_VIEW_W 320
+#define GAME_VIEW_H 240
+#define CAM_Y 0
+#define ENGINE_CENTER_X 160
+#define MAX_SCROLL 256
+#define CAMERA_HALF 160
+#endif
+
+// Text layout.  Desktop draws text in real pixels, GB/SNES in the 320x240
+// virtual grid and NGPC in its native 160x152 pixels.
+#if MACONDO_DESKTOP
+#define TXT_W 256
+#define TXT_CW 6
+#define LINE_H 12
+#define TITLE_Y 56
+#define SUB_Y 76
+#define HINT_Y 112
+#define PROMPT_Y 160
+#define MSG_Y 84
+#elif MACONDO_SNES
+#define TXT_W 320
+#define TXT_CW 10
+#define LINE_H 12
+#define TITLE_Y 56
+#define SUB_Y 80
+#define HINT_Y 120
+#define PROMPT_Y 168
+#define MSG_Y 80
+#elif MACONDO_GB
+#define TXT_W 320
+#define TXT_CW 16
+#define LINE_H 16
+#define TITLE_Y 56
+#define SUB_Y 80
+#define HINT_Y 112
+#define PROMPT_Y 144
+#define MSG_Y 72
+#else
+#define TXT_W 160
+#define TXT_CW 8
+#define LINE_H 8
+#define TITLE_Y 32
+#define SUB_Y 48
+#define HINT_Y 64
+#define PROMPT_Y 100
+#define MSG_Y 48
+#endif
+
+// ---- world / physics (fixed point, 1/16 px) -----------------------------
+#define WORLD_W 576
+#define WORLD_W_FX 9216
+#define WORLD_TILE_RIGHT_FX 10240
+#define PLAYER_HW 128
+#define PLAYER_H_SMALL 256
+#define PLAYER_H_BIG 512
+#define ENEMY_HW 128
+#define ENEMY_H 256
+#define FIRE_HW 64
+#define FIRE_H 128
+
+#define MAX_WALK 24
+#define MAX_RUN 40
+#define ACC_WALK 2
+#define ACC_RUN 3
+#define ACC_AIR_WALK 1
+#define ACC_AIR_RUN 2
+#define SKID_DECEL 4
+#define FRICTION 2
+#define JUMP_V -68
+#define GRAV_HOLD 2
+#define GRAV_FALL 5
+#define MAX_FALL 64
+#define STOMP_BOUNCE -44
+
+#define ENEMY_WALK 12
+#define ENEMY_GRAV 6
+#define SHELL_SPEED 64
+#define FIRE_SPEED 48
+#define FIRE_GRAV 6
+#define FIRE_BOUNCE -44
+#define DEBRIS_GRAV 8
+
+#define POWER_SMALL 0
+#define POWER_BIG 1
+#define POWER_FIRE 2
+
+#define BLOCK_COUNT 11
+#define ENEMY_COUNT 4
+#define FIRE_COUNT 2
+#define PARTICLE_COUNT 4
+
+#define INVULN_FRAMES 120
+#define START_LIVES 3
+#define START_TIME 300
+#define TICK_FRAMES 24
+
+// Tile GIDs in the Tiled map / desktop script map.
+#define GID_SKY 1
+#define GID_GROUND 2
+#define GID_BRICK 3
+#define GID_QBLOCK 4
+#define GID_USED 5
+#define GID_PIPE 6
+#define GID_FLAG 7
+
+#define BLOCK_BRICK 1
+#define BLOCK_QCOIN 2
+#define BLOCK_QPOWER 3
+#define BLOCK_USED 4
+#define BLOCK_EMPTY 0
+
+#define STATE_INACTIVE 0
+#define STATE_WALK 1
+#define STATE_SHELL_IDLE 2
+#define STATE_SHELL_MOVE 3
+#define STATE_SQUASHED 4

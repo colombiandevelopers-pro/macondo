@@ -212,9 +212,12 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     if (input & KEY_RIGHT) keys |= 2;
     if (input & KEY_UP) keys |= 4;
     if (input & KEY_DOWN) keys |= 8;
-    if (input & (KEY_A | KEY_B)) keys |= 16;
+    /* Standard action layout: A = FIRE (jump/action), B = ESC
+       (fire/aim/secondary), Start = ENTER.  Select is kept as an ESC alias
+       for older GBA scripts. */
+    if (input & KEY_A) keys |= 16;
+    if (input & (KEY_B | KEY_SELECT)) keys |= 32;
     if (input & KEY_START) keys |= 64;
-    if (input & KEY_SELECT) keys |= 32;
     pressed = keys & ~previous;
 }
 void plat_clear_scene(void) {}

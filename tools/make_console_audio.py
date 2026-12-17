@@ -9,7 +9,112 @@ from pathlib import Path
 from audio_decode import pcm_source
 
 
-def compile_audio(declarations, project, port, header_path):
+def _find_atarist_tone(path: Path, source: Path | None = None) -> Path:
+    """Locate the .m8t tone score companion for a declared PCM asset."""
+    path = Path(path)
+    if path.suffix.lower() == '.m8t' and path.is_file():
+        return path
+    stem = path.stem.lower()
+
+    def match(tones):
+        exact = [p for p in tones if p.stem.lower() == stem]
+        if exact:
+            return exact[0]
+        fuzzy = [p for p in tones if p.stem.lower() in stem or stem in p.stem.lower()]
+        if fuzzy:
+            return fuzzy[0]
+        return None
+
+    local = sorted(path.parent.glob('*.m8t'))
+    found = match(local)
+    if found:
+        return found
+    assets_dir = None
+    for parent in (path.parent, *path.parent.parents):
+        if parent.name.lower() == 'assets':
+            assets_dir = parent
+            break
+    if assets_dir is not None and assets_dir.is_dir():
+        found = match(sorted(assets_dir.rglob('*.m8t')))
+        if found:
+            return found
+    if source is not None:
+        source_dir = Path(source).parent if Path(source).is_file() else Path(source)
+        if source_dir.is_dir():
+            found = match(sorted(source_dir.rglob('*.m8t')))
+            if found:
+                return found
+    raise ValueError(f'No .m8t tone score available for Atari ST audio asset: {path}')
+
+
+def _parse_m8t_notes(path: Path, port='atarist'):
+    notes = []
+    for raw in path.read_text(encoding='utf-8').splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            raise ValueError(f'Invalid .m8t line in {path}: {raw!r}')
+        try:
+            frequency, frames = int(parts[0]), int(parts[1])
+        except ValueError as error:
+            raise ValueError(f'Invalid .m8t note in {path}: {raw!r}') from error
+        if frames <= 0 or frames > 65535 or frequency < 0 or frequency > 20000:
+            raise ValueError(f'Out-of-range .m8t note in {path}: {raw!r}')
+        if frequency == 0:
+            period = 0
+        else:
+            # Atari ST YM2149: 2 MHz. PC-88 YM2203 SSG tone clock: 1 MHz.
+            clock = 1000000 if port == 'pc88' else 2000000
+            period = (clock + 8 * frequency) // (16 * frequency)
+            period = max(1, min(4095, period))
+        notes.append((period, frames))
+    if not notes:
+        raise ValueError(f'Empty .m8t tone score: {path}')
+    if len(notes) > 4096:
+        raise ValueError(f'.m8t tone score too long: {path}')
+    return notes
+
+
+def _compile_atarist_tones(declarations, project, header_path, source=None, port='atarist'):
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
+    tones = []
+    for ident, kind, path in declarations:
+        if kind not in (2, 6):
+            continue
+        tone_path = _find_atarist_tone(Path(path), source)
+        tones.append((ident, kind, tone_path, _parse_m8t_notes(tone_path, port)))
+    lines = ['#pragma once', '#include "' + header_include + '"',
+             'typedef struct { uint16_t id, type, count, loop; '
+             'const uint16_t *periods; const uint16_t *frames; } AtariTone;']
+    total_bytes = 0
+    for index, (_, _, _, notes) in enumerate(tones):
+        periods = [n[0] for n in notes]
+        frames = [n[1] for n in notes]
+        for suffix, values in (('periods', periods), ('frames', frames)):
+            lines.append(f'static const uint16_t atari_tone_{index}_{suffix}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                         for i in range(0, len(values), 24))
+            lines.append('};')
+        total_bytes += len(notes) * 4
+    lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+              'static const AtariTone console_tones[] = {']
+    for index, (ident, kind, _, notes) in enumerate(tones):
+        loop = 1 if kind == 6 else 0
+        lines.append(f'    {{{ident},{kind},{len(notes)},{loop},'
+                     f'atari_tone_{index}_periods,atari_tone_{index}_frames}},')
+    lines += ['    {0,0,0,0,NULL,NULL}', '};', '']
+    (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+    return [], total_bytes
+
+
+def compile_audio(declarations, project, port, header_path, source=None):
+    if port in ('atarist', 'pc88'):
+        return _compile_atarist_tones(declarations, project, header_path, source, port)
     try:
         header_include = os.path.relpath(header_path, project).replace('\\', '/')
     except ValueError:
@@ -19,7 +124,9 @@ def compile_audio(declarations, project, port, header_path):
         if kind not in (2, 6):
             continue
         if port not in ('n64', 'dreamcast', 'saturn', 'jaguar', 'neogeo', 'msdos', 'portmaster', 'wasm',
-                        'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android'):
+                        'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android',
+                        'ngage', 'vita', 'vb', 'playdate', 'gw_stm32',
+                        'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88'):
             unsupported.append({'id': ident, 'type': kind, 'path': str(path)})
             continue
         with pcm_source(path, port) as decoded:
@@ -33,7 +140,63 @@ def compile_audio(declarations, project, port, header_path):
         values = [(v-128)*256 for v in raw] if width == 1 else list(struct.unpack('<' + str(count*channels) + 'h', raw))
         samples = [sum(values[i:i+channels])//channels for i in range(0, len(values), channels)]
         assets.append({'id': ident, 'type': kind, 'rate': rate, 'samples': samples})
-    if port=='neogeo':
+    if port == 'fmtowns':
+        # Pack everything into the RF5C68 64 KiB wave RAM as 8-bit
+        # sign-magnitude samples. Decimate all assets together until the
+        # aligned regions plus end markers fit; alignment is 256 bytes because
+        # the RF5C68 start address register selects a 256-byte page.
+        prepared = []
+        total = 0
+        factor = 1
+        while factor <= 64:
+            prepared = []
+            total = 0
+            for asset in assets:
+                count = max(1, (len(asset['samples']) + factor - 1) // factor)
+                offset = (total + 255) & ~255
+                marker = offset + count
+                if marker >= 65536:
+                    total = 65537
+                    break
+                prepared.append((asset, offset, count, marker))
+                total = marker + 1
+            if total <= 65536:
+                break
+            factor += 1
+        if total > 65536:
+            raise ValueError('FM Towns RF5C68 wave RAM cannot hold the audio assets')
+        wave_ram = bytearray([0xFF] * 65536)
+        for asset, offset, count, marker in prepared:
+            samples = asset['samples']
+            for index in range(count):
+                value = samples[index * factor] >> 8
+                if value >= 0:
+                    byte = 0x80 | min(value, 126)
+                else:
+                    byte = min(-value, 127)
+                wave_ram[offset + index] = byte
+            # 0xFF is the RF5C68 loop marker.
+            wave_ram[marker] = 0xFF
+        lines = ['#pragma once', '#include <stdint.h>',
+                 'typedef struct { uint16_t id; uint8_t type; uint8_t loop; '
+                 'uint16_t start_page; uint16_t loop_start; uint16_t step; } FmtPcm;',
+                 f'#define CONSOLE_PCM_COUNT {len(prepared)}',
+                 'static const FmtPcm fmtowns_pcm[] = {']
+        for asset, offset, count, marker in prepared:
+            loop = asset['type'] == 6
+            rate = max(1, asset['rate'] // factor)
+            step = max(1, min(65535, (rate * 2048 * 384 + 4000000) // 8000000))
+            loop_start = offset if loop else marker
+            lines.append(f'    {{{asset["id"]},{asset["type"]},{1 if loop else 0},'
+                         f'0x{offset >> 8:02x},0x{loop_start:04x},0x{step:04x}}},')
+        lines += ['    {0,0,0,0,0,0}', '};',
+                  'static const uint8_t fmtowns_wave_ram[65536] = {']
+        for start in range(0, 65536, 32):
+            lines.append('    ' + ','.join(f'0x{value:02x}' for value in wave_ram[start:start + 32]) + ',')
+        lines += ['};', '']
+        (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+        return unsupported, 65536
+    if port in ('neogeo', 'neogeocd'):
         from neogeo_audio import build
         native=build(assets,project)
         lines=['#pragma once','#include "'+header_include+'"',f'#define CONSOLE_PCM_COUNT {len(native)}',

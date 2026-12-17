@@ -1,9 +1,14 @@
-// Whip and thrown bone.  Enemies test collision(Whip) from their own events;
-// the bone tests collision(Player) here.
+// Whip segments, relic subweapon shots and enemy bones.
+// Enemies and the boss test collision(Whip) / collision(Shot) from their own
+// events; the bone tests collision(Player) here.
 
 ENTITY Whip {
     ON_CREATE {
-        graph = SPR_WHIP;
+        if (whip_part == 0) {
+            graph = SPR_WHIP_LINK;
+        } else {
+            graph = SPR_WHIP_TIP;
+        }
         v0 = ATTACK_FRAMES;
         flip = player_facing;
     }
@@ -16,6 +21,121 @@ ENTITY Whip {
     }
 }
 
+// One shared actor for Dagger (v1=0), Axe (v1=1) and Holy Water (v1=2).
+// v0 is the lifetime/phase counter; flip keeps the throw direction.
+ENTITY Shot {
+    ON_CREATE {
+        v0 = 0;
+        v1 = shot_kind;
+        flip = player_facing;
+        if (v1 == SUB_DAGGER) {
+            graph = SPR_DAGGER;
+        } else {
+            if (v1 == SUB_AXE) {
+                graph = SPR_AXE;
+            } else {
+                graph = SPR_HOLY;
+            }
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            v0 += 1;
+            if (v1 == SUB_DAGGER) {
+                graph = SPR_DAGGER;
+                if (flip == 0) {
+                    x += 4;
+                } else {
+                    x -= 4;
+                }
+                if (v0 > 64) {
+                    destroy();
+                } else {
+                    if (x < 8) {
+                        destroy();
+                    } else {
+                        if (x > 632) {
+                            destroy();
+                        }
+                    }
+                }
+            } else {
+                if (v1 == SUB_AXE) {
+                    graph = SPR_AXE;
+                    if (flip == 0) {
+                        x += 2;
+                    } else {
+                        x -= 2;
+                    }
+                    // Parabolic arc: vertical speed is v0-8, then capped fall.
+                    if (v0 < 16) {
+                        y += v0 - 8;
+                    } else {
+                        y += 8;
+                    }
+                    if (v0 > 72) {
+                        destroy();
+                    } else {
+                        if (y > 236) {
+                            destroy();
+                        } else {
+                            if (x < 8) {
+                                destroy();
+                            } else {
+                                if (x > 632) {
+                                    destroy();
+                                }
+                            }
+                        }
+                    }
+                } else {
+#if !COMPACT_CAST
+                    // Holy Water: short lob, then it falls and burns on the floor.
+                    if (v0 < 10) {
+                        graph = SPR_HOLY;
+                        if (flip == 0) {
+                            x += 2;
+                        } else {
+                            x -= 2;
+                        }
+                        y -= 1;
+                    } else {
+                        if (y < 196) {
+                            graph = SPR_HOLY;
+                            if (flip == 0) {
+                                x += 1;
+                            } else {
+                                x -= 1;
+                            }
+                            y += 3;
+                        } else {
+                            graph = SPR_FLAME;
+                            y = 196;
+                        }
+                    }
+                    if (v0 > 68) {
+                        destroy();
+                    } else {
+                        if (x < 8) {
+                            destroy();
+                        } else {
+                            if (x > 632) {
+                                destroy();
+                            }
+                        }
+                    }
+#else
+                    destroy();
+#endif
+                }
+            }
+        }
+    }
+}
+
 ENTITY Bone {
     ON_CREATE {
         graph = SPR_BONE;
@@ -24,20 +144,32 @@ ENTITY Bone {
     }
 
     ON_UPDATE {
-        x = x + v0;
-        v1 += 1;
-        if (x < 8) {
-            destroy();
+        if (game_state != 1) {
+            graph = 0;
         } else {
-            if (x > 632) {
+            x = x + v0;
+            v1 += 1;
+            if (x < 8) {
                 destroy();
             } else {
-                if (v1 > 180) {
+                if (x > 632) {
                     destroy();
                 } else {
-                    if (collision(Player)) {
-                        player_hit = 1;
+                    if (v1 > 180) {
                         destroy();
+                    } else {
+                        if (collision(Whip)) {
+                            destroy();
+                        } else {
+                            if (collision(Shot)) {
+                                destroy();
+                            } else {
+                                if (collision(Player)) {
+                                    player_hit = 1;
+                                    destroy();
+                                }
+                            }
+                        }
                     }
                 }
             }

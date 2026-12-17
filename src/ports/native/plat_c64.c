@@ -3,12 +3,15 @@
 /* Commodore 64: VIC-II hires character mode, hardware sprites and SID tones.
  *
  * The 640x240 world is streamed one 8-pixel column at a time into a 40x23
- * character playfield under a two-row HUD. Pre-shifted columns and per-cell
- * colours come from the shared asset generator, so identical maps/columns are
- * stored once. A raster interrupt switches the horizontal scroll back to zero
- * for the HUD rows; sprites are native VIC-II objects and do not touch the
- * character screen. Program/charset/sprites live below the KERNAL ROM window;
- * the playfield uses $C000, the charset $C800 and 32 sprite patterns $D000.
+ * character playfield under a two-row HUD. Per-cell colours come from the
+ * shared asset generator, so identical maps/columns are stored once. The VIC-II
+ * runs in 38-column mode so $D016 supplies pixel-exact horizontal fine scroll
+ * (7 - phase); every eighth pixel the playfield character and colour columns
+ * are shifted in place. A raster interrupt switches the HUD rows back to the
+ * aligned fine-scroll value; sprites are native VIC-II objects and do not touch
+ * the character screen. Program/charset/sprites live below the KERNAL ROM
+ * window; the playfield uses $C000, the charset $C800 and 32 sprite patterns
+ * $D000.
  */
 #include <6502.h>
 #include <cbm.h>
@@ -38,6 +41,11 @@ static int16_t loaded_col = -1;
 static uint8_t level_phase;
 static uint8_t fade_level, fade_target, fade_delay, fade_count;
 static uint8_t sprite_count, sprite_mask, sprite_enable;
+static uint8_t sprite_x[8], sprite_y[8], sprite_color[8], sprite_ptr[8];
+static uint8_t irq_sprite_count, irq_sprite_mask, irq_sprite_enable;
+static uint8_t irq_sprite_x[8], irq_sprite_y[8], irq_sprite_color[8], irq_sprite_ptr[8];
+static uint8_t sprite_pending, raster_next = 67;
+
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t text_force;
 
@@ -45,11 +53,13 @@ static uint8_t text_force;
 #pragma static-locals(push, on)
 #endif
 
-typedef struct { const char *text; int16_t value, x, y; uint8_t is_int; } Text;
-static Text texts[12], shown[12];
+#define MAX_TEXTS 10
+typedef struct { const char *text; int16_t value, x, y; uint8_t is_int, length; } Text;
+static Text texts[MAX_TEXTS], shown[MAX_TEXTS];
 static uint8_t text_count, shown_count;
-static uint8_t irq_stack[256];
+static uint8_t irq_stack[128];
 
+#ifndef MACO_DIRECT_KEYS
 static uint8_t key_mask(uint8_t key) {
     switch (key) {
         case 0: return 0x04;
@@ -59,14 +69,48 @@ static uint8_t key_mask(uint8_t key) {
         default: return 0x10;
     }
 }
+#endif
+
+static void apply_sprites_irq(void) {
+    uint8_t n;
+    for (n = 0; n < irq_sprite_count; ++n) {
+        M_SYS_VIC[n * 2] = irq_sprite_x[n];
+        M_SYS_VIC[n * 2 + 1] = irq_sprite_y[n];
+        M_SYS_VIC[0x27 + n] = irq_sprite_color[n];
+        M_SYS_SCREEN[0x3F8 + n] = irq_sprite_ptr[n];
+    }
+    M_SYS_VIC[0x10] = irq_sprite_mask;
+    M_SYS_VIC[0x15] = irq_sprite_enable;
+}
 
 static uint8_t raster_irq(void) {
     if (M_SYS_VIC[0x19] & 0x01) {
         M_SYS_VIC[0x19] = 0x01;
-        M_SYS_VIC[0x16] = (uint8_t)(0x08 | level_phase);
+        if (raster_next == 67) {
+            /* First playfield character row: apply the fine-scroll phase. */
+            M_SYS_VIC[0x16] = level_phase;
+            raster_next = 251;
+        } else {
+            /* End of playfield: align the HUD and commit queued sprites. */
+            M_SYS_VIC[0x16] = 7;
+            if (sprite_pending) {
+                apply_sprites_irq();
+                sprite_pending = 0;
+            }
+            raster_next = 67;
+        }
+        
+        M_SYS_VIC[0x12] = raster_next;
         return IRQ_HANDLED;
     }
     return IRQ_NOT_HANDLED;
+}
+
+static void wait_raster(uint8_t line) {
+    if (M_SYS_VIC[0x12] > line) {
+        while (M_SYS_VIC[0x12] > line) { }
+    }
+    while (M_SYS_VIC[0x12] < line) { }
 }
 
 static uint8_t color_at(uint8_t palette) {
@@ -101,34 +145,575 @@ static void draw_view(int16_t first) {
     loaded_col = first;
 }
 
+/* Shift the 23x40 playfield character and colour matrices one column.
+   Left shifts move the contiguous playfield block forward one byte; right
+   shifts walk rows top-to-bottom and columns right-to-left so both variants
+   write in raster order behind the current frame's beam (the entering column
+   is written afterwards by write_column). */
+static void shift_view_left(void) {
+    __asm__(
+        "    ldx #0\n"
+        "c64_sl0:\n"
+        "    lda 49233,x\n"
+        "    sta 49232,x\n"
+        "    lda 55377,x\n"
+        "    sta 55376,x\n"
+        "    lda 49234,x\n"
+        "    sta 49233,x\n"
+        "    lda 55378,x\n"
+        "    sta 55377,x\n"
+        "    lda 49235,x\n"
+        "    sta 49234,x\n"
+        "    lda 55379,x\n"
+        "    sta 55378,x\n"
+        "    lda 49236,x\n"
+        "    sta 49235,x\n"
+        "    lda 55380,x\n"
+        "    sta 55379,x\n"
+        "    lda 49237,x\n"
+        "    sta 49236,x\n"
+        "    lda 55381,x\n"
+        "    sta 55380,x\n"
+        "    lda 49238,x\n"
+        "    sta 49237,x\n"
+        "    lda 55382,x\n"
+        "    sta 55381,x\n"
+        "    lda 49239,x\n"
+        "    sta 49238,x\n"
+        "    lda 55383,x\n"
+        "    sta 55382,x\n"
+        "    lda 49240,x\n"
+        "    sta 49239,x\n"
+        "    lda 55384,x\n"
+        "    sta 55383,x\n"
+        "    lda 49241,x\n"
+        "    sta 49240,x\n"
+        "    lda 55385,x\n"
+        "    sta 55384,x\n"
+        "    lda 49242,x\n"
+        "    sta 49241,x\n"
+        "    lda 55386,x\n"
+        "    sta 55385,x\n"
+        "    lda 49243,x\n"
+        "    sta 49242,x\n"
+        "    lda 55387,x\n"
+        "    sta 55386,x\n"
+        "    lda 49244,x\n"
+        "    sta 49243,x\n"
+        "    lda 55388,x\n"
+        "    sta 55387,x\n"
+        "    lda 49245,x\n"
+        "    sta 49244,x\n"
+        "    lda 55389,x\n"
+        "    sta 55388,x\n"
+        "    lda 49246,x\n"
+        "    sta 49245,x\n"
+        "    lda 55390,x\n"
+        "    sta 55389,x\n"
+        "    lda 49247,x\n"
+        "    sta 49246,x\n"
+        "    lda 55391,x\n"
+        "    sta 55390,x\n"
+        "    lda 49248,x\n"
+        "    sta 49247,x\n"
+        "    lda 55392,x\n"
+        "    sta 55391,x\n"
+        "    txa\n"
+        "    clc\n"
+        "    adc #16\n"
+        "    tax\n"
+        "    bne c64_sl0\n"
+        "    ldx #0\n"
+        "c64_sl1:\n"
+        "    lda 49489,x\n"
+        "    sta 49488,x\n"
+        "    lda 55633,x\n"
+        "    sta 55632,x\n"
+        "    lda 49490,x\n"
+        "    sta 49489,x\n"
+        "    lda 55634,x\n"
+        "    sta 55633,x\n"
+        "    lda 49491,x\n"
+        "    sta 49490,x\n"
+        "    lda 55635,x\n"
+        "    sta 55634,x\n"
+        "    lda 49492,x\n"
+        "    sta 49491,x\n"
+        "    lda 55636,x\n"
+        "    sta 55635,x\n"
+        "    lda 49493,x\n"
+        "    sta 49492,x\n"
+        "    lda 55637,x\n"
+        "    sta 55636,x\n"
+        "    lda 49494,x\n"
+        "    sta 49493,x\n"
+        "    lda 55638,x\n"
+        "    sta 55637,x\n"
+        "    lda 49495,x\n"
+        "    sta 49494,x\n"
+        "    lda 55639,x\n"
+        "    sta 55638,x\n"
+        "    lda 49496,x\n"
+        "    sta 49495,x\n"
+        "    lda 55640,x\n"
+        "    sta 55639,x\n"
+        "    lda 49497,x\n"
+        "    sta 49496,x\n"
+        "    lda 55641,x\n"
+        "    sta 55640,x\n"
+        "    lda 49498,x\n"
+        "    sta 49497,x\n"
+        "    lda 55642,x\n"
+        "    sta 55641,x\n"
+        "    lda 49499,x\n"
+        "    sta 49498,x\n"
+        "    lda 55643,x\n"
+        "    sta 55642,x\n"
+        "    lda 49500,x\n"
+        "    sta 49499,x\n"
+        "    lda 55644,x\n"
+        "    sta 55643,x\n"
+        "    lda 49501,x\n"
+        "    sta 49500,x\n"
+        "    lda 55645,x\n"
+        "    sta 55644,x\n"
+        "    lda 49502,x\n"
+        "    sta 49501,x\n"
+        "    lda 55646,x\n"
+        "    sta 55645,x\n"
+        "    lda 49503,x\n"
+        "    sta 49502,x\n"
+        "    lda 55647,x\n"
+        "    sta 55646,x\n"
+        "    lda 49504,x\n"
+        "    sta 49503,x\n"
+        "    lda 55648,x\n"
+        "    sta 55647,x\n"
+        "    txa\n"
+        "    clc\n"
+        "    adc #16\n"
+        "    tax\n"
+        "    bne c64_sl1\n"
+        "    ldx #0\n"
+        "c64_sl2:\n"
+        "    lda 49745,x\n"
+        "    sta 49744,x\n"
+        "    lda 55889,x\n"
+        "    sta 55888,x\n"
+        "    lda 49746,x\n"
+        "    sta 49745,x\n"
+        "    lda 55890,x\n"
+        "    sta 55889,x\n"
+        "    lda 49747,x\n"
+        "    sta 49746,x\n"
+        "    lda 55891,x\n"
+        "    sta 55890,x\n"
+        "    lda 49748,x\n"
+        "    sta 49747,x\n"
+        "    lda 55892,x\n"
+        "    sta 55891,x\n"
+        "    lda 49749,x\n"
+        "    sta 49748,x\n"
+        "    lda 55893,x\n"
+        "    sta 55892,x\n"
+        "    lda 49750,x\n"
+        "    sta 49749,x\n"
+        "    lda 55894,x\n"
+        "    sta 55893,x\n"
+        "    lda 49751,x\n"
+        "    sta 49750,x\n"
+        "    lda 55895,x\n"
+        "    sta 55894,x\n"
+        "    lda 49752,x\n"
+        "    sta 49751,x\n"
+        "    lda 55896,x\n"
+        "    sta 55895,x\n"
+        "    lda 49753,x\n"
+        "    sta 49752,x\n"
+        "    lda 55897,x\n"
+        "    sta 55896,x\n"
+        "    lda 49754,x\n"
+        "    sta 49753,x\n"
+        "    lda 55898,x\n"
+        "    sta 55897,x\n"
+        "    lda 49755,x\n"
+        "    sta 49754,x\n"
+        "    lda 55899,x\n"
+        "    sta 55898,x\n"
+        "    lda 49756,x\n"
+        "    sta 49755,x\n"
+        "    lda 55900,x\n"
+        "    sta 55899,x\n"
+        "    lda 49757,x\n"
+        "    sta 49756,x\n"
+        "    lda 55901,x\n"
+        "    sta 55900,x\n"
+        "    lda 49758,x\n"
+        "    sta 49757,x\n"
+        "    lda 55902,x\n"
+        "    sta 55901,x\n"
+        "    lda 49759,x\n"
+        "    sta 49758,x\n"
+        "    lda 55903,x\n"
+        "    sta 55902,x\n"
+        "    lda 49760,x\n"
+        "    sta 49759,x\n"
+        "    lda 55904,x\n"
+        "    sta 55903,x\n"
+        "    txa\n"
+        "    clc\n"
+        "    adc #16\n"
+        "    tax\n"
+        "    bne c64_sl2\n"
+        "    ldx #0\n"
+        "c64_sl3:\n"
+        "    lda 50001,x\n"
+        "    sta 50000,x\n"
+        "    lda 56145,x\n"
+        "    sta 56144,x\n"
+        "    lda 50002,x\n"
+        "    sta 50001,x\n"
+        "    lda 56146,x\n"
+        "    sta 56145,x\n"
+        "    lda 50003,x\n"
+        "    sta 50002,x\n"
+        "    lda 56147,x\n"
+        "    sta 56146,x\n"
+        "    lda 50004,x\n"
+        "    sta 50003,x\n"
+        "    lda 56148,x\n"
+        "    sta 56147,x\n"
+        "    lda 50005,x\n"
+        "    sta 50004,x\n"
+        "    lda 56149,x\n"
+        "    sta 56148,x\n"
+        "    lda 50006,x\n"
+        "    sta 50005,x\n"
+        "    lda 56150,x\n"
+        "    sta 56149,x\n"
+        "    lda 50007,x\n"
+        "    sta 50006,x\n"
+        "    lda 56151,x\n"
+        "    sta 56150,x\n"
+        "    lda 50008,x\n"
+        "    sta 50007,x\n"
+        "    lda 56152,x\n"
+        "    sta 56151,x\n"
+        "    lda 50009,x\n"
+        "    sta 50008,x\n"
+        "    lda 56153,x\n"
+        "    sta 56152,x\n"
+        "    lda 50010,x\n"
+        "    sta 50009,x\n"
+        "    lda 56154,x\n"
+        "    sta 56153,x\n"
+        "    lda 50011,x\n"
+        "    sta 50010,x\n"
+        "    lda 56155,x\n"
+        "    sta 56154,x\n"
+        "    lda 50012,x\n"
+        "    sta 50011,x\n"
+        "    lda 56156,x\n"
+        "    sta 56155,x\n"
+        "    lda 50013,x\n"
+        "    sta 50012,x\n"
+        "    lda 56157,x\n"
+        "    sta 56156,x\n"
+        "    lda 50014,x\n"
+        "    sta 50013,x\n"
+        "    lda 56158,x\n"
+        "    sta 56157,x\n"
+        "    lda 50015,x\n"
+        "    sta 50014,x\n"
+        "    lda 56159,x\n"
+        "    sta 56158,x\n"
+        "    lda 50016,x\n"
+        "    sta 50015,x\n"
+        "    lda 56160,x\n"
+        "    sta 56159,x\n"
+        "    txa\n"
+        "    clc\n"
+        "    adc #16\n"
+        "    tax\n"
+        "    cpx #144\n"
+        "    bne c64_sl3\n"
+        "    lda $C3E1\n"
+        "    sta $C3E0\n"
+        "    lda $DBE1\n"
+        "    sta $DBE0\n"
+        "    lda $C3E2\n"
+        "    sta $C3E1\n"
+        "    lda $DBE2\n"
+        "    sta $DBE1\n"
+        "    lda $C3E3\n"
+        "    sta $C3E2\n"
+        "    lda $DBE3\n"
+        "    sta $DBE2\n"
+        "    lda $C3E4\n"
+        "    sta $C3E3\n"
+        "    lda $DBE4\n"
+        "    sta $DBE3\n"
+        "    lda $C3E5\n"
+        "    sta $C3E4\n"
+        "    lda $DBE5\n"
+        "    sta $DBE4\n"
+        "    lda $C3E6\n"
+        "    sta $C3E5\n"
+        "    lda $DBE6\n"
+        "    sta $DBE5\n"
+        "    lda $C3E7\n"
+        "    sta $C3E6\n"
+        "    lda $DBE7\n"
+        "    sta $DBE6"
+    );
+}
+
+static void shift_view_right(void) {
+    __asm__(
+        "    ldx #38\n"
+        "lr0:\n"
+        "    lda $C050,x\n"
+        "    sta $C051,x\n"
+        "    lda $D850,x\n"
+        "    sta $D851,x\n"
+        "    dex\n"
+        "    bpl lr0\n"
+        "    ldx #38\n"
+        "lr1:\n"
+        "    lda $C078,x\n"
+        "    sta $C079,x\n"
+        "    lda $D878,x\n"
+        "    sta $D879,x\n"
+        "    dex\n"
+        "    bpl lr1\n"
+        "    ldx #38\n"
+        "lr2:\n"
+        "    lda $C0A0,x\n"
+        "    sta $C0A1,x\n"
+        "    lda $D8A0,x\n"
+        "    sta $D8A1,x\n"
+        "    dex\n"
+        "    bpl lr2\n"
+        "    ldx #38\n"
+        "lr3:\n"
+        "    lda $C0C8,x\n"
+        "    sta $C0C9,x\n"
+        "    lda $D8C8,x\n"
+        "    sta $D8C9,x\n"
+        "    dex\n"
+        "    bpl lr3\n"
+        "    ldx #38\n"
+        "lr4:\n"
+        "    lda $C0F0,x\n"
+        "    sta $C0F1,x\n"
+        "    lda $D8F0,x\n"
+        "    sta $D8F1,x\n"
+        "    dex\n"
+        "    bpl lr4\n"
+        "    ldx #38\n"
+        "lr5:\n"
+        "    lda $C118,x\n"
+        "    sta $C119,x\n"
+        "    lda $D918,x\n"
+        "    sta $D919,x\n"
+        "    dex\n"
+        "    bpl lr5\n"
+        "    ldx #38\n"
+        "lr6:\n"
+        "    lda $C140,x\n"
+        "    sta $C141,x\n"
+        "    lda $D940,x\n"
+        "    sta $D941,x\n"
+        "    dex\n"
+        "    bpl lr6\n"
+        "    ldx #38\n"
+        "lr7:\n"
+        "    lda $C168,x\n"
+        "    sta $C169,x\n"
+        "    lda $D968,x\n"
+        "    sta $D969,x\n"
+        "    dex\n"
+        "    bpl lr7\n"
+        "    ldx #38\n"
+        "lr8:\n"
+        "    lda $C190,x\n"
+        "    sta $C191,x\n"
+        "    lda $D990,x\n"
+        "    sta $D991,x\n"
+        "    dex\n"
+        "    bpl lr8\n"
+        "    ldx #38\n"
+        "lr9:\n"
+        "    lda $C1B8,x\n"
+        "    sta $C1B9,x\n"
+        "    lda $D9B8,x\n"
+        "    sta $D9B9,x\n"
+        "    dex\n"
+        "    bpl lr9\n"
+        "    ldx #38\n"
+        "lr10:\n"
+        "    lda $C1E0,x\n"
+        "    sta $C1E1,x\n"
+        "    lda $D9E0,x\n"
+        "    sta $D9E1,x\n"
+        "    dex\n"
+        "    bpl lr10\n"
+        "    ldx #38\n"
+        "lr11:\n"
+        "    lda $C208,x\n"
+        "    sta $C209,x\n"
+        "    lda $DA08,x\n"
+        "    sta $DA09,x\n"
+        "    dex\n"
+        "    bpl lr11\n"
+        "    ldx #38\n"
+        "lr12:\n"
+        "    lda $C230,x\n"
+        "    sta $C231,x\n"
+        "    lda $DA30,x\n"
+        "    sta $DA31,x\n"
+        "    dex\n"
+        "    bpl lr12\n"
+        "    ldx #38\n"
+        "lr13:\n"
+        "    lda $C258,x\n"
+        "    sta $C259,x\n"
+        "    lda $DA58,x\n"
+        "    sta $DA59,x\n"
+        "    dex\n"
+        "    bpl lr13\n"
+        "    ldx #38\n"
+        "lr14:\n"
+        "    lda $C280,x\n"
+        "    sta $C281,x\n"
+        "    lda $DA80,x\n"
+        "    sta $DA81,x\n"
+        "    dex\n"
+        "    bpl lr14\n"
+        "    ldx #38\n"
+        "lr15:\n"
+        "    lda $C2A8,x\n"
+        "    sta $C2A9,x\n"
+        "    lda $DAA8,x\n"
+        "    sta $DAA9,x\n"
+        "    dex\n"
+        "    bpl lr15\n"
+        "    ldx #38\n"
+        "lr16:\n"
+        "    lda $C2D0,x\n"
+        "    sta $C2D1,x\n"
+        "    lda $DAD0,x\n"
+        "    sta $DAD1,x\n"
+        "    dex\n"
+        "    bpl lr16\n"
+        "    ldx #38\n"
+        "lr17:\n"
+        "    lda $C2F8,x\n"
+        "    sta $C2F9,x\n"
+        "    lda $DAF8,x\n"
+        "    sta $DAF9,x\n"
+        "    dex\n"
+        "    bpl lr17\n"
+        "    ldx #38\n"
+        "lr18:\n"
+        "    lda $C320,x\n"
+        "    sta $C321,x\n"
+        "    lda $DB20,x\n"
+        "    sta $DB21,x\n"
+        "    dex\n"
+        "    bpl lr18\n"
+        "    ldx #38\n"
+        "lr19:\n"
+        "    lda $C348,x\n"
+        "    sta $C349,x\n"
+        "    lda $DB48,x\n"
+        "    sta $DB49,x\n"
+        "    dex\n"
+        "    bpl lr19\n"
+        "    ldx #38\n"
+        "lr20:\n"
+        "    lda $C370,x\n"
+        "    sta $C371,x\n"
+        "    lda $DB70,x\n"
+        "    sta $DB71,x\n"
+        "    dex\n"
+        "    bpl lr20\n"
+        "    ldx #38\n"
+        "lr21:\n"
+        "    lda $C398,x\n"
+        "    sta $C399,x\n"
+        "    lda $DB98,x\n"
+        "    sta $DB99,x\n"
+        "    dex\n"
+        "    bpl lr21\n"
+        "    ldx #38\n"
+        "lr22:\n"
+        "    lda $C3C0,x\n"
+        "    sta $C3C1,x\n"
+        "    lda $DBC0,x\n"
+        "    sta $DBC1,x\n"
+        "    dex\n"
+        "    bpl lr22"
+    );
+}
+
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
-    if (!text || text_count == 12) return;
+    if (!text || text_count == MAX_TEXTS) return;
     texts[text_count].text = text; texts[text_count].value = 0;
     texts[text_count].x = x; texts[text_count].y = y; texts[text_count].is_int = 0;
     text_count++;
 }
 void maco_draw_int(int16_t value, int16_t x, int16_t y) {
-    if (text_count == 12) return;
+    if (text_count == MAX_TEXTS) return;
     texts[text_count].text = 0; texts[text_count].value = value;
     texts[text_count].x = x; texts[text_count].y = y; texts[text_count].is_int = 1;
     text_count++;
 }
 
+static void clear_text_entry(const Text *t) {
+    uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
+    uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
+    uint8_t n = t->length;
+    if (row >= CELL_H) return;
+    while (n-- && col < CELL_W) {
+        /* Text can sit over the scrolling playfield (title screen); restore
+           the map cell under it instead of punching a hole in the level. */
+        if (row >= LEVEL_ROW0 && loaded_level < 2 && loaded_col >= 0) {
+            int16_t wc = (int16_t)loaded_col + col;
+            if (wc >= 0 && wc < 80) {
+                uint16_t offset = (uint16_t)wc * MACO_COL_ROWS + (row - LEVEL_ROW0);
+                const uint8_t *tiles = loaded_level ? maco_col_1 : maco_col_0;
+                const uint8_t *attrs = loaded_level ? maco_colattr_1 : maco_colattr_0;
+                put_cell(col, row, tiles[offset], color_at(attrs[offset]));
+            } else {
+                put_cell(col, row, 0, color_at(MACO_FONT_PALETTE));
+            }
+        } else {
+            put_cell(col, row, 0, color_at(MACO_FONT_PALETTE));
+        }
+        col++;
+    }
+}
+
 static void draw_texts(void) {
     uint8_t i;
+    for (i = text_count; i < shown_count; ++i) clear_text_entry(&shown[i]);
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
         uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
         uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
+        uint8_t start_col = col;
         char digits[7];
         const char *s = t->text;
         uint8_t pad = 0;
-        if (row >= CELL_H) { shown[i] = *t; continue; }
+        if (row >= CELL_H) { t->length = 0; shown[i] = *t; continue; }
         if (!text_force && i < shown_count &&
             t->text == shown[i].text && t->value == shown[i].value &&
             t->x == shown[i].x && t->y == shown[i].y && t->is_int == shown[i].is_int) {
+            t->length = shown[i].length;
             continue;
         }
+        if (i < shown_count && shown[i].length) clear_text_entry(&shown[i]);
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
             uint8_t n = 6;
@@ -149,7 +734,8 @@ static void draw_texts(void) {
             if (pad) pad--;
         }
         while (pad-- && col < CELL_W) put_cell(col++, row, 0, color_at(MACO_FONT_PALETTE));
-        shown[i] = texts[i];
+        t->length = (uint8_t)(col - start_col);
+        shown[i] = *t;
     }
     shown_count = text_count;
 }
@@ -278,7 +864,10 @@ void plat_init(void) {
     *M_SYS_CIA2 = (uint8_t)(*M_SYS_CIA2 & 0xFCu);
     /* Screen at $C000 (offset $0000 -> bits 7..4 = 0), charset at $C800 (offset $0800 -> bits 3..1 = 1 -> 0x02). */
     M_SYS_VIC[0x18] = 0x02;
-    M_SYS_VIC[0x16] = 0x08;
+    /* CSEL=0 (38 columns) reserves the hidden columns used by smooth scroll;
+       XSCROLL=7 aligns the character grid with the 38-column window. */
+    M_SYS_VIC[0x16] = 7;
+    level_phase = 7;
     M_SYS_VIC[0x11] = 0x1B;
     M_SYS_VIC[0x15] = 0;
     M_SYS_VIC[0x1A] = 0;
@@ -293,11 +882,50 @@ void plat_init(void) {
         M_SYS_SCREEN[at] = 0; M_SYS_SCREEN[at + 1] = 0; M_SYS_SCREEN[at + 2] = 0; M_SYS_SCREEN[at + 3] = 0;
         M_SYS_COLORS[at] = 0; M_SYS_COLORS[at + 1] = 0; M_SYS_COLORS[at + 2] = 0; M_SYS_COLORS[at + 3] = 0;
     }
+    raster_next = 67;
+    sprite_pending = 0;
     M_SYS_VIC[0x12] = 67;
     M_SYS_VIC[0x1A] = 0x01;
     M_SYS_VIC[0x19] = 0x01;
     set_irq(raster_irq, irq_stack, sizeof(irq_stack));
 }
+
+#if MACO_MAP_OVERLAY
+uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
+    if (tx >= 40 || ty >= 15) return 0;
+    return maps[maco_platform_level & 1][(uint16_t)ty * 40 + tx];
+}
+static void write_overlay_cell(uint8_t tx, uint8_t ty) {
+    uint8_t meta, r, c;
+    if (!maco_overlay_active || loaded_level == 0xFF || loaded_level == 254) return;
+    meta = (uint8_t)maco_map_get(tx, ty);
+    for (r = 0; r < 2; r++) {
+        uint8_t row = (uint8_t)(LEVEL_ROW0 + ty * 2 + r - (MACO_CAM_Y / 8));
+        if (row >= CELL_H) continue;
+        for (c = 0; c < 2; c++) {
+            uint8_t wc = (uint8_t)(tx * 2 + c);
+            uint8_t col = (uint8_t)(wc - loaded_col);
+            uint8_t q = (uint8_t)(meta * 4 + r * 2 + c);
+            if (col >= CELL_W) continue;
+            put_cell(col, row, maco_meta_tile[q], color_at(maco_meta_pal[q]));
+        }
+    }
+}
+void plat_map_dirty(uint8_t tx, uint8_t ty) {
+    if (tx >= 40 || ty >= 15) return;
+    write_overlay_cell(tx, ty);
+}
+void plat_map_dirty_all(void) {
+    uint8_t i, n;
+    if (!maco_overlay_active) return;
+    n = maco_overlay_patch_count();
+    for (i = 0; i < n; i++) {
+        uint16_t word = maco_overlay_patch_word(i);
+        if (((word >> 10) & 0x3F) == 63) continue;
+        write_overlay_cell((uint8_t)(word & 0x3F), (uint8_t)((word >> 6) & 0x0F));
+    }
+}
+#endif
 
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
@@ -319,63 +947,98 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     if (sprite_count == 8) return;
     base = flip ? maco_sprite_flip_base[slot] : maco_sprite_base[slot];
     color = maco_sprite_pal[slot];
-    /* VIC-II visible display starts at X=24, Y=50; sprites are centered at (x, y). */
-    sx = x + 16;
-    sy = y + 42;
+    /* VIC-II 38-column display starts at X=31 (7 px right of 40-column X=24);
+       the two HUD rows sit above the map, so entity coordinates relative to
+       the 200-line view start 16 pixels below the top of the playfield. */
+    sx = x + 23;
+    sy = y + 58;
     if (sx < 0 || sx >= 344 || sy < 0 || sy >= 255) return;
     n = sprite_count++;
-    M_SYS_VIC[n * 2] = (uint8_t)(sx & 0xFF);
-    M_SYS_VIC[n * 2 + 1] = (uint8_t)(sy & 0xFF);
+    sprite_x[n] = (uint8_t)(sx & 0xFF);
+    sprite_y[n] = (uint8_t)(sy & 0xFF);
+    sprite_color[n] = color;
     if (sx >= 256) sprite_mask |= (uint8_t)(1u << n);
     sprite_enable |= (uint8_t)(1u << n);
-    M_SYS_VIC[0x27 + n] = color;
     /* Sprites live at $E000 -> ($E000 - $C000) / 64 = 0x80. */
-    M_SYS_SCREEN[0x3F8 + n] = (uint8_t)(0x80 + base);
-}
-
-static void finish_sprites(void) {
-    M_SYS_VIC[0x10] = sprite_mask;
-    M_SYS_VIC[0x15] = sprite_enable;
+    sprite_ptr[n] = (uint8_t)(0x80 + base);
 }
 
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t level = tiled ? maco_platform_level : 0xFF;
     uint8_t text_changed = text_force || text_count != shown_count;
     int16_t first;
-    uint8_t phase, i, pad, next;
+    uint8_t phase, xscroll, i, pad, next;
     if (!tiled) scroll_x = 0;
     first = scroll_x >> 3;
     phase = scroll_x & 7;
+    xscroll = (uint8_t)(7 - phase);
+    /* Start screen/colour updates after the playfield's first badline so the
+       current frame is fetched intact; top-to-bottom writes stay behind this
+       frame's beam and ahead of the next frame's fetch. Publish the next
+       frame's scroll phase and queued sprites before the slower screen copy
+       so the raster split and vblank IRQ can use them during the copy. */
+    wait_raster(68);
+    level_phase = xscroll;
+    irq_sprite_count = sprite_count;
+    irq_sprite_mask = sprite_mask;
+    irq_sprite_enable = sprite_enable;
+    for (i = 0; i < sprite_count; ++i) {
+        irq_sprite_x[i] = sprite_x[i];
+        irq_sprite_y[i] = sprite_y[i];
+        irq_sprite_color[i] = sprite_color[i];
+        irq_sprite_ptr[i] = sprite_ptr[i];
+    }
+    sprite_pending = 1;
     for (i = 0; i < text_count && !text_changed; ++i) {
         Text *a = &texts[i], *b = &shown[i];
         if (a->text != b->text || a->value != b->value || a->x != b->x ||
             a->y != b->y || a->is_int != b->is_int) text_changed = 1;
     }
     if (level != loaded_level || first != loaded_col) {
-        if (level != loaded_level) { loaded_level = level; loaded_col = -1; }
+        uint8_t new_level = level != loaded_level;
+        if (new_level) { loaded_level = level; loaded_col = -1; }
+        if (new_level) {
+            /* A new screen repaints rows 2..24 through the map renderer, so
+               drop the old text cache and clear the HUD rows instead of
+               erasing stale text over the newly drawn board. */
+            uint8_t c;
+            for (c = 0; c < CELL_W; ++c) {
+                put_cell(c, 0, 0, color_at(MACO_FONT_PALETTE));
+                put_cell(c, 1, 0, color_at(MACO_FONT_PALETTE));
+            }
+            shown_count = 0;
+            text_force = 1;
+            text_changed = 1;
+        }
         if (!tiled) {
             draw_view(0);
         } else if (loaded_col < 0) {
             draw_view(first);
         } else if (first == loaded_col + 1) {
-            write_column(first + CELL_W - 1, (uint8_t)((first + CELL_W - 1) & (CELL_W - 1)));
+            shift_view_left();
+            write_column(first + CELL_W - 1, CELL_W - 1);
             loaded_col = first;
+#if MACO_MAP_OVERLAY
+            maco_overlay_apply_column(first + CELL_W - 1);
+#endif
         } else if (first == loaded_col - 1) {
-            write_column(first, (uint8_t)(first & (CELL_W - 1)));
+            shift_view_right();
+            write_column(first, 0);
             loaded_col = first;
+#if MACO_MAP_OVERLAY
+            maco_overlay_apply_column(first);
+#endif
         } else {
             draw_view(first);
         }
-        text_changed = 1;
-        text_force = 1;
+#if MACO_MAP_OVERLAY
+        if (level != 0xFF && maco_overlay_active) plat_map_dirty_all();
+#endif
     }
     if (text_changed) {
         draw_texts();
         text_force = 0;
     }
-    level_phase = phase;
-    M_SYS_VIC[0x16] = (uint8_t)(0x08 | phase);
-    finish_sprites();
     if (fade_count && !--fade_count) {
         if (fade_level < fade_target) fade_level++;
         else if (fade_level > fade_target) fade_level--;
@@ -383,15 +1046,13 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         fade_count = fade_level != fade_target ? fade_delay : 0;
     }
     audio_tick();
-    waitvsync();
-    M_SYS_VIC[0x16] = 0x08;
     pad = (uint8_t)~(*(volatile uint8_t *)0xDC00);
     next = 0;
     if (pad & 0x01) next |= 4;
     if (pad & 0x02) next |= 8;
     if (pad & 0x04) next |= 1;
     if (pad & 0x08) next |= 2;
-    if (pad & 0x10) next |= 16 | 32;
+    if (pad & 0x10) next |= 16 | 32 | 64;
     maco_pressed = next & (uint8_t)~maco_keys;
     maco_keys = next;
 }

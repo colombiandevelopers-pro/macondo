@@ -1,0 +1,79 @@
+// STEEL CITADEL — Power-Up drops (entity type 4).
+//
+// v0 = kind: 1 Star (tier up), 2 Grenade (destroy active enemies),
+//            3 Clock (freeze enemies), 4 Shovel (steel base walls),
+//            5 Shield (temporary invulnerability), 6 Life (extra tank).
+// Power-ups are placed on random walkable cells by spawn_pending_powerup()
+// and disappear when the player tank touches them.
+
+ENTITY PowerUp {
+    ON_CREATE {
+        // NES-style odds: star and grenade 2/8 each, the rest 1/8.
+        v1 = random(0, 7);
+        v0 = 1 + (v1 >> 1);
+        if (v1 >= 4) {
+            v0 = v1 - 1;
+        }
+        v1 = 0;
+        flip = 0;
+        graph = SPR_PU_STAR + v0 - 1;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAY) {
+            graph = 0;
+        } else {
+            graph = SPR_PU_STAR + v0 - 1;
+            v1 += 1;
+            if ((v1 & 15) < 2) {
+                graph = 0;
+            }
+            if (collision(Player)) {
+                score += 500;
+                if (v0 == 1) {
+                    // Star: increase cannon tier up to Tier 4.
+                    if (player_tier < 4) {
+                        player_tier += 1;
+                    }
+                    play_sound(SFX_POWER);
+                } else {
+                    if (v0 == 2) {
+                        // Grenade: destroy all currently active enemies.
+                        enemies_remaining -= enemies_alive;
+                        enemies_alive = 0;
+                        enemy_hit_valid = 0;
+                        destroy_entities(Enemy);
+                        play_sound(SFX_EXPLODE);
+                    } else {
+                        if (v0 == 3) {
+                            // Clock: freeze enemy movement and firing.
+                            freeze_timer = FREEZE_FRAMES;
+                            play_sound(SFX_POWER);
+                        } else {
+                            if (v0 == 4) {
+                                // Shovel: repair the six brick walls around the
+                                // eagle and turn them into temporary steel.
+                                shovel_timer = SHOVEL_FRAMES;
+                                wall_mode = 1;
+                                call(set_base_wall_mode);
+                                play_sound(SFX_POWER);
+                            } else {
+                                if (v0 == 5) {
+                                    // Shield: temporary invulnerability.
+                                    shield_timer = SHIELD_FRAMES;
+                                    play_sound(SFX_POWER);
+                                } else {
+                                    // Extra life.
+                                    lives += 1;
+                                    play_sound(SFX_POWER);
+                                }
+                            }
+                        }
+                    }
+                }
+                powerups_live -= 1;
+                destroy();
+            }
+        }
+    }
+}

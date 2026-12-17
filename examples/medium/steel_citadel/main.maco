@@ -1,0 +1,141 @@
+// STEEL CITADEL
+// Original top-down tank defense inspired by the classic NES Battle City
+// formula.  Two stages, twenty enemies per stage in four variants, six
+// power-ups, five terrain types and a protected eagle base.
+//
+// Native targets: Game Boy/GBC, Neo Geo Pocket Color, Master System, Game
+// Gear, SG-1000, ColecoVision, MSX1, WonderSwan Color, ZX Spectrum, NES,
+// Super Nintendo and desktop P-code.  SNES, NES and desktop use the 13x13
+// packed board; the other consoles keep the compact 8x8 board and their whole
+// gameplay pool within 8 active entities.
+
+#include "config/platform_assets.maco"
+#if MACONDO_DESKTOP
+#include "config/script_maps.maco"
+#endif
+
+// ---------------------------------------------------------------------------
+// Global variables (all script state is global; 8/16-bit AOT has no locals)
+// ---------------------------------------------------------------------------
+// Destructible logical board.  SNES/desktop keep the 64-cell array so the
+// unused tail can hold the SNES destructible-cell list; NES uses the packed
+// 13x13 board (43 words) without needing that tail, saving RAM on the 2 KiB
+// console.  GB/NGPC keep one terrain value per cell in all 64 entries.
+#if MACONDO_NES
+int grid[43];
+#else
+int grid[64];
+#endif
+
+// Flow and score
+int game_state = 0;
+int frame = 0;
+int level_num = 1;
+int select_stage = 1;
+int score = 0;
+int high_score = 0;
+int lives = START_LIVES;
+int player_tier = 1;
+int clear_timer = 0;
+int gameover_timer = 0;
+
+// Active entity bookkeeping (used for the strict 8/12-entity pool budget)
+int player_active = 0;
+int enemies_alive = 0;
+int enemies_left = ENEMIES_PER_LEVEL;
+int enemies_remaining = ENEMIES_PER_LEVEL;
+int bullets_live = 0;
+int powerups_live = 0;
+int player_bullet_live = 0;
+
+// Power-up timers
+int freeze_timer = 0;
+int shovel_timer = 0;
+int shield_timer = 0;
+
+// Enemy spawner state
+int spawn_timer = 0;
+int spawn_slot = 0;
+
+// Player mirrored state
+int player_x = 0;
+int player_y = 0;
+int player_dir = DIR_UP;
+int player_hit = 0;
+
+// Pending spawn parameters
+int spawn_type = 0;
+int spawn_flash = 0;
+int shot_x = 0;
+int shot_y = 0;
+int shot_vx = 0;
+int shot_vy = 0;
+int shot_owner = 0;
+
+// Bullet -> enemy hit handshake and bullet-bullet cancellation handshake
+int enemy_hit_valid = 0;
+int enemy_hit_x = 0;
+int enemy_hit_y = 0;
+int bullet_cancel = 0;
+int bullet_cancel_x = 0;
+int bullet_cancel_y = 0;
+int powerup_pending = 0;
+
+// Shared query scratch registers (kept global to save space on 8-bit)
+int qx = 0;
+int qy = 0;
+int qcol = 0;
+int qrow = 0;
+int qtile = 0;
+int ti = 0;
+int tj = 0;
+int mv_dir = 0;
+int mv_speed = 1;
+int mv_axis = 0;
+int gm1 = 0;
+int gm2 = 0;
+int gm3 = 0;
+int wall_mode = 0;
+int pool_full = 0;
+int mv_snap = 0;
+int tile_blocked = 0;
+#if USE_TERRAIN_ENTITIES
+int spawn_terrain_graph = 0;
+int initial_terrain = 0;
+#endif
+int tmp1 = 0;
+int tmp2 = 0;
+int tmp3 = 0;
+int tmp4 = 0;
+
+// ---------------------------------------------------------------------------
+// Gameplay modules (all FUNCTIONs are in 01 because Macondo compiles function
+// bodies before ENTITY declarations; entity types are reserved in 01 too).
+// ---------------------------------------------------------------------------
+#include "gameplay/01_map_logic.maco"
+#include "gameplay/02_player.maco"
+#include "gameplay/03_enemy.maco"
+#include "gameplay/04_bullet.maco"
+#include "gameplay/05_powerup.maco"
+
+// ---------------------------------------------------------------------------
+// Entry point: WORLD runs once at boot.  Base (type 0) is the permanent
+// director entity that opens the title screen and drives the state machine.
+// ---------------------------------------------------------------------------
+WORLD {
+    restore_var(high_score);
+    if (high_score < 0) {
+        high_score = 0;
+    }
+    save_var(high_score);
+#if MACONDO_DESKTOP
+    set_mode(256, 224);
+    set_text_color(1);
+    load_resource(tile, TILE_ID);
+#endif
+    set_fade_color(6, 10, 20);
+    fade_in(24);
+    play_music(MUSIC_THEME);
+    seed_random(1985);
+    spawn(Base, BASE_X, BASE_Y);
+}

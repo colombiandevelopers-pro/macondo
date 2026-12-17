@@ -1,4 +1,4 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+﻿/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
 
 /* Native Nintendo DS backend. The shared rasterizer targets a 320x240 BGR555
  * staging canvas which is uploaded by DMA to a 512x256 mode-5 bitmap
@@ -163,7 +163,7 @@ uint8_t console_input_poll(void) {
     if (buttons & KEY_RIGHT) keys |= 1u << HAL_KEY_RIGHT;
     if (buttons & KEY_UP) keys |= 1u << HAL_KEY_UP;
     if (buttons & KEY_DOWN) keys |= 1u << HAL_KEY_DOWN;
-    if (buttons & (KEY_A | KEY_X)) keys |= 1u << HAL_KEY_FIRE;
+    if (buttons & KEY_A) keys |= 1u << HAL_KEY_FIRE;
     if (buttons & KEY_B) keys |= 1u << HAL_KEY_ESC;
     /* A also confirms, so the usual action button starts the game from the
      * "PRESS START" title screen. */

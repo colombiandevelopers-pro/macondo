@@ -1,0 +1,75 @@
+// ============================================================================
+// Frost Summit - HammerHitbox Entity (Type 1)
+// Overhead ice-breaking mallet during jumps (with corner-nudge forgiveness and
+// 2-hit permafrost cracking) plus horizontal mallet swing on ground or mid-air.
+// ============================================================================
+
+ENTITY HammerHitbox {
+    ON_CREATE {
+        hm_active = 0;
+        hm_x = 0;
+        hm_y = 0;
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        if ((game_state != STATE_CLIMB) & (game_state != STATE_BONUS)) {
+            hm_active = 0;
+            graph = 0;
+            return;
+        }
+
+        hm_active = 0;
+        graph = 0;
+
+        // 1. Horizontal mallet swing (ground or mid-air swat!) takes priority if triggered
+        if (pl_hammer_t > 0) {
+            hm_active = 2;
+            if (pl_dir == 0) {
+                hm_x = pl_x + 14;
+            } else {
+                hm_x = pl_x - 14;
+            }
+            hm_y = pl_y - 1;
+            graph = SPR_HAMMER_SIDE;
+            flip = pl_dir;
+        } else {
+            // 2. Automatic upward mallet while jumping upward!
+            if ((pl_on_ground == 0) & (pl_on_cloud == 0) & (pl_vy < 0)) {
+                hm_active = 1;
+                hm_x = pl_x;
+                hm_y = pl_y - 13;
+                graph = SPR_HAMMER_UP;
+                flip = pl_dir;
+
+                tmp_i = 1;
+                while (tmp_i <= VISIBLE_FLOORS) {
+                    tmp_r = current_floor + tmp_i;
+                    tmp_y = BASE_FLOOR_Y - (tmp_i * FLOOR_GAP);
+                    if ((hm_y <= (tmp_y + 13)) & (hm_y >= (tmp_y - 2))) {
+                        tmp_x = hm_x;
+                        call(px_to_col);
+                        if (tmp_c >= 0) {
+                            call(try_smash_ceiling_cell);
+                            if (tmp_hit == 1) {
+                                tmp_i = VISIBLE_FLOORS + 1;
+                            } else {
+                                tmp_x = PLAY_LEFT + (tmp_c * COL_W) + (COL_W >> 1);
+                                if (pl_x < (tmp_x - 2)) {
+                                    pl_x += 2;
+                                }
+                                if (pl_x > (tmp_x + 2)) {
+                                    pl_x -= 2;
+                                }
+                            }
+                        }
+                    }
+                    tmp_i += 1;
+                }
+            }
+        }
+
+        x = hm_x - ENT_X_OFF;
+        y = hm_y + CAM_Y + CAM_FX_Y;
+    }
+}

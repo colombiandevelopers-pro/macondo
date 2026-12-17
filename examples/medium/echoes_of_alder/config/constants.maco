@@ -9,11 +9,7 @@
 #define SPR_HERO_SIDE 14
 #define SPR_HERO_SIDE_WALK 15
 #define SPR_HERO_ATK_DOWN 16
-#define SPR_HERO_ATK_UP 17
-#define SPR_HERO_ATK_SIDE 18
 #define SPR_ELDER 19
-#define SPR_HEALER 20
-#define SPR_VILLAGER 21
 #define SPR_SLIME 22
 #define SPR_SLIME_HOP 23
 #define SPR_BAT 24
@@ -21,15 +17,36 @@
 #define SPR_GUARDIAN 26
 #define SPR_GEM 27
 #define SPR_HEART 28
-#define SPR_HEART_EMPTY 29
 #define SPR_KEY 30
 #define SPR_SWORD 31
 #define SPR_RELIC_A 32
-#define SPR_RELIC_B 33
 #define SPR_CHEST 34
 #define SPR_HUD_MAP 35
+#if MACONDO_SMS || MACONDO_GG
+#define ULTRA_COMPACT_SPRITES 1
+#else
+#define ULTRA_COMPACT_SPRITES 0
+#endif
+
+#if ULTRA_COMPACT_SPRITES
+#define SPR_HERO_ATK_UP 12
+#define SPR_HERO_ATK_SIDE 14
+#define SPR_HEALER 19
+#define SPR_VILLAGER 19
+#define SPR_HEART_EMPTY 28
+#define SPR_RELIC_B 32
+#define SPR_HUD_MAP_CAVE 35
+#define SPR_HUD_DOT 30
+#else
+#define SPR_HERO_ATK_UP 17
+#define SPR_HERO_ATK_SIDE 18
+#define SPR_HEALER 20
+#define SPR_VILLAGER 21
+#define SPR_HEART_EMPTY 29
+#define SPR_RELIC_B 33
 #define SPR_HUD_MAP_CAVE 36
 #define SPR_HUD_DOT 37
+#endif
 
 #define TILE_ALDER 40
 #define MAP_VILLAGE 41
@@ -94,10 +111,16 @@
 #define CONTENT_W 320
 #define SCREEN_STRIDE 320
 
+#if MACONDO_NES || MACONDO_GBC || MACONDO_SMS || MACONDO_GG
+#define COMPACT_SPRITES 1
+#else
+#define COMPACT_SPRITES 0
+#endif
+
 // The shared native runtime exposes read-only Tiled solid queries on the
-// console targets.  Desktop and SNES use the compact rectangle checks in
-// check_solid(); this also keeps the desktop script map small.
-#if MACONDO_SNES || MACONDO_DESKTOP
+// console targets.  Desktop, SNES and nano ports use the compact rectangle
+// checks in check_solid(); this also keeps the desktop script map small.
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_VECTREX || MACONDO_INTV || MACONDO_ATARI2600
 #define HAS_SOLID_QUERY 0
 #else
 #define HAS_SOLID_QUERY 1

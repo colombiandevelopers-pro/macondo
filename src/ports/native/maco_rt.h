@@ -46,6 +46,29 @@
 #ifndef MACO_ENABLE_MATH
 #define MACO_ENABLE_MATH 1
 #endif
+/* Per-helper code-size flags: older generated configs only define
+   MACO_ENABLE_MATH, so each helper falls back to the coarse feature flag. */
+#ifndef MACO_ENABLE_MATH_MIN
+#define MACO_ENABLE_MATH_MIN MACO_ENABLE_MATH
+#endif
+#ifndef MACO_ENABLE_MATH_MAX
+#define MACO_ENABLE_MATH_MAX MACO_ENABLE_MATH
+#endif
+#ifndef MACO_ENABLE_MATH_CLAMP
+#define MACO_ENABLE_MATH_CLAMP MACO_ENABLE_MATH
+#endif
+#ifndef MACO_ENABLE_MATH_FLOOR
+#define MACO_ENABLE_MATH_FLOOR MACO_ENABLE_MATH
+#endif
+#ifndef MACO_ENABLE_MATH_CEIL
+#define MACO_ENABLE_MATH_CEIL MACO_ENABLE_MATH
+#endif
+#ifndef MACO_ENABLE_MATH_ABS
+#define MACO_ENABLE_MATH_ABS MACO_ENABLE_MATH
+#endif
+#ifndef MACO_ENABLE_MATH_LERP
+#define MACO_ENABLE_MATH_LERP MACO_ENABLE_MATH
+#endif
 #ifndef MACO_ENABLE_DESTROY
 #define MACO_ENABLE_DESTROY 1
 #endif
@@ -117,6 +140,11 @@ int16_t maco_overlay_solid(int16_t tx, int16_t ty);
 void maco_overlay_apply_all(void);
 void maco_overlay_apply_column(int16_t wc);
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty);
+/* Patch inspection used by platform layers that need to repaint all patched
+   cells after a base-map redraw without growing their own dirty queues. */
+uint8_t maco_overlay_patch_count(void);
+/* Packed cell descriptor: bits 0-5 x, 6-9 y, 10-15 tile (63 = unset). */
+uint16_t maco_overlay_patch_word(uint8_t index);
 #endif
 
 #ifdef __WONDERFUL_WSWAN__

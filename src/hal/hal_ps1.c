@@ -697,8 +697,8 @@ static uint16_t key_mask(HalKey key) {
         case HAL_KEY_RIGHT: return PAD_RIGHT;
         case HAL_KEY_UP: return PAD_UP;
         case HAL_KEY_DOWN: return PAD_DOWN;
-        case HAL_KEY_FIRE: return PAD_CROSS | PAD_CIRCLE;
-        case HAL_KEY_ESC: return 0;
+        case HAL_KEY_FIRE: return PAD_CROSS;
+        case HAL_KEY_ESC: return PAD_CIRCLE | PAD_SQUARE;
         case HAL_KEY_ENTER: return PAD_START;
         default: return 0;
     }

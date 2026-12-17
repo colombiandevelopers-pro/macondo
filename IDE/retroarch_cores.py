@@ -90,6 +90,36 @@ PORT_SYSTEMS = {
     "switch": ("switch", "nintendo_switch"),
     "ps2": ("playstation2",),
     "psp": ("playstation_portable",),
+    "neogeocd": ("neo_geo_cd",),
+    "segacd": ("mega_drive",),
+    "atarist": ("atari_st",),
+    "sega32x": ("mega_drive",),
+    "vb": ("virtual_boy",),
+    "vita": ("playstation_vita",),
+    "pokemini": ("pokemon_mini",),
+    "x68000": ("sharp_x68000",),
+    "amiga": ("commodore_amiga",),
+    "ps3": ("playstation3",),
+    "pc88": ("pc_88",),
+    "cdi": ("cdi",),
+    "pcfx": ("pc_fx",),
+    "3do": ("3do",),
+    "channelf": ("channel_f",),
+    "odyssey2": ("odyssey2",),
+    "xbox360": ("xbox_360",),
+    "fmtowns": ("fm_towns",),
+    # Ports without a direct libretro core still get an explicit catalogue
+    # entry so the IDE reports "no compatible core installed" instead of
+    # claiming the entire core catalogue is missing.  gw_stm32 deliberately
+    # does not match the "gw" core: that core emulates original LCD handhelds,
+    # not the STM32 Game & Watch re-releases.
+    "ngage": ("nokia_ngage",),
+    "playdate": ("playdate",),
+    "gw_stm32": ("stm32_game_and_watch",),
+    "coco": ("trs_80_coco",),
+    "ti99": ("ti_99_4a",),
+    "astrocade": ("bally_astrocade",),
+    "loopy": ("casio_loopy",),
 }
 
 # Extra cores whose systemid only names the vendor family but that accept this
@@ -161,6 +191,24 @@ PREFERRED = {
     # homebrew; LRPS2 (pcsx2_libretro.dll) hands back black frames for ELFs.
     "ps2": ("pcee2", "pcsx2", "swanstation", "lrps2"),
     "psp": ("ppsspp", "ppsspp_2021"),
+    "neogeocd": ("neocd", "fbneo"),
+    "segacd": ("genesis_plus_gx", "picodrive"),
+    "atarist": ("hatari", "hatarib", "hatari2014"),
+    "sega32x": ("picodrive",),
+    "vb": ("mednafen_vb",),
+    "vita": ("vita3k",),
+    "pokemini": ("pokemini",),
+    "x68000": ("px68k",),
+    "amiga": ("puae", "puae2021"),
+    "ps3": ("rpcs3",),
+    "pc88": ("quasi88",),
+    "cdi": ("same_cdi", "cdi2015"),
+    "pcfx": ("mednafen_pcfx",),
+    "3do": ("opera",),
+    "channelf": ("freechaf",),
+    "odyssey2": ("o2em",),
+    "xbox360": ("xenia_edge",),
+    "fmtowns": ("geartowns",),
 }
 
 

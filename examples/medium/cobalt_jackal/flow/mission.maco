@@ -1,0 +1,80 @@
+// COBALT JACKAL - mission setup and actor spawning.
+//
+// mission_setup() is called from WORLD for the first run and again from the
+// CameraAnchor after clear_scene() when restarting from GAME OVER / MISSION
+// CLEAR.  The CameraAnchor itself survives clear_scene(), so it is spawned
+// only in WORLD and never here.
+
+FUNCTION mission_setup() {
+#if MACONDO_DESKTOP
+    // Desktop VM platform solids come from the script map.
+    call(build_level_map);
+#else
+    // GB / GBC / NGPC / SNES read the packaged Tiled map.
+    set_tilemap(MAP_LEVEL);
+#endif
+    // Clear the projectile pool, entity table and level collision tables.
+    s5 = 0;
+    while (s5 < MAX_PROJECTILES) {
+        proj_x[s5] = 0;
+        proj_y[s5] = 0;
+        proj_meta[s5] = 0;
+        s5 += 1;
+    }
+    s5 = 0;
+    while (s5 < ENT_SLOT_COUNT) {
+        ent_state[s5] = 0;
+        s5 += 1;
+    }
+    call(init_level_data);
+
+    game_state = GAME_PLAY;
+    camera_x = 0;
+    game_frame = 0;
+    score = 0;
+    lives = START_LIVES;
+    weapon = WEAPON_RIFLE;
+    fire_cd = 0;
+    player_invuln = 0;
+    player_hit_pending = 0;
+    runners_alive = 0;
+    runner_serial = 0;
+    runner_spawn_timer = RUNNER_START_DELAY;
+
+    player_x = PLAYER_START_X;
+    player_y = PLAYER_START_Y;
+    player_vx = 0;
+    player_vy = 0;
+    player_state = PSTATE_IDLE;
+    player_facing = FACE_RIGHT;
+    player_aim = AIM_RIGHT;
+    player_grounded = 0;
+    player_onway = 0;
+    player_jump_hold = PLAYER_JUMP_HOLD;
+    player_graph = SPR_PLAYER_IDLE;
+    call(p_apply_stance);
+}
+
+FUNCTION mission_spawn_actors() {
+    spawn(Player, PLAYER_START_X, PLAYER_START_Y);
+    spawn(Turret, TURRET0_X, TURRET0_Y);
+    spawn(Turret, TURRET1_X, TURRET1_Y);
+    // Pickup ON_CREATE reads the kind from scratch s23 (spawn parameter).
+    s23 = PICKUP_KIND_S;
+    spawn(Pickup, PICKUP_S_X, PICKUP_S_Y);
+    s23 = PICKUP_KIND_L;
+    spawn(Pickup, PICKUP_L_X, PICKUP_L_Y);
+}
+
+// Entry point called once from WORLD.  All spawns and resource calls live
+// here so WORLD stays a single call (keeps the NGPC C89 exporter happy and
+// leaves no register temporaries in the world event).
+FUNCTION mission_start() {
+#if MACONDO_DESKTOP
+    load_resource(tile, TILE_LEVEL);
+#endif
+    call(mission_setup);
+    spawn(CameraAnchor, VIEW_W / 2, 120);
+    call(mission_spawn_actors);
+    play_music(MUSIC_THEME);
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="MACONDO: a retro game engine and compiler for 48 platforms and formats. Native exports, examples, open-source SDKs, emulators and complete documentation.">
+<meta name="description" content="MACONDO: a retro game engine and compiler for 73 platforms and formats. Native exports, examples, open-source SDKs, emulators and complete documentation.">
 <title>MACONDO — Complete engine documentation</title>
 <style>
 :root{
@@ -242,7 +242,7 @@ details p:last-child{margin-bottom:0}
     <p class="lead"><strong>MACONDO is a retro video game engine available for several platforms.</strong> It produces games that are <strong>100% native and optimized for the target console</strong>, ships with example games and getting-started documentation, works with most open-source development SDKs, and lets you <strong>test the games you create directly in an emulator</strong>.</p>
     <p class="lead">You write a readable <code>.maco</code> script; Macondo compiles it, converts the resources, translates it to native code and links it with the SDK of each console. The final ROM, disk or executable <strong>does not contain P-code or a virtual machine</strong>: it contains the game translated for that CPU.</p>
     <div class="hero-badges">
-      <span>Windows · Linux · macOS</span><span>48 targets</span><span>No VM in ROM</span><span>Open source SDK</span><span>Playable examples</span><span>GPL v2</span>
+      <span>Windows · Linux · macOS</span><span>73 targets</span><span>No VM in ROM</span><span>Open source SDK</span><span>Playable examples</span><span>GPL v2</span>
     </div>
     <div class="cta">
       <a class="btn btn-primary" href="#inicio-rapido">Start now</a>
@@ -251,7 +251,7 @@ details p:last-child{margin-bottom:0}
       <a class="btn btn-ghost" href="#ejemplos">Example games</a>
     </div>
     <ul class="hero-stats">
-      <li><b>48</b><span>--port targets and output formats</span></li>
+      <li><b>73</b><span>--port targets and output formats</span></li>
       <li><b>0</b><span>P-code or VM in native exports</span></li>
       <li><b>50 + 50</b><span>free chiptune music and effects</span></li>
       <li><b>20+</b><span>games and demos included</span></li>
@@ -1323,6 +1323,31 @@ if (score &gt; high_score) {
       <tr><td>Atari 2600</td><td><code>atari2600</code></td><td><code>.a26</code></td><td>Nano / 6502</td><td class="center">2</td><td>TIA</td><td>Beep TIA</td><td>RAM</td><td>Experimental</td></tr>
       <tr><td>Vectrex</td><td><code>vectrex</code></td><td><code>.vec</code></td><td>Nano / 6809</td><td class="center">8</td><td>Vectorial</td><td>Beep</td><td>RAM</td><td>Experimental</td></tr>
       <tr><td>Intellivision</td><td><code>intv</code></td><td><code>.int</code></td><td>Nano / CP1610</td><td class="center">4</td><td>STIC (GROM)</td><td>PSG</td><td>RAM</td><td>Experimental</td></tr>
+      <tr><td>Neo Geo CD</td><td><code>neogeocd</code>, <code>ngcd</code></td><td><code>.cue</code></td><td>naken_asm (68000)</td><td class="center">64</td><td>320×224</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 1)</td></tr>
+      <tr><td>Sega CD / Mega-CD</td><td><code>segacd</code>, <code>megacd</code></td><td><code>.cue</code></td><td>naken_asm (68000)</td><td class="center">64</td><td>320×224</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 1)</td></tr>
+      <tr><td>Atari ST / STE</td><td><code>atarist</code>, <code>st</code>, <code>ste</code></td><td><code>.st</code></td><td>naken_asm (68000)</td><td class="center">64</td><td>320×200</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 1)</td></tr>
+      <tr><td>Sega 32X</td><td><code>sega32x</code>, <code>32x</code></td><td><code>.32x</code></td><td>Genesis native AOT (SGDK)</td><td class="center">64</td><td>320×224</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 1)</td></tr>
+      <tr><td>Nokia N-Gage</td><td><code>ngage</code>, <code>n-gage</code></td><td><code>.sis</code></td><td>devkitARM (ARMv4T)</td><td class="center">64</td><td>176×208</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 2)</td></tr>
+      <tr><td>PlayStation Vita</td><td><code>vita</code>, <code>psvita</code></td><td><code>.vpk</code></td><td>devkitARM (ARMv7-A)</td><td class="center">64</td><td>320×240 (960×544)</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 2)</td></tr>
+      <tr><td>Virtual Boy</td><td><code>vb</code>, <code>virtualboy</code></td><td><code>.vb</code></td><td>V810 machine code</td><td class="center">64</td><td>384×224</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 2)</td></tr>
+      <tr><td>Playdate</td><td><code>playdate</code>, <code>pd</code></td><td><code>.pdx</code></td><td>devkitARM (Cortex-M7)</td><td class="center">64</td><td>400×240 (1-bit)</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 2)</td></tr>
+      <tr><td>Game &amp; Watch (STM32)</td><td><code>gw_stm32</code>, <code>gameandwatch</code></td><td><code>.bin</code></td><td>devkitARM (Cortex-M7)</td><td class="center">64</td><td>320×240 RGB565</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 2)</td></tr>
+      <tr><td>Pokémon Mini</td><td><code>pokemini</code>, <code>pm</code></td><td><code>.min</code></td><td>S1C88</td><td class="center">—</td><td>96×64</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 3)</td></tr>
+      <tr><td>TRS-80 CoCo</td><td><code>coco</code>, <code>trs80</code></td><td><code>.ccc</code></td><td>naken_asm (6809)</td><td class="center">—</td><td>256×192</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 3)</td></tr>
+      <tr><td>Sharp X68000</td><td><code>x68000</code>, <code>x68k</code></td><td><code>.xdf</code></td><td>naken_asm (68000)</td><td class="center">—</td><td>320×240</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 3)</td></tr>
+      <tr><td>Amiga / AGA</td><td><code>amiga</code>, <code>aga</code></td><td><code>.adf</code></td><td>naken_asm (68000)</td><td class="center">—</td><td>320×200</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 3)</td></tr>
+      <tr><td>PlayStation 3</td><td><code>ps3</code></td><td><code>.self</code></td><td>ELF64 + SCE FSELF</td><td class="center">—</td><td>320×240</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 3)</td></tr>
+      <tr><td>Xbox 360</td><td><code>xbox360</code>, <code>360</code>, <code>xenon</code></td><td><code>.xex</code></td><td>XEX2 (PowerPC64)</td><td class="center">—</td><td>320×240</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 4)</td></tr>
+      <tr><td>NEC PC-88</td><td><code>pc88</code>, <code>pc-88</code></td><td><code>.d88</code></td><td>z88dk (+pc88)</td><td class="center">—</td><td>320×200</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 4)</td></tr>
+      <tr><td>FM Towns</td><td><code>fmtowns</code>, <code>towns</code></td><td><code>.iso</code></td><td>DJGPP + IPL4</td><td class="center">—</td><td>320×240</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 4)</td></tr>
+      <tr><td>Philips CD-i</td><td><code>cdi</code>, <code>cd-i</code></td><td><code>.cue</code></td><td>naken_asm (68000)</td><td class="center">—</td><td>320×240</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 4)</td></tr>
+      <tr><td>PC-FX</td><td><code>pcfx</code>, <code>pc-fx</code></td><td><code>.cue</code></td><td>V810</td><td class="center">—</td><td>320×240</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 5)</td></tr>
+      <tr><td>3DO</td><td><code>3do</code>, <code>opera</code></td><td><code>.iso</code></td><td>devkitARM (ARMv3 BE)</td><td class="center">—</td><td>320×240</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 5)</td></tr>
+      <tr><td>TI-99/4A</td><td><code>ti99</code>, <code>ti994a</code></td><td><code>.bin</code></td><td>naken_asm (TMS9900)</td><td class="center">—</td><td>256×192</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 5)</td></tr>
+      <tr><td>Bally Astrocade</td><td><code>astrocade</code>, <code>bally</code></td><td><code>.bin</code></td><td>naken_asm (Z80)</td><td class="center">—</td><td>160×102</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 5)</td></tr>
+      <tr><td>Casio Loopy</td><td><code>loopy</code>, <code>casio-loopy</code></td><td><code>.bin</code></td><td>naken_asm (SH-1 BE)</td><td class="center">—</td><td>256×224</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 5)</td></tr>
+      <tr><td>Fairchild Channel F</td><td><code>channelf</code>, <code>ves</code></td><td><code>.bin</code></td><td>naken_asm (F8)</td><td class="center">—</td><td>128×64</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 5)</td></tr>
+      <tr><td>Odyssey 2 / Videopac</td><td><code>odyssey2</code>, <code>videopac</code></td><td><code>.bin</code></td><td>naken_asm (8048)</td><td class="center">—</td><td>160×200</td><td>PoC</td><td>RAM</td><td>Experimental (Phase 5)</td></tr>
     </tbody>
   </table></div>
 
@@ -1431,8 +1456,8 @@ if (score &gt; high_score) {
   <ol class="table-caption">
     <li><strong>8-bit:</strong> GB, GBC, NES, SMS, GG, PCE, SG-1000, ColecoVision, NGPC, MSX, Atari 8-bit/5200, Lynx, C64, WonderSwan, ZX, CPC, Apple II, BBC, VIC-20 and Atari 7800. Sprites: GB/GBC/NGPC limited to three opaque colors + transparency per tile 8×8; Apple II is monochrome; SG-1000/Coleco use monochrome sprites. Cell overlay only in GB, GBC, NES, SMS and GG. Language features: arrays up to 64 cells and parameterless <code>FUNCTION</code>/<code>call</code> are supported on the AOT path (non-recursive, up to 8 nested calls). Save: RAM unless the cartridge or media provides battery. Colors: hardware dependent; Apple II does not change its palette and SG-1000 performs a timed shutdown.</li>
     <li><strong>GBA · Genesis · SNES:</strong> full script maps on GBA and Genesis; SNES uses static Tiled and own collision. <code>map_solid_at</code> exists on GBA/Genesis; SNES uses its own collision routine. Audio: M8T on GBA/Genesis; SNES accepts WAV/M8T converted to BRR. Save: SRAM on GBA; RAM on Genesis/SNES. Arrays (per-port budget) and parameterless functions are supported by the AOT path; recursion is rejected.</li>
-    <li><strong>PS1 · Dreamcast · N64:</strong> Arrays and functions are supported (functions are non-recursive in AOT). OGG/MP3 PS1 and Dreamcast only, decoded on host. Save: VMU on Dreamcast, EEPROM on N64; PS1 has no certified save on this AOT path. TTF/OTF fonts: PS1 supports host-converted TTF/OTF; native Dreamcast/N64 exports use the built-in ASCII font unless a compatible VM project is used.</li>
-    <li><strong>Saturn · Jaguar · Neo Geo:</strong> Saturn and Neo Geo use PCM/WAV (Neo Geo converts to ADPCM-A); Jaguar uses <code>.m8t</code> synthesis. Save: BRAM on Saturn, EEPROM on Jaguar (AOT route holds records in RAM), BRAM/card on Neo Geo. Saturn supports writable script maps; Jaguar and Neo Geo use static Tiled. Arrays and functions are supported. TTF/OTF fonts are limited to the built-in ASCII atlas in native AOT.</li>
+    <li><strong>PS1 · Dreamcast · N64:</strong> Arrays and functions are supported (functions are non-recursive in AOT). OGG/MP3 PS1 and Dreamcast only, decoded on host. Save: VMU on Dreamcast, EEPROM on N64; PS1 has no certified save on this AOT path. Dreamcast and N64 also enable the shared <code>plat_console.c</code> desktop builtins (<code>start_scroll</code>, <code>stop_scroll</code>, <code>set_render_mode</code>, <code>get_render_mode</code>, <code>sprite_limit</code>, <code>culled_sprites</code>, <code>benchmark_metrics</code>, per-playback audio handles, <code>set_font</code> and string saves). TTF/OTF fonts: PS1 supports host-converted TTF/OTF; native Dreamcast/N64 exports use the built-in ASCII font unless a compatible VM project is used.</li>
+    <li><strong>Saturn · Jaguar · Neo Geo:</strong> Saturn and Neo Geo use PCM/WAV (Neo Geo converts to ADPCM-A); Jaguar uses <code>.m8t</code> synthesis. Save: BRAM on Saturn, EEPROM on Jaguar (AOT route holds records in RAM), BRAM/card on Neo Geo. Saturn supports writable script maps; Jaguar and Neo Geo use static Tiled. Saturn and Neo Geo also enable the shared <code>plat_console.c</code> desktop builtins (<code>start_scroll</code>, <code>stop_scroll</code>, <code>set_render_mode</code>, <code>get_render_mode</code>, <code>sprite_limit</code>, <code>culled_sprites</code>, <code>benchmark_metrics</code>, per-playback audio handles, <code>set_font</code> and string saves). Arrays and functions are supported. TTF/OTF fonts are limited to the built-in ASCII atlas in native AOT.</li>
     <li><strong>Nano:</strong> Atari 2600, Vectrex and Intellivision. Minimal subset: entities, input, comparisons, jumps, spawn/destroy, collision, variables, text and simple sound. Vectrex also supports <code>call</code>; Intellivision and Atari 2600 do not. No arrays, math, strings, maps, music or saving. Fades and styles are accepted as no-ops when they only affect presentation.</li>
     <li><strong>High-resource native group:</strong> MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android implement the desktop builtin set: arrays up to 4096 cells and <code>FUNCTION</code>/<code>call</code> (non-recursive, nesting 8), writable strings, scripted 40×15 maps, PCM and host-decoded OGG/MP3, TTF/OTF fonts rasterized at build time, per-playback audio control, <code>start_scroll</code>/<code>stop_scroll</code>, render information and clock-based <code>benchmark_metrics</code>. They use 64 entity slots and a 320×240 RGB565 staging canvas (scaled or fitted by the backend), link native C only (no VM or P-code), and expose persistent MCS3 saves on every target except NDS, where storage is currently disabled.</li>
   </ol>
@@ -1626,6 +1651,13 @@ if (score &gt; high_score) {
   <ul>
     <li>Debug-signed NativeActivity <code>.apk</code> for arm64-v8a (<code>minSdk 24</code>, <code>targetSdk 36</code>) with EGL/GLES2 320×240 canvas aspect-fitted to the screen.</li>
     <li>OpenSL ES PCM audio, keyboard/gamepad/touch input and app-private file storage for the MCS3 save. Only the arm64-v8a ABI is built by default.</li>
+  </ul>
+
+  <h3>Phase 1–5 R&amp;D / Experimental PoC targets</h3>
+  <ul>
+    <li><strong>Phase 1 (<code>neogeocd</code>, <code>segacd</code>, <code>atarist</code>, <code>sega32x</code>):</strong> Run AOT translation and asset deduplication; <code>sega32x</code> wraps the native Genesis 68k runtime and assets in a 32X ROM (sprites, Tiled scroll, HUD text, audio; validated in PicoDrive/BlastEm), while <code>neogeocd</code>, <code>segacd</code> and <code>atarist</code> assemble bootable PoC disc/floppy images via <code>naken_asm</code>.</li>
+    <li><strong>Phase 2 (<code>ngage</code>, <code>vita</code>, <code>vb</code>, <code>playdate</code>, <code>gw_stm32</code>):</strong> Run AOT translation and asset deduplication; ARM targets compile C with <code>devkitARM -O2</code>, and <code>vb</code> emits a 128 KiB V810 PoC ROM.</li>
+    <li><strong>Phase 3–5 (<code>pokemini</code>, <code>coco</code>, <code>x68000</code>, <code>amiga</code>, <code>ps3</code>, <code>xbox360</code>, <code>pc88</code>, <code>fmtowns</code>, <code>cdi</code>, <code>pcfx</code>, <code>3do</code>, <code>ti99</code>, <code>astrocade</code>, <code>loopy</code>, <code>channelf</code>, <code>odyssey2</code>):</strong> Bootable PoC ROMs, floppy/CD images and executable containers built with <code>naken_asm</code>, <code>z88dk -O2</code>, <code>djgpp -O2</code> and <code>devkitARM -Os</code>. Full game AOT runtime wiring is pending for these targets.</li>
   </ul>
 
   <h3>Common resources</h3>

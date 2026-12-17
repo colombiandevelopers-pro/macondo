@@ -1,0 +1,201 @@
+// COBALT JACKAL - shared constants (vertical slice)
+//
+// Design resolution: 256x240 (scalable).  Macondo maps each target to its own
+// script-space viewport (VIEW_W / VIEW_H); world/tile geometry is always real
+// pixels: 40x15 tiles of 16 px = 640x240.
+
+// ---------------------------------------------------------------------------
+// Asset IDs
+// ---------------------------------------------------------------------------
+#define SPR_PLAYER_IDLE 10
+#define SPR_PLAYER_RUN1 11
+#define SPR_PLAYER_RUN2 12
+#define SPR_PLAYER_BALL 13
+#define SPR_PLAYER_CROUCH 14
+#define SPR_AIM_MARKER 15
+
+#define SPR_BULLET_RIFLE 16
+#define SPR_BULLET_SPREAD 17
+#define SPR_BULLET_LASER_H 18
+#define SPR_BULLET_LASER_V 19
+#define SPR_BULLET_ENEMY 20
+#define SPR_RUNNER1 21
+#define SPR_RUNNER2 22
+// Turret sprites are the contiguous IDs 23..30 (SPR_TURRET_0 + aim octant);
+// the individual IDs 24..30 are declared literally in main.maco to keep the
+// macro table small.
+#define SPR_TURRET_0 23
+#define SPR_PICKUP_S 31
+#define SPR_PICKUP_L 32
+
+#define TILE_LEVEL 33
+#define MAP_LEVEL 34
+#define SPR_EXPLOSION1 35
+#define SPR_EXPLOSION2 36
+#define SPR_MUZZLE 37
+
+#if MACONDO_LOW_RESOURCE
+#define SFX_SHOT 40
+#define SFX_HIT 40
+#define SFX_HURT 40
+#define SFX_POWER 40
+#define SFX_CLEAR 40
+#else
+#define SFX_SHOT 40
+#define SFX_HIT 41
+#define SFX_HURT 42
+#define SFX_POWER 43
+#define SFX_CLEAR 44
+#endif
+#define MUSIC_THEME 50
+
+// ---------------------------------------------------------------------------
+// Target viewport and fixed vertical camera offset
+// ---------------------------------------------------------------------------
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#define VIEW_W 160
+#define VIEW_H 144
+#define CAM_Y 96
+#elif MACONDO_NGPC
+#define VIEW_W 160
+#define VIEW_H 152
+#define CAM_Y 88
+#elif MACONDO_GBA
+#define VIEW_W 240
+#define VIEW_H 160
+#define CAM_Y 80
+#elif MACONDO_SMS
+#define VIEW_W 256
+#define VIEW_H 192
+#define CAM_Y 48
+#elif MACONDO_PCE
+#define VIEW_W 256
+#define VIEW_H 224
+#define CAM_Y 16
+#elif MACONDO_GENESIS
+#define VIEW_W 320
+#define VIEW_H 224
+#define CAM_Y 16
+#else
+#define VIEW_W 320
+#define VIEW_H 240
+#define CAM_Y 0
+#endif
+
+// ---------------------------------------------------------------------------
+// World / tilemap geometry and camera (40x15 tiles of 16 px)
+// ---------------------------------------------------------------------------
+#define WORLD_PX_W 640
+#define WORLD_PX_H 240
+
+// Forward-only camera: the player can advance to ~65% of the view width
+// before the camera pushes forward; it never scrolls backwards.
+#define CAMERA_PUSH ((VIEW_W * 13) / 20)
+#define CAMERA_MAX (WORLD_PX_W - VIEW_W)
+#define PLAYER_CAM_MARGIN 8
+#define GOAL_X 600
+
+// ---------------------------------------------------------------------------
+// Player physics (fixed 60 Hz step, integer pixels per frame)
+// ---------------------------------------------------------------------------
+#define PLAYER_START_X 64
+#define PLAYER_START_Y 208
+
+#define PLAYER_SPEED 2
+#define PLAYER_GRAVITY 1
+#define PLAYER_JUMP_VEL -7
+#define PLAYER_JUMP_HOLD 5
+#define PLAYER_MAX_FALL 7
+
+#define STAND_W 10
+#define STAND_H 16
+#define CROUCH_W 10
+#define CROUCH_H 8
+#define BALL_W 8
+#define BALL_H 8
+
+#define PSTATE_IDLE 0
+#define PSTATE_RUN 1
+#define PSTATE_JUMP 2
+#define PSTATE_FALL 3
+#define PSTATE_CROUCH 4
+
+#define FACE_RIGHT 0
+#define FACE_LEFT 1
+
+// Eight aim directions (clockwise on screen, 0 = right)
+#define AIM_RIGHT 0
+#define AIM_DOWN_RIGHT 1
+#define AIM_DOWN 2
+#define AIM_DOWN_LEFT 3
+#define AIM_LEFT 4
+#define AIM_UP_LEFT 5
+#define AIM_UP 6
+#define AIM_UP_RIGHT 7
+
+#define PLAYER_KILL_Y 236
+#define START_LIVES 3
+#define INVULN_FRAMES 90
+
+// Game states
+#define GAME_PLAY 0
+#define GAME_OVER 1
+#define GAME_CLEAR 2
+
+// ---------------------------------------------------------------------------
+// Weapons
+// ---------------------------------------------------------------------------
+#define WEAPON_RIFLE 0
+#define WEAPON_SPREAD 1
+#define WEAPON_LASER 2
+
+#define RIFLE_SPEED 5
+#define LASER_SPEED 7
+#define ENEMY_BULLET_SPEED 2
+
+#define RIFLE_DELAY 6
+#define SPREAD_DELAY 12
+#define LASER_DELAY 10
+
+// ---------------------------------------------------------------------------
+// Enemies and pickups
+// ---------------------------------------------------------------------------
+#define RUNNER_SPEED 2
+#define RUNNER_JUMP_VEL -10
+#define RUNNER_GRAVITY 1
+#define RUNNER_START_DELAY 70
+#define RUNNER_INTERVAL 150
+
+#define TURRET_HP 3
+#define TURRET_FIRE_INTERVAL 75
+#define TURRET_HIT_CD 10
+
+#define TURRET0_X 168
+#define TURRET0_Y 202
+#define TURRET1_X 520
+#define TURRET1_Y 202
+
+#define PICKUP_KIND_S 1
+#define PICKUP_KIND_L 2
+#define PICKUP_S_X 128
+#define PICKUP_S_Y 126
+#define PICKUP_L_X 344
+#define PICKUP_L_Y 190
+
+// Hardware sprite budgets: the projectile pool always holds 16 bullets, but
+// small consoles draw fewer per frame so the player and nearby enemies are
+// never starved of OAM entries.
+#if MACONDO_NGPC
+#define MAX_DRAWN_BULLETS 3
+#define RUNNER_LIMIT 1
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_GG || MACONDO_SMS || MACONDO_PCE
+#define MAX_DRAWN_BULLETS 8
+#define RUNNER_LIMIT 2
+#else
+#define MAX_DRAWN_BULLETS 16
+#define RUNNER_LIMIT 3
+#endif
+
+// HUD and end-screen coordinates are layout literals inside
+// player_render_layer() (player.maco), selected with #if VIEW_W <= 176.
+// End-screen text is centred with (VIEW_W - text_px) / 2 at (VIEW_H/2).

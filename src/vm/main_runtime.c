@@ -517,7 +517,10 @@ int main(int argc, char** argv) {
 
     hal_init(320, 240, "Macondo Game Engine - Portable Executable");
 
-    while (!hal_should_close() && !hal_key_down(HAL_KEY_ESC)) {
+    /* The game owns the ESC action key (X on desktop fire layouts).  Window
+       close and the desktop's Escape quit shortcut are handled by
+       hal_should_close() instead of consuming HAL_KEY_ESC here. */
+    while (!hal_should_close()) {
         vm_step_frame(&vm);
         vm_render_frame(&vm);
     }

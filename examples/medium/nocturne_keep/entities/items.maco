@@ -1,54 +1,152 @@
-// Breakable candles and their pickups.  Candles are static wall decorations;
-// the whip is the only thing that can open them.
+// Breakable candles and their pickups.  A normal candle drops a heart; special
+// candles burn with a blue flame and release a relic for the shared Pickup
+// actor (heart, subweapon, rosary, potion or whip crest).
 
 ENTITY Candle {
     ON_CREATE {
-        graph = SPR_CANDLE;
+        v0 = candle_kind;
+        if (v0 == LOOT_HEART) {
+            graph = SPR_CANDLE;
+        } else {
+            graph = SPR_CANDLE_SPECIAL;
+        }
     }
 
     ON_UPDATE {
         if (game_state != 1) {
             graph = 0;
         } else {
-            graph = SPR_CANDLE;
+            if (v0 == LOOT_HEART) {
+                graph = SPR_CANDLE;
+            } else {
+                graph = SPR_CANDLE_SPECIAL;
+            }
             if (collision(Whip)) {
                 play_sound(SFX_HIT);
-                spawn(Heart, x, y);
+                pickup_kind = v0;
+                spawn(Pickup, x, y);
                 destroy();
             }
         }
     }
 }
 
-ENTITY Heart {
+ENTITY Pickup {
     ON_CREATE {
-        graph = SPR_HEART;
         v0 = 0;
+        v1 = pickup_kind;
+        if (v1 == LOOT_HEART) {
+            graph = SPR_HEART;
+        } else {
+            if (v1 == LOOT_DAGGER) {
+                graph = SPR_DAGGER;
+            } else {
+                if (v1 == LOOT_AXE) {
+                    graph = SPR_AXE;
+                } else {
+                    if (v1 == LOOT_HOLY) {
+                        graph = SPR_HOLY;
+                    } else {
+                        if (v1 == LOOT_ROSARY) {
+                            graph = SPR_ROSARY;
+                        } else {
+                            if (v1 == LOOT_POTION) {
+                                graph = SPR_POTION;
+                            } else {
+                                graph = SPR_CREST;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     ON_UPDATE {
         if (game_state != 1) {
             graph = 0;
         } else {
-            graph = SPR_HEART;
             v0 += 1;
-            if (v0 > 24) {
-                v0 = 0;
-            }
-            if (v0 % 12 < 6) {
-                y -= 1;
-            } else {
-                y += 1;
-            }
-            if (collision(Player)) {
-                if (hp < MAX_HP) {
-                    hp += 1;
-                } else {
-                    hearts += 1;
-                }
-                score += 50;
-                play_sound(SFX_HEART);
+            if (v0 > 600) {
                 destroy();
+            } else {
+                // Gentle hover (net vertical displacement is zero per cycle).
+                if (v0 % 16 < 8) {
+                    y -= 1;
+                } else {
+                    y += 1;
+                }
+                if (collision(Player)) {
+                    if (v1 == LOOT_HEART) {
+                        if (hp < MAX_HP) {
+                            hp += 1;
+                        } else {
+                            hearts += 1;
+                        }
+                        if (hearts > HEART_MAX) {
+                            hearts = HEART_MAX;
+                        }
+                        score += 50;
+                        play_sound(SFX_HEART);
+                    } else {
+                        if (v1 == LOOT_DAGGER) {
+                            subweapon = SUB_DAGGER;
+                            hearts += 2;
+                            if (hearts > HEART_MAX) {
+                                hearts = HEART_MAX;
+                            }
+                            score += 300;
+                            play_sound(SFX_CLEAR);
+                        } else {
+                            if (v1 == LOOT_AXE) {
+                                subweapon = SUB_AXE;
+                                hearts += 2;
+                                if (hearts > HEART_MAX) {
+                                    hearts = HEART_MAX;
+                                }
+                                score += 300;
+                                play_sound(SFX_CLEAR);
+                            } else {
+                                if (v1 == LOOT_HOLY) {
+                                    subweapon = SUB_HOLY;
+                                    hearts += 2;
+                                    if (hearts > HEART_MAX) {
+                                        hearts = HEART_MAX;
+                                    }
+                                    score += 300;
+                                    play_sound(SFX_CLEAR);
+                                } else {
+                                    if (v1 == LOOT_ROSARY) {
+                                        destroy_entities(Bat);
+                                        destroy_entities(Ghoul);
+                                        destroy_entities(Skeleton);
+#if !COMPACT_CAST
+                                        destroy_entities(Wraith);
+#endif
+                                        destroy_entities(Bone);
+                                        if (boss_active == 1) {
+                                            boss_hp -= 2;
+                                        }
+                                        invuln = INVULN_FRAMES;
+                                        score += 500;
+                                        play_sound(SFX_CLEAR);
+                                    } else {
+                                        if (v1 == LOOT_POTION) {
+                                            hp = MAX_HP;
+                                            score += 200;
+                                            play_sound(SFX_HEART);
+                                        } else {
+                                            whip_level = 1;
+                                            score += 500;
+                                            play_sound(SFX_CLEAR);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    destroy();
+                }
             }
         }
     }

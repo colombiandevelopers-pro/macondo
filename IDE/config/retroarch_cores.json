@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-14T17:19:50+00:00",
+  "generated": "2026-12-17T12:12:29+00:00",
   "retroarch": "C:\\RetroArch-Win64\\retroarch.exe",
   "cores_dir": "C:\\RetroArch-Win64\\cores",
   "info_dir": "C:\\RetroArch-Win64\\info",
@@ -1011,6 +1011,311 @@
           "display": "Sony - PlayStation Portable (PPSSPP)"
         }
       ]
+    },
+    "neogeocd": {
+      "label": "Neo Geo CD",
+      "default": "neocd_libretro.dll",
+      "cores": [
+        {
+          "file": "neocd_libretro.dll",
+          "id": "neocd",
+          "name": "NeoCD",
+          "display": "SNK - Neo Geo CD (NeoCD)"
+        }
+      ]
+    },
+    "segacd": {
+      "label": "Sega CD",
+      "default": "genesis_plus_gx_libretro.dll",
+      "cores": [
+        {
+          "file": "genesis_plus_gx_libretro.dll",
+          "id": "genesis_plus_gx",
+          "name": "Genesis Plus GX",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX)"
+        },
+        {
+          "file": "picodrive_libretro.dll",
+          "id": "picodrive",
+          "name": "PicoDrive",
+          "display": "Sega - MS/GG/MD/CD/32X (PicoDrive)"
+        },
+        {
+          "file": "clownmdemu_libretro.dll",
+          "id": "clownmdemu",
+          "name": "ClownMDEmu",
+          "display": "Sega - MD/CD (ClownMDEmu)"
+        },
+        {
+          "file": "genesis_plus_gx_wide_libretro.dll",
+          "id": "genesis_plus_gx_wide",
+          "name": "Genesis Plus GX Wide",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX Wide)"
+        },
+        {
+          "file": "blastem_libretro.dll",
+          "id": "blastem",
+          "name": "BlastEm",
+          "display": "Sega - MS/GG/MD/CD/32X (BlastEm)"
+        }
+      ]
+    },
+    "atarist": {
+      "label": "Atari ST / STE",
+      "default": "hatari_libretro.dll",
+      "cores": [
+        {
+          "file": "hatari_libretro.dll",
+          "id": "hatari",
+          "name": "hatari",
+          "display": "Atari - ST / STE / TT / Falcon (Hatari)"
+        },
+        {
+          "file": "hatarib_libretro.dll",
+          "id": "hatarib",
+          "name": "hatarib",
+          "display": "Atari - ST / STE / TT / Falcon (hatariB)"
+        },
+        {
+          "file": "hatari2014_libretro.dll",
+          "id": "hatari2014",
+          "name": "Hatari2014",
+          "display": "Atari - ST / STE / TT / Falcon (Hatari 2014)"
+        }
+      ]
+    },
+    "sega32x": {
+      "label": "Sega 32X",
+      "default": "picodrive_libretro.dll",
+      "cores": [
+        {
+          "file": "picodrive_libretro.dll",
+          "id": "picodrive",
+          "name": "PicoDrive",
+          "display": "Sega - MS/GG/MD/CD/32X (PicoDrive)"
+        },
+        {
+          "file": "blastem_libretro.dll",
+          "id": "blastem",
+          "name": "BlastEm",
+          "display": "Sega - MS/GG/MD/CD/32X (BlastEm)"
+        }
+      ]
+    },
+    "vb": {
+      "label": "Virtual Boy",
+      "default": "mednafen_vb_libretro.dll",
+      "cores": [
+        {
+          "file": "mednafen_vb_libretro.dll",
+          "id": "mednafen_vb",
+          "name": "Beetle VB",
+          "display": "Nintendo - Virtual Boy (Beetle VB)"
+        }
+      ]
+    },
+    "vita": {
+      "label": "PS Vita",
+      "default": "vita3k_libretro.dll",
+      "cores": [
+        {
+          "file": "vita3k_libretro.dll",
+          "id": "vita3k",
+          "name": "Vita3K",
+          "display": "Sony - PlayStation Vita (Vita3K)"
+        }
+      ]
+    },
+    "pokemini": {
+      "label": "Pokemon Mini",
+      "default": "pokemini_libretro.dll",
+      "cores": [
+        {
+          "file": "pokemini_libretro.dll",
+          "id": "pokemini",
+          "name": "PokeMini",
+          "display": "Nintendo - Pokemon Mini (PokeMini)"
+        }
+      ]
+    },
+    "x68000": {
+      "label": "Sharp X68000",
+      "default": "px68k_libretro.dll",
+      "cores": [
+        {
+          "file": "px68k_libretro.dll",
+          "id": "px68k",
+          "name": "PX68k",
+          "display": "Sharp - X68000 (PX68k)"
+        }
+      ]
+    },
+    "amiga": {
+      "label": "Amiga / AGA",
+      "default": "puae_libretro.dll",
+      "cores": [
+        {
+          "file": "puae_libretro.dll",
+          "id": "puae",
+          "name": "PUAE",
+          "display": "Commodore - Amiga (PUAE)"
+        },
+        {
+          "file": "puae2021_libretro.dll",
+          "id": "puae2021",
+          "name": "PUAE 2021",
+          "display": "Commodore - Amiga (PUAE 2021)"
+        },
+        {
+          "file": "amiberry_libretro.dll",
+          "id": "amiberry",
+          "name": "Amiberry",
+          "display": "Commodore - Amiga (Amiberry)"
+        }
+      ]
+    },
+    "ps3": {
+      "label": "PlayStation 3",
+      "default": "rpcs3_libretro.dll",
+      "cores": [
+        {
+          "file": "rpcs3_libretro.dll",
+          "id": "rpcs3",
+          "name": "RPCS3",
+          "display": "Sony - PlayStation 3 (RPCS3)"
+        }
+      ]
+    },
+    "pc88": {
+      "label": "NEC PC-88",
+      "default": "quasi88_libretro.dll",
+      "cores": [
+        {
+          "file": "quasi88_libretro.dll",
+          "id": "quasi88",
+          "name": "QUASI88",
+          "display": "NEC - PC-88 series (QUASI88)"
+        }
+      ]
+    },
+    "cdi": {
+      "label": "Philips CD-i",
+      "default": "same_cdi_libretro.dll",
+      "cores": [
+        {
+          "file": "same_cdi_libretro.dll",
+          "id": "same_cdi",
+          "name": "SAME CDi (Git)",
+          "display": "Philips - CDi (SAME CDi)"
+        }
+      ]
+    },
+    "pcfx": {
+      "label": "PC-FX",
+      "default": "mednafen_pcfx_libretro.dll",
+      "cores": [
+        {
+          "file": "mednafen_pcfx_libretro.dll",
+          "id": "mednafen_pcfx",
+          "name": "Beetle PC-FX",
+          "display": "NEC - PC-FX (Beetle PC-FX)"
+        }
+      ]
+    },
+    "3do": {
+      "label": "3DO",
+      "default": "opera_libretro.dll",
+      "cores": [
+        {
+          "file": "opera_libretro.dll",
+          "id": "opera",
+          "name": "Opera",
+          "display": "The 3DO Company - 3DO (Opera)"
+        }
+      ]
+    },
+    "channelf": {
+      "label": "Fairchild Channel F",
+      "default": "freechaf_libretro.dll",
+      "cores": [
+        {
+          "file": "freechaf_libretro.dll",
+          "id": "freechaf",
+          "name": "FreeChaF",
+          "display": "Fairchild - ChannelF (FreeChaF)"
+        }
+      ]
+    },
+    "odyssey2": {
+      "label": "Odyssey 2",
+      "default": "o2em_libretro.dll",
+      "cores": [
+        {
+          "file": "o2em_libretro.dll",
+          "id": "o2em",
+          "name": "O2EM",
+          "display": "Magnavox - Odyssey2 / Philips Videopac+ (O2EM)"
+        }
+      ]
+    },
+    "xbox360": {
+      "label": "Xbox 360",
+      "default": "xenia_edge_libretro.dll",
+      "cores": [
+        {
+          "file": "xenia_edge_libretro.dll",
+          "id": "xenia_edge",
+          "name": "Xenia Edge",
+          "display": "Microsoft - Xbox 360 (Xenia Edge)"
+        }
+      ]
+    },
+    "fmtowns": {
+      "label": "FM Towns",
+      "default": "geartowns_libretro.dll",
+      "cores": [
+        {
+          "file": "geartowns_libretro.dll",
+          "id": "geartowns",
+          "name": "Geartowns",
+          "display": "Fujitsu - FM Towns (Geartowns)"
+        }
+      ]
+    },
+    "ngage": {
+      "label": "Nokia N-Gage",
+      "default": "",
+      "cores": []
+    },
+    "playdate": {
+      "label": "Playdate",
+      "default": "",
+      "cores": []
+    },
+    "gw_stm32": {
+      "label": "Game & Watch (STM32)",
+      "default": "",
+      "cores": []
+    },
+    "coco": {
+      "label": "TRS-80 CoCo",
+      "default": "",
+      "cores": []
+    },
+    "ti99": {
+      "label": "TI-99/4A",
+      "default": "",
+      "cores": []
+    },
+    "astrocade": {
+      "label": "Bally Astrocade",
+      "default": "",
+      "cores": []
+    },
+    "loopy": {
+      "label": "Casio Loopy",
+      "default": "",
+      "cores": []
     }
   }
 }

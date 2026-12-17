@@ -37,7 +37,7 @@ def encode_rle16(values):
     return bytes(encoded)
 
 
-def build(assets, source, port):
+def build(assets, source, port, map_overlay=False):
     tms = port in ('sg1000', 'coleco', 'msx')
     sprites, maps, tileset, audio = [], [], None, {}
     for ident, kind, rel in assets:
@@ -75,6 +75,8 @@ def build(assets, source, port):
     if any(m[1] != solid for m in maps):
         raise ValueError('native maps must share solid tile properties')
     count = max((c for m in cells for c in m), default=0)
+    if tms and map_overlay and tileset:
+        count = max(count, (len(tileset[0]) // 16) * (len(tileset) // 16))
     lines = ['/* Generated native assets. */', '#include <stdint.h>',
              f'#define MACO_MAP_COUNT {len(maps)}', f'#define MACO_META_COUNT {count}',
              f'#define MACO_SPRITE_ID_MAX {max(i for i, _ in sprites)}',
@@ -110,7 +112,7 @@ def build(assets, source, port):
         if len(grids) > 256:
             raise ValueError('TMS9918 background exceeds 256 patterns')
         from tms_scroll_assets import generate
-        encoded, rows, level_rows = generate(grids, meta, cells, nearest, TMS_COLORS)
+        encoded, rows, level_rows, meta_patterns = generate(grids, meta, cells, nearest, TMS_COLORS)
         first_row = min((index // 40 * 2 for level in cells for index, cell in enumerate(level) if cell and index // 40 >= 4), default=29)
         address = 0x1800 + (first_row - 6) * 32
         lines += [f'#define MACO_BG_TILE_COUNT {len(encoded)}', f'#define MACO_SCROLL_ROW_COUNT {len(rows)}',
@@ -118,6 +120,8 @@ def build(assets, source, port):
                   f'#define MACO_SCROLL_VRAM_LO {address & 255}', f'#define MACO_SCROLL_VRAM_HI {(address >> 8) | 0x40}']
         lines += c_array('uint8_t', 'maco_bg_tiles', b''.join(p for p, _ in encoded))
         lines += c_array('uint8_t', 'maco_bg_colors', b''.join(c for _, c in encoded))
+        if map_overlay:
+            lines += c_array('uint8_t', 'maco_meta_tile', meta_patterns)
         lines += c_array('uint8_t', 'maco_scroll_data', b''.join(rows))
         for n in range(2):
             lines.append(f'static const uint8_t *const maco_scroll_rows_{n}[176] = {{')

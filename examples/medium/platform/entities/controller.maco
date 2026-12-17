@@ -22,7 +22,7 @@ ENTITY Controller {
                 load_resource(sprite, SPR_COIN_SPIN2);
                 load_resource(sprite, SPR_COIN_SPIN3);
                 set_tilemap(MAP_PLATFORM_1);
-#if !MACONDO_NES
+#if HAS_BACKGROUND
                 draw_background(SPR_BACKGROUND);
 #endif
                 score = 0;
@@ -64,7 +64,7 @@ ENTITY Controller {
                 unload_resource(sprite, SPR_COIN_SPIN1);
                 unload_resource(sprite, SPR_COIN_SPIN2);
                 unload_resource(sprite, SPR_COIN_SPIN3);
-#if !MACONDO_NES
+#if HAS_BACKGROUND
                 draw_background(SPR_BACKGROUND);
 #endif
                 v0 = 1;
@@ -97,7 +97,7 @@ ENTITY Controller {
             if (v1 == 1) {
                 clear_scene();
                 set_tilemap(MAP_PLATFORM_1);
-#if !MACONDO_NES
+#if HAS_BACKGROUND
                 draw_background(SPR_BACKGROUND);
 #endif
                 spawn(DemoPlayer, 48, 192);

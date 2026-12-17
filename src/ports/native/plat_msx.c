@@ -13,8 +13,9 @@
 
 __sfr __at(0x98) vdp_data;
 __sfr __at(0x99) vdp_cmd;
-__sfr __at(0xA0) psg_data;
-__sfr __at(0xA1) psg_addr;
+__sfr __at(0xA0) psg_addr;
+__sfr __at(0xA1) psg_data;
+__sfr __at(0xA2) psg_read;
 
 static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
@@ -25,12 +26,21 @@ static uint8_t loaded_level = 255, sprite_count, text_count;
 static uint8_t loaded_phase = 255;
 static int16_t loaded_col = -1;
 static uint8_t sat[32 * 4];
-typedef struct { const char *text; int16_t value, x, y; uint8_t number, col, row; } Text;
-static Text texts[8], shown[8];
+#define MAX_TEXTS 10
+typedef struct { const char *text; int16_t value; uint8_t x, y, number; } Text;
+static Text texts[MAX_TEXTS], shown[MAX_TEXTS];
 static uint8_t shown_count;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint16_t fade_frames, fade_left;
 static uint8_t fade_hidden, fade_in;
+#if MACO_MAP_OVERLAY
+#define OVERLAY_QUEUE 8
+#define OVERLAY_SCAN_BATCH 16
+static uint8_t ov_qx[OVERLAY_QUEUE], ov_qy[OVERLAY_QUEUE];
+static uint8_t ov_qcount, ov_scan, ov_scan_next;
+static int16_t ov_first;
+static uint8_t ov_phase;
+#endif
 
 static void address(uint16_t addr) { vdp_cmd = (uint8_t)addr; vdp_cmd = 0x40 | (addr >> 8); }
 static void reg(uint8_t index, uint8_t value) { vdp_cmd = value; vdp_cmd = 0x80 | index; }
@@ -86,8 +96,11 @@ void plat_init(void) {
     address(0x1800);
     for (uint16_t i = 0; i < 768; i++) vdp_data = 0;
     address(0x1b00); vdp_data = 208;
-    psg(7, 0x38);                       /* Tone A/B on, noise off. */
+    psg(7, 0xB8);                       /* Port A input, port B output, noise off. */
     psg(8, 0); psg(9, 0); psg(10, 0);
+#if MACO_MAP_OVERLAY
+    ov_qcount = 0; ov_scan = 0; ov_scan_next = 0; ov_first = 0; ov_phase = 0;
+#endif
     reg(1, 0xc2);
 }
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
@@ -110,14 +123,14 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     sat[n + 3] = maco_sprite_color[slot] | (x < 0 ? 0x80 : 0);
 }
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
-    if (!text || text_count == 8 || x < 0 || y < 0 || x >= 320 || y >= 240) return;
+    if (!text || text_count == MAX_TEXTS || x < 0 || y < 0 || x >= 256 || y >= 192) return;
     texts[text_count].text = text; texts[text_count].number = 0;
-    texts[text_count].x = x; texts[text_count++].y = y;
+    texts[text_count].x = (uint8_t)x; texts[text_count++].y = (uint8_t)y;
 }
 void maco_draw_int(int16_t value, int16_t x, int16_t y) {
-    if (text_count == 8 || x < 0 || y < 0 || x >= 320 || y >= 240) return;
+    if (text_count == MAX_TEXTS || x < 0 || y < 0 || x >= 256 || y >= 192) return;
     texts[text_count].value = value; texts[text_count].number = 1;
-    texts[text_count].x = x; texts[text_count++].y = y;
+    texts[text_count].x = (uint8_t)x; texts[text_count++].y = (uint8_t)y;
 }
 /* Z80 OTIR writes are 21 cycles apart, satisfying TMS9918 timing.
    Precomputed row-major map data removes per-cell arithmetic. */
@@ -200,6 +213,61 @@ static void draw_level(uint8_t level, int16_t first, uint8_t phase) {
         for (uint8_t row = 2; row < 24; row++) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
     } else view_copy((level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + MACO_SCROLL_FIRST_ROW - 8, (uint8_t)first);
 }
+static void clear_hud_rows(void) {
+    for (uint8_t row = 0; row < 8; row++) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
+}
+#if MACO_MAP_OVERLAY
+uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
+    if (tx >= 40 || ty >= 15) return 0;
+    return maco_platform_level ? maco_map_1[(uint16_t)ty * 40 + tx]
+                               : maco_map_0[(uint16_t)ty * 40 + tx];
+}
+static void write_overlay_cell(uint8_t tx, uint8_t ty) {
+    uint8_t meta, r, c;
+    if (!maco_overlay_active || ov_phase) return;
+    meta = (uint8_t)maco_map_get(tx, ty);
+    for (r = 0; r < 2; r++) {
+        int16_t row = (int16_t)8 + (int16_t)ty * 2 + r - MACO_SCROLL_FIRST_ROW;
+        if (row < 8 || row >= 24) continue;
+        for (c = 0; c < 2; c++) {
+            int16_t col = (int16_t)tx * 2 + c - ov_first;
+            if (col < 0 || col >= 32) continue;
+            address(0x1800 + (uint16_t)row * 32 + (uint16_t)col);
+            vdp_data = maco_meta_tile[meta * 4 + r * 2 + c];
+        }
+    }
+}
+void plat_map_dirty(uint8_t tx, uint8_t ty) {
+    if (tx >= 40 || ty >= 15) return;
+    if (ov_scan) { ov_scan_next = 0; return; }
+    for (uint8_t i = 0; i < ov_qcount; i++)
+        if (ov_qx[i] == tx && ov_qy[i] == ty) return;
+    if (ov_qcount >= OVERLAY_QUEUE) {
+        ov_qcount = 0; ov_scan = 1; ov_scan_next = 0;
+        return;
+    }
+    ov_qx[ov_qcount] = tx; ov_qy[ov_qcount] = ty; ov_qcount++;
+}
+void plat_map_dirty_all(void) {
+    ov_qcount = 0; ov_scan = 1; ov_scan_next = 0;
+}
+static void reset_overlay_scan(void) {
+    ov_qcount = 0; ov_scan = 1; ov_scan_next = 0;
+}
+static void flush_overlay(void) {
+    uint8_t i, n;
+    for (i = 0; i < ov_qcount; i++) write_overlay_cell(ov_qx[i], ov_qy[i]);
+    ov_qcount = 0;
+    if (!ov_scan) return;
+    n = maco_overlay_patch_count();
+    for (i = 0; i < OVERLAY_SCAN_BATCH && ov_scan_next < n; i++, ov_scan_next++) {
+        uint16_t word = maco_overlay_patch_word(ov_scan_next);
+        if (((word >> 10) & 0x3F) == 63) continue;
+        write_overlay_cell((uint8_t)(word & 0x3F), (uint8_t)((word >> 6) & 0x0F));
+    }
+    if (ov_scan_next >= n) ov_scan = 0;
+}
+#endif
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t level = tiled ? maco_platform_level : 255;
     if (!tiled) scroll_x = 0;
@@ -212,41 +280,49 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         Text *a = &texts[i], *b = &shown[i];
         if (a->text != b->text || a->value != b->value || a->x != b->x || a->y != b->y || a->number != b->number) text_changed = 1;
     }
-    uint8_t changed = first != loaded_col || phase != loaded_phase || level != loaded_level || text_changed;
-    if (changed) draw_level(level, first, phase);
-    if (text_changed) {
-        row_copy(0x1800, blank_row); row_copy(0x1820, blank_row);
-        for (uint8_t i = 0; i < shown_count; i++) if (shown[i].y >= 20) {
-            uint8_t row = shown[i].row;
-            if (row < MACO_SCROLL_FIRST_ROW - 6) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
-        }
+    uint8_t level_changed = first != loaded_col || phase != loaded_phase || level != loaded_level;
+#if MACO_MAP_OVERLAY
+    ov_first = first; ov_phase = phase;
+#endif
+    if (level_changed) {
+        draw_level(level, first, phase);
+        clear_hud_rows();
+        loaded_col = first; loaded_level = level; loaded_phase = phase;
+#if MACO_MAP_OVERLAY
+        if (level != 255 && maco_overlay_active) reset_overlay_scan();
+#endif
     }
-    loaded_col = first; loaded_level = level; loaded_phase = phase;
-    for (uint8_t i = 0; i < text_count && changed; i++) {
-        if (!text_changed && texts[i].y < 20) continue;
-        uint8_t col, row;
-        if (i < shown_count && texts[i].x == shown[i].x && texts[i].y == shown[i].y) {
-            col = shown[i].col; row = shown[i].row;
-        } else { col = texts[i].x / 10; row = texts[i].y / 10; }
-        texts[i].col = col; texts[i].row = row;
-        shown[i] = texts[i];
-        char buf[7]; const char *str = texts[i].text;
-        if (texts[i].number) {
-            uint16_t v = texts[i].value < 0 ? -(uint16_t)texts[i].value : texts[i].value;
-            uint8_t n = 6; buf[n] = 0;
-            do { buf[--n] = '0' + v % 10; v /= 10; } while (v);
-            if (texts[i].value < 0) buf[--n] = '-';
-            str = buf + n;
-        }
-        address(0x1800 + (uint16_t)row * 32 + col);
-        while (*str && col++ < 32) {
-            uint8_t c = *str++;
-            if (c >= 'a' && c <= 'z') c -= 32;
-            if (c < 32 || c > 95) c = '?';
-            vdp_data = 1 + c - 32;
-        }
+    if (text_changed && !level_changed) {
+        if (level == 255) draw_level(255, first, phase);
+        clear_hud_rows();
     }
-    shown_count = text_count;
+    if (level_changed || text_changed) {
+        for (uint8_t i = 0; i < text_count; i++) {
+            uint8_t col = texts[i].x >> 3;
+            uint8_t row = texts[i].y >> 3;
+            if (row >= 24) { shown[i] = texts[i]; continue; }
+            char buf[7]; const char *str = texts[i].text;
+            if (texts[i].number) {
+                uint16_t v = texts[i].value < 0 ? -(uint16_t)texts[i].value : texts[i].value;
+                uint8_t n = 6; buf[n] = 0;
+                do { buf[--n] = '0' + v % 10; v /= 10; } while (v);
+                if (texts[i].value < 0) buf[--n] = '-';
+                str = buf + n;
+            }
+            address(0x1800 + (uint16_t)row * 32 + col);
+            while (*str && col++ < 32) {
+                uint8_t c = *str++;
+                if (c >= 'a' && c <= 'z') c -= 32;
+                if (c < 32 || c > 95) c = '?';
+                vdp_data = 1 + c - 32;
+            }
+            shown[i] = texts[i];
+        }
+        shown_count = text_count;
+    }
+#if MACO_MAP_OVERLAY
+    if (level != 255 && maco_overlay_active) flush_overlay();
+#endif
     sat[sprite_count * 4] = 208;
     sat_copy(sprite_count * 4 + 1);
     if (fade_left) {
@@ -255,17 +331,18 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     }
     reg(1, fade_hidden ? 0x82 : 0xc2);
     audio_tick();
-    /* PSG register 14: active-low direction bits for both ports; register 15
-       carries the two triggers. Only port 1 is mapped to the engine keys. */
-    psg_addr = 14; uint8_t pad = psg_data;
-    psg_addr = 15; uint8_t buttons = psg_data;
+    /* Register 15 selects general port 1 in standard joystick mode; register
+       14 returns active-low up/down/left/right and triggers A/B in bits 0..5.
+       On MSX register data is read from port 0xA2 (0xA1 is write-only). */
+    psg_addr = 15; psg_data = 0x0F;
+    psg_addr = 14; uint8_t pad = psg_read;
     uint8_t next = 0;
     if (!(pad & 0x01)) next |= 4;
     if (!(pad & 0x02)) next |= 8;
     if (!(pad & 0x04)) next |= 1;
     if (!(pad & 0x08)) next |= 2;
-    if (!(buttons & 0x10)) next |= 16 | 64;
-    if (!(buttons & 0x40)) next |= 32;
+    if (!(pad & 0x10)) next |= 16 | 64;
+    if (!(pad & 0x20)) next |= 32;
     pressed = next & ~keys; keys = next;
 }
 void plat_clear_scene(void) { loaded_level = 254; }

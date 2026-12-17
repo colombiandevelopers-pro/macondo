@@ -21,8 +21,27 @@ def encode(grid, nearest, colors):
 def generate(grids, meta, maps, nearest, colors):
     # Preserve ASCII slots 1..64. The remaining patterns are deduplicated,
     # including shifted combinations at real map tile boundaries.
+    # Slots 0..64 are reserved: 0 is blank and 1..64 are the fixed ASCII
+    # glyph order used by maco_draw_text().  Keep duplicate glyph patterns in
+    # those slots (the lookup still points shared patterns at their first
+    # slot).
     encoded = [encode(g, nearest, colors) for g in grids[:65]]
     lookup = {v: i for i, v in reversed(list(enumerate(encoded)))}
+
+    def add_tile(tile):
+        existing = lookup.get(tile)
+        if existing is not None:
+            return existing
+        index = len(encoded)
+        if index >= 256:
+            raise ValueError('TMS9918 background needs more than 256 patterns; simplify the tileset')
+        encoded.append(tile)
+        lookup[tile] = index
+        return index
+    # Encode every metatile quarter up front so map-overlay targets can patch
+    # cells with any tile from the sheet, including tiles absent from the base
+    # Tiled map.
+    meta_patterns = [add_tile(encode(grids[g], nearest, colors)) for g in meta]
     rows, row_lookup, levels = [], {}, []
     blank = grids[0]
     encoded_grids = {}
@@ -40,15 +59,11 @@ def generate(grids, meta, maps, nearest, colors):
                     tile = encoded_grids.get(grid_key)
                     if tile is None:
                         tile = encode(grid, nearest, colors); encoded_grids[grid_key] = tile
-                    if tile not in lookup:
-                        lookup[tile] = len(encoded); encoded.append(tile)
-                    if lookup[tile] >= 256:
-                        raise ValueError('TMS9918 smooth scroll needs more than 256 patterns; simplify the tileset')
-                    line.append(lookup[tile])
+                    line.append(add_tile(tile))
                 phases.extend(line)
             key = bytes(phases)
             if key not in row_lookup:
                 row_lookup[key] = len(rows); rows.append(key)
             level_rows.append(row_lookup[key])
         levels.append(level_rows)
-    return encoded, rows, levels
+    return encoded, rows, levels, meta_patterns

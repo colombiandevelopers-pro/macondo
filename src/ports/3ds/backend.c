@@ -1,4 +1,4 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+﻿/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
 
 /* Native Nintendo 3DS backend. The shared rasterizer targets a 320x240 RGB565
  * staging canvas that is centred in the 400x240 top framebuffer. Audio uses
@@ -134,7 +134,7 @@ uint8_t console_input_poll(void) {
     if (buttons & KEY_DRIGHT) keys |= 1u << HAL_KEY_RIGHT;
     if (buttons & KEY_DUP) keys |= 1u << HAL_KEY_UP;
     if (buttons & KEY_DDOWN) keys |= 1u << HAL_KEY_DOWN;
-    if (buttons & (KEY_A | KEY_X)) keys |= 1u << HAL_KEY_FIRE;
+    if (buttons & KEY_A) keys |= 1u << HAL_KEY_FIRE;
     if (buttons & KEY_B) keys |= 1u << HAL_KEY_ESC;
     if (buttons & KEY_START) keys |= 1u << HAL_KEY_ENTER;
     return keys;

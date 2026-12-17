@@ -93,6 +93,24 @@ CORE_VALUES = {
     'pcsx2_renderer': 'Software (SW)',
     'vice_vic20_memory_expansions': '24kB',
     'applewin_machine': 'Apple //e (enhanced)',
+    # Hatari: deterministic headless Atari ST validation. Fast floppy keeps
+    # boot-sector payload loads from dominating probe time, floppy/OSK sound
+    # stays out of captured audio, and RetroPad Fire 2 emits Space (ENTER).
+    'hatari_fast_floppy': 'enabled',
+    'hatari_floppy_sound': 'disabled',
+    'hatari_vkbd': 'disabled',
+    'hatari_joystick_jump_fire2': 'disabled',
+    # Quasi88: deterministic PC-8801mkIISR-class V2 machine at 8 MHz with an
+    # OPNA board; disabling FDC wait keeps bootable .d88 probes fast.
+    'q88_basic_mode': 'N88 V2',
+    'q88_sub_cpu_mode': '0',
+    'q88_cpu_clock': '8',
+    'q88_sound_board': 'OPNA',
+    'q88_use_fdc_wait': 'disabled',
+    'q88_screen_size': 'full',
+    'q88_pcg-8100': 'disabled',
+    'q88_rumble': 'disabled',
+    'q88_save_to_disk_image': 'disabled',
 }
 
 
@@ -184,6 +202,7 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
     save_bytes = system_dir.encode('utf-8')
     value_cache = {}
     variable_defaults = {}
+    runtime_options_pending = [True]
 
     ENV = ctypes.CFUNCTYPE(ctypes.c_bool, ctypes.c_uint, ctypes.c_void_p)
     VIDEO = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint, ctypes.c_size_t)
@@ -263,7 +282,11 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
         if cmd == RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK:
             return False
         if cmd == RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
-            ctypes.cast(data, ctypes.POINTER(ctypes.c_bool))[0] = False
+            # Let cores that separate boot and runtime options (Hatari) apply
+            # CORE_VALUES overrides once on the first frame.
+            pending = runtime_options_pending[0]
+            runtime_options_pending[0] = False
+            ctypes.cast(data, ctypes.POINTER(ctypes.c_bool))[0] = pending
             return True
         if cmd == RETRO_ENVIRONMENT_GET_VARIABLE:
             var = ctypes.cast(data, ctypes.POINTER(RetroVariable)).contents

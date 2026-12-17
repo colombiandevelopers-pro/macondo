@@ -179,9 +179,9 @@ uint8_t console_input_poll(void) {
         if (pad.Buttons & PSP_CTRL_RIGHT) next |= 1u << HAL_KEY_RIGHT;
         if (pad.Buttons & PSP_CTRL_UP) next |= 1u << HAL_KEY_UP;
         if (pad.Buttons & PSP_CTRL_DOWN) next |= 1u << HAL_KEY_DOWN;
-        if (pad.Buttons & (PSP_CTRL_CROSS | PSP_CTRL_SQUARE)) next |= 1u << HAL_KEY_FIRE;
-        if (pad.Buttons & (PSP_CTRL_CIRCLE | PSP_CTRL_SELECT)) next |= 1u << HAL_KEY_ESC;
-        if (pad.Buttons & (PSP_CTRL_START | PSP_CTRL_TRIANGLE)) next |= 1u << HAL_KEY_ENTER;
+        if (pad.Buttons & PSP_CTRL_CROSS) next |= 1u << HAL_KEY_FIRE;
+        if (pad.Buttons & (PSP_CTRL_CIRCLE | PSP_CTRL_SQUARE)) next |= 1u << HAL_KEY_ESC;
+        if (pad.Buttons & PSP_CTRL_START) next |= 1u << HAL_KEY_ENTER;
     }
     keys = next;
     return keys;

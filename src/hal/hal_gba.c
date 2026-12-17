@@ -68,8 +68,8 @@ bool hal_key_down(HalKey key) {
         case HAL_KEY_RIGHT: return (k & KEY_RIGHT) != 0;
         case HAL_KEY_UP: return (k & KEY_UP) != 0;
         case HAL_KEY_DOWN: return (k & KEY_DOWN) != 0;
-        case HAL_KEY_FIRE: return (k & (KEY_A | KEY_B)) != 0;
-        case HAL_KEY_ESC: return (k & KEY_START) != 0;
+        case HAL_KEY_FIRE: return (k & KEY_A) != 0;
+        case HAL_KEY_ESC: return (k & (KEY_B | KEY_SELECT)) != 0;
         case HAL_KEY_ENTER: return (k & KEY_START) != 0;
         default: return false;
     }

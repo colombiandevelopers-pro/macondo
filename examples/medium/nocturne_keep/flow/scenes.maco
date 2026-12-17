@@ -12,10 +12,24 @@ FUNCTION reserve_platform_slots() {
 }
 
 FUNCTION draw_backdrop() {
-#if BG_CAPABLE
-    draw_background(SPR_BACKDROP);
+#if MACONDO_DESKTOP
+    if (level == 0) {
+        draw_background(SPR_BACKDROP, 0);
+        draw_background(SPR_BG_FAR, 2);
+        draw_background(SPR_BG_NEAR, 1);
+    } else {
+        draw_background(SPR_BACKDROP_CRYPT, 0);
+        draw_background(SPR_CRYPT_FAR, 2);
+        draw_background(SPR_CRYPT_NEAR, 1);
+    }
+#elif BG_CAPABLE
+    if (level == 0) {
+        draw_background(SPR_BACKDROP);
+    } else {
+        draw_background(SPR_BACKDROP_CRYPT);
+    }
 #else
-    // The Tiled keep already contains its scenery on single-layer targets.
+    // Single-layer targets keep the scenery inside the Tiled keep.
     level_number = level_number;
 #endif
 }
@@ -25,6 +39,12 @@ FUNCTION show_title() {
     game_state = 0;
     level = 0;
     level_number = 1;
+    boss_active = 0;
+    boss_intro = 0;
+    intro_timer = 0;
+    clear_timer = 0;
+    wave = 0;
+    next_wave_x = 0;
 #if MACONDO_DESKTOP
     call(build_keep_map_1);
 #else
@@ -38,36 +58,262 @@ FUNCTION start_game() {
     lives = START_LIVES;
     hp = START_HP;
     hearts = 0;
+    subweapon = SUB_DAGGER;
+    whip_level = 0;
+    next_life_score = 10000;
     level = 0;
     level_start_x = LEVEL1_START_X;
+    checkpoint_x = LEVEL1_START_X;
     call(start_level);
 }
 
-FUNCTION spawn_level_entities() {
-    if (level == 0) {
-        spawn(Bat, 144, 104);
-        spawn(Bat, 320, 88);
-        spawn(Bat, 464, 96);
-        spawn(Ghoul, 192, PLAYER_Y);
-        spawn(Ghoul, 384, PLAYER_Y);
-        spawn(Skeleton, 280, PLAYER_Y);
-        spawn(Skeleton, 480, PLAYER_Y);
-        spawn(Candle, 96, 184);
-        spawn(Candle, 256, 168);
-        spawn(Candle, 432, 168);
-        spawn(Boss, LEVEL1_BOSS_X, 120);
+// Place a candle at (spawn_x, spawn_y) using the already selected candle_kind.
+FUNCTION put_candle() {
+    spawn(Candle, spawn_x, spawn_y);
+}
+
+// Whip with one segment, or a longer chain after collecting the Crest.
+FUNCTION fire_whip() {
+    attack_timer = ATTACK_FRAMES;
+    play_sound(SFX_WHIP);
+    if (player_facing == 0) {
+        if (whip_level == 0) {
+            whip_part = 1;
+            spawn(Whip, player_x + 16, player_y);
+        } else {
+            whip_part = 0;
+            spawn(Whip, player_x + 16, player_y);
+#if COMPACT_CAST
+            whip_part = 1;
+            spawn(Whip, player_x + 28, player_y);
+#else
+            whip_part = 0;
+            spawn(Whip, player_x + 28, player_y);
+            whip_part = 1;
+            spawn(Whip, player_x + 40, player_y);
+#endif
+        }
     } else {
-        spawn(Bat, 160, 96);
-        spawn(Bat, 340, 72);
-        spawn(Bat, 480, 96);
-        spawn(Ghoul, 200, PLAYER_Y);
-        spawn(Ghoul, 400, PLAYER_Y);
-        spawn(Skeleton, 288, PLAYER_Y);
-        spawn(Skeleton, 488, PLAYER_Y);
-        spawn(Candle, 112, 168);
-        spawn(Candle, 272, 184);
-        spawn(Candle, 448, 168);
-        spawn(Boss, LEVEL2_BOSS_X, 120);
+        if (whip_level == 0) {
+            whip_part = 1;
+            spawn(Whip, player_x - 16, player_y);
+        } else {
+            whip_part = 0;
+            spawn(Whip, player_x - 16, player_y);
+#if COMPACT_CAST
+            whip_part = 1;
+            spawn(Whip, player_x - 28, player_y);
+#else
+            whip_part = 0;
+            spawn(Whip, player_x - 28, player_y);
+            whip_part = 1;
+            spawn(Whip, player_x - 40, player_y);
+#endif
+        }
+    }
+}
+
+// Down fires the selected relic subweapon, spending hearts as ammo.
+FUNCTION fire_shot() {
+    if (subweapon == SUB_DAGGER) {
+        if (hearts >= COST_DAGGER) {
+            hearts -= COST_DAGGER;
+            shot_kind = SUB_DAGGER;
+            play_sound(SFX_WHIP);
+            if (player_facing == 0) {
+                spawn(Shot, player_x + 12, player_y - 2);
+            } else {
+                spawn(Shot, player_x - 12, player_y - 2);
+            }
+        }
+    } else {
+        if (subweapon == SUB_AXE) {
+            if (hearts >= COST_AXE) {
+                hearts -= COST_AXE;
+                shot_kind = SUB_AXE;
+                play_sound(SFX_WHIP);
+                if (player_facing == 0) {
+                    spawn(Shot, player_x + 6, player_y - 10);
+                } else {
+                    spawn(Shot, player_x - 6, player_y - 10);
+                }
+            }
+        } else {
+#if !COMPACT_CAST
+            if (hearts >= COST_HOLY) {
+                hearts -= COST_HOLY;
+                shot_kind = SUB_HOLY;
+                play_sound(SFX_WHIP);
+                if (player_facing == 0) {
+                    spawn(Shot, player_x + 10, player_y - 6);
+                } else {
+                    spawn(Shot, player_x - 10, player_y - 6);
+                }
+            }
+#else
+            hearts = hearts;
+#endif
+        }
+    }
+}
+
+FUNCTION spawn_wave() {
+    if (wave == 0) {
+        if (level == 0) {
+#if COMPACT_CAST
+            next_wave_x = 150;
+            candle_kind = LOOT_CREST;
+            spawn_x = 88;
+            spawn_y = 196;
+            call(put_candle);
+            spawn(Ghoul, 160, PLAYER_Y);
+#else
+            next_wave_x = 130;
+            candle_kind = LOOT_HEART;
+            spawn_x = 72;
+            spawn_y = 148;
+            call(put_candle);
+            candle_kind = LOOT_CREST;
+            spawn_x = 168;
+            spawn_y = 148;
+            call(put_candle);
+            spawn(Bat, 150, 108);
+            spawn(Ghoul, 208, PLAYER_Y);
+#endif
+        } else {
+#if COMPACT_CAST
+            next_wave_x = 150;
+            candle_kind = LOOT_DAGGER;
+            spawn_x = 88;
+            spawn_y = 196;
+            call(put_candle);
+            spawn(Bat, 160, 104);
+#else
+            next_wave_x = 140;
+            candle_kind = LOOT_HEART;
+            spawn_x = 72;
+            spawn_y = 172;
+            call(put_candle);
+            candle_kind = LOOT_DAGGER;
+            spawn_x = 152;
+            spawn_y = 140;
+            call(put_candle);
+            spawn(Bat, 160, 104);
+            spawn(Ghoul, 200, PLAYER_Y);
+#endif
+        }
+    } else {
+        if (wave == 1) {
+            if (level == 0) {
+#if COMPACT_CAST
+                next_wave_x = 300;
+                spawn(Skeleton, 264, PLAYER_Y);
+#else
+                next_wave_x = 280;
+                candle_kind = LOOT_AXE;
+                spawn_x = 232;
+                spawn_y = 124;
+                call(put_candle);
+                candle_kind = LOOT_HEART;
+                spawn_x = 312;
+                spawn_y = 148;
+                call(put_candle);
+                spawn(Skeleton, 264, PLAYER_Y);
+                spawn(Bat, 296, 88);
+#endif
+            } else {
+#if COMPACT_CAST
+                next_wave_x = 300;
+                spawn(Skeleton, 264, PLAYER_Y);
+#else
+                next_wave_x = 270;
+                candle_kind = LOOT_HEART;
+                spawn_x = 232;
+                spawn_y = 172;
+                call(put_candle);
+                candle_kind = LOOT_ROSARY;
+                spawn_x = 312;
+                spawn_y = 124;
+                call(put_candle);
+                spawn(Skeleton, 264, PLAYER_Y);
+                spawn(Wraith, 288, 112);
+#endif
+            }
+        } else {
+            if (wave == 2) {
+                if (level == 0) {
+#if COMPACT_CAST
+                    next_wave_x = 9999;
+                    candle_kind = LOOT_AXE;
+                    spawn_x = 352;
+                    spawn_y = 196;
+                    call(put_candle);
+#else
+                    next_wave_x = 400;
+                    candle_kind = LOOT_HEART;
+                    spawn_x = 408;
+                    spawn_y = 124;
+                    call(put_candle);
+                    candle_kind = LOOT_ROSARY;
+                    spawn_x = 472;
+                    spawn_y = 148;
+                    call(put_candle);
+                    spawn(Ghoul, 352, PLAYER_Y);
+                    spawn(Skeleton, 432, PLAYER_Y);
+                    spawn(Wraith, 456, 112);
+#endif
+                } else {
+#if COMPACT_CAST
+                    next_wave_x = 9999;
+                    candle_kind = LOOT_AXE;
+                    spawn_x = 360;
+                    spawn_y = 196;
+                    call(put_candle);
+#else
+                    next_wave_x = 410;
+                    candle_kind = LOOT_AXE;
+                    spawn_x = 392;
+                    spawn_y = 156;
+                    call(put_candle);
+                    candle_kind = LOOT_HEART;
+                    spawn_x = 472;
+                    spawn_y = 124;
+                    call(put_candle);
+                    spawn(Ghoul, 360, PLAYER_Y);
+                    spawn(Skeleton, 424, PLAYER_Y);
+                    spawn(Bat, 456, 88);
+#endif
+                }
+            } else {
+                next_wave_x = 9999;
+#if !COMPACT_CAST
+                if (level == 0) {
+                    candle_kind = LOOT_POTION;
+                    spawn_x = 584;
+                    spawn_y = 172;
+                    call(put_candle);
+                    spawn(Ghoul, 424, PLAYER_Y);
+                    spawn(Wraith, 440, 104);
+                } else {
+                    candle_kind = LOOT_POTION;
+                    spawn_x = 568;
+                    spawn_y = 172;
+                    call(put_candle);
+                    spawn(Ghoul, 448, PLAYER_Y);
+                    spawn(Wraith, 440, 104);
+                }
+#endif
+            }
+        }
+    }
+}
+
+FUNCTION update_spawns() {
+    if (wave < WAVE_COUNT) {
+        if (player_x >= next_wave_x) {
+            call(spawn_wave);
+            wave += 1;
+        }
     }
 }
 
@@ -79,11 +325,16 @@ FUNCTION start_level() {
     invuln = INVULN_FRAMES;
     attack_timer = 0;
     boss_hit_cd = 0;
+    boss_active = 0;
+    boss_phase = 0;
+    boss_intro = 0;
     clear_timer = 0;
     hp = MAX_HP;
     if (level == 0) {
         level_start_x = LEVEL1_START_X;
+        checkpoint_x = LEVEL1_START_X;
         boss_hp = LEVEL1_BOSS_HP;
+        boss_hp_max = LEVEL1_BOSS_HP;
 #if MACONDO_DESKTOP
         call(build_keep_map_1);
 #else
@@ -91,7 +342,9 @@ FUNCTION start_level() {
 #endif
     } else {
         level_start_x = LEVEL2_START_X;
+        checkpoint_x = LEVEL2_START_X;
         boss_hp = LEVEL2_BOSS_HP;
+        boss_hp_max = LEVEL2_BOSS_HP;
 #if MACONDO_DESKTOP
         call(build_keep_map_2);
 #else
@@ -99,9 +352,14 @@ FUNCTION start_level() {
 #endif
     }
     level_number = level + 1;
+    intro_timer = INTRO_FRAMES;
+    wave = 0;
+    next_wave_x = 0;
     call(draw_backdrop);
     spawn(Player, level_start_x, PLAYER_Y);
-    call(spawn_level_entities);
+    spawn(Boss, LEVEL1_BOSS_X, 140);
+    call(spawn_wave);
+    wave = 1;
 }
 
 FUNCTION next_level() {

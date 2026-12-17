@@ -31,33 +31,59 @@ static uint8_t text_force;
 static uint8_t sprite_count;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static ws_screen_t __wf_iram screen1 __attribute__((section(".iramx_screen.maco1")));
+static ws_screen_t __wf_iram screen2 __attribute__((section(".iramx_screen.maco2")));
 static ws_sprite_table_t __wf_iram sprites1 __attribute__((section(".iramx_sprite.maco1")));
 static ws_sound_wavetable_t __wf_iram sound_waves __attribute__((section(".iramx_wave.maco")));
 
-typedef struct { MACO_TEXT text; int16_t value, x, y; uint8_t is_int; } Text;
+typedef struct { MACO_TEXT text; int16_t value, x, y; uint8_t is_int, length; } Text;
 static Text texts[10], shown[10];
 static uint8_t text_count, shown_count;
+#if MACO_MAP_OVERLAY
+#define OVERLAY_QUEUE 16
+#define OVERLAY_SCAN_BATCH 16
+#define OVERLAY_RESET_SCAN() do { ov_qcount = 0; ov_scan = 1; ov_scan_next = 0; } while (0)
+#else
+#define OVERLAY_RESET_SCAN() ((void)0)
+#endif
+#if MACO_MAP_OVERLAY
+static uint8_t ov_qx[OVERLAY_QUEUE], ov_qy[OVERLAY_QUEUE];
+static uint8_t ov_qcount, ov_scan, ov_scan_next;
+uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
+    if (tx >= 40 || ty >= 15) return 0;
+    return maco_platform_level ? maco_map_1[(uint16_t)ty * 40 + tx]
+                               : maco_map_0[(uint16_t)ty * 40 + tx];
+}
+#endif
 
 static void put_cell(uint8_t col, uint8_t row, uint16_t tile) {
     screen1.cell[(uint16_t)row * 32u + col] = WS_SCREEN_ATTR_TILE(tile);
 }
 
-static void write_column(int16_t wc, uint8_t screen_col) {
-    uint8_t row;
+static void put_text_cell(uint8_t col, uint8_t row, uint16_t tile) {
+    screen2.cell[(uint16_t)row * 32u + col] = WS_SCREEN_ATTR_TILE(tile);
+}
+
+/* The 32-column screen RAM is a ring indexed by world column modulo 32.
+   Hardware scroll (SCR1_SCRL_X) exposes any pixel phase without moving RAM. */
+static void write_column(int16_t wc) {
+    uint8_t row, screen_col = (uint8_t)wc & 31u;
     const uint8_t __far *tiles;
     uint16_t offset;
     if (loaded_level == 0xFF || wc < 0 || wc >= 80) {
-        for (row = 0; row < MACO_COL_ROWS; ++row) put_cell(screen_col, row, 0);
-        return;
+        for (row = 0; row < CELL_H; ++row) put_cell(screen_col, row, 0);
+    } else {
+        offset = (uint16_t)wc * MACO_COL_ROWS;
+        tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
+        for (row = 0; row < MACO_COL_ROWS; ++row) put_cell(screen_col, row, tiles[row]);
     }
-    offset = (uint16_t)wc * MACO_COL_ROWS;
-    tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
-    for (row = 0; row < MACO_COL_ROWS; ++row) put_cell(screen_col, row, tiles[row]);
+#if MACO_MAP_OVERLAY
+    maco_overlay_apply_column(wc);
+#endif
 }
 
 static void draw_view(int16_t first) {
     uint8_t col;
-    for (col = 0; col < CELL_W; ++col) write_column(first + col, col);
+    for (col = 0; col < 32; ++col) write_column((int16_t)(first + col));
     loaded_col = first;
 }
 
@@ -74,22 +100,37 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
     text_count++;
 }
 
+static void clear_text_entry(const Text *t) {
+    uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x >> 3);
+    uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y >> 3);
+    uint8_t n = t->length;
+    if (row >= CELL_H) return;
+    while (n-- && col < CELL_W) {
+        put_text_cell(col, row, 0);
+        col++;
+    }
+}
+
 static void draw_texts(void) {
     uint8_t i;
     static const uint16_t p10[4] = {10000, 1000, 100, 10};
+    for (i = text_count; i < shown_count; ++i) clear_text_entry(&shown[i]);
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
         uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x >> 3);
         uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y >> 3);
+        uint8_t start_col = col;
         char digits[7];
         const char __far *s = t->text;
         uint8_t pad = 0;
-        if (row >= CELL_H) { shown[i] = *t; continue; }
+        if (row >= CELL_H) { t->length = 0; shown[i] = *t; continue; }
         if (!text_force && i < shown_count &&
             t->text == shown[i].text && t->value == shown[i].value &&
             t->x == shown[i].x && t->y == shown[i].y && t->is_int == shown[i].is_int) {
+            t->length = shown[i].length;
             continue;
         }
+        if (i < shown_count && shown[i].length) clear_text_entry(&shown[i]);
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
             uint8_t n = 0, k, started = 0;
@@ -109,12 +150,13 @@ static void draw_texts(void) {
             uint8_t c = (uint8_t)*s++;
             if (c >= 'a' && c <= 'z') c -= 32;
             if (c < MACO_FONT_FIRST || c >= MACO_FONT_FIRST + MACO_FONT_COUNT) c = '?';
-            put_cell(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST));
+            put_text_cell(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST));
             col++;
             if (pad) pad--;
         }
-        while (pad-- && col < CELL_W) { put_cell(col, row, 0); col++; }
-        shown[i] = texts[i];
+        while (pad-- && col < CELL_W) { put_text_cell(col, row, 0); col++; }
+        t->length = (uint8_t)(col - start_col);
+        shown[i] = *t;
     }
     shown_count = text_count;
 }
@@ -181,14 +223,15 @@ void plat_init(void) {
     uint16_t i;
     ws_display_set_control(0);
     ws_system_set_mode(WS_MODE_COLOR_4BPP);
-    ws_display_set_screen_addresses(&screen1, &screen1);
+    ws_display_set_screen_addresses(&screen1, &screen2);
     ws_display_set_sprite_address(&sprites1);
     ws_display_scroll_screen1_to(0, 0);
+    ws_display_scroll_screen2_to(0, 0);
     memcpy(WS_TILE_4BPP_MEM(0), (const void __far *)maco_bg_tiles,
            (uint16_t)MACO_BG_TILE_COUNT * 32u);
     memcpy(WS_TILE_4BPP_MEM(SPRITE_TILE_BASE), (const void __far *)maco_sprite_tiles,
            (uint16_t)MACO_SPRITE_TILE_COUNT * 32u);
-    for (i = 0; i < 32u * 32u; ++i) screen1.cell[i] = WS_SCREEN_ATTR_TILE(0);
+    for (i = 0; i < 32u * 32u; ++i) { screen1.cell[i] = WS_SCREEN_ATTR_TILE(0); screen2.cell[i] = WS_SCREEN_ATTR_TILE(0); }
     for (i = 0; i < WS_SPRITE_MAX_COUNT; ++i) {
         sprites1.entry[i].attr = 0;
         sprites1.entry[i].y = OFFSCREEN_Y;
@@ -196,6 +239,9 @@ void plat_init(void) {
     }
     loaded_level = 0xFF;
     loaded_col = -1;
+#if MACO_MAP_OVERLAY
+    ov_qcount = 0; ov_scan = 0; ov_scan_next = 0;
+#endif
     fade_level = fade_target = 8;
     fade_count = 0;
     text_count = shown_count = 0;
@@ -212,7 +258,7 @@ void plat_init(void) {
              WS_SOUND_CH_CTRL_CH1_ENABLE | WS_SOUND_CH_CTRL_CH2_ENABLE);
     outportb(WS_SOUND_OUT_CTRL_PORT,
              WS_SOUND_OUT_CTRL_SPEAKER_ENABLE | WS_SOUND_OUT_CTRL_SPEAKER_VOLUME_800);
-    ws_display_set_control(WS_DISPLAY_CTRL_SCR1_ENABLE | WS_DISPLAY_CTRL_SPR_ENABLE);
+    ws_display_set_control(WS_DISPLAY_CTRL_SCR1_ENABLE | WS_DISPLAY_CTRL_SCR2_ENABLE | WS_DISPLAY_CTRL_SPR_ENABLE);
 }
 
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
@@ -258,6 +304,49 @@ static void finish_sprites(void) {
     outportb(WS_SPR_COUNT_PORT, count);
 }
 
+#if MACO_MAP_OVERLAY
+static void write_overlay_cell(uint8_t tx, uint8_t ty) {
+    uint8_t meta, r, c;
+    if (!maco_overlay_active || loaded_level == 0xFF || loaded_level == 254) return;
+    meta = (uint8_t)maco_map_get(tx, ty);
+    for (r = 0; r < 2; r++) {
+        uint16_t row = (uint16_t)ty * 2 + r - (MACO_CAM_Y / 8);
+        if (row >= CELL_H) continue;
+        for (c = 0; c < 2; c++) {
+            uint8_t col = (uint8_t)(tx * 2 + c) & 31u;
+            uint8_t q = (uint8_t)(meta * 4 + r * 2 + c);
+            put_cell(col, (uint8_t)row, maco_meta_tile[q]);
+        }
+    }
+}
+void plat_map_dirty(uint8_t tx, uint8_t ty) {
+    if (tx >= 40 || ty >= 15) return;
+    if (ov_scan) { ov_scan_next = 0; return; }
+    for (uint8_t i = 0; i < ov_qcount; i++)
+        if (ov_qx[i] == tx && ov_qy[i] == ty) return;
+    if (ov_qcount >= OVERLAY_QUEUE) {
+        ov_qcount = 0; ov_scan = 1; ov_scan_next = 0;
+        return;
+    }
+    ov_qx[ov_qcount] = tx; ov_qy[ov_qcount] = ty; ov_qcount++;
+}
+void plat_map_dirty_all(void) {
+    ov_qcount = 0; ov_scan = 1; ov_scan_next = 0;
+}
+static void flush_overlay(void) {
+    uint8_t i, n;
+    for (i = 0; i < ov_qcount; i++) write_overlay_cell(ov_qx[i], ov_qy[i]);
+    ov_qcount = 0;
+    if (!ov_scan) return;
+    n = maco_overlay_patch_count();
+    for (i = 0; i < OVERLAY_SCAN_BATCH && ov_scan_next < n; i++, ov_scan_next++) {
+        uint16_t word = maco_overlay_patch_word(ov_scan_next);
+        if (((word >> 10) & 0x3F) == 63) continue;
+        write_overlay_cell((uint8_t)(word & 0x3F), (uint8_t)((word >> 6) & 0x0F));
+    }
+    if (ov_scan_next >= n) ov_scan = 0;
+}
+#endif
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t level = tiled ? maco_platform_level : 0xFF;
     uint8_t text_changed = text_force || text_count != shown_count;
@@ -274,19 +363,21 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     while (inportb(WS_DISPLAY_LINE_PORT) < 144u) { }
     if (level != loaded_level || first != loaded_col) {
         if (level != loaded_level) { loaded_level = level; loaded_col = -1; }
-        if (!tiled) draw_view(0);
-        else if (loaded_col < 0) draw_view(first);
-        else if (first == loaded_col + 1) write_column(first + CELL_W - 1, CELL_W - 1);
-        else if (first == loaded_col - 1) write_column(first, 0);
-        else draw_view(first);
+        if (!tiled) { draw_view(0); OVERLAY_RESET_SCAN(); }
+        else if (loaded_col < 0) { draw_view(first); OVERLAY_RESET_SCAN(); }
+        else if (first == loaded_col + 1) write_column(first + 31);
+        else if (first == loaded_col - 1) write_column(first);
+        else { draw_view(first); OVERLAY_RESET_SCAN(); }
         loaded_col = first;
-        text_force = 1;
-        text_changed = 1;
     }
+    ws_display_scroll_screen1_to((uint8_t)scroll_x, 0);
     if (text_changed) {
         draw_texts();
         text_force = 0;
     }
+#if MACO_MAP_OVERLAY
+    if (level != 0xFF && maco_overlay_active) flush_overlay();
+#endif
     finish_sprites();
     if (fade_count && !--fade_count) {
         if (fade_level < fade_target) fade_level++;

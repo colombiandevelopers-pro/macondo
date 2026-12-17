@@ -1,0 +1,17 @@
+// Reserve the engine's entity type IDs in a deterministic order.
+//
+// Macondo's native runtime gives special treatment to the first entity types:
+//   type 0  CameraAnchor  - engine camera driver (scroll = anchor.x - center).
+//                           Built-in platform_physics also moves it, but its
+//                           ON_UPDATE rewrites x/y every frame.
+//   type 1  SlotEnemy     - dummy, never spawned (legacy auto-pacer disabled)
+//   type 2  SlotItem      - dummy, never spawned (legacy coin updater off)
+// Every real gameplay actor is an ordinary script-driven entity (types 3+).
+//
+// Never called at runtime: compiling these spawn statements registers the
+// names in this exact order before any other spawn reference is read.
+FUNCTION reserve_engine_types() {
+    spawn(CameraAnchor, 0, 0);
+    spawn(SlotEnemy, 0, 0);
+    spawn(SlotItem, 0, 0);
+}

@@ -12,7 +12,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#define MAX_DEFINES 256
+#define MAX_DEFINES 2048
 #define MAX_LINE 512
 #define PATH_CAP 8192
 

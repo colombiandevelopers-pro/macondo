@@ -4,13 +4,13 @@
 
 #define FONT_MAIN 1
 
-// Sprites (16x16).  IDs 10..25 are the whole cast.
+// Sprites (16x16).  IDs 10..38 are the gameplay cast and full backdrops.
 #define SPR_HERO_IDLE 10
 #define SPR_HERO_WALK1 11
 #define SPR_HERO_WALK2 12
 #define SPR_HERO_JUMP 13
 #define SPR_HERO_ATTACK 14
-#define SPR_WHIP 15
+#define SPR_WHIP_TIP 15
 #define SPR_BAT1 16
 #define SPR_BAT2 17
 #define SPR_GHOUL1 18
@@ -19,13 +19,32 @@
 #define SPR_BONE 21
 #define SPR_CANDLE 22
 #define SPR_HEART 23
+#define SPR_POTION 24
 #define SPR_BOSS 25
-#define SPR_BACKDROP 26
+#define SPR_BOSS2 26
+#define SPR_WRAITH1 27
+#define SPR_WRAITH2 28
+#define SPR_CANDLE_RELIC 29
+#define SPR_WHIP_CHAIN 30
+#define SPR_DAGGER 31
+#define SPR_AXE 32
+#define SPR_HOLY 33
+#define SPR_FLAME 34
+#define SPR_ROSARY 35
+#define SPR_CREST 36
+#define SPR_BACKDROP 37
+#define SPR_BACKDROP_CRYPT 38
+
+// Desktop-only parallax strips (layers 1 and 2).
+#define SPR_BG_NEAR 46
+#define SPR_BG_FAR 47
+#define SPR_CRYPT_NEAR 48
+#define SPR_CRYPT_FAR 49
 
 // Tiles and maps.
-#define TILE_KEEP 30
-#define MAP_LEVEL_1 31
-#define MAP_LEVEL_2 32
+#define TILE_KEEP 60
+#define MAP_LEVEL_1 61
+#define MAP_LEVEL_2 62
 
 // Audio.  Low-resource targets share a single tone channel, so every effect
 // constant points at the same asset there.
@@ -45,6 +64,47 @@
 #define SFX_CLEAR 45
 #endif
 #define MUSIC_THEME 50
+
+// Subweapons and candle loot kinds (0..6).
+#define SUB_DAGGER 0
+#define SUB_AXE 1
+#define SUB_HOLY 2
+#define COST_DAGGER 1
+#define COST_AXE 2
+#define COST_HOLY 3
+#define LOOT_HEART 0
+#define LOOT_DAGGER 1
+#define LOOT_AXE 2
+#define LOOT_HOLY 3
+#define LOOT_ROSARY 4
+#define LOOT_POTION 5
+#define LOOT_CREST 6
+
+// Compact entity budget (8 hardware slots including the Controller) used by
+// the 8-bit family.
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_SMS || MACONDO_GG || MACONDO_PCE || MACONDO_NGPC || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_ATARI8 || MACONDO_ATARI5200 || MACONDO_LYNX || MACONDO_C64 || MACONDO_WSWAN || MACONDO_ZX || MACONDO_CPC || MACONDO_APPLE2 || MACONDO_BBC || MACONDO_VIC20 || MACONDO_ATARI7800
+#define COMPACT_CAST 1
+// Compact builds reuse the base Warden pose for phase two and omit the
+// specter/holy-water/potion art so the 32 KiB Game Boy window still fits.
+#define SPR_BOSS_RAGE SPR_BOSS
+#else
+#define COMPACT_CAST 0
+#define SPR_BOSS_RAGE SPR_BOSS2
+#endif
+
+// SMS/GG mirror every sprite in VRAM and share a 256-tile pattern table, so
+// they reuse second animation frames and the blue candle with the base poses.
+#if MACONDO_SMS || MACONDO_GG
+#define SPR_BAT_FRAME2 SPR_BAT1
+#define SPR_GHOUL_FRAME2 SPR_GHOUL1
+#define SPR_CANDLE_SPECIAL SPR_CANDLE
+#define SPR_WHIP_LINK SPR_WHIP_TIP
+#else
+#define SPR_BAT_FRAME2 SPR_BAT2
+#define SPR_GHOUL_FRAME2 SPR_GHOUL2
+#define SPR_CANDLE_SPECIAL SPR_CANDLE_RELIC
+#define SPR_WHIP_LINK SPR_WHIP_CHAIN
+#endif
 
 // Virtual viewport.  HUD and message rows adapt to the shortest handheld
 // screens while the playfield keeps the engine's 320x240 coordinates.
@@ -74,8 +134,33 @@
 #define VIEW_H 240
 #endif
 
-// Ports with a free bitmap background layer draw the night sky separately;
-// the rest rely only on the Tiled keep, which already carries the scenery.
+// Text coordinate spaces differ by port: GB/GBC/GG, PCE, SNES and GBA lay
+// text out on the 320x240 virtual canvas with fewer columns; NES, SMS and
+// NGPC use screen pixels.  TEXT_CELL_W is the virtual advance per character.
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#define TEXT_W 320
+#define TEXT_CELL_W 16
+#define TEXT_ROW_H 14
+#elif MACONDO_PCE || MACONDO_SNES
+#define TEXT_W 320
+#define TEXT_CELL_W 10
+#define TEXT_ROW_H 10
+#elif MACONDO_GBA
+#define TEXT_W 320
+#define TEXT_CELL_W 11
+#define TEXT_ROW_H 12
+#elif MACONDO_NGPC || MACONDO_NES || MACONDO_SMS
+#define TEXT_W VIEW_W
+#define TEXT_CELL_W 8
+#define TEXT_ROW_H 8
+#else
+#define TEXT_W 320
+#define TEXT_CELL_W 8
+#define TEXT_ROW_H 8
+#endif
+
+// Ports with a free bitmap background layer draw a painted backdrop; the rest
+// rely on the Tiled keep scenery and the dark base palette.
 #if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_SNES
 #define BG_CAPABLE 1
 #else
@@ -85,65 +170,173 @@
 // Shared platform geometry.  Ground row 13 starts at y=208, matching the
 // engine's feet check for a player centred at y=200.
 #define PLAYER_Y 200
+#define GROUND_Y 200
 #define START_LIVES 3
 #define START_HP 5
 #define MAX_HP 5
+#define HEART_MAX 99
 #define INVULN_FRAMES 80
-#define ATTACK_FRAMES 12
-#define ATTACK_COOLDOWN 10
+#define ATTACK_FRAMES 14
 #define BOSS_HIT_COOLDOWN 18
-#define CLEAR_FRAMES 120
-#define HEART_BOMB_COST 5
+#define CLEAR_FRAMES 130
+#define INTRO_FRAMES 110
+#define BOSS_INTRO_FRAMES 80
 
 #define LEVEL1_START_X 32
 #define LEVEL2_START_X 32
+#define LEVEL1_MID_X 336
+#define LEVEL2_MID_X 344
 #define LEVEL1_LIMIT 616
 #define LEVEL2_LIMIT 616
+#define BOSS_TRIGGER 480
+#define BOSS_ENTRY 472
 #define LEVEL1_BOSS_X 576
 #define LEVEL2_BOSS_X 576
-#define LEVEL1_BOSS_HP 8
-#define LEVEL2_BOSS_HP 14
+#define BOSS_MIN_X 508
+#define BOSS_MAX_X 600
+#define LEVEL1_BOSS_HP 10
+#define LEVEL2_BOSS_HP 16
+#define WAVE_COUNT 4
 
-// HUD.  Short screens use two rows of compact labels; 256px targets keep
-// all four stats inside 0..255 on row 1 (y=8, safe inside NTSC overscan).
-#if VIEW_W <= 176
+// HUD.  Game Boy / Game Gear use virtual 320x240 text cells (20 columns);
+// NGPC keeps pixel text on its 160-pixel screen; SNES/PCE snap to 10-pixel
+// virtual cells; GBA uses 30 virtual columns; NES/SMS use 32 pixel columns.
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+// The GB/GG LCD split gives exactly two fixed top HUD rows (rows 0 and 1).
+#define HUD_ROW1_Y 8
+#define HUD_ROW2_Y 22
+#define HUD_SCORE_Y 22
+#define HUD_HP_X 4
+#define HUD_HP_VALUE_X 52
+#define HUD_HEART_X 100
+#define HUD_HEART_VALUE_X 164
+#define HUD_SUB_X 212
+#define HUD_SUB_VALUE_X 260
+#define HUD_LIVES_X 4
+#define HUD_LIVES_VALUE_X 100
+#define HUD_SCORE_X 148
+#define HUD_SCORE_VALUE_X 196
+#define HUD_BOSS_Y 120
+#define HUD_TITLE_Y 40
+#define HUD_SUBTITLE_Y 60
+#define HUD_HINT_Y 82
+#define HUD_HINT2_Y 102
+#define HUD_HI_Y 124
+#define HUD_PROMPT_Y 148
+#define HUD_MESSAGE_Y 96
+#elif MACONDO_NGPC
+// 20 screen columns of 8 px on the 160x152 NGPC display.
 #define HUD_ROW1_Y 4
 #define HUD_ROW2_Y 12
+#define HUD_SCORE_Y 12
+#define HUD_HP_X 2
+#define HUD_HP_VALUE_X 26
+#define HUD_HEART_X 50
+#define HUD_HEART_VALUE_X 82
+#define HUD_SUB_X 106
+#define HUD_SUB_VALUE_X 130
+#define HUD_LIVES_X 2
+#define HUD_LIVES_VALUE_X 50
+#define HUD_SCORE_X 74
+#define HUD_SCORE_VALUE_X 98
+#define HUD_BOSS_Y 36
+#define HUD_TITLE_Y 26
+#define HUD_SUBTITLE_Y 44
+#define HUD_HINT_Y 66
+#define HUD_HINT2_Y 80
+#define HUD_HI_Y 92
+#define HUD_PROMPT_Y 108
+#define HUD_MESSAGE_Y 68
+#elif MACONDO_PCE || MACONDO_SNES
+// 10-virtual-pixel cells: every field starts on a text column boundary.
+#define HUD_ROW1_Y 12
+#define HUD_ROW2_Y 12
+#define HUD_SCORE_Y 12
+#define HUD_HP_X 8
+#define HUD_HP_VALUE_X 32
+#define HUD_HEART_X 52
+#define HUD_HEART_VALUE_X 72
+#define HUD_SUB_X 92
+#define HUD_SUB_VALUE_X 122
+#define HUD_LIVES_X 172
+#define HUD_LIVES_VALUE_X 202
+#define HUD_SCORE_X 232
+#define HUD_SCORE_VALUE_X 262
+#define HUD_BOSS_Y 24
+#define HUD_TITLE_Y 48
+#define HUD_SUBTITLE_Y 70
+#define HUD_HINT_Y 100
+#define HUD_HINT2_Y 114
+#define HUD_HI_Y 134
+#define HUD_PROMPT_Y 158
+#define HUD_MESSAGE_Y 82
+#elif MACONDO_GBA
+#define HUD_ROW1_Y 12
+#define HUD_ROW2_Y 12
+#define HUD_SCORE_Y 12
+#define HUD_HP_X 8
+#define HUD_HP_VALUE_X 34
+#define HUD_HEART_X 56
+#define HUD_HEART_VALUE_X 88
+#define HUD_SUB_X 112
+#define HUD_SUB_VALUE_X 144
+#define HUD_LIVES_X 184
+#define HUD_LIVES_VALUE_X 208
+#define HUD_SCORE_X 232
+#define HUD_SCORE_VALUE_X 264
+#define HUD_BOSS_Y 24
+#define HUD_TITLE_Y 36
+#define HUD_SUBTITLE_Y 60
+#define HUD_HINT_Y 84
+#define HUD_HINT2_Y 102
+#define HUD_HI_Y 126
+#define HUD_PROMPT_Y 162
+#define HUD_MESSAGE_Y 108
+#elif VIEW_W <= 256
+#define HUD_ROW1_Y 24
+#define HUD_ROW2_Y 24
+#define HUD_SCORE_Y 24
+#define HUD_HP_X 8
+#define HUD_HP_VALUE_X 32
+#define HUD_HEART_X 48
+#define HUD_HEART_VALUE_X 80
+#define HUD_SUB_X 96
+#define HUD_SUB_VALUE_X 120
+#define HUD_LIVES_X 152
+#define HUD_LIVES_VALUE_X 176
+#define HUD_SCORE_X 192
+#define HUD_SCORE_VALUE_X 208
+#define HUD_BOSS_Y 36
+#define HUD_TITLE_Y 48
+#define HUD_SUBTITLE_Y 70
+#define HUD_HINT_Y 100
+#define HUD_HINT2_Y 114
+#define HUD_HI_Y 134
+#define HUD_PROMPT_Y 158
+#define HUD_MESSAGE_Y 82
+#else
+#define HUD_ROW1_Y 4
+#define HUD_ROW2_Y 4
+#define HUD_SCORE_Y 4
 #define HUD_HP_X 8
 #define HUD_HP_VALUE_X 32
 #define HUD_HEART_X 56
 #define HUD_HEART_VALUE_X 88
-#define HUD_LIVES_X 8
-#define HUD_LIVES_VALUE_X 56
-#define HUD_SCORE_X 8
-#define HUD_SCORE_VALUE_X 48
-#elif VIEW_W <= 256
-#define HUD_ROW1_Y 8
-#define HUD_ROW2_Y 8
-#define HUD_HP_X 8
-#define HUD_HP_VALUE_X 32
-#define HUD_HEART_X 56
-#define HUD_HEART_VALUE_X 80
-#define HUD_LIVES_X 104
-#define HUD_LIVES_VALUE_X 128
-#define HUD_SCORE_X 152
-#define HUD_SCORE_VALUE_X 184
-#else
-#define HUD_ROW1_Y 4
-#define HUD_ROW2_Y 4
-#define HUD_HP_X 8
-#define HUD_HP_VALUE_X 32
-#define HUD_HEART_X 64
-#define HUD_HEART_VALUE_X 112
-#define HUD_LIVES_X 152
-#define HUD_LIVES_VALUE_X 200
-#define HUD_SCORE_X 264
-#define HUD_SCORE_VALUE_X 304
+#define HUD_SUB_X 116
+#define HUD_SUB_VALUE_X 144
+#define HUD_LIVES_X 180
+#define HUD_LIVES_VALUE_X 228
+#define HUD_SCORE_X 252
+#define HUD_SCORE_VALUE_X 272
+#define HUD_BOSS_Y 16
+#define HUD_TITLE_Y 52
+#define HUD_SUBTITLE_Y 76
+#define HUD_HINT_Y 104
+#define HUD_HINT2_Y 118
+#define HUD_HI_Y 140
+#define HUD_PROMPT_Y 172
+#define HUD_MESSAGE_Y 88
 #endif
 
-#define HUD_TITLE_Y 56
-#define HUD_SUBTITLE_Y 80
-#define HUD_PROMPT_Y 128
-#define HUD_MESSAGE_Y 88
-#define HUD_HINT_Y (VIEW_H - 40)
-#define HUD_HINT2_Y (VIEW_H - 24)
+#define HUD_BOSS_LABEL_X ((TEXT_W - 9 * TEXT_CELL_W) / 2)
+#define HUD_BOSS_VALUE_X (HUD_BOSS_LABEL_X + 7 * TEXT_CELL_W)

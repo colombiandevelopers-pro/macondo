@@ -74,23 +74,36 @@ static uint8_t has_tiled(void) {
    LUTs live in the generated game translation unit (tools/native_aot.py) and
    are present only when the script uses sin, cos or atan2. */
 #if MACO_ENABLE_MATH
+#if MACO_ENABLE_MATH_MIN
 int16_t maco_min(int16_t a, int16_t b) { return a < b ? a : b; }
+#endif
+#if MACO_ENABLE_MATH_MAX
 int16_t maco_max(int16_t a, int16_t b) { return a > b ? a : b; }
+#endif
+#if MACO_ENABLE_MATH_CLAMP
 int16_t maco_clamp(int16_t value, int16_t low, int16_t high) {
     if (value < low) return low;
     return value > high ? high : value;
 }
+#endif
+#if MACO_ENABLE_MATH_FLOOR
 int16_t maco_floor(int16_t value) {
     int16_t whole = (int16_t)(value / 100);
     if ((value % 100) && value < 0) whole--;
     return (int16_t)(whole * 100);
 }
+#endif
+#if MACO_ENABLE_MATH_CEIL
 int16_t maco_ceil(int16_t value) {
     int16_t whole = (int16_t)(value / 100);
     if ((value % 100) && value > 0) whole++;
     return (int16_t)(whole * 100);
 }
+#endif
+#if MACO_ENABLE_MATH_ABS
 int16_t maco_abs(int16_t value) { return (int16_t)(value < 0 ? -value : value); }
+#endif
+#if MACO_ENABLE_MATH_LERP
 int16_t maco_lerp(int16_t a, int16_t b, int16_t percent) {
     /* Split the delta so no intermediate product needs 32-bit support on 8-bit
        SDCC/cc65 targets. */
@@ -99,6 +112,7 @@ int16_t maco_lerp(int16_t a, int16_t b, int16_t percent) {
     int16_t fraction = (int16_t)(delta % 100);
     return (int16_t)(a + whole * percent + (fraction * percent) / 100);
 }
+#endif
 #endif
 
 #if MACO_USE_STRINGS
@@ -565,6 +579,21 @@ void maco_overlay_apply_column(int16_t wc) {
         if (column == wc || column + 1 == wc)
             plat_map_dirty(MACO_PATCH_X(i), MACO_PATCH_Y(i));
     }
+}
+
+uint8_t maco_overlay_patch_count(void) {
+    return maco_patch_count;
+}
+
+uint16_t maco_overlay_patch_word(uint8_t index) {
+    if (index >= maco_patch_count) return 0;
+#if MACO_MAP_COMPACT_PATCHES
+    return maco_patch_cell[index];
+#else
+    return (uint16_t)(MACO_PATCH_X(index) & 0x3Fu) |
+           (uint16_t)((MACO_PATCH_Y(index) & 0x0Fu) << 6) |
+           (uint16_t)((MACO_PATCH_TILE(index) & 0x3Fu) << 10);
+#endif
 }
 #ifdef __CC65__
 #pragma static-locals(pop)

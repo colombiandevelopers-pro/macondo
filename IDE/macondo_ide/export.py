@@ -10,8 +10,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogBut
                                QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPushButton, QVBoxLayout)
 
-from .core import (PORT_NOTES, PORTS, core_records, default_core, emulator_backend,
-                   export_filename, port_label, selected_retrobat)
+from .core import (PORT_NOTES, PORTS, core_records, custom_emulator_entry, default_core,
+                   emulator_backend, export_filename, port_label, selected_retrobat)
 
 
 class ExportDialog(QDialog):
@@ -20,7 +20,8 @@ class ExportDialog(QDialog):
     def __init__(self, source: Path, export_dir: Path, port: str | None = None,
                  parent=None, run_emulator: bool = False, core_catalog: dict | None = None,
                  core_map: dict | None = None, retrobat_catalog: dict | None = None,
-                 backend_map: dict | None = None, retrobat_emulator_map: dict | None = None):
+                 backend_map: dict | None = None, retrobat_emulator_map: dict | None = None,
+                 custom_emulator_map: dict | None = None):
         super().__init__(parent)
         self.setWindowTitle("Export Script")
         self.setModal(True)
@@ -32,6 +33,7 @@ class ExportDialog(QDialog):
         self.retrobat_catalog = retrobat_catalog or {}
         self.backend_map = backend_map if isinstance(backend_map, dict) else {}
         self.retrobat_map = retrobat_emulator_map if isinstance(retrobat_emulator_map, dict) else {}
+        self.custom_map = custom_emulator_map if isinstance(custom_emulator_map, dict) else {}
         self._emulator_choice = bool(run_emulator)
         self.target = QListWidget()
         self.target.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -102,9 +104,10 @@ class ExportDialog(QDialog):
 
     def _update_emulator_choice(self):
         port = self.port()
-        backend = emulator_backend({"emulator_backend_map": self.backend_map}, port,
-                                   self.core_catalog, self.retrobat_catalog)
-        supported = backend in ("retroarch", "retrobat")
+        backend = emulator_backend({"emulator_backend_map": self.backend_map,
+                                    "custom_emulator_map": self.custom_map if hasattr(self, "custom_map") else {}},
+                                   port, self.core_catalog, self.retrobat_catalog)
+        supported = backend in ("retroarch", "retrobat", "custom")
         self.run_emulator.setEnabled(supported)
         self.run_emulator.setChecked(supported and self._emulator_choice)
         if backend == "retroarch":
@@ -132,6 +135,11 @@ class ExportDialog(QDialog):
                 self.run_emulator.setEnabled(False)
                 self.run_emulator.setChecked(False)
                 self.run_emulator.setToolTip("No installed RetroBat emulator was detected for this console.")
+        elif backend == "custom":
+            entry = custom_emulator_entry({"custom_emulator_map": self.custom_map}, port)
+            name = entry["display"] if entry else port_label(port)
+            self.core_label.setText(f"Other emulator — {name}")
+            self.run_emulator.setToolTip("Open the exported file with the configured standalone emulator.")
         else:
             if core_records(self.core_catalog, port):
                 self.core_label.setText("RetroArch — no compatible core installed")

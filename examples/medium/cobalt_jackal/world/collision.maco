@@ -1,0 +1,200 @@
+﻿// COBALT JACKAL - world collision helpers.
+//
+// Tilemap categories:
+//   SOLID      floor + wall tiles queried through map_solid_at()   (s13 = s13)
+//   ONE-WAY    oneway[6] script table (solid only when crossed from above)
+//   HAZARD     hazard[2] script table (spikes: death on overlap)
+//   VOID       falling below PLAYER_KILL_Y (pits) -> death
+//
+// Scratch protocol (see config/game_state.maco):
+//   oneway_landing : s0 prev_y, s1 left, s2 right, s3 new_y -> s4 hit, s8 top
+//   hazard_hits_rect / hazard_check_player:
+//                    s0 top, s1 left, s2 right, s3 bottom -> s4 hit
+//   support_at_point: s1 x, s0 feet_y -> s4 hit
+//   internal loop registers: s5..s12
+//
+// AABB semantics: half-open [l, r) x [t, b), feet anchor = (player_x,
+// player_y) with player_y being the exclusive bottom edge.
+
+// ---------------------------------------------------------------------------
+// Horizontal sweep against solid tiles (player)
+// ---------------------------------------------------------------------------
+// Speed is at most 2 px/frame, so the leading edge can only enter one tile
+// column.  Probing the leading edge at the top and bottom rows covers both
+// tile rows a 16 px tall box can touch.  On contact the box snaps flush to
+// the tile boundary (no penetration, no sliding).
+FUNCTION p_move_x() {
+    if (player_vx > 0) {
+        player_x = player_x + player_vx;
+        pbox_l = player_x - (player_w / 2);
+        pbox_r = pbox_l + player_w;
+        map_solid_at(pbox_r - 1, pbox_t, s13);
+        if (s13 == 0) {
+            map_solid_at(pbox_r - 1, pbox_b - 1, s13);
+        }
+        if (s13 != 0) {
+            player_x = ((pbox_r - 1) / 16) * 16 - (player_w - (player_w / 2));
+        }
+    } else {
+        if (player_vx < 0) {
+            player_x = player_x + player_vx;
+            pbox_l = player_x - (player_w / 2);
+            pbox_r = pbox_l + player_w;
+            map_solid_at(pbox_l, pbox_t, s13);
+            if (s13 == 0) {
+                map_solid_at(pbox_l, pbox_b - 1, s13);
+            }
+            if (s13 != 0) {
+                player_x = ((pbox_l / 16) * 16) + 16 + (player_w / 2);
+            }
+        }
+    }
+    // The camera never scrolls back, so the screen's left edge is a wall.
+    if (player_x < camera_x + PLAYER_CAM_MARGIN) {
+        player_x = camera_x + PLAYER_CAM_MARGIN;
+    }
+    pbox_l = player_x - (player_w / 2);
+    pbox_r = pbox_l + player_w;
+}
+
+// ---------------------------------------------------------------------------
+// One-way platform landing (shared by player and runner)
+// ---------------------------------------------------------------------------
+// Inputs: s0 previous feet Y, s1/s2 box left/right, s3 new feet Y.
+// Output: s4 = 1 if landed, s8 = platform top Y.
+// Platforms are solid only when the feet cross their top edge from above
+// (prev <= top && new >= top), so jumping upward through a platform never
+// collides.  Down+Jump pushes the player's feet below the current top, so
+// the same rule lets the player drop through it while lower platforms still
+// catch normally.
+FUNCTION oneway_landing() {
+    s4 = 0;
+    s8 = 0;
+    s5 = 0;
+    while (s5 < MAX_ONEWAY) {
+        if (s4 == 0) {
+            s6 = (oneway[s5] & 0x3F) << 4;
+            s7 = s6 + (((oneway[s5] >> 6) & 0x3F) << 4);
+            s8 = ((oneway[s5] >> 12) & 0x0F) << 4;
+            if (s2 > s6) {
+                if (s1 < s7) {
+                    if (s0 <= s8) {
+                        if (s3 >= s8) {
+                            s4 = 1;
+                        }
+                    }
+                }
+            }
+        }
+        s5 += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hazard strips (spikes)
+// ---------------------------------------------------------------------------
+FUNCTION hazard_hits_rect() {
+    s4 = 0;
+    s9 = 0;
+    while (s9 < MAX_HAZARD) {
+        if (s4 == 0) {
+            s10 = (hazard[s9] & 0x3F) << 4;
+            s11 = s10 + (((hazard[s9] >> 6) & 0x3F) << 4);
+            s12 = ((hazard[s9] >> 12) & 0x0F) << 4;
+            if (s2 > s10) {
+                if (s1 < s11) {
+                    if (s3 > s12) {
+                        if (s0 < s12 + 16) {
+                            s4 = 1;
+                        }
+                    }
+                }
+            }
+        }
+        s9 += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Ground support probe for the runner AI:
+// s4 = 1 if (s1, s0) has solid ground or a one-way top at feet Y.
+// ---------------------------------------------------------------------------
+FUNCTION support_at_point() {
+    s4 = 0;
+    map_solid_at(s1, s0 + 2, s13);
+    if (s13 != 0) {
+        s4 = 1;
+    }
+    if (s4 == 0) {
+        s5 = 0;
+        while (s5 < MAX_ONEWAY) {
+            if (s4 == 0) {
+                s6 = (oneway[s5] & 0x3F) << 4;
+                s7 = s6 + (((oneway[s5] >> 6) & 0x3F) << 4);
+                s8 = ((oneway[s5] >> 12) & 0x0F) << 4;
+                if (s8 == s0) {
+                    if (s1 >= s6) {
+                        if (s1 < s7) {
+                            s4 = 1;
+                        }
+                    }
+                }
+            }
+            s5 += 1;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Vertical sweep (player)
+// ---------------------------------------------------------------------------
+// Rising: ceiling probe at the new top row; snap flush below the tile.
+// Falling / standing: the feet row is probed directly (the pixel row just
+// below the AABB).  A solid hit snaps feet to the tile top; otherwise the
+// one-way table is checked.  Max fall speed (7) is below TILE_PX, so the
+// feet cannot tunnel through a 16 px tile in one frame.
+FUNCTION p_move_y() {
+    player_y = player_y + player_vy;
+    pbox_t = player_y - player_h;
+    pbox_b = player_y;
+    if (player_vy < 0) {
+        map_solid_at(pbox_l, pbox_t, s13);
+        if (s13 == 0) {
+            map_solid_at(pbox_r - 1, pbox_t, s13);
+        }
+        if (s13 != 0) {
+            player_y = ((pbox_t / 16) * 16) + 16 + player_h;
+            player_vy = 0;
+        }
+        player_grounded = 0;
+        player_onway = 0;
+        pbox_t = player_y - player_h;
+        pbox_b = player_y;
+    } else {
+        player_grounded = 0;
+        player_onway = 0;
+        map_solid_at(pbox_l, player_y, s13);
+        if (s13 == 0) {
+            map_solid_at(pbox_r - 1, player_y, s13);
+        }
+        if (s13 != 0) {
+            player_y = (player_y / 16) * 16;
+            player_vy = 0;
+            player_grounded = 1;
+        } else {
+            // s0 was set to the previous feet Y by p_tick before the sweep.
+            s1 = pbox_l;
+            s2 = pbox_r;
+            s3 = player_y;
+            call(oneway_landing);
+            if (s4 == 1) {
+                player_y = s8;
+                player_vy = 0;
+                player_grounded = 1;
+                player_onway = 1;
+            }
+        }
+        pbox_t = player_y - player_h;
+        pbox_b = player_y;
+    }
+}

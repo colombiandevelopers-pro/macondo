@@ -14,7 +14,7 @@ ENTITY Item {
         if (v0 == 4) {
             graph = SPR_CHEST;
         }
-#if !MACONDO_NES
+#if !COMPACT_SPRITES
         if (v0 == 5) {
             graph = SPR_GEM;
         }
@@ -65,7 +65,7 @@ ENTITY Item {
                         }
                     }
                 }
-#if !MACONDO_NES
+#if !COMPACT_SPRITES
                 if (v0 == 5) {
                     gem_taken = 1;
                     score += 100;

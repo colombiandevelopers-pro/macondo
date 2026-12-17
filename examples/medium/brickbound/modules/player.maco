@@ -1,0 +1,379 @@
+// Player movement, variable-height jump, power-up states, fireballs and
+// damage/respawn rules.
+
+FUNCTION spawn_fireball() {
+    tmp_i = 0;
+    while (tmp_i < FIRE_COUNT) {
+        if (fx[tmp_i] < 0) {
+            fx[tmp_i] = pl_x + 192;
+            if (pl_face != 0) {
+                fx[tmp_i] = pl_x - 192;
+            }
+            fy[tmp_i] = pl_y - 256;
+            fvx[tmp_i] = FIRE_SPEED;
+            if (pl_face != 0) {
+                fvx[tmp_i] = -FIRE_SPEED;
+            }
+            fvy[tmp_i] = 0;
+            play_sound(SFX_FIRE);
+            return;
+        }
+        tmp_i += 1;
+    }
+}
+
+FUNCTION update_fireballs() {
+    tmp_j = 0;
+    while (tmp_j < FIRE_COUNT) {
+        if (fx[tmp_j] >= 0) {
+            fvy[tmp_j] = fvy[tmp_j] + FIRE_GRAV;
+            if (fvy[tmp_j] > MAX_FALL) {
+                fvy[tmp_j] = MAX_FALL;
+            }
+            ax = fx[tmp_j];
+            ay = fy[tmp_j];
+            ahw = FIRE_HW;
+            ah = FIRE_H;
+            avx = fvx[tmp_j];
+            call(actor_move_x);
+            fx[tmp_j] = ax;
+            if (hit_x != 0) {
+                fx[tmp_j] = -1000;
+            }
+            if (fx[tmp_j] >= 0) {
+                ax = fx[tmp_j];
+                ay = fy[tmp_j];
+                avy = fvy[tmp_j];
+                call(actor_move_y);
+                fy[tmp_j] = ay;
+                fvy[tmp_j] = avy;
+                if (hit_y == 1) {
+                    fvy[tmp_j] = FIRE_BOUNCE;
+                }
+                tmp_a = (camera_x << 4) - 512;
+                if (fx[tmp_j] < tmp_a) {
+                    fx[tmp_j] = -1000;
+                }
+                tmp_a = ((camera_x + GAME_VIEW_W) << 4) + 512;
+                if (fx[tmp_j] > tmp_a) {
+                    fx[tmp_j] = -1000;
+                }
+                if (fy[tmp_j] > 4000) {
+                    fx[tmp_j] = -1000;
+                }
+            }
+            if (fx[tmp_j] >= 0) {
+                tmp_d = 0;
+                while (tmp_d < ENEMY_COUNT) {
+                    tmp_b = (est[tmp_d] >> 1) & 7;
+                    if ((tmp_b >= STATE_WALK) & (tmp_b <= STATE_SHELL_MOVE)) {
+                        if ((fx[tmp_j] - FIRE_HW < ex[tmp_d] + ENEMY_HW) & (fx[tmp_j] + FIRE_HW > ex[tmp_d] - ENEMY_HW) & (fy[tmp_j] - FIRE_H < ey[tmp_d]) & (fy[tmp_j] > ey[tmp_d] - ENEMY_H)) {
+                            est[tmp_d] = 0;
+                            score += 100;
+                            fx[tmp_j] = -1000;
+                            play_sound(SFX_STOMP);
+                        }
+                    }
+                    tmp_d += 1;
+                }
+            }
+        }
+        tmp_j += 1;
+    }
+}
+
+FUNCTION update_particles() {
+    tmp_i = 0;
+    while (tmp_i < PARTICLE_COUNT) {
+        if (py[tmp_i] >= 0) {
+            pvy[tmp_i] = pvy[tmp_i] + DEBRIS_GRAV;
+            py[tmp_i] = py[tmp_i] + pvy[tmp_i];
+            px[tmp_i] = px[tmp_i] + pvx[tmp_i];
+            if (py[tmp_i] > 4240) {
+                py[tmp_i] = -1000;
+            }
+            if (px[tmp_i] < 0) {
+                py[tmp_i] = -1000;
+            }
+            if (px[tmp_i] > 10752) {
+                py[tmp_i] = -1000;
+            }
+        }
+        tmp_i += 1;
+    }
+}
+
+FUNCTION update_powerup() {
+    if (pu_state == 0) {
+        return;
+    }
+    ax = pu_x;
+    ay = pu_y;
+    ahw = ENEMY_HW;
+    ah = ENEMY_H;
+    if (pu_vx != 0) {
+        avx = pu_vx;
+        call(actor_move_x);
+        pu_x = ax;
+        if (hit_x != 0) {
+            pu_vx = -pu_vx;
+        }
+    }
+    pu_vy = pu_vy + ENEMY_GRAV;
+    if (pu_vy > MAX_FALL) {
+        pu_vy = MAX_FALL;
+    }
+    ax = pu_x;
+    ay = pu_y;
+    avy = pu_vy;
+    call(actor_move_y);
+    pu_y = ay;
+    pu_vy = avy;
+    if (pu_y > 4000) {
+        pu_state = 0;
+        return;
+    }
+    tmp_a = pl_y - PLAYER_H_SMALL;
+    if (pl_power != POWER_SMALL) {
+        tmp_a = pl_y - PLAYER_H_BIG;
+    }
+    if ((pu_x - ENEMY_HW < pl_x + PLAYER_HW) & (pu_x + ENEMY_HW > pl_x - PLAYER_HW) & (pu_y - ENEMY_H < pl_y) & (pu_y > tmp_a)) {
+        if (pu_state == 1) {
+            if (pl_power == POWER_SMALL) {
+                pl_power = POWER_BIG;
+            }
+        } else {
+            pl_power = POWER_FIRE;
+        }
+        score += 1000;
+        play_sound(SFX_POWER);
+        pu_state = 0;
+    }
+}
+
+FUNCTION damage_player() {
+    if (pl_invuln > 0) {
+        return;
+    }
+    if (pl_power != POWER_SMALL) {
+        pl_power = POWER_SMALL;
+        pl_invuln = INVULN_FRAMES;
+        play_sound(SFX_HURT);
+    } else {
+        call(kill_player);
+    }
+}
+
+FUNCTION kill_player() {
+    lives -= 1;
+    play_sound(SFX_HURT);
+    if (lives <= 0) {
+        lives = 0;
+        game_state = 3;
+        return;
+    }
+    call(reset_level);
+    pl_invuln = INVULN_FRAMES;
+}
+
+FUNCTION update_player() {
+    // Platform-conditional action mapping:
+    //  - Desktop: A/SPACE = jump, ENTER or UP = B (run + fireball).
+    //  - GB / GBC / SNES / NGPC: A (FIRE) = jump, B (ESC) = run + fireball.
+    //    The GB/NES-family and SNES ports map A and B to separate actions.
+    tmp_a = 0;
+#if MACONDO_GB || MACONDO_SNES || MACONDO_NGPC
+    if (key_down(ESC)) {
+        tmp_a = 1;
+    }
+#else
+    if (key_down(ENTER)) {
+        tmp_a = 1;
+    }
+    if (key_down(UP)) {
+        tmp_a = 1;
+    }
+#endif
+    tmp_b = 0;
+#if MACONDO_GB || MACONDO_SNES || MACONDO_NGPC
+    if (key_pressed(ESC)) {
+        tmp_b = 1;
+    }
+#else
+    if (key_pressed(ENTER)) {
+        tmp_b = 1;
+    }
+    if (key_pressed(UP)) {
+        tmp_b = 1;
+    }
+#endif
+
+    tmp_c = MAX_WALK;
+    if (tmp_a != 0) {
+        tmp_c = MAX_RUN;
+    }
+    tmp_d = ACC_WALK;
+    if (tmp_a != 0) {
+        tmp_d = ACC_RUN;
+    }
+    if (pl_on_ground == 0) {
+        tmp_d = ACC_AIR_WALK;
+        if (tmp_a != 0) {
+            tmp_d = ACC_AIR_RUN;
+        }
+    }
+
+    if (key_down(LEFT)) {
+        pl_face = 1;
+        if ((pl_on_ground != 0) & (pl_vx > 0)) {
+            pl_vx = pl_vx - SKID_DECEL;
+            if (pl_vx < 0) {
+                pl_vx = 0;
+            }
+        } else {
+            if (pl_vx > -tmp_c) {
+                pl_vx = pl_vx - tmp_d;
+                if (pl_vx < -tmp_c) {
+                    pl_vx = -tmp_c;
+                }
+            } else {
+                if (pl_on_ground != 0) {
+                    pl_vx = pl_vx + 1;
+                    if (pl_vx > -tmp_c) {
+                        pl_vx = -tmp_c;
+                    }
+                }
+            }
+        }
+    } else {
+        if (key_down(RIGHT)) {
+            pl_face = 0;
+            if ((pl_on_ground != 0) & (pl_vx < 0)) {
+                pl_vx = pl_vx + SKID_DECEL;
+                if (pl_vx > 0) {
+                    pl_vx = 0;
+                }
+            } else {
+                if (pl_vx < tmp_c) {
+                    pl_vx = pl_vx + tmp_d;
+                    if (pl_vx > tmp_c) {
+                        pl_vx = tmp_c;
+                    }
+                } else {
+                    if (pl_on_ground != 0) {
+                        pl_vx = pl_vx - 1;
+                        if (pl_vx < tmp_c) {
+                            pl_vx = tmp_c;
+                        }
+                    }
+                }
+            }
+        } else {
+            if (pl_on_ground != 0) {
+                if (pl_vx > FRICTION) {
+                    pl_vx = pl_vx - FRICTION;
+                } else {
+                    if (pl_vx < -FRICTION) {
+                        pl_vx = pl_vx + FRICTION;
+                    } else {
+                        pl_vx = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    if (tmp_b != 0) {
+        if (pl_power == POWER_FIRE) {
+            call(spawn_fireball);
+        }
+    }
+
+    if (key_pressed(FIRE)) {
+        if (pl_on_ground != 0) {
+            pl_vy = JUMP_V;
+            pl_on_ground = 0;
+            play_sound(SFX_JUMP);
+        }
+    }
+
+    if (pl_vy < 0) {
+        if (key_down(FIRE)) {
+            pl_vy = pl_vy + GRAV_HOLD;
+        } else {
+            pl_vy = pl_vy + GRAV_FALL;
+        }
+    } else {
+        pl_vy = pl_vy + GRAV_FALL;
+    }
+    if (pl_vy > MAX_FALL) {
+        pl_vy = MAX_FALL;
+    }
+
+    ahw = PLAYER_HW;
+    ah = PLAYER_H_SMALL;
+    if (pl_power != POWER_SMALL) {
+        ah = PLAYER_H_BIG;
+    }
+    if (pl_vx != 0) {
+        ax = pl_x;
+        ay = pl_y;
+        avx = pl_vx;
+        call(actor_move_x);
+        pl_x = ax;
+        if (hit_x != 0) {
+            pl_vx = 0;
+        }
+    }
+    ax = pl_x;
+    ay = pl_y;
+    avy = pl_vy;
+    call(actor_move_y);
+    pl_y = ay;
+    pl_vy = avy;
+    pl_on_ground = 0;
+    if (hit_y == 1) {
+        pl_on_ground = 1;
+    }
+    if (hit_y == -1) {
+        call(bump_block);
+    }
+
+    // Camera follows to the right only and never scrolls back.
+    tmp_a = (pl_x >> 4) - CAMERA_HALF;
+    if (tmp_a > camera_x) {
+        camera_x = tmp_a;
+        if (camera_x > MAX_SCROLL) {
+            camera_x = MAX_SCROLL;
+        }
+        if (camera_x < 0) {
+            camera_x = 0;
+        }
+    }
+    // The player can never leave the left edge of the screen.
+    tmp_a = (camera_x + 8) << 4;
+    if (pl_x < tmp_a) {
+        pl_x = tmp_a;
+        if (pl_vx < 0) {
+            pl_vx = 0;
+        }
+    }
+    tmp_a = 568 << 4;
+    if (pl_x > tmp_a) {
+        pl_x = tmp_a;
+        if (pl_vx > 0) {
+            pl_vx = 0;
+        }
+    }
+
+    if (pl_x > (552 << 4)) {
+        game_state = 2;
+        score += 1000;
+        play_sound(SFX_GOAL);
+        return;
+    }
+    if (pl_y > 240 * FP) {
+        call(kill_player);
+        return;
+    }
+}

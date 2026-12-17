@@ -1,0 +1,181 @@
+// STEEL CITADEL — Bullet (entity type 3).
+//
+// A single entity type handles both sides.  The owner is encoded by the graph
+// sprite: SPR_BULLET_P is the player's shell (breaks bricks, and steel at
+// Tier 4), SPR_BULLET_E is an enemy shell.  flip stores the current cell index
+// in bits 2..7 (bit 0 clear).
+
+ENTITY Bullet {
+    ON_CREATE {
+        x = shot_x;
+        y = shot_y;
+        v0 = shot_vx;
+        v1 = shot_vy;
+        flip = 0;
+        graph = SPR_BULLET_P + shot_owner;
+        qx = x;
+        qy = y;
+        call(point_to_cell);
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+        flip = 0;
+#else
+        flip = ((qrow << 3) + qcol) << 2;
+#endif
+        if (qcol < 0) {
+            flip = -4;
+        }
+        if (qrow < 0) {
+            flip = -4;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAY) {
+            graph = 0;
+        } else {
+            tmp1 = 0; // 1 = this bullet is consumed this frame
+
+            // Second half of bullet-bullet cancellation when the partner
+            // bullet was processed earlier in the frame.
+            if (bullet_cancel == 1) {
+                if (abs(x - bullet_cancel_x) < 14) {
+                    if (abs(y - bullet_cancel_y) < 14) {
+                        tmp1 = 1;
+                        bullet_cancel = 0;
+                    }
+                }
+            }
+
+            if (tmp1 == 0) {
+                tmp3 = flip >> 2;
+                if (tmp3 < 0) {
+                    tmp1 = 1;
+                } else {
+#if USE_TERRAIN_ENTITIES
+                    // SNES OBJ coordinates are the sprite's top-left corner;
+                    // the 8x8 shell art sits at the centre of the 16x16 OBJ.
+                    // Probe the cell under that centre so the shell does not
+                    // visually penetrate (or stop short of) bricks.
+                    qx = x + v0 + 10;
+                    qy = y + v1 + 8;
+#else
+                    qx = x + v0;
+                    qy = y + v1;
+#endif
+                    call(point_to_cell);
+                    if (qcol < 0) {
+                        tmp1 = 1;
+                    } else {
+                        if (qrow < 0) {
+                            tmp1 = 1;
+                        } else {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                            ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+                            call(grid_get);
+#else
+                            tmp3 = (qrow << 3) + qcol;
+                            qtile = grid[tmp3];
+#endif
+                            if (qtile == TERRAIN_BRICK) {
+                                qtile = TERRAIN_EMPTY;
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                                call(grid_put);
+#else
+                                grid[tmp3] = TERRAIN_EMPTY;
+#endif
+                                call(refresh_cell);
+#if USE_TERRAIN_ENTITIES
+                                call(rebuild_terrain_entities);
+#endif
+                                tmp1 = 1;
+                                play_sound(SFX_HIT);
+                            } else {
+                                if (qtile == TERRAIN_STEEL) {
+                                    if (graph == SPR_BULLET_P) {
+                                        if (player_tier >= 4) {
+                                            qtile = TERRAIN_EMPTY;
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                                            call(grid_put);
+#else
+                                            grid[tmp3] = TERRAIN_EMPTY;
+#endif
+                                            call(refresh_cell);
+#if USE_TERRAIN_ENTITIES
+                                            call(rebuild_terrain_entities);
+#endif
+                                        }
+                                    }
+                                    play_sound(SFX_HIT);
+                                    tmp1 = 1;
+                                } else {
+                                    if (qtile == TERRAIN_BASE) {
+                                        // Any shell — friend or foe — that
+                                        // strikes the eagle ends the run.
+                                        tmp1 = 1;
+                                        call(trigger_gameover);
+                                    } else {
+                                        // Empty, forest, ice and water all let
+                                        // the shell fly over.
+#if USE_TERRAIN_ENTITIES
+                                        x = x + v0;
+                                        y = y + v1;
+#else
+                                        x = qx;
+                                        y = qy;
+#endif
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                                        flip = 0;
+#else
+                                        flip = tmp3 << 2;
+#endif
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tank hits use the new position.
+            if (tmp1 == 0) {
+                if (graph == SPR_BULLET_P) {
+                    if (collision(Enemy)) {
+                        if (enemy_hit_valid == 0) {
+                            enemy_hit_x = x;
+                            enemy_hit_y = y;
+                            enemy_hit_valid = 1;
+                            tmp1 = 1;
+                        }
+                    }
+                } else {
+                    if (collision(Player)) {
+                        if (player_hit == 0) {
+                            if (shield_timer == 0) {
+                                player_hit = 1;
+                            }
+                        }
+                        tmp1 = 1;
+                    }
+                }
+            }
+
+            // Opposing shells cancel each other.
+            if (tmp1 == 0) {
+                if (collision(Bullet)) {
+                    bullet_cancel = 1;
+                    bullet_cancel_x = x;
+                    bullet_cancel_y = y;
+                    tmp1 = 1;
+                }
+            }
+
+            if (tmp1 == 1) {
+                bullets_live -= 1;
+                if (graph == SPR_BULLET_P) {
+                    player_bullet_live -= 1;
+                }
+                destroy();
+            }
+        }
+    }
+}

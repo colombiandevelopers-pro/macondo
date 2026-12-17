@@ -82,6 +82,8 @@ PATH_KEYS = {
     'dreamcast_env': 'file',
     'native_cc': 'file',
     'xorrisofs': 'file',
+    'naken_asm': 'file',
+    'v810_gcc': 'dir',
 }
 
 NON_EXECUTABLE_FILE_KEYS = {

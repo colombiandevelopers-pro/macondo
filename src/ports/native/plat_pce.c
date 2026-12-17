@@ -435,8 +435,8 @@ static uint8_t key_mask(uint8_t key) {
         case 1: return JOY_RIGHT_MASK;
         case 2: return JOY_UP_MASK;
         case 3: return JOY_DOWN_MASK;
-        case 4: return JOY_BTN_I_MASK | JOY_BTN_II_MASK;
-        case 5: return JOY_RUN_MASK;
+        case 4: return JOY_BTN_I_MASK;
+        case 5: return JOY_BTN_II_MASK;
         case 6: return JOY_RUN_MASK | JOY_SELECT_MASK;
         default: return 0;
     }

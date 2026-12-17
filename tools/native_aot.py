@@ -29,7 +29,31 @@ PORT_IDS = {'gba': 3, 'genesis': 4, 'snes': 5, 'ps1': 6, 'dreamcast': 7, 'saturn
             'ngpc': 32, 'ngp': 32, 'vectrex': 33, 'intv': 34, 'atari2600': 35, 'msdos': 36,
             'portmaster': 37, 'wasm': 38, 'web': 38, 'emscripten': 38,
             'gamecube': 39, 'wii': 40, 'nds': 41, '3ds': 42, 'switch': 43,
-            'ps2': 44, 'psp': 45, 'xbox': 46, 'android': 47}
+            'ps2': 44, 'psp': 45, 'xbox': 46, 'android': 47,
+            'pcfx': 48, 'pc-fx': 48, '3do': 49, 'opera': 49,
+            'ti99': 50, 'ti-99': 50, 'ti994a': 50,
+            'astrocade': 51, 'bally': 51,
+            'loopy': 52, 'casio-loopy': 52,
+            'channelf': 53, 'channel-f': 53, 'ves': 53,
+            'odyssey2': 54, 'videopac': 54, 'o2': 54,
+            'xbox360': 55, '360': 55, 'xenon': 55,
+            'pc88': 56, 'pc-88': 56,
+            'fmtowns': 57, 'fm-towns': 57, 'towns': 57,
+            'cdi': 58, 'cd-i': 58,
+            'pokemini': 59, 'pm': 59,
+            'coco': 60, 'trs80': 60,
+            'x68000': 61, 'x68k': 61,
+            'amiga': 62, 'aga': 62,
+            'ps3': 63,
+            'ngage': 64, 'n-gage': 64,
+            'vita': 65, 'psvita': 65,
+            'vb': 66, 'virtualboy': 66,
+            'playdate': 67, 'pd': 67,
+            'gw_stm32': 68, 'gw-stm32': 68, 'gameandwatch': 68,
+            'neogeocd': 69, 'ngcd': 69,
+            'segacd': 70, 'megacd': 70,
+            'atarist': 71, 'st': 71, 'ste': 71,
+            'sega32x': 72, '32x': 72}
 
 _NAMES = ('NOP LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSED '
           'CMP_LT CMP_GT CMP_EQ JMP JMP_FALSE SPAWN DESTROY COLLISION ADD_SCORE '
@@ -153,7 +177,8 @@ _MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID'
 _ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
 SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64', 'msdos', 'portmaster', 'wasm',
                     'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android'}
-MAP_OVERLAY_PORTS = {'gb', 'gbc', 'nes', 'sms', 'gg', 'ngpc', 'ngp'}
+MAP_OVERLAY_PORTS = {'gb', 'gbc', 'nes', 'sms', 'gg', 'ngpc', 'ngp',
+                     'msx', 'sg1000', 'coleco', 'c64', 'wswan', 'zx'}
 MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
 
 
@@ -174,11 +199,14 @@ def feature_defines(translator):
     The configuration is consumed by ``maco_core.c`` and by the per-port build
     scripts. Optional features that are absent are not compiled into the ROM.
     """
-    ops = {OP_NAMES.get(word >> 24) for word in translator.p.words}
+    program = getattr(translator, 'p', None)
+    ops = {OP_NAMES.get(word >> 24) for word in getattr(program, 'words', ())}
 
     def used(*names):
         return any(name in ops for name in names)
 
+    math_used = getattr(translator, 'math_used', set())
+    caps = getattr(translator, 'caps', set())
     features = {
         'TEXT': used('DRAW_TEXT', 'DRAW_VAR', 'DRAW_STRING', 'DRAW_SCORE',
                      'DRAW_SCORE_TEXT', 'SET_FONT', 'SET_TEXT_COLOR'),
@@ -188,9 +216,16 @@ def feature_defines(translator):
         'RANDOM': used('RANDOM_PROP', 'RANDOM_SEED'),
         'ARRAYS': used('ARRAY_LOAD', 'ARRAY_STORE'),
         'MATH': 'MATH' in ops,
-        'STRINGS': 'strings' in translator.caps,
-        'SCRIPT_MAP': bool(translator.uses_script_map),
-        'MAP_OVERLAY': bool(translator.uses_map_overlay),
+        'MATH_MIN': 'min' in math_used,
+        'MATH_MAX': 'max' in math_used,
+        'MATH_CLAMP': 'clamp' in math_used,
+        'MATH_FLOOR': 'floor' in math_used,
+        'MATH_CEIL': 'ceil' in math_used,
+        'MATH_ABS': 'abs' in math_used,
+        'MATH_LERP': 'lerp' in math_used,
+        'STRINGS': 'strings' in caps,
+        'SCRIPT_MAP': bool(getattr(translator, 'uses_script_map', False)),
+        'MAP_OVERLAY': bool(getattr(translator, 'uses_map_overlay', False)),
         'MAP_SOLID': 'MAP_SOLID_AT' in ops,
         'MAP_SOLID_EDIT': 'MAP_SET_SOLID' in ops,
         'MAP_EVENTS': used('MAP_EVENT_SET', 'MAP_EVENT_GET', 'MAP_EVENT_AT', 'MAP_CLEAR_EVENTS'),
@@ -252,8 +287,10 @@ class Translator:
         self.used.add(cap)
 
     def full_features(self):
-        """High-resource framebuffer targets share the desktop builtin set."""
-        return self.p.port >= PORT_IDS['msdos']
+        """High-resource framebuffer and 32/64-bit console targets share the desktop builtin set."""
+        return (self.p.port >= PORT_IDS['msdos'] or
+                self.p.port in (PORT_IDS['dreamcast'], PORT_IDS['saturn'],
+                                PORT_IDS['n64'], PORT_IDS['neogeo']))
 
     def require_map(self, name, ip):
         if 'script_map' in self.caps or 'map_overlay' in self.caps:

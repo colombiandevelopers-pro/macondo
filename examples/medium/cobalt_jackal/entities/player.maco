@@ -1,0 +1,467 @@
+﻿// COBALT JACKAL - player controller (60 Hz custom platform physics).
+//
+// Persistent player fields live in config/game_state.maco.  Scratch slots
+// used here:
+//   s14 stand-check   s15 gravity   s16..s20 respawn scan   s21/s22 reticle
+//   s0..s12 collision / hazard / weapon query slots (see game_state.maco)
+//
+// Per-frame order in p_tick():
+//   1. read horizontal input + stance  (p_begin_state)
+//   2. jump or drop-through one-way    (inlined in p_tick)
+//   3. horizontal sweep + camera wall  (p_move_x)
+//   4. variable-height gravity
+//   5. vertical sweep + tiles/one-way  (p_move_y)
+//   6. settle FSM, aim, fire           (weapon_try_fire)
+//   7. spikes / void checks + entity table sync
+
+// ---------------------------------------------------------------------------
+// Stance / AABB
+// ---------------------------------------------------------------------------
+// Standing: 10x16, crouch: 10x8 (half height), airborne ball: 8x8.
+FUNCTION p_apply_stance() {
+    if (player_grounded == 1) {
+        if (player_state == PSTATE_CROUCH) {
+            player_w = CROUCH_W;
+            player_h = CROUCH_H;
+        } else {
+            player_w = STAND_W;
+            player_h = STAND_H;
+        }
+    } else {
+        player_w = BALL_W;
+        player_h = BALL_H;
+    }
+    pbox_l = player_x - (player_w / 2);
+    pbox_r = pbox_l + player_w;
+    pbox_b = player_y;
+    pbox_t = player_y - player_h;
+}
+
+// Crouch -> stand headroom test; result in s14 (s13 = probe result).
+FUNCTION p_can_stand() {
+    s14 = 1;
+    map_solid_at(player_x - (STAND_W / 2), player_y - STAND_H, s13);
+    if (s13 != 0) {
+        s14 = 0;
+    }
+    map_solid_at(player_x + (STAND_W / 2) - 1, player_y - STAND_H, s13);
+    if (s13 != 0) {
+        s14 = 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. Input -> facing, horizontal velocity (instant), stance
+// ---------------------------------------------------------------------------
+FUNCTION p_begin_state() {
+    if (key_down(LEFT)) {
+        player_facing = FACE_LEFT;
+    }
+    if (key_down(RIGHT)) {
+        player_facing = FACE_RIGHT;
+    }
+
+    if (player_grounded == 1) {
+        if (key_down(DOWN)) {
+            // Crouch: stop horizontal motion, halve the vertical hitbox.
+            player_state = PSTATE_CROUCH;
+            player_vx = 0;
+        } else {
+            if (player_state == PSTATE_CROUCH) {
+                // Releasing Down only stands up when the tall box is free.
+                call(p_can_stand);
+                if (s14 == 0) {
+                    player_state = PSTATE_CROUCH;
+                    player_vx = 0;
+                }
+            }
+            if (player_state != PSTATE_CROUCH) {
+                // Instant acceleration: velocity is directly key-driven.
+                player_vx = 0;
+                if (key_down(LEFT)) {
+                    player_vx = -PLAYER_SPEED;
+                }
+                if (key_down(RIGHT)) {
+                    player_vx = PLAYER_SPEED;
+                }
+                if (player_vx != 0) {
+                    player_state = PSTATE_RUN;
+                } else {
+                    player_state = PSTATE_IDLE;
+                }
+            }
+        }
+    } else {
+        // Air control keeps the same instant horizontal speed.
+        player_vx = 0;
+        if (key_down(LEFT)) {
+            player_vx = -PLAYER_SPEED;
+        }
+        if (key_down(RIGHT)) {
+            player_vx = PLAYER_SPEED;
+        }
+        if (player_state != PSTATE_JUMP) {
+            if (player_state != PSTATE_FALL) {
+                player_state = PSTATE_FALL;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Eight-direction aim (only while the fire/aim button is held)
+// ---------------------------------------------------------------------------
+// Default aim is horizontal facing.  Holding ESC (fire) + direction selects:
+//   Up / Down (air only) / Up+Left / Up+Right / Down+Left / Down+Right
+//   Left / Right (or no direction)
+// Grounded Down is crouch (rasante), so its aim stays horizontal.
+FUNCTION p_update_aim() {
+    if (player_facing == FACE_LEFT) {
+        player_aim = AIM_LEFT;
+    } else {
+        player_aim = AIM_RIGHT;
+    }
+    if (player_state != PSTATE_CROUCH) {
+        if (key_down(ESC)) {
+            if (key_down(UP)) {
+                player_aim = AIM_UP;
+                if (key_down(LEFT)) {
+                    player_aim = AIM_UP_LEFT;
+                }
+                if (key_down(RIGHT)) {
+                    player_aim = AIM_UP_RIGHT;
+                }
+            } else {
+                if (key_down(DOWN)) {
+                    if (player_grounded == 0) {
+                        player_aim = AIM_DOWN;
+                        if (key_down(LEFT)) {
+                            player_aim = AIM_DOWN_LEFT;
+                        }
+                        if (key_down(RIGHT)) {
+                            player_aim = AIM_DOWN_RIGHT;
+                        }
+                    }
+                } else {
+                    if (key_down(LEFT)) {
+                        player_aim = AIM_LEFT;
+                    }
+                    if (key_down(RIGHT)) {
+                        player_aim = AIM_RIGHT;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Settle FSM state after the vertical sweep
+// ---------------------------------------------------------------------------
+FUNCTION p_settle_state() {
+    if (player_grounded == 1) {
+        if (key_down(DOWN)) {
+            player_state = PSTATE_CROUCH;
+            player_vx = 0;
+        } else {
+            if (player_state == PSTATE_CROUCH) {
+                call(p_can_stand);
+                if (s14 == 0) {
+                    player_state = PSTATE_CROUCH;
+                    player_vx = 0;
+                } else {
+                    if (player_vx != 0) {
+                        player_state = PSTATE_RUN;
+                    } else {
+                        player_state = PSTATE_IDLE;
+                    }
+                }
+            } else {
+                if (player_vx != 0) {
+                    player_state = PSTATE_RUN;
+                } else {
+                    player_state = PSTATE_IDLE;
+                }
+            }
+        }
+    } else {
+        if (player_vy < 0) {
+            player_state = PSTATE_JUMP;
+        } else {
+            player_state = PSTATE_FALL;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Damage, lives and safe respawn
+// ---------------------------------------------------------------------------
+FUNCTION player_take_hit() {
+    if (player_invuln == 0) {
+        player_hit_pending = 1;
+    }
+}
+
+// Scan tile columns inside the current camera view for a safe standing spot
+// on the floor band (row 13, feet Y = 208): solid floor, free row above and
+// no spike hazard overlapping the 10x16 box.  Uses s16..s20; the hazard
+// helper only touches s0..s4 and s9..s12.
+FUNCTION player_respawn_safe() {
+    s18 = 0;                    // resp_found
+    s19 = camera_x / 16 + 1;    // resp_col
+    while (s19 < 39) {
+        if (s18 == 0) {
+            s20 = s19 * 16 + 8; // resp_px
+            if (s20 >= camera_x + 16) {
+                if (s20 <= camera_x + VIEW_W - 16) {
+                    map_solid_at(s20, 208, s13);
+                    if (s13 != 0) {
+                        map_solid_at(s20, 192, s13);
+                        if (s13 == 0) {
+                            // hazard rect: s1 left, s0 top, s2 right, s3 bottom
+                            s1 = s20 - 5;
+                            s0 = 192;
+                            s2 = s20 + 5;
+                            s3 = 208;
+                            call(hazard_hits_rect);
+                            if (s4 == 0) {
+                                s16 = s20;      // resp_x
+                                s17 = 208;      // resp_y
+                                s18 = 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        s19 += 1;
+    }
+    if (s18 == 0) {
+        s16 = camera_x + 32;
+        s17 = 208;
+    }
+    player_x = s16;
+    player_y = s17;
+    player_vx = 0;
+    player_vy = 0;
+    player_state = PSTATE_FALL;
+    player_facing = FACE_RIGHT;
+    player_aim = AIM_RIGHT;
+    player_grounded = 0;
+    player_onway = 0;
+    player_jump_hold = PLAYER_JUMP_HOLD;
+    call(p_apply_stance);
+}
+
+FUNCTION player_process_damage() {
+    // Even while invulnerable, falling out of the room warps back safely.
+    if (player_y >= PLAYER_KILL_Y) {
+        if (player_invuln == 0) {
+            player_hit_pending = 1;
+        } else {
+            call(player_respawn_safe);
+        }
+    }
+    if (player_hit_pending == 1) {
+        player_hit_pending = 0;
+        lives -= 1;
+        weapon = WEAPON_RIFLE;
+        play_sound(SFX_HURT);
+        if (lives <= 0) {
+            lives = 0;
+            game_state = GAME_OVER;
+        } else {
+            player_invuln = INVULN_FRAMES;
+            fire_cd = 0;
+            call(player_respawn_safe);
+            // Clear enemy bullets (scratch s6 as loop index).
+            s6 = 0;
+            while (s6 < MAX_PROJECTILES) {
+                if ((proj_meta[s6] & PROJ_ENEMY_OWNER) != 0) {
+                    proj_meta[s6] = 0;
+                }
+                s6 += 1;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Screen-space layer drawn from the player update: pooled bullets, optional
+// aim reticle (desktop/SNES), HUD and end-of-mission messages.
+// ---------------------------------------------------------------------------
+FUNCTION player_render_layer() {
+    call(render_projectiles);
+#if MACONDO_DESKTOP || MACONDO_SNES
+    if (game_state == GAME_PLAY) {
+        if (player_invuln == 0) {
+            // Reticle offset by aim octant (s21 = X, s22 = Y).
+            s21 = 24;
+            s22 = 0;
+            if (player_aim == AIM_DOWN_RIGHT) {
+                s21 = 16;
+                s22 = 16;
+            }
+            if (player_aim == AIM_DOWN) {
+                s21 = 0;
+                s22 = 20;
+            }
+            if (player_aim == AIM_DOWN_LEFT) {
+                s21 = -16;
+                s22 = 16;
+            }
+            if (player_aim == AIM_LEFT) {
+                s21 = -24;
+                s22 = 0;
+            }
+            if (player_aim == AIM_UP_LEFT) {
+                s21 = -16;
+                s22 = -18;
+            }
+            if (player_aim == AIM_UP) {
+                s21 = 0;
+                s22 = -22;
+            }
+            if (player_aim == AIM_UP_RIGHT) {
+                s21 = 16;
+                s22 = -18;
+            }
+            draw_sprite(SPR_AIM_MARKER, player_x + s21 - camera_x, player_y - (player_h / 2) + s22);
+            // Muzzle flash on the frame a shot is fired.
+            if (fire_cd == RIFLE_DELAY) {
+                draw_sprite(SPR_MUZZLE, player_x + (s21 / 2) - camera_x, player_y - (player_h / 2) + (s22 / 2));
+            }
+            if (fire_cd == SPREAD_DELAY) {
+                draw_sprite(SPR_MUZZLE, player_x + (s21 / 2) - camera_x, player_y - (player_h / 2) + (s22 / 2));
+            }
+            if (fire_cd == LASER_DELAY) {
+                draw_sprite(SPR_MUZZLE, player_x + (s21 / 2) - camera_x, player_y - (player_h / 2) + (s22 / 2));
+            }
+        }
+    }
+#endif
+#if VIEW_W <= 256
+    // Compact HUD (GB / NGPC / GBA / SMS / PCE / GG): LV 3   PT 000000   WP R
+    draw_text("LV", 4, 2);
+    draw_var(lives, 20, 2);
+    draw_text("PT", 48, 2);
+    draw_var(score, 64, 2);
+    draw_text("WP", 112, 2);
+    if (weapon == WEAPON_RIFLE) {
+        draw_text("R", 128, 2);
+    }
+    if (weapon == WEAPON_SPREAD) {
+        draw_text("S", 128, 2);
+    }
+    if (weapon == WEAPON_LASER) {
+        draw_text("L", 128, 2);
+    }
+#else
+    // Wide HUD (SNES / Genesis / desktop, 320 px): LIVES 3   SCORE 000000   WEAPON R
+    draw_text("LIVES", 8, 4);
+    draw_var(lives, 56, 4);
+    draw_text("SCORE", 96, 4);
+    draw_var(score, 144, 4);
+    draw_text("WEAPON", 208, 4);
+    if (weapon == WEAPON_RIFLE) {
+        draw_text("R", 264, 4);
+    }
+    if (weapon == WEAPON_SPREAD) {
+        draw_text("S", 264, 4);
+    }
+    if (weapon == WEAPON_LASER) {
+        draw_text("L", 264, 4);
+    }
+#endif
+    if (game_state == GAME_OVER) {
+        draw_text("GAME OVER", (VIEW_W - 80) / 2, (VIEW_H / 2) - 16);
+        draw_text("PRESS FIRE", (VIEW_W - 80) / 2, (VIEW_H / 2) + 8);
+    }
+    if (game_state == GAME_CLEAR) {
+        draw_text("MISSION CLEAR", (VIEW_W - 104) / 2, (VIEW_H / 2) - 16);
+        draw_text("PRESS FIRE", (VIEW_W - 80) / 2, (VIEW_H / 2) + 8);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fixed-step tick
+// ---------------------------------------------------------------------------
+FUNCTION p_tick() {
+    call(p_begin_state);
+
+    // 2. Jump (variable height) and Down+Jump drop through one-way platforms.
+    if (player_grounded == 1) {
+        if (key_pressed(FIRE)) {
+            if (player_state == PSTATE_CROUCH) {
+                if (player_onway == 1) {
+                    // Push the feet 2 px below the platform top; the one-way
+                    // landing test only accepts crossings from above, so this
+                    // platform will not catch the player again.
+                    player_y = player_y + 2;
+                    player_vy = 1;
+                    player_grounded = 0;
+                    player_onway = 0;
+                    player_jump_hold = PLAYER_JUMP_HOLD;
+                    player_state = PSTATE_FALL;
+                }
+            } else {
+                player_vy = PLAYER_JUMP_VEL;
+                player_grounded = 0;
+                player_onway = 0;
+                player_jump_hold = 0;
+                player_state = PSTATE_JUMP;
+            }
+        }
+    }
+
+    call(p_apply_stance);
+    call(p_move_x);
+
+    // 4. Variable jump height: while rising, holding jump suspends gravity
+    // for PLAYER_JUMP_HOLD frames (tap ~28 px, hold ~56 px).
+    s15 = PLAYER_GRAVITY;
+    if (player_vy < 0) {
+        if (key_down(FIRE)) {
+            if (player_jump_hold < PLAYER_JUMP_HOLD) {
+                s15 = 0;
+                player_jump_hold += 1;
+            }
+        }
+    }
+    player_vy = player_vy + s15;
+    if (player_vy > PLAYER_MAX_FALL) {
+        player_vy = PLAYER_MAX_FALL;
+    }
+
+    s0 = player_y;              // one-way previous feet Y for p_move_y
+    call(p_move_y);
+
+    call(p_settle_state);
+    call(p_apply_stance);
+    call(p_update_aim);
+
+    if (fire_cd > 0) {
+        fire_cd -= 1;
+    }
+    call(weapon_try_fire);
+
+    // 7. Spikes and void pits are lethal (hazard_hits_rect returns s4).
+    s0 = pbox_t;
+    s1 = pbox_l;
+    s2 = pbox_r;
+    s3 = pbox_b;
+    call(hazard_hits_rect);
+    if (s4 == 1) {
+        if (player_invuln == 0) {
+            player_hit_pending = 1;
+        }
+    }
+    if (player_y >= PLAYER_KILL_Y) {
+        if (player_invuln == 0) {
+            player_hit_pending = 1;
+        }
+    }
+
+    // Pack the player record into the entity table (ent_state[0]).
+    ent_state[ENT_SLOT_PLAYER] = EK_PLAYER + (player_state << ENT_FSM_SHIFT) + (player_facing << 8) + (player_aim << ENT_AIM_SHIFT) + (player_grounded << 12) + (player_onway << 13);
+}

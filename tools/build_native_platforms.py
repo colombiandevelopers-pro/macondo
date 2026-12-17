@@ -55,8 +55,12 @@ def build(config, port, source, pcode, output, run, error):
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
         ('#define MACO_USE_STRINGS 1\n' if port == 'jaguar' else '') +
         ('#define MACO_COLECO 1\n' if port == 'coleco' else '') +
-        ('#define MACO_DIRECT_KEYS 1\n' if port in ('sg1000', 'coleco') else '') + feature_defines(translator), encoding='ascii')
-    asset_code = build_assets(program.assets, source, port)
+        ('#define MACO_DIRECT_KEYS 1\n' if port in ('sg1000', 'coleco') else '') +
+        (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
+         if port in ('sg1000', 'coleco') and translator.uses_map_overlay else '') +
+        feature_defines(translator), encoding='ascii')
+    asset_code = build_assets(program.assets, source, port,
+                              map_overlay=translator.uses_map_overlay)
     (folder / 'maco_assets.h').write_text(asset_code, encoding='ascii')
     map_storage_match = re.search(r'^#define MACO_LEVEL_STORAGE_BYTES (\d+)u$', asset_code, re.M)
     map_storage_bytes = int(map_storage_match.group(1)) if map_storage_match else 0

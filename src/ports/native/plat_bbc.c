@@ -5,6 +5,7 @@
  * the Mode 5 screen occupies $5800-$7FFF.
  */
 #include <stdint.h>
+#include <string.h>
 #include "maco_rt.h"
 #include "maco_assets.h"
 #include "maco_compress.h"
@@ -38,8 +39,8 @@ static uint8_t text_force;
 
 typedef struct { const char *text; int16_t value, x, y; uint8_t is_int; } Text;
 typedef struct { uint8_t graph, flip; int16_t x, y; } SpriteDraw;
-#define MAX_TEXTS 8
-#define MAX_SPRITES 8
+#define MAX_TEXTS 6
+#define MAX_SPRITES 7
 static Text texts[MAX_TEXTS], shown[MAX_TEXTS];
 static uint8_t text_count, shown_count;
 static SpriteDraw sprites[MAX_SPRITES], prev_sprites[MAX_SPRITES];
@@ -68,20 +69,38 @@ static void put_tile(uint8_t col, uint8_t row, uint8_t tile) {
 
 #define WORLD_ROW0 (MACO_CAM_Y / 8)
 
+static uint8_t map_meta(uint8_t level, uint16_t index) {
+    const uint8_t *m = maps[level & 1];
+    uint8_t b = m[index >> 1];
+    return (uint8_t)((index & 1u) ? (b >> 4) : (b & 15u));
+}
+
 static uint8_t world_tile(uint8_t level, int16_t wc, uint8_t row) {
     uint8_t wr = (uint8_t)(WORLD_ROW0 + row);
-    uint8_t meta = maps[level & 1][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    uint8_t meta = map_meta(level, (uint16_t)(row40[wr >> 1] + (uint8_t)(wc >> 1)));
     return maco_meta_tile[meta * 4 + ((wr & 1) * 2) + (uint8_t)(wc & 1)];
 }
 
-static void write_column(int16_t wc, uint8_t screen_col) {
+static void write_column_from(int16_t wc, uint8_t screen_col, uint8_t first_row) {
     uint8_t row;
     if (loaded_level == 0xFF || wc < 0 || wc >= 80) {
-        for (row = 0; row < LEVEL_ROWS; ++row) put_tile(screen_col, LEVEL_ROW0 + row, 0);
+        for (row = first_row; row < LEVEL_ROWS; ++row) put_tile(screen_col, LEVEL_ROW0 + row, 0);
         return;
     }
-    for (row = 0; row < LEVEL_ROWS; ++row)
+    for (row = first_row; row < LEVEL_ROWS; ++row)
         put_tile(screen_col, LEVEL_ROW0 + row, world_tile(loaded_level, wc, row));
+}
+
+static void write_column(int16_t wc, uint8_t screen_col) {
+    write_column_from(wc, screen_col, 0);
+}
+
+uint8_t bbc_shift_left;
+extern void bbc_shift_frame(void);
+
+static void shift_view(uint8_t left) {
+    bbc_shift_left = left;
+    bbc_shift_frame();
 }
 
 static void draw_view(int16_t first) {
@@ -140,12 +159,7 @@ static void draw_texts(void) {
         char digits[7];
         const char *s = t->text;
         uint8_t pad = 0;
-        if (row >= SCREEN_ROWS) { shown[i] = *t; continue; }
-        if (!text_force && i < shown_count &&
-            t->text == shown[i].text && t->value == shown[i].value &&
-            t->x == shown[i].x && t->y == shown[i].y && t->is_int == shown[i].is_int) {
-            continue;
-        }
+        if (row >= SCREEN_ROWS) continue;
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
             uint8_t n = 6;
@@ -159,12 +173,11 @@ static void draw_texts(void) {
             uint8_t c = (uint8_t)*s++;
             if (c >= 'a' && c <= 'z') c -= 32;
             if (c < MACO_FONT_FIRST || c >= MACO_FONT_FIRST + MACO_FONT_COUNT) c = '?';
-            put_tile(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST));
+            put_tile(col, row, maco_font_tile[c - MACO_FONT_FIRST]);
             col++;
             if (pad) pad--;
         }
         while (pad-- && col < SCREEN_COLS) restore_tile(col++, row);
-        shown[i] = texts[i];
     }
     shown_count = text_count;
 }
@@ -271,7 +284,7 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[map_meta(level, (uint16_t)(row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)))];
 }
 
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }
@@ -342,9 +355,26 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
             a->y != b->y || a->is_int != b->is_int) text_changed = 1;
     }
     bbc_wait_vsync();
-    if (level != loaded_level || first != loaded_col) {
-        if (level != loaded_level) { loaded_level = level; loaded_col = -1; }
+    if (level != loaded_level || (first != loaded_col && (first < loaded_col - 1 || first > loaded_col + 1))) {
+        if (level != loaded_level) loaded_level = level;
         draw_view(tiled ? first : 0);
+        loaded_col = tiled ? first : 0;
+        text_changed = 1;
+        text_force = 1;
+        redrew = 1;
+        prev_sprite_count = 0;
+    } else if (first != loaded_col) {
+        for (i = 0; i < prev_sprite_count; ++i)
+            erase_sprite_box(prev_sprites[i].x, prev_sprites[i].y);
+        prev_sprite_count = 0;
+        if (first > loaded_col) {
+            shift_view(1);
+            write_column_from((int16_t)(first + SCREEN_COLS - 1), SCREEN_COLS - 1, 1);
+        } else {
+            shift_view(0);
+            write_column_from(first, 0, 1);
+        }
+        loaded_col = first;
         text_changed = 1;
         text_force = 1;
         redrew = 1;
@@ -371,7 +401,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     if (bbc_key(0x79)) next |= 2;   /* cursor right */
     if (bbc_key(0x39)) next |= 4;   /* cursor up */
     if (bbc_key(0x29)) next |= 8;   /* cursor down */
-    if (bbc_key(0x62) || bbc_key(0x61)) next |= 16 | 32;  /* space / Z */
+    if (bbc_key(0x62) || bbc_key(0x61)) next |= 16 | 32 | 64;  /* space / Z */
     maco_pressed = next & (uint8_t)~maco_keys;
     maco_keys = next;
 }

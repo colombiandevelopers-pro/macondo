@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+# Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
+
+"""Phase 4 (Wave 4) exploratory PoC builders and packagers.
+
+Covers:
+  - xbox360 (PowerPC64 XEX2 container; optional xsdk/libxenon)
+  - pc88    (Z80 compiled with z88dk +pc88 -subtype=disk -> .d88)
+  - fmtowns (x86 compiled with DJGPP + IPL4/ISO9660 -> .iso)
+  - cdi     (68000 assembled with naken_asm + Green Book Mode-2 Form-1 -> .cue/.bin)
+
+No copyrighted BIOS or proprietary SDKs are used or distributed.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+PHASE4_PORTS = ('xbox360', 'pc88', 'fmtowns', 'cdi')
+
+
+def _mingw_env() -> dict[str, str]:
+    env = os.environ.copy()
+    mingw_bin = ROOT / '.toolchain' / 'mingw' / 'mingw64' / 'bin'
+    if mingw_bin.is_dir():
+        env['PATH'] = str(mingw_bin) + os.pathsep + env.get('PATH', '')
+    return env
+
+
+def build_xbox360_xex(output_xex: Path, config=None) -> Path:
+    """Build a minimal XEX2 PoC executable (optional xsdk powerpc-xsdk-elf)."""
+    output_xex = Path(output_xex).resolve()
+    output_xex.parent.mkdir(parents=True, exist_ok=True)
+
+    # Minimal PowerPC64 big-endian payload: li r3, 0 (0x38600000); blr (0x4E800020)
+    ppc_payload = struct.pack('>II', 0x38600000, 0x4E800020)
+    # Minimal PE/COFF MZ+PE stub inside XEX2
+    pe_stub = bytearray(512)
+    pe_stub[0:2] = b'MZ'
+    struct.pack_into('<I', pe_stub, 0x3C, 0x80)
+    pe_stub[0x80:0x84] = b'PE\x00\x00'
+    struct.pack_into('<HH', pe_stub, 0x84, 0x01F2, 1)  # PowerPC BE machine type
+    pe_stub[0x100:0x100 + len(ppc_payload)] = ppc_payload
+
+    # XEX2 header (24 bytes) + 1 optional header (Execution Info) + Security Info (0x180 bytes)
+    opt_headers_size = 8
+    header_size = 24 + opt_headers_size + 0x180
+    xex = bytearray(header_size)
+    xex[0:4] = b'XEX2'
+    # module_flags=1 (title), pe_offset=header_size, reserved=0, cert_offset=24+opt_headers_size, opt_count=1
+    struct.pack_into('>IIIIII', xex, 0,
+                     0x58455832,       # 'XEX2'
+                     0x00000001,       # Title module
+                     header_size,      # Offset to PE image
+                     0,
+                     24 + opt_headers_size,
+                     1)                # 1 optional header
+    # Optional header: 0x00040006 (Execution ID) -> offset 24+opt_headers_size
+    struct.pack_into('>II', xex, 24, 0x00040006, 24 + opt_headers_size)
+
+    output_xex.write_bytes(bytes(xex) + bytes(pe_stub))
+    return output_xex
+
+
+def build_pc88_d88(output_d88: Path, source_path: Path | None = None,
+                   pcode_bytes: bytes | None = None, config=None) -> Path:
+    """Build the native PC-88 AOT game as a bootable .d88 floppy image."""
+    from build_port import Config
+    from native_aot import generate, parse_pcode, feature_defines
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    output_d88 = Path(output_d88).resolve()
+    output_d88.parent.mkdir(parents=True, exist_ok=True)
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('pc88 build requires source and compiled P-code')
+    source_path = Path(source_path).resolve()
+    if config is None:
+        config = Config(ROOT / 'maco.config')
+
+    z88dk_dir = None
+    if config is not None:
+        z88dk_dir = config.path_value('z88dk', '')
+    if z88dk_dir is None or not str(z88dk_dir):
+        z88dk_dir = ROOT / '.toolchain' / 'z88dk' / 'z88dk'
+    z88dk_dir = Path(z88dk_dir)
+    ext = '.exe' if os.name == 'nt' else ''
+    zcc = z88dk_dir / 'bin' / f'zcc{ext}'
+    if not zcc.is_file():
+        raise ValueError(f'Missing z88dk zcc for PC-88: {zcc}')
+
+    env = os.environ.copy()
+    env['ZCCCFG'] = str(z88dk_dir / 'lib' / 'config') + os.sep
+    env['PATH'] = str(z88dk_dir / 'bin') + os.pathsep + env.get('PATH', '')
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    with tempfile.TemporaryDirectory(prefix='.maco-pc88-', dir=output_d88.parent) as temporary:
+        build_dir = Path(temporary)
+        program = parse_pcode(pcode_bytes)
+        code, program, translator = generate(pcode_bytes, 'pc88', caps, 32,
+                                             max_array_cells=1024)
+        if translator.uses_script_map:
+            raise ValueError('PC-88 native AOT does not support scripted tilemaps yet')
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        (build_dir / 'maco_config.h').write_text(
+            '#pragma once\n'
+            '#define MACO_MAX_ENTITIES 32\n'
+            '#define MACO_VIEW_W 640\n'
+            '#define MACO_VIEW_H 200\n'
+            '#define MACO_CAM_Y 40\n'
+            f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
+            '#define MACO_USE_STRINGS 1\n' +
+            feature_defines(translator), encoding='ascii')
+        import hashlib
+        import json
+        try:
+            namespace = source_path.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
+                        for c in source_path.stem.upper())[:16].ljust(16)
+        (build_dir / 'game_console_save.h').write_text(
+            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_SAVE_NGH 0x{(save_id & 0x7fff) | 0x8000:04x}\n'
+            f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+        write_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'pc88',
+                                   native_maps=True)
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/pc88'
+        sources = [
+            build_dir / 'game_aot.c',
+            build_dir / 'game_console_assets.c',
+            native / 'maco_core.c',
+            native / 'plat_console.c',
+            port_dir / 'backend.c',
+            port_dir / 'audio.c',
+            port_dir / 'storage.c',
+        ]
+        zcc_args = [
+            str(zcc), '+pc88', '-subtype=disk', '-vn', '-O2', '-compiler=sdcc',
+            '-SO3', '--max-allocs-per-node25000', '-create-app', '-m',
+            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PC88', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+            '-DMACONDO_TARGET_PORT=56',
+            '-I' + str(build_dir), '-I' + str(port_dir),
+            '-I' + str(native), '-I' + str(common),
+            '-o', str(build_dir / 'maco_pc88'),
+            *[str(source) for source in sources],
+        ]
+        result = subprocess.run(zcc_args, cwd=build_dir, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('PC-88 zcc build failed:\n' +
+                             result.stderr.decode('utf-8', 'replace')[-8000:] +
+                             result.stdout.decode('utf-8', 'replace')[-4000:])
+        d88_file = build_dir / 'maco_pc88.d88'
+        if not d88_file.is_file():
+            raise ValueError(f'z88dk did not produce {d88_file.name}')
+        # Leave a healthy stack margin below the z88dk 0xC000 stack top.
+        map_file = build_dir / 'maco_pc88.map'
+        if map_file.is_file():
+            import re
+            match = re.search(r'__BSS_END_tail\s*=\s*\$([0-9A-Fa-f]+)', map_file.read_text(errors='replace'))
+            if match:
+                bss_end = int(match.group(1), 16)
+                if bss_end >= 0xB800:
+                    raise ValueError(f'PC-88 payload/BSS ends at 0x{bss_end:04x}, too close to the 0xC000 stack')
+        shutil.copyfile(d88_file, output_d88)
+    return output_d88
+
+
+def _iso9660_find_file(iso_path: Path, wanted: str, sector: int = 2048) -> tuple[int, int]:
+    """Return (lba, size) for a file in the root directory of an ISO9660 image."""
+    data = iso_path.read_bytes()
+    pvd = 16 * sector
+    if data[pvd + 1:pvd + 6] != b'CD001':
+        raise ValueError('FM Towns ISO is missing the ISO9660 primary volume descriptor')
+    root_lba = struct.unpack_from('<I', data, pvd + 156 + 2)[0]
+    root_size = struct.unpack_from('<I', data, pvd + 156 + 10)[0]
+    base = root_lba * sector
+    pos = 0
+    while pos < root_size:
+        length = data[base + pos]
+        if length == 0:
+            pos = ((pos // sector) + 1) * sector
+            continue
+        name_len = data[base + pos + 32]
+        name = data[base + pos + 33:base + pos + 33 + name_len].decode('ascii', 'replace')
+        lba = struct.unpack_from('<I', data, base + pos + 2)[0]
+        size = struct.unpack_from('<I', data, base + pos + 10)[0]
+        if name.split(';')[0].upper() == wanted.upper():
+            return lba, size
+        pos += length
+    raise ValueError(f'FM Towns ISO does not contain {wanted}')
+
+
+def _lba_to_bcd_msf(lba: int) -> tuple[int, int, int]:
+    frames = lba + 150
+    minute = frames // (60 * 75)
+    second = (frames // 75) % 60
+    frame = frames % 75
+    def bcd(value: int) -> int:
+        return ((value // 10) << 4) | (value % 10)
+    return bcd(minute), bcd(second), bcd(frame)
+
+
+def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
+                      pcode_bytes: bytes | None = None, config=None) -> Path:
+    """Build the native FM Towns AOT game as a self-booting IPL4 ISO9660 image."""
+    from build_port import Config
+    from native_aot import generate, parse_pcode, feature_defines
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    output_iso = Path(output_iso).resolve()
+    output_iso.parent.mkdir(parents=True, exist_ok=True)
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('fmtowns build requires source and compiled P-code')
+    source_path = Path(source_path).resolve()
+    if config is None:
+        config = Config(ROOT / 'maco.config')
+
+    djgpp_dir = config.path_value('djgpp', '') if config is not None else ''
+    if not djgpp_dir or not Path(djgpp_dir).is_dir():
+        djgpp_dir = ROOT / '.toolchain' / 'djgpp' / 'djgpp'
+    djgpp_dir = Path(djgpp_dir)
+    suffix = '.exe' if os.name == 'nt' else ''
+    gcc = djgpp_dir / 'bin' / f'i586-pc-msdosdjgpp-gcc{suffix}'
+    ld = djgpp_dir / 'bin' / f'i586-pc-msdosdjgpp-ld{suffix}'
+    objcopy = djgpp_dir / 'bin' / f'i586-pc-msdosdjgpp-objcopy{suffix}'
+    for tool, label in ((gcc, 'DJGPP gcc'), (ld, 'DJGPP ld'), (objcopy, 'DJGPP objcopy')):
+        if not tool.is_file():
+            raise ValueError(f'Missing {label} for FM Towns: {tool}')
+    nasm = ROOT / '.toolchain' / 'mingw' / 'mingw64' / 'bin' / f'nasm{suffix}'
+    if not nasm.is_file():
+        raise ValueError(f'Missing nasm for FM Towns: {nasm}')
+    xorriso = Path(config.path_value('xorrisofs',
+                    '.toolchain/console-ports/yaul-win64/msys2/usr/bin/xorrisofs.exe'))
+    if not xorriso.is_file():
+        candidate = Path(str(xorriso) + '.exe')
+        if candidate.is_file():
+            xorriso = candidate
+    if not xorriso.is_file():
+        raise ValueError(f'Missing xorrisofs for FM Towns: {xorriso}')
+
+    env = os.environ.copy()
+    env['PATH'] = str(djgpp_dir / 'bin') + os.pathsep + env.get('PATH', '')
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    with tempfile.TemporaryDirectory(prefix='.maco-fmtowns-', dir=output_iso.parent) as temporary:
+        build_dir = Path(temporary)
+        program = parse_pcode(pcode_bytes)
+        code, program, translator = generate(pcode_bytes, 'fmtowns', caps, 32,
+                                             max_array_cells=512)
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        (build_dir / 'maco_config.h').write_text(
+            '#pragma once\n'
+            '#define MACO_MAX_ENTITIES 32\n'
+            '#define MACO_VIEW_W 320\n'
+            '#define MACO_VIEW_H 240\n'
+            '#define MACO_CAM_Y 16\n'
+            f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
+            '#define MACO_USE_STRINGS 1\n'
+            f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' +
+            feature_defines(translator), encoding='ascii')
+        import hashlib
+        import json
+        try:
+            namespace = source_path.resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
+                        for c in source_path.stem.upper())[:16].ljust(16)
+        (build_dir / 'game_console_save.h').write_text(
+            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_SAVE_NGH 0x{(save_id & 0x7fff) | 0x8000:04x}\n'
+            f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+        write_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'fmtowns', native_maps=True)
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/fmtowns'
+        flags = ['-m32', '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin',
+                 '-ffunction-sections', '-fdata-sections', '-fno-stack-protector',
+                 '-fno-pic', '-fno-pie', '-fno-asynchronous-unwind-tables',
+                 '-Wall', '-Wextra',
+                 '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_FMTOWNS', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+                 '-DMACONDO_TARGET_PORT=57',
+                 '-I' + str(common / 'freestanding'), '-I' + str(build_dir),
+                 '-I' + str(native), '-I' + str(common), '-I' + str(port_dir)]
+        sources = [
+            port_dir / 'startup.c',
+            build_dir / 'game_aot.c',
+            native / 'maco_core.c',
+            native / 'plat_console.c',
+            port_dir / 'backend.c',
+            port_dir / 'audio.c',
+            port_dir / 'storage.c',
+            common / 'raster.c',
+            common / 'save.c',
+            common / 'freestanding/memory.c',
+        ]
+        objects = []
+        for index, source in enumerate(sources):
+            obj = build_dir / f'fmt-{index}.o'
+            subprocess.run([str(gcc), *flags, '-c', str(source), '-o', str(obj)],
+                           cwd=build_dir, env=env, check=True,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            objects.append(obj)
+        elf = build_dir / 'payload.elf'
+        link_result = subprocess.run([str(ld), '-T', str(port_dir / 'link.ld'), '-o', str(elf), *map(str, objects)],
+                       cwd=build_dir, env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if link_result.returncode:
+            raise ValueError('FM Towns link failed:\n' + link_result.stderr.decode('utf-8', 'replace') + link_result.stdout.decode('utf-8', 'replace'))
+        payload_path = build_dir / 'PAYLOAD.BIN'
+        subprocess.run([str(objcopy), '-O', 'binary', str(elf), str(payload_path)],
+                       cwd=build_dir, env=env, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        payload = payload_path.read_bytes()
+        if not payload:
+            raise ValueError('FM Towns payload is empty')
+        bss_start = 0x00100000 + ((len(payload) + 3) & ~3)
+        bss_end = 0x001F0000
+        if bss_start > bss_end:
+            raise ValueError(f'FM Towns payload is too large ({len(payload)} bytes)')
+
+        iso = build_dir / 'game.iso'
+        subprocess.run([str(xorriso), '--norock', '-iso-level', '1', '-pad', '-N',
+                        '-V', 'MACONDO', '-o', str(iso), 'PAYLOAD.BIN'],
+                       cwd=build_dir, env=env, check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        payload_lba, payload_size = _iso9660_find_file(iso, 'PAYLOAD.BIN')
+        if payload_size < len(payload):
+            raise ValueError('FM Towns ISO payload is truncated')
+        sectors = (len(payload) + 2047) // 2048
+        end_lba = payload_lba + sectors - 1
+        msf_start = _lba_to_bcd_msf(payload_lba)
+        msf_end = _lba_to_bcd_msf(end_lba)
+        boot_bin = build_dir / 'boot.bin'
+        subprocess.run([
+            str(nasm), '-f', 'bin', '-o', str(boot_bin), str(port_dir / 'boot.asm'),
+            f'-DMSF0=0x{msf_start[0]:02x}', f'-DMSF1=0x{msf_start[1]:02x}', f'-DMSF2=0x{msf_start[2]:02x}',
+            f'-DMSF3=0x{msf_end[0]:02x}', f'-DMSF4=0x{msf_end[1]:02x}', f'-DMSF5=0x{msf_end[2]:02x}',
+            f'-DPAYLOAD_SECTORS={sectors}',
+            f'-DBSS_START=0x{bss_start:08x}', f'-DBSS_END=0x{bss_end:08x}',
+            '-DPAYLOAD_ENTRY=0x00100000',
+        ], cwd=build_dir, env=env, check=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        boot = boot_bin.read_bytes()
+        if len(boot) > 8192:
+            raise ValueError(f'FM Towns IPL4 loader exceeds 8 KiB ({len(boot)} bytes)')
+        image = bytearray(iso.read_bytes())
+        image[:8192] = boot.ljust(8192, b'\0')
+        output_iso.write_bytes(bytes(image))
+    return output_iso
+
+def _bcd(n: int) -> int:
+    return ((n // 10) << 4) | (n % 10)
+
+
+def _mode2_form1_sector(lba: int, user_data: bytes) -> bytes:
+    """Wrap 2048 bytes of user data in a 2352-byte CD-i Mode-2 Form-1 raw sector."""
+    sec = bytearray(2352)
+    # Sync (12 bytes)
+    sec[0:12] = b'\x00' + b'\xFF' * 10 + b'\x00'
+    # MSF header (LBA + 150 frames pregap)
+    total_frames = lba + 150
+    minutes = total_frames // (60 * 75)
+    seconds = (total_frames // 75) % 60
+    frames = total_frames % 75
+    sec[12:16] = bytes([_bcd(minutes), _bcd(seconds), _bcd(frames), 0x02])  # Mode 2
+    # Subheader (8 bytes, duplicated): file=0, channel=0, submode=0x08 (Data), coding=0
+    sub = bytes([0x00, 0x00, 0x08, 0x00])
+    sec[16:24] = sub + sub
+    sec[24:24 + 2048] = user_data[:2048].ljust(2048, b'\x00')
+    return bytes(sec)
+
+
+def build_cdi_cue(output_cue: Path, config=None) -> Path:
+    """Assemble src/ports/cdi/poc_cdi.asm and pack into a Mode-2/2352 CD-i CUE/BIN."""
+    output_cue = Path(output_cue).resolve()
+    output_cue.parent.mkdir(parents=True, exist_ok=True)
+    bin_path = output_cue.with_suffix('.bin')
+
+    naken = ROOT / '.toolchain' / 'naken_asm' / ('naken_asm.exe' if os.name == 'nt' else 'naken_asm')
+    if config is not None:
+        cfg_naken = config.path_value('naken_asm', '')
+        if cfg_naken and cfg_naken.is_file():
+            naken = cfg_naken
+
+    with tempfile.TemporaryDirectory(prefix='maco-cdi-') as tmp:
+        raw_mod = Path(tmp) / 'cdi.bin'
+        subprocess.run(
+            [str(naken), '-b', '-o', str(raw_mod), str(ROOT / 'src/ports/cdi/poc_cdi.asm')],
+            cwd=ROOT, env=_mingw_env(), check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        module_bytes = raw_mod.read_bytes()
+
+    # Sector 16: CD-i Green Book PVD ("CD-I")
+    pvd = bytearray(2048)
+    pvd[0] = 0x01
+    pvd[1:6] = b'CD-I '
+    pvd[6] = 0x01
+    pvd[8:40] = b'CD-RTOS'.ljust(32, b' ')
+    pvd[40:72] = b'MACONDO_CDI'.ljust(32, b' ')
+
+    term = bytearray(2048)
+    term[0] = 0xFF
+    term[1:6] = b'CD-I '
+    term[6] = 0x01
+
+    sectors = []
+    for lba in range(32):
+        if lba == 16:
+            data = bytes(pvd)
+        elif lba == 17:
+            data = bytes(term)
+        elif lba == 18:
+            data = module_bytes
+        else:
+            data = b'\x00' * 2048
+        sectors.append(_mode2_form1_sector(lba, data))
+
+    bin_path.write_bytes(b''.join(sectors))
+    cue_text = (
+        f'FILE "{bin_path.name}" BINARY\n'
+        f'  TRACK 01 MODE2/2352\n'
+        f'    INDEX 01 00:00:00\n'
+    )
+    output_cue.write_text(cue_text, encoding='utf-8')
+    return output_cue
+
+
+def build_phase4_port(port: str, output_path: Path, config=None,
+                      source_path: Path | None = None, pcode_bytes: bytes | None = None) -> Path:
+    """Build a Phase 4 artifact for ``port``."""
+    output_path = Path(output_path).resolve()
+    if port == 'xbox360':
+        return build_xbox360_xex(output_path, config=config)
+    if port == 'pc88':
+        return build_pc88_d88(output_path, source_path, pcode_bytes, config=config)
+    if port == 'fmtowns':
+        return build_fmtowns_iso(output_path, source_path, pcode_bytes, config=config)
+    if port == 'cdi':
+        return build_cdi_cue(output_path, config=config)
+    raise ValueError(f'Unknown Phase 4 port: {port}')

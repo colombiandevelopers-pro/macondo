@@ -82,6 +82,32 @@ PORT_SYSTEMS = {
     "ps2": "ps2",
     "psp": "psp",
     "xbox": "xbox",
+    "neogeocd": "neogeocd",
+    "segacd": "megacd",
+    "atarist": "atarist",
+    "sega32x": "sega32x",
+    "vb": "virtualboy",
+    "vita": "psvita",
+    "ngage": "ngage",
+    # gw_stm32 is deliberately omitted: RetroBat's "gameandwatch" system and
+    # the "gw" core emulate original LCD handhelds (.mgw), not STM32 2020/2021
+    # re-releases or Macondo's raw .bin firmware.
+    "pokemini": "pokemini",
+    "coco": "coco",
+    "x68000": "x68000",
+    "amiga": "amiga500",
+    "ps3": "ps3",
+    "xbox360": "xbox360",
+    "pc88": "pc88",
+    "fmtowns": "fmtowns",
+    "cdi": "cdi",
+    "pcfx": "pcfx",
+    "3do": "3do",
+    "ti99": "ti99",
+    "astrocade": "astrocade",
+    "loopy": "casloopy",
+    "channelf": "channelf",
+    "odyssey2": "odyssey2",
 }
 
 # RetroBat stores some standalone emulators under a different folder name.

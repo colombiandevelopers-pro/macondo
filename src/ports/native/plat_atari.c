@@ -2,14 +2,10 @@
 
 /* Atari 8-bit / 5200: ANTIC mode E (160x192 four-colour bitmap), POKEY tones.
  *
- * The playfield is a plain 2bpp bitmap: streamed 8x8 tiles are copied as two
- * bytes per row, so one 8-pixel column costs only 48 (Atari 8-bit) or 32
- * (5200) bytes. Software sprites use the same four-colour palette and real
- * per-pixel transparency. This avoids both the character-cell halo and the
- * 7.7 KiB RGB expansion of the Jaguar backend.
- *
- * The 5200 uses a 160x128 viewport to fit its 16 KiB RAM; the Atari 8-bit
- * build uses the full 160x192 mode-E screen. Both share the same source.
+ * The 8-bit build streams a 32-column ring per mode-E scanline and uses
+ * HSCROL for pixel-exact horizontal scrolling; the display list has one LMS
+ * pointer per line.  The 5200 keeps the smaller 160x128 direct window and the
+ * column-streamed renderer so its 16 KiB RAM budget stays untouched.
  */
 #include <stdint.h>
 #include <string.h>
@@ -22,6 +18,9 @@
 #else
 #include <atari.h>
 #endif
+#ifndef __ATARI5200__
+extern void atari_draw_sprite_fast(void);
+#endif
 
 #ifndef MACO_SCREEN_ADDR
 #define MACO_SCREEN_ADDR 0xA000u
@@ -32,7 +31,6 @@
 #ifndef MACO_VIEW_H
 #define MACO_VIEW_H 192
 #endif
-#define SCREEN_BYTES ((uint16_t)MACO_VIEW_H * 40u)
 #define SCREEN_COLS 20
 #define ANTIC_E 0x0E
 
@@ -41,8 +39,6 @@
 #define ANTIC_DLISTH (*(volatile uint8_t *)0xD403)
 #define ANTIC_HSCROL (*(volatile uint8_t *)0xD404)
 #define ANTIC_VSCROL (*(volatile uint8_t *)0xD405)
-/* The 5200 maps GTIA at $C000 and POKEY at $E800; the 8-bit line shares the
-   $D0xx/$D2xx windows. */
 #ifdef __ATARI5200__
 #define ANTIC_COLPM0 (*(volatile uint8_t *)0xC012)
 #define ANTIC_COLPF0 (*(volatile uint8_t *)0xC016)
@@ -71,6 +67,18 @@
 #define ANTIC_CHBASE (*(volatile uint8_t *)0xD409)
 #define PORTB        (*(volatile uint8_t *)0xD301)
 
+#ifndef __ATARI5200__
+#define ROW_STRIDE 64
+#define ROW_COLS 32
+#define VIS_COLS 21
+#define ROW_MAX_P 11
+#define HUD_OFFSET 0x300u
+#define SPR_SAVE_OFFSET 0x500u
+#define HUD_PTR ((uint8_t *)(MACO_DL_ADDR + HUD_OFFSET))
+#define SPR_SAVE_PTR ((uint8_t *)(MACO_DL_ADDR + SPR_SAVE_OFFSET))
+#define DL_LINE(y) ((uint8_t *)(MACO_DL_ADDR + 3u + (uint16_t)(y) * 3u))
+#endif
+
 static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
 uint8_t maco_keys, maco_pressed;
@@ -82,18 +90,30 @@ static uint8_t text_force;
 
 typedef struct { const char *text; int16_t value, x, y; uint8_t is_int; } Text;
 typedef struct { uint8_t graph, flip; int16_t x, y; } SpriteDraw;
+#ifdef __ATARI5200__
 static Text texts[10], shown[10];
+#else
+#define TEXTS_PTR ((Text *)0xB800u)
+#define SHOWN_PTR ((Text *)0xB85Au)
+#define texts TEXTS_PTR
+#define shown SHOWN_PTR
+#endif
 static uint8_t text_count, shown_count;
-static SpriteDraw sprites[8], prev_sprites[8];
-static uint8_t sprite_count, prev_sprite_count;
+static SpriteDraw sprites[8];
+static uint8_t sprite_count;
 
-/* Split Mode E across a 4 KiB boundary so ANTIC's 12-bit scan counter never wraps. */
 #ifdef __ATARI5200__
 #define SPLIT_LINE 48u
 #define SCREEN_ADDR2 0x1000u
+static SpriteDraw prev_sprites[8];
+static uint8_t prev_sprite_count;
 #else
-#define SPLIT_LINE 96u
-#define SCREEN_ADDR2 0x9000u
+static uint8_t frame_phase;
+static int16_t last_scroll_x;
+static uint8_t rot_cursor;
+static uint8_t spr_save_count;
+static uint8_t spr_save_bx[8];
+static int16_t spr_save_sy[8];
 #endif
 
 #ifdef __CC65__
@@ -102,7 +122,12 @@ static uint8_t sprite_count, prev_sprite_count;
 
 static const uint8_t atari_pix_shift[4] = {6, 4, 2, 0};
 static const uint8_t atari_pix_mask[4] = {0x3Fu, 0xCFu, 0xF3u, 0xFCu};
+#ifndef __ATARI5200__
+#define BYTE_MASK(v) ((uint8_t)(((((v) | ((v) >> 1)) & 0x55u) | ((((v) | ((v) >> 1)) & 0x55u) << 1))))
+#define REV_PIX(b) ((uint8_t)((((b) & 3u) << 6) | (((b) & 12u) << 2) | (((b) & 48u) >> 2) | (((b) >> 6) & 3u)))
+#endif
 
+#ifdef __ATARI5200__
 static uint8_t *atari_row_ptr(uint8_t py) {
     if (py < SPLIT_LINE) return (uint8_t *)MACO_SCREEN_ADDR + (uint16_t)py * 40u;
     return (uint8_t *)SCREEN_ADDR2 + (uint16_t)(py - SPLIT_LINE) * 40u;
@@ -127,8 +152,6 @@ static void put_tile(uint8_t col, uint8_t row, uint8_t tile, uint8_t transparent
     (void)transparent;
 }
 
-static const uint8_t blank_tile[16];
-
 static void write_column(int16_t wc, uint8_t screen_col) {
     uint8_t row;
     const uint8_t *tiles;
@@ -149,6 +172,135 @@ static void draw_view(int16_t first) {
     while (col < SCREEN_COLS) { write_column(first + col, col); ++col; }
     loaded_col = first;
 }
+#else
+static uint8_t *row_base(uint8_t y) {
+    return (uint8_t *)(MACO_SCREEN_ADDR + (uint16_t)y * ROW_STRIDE);
+}
+
+static uint8_t world_tile(uint8_t level, int16_t wc, uint8_t tr) {
+    uint8_t wr = (uint8_t)((MACO_CAM_Y / 8) + tr);
+    uint8_t meta = maps[level & 1][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    return maco_meta_tile[meta * 4 + ((wr & 1) << 1) + ((uint8_t)wc & 1)];
+}
+
+static uint8_t tile_id_at(uint8_t level, int16_t wc, uint8_t tr) {
+    if (level == 0xFF || wc < 0 || wc >= 80 || tr >= MACO_COL_ROWS) return 0;
+    return world_tile(level, wc, tr);
+}
+
+static void write_col_scanline(uint8_t y, uint8_t slot, uint8_t tile) {
+    const uint8_t *src = maco_bg_tiles + (uint16_t)tile * MACO_BG_TILE_BYTES;
+    uint8_t *dst = row_base(y) + (uint16_t)slot * 2u;
+    uint8_t sub = (uint8_t)(y & 7u);
+    dst[0] = src[(uint16_t)sub * 2u];
+    dst[1] = src[(uint16_t)sub * 2u + 1u];
+}
+
+static void write_column_slot(uint8_t slot, uint8_t level, int16_t wc) {
+    uint8_t tr, y = 8u;
+    for (tr = 1; tr < MACO_COL_ROWS; ++tr) {
+        const uint8_t *src = maco_bg_tiles + (uint16_t)tile_id_at(level, wc, tr) * MACO_BG_TILE_BYTES;
+        uint8_t sub;
+        for (sub = 0; sub < 8u; ++sub, ++y) {
+            uint8_t *dst = (uint8_t *)(MACO_SCREEN_ADDR + (uint16_t)y * ROW_STRIDE) + (uint16_t)slot * 2u;
+            dst[0] = src[0];
+            dst[1] = src[1];
+            src += 2;
+        }
+    }
+}
+
+static void draw_view(int16_t first, uint8_t level) {
+    uint8_t slot, y;
+    uint8_t *dl = (uint8_t *)MACO_DL_ADDR;
+    dl[0] = dl[1] = dl[2] = 0x70;
+    for (y = 0; y < 8u; ++y) {
+        uint8_t *e = DL_LINE(y);
+        uint16_t addr = (uint16_t)(HUD_PTR + (uint16_t)y * 40u);
+        e[0] = 0x4E; e[1] = (uint8_t)addr; e[2] = (uint8_t)(addr >> 8);
+    }
+    for (y = 8u; y < MACO_VIEW_H; ++y) {
+        uint8_t *e = DL_LINE(y);
+        uint16_t addr = (uint16_t)row_base(y);
+        e[0] = 0x5E; e[1] = (uint8_t)addr; e[2] = (uint8_t)(addr >> 8);
+    }
+    dl[3u + 192u * 3u] = 0x41;
+    dl[3u + 192u * 3u + 1u] = (uint8_t)MACO_DL_ADDR;
+    dl[3u + 192u * 3u + 2u] = (uint8_t)(MACO_DL_ADDR >> 8);
+    for (slot = 0; slot < VIS_COLS; ++slot)
+        write_column_slot(slot, level, (int16_t)(first + slot));
+    loaded_col = first;
+}
+
+static void copy_rows_forward(uint8_t *dst, const uint8_t *src, uint8_t n) {
+    while (n--) *dst++ = *src++;
+}
+static void copy_rows_backward(uint8_t *dst, const uint8_t *src, uint8_t n) {
+    dst += n; src += n;
+    while (n--) *--dst = *--src;
+}
+
+static void rotate_row_to(uint8_t y, uint8_t target_slot) {
+    uint8_t *base = row_base(y);
+    uint8_t *e = DL_LINE(y);
+    uint16_t addr = (uint16_t)e[1] | ((uint16_t)e[2] << 8);
+    uint8_t *ptr = (uint8_t *)addr;
+    uint8_t *dst = base + (uint16_t)target_slot * 2u;
+    if (ptr != dst) {
+        if (dst < ptr) copy_rows_forward(dst, ptr, VIS_COLS * 2u);
+        else copy_rows_backward(dst, ptr, VIS_COLS * 2u);
+        addr = (uint16_t)dst;
+        e[1] = (uint8_t)addr;
+        e[2] = (uint8_t)(addr >> 8);
+    }
+}
+
+static void scroll_coarse(uint8_t level, int16_t new_first, uint8_t dir) {
+    uint8_t y;
+    int16_t new_wc = dir > 0 ? (int16_t)(new_first + (VIS_COLS - 1)) : new_first;
+    for (y = 8u; y < MACO_VIEW_H; ++y) {
+        uint8_t *base = row_base(y);
+        uint8_t *e = DL_LINE(y);
+        uint16_t addr = (uint16_t)e[1] | ((uint16_t)e[2] << 8);
+        uint8_t p = (uint8_t)((addr - (uint16_t)base) >> 1);
+        uint8_t newp, tile;
+        if (dir > 0) {
+            if (p >= ROW_MAX_P) {
+                rotate_row_to(y, 0);
+                e = DL_LINE(y);
+                addr = (uint16_t)e[1] | ((uint16_t)e[2] << 8);
+                p = (uint8_t)((addr - (uint16_t)base) >> 1);
+            }
+            newp = (uint8_t)(p + 1u);
+            tile = tile_id_at(level, new_wc, y >> 3);
+            write_col_scanline(y, (uint8_t)(newp + VIS_COLS - 1u), tile);
+        } else {
+            if (p == 0) {
+                rotate_row_to(y, ROW_MAX_P);
+                e = DL_LINE(y);
+                addr = (uint16_t)e[1] | ((uint16_t)e[2] << 8);
+                p = (uint8_t)((addr - (uint16_t)base) >> 1);
+            }
+            newp = (uint8_t)(p - 1u);
+            tile = tile_id_at(level, new_wc, y >> 3);
+            write_col_scanline(y, newp, tile);
+        }
+        addr = (uint16_t)(base + (uint16_t)newp * 2u);
+        e[1] = (uint8_t)addr;
+        e[2] = (uint8_t)(addr >> 8);
+    }
+}
+
+static void rotate_some_rows(uint8_t dir) {
+    uint8_t i;
+    uint8_t target = dir > 0 ? 0u : ROW_MAX_P;
+    for (i = 0; i < 8u; ++i) {
+        rotate_row_to(rot_cursor, target);
+        rot_cursor++;
+        if (rot_cursor >= MACO_VIEW_H) rot_cursor = 8u;
+    }
+}
+#endif
 
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
     if (!text || text_count == 10) return;
@@ -163,6 +315,7 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
     text_count++;
 }
 
+#ifdef __ATARI5200__
 static void restore_tile(uint8_t col, uint8_t row) {
     if (col >= SCREEN_COLS || row >= MACO_COL_ROWS) return;
     if (loaded_level != 0xFF) {
@@ -237,6 +390,134 @@ static void draw_texts(void) {
     }
     shown_count = text_count;
 }
+#else
+static void put_text_tile(uint8_t col, uint8_t row, uint8_t tile) {
+    const uint8_t *src = maco_bg_tiles + (uint16_t)tile * MACO_BG_TILE_BYTES;
+    uint8_t yy;
+    if (row == 0) {
+        uint8_t *dst = HUD_PTR + (uint16_t)col * 2u;
+        for (yy = 0; yy < 8u; ++yy) {
+            dst[0] = src[(uint16_t)yy * 2u];
+            dst[1] = src[(uint16_t)yy * 2u + 1u];
+            dst += 40u;
+        }
+    } else {
+        uint8_t y0 = (uint8_t)(row * 8u);
+        uint8_t *dst = row_base(y0) + (uint16_t)col * 2u;
+        for (yy = 0; yy < 8u; ++yy) {
+            if (y0 + yy < MACO_VIEW_H) {
+                dst[0] = src[(uint16_t)yy * 2u];
+                dst[1] = src[(uint16_t)yy * 2u + 1u];
+            }
+            dst += ROW_STRIDE;
+        }
+    }
+}
+
+static void draw_hud(uint8_t level, int16_t first, uint8_t tiled) {
+    uint8_t col, yy, *hud = HUD_PTR;
+    memset(hud, 0, 8u * 40u);
+    if (tiled) {
+        for (col = 0; col < SCREEN_COLS; ++col) {
+            int16_t wc = (int16_t)(first + col);
+            uint8_t tile = tile_id_at(level, wc, 0);
+            const uint8_t *src = maco_bg_tiles + (uint16_t)tile * MACO_BG_TILE_BYTES;
+            uint8_t *dst = hud + (uint16_t)col * 2u;
+            for (yy = 0; yy < 8u; ++yy) {
+                dst[0] = src[(uint16_t)yy * 2u];
+                dst[1] = src[(uint16_t)yy * 2u + 1u];
+                dst += 40u;
+            }
+        }
+    }
+}
+
+static void draw_texts(void) {
+    uint8_t i;
+    for (i = 0; i < text_count; ++i) {
+        Text *t = &texts[i];
+        uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
+        uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
+        char digits[7];
+        const char *s = t->text;
+        uint8_t pad = 0;
+        if (row >= (MACO_VIEW_H / 8)) continue;
+        if (t->is_int) {
+            uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
+            uint8_t n = 0, k, started = 0;
+            static const uint16_t p10[4] = {10000, 1000, 100, 10};
+            if (t->value < 0) digits[n++] = '-';
+            for (k = 0; k < 4; ++k) {
+                uint16_t unit = p10[k];
+                uint8_t d = 0;
+                while (v >= unit) { v -= unit; d++; }
+                if (d || started) { digits[n++] = (char)('0' + d); started = 1; }
+            }
+            digits[n++] = (char)('0' + (uint8_t)v);
+            digits[n] = 0;
+            s = digits;
+            pad = 4;
+        }
+        while (s && *s && col < SCREEN_COLS) {
+            uint8_t c = (uint8_t)*s++;
+            if (c >= 'a' && c <= 'z') c -= 32;
+            if (c < MACO_FONT_FIRST || c >= MACO_FONT_FIRST + MACO_FONT_COUNT) c = '?';
+            put_text_tile(col, row, (uint8_t)(MACO_FONT_BASE + c - MACO_FONT_FIRST));
+            col++;
+            if (pad) pad--;
+        }
+        while (pad-- && col < SCREEN_COLS) {
+            put_text_tile(col, row, 0);
+            col++;
+        }
+        shown[i] = *t;
+    }
+    shown_count = text_count;
+}
+
+static void restore_sprites(void) {
+    uint8_t i;
+    for (i = 0; i < spr_save_count; ++i) {
+        uint8_t n = (uint8_t)(spr_save_count - 1u - i);
+        uint8_t *src = SPR_SAVE_PTR + (uint16_t)n * 80u;
+        int16_t py = spr_save_sy[n];
+        uint8_t bx = spr_save_bx[n];
+        uint8_t r;
+        for (r = 0; r < 16u; ++r, ++py, src += 5u) {
+            if (py >= 8 && py < MACO_VIEW_H) {
+                uint8_t *dst = (uint8_t *)(MACO_SCREEN_ADDR + ((uint16_t)(uint8_t)py << 6)) + bx;
+                dst[0] = src[0]; dst[1] = src[1]; dst[2] = src[2]; dst[3] = src[3]; dst[4] = src[4];
+            }
+        }
+    }
+    spr_save_count = 0;
+}
+
+static void save_sprite_bg(uint8_t idx, int16_t x, int16_t y) {
+    int16_t sx = x - 8, sy = y - 8;
+    int16_t mem0 = sx + (int16_t)frame_phase;
+    int16_t mem1 = mem0 + 15;
+    int16_t fp0 = frame_phase;
+    int16_t fp1 = (int16_t)frame_phase + 159;
+    int16_t bx0;
+    uint8_t *slot = SPR_SAVE_PTR + (uint16_t)idx * 80u;
+    int16_t py = sy;
+    uint8_t r;
+    if (mem0 < fp0) mem0 = fp0;
+    if (mem1 > fp1) mem1 = fp1;
+    bx0 = (mem0 <= mem1) ? (mem0 >> 2) : 0;
+    if (bx0 < 0) bx0 = 0;
+    if (bx0 > 41) bx0 = 41;
+    spr_save_bx[idx] = (uint8_t)bx0;
+    spr_save_sy[idx] = sy;
+    for (r = 0; r < 16u; ++r, ++py, slot += 5u) {
+        if (py >= 8 && py < MACO_VIEW_H) {
+            const uint8_t *src = (const uint8_t *)(MACO_SCREEN_ADDR + ((uint16_t)(uint8_t)py << 6)) + (uint8_t)bx0;
+            slot[0] = src[0]; slot[1] = src[1]; slot[2] = src[2]; slot[3] = src[3]; slot[4] = src[4];
+        }
+    }
+}
+#endif
 
 static void apply_palette(void) {
     uint16_t base = (uint16_t)fade_level * MACO_BG_FADE_STRIDE;
@@ -299,6 +580,7 @@ static void audio_tick(void) {
     }
 }
 
+#ifdef __ATARI5200__
 static void build_display_list(void) {
     uint8_t *dl = (uint8_t *)MACO_DL_ADDR;
     uint16_t i;
@@ -317,12 +599,32 @@ static void build_display_list(void) {
     *dl++ = (uint8_t)(MACO_DL_ADDR & 0xFF);
     *dl++ = (uint8_t)(MACO_DL_ADDR >> 8);
 }
+#else
+static void build_display_list(void) {
+    uint8_t *dl = (uint8_t *)MACO_DL_ADDR;
+    uint8_t y;
+    dl[0] = dl[1] = dl[2] = 0x70;
+    for (y = 0; y < 8u; ++y) {
+        uint8_t *e = DL_LINE(y);
+        uint16_t addr = (uint16_t)(HUD_PTR + (uint16_t)y * 40u);
+        e[0] = 0x4E; e[1] = (uint8_t)addr; e[2] = (uint8_t)(addr >> 8);
+    }
+    for (y = 8u; y < MACO_VIEW_H; ++y) {
+        uint8_t *e = DL_LINE(y);
+        uint16_t addr = (uint16_t)row_base(y);
+        e[0] = 0x5E; e[1] = (uint8_t)addr; e[2] = (uint8_t)(addr >> 8);
+    }
+    dl[3u + 192u * 3u] = 0x41;
+    dl[3u + 192u * 3u + 1u] = (uint8_t)MACO_DL_ADDR;
+    dl[3u + 192u * 3u + 2u] = (uint8_t)(MACO_DL_ADDR >> 8);
+}
+#endif
 
 void plat_init(void) {
-#ifndef __ATARI5200__
-    PORTB |= 0x02;                          /* Disable the BASIC ROM overlay. */
+#ifdef __ATARI5200__
+    PORTB |= 0x02;
 #else
-    joy_install(joy_static_stddrv);
+    PORTB |= 0x02;
 #endif
     maco_unpack_rom();
     loaded_level = 0xFF;
@@ -330,12 +632,24 @@ void plat_init(void) {
     fade_level = fade_target = 8;
     fade_count = 0;
     text_count = shown_count = 0;
-    sprite_count = prev_sprite_count = 0;
+    sprite_count = 0;
     text_force = 1;
     music_on = sfx_on = 0;
     OS.sdmctl = 0;
     ANTIC_DMACTL = 0;
     build_display_list();
+#ifndef __ATARI5200__
+    memset((void *)MACO_SCREEN_ADDR, 0, (uint16_t)MACO_VIEW_H * ROW_STRIDE);
+    memset(HUD_PTR, 0, 8u * 40u);
+    frame_phase = 0;
+    last_scroll_x = 0;
+    rot_cursor = 8;
+    spr_save_count = 0;
+#else
+    memset((void *)MACO_SCREEN_ADDR, 0, (uint16_t)SPLIT_LINE * 40u);
+    memset((void *)SCREEN_ADDR2, 0, (uint16_t)(MACO_VIEW_H - SPLIT_LINE) * 40u);
+    prev_sprite_count = 0;
+#endif
     OS.sdlst = (void *)MACO_DL_ADDR;
     ANTIC_DLISTL = (uint8_t)(MACO_DL_ADDR & 0xFF);
     ANTIC_DLISTH = (uint8_t)(MACO_DL_ADDR >> 8);
@@ -345,9 +659,6 @@ void plat_init(void) {
     apply_palette();
     POKEY_AUDCTL = 0;
     POKEY_AUDC1 = POKEY_AUDC2 = 0;
-    memset((void *)MACO_SCREEN_ADDR, 0, (uint16_t)SPLIT_LINE * 40u);
-    memset((void *)SCREEN_ADDR2, 0, (uint16_t)(MACO_VIEW_H - SPLIT_LINE) * 40u);
-    /* 0x20 = display-list DMA, 0x02 = normal (40-byte) playfield DMA. */
     OS.sdmctl = 0x22;
     ANTIC_DMACTL = 0x22;
 }
@@ -369,7 +680,8 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     sprite_count++;
 }
 
-static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
+#ifdef __ATARI5200__
+static void render_sprite_5200(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     uint8_t slot, base, q, row, aligned;
     int16_t sx, sy, px, py;
     const uint8_t *tile;
@@ -431,9 +743,35 @@ static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
             }
         }
     }
+
 }
+#define render_sprite render_sprite_5200
+#else
+static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
+    uint8_t slot;
+    int16_t sx, sy;
+    if (graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 0xFF) return;
+    sx = x - 8;
+    sy = y - 8;
+    *(volatile uint8_t *)0xB900u = maco_sprite_base[slot];
+    *(volatile uint8_t *)0xB901u = (uint8_t)sx;
+    *(volatile uint8_t *)0xB902u = (uint8_t)(sx >> 8);
+    *(volatile uint8_t *)0xB903u = (uint8_t)sy;
+    *(volatile uint8_t *)0xB904u = (uint8_t)(sy >> 8);
+    *(volatile uint8_t *)0xB905u = flip;
+    *(volatile uint8_t *)0xB906u = frame_phase;
+    {
+        uint16_t tp = (uint16_t)maco_sprite_tiles;
+        *(volatile uint8_t *)0xB908u = (uint8_t)tp;
+        *(volatile uint8_t *)0xB909u = (uint8_t)(tp >> 8);
+    }
+    atari_draw_sprite_fast();
+}
+#endif
+
 
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
+#ifdef __ATARI5200__
     uint8_t level = tiled ? maco_platform_level : 0xFF;
     uint8_t text_changed = text_force || text_count != shown_count;
     int16_t first;
@@ -473,7 +811,6 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         fade_count = fade_level != fade_target ? fade_delay : 0;
     }
     audio_tick();
-#ifdef __ATARI5200__
     {
         uint8_t v = joy_read(JOY_1);
         uint8_t next = 0;
@@ -481,10 +818,54 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (JOY_RIGHT(v)) next |= 2;
         if (JOY_UP(v)) next |= 4;
         if (JOY_DOWN(v)) next |= 8;
-        if (JOY_BTN_1(v)) next |= 16 | 32;
+        if (JOY_BTN_1(v)) next |= 16 | 32 | 64;
         maco_pressed = next & (uint8_t)~maco_keys; maco_keys = next;
     }
 #else
+    uint8_t level = tiled ? maco_platform_level : 0xFF;
+    int16_t first;
+    uint8_t i, text_changed, hud_dirty = 0;
+    if (!tiled) scroll_x = 0;
+    first = scroll_x >> 3;
+    frame_phase = (uint8_t)(scroll_x & 7);
+    text_changed = (uint8_t)(text_force || text_count != shown_count);
+    for (i = 0; i < text_count && !text_changed; ++i) {
+        Text *a = &texts[i], *b = &shown[i];
+        if (a->text != b->text || a->value != b->value || a->x != b->x ||
+            a->y != b->y || a->is_int != b->is_int) text_changed = 1;
+    }
+    waitvsync();
+    restore_sprites();
+    if (level != loaded_level || (first != loaded_col && (first < loaded_col - 1 || first > loaded_col + 1))) {
+        if (level != loaded_level) loaded_level = level;
+        draw_view(tiled || level != 0xFF ? first : 0, level);
+        rot_cursor = 8;
+        hud_dirty = 1;
+        text_changed = 1;
+    } else if (first != loaded_col) {
+        scroll_coarse(level, first, (uint8_t)(first > loaded_col ? 1 : 0));
+        loaded_col = first;
+    }
+    ANTIC_HSCROL = frame_phase;
+    if (scroll_x != last_scroll_x) {
+        uint8_t dir = (uint8_t)(scroll_x > last_scroll_x ? 1 : 0);
+        if (scroll_x != 0) rotate_some_rows(dir);
+        last_scroll_x = scroll_x;
+    }
+    if (hud_dirty) draw_hud(level, first, (uint8_t)(tiled && level != 0xFF));
+    if (text_changed) { draw_texts(); text_force = 0; }
+    for (i = 0; i < sprite_count; ++i) {
+        save_sprite_bg(i, sprites[i].x, sprites[i].y);
+        render_sprite(sprites[i].graph, sprites[i].x, sprites[i].y, sprites[i].flip);
+    }
+    spr_save_count = sprite_count;
+    if (fade_count && !--fade_count) {
+        if (fade_level < fade_target) fade_level++;
+        else if (fade_level > fade_target) fade_level--;
+        apply_palette();
+        fade_count = fade_level != fade_target ? fade_delay : 0;
+    }
+    audio_tick();
     {
         uint8_t pad = (uint8_t)~(*(volatile uint8_t *)0xD300);
         uint8_t next = 0;
@@ -492,13 +873,20 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (pad & 0x08) next |= 2;
         if (pad & 0x01) next |= 4;
         if (pad & 0x02) next |= 8;
-        if (pad & 0x10) next |= 16 | 32;
+        if (pad & 0x10) next |= 16 | 32 | 64;
         maco_pressed = next & (uint8_t)~maco_keys; maco_keys = next;
     }
 #endif
 }
 
-void plat_clear_scene(void) { loaded_level = 254; prev_sprite_count = 0; }
+void plat_clear_scene(void) {
+    loaded_level = 254;
+#ifdef __ATARI5200__
+    prev_sprite_count = 0;
+#else
+    spr_save_count = 0;
+#endif
+}
 
 #ifndef MACO_DIRECT_KEYS
 uint8_t maco_key_down(uint8_t key) { return key < 7 && (maco_keys & (1u << key)) != 0; }
@@ -512,6 +900,3 @@ void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 #endif
 
 void main(void) { maco_run(); }
-
-
-

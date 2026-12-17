@@ -1,0 +1,402 @@
+// COBALT JACKAL - modular weapons and the 16-slot projectile pool.
+//
+// Weapons are data-driven on top of the same pool:
+//   RIFLE   fast straight bullets (speed 5, 6-frame cadence)
+//   SPREAD  5 bullets per shot in a fixed fan (4, -2 .. 4, 2 rotated around
+//           the aim octant), 12-frame cadence
+//   LASER   elongated high-speed projectile (speed 7), PIERCE: it keeps
+//           flying through enemies and damages each one once per hit cooldown
+//   ENEMY   red 8-direction bullets fired by turrets (speed 2)
+//
+// The pool holds up to 16 live bullets (player + enemy share it).  New shots
+// silently fail to allocate when it is full; MAX_DRAWN_BULLETS only limits
+// how many are drawn per frame on sprite-starved consoles.
+//
+// Scratch register usage (config/game_state.maco):
+//   s0..s3  fx_x, fx_y, fx_vx, fx_vy      | es_l, es_t, es_r, es_b
+//   s4      fx_flags                      | es_hit
+//   s5      vec_in                        | fan_diag
+//   s6      vec_x                         | proj_i (proj_alloc / scans / render)
+//   s7      vec_y                         | proj_meta_cur
+//   s8..s9  free for collision/player (untouched here)
+//   s10     fan_dir                       | proj_vx (also scan half-size)
+//   s11     fan_sub                       | proj_vy
+//   s12     fan_ax                        | proj_remove
+//   s13     fan_ay                        | proj_kind (sprite id) / pcol
+//   s27     fan_tx                        | proj_drawn
+//   s28     fan_ty                        | proj_slot
+//   aim_octant: input s27 dx, s28 dy -> output s13 direction
+
+// ---------------------------------------------------------------------------
+// Direction table: 8 octants -> integer unit vector scaled by 8
+// (diagonals use 6,6 so cardinal and diagonal speeds stay close).
+// Input: s5 (vec_in), output: s6 (vec_x), s7 (vec_y).
+// ---------------------------------------------------------------------------
+FUNCTION aim_vector() {
+    s6 = 8;
+    s7 = 0;
+    if (s5 == AIM_DOWN_RIGHT) {
+        s6 = 6;
+        s7 = 6;
+    }
+    if (s5 == AIM_DOWN) {
+        s6 = 0;
+        s7 = 8;
+    }
+    if (s5 == AIM_DOWN_LEFT) {
+        s6 = -6;
+        s7 = 6;
+    }
+    if (s5 == AIM_LEFT) {
+        s6 = -8;
+        s7 = 0;
+    }
+    if (s5 == AIM_UP_LEFT) {
+        s6 = -6;
+        s7 = -6;
+    }
+    if (s5 == AIM_UP) {
+        s6 = 0;
+        s7 = -8;
+    }
+    if (s5 == AIM_UP_RIGHT) {
+        s6 = 6;
+        s7 = -6;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Nearest of 8 aim octants from a displacement (s27 = dx, s28 = dy) ->
+// s13 = octant.  Two threshold comparisons per axis, no atan2 table.
+// ---------------------------------------------------------------------------
+FUNCTION aim_octant() {
+    if (abs(s27) > abs(s28) * 2) {
+        if (s27 >= 0) {
+            s13 = AIM_RIGHT;
+        } else {
+            s13 = AIM_LEFT;
+        }
+    } else {
+        if (abs(s28) > abs(s27) * 2) {
+            if (s28 >= 0) {
+                s13 = AIM_DOWN;
+            } else {
+                s13 = AIM_UP;
+            }
+        } else {
+            if (s27 >= 0) {
+                if (s28 >= 0) {
+                    s13 = AIM_DOWN_RIGHT;
+                } else {
+                    s13 = AIM_UP_RIGHT;
+                }
+            } else {
+                if (s28 >= 0) {
+                    s13 = AIM_DOWN_LEFT;
+                } else {
+                    s13 = AIM_UP_LEFT;
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fixed-angle spread fan: inputs s10 (fan_dir), s11 (fan_sub);
+// outputs s12 (fan_ax), s13 (fan_ay).
+// Base fans:
+//   horizontal aim (dir 0): (4,-2) (4,-1) (5,0) (4,1) (4,2)
+//   diagonal aim   (dir 1): (5,2)  (4,3)  (4,4) (3,4) (2,5)
+// Other octants are the same fans rotated by 90/180/270 degrees.
+// Temporaries: s27 (tx), s28 (ty), s5 (diag).
+// ---------------------------------------------------------------------------
+FUNCTION spread_vector() {
+    s12 = 4;
+    s13 = 0;
+    if (s11 == 0) {
+        s12 = 4;
+        s13 = -2;
+    }
+    if (s11 == 1) {
+        s12 = 4;
+        s13 = -1;
+    }
+    if (s11 == 2) {
+        s12 = 5;
+        s13 = 0;
+    }
+    if (s11 == 3) {
+        s12 = 4;
+        s13 = 1;
+    }
+    if (s11 == 4) {
+        s12 = 4;
+        s13 = 2;
+    }
+    s5 = 0;
+    if (s10 == AIM_DOWN_RIGHT) {
+        s5 = 1;
+    }
+    if (s10 == AIM_DOWN_LEFT) {
+        s5 = 1;
+    }
+    if (s10 == AIM_UP_LEFT) {
+        s5 = 1;
+    }
+    if (s10 == AIM_UP_RIGHT) {
+        s5 = 1;
+    }
+    if (s5 == 1) {
+        s12 = 4;
+        s13 = 4;
+        if (s11 == 0) {
+            s12 = 5;
+            s13 = 2;
+        }
+        if (s11 == 1) {
+            s12 = 4;
+            s13 = 3;
+        }
+        if (s11 == 3) {
+            s12 = 3;
+            s13 = 4;
+        }
+        if (s11 == 4) {
+            s12 = 2;
+            s13 = 5;
+        }
+    }
+    s27 = s12;
+    s28 = s13;
+    // +90 degrees for down / down-left; +180 for left / up-left;
+    // +270 for up / up-right.
+    if (s10 == AIM_DOWN) {
+        s12 = 0 - s28;
+        s13 = s27;
+    }
+    if (s10 == AIM_DOWN_LEFT) {
+        s12 = 0 - s28;
+        s13 = s27;
+    }
+    if (s10 == AIM_LEFT) {
+        s12 = 0 - s27;
+        s13 = 0 - s28;
+    }
+    if (s10 == AIM_UP_LEFT) {
+        s12 = 0 - s27;
+        s13 = 0 - s28;
+    }
+    if (s10 == AIM_UP) {
+        s12 = s28;
+        s13 = 0 - s27;
+    }
+    if (s10 == AIM_UP_RIGHT) {
+        s12 = s28;
+        s13 = 0 - s27;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pool allocator + spawn.  Inputs: s0=fx_x, s1=fx_y, s2=fx_vx, s3=fx_vy,
+// s4=fx_flags.  Scans for the first inactive slot (s6 loop index, s28 slot,
+// -1 when the pool is full) and writes the packed record.  Silently drops the
+// shot when all 16 pool cells are busy.
+// ---------------------------------------------------------------------------
+FUNCTION proj_spawn() {
+    s28 = -1;
+    s6 = 0;
+    while (s6 < MAX_PROJECTILES) {
+        if (s28 < 0) {
+            if ((proj_meta[s6] & PROJ_ACTIVE) == 0) {
+                s28 = s6;
+            }
+        }
+        s6 += 1;
+    }
+    if (s28 >= 0) {
+        proj_x[s28] = s0;
+        proj_y[s28] = s1;
+        proj_meta[s28] = PROJ_ACTIVE + s4 + ((s2 & 15) << PROJ_VX_SHIFT) + ((s3 & 15) << PROJ_VY_SHIFT);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Player fire: hold ESC/B (fire) to shoot with the current modular weapon.
+// ---------------------------------------------------------------------------
+FUNCTION weapon_try_fire() {
+    if (key_down(ESC)) {
+        if (fire_cd <= 0) {
+            // Shared muzzle point along the current aim vector.
+            s5 = player_aim;
+            call(aim_vector);
+            s0 = player_x + (s6 * 10) / 8;
+            s1 = player_y - (player_h / 2) + (s7 * 10) / 8;
+            if (weapon == WEAPON_RIFLE) {
+                s2 = (s6 * RIFLE_SPEED) / 8;
+                s3 = (s7 * RIFLE_SPEED) / 8;
+                s4 = PK_RIFLE << PROJ_KIND_SHIFT;
+                call(proj_spawn);
+                fire_cd = RIFLE_DELAY;
+                play_sound(SFX_SHOT);
+            }
+            if (weapon == WEAPON_SPREAD) {
+                s10 = player_aim;
+                s11 = 0;
+                while (s11 < 5) {
+                    call(spread_vector);
+                    s2 = s12;
+                    s3 = s13;
+                    s4 = PK_SPREAD << PROJ_KIND_SHIFT;
+                    call(proj_spawn);
+                    s11 += 1;
+                }
+                fire_cd = SPREAD_DELAY;
+                play_sound(SFX_SHOT);
+            }
+            if (weapon == WEAPON_LASER) {
+                s2 = (s6 * LASER_SPEED) / 8;
+                s3 = (s7 * LASER_SPEED) / 8;
+                s4 = (PK_LASER << PROJ_KIND_SHIFT) + PROJ_PIERCE;
+                call(proj_spawn);
+                fire_cd = LASER_DELAY;
+                play_sound(SFX_SHOT);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Move every live projectile, cull off-camera bullets and test enemy bullets
+// against the player AABB.  Player bullets are tested by enemies themselves
+// through enemy_scan_bullets().
+// Uses s6 (index), s7 (meta), s10/s11 (vx/vy), s12 (remove).
+// ---------------------------------------------------------------------------
+FUNCTION projectiles_update() {
+    s6 = 0;
+    while (s6 < MAX_PROJECTILES) {
+        s7 = proj_meta[s6];
+        if (s7 & PROJ_ACTIVE) {
+            s10 = (s7 >> PROJ_VX_SHIFT) & PROJ_VEL_MASK;
+            if (s10 > 7) {
+                s10 -= 16;
+            }
+            s11 = (s7 >> PROJ_VY_SHIFT) & PROJ_VEL_MASK;
+            if (s11 > 7) {
+                s11 -= 16;
+            }
+            proj_x[s6] = proj_x[s6] + s10;
+            proj_y[s6] = proj_y[s6] + s11;
+            s12 = 0;
+            if (proj_x[s6] < camera_x - 16) {
+                s12 = 1;
+            }
+            if (proj_x[s6] > camera_x + VIEW_W + 16) {
+                s12 = 1;
+            }
+            if (proj_y[s6] < 0) {
+                s12 = 1;
+            }
+            if (proj_y[s6] > WORLD_PX_H + 4) {
+                s12 = 1;
+            }
+            if (s12 == 0) {
+                if (s7 & PROJ_ENEMY_OWNER) {
+                    if (player_invuln == 0) {
+                        if (proj_x[s6] + 2 > pbox_l) {
+                            if (pbox_r > proj_x[s6] - 2) {
+                                if (proj_y[s6] + 2 > pbox_t) {
+                                    if (pbox_b > proj_y[s6] - 2) {
+                                        player_hit_pending = 1;
+                                        s12 = 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (s12 == 1) {
+                proj_meta[s6] = 0;
+            }
+        }
+        s6 += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Enemy-side hit scan: check every active PLAYER bullet against the box
+// s0..s3 (left, top, right, bottom).  Non-piercing bullets are consumed on
+// contact; the laser (PROJ_PIERCE) keeps flying.  Output s4 = 1 on any hit.
+// Uses s6 index, s7 meta, s10 as half-size.
+// ---------------------------------------------------------------------------
+FUNCTION enemy_scan_bullets() {
+    s4 = 0;
+    s6 = 0;
+    while (s6 < MAX_PROJECTILES) {
+        s7 = proj_meta[s6];
+        if (s7 & PROJ_ACTIVE) {
+            if ((s7 & PROJ_ENEMY_OWNER) == 0) {
+                s10 = 2;
+                if (((s7 >> PROJ_KIND_SHIFT) & 3) == PK_LASER) {
+                    s10 = 5;
+                }
+                if (proj_x[s6] + s10 > s0) {
+                    if (s2 > proj_x[s6] - s10) {
+                        if (proj_y[s6] + s10 > s1) {
+                            if (s3 > proj_y[s6] - s10) {
+                                s4 = 1;
+                                if ((s7 & PROJ_PIERCE) == 0) {
+                                    proj_meta[s6] = 0;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        s6 += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Draw live projectiles in screen space (draw_sprite has no camera scroll).
+// Called once per frame from the player layer.
+// Uses s27 (drawn count), s6 index, s7 meta, s13 sprite id.
+// ---------------------------------------------------------------------------
+FUNCTION render_projectiles() {
+    s27 = 0;
+    s6 = 0;
+    while (s6 < MAX_PROJECTILES) {
+        if (s27 < MAX_DRAWN_BULLETS) {
+            s7 = proj_meta[s6];
+            if (s7 & PROJ_ACTIVE) {
+                if (proj_x[s6] - camera_x >= -8) {
+                    if (proj_x[s6] - camera_x <= VIEW_W + 8) {
+                        if (proj_y[s6] >= 0) {
+                            if (proj_y[s6] <= WORLD_PX_H + 8) {
+                                s13 = SPR_BULLET_RIFLE;
+                                if (((s7 >> PROJ_KIND_SHIFT) & 3) == PK_ENEMY) {
+                                    s13 = SPR_BULLET_ENEMY;
+                                } else {
+                                    if (((s7 >> PROJ_KIND_SHIFT) & 3) == PK_SPREAD) {
+                                        s13 = SPR_BULLET_SPREAD;
+                                    } else {
+                                        if (((s7 >> PROJ_KIND_SHIFT) & 3) == PK_LASER) {
+                                            s13 = SPR_BULLET_LASER_H;
+                                            if (((s7 >> PROJ_VX_SHIFT) & 15) == 0) {
+                                                s13 = SPR_BULLET_LASER_V;
+                                            }
+                                        }
+                                    }
+                                }
+                                draw_sprite(s13, proj_x[s6] - camera_x, proj_y[s6] - CAM_Y);
+                                s27 += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        s6 += 1;
+    }
+}

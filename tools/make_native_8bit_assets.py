@@ -236,25 +236,29 @@ def _place_nes_palette(palettes, grid, zero):
 
 
 def _limit_colors(grid, zero, limit):
-    """Reduce a cell to ``limit`` visible colours plus its shared background.
+    """Reduce a cell to ``limit`` foreground colours on its shared background.
 
     VIC-II and VIC-20 hires characters can only show one foreground colour, and
-    their cell colour table has no room for per-pixel anti-aliasing. Keeping the
-    most frequent colours preserves silhouettes while avoiding runtime blends.
+    their cell colour table has no room for per-pixel anti-aliasing. Pixels that
+    match the shared background stay background; the remaining colours are
+    reduced to the most frequent ones so silhouettes are preserved instead of
+    turning every 8x8 cell into a solid block.
     """
     from collections import Counter
-    counts = Counter(color for row in grid for color in row if color is not None and color != zero)
+    normalized = [[None if (color is None or color == zero) else color for color in row]
+                  for row in grid]
+    counts = Counter(color for row in normalized for color in row if color is not None)
     if len(counts) <= limit:
-        return grid
+        return normalized
     selected = [max(counts, key=counts.get)]
     while len(selected) < limit:
         candidate = max((color for color in counts if color not in selected),
                         key=lambda color: counts[color] * min(
                             sum((a - b) ** 2 for a, b in zip(color, chosen)) for chosen in selected))
         selected.append(candidate)
-    return [[None if color is None else zero if color == zero else min(
+    return [[None if color is None else min(
         selected, key=lambda chosen: sum((a - b) ** 2 for a, b in zip(color, chosen)))
-        for color in row] for row in grid]
+        for color in row] for row in normalized]
 
 
 def quantize(color, port):
@@ -754,11 +758,14 @@ def _nes_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font
     return levels
 
 
-def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, bank_output=None):
+def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, bank_output=None,
+          map_overlay=False):
     """Return the C header text for ``port``.
 
     ``bank_output`` enables the banked PC Engine layout: large resources move
     to 8 KiB HuCard banks and the file is written next to the fixed image.
+    ``map_overlay`` makes the legacy tileset include every tile in the PNG
+    sheet so runtime map_set() can select tiles not used by the base map.
     """
     sprites, tile_png, maps, audio = [], None, [], {}
     for ident, kind, rel in program_assets:
@@ -815,7 +822,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         sky = quantize(sky, port)[1]
     if port == 'apple2':
         sky = quantize(BLACK, port)[1]
-    if port in ('cpc', 'bbc', 'atari7800', 'zx', 'vic20', 'ngpc', 'ngp'):
+    if port in ('c64', 'cpc', 'bbc', 'atari7800', 'zx', 'vic20', 'ngpc', 'ngp'):
         sky = quantize(sky, port)[1]
     per_tile = port in ('gb', 'gbc', 'nes', 'c64', 'zx', 'ngpc', 'ngp')
     # The new char-cell ports dedicate the first two rows to a static HUD, so
@@ -856,11 +863,22 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     add_bg(blank, font_palette)
     font_colors = ({0: None, 1: white, 2: white} if cell_hires
                    else {0: None, 1: white, 2: black})
+    font_tile_map = []
+    dedup_font = port == 'bbc'
     for code in range(FONT_FIRST, FONT_FIRST + FONT_COUNT):
         grid = [[font_colors[v] for v in row] for row in glyph(code)]
         data = encode_tile(port, [[bg_pal.index(font_palette, c) for c in row] for row in grid])
-        bg_lookup.setdefault((data, font_palette if per_tile else 0), len(bg_tiles))
-        bg_tiles.append(data)                       # keep one tile per character
+        key = (data, font_palette if per_tile else 0)
+        if dedup_font:
+            index = bg_lookup.get(key)
+            if index is None:
+                index = len(bg_tiles)
+                bg_lookup[key] = index
+                bg_tiles.append(data)
+            font_tile_map.append(index)
+        else:
+            bg_lookup.setdefault(key, len(bg_tiles))
+            bg_tiles.append(data)                   # keep one tile per character
 
     metatiles, meta_solid = [], []
     solid_ids = set()
@@ -894,7 +912,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         columns = len(image[0]) // 16
         used = sorted({c for cells in map_cells for c in cells if c})
         max_tile = max(used, default=0)
-        if port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg'):
+        if (port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg')
+                or (port in ('c64', 'wswan', 'zx') and map_overlay)):
             # Map-overlay targets can patch cells with any tile in the sheet
             # (map_set), even tiles that do not appear in the base Tiled map.
             sheet_tiles = columns * (len(image) // 16)
@@ -952,7 +971,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             metatiles.append(quarters)
             meta_solid.append(1 if (tile_id - 1) in solid_ids else 0)
 
-    if maps and port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg') and len(metatiles) > 62:
+    if (maps and (port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg') or
+                  (port in ('c64', 'wswan', 'zx') and map_overlay)) and len(metatiles) > 62):
         # The shared map-overlay patch table stores meta IDs (1..N) in six
         # bits with 63 reserved as "unset", so overlay maps allow 62 tiles.
         raise ValueError(
@@ -1134,7 +1154,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         meta_pal += [p for _, p in quarters]
     meta_solid_values = [0] + meta_solid
 
-    no_columns = port in ('vic20', 'apple2', 'bbc')
+    no_columns = port in ('vic20', 'apple2', 'bbc', 'atari8') or (port == 'zx' and map_overlay)
     unique_maps, map_image_ids = [], []
     map_columns, map_attrs = {}, {}
     if level_data is None:
@@ -1318,6 +1338,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     ctype = 'uint8_t' if port in ('sms', 'c64', 'vic20', 'atari8', 'atari5200',
                                   'zx', 'cpc', 'apple2', 'bbc', 'atari7800') else 'uint16_t'
     no_runtime_palette = port in ('apple2', 'cpc', 'bbc', 'atari7800')
+    if port == 'bbc':
+        lines += c_array('uint8_t', 'maco_font_tile', font_tile_map)
     if port != 'nes' and not no_runtime_palette:
         lines += c_array(ctype, 'maco_bg_palette', [c for p in bg_palettes for c in p], '0x{:04x}')
         lines += c_array(ctype, 'maco_spr_palette', [c for p in spr_palettes for c in p], '0x{:04x}')
@@ -1361,11 +1383,18 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         # The precomputed-column ports do not need these at run time.
         if port == 'nes':
             lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKMAP")', '#endif']
-        if port not in ('zx', 'cpc', 'atari7800'):
-            lines += c_array('uint8_t' if port in ('gbc', 'c64', 'vic20', 'atari8', 'atari5200') else 'uint16_t',
-                             'maco_meta_tile', meta_tile)
-        if port not in ('zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'vic20'):
-            lines += c_array('uint8_t', 'maco_meta_pal', meta_pal)
+        if port == 'zx' and map_overlay:
+            # Pack tile and palette per metatile quadrant so the ZX runtime
+            # needs one lookup (and avoids SDCC CSE merging two array loads).
+            lines += c_array('uint16_t', 'maco_meta_tile_pal',
+                             [tile | (pal << 8) for tile, pal in zip(meta_tile, meta_pal)],
+                             '0x{:04x}')
+        else:
+            if port not in ('cpc', 'atari7800') and not (port == 'zx' and not map_overlay):
+                lines += c_array('uint8_t' if port in ('gbc', 'c64', 'vic20', 'atari8', 'atari5200', 'bbc', 'zx') else 'uint16_t',
+                                 'maco_meta_tile', meta_tile)
+            if port not in ('cpc', 'apple2', 'bbc', 'atari7800', 'vic20') and not (port == 'zx' and not map_overlay):
+                lines += c_array('uint8_t', 'maco_meta_pal', meta_pal)
         lines += c_array('uint8_t', 'maco_meta_solid', meta_solid_values)
         if port == 'nes':
             lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
@@ -1412,6 +1441,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                 blob, chunks = map_lz[image_id]
                 lines += rom_chunks(f'maco_map_{image_id}', blob, chunks)
                 lines += [f'static uint8_t maco_map_{image_id}[{len(cells)}];']
+            elif port == 'bbc':
+                packed = [cells[i] | ((cells[i + 1] if i + 1 < len(cells) else 0) << 4)
+                          for i in range(0, len(cells), 2)]
+                lines += c_array('uint8_t', f'maco_map_{image_id}', packed, per_line=40)
             else:
                 lines += c_array('uint8_t', f'maco_map_{image_id}', cells, per_line=40)
         if port == 'nes':

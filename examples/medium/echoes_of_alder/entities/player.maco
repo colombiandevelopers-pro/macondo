@@ -132,7 +132,7 @@ ENTITY Player {
                 }
             } else {
                 graph = hero_graph;
-#if !MACONDO_NES
+#if !COMPACT_SPRITES
                 if (hero_moving == 1) {
                     walk_timer += 1;
                     if (walk_timer >= WALK_FRAMES * 2) {

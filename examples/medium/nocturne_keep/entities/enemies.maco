@@ -1,5 +1,6 @@
 // Castle enemies.  Each actor owns only two scratch values (v0/v1); shared
-// counters such as boss_hp live as globals.
+// counters such as boss_hp live as globals.  Enemies survive contact and are
+// defeated only by the whip or by a relic subweapon.
 
 ENTITY Bat {
     ON_CREATE {
@@ -13,28 +14,33 @@ ENTITY Bat {
             graph = 0;
         } else {
             v1 += 1;
+            if (v1 > 14) {
+                v1 = 0;
+            }
             y = y + v0;
-            if (y < 64) {
+            if (y < 72) {
                 v0 = 1;
             }
-            if (y > 184) {
+            if (y > 176) {
                 v0 = -1;
             }
             graph = SPR_BAT1;
             if (v1 > 7) {
-                graph = SPR_BAT2;
-            }
-            if (v1 > 14) {
-                v1 = 0;
+                graph = SPR_BAT_FRAME2;
             }
             if (collision(Whip)) {
                 score += 100;
                 play_sound(SFX_HIT);
                 destroy();
             } else {
-                if (collision(Player)) {
-                    player_hit = 1;
+                if (collision(Shot)) {
+                    score += 100;
+                    play_sound(SFX_HIT);
                     destroy();
+                } else {
+                    if (collision(Player)) {
+                        player_hit = 1;
+                    }
                 }
             }
         }
@@ -53,6 +59,9 @@ ENTITY Ghoul {
             graph = 0;
         } else {
             v1 += 1;
+            if (v1 > 12) {
+                v1 = 0;
+            }
             x = x + v0;
             if (x < 48) {
                 v0 = 1;
@@ -66,19 +75,21 @@ ENTITY Ghoul {
             }
             graph = SPR_GHOUL1;
             if (v1 > 6) {
-                graph = SPR_GHOUL2;
-            }
-            if (v1 > 12) {
-                v1 = 0;
+                graph = SPR_GHOUL_FRAME2;
             }
             if (collision(Whip)) {
                 score += 150;
                 play_sound(SFX_HIT);
                 destroy();
             } else {
-                if (collision(Player)) {
-                    player_hit = 1;
+                if (collision(Shot)) {
+                    score += 150;
+                    play_sound(SFX_HIT);
                     destroy();
+                } else {
+                    if (collision(Player)) {
+                        player_hit = 1;
+                    }
                 }
             }
         }
@@ -89,6 +100,7 @@ ENTITY Skeleton {
     ON_CREATE {
         graph = SPR_SKELETON;
         v0 = 40;
+        v1 = 0;
     }
 
     ON_UPDATE {
@@ -99,7 +111,7 @@ ENTITY Skeleton {
             v0 += 1;
             if (v0 > 90) {
                 v0 = 0;
-                if (abs(x - player_x) < 128) {
+                if (abs(x - player_x) < 160) {
                     bone_vx = 2;
                     if (x > player_x) {
                         bone_vx = -2;
@@ -111,22 +123,32 @@ ENTITY Skeleton {
             if (collision(Whip)) {
                 score += 200;
                 play_sound(SFX_HIT);
+                pickup_kind = LOOT_HEART;
+                spawn(Pickup, x, y - 8);
                 destroy();
             } else {
-                if (collision(Player)) {
-                    player_hit = 1;
+                if (collision(Shot)) {
+                    score += 200;
+                    play_sound(SFX_HIT);
+                    pickup_kind = LOOT_HEART;
+                    spawn(Pickup, x, y - 8);
+                    destroy();
+                } else {
+                    if (collision(Player)) {
+                        player_hit = 1;
+                    }
                 }
             }
         }
     }
 }
 
-// The Bell Warden guards the end of each half.  Level 1 uses a lesser warden
-// (8 HP), level 2 the true one (14 HP); the HP is set by start_level().
-ENTITY Boss {
+// A slow floating specter that drifts toward the hero while bobbing.
+#if !COMPACT_CAST
+ENTITY Wraith {
     ON_CREATE {
-        graph = SPR_BOSS;
-        v0 = -1;
+        graph = SPR_WRAITH1;
+        v0 = 0;
         v1 = 0;
     }
 
@@ -134,46 +156,186 @@ ENTITY Boss {
         if (game_state != 1) {
             graph = 0;
         } else {
-            graph = SPR_BOSS;
-            if (boss_hit_cd > 0) {
-                boss_hit_cd -= 1;
+            v1 += 1;
+            graph = SPR_WRAITH1;
+            if (v1 % 20 >= 10) {
+                graph = SPR_WRAITH2;
             }
-            if (boss_hp < 1) {
-                level_complete = 1;
-                play_sound(SFX_CLEAR);
+            if (v1 % 3 == 0) {
+                if (x < player_x) {
+                    x += 1;
+                } else {
+                    x -= 1;
+                }
+            }
+            if (v1 % 48 < 24) {
+                y += 1;
+            } else {
+                y -= 1;
+            }
+            if (y < 76) {
+                y = 76;
+            }
+            if (y > 176) {
+                y = 176;
+            }
+            if (x < 60) {
+                x = 60;
+            }
+            if (x > LEVEL1_LIMIT - 20) {
+                x = LEVEL1_LIMIT - 20;
+            }
+            if (collision(Whip)) {
+                score += 250;
+                play_sound(SFX_HIT);
                 destroy();
             } else {
-                if (abs(x - player_x) < 190) {
-                    v1 += 1;
-                    x = x + v0;
-                    if (x < 480) {
-                        v0 = 1;
-                    }
-                    if (x > LEVEL1_LIMIT - 12) {
-                        v0 = -1;
-                    }
-                    // Triangular hover low enough for the whip to reach while
-                    // jumping; avoids the trigonometric LUT on 8-bit ROMs.
-                    y = 150 + (v1 % 40);
-                    if (v1 % 80 >= 40) {
-                        y = 190 - (v1 % 40);
-                    }
-                    if (v1 % 70 == 0) {
-                        bone_vx = 3;
-                        if (x > player_x) {
-                            bone_vx = -3;
-                        }
-                        spawn(Bone, x - 16, y);
-                    }
-                    if (collision(Whip)) {
-                        if (boss_hit_cd == 0) {
-                            boss_hp -= 1;
-                            boss_hit_cd = BOSS_HIT_COOLDOWN;
-                            play_sound(SFX_HIT);
-                        }
-                    }
+                if (collision(Shot)) {
+                    score += 250;
+                    play_sound(SFX_HIT);
+                    destroy();
+                } else {
                     if (collision(Player)) {
                         player_hit = 1;
+                    }
+                }
+            }
+        }
+    }
+}
+#endif
+
+// The Bell Warden guards the end of each stage.  It sleeps at the far right
+// until the hero enters the arena, then fights in two phases: a hovering bone
+// thrower and, below half health, a faster enraged wraith with overlapping
+// bone volleys.
+ENTITY Boss {
+    ON_CREATE {
+        graph = 0;
+        v0 = -1;
+        v1 = 0;
+        flip = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+        } else {
+            if (boss_active == 0) {
+                graph = 0;
+                x = LEVEL1_BOSS_X;
+                y = 132;
+                v0 = -1;
+                v1 = 0;
+            } else {
+                if (boss_hp < 1) {
+                    graph = 0;
+                    if (level == 0) {
+                        score += 2000;
+                    } else {
+                        score += 5000;
+                    }
+                    if (level_complete == 0) {
+                        level_complete = 1;
+                        play_sound(SFX_CLEAR);
+                    }
+                    destroy();
+                } else {
+                    if (boss_hit_cd > 0) {
+                        boss_hit_cd -= 1;
+                    }
+                    if (boss_intro > 0) {
+                        boss_intro -= 1;
+                        graph = SPR_BOSS;
+                        if (boss_intro % 12 < 6) {
+                            graph = SPR_BOSS_RAGE;
+                        }
+                    } else {
+                        if (boss_hp * 2 <= boss_hp_max) {
+                            boss_phase = 1;
+                        } else {
+                            boss_phase = 0;
+                        }
+                        v1 += 1;
+                        if (boss_phase == 0) {
+                            graph = SPR_BOSS;
+                            x = x + v0;
+                            if (x < BOSS_MIN_X) {
+                                v0 = 1;
+                            }
+                            if (x > BOSS_MAX_X) {
+                                v0 = -1;
+                            }
+                            y = 150 + (v1 % 40);
+                            if (v1 % 80 >= 40) {
+                                y = 190 - (v1 % 40);
+                            }
+                            if (v1 % 84 == 0) {
+                                bone_vx = 3;
+                                if (x > player_x) {
+                                    bone_vx = -3;
+                                }
+                                if (bone_vx > 0) {
+                                    spawn(Bone, x + 10, y);
+                                } else {
+                                    spawn(Bone, x - 10, y);
+                                }
+                            }
+                        } else {
+                            graph = SPR_BOSS_RAGE;
+                            x = x + v0;
+                            x = x + v0;
+                            if (x < BOSS_MIN_X - 8) {
+                                v0 = 1;
+                            }
+                            if (x > BOSS_MAX_X) {
+                                v0 = -1;
+                            }
+                            y = 156 + (v1 % 30);
+                            if (v1 % 60 >= 30) {
+                                y = 186 - (v1 % 30);
+                            }
+                            if (v1 % 50 == 0) {
+                                bone_vx = 4;
+                                if (x > player_x) {
+                                    bone_vx = -4;
+                                }
+                                if (bone_vx > 0) {
+                                    spawn(Bone, x + 10, y);
+                                } else {
+                                    spawn(Bone, x - 10, y);
+                                }
+                            }
+                            if (v1 % 100 == 25) {
+                                bone_vx = 2;
+                                if (x > player_x) {
+                                    bone_vx = -2;
+                                }
+                                if (bone_vx > 0) {
+                                    spawn(Bone, x + 10, y - 16);
+                                } else {
+                                    spawn(Bone, x - 10, y - 16);
+                                }
+                            }
+                        }
+                        if (collision(Whip)) {
+                            if (boss_hit_cd == 0) {
+                                boss_hp -= 1;
+                                boss_hit_cd = BOSS_HIT_COOLDOWN;
+                                play_sound(SFX_HIT);
+                            }
+                        } else {
+                            if (collision(Shot)) {
+                                if (boss_hit_cd == 0) {
+                                    boss_hp -= 1;
+                                    boss_hit_cd = BOSS_HIT_COOLDOWN;
+                                    play_sound(SFX_HIT);
+                                }
+                            }
+                        }
+                        if (collision(Player)) {
+                            player_hit = 1;
+                        }
                     }
                 }
             }

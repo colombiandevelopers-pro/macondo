@@ -1,4 +1,4 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+﻿/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
 
 /* Native Nintendo Switch backend. The shared rasterizer targets a 320x240
  * RGB565 staging canvas which is nearest-neighbour scaled to the 1280x720
@@ -147,7 +147,7 @@ uint8_t console_input_poll(void) {
     if (buttons & HidNpadButton_Right) keys |= 1u << HAL_KEY_RIGHT;
     if (buttons & HidNpadButton_Up) keys |= 1u << HAL_KEY_UP;
     if (buttons & HidNpadButton_Down) keys |= 1u << HAL_KEY_DOWN;
-    if (buttons & (HidNpadButton_A | HidNpadButton_X)) keys |= 1u << HAL_KEY_FIRE;
+    if (buttons & HidNpadButton_A) keys |= 1u << HAL_KEY_FIRE;
     if (buttons & HidNpadButton_B) keys |= 1u << HAL_KEY_ESC;
     if (buttons & HidNpadButton_Plus) keys |= 1u << HAL_KEY_ENTER;
     return keys;

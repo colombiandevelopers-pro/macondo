@@ -46,6 +46,11 @@ MONO_TILE_COLORS = {
     '.': None, 'K': (0, 0, 0), 'B': (85, 85, 85),
     'L': (170, 170, 170), 'W': (255, 255, 255),
 }
+# Three-colour background palette for GBC/NGPC (3 opaque + 1 transparent slot).
+GBC_TILE_COLORS = {
+    '.': None, 'K': (4, 4, 20), 'B': (4, 4, 20),
+    'L': (90, 140, 220), 'W': (240, 240, 255),
+}
 
 SHIP_TOP = [
     "................",
@@ -523,12 +528,16 @@ def main():
         bmp(ASSETS / name, rows, SPRITE_COLORS)
         bmp(gb / name, rows, MONO_SPRITE_COLORS)
 
+    gbc = ASSETS / 'gbc'
+    gbc.mkdir(parents=True, exist_ok=True)
     tile_sheet(ASSETS / 'space_tiles.png', TILES, TILE_COLORS)
     tile_sheet(ASSETS / 'space_tiles_snes.png', SNES_TILES, TILE_COLORS)
     tile_sheet(gb / 'space_tiles.png', TILES, MONO_TILE_COLORS)
+    tile_sheet(gbc / 'space_tiles.png', TILES, GBC_TILE_COLORS)
     tileset_json(MAPS / 'space_tiles.tsj', 'space_tiles', '../assets/space_tiles.png', len(TILES))
     tileset_json(MAPS / 'space_tiles_snes.tsj', 'space_tiles_snes', '../assets/space_tiles_snes.png', len(SNES_TILES))
     tileset_json(MAPS / 'space_tiles_gb.tsj', 'space_tiles_gb', '../assets/gb/space_tiles.png', len(TILES))
+    tileset_json(MAPS / 'space_tiles_gbc.tsj', 'space_tiles_gbc', '../assets/gbc/space_tiles.png', len(TILES))
 
     tiled_map(MAPS / 'stage_1.json', stage(11, False), 'space_tiles.tsj', layer_name='Stage 1')
     tiled_map(MAPS / 'stage_2.json', stage(29, True), 'space_tiles.tsj', layer_name='Stage 2')
@@ -536,6 +545,8 @@ def main():
     tiled_map(MAPS / 'stage_2_snes.json', stage_snes(29, True), 'space_tiles_snes.tsj', layer_name='Stage 2')
     tiled_map(MAPS / 'stage_1_gb.json', stage(11, False), 'space_tiles_gb.tsj', layer_name='Stage 1')
     tiled_map(MAPS / 'stage_2_gb.json', stage(29, True), 'space_tiles_gb.tsj', layer_name='Stage 2')
+    tiled_map(MAPS / 'stage_1_gbc.json', stage(11, False), 'space_tiles_gbc.tsj', layer_name='Stage 1')
+    tiled_map(MAPS / 'stage_2_gbc.json', stage(29, True), 'space_tiles_gbc.tsj', layer_name='Stage 2')
 
     starfield(ASSETS / 'starfield_1.png', 7,
               ((4, 6, 22, 255), (28, 36, 72), (240, 156, 88, 255), (160, 212, 255, 255)))

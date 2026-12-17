@@ -33,7 +33,7 @@ int streak = 0;
 
 // The first three ENTITY declarations reserve the engine's platform slots 0/1/2.
 // This game does not use platform physics: real actors start at type 3.
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC
 ASSET sprite SPR_SHIP "assets/gb/ship.bmp";
 ASSET sprite SPR_SHIP2 "assets/gb/ship2.bmp";
 ASSET sprite SPR_GRUNT "assets/gb/grunt.bmp";
@@ -76,6 +76,10 @@ ASSET sprite SPR_STAR_NEAR "assets/star_near.bmp";
 ASSET tile TILE_SPACE "assets/gb/space_tiles.png";
 ASSET tiled MAP_STAGE_1 "maps/stage_1_gb.json";
 ASSET tiled MAP_STAGE_2 "maps/stage_2_gb.json";
+#elif MACONDO_GBC || MACONDO_NGPC
+ASSET tile TILE_SPACE "assets/gbc/space_tiles.png";
+ASSET tiled MAP_STAGE_1 "maps/stage_1_gbc.json";
+ASSET tiled MAP_STAGE_2 "maps/stage_2_gbc.json";
 #elif MACONDO_SNES
 ASSET tile TILE_SPACE "assets/space_tiles_snes.png";
 ASSET tiled MAP_STAGE_1 "maps/stage_1_snes.json";

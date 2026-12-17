@@ -1,0 +1,189 @@
+// Deterministic 2D physics: fixed-point AABB actors resolved axis by axis
+// (X first, then Y) against the tile map and the special-block table.
+
+// Leaf tile probe.  Input: qtx, qty.  Output: qkind.
+// The special block table overrides the static Tiled/script-map solid flag
+// so broken bricks stop colliding and used ? blocks stay solid.
+FUNCTION probe_tile() {
+    qkind = 0;
+    if (qtx < 0) {
+        qkind = 1;
+        return;
+    }
+    if (qtx >= 40) {
+        qkind = 1;
+        return;
+    }
+    if (qty < 0) {
+        qkind = 0;
+        return;
+    }
+    if (qty >= 15) {
+        qkind = 0;
+        return;
+    }
+    tmp_a = (qty << 6) | qtx;
+    tmp_i = 0;
+    while (tmp_i < BLOCK_COUNT) {
+        tmp_b = blocks[tmp_i];
+        if ((tmp_b & 1023) == tmp_a) {
+            tmp_c = (tmp_b >> 10) & 7;
+            if (tmp_c == BLOCK_BRICK) {
+                qkind = 2;
+                return;
+            }
+            if (tmp_c == BLOCK_QCOIN) {
+                qkind = 3;
+                return;
+            }
+            if (tmp_c == BLOCK_QPOWER) {
+                qkind = 4;
+                return;
+            }
+            if (tmp_c == BLOCK_USED) {
+                qkind = 5;
+                return;
+            }
+            qkind = 0;
+            return;
+        }
+        tmp_i += 1;
+    }
+    map_solid_at((qtx << 4) + 8, (qty << 4) + 8, qkind);
+    if (qkind != 0) {
+        qkind = 1;
+    }
+}
+
+// Vertical edge test for horizontal movement.  Input: chk_fx = X edge in
+// fixed point, chk_top / chk_bot = Y span in fixed point.  Output: chk_solid.
+FUNCTION check_column_solid() {
+    chk_solid = 0;
+    if (chk_fx < 0) {
+        chk_solid = 1;
+        return;
+    }
+    if (chk_fx >= WORLD_TILE_RIGHT_FX) {
+        chk_solid = 1;
+        return;
+    }
+    if (chk_bot <= 0) {
+        return;
+    }
+    if (chk_top < 0) {
+        chk_top = 0;
+    }
+    qtx = chk_fx >> 8;
+    while (chk_top < chk_bot) {
+        qty = chk_top >> 8;
+        call(probe_tile);
+        if (qkind != 0) {
+            chk_solid = 1;
+            return;
+        }
+        chk_top = (qty + 1) << 8;
+    }
+}
+
+// Horizontal edge test for vertical movement.  Input: chk_fx = Y edge in
+// fixed point, chk_top / chk_bot = X span in fixed point.  Output: chk_solid
+// and hit_key with the tile that was touched.
+FUNCTION check_row_solid() {
+    chk_solid = 0;
+    hit_key = 0;
+    if (chk_fx < 0) {
+        return;
+    }
+    qty = chk_fx >> 8;
+    if (qty >= 15) {
+        return;
+    }
+    if (chk_bot <= 0) {
+        return;
+    }
+    if (chk_top < 0) {
+        chk_top = 0;
+    }
+    while (chk_top < chk_bot) {
+        qtx = chk_top >> 8;
+        if (qtx < 40) {
+            call(probe_tile);
+            if (qkind != 0) {
+                chk_solid = 1;
+                hit_key = (qty << 6) | qtx;
+                return;
+            }
+        }
+        chk_top = (qtx + 1) << 8;
+    }
+}
+
+// Axis-separated movement.  Input: ax (centre X), ay (feet Y), ahw (half
+// width), ah (height), avx/avy (velocity).  Output: updated ax/ay, hit_x and
+// hit_y.  Speeds are below 16 px/frame so a single snap per axis is exact.
+FUNCTION actor_move_x() {
+    hit_x = 0;
+    if (avx == 0) {
+        return;
+    }
+    ax = ax + avx;
+    if (avx > 0) {
+        if (ax + ahw > WORLD_TILE_RIGHT_FX) {
+            ax = WORLD_TILE_RIGHT_FX - ahw;
+            hit_x = 1;
+            return;
+        }
+        chk_fx = ax + ahw - 1;
+        chk_top = ay - ah;
+        chk_bot = ay;
+        call(check_column_solid);
+        if (chk_solid != 0) {
+            ax = ((chk_fx >> 8) << 8) - ahw;
+            hit_x = 1;
+        }
+    } else {
+        if (ax - ahw < 0) {
+            ax = ahw;
+            hit_x = 1;
+            return;
+        }
+        chk_fx = ax - ahw;
+        chk_top = ay - ah;
+        chk_bot = ay;
+        call(check_column_solid);
+        if (chk_solid != 0) {
+            ax = (((chk_fx >> 8) + 1) << 8) + ahw;
+            hit_x = 1;
+        }
+    }
+}
+
+FUNCTION actor_move_y() {
+    hit_y = 0;
+    hit_key = 0;
+    if (avy == 0) {
+        return;
+    }
+    ay = ay + avy;
+    if (avy > 0) {
+        chk_fx = ay;
+        chk_top = ax - ahw;
+        chk_bot = ax + ahw;
+        call(check_row_solid);
+        if (chk_solid != 0) {
+            ay = (chk_fx >> 8) << 8;
+            avy = 0;
+            hit_y = 1;
+        }
+    } else {
+        chk_fx = ay - ah;
+        chk_top = ax - ahw;
+        chk_bot = ax + ahw;
+        call(check_row_solid);
+        if (chk_solid != 0) {
+            ay = (((chk_fx >> 8) + 1) << 8) + ah;
+            avy = 0;
+            hit_y = -1;
+        }
+    }
+}

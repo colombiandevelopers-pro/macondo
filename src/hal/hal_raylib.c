@@ -989,7 +989,9 @@ void hal_shutdown(void) {
 }
 
 bool hal_should_close(void) {
-    return WindowShouldClose();
+    /* Escape remains the desktop quit shortcut; it is not delivered as the
+       game's ESC action (that action is the X key on desktop). */
+    return WindowShouldClose() || IsKeyPressed(KEY_ESCAPE);
 }
 
 bool hal_load_sprite(uint16_t sprite_id, const char* filepath) {
@@ -1646,7 +1648,7 @@ bool hal_key_down(HalKey key) {
         case HAL_KEY_UP:    return IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W);
         case HAL_KEY_DOWN:  return IsKeyDown(KEY_DOWN)  || IsKeyDown(KEY_S);
         case HAL_KEY_FIRE:  return IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_Z);
-        case HAL_KEY_ESC:   return IsKeyDown(KEY_ESCAPE);
+        case HAL_KEY_ESC:   return IsKeyDown(KEY_X);
         case HAL_KEY_ENTER: return !alt_held() && (IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_KP_ENTER));
         default: return false;
     }
@@ -1659,7 +1661,7 @@ bool hal_key_pressed(HalKey key) {
         case HAL_KEY_UP:    return IsKeyPressed(KEY_UP)    || IsKeyPressed(KEY_W);
         case HAL_KEY_DOWN:  return IsKeyPressed(KEY_DOWN)  || IsKeyPressed(KEY_S);
         case HAL_KEY_FIRE:  return IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z);
-        case HAL_KEY_ESC:   return IsKeyPressed(KEY_ESCAPE);
+        case HAL_KEY_ESC:   return IsKeyPressed(KEY_X);
         case HAL_KEY_ENTER: return !alt_held() && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER));
         default: return false;
     }

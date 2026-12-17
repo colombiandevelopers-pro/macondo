@@ -1,0 +1,185 @@
+// Level state, block interaction, brick debris and respawn setup.
+
+FUNCTION reset_level() {
+    camera_x = 0;
+    frame_counter = 0;
+    time_left = START_TIME;
+    bump_timer = 0;
+    bump_kind = 0;
+    coin_t = 0;
+    pu_state = 0;
+    pu_x = 0;
+    pu_y = 0;
+    pu_vx = 0;
+    pu_vy = 0;
+
+    pl_x = 32 * FP;
+    pl_y = 208 * FP;
+    pl_vx = 0;
+    pl_vy = 0;
+    pl_power = POWER_SMALL;
+    pl_invuln = 0;
+    pl_face = 0;
+    pl_on_ground = 1;
+
+    // The hardcoded block table lives in config/level_data.maco.
+    call(load_blocks);
+
+    // Ports with script maps or tilemap overlays redraw changed cells through
+    // map_set; static-map ports (SNES, PCE, Jaguar, Neo Geo, etc.) cover
+    // changed cells with OAM overlay sprites in render_scene instead.
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+    tmp_i = 0;
+    while (tmp_i < BLOCK_COUNT) {
+        tmp_a = blocks[tmp_i];
+        tmp_b = tmp_a & 1023;
+        tmp_c = tmp_b & 63;
+        tmp_d = tmp_b >> 6;
+        tmp_b = GID_QBLOCK;
+        if (((tmp_a >> 10) & 7) == BLOCK_BRICK) {
+            tmp_b = GID_BRICK;
+        }
+        map_set(tmp_c, tmp_d, tmp_b);
+        tmp_i += 1;
+    }
+#endif
+
+    // Enemy 0: Goomba on the first pipe (walks off the edge).
+    ex[0] = 240 * FP;
+    ey[0] = 176 * FP;
+    evx[0] = ENEMY_WALK;
+    evy[0] = 0;
+    est[0] = STATE_WALK << 1;
+    // Enemy 1: Goomba before the pit, walking left into the pipe then right.
+    ex[1] = 296 * FP;
+    ey[1] = 208 * FP;
+    evx[1] = -ENEMY_WALK;
+    evy[1] = 0;
+    est[1] = STATE_WALK << 1;
+    // Enemy 2: Koopa on the far side of the pit.
+    ex[2] = 392 * FP;
+    ey[2] = 208 * FP;
+    evx[2] = ENEMY_WALK;
+    evy[2] = 0;
+    est[2] = 1 | (STATE_WALK << 1);
+    // Enemy 3: Goomba patrolling near the end bricks.
+    ex[3] = 472 * FP;
+    ey[3] = 208 * FP;
+    evx[3] = -ENEMY_WALK;
+    evy[3] = 0;
+    est[3] = STATE_WALK << 1;
+
+    tmp_i = 0;
+    while (tmp_i < FIRE_COUNT) {
+        fx[tmp_i] = -1000;
+        fy[tmp_i] = 0;
+        fvx[tmp_i] = 0;
+        fvy[tmp_i] = 0;
+        tmp_i += 1;
+    }
+    tmp_i = 0;
+    while (tmp_i < PARTICLE_COUNT) {
+        px[tmp_i] = 0;
+        py[tmp_i] = -1000;
+        pvx[tmp_i] = 0;
+        pvy[tmp_i] = 0;
+        tmp_i += 1;
+    }
+}
+
+// Spawn four debris particles at the broken brick cell.  hit_key still holds
+// the (ty << 6) | tx key of the block that was hit.
+FUNCTION spawn_debris() {
+    tmp_a = ((hit_key & 63) << 8) + 128;
+    tmp_d = (((hit_key >> 6) & 15) << 8) + 128;
+    px[0] = tmp_a - 64;
+    py[0] = tmp_d - 64;
+    pvx[0] = -16;
+    pvy[0] = -56;
+    px[1] = tmp_a + 64;
+    py[1] = tmp_d - 64;
+    pvx[1] = 16;
+    pvy[1] = -56;
+    px[2] = tmp_a - 64;
+    py[2] = tmp_d + 64;
+    pvx[2] = -24;
+    pvy[2] = -32;
+    px[3] = tmp_a + 64;
+    py[3] = tmp_d + 64;
+    pvx[3] = 24;
+    pvy[3] = -32;
+}
+
+// Called when the player's head hits a tile from below (hit_key set by
+// actor_move_y).  ? blocks release coins/power-ups and become used blocks;
+// bricks bump for small players and shatter for big/fire players.
+FUNCTION bump_block() {
+    tmp_a = hit_key & 1023;
+    tmp_c = 0;
+    tmp_d = 0;
+    tmp_i = 0;
+    while (tmp_i < BLOCK_COUNT) {
+        if ((blocks[tmp_i] & 1023) == tmp_a) {
+            tmp_d = tmp_i;
+            tmp_c = 1;
+        }
+        tmp_i += 1;
+    }
+    if (tmp_c == 0) {
+        return;
+    }
+    tmp_b = (blocks[tmp_d] >> 10) & 7;
+    if (tmp_b == BLOCK_BRICK) {
+        if (pl_power == POWER_SMALL) {
+            bump_cell = tmp_a;
+            bump_timer = 6;
+            bump_kind = 0;
+            play_sound(SFX_STOMP);
+        } else {
+            blocks[tmp_d] = tmp_a;
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+            map_set(hit_key & 63, (hit_key >> 6) & 15, GID_SKY);
+#endif
+            score += 50;
+            play_sound(SFX_BRICK);
+            call(spawn_debris);
+        }
+    } else {
+        if (tmp_b == BLOCK_QCOIN) {
+            blocks[tmp_d] = tmp_a | (BLOCK_USED << 10);
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+            map_set(hit_key & 63, (hit_key >> 6) & 15, GID_USED);
+#endif
+            bump_cell = tmp_a;
+            bump_timer = 6;
+            bump_kind = 1;
+            coin_cell = tmp_a;
+            coin_t = 18;
+            coins += 1;
+            score += 200;
+            play_sound(SFX_COIN);
+        } else {
+            if (tmp_b == BLOCK_QPOWER) {
+                blocks[tmp_d] = tmp_a | (BLOCK_USED << 10);
+#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+                map_set(hit_key & 63, (hit_key >> 6) & 15, GID_USED);
+#endif
+                bump_cell = tmp_a;
+                bump_timer = 6;
+                bump_kind = 1;
+                if (pl_power == POWER_SMALL) {
+                    pu_state = 1;
+                    pu_vx = 16;
+                } else {
+                    pu_state = 2;
+                    pu_vx = 0;
+                }
+                pu_x = ((hit_key & 63) << 8) + 128;
+                pu_y = ((hit_key >> 6) & 15) << 8;
+                pu_vy = 0;
+                score += 200;
+                play_sound(SFX_POWER);
+            }
+        }
+    }
+}

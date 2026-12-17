@@ -71,11 +71,25 @@ ASSET sprite SPR_B_KING "examples/hard/chess_lite/assets/b_king.bmp";
 // checkerboard as a bitmap background and keep the 32 pieces as sprites.
 ASSET sprite SPR_BOARD_BG "examples/hard/chess_lite/assets/desktop/board_bg.bmp";
 #else
+#if MACONDO_C64
+// C64 hires characters have one foreground colour per 8x8 cell plus the
+// global background: use the dedicated 2-colour tile sheet.
+ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/c64/board_tiles.png";
+#else
 ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/board_tiles.png";
+#endif
 #if MACONDO_SNES
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_snes.json";
 #elif MACONDO_NES
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_nes.json";
+#elif MACONDO_SMS
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_sms.json";
+#elif MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_tms.json";
+#elif MACONDO_C64
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_c64.json";
+#elif MACONDO_WSWAN
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_wswan.json";
 #else
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map.json";
 #endif
@@ -157,52 +171,63 @@ ENTITY Game {
             // ---------------- GAME ----------------
             if (game_state == 0) {
                 // Player (White) turn.
-                if (key_pressed(ENTER)) {
-                    screen = 0;
-                    call(search_cancel);
-                    clear_tilemap();
-#if MACONDO_DESKTOP
-                    clear_background();
-#endif
-                } else {
-                    if (key_pressed(LEFT)) {
-                        if (cur_x > 0) {
-                            cur_x -= 1;
-                        }
+                if (key_pressed(LEFT)) {
+                    if (cur_x > 0) {
+                        cur_x -= 1;
                     }
-                    if (key_pressed(RIGHT)) {
-                        if (cur_x < 7) {
-                            cur_x += 1;
-                        }
+                }
+                if (key_pressed(RIGHT)) {
+                    if (cur_x < 7) {
+                        cur_x += 1;
                     }
-                    if (key_pressed(UP)) {
-                        if (cur_y > 0) {
-                            cur_y -= 1;
-                        }
+                }
+                if (key_pressed(UP)) {
+                    if (cur_y > 0) {
+                        cur_y -= 1;
                     }
-                    if (key_pressed(DOWN)) {
-                        if (cur_y < 7) {
-                            cur_y += 1;
-                        }
+                }
+                if (key_pressed(DOWN)) {
+                    if (cur_y < 7) {
+                        cur_y += 1;
                     }
-                    if (key_pressed(FIRE)) {
-                        arg_sq = (cur_y << 3) + cur_x;
-                        call(get_piece);
-                        if (arg_piece > 0) {
-                            if (sel_sq == arg_sq) {
-                                sel_sq = -1;
-                            } else {
-                                sel_sq = arg_sq;
-                            }
+                }
+                // Single-button consoles map FIRE to FIRE+ENTER, so FIRE must
+                // take priority here; ENTER alone cancels on multi-button pads.
+                if (key_pressed(FIRE)) {
+                    arg_sq = (cur_y << 3) + cur_x;
+                    call(get_piece);
+                    if (arg_piece > 0) {
+                        if (sel_sq == arg_sq) {
+                            sel_sq = -1;
                         } else {
-                            if (sel_sq >= 0) {
-                                mm_from = sel_sq;
-                                mm_to = arg_sq;
-                                call(legal_check);
-                                if (legal_ok == 1) {
-                                    call(commit_move);
-                                }
+                            sel_sq = arg_sq;
+                        }
+                    } else {
+                        if (sel_sq >= 0) {
+                            mm_from = sel_sq;
+                            mm_to = arg_sq;
+                            call(legal_check);
+                            if (legal_ok == 1) {
+                                call(commit_move);
                             }
+                        }
+                    }
+                } else {
+                    if (key_pressed(ENTER)) {
+                        screen = 0;
+                        call(search_cancel);
+                        clear_tilemap();
+#if MACONDO_DESKTOP
+                        clear_background();
+#endif
+                    } else {
+                        if (key_pressed(ESC)) {
+                            screen = 0;
+                            call(search_cancel);
+                            clear_tilemap();
+#if MACONDO_DESKTOP
+                            clear_background();
+#endif
                         }
                     }
                 }

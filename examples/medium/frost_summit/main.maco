@@ -1,0 +1,428 @@
+// ============================================================================
+// FROST SUMMIT - Authentic Ice Climber Tribute for Macondo Game Engine
+// Targets: Desktop (256x240), Game Boy (gb), Neo Geo Pocket Color (ngpc), SNES
+// ============================================================================
+
+#include "config/platform_assets.maco"
+#if MACONDO_DESKTOP
+#include "config/script_maps.maco"
+#endif
+
+// ---- Global Variables & 3-Bit Packed 16-Floor Mountain Array (<= 64 cells) -
+int game_state = 0;
+int prev_state = 0;
+int score = 0;
+int high_score = 0;
+int lives = START_LIVES;
+int frame = 0;
+
+int mountain_num = 1;
+int select_mtn = 1;
+int mtn_style = 1;
+int current_floor = 0;
+int max_floor_reached = 0;
+int cam_scroll_y = 0;
+int shake_timer = 0;
+int shake_y = 0;
+
+int bonus_timer = 0;
+int idle_timer = 0;
+int veggies_got = 0;
+int condor_grabbed = 0;
+int last_bonus_pts = 0;
+int clear_timer = 0;
+int need_redraw = 0;
+int spawn_slot = 0;
+
+// Climber (Popo) state
+int pl_x = 80;
+int pl_y = 120;
+int pl_vx = 0;
+int pl_vy = 0;
+int pl_dir = 0;
+int pl_on_ground = 1;
+int pl_on_cloud = 0;
+int pl_floor_type = 1;
+int pl_hammer_t = 0;
+int pl_invuln = 0;
+int pl_coyote = 0;
+int pl_jbuf = 0;
+
+// Hammer hitbox & broken-block handshake with Topi
+int hm_active = 0;
+int hm_x = 0;
+int hm_y = 0;
+int last_broken_row = -1;
+int last_broken_col = -1;
+int last_broken_t = 0;
+
+// Forming & falling icicle hazard + shattering ice debris particles
+int icicle_state = 0;
+int icicle_timer = 90;
+int icicle_row = 1;
+int icicle_x = 80;
+int icicle_y = 32;
+int shard_t = 0;
+int shard_x = 0;
+int shard_y = 0;
+int bear_t = 0;
+int bear_x = 80;
+
+// Shared integer scratch registers (tmp_a/b/d reserved for leaf helpers)
+int tmp_i = 0;
+int tmp_c = 0;
+int tmp_r = 0;
+int tmp_x = 0;
+int tmp_y = 0;
+int tmp_v = 0;
+int tmp_hit = 0;
+int tmp_a = 0;
+int tmp_b = 0;
+int tmp_d = 0;
+
+// Packed 3-bit full-mountain storage:
+// 16 floors x 12 cols = 192 cells = 48 ints (32 ints on 8-col GB/NGPC) <= 64!
+int floor_grid[64];
+
+// ---- Gameplay Modules (Functions compiled before Entities) -----------------
+#include "gameplay/01_mountain_floors.maco"
+
+FUNCTION cleanup_gameplay_entities() {
+    destroy_entities(Climber);
+    destroy_entities(HammerHitbox);
+    destroy_entities(Topi);
+    destroy_entities(Nitpicker);
+    destroy_entities(MovingCloud);
+    destroy_entities(Condor);
+}
+
+// Start or advance onto mountain_num (preserving score & lives when advancing).
+FUNCTION begin_mountain_stage() {
+    call(cleanup_gameplay_entities);
+    veggies_got = 0;
+    condor_grabbed = 0;
+    last_bonus_pts = 0;
+    last_broken_t = 0;
+    idle_timer = 0;
+    call(init_mountain_floors);
+
+    game_state = STATE_CLIMB;
+    prev_state = STATE_CLIMB;
+
+    spawn(HammerHitbox, 0, 0);
+    spawn(Climber, PLAY_MID_X, BASE_FLOOR_Y - 8 + CAM_Y);
+
+    spawn_slot = 1;
+    spawn(Topi, PLAY_LEFT + 16, BASE_FLOOR_Y - FLOOR_GAP + CAM_Y);
+    spawn_slot = 2;
+    spawn(Topi, PLAY_RIGHT - 16, BASE_FLOOR_Y - (FLOOR_GAP * 2) + CAM_Y);
+
+    spawn_slot = 0;
+    spawn(Nitpicker, PLAY_LEFT + 8, 48 + CAM_Y);
+    spawn(MovingCloud, PLAY_LEFT + 28, 80 + CAM_Y);
+    spawn_slot = 1;
+    spawn(MovingCloud, PLAY_RIGHT - 28, 80 + CAM_Y);
+
+#if !USE_TILE_OVERLAY
+    spawn_slot = 3;
+    spawn(Topi, PLAY_LEFT + 24, BASE_FLOOR_Y - (FLOOR_GAP * 3) + CAM_Y);
+    spawn_slot = 1;
+    spawn(Nitpicker, PLAY_RIGHT - 8, 72 + CAM_Y);
+    spawn_slot = 2;
+    spawn(MovingCloud, PLAY_LEFT + 48, 80 + CAM_Y);
+#endif
+
+    play_music(MUSIC_CLIMB);
+}
+
+FUNCTION start_new_game() {
+    score = 0;
+    lives = START_LIVES;
+    mountain_num = select_mtn;
+    call(begin_mountain_stage);
+}
+
+FUNCTION enter_bonus_entities() {
+    destroy_entities(Topi);
+    destroy_entities(Nitpicker);
+    spawn(Condor, PLAY_LEFT + 24, 28 + CAM_Y);
+}
+
+#include "gameplay/02_climber.maco"
+#include "gameplay/03_hammer_hitbox.maco"
+#include "gameplay/04_enemies.maco"
+#include "gameplay/05_bonus_and_clouds.maco"
+
+// ---- Type-0 Director, Mountain Selector & Dynamic Per-Frame HUD ------------
+// Note: Every draw_text / draw_var lives directly inside GameDirector.ON_UPDATE
+// so the compiler emits dynamic per-frame text opcodes (not static HUD entries)
+// and stays <= 9 text items/frame for NGPC compatibility.
+ENTITY GameDirector {
+    ON_CREATE {
+        graph = 0;
+        x = ENGINE_CENTER_X;
+        y = 200;
+        game_state = STATE_TITLE;
+        prev_state = STATE_TITLE;
+        select_mtn = 1;
+    }
+
+    ON_UPDATE {
+        frame += 1;
+        if (frame > 30000) {
+            frame = 0;
+        }
+
+        tmp_hit = 0;
+        if (key_pressed(ENTER)) {
+            tmp_hit = 1;
+        }
+        if (key_pressed(FIRE)) {
+            tmp_hit = 1;
+        }
+
+        // ---- 0. TITLE & ICE CLIMBER MOUNTAIN SELECT (01..08) ---------------
+        if (game_state == STATE_TITLE) {
+            if (key_pressed(LEFT)) {
+                select_mtn -= 1;
+                if (select_mtn < 1) {
+                    select_mtn = MOUNTAIN_COUNT;
+                }
+                play_sound(SFX_JUMP);
+            }
+            if (key_pressed(RIGHT)) {
+                select_mtn += 1;
+                if (select_mtn > MOUNTAIN_COUNT) {
+                    select_mtn = 1;
+                }
+                play_sound(SFX_JUMP);
+            }
+
+            // Decorative Popo, Condor & featured Mountain Vegetable preview
+            mtn_style = select_mtn;
+            call(get_mountain_veggie_info);
+#if !USE_TILE_OVERLAY
+            draw_sprite(SPR_CONDOR, PLAY_MID_X - ENT_X_OFF + ((frame & 31) - 16), 26);
+            draw_sprite(SPR_CLIMBER_IDLE, PLAY_MID_X - 26 - ENT_X_OFF, 118);
+            draw_sprite(tmp_b, PLAY_MID_X + 26 - ENT_X_OFF, 118);
+#endif
+
+            draw_text("FROST SUMMIT", TX_TITLE, TY_1);
+            draw_text("TOP", TX_MID, TY_2);
+            draw_var(high_score, TX_VAL, TY_2);
+
+            draw_text("MOUNTAIN", TX_MID, TY_3);
+            draw_var(select_mtn, TX_VAL, TY_3);
+
+            draw_text("L/R MTN   UP/B JUMP", TX_HINT, TY_4);
+            draw_text("A/Z MALLET", TX_TITLE, TY_5);
+
+            if ((frame & 16) == 0) {
+                draw_text("PRESS START", TX_PROMPT, TY_6);
+            }
+
+            if (tmp_hit == 1) {
+                fade_out(10);
+                call(start_new_game);
+                fade_in(10);
+            }
+            x = ENGINE_CENTER_X;
+            y = 200;
+            return;
+        }
+
+        // ---- 1. MOUNTAIN CLIMB (FLOORS 1..8) -------------------------------
+        if (game_state == STATE_CLIMB) {
+            call(render_mountain_floors);
+            call(update_camera_and_fx);
+
+#if MACONDO_DESKTOP
+            draw_text("SC", 4, 4);
+            draw_var(score, 20, 4);
+            draw_text("MT", 80, 4);
+            draw_var(mountain_num, 96, 4);
+            draw_text("FL", 136, 4);
+            draw_var(max_floor_reached, 152, 4);
+            draw_text("LV", 204, 4);
+            draw_var(lives, 220, 4);
+#elif MACONDO_SNES
+            draw_text("SC", 8, 4);
+            draw_var(score, 32, 4);
+            draw_text("MT", 112, 4);
+            draw_var(mountain_num, 136, 4);
+            draw_text("FL", 180, 4);
+            draw_var(max_floor_reached, 204, 4);
+            draw_text("LV", 252, 4);
+            draw_var(lives, 276, 4);
+#elif MACONDO_GB
+            draw_text("SC", 4, 4);
+            draw_var(score, 40, 4);
+            draw_text("MT", 144, 4);
+            draw_var(mountain_num, 180, 4);
+            draw_text("LV", 240, 4);
+            draw_var(lives, 276, 4);
+#else
+            draw_text("SC", 2, 2);
+            draw_var(score, 20, 2);
+            draw_text("MT", 72, 2);
+            draw_var(mountain_num, 90, 2);
+            draw_text("LV", 122, 2);
+            draw_var(lives, 140, 2);
+#endif
+            x = ENGINE_CENTER_X;
+            y = 200;
+            return;
+        }
+
+        // ---- 2. SUMMIT BONUS STAGE (40.0s COUNTDOWN + CONDOR PEAK) ---------
+        if (game_state == STATE_BONUS) {
+            if (prev_state != STATE_BONUS) {
+                prev_state = STATE_BONUS;
+                call(enter_bonus_entities);
+            }
+
+            call(render_mountain_floors);
+            call(update_camera_and_fx);
+
+            if (bonus_timer > 0) {
+                if (clear_timer > 0) {
+                    clear_timer -= 1;
+                } else {
+                    clear_timer = 59;
+                    bonus_timer -= 1;
+                }
+            } else {
+                // Time expired: keep veggie score, no Condor bonus, advance mountain!
+                condor_grabbed = 0;
+                last_bonus_pts = 0;
+                if (score > high_score) {
+                    high_score = score;
+                    save_var(high_score);
+                }
+                clear_timer = 180;
+                call(clear_floor_overlay);
+                game_state = STATE_CLEAR;
+                x = ENGINE_CENTER_X;
+                y = 200;
+                return;
+            }
+
+            tmp_v = bonus_timer;
+
+#if MACONDO_DESKTOP
+            draw_text("SC", 4, 4);
+            draw_var(score, 20, 4);
+            draw_text("BONUS TIME", 88, 4);
+            draw_var(tmp_v, 156, 4);
+            draw_text("VEG", 198, 4);
+            draw_var(veggies_got, 222, 4);
+#elif MACONDO_SNES
+            draw_text("SC", 8, 4);
+            draw_var(score, 32, 4);
+            draw_text("TIME", 124, 4);
+            draw_var(tmp_v, 172, 4);
+            draw_text("VEG", 224, 4);
+            draw_var(veggies_got, 264, 4);
+#elif MACONDO_GB
+            draw_text("SC", 4, 4);
+            draw_var(score, 40, 4);
+            draw_text("TIME", 136, 4);
+            draw_var(tmp_v, 208, 4);
+            draw_var(veggies_got, 272, 4);
+#else
+            draw_text("SC", 2, 2);
+            draw_var(score, 20, 2);
+            draw_text("TIME", 74, 2);
+            draw_var(tmp_v, 110, 2);
+            draw_var(veggies_got, 140, 2);
+#endif
+            x = ENGINE_CENTER_X;
+            y = 200;
+            return;
+        }
+
+        // ---- 3. MOUNTAIN CLEAR TALLY -> NEXT MOUNTAIN ----------------------
+        if (game_state == STATE_CLEAR) {
+            if (prev_state != STATE_CLEAR) {
+                prev_state = STATE_CLEAR;
+                call(cleanup_gameplay_entities);
+            }
+
+            draw_text("MOUNTAIN CLEAR", TX_TITLE, TY_1);
+            draw_text("VEGGIES", TX_MID, TY_2);
+            draw_var(veggies_got, TX_VAL, TY_2);
+
+            if (condor_grabbed == 1) {
+                draw_text("CONDOR BONUS", TX_TITLE, TY_3);
+                draw_var(last_bonus_pts, TX_PROMPT, TY_4);
+            } else {
+                draw_text("NO CONDOR BONUS", TX_HINT, TY_3);
+            }
+
+            draw_text("NEXT MOUNTAIN!", TX_TITLE, TY_6);
+
+            if (clear_timer > 0) {
+                clear_timer -= 1;
+            } else {
+                tmp_hit = 1;
+            }
+            if (tmp_hit == 1) {
+                mountain_num += 1;
+                // Bonus 1UP every 4 mountains conquered!
+                if ((mountain_num & 3) == 1) {
+                    if (lives < 9) {
+                        lives += 1;
+                    }
+                }
+                fade_out(8);
+                call(begin_mountain_stage);
+                fade_in(8);
+            }
+            x = ENGINE_CENTER_X;
+            y = 200;
+            return;
+        }
+
+        // ---- 4. GAME OVER --------------------------------------------------
+        if (game_state == STATE_GAMEOVER) {
+            if (prev_state != STATE_GAMEOVER) {
+                prev_state = STATE_GAMEOVER;
+                call(cleanup_gameplay_entities);
+            }
+
+            draw_text("GAME OVER", TX_PROMPT, TY_1);
+            draw_text("SCORE", TX_MID, TY_2);
+            draw_var(score, TX_VAL, TY_2);
+            draw_text("MOUNTAIN", TX_MID, TY_3);
+            draw_var(mountain_num, TX_VAL, TY_3);
+            draw_text("PRESS START", TX_PROMPT, TY_6);
+
+            if (tmp_hit == 1) {
+                select_mtn = ((mountain_num - 1) & 7) + 1;
+                game_state = STATE_TITLE;
+                prev_state = STATE_TITLE;
+            }
+            x = ENGINE_CENTER_X;
+            y = 200;
+            return;
+        }
+    }
+}
+
+WORLD {
+    restore_var(high_score);
+    save_var(high_score);
+    set_fade_color(12, 20, 52);
+    fade_in(20);
+    play_music(MUSIC_CLIMB);
+#if MACONDO_DESKTOP
+    set_mode(256, 240);
+    set_font(FONT_MAIN);
+    set_text_color(1);
+    load_resource(tile, TILE_MAIN);
+    call(build_mountain_backdrop);
+#else
+    set_tilemap(MAP_MAIN);
+#endif
+    spawn(GameDirector, ENGINE_CENTER_X, 200);
+}

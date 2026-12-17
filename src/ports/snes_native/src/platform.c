@@ -335,9 +335,12 @@ static u16 key_mask(uint8_t key) {
         case 1: return KEY_RIGHT;
         case 2: return KEY_UP;
         case 3: return KEY_DOWN;
-        case 4: return KEY_A | KEY_B;
-        case 5: return KEY_START;
-        case 6: return KEY_START | KEY_SELECT;
+        /* Separate action buttons: A = FIRE (jump/action), B = ESC
+           (fire/aim/secondary), Start = ENTER.  Keeping A and B distinct
+           prevents the fire button from also triggering jump. */
+        case 4: return KEY_A;
+        case 5: return KEY_B;
+        case 6: return KEY_START;
         default: return 0;
     }
 }

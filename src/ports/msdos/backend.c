@@ -1,4 +1,4 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+﻿/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
 
 /* Native MS-DOS backend using DJGPP and Allegro 4 (DOSlegro). GPL-2.0. */
 #include <allegro.h>
@@ -213,7 +213,7 @@ uint8_t console_input_poll(void) {
     if (key[KEY_UP] || key[KEY_W]) keys |= 1u << HAL_KEY_UP;
     if (key[KEY_DOWN] || key[KEY_S]) keys |= 1u << HAL_KEY_DOWN;
     if (key[KEY_SPACE] || key[KEY_Z] || key[KEY_LCONTROL]) keys |= 1u << HAL_KEY_FIRE;
-    if (key[KEY_ESC]) keys |= 1u << HAL_KEY_ESC;
+    if (key[KEY_ESC] || key[KEY_X]) keys |= 1u << HAL_KEY_ESC;
     if (key[KEY_ENTER] || key[KEY_ENTER_PAD]) keys |= 1u << HAL_KEY_ENTER;
 
     if (joy_ready) {

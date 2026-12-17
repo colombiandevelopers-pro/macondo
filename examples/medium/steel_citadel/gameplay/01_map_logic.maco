@@ -1,0 +1,1398 @@
+// STEEL CITADEL — map logic, shared helpers, scene flow and the Base entity.
+//
+// Macondo compiles FUNCTION bodies before ENTITY declarations, so every shared
+// helper lives in this first gameplay module.  The Type-0 entity is Base: the
+// stationary eagle/HQ anchor that also owns the HUD, menus and wave director.
+
+// Never called.  The compiler assigns entity type IDs in first-reference order;
+// this fixes the five gameplay types to the roles expected by the shared
+// native runtime (type 0 anchor, type 1 auto-moved actor, type 2 pre-step
+// actor, types 3+ ordinary script-owned actors).
+FUNCTION reserve_pool_types() {
+    destroy_entities(Base);
+    destroy_entities(Player);
+    destroy_entities(Enemy);
+    destroy_entities(Bullet);
+    destroy_entities(PowerUp);
+#if USE_TERRAIN_ENTITIES
+    destroy_entities(Terrain);
+#endif
+}
+
+// Big-map packed grid access (SNES and desktop): four terrain cells of
+// 3 bits are stored per int cell, so a 13x13 board uses only 43 of the 64
+// declared grid cells.  Game Boy and NGPC keep one cell per array element.
+FUNCTION grid_get() {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+    gm1 = grid[ti >> 2];
+    tj = ti & 3;
+    tj = tj + (tj << 1);
+    qtile = (gm1 >> tj) & 7;
+#else
+    qtile = grid[ti];
+#endif
+}
+
+FUNCTION grid_put() {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+    gm1 = grid[ti >> 2];
+    tj = ti & 3;
+    tj = tj + (tj << 1);
+    gm2 = 7 << tj;
+    gm1 = gm1 - (gm1 & gm2);
+    grid[ti >> 2] = gm1 + ((qtile & 7) << tj);
+#else
+    grid[ti] = qtile;
+#endif
+}
+
+// Convert the probe point (qx, qy) into 8x8 logical grid coordinates.
+// On GB/NGPC entity coordinates are sprite centres in world space; on SNES
+// they are top-left virtual coordinates.  GB/NGPC world x is 1:1, and the
+// arena starts at map tile column MAP_X0 and row MAP_Y0.
+FUNCTION point_to_cell() {
+#if USE_TERRAIN_ENTITIES
+    // SNES 13x13 arena virtual bounds: x 0..259, y 0..220.
+    if (qx < 0) {
+        qcol = -1;
+        qrow = -1;
+    } else {
+        if (qx >= 260) {
+            qcol = -1;
+            qrow = -1;
+        } else {
+            if (qy < 0) {
+                qcol = -1;
+                qrow = -1;
+            } else {
+                if (qy >= 221) {
+                    qcol = -1;
+                    qrow = -1;
+                } else {
+                    qcol = 0;
+                    if (qx >= 20) {
+                        qcol = 1;
+                    }
+                    if (qx >= 40) {
+                        qcol = 2;
+                    }
+                    if (qx >= 60) {
+                        qcol = 3;
+                    }
+                    if (qx >= 80) {
+                        qcol = 4;
+                    }
+                    if (qx >= 100) {
+                        qcol = 5;
+                    }
+                    if (qx >= 120) {
+                        qcol = 6;
+                    }
+                    if (qx >= 140) {
+                        qcol = 7;
+                    }
+                    if (qx >= 160) {
+                        qcol = 8;
+                    }
+                    if (qx >= 180) {
+                        qcol = 9;
+                    }
+                    if (qx >= 200) {
+                        qcol = 10;
+                    }
+                    if (qx >= 220) {
+                        qcol = 11;
+                    }
+                    if (qx >= 240) {
+                        qcol = 12;
+                    }
+                    qrow = 0;
+                    if (qy >= 17) {
+                        qrow = 1;
+                    }
+                    if (qy >= 34) {
+                        qrow = 2;
+                    }
+                    if (qy >= 51) {
+                        qrow = 3;
+                    }
+                    if (qy >= 68) {
+                        qrow = 4;
+                    }
+                    if (qy >= 85) {
+                        qrow = 5;
+                    }
+                    if (qy >= 102) {
+                        qrow = 6;
+                    }
+                    if (qy >= 119) {
+                        qrow = 7;
+                    }
+                    if (qy >= 136) {
+                        qrow = 8;
+                    }
+                    if (qy >= 153) {
+                        qrow = 9;
+                    }
+                    if (qy >= 170) {
+                        qrow = 10;
+                    }
+                    if (qy >= 187) {
+                        qrow = 11;
+                    }
+                    if (qy >= 204) {
+                        qrow = 12;
+                    }
+                }
+            }
+        }
+    }
+#elif MACONDO_DESKTOP || MACONDO_NES
+    // Desktop/NES arena bounds: x 0..207, y 0..207 (16x16 cells).
+    if (qx < 0) {
+        qcol = -1;
+    } else {
+        if (qx >= 208) {
+            qcol = -1;
+        } else {
+            qcol = qx >> 4;
+        }
+    }
+    if (qy < 0) {
+        qrow = -1;
+    } else {
+        if (qy >= 208) {
+            qrow = -1;
+        } else {
+            qrow = qy >> 4;
+        }
+    }
+#else
+    // GB/NGPC arena world bounds: x 16..143, y 112..239 (16x16 cells).
+    if (qx < 16) {
+        qcol = -1;
+    } else {
+        if (qx >= 144) {
+            qcol = -1;
+        } else {
+            qcol = (qx - 16) >> 4;
+        }
+    }
+    if (qy < 112) {
+        qrow = -1;
+    } else {
+        if (qy >= 240) {
+            qrow = -1;
+        } else {
+            qrow = (qy - 112) >> 4;
+        }
+    }
+#endif
+}
+
+// Returns 1 in tile_blocked when qtile stops a tank.  Bits 1, 2, 3 and 6
+// correspond to brick, steel, water and the eagle base.
+FUNCTION check_tile() {
+    tile_blocked = 0;
+    if (qtile < 0) {
+        tile_blocked = 1;
+    } else {
+        tj = 1 << qtile;
+        if ((tj & 78) != 0) {
+            tile_blocked = 1;
+        }
+    }
+}
+
+// Writes one logical cell to the preloaded Tiled map on GB/NGPC.  The sparse
+// overlay patch table accepts at most 64 distinct cells; the 8x8 grid maps
+// exactly onto that budget.
+FUNCTION refresh_cell() {
+#if MACONDO_DESKTOP || MACONDO_NES
+    ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+    call(grid_get);
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_SMS || MACONDO_GG || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_WSWAN || MACONDO_ZX || MACONDO_C64
+    qtile = grid[(qrow << 3) + qcol];
+#endif
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_SMS || MACONDO_GG || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_WSWAN || MACONDO_ZX || MACONDO_C64 || MACONDO_DESKTOP || MACONDO_NES
+    if (qtile == TERRAIN_BRICK) {
+        map_set(MAP_X0 + qcol, MAP_Y0 + qrow, GID_BRICK);
+    } else {
+        if (qtile == TERRAIN_STEEL) {
+            map_set(MAP_X0 + qcol, MAP_Y0 + qrow, GID_STEEL);
+        } else {
+            if (qtile == TERRAIN_WATER) {
+                map_set(MAP_X0 + qcol, MAP_Y0 + qrow, GID_WATER);
+            } else {
+                if (qtile == TERRAIN_FOREST) {
+                    map_set(MAP_X0 + qcol, MAP_Y0 + qrow, GID_FOREST);
+                } else {
+                    if (qtile == TERRAIN_ICE) {
+                        map_set(MAP_X0 + qcol, MAP_Y0 + qrow, GID_ICE);
+                    } else {
+                        map_set(MAP_X0 + qcol, MAP_Y0 + qrow, GID_FLOOR);
+                    }
+                }
+            }
+        }
+    }
+#else
+    qtile = qtile;
+#endif
+}
+
+FUNCTION refresh_all_cells() {
+#if MACONDO_DESKTOP || MACONDO_NES
+    qrow = 0;
+    while (qrow < 13) {
+        qcol = 0;
+        while (qcol < 13) {
+            ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+            call(grid_get);
+            if (qtile != TERRAIN_EMPTY) {
+                if (qtile != TERRAIN_BASE) {
+                    call(refresh_cell);
+                }
+            }
+            qcol += 1;
+        }
+        qrow += 1;
+    }
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_SMS || MACONDO_GG || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_WSWAN || MACONDO_ZX || MACONDO_C64
+    ti = 0;
+    while (ti < 64) {
+        qrow = ti >> 3;
+        qcol = ti & 7;
+        qtile = grid[ti];
+        if (qtile != TERRAIN_EMPTY) {
+            if (qtile != TERRAIN_BASE) {
+                call(refresh_cell);
+            }
+        }
+        ti += 1;
+    }
+#else
+    qtile = qtile;
+#endif
+}
+
+// Builds the destructible 8x8 logical board for the selected stage.  Both
+// layouts keep the three drop lanes (columns 0, 4 and 7, row 0) and the
+// player's spawn (column 1, row 7) clear.  The eagle sits between columns 3
+// and 4 on row 7, surrounded by six brick cells that the shovel can turn into
+// temporary steel.
+FUNCTION build_level_grid() {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+    if (level_num == 1) {
+        grid[0] = 0;
+        grid[1] = 0;
+        grid[2] = 0;
+        grid[3] = 576;
+        grid[4] = 2304;
+        grid[5] = 516;
+        grid[6] = 513;
+        grid[7] = 1;
+        grid[8] = 0;
+        grid[9] = 9;
+        grid[10] = 1024;
+        grid[11] = 1024;
+        grid[12] = 0;
+        grid[13] = 1728;
+        grid[14] = 320;
+        grid[15] = 216;
+        grid[16] = 1536;
+        grid[17] = 2563;
+        grid[18] = 1728;
+        grid[19] = 512;
+        grid[20] = 2048;
+        grid[21] = 36;
+        grid[22] = 8;
+        grid[23] = 0;
+        grid[24] = 0;
+        grid[25] = 0;
+        grid[26] = 2560;
+        grid[27] = 0;
+        grid[28] = 40;
+        grid[29] = 512;
+        grid[30] = 0;
+        grid[31] = 512;
+        grid[32] = 0;
+        grid[33] = 0;
+        grid[34] = 0;
+        grid[35] = 0;
+        grid[36] = 2304;
+        grid[37] = 73;
+        grid[38] = 0;
+        grid[39] = 0;
+        grid[40] = 904;
+        grid[41] = 0;
+        grid[42] = 0;
+    } else {
+        grid[0] = 0;
+        grid[1] = 0;
+        grid[2] = 0;
+        grid[3] = 64;
+        grid[4] = 0;
+        grid[5] = 0;
+        grid[6] = 513;
+        grid[7] = 360;
+        grid[8] = 2884;
+        grid[9] = 8;
+        grid[10] = 2880;
+        grid[11] = 2592;
+        grid[12] = 5;
+        grid[13] = 216;
+        grid[14] = 0;
+        grid[15] = 1728;
+        grid[16] = 1728;
+        grid[17] = 16;
+        grid[18] = 1552;
+        grid[19] = 3;
+        grid[20] = 2048;
+        grid[21] = 36;
+        grid[22] = 0;
+        grid[23] = 9;
+        grid[24] = 0;
+        grid[25] = 72;
+        grid[26] = 0;
+        grid[27] = 5;
+        grid[28] = 5;
+        grid[29] = 64;
+        grid[30] = 0;
+        grid[31] = 0;
+        grid[32] = 1;
+        grid[33] = 0;
+        grid[34] = 0;
+        grid[35] = 0;
+        grid[36] = 0;
+        grid[37] = 73;
+        grid[38] = 0;
+        grid[39] = 0;
+        grid[40] = 904;
+        grid[41] = 0;
+        grid[42] = 0;
+    }
+#if USE_TERRAIN_ENTITIES
+    call(build_destructible_list);
+#endif
+#else
+    ti = 0;
+    while (ti < 64) {
+        grid[ti] = TERRAIN_EMPTY;
+        ti += 1;
+    }
+    if (level_num == 1) {
+        grid[9] = 1;
+        grid[10] = 1;
+        grid[13] = 1;
+        grid[14] = 1;
+        grid[17] = 1;
+        grid[18] = 1;
+        grid[21] = 1;
+        grid[22] = 1;
+        grid[27] = 2;
+        grid[28] = 2;
+        grid[33] = 4;
+        grid[38] = 4;
+        grid[41] = 1;
+        grid[42] = 1;
+        grid[45] = 1;
+        grid[46] = 1;
+        grid[50] = 1;
+        grid[51] = 1;
+        grid[52] = 1;
+        grid[53] = 1;
+        grid[58] = 1;
+        grid[59] = 6;
+        grid[60] = 6;
+        grid[61] = 1;
+    } else {
+        grid[9] = 2;
+        grid[11] = 1;
+        grid[12] = 1;
+        grid[14] = 2;
+        grid[19] = 1;
+        grid[20] = 1;
+        grid[25] = 3;
+        grid[26] = 3;
+        grid[29] = 3;
+        grid[30] = 3;
+        grid[33] = 1;
+        grid[35] = 5;
+        grid[36] = 5;
+        grid[38] = 1;
+        grid[41] = 4;
+        grid[46] = 4;
+        grid[50] = 1;
+        grid[51] = 1;
+        grid[52] = 1;
+        grid[53] = 1;
+        grid[58] = 1;
+        grid[59] = 6;
+        grid[60] = 6;
+        grid[61] = 1;
+    }
+#endif
+}
+
+// wall_mode 1 = temporary steel, 0 = restored brick.  Updates the six cells
+// around the eagle and mirrors them into the 8-bit map overlay immediately.
+FUNCTION set_base_wall_mode() {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+    if (wall_mode == 1) {
+        tmp1 = TERRAIN_STEEL;
+    } else {
+        tmp1 = TERRAIN_BRICK;
+    }
+    // Eagle cell (12,6) is surrounded by five bricks:
+    // (11,5), (11,6), (11,7), (12,5) and (12,7).
+    ti = 148;
+    qtile = tmp1;
+    call(grid_put);
+    ti = 149;
+    call(grid_put);
+    ti = 150;
+    call(grid_put);
+    ti = 161;
+    call(grid_put);
+    ti = 163;
+    call(grid_put);
+#if MACONDO_DESKTOP || MACONDO_NES
+    qrow = 11;
+    qcol = 5;
+    call(refresh_cell);
+    qcol = 6;
+    call(refresh_cell);
+    qcol = 7;
+    call(refresh_cell);
+    qrow = 12;
+    qcol = 5;
+    call(refresh_cell);
+    qcol = 7;
+    call(refresh_cell);
+#else
+    call(rebuild_terrain_entities);
+#endif
+#else
+    if (wall_mode == 1) {
+        tmp1 = TERRAIN_STEEL;
+    } else {
+        tmp1 = TERRAIN_BRICK;
+    }
+    qrow = 6;
+    qcol = 2;
+    while (qcol <= 5) {
+        grid[48 + qcol] = tmp1;
+        call(refresh_cell);
+        qcol += 1;
+    }
+    grid[58] = tmp1;
+    qcol = 2;
+    qrow = 7;
+    call(refresh_cell);
+    grid[61] = tmp1;
+    qcol = 5;
+    call(refresh_cell);
+#if USE_TERRAIN_ENTITIES
+    call(rebuild_terrain_entities);
+#endif
+#endif
+}
+
+// Smooth grid movement shared by Player and Enemy.  The entity's flip
+// property is an even value (the renderer only tests bit 0) that stores the
+// current cell index in bits 2..7: flip = (cell << 2) | flags.  Tanks keep
+// their perpendicular axis snapped to the lane centre and test the leading
+// sprite edge against the next grid cell, so they never overlap a solid cell.
+FUNCTION tank_move() {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+    tmp3 = flip >> 2;
+    qrow = tmp3 >> 4;
+    qcol = tmp3 & 15;
+#else
+    tmp3 = flip >> 2;
+    qrow = tmp3 >> 3;
+    qcol = tmp3 & 7;
+#endif
+
+    if (mv_snap == 1) {
+        tmp3 = 0;
+#if USE_TERRAIN_ENTITIES
+        tmp1 = (qcol << 4) + (qcol << 2);
+        tmp2 = (qrow << 4) + qrow;
+        // SNES anchors are top-left corners, so qcol/qrow name the cell
+        // containing the sprite's top-left edge rather than its centre.
+        // Snap to the nearest corner and update the cell code when that
+        // crosses into the next row/column instead of jumping back a cell.
+        if (qcol < 12) {
+            if (x >= tmp1 + 10) {
+                qcol = qcol + 1;
+                tmp1 = tmp1 + 20;
+            }
+        }
+        if (qrow < 12) {
+            if (y >= tmp2 + 9) {
+                qrow = qrow + 1;
+                tmp2 = tmp2 + 17;
+            }
+        }
+        flip = ((qrow << 4) + qcol) << 2;
+#elif MACONDO_DESKTOP || MACONDO_NES
+        tmp1 = 8 + (qcol << 4);
+        tmp2 = 8 + (qrow << 4);
+#else
+        tmp1 = 24 + (qcol << 4);
+        tmp2 = 120 + (qrow << 4);
+#endif
+        if (x < tmp1) {
+            x = x + 2;
+            if (x > tmp1) {
+                x = tmp1;
+            }
+            tmp3 = 1;
+        } else {
+            if (x > tmp1) {
+                x = x - 2;
+                if (x < tmp1) {
+                    x = tmp1;
+                }
+                tmp3 = 1;
+            }
+        }
+        if (y < tmp2) {
+            y = y + 2;
+            if (y > tmp2) {
+                y = tmp2;
+            }
+            tmp3 = 1;
+        } else {
+            if (y > tmp2) {
+                y = y - 2;
+                if (y < tmp2) {
+                    y = tmp2;
+                }
+                tmp3 = 1;
+            }
+        }
+        if (tmp3 == 1) {
+            return;
+        }
+        mv_snap = 0;
+    }
+
+    tmp1 = x;
+    tmp2 = y;
+    if (mv_dir == DIR_UP) {
+        tmp2 = y - 1;
+    }
+    if (mv_dir == DIR_DOWN) {
+        tmp2 = y + 1;
+    }
+    if (mv_dir == DIR_LEFT) {
+        tmp1 = x - 1;
+    }
+    if (mv_dir == DIR_RIGHT) {
+        tmp1 = x + 1;
+    }
+    tmp3 = 0;
+    if (tmp1 < MIN_X) {
+        tmp3 = 1;
+    }
+    if (tmp1 > MAX_X) {
+        tmp3 = 1;
+    }
+    if (tmp2 < MIN_Y) {
+        tmp3 = 1;
+    }
+    if (tmp2 > MAX_Y) {
+        tmp3 = 1;
+    }
+    if (tmp3 == 0) {
+#if USE_TERRAIN_ENTITIES
+        // --- 13x13 movement on SNES (anchor is top-left, 20x17 virtual) ---
+        if (mv_dir == DIR_RIGHT) {
+            tmp4 = 20 + (qcol << 4) + (qcol << 2);
+            if (tmp1 + 19 >= tmp4) {
+                if (qcol == 12) {
+                    tmp3 = 1;
+                } else {
+                    ti = (qrow << 3) + (qrow << 2) + qrow + qcol + 1;
+                    call(grid_get);
+                    call(check_tile);
+                    if (tile_blocked == 1) {
+                        tmp3 = 1;
+                    }
+                }
+            }
+            if (tmp3 == 0) {
+                if (tmp1 >= tmp4) {
+                    qcol = qcol + 1;
+                    flip = ((qrow << 4) + qcol) << 2;
+                }
+            }
+        }
+        if (mv_dir == DIR_LEFT) {
+            tmp4 = (qcol << 4) + (qcol << 2);
+            if (tmp1 < tmp4) {
+                if (qcol == 0) {
+                    tmp3 = 1;
+                } else {
+                    ti = (qrow << 3) + (qrow << 2) + qrow + qcol - 1;
+                    call(grid_get);
+                    call(check_tile);
+                    if (tile_blocked == 1) {
+                        tmp3 = 1;
+                    } else {
+                        qcol = qcol - 1;
+                        flip = ((qrow << 4) + qcol) << 2;
+                    }
+                }
+            }
+        }
+        if (mv_dir == DIR_DOWN) {
+            tmp4 = 17 + (qrow << 4) + qrow;
+            if (tmp2 + 16 >= tmp4) {
+                if (qrow == 12) {
+                    tmp3 = 1;
+                } else {
+                    ti = (qrow << 3) + (qrow << 2) + qrow + qcol + 13;
+                    call(grid_get);
+                    call(check_tile);
+                    if (tile_blocked == 1) {
+                        tmp3 = 1;
+                    }
+                }
+            }
+            if (tmp3 == 0) {
+                if (tmp2 >= tmp4) {
+                    qrow = qrow + 1;
+                    flip = ((qrow << 4) + qcol) << 2;
+                }
+            }
+        }
+        if (mv_dir == DIR_UP) {
+            tmp4 = (qrow << 4) + qrow;
+            if (tmp2 < tmp4) {
+                if (qrow == 0) {
+                    tmp3 = 1;
+                } else {
+                    ti = (qrow << 3) + (qrow << 2) + qrow + qcol - 13;
+                    call(grid_get);
+                    call(check_tile);
+                    if (tile_blocked == 1) {
+                        tmp3 = 1;
+                    } else {
+                        qrow = qrow - 1;
+                        flip = ((qrow << 4) + qcol) << 2;
+                    }
+                }
+            }
+        }
+#elif MACONDO_DESKTOP || MACONDO_NES
+        // --- Desktop/NES 13x13 movement (centered sprites, 16x16 cells) ---
+        if (mv_dir == DIR_RIGHT) {
+            tmp4 = 16 + (qcol << 4);
+            if (tmp1 + 7 >= tmp4) {
+                if (qcol == 12) {
+                    tmp3 = 1;
+                } else {
+                    ti = (qrow << 3) + (qrow << 2) + qrow + qcol + 1;
+                    call(grid_get);
+                    call(check_tile);
+                    if (tile_blocked == 1) {
+                        tmp3 = 1;
+                    }
+                }
+            }
+            if (tmp3 == 0) {
+                if (tmp1 >= tmp4) {
+                    qcol = qcol + 1;
+                    flip = ((qrow << 4) + qcol) << 2;
+                }
+            }
+        }
+        if (mv_dir == DIR_LEFT) {
+            tmp4 = (qcol << 4);
+            if (tmp1 - 8 < tmp4) {
+                if (qcol == 0) {
+                    tmp3 = 1;
+                } else {
+                    ti = (qrow << 3) + (qrow << 2) + qrow + qcol - 1;
+                    call(grid_get);
+                    call(check_tile);
+                    if (tile_blocked == 1) {
+                        tmp3 = 1;
+                    } else {
+                        qcol = qcol - 1;
+                        flip = ((qrow << 4) + qcol) << 2;
+                    }
+                }
+            }
+        }
+        if (mv_dir == DIR_DOWN) {
+            tmp4 = 16 + (qrow << 4);
+            if (tmp2 + 7 >= tmp4) {
+                if (qrow == 12) {
+                    tmp3 = 1;
+                } else {
+                    ti = (qrow << 3) + (qrow << 2) + qrow + qcol + 13;
+                    call(grid_get);
+                    call(check_tile);
+                    if (tile_blocked == 1) {
+                        tmp3 = 1;
+                    }
+                }
+            }
+            if (tmp3 == 0) {
+                if (tmp2 >= tmp4) {
+                    qrow = qrow + 1;
+                    flip = ((qrow << 4) + qcol) << 2;
+                }
+            }
+        }
+        if (mv_dir == DIR_UP) {
+            tmp4 = (qrow << 4);
+            if (tmp2 - 8 < tmp4) {
+                if (qrow == 0) {
+                    tmp3 = 1;
+                } else {
+                    ti = (qrow << 3) + (qrow << 2) + qrow + qcol - 13;
+                    call(grid_get);
+                    call(check_tile);
+                    if (tile_blocked == 1) {
+                        tmp3 = 1;
+                    } else {
+                        qrow = qrow - 1;
+                        flip = ((qrow << 4) + qcol) << 2;
+                    }
+                }
+            }
+        }
+#else
+            // --- GB/NGPC movement (anchor is the sprite centre) ---
+            if (mv_dir == DIR_RIGHT) {
+                tmp4 = 32 + (qcol << 4);
+                if (tmp1 + 7 >= tmp4) {
+                    if (qcol == 7) {
+                        tmp3 = 1;
+                    } else {
+                        qtile = grid[(qrow << 3) + qcol + 1];
+                        call(check_tile);
+                        if (tile_blocked == 1) {
+                            tmp3 = 1;
+                        }
+                    }
+                }
+                if (tmp3 == 0) {
+                    if (tmp1 >= tmp4) {
+                        qcol = qcol + 1;
+                        flip = (((qrow << 3) + qcol) << 2) + (flip & 3);
+                    }
+                }
+            }
+            if (mv_dir == DIR_LEFT) {
+                tmp4 = 16 + (qcol << 4);
+                if (tmp1 - 8 < tmp4) {
+                    if (qcol == 0) {
+                        tmp3 = 1;
+                    } else {
+                        qtile = grid[(qrow << 3) + qcol - 1];
+                        call(check_tile);
+                        if (tile_blocked == 1) {
+                            tmp3 = 1;
+                        }
+                    }
+                }
+                if (tmp3 == 0) {
+                    if (tmp1 < tmp4) {
+                        qcol = qcol - 1;
+                        flip = (((qrow << 3) + qcol) << 2) + (flip & 3);
+                    }
+                }
+            }
+            if (mv_dir == DIR_DOWN) {
+                tmp4 = 128 + (qrow << 4);
+                if (tmp2 + 7 >= tmp4) {
+                    if (qrow == 7) {
+                        tmp3 = 1;
+                    } else {
+                        qtile = grid[((qrow + 1) << 3) + qcol];
+                        call(check_tile);
+                        if (tile_blocked == 1) {
+                            tmp3 = 1;
+                        }
+                    }
+                }
+                if (tmp3 == 0) {
+                    if (tmp2 >= tmp4) {
+                        qrow = qrow + 1;
+                        flip = (((qrow << 3) + qcol) << 2) + (flip & 3);
+                    }
+                }
+            }
+            if (mv_dir == DIR_UP) {
+                tmp4 = 112 + (qrow << 4);
+                if (tmp2 - 8 < tmp4) {
+                    if (qrow == 0) {
+                        tmp3 = 1;
+                    } else {
+                        qtile = grid[((qrow - 1) << 3) + qcol];
+                        call(check_tile);
+                        if (tile_blocked == 1) {
+                            tmp3 = 1;
+                        }
+                    }
+                }
+                if (tmp3 == 0) {
+                    if (tmp2 < tmp4) {
+                        qrow = qrow - 1;
+                        flip = (((qrow << 3) + qcol) << 2) + (flip & 3);
+                    }
+                }
+            }
+#endif
+    }
+    if (tmp3 == 0) {
+        x = tmp1;
+        y = tmp2;
+    }
+}
+
+// Entities: 1 Base + player_active + enemies_alive + bullets_live + powerups_live.
+FUNCTION pool_full_check() {
+    pool_full = 0;
+    if (1 + player_active + enemies_alive + bullets_live + powerups_live >= POOL_LIMIT) {
+        pool_full = 1;
+    }
+}
+
+// Computes the shot_* velocity and muzzle position from mv_dir, mv_speed and
+// the shooter's qx/qy coordinates.  Shared by the player and enemy tanks.
+FUNCTION setup_shot() {
+    shot_vx = 0;
+    shot_vy = 0;
+    if (mv_dir == DIR_UP) {
+        shot_x = qx;
+        shot_y = qy - BULLET_OUT;
+        shot_vy = -mv_speed;
+    }
+    if (mv_dir == DIR_DOWN) {
+        shot_x = qx;
+        shot_y = qy + BULLET_OUT;
+        shot_vy = mv_speed;
+    }
+    if (mv_dir == DIR_LEFT) {
+        shot_x = qx - BULLET_OUT;
+        shot_y = qy;
+        shot_vx = -mv_speed;
+    }
+    if (mv_dir == DIR_RIGHT) {
+        shot_x = qx + BULLET_OUT;
+        shot_y = qy;
+        shot_vx = mv_speed;
+    }
+}
+
+// Spawns one Bullet from the shot_* globals when the pool and bullet budget
+// allow it.  Sets tmp3 = 1 on success so the caller can start its cooldown.
+FUNCTION spawn_shot() {
+    tmp3 = 0;
+    if (bullets_live < MAX_BULLETS) {
+        call(pool_full_check);
+        if (pool_full == 0) {
+            spawn(Bullet, shot_x, shot_y);
+            bullets_live += 1;
+            if (shot_owner == 0) {
+                player_bullet_live = 1;
+            }
+            tmp3 = 1;
+        }
+    }
+}
+
+// Sixteen classic random drop positions: the two open edge lanes (columns 0
+// and 7) on all eight rows.  Those cells stay walkable in both stages.
+FUNCTION choose_powerup_cell() {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+    v0 = random(0, 12);
+    v1 = random(0, 1);
+    qrow = v0;
+    qcol = 0;
+    if (v1 == 1) {
+        qcol = 12;
+    }
+#else
+    v0 = random(0, 7);
+    v1 = random(0, 1);
+    qrow = v0;
+    qcol = 0;
+    if (v1 == 1) {
+        qcol = 7;
+    }
+#endif
+    qx = ACTOR_ORIGIN_X + qcol * CELL_W;
+    qy = ACTOR_ORIGIN_Y + qrow * CELL_H;
+}
+
+FUNCTION spawn_pending_powerup() {
+    call(choose_powerup_cell);
+    spawn(PowerUp, qx, qy);
+    powerups_live += 1;
+    powerup_pending = 0;
+}
+
+// Timed enemy spawner.  Keeps trying every frame while spawn_timer is zero
+// until a free cell/lane and a free pool slot are available.
+FUNCTION try_spawn_enemy() {
+    if (enemies_left > 0) {
+        if (enemies_alive < MAX_ENEMIES) {
+            call(pool_full_check);
+            if (pool_full == 0) {
+                tj = spawn_slot;
+                qcol = 0;
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                if (tj == 1) {
+                    qcol = 3;
+                }
+                if (tj == 2) {
+                    qcol = 6;
+                }
+                if (tj == 3) {
+                    qcol = 9;
+                }
+                if (tj == 4) {
+                    qcol = 12;
+                }
+#else
+                if (tj == 1) {
+                    qcol = 4;
+                }
+                if (tj == 2) {
+                    qcol = 7;
+                }
+                if (tj == 3) {
+                    qcol = 2;
+                }
+                if (tj == 4) {
+                    qcol = 5;
+                }
+#endif
+                qrow = 0;
+                qx = ACTOR_ORIGIN_X + qcol * CELL_W;
+                qy = ACTOR_ORIGIN_Y + qrow * CELL_H;
+                tmp1 = 0;
+                if (abs(qx - player_x) < CELL_W) {
+                    if (abs(qy - player_y) < CELL_H) {
+                        tmp1 = 1;
+                    }
+                }
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                ti = qcol;
+                call(grid_get);
+#else
+                qtile = grid[qcol];
+#endif
+                if (qtile != TERRAIN_EMPTY) {
+                    if (qtile != TERRAIN_FOREST) {
+                        if (qtile != TERRAIN_ICE) {
+                            tmp1 = 1;
+                        }
+                    }
+                }
+                if (tmp1 == 0) {
+                    spawn_type = (ENEMIES_PER_LEVEL - enemies_left) & 3;
+                    spawn_flash = 0;
+                    if (enemies_left == 17) {
+                        spawn_flash = 1;
+                    }
+                    if (enemies_left == 10) {
+                        spawn_flash = 1;
+                    }
+                    if (enemies_left == 3) {
+                        spawn_flash = 1;
+                    }
+                    if (spawn_flash == 1) {
+                        // A new flashing target removes the previous drop.
+                        if (powerups_live > 0) {
+                            destroy_entities(PowerUp);
+                            powerups_live = 0;
+                        }
+                        powerup_pending = 0;
+                    }
+                    spawn(Enemy, qx, qy);
+                    enemies_left -= 1;
+                    enemies_alive += 1;
+                    spawn_slot += 1;
+                    if (spawn_slot > 4) {
+                        spawn_slot = 0;
+                    }
+                    spawn_timer = SPAWN_DELAY;
+                }
+            }
+        }
+    }
+}
+
+// Removes every gameplay entity except the type-0 Base caller and resets the
+// live-entity counters.
+FUNCTION clear_field_entities() {
+    destroy_entities(Player);
+    destroy_entities(Enemy);
+    destroy_entities(Bullet);
+    destroy_entities(PowerUp);
+#if USE_TERRAIN_ENTITIES
+    destroy_entities(Terrain);
+#endif
+    player_active = 0;
+    enemies_alive = 0;
+    bullets_live = 0;
+    powerups_live = 0;
+    player_bullet_live = 0;
+    enemy_hit_valid = 0;
+    bullet_cancel = 0;
+}
+
+// Immediate GAME OVER (base shot by any side, or last life lost).
+FUNCTION trigger_gameover() {
+    if (game_state == STATE_PLAY) {
+        game_state = STATE_GAMEOVER;
+        gameover_timer = GAMEOVER_FRAMES;
+        if (score > high_score) {
+            high_score = score;
+        }
+        save_var(high_score);
+        play_sound(SFX_EXPLODE);
+    }
+}
+
+FUNCTION reset_timers() {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+    mv_axis = 0;
+#endif
+    freeze_timer = 0;
+    shovel_timer = 0;
+    wall_mode = 0;
+    shield_timer = 0;
+    spawn_timer = 0;
+    spawn_slot = 0;
+    powerup_pending = 0;
+    player_hit = 0;
+    clear_timer = 0;
+    gameover_timer = 0;
+}
+
+
+FUNCTION start_level() {
+    clear_scene();
+    call(clear_field_entities);
+#if MACONDO_DESKTOP
+    if (level_num == 1) {
+        call(build_level_1_map);
+    } else {
+        call(build_level_2_map);
+    }
+#else
+    if (level_num == 1) {
+        set_tilemap(MAP_LEVEL_1);
+    } else {
+        set_tilemap(MAP_LEVEL_2);
+    }
+#endif
+    call(build_level_grid);
+    call(refresh_all_cells);
+#if USE_TERRAIN_ENTITIES
+    // SNES draws the destructible board as lightweight Terrain entities.
+    call(rebuild_terrain_entities);
+#else
+    // Force a full redraw from the preloaded/script map plus fresh patches.
+    map_enable();
+#endif
+    enemies_left = ENEMIES_PER_LEVEL;
+    enemies_remaining = ENEMIES_PER_LEVEL;
+    call(reset_timers);
+    shield_timer = RESPAWN_SHIELD;
+    spawn_timer = 30;
+    player_dir = DIR_UP;
+    player_active = 1;
+    game_state = STATE_PLAY;
+    seed_random(frame + level_num * 131);
+    fade_in(16);
+    play_sound(SFX_START);
+    spawn(Player, PLAYER_SPAWN_X, PLAYER_SPAWN_Y);
+    player_x = PLAYER_SPAWN_X;
+    player_y = PLAYER_SPAWN_Y;
+}
+
+FUNCTION start_game() {
+    score = 0;
+    lives = START_LIVES;
+    player_tier = 1;
+    level_num = select_stage;
+    call(start_level);
+}
+
+FUNCTION show_title() {
+    clear_scene();
+    call(clear_field_entities);
+    game_state = STATE_TITLE;
+    score = 0;
+    lives = START_LIVES;
+    player_tier = 1;
+    level_num = 1;
+    select_stage = 1;
+    call(reset_timers);
+#if USE_TERRAIN_ENTITIES || MACONDO_DESKTOP
+    // SNES and desktop keep their static level map hidden behind the menus.
+    clear_tilemap();
+#else
+    set_tilemap(MAP_LEVEL_1);
+    // Rebuild the whole floor backdrop when returning to the title after a
+    // previous stage painted overlay cells onto the same map index.
+    map_enable();
+#endif
+    fade_in(20);
+}
+
+FUNCTION wait_title_input() {
+    if (key_pressed(ENTER)) {
+        call(show_title);
+    }
+}
+
+#if USE_TERRAIN_ENTITIES
+// Records the initial destructible cells (brick/steel) in the unused tail of
+// grid[64] (cells 43..63), encoded as ((cellcode + 1) << 3) | terrain, where
+// cellcode = (row << 4) | column.  Terminated by zero.  Layouts keep at most
+// 20 destructible cells so overlays fit the 32-entity SNES budget.
+FUNCTION build_destructible_list() {
+    gm3 = 43;
+    qrow = 0;
+    while (qrow < 13) {
+        qcol = 0;
+        while (qcol < 13) {
+            ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+            call(grid_get);
+            if (qtile == TERRAIN_BRICK) {
+                grid[gm3] = ((((qrow << 4) + qcol) + 1) << 3) + qtile;
+                gm3 += 1;
+            }
+            if (qtile == TERRAIN_STEEL) {
+                grid[gm3] = ((((qrow << 4) + qcol) + 1) << 3) + qtile;
+                gm3 += 1;
+            }
+            qcol += 1;
+        }
+        qrow += 1;
+    }
+    grid[gm3] = 0;
+}
+
+// The SNES static Tiled map shows the untouched 13x13 layout; overlays are
+// spawned only for destructible cells whose current terrain differs from the
+// initial brick/steel value (destroyed floor, shovel steel or restored brick).
+FUNCTION rebuild_terrain_entities() {
+    destroy_entities(Terrain);
+    gm3 = 43;
+    while (gm3 < 64) {
+        tmp1 = grid[gm3];
+        if (tmp1 == 0) {
+            gm3 = 64;
+        } else {
+            gm2 = (tmp1 >> 3) - 1;
+            initial_terrain = tmp1 & 7;
+            qrow = gm2 >> 4;
+            qcol = gm2 & 15;
+            ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+            call(grid_get);
+            if (qtile != initial_terrain) {
+                qx = (qcol << 4) + (qcol << 2);
+                qy = (qrow << 4) + qrow;
+                if (qtile == TERRAIN_EMPTY) {
+                    spawn_terrain_graph = SPR_T_FLOOR;
+                } else {
+                    spawn_terrain_graph = 39 + qtile;
+                }
+                spawn(Terrain, qx, qy);
+            }
+            gm3 += 1;
+        }
+    }
+}
+#endif
+
+// ---------------------------------------------------------------------------
+// Base / Eagle / Director (entity type 0)
+// ---------------------------------------------------------------------------
+ENTITY Base {
+    ON_CREATE {
+        graph = 0;
+        v0 = 0;
+        v1 = 0;
+        flip = 0;
+        call(show_title);
+    }
+
+    ON_UPDATE {
+        // Counteract the shared platform physics that moves the type-0 actor
+        // with LEFT/RIGHT and gravity.  Keeping Base anchored also keeps the
+        // world camera at scroll zero on every target.
+        x = BASE_X;
+        y = BASE_Y;
+        v0 = 0;
+        v1 = 0;
+        flip = 0;
+        frame += 1;
+        if (frame > 30000) {
+            frame = 0;
+        }
+        if (game_state == STATE_TITLE) {
+            graph = 0;
+            draw_text("STEEL CITADEL", TEXT_TITLE_X, TEXT_TITLE_Y);
+            draw_text("HI", TEXT_HI_LABEL_X, TEXT_HI_Y);
+            draw_var(high_score, TEXT_HI_VAL_X, TEXT_HI_Y);
+            draw_text("PRESS ENTER TO START", TEXT_PROMPT_X, TEXT_PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                game_state = STATE_SELECT;
+                select_stage = 1;
+                play_sound(SFX_START);
+            }
+        } else {
+            if (game_state == STATE_SELECT) {
+                graph = 0;
+                if (key_pressed(LEFT)) {
+                    select_stage = 1;
+                }
+                if (key_pressed(RIGHT)) {
+                    select_stage = 2;
+                }
+                draw_text("SELECT STAGE", TEXT_SELECT_X, TEXT_SELECT_Y);
+                draw_text("STAGE", TEXT_STAGE_X, TEXT_STAGE_Y);
+                draw_var(select_stage, TEXT_SINGLE_X, TEXT_STAGE_Y + 16);
+                draw_text("PRESS ENTER", TEXT_PROMPT2_X, TEXT_SELECT_PROMPT_Y);
+                if (key_pressed(ENTER)) {
+                    call(start_game);
+                }
+            } else {
+                if (game_state == STATE_PLAY) {
+                    graph = SPR_BASE;
+                    if (freeze_timer > 0) {
+                        freeze_timer -= 1;
+                    }
+                    if (shield_timer > 0) {
+                        shield_timer -= 1;
+                    }
+                    if (shovel_timer > 0) {
+                        shovel_timer -= 1;
+                        if (shovel_timer == 0) {
+                            wall_mode = 0;
+                            call(set_base_wall_mode);
+                        }
+                    }
+                    if (spawn_timer > 0) {
+                        spawn_timer -= 1;
+                    }
+                    if (spawn_timer == 0) {
+                        call(try_spawn_enemy);
+                    }
+                    if (powerup_pending == 1) {
+                        if (powerups_live == 0) {
+                            call(pool_full_check);
+                            if (pool_full == 0) {
+                                call(spawn_pending_powerup);
+                            }
+                        }
+                    }
+                    if (score > high_score) {
+                        high_score = score;
+                    }
+                    if (enemies_remaining == 0) {
+                        if (enemies_alive == 0) {
+                            game_state = STATE_CLEAR;
+                            clear_timer = CLEAR_FRAMES;
+                            call(clear_field_entities);
+                            play_sound(SFX_CLEAR);
+                            save_var(high_score);
+                        }
+                    }
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                    draw_var(level_num, PANEL_VX, PANEL_Y1);
+                    draw_var(score, PANEL_VX, PANEL_Y2);
+                    draw_var(high_score, PANEL_VX, PANEL_Y3);
+                    draw_var(lives, PANEL_VX, PANEL_Y4);
+                    draw_var(enemies_remaining, PANEL_VX, PANEL_Y5);
+                    draw_var(player_tier, PANEL_VX, PANEL_Y6);
+#else
+                    draw_text("ST", HUD_ST_X, HUD_Y);
+                    draw_var(level_num, HUD_ST_VX, HUD_Y);
+                    draw_text("L", HUD_L_X, HUD_Y);
+                    draw_var(lives, HUD_L_VX, HUD_Y);
+                    draw_text("SC", HUD_SC_X, HUD_Y);
+                    draw_var(score, HUD_SC_VX, HUD_Y);
+                    draw_text("E", HUD_E_X, HUD_Y);
+                    draw_var(enemies_remaining, HUD_E_VX, HUD_Y);
+#endif
+                } else {
+                    if (game_state == STATE_CLEAR) {
+                        graph = SPR_BASE;
+                        if (clear_timer > 0) {
+                            clear_timer -= 1;
+                        }
+                        draw_text("STAGE CLEAR", TEXT_MSG_CLEAR_X, TEXT_MSG_Y);
+                        draw_text("SCORE", TEXT_SCORE_LABEL_X, TEXT_MSG2_Y);
+                        draw_var(score, TEXT_SCORE_VAL_X, TEXT_MSG2_Y + 16);
+                        if (clear_timer == 0) {
+                            if (level_num < TOTAL_LEVELS) {
+                                level_num += 1;
+                                call(start_level);
+                            } else {
+                                game_state = STATE_VICTORY;
+                                save_var(high_score);
+                                fade_in(20);
+                            }
+                        }
+                    } else {
+                        if (game_state == STATE_GAMEOVER) {
+                            graph = 0;
+                            if (player_active + enemies_alive + bullets_live + powerups_live > 0) {
+                                call(clear_field_entities);
+                            }
+                            if (gameover_timer > 0) {
+                                gameover_timer -= 1;
+                            }
+                            draw_text("GAME OVER", TEXT_MSG_OVER_X, TEXT_MSG_Y);
+                            draw_text("SCORE", TEXT_SCORE_LABEL_X, TEXT_MSG2_Y);
+                            draw_var(score, TEXT_SCORE_VAL_X, TEXT_MSG2_Y + 16);
+                            if (gameover_timer == 0) {
+                                draw_text("PRESS START", TEXT_PROMPT2_X, TEXT_SELECT_PROMPT_Y);
+                                call(wait_title_input);
+                            }
+                        } else {
+                            graph = SPR_BASE;
+                            if (player_active + enemies_alive + bullets_live + powerups_live > 0) {
+                                call(clear_field_entities);
+                            }
+                            draw_text("VICTORY!", TEXT_MSG_VIC_X, TEXT_MSG_Y);
+                            draw_text("SCORE", TEXT_SCORE_LABEL_X, TEXT_MSG2_Y);
+                            draw_var(score, TEXT_SCORE_VAL_X, TEXT_MSG2_Y + 16);
+                            draw_text("PRESS START", TEXT_PROMPT2_X, TEXT_SELECT_PROMPT_Y);
+                            call(wait_title_input);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#if USE_TERRAIN_ENTITIES
+// SNES-only lightweight terrain sprite entity (type 5).  graph is supplied by
+// spawn_terrain_graph; there is deliberately no ON_UPDATE.
+ENTITY Terrain {
+    ON_CREATE {
+        graph = spawn_terrain_graph;
+        v0 = 0;
+        v1 = 0;
+        flip = 0;
+    }
+}
+#endif

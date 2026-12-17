@@ -1,0 +1,183 @@
+// ============================================================================
+// Frost Summit - Moving Clouds, Summit Bonus Veggies & Peak Condor
+// ============================================================================
+
+// MovingCloud (Type 5): Drifting horizontal cloud platform!
+// v0: cloud slot index (0..2) + bit 4 (16) = dir (0 right, 1 left)
+// v1: assigned absolute mountain row
+ENTITY MovingCloud {
+    ON_CREATE {
+        v0 = spawn_slot & 3;
+        tmp_x = PLAY_LEFT + 28;
+        if ((spawn_slot & 1) == 1) {
+            v0 = v0 | 16;
+            tmp_x = PLAY_RIGHT - 28;
+        }
+        v1 = 10;
+        x = tmp_x - ENT_X_OFF;
+        y = 40 + CAM_Y - ENT3_Y_OFF;
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        if ((game_state != STATE_CLIMB) & (game_state != STATE_BONUS)) {
+            graph = 0;
+            return;
+        }
+
+        tmp_a = v0 & 3;
+        tmp_x = x + ENT_X_OFF;
+
+        if (game_state == STATE_BONUS) {
+#if USE_TILE_OVERLAY
+            // 2 clouds on GB/NGPC cover Rows 10 & 12, then shift to 12 & 14 near the peak!
+            v1 = 10 + (tmp_a * 2);
+            if (current_floor >= 11) {
+                v1 = 12 + (tmp_a * 2);
+            }
+#else
+            v1 = 10 + (tmp_a * 2); // Rows 10, 12, 14
+#endif
+        } else {
+            if (((mtn_style != 4) & (mtn_style != 7) & (mtn_style != 8)) | (tmp_a >= 2)) {
+                graph = 0;
+                return;
+            }
+            v1 = 3 + (tmp_a * 3); // Rows 3 and 6
+        }
+
+        tmp_y = BASE_FLOOR_Y - ((v1 - current_floor) * FLOOR_GAP);
+        if ((tmp_y < 16) | (tmp_y > (VIEW_H + 6))) {
+            graph = 0;
+            return;
+        }
+
+        tmp_i = 0;
+        if (((frame & 1) == 0) | (tmp_a == 2)) {
+            if ((v0 & 16) == 0) {
+                tmp_i = 1;
+                tmp_x += 1;
+                if (tmp_x >= (PLAY_RIGHT - 14)) {
+                    v0 = v0 | 16;
+                }
+            } else {
+                tmp_i = -1;
+                tmp_x -= 1;
+                if (tmp_x <= (PLAY_LEFT + 14)) {
+                    v0 = v0 - (v0 & 16);
+                }
+            }
+        }
+
+        graph = SPR_CLOUD;
+        x = tmp_x - ENT_X_OFF;
+        y = tmp_y + 4 + CAM_Y + CAM_FX_Y - ENT3_Y_OFF;
+
+        if (pl_vy >= 0) {
+            if ((abs(pl_x - tmp_x) <= 14) & ((pl_y + 8) >= (tmp_y - 4)) & ((pl_y + 8) <= (tmp_y + 8))) {
+                pl_y = tmp_y - 8;
+                pl_vy = 0;
+                pl_on_cloud = 1;
+                pl_coyote = 5;
+                pl_x += tmp_i;
+
+                if (v1 > max_floor_reached) {
+                    max_floor_reached = v1;
+                    idle_timer = 0;
+                    score += 50;
+                }
+                if (game_state == STATE_CLIMB) {
+                    if (((v1 - current_floor) >= 1) & (current_floor < (BONUS_START_FLOOR - 1))) {
+                        call(scroll_camera_up_one);
+                    }
+                } else {
+                    if (((v1 - current_floor) >= (2 - USE_TILE_OVERLAY)) & (current_floor < BONUS_MAX_SCROLL)) {
+                        call(scroll_camera_up_one);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Condor (Type 6): Circles across Row 15 at the peak & manages the 4 stolen
+// Summit Bonus Vegetables perched along the Bonus Stage ascent (Rows 9..13)!
+// v0: Condor horizontal velocity (+1 or -1)
+// v1: Current active veggie tier index (0..3, 4 = all collected)
+ENTITY Condor {
+    ON_CREATE {
+        v0 = 1;
+        v1 = 0;
+        x = PLAY_LEFT + 24 - ENT_X_OFF;
+        y = 28 + CAM_Y - ENT3_Y_OFF;
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_BONUS) {
+            graph = 0;
+            return;
+        }
+
+        // ---- 1. Render & collect Summit Bonus Vegetables (tiers 0..3) -------
+        if (v1 < 4) {
+            call(get_mountain_veggie_info);
+            tmp_r = 9 + v1;
+            if (v1 == 3) {
+                tmp_r = 13;
+            }
+            tmp_x = PLAY_MID_X;
+            if (v1 == 0) {
+                tmp_x = PLAY_LEFT + (COL_W * 2);
+            }
+            if (v1 == 2) {
+                tmp_x = PLAY_RIGHT - (COL_W * 2);
+            }
+            tmp_y = BASE_FLOOR_Y - ((tmp_r - current_floor) * FLOOR_GAP) - 10;
+            if ((tmp_y >= 14) & (tmp_y <= (VIEW_H + 4))) {
+                draw_sprite(tmp_b, tmp_x - ENT_X_OFF, tmp_y + CAM_FX_Y);
+                if ((abs(tmp_x - pl_x) < 15) & (abs(tmp_y - pl_y) < 15)) {
+                    score += tmp_d;
+                    veggies_got += 1;
+                    v1 += 1;
+                    play_sound(SFX_BONUS);
+                }
+            }
+        }
+
+        // ---- 2. Condor flight & talon grab at Row 15 ------------------------
+        tmp_x = x + ENT_X_OFF + v0;
+        if (tmp_x <= (PLAY_LEFT + 18)) {
+            v0 = 1;
+            flip = 0;
+        }
+        if (tmp_x >= (PLAY_RIGHT - 18)) {
+            v0 = -1;
+            flip = 1;
+        }
+        x = tmp_x - ENT_X_OFF;
+
+        tmp_y = BASE_FLOOR_Y - ((CONDOR_FLOOR - current_floor) * FLOOR_GAP) + 4;
+        if ((tmp_y < 14) | (tmp_y > (VIEW_H - 8))) {
+            graph = 0;
+            return;
+        }
+
+        graph = SPR_CONDOR;
+        y = tmp_y + CAM_Y + CAM_FX_Y - ENT3_Y_OFF;
+
+        if ((abs(tmp_x - pl_x) < 16) & (abs((tmp_y + 6) - pl_y) < 16)) {
+            condor_grabbed = 1;
+            last_bonus_pts = 2000 + (bonus_timer * 50);
+            score += last_bonus_pts;
+            if (score > high_score) {
+                high_score = score;
+                save_var(high_score);
+            }
+            play_sound(SFX_BONUS);
+            clear_timer = 210;
+            call(clear_floor_overlay);
+            game_state = STATE_CLEAR;
+        }
+    }
+}

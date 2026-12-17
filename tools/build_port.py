@@ -821,8 +821,13 @@ def msx(config, source, pcode, output):
         '#pragma once\n#define MACO_MAX_ENTITIES 8\n#define MACO_VIEW_W 256\n'
         '#define MACO_VIEW_H 192\n#define MACO_CAM_Y 48\n#define MACO_MAP_COUNT 2\n'
         '#define MACO_DIRECT_KEYS 1\n'
-        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' + feature_defines(translator), encoding='ascii')
-    (build / 'maco_assets.h').write_text(build_assets(program.assets, source, 'msx'), encoding='ascii')
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
+        (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
+         if translator.uses_map_overlay else '') +
+        feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'msx', map_overlay=translator.uses_map_overlay),
+        encoding='ascii')
     native = config.root / 'src/ports/native'
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.maco-msx-', dir=output.parent) as temporary:
@@ -888,9 +893,17 @@ def c64(config, source, pcode, output):
         '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
         '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 200\n#define MACO_CAM_Y 56\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
-        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
-    (build / 'maco_assets.h').write_text(build_assets(program.assets, source, 'c64', SKY_DEFAULT, 56),
-                                         encoding='ascii')
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
+        (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
+         if translator.uses_map_overlay else '') +
+        '#endif\n' + feature_defines(translator), encoding='ascii')
+    # Chess Lite uses the C64 hires 1bpp playfield with a black shared
+    # background so white/black pieces and the menu text keep contrast.
+    sky = (0, 0, 0) if source.parent.name == 'chess_lite' else SKY_DEFAULT
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'c64', sky, 56,
+                     map_overlay=translator.uses_map_overlay),
+        encoding='ascii')
     native = config.root / 'src/ports/native'
     output.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
@@ -937,7 +950,7 @@ def atari_family(config, port, source, pcode, output):
     if port == 'atari5200':
         view_h, cam_y, screen, dl, cfg = 128, 112, 0x0800, 0x1D00, 'atari5200-game.cfg'
     else:
-        view_h, cam_y, screen, dl, cfg = 192, 48, 0x8000, 0x8F00, 'atari-game.cfg'
+        view_h, cam_y, screen, dl, cfg = 192, 48, 0x8000, 0xB000, 'atari-game.cfg'
     code, program, translator = generate(pcode.read_bytes(), port,
                                         {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
                                         max_array_cells=64)
@@ -958,11 +971,13 @@ def atari_family(config, port, source, pcode, output):
     with tempfile.TemporaryDirectory(prefix='.maco-atari-', dir=output.parent) as temporary:
         temp = Path(temporary)
         staged = temp / ('game.' + ('a52' if port == 'atari5200' else 'xex'))
+        sources = [build / 'maco_game.c', native / 'maco_core.c', native / 'plat_atari.c']
+        if port == 'atari8':
+            sources.append(native / 'atari8_fast.s')
         run([linker, '-t', 'atari' if port == 'atari8' else 'atari5200',
              '-C', config.root / 'src/ports/atari' / cfg, '-Oirs',
              '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
-             '-m', build / 'game.map', '-o', staged,
-             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_atari.c'], config.root, env)
+             '-m', build / 'game.map', '-o', staged] + sources, config.root, env)
         data = staged.read_bytes()
         if port == 'atari8' and (len(data) < 8 or data[:2] != b'\xff\xff'):
             raise BuildError('cc65 did not produce an Atari executable (XEX)')
@@ -1092,9 +1107,13 @@ def wswan(config, source, pcode, output):
         '#define MACO_VIEW_W 224\n#define MACO_VIEW_H 144\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
-        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
+        (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
+         if translator.uses_map_overlay else '') +
+        '#endif\n' + feature_defines(translator), encoding='ascii')
     (include / 'maco_assets.h').write_text(
-        build_assets(program.assets, source, 'wswan', SKY_DEFAULT, cam_y), encoding='ascii')
+        build_assets(program.assets, source, 'wswan', SKY_DEFAULT, cam_y,
+                     map_overlay=translator.uses_map_overlay), encoding='ascii')
     native = config.root / 'src/ports/native'
     for name in ('maco_rt.h', 'maco_compress.h'):
         shutil.copy2(native / name, include / name)
@@ -1142,15 +1161,20 @@ def z88dk_source(config, port, source, pcode, cam_y, view_w, view_h, caps=None):
     code, program, translator = generate(pcode.read_bytes(), port,
                                         caps or {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
                                         max_array_cells=64)
+    sky = (0, 0, 0) if port == 'zx' else SKY_DEFAULT
     (build / 'maco_game.c').write_text(code, encoding='ascii')
     (build / 'maco_config.h').write_text(
         '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
         f'#define MACO_VIEW_W {view_w}\n#define MACO_VIEW_H {view_h}\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
-        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
+        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
+        (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
+         if port == 'zx' and translator.uses_map_overlay else '') +
+        '#endif\n' + feature_defines(translator), encoding='ascii')
     (build / 'maco_assets.h').write_text(
-        build_assets(program.assets, source, port, SKY_DEFAULT, cam_y), encoding='ascii')
+        build_assets(program.assets, source, port, sky, cam_y,
+                     map_overlay=translator.uses_map_overlay), encoding='ascii')
     return build, translator
 
 
@@ -1462,14 +1486,14 @@ def bbc(config, source, pcode, output):
         temp = Path(temporary)
         binary = temp / 'game.bin'
         run([linker, '-t', 'none', '-C', config.root / 'src/ports/bbc/bbc-game.cfg',
-             '-Ors', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+             '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
              '-m', build / 'game.map', '-o', binary,
              build / 'maco_game.c', native / 'maco_core.c', native / 'plat_bbc.c',
-             config.root / 'src/ports/bbc/bbc_os.s'], config.root, env)
+             config.root / 'src/ports/bbc/bbc_os.s', config.root / 'src/ports/bbc/bbc_shift.s'], config.root, env)
         data = binary.read_bytes()
         if len(data) < 4096:
             raise BuildError('cc65 did not produce a BBC Micro binary')
-        make_ssd(output, data, 0x1900, 0x1900)
+        make_ssd(output, data, 0x1000, 0x1000)
         print(f'BBC Micro: {len(data):,} binary bytes, {translator.array_cells} array cells')
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(output.read_bytes(), 'bbc')
@@ -2047,7 +2071,22 @@ def main():
                                         'ngpc', 'ngp', 'vectrex', 'intv', 'atari2600', 'msdos', 'dos',
                                         'portmaster', 'wasm', 'web', 'emscripten',
                                         'gamecube', 'gc', 'ngc', 'wii', 'nds', 'ds', '3ds', '3dsx',
-                                        'switch', 'nx', 'ps2', 'psp', 'xbox', 'android', 'apk'])
+                                        'switch', 'nx', 'ps2', 'psp', 'xbox', 'android', 'apk',
+                                        'pcfx', 'pc-fx', '3do', 'opera', 'ti99', 'ti-99', 'ti994a',
+                                        'astrocade', 'bally', 'loopy', 'casio-loopy',
+                                        'channelf', 'channel-f', 'ves',
+                                        'odyssey2', 'videopac', 'o2',
+                                        'xbox360', '360', 'xenon',
+                                        'pc88', 'pc-88',
+                                        'fmtowns', 'fm-towns', 'towns',
+                                        'cdi', 'cd-i',
+                                        'pokemini', 'pm', 'coco', 'trs80',
+                                        'x68000', 'x68k', 'amiga', 'aga', 'ps3',
+                                        'ngage', 'n-gage', 'vita', 'psvita',
+                                        'vb', 'virtualboy', 'playdate', 'pd',
+                                        'gw_stm32', 'gw-stm32', 'gameandwatch',
+                                        'neogeocd', 'ngcd', 'segacd', 'megacd',
+                                        'atarist', 'st', 'ste', 'sega32x', '32x'])
     parser.add_argument('source', type=Path)
     parser.add_argument('pcode', type=Path)
     parser.add_argument('output', type=Path)
@@ -2066,7 +2105,19 @@ def main():
             raise BuildError(f'Missing P-code file: {pcode}')
         aliases = {'dos': 'msdos', 'web': 'wasm', 'emscripten': 'wasm',
                    'gc': 'gamecube', 'ngc': 'gamecube', 'ds': 'nds',
-                   '3dsx': '3ds', 'nx': 'switch', 'apk': 'android'}
+                   '3dsx': '3ds', 'nx': 'switch', 'apk': 'android',
+                   'pc-fx': 'pcfx', 'opera': '3do', 'ti-99': 'ti99', 'ti994a': 'ti99',
+                   'bally': 'astrocade', 'casio-loopy': 'loopy',
+                   'channel-f': 'channelf', 'ves': 'channelf',
+                   'videopac': 'odyssey2', 'o2': 'odyssey2',
+                   '360': 'xbox360', 'xenon': 'xbox360',
+                   'pc-88': 'pc88', 'fm-towns': 'fmtowns', 'towns': 'fmtowns',
+                   'cd-i': 'cdi', 'pm': 'pokemini', 'trs80': 'coco',
+                   'x68k': 'x68000', 'aga': 'amiga',
+                   'n-gage': 'ngage', 'psvita': 'vita', 'virtualboy': 'vb',
+                   'pd': 'playdate', 'gw-stm32': 'gw_stm32', 'gameandwatch': 'gw_stm32',
+                   'ngcd': 'neogeocd', 'megacd': 'segacd', 'st': 'atarist',
+                   'ste': 'atarist', '32x': 'sega32x'}
         args.port = aliases.get(args.port, args.port)
         if args.port in ('windows', 'linux', 'macos'):
             desktop(config, args.port, source, pcode, output)
@@ -2111,6 +2162,27 @@ def main():
             from build_next_ports import build as build_next
             build_next(config, args.port, source, pcode, output, run, BuildError,
                        _prepare_native_framebuffer_build)
+        elif args.port in ('pcfx', '3do', 'ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2'):
+            from build_phase5_ports import build_phase5_port
+            build_phase5_port(args.port, output, config=config)
+        elif args.port == 'fmtowns':
+            from build_phase4_ports import build_fmtowns_iso
+            build_fmtowns_iso(output, source, pcode.read_bytes(), config=config)
+        elif args.port == 'pc88':
+            from build_phase4_ports import build_pc88_d88
+            build_pc88_d88(output, source, pcode.read_bytes(), config=config)
+        elif args.port in ('xbox360', 'cdi'):
+            from build_phase4_ports import build_phase4_port
+            build_phase4_port(args.port, output, config=config)
+        elif args.port in ('pokemini', 'coco', 'x68000', 'amiga', 'ps3'):
+            from build_phase3_ports import build_phase3_port
+            build_phase3_port(args.port, output, config=config)
+        elif args.port in ('ngage', 'vita', 'vb', 'playdate', 'gw_stm32'):
+            from build_phase2_ports import build_phase2_port
+            build_phase2_port(args.port, source, pcode.read_bytes(), output, config=config)
+        elif args.port in ('neogeocd', 'segacd', 'atarist', 'sega32x'):
+            from build_phase1_ports import build_phase1_port
+            build_phase1_port(args.port, source, pcode.read_bytes(), output, config=config)
         elif args.port in ('gb', 'nes'):
             native_8bit(config, args.port, source, pcode, output)
         elif args.port in NATIVE_CONSOLES:

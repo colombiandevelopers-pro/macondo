@@ -1,0 +1,93 @@
+// COBALT JACKAL - fixed turret (enemy archetype 2).
+//
+// Rotates in 8 directions toward the player's current AABB centre every
+// frame (aim_octant) and fires one enemy bullet every TURRET_FIRE_INTERVAL
+// frames while on camera.  TURRET_HP hits destroy it; TURRET_HIT_CD prevents
+// a single piercing laser from draining all HP in consecutive frames.
+//
+// Per-entity state in the engine properties:
+//   x, y   sprite centre; AABB [x-7, x+7) x [y-6, y+6)
+//   v0     low byte = fire timer, high byte = hit cooldown
+//   v1     hit points
+//   graph  SPR_TURRET_0 + aim octant (0..7)
+//
+// Scratch slots during Turret ON_UPDATE / turret_tick:
+//   s20 x, s21 y, s22 fire timer, s23 hp, s24 hit cooldown,
+//   s25 aim octant, s26 remove.
+//   Called helpers use s0..s13, s27, s28 only.
+
+FUNCTION turret_tick() {
+    s26 = 0;
+
+    // 1. Rotate toward the player's current box centre (8 octants).
+    s27 = player_x - s20;
+    s28 = (player_y - (player_h / 2)) - s21;
+    call(aim_octant);
+    s25 = s13;
+
+    // 2. Player bullets vs turret AABB [x-7, x+7) x [y-6, y+6).
+    s0 = s20 - 7;
+    s1 = s21 - 6;
+    s2 = s20 + 7;
+    s3 = s21 + 6;
+    call(enemy_scan_bullets);
+    if (s4 == 1) {
+        if (s24 == 0) {
+            s23 -= 1;
+            s24 = TURRET_HIT_CD;
+            if (s23 <= 0) {
+                score += 200;
+                play_sound(SFX_HIT);
+                s26 = 2;
+            }
+        }
+    }
+    if (s24 > 0) {
+        s24 -= 1;
+    }
+
+    // 3. Body contact hurts the player.
+    if (player_invuln == 0) {
+        if (s20 + 7 > pbox_l) {
+            if (pbox_r > s20 - 7) {
+                if (s21 + 6 > pbox_t) {
+                    if (pbox_b > s21 - 6) {
+                        call(player_take_hit);
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Destroy silently once the camera has moved past it.
+    if (s20 < camera_x - 24) {
+        s26 = 1;
+    }
+
+    // 5. Fire every TURRET_FIRE_INTERVAL frames while inside the view.
+    if (s22 > 0) {
+        s22 -= 1;
+    }
+    if (s26 == 0) {
+        if (s22 == 0) {
+            if (s20 >= camera_x - 8) {
+                if (s20 <= camera_x + VIEW_W + 8) {
+                    s5 = s25;
+                    call(aim_vector);
+                    s0 = s20 + s6;
+                    s1 = s21 + s7;
+                    s2 = (s6 * ENEMY_BULLET_SPEED) / 8;
+                    s3 = (s7 * ENEMY_BULLET_SPEED) / 8;
+                    s4 = PROJ_ENEMY_OWNER + (PK_ENEMY << PROJ_KIND_SHIFT);
+                    call(proj_spawn);
+                    play_sound(SFX_SHOT);
+                    s22 = TURRET_FIRE_INTERVAL;
+                } else {
+                    s22 = 10;
+                }
+            } else {
+                s22 = 10;
+            }
+        }
+    }
+}

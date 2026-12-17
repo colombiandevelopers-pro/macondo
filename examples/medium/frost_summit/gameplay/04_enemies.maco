@@ -1,0 +1,296 @@
+// ============================================================================
+// Frost Summit - Classic Ice Climber Foes: Topi, Nitpicker & Polar Bear
+// ============================================================================
+
+// Topi (Type 3): Patrols an absolute mountain floor (1..7). When it spots a
+// broken hole, it sprints into the nearest side cave and pushes out a fresh
+// ice block to seal the hole!
+// v0: bits 0..3 = abs_row (1..7), bit 4 (16) = dir (0 right, 1 left),
+//     bits 5..6 (32..96) = state (0 patrol, 1 fetch from cave, 2 push ice, 3 stunned)
+// v1: target_col (states 1..2) or respawn timer (state 3)
+ENTITY Topi {
+    ON_CREATE {
+        tmp_r = spawn_slot;
+        if (tmp_r < 1) {
+            tmp_r = 1;
+        }
+        call(pick_topi_floor);
+        v0 = tmp_r & 15;
+        if ((spawn_slot & 1) == 1) {
+            v0 = v0 | 16;
+            tmp_x = PLAY_RIGHT - 14;
+        } else {
+            tmp_x = PLAY_LEFT + 14;
+        }
+        v1 = 0;
+        x = tmp_x - ENT_X_OFF;
+        tmp_y = BASE_FLOOR_Y - ((tmp_r - current_floor) * FLOOR_GAP) - 8;
+        y = tmp_y + CAM_Y - ENT3_Y_OFF;
+        graph = SPR_TOPI;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_CLIMB) {
+            graph = 0;
+            return;
+        }
+
+        tmp_r = v0 & 15;
+        tmp_i = (v0 >> 5) & 3;
+        tmp_d = x + ENT_X_OFF;
+
+        // Recycle Topi to an upper visible cave if camera scrolled past its floor,
+        // or when respawn timer finishes in state 3!
+        if ((tmp_r < current_floor) | (tmp_r >= BONUS_START_FLOOR)) {
+            tmp_i = 3;
+            v1 = 0;
+        }
+        if (tmp_i == 3) {
+            graph = 0;
+            if (v1 > 0) {
+                v1 -= 1;
+                return;
+            }
+            spawn_slot = (frame & 1) + 1;
+            tmp_r = current_floor + 1 + (frame & 1);
+            call(pick_topi_floor);
+            if ((frame & 2) == 0) {
+                v0 = (tmp_r & 15);
+                tmp_d = PLAY_LEFT + 8;
+            } else {
+                v0 = (tmp_r & 15) | 16;
+                tmp_d = PLAY_RIGHT - 8;
+            }
+            x = tmp_d - ENT_X_OFF;
+            v1 = 0;
+            return;
+        }
+
+        // Screen Y of this Topi's floor
+        tmp_y = BASE_FLOOR_Y - ((tmp_r - current_floor) * FLOOR_GAP) - 8;
+
+        // Cull visual sprite if floor is currently above the visible viewport
+        if ((tmp_y < 8) | (tmp_y > (VIEW_H + 8))) {
+            graph = 0;
+            return;
+        }
+
+        // Horizontal speed: sprints when fetching ice (state 1), walks every 2nd frame otherwise
+        if (((frame & 1) == 0) | (tmp_i == 1)) {
+            if ((v0 & 16) == 0) {
+                tmp_d += 1;
+                flip = 0;
+            } else {
+                tmp_d -= 1;
+                flip = 1;
+            }
+        }
+
+        if (tmp_i == 0) {
+            // State 0: Patrol floor & inspect cells ahead for broken holes!
+            if (tmp_d <= (PLAY_LEFT + 8)) {
+                tmp_d = PLAY_LEFT + 8;
+                v0 = v0 - (v0 & 16);
+            }
+            if (tmp_d >= (PLAY_RIGHT - 8)) {
+                tmp_d = PLAY_RIGHT - 8;
+                v0 = v0 | 16;
+            }
+
+            tmp_x = tmp_d;
+            call(px_to_col);
+            if ((tmp_c >= 1) & (tmp_c <= (FLOOR_COLS - 2))) {
+                tmp_hit = tmp_d;
+                call(get_abs_cell);
+                tmp_d = tmp_hit;
+                if (tmp_v == BLOCK_EMPTY) {
+                    // Spotted a hole! Run to nearest side cave to fetch a new ice cube!
+                    v1 = tmp_c;
+                    if (tmp_c < (FLOOR_COLS >> 1)) {
+                        v0 = (tmp_r & 15) | 16 | 32; // state=1, dir=left cave
+                    } else {
+                        v0 = (tmp_r & 15) | 32;      // state=1, dir=right cave
+                    }
+                }
+            }
+        } else {
+            if (tmp_i == 1) {
+                // State 1: Sprinting into side cave to pick up replacement ice block
+                if (tmp_d <= (PLAY_LEFT + 6)) {
+                    tmp_d = PLAY_LEFT + 6;
+                    v0 = (tmp_r & 15) | 64;          // state=2 (push), dir=right
+                }
+                if (tmp_d >= (PLAY_RIGHT - 6)) {
+                    tmp_d = PLAY_RIGHT - 6;
+                    v0 = (tmp_r & 15) | 16 | 64;     // state=2 (push), dir=left
+                }
+            } else {
+                // State 2: Pushing gleaming ice cube back to seal target_col (v1)!
+                tmp_x = tmp_d;
+                call(px_to_col);
+                if (tmp_c == v1) {
+                    tmp_hit = tmp_d;
+                    call(get_abs_cell);
+                    if (tmp_v == BLOCK_EMPTY) {
+                        tmp_v = BLOCK_ICE;
+                        call(set_abs_cell);
+                    }
+                    tmp_d = tmp_hit;
+                    v0 = v0 & 31; // back to state=0 (patrol)
+                }
+                // Safety bounce if target column was already passed
+                if ((tmp_d <= (PLAY_LEFT + 6)) | (tmp_d >= (PLAY_RIGHT - 6))) {
+                    v0 = v0 & 31;
+                }
+            }
+        }
+
+        x = tmp_d - ENT_X_OFF;
+        y = tmp_y + CAM_Y + CAM_FX_Y - ENT3_Y_OFF;
+
+        if (tmp_i == 2) {
+            graph = SPR_TOPI_PUSH;
+        } else {
+            graph = SPR_TOPI;
+        }
+
+        // Knocked out by smashed floor block beneath OR bonked by Popo's mallet!
+        tmp_hit = 0;
+        if ((last_broken_t > 0) & (last_broken_row == tmp_r)) {
+            tmp_x = tmp_d;
+            call(px_to_col);
+            if (tmp_c == last_broken_col) {
+                tmp_hit = 1;
+            }
+        }
+        if ((hm_active != 0) & (abs(tmp_d - hm_x) < 15) & (abs(tmp_y - hm_y) < 15)) {
+            tmp_hit = 1;
+        }
+        if (tmp_hit == 1) {
+            score += 400;
+            play_sound(SFX_HAMMER);
+            v0 = (tmp_r & 15) | 96;
+            v1 = 115;
+            graph = 0;
+            return;
+        }
+
+        // Hurts Popo on contact
+        if ((abs(tmp_d - pl_x) < 10) & (abs(tmp_y - pl_y) < 11)) {
+            call(hurt_climber);
+        }
+    }
+}
+
+// Nitpicker (Type 4): Swooping mountain bird that emerges from high caves and
+// dives diagonally toward Popo! Swatting it awards +800 pts.
+// v0: bit 0 = dir (0 right, 1 left), bit 1 = stunned
+// v1: logical screen Y (when flying) or respawn timer (when stunned)
+ENTITY Nitpicker {
+    ON_CREATE {
+        v0 = spawn_slot & 1;
+        v1 = 44 + ((spawn_slot & 1) * 28);
+        if ((v0 & 1) == 0) {
+            tmp_d = PLAY_LEFT + 8;
+        } else {
+            tmp_d = PLAY_RIGHT - 8;
+        }
+        x = tmp_d - ENT_X_OFF;
+        y = v1 + CAM_Y - ENT3_Y_OFF;
+        graph = SPR_NITPICKER;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_CLIMB) {
+            graph = 0;
+            return;
+        }
+
+        // Stunned / waiting to respawn from high cave
+        if ((v0 & 2) != 0) {
+            graph = 0;
+            if (v1 > 0) {
+                v1 -= 1;
+            } else {
+                v0 = frame & 1;
+                if (v0 == 0) {
+                    tmp_d = PLAY_LEFT + 6;
+                } else {
+                    tmp_d = PLAY_RIGHT - 6;
+                }
+                x = tmp_d - ENT_X_OFF;
+                v1 = 30 + (frame & 31);
+                graph = SPR_NITPICKER;
+            }
+            return;
+        }
+
+        tmp_d = x + ENT_X_OFF;
+
+        // Horizontal flight across mountain (faster on Mountains 4+)
+        tmp_i = 1;
+        if ((mountain_num >= 4) & ((frame & 1) == 0)) {
+            tmp_i = 2;
+        }
+
+        if ((v0 & 1) == 0) {
+            tmp_d += tmp_i;
+            flip = 0;
+            if (tmp_d >= (PLAY_RIGHT - 6)) {
+                v0 = 1;
+            }
+        } else {
+            tmp_d -= tmp_i;
+            flip = 1;
+            if (tmp_d <= (PLAY_LEFT + 6)) {
+                v0 = 0;
+            }
+        }
+
+        // Classic Nitpicker swooping dive & climb wave toward Popo's altitude!
+        if ((frame & 1) == 0) {
+            if (abs(tmp_d - pl_x) < 56) {
+                if (v1 < pl_y) {
+                    v1 += 1;
+                } else {
+                    if (v1 > pl_y) {
+                        v1 -= 1;
+                    }
+                }
+            } else {
+                // Cruise back upward toward upper caves when far horizontally
+                if (v1 > 42) {
+                    v1 -= 1;
+                }
+            }
+        }
+
+        if (v1 < 22) {
+            v1 = 22;
+        }
+        if (v1 > (BASE_FLOOR_Y - 10)) {
+            v1 = BASE_FLOOR_Y - 10;
+        }
+
+        graph = SPR_NITPICKER;
+        x = tmp_d - ENT_X_OFF;
+        y = v1 + CAM_Y + CAM_FX_Y - ENT3_Y_OFF;
+
+        // Swatted out of the sky by Popo's mallet (+800 pts)!
+        if (hm_active != 0) {
+            if ((abs(tmp_d - hm_x) < 15) & (abs(v1 - hm_y) < 15)) {
+                score += 800;
+                play_sound(SFX_HAMMER);
+                v0 = v0 | 2;
+                v1 = 120;
+                graph = 0;
+                return;
+            }
+        }
+
+        // Hurts Popo on contact
+        if ((abs(tmp_d - pl_x) < 10) & (abs(v1 - pl_y) < 10)) {
+            call(hurt_climber);
+        }
+    }
+}

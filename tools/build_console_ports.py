@@ -63,9 +63,7 @@ def prepare(config, port, source, pcode, project, native=False):
     array_budget = 0
     if native:
         from native_aot import generate, feature_defines
-        caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings'}
-        if port == 'dreamcast':
-            caps.add('mode')
+        caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'mode'}
         # Dreamcast/N64/Saturn have a free bitmap layer for the parallax strip
         # and full writable script_map support via plat_console.c.
         if port in ('dreamcast', 'n64', 'saturn'):

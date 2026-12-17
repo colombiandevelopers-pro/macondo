@@ -1,0 +1,331 @@
+// ============================================================================
+// Frost Summit - Platform Constants, Tile GIDs & Conditional Asset Declarations
+// Authentic Ice Climber architecture across Desktop, GB, NGPC, and SNES.
+// ============================================================================
+
+// ---- Asset IDs -------------------------------------------------------------
+#define FONT_MAIN         9
+#define TILE_MAIN         1
+#define MAP_MAIN          2
+
+#define SPR_CLIMBER_IDLE  10
+#define SPR_CLIMBER_WALK  11
+#define SPR_CLIMBER_JUMP  12
+#define SPR_CLIMBER_SWING 13
+#define SPR_HAMMER_UP     14
+#define SPR_HAMMER_SIDE   15
+#define SPR_TOPI          16
+#define SPR_TOPI_PUSH     17
+#define SPR_NITPICKER     18
+#define SPR_POLAR_BEAR    19
+#define SPR_CLOUD         20
+#if MACONDO_GB
+// Monochrome GB shares two distinct veggie silhouettes & icicle frame to save ROM tiles
+#define SPR_VEGGIE_EGG    21
+#define SPR_VEGGIE_CAR    22
+#define SPR_VEGGIE_CAB    21
+#define SPR_VEGGIE_CORN   22
+#define SPR_CONDOR        25
+#define SPR_ICICLE_FORM   27
+#define SPR_ICICLE        27
+#define SPR_ICE_SHARD     28
+#else
+#define SPR_VEGGIE_EGG    21
+#define SPR_VEGGIE_CAR    22
+#define SPR_VEGGIE_CAB    23
+#define SPR_VEGGIE_CORN   24
+#define SPR_CONDOR        25
+#define SPR_ICICLE_FORM   26
+#define SPR_ICICLE        27
+#define SPR_ICE_SHARD     28
+#endif
+
+#define SPR_BLOCK_ICE     30
+#define SPR_BLOCK_HARD    31
+#define SPR_BLOCK_ROCK    32
+#define SPR_BLOCK_CONV_L  33
+#define SPR_BLOCK_CONV_R  34
+#define SPR_BLOCK_SLIP    35
+#define SPR_BLOCK_LEDGE   36
+
+#define SFX_JUMP          40
+#define SFX_HAMMER        41
+#define SFX_HIT           42
+#define SFX_BONUS         43
+#define MUSIC_CLIMB       50
+#define MUSIC_BONUS       51
+
+// ---- 1-Based Tiled GIDs (matches make_assets.py tiles.png order) -----------
+#define GID_SKY           1
+#define GID_STARS         2
+#define GID_PEAK_L        3
+#define GID_PEAK_R        4
+#define GID_WALL_L        5
+#define GID_WALL_R        6
+#define GID_CAVE          7
+#define GID_ICE           8
+#define GID_HARD          9
+#define GID_ROCK          10
+#define GID_CONV_L        11
+#define GID_CONV_R        12
+#define GID_SLIP          13
+#define GID_LEDGE         14
+
+// ---- 3-Bit Logical Block Types (0..7, packed 4 cells per 16-bit int) -------
+#define BLOCK_EMPTY       0
+#define BLOCK_ICE         1
+#define BLOCK_HARD        2
+#define BLOCK_ROCK        3
+#define BLOCK_CONV_L      4
+#define BLOCK_CONV_R      5
+#define BLOCK_SLIP        6
+#define BLOCK_LEDGE       7
+
+// ---- Platform Geometry, Coordinate Offsets & Hardware Budgets --------------
+#if MACONDO_GB
+#define VIEW_W            160
+#define VIEW_H            144
+#define CAM_Y             96
+#define ENGINE_CENTER_X   80
+#define VISIBLE_FLOORS    3
+#define FLOOR_COLS        8
+#define COL_W             16
+#define FLOOR_GAP         48
+#define BASE_FLOOR_Y      128
+#define PLAY_LEFT         16
+#define PLAY_RIGHT        144
+#define PLAY_MID_X        80
+#define MAP_TX_OFFSET     1
+#define MAP_TY_BASE       14
+#define MAP_TY_STEP       3
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define USE_TILE_OVERLAY  1
+#define CAM_FX_Y          shake_y
+#define TXT_W             320
+#define TXT_CW            16
+#define LINE_H            16
+#define TX_TITLE          64
+#define TX_MID            128
+#define TX_VAL            192
+#define TX_HINT           16
+#define TX_PROMPT         72
+#define TY_1              40
+#define TY_2              72
+#define TY_3              104
+#define TY_4              144
+#define TY_5              176
+#define TY_6              208
+#elif MACONDO_NGPC
+#define VIEW_W            160
+#define VIEW_H            152
+#define CAM_Y             88
+#define ENGINE_CENTER_X   80
+#define VISIBLE_FLOORS    3
+#define FLOOR_COLS        8
+#define COL_W             16
+#define FLOOR_GAP         48
+#define BASE_FLOOR_Y      136
+#define PLAY_LEFT         16
+#define PLAY_RIGHT        144
+#define PLAY_MID_X        80
+#define MAP_TX_OFFSET     1
+#define MAP_TY_BASE       14
+#define MAP_TY_STEP       3
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define USE_TILE_OVERLAY  1
+#define CAM_FX_Y          shake_y
+#define TXT_W             160
+#define TXT_CW            8
+#define LINE_H            8
+#define TX_TITLE          32
+#define TX_MID            40
+#define TX_VAL            104
+#define TX_HINT           8
+#define TX_PROMPT         36
+#define TY_1              24
+#define TY_2              44
+#define TY_3              64
+#define TY_4              88
+#define TY_5              104
+#define TY_6              124
+#elif MACONDO_SNES
+// SNES scales 320x240 virtual -> 256x224 physical (x*4/5, y*14/15).
+// 12 columns * 20 virtual units = 240 virtual -> 192 physical px (32..224)!
+#define VIEW_W            320
+#define VIEW_H            240
+#define CAM_Y             0
+#define ENGINE_CENTER_X   160
+#define VISIBLE_FLOORS    5
+#define FLOOR_COLS        12
+#define COL_W             20
+#define FLOOR_GAP         42
+#define BASE_FLOOR_Y      214
+#define PLAY_LEFT         40
+#define PLAY_RIGHT        280
+#define PLAY_MID_X        160
+#define MAP_TX_OFFSET     2
+#define MAP_TY_BASE       13
+#define MAP_TY_STEP       2
+#define SPR_OFF           0
+#define ENT_X_OFF         10
+#define ENT3_Y_OFF        8
+#define USE_TILE_OVERLAY  0
+#define CAM_FX_Y          (cam_scroll_y + shake_y)
+#define TXT_W             320
+#define TXT_CW            10
+#define LINE_H            14
+#define TX_TITLE          100
+#define TX_MID            104
+#define TX_VAL            194
+#define TX_HINT           55
+#define TX_PROMPT         105
+#define TY_1              44
+#define TY_2              74
+#define TY_3              102
+#define TY_4              148
+#define TY_5              166
+#define TY_6              196
+#else
+// Desktop (256x240 authentic NES resolution: 32px left wall + 192px 12-col playfield + 32px right wall)
+#define VIEW_W            256
+#define VIEW_H            240
+#define CAM_Y             0
+#define ENGINE_CENTER_X   160
+#define VISIBLE_FLOORS    5
+#define FLOOR_COLS        12
+#define COL_W             16
+#define FLOOR_GAP         42
+#define BASE_FLOOR_Y      216
+#define PLAY_LEFT         32
+#define PLAY_RIGHT        224
+#define PLAY_MID_X        128
+#define MAP_TX_OFFSET     2
+#define MAP_TY_BASE       13
+#define MAP_TY_STEP       2
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define USE_TILE_OVERLAY  0
+#define CAM_FX_Y          (cam_scroll_y + shake_y)
+#define TXT_W             256
+#define TXT_CW            6
+#define LINE_H            12
+#define TX_TITLE          92
+#define TX_MID            92
+#define TX_VAL            152
+#define TX_HINT           64
+#define TX_PROMPT         95
+#define TY_1              44
+#define TY_2              68
+#define TY_3              92
+#define TY_4              142
+#define TY_5              158
+#define TY_6              186
+#endif
+
+// ---- Shared Ice Climber Gameplay Constants ---------------------------------
+#define TOTAL_ROWS        16
+#define CLIMB_FLOORS      8
+#define BONUS_START_FLOOR 8
+#if USE_TILE_OVERLAY
+#define BONUS_MAX_SCROLL  13
+#else
+#define BONUS_MAX_SCROLL  11
+#endif
+#define CONDOR_FLOOR      15
+#define MOUNTAIN_COUNT    8
+#define BONUS_SECONDS     40
+#define START_LIVES       3
+
+#define STATE_TITLE       0
+#define STATE_CLIMB       1
+#define STATE_BONUS       2
+#define STATE_CLEAR       3
+#define STATE_GAMEOVER    4
+
+// ---- Conditional Asset Declarations ----------------------------------------
+#if MACONDO_GB
+ASSET tile TILE_MAIN "assets/gb/tiles.png";
+ASSET tiled MAP_MAIN "maps/mountain_gb.json";
+ASSET sprite SPR_CLIMBER_IDLE "assets/gb/climber_idle.png";
+ASSET sprite SPR_CLIMBER_WALK "assets/gb/climber_walk.png";
+ASSET sprite SPR_CLIMBER_JUMP "assets/gb/climber_jump.png";
+ASSET sprite SPR_CLIMBER_SWING "assets/gb/climber_swing.png";
+ASSET sprite SPR_HAMMER_UP "assets/gb/hammer_up.png";
+ASSET sprite SPR_HAMMER_SIDE "assets/gb/hammer_side.png";
+ASSET sprite SPR_TOPI "assets/gb/topi.png";
+ASSET sprite SPR_TOPI_PUSH "assets/gb/topi_push.png";
+ASSET sprite SPR_NITPICKER "assets/gb/nitpicker.png";
+ASSET sprite SPR_POLAR_BEAR "assets/gb/polar_bear.png";
+ASSET sprite SPR_CLOUD "assets/gb/cloud.png";
+ASSET sprite SPR_VEGGIE_EGG "assets/gb/veggie_eggplant.png";
+ASSET sprite SPR_VEGGIE_CAR "assets/gb/veggie_carrot.png";
+ASSET sprite SPR_CONDOR "assets/gb/condor.png";
+ASSET sprite SPR_ICICLE "assets/gb/icicle.png";
+#elif MACONDO_NGPC
+ASSET tile TILE_MAIN "assets/ngpc/tiles.png";
+ASSET tiled MAP_MAIN "maps/mountain_ngpc.json";
+ASSET sprite SPR_CLIMBER_IDLE "assets/ngpc/climber_idle.png";
+ASSET sprite SPR_CLIMBER_WALK "assets/ngpc/climber_walk.png";
+ASSET sprite SPR_CLIMBER_JUMP "assets/ngpc/climber_jump.png";
+ASSET sprite SPR_CLIMBER_SWING "assets/ngpc/climber_swing.png";
+ASSET sprite SPR_HAMMER_UP "assets/ngpc/hammer_up.png";
+ASSET sprite SPR_HAMMER_SIDE "assets/ngpc/hammer_side.png";
+ASSET sprite SPR_TOPI "assets/ngpc/topi.png";
+ASSET sprite SPR_TOPI_PUSH "assets/ngpc/topi_push.png";
+ASSET sprite SPR_NITPICKER "assets/ngpc/nitpicker.png";
+ASSET sprite SPR_POLAR_BEAR "assets/ngpc/polar_bear.png";
+ASSET sprite SPR_CLOUD "assets/ngpc/cloud.png";
+ASSET sprite SPR_VEGGIE_EGG "assets/ngpc/veggie_eggplant.png";
+ASSET sprite SPR_VEGGIE_CAR "assets/ngpc/veggie_carrot.png";
+ASSET sprite SPR_VEGGIE_CAB "assets/ngpc/veggie_cabbage.png";
+ASSET sprite SPR_VEGGIE_CORN "assets/ngpc/veggie_corn.png";
+ASSET sprite SPR_CONDOR "assets/ngpc/condor.png";
+ASSET sprite SPR_ICICLE_FORM "assets/ngpc/icicle_form.png";
+ASSET sprite SPR_ICICLE "assets/ngpc/icicle.png";
+#else
+ASSET tile TILE_MAIN "assets/snes/tiles.png";
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#else
+ASSET tiled MAP_MAIN "maps/mountain_snes.json";
+#endif
+ASSET sprite SPR_CLIMBER_IDLE "assets/snes/climber_idle.png";
+ASSET sprite SPR_CLIMBER_WALK "assets/snes/climber_walk.png";
+ASSET sprite SPR_CLIMBER_JUMP "assets/snes/climber_jump.png";
+ASSET sprite SPR_CLIMBER_SWING "assets/snes/climber_swing.png";
+ASSET sprite SPR_HAMMER_UP "assets/snes/hammer_up.png";
+ASSET sprite SPR_HAMMER_SIDE "assets/snes/hammer_side.png";
+ASSET sprite SPR_TOPI "assets/snes/topi.png";
+ASSET sprite SPR_TOPI_PUSH "assets/snes/topi_push.png";
+ASSET sprite SPR_NITPICKER "assets/snes/nitpicker.png";
+ASSET sprite SPR_POLAR_BEAR "assets/snes/polar_bear.png";
+ASSET sprite SPR_CLOUD "assets/snes/cloud.png";
+ASSET sprite SPR_VEGGIE_EGG "assets/snes/veggie_eggplant.png";
+ASSET sprite SPR_VEGGIE_CAR "assets/snes/veggie_carrot.png";
+ASSET sprite SPR_VEGGIE_CAB "assets/snes/veggie_cabbage.png";
+ASSET sprite SPR_VEGGIE_CORN "assets/snes/veggie_corn.png";
+ASSET sprite SPR_CONDOR "assets/snes/condor.png";
+ASSET sprite SPR_ICICLE_FORM "assets/snes/icicle_form.png";
+ASSET sprite SPR_ICICLE "assets/snes/icicle.png";
+ASSET sprite SPR_ICE_SHARD "assets/snes/ice_shard.png";
+ASSET sprite SPR_BLOCK_ICE "assets/snes/block_ice.png";
+ASSET sprite SPR_BLOCK_HARD "assets/snes/block_hard.png";
+ASSET sprite SPR_BLOCK_ROCK "assets/snes/block_rock.png";
+ASSET sprite SPR_BLOCK_CONV_L "assets/snes/block_conv_l.png";
+ASSET sprite SPR_BLOCK_CONV_R "assets/snes/block_conv_r.png";
+ASSET sprite SPR_BLOCK_SLIP "assets/snes/block_slip.png";
+ASSET sprite SPR_BLOCK_LEDGE "assets/snes/block_ledge.png";
+#endif
+
+// ---- Audio (.m8t native across Desktop, GB, NGPC, SNES) --------------------
+ASSET sound SFX_JUMP "assets/audio/sfx_jump.m8t";
+ASSET sound SFX_HAMMER "assets/audio/sfx_hammer.m8t";
+ASSET sound SFX_HIT "assets/audio/sfx_hit.m8t";
+ASSET sound SFX_BONUS "assets/audio/sfx_bonus.m8t";
+ASSET music MUSIC_CLIMB "assets/audio/music_climb.m8t";
+ASSET music MUSIC_BONUS "assets/audio/music_bonus.m8t";

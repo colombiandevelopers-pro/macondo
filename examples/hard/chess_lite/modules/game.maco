@@ -28,13 +28,11 @@ FUNCTION sync_cell() {
 
 FUNCTION sync_board_all() {
 #if CHESS_TILE_MODE == 1
+    // Sync all 64 cells, including empty ones, so a new game also corrects
+    // stale overlay patches left by a previous game.
     pst_sq = 0;
     while (pst_sq < 64) {
-        arg_sq = pst_sq;
-        call(get_piece);
-        if (arg_piece != 0) {
-            call(sync_cell);
-        }
+        call(sync_cell);
         pst_sq += 1;
     }
 #endif

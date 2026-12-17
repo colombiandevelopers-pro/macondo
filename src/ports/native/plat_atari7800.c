@@ -87,7 +87,7 @@ static uint8_t fade_level, fade_target, fade_delay, fade_count;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t text_force;
 
-typedef struct { const char *text; int16_t value, x, y; uint8_t is_int; } Text;
+typedef struct { const char *text; int16_t value, x, y; uint8_t is_int, len; } Text;
 typedef struct { uint8_t graph, flip; int16_t x, y; } SpriteDraw;
 static Text texts[10], shown[10];
 static uint8_t text_count, shown_count;
@@ -146,17 +146,35 @@ static void put_tile(uint8_t col, uint8_t row, uint8_t tile) {
     }
 }
 
-static void write_column(int16_t wc, uint8_t screen_col) {
+static void write_column_from(int16_t wc, uint8_t screen_col, uint8_t first_row) {
     uint8_t row;
     uint16_t offset;
     const uint8_t *tiles;
     if (loaded_level == 0xFF || wc < 0 || wc >= 80) {
-        for (row = 0; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, 0);
+        for (row = first_row; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, 0);
         return;
     }
     offset = (uint16_t)wc * MACO_COL_ROWS;
     tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
-    for (row = 0; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, tiles[row]);
+    for (row = first_row; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, tiles[row]);
+}
+
+static void write_column(int16_t wc, uint8_t screen_col) {
+    write_column_from(wc, screen_col, 0);
+}
+
+static void shift_view(uint8_t left) {
+    uint8_t py;
+    for (py = 8; py < SCREEN_ROWS * 8; ++py) {
+        uint8_t *r = fb_row(py);
+        if (left) {
+            uint8_t i;
+            for (i = 0; i < 38; ++i) r[i] = r[i + 2];
+        } else {
+            uint8_t i = 39;
+            do { r[i] = r[i - 2]; --i; } while (i >= 2);
+        }
+    }
 }
 
 static void draw_view(int16_t first) {
@@ -218,19 +236,22 @@ static void erase_sprite_box(int16_t x, int16_t y) {
 
 static void draw_texts(void) {
     uint8_t i;
+    for (i = 0; i < shown_count; ++i) {
+        uint8_t col = shown[i].x < 0 ? 0 : (uint8_t)(shown[i].x / 8);
+        uint8_t row = shown[i].y < 0 ? 0 : (uint8_t)(shown[i].y / 8);
+        uint8_t n = shown[i].len;
+        if (row >= SCREEN_ROWS) continue;
+        while (n-- && col < SCREEN_COLS) { restore_tile(col, row); col++; }
+    }
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
         uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
         uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
+        uint8_t start_col = col;
         char digits[7];
         const char *s = t->text;
         uint8_t pad = 0;
-        if (row >= SCREEN_ROWS) { shown[i] = *t; continue; }
-        if (!text_force && i < shown_count &&
-            t->text == shown[i].text && t->value == shown[i].value &&
-            t->x == shown[i].x && t->y == shown[i].y && t->is_int == shown[i].is_int) {
-            continue;
-        }
+        if (row >= SCREEN_ROWS) { t->len = 0; shown[i] = *t; continue; }
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
             uint8_t n = 6;
@@ -249,7 +270,8 @@ static void draw_texts(void) {
             if (pad) pad--;
         }
         while (pad-- && col < SCREEN_COLS) restore_tile(col++, row);
-        shown[i] = texts[i];
+        t->len = (uint8_t)(col - start_col);
+        shown[i] = *t;
     }
     shown_count = text_count;
 }
@@ -432,9 +454,26 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
             a->y != b->y || a->is_int != b->is_int) text_changed = 1;
     }
     while (!(MARIA_MSTAT & 0x80)) { }
-    if (level != loaded_level || first != loaded_col) {
-        if (level != loaded_level) { loaded_level = level; loaded_col = -1; }
+    if (level != loaded_level || (first != loaded_col && (first < loaded_col - 1 || first > loaded_col + 1))) {
+        if (level != loaded_level) loaded_level = level;
         draw_view(tiled ? first : 0);
+        loaded_col = tiled ? first : 0;
+        text_changed = 1;
+        text_force = 1;
+        redrew = 1;
+        prev_sprite_count = 0;
+    } else if (first != loaded_col) {
+        for (i = 0; i < prev_sprite_count; ++i)
+            erase_sprite_box(prev_sprites[i].x, prev_sprites[i].y);
+        prev_sprite_count = 0;
+        if (first > loaded_col) {
+            shift_view(1);
+            write_column_from((int16_t)(first + SCREEN_COLS - 1), SCREEN_COLS - 1, 1);
+        } else {
+            shift_view(0);
+            write_column_from(first, 0, 1);
+        }
+        loaded_col = first;
         text_changed = 1;
         text_force = 1;
         redrew = 1;
@@ -463,7 +502,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     if (pad & 0x02) next |= 8;
     if (pad & 0x04) next |= 1;
     if (pad & 0x08) next |= 2;
-    if (!(TIA_INPT4 & 0x80)) next |= 16 | 32;
+    if (!(TIA_INPT4 & 0x80)) next |= 16 | 32 | 64;
     maco_pressed = next & (uint8_t)~maco_keys;
     maco_keys = next;
 }

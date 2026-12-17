@@ -1,0 +1,555 @@
+// ============================================================================
+// Frost Summit - Full 16-Floor Packed Mountain Grid, 8 Handcrafted Mountains,
+// Smooth Vertical Camera Scroll, Breakable Icicles & Ice Shard Debris
+// ============================================================================
+
+FUNCTION reserve_entity_types() {
+    destroy_entities(GameDirector);
+    destroy_entities(HammerHitbox);
+    destroy_entities(Climber);
+    destroy_entities(Topi);
+    destroy_entities(Nitpicker);
+    destroy_entities(MovingCloud);
+    destroy_entities(Condor);
+}
+
+// Convert pixel X (tmp_x) -> logical floor column (tmp_c: 0..FLOOR_COLS-1 or -1).
+FUNCTION px_to_col() {
+    if ((tmp_x < PLAY_LEFT) | (tmp_x >= PLAY_RIGHT)) {
+        tmp_c = -1;
+        return;
+    }
+#if COL_W == 16
+    tmp_c = (tmp_x - PLAY_LEFT) >> 4;
+#else
+    tmp_c = (tmp_x - PLAY_LEFT) / COL_W;
+#endif
+}
+
+// Read 3-bit block type at absolute row tmp_r (0..15) and column tmp_c -> tmp_v.
+FUNCTION get_abs_cell() {
+    if ((tmp_r < 0) | (tmp_r >= TOTAL_ROWS) | (tmp_c < 0) | (tmp_c >= FLOOR_COLS)) {
+        tmp_v = BLOCK_EMPTY;
+        return;
+    }
+#if USE_TILE_OVERLAY
+    tmp_a = ((tmp_r >> 1) << 3) + tmp_c;
+    tmp_b = floor_grid[tmp_a];
+    if ((tmp_r & 1) != 0) {
+        tmp_v = (tmp_b >> 8) & 7;
+    } else {
+        tmp_v = tmp_b & 7;
+    }
+#else
+    tmp_a = (tmp_r * FLOOR_COLS) + tmp_c;
+    tmp_b = floor_grid[tmp_a >> 2];
+    tmp_d = (tmp_a & 3) * 3;
+    tmp_v = (tmp_b >> tmp_d) & 7;
+#endif
+}
+
+// Write 3-bit block type tmp_v at absolute row tmp_r (0..15) and column tmp_c.
+FUNCTION set_abs_cell() {
+    if ((tmp_r < 0) | (tmp_r >= TOTAL_ROWS) | (tmp_c < 0) | (tmp_c >= FLOOR_COLS)) {
+        return;
+    }
+#if USE_TILE_OVERLAY
+    tmp_a = ((tmp_r >> 1) << 3) + tmp_c;
+    tmp_b = floor_grid[tmp_a];
+    if ((tmp_r & 1) != 0) {
+        floor_grid[tmp_a] = (tmp_b & 255) | ((tmp_v & 7) << 8);
+    } else {
+        floor_grid[tmp_a] = (tmp_b & 1792) | (tmp_v & 7);
+    }
+#else
+    tmp_a = (tmp_r * FLOOR_COLS) + tmp_c;
+    tmp_b = floor_grid[tmp_a >> 2];
+    tmp_d = (tmp_a & 3) * 3;
+    tmp_b = tmp_b - (tmp_b & (7 << tmp_d));
+    floor_grid[tmp_a >> 2] = tmp_b + ((tmp_v & 7) << tmp_d);
+#endif
+    need_redraw = 1;
+}
+
+// Check whether absolute floor tmp_r uses a mid-mountain MovingCloud bridge -> tmp_v.
+FUNCTION is_cloud_climb_floor() {
+    tmp_v = 0;
+    if ((mtn_style == 4) | (mtn_style == 7) | (mtn_style == 8)) {
+        if ((tmp_r == 3) | (tmp_r == 6)) {
+            tmp_v = 1;
+        }
+    }
+}
+
+// Populate one absolute row (tmp_r = 0..15) for the current mountain_num.
+FUNCTION generate_mountain_row() {
+    tmp_c = 0;
+    while (tmp_c < FLOOR_COLS) {
+        tmp_hit = 0;
+        if ((tmp_c == 0) | (tmp_c == (FLOOR_COLS - 1))) {
+            tmp_hit = 1;
+        }
+        tmp_x = abs((tmp_c * 2) - (FLOOR_COLS - 1));
+        tmp_v = BLOCK_EMPTY;
+
+        if (tmp_r == 0) {
+            tmp_v = BLOCK_ICE;
+            if (tmp_hit == 1) {
+                tmp_v = BLOCK_LEDGE;
+            }
+        } else {
+            if (tmp_r < BONUS_START_FLOOR) {
+                tmp_v = BLOCK_ICE;
+
+                // Mtn 1: Classic cyan ice + 2-hit center on Floor 4
+                if ((mtn_style == 1) & (tmp_r == 4) & (tmp_x <= 2)) {
+                    tmp_v = BLOCK_HARD;
+                }
+                // Mtn 2: Permafrost 2-hit cores & staggered rock pillars
+                if (mtn_style == 2) {
+                    if (((tmp_c + tmp_r) & 1) == 0) {
+                        tmp_v = BLOCK_HARD;
+                    }
+                    if (((tmp_r & 1) == 1) & (tmp_x == (FLOOR_COLS - 3))) {
+                        tmp_v = BLOCK_ROCK;
+                    }
+                    if (((tmp_r & 1) == 0) & (tmp_x <= 2)) {
+                        tmp_v = BLOCK_ROCK;
+                    }
+                }
+                // Mtn 3 & 8: Alternating left/right conveyor belts
+                if ((mtn_style == 3) | (mtn_style == 8)) {
+                    tmp_v = BLOCK_CONV_R - (tmp_r & 1);
+                    if ((mtn_style == 8) & (tmp_x <= 2)) {
+                        tmp_v = BLOCK_HARD + (tmp_r & 1);
+                    }
+                }
+                // Mtn 5: Stone fortress ceilings with narrow 2-hit ice gates
+                if (mtn_style == 5) {
+                    tmp_v = BLOCK_ROCK;
+                    if (((tmp_r & 1) == 1) & (tmp_x >= 3) & (tmp_hit == 0)) {
+                        tmp_v = BLOCK_HARD;
+                    }
+                    if (((tmp_r & 1) == 0) & (tmp_x <= 4)) {
+                        tmp_v = BLOCK_ICE;
+                    }
+                }
+                // Mtn 6 & 7: Glazed mirror-ice shelves + conveyor edges
+                if ((mtn_style == 6) | (mtn_style == 7)) {
+                    tmp_v = BLOCK_SLIP;
+                    if (tmp_x >= (FLOOR_COLS - 3)) {
+                        tmp_v = BLOCK_CONV_L + (tmp_c & 1);
+                    }
+                }
+                // Mtn 4, 7 & 8: Sky chasms on Floors 3 & 6 bridged by MovingClouds!
+                if (((mtn_style == 4) | (mtn_style == 7) | (mtn_style == 8)) & ((tmp_r == 3) | (tmp_r == 6))) {
+                    tmp_v = BLOCK_EMPTY;
+                    if (tmp_hit == 1) {
+                        tmp_v = BLOCK_LEDGE;
+                    }
+                }
+                // Upper outer wrap gaps
+                if ((tmp_r >= 5) & (tmp_hit == 1) & (tmp_v != BLOCK_LEDGE)) {
+                    tmp_v = BLOCK_EMPTY;
+                }
+                // Loop 9+ difficulty upgrade
+                if ((mountain_num > 8) & (tmp_v == BLOCK_ICE) & (((tmp_c + tmp_r) & 1) == 0)) {
+                    tmp_v = BLOCK_HARD;
+                }
+            } else {
+                // ---- Rows 8..15: Tiered Summit Bonus Stage ------------------
+                if ((tmp_r == 8) & (tmp_hit == 0)) {
+                    tmp_v = BLOCK_LEDGE;
+                }
+                if ((tmp_r == 9) & (tmp_x >= 4) & (tmp_hit == 0)) {
+                    tmp_v = BLOCK_LEDGE;
+                }
+                if (((tmp_r == 10) | (tmp_r == 13)) & (tmp_x <= 2)) {
+                    tmp_v = BLOCK_LEDGE;
+                }
+                if ((tmp_r == 11) & (tmp_x >= 3) & (tmp_x <= 6)) {
+                    tmp_v = BLOCK_LEDGE;
+                }
+#if USE_TILE_OVERLAY
+                if ((tmp_r == 14) & (tmp_x == (FLOOR_COLS - 5))) {
+                    tmp_v = BLOCK_LEDGE;
+                }
+#endif
+            }
+        }
+
+        call(set_abs_cell);
+        tmp_c += 1;
+    }
+}
+
+FUNCTION init_mountain_floors() {
+    mtn_style = ((mountain_num - 1) & 7) + 1;
+    current_floor = 0;
+    max_floor_reached = 0;
+    cam_scroll_y = 0;
+    shake_timer = 0;
+    shake_y = 0;
+    shard_t = 0;
+    icicle_state = 0;
+    icicle_timer = 90;
+    bear_t = 0;
+
+    tmp_r = 0;
+    while (tmp_r < TOTAL_ROWS) {
+        call(generate_mountain_row);
+        tmp_r += 1;
+    }
+    need_redraw = 1;
+}
+
+FUNCTION scroll_camera_up_one() {
+    if (game_state == STATE_CLIMB) {
+        if (current_floor >= (BONUS_START_FLOOR - 1)) {
+            return;
+        }
+    } else {
+        if (current_floor >= BONUS_MAX_SCROLL) {
+            return;
+        }
+    }
+    current_floor += 1;
+    pl_y += FLOOR_GAP;
+#if !USE_TILE_OVERLAY
+    cam_scroll_y -= FLOOR_GAP;
+    if (cam_scroll_y < -(FLOOR_GAP * 2)) {
+        cam_scroll_y = -(FLOOR_GAP * 2);
+    }
+#endif
+    need_redraw = 1;
+}
+
+FUNCTION spawn_ice_shards() {
+#if !USE_TILE_OVERLAY
+    shard_t = 16;
+    shard_x = tmp_x;
+    shard_y = tmp_y;
+#endif
+}
+
+FUNCTION update_camera_and_fx() {
+#if !USE_TILE_OVERLAY
+    if (cam_scroll_y < 0) {
+        cam_scroll_y += 3;
+        if (cam_scroll_y > 0) {
+            cam_scroll_y = 0;
+        }
+    }
+#endif
+
+    shake_y = 0;
+    if (shake_timer > 0) {
+        shake_timer -= 1;
+        if ((shake_timer & 2) != 0) {
+            shake_y = 3;
+        } else {
+            shake_y = -2;
+        }
+    }
+
+#if !USE_TILE_OVERLAY
+    if (shard_t > 0) {
+        tmp_i = 17 - shard_t;
+        draw_sprite(SPR_ICE_SHARD, shard_x - tmp_i + SPR_OFF - 8, shard_y + ((tmp_i * tmp_i) >> 3) + cam_scroll_y + shake_y);
+        draw_sprite(SPR_ICE_SHARD, shard_x + tmp_i + SPR_OFF - 8, shard_y + ((tmp_i * tmp_i) >> 3) + cam_scroll_y + shake_y);
+        shard_t -= 1;
+    }
+#endif
+
+    if (game_state != STATE_CLIMB) {
+        icicle_state = 0;
+        bear_t = 0;
+        return;
+    }
+
+    // ---- Classic Polar Bear (sunglasses & pink shorts) stomp hazard ---------
+    if (bear_t == 0) {
+        if ((idle_timer > 380) & (current_floor < (BONUS_START_FLOOR - 1))) {
+            idle_timer = 0;
+            bear_t = 1;
+            bear_x = PLAY_LEFT + 6;
+            if (pl_x < PLAY_MID_X) {
+                bear_x = PLAY_RIGHT - 6;
+            }
+        }
+    } else {
+        bear_t += 1;
+        tmp_y = BASE_FLOOR_Y - 8;
+        if (bear_t < 34) {
+            if ((frame & 1) == 0) {
+                if (bear_x < PLAY_MID_X) {
+                    bear_x += 1;
+                } else {
+                    bear_x -= 1;
+                }
+            }
+        } else {
+            if (bear_t < 50) {
+                tmp_y -= (8 - abs(bear_t - 42));
+                if (bear_t == 49) {
+                    play_sound(SFX_HIT);
+                    shake_timer = 18;
+                    call(scroll_camera_up_one);
+                }
+            } else {
+                if ((frame & 1) == 0) {
+                    if (bear_x < PLAY_MID_X) {
+                        bear_x -= 1;
+                    } else {
+                        bear_x += 1;
+                    }
+                }
+                if (bear_t >= 74) {
+                    bear_t = 0;
+                }
+            }
+        }
+        if (bear_t > 0) {
+            draw_sprite(SPR_POLAR_BEAR, bear_x - ENT_X_OFF, tmp_y + CAM_FX_Y);
+            if ((hm_active != 0) & (abs(bear_x - hm_x) < 16) & (abs(tmp_y - hm_y) < 16)) {
+                score += 500;
+                play_sound(SFX_HAMMER);
+                bear_t = 0;
+            } else {
+                if ((abs(bear_x - pl_x) < 11) & (abs(tmp_y - pl_y) < 12)) {
+                    call(hurt_climber);
+                }
+            }
+        }
+    }
+
+    if (icicle_state == 0) {
+        if (icicle_timer > 0) {
+            icicle_timer -= 1;
+        } else {
+#if FLOOR_COLS == 8
+            tmp_c = (frame + (pl_x >> 4)) & 7;
+#else
+            tmp_c = (frame + (pl_x >> 4)) % FLOOR_COLS;
+#endif
+            tmp_r = current_floor + 1 + ((frame >> 2) & 1);
+            if (tmp_r < BONUS_START_FLOOR) {
+                call(get_abs_cell);
+                if (tmp_v != BLOCK_EMPTY) {
+                    icicle_state = 1;
+                    icicle_timer = 44;
+                    icicle_row = tmp_r;
+                    icicle_x = PLAY_LEFT + (tmp_c * COL_W) + (COL_W >> 1);
+                    icicle_y = BASE_FLOOR_Y - ((tmp_r - current_floor) * FLOOR_GAP) + 12;
+                } else {
+                    icicle_timer = 30;
+                }
+            } else {
+                icicle_timer = 45;
+            }
+        }
+    } else {
+        if (icicle_state == 1) {
+            icicle_y = BASE_FLOOR_Y - ((icicle_row - current_floor) * FLOOR_GAP) + 12;
+            tmp_x = icicle_x;
+            call(px_to_col);
+            tmp_r = icicle_row;
+            call(get_abs_cell);
+            if (tmp_v == BLOCK_EMPTY) {
+                icicle_state = 0;
+                icicle_timer = 90;
+                return;
+            }
+            if ((icicle_timer & 2) == 0) {
+                draw_sprite(SPR_ICICLE_FORM, icicle_x - ENT_X_OFF, icicle_y + CAM_FX_Y);
+            }
+            if (icicle_timer > 0) {
+                icicle_timer -= 1;
+            } else {
+                icicle_state = 2;
+                icicle_timer = 0;
+            }
+        } else {
+            icicle_timer += 1;
+            tmp_i = 2 + (icicle_timer >> 3);
+            if (tmp_i > 5) {
+                tmp_i = 5;
+            }
+            icicle_y += tmp_i;
+            draw_sprite(SPR_ICICLE, icicle_x - ENT_X_OFF, icicle_y + CAM_FX_Y);
+
+            if (hm_active != 0) {
+                if ((abs(icicle_x - hm_x) < 14) & (abs(icicle_y - hm_y) < 14)) {
+                    score += 200;
+                    play_sound(SFX_HAMMER);
+                    tmp_x = icicle_x;
+                    tmp_y = icicle_y;
+                    call(spawn_ice_shards);
+                    icicle_state = 0;
+                    icicle_timer = 110;
+                    return;
+                }
+            }
+
+            if ((abs(icicle_x - pl_x) < 9) & (abs(icicle_y - pl_y) < 12)) {
+                icicle_state = 0;
+                icicle_timer = 120;
+                call(hurt_climber);
+                return;
+            }
+
+            if (icicle_y > (VIEW_H + 12)) {
+                icicle_state = 0;
+                icicle_timer = 120;
+            }
+        }
+    }
+}
+
+// Render visible floors:
+// Note GIDs 8..14 match BLOCK_ICE(1)..BLOCK_LEDGE(7) via (GID_ICE - 1) + tmp_v,
+// and block sprites 30..36 match via (SPR_BLOCK_ICE - 1) + tmp_v!
+FUNCTION render_mountain_floors() {
+#if USE_TILE_OVERLAY
+    if (need_redraw == 0) {
+        return;
+    }
+    need_redraw = 0;
+    tmp_i = 0;
+    while (tmp_i < VISIBLE_FLOORS) {
+        tmp_r = current_floor + tmp_i;
+        tmp_y = MAP_TY_BASE - (tmp_i * MAP_TY_STEP);
+        tmp_c = 0;
+        while (tmp_c < FLOOR_COLS) {
+            call(get_abs_cell);
+            tmp_b = GID_SKY;
+            if (tmp_v != BLOCK_EMPTY) {
+                tmp_b = (GID_ICE - 1) + tmp_v;
+            }
+            map_set(MAP_TX_OFFSET + tmp_c, tmp_y, tmp_b);
+            tmp_c += 1;
+        }
+        tmp_i += 1;
+    }
+#else
+    if ((game_state != STATE_CLIMB) & (game_state != STATE_BONUS)) {
+        return;
+    }
+    tmp_i = -1;
+    while (tmp_i <= VISIBLE_FLOORS) {
+        tmp_r = current_floor + tmp_i;
+        tmp_y = BASE_FLOOR_Y - (tmp_i * FLOOR_GAP) + CAM_FX_Y;
+        if ((tmp_y >= 12) & (tmp_y <= (VIEW_H + 8))) {
+            tmp_c = 0;
+            while (tmp_c < FLOOR_COLS) {
+                call(get_abs_cell);
+                if (tmp_v != BLOCK_EMPTY) {
+                    draw_sprite((SPR_BLOCK_ICE - 1) + tmp_v, PLAY_LEFT + (tmp_c * COL_W) + SPR_OFF, tmp_y + SPR_OFF);
+                }
+                tmp_c += 1;
+            }
+        }
+        tmp_i += 1;
+    }
+#endif
+}
+
+FUNCTION clear_floor_overlay() {
+#if USE_TILE_OVERLAY
+    tmp_i = 0;
+    while (tmp_i < VISIBLE_FLOORS) {
+        tmp_y = MAP_TY_BASE - (tmp_i * MAP_TY_STEP);
+        tmp_c = 0;
+        while (tmp_c < FLOOR_COLS) {
+            map_set(MAP_TX_OFFSET + tmp_c, tmp_y, GID_SKY);
+            tmp_c += 1;
+        }
+        tmp_i += 1;
+    }
+#endif
+    need_redraw = 0;
+}
+
+FUNCTION hurt_climber() {
+    if ((pl_invuln > 0) | (game_state != STATE_CLIMB)) {
+        return;
+    }
+    lives -= 1;
+    play_sound(SFX_HIT);
+    shake_timer = 12;
+    if (lives <= 0) {
+        lives = 0;
+        game_state = STATE_GAMEOVER;
+        if (score > high_score) {
+            high_score = score;
+            save_var(high_score);
+        }
+        call(clear_floor_overlay);
+    } else {
+        pl_invuln = 96;
+        pl_vy = -18;
+        pl_on_ground = 0;
+    }
+}
+
+FUNCTION try_smash_ceiling_cell() {
+    call(get_abs_cell);
+    tmp_hit = 0;
+    if (tmp_v == BLOCK_EMPTY) {
+        return;
+    }
+    if ((tmp_v == BLOCK_LEDGE) & (tmp_r >= BONUS_START_FLOOR)) {
+        return;
+    }
+
+    if ((tmp_v != BLOCK_ROCK) & (tmp_v != BLOCK_LEDGE)) {
+        if (tmp_v == BLOCK_HARD) {
+            tmp_v = BLOCK_ICE;
+        } else {
+            tmp_v = BLOCK_EMPTY;
+            last_broken_row = tmp_r;
+            last_broken_col = tmp_c;
+            last_broken_t = 8;
+        }
+        call(set_abs_cell);
+        score += 10;
+        pl_vy = 6;
+        play_sound(SFX_HAMMER);
+        tmp_x = PLAY_LEFT + (tmp_c * COL_W) + (COL_W >> 1);
+        tmp_y = BASE_FLOOR_Y - ((tmp_r - current_floor) * FLOOR_GAP) + 6;
+        call(spawn_ice_shards);
+        tmp_hit = 1;
+        return;
+    }
+
+    pl_vy = 6;
+    play_sound(SFX_HIT);
+    tmp_hit = 1;
+}
+
+FUNCTION pick_topi_floor() {
+    if (tmp_r <= current_floor) {
+        tmp_r = current_floor + 1 + (spawn_slot & 1);
+    }
+    if (tmp_r >= BONUS_START_FLOOR) {
+        tmp_r = BONUS_START_FLOOR - 1;
+    }
+    call(is_cloud_climb_floor);
+    if (tmp_v == 1) {
+        if (tmp_r > 1) {
+            tmp_r -= 1;
+        } else {
+            tmp_r += 1;
+        }
+    }
+}
+
+FUNCTION get_mountain_veggie_info() {
+    tmp_a = (mtn_style - 1) & 3;
+#if MACONDO_GB
+    tmp_b = SPR_VEGGIE_EGG + (tmp_a & 1);
+#else
+    tmp_b = SPR_VEGGIE_EGG + tmp_a;
+#endif
+    tmp_d = 300 + (tmp_a * 100);
+}

@@ -26,6 +26,346 @@ def rgba16(pixel):
     return ((r >> 3) << 11) | ((g >> 3) << 6) | ((b >> 3) << 1) | 1
 
 
+def _write_atarist_assets(declarations, project, images, assets, maps, native_map_images,
+                          script_tiles, source=None):
+    """Emit compact 4bpp nibble-packed assets for the Atari ST Shifter.
+
+    The ST shows 16 palette indices in 4 bitplanes, so storing 16-bit RGBA
+    pixels would waste RAM and floppy bandwidth. All images share one palette
+    (index 0 transparent/black, index 15 white for the diagnostic font), and
+    each image becomes width*height/2 bytes (low nibble = even x).
+    """
+    from collections import Counter
+    counts = Counter()
+    for item in images:
+        counts.update(pixel for pixel in item['pixels'] if pixel & 1)
+
+    def channels(pixel):
+        return pixel >> 11, (pixel >> 6) & 31, (pixel >> 1) & 31
+
+    def near_white(pixel):
+        r, g, b = channels(pixel)
+        return r >= 28 and g >= 28 and b >= 28
+
+    colors = []
+    for value, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0])):
+        if len(colors) >= 14:
+            break
+        if near_white(value):
+            continue
+        colors.append(value)
+    white = 0xFFFF
+    palette_rgba = [0] + colors + [0] * (14 - len(colors)) + [white]
+    candidates = list(range(1, len(colors) + 1)) + [15]
+    palette_rgb = [channels(palette_rgba[i]) for i in range(16)]
+    color_map = {}
+    for value in counts:
+        r, g, b = channels(value)
+        best = candidates[0]
+        best_distance = None
+        for index in candidates:
+            pr, pg, pb = palette_rgb[index]
+            distance = (pr - r) ** 2 + (pg - g) ** 2 + (pb - b) ** 2
+            if best_distance is None or distance < best_distance:
+                best, best_distance = index, distance
+        color_map[value] = best
+
+    def st_word(pixel):
+        r, g, b = channels(pixel)
+        if not (pixel & 1):
+            return 0
+        r3, g3, b3 = (r * 7 + 15) // 31, (g * 7 + 15) // 31, (b * 7 + 15) // 31
+        return (r3 << 8) | (g3 << 4) | b3
+
+    palette_st = [st_word(p) for p in palette_rgba]
+    palette_st[0] = 0
+    palette_st[15] = 0x0777
+    lines = ['#pragma once', '#include "' + os.path.relpath(
+        Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+        project).replace('\\', '/') + '"']
+    lines.append('static const uint16_t console_atarist_palette[16] = {')
+    lines.append('    ' + ','.join(str(value) for value in palette_st) + '};')
+
+    data_arrays = []
+    total_bytes = 0
+    full_tile = 1
+    for index, item in enumerate(images):
+        width, height = item['width'], item['height']
+        pixels = item['pixels']
+        stride = (width + 1) // 2
+        packed = bytearray(stride * height)
+        for y in range(height):
+            row = pixels[y * width:(y + 1) * width]
+            base = y * stride
+            for x, pixel in enumerate(row):
+                color = 0 if not (pixel & 1) else color_map[pixel]
+                if x & 1:
+                    packed[base + (x >> 1)] |= color << 4
+                else:
+                    packed[base + (x >> 1)] |= color
+        item['native_tile'] = full_tile
+        full_tile += ((width + 15) // 16) * ((height + 15) // 16)
+        item['native_palette'] = index + 1
+        name = f'pixels_{index}'
+        lines.append(f'static const uint8_t {name}[] __attribute__((aligned(4))) = {{')
+        for offset in range(0, len(packed), 32):
+            lines.append('    ' + ','.join(str(value) for value in packed[offset:offset + 32]) + ',')
+        lines.append('};')
+        data_arrays.append(name)
+        total_bytes += len(packed)
+
+    lines.append('static const uint16_t console_native_map_image[] = {' +
+                 ','.join(str(value) for value in (native_map_images or [0])) + '};')
+    lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
+    lines.append('static const uint16_t console_script_tiles[] = {' +
+                 ','.join(str(value) for value in (script_tiles or [0])) + '};')
+    lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    lines.append('static const ConsoleImage console_images[] = {')
+    for index, item in enumerate(images):
+        lines.append(
+            f'    {{{item["width"]},{item["height"]},(const uint16_t*)(const void*){data_arrays[index]},'
+            f'{item["native_tile"]},{item["native_palette"]},NULL}},')
+    lines += ['    {0,0,NULL,0,0,NULL}', '};']
+    for index, asset in enumerate(assets):
+        if asset['advances']:
+            values = asset['advances']
+            lines.append(f'static const uint8_t advances_{index}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                         for i in range(0, len(values), 24))
+            lines.append('};')
+    lines += [f'#define CONSOLE_ASSET_COUNT {len(assets)}',
+              'static const ConsoleAsset console_assets[] = {']
+    for index, asset in enumerate(assets):
+        advances = f'advances_{index}' if asset['advances'] else 'NULL'
+        lines.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},{advances}}},')
+    lines += ['    {0,0,0,NULL}', '};']
+    for index, tilemap in enumerate(maps):
+        for label, values, ctype in (('cells', tilemap['cells'], 'uint32_t'),
+                                     ('solid', tilemap['solid'], 'uint8_t')):
+            lines.append(f'static const {ctype} {label}_{index}[] = {{')
+            wrap = 24 if ctype == 'uint8_t' else 12
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + wrap]) + ','
+                         for i in range(0, len(values), wrap))
+            lines.append('};')
+    lines += [f'#define CONSOLE_MAP_COUNT {len(maps)}',
+              'static const ConsoleMap console_maps[] = {']
+    for index, tilemap in enumerate(maps):
+        lines.append(
+            f'    {{{tilemap["id"]},{tilemap["width"]},{tilemap["height"]},'
+            f'{tilemap["tw"]},{tilemap["th"]},{tilemap["layers"]},'
+            f'cells_{index},solid_{index}}},')
+    lines += ['    {0,0,0,0,0,0,NULL,NULL}', '};', '']
+    (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
+    from make_console_audio import compile_audio
+    unsupported, audio_bytes = compile_audio(
+        declarations, project, 'atarist',
+        Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
+        source=source)
+    payload = {'images': images, 'assets': assets, 'maps': len(maps),
+               'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
+               'audio_bytes': audio_bytes, 'format': 'atarist-4bpp'}
+    (project / 'console_assets.json').write_text(
+        json.dumps(payload, separators=(',', ':')), encoding='utf-8')
+    return payload
+
+
+def _write_pc88_assets(declarations, project, images, assets, maps, native_map_images,
+                       script_tiles, source=None):
+    """Emit 8-colour PC-88 assets as 1:1 planar rows (8 pixels per byte).
+
+    The 640x200 canvas maps the 640x240 world 1:1, so the whole level fits
+    the screen without horizontal scrolling. Definitions live in
+    game_console_assets.c; every image stores four planes (blue, red, green,
+    opacity) and map cells reference 16x16 tile images directly, with
+    transparent tile pixels baked to the sky colour.
+    """
+    palette = ((0, 0, 0), (0, 0, 255), (255, 0, 0), (255, 0, 255),
+               (0, 255, 0), (0, 255, 255), (255, 255, 0), (255, 255, 255))
+    color_cache = {}
+
+    def channels(pixel):
+        return (((pixel >> 11) & 31) * 255 // 31,
+                ((pixel >> 6) & 31) * 255 // 31,
+                ((pixel >> 1) & 31) * 255 // 31)
+
+    def nearest(rgb):
+        best, best_distance = 0, None
+        for index, other in enumerate(palette):
+            distance = sum((a - b) ** 2 for a, b in zip(rgb, other))
+            if best_distance is None or distance < best_distance:
+                best, best_distance = index, distance
+        return best
+
+    def quantize(pixel):
+        if pixel in color_cache:
+            return color_cache[pixel]
+        index = nearest(channels(pixel))
+        color_cache[pixel] = index
+        return index
+
+    sky = nearest((88, 176, 248))
+    map_cells, tile_refs = [], set()
+    for m in maps:
+        cells = []
+        for cell in m['cells']:
+            if cell & 0xE0000000:
+                raise ValueError('PC-88 native maps do not support tile flips')
+            image = cell & 0x00FFFFFF
+            if image:
+                if image > len(images) or image > 255:
+                    raise ValueError('PC-88 map cell image index out of range')
+                cells.append(image)
+                tile_refs.add(image - 1)
+            else:
+                cells.append(0)
+        map_cells.append(cells)
+
+    defs = ['/* Generated PC-88 native assets. */', '#include "game_console_assets.h"', '']
+    defs.append('const uint8_t pc88_rev8[256] = {')
+    rev = [int(f'{v:08b}'[::-1], 2) for v in range(256)]
+    for offset in range(0, 256, 32):
+        defs.append('    ' + ','.join(str(v) for v in rev[offset:offset + 32]) + ',')
+    defs.append('};')
+    defs.append(f'#define CONSOLE_PC88_SKY_COLOR {sky}')
+    defs.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    data_names = ['NULL'] * len(images)
+    total_bytes = 0
+    map_image_set = set(native_map_images)
+    for index, item in enumerate(images):
+        width, height = item['width'], item['height']
+        pixels = item['pixels']
+        if index in map_image_set or (width == 640 and height == 240):
+            continue
+        is_tile = index in tile_refs
+        if is_tile and (width != 16 or height != 16):
+            raise ValueError('PC-88 map tiles must be 16x16 images')
+        stride = (width + 7) // 8
+        row_bytes = stride * 2
+        plane_size = row_bytes * height
+        planes = [bytearray(plane_size) for _ in range(3)]
+        for y in range(height):
+            for bx in range(stride):
+                x0 = bx * 8
+                opaque_bits = 0
+                colors = []
+                for k in range(8):
+                    x = x0 + k
+                    if x >= width:
+                        continue
+                    pixel = pixels[y * width + x]
+                    opaque = bool(pixel & 1)
+                    if opaque or is_tile:
+                        opaque_bits |= 0x80 >> k
+                    if not opaque:
+                        color = sky if is_tile else 0
+                    else:
+                        color = quantize(pixel)
+                    colors.append((k, color))
+                for plane in range(3):
+                    src_bits = 0
+                    for k, color in colors:
+                        if (color >> plane) & 1:
+                            src_bits |= 0x80 >> k
+                    base = y * row_bytes + bx * 2
+                    planes[plane][base] = opaque_bits
+                    planes[plane][base + 1] = src_bits
+        raw = b''.join(planes)
+        total_bytes += len(raw)
+        name = f'pc88_img_{index}'
+        data_names[index] = name
+        defs.append(f'const uint8_t {name}[] = {{')
+        for offset in range(0, len(raw), 24):
+            defs.append('    ' + ','.join(str(v) for v in raw[offset:offset + 24]) + ',')
+        defs.append('};')
+
+    defs.append('const uint8_t *const pc88_image_data[] = {')
+    for name in data_names:
+        defs.append(f'    {name},')
+    defs.append('};')
+    defs.append('const ConsoleImage console_images[] = {')
+    for index, item in enumerate(images):
+        name = data_names[index]
+        pointer = 'NULL' if name == 'NULL' else name
+        defs.append(f'    {{{item["width"]},{item["height"]},{pointer},0,0,NULL}},')
+    defs += ['    {0,0,NULL,0,0,NULL}', '};']
+    defs.append('const uint16_t console_script_tiles[] = {' +
+                ','.join(str(v) for v in (script_tiles or [0])) + '};')
+    for index, asset in enumerate(assets):
+        if asset['advances']:
+            defs.append(f'const uint8_t advances_{index}[] = {{')
+            defs.extend('    ' + ','.join(str(v) for v in asset['advances'][i:i + 24]) + ','
+                        for i in range(0, len(asset['advances']), 24))
+            defs.append('};')
+    defs.append('const ConsoleAsset console_assets[] = {')
+    for index, asset in enumerate(assets):
+        advances = f'advances_{index}' if asset['advances'] else 'NULL'
+        defs.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},{advances}}},')
+    defs += ['    {0,0,0,NULL}', '};']
+    for index, m in enumerate(maps):
+        cells = map_cells[index] or [0]
+        defs.append(f'static const uint8_t pc88_cells_{index}[{len(cells)}] = {{')
+        defs.extend('    ' + ','.join(str(v) for v in cells[i:i + 24]) + ','
+                    for i in range(0, len(cells), 24))
+        defs.append('};')
+        solid = m['solid'] or [0]
+        defs.append(f'static const uint8_t solid_{index}[{len(solid)}] = {{')
+        defs.extend('    ' + ','.join(str(v) for v in solid[i:i + 24]) + ','
+                    for i in range(0, len(solid), 24))
+        defs.append('};')
+    defs.append('const uint8_t *const pc88_map_cells[] = {')
+    if maps:
+        for index in range(len(maps)):
+            defs.append(f'    pc88_cells_{index},')
+    else:
+        defs.append('    NULL,')
+    defs.append('};')
+    defs.append('const ConsoleMap console_maps[] = {')
+    for index, m in enumerate(maps):
+        defs.append(
+            f'    {{{m["id"]},{m["width"]},{m["height"]},{m["tw"]},{m["th"]},'
+            f'{m["layers"]},NULL,solid_{index}}},')
+    defs += ['    {0,0,0,0,0,0,NULL,NULL}', '};']
+    defs.append('const uint16_t console_native_map_image[] = {' +
+                ','.join(str(v) for v in (native_map_images or [0])) + '};')
+    defs.append('')
+    (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
+
+    lines = ['#pragma once', '#include "' + os.path.relpath(
+        Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+        project).replace('\\', '/') + '"']
+    lines.append(f'#define CONSOLE_PC88_SKY_COLOR {sky}')
+    lines.append('extern const uint8_t pc88_rev8[256];')
+    lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    lines.append('extern const uint8_t *const pc88_image_data[];')
+    lines.append('extern const ConsoleImage console_images[];')
+    lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
+    lines.append('extern const uint16_t console_script_tiles[];')
+    lines.append(f'#define CONSOLE_ASSET_COUNT {len(assets)}')
+    for index, asset in enumerate(assets):
+        if asset['advances']:
+            lines.append(f'extern const uint8_t advances_{index}[];')
+    lines.append('extern const ConsoleAsset console_assets[];')
+    lines.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
+    lines.append('extern const uint8_t *const pc88_map_cells[];')
+    lines.append('extern const ConsoleMap console_maps[];')
+    lines.append('extern const uint16_t console_native_map_image[];')
+    lines.append('')
+    (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
+    from make_console_audio import compile_audio
+    unsupported, audio_bytes = compile_audio(
+        declarations, project, 'pc88',
+        Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
+        source=source)
+    payload = {'images': [{'width': item['width'], 'height': item['height']}
+                          for item in images],
+               'assets': assets, 'maps': len(maps),
+               'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
+               'audio_bytes': audio_bytes, 'format': 'pc88-3bpp'}
+    (project / 'console_assets.json').write_text(
+        json.dumps(payload, separators=(',', ':')), encoding='utf-8')
+    return payload
+
+
 def compile_assets(source, data, project, port, java=None, native_maps=False):
     count = struct.unpack_from('<H', data, 10)[0]
     declarations = []
@@ -64,7 +404,9 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             # background strips; 8/16-bit OAM ports still require 16x16.
             if native_maps and port not in ('dreamcast', 'n64', 'saturn', 'msdos', 'portmaster', 'wasm',
                                            'gamecube', 'wii', 'nds', '3ds', 'switch',
-                                           'ps2', 'psp', 'xbox', 'android') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
+                                           'ps2', 'psp', 'xbox', 'android',
+                                           'ngage', 'vita', 'vb', 'playdate', 'gw_stm32',
+                                           'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
                 raise ValueError(f'Native {port} sprites must be 16x16: {path}')
             assets.append({'id': ident, 'type': kind, 'image': image(rows), 'advances': None})
         elif kind == 5:
@@ -174,9 +516,16 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             native_map_images.append(len(images))
             images.append({'width': 640, 'height': 240, 'pixels': pixels})
 
+    if port == 'atarist':
+        return _write_atarist_assets(declarations, project, images, assets, maps,
+                                     native_map_images, script_tiles, source)
+    if port == 'pc88':
+        return _write_pc88_assets(declarations, project, images, assets, maps,
+                                  native_map_images, script_tiles, source)
+
     native_tile = 1
     native_tile_maps = None
-    if port == 'neogeo':
+    if port in ('neogeo', 'neogeocd'):
         if any(item['height'] > 512 for item in images):
             raise ValueError('Neo Geo images cannot exceed one 32-tile hardware strip vertically (512 pixels).')
         from pack_neogeo import crom_images
@@ -184,7 +533,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
         if len(images) > 254 or max((max(mapping, default=0) for mapping in native_tile_maps), default=0) >= 65536:
             raise ValueError('Neo Geo assets exceed 65536 native tiles or 254 image palettes.')
     for index, item in enumerate(images):
-        if port == 'neogeo' and item['height'] > 512:
+        if port in ('neogeo', 'neogeocd') and item['height'] > 512:
             raise ValueError('Neo Geo images cannot exceed one 32-tile hardware strip vertically (512 pixels).')
         if native_tile_maps is not None:
             item['native_tile_map'] = native_tile_maps[index]
@@ -235,13 +584,22 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             lines.append(f'#define PIXELS_{i} pixels_{i}')
             lines.append('#elif defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_PORTMASTER) || defined(MACONDO_NATIVE_WASM) || '
                          'defined(MACONDO_NATIVE_GAMECUBE) || defined(MACONDO_NATIVE_WII) || defined(MACONDO_NATIVE_3DS) || '
-                         'defined(MACONDO_NATIVE_SWITCH) || defined(MACONDO_NATIVE_XBOX) || defined(MACONDO_NATIVE_ANDROID)')
+                         'defined(MACONDO_NATIVE_SWITCH) || defined(MACONDO_NATIVE_XBOX) || defined(MACONDO_NATIVE_ANDROID) || '
+                         'defined(MACONDO_NATIVE_NGAGE) || defined(MACONDO_NATIVE_VITA) || defined(MACONDO_NATIVE_PLAYDATE) || '
+                         'defined(MACONDO_NATIVE_GW_STM32) || defined(MACONDO_NATIVE_NEOGEOCD) || defined(MACONDO_NATIVE_SEGACD) || '
+                         'defined(MACONDO_NATIVE_ATARIST) || defined(MACONDO_NATIVE_SEGA32X)')
             rgb565 = [((p >> 11) << 11) | (((p >> 6) & 31) << 6) | (((p >> 6) & 1) << 5) | ((p >> 1) & 31) for p in item['pixels']]
             array(f'pixels_{i}', rgb565, 'uint16_t', True)
             lines.append(f'#define PIXELS_{i} pixels_{i}')
             lines.append('#elif defined(MACONDO_NATIVE_NDS) || defined(MACONDO_NATIVE_PS2) || defined(MACONDO_NATIVE_PSP)')
             bgr555 = [0x8000 | ((p >> 11) & 31) | (((p >> 6) & 31) << 5) | (((p >> 1) & 31) << 10) for p in item['pixels']]
             array(f'pixels_{i}', bgr555, 'uint16_t', True)
+            lines.append(f'#define PIXELS_{i} pixels_{i}')
+        if port == 'fmtowns':
+            lines.append('#elif defined(MACONDO_NATIVE_FMTOWNS)')
+            grb555 = [((0x8000 | (((p >> 6) & 31) << 10) | ((p >> 11) << 5) | ((p >> 1) & 31))
+                       if (p & 1) else 0) for p in item['pixels']]
+            array(f'pixels_{i}', grb555, 'uint16_t', True)
             lines.append(f'#define PIXELS_{i} pixels_{i}')
         lines.append('#elif !defined(MACONDO_NEOGEO)')
         array(f'pixels_{i}', item['pixels'], 'uint16_t', True)

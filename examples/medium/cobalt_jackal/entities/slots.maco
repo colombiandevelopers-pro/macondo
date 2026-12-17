@@ -1,0 +1,15 @@
+// Dummy blueprints reserving engine entity types 1 and 2.
+// Declared (and never spawned) so the legacy auto enemy pacer and coin
+// updater leave Cobalt Jackal's script-driven enemies alone.
+// Entity declarations live at the end of the include order (after functions).
+ENTITY SlotEnemy {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY SlotItem {
+    ON_CREATE {
+        graph = 0;
+    }
+}

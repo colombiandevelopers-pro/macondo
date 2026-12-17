@@ -819,17 +819,13 @@ static uint8_t key_mask(uint8_t key) {
         case 1: return J_RIGHT;
         case 2: return J_UP;
         case 3: return J_DOWN;
-        case 4: return J_A | J_B;
-#if defined(__TARGET_gb)
-        case 5: return J_START;
-        case 6: return J_START | J_SELECT;
-#elif defined(__TARGET_gg)
-        case 5: return J_START;
-        case 6: return J_START | J_A;
-#else
+        /* Separate action buttons on every GBDK target (GB / GBC / SMS / GG):
+           FIRE = A (jump/action), ESC = B (fire/aim/secondary), ENTER = Start.
+           Previously A and B were merged into FIRE and ESC reused Start, which
+           made B jump instead of firing in run-and-gun scripts. */
+        case 4: return J_A;
         case 5: return J_B;
-        case 6: return J_A | J_B;
-#endif
+        case 6: return J_START;
         default: return 0;
     }
 }

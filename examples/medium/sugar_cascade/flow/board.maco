@@ -1,5 +1,6 @@
-// Minimal shared swap helper; scan_matches lives in BoardScanner entity so NES
-// keeps it in an 8 KiB R7 bank rather than the 16 KiB fixed runtime window.
+// Shared swap, mark-clearing and compact move/match helpers used by the board
+// workers; scan_matches lives in BoardScanner so NES keeps it in an 8 KiB R7
+// bank rather than the 16 KiB fixed runtime window.
 FUNCTION swap_cells() {
     s0 = board[swap_a];
     s1 = board[swap_b];
@@ -19,26 +20,116 @@ FUNCTION clear_marks() {
     match_count = 0;
 }
 
+// Sets s5 = 1 when cell bi belongs to a horizontal or vertical run of 3+.
+FUNCTION cell_has_match() {
+    s5 = 0;
+    s0 = board[bi] % 10;
+    if ((s0 >= 1) & (s0 <= 6)) {
+        br = bi / BOARD_COLS;
+        bc = bi % BOARD_COLS;
+        s1 = 1;
+        s2 = 1;
+        while ((bc + s2 < BOARD_COLS) & (board[bi + s2] % 10 == s0)) {
+            s1 += 1;
+            s2 += 1;
+        }
+        s2 = 1;
+        while ((bc - s2 >= 0) & (board[bi - s2] % 10 == s0)) {
+            s1 += 1;
+            s2 += 1;
+        }
+        if (s1 >= 3) {
+            s5 = 1;
+        }
+        s1 = 1;
+        s2 = 1;
+        while ((br + s2 < BOARD_ROWS) & (board[bi + s2 * BOARD_COLS] % 10 == s0)) {
+            s1 += 1;
+            s2 += 1;
+        }
+        s2 = 1;
+        while ((br - s2 >= 0) & (board[bi - s2 * BOARD_COLS] % 10 == s0)) {
+            s1 += 1;
+            s2 += 1;
+        }
+        if (s1 >= 3) {
+            s5 = 1;
+        }
+    }
+}
+
+// Tests one edge swap (swap_a, swap_b): sets move_ok = 1 when legal.
+FUNCTION test_swap() {
+    s3 = board[swap_a];
+    s4 = board[swap_b];
+    move_ok = (((s3 % 10) == 7) | ((s4 % 10) == 7)) | ((((s3 / 10) % 10) > 0) & (((s4 / 10) % 10) > 0));
+    if (move_ok == 0) {
+        board[swap_a] = s4;
+        board[swap_b] = s3;
+        bi = swap_a;
+        call(cell_has_match);
+        if (s5 == 0) {
+            bi = swap_b;
+            call(cell_has_match);
+        }
+        move_ok = s5;
+        board[swap_a] = s3;
+        board[swap_b] = s4;
+    }
+}
+
 #if MACONDO_DESKTOP
 FUNCTION setup_desktop_tilemap() {
     load_resource(tile, TILE_SWEEP);
     map_create(20, 15, 3);
+    // Quilted two-tone wallpaper.
+    br = 0;
+    while (br < 15) {
+        bc = 0;
+        while (bc < 20) {
+            if ((bc + br) % 2 == 0) {
+                map_set(bc, br, 13);
+            }
+            bc += 1;
+        }
+        br += 1;
+    }
+    // Candy-shop wall accents.
+    map_set(2, 2, 15);
+    map_set(17, 2, 15);
+    map_set(3, 11, 16);
+    map_set(16, 11, 16);
+    if (level == 0) {
+        map_set(2, 6, 16);
+        map_set(17, 6, 16);
+    }
+    // Checkerboard toffee-wood counter.
     bc = 0;
     while (bc < 20) {
-        map_set(bc, 13, 4);
-        map_set(bc, 14, 4);
+        if (bc % 2 == 0) {
+            map_set(bc, 13, 14);
+            map_set(bc, 14, 4);
+        } else {
+            map_set(bc, 13, 4);
+            map_set(bc, 14, 14);
+        }
         bc += 1;
     }
-    bc = 6;
-    while (bc <= 13) {
-        map_set(bc, 3, 2);
-        map_set(bc, 9, 2);
+    // Ornate bevelled gold frame around the 6x5 board.
+    map_set(6, 3, 5);
+    map_set(13, 3, 7);
+    map_set(6, 9, 10);
+    map_set(13, 9, 12);
+    bc = 7;
+    while (bc <= 12) {
+        map_set(bc, 3, 6);
+        map_set(bc, 9, 11);
         bc += 1;
     }
     br = 4;
     while (br <= 8) {
-        map_set(6, br, 2);
-        map_set(13, br, 2);
+        map_set(6, br, 8);
+        map_set(13, br, 9);
         bc = 7;
         while (bc <= 12) {
             map_set(bc, br, 1);

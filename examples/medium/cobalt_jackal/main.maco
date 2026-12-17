@@ -1,0 +1,135 @@
+﻿// COBALT JACKAL
+// Original run-and-gun vertical slice (Contra-inspired, 256x240 design grid).
+//
+// Features: custom 60 Hz player physics (instant run, variable jump, ball
+// hitbox, crouch, one-way platforms, 8-direction aim), modular weapons
+// (Rifle / 5-way Spread / piercing Laser) over a 16-slot projectile pool,
+// forward-only camera, tilemap hazards/pits, runner soldiers and 8-angle
+// turrets, weapon pickups, lives/respawn, HUD and end screens.
+//
+// Targets: Game Boy (gb), Neo Geo Pocket Color (ngpc), Super Nintendo (snes)
+// and desktop P-code.  Resources and platform code are selected with #if;
+// gameplay modules live in config/, world/, entities/ and flow/.
+
+#include "config/constants.maco"
+#include "config/game_state.maco"
+#include "config/data_structures.maco"
+
+// ---------------------------------------------------------------------------
+// Conditional resources
+//   GB / GBC / NGPC : three-tone sprites + GB tile sheet + _gb Tiled map
+//                     + .m8t audio
+//   SNES            : colour sprites + flat SNES tile sheet + _snes map
+//                     + .m8t audio (converted to BRR by the exporter)
+//   Desktop         : colour sprites + colour tiles + script-generated map
+//                     + WAV audio
+// ---------------------------------------------------------------------------
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_NGPC || MACONDO_GG || MACONDO_SMS
+ASSET sprite SPR_PLAYER_IDLE "assets/gb/player_idle.bmp";
+ASSET sprite SPR_PLAYER_RUN1 "assets/gb/player_run1.bmp";
+ASSET sprite SPR_PLAYER_RUN2 "assets/gb/player_run2.bmp";
+ASSET sprite SPR_PLAYER_BALL "assets/gb/player_ball.bmp";
+ASSET sprite SPR_PLAYER_CROUCH "assets/gb/player_crouch.bmp";
+ASSET sprite SPR_AIM_MARKER "assets/gb/aim_marker.bmp";
+ASSET sprite SPR_BULLET_RIFLE "assets/gb/bullet_rifle.bmp";
+ASSET sprite SPR_BULLET_SPREAD "assets/gb/bullet_spread.bmp";
+ASSET sprite SPR_BULLET_LASER_H "assets/gb/bullet_laser_h.bmp";
+ASSET sprite SPR_BULLET_LASER_V "assets/gb/bullet_laser_v.bmp";
+ASSET sprite SPR_BULLET_ENEMY "assets/gb/bullet_enemy.bmp";
+ASSET sprite SPR_RUNNER1 "assets/gb/runner1.bmp";
+ASSET sprite SPR_RUNNER2 "assets/gb/runner2.bmp";
+ASSET sprite SPR_TURRET_0 "assets/gb/turret_0.bmp";
+ASSET sprite 24 "assets/gb/turret_1.bmp";
+ASSET sprite 25 "assets/gb/turret_2.bmp";
+ASSET sprite 26 "assets/gb/turret_3.bmp";
+ASSET sprite 27 "assets/gb/turret_4.bmp";
+ASSET sprite 28 "assets/gb/turret_5.bmp";
+ASSET sprite 29 "assets/gb/turret_6.bmp";
+ASSET sprite 30 "assets/gb/turret_7.bmp";
+ASSET sprite SPR_PICKUP_S "assets/gb/pickup_s.bmp";
+ASSET sprite SPR_PICKUP_L "assets/gb/pickup_l.bmp";
+ASSET sprite SPR_EXPLOSION1 "assets/gb/explosion1.bmp";
+ASSET sprite SPR_EXPLOSION2 "assets/gb/explosion2.bmp";
+ASSET sprite SPR_MUZZLE "assets/gb/muzzle.bmp";
+#else
+ASSET sprite SPR_PLAYER_IDLE "assets/player_idle.bmp";
+ASSET sprite SPR_PLAYER_RUN1 "assets/player_run1.bmp";
+ASSET sprite SPR_PLAYER_RUN2 "assets/player_run2.bmp";
+ASSET sprite SPR_PLAYER_BALL "assets/player_ball.bmp";
+ASSET sprite SPR_PLAYER_CROUCH "assets/player_crouch.bmp";
+ASSET sprite SPR_AIM_MARKER "assets/aim_marker.bmp";
+ASSET sprite SPR_BULLET_RIFLE "assets/bullet_rifle.bmp";
+ASSET sprite SPR_BULLET_SPREAD "assets/bullet_spread.bmp";
+ASSET sprite SPR_BULLET_LASER_H "assets/bullet_laser_h.bmp";
+ASSET sprite SPR_BULLET_LASER_V "assets/bullet_laser_v.bmp";
+ASSET sprite SPR_BULLET_ENEMY "assets/bullet_enemy.bmp";
+ASSET sprite SPR_RUNNER1 "assets/runner1.bmp";
+ASSET sprite SPR_RUNNER2 "assets/runner2.bmp";
+ASSET sprite SPR_TURRET_0 "assets/turret_0.bmp";
+ASSET sprite 24 "assets/turret_1.bmp";
+ASSET sprite 25 "assets/turret_2.bmp";
+ASSET sprite 26 "assets/turret_3.bmp";
+ASSET sprite 27 "assets/turret_4.bmp";
+ASSET sprite 28 "assets/turret_5.bmp";
+ASSET sprite 29 "assets/turret_6.bmp";
+ASSET sprite 30 "assets/turret_7.bmp";
+ASSET sprite SPR_PICKUP_S "assets/pickup_s.bmp";
+ASSET sprite SPR_PICKUP_L "assets/pickup_l.bmp";
+ASSET sprite SPR_EXPLOSION1 "assets/explosion1.bmp";
+ASSET sprite SPR_EXPLOSION2 "assets/explosion2.bmp";
+ASSET sprite SPR_MUZZLE "assets/muzzle.bmp";
+#endif
+
+#if MACONDO_DESKTOP
+// The desktop VM gets solids from config/script_maps.maco, not Tiled JSON.
+ASSET tile TILE_LEVEL "assets/tiles.png";
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_NGPC || MACONDO_GG || MACONDO_SMS
+ASSET tile TILE_LEVEL "assets/gb/tiles.png";
+ASSET tiled MAP_LEVEL "maps/level_gb.json";
+#elif MACONDO_SNES
+ASSET tile TILE_LEVEL "assets/snes_tiles.png";
+ASSET tiled MAP_LEVEL "maps/level_snes.json";
+#else
+ASSET tile TILE_LEVEL "assets/tiles.png";
+ASSET tiled MAP_LEVEL "maps/level.json";
+#endif
+
+#if MACONDO_LOW_RESOURCE
+// Tone ports share one effect channel and one music loop.
+ASSET sound SFX_SHOT "assets/sfx.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_SHOT "assets/shot.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_HURT "assets/hurt.wav";
+ASSET sound SFX_POWER "assets/power.wav";
+ASSET sound SFX_CLEAR "assets/clear.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+// ---------------------------------------------------------------------------
+// Gameplay modules.  Macondo requires every FUNCTION block to be compiled
+// before the first ENTITY declaration, and entity type IDs are assigned in
+// order of first appearance (spawn references included):
+//   1. reserved_types registers CameraAnchor / SlotEnemy / SlotItem (0..2)
+//   2. all logic modules (player, collision, weapons, enemies, pickups,
+//      camera, mission setup)
+//   3. ENTITY declarations (slots, then actors)
+// ---------------------------------------------------------------------------
+#include "entities/reserved_types.maco"
+#include "entities/player.maco"
+#include "world/collision.maco"
+#include "entities/weapons.maco"
+#include "entities/enemy_runner.maco"
+#include "entities/enemy_turret.maco"
+#include "config/level_data.maco"
+#if MACONDO_DESKTOP
+#include "config/script_maps.maco"
+#endif
+#include "flow/mission.maco"
+#include "entities/slots.maco"
+#include "entities/actors.maco"
+
+WORLD {
+    call(mission_start);
+}

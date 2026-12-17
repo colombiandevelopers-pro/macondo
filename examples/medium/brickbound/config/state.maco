@@ -1,0 +1,86 @@
+// Global gameplay state.  Macondo functions share globals, so the script
+// keeps its budgets small: 61 variables (limit 64) and 55 array cells
+// (limit 64 on GB and NGPC).
+
+int game_state = 0;        // 0 title, 1 playing, 2 stage clear, 3 game over
+int score = 0;
+int coins = 0;
+int lives = 3;
+int time_left = 300;
+int frame_counter = 0;
+int camera_x = 0;
+
+// Player: pl_x is centre X, pl_y is feet Y (both fixed point).
+int pl_x = 512;
+int pl_y = 3328;
+int pl_vx = 0;
+int pl_vy = 0;
+int pl_power = 0;
+int pl_invuln = 0;
+int pl_face = 0;           // 0 right, 1 left
+int pl_on_ground = 1;
+
+// Animated tiles and coin popup.
+int bump_cell = 0;
+int bump_timer = 0;
+int bump_kind = 0;         // 0 brick, 1 used block
+int coin_cell = 0;
+int coin_t = 0;
+
+// Emerging power-up: 0 none, 1 mushroom, 2 fire flower.
+int pu_state = 0;
+int pu_x = 0;
+int pu_y = 0;
+int pu_vx = 0;
+int pu_vy = 0;
+
+// Generic AABB actor registers (center X, feet Y, half width, height,
+// velocity X/Y, collision result).
+int ax = 0;
+int ay = 0;
+int ahw = 0;
+int ah = 0;
+int avx = 0;
+int avy = 0;
+int hit_x = 0;
+int hit_y = 0;             // 1 landed, -1 ceiling
+int hit_key = 0;
+
+// Tile probe registers.
+int qtx = 0;
+int qty = 0;
+int qkind = 0;             // 0 air, 1 solid, 2 brick, 3 ?coin, 4 ?power, 5 used
+int chk_fx = 0;
+int chk_top = 0;
+int chk_bot = 0;
+int chk_solid = 0;
+
+// Scratch registers.  tmp_d and tmp_j are reserved as outer loop indices in
+// the collision-heavy update loops because the tile probe uses tmp_a..tmp_c
+// and tmp_i as its own leaf scratch.
+int tmp_i = 0;
+int tmp_j = 0;
+int tmp_a = 0;
+int tmp_b = 0;
+int tmp_c = 0;
+int tmp_d = 0;
+
+// ---- arrays (55 cells total) -------------------------------------------
+// Special blocks: low 10 bits hold (ty << 6) | tx, bits 10..12 hold kind.
+int blocks[11];
+// Enemies: 4 slots, centre X, feet Y, velocities, packed kind/state/timer.
+int ex[4];
+int ey[4];
+int evx[4];
+int evy[4];
+int est[4];
+// Fireballs: 2 slots; fx < 0 means inactive.
+int fx[2];
+int fy[2];
+int fvx[2];
+int fvy[2];
+// Brick debris: 4 particles; py < 0 means inactive.
+int px[4];
+int py[4];
+int pvx[4];
+int pvy[4];

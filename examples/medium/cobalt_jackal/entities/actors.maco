@@ -1,0 +1,323 @@
+// COBALT JACKAL - entity declarations.
+// All FUNCTION blocks are compiled before these ENTITY blocks (Macondo rule),
+// so the logic lives in the earlier modules.
+//
+// Scratch hand-off between events and logic functions (see game_state.maco):
+//   Runner ON_UPDATE : s14 x, s15 feet_y, s16 vx, s17 vy, s18 remove
+//   Turret ON_UPDATE : s20 x, s21 y, s22 timer, s23 hp, s24 hit_cd,
+//                      s25 aim octant, s26 remove
+//   Pickup ON_UPDATE : s14 x, s15 bobbed y, s16 base y, s17 kind,
+//                      s18 bob phase, s19 remove
+//   s23 doubles as the spawn parameter for Runner direction and Pickup kind
+//   (only read inside ON_CREATE, before any of those bodies run).
+
+// ---------------------------------------------------------------------------
+// CameraAnchor (engine type 0, invisible): drives the camera and the runner
+// director.  x = camera_x + VIEW_W/2 makes the engine's centred follow scroll
+// equal to camera_x on every target (320-wide and 160-wide viewports).
+// ---------------------------------------------------------------------------
+ENTITY CameraAnchor {
+    ON_CREATE {
+        graph = 0;
+        x = camera_x + (VIEW_W / 2);
+        y = 120;
+    }
+
+    ON_UPDATE {
+        if (game_state == GAME_PLAY) {
+            // Forward-only camera: advance when the player crosses the push
+            // line, never scroll backwards.
+            if (player_x - camera_x > CAMERA_PUSH) {
+                camera_x = player_x - CAMERA_PUSH;
+            }
+            if (camera_x < 0) {
+                camera_x = 0;
+            }
+            if (camera_x > CAMERA_MAX) {
+                camera_x = CAMERA_MAX;
+            }
+            // Runner director: one runner at a screen edge every
+            // RUNNER_INTERVAL frames while below RUNNER_LIMIT.
+            if (runner_spawn_timer > 0) {
+                runner_spawn_timer -= 1;
+            }
+            if (runner_spawn_timer == 0) {
+                if (runners_alive < RUNNER_LIMIT) {
+                    s24 = camera_x + VIEW_W + 8;
+                    s23 = -1;
+                    if ((runner_serial & 1) == 1) {
+                        if (camera_x >= 24) {
+                            s24 = camera_x - 8;
+                            s23 = 1;
+                        }
+                    }
+                    if (s24 > WORLD_PX_W - 20) {
+                        s24 = camera_x - 8;
+                        s23 = 1;
+                        if (s24 < 24) {
+                            s24 = camera_x + VIEW_W - 16;
+                            s23 = -1;
+                        }
+                    }
+                    spawn(Runner, s24, 200);
+                    runner_serial += 1;
+                    runner_spawn_timer = RUNNER_INTERVAL;
+                } else {
+                    runner_spawn_timer = 20;
+                }
+            }
+            game_frame += 1;
+        } else {
+            s23 = 0;
+            if (key_pressed(FIRE)) {
+                s23 = 1;
+            }
+            if (key_pressed(ENTER)) {
+                s23 = 1;
+            }
+            if (s23 == 1) {
+                clear_scene();
+                call(mission_setup);
+                call(mission_spawn_actors);
+            }
+        }
+        x = camera_x + (VIEW_W / 2);
+        y = 120;
+        graph = 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Player: custom physics + weapons + HUD/end screens.
+//   feet anchor (player_x, player_y) -> entity y = feet - height/2
+// ---------------------------------------------------------------------------
+ENTITY Player {
+    ON_CREATE {
+        player_x = x;
+        player_y = y;
+        player_vx = 0;
+        player_vy = 0;
+        player_state = PSTATE_IDLE;
+        player_facing = FACE_RIGHT;
+        player_aim = AIM_RIGHT;
+        player_grounded = 0;
+        player_onway = 0;
+        player_jump_hold = PLAYER_JUMP_HOLD;
+        player_graph = SPR_PLAYER_IDLE;
+        call(p_apply_stance);
+        ent_state[ENT_SLOT_PLAYER] = EK_PLAYER;
+        x = player_x;
+        y = player_y - (player_h / 2);
+        graph = player_graph;
+        flip = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state == GAME_PLAY) {
+            call(p_tick);
+            if (player_x >= GOAL_X) {
+                game_state = GAME_CLEAR;
+                play_sound(SFX_CLEAR);
+            }
+            call(projectiles_update);
+            if (game_state == GAME_PLAY) {
+                call(player_process_damage);
+            }
+            call(player_render_layer);
+            if (player_invuln > 0) {
+                player_invuln -= 1;
+            }
+            // Pose selection (rectangle sprite that matches the AABB).
+            if (player_state == PSTATE_CROUCH) {
+                player_graph = SPR_PLAYER_CROUCH;
+            } else {
+                if (player_grounded == 0) {
+                    player_graph = SPR_PLAYER_BALL;
+                } else {
+                    if (player_state == PSTATE_RUN) {
+                        player_graph = SPR_PLAYER_RUN1;
+                        if ((game_frame >> 2) & 1) {
+                            player_graph = SPR_PLAYER_RUN2;
+                        }
+                    } else {
+                        player_graph = SPR_PLAYER_IDLE;
+                    }
+                }
+            }
+        } else {
+            // Frozen end screen: keep HUD / message visible, hide the player.
+            call(player_render_layer);
+        }
+        x = player_x;
+        y = player_y - (player_h / 2);
+        graph = player_graph;
+        flip = player_facing;
+        if (player_grounded == 0) {
+            // Contra-style somersault spin in mid-air.
+            flip = (game_frame >> 2) & 1;
+        }
+        if (player_invuln > 0) {
+            if ((player_invuln % 16) < 8) {
+                graph = 0;
+            }
+        }
+        if (game_state != GAME_PLAY) {
+            graph = 0;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Runner soldier: v0 = vx (+/-RUNNER_SPEED), v1 = vy, flip = facing.
+// Spawn parameter: s23 = initial direction (-1 left, +1 right).
+// ---------------------------------------------------------------------------
+ENTITY Runner {
+    ON_CREATE {
+        runners_alive += 1;
+        s14 = x;
+        s15 = y + 8;
+        s16 = s23 * RUNNER_SPEED;
+        s17 = 0;
+        v0 = s16;
+        v1 = 0;
+        flip = 0;
+        if (s16 < 0) {
+            flip = 1;
+        }
+        graph = SPR_RUNNER1;
+        x = s14;
+        y = s15 - 8;
+    }
+
+    ON_UPDATE {
+        if (game_state == GAME_PLAY) {
+            s14 = x;
+            s15 = y + 8;
+            s16 = v0;
+            s17 = v1;
+            call(runner_tick);
+            if (s18 > 0) {
+                if (s18 == 2) {
+                    draw_sprite(SPR_EXPLOSION1, s14 - camera_x, s15 - 8 - CAM_Y);
+                }
+                runners_alive -= 1;
+                destroy();
+            } else {
+                v0 = s16;
+                v1 = s17;
+                x = s14;
+                y = s15 - 8;
+                graph = SPR_RUNNER1;
+                if ((game_frame >> 3) & 1) {
+                    graph = SPR_RUNNER2;
+                }
+                flip = 0;
+                if (s16 < 0) {
+                    flip = 1;
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Fixed turret: v0 = fire timer | (hit cooldown << 8), v1 = HP,
+// graph = SPR_TURRET_0 + aim octant (0..7).
+// ---------------------------------------------------------------------------
+ENTITY Turret {
+    ON_CREATE {
+        graph = SPR_TURRET_0;
+        v0 = 40;
+        v1 = TURRET_HP;
+        flip = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state == GAME_PLAY) {
+            s20 = x;
+            s21 = y;
+            s22 = v0 & 0xFF;
+            s24 = (v0 >> 8) & 0xFF;
+            s23 = v1;
+            call(turret_tick);
+            v0 = s22 + (s24 << 8);
+            v1 = s23;
+            if (s26 > 0) {
+                if (s26 == 2) {
+                    draw_sprite(SPR_EXPLOSION1, s20 - camera_x, s21 - CAM_Y);
+                }
+                destroy();
+            } else {
+                graph = SPR_TURRET_0 + s25;
+                x = s20;
+                y = s21;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Weapon pickup: v0 = kind (S / L), v1 = base centre Y for the bob.
+// Spawn parameter: s23 = pickup kind.
+// ---------------------------------------------------------------------------
+ENTITY Pickup {
+    ON_CREATE {
+        v0 = s23;
+        v1 = y;
+        graph = SPR_PICKUP_S;
+        if (s23 == PICKUP_KIND_L) {
+            graph = SPR_PICKUP_L;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state == GAME_PLAY) {
+            s14 = x;
+            s17 = v0;
+            s16 = v1;
+            s18 = (game_frame >> 3) & 3;
+            s15 = s16;
+            if (s18 == 1) {
+                s15 = s16 - 1;
+            }
+            if (s18 == 2) {
+                s15 = s16 - 2;
+            }
+            if (s18 == 3) {
+                s15 = s16 - 1;
+            }
+            s19 = 0;
+            // Collect on AABB overlap with the player's current box.
+            if (s14 + 5 > pbox_l) {
+                if (pbox_r > s14 - 5) {
+                    if (s15 + 5 > pbox_t) {
+                        if (pbox_b > s15 - 5) {
+                            if (s17 == PICKUP_KIND_S) {
+                                weapon = WEAPON_SPREAD;
+                            }
+                            if (s17 == PICKUP_KIND_L) {
+                                weapon = WEAPON_LASER;
+                            }
+                            score += 50;
+                            play_sound(SFX_POWER);
+                            s19 = 1;
+                        }
+                    }
+                }
+            }
+            // Missed pickup: destroy once the camera has moved past it.
+            if (s14 < camera_x - 24) {
+                s19 = 1;
+            }
+            if (s19 == 1) {
+                destroy();
+            } else {
+                graph = SPR_PICKUP_S;
+                if (s17 == PICKUP_KIND_L) {
+                    graph = SPR_PICKUP_L;
+                }
+                y = s15;
+            }
+        }
+    }
+}

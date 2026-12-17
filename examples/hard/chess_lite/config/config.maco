@@ -37,7 +37,7 @@
 #endif
 // 8-bit tile-overlay targets: pieces live in a 16x16 Tiled board and only the
 // cursor, selection frame and thinking spinner are hardware sprites.
-#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES || MACONDO_SMS || MACONDO_GG
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES || MACONDO_SMS || MACONDO_GG || MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_C64 || MACONDO_WSWAN
 #define CHESS_TILE_MODE 1
 #else
 #define CHESS_TILE_MODE 0
@@ -86,6 +86,17 @@
 #define GX 16
 #define GY 14
 #define UI_COLS 20
+#elif MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO
+// TMS9918: 32x24 8x8 character grid.  GY=10 leaves a two-pixel gap between
+// the 8-pixel-tall text rows while still fitting all menu rows.
+#define GX 8
+#define GY 10
+#define UI_COLS 32
+#elif MACONDO_WSWAN
+// WonderSwan: 224x144 viewport, 28x18 8x8 character cells.
+#define GX 8
+#define GY 8
+#define UI_COLS 28
 #elif MACONDO_GBA
 // GBA: 30x20 text grid sampled from virtual 320x240 (x*30/320, y*20/240).
 #define GX 11
@@ -106,6 +117,11 @@
 #define GX 8
 #define GY 8
 #define UI_COLS 20
+#elif MACONDO_C64
+// C64 40x25 character cells; GY=10 spaces the menu like the TMS targets.
+#define GX 8
+#define GY 10
+#define UI_COLS 40
 #elif MACONDO_SMS
 #define GX 8
 #define GY 8
@@ -124,7 +140,18 @@
 // Board occupies map cells (1..8, 7..14) = world pixels x 16..144, y 112..240.
 // BPX/BPY are the screen-pixel centre of the first square (col 0, row 0) for
 // draw_sprite coordinates; BDX/BDY are the per-square steps.
+#if MACONDO_SMS || MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO
+// 256px-wide TMS/SMS screens centre the 128px board at map cells 4..11.
+#define BOARD_TX 4
+#elif MACONDO_C64
+// 320px C64 viewport centres the board at map cells 6..13.
+#define BOARD_TX 6
+#elif MACONDO_WSWAN
+// 224px WonderSwan viewport centres the board at map cells 3..10.
+#define BOARD_TX 3
+#else
 #define BOARD_TX 1
+#endif
 #if MACONDO_NES
 // NES overscan hides the first/last 8 lines; the NES map shifts the board to
 // cells 6..13 (y 96..224).
@@ -149,8 +176,23 @@
 #define BDX 16
 #define BDY 16
 #elif MACONDO_SMS
-#define BPX 24
+#define BPX 72
 #define BPY 72
+#define BDX 16
+#define BDY 16
+#elif MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO
+#define BPX 72
+#define BPY 72
+#define BDX 16
+#define BDY 16
+#elif MACONDO_WSWAN
+#define BPX 56
+#define BPY 24
+#define BDX 16
+#define BDY 16
+#elif MACONDO_C64
+#define BPX 104
+#define BPY 80
 #define BDX 16
 #define BDY 16
 #elif MACONDO_GBA
@@ -201,6 +243,10 @@
 #define HUD_X 0
 #define HUD_Y1 8
 #define HUD_Y2 16
+#elif MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO
+#define HUD_X 0
+#define HUD_Y1 0
+#define HUD_Y2 10
 #else
 #define HUD_X 0
 #define HUD_Y1 0
@@ -228,6 +274,15 @@
 #elif MACONDO_SMS || MACONDO_PCE
 #define SPIN_X 240
 #define SPIN_Y 10
+#elif MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO
+#define SPIN_X 120
+#define SPIN_Y 12
+#elif MACONDO_WSWAN
+#define SPIN_X 124
+#define SPIN_Y 8
+#elif MACONDO_C64
+#define SPIN_X 112
+#define SPIN_Y 12
 #elif MACONDO_SNES
 #define SPIN_X 280
 #define SPIN_Y 60

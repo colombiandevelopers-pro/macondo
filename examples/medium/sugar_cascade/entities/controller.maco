@@ -108,6 +108,8 @@ ENTITY Controller {
                     call(swap_cells);
                     if (swap_rev == 1) {
                         swap_rev = 0;
+                        swap_a = -1;
+                        swap_b = -1;
                         game_state = STATE_PLAY;
                         board_dirty = 1;
                     } else {
@@ -168,6 +170,8 @@ ENTITY Controller {
                             anim_t = POP_FRAMES;
                             game_state = STATE_POP;
                             play_sound(SFX_MATCH);
+                            swap_a = -1;
+                            swap_b = -1;
                         }
                     }
                 }
@@ -183,7 +187,15 @@ ENTITY Controller {
         }
         if (s3 == 1) {
 #if SC_MODE_TILE
+#if MACONDO_ZX
+            if (selected >= 0) {
+                draw_sprite(SPR_SELECT, BOARD_SX + (sel % BOARD_COLS) * CELL_DX + SPR_OFF, BOARD_SY + (sel / BOARD_COLS) * CELL_DY + SPR_OFF);
+            } else {
+                draw_sprite(SPR_CURSOR, BOARD_SX + (sel % BOARD_COLS) * CELL_DX + SPR_OFF, BOARD_SY + (sel / BOARD_COLS) * CELL_DY + SPR_OFF);
+            }
+#else
             draw_sprite(SPR_CURSOR, BOARD_SX + (sel % BOARD_COLS) * CELL_DX + SPR_OFF, BOARD_SY + (sel / BOARD_COLS) * CELL_DY + SPR_OFF);
+#endif
             if (board_dirty == 1) {
                 board_dirty = 0;
                 has_stripes = 0;
@@ -202,11 +214,21 @@ ENTITY Controller {
                         } else {
                             s1 = 0;
                         }
+#if MACONDO_ZX
+                        s5 = 0;
+                        if (s4 >= 10) {
+                            if (s4 < 40) {
+                                has_stripes = 1;
+                            }
+                            s5 = s4 / 10;
+                        }
+#else
                         if (s4 >= 10) {
                             if (s4 < 40) {
                                 has_stripes = 1;
                             }
                         }
+#endif
                         while (s4 >= 10) {
                             s4 -= 10;
                         }
@@ -228,6 +250,13 @@ ENTITY Controller {
                                 s2 = 1 + s0;
                             }
                         }
+#if MACONDO_ZX
+                        if ((s0 >= 1) & (s0 <= 6)) {
+                            if ((s5 >= 1) & (s5 <= 3)) {
+                                s2 = 18 + (s5 - 1) * 6 + s0;
+                            }
+                        }
+#endif
                         map_set(BOARD_MAP_X + bc, BOARD_MAP_Y + br, s2);
                         bi += 1;
                         bc += 1;
@@ -235,9 +264,11 @@ ENTITY Controller {
                     br += 1;
                 }
             }
+#if !MACONDO_ZX
             if (selected >= 0) {
                 draw_sprite(SPR_SELECT, BOARD_SX + (selected % BOARD_COLS) * CELL_DX + SPR_OFF, BOARD_SY + (selected / BOARD_COLS) * CELL_DY + SPR_OFF);
             }
+#endif
             s4 = 0;
             if (game_state == STATE_POP) {
                 s4 = 1;
@@ -260,7 +291,9 @@ ENTITY Controller {
                                 draw_sprite(SPR_POP, s0, s1);
                             }
                         }
-                    } else {
+                    }
+#if !MACONDO_ZX
+                    if (game_state != STATE_POP) {
                         if (s4 >= 100) {
                             s4 -= 100;
                         }
@@ -277,6 +310,7 @@ ENTITY Controller {
                             }
                         }
                     }
+#endif
                     bi += 1;
                     bc += 1;
                     s0 += CELL_DX;
@@ -474,6 +508,39 @@ ENTITY Controller {
             draw_sprite(SPR_CURSOR, BOARD_SX + (sel % BOARD_COLS) * CELL_DX + SPR_OFF, BOARD_SY + CAM_BASE + (sel / BOARD_COLS) * CELL_DY + SPR_OFF);
 #endif
 
+#if VIEW_W >= 256
+            draw_text("SCORE", HUD_S_X, HUD_ROW_Y);
+            draw_var(score, HUD_S_X + 48, HUD_ROW_Y);
+            draw_text("MOVES", HUD_M_X, HUD_ROW_Y);
+            draw_var(moves_left, HUD_M_X + 48, HUD_ROW_Y);
+            draw_text("JELLY", HUD_J_X, HUD_ROW_Y);
+            draw_var(jelly_left, HUD_J_X + 48, HUD_ROW_Y);
+            draw_text("TARGET", HUD_T_X, HUD_BOT_Y);
+            draw_var(level_target, HUD_T_X + 56, HUD_BOT_Y);
+            if (combo > 1) {
+                draw_text("COMBO", HUD_L_X, HUD_BOT_Y);
+                draw_var(combo, HUD_L_X + 48, HUD_BOT_Y);
+            } else {
+                draw_text("LEVEL", HUD_L_X, HUD_BOT_Y);
+                draw_var(level_number, HUD_L_X + 48, HUD_BOT_Y);
+            }
+#elif VIEW_W >= 200
+            draw_text("SCR", HUD_S_X, HUD_ROW_Y);
+            draw_var(score, HUD_S_X + 32, HUD_ROW_Y);
+            draw_text("MOV", HUD_M_X, HUD_ROW_Y);
+            draw_var(moves_left, HUD_M_X + 32, HUD_ROW_Y);
+            draw_text("JEL", HUD_J_X, HUD_ROW_Y);
+            draw_var(jelly_left, HUD_J_X + 32, HUD_ROW_Y);
+            draw_text("TGT", HUD_T_X, HUD_BOT_Y);
+            draw_var(level_target, HUD_T_X + 32, HUD_BOT_Y);
+            if (combo > 1) {
+                draw_text("CMB", HUD_L_X, HUD_BOT_Y);
+                draw_var(combo, HUD_L_X + 32, HUD_BOT_Y);
+            } else {
+                draw_text("LVL", HUD_L_X, HUD_BOT_Y);
+                draw_var(level_number, HUD_L_X + 32, HUD_BOT_Y);
+            }
+#else
             draw_text("S", HUD_S_X, HUD_ROW_Y);
             draw_var(score, HUD_S_X + HUD_VALUE_DX, HUD_ROW_Y);
             draw_text("M", HUD_M_X, HUD_ROW_Y);
@@ -487,22 +554,29 @@ ENTITY Controller {
                 draw_text("T", HUD_T_X, HUD_BOT_Y);
                 draw_var(level_target, HUD_T_X + HUD_VALUE_DX, HUD_BOT_Y);
             }
+#endif
         }
 
         if (game_state == STATE_TITLE) {
             draw_text("SUGAR CASCADE", (VIEW_W - 13 * 8) / 2, HUD_TITLE_Y);
             draw_text("MATCH 3+  JELLY", (VIEW_W - 15 * 8) / 2, HUD_SUB_Y);
-            draw_text("HI", (VIEW_W - 8 * 8) / 2, HUD_SUB_Y + 32);
-            draw_var(high_score, (VIEW_W + 2 * 8) / 2, HUD_SUB_Y + 32);
+            draw_text("HI", (VIEW_W - 8 * 8) / 2, HUD_PROMPT_Y - 24);
+            draw_var(high_score, (VIEW_W + 2 * 8) / 2, HUD_PROMPT_Y - 24);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+#if VIEW_W >= 240
+#if VIEW_H >= 200
+            draw_text("ARROWS MOVE  FIRE SWAP", (VIEW_W - 22 * 8) / 2, HUD_PROMPT_Y + 24);
+#endif
+#endif
             if (key_pressed(ENTER)) {
                 level = 0;
+                seed_random(frame + 1);
                 op_req = 2;
             }
         }
 
         if (game_state == STATE_CLEAR) {
-            draw_text("STAGE CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MSG_Y);
+            draw_text("STAGE CLEAR!", (VIEW_W - 12 * 8) / 2, HUD_MSG_Y);
             draw_var(score, (VIEW_W - 5 * 8) / 2, HUD_MSG_Y + 24);
             if (clear_timer > 0) {
                 clear_timer -= 1;
@@ -510,6 +584,7 @@ ENTITY Controller {
             if (clear_timer == 0) {
                 if (level == 0) {
                     level = 1;
+                    seed_random(frame + 1);
                     op_req = 2;
                 } else {
                     game_state = STATE_VICTORY;
@@ -526,7 +601,7 @@ ENTITY Controller {
         }
 
         if (game_state == STATE_VICTORY) {
-            draw_text("SWEET VICTORY", (VIEW_W - 13 * 8) / 2, HUD_MSG_Y);
+            draw_text("SWEET VICTORY!", (VIEW_W - 14 * 8) / 2, HUD_MSG_Y);
             draw_var(score, (VIEW_W - 5 * 8) / 2, HUD_MSG_Y + 24);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
             if (key_pressed(ENTER)) {

@@ -16,12 +16,17 @@ static uint16_t encode(uint16_t pixel, uint8_t format) {
         return (uint16_t)(0x8000u | ((pixel >> 11) & 31u) |
                           ((pixel >> 1) & 0x03E0u) | ((pixel << 9) & 0x7C00u));
     if (format == CONSOLE_RBG556) return (r << 11) | (b << 6) | (g << 1) | (g >> 4);
+    if (format == CONSOLE_GRB555)
+        return (uint16_t)((pixel & 1u) ? (0x8000u | (g << 10) | (r << 5) | b) : 0u);
     return pixel;
 }
 static uint16_t decode(uint16_t p, uint8_t format) {
     if (format == CONSOLE_RGB565) return (p & 0xffc0) | ((p & 31) << 1) | 1;
     if (format == CONSOLE_BGR555) return ((p & 31) << 11) | ((p & 0x3e0) << 1) | ((p & 0x7c00) >> 9) | 1;
     if (format == CONSOLE_RBG556) return (p & 0xf800) | ((p & 0x3e) << 5) | ((p & 0x7c0) >> 5) | 1;
+    if (format == CONSOLE_GRB555)
+        return (uint16_t)((((p >> 5) & 31u) << 11) | (((p >> 10) & 31u) << 6) |
+                          ((p & 31u) << 1) | 1u);
     return p;
 }
 void console_raster_image(ConsoleCanvas c, const ConsoleImage* image, uint16_t sx, uint16_t sy,
@@ -59,6 +64,11 @@ void console_raster_image(ConsoleCanvas c, const ConsoleImage* image, uint16_t s
                 for (int n = 0; n < span; n++) {
                     uint16_t pixel = s[n];
                     if (pixel & 1) out[n] = pixel;
+                }
+            } else if (fmt == CONSOLE_GRB555) {
+                for (int n = 0; n < span; n++) {
+                    uint16_t pixel = s[n];
+                    if (pixel & 0x8000u) out[n] = pixel;
                 }
             } else if (fmt == CONSOLE_RGB565) {
                 for (int n = 0; n < span; n++) {
@@ -136,7 +146,9 @@ void console_raster_image(ConsoleCanvas c, const ConsoleImage* image, uint16_t s
 #ifdef MACONDO_JAGUAR
             if (pixel & 1) *out = c.format==CONSOLE_RBG556?pixel:encode(decode(pixel,CONSOLE_RBG556),c.format);
 #else
-            if (pixel & 1) *out = encode(pixel, c.format);
+            if (c.format == CONSOLE_GRB555) {
+                if (pixel & 0x8000u) *out = pixel;
+            } else if (pixel & 1) *out = encode(pixel, c.format);
 #endif
             out++;
         }
@@ -165,6 +177,7 @@ void console_raster_overlay(ConsoleCanvas c, uint8_t red, uint8_t green, uint8_t
 #ifndef MACONDO_NEOGEO
 #ifndef MACONDO_JAGUAR
 #ifndef MACONDO_NATIVE_SATURN
+#ifndef MACONDO_NATIVE_FMTOWNS
 void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
                          uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip) {
     console_raster_image(console_video_canvas(), image, sx, sy, width, height, x, y, flip);
@@ -173,5 +186,6 @@ void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
 void console_video_overlay(uint8_t r, uint8_t g, uint8_t b, uint8_t alpha) {
     console_raster_overlay(console_video_canvas(), r, g, b, alpha);
 }
+#endif
 #endif
 #endif

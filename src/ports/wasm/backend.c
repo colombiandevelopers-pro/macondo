@@ -1,4 +1,4 @@
-/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+﻿/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
 
 /* Native WebAssembly backend using Emscripten SDL2: 320x240 RGB565 software
  * framebuffer, queued WebAudio stereo PCM and keyboard/gamepad input. GPL-2.0. */
@@ -214,7 +214,7 @@ uint8_t console_input_poll(void) {
         if (kb[SDL_SCANCODE_UP] || kb[SDL_SCANCODE_W]) keys |= 1u << HAL_KEY_UP;
         if (kb[SDL_SCANCODE_DOWN] || kb[SDL_SCANCODE_S]) keys |= 1u << HAL_KEY_DOWN;
         if (kb[SDL_SCANCODE_SPACE] || kb[SDL_SCANCODE_Z] || kb[SDL_SCANCODE_LCTRL]) keys |= 1u << HAL_KEY_FIRE;
-        if (kb[SDL_SCANCODE_ESCAPE]) keys |= 1u << HAL_KEY_ESC;
+        if (kb[SDL_SCANCODE_ESCAPE] || kb[SDL_SCANCODE_X]) keys |= 1u << HAL_KEY_ESC;
         if (kb[SDL_SCANCODE_RETURN] || kb[SDL_SCANCODE_KP_ENTER]) keys |= 1u << HAL_KEY_ENTER;
     }
 

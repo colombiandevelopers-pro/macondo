@@ -214,9 +214,9 @@ uint8_t console_input_poll(void) {
     if (pressed & PAD_RIGHT) keys |= 1u << HAL_KEY_RIGHT;
     if (pressed & PAD_UP) keys |= 1u << HAL_KEY_UP;
     if (pressed & PAD_DOWN) keys |= 1u << HAL_KEY_DOWN;
-    if (pressed & (PAD_CROSS | PAD_SQUARE)) keys |= 1u << HAL_KEY_FIRE;
-    if (pressed & (PAD_CIRCLE | PAD_SELECT)) keys |= 1u << HAL_KEY_ESC;
-    if (pressed & (PAD_START | PAD_TRIANGLE)) keys |= 1u << HAL_KEY_ENTER;
+    if (pressed & PAD_CROSS) keys |= 1u << HAL_KEY_FIRE;
+    if (pressed & (PAD_CIRCLE | PAD_SQUARE)) keys |= 1u << HAL_KEY_ESC;
+    if (pressed & PAD_START) keys |= 1u << HAL_KEY_ENTER;
     return keys;
 }
 

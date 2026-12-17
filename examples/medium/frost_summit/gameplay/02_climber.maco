@@ -1,0 +1,289 @@
+// ============================================================================
+// Frost Summit - Climber (Popo) Physics & Controls
+// Authentic Ice Climber jump arc, signed vertical velocity, 2-foot edge landing,
+// conveyor belts, glazed ice inertia, side-cave wrap, and seamless Bonus entry.
+// ============================================================================
+
+#if USE_TILE_OVERLAY
+#define JUMP_INIT_VY -34
+#else
+#define JUMP_INIT_VY -32
+#endif
+
+FUNCTION reset_climber() {
+    pl_x = PLAY_MID_X;
+    pl_y = BASE_FLOOR_Y - 8;
+    pl_vx = 0;
+    pl_vy = 0;
+    pl_dir = 0;
+    pl_on_ground = 1;
+    pl_on_cloud = 0;
+    pl_floor_type = BLOCK_ICE;
+    pl_hammer_t = 0;
+    pl_invuln = 60;
+    pl_coyote = 0;
+    pl_jbuf = 0;
+    idle_timer = 0;
+}
+
+FUNCTION respawn_climber_safe() {
+    call(reset_climber);
+    pl_invuln = 100;
+    tmp_r = current_floor;
+    tmp_c = FLOOR_COLS >> 1;
+    call(get_abs_cell);
+    if (tmp_v == BLOCK_EMPTY) {
+        tmp_v = BLOCK_ICE;
+        call(set_abs_cell);
+    }
+}
+
+ENTITY Climber {
+    ON_CREATE {
+        call(reset_climber);
+        graph = SPR_CLIMBER_IDLE;
+        x = pl_x - ENT_X_OFF;
+        y = pl_y + CAM_Y;
+    }
+
+    ON_UPDATE {
+        if ((game_state != STATE_CLIMB) & (game_state != STATE_BONUS)) {
+            graph = 0;
+            return;
+        }
+
+        if (pl_invuln > 0) {
+            pl_invuln -= 1;
+        }
+        if (pl_hammer_t > 0) {
+            pl_hammer_t -= 1;
+        }
+        if (last_broken_t > 0) {
+            last_broken_t -= 1;
+        }
+
+        // ---- Input sampling (UP or B/X jumps; FIRE/Z/Space swings mallet) ---
+        tmp_i = 0;
+        if (key_down(LEFT)) {
+            pl_dir = 1;
+            tmp_i = -2;
+        }
+        if (key_down(RIGHT)) {
+            pl_dir = 0;
+            tmp_i = 2;
+        }
+
+        if (key_pressed(UP)) {
+            pl_jbuf = 6;
+        }
+        if (key_pressed(ESC)) {
+            pl_jbuf = 6;
+        }
+        if (pl_jbuf > 0) {
+            pl_jbuf -= 1;
+        }
+
+        if ((pl_on_ground == 1) | (pl_on_cloud == 1)) {
+            pl_coyote = 5;
+        } else {
+            if (pl_coyote > 0) {
+                pl_coyote -= 1;
+            }
+        }
+
+        // ---- Horizontal movement, Glazed Ice inertia & Mid-air momentum ----
+        if ((pl_on_ground == 0) | (pl_floor_type == BLOCK_SLIP)) {
+            if (tmp_i != 0) {
+                pl_vx = tmp_i;
+                if ((pl_on_ground == 1) & (pl_floor_type == BLOCK_SLIP)) {
+                    if (tmp_i > 0) {
+                        pl_vx = 3;
+                    } else {
+                        pl_vx = -3;
+                    }
+                }
+            } else {
+                if ((frame & 3) == 0) {
+                    if (pl_vx > 0) {
+                        pl_vx -= 1;
+                    }
+                    if (pl_vx < 0) {
+                        pl_vx += 1;
+                    }
+                }
+            }
+        } else {
+            pl_vx = tmp_i;
+        }
+
+        pl_x += pl_vx;
+
+        // Conveyor belts slide Popo horizontally (slowing opposite walk, boosting matching walk!)
+        if (pl_on_ground == 1) {
+            if (pl_floor_type == BLOCK_CONV_L) {
+                pl_x -= 1;
+            }
+            if (pl_floor_type == BLOCK_CONV_R) {
+                pl_x += 1;
+            }
+        }
+
+        // Horizontal side-cave wrap-around across the mountain!
+        if (pl_x < (PLAY_LEFT + 2)) {
+            pl_x = PLAY_RIGHT - 4;
+        }
+        if (pl_x > (PLAY_RIGHT - 2)) {
+            pl_x = PLAY_LEFT + 4;
+        }
+
+        // ---- Jump & Mallet Swing -------------------------------------------
+        if ((pl_jbuf > 0) & (pl_coyote > 0)) {
+            pl_vy = JUMP_INIT_VY;
+            pl_on_ground = 0;
+            pl_on_cloud = 0;
+            pl_coyote = 0;
+            pl_jbuf = 0;
+            pl_hammer_t = 0;
+            play_sound(SFX_JUMP);
+        } else {
+            if (key_pressed(FIRE)) {
+                if (pl_hammer_t == 0) {
+                    pl_hammer_t = 14;
+                    play_sound(SFX_HAMMER);
+                }
+            }
+        }
+
+        // ---- Signed Vertical Gravity & Two-Foot Platform Landing ------------
+        pl_vy += 2;
+        if (pl_vy > 24) {
+            pl_vy = 24;
+        }
+
+        tmp_y = pl_y;
+        // Shift-based signed / 4 (avoids 16-bit software division on 8-bit SM83!)
+        pl_y += (((pl_vy + 64) >> 2) - 16);
+        pl_on_ground = 0;
+        pl_floor_type = BLOCK_EMPTY;
+
+        if (pl_vy >= 0) {
+            tmp_i = 0;
+            while (tmp_i <= VISIBLE_FLOORS) {
+                tmp_r = current_floor + tmp_i;
+                tmp_hit = BASE_FLOOR_Y - (tmp_i * FLOOR_GAP);
+                if (((tmp_y + 8) <= (tmp_hit + 5)) & ((pl_y + 8) >= tmp_hit)) {
+                    tmp_x = pl_x - 4;
+                    call(px_to_col);
+                    call(get_abs_cell);
+
+                    if (tmp_v == BLOCK_EMPTY) {
+                        tmp_x = pl_x + 4;
+                        call(px_to_col);
+                        call(get_abs_cell);
+                    }
+
+                    if (tmp_v != BLOCK_EMPTY) {
+                        pl_y = tmp_hit - 8;
+                        pl_vy = 0;
+                        pl_on_ground = 1;
+                        pl_floor_type = tmp_v;
+
+                        if (tmp_r > max_floor_reached) {
+                            max_floor_reached = tmp_r;
+                            idle_timer = 0;
+                            score += 50;
+
+                            if ((game_state == STATE_CLIMB) & (max_floor_reached >= BONUS_START_FLOOR)) {
+                                game_state = STATE_BONUS;
+                                bonus_timer = BONUS_SECONDS;
+                                clear_timer = 59;
+                                veggies_got = 0;
+                                condor_grabbed = 0;
+                                play_music(MUSIC_BONUS);
+                            }
+                        }
+
+                        if (game_state == STATE_CLIMB) {
+                            if ((tmp_i >= 1) & (current_floor < (BONUS_START_FLOOR - 1))) {
+                                call(scroll_camera_up_one);
+                            }
+                        } else {
+                            if ((tmp_i >= (3 - USE_TILE_OVERLAY)) & (current_floor < BONUS_MAX_SCROLL)) {
+                                call(scroll_camera_up_one);
+                            }
+                        }
+                        tmp_i = VISIBLE_FLOORS + 1;
+                    }
+                }
+                tmp_i += 1;
+            }
+        }
+
+        // Clear cloud flag before MovingCloud entities run later this frame
+        // (Wait: Climber is Type 2 so it runs before MovingCloud Type 5;
+        // MovingCloud sets pl_on_cloud = 1 and snaps pl_y when landing!)
+        pl_on_cloud = 0;
+
+        // ---- Polar Bear Idle Timer (only ticks when not climbing higher) ----
+        if (game_state == STATE_CLIMB) {
+            idle_timer += 1;
+        }
+
+        // ---- Falling Below the Bottom of the Screen -------------------------
+        if (pl_y > (VIEW_H + 10)) {
+            if (game_state == STATE_BONUS) {
+                // Authentic NES Ice Climber rule: falling in the Bonus Stage
+                // does NOT cost a life! It ends the Bonus Stage ("NO BONUS")
+                // and advances to the Stage Clear tally!
+                condor_grabbed = 0;
+                clear_timer = 180;
+                if (score > high_score) {
+                    high_score = score;
+                    save_var(high_score);
+                }
+                call(clear_floor_overlay);
+                game_state = STATE_CLEAR;
+                return;
+            } else {
+                lives -= 1;
+                play_sound(SFX_HIT);
+                shake_timer = 14;
+                if (lives <= 0) {
+                    lives = 0;
+                    game_state = STATE_GAMEOVER;
+                    if (score > high_score) {
+                        high_score = score;
+                        save_var(high_score);
+                    }
+                    call(clear_floor_overlay);
+                    return;
+                } else {
+                    call(respawn_climber_safe);
+                }
+            }
+        }
+
+        // ---- Sprite Animation & Invulnerability Blink -----------------------
+        flip = pl_dir;
+        x = pl_x - ENT_X_OFF;
+        y = pl_y + CAM_Y + CAM_FX_Y;
+
+        if ((pl_invuln > 0) & ((pl_invuln & 4) != 0)) {
+            graph = 0;
+        } else {
+            if (pl_hammer_t > 0) {
+                graph = SPR_CLIMBER_SWING;
+            } else {
+                if ((pl_on_ground == 0) & (pl_on_cloud == 0) & (pl_coyote == 0)) {
+                    graph = SPR_CLIMBER_JUMP;
+                } else {
+                    if ((pl_vx != 0) & ((frame & 4) != 0)) {
+                        graph = SPR_CLIMBER_WALK;
+                    } else {
+                        graph = SPR_CLIMBER_IDLE;
+                    }
+                }
+            }
+        }
+    }
+}

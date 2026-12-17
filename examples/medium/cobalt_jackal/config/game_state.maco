@@ -1,0 +1,100 @@
+// COBALT JACKAL - shared run-time variables and scratch registers.
+//
+// Macondo allows at most 64 global variables (arrays included).  The game
+// uses exactly 64:
+//   6  array tables (data_structures.maco: 64 array cells on 8-bit ports)
+//  29  persistent scalar variables (below)
+//  29  reusable scratch registers s0..s28 (functions have no locals)
+//
+// Scratch register convention (each function documents the slots it uses; a
+// slot only ever holds one role at a time, so non-overlapping call chains
+// reuse slots freely):
+//
+//   s0..s4   generic call arguments / results:
+//              one-way landing : s0 prev_y, s1 left, s2 right, s3 new_y,
+//                                s4 hit, s8 matched platform top
+//              hazard rectangle: s0 top, s1 left, s2 right, s3 bottom,
+//                                s4 hit
+//              support probe   : s0 y, s1 x, s4 hit
+//              enemy bullet scan / projectile spawn:
+//                                s0..s3 = box or fx_x/y/vx/vy, s4 = hit/flags
+//   s5..s13  loop/projectile scratch (oneway unpack, weapon vectors,
+//            fan spread, projectile pool update, turret aim, pcol)
+//   s14..s19 player helpers (stand check, gravity, respawn scan, reticle) and
+//            re-used by Runner / Pickup updates (same slots, never at the
+//            same time as the player helper that shares them)
+//   s20..s26 reticle Y, spawn parameters, director X and re-used as Turret
+//            state during Turret ON_UPDATE
+//   s27,s28  extra weapon scratch (fan temporaries, octant dx/dy, drawn count)
+
+// ---------------------------------------------------------------------------
+// Persistent run state
+// ---------------------------------------------------------------------------
+int game_state = 0;          // GAME_PLAY / GAME_OVER / GAME_CLEAR
+int camera_x = 0;            // world X of the left screen edge (forward-only)
+int game_frame = 0;          // 60 Hz frame counter (animations, bobbing)
+int score = 0;
+int lives = 0;
+int weapon = 0;              // WEAPON_RIFLE / WEAPON_SPREAD / WEAPON_LASER
+int player_invuln = 0;
+int player_hit_pending = 0;
+int runners_alive = 0;
+int runner_serial = 0;
+int runner_spawn_timer = 0;
+
+// ---------------------------------------------------------------------------
+// Persistent player state (scalar fields of the player entity record)
+// ---------------------------------------------------------------------------
+int player_x = 0;            // feet anchor: centre X, bottom edge Y
+int player_y = 0;
+int player_vx = 0;
+int player_vy = 0;
+int player_state = 0;        // PSTATE_*
+int player_facing = 0;       // FACE_*
+int player_aim = 0;          // AIM_*
+int player_jump_hold = 0;
+int player_grounded = 0;
+int player_onway = 0;
+int player_w = 0;
+int player_h = 0;
+int player_graph = 0;
+int fire_cd = 0;
+
+// Player AABB [pbox_l, pbox_r) x [pbox_t, pbox_b), rebuilt every frame.
+int pbox_l = 0;
+int pbox_t = 0;
+int pbox_r = 0;
+int pbox_b = 0;
+
+// ---------------------------------------------------------------------------
+// Scratch registers s0..s28 (never persisted across frames)
+// ---------------------------------------------------------------------------
+int s0 = 0;
+int s1 = 0;
+int s2 = 0;
+int s3 = 0;
+int s4 = 0;
+int s5 = 0;
+int s6 = 0;
+int s7 = 0;
+int s8 = 0;
+int s9 = 0;
+int s10 = 0;
+int s11 = 0;
+int s12 = 0;
+int s13 = 0;
+int s14 = 0;
+int s15 = 0;
+int s16 = 0;
+int s17 = 0;
+int s18 = 0;
+int s19 = 0;
+int s20 = 0;
+int s21 = 0;
+int s22 = 0;
+int s23 = 0;
+int s24 = 0;
+int s25 = 0;
+int s26 = 0;
+int s27 = 0;
+int s28 = 0;

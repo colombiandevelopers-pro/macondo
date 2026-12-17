@@ -520,7 +520,10 @@ static bool string_port(uint8_t port) {
 static bool overlay_map_port(uint8_t port) {
     return port == PCODE_PORT_GB || port == PCODE_PORT_GBC ||
            port == PCODE_PORT_SMS || port == PCODE_PORT_GG ||
-           port == PCODE_PORT_NES || port == PCODE_PORT_NGPC;
+           port == PCODE_PORT_NES || port == PCODE_PORT_NGPC ||
+           port == PCODE_PORT_MSX || port == PCODE_PORT_SG1000 ||
+           port == PCODE_PORT_COLECO || port == PCODE_PORT_C64 ||
+           port == PCODE_PORT_WSWAN || port == PCODE_PORT_ZX;
 }
 
 static bool map_port(uint8_t port) {

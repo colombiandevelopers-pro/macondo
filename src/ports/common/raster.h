@@ -8,6 +8,7 @@
 #define CONSOLE_RGB565 1
 #define CONSOLE_BGR555 2
 #define CONSOLE_RBG556 3
+#define CONSOLE_GRB555 4
 typedef struct {
     uint16_t* pixels;
     uint16_t width, height, stride;

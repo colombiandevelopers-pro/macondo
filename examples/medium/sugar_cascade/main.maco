@@ -19,6 +19,51 @@ ASSET sprite SPR_CANDY_4 "assets/gb/candy4.bmp";
 ASSET sprite SPR_CANDY_5 "assets/gb/candy5.bmp";
 ASSET sprite SPR_CANDY_6 "assets/gb/candy6.bmp";
 ASSET sprite SPR_BOMB "assets/gb/bomb.bmp";
+#elif MACONDO_ZX
+ASSET sprite SPR_CURSOR "assets/zx/cursor.bmp";
+ASSET sprite SPR_SELECT "assets/zx/select.bmp";
+ASSET sprite SPR_POP "assets/zx/pop.bmp";
+ASSET sprite SPR_STRIPE_H "assets/zx/stripe_h.bmp";
+ASSET sprite SPR_STRIPE_V "assets/zx/stripe_v.bmp";
+ASSET sprite SPR_WRAPPED "assets/zx/wrapped.bmp";
+ASSET sprite SPR_JELLY "assets/zx/jelly.bmp";
+ASSET sprite SPR_CANDY_1 "assets/zx/candy1.bmp";
+ASSET sprite SPR_CANDY_2 "assets/zx/candy2.bmp";
+ASSET sprite SPR_CANDY_3 "assets/zx/candy3.bmp";
+ASSET sprite SPR_CANDY_4 "assets/zx/candy4.bmp";
+ASSET sprite SPR_CANDY_5 "assets/zx/candy5.bmp";
+ASSET sprite SPR_CANDY_6 "assets/zx/candy6.bmp";
+ASSET sprite SPR_BOMB "assets/zx/bomb.bmp";
+#elif MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+ASSET sprite SPR_CURSOR "assets/tms/cursor.bmp";
+ASSET sprite SPR_SELECT "assets/tms/select.bmp";
+ASSET sprite SPR_POP "assets/tms/pop.bmp";
+ASSET sprite SPR_STRIPE_H "assets/tms/stripe_h.bmp";
+ASSET sprite SPR_STRIPE_V "assets/tms/stripe_v.bmp";
+ASSET sprite SPR_WRAPPED "assets/tms/wrapped.bmp";
+ASSET sprite SPR_JELLY "assets/tms/jelly.bmp";
+ASSET sprite SPR_CANDY_1 "assets/tms/candy1.bmp";
+ASSET sprite SPR_CANDY_2 "assets/tms/candy2.bmp";
+ASSET sprite SPR_CANDY_3 "assets/tms/candy3.bmp";
+ASSET sprite SPR_CANDY_4 "assets/tms/candy4.bmp";
+ASSET sprite SPR_CANDY_5 "assets/tms/candy5.bmp";
+ASSET sprite SPR_CANDY_6 "assets/tms/candy6.bmp";
+ASSET sprite SPR_BOMB "assets/tms/bomb.bmp";
+#elif MACONDO_DESKTOP
+ASSET sprite SPR_CURSOR "assets/hd/cursor.bmp";
+ASSET sprite SPR_SELECT "assets/hd/select.bmp";
+ASSET sprite SPR_POP "assets/hd/pop.bmp";
+ASSET sprite SPR_STRIPE_H "assets/hd/stripe_h.bmp";
+ASSET sprite SPR_STRIPE_V "assets/hd/stripe_v.bmp";
+ASSET sprite SPR_WRAPPED "assets/hd/wrapped.bmp";
+ASSET sprite SPR_JELLY "assets/hd/jelly.bmp";
+ASSET sprite SPR_CANDY_1 "assets/hd/candy1.bmp";
+ASSET sprite SPR_CANDY_2 "assets/hd/candy2.bmp";
+ASSET sprite SPR_CANDY_3 "assets/hd/candy3.bmp";
+ASSET sprite SPR_CANDY_4 "assets/hd/candy4.bmp";
+ASSET sprite SPR_CANDY_5 "assets/hd/candy5.bmp";
+ASSET sprite SPR_CANDY_6 "assets/hd/candy6.bmp";
+ASSET sprite SPR_BOMB "assets/hd/bomb.bmp";
 #else
 ASSET sprite SPR_CURSOR "assets/cursor.bmp";
 ASSET sprite SPR_SELECT "assets/select.bmp";
@@ -61,19 +106,23 @@ ASSET tile TILE_SWEEP "assets/sweep.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_pce.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_pce.json";
 #elif MACONDO_NGPC
-ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tile TILE_SWEEP "assets/sweep_color.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_ngpc.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_ngpc.json";
 #elif MACONDO_WSWAN
-ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tile TILE_SWEEP "assets/sweep_color.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_wswan.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_wswan.json";
 #elif MACONDO_LYNX
 ASSET tile TILE_SWEEP "assets/sweep.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_lynx.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_lynx.json";
+#elif MACONDO_ZX
+ASSET tile TILE_SWEEP "assets/sweep_zx.png";
+ASSET tiled MAP_BOARD_1 "maps/board_1_zx.json";
+ASSET tiled MAP_BOARD_2 "maps/board_2_zx.json";
 #elif MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
-ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tile TILE_SWEEP "assets/sweep_tms.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_tms.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_tms.json";
 #elif MACONDO_SNES
@@ -81,7 +130,7 @@ ASSET tile TILE_SWEEP "assets/sweep_snes.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1_snes.json";
 ASSET tiled MAP_BOARD_2 "maps/board_2_snes.json";
 #elif MACONDO_DESKTOP
-ASSET tile TILE_SWEEP "assets/sweep.png";
+ASSET tile TILE_SWEEP "assets/sweep_hd.png";
 #else
 ASSET tile TILE_SWEEP "assets/sweep.png";
 ASSET tiled MAP_BOARD_1 "maps/board_1.json";

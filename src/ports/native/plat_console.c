@@ -12,6 +12,9 @@
 #include "audio.h"
 #include "save.h"
 #include "game_console_assets.h"
+#ifdef MACONDO_NATIVE_FMTOWNS
+void console_video_dirty(int16_t x, int16_t y, uint16_t w, uint16_t h);
+#endif
 #include "../../hal/hal_gfx.h"
 
 static uint8_t keys, pressed, sprite_count, text_count, music_id;
@@ -145,7 +148,10 @@ static void script_map_init(uint8_t level) {
 }
 
 static uint16_t script_tile_pixel(uint16_t pixel) {
-#if MACONDO_TARGET_PORT == 36 || MACONDO_TARGET_PORT == 37 || MACONDO_TARGET_PORT == 38 || \
+#if MACONDO_TARGET_PORT == 57
+    unsigned r = pixel >> 11, g = (pixel >> 6) & 31, b = (pixel >> 1) & 31;
+    return (uint16_t)(0x8000u | (g << 10) | (r << 5) | b);
+#elif MACONDO_TARGET_PORT == 36 || MACONDO_TARGET_PORT == 37 || MACONDO_TARGET_PORT == 38 || \
     MACONDO_TARGET_PORT == 39 || MACONDO_TARGET_PORT == 40 || MACONDO_TARGET_PORT == 42 || \
     MACONDO_TARGET_PORT == 43 || MACONDO_TARGET_PORT >= 46
     unsigned r = pixel >> 11, g = (pixel >> 6) & 31, b = (pixel >> 1) & 31;
@@ -281,6 +287,9 @@ static void draw_map(int16_t scroll) {
             memcpy(canvas.pixels + row * canvas.stride,
                    script_map_pixels[maco_platform_level] + row * 640 + scroll,
                    320 * sizeof(uint16_t));
+#ifdef MACONDO_NATIVE_FMTOWNS
+        console_video_dirty(0, 0, 320, 240);
+#endif
         return;
     }
 #endif
@@ -299,11 +308,22 @@ static void draw_map(int16_t scroll) {
     if (width > 336) width = 336;
     console_video_image(image, source, 0, width, 240, -(scroll & 15), 0, 0);
 #else
+#ifdef MACONDO_NATIVE_ATARIST
+    console_video_map(image, scroll);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_PC88
+    console_video_map(image, scroll);
+    return;
+#endif
     if (!image->pixels) return;
     ConsoleCanvas canvas = console_video_canvas();
     if (!canvas.pixels) return;
     for (unsigned row = 0; row < 240; row++)
         memcpy(canvas.pixels + row * canvas.stride, image->pixels + row * 640 + scroll, 320 * sizeof(uint16_t));
+#ifdef MACONDO_NATIVE_FMTOWNS
+    console_video_dirty(0, 0, 320, 240);
+#endif
 #endif
 }
 static void overlay(void) {
@@ -311,6 +331,13 @@ static void overlay(void) {
     console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
 #else
     if (!fade_alpha) return;
+#ifdef MACONDO_NATIVE_ATARIST
+    console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_FMTOWNS
+    console_video_dirty(0, 0, 320, 240);
+#endif
     /* A bounded-cost ordered dissolve avoids reading/blending every pixel in
        uncached framebuffer/VDP2 memory during transitions. */
     static const uint8_t bayer[64] = {0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,
@@ -324,6 +351,9 @@ static void overlay(void) {
     }
 #ifdef MACONDO_NATIVE_SATURN
     uint16_t color = 0x8000 | (fade_r >> 3) | ((fade_g >> 3) << 5) | ((fade_b >> 3) << 10);
+#elif MACONDO_TARGET_PORT == 57
+    uint16_t color = (uint16_t)(0x8000u | ((fade_g >> 3) << 10) |
+                                ((fade_r >> 3) << 5) | (fade_b >> 3));
 #elif MACONDO_TARGET_PORT == 7 || MACONDO_TARGET_PORT == 36 || MACONDO_TARGET_PORT == 37 || MACONDO_TARGET_PORT == 38 || \
       MACONDO_TARGET_PORT == 39 || MACONDO_TARGET_PORT == 40 || MACONDO_TARGET_PORT == 42 || MACONDO_TARGET_PORT == 43 || \
       MACONDO_TARGET_PORT >= 46

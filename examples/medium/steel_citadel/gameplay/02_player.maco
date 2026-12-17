@@ -1,0 +1,189 @@
+// STEEL CITADEL — Player tank (entity type 1).
+//
+// Entity type 1 receives a +1 horizontal drift from the shared native
+// platform physics.  ON_CREATE adds one pixel once (the spawn frame updates
+// before the physics can run) and ON_UPDATE removes one pixel every frame,
+// cancelling that drift completely.  flip stores the current cell index in
+// bits 2..7 and the movement axis in bit 1 (bit 0 stays clear so the renderer
+// never mirrors the directional sprite).
+
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_PLAYER_UP;
+        v0 = 0;
+        v1 = 0;
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+        // Cell (row 12, column 4) encoded as ((row << 4) | column) << 2.
+        flip = 784;
+#else
+        // Cell (row 7, column 1) encoded as ((row << 3) | column) << 2.
+        flip = 228;
+#endif
+        x = x + 1;
+    }
+
+    ON_UPDATE {
+        x = x - 1;
+        if (game_state != STATE_PLAY) {
+            graph = 0;
+        } else {
+            // Four-way input.  The last held direction wins if two keys are
+            // pressed together.
+            tmp1 = 0;
+            if (key_down(UP)) {
+                player_dir = DIR_UP;
+                tmp1 = 1;
+            }
+            if (key_down(DOWN)) {
+                player_dir = DIR_DOWN;
+                tmp1 = 1;
+            }
+            if (key_down(LEFT)) {
+                player_dir = DIR_LEFT;
+                tmp1 = 1;
+            }
+            if (key_down(RIGHT)) {
+                player_dir = DIR_RIGHT;
+                tmp1 = 1;
+            }
+            // On ice the tank keeps sliding in player_dir after the D-pad is
+            // released, until it leaves the ice cell or a wall stops it.
+            if (tmp1 == 0) {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                gm3 = flip >> 2;
+                qrow = gm3 >> 4;
+                qcol = gm3 & 15;
+                ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+                call(grid_get);
+                if (qtile == TERRAIN_ICE) {
+                    tmp1 = 1;
+                }
+#else
+                if (grid[flip >> 2] == TERRAIN_ICE) {
+                    tmp1 = 1;
+                }
+#endif
+            }
+            if (tmp1 == 1) {
+                // Request a one-axis corner snap only when the axis changes.
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                tmp2 = 0;
+                if (player_dir >= 2) {
+                    tmp2 = 1;
+                }
+                if (mv_axis != tmp2) {
+                    mv_snap = 1;
+                    mv_axis = tmp2;
+                }
+#else
+                tmp2 = 0;
+                if (player_dir >= 2) {
+                    tmp2 = 2;
+                }
+                if ((flip & 2) != tmp2) {
+                    mv_snap = 1;
+                    flip = (flip - (flip & 3)) + tmp2;
+                }
+#endif
+                mv_dir = player_dir;
+                mv_speed = 1;
+                call(tank_move);
+            }
+            player_x = x;
+            player_y = y;
+            graph = SPR_PLAYER_UP + player_dir;
+
+            // Shield / respawn invulnerability shimmer.
+            if (shield_timer > 0) {
+                if ((frame & 15) < 3) {
+                    graph = 0;
+                }
+            }
+            // Forest hides tanks visually (the forest tile remains underneath).
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+            gm3 = flip >> 2;
+            qrow = gm3 >> 4;
+            qcol = gm3 & 15;
+            ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
+            call(grid_get);
+            if (qtile == TERRAIN_FOREST) {
+                graph = 0;
+            }
+#else
+            if (grid[flip >> 2] == TERRAIN_FOREST) {
+                graph = 0;
+            }
+#endif
+
+            // One friendly shell at a time (two at Tier 3+).  Higher tiers
+            // fire faster shells and reload quicker; Tier 4 pierces steel.
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+            if (key_down(FIRE)) {
+                if (v1 == 0) {
+                    tmp4 = 1;
+                    if (player_tier >= 3) {
+                        tmp4 = 2;
+                    }
+                    if (player_bullet_live < tmp4) {
+                        shot_owner = 0;
+                        tmp1 = 2;
+                        if (player_tier >= 2) {
+                            tmp1 = 3;
+                        }
+                        if (player_tier >= 4) {
+                            tmp1 = 4;
+                        }
+                        mv_dir = player_dir;
+                        mv_speed = tmp1;
+                        qx = x;
+                        qy = y;
+                        call(setup_shot);
+                        call(spawn_shot);
+                        if (tmp3 == 1) {
+                            v1 = 18;
+                            if (player_tier >= 2) {
+                                v1 = 14;
+                            }
+                            if (player_tier >= 3) {
+                                v1 = 12;
+                            }
+                            if (player_tier >= 4) {
+                                v1 = 10;
+                            }
+                            play_sound(SFX_SHOOT);
+                        }
+                    }
+                }
+            }
+
+            // Enemy bullet hit (or base/allied damage reported next frame).
+            if (player_hit == 1) {
+                player_hit = 0;
+                if (shield_timer == 0) {
+                    lives -= 1;
+                    if (lives < 1) {
+                        call(trigger_gameover);
+                    } else {
+                        play_sound(SFX_EXPLODE);
+                        player_tier = 1;
+                        x = PLAYER_SPAWN_X;
+                        y = PLAYER_SPAWN_Y;
+                        player_x = x;
+                        player_y = y;
+                        player_dir = DIR_UP;
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+                        flip = 784;
+                        mv_axis = 0;
+#else
+                        flip = 228;
+#endif
+                        mv_snap = 0;
+                        shield_timer = RESPAWN_SHIELD;
+                    }
+                }
+            }
+        }
+    }
+}

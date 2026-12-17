@@ -18,6 +18,23 @@
     "switch": "eden",
     "ps2": "pcsx2:pcsx2"
   },
+  "other_emulators": "C:\\otrosemuladores",
+  "custom_emulator_map": {
+    "ngage": {
+      "display": "EKA2L1 (N-Gage)",
+      "command": "C:\\otrosemuladores\\eka2l1\\eka2l1_qt.exe",
+      "args": []
+    },
+    "wasm": {
+      "display": "Default Web Browser",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "start",
+        ""
+      ]
+    }
+  },
   "emulator_backend_map": {
     "intv": "retrobat",
     "wii": "retrobat",
@@ -29,6 +46,6 @@
   "restore_session": true,
   "search_globs": "*.maco;*.h;*.hpp;*.c;*.cpp;*.json;*.xml;*.txt;*.md;*.config;*.tmx;*.tsx;*.tmj;*.tsj",
   "search_max_kb": 2048,
-  "export_port": "ps2",
+  "export_port": "sega32x",
   "export_run_emulator": true
 }

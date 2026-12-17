@@ -1,0 +1,241 @@
+// BRICKBOUND - an original NES-era style 2D platformer for Macondo.
+// Mechanics: acceleration/friction/skidding, variable-height jump, air inertia,
+// small/big/fire states, ? blocks, breakable bricks with 4 debris pieces,
+// Goombas, Koopas with kickable shells, right-only camera scroll.
+//
+// Modules:
+//   config/constants.maco  resource IDs, platform geometry, physics constants
+//   config/state.maco      global state and compact arrays
+//   config/level_data.maco hardcoded block table (generated from the matrix)
+//   modules/physics.maco   fixed-point AABB tile collision
+//   modules/level.maco     level reset, block bumps, brick debris
+//   modules/player.maco    player physics, power-ups, fireballs, damage
+//   modules/enemies.maco   Goomba/Koopa AI, shells, stomps
+//   modules/render.maco    placeholder rectangles and scene rendering
+//
+// Note: Macondo treats draw_text/draw_var calls outside an ENTITY event as
+// static HUD declarations, so every per-frame text draw lives directly inside
+// the Runtime ON_UPDATE event below.
+#include "config/constants.maco"
+#include "config/state.maco"
+
+// ---- resources (selected at compile time by target) --------------------
+#if MACONDO_GB
+// Game Boy: monochrome artwork, 16x16 sprites and a 40x15 Tiled level.
+ASSET tile TILE_MAIN "assets/gb/tiles.png";
+ASSET tiled MAP_MAIN "maps/level_gb.json";
+ASSET sprite SPR_SMALL "assets/gb/small_player.bmp";
+ASSET sprite SPR_BIG_TOP "assets/gb/big_top.bmp";
+ASSET sprite SPR_BIG_BOT "assets/gb/big_bottom.bmp";
+ASSET sprite SPR_FIRE_TOP "assets/gb/fire_top.bmp";
+ASSET sprite SPR_FIRE_BOT "assets/gb/fire_bottom.bmp";
+ASSET sprite SPR_GOOMBA "assets/gb/goomba.bmp";
+ASSET sprite SPR_GOOMBA_FLAT "assets/gb/goomba_flat.bmp";
+ASSET sprite SPR_KOOPA "assets/gb/koopa.bmp";
+ASSET sprite SPR_SHELL "assets/gb/shell.bmp";
+ASSET sprite SPR_MUSHROOM "assets/gb/mushroom.bmp";
+ASSET sprite SPR_FLOWER "assets/gb/flower.bmp";
+ASSET sprite SPR_FIREBALL "assets/gb/fireball.bmp";
+ASSET sprite SPR_DEBRIS "assets/gb/debris.bmp";
+ASSET sprite SPR_BLANK "assets/gb/blank.bmp";
+ASSET sprite SPR_BRICK "assets/gb/brick.bmp";
+ASSET sprite SPR_QBLOCK "assets/gb/qblock.bmp";
+ASSET sprite SPR_USED "assets/gb/used.bmp";
+ASSET sprite SPR_COIN "assets/gb/coin.bmp";
+#else
+// SNES, NGPC and desktop: colour artwork with the same geometry.
+ASSET tile TILE_MAIN "assets/tiles.png";
+#if !MACONDO_DESKTOP
+ASSET tiled MAP_MAIN "maps/level.json";
+#endif
+ASSET sprite SPR_SMALL "assets/small_player.bmp";
+ASSET sprite SPR_BIG_TOP "assets/big_top.bmp";
+ASSET sprite SPR_BIG_BOT "assets/big_bottom.bmp";
+ASSET sprite SPR_FIRE_TOP "assets/fire_top.bmp";
+ASSET sprite SPR_FIRE_BOT "assets/fire_bottom.bmp";
+ASSET sprite SPR_GOOMBA "assets/goomba.bmp";
+ASSET sprite SPR_GOOMBA_FLAT "assets/goomba_flat.bmp";
+ASSET sprite SPR_KOOPA "assets/koopa.bmp";
+ASSET sprite SPR_SHELL "assets/shell.bmp";
+ASSET sprite SPR_MUSHROOM "assets/mushroom.bmp";
+ASSET sprite SPR_FLOWER "assets/flower.bmp";
+ASSET sprite SPR_FIREBALL "assets/fireball.bmp";
+ASSET sprite SPR_DEBRIS "assets/debris.bmp";
+ASSET sprite SPR_BLANK "assets/blank.bmp";
+ASSET sprite SPR_BRICK "assets/brick.bmp";
+ASSET sprite SPR_QBLOCK "assets/qblock.bmp";
+ASSET sprite SPR_USED "assets/used.bmp";
+ASSET sprite SPR_COIN "assets/coin.bmp";
+#endif
+
+#if MACONDO_LOW_RESOURCE
+// Tone audio shared by GB, NGPC and SNES.
+ASSET sound SFX_JUMP "assets/sfx.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+// PCM effects and music for desktop.
+ASSET sound SFX_JUMP "assets/jump.wav";
+ASSET sound SFX_COIN "assets/coin.wav";
+ASSET sound SFX_STOMP "assets/stomp.wav";
+ASSET sound SFX_POWER "assets/power.wav";
+ASSET sound SFX_HURT "assets/hurt.wav";
+ASSET sound SFX_BRICK "assets/brick.wav";
+ASSET sound SFX_FIRE "assets/fire.wav";
+ASSET sound SFX_KICK "assets/kick.wav";
+ASSET sound SFX_GOAL "assets/goal.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+#if MACONDO_DESKTOP
+ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#include "config/script_maps.maco"
+#endif
+
+#include "config/level_data.maco"
+#include "modules/physics.maco"
+#include "modules/level.maco"
+#include "modules/player.maco"
+#include "modules/enemies.maco"
+#include "modules/render.maco"
+
+// Type 0 is the engine's camera-follow actor.  Runtime draws every visual
+// through draw_sprite, so the built-in platform mover is neutralised by
+// rewriting x/y at the end of each frame while the engine scrolls the level.
+ENTITY Runtime {
+    ON_CREATE {
+        graph = 0;
+        x = ENGINE_CENTER_X;
+        y = 200;
+        call(reset_level);
+    }
+
+    ON_UPDATE {
+        if (game_state == 0) {
+            call(render_scene);
+            draw_text("BRICKBOUND", (TXT_W - 10 * TXT_CW) / 2, TITLE_Y);
+            draw_text("RETRO PLATFORMER", (TXT_W - 16 * TXT_CW) / 2, SUB_Y);
+#if MACONDO_DESKTOP
+            draw_text("ARROWS MOVE  Z JUMP", (TXT_W - 19 * TXT_CW) / 2, HINT_Y);
+            draw_text("ENTER RUN AND FIRE", (TXT_W - 18 * TXT_CW) / 2, HINT_Y + LINE_H);
+#else
+            draw_text("A JUMP  B RUN/FIRE", (TXT_W - 18 * TXT_CW) / 2, HINT_Y);
+#endif
+            draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
+            if (key_pressed(ENTER)) {
+                lives = START_LIVES;
+                score = 0;
+                coins = 0;
+                call(reset_level);
+                game_state = 1;
+            }
+        } else {
+            if (game_state == 1) {
+                frame_counter += 1;
+                if (frame_counter >= TICK_FRAMES) {
+                    frame_counter = 0;
+                    if (time_left > 0) {
+                        time_left -= 1;
+                    }
+                    if (time_left == 0) {
+                        call(kill_player);
+                    }
+                }
+                if (bump_timer > 0) {
+                    bump_timer -= 1;
+                }
+                if (coin_t > 0) {
+                    coin_t -= 1;
+                }
+                if (pl_invuln > 0) {
+                    pl_invuln -= 1;
+                }
+                if (game_state == 1) {
+                    call(update_player);
+                }
+                if (game_state == 1) {
+                    call(update_enemies);
+                    call(update_powerup);
+                    call(update_fireballs);
+                    call(update_particles);
+                }
+            }
+            call(render_scene);
+
+            // HUD (drawn for playing, stage clear and game over states).
+#if MACONDO_DESKTOP
+            draw_text("SCR", 4, 4);
+            draw_var(score, 26, 4);
+            draw_text("COIN", 62, 4);
+            draw_var(coins, 90, 4);
+            draw_text("LIFE", 120, 4);
+            draw_var(lives, 148, 4);
+            draw_text("TIME", 180, 4);
+            draw_var(time_left, 206, 4);
+#elif MACONDO_SNES
+            draw_text("SC", 8, 4);
+            draw_var(score, 28, 4);
+            draw_text("CO", 96, 4);
+            draw_var(coins, 116, 4);
+            draw_text("LI", 150, 4);
+            draw_var(lives, 170, 4);
+            draw_text("TI", 208, 4);
+            draw_var(time_left, 228, 4);
+#elif MACONDO_GB
+            draw_text("SCR", 4, 4);
+            draw_var(score, 48, 4);
+            draw_text("COIN", 128, 4);
+            draw_var(coins, 192, 4);
+            draw_text("LIFE", 4, 20);
+            draw_var(lives, 64, 20);
+            draw_text("TIME", 160, 20);
+            draw_var(time_left, 224, 20);
+#else
+            draw_text("SCR", 2, 2);
+            draw_var(score, 26, 2);
+            draw_text("COIN", 74, 2);
+            draw_var(coins, 106, 2);
+            draw_text("LIFE", 2, 10);
+            draw_var(lives, 34, 10);
+            draw_text("TIME", 82, 10);
+            draw_var(time_left, 114, 10);
+#endif
+
+            if (game_state == 2) {
+                draw_text("STAGE CLEAR", (TXT_W - 11 * TXT_CW) / 2, MSG_Y);
+                draw_text("SCORE", (TXT_W - 11 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+                draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
+                draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
+                if (key_pressed(ENTER)) {
+                    game_state = 0;
+                }
+            }
+            if (game_state == 3) {
+                draw_text("GAME OVER", (TXT_W - 9 * TXT_CW) / 2, MSG_Y);
+                draw_text("SCORE", (TXT_W - 11 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+                draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
+                draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
+                if (key_pressed(ENTER)) {
+                    game_state = 0;
+                }
+            }
+        }
+        x = camera_x + ENGINE_CENTER_X;
+        y = 200;
+    }
+}
+
+WORLD {
+    set_fade_color(12, 24, 48);
+    fade_in(24);
+    play_music(MUSIC_THEME);
+#if MACONDO_DESKTOP
+    set_mode(256, 240);
+    set_font(FONT_MAIN);
+    set_text_color(1);
+    load_resource(tile, TILE_MAIN);
+    call(build_map);
+#else
+    set_tilemap(MAP_MAIN);
+#endif
+    spawn(Runtime, 0, 0);
+}

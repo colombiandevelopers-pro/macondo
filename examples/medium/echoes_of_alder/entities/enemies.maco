@@ -11,7 +11,7 @@ ENTITY Enemy {
             if (v0 == 1) {
                 graph = SPR_BAT;
             } else {
-#if MACONDO_NES
+#if COMPACT_SPRITES
                 graph = SPR_SLIME;
 #else
                 graph = SPR_GUARDIAN;
@@ -33,7 +33,7 @@ ENTITY Enemy {
             }
             if (v0 == 0) {
                 graph = SPR_SLIME;
-#if !MACONDO_NES
+#if !COMPACT_SPRITES
                 if (v1 > 9) {
                     graph = SPR_SLIME_HOP;
                 }
@@ -41,14 +41,14 @@ ENTITY Enemy {
             }
             if (v0 == 1) {
                 graph = SPR_BAT;
-#if !MACONDO_NES
+#if !COMPACT_SPRITES
                 if (v1 > 9) {
                     graph = SPR_BAT2;
                 }
 #endif
             }
             if (v0 == 2) {
-#if MACONDO_NES
+#if COMPACT_SPRITES
                 graph = SPR_SLIME;
 #else
                 graph = SPR_GUARDIAN;
