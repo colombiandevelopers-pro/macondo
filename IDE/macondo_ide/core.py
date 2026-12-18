@@ -107,7 +107,7 @@ PORT_NOTES = {
     "pcfx": "Phase 5 Native AOT (NEC PC-FX V810); bootable Mode-1 CUE/BIN CD image with KING BG0 256-colour bitmap video, FX-PAD input and SoundBox PSG tones. Boot sector template extracted at build time from user-supplied PC-FX BIOS; validated in mednafen_pcfx.",
     "3do": "Phase 5 Native AOT (3DO ARM60/Portfolio); trapexit 3do-devkit in .toolchain/3do-devkit (Norcroft ARM C, armlink, modbin, 3dt) builds a signed OperaFS .iso with 320x240 15-bit RGB video, sprites, tilemap, text, control pad input and square.dsp/mixer2x2 audio. Requires user-supplied 3DO BIOS in Opera; validated in opera.",
     "ti99": "Phase 5 R&D PoC (TMS9900 + TMS9918A); 8 KiB cartridge ROM (.bin) assembled with naken_asm. Requires TI-99/4A system ROMs in MAME.",
-    "astrocade": "Phase 5 R&D PoC (Z80); 8 KiB cartridge ROM (.bin) assembled with naken_asm. Requires Astrocade BIOS in MAME.",
+    "astrocade": "Phase 5 Native AOT (Z80); 256 KiB banked cartridge (.bin) with 160x102 2bpp bitmap, 4-colour sprites/text, Tiled maps, banked assets, Bally tone audio and Blue Ram 32K expansion. Run in MAME with -exp blue_ram_32k -cart game.bin and user-supplied Astrocade BIOS.",
     "loopy": "Phase 5 R&D PoC (Hitachi SH-1 big-endian); 64 KiB cartridge ROM (.bin). Experimental; MAME emulation is incomplete.",
     "channelf": "Phase 5 R&D PoC (Fairchild F8); 2 KiB cartridge ROM (.bin) assembled with naken_asm. Requires Channel F BIOS in FreeChaF/MAME.",
     "odyssey2": "Phase 5 R&D PoC (Intel 8048); 2 KiB cartridge ROM (.bin) assembled with naken_asm. Requires o2rom.bin BIOS in O2EM/MAME.",

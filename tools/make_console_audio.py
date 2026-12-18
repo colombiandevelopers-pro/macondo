@@ -196,6 +196,53 @@ def _compile_playdate_tones(declarations, project, header_path, source=None):
                                     'PdTone', 'pd')
 
 
+def _compile_astrocade_tones(declarations, project, header_path, source=None):
+    """Precompute Bally custom sound chip divisor registers (fixed master)."""
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
+    tones = []
+    for ident, kind, path in declarations:
+        if kind not in (2, 6):
+            continue
+        tone_path = _find_atarist_tone(Path(path), source)
+        tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
+    lines = ['#pragma once', '#include "' + header_include + '"',
+             'typedef struct { uint16_t id, type, count, loop; '
+             'const uint16_t *regs; const uint16_t *frames; } AstroTone;']
+    total_bytes = 0
+    # Master divider reg0+1 = 16; square wave half-period is
+    # (reg0+1)*(tone_reg+1) samples at ASTROCADE_CLOCK/4 = 1789772.625 Hz.
+    base = 1789772.625 / (2.0 * 16.0)
+    for index, (_, _, notes) in enumerate(tones):
+        regs = []
+        frames = []
+        for frequency, frame_count in notes:
+            frames.append(frame_count)
+            if frequency <= 0:
+                regs.append(0xFFFF)
+                continue
+            divisor = int(round(base / frequency))
+            divisor = max(2, min(256, divisor))
+            regs.append(divisor - 1)
+        for suffix, values in (('regs', regs), ('frames', frames)):
+            lines.append(f'static const uint16_t astro_tone_{index}_{suffix}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                         for i in range(0, len(values), 24))
+            lines.append('};')
+        total_bytes += len(notes) * 4
+    lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+              'static const AstroTone console_tones[] = {']
+    for index, (ident, kind, notes) in enumerate(tones):
+        loop = 1 if kind == 6 else 0
+        lines.append(f'    {{{ident},{kind},{len(notes)},{loop},'
+                     f'astro_tone_{index}_regs,astro_tone_{index}_frames}},')
+    lines += ['    {0,0,0,0,NULL,NULL}', '};', '']
+    (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+    return [], total_bytes
+
+
 def _compile_3do_tones(declarations, project, header_path, source=None):
     return _compile_frequency_tones(declarations, project, header_path, source,
                                     'Maco3doTone', 'do3')
@@ -256,6 +303,8 @@ def compile_audio(declarations, project, port, header_path, source=None):
         return _compile_cdi_tones(declarations, project, header_path, source)
     if port == 'playdate':
         return _compile_playdate_tones(declarations, project, header_path, source)
+    if port == 'astrocade':
+        return _compile_astrocade_tones(declarations, project, header_path, source)
     if port == 'x68000':
         return _compile_x68000_tones(declarations, project, header_path, source)
     if port in ('atarist', 'pc88'):

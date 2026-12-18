@@ -21,7 +21,9 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import emulator_paths  # noqa: E402
 from build_phase2_ports import _v810_toolchain  # noqa: E402
 from build_phase5_ports import (_3do_devkit_path, _pcfx_bios_path,  # noqa: E402
-                                build_phase5_port)
+                                _z88dk_zcc, build_phase5_port)
+from run_astrocade_mame import (find_astrocade_rompath, find_mame,  # noqa: E402
+                                run_scenario)
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 EXAMPLES = (
@@ -263,6 +265,100 @@ class Phase5EmulatorTests(unittest.TestCase):
                                '3DO test_battery did not animate')
             self.assertGreater(_wav_last_peak(tmp_dir / 'battery.wav'), 100,
                                '3DO battery audio is silent')
+
+    def test_astrocade_runs_in_mame(self):
+        mame = find_mame()
+        if not mame:
+            self.skipTest('standalone MAME not installed (set MACO_MAME or maco.config mame)')
+        rompath = find_astrocade_rompath()
+        if not rompath:
+            self.skipTest('User-supplied Astrocade BIOS (astrocde.zip/astro.bin) not present in MAME rompath')
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        try:
+            zcc = _z88dk_zcc()
+        except ValueError:
+            self.skipTest('z88dk zcc for Astrocade not installed')
+        if not zcc.is_file():
+            self.skipTest('z88dk zcc for Astrocade not installed')
+        with tempfile.TemporaryDirectory(prefix='maco-emu-astrocade-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            built = {}
+            for source in EXAMPLES:
+                tag = source.parent.name
+                built[tag] = build_phase5_port(
+                    'astrocade', tmp_dir / f'{tag}.bin', source_path=source,
+                    pcode_bytes=_compile_pcode('astrocade', tmp_dir, source))
+
+            # platform8bitcolor: title -> ENTER play (SCORE 0) -> RIGHT collects
+            # the first gem (SCORE 10, scrolled map).
+            p8 = built['platform8bitcolor']
+            result = run_scenario(
+                p8, tmp_dir / 'p8', seconds=9,
+                presses=[{'key': 'ENTER', 'start': 100, 'end': 108},
+                         {'key': 'RIGHT', 'start': 195, 'end': 500}],
+                captures=[{'name': 'title', 'start': 75, 'end': 97},
+                          {'name': 'idle', 'start': 140, 'end': 190},
+                          {'name': 'play', 'start': 430, 'end': 480}],
+                focus={'title': (16, 118, 336, 214),
+                       'idle': (16, 30, 336, 46),
+                       'play': (16, 30, 336, 46)},
+                wav=True)
+            self.assertEqual(result['cart_bytes'], 262144)
+            title = result['captures']['title']
+            idle = result['captures']['idle']
+            play = result['captures']['play']
+            self.assertGreater(title['nonblack'], 10000, 'Astrocade title frame is black')
+            self.assertGreaterEqual(title['colors'], 4, 'Astrocade title frame is flat')
+            self.assertGreater(title['active_white'], 1200, 'Astrocade title text is incomplete')
+            self.assertGreater(idle['nonblack'], 10000, 'Astrocade play frame is black')
+            self.assertGreater(play['nonblack'], 10000, 'Astrocade play frame is black')
+            self.assertGreaterEqual(play['colors'], 4, 'Astrocade play frame is flat')
+            self.assertGreater(play['focus_white'], 300, 'Astrocade HUD score is missing')
+            self.assertGreater(_pixel_diff(Path(title['ppm']), Path(play['ppm'])), 5000,
+                               'Astrocade ENTER did not leave the title')
+            self.assertGreater(_pixel_diff(Path(idle['ppm']), Path(play['ppm'])), 100,
+                               'Astrocade RIGHT did not move/collect')
+            self.assertGreater(result['wav']['peak'], 100, 'Astrocade audio is silent')
+
+            # sprite_showcase: RIGHT moves the hero and FIRE swaps gem -> star.
+            sprites = built['sprite_showcase']
+            sprite_result = run_scenario(
+                sprites, tmp_dir / 'sprites', seconds=6,
+                presses=[{'key': 'RIGHT', 'start': 120, 'end': 300},
+                         {'key': 'FIRE', 'start': 140, 'end': 320}],
+                captures=[{'name': 'idle', 'start': 90, 'end': 130},
+                          {'name': 'input', 'start': 220, 'end': 260}],
+                focus={'idle': (32, 30, 216, 46),
+                       'input': (32, 30, 216, 46)},
+                wav=True)
+            sp_idle = sprite_result['captures']['idle']
+            sp_input = sprite_result['captures']['input']
+            self.assertGreater(sp_idle['nonblack'], 1000, 'Astrocade sprite frame is black')
+            self.assertGreaterEqual(sp_input['colors'], 4, 'Astrocade sprite frame is flat')
+            self.assertGreater(_pixel_diff(Path(sp_idle['ppm']), Path(sp_input['ppm'])), 200,
+                               'Astrocade RIGHT/FIRE did not change the gallery')
+            self.assertGreater(sprite_result['wav']['peak'], 100,
+                               'Astrocade sprite audio is silent')
+
+            # test_battery: HUD text, tick counter and bouncing sprites animate.
+            battery = built['test_battery']
+            battery_result = run_scenario(
+                battery, tmp_dir / 'battery', seconds=6,
+                presses=[{'key': 'FIRE', 'start': 150, 'end': 160}],
+                captures=[{'name': 'first', 'start': 90, 'end': 130},
+                          {'name': 'second', 'start': 200, 'end': 250}],
+                focus={'first': (16, 22, 336, 60),
+                       'second': (16, 22, 336, 60)},
+                wav=True)
+            first = battery_result['captures']['first']
+            second = battery_result['captures']['second']
+            self.assertGreater(first['nonblack'], 1000, 'Astrocade battery frame is black')
+            self.assertGreaterEqual(first['colors'], 3, 'Astrocade battery frame is flat')
+            self.assertGreater(_pixel_diff(Path(first['ppm']), Path(second['ppm'])), 100,
+                               'Astrocade test_battery did not animate')
+            self.assertGreater(battery_result['wav']['peak'], 100,
+                               'Astrocade battery audio is silent')
 
     def test_channelf_boots_when_bios_present(self):
         if not emulator_paths.available('freechaf'):

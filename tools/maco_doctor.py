@@ -90,6 +90,8 @@ PATH_KEYS = {
     'cdi_master': 'any',
     'playdate_sdk': 'dir',
     'playdate_host_cc': 'file',
+    'mame': 'file',
+    'astrocade_rompath': 'dir',
 }
 
 NON_EXECUTABLE_FILE_KEYS = {
@@ -102,7 +104,7 @@ NON_EXECUTABLE_FILE_KEYS = {
 TOOL_SEARCH_KEYS = {
     'python', 'retroarch', 'ffmpeg', 'make', 'cmake', 'ninja', 'bash',
     'java', 'zig', 'gbafix', 'ngpcraft', 'native_cc', 'xorrisofs',
-    'next_bash',
+    'next_bash', 'mame',
 }
 
 COMMAND_CANDIDATES = {
@@ -117,6 +119,7 @@ COMMAND_CANDIDATES = {
     'zig': ('zig',),
     'native_cc': ('cc', 'gcc', 'clang'),
     'xorrisofs': ('xorrisofs',),
+    'mame': ('mame', 'mame.exe'),
 }
 
 RELATIVE_CANDIDATES = {
@@ -214,6 +217,7 @@ RESOURCE_URLS = {
     'cdi_master': REPO_BUILDING_URL,
     'playdate_sdk': 'https://play.date/dev/',
     'playdate_host_cc': 'https://www.mingw-w64.org/',
+    'mame': 'https://www.mamedev.org/',
     'winflexbison': 'https://github.com/lexxmark/winflexbison/releases',
     'android_ndk': 'https://developer.android.com/studio',
     'android_sdk': 'https://developer.android.com/studio',
@@ -536,6 +540,8 @@ def candidate_for_key(key: str, root: Path, host: str) -> str | None:
             'next_bash': ['C:/Program Files/Git/bin/bash.exe',
                           'C:/Program Files/Git/usr/bin/bash.exe'],
             'gbafix': ['.toolchain/devkitPro/tools/bin/gbafix.exe'],
+            'mame': ['C:/retrobat/emulators/mame/mame.exe'],
+            'astrocade_rompath': ['C:/retrobat/bios'],
         }.get(key, [])
         for item in known:
             path = Path(item)

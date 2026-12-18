@@ -232,9 +232,15 @@ ENTITY Controller {
     ON_UPDATE {
         if (game_state == 0) {
             draw_text("PLATFORM 8BIT", 56, 48);
+#if MACONDO_ASTROCADE
+            draw_text("PRESS START", 72, 88);
+            draw_text("HI", 96, 72);
+            draw_var(high_score, 144, 72);
+#else
             draw_text("PRESS START", 72, 96);
             draw_text("HI", 96, 128);
             draw_var(high_score, 144, 128);
+#endif
             if (key_pressed(ENTER)) {
                 clear_scene();
                 load_resource(tiled, MAP_LEVEL_2);
@@ -263,8 +269,13 @@ ENTITY Controller {
         if (game_state == 1) {
             draw_text("SCORE", 8, 4);
             draw_var(score, 96, 4);
+#if MACONDO_ASTROCADE
+            draw_text("HI", 120, 4);
+            draw_var(high_score, 144, 4);
+#else
             draw_text("HI", 176, 4);
             draw_var(high_score, 224, 4);
+#endif
             if (v1 > 0) {
                 v1 -= 1;
             }
@@ -275,7 +286,11 @@ ENTITY Controller {
 
         if (game_state == 2) {
             draw_text("GAME OVER", 88, 80);
+#if MACONDO_ASTROCADE
+            draw_text("PRESS START", 72, 88);
+#else
             draw_text("PRESS START", 72, 128);
+#endif
             if (v0 == 0) {
                 clear_scene();
 #if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_DESKTOP

@@ -377,6 +377,219 @@ def _write_pc88_assets(declarations, project, images, assets, maps, native_map_i
     return payload
 
 
+def _write_astrocade_assets(declarations, project, images, assets, maps, native_map_images,
+                            script_tiles, source=None):
+    """Emit 160x102 2bpp Astrocade assets packed in banked 256K cartridge banks.
+
+    The runtime executes from a Blue Ram 32K expansion (0x6000-0xDFFF); code
+    and small metadata are copied out of banks 0..7 into RAM, while image
+    pixels stay in banks 8..62 and are read through the 0x3000-0x3FBF window.
+    Each non-map image stores rows in power-of-two aligned banks so a row never
+    crosses a bank boundary.  Maps are cropped to the 102 visible rows and keep
+    all four horizontal pixel-shift variants (0..3) packed 25 rows per bank
+    (25 * 160 = 4000 <= 4032), five banks per variant.
+    """
+    asset_start_bank = 8
+    max_bank = 63
+    cam_y = 138
+    view_h = 102
+    map_row_bytes = 160
+    map_rows_per_bank = 25
+    map_variant_banks = 5
+    map_variants = 4
+    referenced_images = {asset['image'] for asset in assets}
+    palette_rgb = ((0, 0, 0), (238, 238, 238), (96, 154, 255), (255, 67, 23))
+    color_cache = {}
+
+    def channels(pixel):
+        return (((pixel >> 11) & 31) * 255 // 31,
+                ((pixel >> 6) & 31) * 255 // 31,
+                ((pixel >> 1) & 31) * 255 // 31)
+
+    def quantize(pixel, opaque_image):
+        key = (pixel, opaque_image)
+        if key in color_cache:
+            return color_cache[key]
+        if not opaque_image and not (pixel & 1):
+            color_cache[key] = 0
+            return 0
+        rgb = channels(pixel)
+        first = 0 if opaque_image else 1
+        best, best_distance = first, None
+        for index in range(first, 4):
+            other = palette_rgb[index]
+            distance = sum((a - b) ** 2 for a, b in zip(rgb, other))
+            if best_distance is None or distance < best_distance:
+                best, best_distance = index, distance
+        color_cache[key] = best
+        return best
+
+    map_image_set = set(native_map_images)
+    tile_refs = set()
+    for m in maps:
+        for cell in m['cells']:
+            ident = cell & 0x00FFFFFF
+            if ident and ident <= len(images):
+                tile_refs.add(ident - 1)
+
+    bank_data = []
+
+    def alloc_banks(count):
+        base = asset_start_bank + len(bank_data)
+        bank_data.extend(bytearray(4032) for _ in range(count))
+        if asset_start_bank + len(bank_data) > max_bank:
+            raise ValueError('Astrocade asset banks exceed the 55 banked windows (banks 8..62)')
+        return base
+
+    def store_rows(base_bank, log2, row_bytes, rows):
+        rows_per_bank = 1 << log2
+        for y, row in enumerate(rows):
+            bank = base_bank - asset_start_bank + (y >> log2)
+            offset = (y & (rows_per_bank - 1)) * row_bytes
+            bank_data[bank][offset:offset + len(row)] = row
+
+    image_meta = []
+    total_bytes = 0
+    for index, item in enumerate(images):
+        width, height = item['width'], item['height']
+        pixels = item['pixels']
+        if index in map_image_set:
+            base = alloc_banks(map_variant_banks * map_variants)
+            for y in range(view_h):
+                sy = cam_y + y
+                if sy >= height:
+                    quantized = [0] * width
+                else:
+                    quantized = [quantize(p, True)
+                                 for p in pixels[sy * width:(sy + 1) * width]]
+                for r in range(map_variants):
+                    row = bytearray(map_row_bytes)
+                    for bx in range(map_row_bytes):
+                        x0 = bx * 4 + r
+                        vals = [quantized[x0 + k] if x0 + k < width else 0
+                                for k in range(4)]
+                        row[bx] = ((vals[0] << 6) | (vals[1] << 4) |
+                                   (vals[2] << 2) | vals[3])
+                    bank_index = (base - asset_start_bank +
+                                  r * map_variant_banks +
+                                  y // map_rows_per_bank)
+                    offset = (y % map_rows_per_bank) * map_row_bytes
+                    bank_data[bank_index][offset:offset + map_row_bytes] = row
+            width, height = 640, view_h
+            log2 = 0
+            opaque = True
+            variant_stride = map_variant_banks
+            total_bytes += view_h * map_row_bytes * map_variants
+        elif index not in referenced_images:
+            image_meta.append((width, height, 0))
+            continue
+        else:
+            opaque = index in tile_refs
+            row_bytes = (width + 3) // 4
+            if row_bytes <= 0 or row_bytes > 4032:
+                raise ValueError(f'Astrocade image has unsupported row width: {width}')
+            max_rows = 4032 // row_bytes
+            log2 = max_rows.bit_length() - 1
+            rows_per_bank = 1 << log2
+            banks = (height + rows_per_bank - 1) // rows_per_bank
+            base = alloc_banks(banks)
+            rows = []
+            for y in range(height):
+                row = bytearray(row_bytes)
+                for bx in range(row_bytes):
+                    vals = []
+                    for k in range(4):
+                        x = bx * 4 + k
+                        vals.append(quantize(pixels[y * width + x], opaque)
+                                    if x < width else 0)
+                    row[bx] = ((vals[0] << 6) | (vals[1] << 4) |
+                               (vals[2] << 2) | vals[3])
+                rows.append(row)
+            store_rows(base, log2, row_bytes, rows)
+            variant_stride = 0
+            total_bytes += len(rows) * row_bytes
+        meta = (base & 0x3F) | ((log2 & 0x0F) << 6) | ((1 if opaque else 0) << 10) | \
+               ((variant_stride & 0x0F) << 11)
+        image_meta.append((width, height, meta))
+
+    defs = ['/* Generated Astrocade native assets. */', '#include "game_console_assets.h"', '']
+    defs.append('static const uint16_t astro_dummy_pixel = 0;')
+    defs.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    defs.append('const ConsoleImage console_images[] = {')
+    for width, height, meta in image_meta:
+        defs.append(f'    {{{width},{height},&astro_dummy_pixel,0,{meta}u,NULL}},')
+    defs += ['    {0,0,NULL,0,0,NULL}', '};']
+    defs.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
+    tiles = script_tiles or [0]
+    defs.append('const uint16_t console_script_tiles[] = {' +
+                ','.join(str(v) for v in tiles) + '};')
+    for index, asset in enumerate(assets):
+        if asset['advances']:
+            defs.append(f'static const uint8_t astro_advances_{index}[] = {{')
+            defs.extend('    ' + ','.join(str(v) for v in asset['advances'][i:i + 24]) + ','
+                        for i in range(0, len(asset['advances']), 24))
+            defs.append('};')
+    defs.append(f'#define CONSOLE_ASSET_COUNT {len(assets)}')
+    defs.append('const ConsoleAsset console_assets[] = {')
+    for index, asset in enumerate(assets):
+        advances = f'astro_advances_{index}' if asset['advances'] else 'NULL'
+        defs.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},{advances}}},')
+    defs += ['    {0,0,0,NULL}', '};']
+    for index, m in enumerate(maps):
+        solid = m['solid'] or [0]
+        defs.append(f'static const uint8_t astro_solid_{index}[{len(solid)}] = {{')
+        defs.extend('    ' + ','.join(str(v) for v in solid[i:i + 24]) + ','
+                    for i in range(0, len(solid), 24))
+        defs.append('};')
+    defs.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
+    if maps:
+        defs.append('const ConsoleMap console_maps[] = {')
+        for index, m in enumerate(maps):
+            defs.append(
+                f'    {{{m["id"]},{m["width"]},{m["height"]},{m["tw"]},{m["th"]},'
+                f'{m["layers"]},NULL,astro_solid_{index}}},')
+        defs.append('    {0,0,0,0,0,0,NULL,NULL}')
+        defs.append('};')
+    else:
+        defs.append('const ConsoleMap console_maps[] = { {0,0,0,0,0,0,NULL,NULL} };')
+    defs.append('const uint16_t console_native_map_image[] = {' +
+                ','.join(str(v) for v in (native_map_images or [0])) + '};')
+    defs.append('')
+    (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
+
+    lines = ['#pragma once', '#include "' + os.path.relpath(
+        Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+        project).replace('\\', '/') + '"']
+    lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    lines.append('extern const ConsoleImage console_images[];')
+    lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
+    lines.append('extern const uint16_t console_script_tiles[];')
+    lines.append(f'#define CONSOLE_ASSET_COUNT {len(assets)}')
+    lines.append('extern const ConsoleAsset console_assets[];')
+    lines.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
+    lines.append('extern const ConsoleMap console_maps[];')
+    lines.append('extern const uint16_t console_native_map_image[];')
+    lines.append('')
+    (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
+
+    (project / 'astrocade_assets.bin').write_bytes(
+        b''.join(bytes(bank) for bank in bank_data))
+    from make_console_audio import compile_audio
+    unsupported, audio_bytes = compile_audio(
+        declarations, project, 'astrocade',
+        Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
+        source=source)
+    payload = {'images': [{'width': w, 'height': h} for w, h, _ in image_meta],
+               'assets': assets, 'maps': len(maps),
+               'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
+               'audio_bytes': audio_bytes, 'format': 'astrocade-2bpp-banked',
+               'asset_banks_start': asset_start_bank,
+               'asset_banks': len(bank_data)}
+    (project / 'console_assets.json').write_text(
+        json.dumps(payload, separators=(',', ':')), encoding='utf-8')
+    return payload
+
+
 def compile_assets(source, data, project, port, java=None, native_maps=False):
     count = struct.unpack_from('<H', data, 10)[0]
     declarations = []
@@ -533,6 +746,9 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
     if port == 'pc88':
         return _write_pc88_assets(declarations, project, images, assets, maps,
                                   native_map_images, script_tiles, source)
+    if port == 'astrocade':
+        return _write_astrocade_assets(declarations, project, images, assets, maps,
+                                       native_map_images, script_tiles, source)
 
     native_tile = 1
     native_tile_maps = None

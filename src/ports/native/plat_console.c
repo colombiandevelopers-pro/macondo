@@ -344,7 +344,11 @@ static void draw_map(int16_t scroll) {
     console_video_map(image, scroll);
     return;
 #endif
-#if !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_PLAYDATE)
+#ifdef MACONDO_NATIVE_ASTROCADE
+    console_video_map(image, scroll);
+    return;
+#endif
+#if !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_ASTROCADE)
     if (!image->pixels) return;
     ConsoleCanvas canvas = console_video_canvas();
     if (!canvas.pixels) return;
@@ -361,7 +365,7 @@ static void overlay(void) {
     console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
 #elif defined(MACONDO_NATIVE_3DO)
     if (fade_alpha) console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
-#elif defined(MACONDO_NEOGEO) || defined(MACONDO_NATIVE_PLAYDATE)
+#elif defined(MACONDO_NEOGEO) || defined(MACONDO_NATIVE_PLAYDATE) || defined(MACONDO_NATIVE_ASTROCADE)
     console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
 #else
     if (!fade_alpha) return;

@@ -23,6 +23,15 @@ int high_score=0;
 FUNCTION rebuild_gallery() {
     clear_scene();
     score = 0;
+#if MACONDO_ASTROCADE
+    spawn(Player, 64, 84);
+    spawn(Arrow, 24, 36);
+    spawn(Arrow, 56, 36);
+    spawn(Walker, 96, 36);
+    spawn(Coin, 32, 84);
+    spawn(Enemy, 128, 84);
+    spawn(Gem, 136, 36);
+#else
     spawn(Player, 80, 112);
     spawn(Arrow, 24, 48);
     spawn(Arrow, 56, 48);
@@ -30,6 +39,7 @@ FUNCTION rebuild_gallery() {
     spawn(Coin, 32, 96);
     spawn(Enemy, 128, 112);
     spawn(Gem, 136, 48);
+#endif
 }
 ENTITY Player {
     ON_CREATE {
@@ -59,12 +69,21 @@ ENTITY Player {
         if (x > 144) {
             x = 144;
         }
+#if MACONDO_ASTROCADE
+        if (y < 60) {
+            y = 60;
+        }
+        if (y > 92) {
+            y = 92;
+        }
+#else
         if (y < 64) {
             y = 64;
         }
         if (y > 136) {
             y = 136;
         }
+#endif
         if (collision(Enemy)) {
             x = 80;
             y = 80;
@@ -125,7 +144,11 @@ ENTITY Coin {
             }
             play_sound(SFX_DEMO);
             x = random(16, 144);
+#if MACONDO_ASTROCADE
+            y = random(68, 90);
+#else
             y = random(72, 128);
+#endif
         }
     }
 }
@@ -166,8 +189,13 @@ ENTITY Controller {
         call(rebuild_gallery);
     }
     ON_UPDATE {
+#if MACONDO_ASTROCADE
+        draw_text("SPRITE LAB", 8, 4);
+        draw_var(score, 88, 4);
+#else
         draw_text("SPRITE LAB", 8, 8);
         draw_var(score, 176, 8);
+#endif
         if (key_pressed(ENTER)) {
             call(rebuild_gallery);
         }

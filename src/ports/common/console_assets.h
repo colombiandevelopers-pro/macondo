@@ -39,7 +39,7 @@ typedef struct {
 void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
                          uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip);
 void console_video_overlay(uint8_t r, uint8_t g, uint8_t b, uint8_t alpha);
-#if defined(MACONDO_NATIVE_ATARIST) || defined(MACONDO_NATIVE_AMIGA) || defined(MACONDO_NATIVE_X68000) || defined(MACONDO_NATIVE_PC88) || defined(MACONDO_NATIVE_VB) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_3DO) || defined(MACONDO_NATIVE_CDI) || defined(MACONDO_NATIVE_PLAYDATE)
+#if defined(MACONDO_NATIVE_ATARIST) || defined(MACONDO_NATIVE_AMIGA) || defined(MACONDO_NATIVE_X68000) || defined(MACONDO_NATIVE_PC88) || defined(MACONDO_NATIVE_VB) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_3DO) || defined(MACONDO_NATIVE_CDI) || defined(MACONDO_NATIVE_PLAYDATE) || defined(MACONDO_NATIVE_ASTROCADE)
 void console_video_map(const ConsoleImage* image, int16_t scroll);
 #endif
 #endif

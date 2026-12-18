@@ -2201,7 +2201,9 @@ def main():
                               source_path=source, pcode_bytes=pcode.read_bytes())
         elif args.port in ('ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2'):
             from build_phase5_ports import build_phase5_port
-            build_phase5_port(args.port, output, config=config)
+            build_phase5_port(args.port, output, config=config,
+                              source_path=source if args.port == 'astrocade' else None,
+                              pcode_bytes=pcode.read_bytes() if args.port == 'astrocade' else None)
         elif args.port == 'fmtowns':
             from build_phase4_ports import build_fmtowns_iso
             build_fmtowns_iso(output, source, pcode.read_bytes(), config=config)

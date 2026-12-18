@@ -7,7 +7,7 @@ Covers:
   - pcfx      (NEC V810 + bootable PC-FX CUE/BIN CD image)
   - 3do       (ARM60 ARMv3 big-endian AIF + OperaFS ISO image)
   - ti99      (TMS9900 8 KiB cartridge ROM via naken_asm)
-  - astrocade (Z80 8 KiB cartridge ROM via naken_asm)
+  - astrocade (Z80 native AOT in a banked 256 KiB cartridge + Blue Ram 32K)
   - loopy     (Hitachi SH-1 big-endian 64 KiB cartridge ROM via naken_asm)
   - channelf  (Fairchild F8 2 KiB cartridge ROM via naken_asm)
   - odyssey2  (Intel 8048 2 KiB cartridge ROM via naken_asm)
@@ -29,7 +29,6 @@ PHASE5_PORTS = ('pcfx', '3do', 'ti99', 'astrocade', 'loopy', 'channelf', 'odysse
 
 NAKEN_SPECS = {
     'ti99': {'asm': ROOT / 'src/ports/ti99/poc_ti99.asm', 'pad_size': 8192, 'fill': 0xFF},
-    'astrocade': {'asm': ROOT / 'src/ports/astrocade/poc_astrocade.asm', 'pad_size': 8192, 'fill': 0xFF},
     'loopy': {'asm': ROOT / 'src/ports/loopy/poc_loopy.asm', 'pad_size': 65536, 'fill': 0xFF},
     'channelf': {'asm': ROOT / 'src/ports/channelf/poc_channelf.asm', 'pad_size': 2048, 'fill': 0xFF},
     'odyssey2': {'asm': ROOT / 'src/ports/odyssey2/poc_odyssey2.asm', 'pad_size': 2048, 'fill': 0xFF},
@@ -685,6 +684,191 @@ def build_3do_iso(output_iso: Path, config=None, source_path: Path | None = None
     output_iso.write_bytes(bytes(disc))
     return output_iso
 
+def _z88dk_zcc(config=None) -> Path:
+    import os
+    z88dk_dir = None
+    if config is not None and hasattr(config, 'path_value'):
+        z88dk_dir = config.path_value('z88dk', '')
+    if not z88dk_dir or not str(z88dk_dir):
+        z88dk_dir = ROOT / '.toolchain' / 'z88dk' / 'z88dk'
+    z88dk_dir = Path(z88dk_dir)
+    ext = '.exe' if os.name == 'nt' else ''
+    zcc = z88dk_dir / 'bin' / f'zcc{ext}'
+    if not zcc.is_file():
+        raise ValueError(f'Missing z88dk zcc for Astrocade: {zcc}')
+    return zcc
+
+
+def _map_symbol(map_text: str, name: str) -> int:
+    for line in map_text.splitlines():
+        parts = line.split()
+        if parts and parts[0] == name and '= $' in line:
+            return int(line.split('= $', 1)[1].split()[0], 16)
+    raise ValueError(f'Symbol {name} not found in z88dk map')
+
+
+def build_astrocade_rom(output_bin: Path, source_path: Path | None = None,
+                        pcode_bytes: bytes | None = None, config=None) -> Path:
+    """Build the native Astrocade AOT game as a 256 KiB banked .bin.
+
+    Code and variables execute from the Blue Ram 32K expansion at 0x6000;
+    banks 0..7 hold the z88dk image copied by the autostart loader in the
+    fixed bank (last 4 KiB), and banks 8..62 hold 2bpp assets. The MAME
+    command line must mount ``-exp blue_ram_32k``.
+    """
+    import hashlib
+    import json
+    import os
+    from build_port import Config
+    from native_aot import generate, parse_pcode, feature_defines, required_array_cells
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    output_bin = Path(output_bin).resolve()
+    output_bin.parent.mkdir(parents=True, exist_ok=True)
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('astrocade native build requires source and compiled P-code')
+    source_path = Path(source_path).resolve()
+    if config is None:
+        config = Config(ROOT / 'maco.config')
+    zcc = _z88dk_zcc(config)
+    z88dk_dir = zcc.parent.parent
+    env = os.environ.copy()
+    env['ZCCCFG'] = str(z88dk_dir / 'lib' / 'config') + os.sep
+    env['PATH'] = str(z88dk_dir / 'bin') + os.pathsep + env.get('PATH', '')
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    with tempfile.TemporaryDirectory(prefix='.maco-astrocade-', dir=output_bin.parent) as temporary:
+        build_dir = Path(temporary)
+        code, program, translator = generate(pcode_bytes, 'astrocade', caps, 16,
+                                             max_array_cells=1024)
+        if translator.uses_script_map:
+            raise ValueError('Astrocade native AOT does not support scripted tilemaps yet')
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
+        if cells > 1024:
+            raise ValueError(f'Astrocade array cell budget exceeded: {cells}')
+        (build_dir / 'maco_config.h').write_text(
+            '#pragma once\n'
+            '#define MACO_MAX_ENTITIES 16\n'
+            '#define MACO_VIEW_W 160\n'
+            '#define MACO_VIEW_H 102\n'
+            '#define MACO_CAM_Y 138\n'
+            f'#define MACONDO_ARRAY_CELLS {cells}\n'
+            '#define MACO_USE_STRINGS 1\n' + feature_defines(translator),
+            encoding='ascii')
+        try:
+            namespace = source_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
+                        for c in source_path.stem.upper())[:16].ljust(16)
+        (build_dir / 'game_console_save.h').write_text(
+            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+        write_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'astrocade',
+                                   native_maps=True)
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/astrocade'
+        sources = [
+            build_dir / 'game_aot.c',
+            build_dir / 'game_console_assets.c',
+            native / 'maco_core.c',
+            native / 'plat_console.c',
+            port_dir / 'backend.c',
+            port_dir / 'audio.c',
+            port_dir / 'storage.c',
+            port_dir / 'plat_astrocade.c',
+            port_dir / 'crt_stub.asm',
+        ]
+        zcc_args = [
+            str(zcc), '+astrocde', '-subtype=default', '-vn', '-O2', '-compiler=sdcc',
+            '-m',
+            '-pragma-define:CRT_ORG_CODE=0x6000',
+            '-pragma-define:REGISTER_SP=0xDFF0',
+            '-pragma-define:CRT_MODEL=0',
+            '-pragma-define:CRT_TRIM_BSS=1',
+            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_ASTROCADE', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+            '-DMACONDO_TARGET_PORT=51',
+            '-I' + str(build_dir), '-I' + str(port_dir),
+            '-I' + str(native), '-I' + str(common),
+            '-I' + str(ROOT / 'src' / 'hal'),
+            '-o', str(build_dir / 'maco'),
+            *[str(source) for source in sources],
+        ]
+        result = subprocess.run(zcc_args, cwd=build_dir, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('Astrocade zcc build failed:\n' +
+                             result.stderr.decode('utf-8', 'replace')[-8000:] +
+                             result.stdout.decode('utf-8', 'replace')[-4000:])
+        image_path = build_dir / 'maco'
+        map_path = build_dir / 'maco.map'
+        if not image_path.is_file() or not map_path.is_file():
+            raise ValueError('z88dk did not produce the Astrocade code image/map')
+        code_image = image_path.read_bytes()
+        map_text = map_path.read_text(encoding='utf-8', errors='replace')
+        entry = _map_symbol(map_text, 'start')
+        bss_end = _map_symbol(map_text, '__BSS_END_tail')
+        code_banks = (len(code_image) + 4031) // 4032
+        if code_banks > 8:
+            raise ValueError(f'Astrocade code image ({len(code_image)} bytes) exceeds banks 0..7')
+        if bss_end > 0xDF00:
+            raise ValueError(f'Astrocade BSS ends at 0x{bss_end:04x}, too close to the 0xDFF0 stack')
+
+        loader_lines = ['.z80', '.org 0x2000', '  jp loader', 'loader:', '  di']
+        offset = 0
+        bank = 0
+        while offset < len(code_image):
+            chunk = min(4032, len(code_image) - offset)
+            loader_lines += [
+                f'  ld a, (0x{0x3FC0 + bank:04X})',
+                '  ld hl, 0x3000',
+                f'  ld de, 0x{0x6000 + offset:04X}',
+                f'  ld bc, 0x{chunk:04X}',
+                '  ldir',
+            ]
+            offset += chunk
+            bank += 1
+        loader_lines.append(f'  jp 0x{entry:04X}')
+        loader_asm = build_dir / 'loader.asm'
+        loader_asm.write_text('\n'.join(loader_lines) + '\n', encoding='ascii')
+        loader = _assemble_naken(loader_asm, build_dir / 'loader_raw.bin', 4096, 0xFF,
+                                 config=config)
+        if len(loader) != 4096:
+            raise ValueError('Astrocade loader must fit the fixed 4 KiB bank')
+
+        asset_bytes = (build_dir / 'astrocade_assets.bin').read_bytes()
+        if len(asset_bytes) % 4032:
+            raise ValueError('Astrocade asset bank data is not bank-aligned')
+        asset_banks = len(asset_bytes) // 4032
+        if resources.get('asset_banks_start') != 8:
+            raise ValueError('Astrocade asset banks must start at cart bank 8')
+        if 8 + asset_banks > 63:
+            raise ValueError('Astrocade assets exceed cartridge banks 8..62')
+
+        cart = bytearray(b'\xFF') * 0x40000
+        for index in range(code_banks):
+            chunk = code_image[index * 4032:(index + 1) * 4032]
+            base = index * 0x1000
+            cart[base:base + len(chunk)] = chunk
+        for index in range(asset_banks):
+            chunk = asset_bytes[index * 4032:(index + 1) * 4032]
+            base = (8 + index) * 0x1000
+            cart[base:base + 4032] = chunk
+        cart[0x3F000:0x40000] = loader
+        output_bin.write_bytes(bytes(cart))
+    return output_bin
+
+
 def build_phase5_port(port: str, output_path: Path, config=None,
                       source_path: Path | None = None, pcode_bytes: bytes | None = None) -> Path:
     """Build a Phase 5 native port or PoC ROM/CD image at ``output_path``."""
@@ -696,6 +880,9 @@ def build_phase5_port(port: str, output_path: Path, config=None,
     if port == '3do':
         return build_3do_iso(output_path, config=config,
                              source_path=source_path, pcode_bytes=pcode_bytes)
+    if port == 'astrocade' and source_path is not None and pcode_bytes is not None:
+        return build_astrocade_rom(output_path, source_path=source_path,
+                                   pcode_bytes=pcode_bytes, config=config)
     if port in NAKEN_SPECS:
         spec = NAKEN_SPECS[port]
         with tempfile.TemporaryDirectory(prefix=f'maco-{port}-') as tmp:

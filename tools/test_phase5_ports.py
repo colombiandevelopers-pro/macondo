@@ -15,7 +15,15 @@ sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, parse_pcode  # noqa: E402
 from build_phase5_ports import (PHASE5_PORTS, _3do_devkit_path,  # noqa: E402
-                                _pcfx_bios_path, build_phase5_port)
+                                _pcfx_bios_path, _z88dk_zcc, build_phase5_port)
+
+
+def _astrocade_toolchain():
+    try:
+        zcc = _z88dk_zcc()
+    except ValueError:
+        return None
+    return zcc if zcc.is_file() else None
 from build_phase2_ports import _v810_toolchain  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
@@ -63,6 +71,7 @@ class Phase5PortTests(unittest.TestCase):
         }
         pcfx_ready = _v810_toolchain() is not None and _pcfx_bios_path() is not None
         three_do_ready = _3do_devkit_path() is not None
+        astrocade_ready = _astrocade_toolchain() is not None
         with tempfile.TemporaryDirectory(prefix='maco-p5-build-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
             pcode = tmp_dir / 'dummy.pcode'
@@ -70,6 +79,8 @@ class Phase5PortTests(unittest.TestCase):
                 if port == 'pcfx' and not pcfx_ready:
                     continue
                 if port == '3do' and not three_do_ready:
+                    continue
+                if port == 'astrocade' and not astrocade_ready:
                     continue
                 pcode.write_bytes(_compile_pcode(port))
                 out = tmp_dir / f'{port}_poc{ext}'
@@ -102,8 +113,9 @@ class Phase5PortTests(unittest.TestCase):
                     self.assertEqual(data[:2], b'\xAA\x01')
                 elif port == 'astrocade':
                     data = out.read_bytes()
-                    self.assertEqual(len(data), 8192)
-                    self.assertEqual(data[0], 0x55)
+                    self.assertEqual(len(data), 262144)
+                    self.assertEqual(data[0x3F000:0x3F004], b'\xC3\x03\x20\xF3')
+                    self.assertIn(b'PLATFORM 8BIT', data)
                 elif port == 'loopy':
                     data = out.read_bytes()
                     self.assertEqual(len(data), 65536)
@@ -137,6 +149,36 @@ class Phase5PortTests(unittest.TestCase):
                 self.assertEqual(data[:8], bytes([0x01, 0x5A, 0x5A, 0x5A, 0x5A, 0x5A, 0x01, 0x00]))
                 self.assertGreater(len(data), 1_000_000)
                 self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_astrocade_builds_three_distinct_native_examples(self):
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        if _astrocade_toolchain() is None:
+            self.skipTest('z88dk zcc for Astrocade not installed')
+        import hashlib
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACO TEST')
+        with tempfile.TemporaryDirectory(prefix='maco-p5-astro-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('astrocade', example))
+                out = tmp_dir / f'{example.parent.name}.bin'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'astrocade', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 262144)
+                self.assertEqual(data[0x3F000:0x3F004], b'\xC3\x03\x20\xF3')
+                loader = data[0x3F000:0x40000]
+                self.assertIn(b'\xED\xB0', loader)
+                self.assertIn(marker, data)
+                banks = len([i for i in range(63) if data[i * 0x1000:(i + 1) * 0x1000 - 0x40] != b'\xFF' * 4032])
+                self.assertGreaterEqual(banks, 8)
                 hashes.add(hashlib.sha256(data).hexdigest())
             self.assertEqual(len(hashes), len(EXAMPLES))
 
