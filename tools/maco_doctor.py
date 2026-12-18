@@ -88,6 +88,8 @@ PATH_KEYS = {
     '3do_devkit': 'dir',
     'cdi_sdk': 'dir',
     'cdi_master': 'any',
+    'playdate_sdk': 'dir',
+    'playdate_host_cc': 'file',
 }
 
 NON_EXECUTABLE_FILE_KEYS = {
@@ -151,7 +153,9 @@ RELATIVE_CANDIDATES = {
     'v810_llvm': ('.toolchain/llvm-v810',),
     '3do_devkit': ('.toolchain/3do-devkit',),
     'cdi_sdk': ('.toolchain/cdi-sdk',),
-    'cdi_master': ('.toolchain/cdi-native-master/cdi_master.py',),
+    'cdi_master': ('tools/cdi-native-master/cdi_master.py',),
+    'playdate_sdk': ('.toolchain/playdate-sdk',),
+    'playdate_host_cc': ('.toolchain/mingw/mingw64/bin/gcc.exe',),
     'winflexbison': ('.toolchain/next/winflexbison',),
     'android_ndk': ('.toolchain/android-ndk-r30',),
     'android_sdk': ('.toolchain/android-sdk',),
@@ -208,6 +212,8 @@ RESOURCE_URLS = {
     'llvm': 'https://github.com/llvm/llvm-project/releases',
     'cdi_sdk': 'https://github.com/TwBurn/cdi-sdk',
     'cdi_master': REPO_BUILDING_URL,
+    'playdate_sdk': 'https://play.date/dev/',
+    'playdate_host_cc': 'https://www.mingw-w64.org/',
     'winflexbison': 'https://github.com/lexxmark/winflexbison/releases',
     'android_ndk': 'https://developer.android.com/studio',
     'android_sdk': 'https://developer.android.com/studio',

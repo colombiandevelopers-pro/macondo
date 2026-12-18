@@ -125,7 +125,7 @@ class Phase4PortTests(unittest.TestCase):
         if _cdi_sdk_path() is None:
             self.skipTest('CD-i SDK (TwBurn cdi-sdk) not installed in .toolchain/cdi-sdk')
         if _cdi_master_path() is None:
-            self.skipTest('native CD-i master (.toolchain/cdi-native-master/cdi_master.py) not installed')
+            self.skipTest('native CD-i master (tools/cdi-native-master/cdi_master.py) not installed')
         markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO ENGINE TEST BATTERY')
         with tempfile.TemporaryDirectory(prefix='maco-p4-cdi-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)

@@ -432,7 +432,7 @@ def _cdi_master_path(config=None) -> Path | None:
         value = config.path_value('cdi_master', '')
         if value:
             candidates.append(Path(value))
-    candidates.append(ROOT / '.toolchain' / 'cdi-native-master' / 'cdi_master.py')
+    candidates.append(ROOT / 'tools' / 'cdi-native-master' / 'cdi_master.py')
     for root in candidates:
         if root and Path(root).is_file():
             return Path(root)
@@ -454,7 +454,7 @@ def _build_cdi_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         raise ValueError('Missing CD-i SDK (TwBurn cdi-sdk) in .toolchain/cdi-sdk '
                          'or MACONDO_CDI_SDK')
     if master is None:
-        raise ValueError('Missing native CD-i master in .toolchain/cdi-native-master '
+        raise ValueError('Missing native CD-i master in tools/cdi-native-master '
                          'or MACONDO_CDI_MASTER')
     source_path = Path(source_path).resolve()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',

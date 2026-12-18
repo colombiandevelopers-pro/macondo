@@ -207,7 +207,7 @@ class Phase4EmulatorTests(unittest.TestCase):
         if _cdi_sdk_path() is None:
             self.skipTest('CD-i SDK (TwBurn cdi-sdk) not installed in .toolchain/cdi-sdk')
         if _cdi_master_path() is None:
-            self.skipTest('native CD-i master (.toolchain/cdi-native-master/cdi_master.py) not installed')
+            self.skipTest('native CD-i master (tools/cdi-native-master/cdi_master.py) not installed')
         if not COMPILER.is_file():
             self.skipTest('compiler macoc not built')
         with tempfile.TemporaryDirectory(prefix='maco-emu-cdi-', dir=ROOT / 'build') as tmp:

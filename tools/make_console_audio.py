@@ -191,6 +191,11 @@ def _compile_cdi_tones(declarations, project, header_path, source=None):
                                     'CdiTone', 'cdi')
 
 
+def _compile_playdate_tones(declarations, project, header_path, source=None):
+    return _compile_frequency_tones(declarations, project, header_path, source,
+                                    'PdTone', 'pd')
+
+
 def _compile_3do_tones(declarations, project, header_path, source=None):
     return _compile_frequency_tones(declarations, project, header_path, source,
                                     'Maco3doTone', 'do3')
@@ -249,6 +254,8 @@ def compile_audio(declarations, project, port, header_path, source=None):
         return _compile_3do_tones(declarations, project, header_path, source)
     if port == 'cdi':
         return _compile_cdi_tones(declarations, project, header_path, source)
+    if port == 'playdate':
+        return _compile_playdate_tones(declarations, project, header_path, source)
     if port == 'x68000':
         return _compile_x68000_tones(declarations, project, header_path, source)
     if port in ('atarist', 'pc88'):

@@ -1,24 +1,35 @@
 /* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
-/* Playdate (ARM Cortex-M7) native AOT runtime (400x240 1-bit + crank). */
-#include <stdint.h>
 
-#define MACO_PD_W 400
-#define MACO_PD_H 240
-#define MACO_PD_STRIDE (MACO_PD_W / 8)
+/* Native Playdate application entry point (Playdate C API). GPL-2.0. */
+#include "pd_platform.h"
+#include "maco_rt.h"
+#include "../common/console_backend.h"
 
-__attribute__((weak)) void maco_event_world(void) {}
+PlaydateAPI *maco_pd = NULL;
 
-static uint8_t pd_fb[MACO_PD_STRIDE * MACO_PD_H];
-
-int maco_playdate_update(void *userdata) {
+static int playdate_update(void *userdata) {
     (void)userdata;
-    maco_event_world();
-    pd_fb[0] ^= 0xFFu;
+    maco_native_frame();
     return 1;
 }
 
-void _start(void) {
-    (void)maco_playdate_update(0);
-    for (;;) {
+#ifdef _WINDLL
+__declspec(dllexport)
+#endif
+int eventHandler(PlaydateAPI *playdate, PDSystemEvent event, uint32_t arg) {
+    (void)arg;
+    if (event == kEventInit) {
+        maco_pd = playdate;
+        maco_native_start();
+        playdate->system->setUpdateCallback(playdate_update, playdate);
+    } else if (event == kEventTerminate) {
+        console_video_shutdown();
     }
+    return 0;
 }
+
+#ifdef TARGET_PLAYDATE
+int eventHandlerShim(PlaydateAPI *playdate, PDSystemEvent event, uint32_t arg) {
+    return eventHandler(playdate, event, arg);
+}
+#endif

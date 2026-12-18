@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import emulator_paths  # noqa: E402
+import run_playdate_pdx  # noqa: E402
 from build_phase2_ports import _v810_toolchain, build_phase2_port  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
@@ -163,6 +164,80 @@ class Phase2EmulatorTests(unittest.TestCase):
             self.assertGreater(_wav_peak(tmp_dir / 'battery.wav'), 100,
                                'Virtual Boy battery audio is silent')
 
+
+    @unittest.skipUnless(COMPILER.is_file(), 'compiler not built')
+    def test_playdate_native_examples_in_simulator(self):
+        if sys.platform != 'win32':
+            self.skipTest('Playdate Simulator automation requires Windows')
+        sdk = run_playdate_pdx.find_playdate_sdk()
+        simulator = run_playdate_pdx.find_playdate_simulator(sdk)
+        if sdk is None or simulator is None:
+            self.skipTest('Playdate SDK/Simulator not installed')
+        if run_playdate_pdx.find_playdate_host_cc() is None:
+            self.skipTest('host C compiler for pdex.dll not available')
+        with tempfile.TemporaryDirectory(prefix='maco-emu-pd-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            built = {}
+            for source in EXAMPLES:
+                tag = source.parent.name
+                built[tag] = build_phase2_port(
+                    'playdate', source, _compile_pcode('playdate', tmp_dir, source),
+                    tmp_dir / f'{tag}.pdx')
+            # platform8bitcolor: 400x240 1-bpp title -> ENTER enters the level ->
+            # holding RIGHT scrolls and collects the first gem (SCORE 10).
+            result = run_playdate_pdx.run_pdx(
+                built['platform8bitcolor'], duration_ms=3700,
+                presses=['ENTER:650-820', 'RIGHT:1800-3500'],
+                snapshots=['title@400', 'play@1600', 'right@3400'],
+                wav_path=tmp_dir / 'p8.wav', snapshot_dir=tmp_dir)
+            snapshots = result['snapshots']
+            self.assertGreater(snapshots['title']['non_black'], 500)
+            self.assertEqual(snapshots['title']['colors'], 2)
+            self.assertGreater(snapshots['play']['non_black'], 400)
+            masks = result['masks']
+            self.assertGreater(run_playdate_pdx.pixel_diff(masks['title'], masks['play']), 300,
+                               'Playdate ENTER did not leave the title')
+            self.assertGreater(run_playdate_pdx.pixel_diff(masks['play'], masks['right']), 500,
+                               'Playdate RIGHT did not move/scroll')
+            audio = result['audio']
+            self.assertGreater(audio['peak'], 100, 'Playdate title/play audio is silent')
+            self.assertGreater(audio['active_ms'], 1000)
+            self.assertTrue((tmp_dir / 'p8.wav').is_file())
+
+            # sprite_showcase: title/labels/sprites visible; RIGHT moves sprites
+            # and FIRE swaps the gem for a star.
+            result = run_playdate_pdx.run_pdx(
+                built['sprite_showcase'], duration_ms=2200,
+                presses=['RIGHT:700-1700', 'FIRE:900-1500'],
+                snapshots=['sprite_idle@450', 'sprite_input@1850'],
+                wav_path=tmp_dir / 'sprites.wav', snapshot_dir=tmp_dir)
+            snapshots = result['snapshots']
+            self.assertGreater(snapshots['sprite_input']['non_black'], 150)
+            self.assertEqual(snapshots['sprite_input']['colors'], 2)
+            self.assertGreater(run_playdate_pdx.pixel_diff(
+                result['masks']['sprite_idle'], result['masks']['sprite_input']), 80,
+                'Playdate RIGHT/FIRE did not change sprite_showcase')
+            self.assertGreater(result['audio']['peak'], 100,
+                               'Playdate sprite audio is silent')
+            self.assertTrue((tmp_dir / 'sprites.wav').is_file())
+
+            # test_battery: text, tick/variable HUD, animated sprite and orb plus
+            # continuous music/SFX tone output.
+            result = run_playdate_pdx.run_pdx(
+                built['test_battery'], duration_ms=1700,
+                presses=['FIRE:1000-1150'],
+                snapshots=['battery_1@600', 'battery_2@1400'],
+                wav_path=tmp_dir / 'battery.wav', snapshot_dir=tmp_dir)
+            snapshots = result['snapshots']
+            self.assertGreater(snapshots['battery_1']['non_black'], 300)
+            self.assertEqual(snapshots['battery_1']['colors'], 2)
+            self.assertGreater(run_playdate_pdx.pixel_diff(
+                result['masks']['battery_1'], result['masks']['battery_2']), 50,
+                'Playdate test_battery did not animate')
+            self.assertGreater(result['audio']['peak'], 100,
+                               'Playdate battery audio is silent')
+            self.assertGreater(result['audio']['active_ms'], 800)
+            self.assertTrue((tmp_dir / 'battery.wav').is_file())
 
 if __name__ == '__main__':
     unittest.main()

@@ -7,7 +7,7 @@ Covers:
   - ngage    (ARMv4T Symbian 6.1 .sis)
   - vita     (ARMv7-A .vpk via VitaSDK or devkitARM fallback)
   - vb       (NEC V810 384x224 stereo red .vb ROM)
-  - playdate (ARM Cortex-M7 400x240 1-bit .pdx bundle)
+  - playdate (ARM Cortex-M7 400x240 1-bit .pdx bundle: Simulator pdex.dll + device pdex.bin via Playdate SDK)
   - gw_stm32 (STM32H7B0 Cortex-M7 2020/2021 Game & Watch .bin; zero SM5xx)
 """
 from __future__ import annotations
@@ -265,6 +265,220 @@ def _build_vb_native_rom(output_vb: Path, build_dir: Path, source_path: Path,
     output_vb.write_bytes(bytes(data))
     return output_vb
 
+
+def _playdate_sdk(config=None) -> Path | None:
+    """Locate the Playdate SDK (pdc + C API + simulator)."""
+    candidates = []
+    value = os.environ.get('PLAYDATE_SDK_PATH') or os.environ.get('MACONDO_PLAYDATE_SDK')
+    if value:
+        candidates.append(Path(value))
+    if config is not None and hasattr(config, 'path_value'):
+        value = config.path_value('playdate_sdk', '')
+        if value:
+            candidates.append(Path(value))
+    candidates.extend([
+        ROOT / '.toolchain' / 'playdate-sdk',
+        Path('C:/otrosemuladores/playdate-sdk'),
+        Path('C:/otrosemuladores/PlaydateSDK'),
+    ])
+    for root in candidates:
+        if root and (root / 'bin' / 'pdc.exe').is_file() and (root / 'C_API' / 'pd_api.h').is_file():
+            return root
+    return None
+
+
+def _playdate_host_cc(config=None) -> Path | None:
+    """Locate a host C compiler for the simulator pdex.dll/pdex.so."""
+    candidates = []
+    if config is not None and hasattr(config, 'tool'):
+        try:
+            candidates.append(Path(config.tool('playdate_host_cc', '')))
+        except Exception:
+            pass
+    candidates.extend([
+        ROOT / '.toolchain' / 'mingw' / 'mingw64' / 'bin' / 'gcc.exe',
+        Path('gcc'),
+        Path('cc'),
+        Path('clang'),
+    ])
+    for c in candidates:
+        if not c:
+            continue
+        text = str(c)
+        if c.is_file():
+            return c
+        found = shutil.which(text)
+        if found:
+            return Path(found)
+    return None
+
+
+def _playdate_simulator(config=None) -> Path | None:
+    """Locate the Playdate Simulator executable (Windows/macOS/Linux)."""
+    sdk = _playdate_sdk(config)
+    roots = []
+    value = os.environ.get('MACONDO_PLAYDATE_SIMULATOR') or os.environ.get('PLAYDATE_SIMULATOR')
+    if value:
+        roots.append(Path(value))
+    if sdk is not None:
+        for name in ('PlaydateSimulator.exe', 'PlaydateSimulator', 'Playdate Simulator'):
+            roots.append(sdk / 'bin' / name)
+    roots.extend([
+        Path('C:/otrosemuladores/playdate-sdk/bin/PlaydateSimulator.exe'),
+        Path('C:/otrosemuladores/PlaydateSimulator.exe'),
+        Path('C:/otrosemuladores/PlaydateSimulator/PlaydateSimulator.exe'),
+    ])
+    for p in roots:
+        if p and p.is_file():
+            return p
+    return None
+
+
+def _build_playdate_pdx(output_path: Path, build_dir: Path, source_path: Path,
+                        pcode_bytes: bytes, config=None) -> Path:
+    """Compile the native AOT game for Playdate simulator + device and package .pdx."""
+    import hashlib
+    import json
+    from native_aot import generate, feature_defines, parse_pcode, required_array_cells
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    sdk = _playdate_sdk(config)
+    host_cc = _playdate_host_cc(config)
+    if sdk is None or host_cc is None:
+        raise ValueError(
+            'Playdate SDK or host C compiler unavailable: install the Playdate SDK '
+            'in .toolchain/playdate-sdk (or set playdate_sdk in maco.config) and a '
+            'host gcc (playdate_host_cc / .toolchain/mingw/mingw64/bin/gcc.exe)')
+    source_path = Path(source_path).resolve()
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    code, program, translator = generate(pcode_bytes, 'playdate', caps, 64,
+                                         max_array_cells=1024)
+    if translator.uses_script_map:
+        raise ValueError('Playdate native AOT does not support scripted tilemaps yet')
+    (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
+    (build_dir / 'maco_config.h').write_text(
+        '#pragma once\n'
+        '#define MACO_MAX_ENTITIES 64\n'
+        '#define MACO_VIEW_W 320\n'
+        '#define MACO_VIEW_H 240\n'
+        '#define MACO_CAM_Y 0\n'
+        f'#define MACONDO_ARRAY_CELLS {cells}\n'
+        '#define MACO_USE_STRINGS 1\n'
+        '#define MACO_SCRIPT_MAP 0\n' + feature_defines(translator),
+        encoding='ascii')
+    try:
+        namespace = source_path.relative_to(ROOT).as_posix()
+    except ValueError:
+        namespace = source_path.parent.name + '/' + source_path.name
+    save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+    title = ''.join(c if 32 <= ord(c) < 127 and c not in '"\\' else '_'
+                    for c in source_path.stem.upper())[:16].ljust(16)
+    (build_dir / 'game_console_save.h').write_text(
+        f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+        f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+        f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+    write_header(build_dir / 'game_console_font.h')
+    resources = compile_assets(source_path, pcode_bytes, build_dir, 'playdate',
+                               native_maps=True)
+    (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+    native = ROOT / 'src/ports/native'
+    common = ROOT / 'src/ports/common'
+    port_dir = ROOT / 'src/ports/playdate'
+    sources = [
+        build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
+        port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
+        port_dir / 'plat_playdate.c',
+    ]
+    defines = [
+        '-DMACONDO_NATIVE_AOT=1', '-DMACONDO_NATIVE_PLAYDATE=1',
+        '-DMACONDO_CONSOLE_SAVE=1', '-DMACONDO_DISABLE_PERSISTENCE=1',
+        '-DMACONDO_DISABLE_FILE_PCODE=1', '-DMACONDO_TARGET_PORT=67',
+    ]
+    incs = ['-I', str(build_dir), '-I', str(port_dir), '-I', str(native),
+            '-I', str(common), '-I', str(sdk / 'C_API'),
+            '-I', str(sdk / 'C_API' / 'pd_api')]
+    source_dir = build_dir / 'Source'
+    source_dir.mkdir(exist_ok=True)
+
+    # Simulator build: host DLL loaded by PlaydateSimulator.
+    sim_dll = source_dir / 'pdex.dll'
+    sim_cmd = [str(host_cc), '-shared', '-O2', '-std=gnu11', '-fno-strict-aliasing',
+               '-DTARGET_SIMULATOR=1', '-DTARGET_EXTENSION=1', '-D_WINDLL=1',
+               *defines, *incs, *[str(s) for s in sources], '-o', str(sim_dll), '-lm']
+    if os.name != 'nt':
+        sim_cmd.insert(2, '-fPIC')
+    sim_env = os.environ.copy()
+    sim_env['PATH'] = str(host_cc.parent) + os.pathsep + sim_env.get('PATH', '')
+    result = subprocess.run(sim_cmd, cwd=build_dir, env=sim_env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode or not sim_dll.is_file():
+        raise ValueError('Playdate simulator compile failed:\n' +
+                         result.stderr.decode('utf-8', 'replace')[-1500:])
+
+    # Device build: ARM Cortex-M7 ELF via devkitARM (optional if absent).
+    try:
+        devkit = _devkitarm(config)
+    except Exception:
+        devkit = None
+    if devkit is not None:
+        arm_ext = '.exe' if os.name == 'nt' else ''
+        arm_gcc = devkit / 'bin' / f'arm-none-eabi-gcc{arm_ext}'
+        arm_strip = devkit / 'bin' / f'arm-none-eabi-strip{arm_ext}'
+        if arm_gcc.is_file():
+            elf = build_dir / 'pdex.elf'
+            arm_cmd = [
+                str(arm_gcc), '-mthumb', '-mcpu=cortex-m7', '-mfloat-abi=hard',
+                '-mfpu=fpv5-sp-d16', '-D__FPU_USED=1', '-O2',
+                '-falign-functions=16', '-fomit-frame-pointer',
+                '-ffunction-sections', '-fdata-sections', '-mword-relocations',
+                '-fno-common', '-ffreestanding', '-fno-builtin',
+                '-DTARGET_PLAYDATE=1', '-DTARGET_EXTENSION=1',
+                *defines, *incs, *[str(s) for s in sources],
+                str(port_dir / 'device_libc.c'),
+                '-nostdlib', '-nostartfiles', '-T',
+                str(sdk / 'C_API' / 'buildsupport' / 'link_map.ld'),
+                '-Wl,-Map=' + str(build_dir / 'pdex.map') +
+                ',--cref,--gc-sections,--no-warn-mismatch,--emit-relocs',
+                '-o', str(elf),
+            ]
+            arm_env = os.environ.copy()
+            arm_env['PATH'] = str(arm_gcc.parent) + os.pathsep + arm_env.get('PATH', '')
+            arm_result = subprocess.run(arm_cmd, cwd=build_dir, env=arm_env,
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if arm_result.returncode or not elf.is_file():
+                raise ValueError('Playdate device compile failed:\n' +
+                                 arm_result.stderr.decode('utf-8', 'replace')[-1500:])
+            if arm_strip.is_file():
+                subprocess.run([str(arm_strip), '--strip-unneeded', '-R', '.comment', '-g',
+                                str(elf), '-o', str(source_dir / 'pdex.elf')],
+                               cwd=build_dir, check=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            else:
+                shutil.copyfile(elf, source_dir / 'pdex.elf')
+
+    (source_dir / 'pdxinfo').write_text(
+        'name=Macondo Playdate\n'
+        'author=Macondo\n'
+        'description=Macondo native AOT game\n'
+        'version=1.0\n'
+        'bundleID=org.macondo.playdate\n'
+        'imagePath=\n', encoding='ascii')
+    pdc = sdk / 'bin' / 'pdc.exe'
+    if output_path.exists():
+        shutil.rmtree(output_path) if output_path.is_dir() else output_path.unlink()
+    result = subprocess.run(
+        [str(pdc), '-sdkpath', str(sdk), str(source_dir), str(output_path)],
+        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode or not (output_path / 'pdxinfo').is_file():
+        raise ValueError('Playdate pdc packaging failed:\n' +
+                         result.stderr.decode('utf-8', 'replace')[-1200:] +
+                         result.stdout.decode('utf-8', 'replace')[-800:])
+    return output_path
+
 def build_phase2_port(port: str, source_path: Path, pcode_bytes: bytes, output_path: Path, config=None) -> Path:
     """Build a Phase 2 port with AOT translation and deduplicated console assets."""
     source_path = Path(source_path).resolve()
@@ -276,6 +490,9 @@ def build_phase2_port(port: str, source_path: Path, pcode_bytes: bytes, output_p
         if port == 'vb':
             return _build_vb_native_rom(output_path, build_dir, source_path,
                                         pcode_bytes, config=config)
+        if port == 'playdate':
+            return _build_playdate_pdx(output_path, build_dir, source_path,
+                                       pcode_bytes, config=config)
 
         aot_c, _ = _prepare_aot_and_assets(port, source_path, pcode_bytes, build_dir)
 
@@ -295,20 +512,6 @@ def build_phase2_port(port: str, source_path: Path, pcode_bytes: bytes, output_p
             with zipfile.ZipFile(output_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
                 zf.write(elf, 'eboot.bin')
                 zf.writestr('sce_sys/param.sfo', sfo)
-            return output_path
-
-        if port == 'playdate':
-            elf = _compile_arm_c(port, ROOT / 'src/ports/playdate/plat_playdate.c', aot_c, build_dir,
-                                 ['-mcpu=cortex-m7', '-mthumb'], config=config)
-            raw_bin = _elf_to_bin(elf, build_dir / 'pdex.bin', config=config)
-            if output_path.exists():
-                shutil.rmtree(output_path) if output_path.is_dir() else output_path.unlink()
-            output_path.mkdir(parents=True, exist_ok=True)
-            (output_path / 'pdxinfo').write_text(
-                'name=Macondo Playdate\nauthor=Macondo\nversion=1.0\nbundleID=org.macondo.playdate\n',
-                encoding='utf-8',
-            )
-            shutil.copyfile(raw_bin, output_path / 'pdex.bin')
             return output_path
 
         if port == 'gw_stm32':
