@@ -52,17 +52,17 @@ MONO_TILE_COLORS = {
 
 HERO_TOP = [
     "................",
-    "......KKKK......",
-    ".....KGGGGK.....",
+    ".....KKKKKK.....",
+    "....KRRRRRRK....",
     "....KGGGGGGK....",
     "....KGSSSSGK....",
     "....KGSKKSGK....",
     "....KGSSSSGK....",
     ".....KSSSSK.....",
-    "....KGGGGGGK....",
-    "...KGGGGGGGGK...",
-    "...KGKKGGKKGK...",
-    "...KGGGGGGGGK...",
+    "...KKGGGGGGKK...",
+    "..KGGggggGGbbKK.",
+    "..KGKKggKKbbbbK.",
+    "...KGGGGGGgKK...",
     "....KGGGGGGK....",
 ]
 HERO_LEGS = {
@@ -77,12 +77,12 @@ BULLET = [
     "................",
     "................",
     "................",
-    ".......KK.......",
-    "......KYYK......",
+    "......KKKK......",
     ".....KYYYYK.....",
+    "....KYWWWWYK....",
+    "....KYWWWWYK....",
     ".....KYYYYK.....",
-    "......KYYK......",
-    ".......KK.......",
+    "......KKKK......",
     "................",
     "................",
     "................",
@@ -95,12 +95,12 @@ ENEMY_BULLET = [
     "................",
     "................",
     "................",
-    ".......KK.......",
-    "......KRRK......",
+    "......KKKK......",
     ".....KRRRRK.....",
+    "....KROOOORK....",
+    "....KROOOORK....",
     ".....KRRRRK.....",
-    "......KRRK......",
-    ".......KK.......",
+    "......KKKK......",
     "................",
     "................",
     "................",
@@ -112,14 +112,14 @@ SOLDIER_BODY = [
     "................",
     ".....KKKKK......",
     "....KRRRRRK.....",
-    "....KSSSSSK.....",
-    "....KSKKSKK.....",
+    "....KRRRRRK.....",
+    "....KSKKKSK.....",
     "....KSSSSSK.....",
     ".....KSSSK......",
-    "....KRRRRRK.....",
-    "...KRRRRRRRK....",
-    "...KRRKKRRRK....",
-    "...KRRRRRRRK....",
+    "...KKRRRRRKK....",
+    "..KRRggggRRbbKK.",
+    "..KRRKKRRKKbbbK.",
+    "...KRRRRRRrKK...",
     "....KRRRRRK.....",
 ]
 SOLDIER_LEGS = {
@@ -127,31 +127,31 @@ SOLDIER_LEGS = {
     'walk2': [".....KKKKK......", "...KBBK..KBBK...", "...KKK....KKK..."],
 }
 DRONE1 = [
-    "................",
-    "................",
+    "..KK........KK..",
+    ".KMMKKKKKKKKMMK.",
     "....KKKKKKKK....",
     "..KKbbbbbbbbKK..",
     ".KbbbMMMMMMbbbK.",
-    "KbbMMWMMMMWMMbbK",
-    "KbbMMMMMMMMMMbbK",
+    "KbbMMWMRRMWMMbbK",
+    "KbbMMRRRRRRMMbbK",
     ".KbbbMMMMMMbbbK.",
     "..KKbbbbbbbbKK..",
     "....KKKKKKKK....",
-    ".....KRRRRK.....",
-    "......KKKK......",
-    "................",
+    ".....KROORK.....",
+    "......KYYK......",
+    ".......KK.......",
     "................",
     "................",
     "................",
 ]
 DRONE2 = [
-    "................",
-    "................",
+    "...KK......KK...",
+    "..KMMKKKKKKMMK..",
     "....KKKKKKKK....",
     "..KKbbbbbbbbKK..",
     ".KbbbMMMMMMbbbK.",
-    "KbbMMWMMMMWMMbbK",
-    "KbbMMMMMMMMMMbbK",
+    "KbbMMWMRRMWMMbbK",
+    "KbbMMRRRRRRMMbbK",
     ".KbbbMMMMMMbbbK.",
     "..KKbbbbbbbbKK..",
     "....KKKKKKKK....",
@@ -166,61 +166,61 @@ TURRET = [
     "................",
     "................",
     "................",
-    "................",
-    "................",
-    "......KKKK......",
-    ".....KMMMMK.....",
-    "....KMbbbbMK....",
-    "....KbbKKbbK....",
+    ".....KKKKKK.....",
+    "....KMMMMMMK....",
+    "..KKKMbbbbMK....",
+    ".KbbMMbRRbMMK...",
+    "..KKKMbbbbMK....",
     "....KbbKKbbK....",
     "...KKbbbbbbKK...",
     "..KMMMMMMMMMMK..",
-    "..KbbbbbbbbbbK..",
-    "..KKKKKKKKKKKK..",
+    ".KMMbbbbbbbbMMK.",
+    ".KbbKKKKKKKKbbK.",
+    ".KKKKKKKKKKKKKK.",
     "................",
     "................",
 ]
 PICKUP_SPREAD = [
     "................",
-    "................",
     "....KKKKKKKK....",
-    "...KYYYYYYYYK...",
-    "..KYYKKKKKKYYK..",
-    "..KYKKYYYYKKYK..",
-    "..KYKYYYYYYKYK..",
-    "..KYKYYYYYYKYK..",
-    "..KYKKYYYYKKYK..",
-    "..KYYKKKKKKYYK..",
-    "...KYYYYYYYYK...",
+    "...KRRRRRRRRK...",
+    "..KRYYYYYYYYRK..",
+    ".KRYKKKKKKKKYRK.",
+    ".KRYKYYYYYYKYRK.",
+    ".KRYKYKKKKYKYRK.",
+    ".KRYKYYYYYYKYRK.",
+    ".KRYKKKKYKYKYRK.",
+    ".KRYKYYYYYYKYRK.",
+    ".KRYKKKKKKKKYRK.",
+    "..KRYYYYYYYYRK..",
+    "...KRRRRRRRRK...",
     "....KKKKKKKK....",
-    "................",
-    "................",
     "................",
     "................",
 ]
 PICKUP_LIFE = [
     "................",
-    "................",
     "....KKKKKKKK....",
-    "...KGGGGGGGGK...",
-    "..KGGKKKKKKGGK..",
-    "..KGKKGGGGKKGK..",
-    "..KGKGGGGGGKGK..",
-    "..KGKGGGGGGKGK..",
-    "..KGKKGGGGKKGK..",
-    "..KGGKKKKKKGGK..",
-    "...KGGGGGGGGK...",
+    "...KUUUUUUUUK...",
+    "..KUGGGGGGGGUK..",
+    ".KUGKKKKKKKKGUK.",
+    ".KUGKGGWWGGKGUK.",
+    ".KUGKGGWWGGKGUK.",
+    ".KUGKWWWWWWKGUK.",
+    ".KUGKGGWWGGKGUK.",
+    ".KUGKGGWWGGKGUK.",
+    ".KUGKKKKKKKKGUK.",
+    "..KUGGGGGGGGUK..",
+    "...KUUUUUUUUK...",
     "....KKKKKKKK....",
-    "................",
-    "................",
     "................",
     "................",
 ]
 BOSS = [
-    "................",
-    "...KKKKKKKKKK...",
-    "..KbbbbbbbbbbK..",
-    ".KbbMMMMMMMMbbK.",
+    "..KKKKKKKKKKKK..",
+    ".KbbbbbbbbbbbbK.",
+    "KbMMbbbbbbbbMMbK",
+    "KbMbbMMMMMMbbMbK",
     "KbbMMRRRRRRMMbbK",
     "KbMMRRYYYYRRMMbK",
     "KbMRRYYWWYYRRMbK",
@@ -229,10 +229,10 @@ BOSS = [
     "KbMRRYYWWYYRRMbK",
     "KbMMRRYYYYRRMMbK",
     "KbbMMRRRRRRMMbbK",
-    ".KbbMMMMMMMMbbK.",
-    "..KbbbbbbbbbbK..",
-    "...KKKKKKKKKK...",
-    "................",
+    "KbMbbMMMMMMbbMbK",
+    "KbMMbbbbbbbbMMbK",
+    ".KbbbbbbbbbbbbK.",
+    "..KKKKKKKKKKKK..",
 ]
 EXPLOSION = [
     "................",
@@ -256,11 +256,13 @@ SPRITES = {
     'hero_idle.bmp': HERO_TOP + HERO_LEGS['idle'],
     'hero_walk1.bmp': HERO_TOP + HERO_LEGS['walk1'],
     'hero_walk2.bmp': HERO_TOP + HERO_LEGS['walk2'],
+    'hero_jump.bmp': HERO_TOP + HERO_LEGS['jump'],
     'bullet.bmp': BULLET,
     'enemy_bullet.bmp': ENEMY_BULLET,
     'soldier1.bmp': SOLDIER_BODY + SOLDIER_LEGS['walk1'],
     'soldier2.bmp': SOLDIER_BODY + SOLDIER_LEGS['walk2'],
     'drone1.bmp': DRONE1,
+    'drone2.bmp': DRONE2,
     'turret.bmp': TURRET,
     'pickup_spread.bmp': PICKUP_SPREAD,
     'pickup_life.bmp': PICKUP_LIFE,
@@ -359,8 +361,12 @@ def metal():
         for x in range(16):
             if y in (0, 15) or x in (0, 15):
                 ch = 'K'
-            elif (x + y) % 9 == 0:
+            elif y == 1 or x == 1:
                 ch = 'M'
+            elif (x in (3, 12) and y in (3, 12)):
+                ch = 'M'
+            elif (x + y) % 8 == 0:
+                ch = 'S'
             else:
                 ch = 's'
             row += ch
@@ -373,12 +379,14 @@ def platform():
     for y in range(16):
         row = ''
         for x in range(16):
-            if y < 3:
-                ch = 'Y'
+            if y == 0:
+                ch = 'K'
+            elif y < 3:
+                ch = 'Y' if x % 4 else 'M'
             elif y < 6:
-                ch = 'B'
-            elif y < 8:
-                ch = 'b'
+                ch = 'B' if (x + y) % 3 else 'b'
+            elif y == 6:
+                ch = 'K'
             else:
                 ch = '.'
             row += ch
@@ -392,9 +400,11 @@ def crate():
         row = ''
         for x in range(16):
             if x in (0, 15) or y in (0, 15):
+                ch = 'K'
+            elif x in (1, 14) or y in (1, 14):
                 ch = 'b'
-            elif x % 7 == 0 or y % 7 == 0:
-                ch = 'B'
+            elif x == y or x + y == 15:
+                ch = 'Y' if (x + y) % 2 == 0 else 'b'
             else:
                 ch = 'B'
             row += ch
@@ -407,10 +417,14 @@ def spikes():
     for y in range(16):
         row = ''
         for x in range(16):
-            if y > 10 - (x % 8) // 2 and (x % 8) < 7:
-                ch = 'M'
+            u = x % 8
+            tip = abs(u - 3) * 2 + 4
+            if y >= tip:
+                ch = 'M' if u < 4 else 's'
+                if y == tip:
+                    ch = 'K'
             else:
-                ch = 's'
+                ch = '.'
             row += ch
         rows.append(row)
     return rows
@@ -566,16 +580,17 @@ def level_2_map():
 
 # Kept short for the SNES BRR line-length limit noted in Nocturne Keep.
 MUSIC = [
-    (262, 8), (330, 8), (392, 8), (330, 8), (262, 8), (294, 8), (330, 16),
-    (349, 8), (440, 8), (523, 8), (440, 8), (349, 8), (330, 8), (294, 16),
-    (262, 8), (330, 8), (392, 8), (523, 8), (440, 8), (392, 8), (330, 16),
+    (262, 6), (262, 6), (330, 6), (392, 6), (330, 6), (262, 6), (294, 6), (330, 12),
+    (349, 6), (349, 6), (440, 6), (523, 6), (440, 6), (349, 6), (330, 6), (294, 12),
+    (262, 6), (330, 6), (392, 6), (523, 6), (494, 6), (440, 6), (392, 12),
+    (330, 6), (392, 6), (440, 6), (392, 6), (330, 6), (294, 6), (262, 12),
 ]
-SFX_SHOT = [(1200, 2), (900, 2)]
-SFX_HIT = [(300, 3), (200, 3)]
-SFX_HURT = [(180, 5), (120, 6)]
-SFX_EXPLODE = [(160, 4), (100, 5), (80, 6)]
-SFX_POWER = [(660, 3), (880, 3), (1320, 5)]
-SFX_CLEAR = [(523, 5), (659, 5), (784, 5), (1047, 12)]
+SFX_SHOT = [(1320, 1), (880, 2)]
+SFX_HIT = [(340, 2), (210, 3)]
+SFX_HURT = [(220, 3), (150, 4), (105, 5)]
+SFX_EXPLODE = [(190, 3), (130, 4), (90, 5), (65, 5)]
+SFX_POWER = [(587, 2), (880, 2), (1175, 3), (1568, 4)]
+SFX_CLEAR = [(523, 4), (659, 4), (784, 4), (1047, 5), (1319, 10)]
 
 
 def main():
@@ -617,12 +632,25 @@ def main():
 
     rows = []
     for y in range(240):
+        r = 8 + (y * 16) // 240
+        g = 18 + (y * 26) // 240
+        b = 14 + (y * 18) // 240
         row = []
         for x in range(320):
-            shade = 10 + (y * 18) // 240
-            colour = (shade, shade + 10, shade + 4, 255)
-            if y < 120 and (x * 5 + y * 9) % 173 == 0:
-                colour = (200, 220, 160, 255)
+            dx, dy = x - 252, y - 38
+            dist2 = dx * dx + dy * dy
+            ridge = 152 + ((x * 7) % 19) - abs((x % 80) - 40) // 2
+            canopy = 176 + ((x * 11) % 13) - abs((x % 48) - 24) // 2
+            if y >= canopy:
+                colour = (6, 16, 10, 255)
+            elif y >= ridge:
+                colour = (12, 26, 18, 255)
+            elif dist2 <= 144:
+                colour = (210, 224, 196, 255)
+            elif y < 120 and (x * 13 + y * 19) % 197 == 0:
+                colour = (180, 210, 160, 255)
+            else:
+                colour = (r, g, b, 255)
             row.append(colour)
         rows.append(row)
     png(ASSETS / 'backdrop.png', rows)

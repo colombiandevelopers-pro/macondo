@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // ============================================================================
 // FROST SUMMIT - Authentic Ice Climber Tribute for Macondo Game Engine
 // Targets: Desktop (256x240), Game Boy (gb), Neo Geo Pocket Color (ngpc), SNES
@@ -426,3 +428,6 @@ WORLD {
 #endif
     spawn(GameDirector, ENGINE_CENTER_X, 200);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

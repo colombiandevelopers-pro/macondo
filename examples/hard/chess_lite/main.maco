@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // CHESS LITE - lightweight chess for 8/16-bit Macondo targets.
 // Port of the attached optimized NES chess engine (engine/nes_chess_engine.c).
 // Board/piece logic: engine/chess_engine.maco.  Menu, input, HUD and rendering:
@@ -307,3 +309,6 @@ WORLD {
 #endif
     spawn(Game, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

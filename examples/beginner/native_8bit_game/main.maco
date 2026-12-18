@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // Star Dodge: D-pad moves. Avoid the enemies; three hits ends the run.
 // Press A/FIRE after losing to restart. The three top-left dots are lives.
 #include "constants.maco"
@@ -130,7 +132,7 @@ ENTITY Stars {
 
 WORLD {
     play_music(MUSIC_THEME);
-#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST
+#if MACONDO_DESKTOP || MACONDO_DREAMCAST
     start_scroll(sprite, SPR_STARS, 1, 0);
 #else
     spawn(Stars, 80, 72);
@@ -143,3 +145,6 @@ WORLD {
     spawn(Life2, 24, 8);
     spawn(Life3, 36, 8);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

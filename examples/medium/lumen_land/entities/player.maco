@@ -38,6 +38,13 @@ ENTITY Player {
                 if (was_grounded == 1) {
                     play_sound(SFX_JUMP);
                     v0 = 14;
+                    coyote_timer = 0;
+                } else {
+                    if (coyote_timer > 0) {
+                        play_sound(SFX_JUMP);
+                        v0 = 14;
+                        coyote_timer = 0;
+                    }
                 }
             }
             if (key_down(LEFT)) {
@@ -74,6 +81,12 @@ ENTITY Player {
             was_grounded = 0;
             if (y == prev_y) {
                 was_grounded = 1;
+                stomp_combo = 0;
+                coyote_timer = 5;
+            } else {
+                if (coyote_timer > 0) {
+                    coyote_timer -= 1;
+                }
             }
             prev_y = y;
 

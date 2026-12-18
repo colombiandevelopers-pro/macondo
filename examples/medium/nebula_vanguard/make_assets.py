@@ -1,16 +1,15 @@
-"""Generate all original resources for Nebula Vanguard.
+"""Generate all original resources for Nebula Vanguard (Galaga-style).
 
 Run from anywhere:
     python examples/medium/nebula_vanguard/make_assets.py
 
-The script creates colour and Game Boy four-tone animated sprites, a repeating
-space tileset, two 40x15 Tiled stages, two 320x240 layered nebula starfields
-for desktop, and the original .m8t/.wav music and effects.  All artwork and
-audio is generated here and is original work released for use with this example.
+The script creates colour and Game Boy four-tone animated sprites (each
+verified to use at most 3 opaque colours per 8x8 quadrant for NES/GBC/NGPC
+hardware compatibility), space tilesets, Tiled stages, 320x240 layered
+starfields for desktop, and original .m8t/.wav music and sound effects.
 """
 from __future__ import annotations
 
-import math
 import random
 import sys
 from pathlib import Path
@@ -27,9 +26,9 @@ MAPS = HERE / 'maps'
 # Three opaque colours per 8x8 quadrant keep the same art usable on NES/GBC/NGPC.
 SPRITE_COLORS = {
     ' ': MAGENTA,
-    'W': (244, 244, 255), 'B': (32, 64, 200), 'C': (64, 220, 240),
-    'G': (64, 208, 96), 'P': (144, 64, 208), 'R': (232, 56, 64),
-    'Y': (248, 216, 48), 'O': (232, 128, 32), 'L': (144, 196, 255),
+    'W': (248, 248, 255), 'B': (32, 88, 232), 'C': (64, 224, 248),
+    'G': (48, 216, 80), 'P': (168, 64, 224), 'R': (240, 48, 56),
+    'Y': (252, 220, 48), 'O': (240, 128, 32), 'L': (144, 196, 255),
 }
 MONO_SPRITE_COLORS = {
     ' ': MAGENTA, 'W': (255, 255, 255), 'B': (85, 85, 85), 'C': (170, 170, 170),
@@ -37,225 +36,278 @@ MONO_SPRITE_COLORS = {
     'Y': (255, 255, 255), 'O': (170, 170, 170), 'L': (170, 170, 170),
 }
 
-# Four-colour background palette.  K=space, B=deep blue, L=light, W=white.
+# Pure black deep space background with crisp retro star accents.
 TILE_COLORS = {
-    '.': None, 'K': (4, 4, 20), 'B': (20, 32, 80),
-    'L': (90, 140, 220), 'W': (240, 240, 255),
+    '.': None, 'K': (0, 0, 0), 'B': (48, 88, 200),
+    'L': (220, 64, 88), 'W': (240, 240, 255),
 }
 MONO_TILE_COLORS = {
     '.': None, 'K': (0, 0, 0), 'B': (85, 85, 85),
     'L': (170, 170, 170), 'W': (255, 255, 255),
 }
-# Three-colour background palette for GBC/NGPC (3 opaque + 1 transparent slot).
 GBC_TILE_COLORS = {
-    '.': None, 'K': (4, 4, 20), 'B': (4, 4, 20),
+    '.': None, 'K': (0, 0, 0), 'B': (0, 0, 0),
     'L': (90, 140, 220), 'W': (240, 240, 255),
 }
 
+# --- Player Fighter (Galaga-inspired white/red/blue delta fighter) ---
 SHIP_TOP = [
-    "................",
     ".......WW.......",
-    "......WCCW......",
-    "......WCCW......",
-    ".....WWCCWW.....",
-    ".....WBBBBW.....",
-    "....WBBCCBBW....",
-    "...WBBCCCCBBW...",
+    ".......WW.......",
+    ".......WW.......",
+    "......WWWW......",
+    "......WWWW......",
+    "....R.WCCW.R....",
+    "....R.WCCW.R....",
+    "...WWCWCCWCWW...",
 ]
 SHIP = SHIP_TOP + [
-    "..WBBBBBBBBBBW..",
-    "..WBBBBBBBBBBW..",
-    "..WWBBBBBBBBWW..",
-    "...WBBBBBBBBW...",
-    "....WWBBBBWW....",
-    ".....WBYYBW.....",
-    "......WYYW......",
-    ".......YY.......",
+    ".R.WWWWWWWWWW.R.",
+    ".R.WWWRWWRWWW.R.",
+    ".WWWWWRWWRWWWWW.",
+    "WWWWWWRWWRWWWWWW",
+    "WWWWWWWWWWWWWWWW",
+    "WWW..WWWWWW..WWW",
+    "WW....WWWW....WW",
+    ".......WW.......",
 ]
 SHIP2 = SHIP_TOP + [
-    "..WBBBBBBBBBBW..",
-    "..WBBBBBBBBBBW..",
-    "..WWBBBBBBBBWW..",
-    "...WBBBBBBBBW...",
-    "....WWBBBBWW....",
-    ".....WBBBBW.....",
-    ".....WYWWYW.....",
-    "......YYYY......",
+    ".R.WWWWWWWWWW.R.",
+    ".R.WWWRWWRWWW.R.",
+    ".WWWWWRWWRWWWWW.",
+    "WWWWWWRWWRWWWWWW",
+    "WWWWWWWWWWWWWWWW",
+    "WWW..WWWWWW..WWW",
+    "WW....WYYW....WW",
+    ".......YY.......",
 ]
+
+# --- Captured Fighter (Red/Pink hue when held by Boss) ---
+CAPTURED_SHIP = [
+    ".......RR.......",
+    ".......RR.......",
+    ".......RR.......",
+    "......RRRR......",
+    "......RRRR......",
+    "....W.RCCR.W....",
+    "....W.RCCR.W....",
+    "...RRWRCCRWRR...",
+    ".W.RRRRRRRRRR.W.",
+    ".W.RRRWRRWRRR.W.",
+    ".RRRRRWRRWRRRRR.",
+    "RRRRRRWRRWRRRRRR",
+    "RRRRRRRRRRRRRRRR",
+    "RRR..RRRRRR..RRR",
+    "RR....RRRR....RR",
+    ".......RR.......",
+]
+
+# --- Bee / Zako (Yellow body, Blue markings, White wings, Red eyes) ---
 GRUNT = [
     "................",
-    ".....G....G.....",
-    "....GGG..GGG....",
-    "...GGGGGGGGGG...",
-    "..GGWWGGGGWWGG..",
-    ".GGGWWGGGGWWGGG.",
-    ".GGGWWGGGGWWGGG.",
-    ".GGPPPPPPPPPPGG.",
-    ".GGPPGPPPPGPPGG.",
-    "..GGPPPPPPPPGG..",
-    "...GGPPPPPPGG...",
-    "....GG.GG.GG....",
-    "...GGG.GG.GGG...",
-    "..GGG.....GGG...",
+    ".....Y....Y.....",
+    "......Y..Y......",
+    "....YYYYYYYY....",
+    "...YYRRRRRRYY...",
+    ".WW..YYYYYY..WW.",
+    "WWWW.YYRRYY.WWWW",
+    "WWWW.YYYYYY.WWWW",
+    ".WW..YYBBYY..WW.",
+    ".....YYYYYY.....",
+    "....B.YYYY.B....",
+    "...BB..YY..BB...",
+    ".......YY.......",
+    "................",
     "................",
     "................",
 ]
 GRUNT2 = [
     "................",
-    "....G......G....",
-    "...GGG....GGG...",
-    "..GGGGGGGGGGGG..",
-    "..GGWWGGGGWWGG..",
-    ".GGGWWGGGGWWGGG.",
-    ".GGPPPPPPPPPPGG.",
-    ".GGPPGPPPPGPPGG.",
-    "..GGPPPPPPPPGG..",
-    "...GGPPPPPPGG...",
-    "....GGGGGGGG....",
-    "...GGG.GG.GGG...",
-    "....G..GG..G....",
+    ".....Y....Y.....",
+    "......Y..Y......",
+    "....YYYYYYYY....",
+    "...YYRRRRRRYY...",
+    ".....YYYYYY.....",
+    "..WW.YYRRYY.WW..",
+    ".WWWWYYYYYYWWWW.",
+    "..WW.YYBBYY.WW..",
+    ".....YYYYYY.....",
+    "....B.YYYY.B....",
+    "...BB..YY..BB...",
+    ".......YY.......",
     "................",
     "................",
     "................",
 ]
+
+# --- Butterfly / Goei (Red wings, White/Blue body, Yellow eyes) ---
 DIVER = [
     "................",
-    "......R..R......",
-    ".....RRRRRR.....",
-    "....RRWWWWRR....",
-    "...RRWWWWWWRR...",
-    "..RRRWWWWWWRRR..",
-    "..RRRWWWWWWRRR..",
-    "..RRRRRRRRRRRR..",
-    "...RRRRRRRRRR...",
-    "....RRRRRRRR....",
-    ".....RRRRRR.....",
-    "....YY.RR.YY....",
-    "...YYY....YYY...",
-    "..YYY......YYY..",
+    "....R......R....",
+    "...RRR....RRR...",
+    "..RRRRWWWWWRRR..",
+    ".RRRRRWWWWWRRRR.",
+    ".RRRRWYYYYWRRRR.",
+    ".RRRRWWYYWWRRRR.",
+    "..RRRWWYYWWRRR..",
+    "...RR.WWWW.RR...",
+    "..RRR.WBBW.RRR..",
+    ".RRRR..WW..RRRR.",
+    ".RRR...BB...RRR.",
+    "..R..........R..",
+    "................",
     "................",
     "................",
 ]
 DIVER2 = [
     "................",
-    ".....R....R.....",
-    "....RRRRRRRR....",
-    "...RRRWWWWRRR...",
-    "..RRRWWWWWWRRR..",
-    ".RRRRWWWWWWRRRR.",
-    ".RRRRRRRRRRRRRR.",
-    "..RRRRRRRRRRRR..",
-    "...RRRRRRRRRR...",
-    "....RRRRRRRR....",
-    "...YY.RRRR.YY...",
-    "..YYY..RR..YYY..",
-    "..YY........YY..",
+    "................",
+    "....R......R....",
+    "...RRRWWWWWRRR..",
+    "..RRRRWWWWWRRRR.",
+    "..RRRWYYYYWRRRR.",
+    "..RRRWWYYWWRRR..",
+    "...RRWWYYWWRR...",
+    "....R.WWWW.R....",
+    "...RR.WBBW.RR...",
+    "..RRR..WW..RRR..",
+    "...R...BB...R...",
+    "................",
     "................",
     "................",
     "................",
 ]
+
+# --- Boss Galaga (Healthy: Green & Yellow with Red eyes) ---
 COMMANDER1 = [
-    "......PPPP......",
-    "....PPYYYYPP....",
-    "...PPYWWWWYPP...",
-    "..PPYYWWWWYYPP..",
-    ".PPPYYYYYYYYPPP.",
-    ".PPWWPPPPPPWWPP.",
-    "PPPWWPPPPPPWWPPP",
-    "PPPPPPPPPPPPPPPP",
-    "PPYYPPPPPPPPYYPP",
-    ".PPYPPPPPPPPYPP.",
-    "..PPPP.PP.PPPP..",
-    "...PPP.PP.PPP...",
-    "...YY..PP..YY...",
-    "..YY........YY..",
+    "......GGGG......",
+    "....GGYYYYGG....",
+    "...GGYRRRRYYG...",
+    "..GGGYRRRRYYGG..",
+    "..GGGGYYYYGGGG..",
+    ".GGGGGYYYYGGGGG.",
+    "GGGG.GGGGGG.GGGG",
+    "GGG..GGYYGG..GGG",
+    "GG...GGGGGG...GG",
+    "G...GGGYYGGG...G",
+    "....GG.GG.GG....",
+    "...GG..GG..GG...",
+    "...G...GG...G...",
+    "................",
     "................",
     "................",
 ]
 COMMANDER2 = [
-    "......PPPP......",
-    "....PPWWWWPP....",
-    "...PPWYYYYWPP...",
-    "..PPWWYYYYWWPP..",
-    ".PPPWWWWWWWWPPP.",
-    ".PPYYPPPPPPYYPP.",
-    "PPPYYPPPPPPYYPPP",
-    "PPPPPPPPPPPPPPPP",
-    "PPWWPPPPPPPPWWPP",
-    ".PPWPPPPPPPPWPP.",
-    "..PPPP.PP.PPPP..",
-    "...PPP.PP.PPP...",
-    "....YY.PP.YY....",
-    "...YY......YY...",
+    "......GGGG......",
+    "....GGYYYYGG....",
+    "...GGYRRRRYYG...",
+    "..GGGYRRRRYYGG..",
+    "..GGGGYYYYGGGG..",
+    ".GGGGGYYYYGGGGG.",
+    ".GGGGGGGGGGGGGG.",
+    "..GG.GGYYGG.GG..",
+    "..GG.GGGGGG.GG..",
+    "...GGGGYYGGGG...",
+    "....GG.GG.GG....",
+    "....GG.GG.GG....",
+    ".....G.GG.G.....",
+    "................",
     "................",
     "................",
 ]
+
+# --- Boss Galaga (Damaged 1-hit: Blue & Cyan with White eyes) ---
+BOSS_HIT1 = [r.replace('G', 'B').replace('Y', 'C').replace('R', 'W') for r in COMMANDER1]
+BOSS_HIT2 = [r.replace('G', 'B').replace('Y', 'C').replace('R', 'W') for r in COMMANDER2]
+
+# --- Tractor Beam (Animated cyan/blue/white wave) ---
+TRACTOR1 = [
+    ".....CCCCCC.....",
+    "....CCWWWWCC....",
+    "...BB......BB...",
+    "................",
+    "...CCCCCCCCCC...",
+    "..CCWWWWWWWWCC..",
+    ".BB..........BB.",
+    "................",
+    ".CCCCCCCCCCCCCC.",
+    "CCWWWWWWWWWWWWCC",
+    "BB............BB",
+    "................",
+    "CCCCCCCCCCCCCCCC",
+    "BWWWWWWWWWWWWWWB",
+    "................",
+    "................",
+]
+TRACTOR2 = [
+    "....BBBBBBBB....",
+    "...BBCCCCCCBB...",
+    "................",
+    "..CCCCCCCCCCCC..",
+    ".CCWWWWWWWWWWCC.",
+    ".BB..........BB.",
+    "................",
+    "CCCCCCCCCCCCCCCC",
+    "CWWWWWWWWWWWWWWC",
+    "BB............BB",
+    "................",
+    "CCCCCCCCCCCCCCCC",
+    "WWWWWWWWWWWWWWWW",
+    "BBBBBBBBBBBBBBBB",
+    "................",
+    "................",
+]
+
+# --- Projectiles & FX ---
 PLAYER_SHOT = [
     "................",
     "................",
-    "................",
+    ".......RR.......",
+    ".......RR.......",
     ".......WW.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
+    ".......WW.......",
+    ".......WW.......",
+    ".......WW.......",
+    ".......BB.......",
+    ".......BB.......",
+    "................",
+    "................",
+    "................",
     "................",
     "................",
     "................",
 ]
 TWIN_SHOT = [
     "................",
+    "....RR....RR....",
+    "....RR....RR....",
+    "....WW....WW....",
+    "....WW....WW....",
+    "....WW....WW....",
+    "....WW....WW....",
+    "....BB....BB....",
+    "....BB....BB....",
     "................",
-    "....WW....WW....",
-    "....CC....CC....",
-    "....CC....CC....",
-    "....CC....CC....",
-    "....CC....CC....",
-    "....CC....CC....",
-    "....CC....CC....",
-    "....CC....CC....",
-    "....CC....CC....",
-    "....WW....WW....",
+    "................",
+    "................",
     "................",
     "................",
     "................",
     "................",
 ]
-POWER_POD = [
-    "................",
-    ".....YYYYYY.....",
-    "...YYCCCCCCYY...",
-    "..YCCWWWWWWCCY..",
-    ".YCCWWYYYYWWCCY.",
-    ".YCWYYCCCCYYWCY.",
-    ".YCWYCCWWCCYWCY.",
-    ".YCWYCCWWCCYWCY.",
-    ".YCWYYCCCCYYWCY.",
-    ".YCCWWYYYYWWCCY.",
-    "..YCCWWWWWWCCY..",
-    "...YYCCCCCCYY...",
-    ".....YYYYYY.....",
-    "................",
-    "................",
-    "................",
-]
+POWER_POD = CAPTURED_SHIP
 ENEMY_SHOT = [
     "................",
     "................",
     "................",
     ".......RR.......",
-    "......ROOR......",
+    "......RYYR......",
+    ".....RYWWYR.....",
+    "......RYYR......",
     ".......RR.......",
-    ".......RR.......",
-    ".......RR.......",
-    ".......RR.......",
-    ".......RR.......",
-    ".......RR.......",
+    "................",
+    "................",
+    "................",
     "................",
     "................",
     "................",
@@ -264,99 +316,156 @@ ENEMY_SHOT = [
 ]
 EXPLOSION = [
     "................",
-    "................",
-    "......Y..Y......",
-    ".....YY.OYY.....",
-    "....YOOOOOOY....",
-    "...YYOOWWOOYY...",
-    "..YOOOWWWWOOOY..",
-    "..YOOOWWWWOOOY..",
-    "..YOOOWWWWOOOY..",
-    "...YYOOWWOOYY...",
-    "....YOOOOOOY....",
-    ".....YY.OYY.....",
-    "......Y..Y......",
+    ".....Y....Y.....",
+    "...Y..O..O..Y...",
+    "....OOOWWOOO....",
+    "..Y.OOWWWWO.Y...",
+    "...OOWWWWWWO....",
+    "..OOWWWWWWWWOO..",
+    "..OOWWWWWWWWOO..",
+    "...OOWWWWWWO....",
+    "..Y.OOWWWWO.Y...",
+    "....OOOWWOOO....",
+    "...Y..O..O..Y...",
+    ".....Y....Y.....",
     "................",
     "................",
     "................",
 ]
 EXPLOSION2 = [
-    "....Y......Y....",
     "..Y..........Y..",
     "......O..O......",
     "...O........O...",
-    ".....Y....Y.....",
-    "..O...W..W...O..",
-    ".....W....W.....",
-    ".Y............Y.",
-    ".Y............Y.",
-    ".....W....W.....",
-    "..O...W..W...O..",
-    ".....Y....Y.....",
+    ".Y...W....W...Y.",
+    "....W......W....",
+    "..O..........O..",
+    "....O......O....",
+    "....O......O....",
+    "..O..........O..",
+    "....W......W....",
+    ".Y...W....W...Y.",
     "...O........O...",
     "......O..O......",
     "..Y..........Y..",
-    "....Y......Y....",
+    "................",
+    "................",
+]
+FLAG_1 = [
+    "................",
+    "....W...........",
+    "....WRRRR.......",
+    "....WRRRRRR.....",
+    "....WRRYYRRR....",
+    "....WRRRRRR.....",
+    "....WRRRR.......",
+    "....W...........",
+    "....W...........",
+    "....W...........",
+    "....W...........",
+    "...WWW..........",
+    "................",
+    "................",
+    "................",
+    "................",
+]
+FLAG_5 = [
+    "................",
+    "...W............",
+    "...WRRRRRRRR....",
+    "...WRRYYYYRRR...",
+    "...WRRYWWYRRRR..",
+    "...WRRYYYYRRR...",
+    "...WRRRRRRRR....",
+    "...W............",
+    "...W............",
+    "...W............",
+    "...W............",
+    "..WWW...........",
+    "................",
+    "................",
+    "................",
+    "................",
 ]
 STAR_FAR = [
     "................",
-    "..W.........W...",
+    "..W.........B...",
     "................",
     "........L.......",
     "................",
-    "...L........W...",
+    "...B........W...",
     "................",
     ".......W........",
     "................",
     "....W.......L...",
     "................",
-    "..L........W....",
+    "..B........W....",
     "................",
-    "........L.......",
+    "........B.......",
     "................",
     "................",
 ]
 STAR_NEAR = [
     "................",
-    "....W......W....",
-    "...WWW....WWW...",
-    "....W......W....",
+    "....W......C....",
+    "................",
     "................",
     "..........Y.....",
-    ".........YYY....",
-    "..........Y.....",
+    "................",
     "................",
     "..Y.......W.....",
-    ".YYY.....WWW....",
-    "..Y.......W.....",
     "................",
-    "....W......Y....",
-    "...WWW....YYY...",
-    "....W......Y....",
+    "................",
+    "....C......Y....",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
 ]
 
 SPRITES = {
     'ship.bmp': SHIP,
     'ship2.bmp': SHIP2,
+    'captured_ship.bmp': CAPTURED_SHIP,
     'grunt.bmp': GRUNT,
     'grunt2.bmp': GRUNT2,
     'diver.bmp': DIVER,
     'diver2.bmp': DIVER2,
     'commander1.bmp': COMMANDER1,
     'commander2.bmp': COMMANDER2,
+    'boss_hit1.bmp': BOSS_HIT1,
+    'boss_hit2.bmp': BOSS_HIT2,
+    'tractor1.bmp': TRACTOR1,
+    'tractor2.bmp': TRACTOR2,
     'player_shot.bmp': PLAYER_SHOT,
     'twin_shot.bmp': TWIN_SHOT,
     'power_pod.bmp': POWER_POD,
     'enemy_shot.bmp': ENEMY_SHOT,
     'explosion.bmp': EXPLOSION,
     'explosion2.bmp': EXPLOSION2,
+    'flag_1.bmp': FLAG_1,
+    'flag_5.bmp': FLAG_5,
     'star_far.bmp': STAR_FAR,
     'star_near.bmp': STAR_NEAR,
 }
 
 
+def verify_quadrant_colors(name: str, rows: list[str]):
+    """NES/GBC/NGPC allow at most 3 opaque colours per 8x8 quadrant."""
+    for qy in (0, 8):
+        for qx in (0, 8):
+            cols = set()
+            for r in range(qy, qy + 8):
+                for c in range(qx, qx + 8):
+                    ch = rows[r][c]
+                    if ch not in ('.', ' '):
+                        cols.add(ch)
+            assert len(cols) <= 3, (
+                f"{name} quadrant ({qx},{qy}) has {len(cols)} opaque colours: {cols}"
+            )
+
+
 def repeat_8x8(rows8):
-    """Tile an 8x8 motif into a 16x16 cell so SNES conversion reuses tiles."""
     assert len(rows8) == 8 and all(len(r) == 8 for r in rows8)
     return [r + r for r in rows8] * 2
 
@@ -364,159 +473,85 @@ def repeat_8x8(rows8):
 SPACE = ["K" * 16] * 16
 STARS_A = repeat_8x8([
     "KKKKKKKK",
-    "KLKKKKKK",
+    "KBKKKKKK",
     "KKKKKKKK",
     "KKKKKKKK",
     "KKKKKWKK",
     "KKKKKKKK",
     "KKKKKKKK",
-    "KKBKKKKK",
+    "KKKKKKKK",
 ])
 STARS_B = repeat_8x8([
     "KKKKKKKK",
     "KKKKKKKK",
-    "KKKWKKKK",
+    "KKKLKKKK",
     "KKKKKKKK",
-    "KKKKKKLK",
-    "KBKKKKKK",
+    "KKKKKKBK",
+    "KKKKKKKK",
     "KKKKKKKK",
     "KKKKKWKK",
 ])
-NEBULA_A = repeat_8x8([
+STARS_C = repeat_8x8([
     "KKKKKKKK",
-    "KBBKKBBK",
-    "BBLBBBLK",
-    "KBBKKBBK",
     "KKKKKKKK",
-    "KKKBBKKK",
-    "KKBBLBKK",
-    "KKKBBKKK",
-])
-NEBULA_B = repeat_8x8([
-    "BBKKKKBB",
-    "BLLKKLLB",
-    "KKBKKBKK",
     "KKKKKKKK",
-    "KKKKBBKK",
-    "KKKBLLBK",
-    "KKKKBBKK",
+    "KKWKKKKK",
     "KKKKKKKK",
-])
-PLANET = repeat_8x8([
-    "KKKKKKKK",
-    "KKLLLLKK",
-    "KLWWWWLK",
-    "KLLWWLLK",
-    "KBBLLBBK",
-    "KKBBBBKK",
+    "KKKKKKLK",
     "KKKKKKKK",
     "KKKKKKKK",
 ])
-TILES = [SPACE, STARS_A, STARS_B, NEBULA_A, NEBULA_B, PLANET]
-# SNES pre-rasterises 16x16 virtual cells at 12.8x14.9 pixels into 384 VRAM
-# tiles, so it uses uniform colour fields while streaming stars add detail.
-SNES_TILES = [
-    SPACE,
-    ["B" * 16] * 16,
-    ["L" * 16] * 16,
-    ["W" * 16] * 16,
-    ["B" * 16] * 16,
-    ["L" * 16] * 16,
-]
+TILES = [SPACE, STARS_A, STARS_B, STARS_C, STARS_A, STARS_B]
+SNES_TILES = [SPACE] * 6
 
 
-def starfield(path: Path, seed: int, palette):
-    """A 320x240 repeating strip for desktop start_scroll parallax."""
+def starfield(path: Path, seed: int, palette_stars):
+    """Crisp Galaga-style pure-black starfield strip for desktop start_scroll."""
     rng = random.Random(seed)
-    base, glow_c, accent_c, star_c = palette
-    rows = [[base] * 320 for _ in range(240)]
-    for y in range(240):
-        wave_y = math.sin(y * 2 * math.pi / 240.0)
-        for x in range(320):
-            wave_x = math.cos(x * 2 * math.pi / 320.0)
-            band = 0.5 + 0.5 * math.sin((x / 320.0 + y / 240.0) * 2 * math.pi + wave_x * 0.6 + wave_y * 0.4)
-            if band > 0.52:
-                t = (band - 0.52) / 0.48
-                r, g, b, _ = rows[y][x]
-                rows[y][x] = (
-                    min(255, r + int(glow_c[0] * t)),
-                    min(255, g + int(glow_c[1] * t)),
-                    min(255, b + int(glow_c[2] * t)),
-                    255,
-                )
-    # Distant ringed planetoid (tiling-safe inside the middle of the strip).
-    px_c, py_c, rad = (240 if seed < 20 else 86), (76 if seed < 20 else 156), 14
-    for y in range(py_c - rad - 4, py_c + rad + 5):
-        for x in range(px_c - rad - 10, px_c + rad + 11):
-            if 0 <= x < 320 and 0 <= y < 240:
-                dx, dy = x - px_c, y - py_c
-                if dx * dx + dy * dy <= rad * rad:
-                    shade = 0.6 + 0.4 * ((-dx - dy) / (rad * 1.4))
-                    shade = max(0.25, min(1.0, shade))
-                    rows[y][x] = (
-                        int(accent_c[0] * shade),
-                        int(accent_c[1] * shade),
-                        int(accent_c[2] * shade),
-                        255,
-                    )
-                elif abs(dy - dx // 4) <= 1 and rad - 2 <= abs(dx) <= rad + 8:
-                    rows[y][x] = star_c
-    # Layered stars (faint dust + bright cross stars).
-    for _ in range(220):
+    rows = [[(0, 0, 0, 255)] * 320 for _ in range(240)]
+    for _ in range(130):
         x, y = rng.randrange(320), rng.randrange(240)
-        roll = rng.random()
-        if roll < 0.14:
-            c = star_c
-            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
-                rows[(y + dy) % 240][(x + dx) % 320] = c
-        elif roll < 0.42:
-            rows[y][x] = accent_c
-        else:
-            rows[y][x] = (170, 185, 235, 255)
+        c = rng.choice(palette_stars)
+        rows[y][x] = c
+        if rng.random() < 0.15:
+            rows[y][(x + 1) % 320] = c
     png(path, rows)
 
 
 def stage_snes(seed: int, dense: bool):
-    data = blank_map()
-    band = 6 if dense else 7
-    for y in range(15):
-        for x in range(40):
-            block = ((x // band) + (y // 5) + seed) % 6
-            put(data, x, y, block + 1)
-    return data
+    return blank_map()
 
 
 def stage(seed: int, dense: bool):
-    """Deep-space starfield with spaced nebula accents, low unique tile count."""
+    """Pure black space with subtle, sparse retro pixel stars."""
     data = blank_map(40, 15, 1)
     for y in range(15):
         for x in range(40):
-            h = (x * 13 + y * 29 + seed * 7) % 31
-            if h < (5 if dense else 3):
-                put(data, x, y, 2)  # STARS_A
-            elif h < (8 if dense else 5):
-                put(data, x, y, 3)  # STARS_B
-            elif ((x // 3 + y // 3 + seed) % 11) == 0:
-                put(data, x, y, 4 if (x + y) % 2 == 0 else 5)  # NEBULA_A/B
-    put(data, 6 if not dense else 31, 4, 6)  # PLANET landmark
-    if dense:
-        put(data, 12, 9, 6)
+            h = (x * 13 + y * 29 + seed * 7) % 37
+            if h < (3 if dense else 2):
+                put(data, x, y, 2)
+            elif h == (4 if dense else 3):
+                put(data, x, y, 3)
+            elif h == 5 and dense:
+                put(data, x, y, 4)
     return data
 
 
+# Galaga-inspired arcade fanfare & distinct SFX
 MUSIC = [
-    (523, 6), (659, 6), (784, 6), (1047, 6), (784, 6), (659, 6), (523, 6), (659, 6),
-    (587, 6), (698, 6), (880, 6), (698, 6), (587, 6), (494, 6), (392, 12),
-    (440, 6), (523, 6), (659, 6), (880, 6), (784, 6), (659, 6), (523, 6), (494, 6),
-    (440, 6), (523, 6), (587, 6), (659, 6), (784, 12), (523, 12),
-    (392, 6), (494, 6), (587, 6), (784, 6), (659, 6), (587, 6), (523, 12),
-    (0, 6), (0, 6),
+    (523, 4), (659, 4), (784, 4), (1047, 8),
+    (784, 4), (659, 4), (587, 4), (740, 4), (880, 8),
+    (784, 4), (659, 4), (523, 4), (659, 4), (784, 4), (1047, 8),
+    (880, 4), (784, 4), (659, 4), (587, 4), (523, 12),
+    (0, 8),
 ]
-SHOT = [(1680, 2), (1240, 2)]
-HIT = [(880, 2), (660, 2), (440, 4)]
-BOOM = [(240, 3), (175, 4), (120, 5), (85, 6)]
-POWER_SFX = [(523, 3), (659, 3), (784, 3), (1047, 5)]
-CLEAR_SFX = [(523, 5), (659, 5), (784, 5), (1047, 10)]
+SHOT = [(1760, 1), (1320, 1), (980, 2)]
+HIT = [(880, 2), (1175, 2), (660, 3)]
+BOSS_HIT = [(440, 2), (880, 2), (1320, 2)]
+BOOM = [(220, 3), (165, 4), (110, 5), (75, 7)]
+TRACTOR_SFX = [(523, 2), (659, 2), (784, 2), (659, 2), (523, 2), (440, 2)]
+POWER_SFX = [(523, 3), (659, 3), (784, 3), (1047, 4), (1318, 6)]
+CLEAR_SFX = [(523, 4), (659, 4), (784, 4), (1047, 4), (1318, 8)]
 
 
 def main():
@@ -525,6 +560,7 @@ def main():
     gb.mkdir(parents=True, exist_ok=True)
     for name, rows in SPRITES.items():
         assert len(rows) == 16 and all(len(r) == 16 for r in rows), name
+        verify_quadrant_colors(name, rows)
         bmp(ASSETS / name, rows, SPRITE_COLORS)
         bmp(gb / name, rows, MONO_SPRITE_COLORS)
 
@@ -548,19 +584,27 @@ def main():
     tiled_map(MAPS / 'stage_1_gbc.json', stage(11, False), 'space_tiles_gbc.tsj', layer_name='Stage 1')
     tiled_map(MAPS / 'stage_2_gbc.json', stage(29, True), 'space_tiles_gbc.tsj', layer_name='Stage 2')
 
-    starfield(ASSETS / 'starfield_1.png', 7,
-              ((4, 6, 22, 255), (28, 36, 72), (240, 156, 88, 255), (160, 212, 255, 255)))
-    starfield(ASSETS / 'starfield_2.png', 31,
-              ((10, 4, 26, 255), (48, 16, 78), (96, 224, 248, 255), (255, 176, 136, 255)))
+    star_palette_1 = [
+        (240, 240, 255, 255), (80, 140, 255, 255), (240, 72, 88, 255),
+        (252, 220, 64, 255), (64, 220, 248, 255), (140, 140, 180, 255),
+    ]
+    star_palette_2 = [
+        (255, 255, 255, 255), (100, 180, 255, 255), (255, 96, 144, 255),
+        (252, 220, 64, 255), (80, 240, 200, 255),
+    ]
+    starfield(ASSETS / 'starfield_1.png', 7, star_palette_1)
+    starfield(ASSETS / 'starfield_2.png', 31, star_palette_2)
 
-    tones(ASSETS / 'theme.m8t', MUSIC, 'Nebula Vanguard looping theme')
+    tones(ASSETS / 'theme.m8t', MUSIC, 'Nebula Vanguard arcade fanfare')
     tones(ASSETS / 'shot.m8t', SHOT, 'player cannon')
-    tones(ASSETS / 'hit.m8t', HIT, 'enemy impact')
+    tones(ASSETS / 'hit.m8t', HIT, 'enemy pop')
+    tones(ASSETS / 'boss_hit.m8t', BOSS_HIT, 'boss armor hit')
     tones(ASSETS / 'boom.m8t', BOOM, 'ship explosion')
-    tones(ASSETS / 'power.m8t', POWER_SFX, 'twin laser pickup')
-    tones(ASSETS / 'clear.m8t', CLEAR_SFX, 'sector clear fanfare')
+    tones(ASSETS / 'tractor.m8t', TRACTOR_SFX, 'tractor beam pulse')
+    tones(ASSETS / 'power.m8t', POWER_SFX, 'dual fighter rescue')
+    tones(ASSETS / 'clear.m8t', CLEAR_SFX, 'stage clear fanfare')
     tones(ASSETS / 'sfx.m8t', BOOM, 'low-resource shared effect')
-    for name in ('theme', 'shot', 'hit', 'boom', 'power', 'clear'):
+    for name in ('theme', 'shot', 'hit', 'boss_hit', 'boom', 'tractor', 'power', 'clear'):
         render_wav(ASSETS / f'{name}.m8t', ASSETS / f'{name}.wav')
 
     print(f'Generated Nebula Vanguard resources in {HERE}')

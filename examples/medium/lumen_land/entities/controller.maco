@@ -21,6 +21,7 @@ ENTITY Controller {
             if (key_pressed(ENTER)) {
                 lives = START_LIVES;
                 coins = 0;
+                coin_next_life = 10;
                 score = 0;
                 level1_done = 0;
                 level2_done = 0;
@@ -64,7 +65,16 @@ ENTITY Controller {
             draw_text("1-2", 240, 40);
             draw_var(level2_done, 288, 40);
 #endif
-            draw_text("PICK A NODE", (VIEW_W - 11 * 8) / 2, HUD_HINT_Y);
+            if (near_node == 1) {
+                draw_text("ENTER 1-1", (VIEW_W - 9 * 8) / 2, HUD_HINT_Y);
+            } else {
+                if (near_node == 2) {
+                    draw_text("ENTER 1-2", (VIEW_W - 9 * 8) / 2, HUD_HINT_Y);
+                } else {
+                    draw_text("PICK A NODE", (VIEW_W - 11 * 8) / 2, HUD_HINT_Y);
+                }
+            }
+            near_node = 0;
             draw_text("UP TO ENTER", (VIEW_W - 11 * 8) / 2, HUD_HINT2_Y);
             if (node_request == 1) {
                 node_request = 0;

@@ -27,7 +27,7 @@ def rgba16(pixel):
 
 
 def _write_atarist_assets(declarations, project, images, assets, maps, native_map_images,
-                          script_tiles, source=None):
+                          script_tiles, source=None, platform='atarist'):
     """Emit compact 4bpp nibble-packed assets for the Atari ST Shifter.
 
     The ST shows 16 palette indices in 4 bitplanes, so storing 16-bit RGBA
@@ -70,20 +70,30 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
                 best, best_distance = index, distance
         color_map[value] = best
 
-    def st_word(pixel):
+    def palette_word(pixel):
         r, g, b = channels(pixel)
         if not (pixel & 1):
             return 0
+        if platform == 'amiga':
+            r4, g4, b4 = (r * 15 + 15) // 31, (g * 15 + 15) // 31, (b * 15 + 15) // 31
+            return (r4 << 8) | (g4 << 4) | b4
+        if platform == 'x68000':
+            return (g << 11) | (r << 6) | (b << 1)
+        if platform == 'cdi':
+            return (r << 10) | (g << 5) | b
         r3, g3, b3 = (r * 7 + 15) // 31, (g * 7 + 15) // 31, (b * 7 + 15) // 31
         return (r3 << 8) | (g3 << 4) | b3
 
-    palette_st = [st_word(p) for p in palette_rgba]
+    palette_st = [palette_word(p) for p in palette_rgba]
     palette_st[0] = 0
-    palette_st[15] = 0x0777
+    palette_st[15] = {'amiga': 0x0FFF, 'x68000': 0xFFFE, 'cdi': 0x7FFF}.get(platform, 0x0777)
+    palette_name = {'amiga': 'console_amiga_palette', 'x68000': 'console_x68000_palette',
+                    'cdi': 'console_cdi_palette'}.get(
+        platform, 'console_atarist_palette')
     lines = ['#pragma once', '#include "' + os.path.relpath(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
         project).replace('\\', '/') + '"']
-    lines.append('static const uint16_t console_atarist_palette[16] = {')
+    lines.append(f'static const uint16_t {palette_name}[16] = {{')
     lines.append('    ' + ','.join(str(value) for value in palette_st) + '};')
 
     data_arrays = []
@@ -107,7 +117,8 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
         full_tile += ((width + 15) // 16) * ((height + 15) // 16)
         item['native_palette'] = index + 1
         name = f'pixels_{index}'
-        lines.append(f'static const uint8_t {name}[] __attribute__((aligned(4))) = {{')
+        attr = '' if platform == 'cdi' else ' __attribute__((aligned(4)))'
+        lines.append(f'static const uint8_t {name}[]{attr} = {{')
         for offset in range(0, len(packed), 32):
             lines.append('    ' + ','.join(str(value) for value in packed[offset:offset + 32]) + ',')
         lines.append('};')
@@ -158,12 +169,12 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
     (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
     from make_console_audio import compile_audio
     unsupported, audio_bytes = compile_audio(
-        declarations, project, 'atarist',
+        declarations, project, platform,
         Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
         source=source)
     payload = {'images': images, 'assets': assets, 'maps': len(maps),
                'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
-               'audio_bytes': audio_bytes, 'format': 'atarist-4bpp'}
+               'audio_bytes': audio_bytes, 'format': f'{platform}-4bpp'}
     (project / 'console_assets.json').write_text(
         json.dumps(payload, separators=(',', ':')), encoding='utf-8')
     return payload
@@ -516,9 +527,9 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             native_map_images.append(len(images))
             images.append({'width': 640, 'height': 240, 'pixels': pixels})
 
-    if port == 'atarist':
+    if port in ('atarist', 'amiga', 'x68000', 'cdi'):
         return _write_atarist_assets(declarations, project, images, assets, maps,
-                                     native_map_images, script_tiles, source)
+                                     native_map_images, script_tiles, source, platform=port)
     if port == 'pc88':
         return _write_pc88_assets(declarations, project, images, assets, maps,
                                   native_map_images, script_tiles, source)
@@ -563,7 +574,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             fmt = {'uint8_t': 'B', 'uint16_t': 'H', 'uint32_t': 'I'}[ctype]
             blob.extend(struct.pack('<' + str(len(values)) + fmt, *values))
             return
-        alignment=' __attribute__((aligned(8)))' if aligned else ''
+        alignment=' __attribute__((aligned(8)))' if aligned and port != '3do' else ''
         lines.append(f'static const {ctype} {name}[]{alignment} = {{')
         lines.extend('    ' + ','.join(str(v) for v in values[i:i+24]) + ',' for i in range(0, len(values), 24))
         lines.append('};')
@@ -657,7 +668,9 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
         lines += ['    return 1;', '}']
     (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
     from make_console_audio import compile_audio
-    unsupported, audio_bytes = compile_audio(declarations, project, port, Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h')
+    unsupported, audio_bytes = compile_audio(declarations, project, port,
+                                             Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
+                                             source)
     payload = {'images': images, 'assets': assets, 'maps': len(maps), 'unsupported_audio': unsupported,
                'graphics_bytes': memory, 'audio_bytes': audio_bytes}
     (project / 'console_assets.json').write_text(json.dumps(payload, separators=(',', ':')), encoding='utf-8')

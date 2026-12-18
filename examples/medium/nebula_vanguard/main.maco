@@ -1,38 +1,85 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // NEBULA VANGUARD
-// An original vertical-formation space shooter inspired by the NES-era
-// arcade ports.  Two stages, parallax starfields, diving formations, twin
-// laser upgrades, sector commanders and three lives.  See GAMEPLAY.md.
+// Galaga-inspired vertical formation shooter: wave entries, breathing grid,
+// swooping dives with escorts, 2-HP Boss Galaga with Tractor Beam capture,
+// Dual Fighter rescue, Challenging Stages and hit/miss results.
 #include "config/constants.maco"
 
-int game_state = 0;       // 0 title, 1 play, 2 game over, 3 stage clear, 4 victory
-int stage = 0;            // 0 = Ember Drift, 1 = Violet Rift
-int stage_number = 1;
+// game_state:
+// 0 = title, 1 = stage intro (READY), 2 = play, 3 = capture sequence,
+// 4 = stage clear, 5 = challenging results, 6 = game over / results
+int game_state = 0;
+int stage = 1;
 int score = 0;
-int high_score = 0;
+int high_score = 20000;
 int lives = START_LIVES;
-int kills = 0;
-int enemies_alive = 0;
-int spawn_delay = 0;
 int player_shots = 0;
-int enemy_shot_active = 0;
+int enemy_shots = 0;
 int player_hit = 0;
 int invuln = 0;
 int frame = 0;
-int clear_timer = 0;
-int enemy_kind = 0;
+int state_timer = 0;
 int star_speed = 1;
 int player_x = 160;
 int shot_cd = 0;
 int dual_fire = 0;
-int power_pod_active = 0;
-int pod_wave = 0;
-int commander_spawned = 0;
-int commander_hp = 0;
-int boss_hit_cd = 0;
-int streak = 0;
+int next_extra_life = 20000;
 
-// The first three ENTITY declarations reserve the engine's platform slots 0/1/2.
-// This game does not use platform physics: real actors start at type 3.
+// Accuracy stats
+int shots_fired = 0;
+int shots_hit = 0;
+int stage_hits = 0;
+int challenging_mode = 0;
+
+// Formation & wave control
+int enemies_left = 0;
+int form_offset_x = 0;
+int form_dir = 1;
+int wave_idx = 0;
+int wave_timer = 0;
+int dive_timer = 0;
+int draw_cursor = 0;
+
+// Tractor beam & capture state
+int tractor_boss = -1;
+int tractor_timer = 0;
+int tractor_x = 0;
+int tractor_y = 0;
+int captured_idx = -1;
+int cap_state = 0;
+int cap_x = 0;
+int cap_y = 0;
+int cap_boss = -1;
+int cap_timer = 0;
+int f_arg0 = 0;
+int f_arg1 = 0;
+int f_ret = 0;
+int tmp0 = 0;
+int tmp1 = 0;
+int tmp2 = 0;
+int tmp3 = 0;
+int tmp4 = 0;
+int tmp5 = 0;
+int fi = 0;
+int fj = 0;
+int rng_state = 17;
+
+// Formation arrays (40 slots on full-array ports, 12 slots on 8-bit 64-cell budget)
+#if MACO_FULL_ARRAYS
+int e_state[40];
+int e_type[40];
+int e_x[40];
+int e_y[40];
+int e_timer[40];
+#else
+int e_state[12];
+int e_type[12];
+int e_x[12];
+int e_y[12];
+int e_timer[12];
+#endif
+
 #if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC
 ASSET sprite SPR_SHIP "assets/gb/ship.bmp";
 ASSET sprite SPR_SHIP2 "assets/gb/ship2.bmp";
@@ -42,35 +89,43 @@ ASSET sprite SPR_DIVER "assets/gb/diver.bmp";
 ASSET sprite SPR_DIVER2 "assets/gb/diver2.bmp";
 ASSET sprite SPR_COMMANDER1 "assets/gb/commander1.bmp";
 ASSET sprite SPR_COMMANDER2 "assets/gb/commander2.bmp";
+ASSET sprite SPR_TRACTOR1 "assets/gb/tractor1.bmp";
 ASSET sprite SPR_PLAYER_SHOT "assets/gb/player_shot.bmp";
-ASSET sprite SPR_TWIN_SHOT "assets/gb/twin_shot.bmp";
-ASSET sprite SPR_POWER_POD "assets/gb/power_pod.bmp";
 ASSET sprite SPR_ENEMY_SHOT "assets/gb/enemy_shot.bmp";
 ASSET sprite SPR_EXPLOSION "assets/gb/explosion.bmp";
-ASSET sprite SPR_EXPLOSION2 "assets/gb/explosion2.bmp";
+ASSET sprite SPR_FLAG_1 "assets/gb/flag_1.bmp";
 ASSET sprite SPR_STAR_FAR "assets/gb/star_far.bmp";
 ASSET sprite SPR_STAR_NEAR "assets/gb/star_near.bmp";
+ASSET sprite SPR_CAPTURED "assets/gb/captured_ship.bmp";
+ASSET sprite SPR_BOSS_HIT1 "assets/gb/boss_hit1.bmp";
+ASSET sprite SPR_BOSS_HIT2 "assets/gb/boss_hit2.bmp";
+ASSET sprite SPR_TRACTOR2 "assets/gb/tractor2.bmp";
+ASSET sprite SPR_EXPLOSION2 "assets/gb/explosion2.bmp";
+ASSET sprite SPR_FLAG_5 "assets/gb/flag_5.bmp";
 #else
 ASSET sprite SPR_SHIP "assets/ship.bmp";
 ASSET sprite SPR_SHIP2 "assets/ship2.bmp";
+ASSET sprite SPR_CAPTURED "assets/captured_ship.bmp";
 ASSET sprite SPR_GRUNT "assets/grunt.bmp";
 ASSET sprite SPR_GRUNT2 "assets/grunt2.bmp";
 ASSET sprite SPR_DIVER "assets/diver.bmp";
 ASSET sprite SPR_DIVER2 "assets/diver2.bmp";
 ASSET sprite SPR_COMMANDER1 "assets/commander1.bmp";
 ASSET sprite SPR_COMMANDER2 "assets/commander2.bmp";
+ASSET sprite SPR_BOSS_HIT1 "assets/boss_hit1.bmp";
+ASSET sprite SPR_BOSS_HIT2 "assets/boss_hit2.bmp";
+ASSET sprite SPR_TRACTOR1 "assets/tractor1.bmp";
+ASSET sprite SPR_TRACTOR2 "assets/tractor2.bmp";
 ASSET sprite SPR_PLAYER_SHOT "assets/player_shot.bmp";
-ASSET sprite SPR_TWIN_SHOT "assets/twin_shot.bmp";
-ASSET sprite SPR_POWER_POD "assets/power_pod.bmp";
 ASSET sprite SPR_ENEMY_SHOT "assets/enemy_shot.bmp";
 ASSET sprite SPR_EXPLOSION "assets/explosion.bmp";
 ASSET sprite SPR_EXPLOSION2 "assets/explosion2.bmp";
+ASSET sprite SPR_FLAG_1 "assets/flag_1.bmp";
+ASSET sprite SPR_FLAG_5 "assets/flag_5.bmp";
 ASSET sprite SPR_STAR_FAR "assets/star_far.bmp";
 ASSET sprite SPR_STAR_NEAR "assets/star_near.bmp";
 #endif
 
-// Tiled stages are native-console resources.  Desktop uses two smooth sprite
-// scroll layers instead, so these assets are not packaged there.
 #if !MACONDO_DESKTOP
 #if MACONDO_GB
 ASSET tile TILE_SPACE "assets/gb/space_tiles.png";
@@ -97,7 +152,6 @@ ASSET sprite SPR_STARFIELD_2 "assets/starfield_2.png";
 #endif
 
 #if MACONDO_LOW_RESOURCE
-// One tone channel is shared by all effects on small ports.
 ASSET sound SFX_SHOT "assets/sfx.m8t";
 ASSET music MUSIC_THEME "assets/theme.m8t";
 #else
@@ -106,6 +160,8 @@ ASSET sound SFX_HIT "assets/hit.wav";
 ASSET sound SFX_BOOM "assets/boom.wav";
 ASSET sound SFX_POWER "assets/power.wav";
 ASSET sound SFX_CLEAR "assets/clear.wav";
+ASSET sound SFX_BOSS_HIT "assets/boss_hit.wav";
+ASSET sound SFX_TRACTOR "assets/tractor.wav";
 ASSET music MUSIC_THEME "assets/theme.wav";
 #endif
 
@@ -113,6 +169,7 @@ ASSET music MUSIC_THEME "assets/theme.wav";
 ASSET font FONT_MAIN "assets/fonts/default.ttf";
 #endif
 
+#include "entities/formation.maco"
 #include "flow/scenes.maco"
 #include "entities/slots.maco"
 #include "entities/player.maco"
@@ -122,13 +179,18 @@ ASSET font FONT_MAIN "assets/fonts/default.ttf";
 
 WORLD {
     restore_var(high_score);
+    if (high_score < 20000) {
+        high_score = 20000;
+    }
     save_var(high_score);
-    set_fade_color(4, 6, 24);
-    fade_in(30);
-    play_music(MUSIC_THEME);
+    set_fade_color(0, 0, 0);
+    fade_in(20);
 #if MACONDO_DESKTOP
     set_font(FONT_MAIN);
     set_text_color(1);
 #endif
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

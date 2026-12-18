@@ -17,6 +17,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -396,11 +397,222 @@ def _mode2_form1_sector(lba: int, user_data: bytes) -> bytes:
     return bytes(sec)
 
 
-def build_cdi_cue(output_cue: Path, config=None) -> Path:
-    """Assemble src/ports/cdi/poc_cdi.asm and pack into a Mode-2/2352 CD-i CUE/BIN."""
+def _cdi_sdk_path(config=None) -> Path | None:
+    """Locate the external TwBurn CD-i SDK (xcc/l68/fixmod + CD-i libs)."""
+    candidates = []
+    for key in ('MACONDO_CDI_SDK',):
+        value = os.environ.get(key)
+        if value:
+            candidates.append(Path(value))
+    if config is not None and hasattr(config, 'path_value'):
+        value = config.path_value('cdi_sdk', '')
+        if value:
+            candidates.append(value)
+    candidates.append(ROOT / '.toolchain' / 'cdi-sdk')
+    for root in candidates:
+        if not root:
+            continue
+        root = Path(root)
+        if ((root / 'DOS/BIN/xcc.exe').is_file() and
+                (root / 'DOS/BIN/l68.exe').is_file() and
+                (root / 'DOS/BIN/fixmod.exe').is_file() and
+                (root / 'TOOLS/Master/VCDMASTR.EXE').is_file() and
+                (root / 'OS9/CDI/LIB/CDI.L').is_file()):
+            return root
+    return None
+
+
+def _cdi_master_path(config=None) -> Path | None:
+    """Locate the native CD-i Green Book master (Python replacement for VCDMASTR)."""
+    candidates = []
+    value = os.environ.get('MACONDO_CDI_MASTER')
+    if value:
+        candidates.append(Path(value))
+    if config is not None and hasattr(config, 'path_value'):
+        value = config.path_value('cdi_master', '')
+        if value:
+            candidates.append(Path(value))
+    candidates.append(ROOT / '.toolchain' / 'cdi-native-master' / 'cdi_master.py')
+    for root in candidates:
+        if root and Path(root).is_file():
+            return Path(root)
+    return None
+
+
+def _build_cdi_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
+                       config) -> Path:
+    """Compile the native AOT game as a CD-RTOS OS-9 module and master a disc."""
+    import hashlib
+    import json
+    from native_aot import generate, feature_defines
+    from make_console_assets import compile_assets
+    from console_font import write_header
+    from build_phase5_ports import _c90_plat_console
+    sdk = _cdi_sdk_path(config)
+    master = _cdi_master_path(config)
+    if sdk is None:
+        raise ValueError('Missing CD-i SDK (TwBurn cdi-sdk) in .toolchain/cdi-sdk '
+                         'or MACONDO_CDI_SDK')
+    if master is None:
+        raise ValueError('Missing native CD-i master in .toolchain/cdi-native-master '
+                         'or MACONDO_CDI_MASTER')
+    source_path = Path(source_path).resolve()
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    code, program, translator = generate(pcode_bytes, 'cdi', caps, 32,
+                                         max_array_cells=1024)
+    if translator.uses_script_map:
+        raise ValueError('CD-i native AOT does not support scripted tilemaps yet')
+    (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    (build_dir / 'maco_config.h').write_text(
+        '#pragma once\n'
+        '#define MACO_MAX_ENTITIES 32\n'
+        '#define MACO_VIEW_W 320\n'
+        '#define MACO_VIEW_H 240\n'
+        '#define MACO_CAM_Y 0\n'
+        f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
+        '#define MACO_USE_STRINGS 1\n'
+        '#define MACO_SCRIPT_MAP 0\n' + feature_defines(translator),
+        encoding='ascii')
+    try:
+        namespace = source_path.relative_to(ROOT).as_posix()
+    except ValueError:
+        namespace = source_path.parent.name + '/' + source_path.name
+    save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+    title = ''.join(c if 32 <= ord(c) < 127 and c not in '"\\' else '_'
+                    for c in source_path.stem.upper())[:16].ljust(16)
+    (build_dir / 'game_console_save.h').write_text(
+        f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+        f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+        f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+    write_header(build_dir / 'game_console_font.h')
+    resources = compile_assets(source_path, pcode_bytes, build_dir, 'cdi',
+                               native_maps=True)
+    (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+    native = ROOT / 'src/ports/native'
+    common = ROOT / 'src/ports/common'
+    port_dir = ROOT / 'src/ports/cdi'
+    plat_c90 = build_dir / 'plat_console.c'
+    plat_c90.write_text(_c90_plat_console(
+        (native / 'plat_console.c').read_text(encoding='utf-8')), encoding='utf-8')
+    sources = [
+        build_dir / 'game_aot.c', native / 'maco_core.c', plat_c90,
+        port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
+        port_dir / 'plat_cdi.c',
+    ]
+    env = os.environ.copy()
+    env['MWOS'] = str(sdk)
+    env['PATH'] = str(sdk / 'DOS/BIN') + os.pathsep + env.get('PATH', '')
+    defs = sdk / 'OS9/CDI/DEFS'
+    search = [build_dir, port_dir, port_dir / 'compat', native, common, defs]
+    search_args = []
+    for folder in search:
+        search_args += ['-v=' + str(folder)]
+    xcc = str(sdk / 'DOS/BIN/xcc.exe')
+    objects = []
+    for source in sources:
+        obj = build_dir / (source.stem + '.r')
+        cmd = [xcc, str(source), '-eas=.', '-tp=68K', '-r', '-o=7', '-t=10',
+               '-dMACONDO_NATIVE_AOT=1', '-dMACONDO_NATIVE_CDI=1',
+               '-dMACONDO_CONSOLE_SAVE=1', '-dMACONDO_DISABLE_PERSISTENCE=1',
+               '-dMACONDO_DISABLE_FILE_PCODE=1', '-dMACONDO_TARGET_PORT=58',
+               *search_args]
+        result = subprocess.run(cmd, cwd=build_dir, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode or not obj.is_file():
+            raise ValueError('CD-i compile failed for ' + source.name + ':\n' +
+                             result.stderr.decode('utf-8', 'replace') +
+                             result.stdout.decode('utf-8', 'replace'))
+        objects.append(obj)
+
+    (build_dir / 'BUILD').mkdir(exist_ok=True)
+    (build_dir / 'DISK').mkdir(exist_ok=True)
+    for name in ('COPYRGHT.TXT', 'ABSTRACT.TXT', 'BIBLIOGR.TXT', 'MESSAGE.TXT'):
+        (build_dir / 'BUILD' / name).write_text('Macondo Game Engine\n', encoding='ascii')
+    launch = build_dir / 'BUILD' / 'MACONDO'
+    libs = ['CDI.L', 'CDISYS.L', 'CLIB.L', 'CIO.L', 'MATH.L', 'SYS.L', 'USR.L']
+    link = [
+        str(sdk / 'DOS/BIN/l68.exe'), '-a', '-n=macondo',
+        '-o=BUILD\\MACONDO',
+        str(sdk / 'OS9/CDI/LIB/CSTART.R'),
+        *[str(o) for o in objects],
+    ]
+    for lib in libs:
+        link.append('-l=' + str(sdk / 'OS9/CDI/LIB' / lib))
+    link.append('-l=' + str(sdk / 'OS9/68000/LIB/os_csl.l'))
+    result = subprocess.run(link, cwd=build_dir, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode or not launch.is_file():
+        raise ValueError('CD-i link failed:\n' +
+                         result.stderr.decode('utf-8', 'replace') +
+                         result.stdout.decode('utf-8', 'replace'))
+    result = subprocess.run([str(sdk / 'DOS/BIN/fixmod.exe'), '-uo=0.0', 'BUILD\\MACONDO'],
+                            cwd=build_dir, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError('CD-i fixmod failed:\n' +
+                         result.stderr.decode('utf-8', 'replace') +
+                         result.stdout.decode('utf-8', 'replace'))
+    build_cd = build_dir / 'build.cd'
+    build_cd.write_text('''options: -s
+
+define
+\talbum\t\t"Macondo"
+\tpublisher\t"Macondo"
+\tpreparer\t"Macondo"
+
+\tvolume\t"Macondo"\tin\t"DISK/MACONDO.CDI"
+
+\tcopyright\tfile\tCopyright\tfrom "BUILD/COPYRGHT.TXT"
+\tabstract\tfile\tAbstract\tfrom "BUILD/ABSTRACT.TXT"
+\tbiblio\t\tfile\tBiblio\t\tfrom "BUILD/BIBLIOGR.TXT"
+\tmessage\t\t\t\t\t\t\tfrom "BUILD/MESSAGE.TXT"
+
+\tapplication file\tMacondo\tfrom "BUILD/MACONDO"
+
+{
+\t"COPYRGHT.TXT"\towner 0.0 protection 0x111\tfrom\tCopyright
+\t"ABSTRACT.TXT"\towner 0.0 protection 0x111\tfrom\tAbstract
+\t"BIBLIOGR.TXT"\towner 0.0 protection 0x111\tfrom\tBiblio
+\t"MACONDO"\towner 0.0 protection 0x555\tfrom\tMacondo
+}
+''', encoding='ascii')
+    (build_dir / 'DISK').mkdir(exist_ok=True)
+    result = subprocess.run(
+        [sys.executable, str(master), 'build.cd'],
+        cwd=build_dir, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+    cdi = build_dir / 'DISK' / 'MACONDO.CDI'
+    if result.returncode or not cdi.is_file():
+        raise ValueError('CD-i native master failed:\n' +
+                         result.stderr.decode('utf-8', 'replace')[-1200:] +
+                         result.stdout.decode('utf-8', 'replace')[-800:])
+    return cdi
+
+
+def build_cdi_cue(output_cue: Path, config=None, source_path: Path | None = None,
+                  pcode_bytes: bytes | None = None) -> Path:
+    """Build a native CD-i CUE/BIN (with source/pcode) or the legacy PoC image."""
     output_cue = Path(output_cue).resolve()
     output_cue.parent.mkdir(parents=True, exist_ok=True)
     bin_path = output_cue.with_suffix('.bin')
+    if (source_path is not None and pcode_bytes is not None and
+            _cdi_sdk_path(config) is not None and _cdi_master_path(config) is not None):
+        work = ROOT / 'build'
+        work.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='maco-cdi-', dir=work) as tmp:
+            cdi = _build_cdi_payload(Path(tmp), Path(source_path), pcode_bytes, config)
+            data = cdi.read_bytes()
+        if len(data) <= 150 * 2352:
+            raise ValueError('CD-i mastering produced a truncated disc image')
+        bin_bytes = data[150 * 2352:]
+        bin_path.write_bytes(bin_bytes)
+        output_cue.write_text(
+            f'FILE "{bin_path.name}" BINARY\n'
+            '  TRACK 01 MODE2/2352\n'
+            '    INDEX 01 00:00:00\n', encoding='ascii')
+        return output_cue
 
     naken = ROOT / '.toolchain' / 'naken_asm' / ('naken_asm.exe' if os.name == 'nt' else 'naken_asm')
     if config is not None:
@@ -462,5 +674,6 @@ def build_phase4_port(port: str, output_path: Path, config=None,
     if port == 'fmtowns':
         return build_fmtowns_iso(output_path, source_path, pcode_bytes, config=config)
     if port == 'cdi':
-        return build_cdi_cue(output_path, config=config)
+        return build_cdi_cue(output_path, config=config,
+                             source_path=source_path, pcode_bytes=pcode_bytes)
     raise ValueError(f'Unknown Phase 4 port: {port}')

@@ -12,7 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import emulator_paths  # noqa: E402
-from build_phase4_ports import build_phase4_port  # noqa: E402
+from build_phase4_ports import (  # noqa: E402
+    _cdi_master_path, _cdi_sdk_path, build_phase4_port,
+)
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
@@ -59,6 +61,20 @@ def _pixel_stats(ppm_path: Path) -> tuple[int, int]:
         if color != b'\0\0\0':
             nonblack += 1
         colors.add(color)
+    return nonblack, len(colors)
+
+
+def _cdi_pixel_stats(ppm_path: Path) -> tuple[int, int]:
+    # CD-i's MCD212 video path maps the CLUT black index to the broadcast
+    # black floor (16,16,16) in same_cdi; treat values <= 24 as black.
+    pixels = ppm_path.read_bytes().split(b'\n', 3)[3]
+    nonblack = 0
+    colors = set()
+    for i in range(0, len(pixels), 3):
+        r, g, b = pixels[i], pixels[i + 1], pixels[i + 2]
+        if r > 24 or g > 24 or b > 24:
+            nonblack += 1
+        colors.add((r, g, b))
     return nonblack, len(colors)
 
 
@@ -188,10 +204,93 @@ class Phase4EmulatorTests(unittest.TestCase):
         sys_dir = emulator_paths.system_dir()
         if not any((sys_dir / f).is_file() for f in ('cdi200.rom', 'cdi220b.rom', 'cdimono1.zip')):
             self.skipTest('User-supplied CD-i BIOS not present in RetroArch system/')
+        if _cdi_sdk_path() is None:
+            self.skipTest('CD-i SDK (TwBurn cdi-sdk) not installed in .toolchain/cdi-sdk')
+        if _cdi_master_path() is None:
+            self.skipTest('native CD-i master (.toolchain/cdi-native-master/cdi_master.py) not installed')
+        if not COMPILER.is_file():
+            self.skipTest('compiler macoc not built')
         with tempfile.TemporaryDirectory(prefix='maco-emu-cdi-', dir=ROOT / 'build') as tmp:
-            cue = build_phase4_port('cdi', Path(tmp) / 'cdi_poc.cue')
-            ppm = _run_libretro_probe(core, cue, frames=60)
-            self.assertTrue(ppm.is_file())
+            tmp_dir = Path(tmp)
+            built = {}
+            for source in EXAMPLES:
+                tag = source.parent.name
+                pcode = _compile_pcode('cdi', tmp_dir, source)
+                cue = build_phase4_port('cdi', tmp_dir / f'{tag}.cue',
+                                        source_path=source, pcode_bytes=pcode)
+                self.assertTrue(cue.with_suffix('.bin').is_file())
+                built[tag] = cue
+
+            # The CD-i player shell needs a click (RetroPad A = pointer
+            # button 1+2) to launch the application; the app starts around
+            # host frame 960. RetroPad Y = button 1 (ENTER), B = button 2
+            # (FIRE), and the D-pad moves the pointer by +-6 units, which the
+            # runtime resets/recenters into LEFT/RIGHT/UP/DOWN.
+
+            # platform8bitcolor: title, Y (ENTER) starts the level, RIGHT
+            # walks the hero to the first gem (SCORE 10 / HI 10).
+            platform = built['platform8bitcolor']
+            title = _run_libretro_probe(
+                core, platform, frames=1400, presses=('A:800-900',),
+                audio_wav=tmp_dir / 'p8_title.wav',
+                ppm_path=tmp_dir / 'p8_title.ppm')
+            nonblack, colors = _cdi_pixel_stats(title)
+            self.assertGreater(nonblack, 10000, 'CD-i title frame is mostly black')
+            self.assertGreater(colors, 4, 'CD-i title frame is a flat color')
+            self.assertGreater(_wav_peak(tmp_dir / 'p8_title.wav'), 100,
+                               'CD-i title audio is silent')
+            idle = _run_libretro_probe(
+                core, platform, frames=2200,
+                presses=('A:800-900', 'Y:1500-1600'),
+                ppm_path=tmp_dir / 'p8_idle.ppm')
+            play = _run_libretro_probe(
+                core, platform, frames=2200,
+                presses=('A:800-900', 'Y:1500-1600', 'RIGHT:1650-1800'),
+                audio_wav=tmp_dir / 'p8_play.wav',
+                ppm_path=tmp_dir / 'p8_play.ppm')
+            nonblack, colors = _cdi_pixel_stats(play)
+            self.assertGreater(nonblack, 10000, 'CD-i gameplay frame is mostly black')
+            self.assertGreater(colors, 4, 'CD-i gameplay frame is a flat color')
+            self.assertGreater(_pixel_diff(idle, play), 500,
+                               'CD-i Y/RIGHT input did not move the hero/collect the gem')
+            self.assertGreater(_wav_peak(tmp_dir / 'p8_play.wav'), 100,
+                               'CD-i gameplay audio is silent')
+
+            # sprite_showcase: gallery renders; RIGHT moves the player and
+            # FIRE (B) swaps the gem for a star.
+            sprites = built['sprite_showcase']
+            sp_idle = _run_libretro_probe(
+                core, sprites, frames=2200, presses=('A:800-900',),
+                ppm_path=tmp_dir / 'sp_idle.ppm')
+            sp_input = _run_libretro_probe(
+                core, sprites, frames=2200,
+                presses=('A:800-900', 'RIGHT:1500-2000', 'B:1500-2200'),
+                audio_wav=tmp_dir / 'sprites.wav',
+                ppm_path=tmp_dir / 'sp_input.ppm')
+            nonblack, colors = _cdi_pixel_stats(sp_input)
+            self.assertGreater(nonblack, 300, 'CD-i sprite frame is mostly black')
+            self.assertGreater(colors, 3, 'CD-i sprite frame is a flat color')
+            self.assertGreater(_pixel_diff(sp_idle, sp_input), 300,
+                               'CD-i RIGHT/B did not change the sprite scene')
+            self.assertGreater(_wav_peak(tmp_dir / 'sprites.wav'), 100,
+                               'CD-i sprite audio is silent')
+
+            # test_battery: HUD text/variables, animated player/orb and audio.
+            battery = built['test_battery']
+            bat_a = _run_libretro_probe(
+                core, battery, frames=1800, presses=('A:800-900',),
+                audio_wav=tmp_dir / 'battery.wav',
+                ppm_path=tmp_dir / 'bat_a.ppm')
+            bat_b = _run_libretro_probe(
+                core, battery, frames=2400, presses=('A:800-900',),
+                ppm_path=tmp_dir / 'bat_b.ppm')
+            nonblack, colors = _cdi_pixel_stats(bat_a)
+            self.assertGreater(nonblack, 500, 'CD-i test battery frame is mostly black')
+            self.assertGreater(colors, 3, 'CD-i test battery frame is a flat color')
+            self.assertGreater(_pixel_diff(bat_a, bat_b), 200,
+                               'CD-i test battery animation is frozen')
+            self.assertGreater(_wav_peak(tmp_dir / 'battery.wav'), 100,
+                               'CD-i test battery audio is silent')
 
 
 if __name__ == '__main__':

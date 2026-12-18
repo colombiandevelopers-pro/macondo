@@ -90,7 +90,7 @@ FUNCTION spawn_level_entities() {
         enemy_kind = 0;
         spawn(Enemy, 400, PLAYER_Y);
         enemy_kind = 1;
-        spawn(Enemy, 540, PLAYER_Y);
+        spawn(Enemy, 512, PLAYER_Y);
 #if EXTRA_ACTORS
         coin_kind = 0;
         spawn(Coin, 520, 152);
@@ -114,6 +114,8 @@ FUNCTION enter_level() {
     player_hit = 0;
     invuln = 0;
     stomp_bounce = 0;
+    stomp_combo = 0;
+    coyote_timer = 0;
     prev_y = PLAYER_Y;
     was_grounded = 1;
     call(set_level_scene);

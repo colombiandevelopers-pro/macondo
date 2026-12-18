@@ -111,6 +111,10 @@ CORE_VALUES = {
     'q88_pcg-8100': 'disabled',
     'q88_rumble': 'disabled',
     'q88_save_to_disk_image': 'disabled',
+    # PUAE (Amiga): map RetroPad START to the joystick second-fire line
+    # (POTGOR bit 14) so the native Amiga runtime can decode START as ENTER;
+    # RetroPad B remains the primary fire (PRA bit 7).
+    'puae_mapper_start': 'JOYSTICK_2ND_FIRE',
 }
 
 
@@ -378,6 +382,9 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
     lib.retro_set_audio_sample_batch.argtypes = [AUDIO_BATCH]
     lib.retro_set_input_poll.argtypes = [INPUT_POLL]
     lib.retro_set_input_state.argtypes = [INPUT_STATE]
+    if hasattr(lib, 'retro_set_controller_port_device'):
+        lib.retro_set_controller_port_device.argtypes = [ctypes.c_uint, ctypes.c_uint]
+        lib.retro_set_controller_port_device.restype = None
     lib.retro_init.argtypes = []
     lib.retro_load_game.argtypes = [ctypes.POINTER(RetroGameInfo)]
     lib.retro_load_game.restype = ctypes.c_bool
@@ -399,6 +406,11 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
     if not lib.retro_load_game(ctypes.byref(info)):
         lib.retro_deinit()
         raise RuntimeError('libretro core rejected the ROM or requires a missing system file')
+    # Some cores (e.g. Beetle PC-FX) leave input_type at NONE until the
+    # frontend explicitly binds a joypad to each controller port.
+    if hasattr(lib, 'retro_set_controller_port_device'):
+        lib.retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD)
+        lib.retro_set_controller_port_device(1, RETRO_DEVICE_JOYPAD)
     av = RetroSystemAVInfo()
     lib.retro_get_system_av_info(ctypes.byref(av))
     for frame in range(frames):

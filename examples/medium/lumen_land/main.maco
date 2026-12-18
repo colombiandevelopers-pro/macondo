@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // LUMEN LAND
 // An original world-map platformer inspired by Game Boy Mario Land 2.
 // Walk to a level node, collect coins and star gems, stomp blobs and hoppers,
@@ -33,6 +35,10 @@ int prev_y = PLAYER_Y;
 int was_grounded = 1;
 int player_falling = 0;
 int stomp_bounce = 0;
+int stomp_combo = 0;
+int coyote_timer = 0;
+int coin_next_life = 10;
+int near_node = 0;
 int invuln = 0;
 int enemy_kind = 0;
 int coin_kind = 0;
@@ -138,3 +144,6 @@ WORLD {
 #endif
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

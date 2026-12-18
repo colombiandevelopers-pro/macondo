@@ -84,6 +84,10 @@ PATH_KEYS = {
     'xorrisofs': 'file',
     'naken_asm': 'file',
     'v810_gcc': 'dir',
+    'v810_llvm': 'dir',
+    '3do_devkit': 'dir',
+    'cdi_sdk': 'dir',
+    'cdi_master': 'any',
 }
 
 NON_EXECUTABLE_FILE_KEYS = {
@@ -144,6 +148,10 @@ RELATIVE_CANDIDATES = {
     'nxdk': ('.toolchain/next/xbox/nxdk',),
     'xiso': ('.toolchain/next/xbox/tools/extract-xiso',),
     'llvm': ('.toolchain/next/llvm',),
+    'v810_llvm': ('.toolchain/llvm-v810',),
+    '3do_devkit': ('.toolchain/3do-devkit',),
+    'cdi_sdk': ('.toolchain/cdi-sdk',),
+    'cdi_master': ('.toolchain/cdi-native-master/cdi_master.py',),
     'winflexbison': ('.toolchain/next/winflexbison',),
     'android_ndk': ('.toolchain/android-ndk-r30',),
     'android_sdk': ('.toolchain/android-sdk',),
@@ -198,6 +206,8 @@ RESOURCE_URLS = {
     'nxdk': 'https://github.com/XboxDev/nxdk',
     'xiso': 'https://github.com/XboxDev/nxdk',
     'llvm': 'https://github.com/llvm/llvm-project/releases',
+    'cdi_sdk': 'https://github.com/TwBurn/cdi-sdk',
+    'cdi_master': REPO_BUILDING_URL,
     'winflexbison': 'https://github.com/lexxmark/winflexbison/releases',
     'android_ndk': 'https://developer.android.com/studio',
     'android_sdk': 'https://developer.android.com/studio',

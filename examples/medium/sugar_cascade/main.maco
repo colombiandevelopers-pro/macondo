@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // SUGAR CASCADE — Candy Crush Edition
 // Match 3+ sweets, forge Striped / Wrapped / Color Bombs, detonate chain
 // cascades, clear frosted jelly slots and beat each stage target.
@@ -174,3 +176,6 @@ WORLD {
     spawn(BoardPopper, 0, 0);
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

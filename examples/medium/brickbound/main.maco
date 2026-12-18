@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_PHASE
 // BRICKBOUND - an original NES-era style 2D platformer for Macondo.
 // Mechanics: acceleration/friction/skidding, variable-height jump, air inertia,
 // small/big/fire states, ? blocks, breakable bricks with 4 debris pieces,
@@ -239,3 +241,6 @@ WORLD {
 #endif
     spawn(Runtime, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

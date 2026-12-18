@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 #include "config/constants.maco"
 
 int game_state=0;
@@ -48,3 +50,6 @@ WORLD {
     play_music(MUSIC_THEME);
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

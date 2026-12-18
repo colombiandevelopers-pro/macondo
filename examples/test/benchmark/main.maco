@@ -1,6 +1,8 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // Macondo low-spec benchmark. See README.md for controls and measurement limits.
 #include "config/constants.maco"
-#if !MACONDO_DESKTOP && !MACONDO_PS1 && !MACONDO_DREAMCAST
+#if !MACONDO_DESKTOP && !MACONDO_DREAMCAST
 #include "config/native.maco"
 #else
 
@@ -52,4 +54,7 @@ WORLD {
     draw_var(layer, 144, 104);
     spawn(Controller, 0, 0);
 }
+#endif
+#else
+#include "../../common/fallback_scene.maco"
 #endif

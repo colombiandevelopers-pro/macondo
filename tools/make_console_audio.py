@@ -112,7 +112,145 @@ def _compile_atarist_tones(declarations, project, header_path, source=None, port
     return [], total_bytes
 
 
+def _parse_m8t_frequencies(path: Path):
+    """Read .m8t notes as (frequency_hz, game_frames) pairs for VSU tones."""
+    notes = []
+    for raw in path.read_text(encoding='utf-8').splitlines():
+        line = raw.split('#', 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            raise ValueError(f'Invalid .m8t line in {path}: {raw!r}')
+        try:
+            frequency, frames = int(parts[0]), int(parts[1])
+        except ValueError as error:
+            raise ValueError(f'Invalid .m8t note in {path}: {raw!r}') from error
+        if frames <= 0 or frames > 65535 or frequency < 0 or frequency > 20000:
+            raise ValueError(f'Out-of-range .m8t note in {path}: {raw!r}')
+        notes.append((frequency, frames))
+    if not notes:
+        raise ValueError(f'Empty .m8t tone score: {path}')
+    if len(notes) > 4096:
+        raise ValueError(f'.m8t tone score too long: {path}')
+    return notes
+
+
+def _compile_frequency_tones(declarations, project, header_path, source, type_name, prefix):
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
+    tones = []
+    for ident, kind, path in declarations:
+        if kind not in (2, 6):
+            continue
+        tone_path = _find_atarist_tone(Path(path), source)
+        tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
+    lines = ['#pragma once', '#include "' + header_include + '"',
+             f'typedef struct {{ uint16_t id, type, count, loop; '
+             f'const uint16_t *freqs; const uint16_t *frames; }} {type_name};']
+    total_bytes = 0
+    for index, (_, _, notes) in enumerate(tones):
+        freqs = [n[0] for n in notes]
+        frames = [n[1] for n in notes]
+        for suffix, values in (('freqs', freqs), ('frames', frames)):
+            lines.append(f'static const uint16_t {prefix}_tone_{index}_{suffix}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                         for i in range(0, len(values), 24))
+            lines.append('};')
+        total_bytes += len(notes) * 4
+    lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+              f'static const {type_name} console_tones[] = {{']
+    for index, (ident, kind, notes) in enumerate(tones):
+        loop = 1 if kind == 6 else 0
+        lines.append(f'    {{{ident},{kind},{len(notes)},{loop},'
+                     f'{prefix}_tone_{index}_freqs,{prefix}_tone_{index}_frames}},')
+    lines += ['    {0,0,0,0,NULL,NULL}', '};', '']
+    (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+    return [], total_bytes
+
+
+def _compile_vb_tones(declarations, project, header_path, source=None):
+    return _compile_frequency_tones(declarations, project, header_path, source,
+                                    'VbTone', 'vb')
+
+
+def _compile_pcfx_tones(declarations, project, header_path, source=None):
+    return _compile_frequency_tones(declarations, project, header_path, source,
+                                    'PcfxTone', 'pcfx')
+
+
+def _compile_amiga_tones(declarations, project, header_path, source=None):
+    return _compile_frequency_tones(declarations, project, header_path, source,
+                                    'AmigaTone', 'amiga')
+
+
+def _compile_cdi_tones(declarations, project, header_path, source=None):
+    return _compile_frequency_tones(declarations, project, header_path, source,
+                                    'CdiTone', 'cdi')
+
+
+def _compile_3do_tones(declarations, project, header_path, source=None):
+    return _compile_frequency_tones(declarations, project, header_path, source,
+                                    'Maco3doTone', 'do3')
+
+
+def _compile_x68000_tones(declarations, project, header_path, source=None):
+    import math
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
+    def kc(freq):
+        if freq <= 0:
+            return 0
+        midi = int(round(69 + 12 * math.log2(freq / 440.0)))
+        return max(0, min(0x7F, ((midi // 12) << 4) | (midi % 12)))
+    tones = []
+    for ident, kind, path in declarations:
+        if kind not in (2, 6):
+            continue
+        tone_path = _find_atarist_tone(Path(path), source)
+        notes = _parse_m8t_frequencies(tone_path)
+        tones.append((ident, kind, [(kc(f), fr) for f, fr in notes]))
+    lines = ['#pragma once', '#include "' + header_include + '"',
+             'typedef struct { uint16_t id, type, count, loop; '
+             'const uint16_t *kcs; const uint16_t *frames; } X68kTone;']
+    total_bytes = 0
+    for index, (_, _, notes) in enumerate(tones):
+        kcs = [n[0] for n in notes]
+        frames = [n[1] for n in notes]
+        for suffix, values in (('kcs', kcs), ('frames', frames)):
+            lines.append(f'static const uint16_t x68_tone_{index}_{suffix}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                         for i in range(0, len(values), 24))
+            lines.append('};')
+        total_bytes += len(notes) * 4
+    lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+              'static const X68kTone console_tones[] = {']
+    for index, (ident, kind, notes) in enumerate(tones):
+        loop = 1 if kind == 6 else 0
+        lines.append(f'    {{{ident},{kind},{len(notes)},{loop},'
+                     f'x68_tone_{index}_kcs,x68_tone_{index}_frames}},')
+    lines += ['    {0,0,0,0,NULL,NULL}', '};', '']
+    (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+    return [], total_bytes
+
+
 def compile_audio(declarations, project, port, header_path, source=None):
+    if port == 'vb':
+        return _compile_vb_tones(declarations, project, header_path, source)
+    if port == 'pcfx':
+        return _compile_pcfx_tones(declarations, project, header_path, source)
+    if port == 'amiga':
+        return _compile_amiga_tones(declarations, project, header_path, source)
+    if port == '3do':
+        return _compile_3do_tones(declarations, project, header_path, source)
+    if port == 'cdi':
+        return _compile_cdi_tones(declarations, project, header_path, source)
+    if port == 'x68000':
+        return _compile_x68000_tones(declarations, project, header_path, source)
     if port in ('atarist', 'pc88'):
         return _compile_atarist_tones(declarations, project, header_path, source, port)
     try:

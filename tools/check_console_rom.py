@@ -12,8 +12,8 @@ from pack_rom_resources import find_assets, resolve, tiled_files
 
 ROM_LIMITS = {
     "gba": 32 * 1024 * 1024,
-    "genesis": 4 * 1024 * 1024,
-    "snes": 4 * 1024 * 1024,
+    "genesis": 8 * 1024 * 1024,
+    "snes": 8 * 1024 * 1024,
     "ps1": 650 * 1024 * 1024,
     "pcfx": 650 * 1024 * 1024,
     "3do": 650 * 1024 * 1024,

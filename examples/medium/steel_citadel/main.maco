@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_PHASE
 // STEEL CITADEL
 // Original top-down tank defense inspired by the classic NES Battle City
 // formula.  Two stages, twenty enemies per stage in four variants, six
@@ -139,3 +141,6 @@ WORLD {
     seed_random(1985);
     spawn(Base, BASE_X, BASE_Y);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

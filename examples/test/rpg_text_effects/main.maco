@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // RPG text/math showcase: typewriter dialogue, string helpers and integer math.
 // Desktop uses the full string library; 8/16-bit targets branch to compact
 // literal prefixes and keep the same playable flow. See README.md.
@@ -459,3 +461,6 @@ WORLD {
     spawn(Mage, 256, 168);
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

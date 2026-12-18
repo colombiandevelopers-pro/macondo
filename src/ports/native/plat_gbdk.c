@@ -17,6 +17,14 @@
 #include <string.h>
 #include "maco_rt.h"
 #include "maco_assets.h"
+
+#ifdef MACO_GB_ASSETS_BANK
+#define MACO_ENTER_ASSETS_BANK() uint8_t _prev_rom_bank = _current_bank; SWITCH_ROM(MACO_GB_ASSETS_BANK)
+#define MACO_EXIT_ASSETS_BANK() SWITCH_ROM(_prev_rom_bank)
+#else
+#define MACO_ENTER_ASSETS_BANK()
+#define MACO_EXIT_ASSETS_BANK()
+#endif
 #include "maco_compress.h"
 
 #if defined(__TARGET_gb)
@@ -129,6 +137,7 @@ static void tone(uint8_t channel, uint16_t period) {
 }
 
 static void audio_tick(void) {
+    MACO_ENTER_ASSETS_BANK();
     if (music_on && !--music_left) {
         if (++music_pos >= MACO_MUSIC_LEN) music_pos = 0;
         music_left = maco_music_frames[music_pos];
@@ -138,12 +147,17 @@ static void audio_tick(void) {
         if (++sfx_pos >= MACO_SFX_LEN) { sfx_on = 0; tone(1, 0); }
         else { sfx_left = maco_sfx_frames[sfx_pos]; tone(1, maco_sfx_period[sfx_pos]); }
     }
+    MACO_EXIT_ASSETS_BANK();
 }
 
 void maco_play_music(uint8_t id) {
     if (id != MACO_MUSIC_ID || music_on) return;
-    music_on = 1; music_pos = 0; music_left = maco_music_frames[0];
-    tone(0, maco_music_period[0]);
+    {
+        MACO_ENTER_ASSETS_BANK();
+        music_on = 1; music_pos = 0; music_left = maco_music_frames[0];
+        tone(0, maco_music_period[0]);
+        MACO_EXIT_ASSETS_BANK();
+    }
 }
 
 void maco_stop_music(void) { music_on = 0; tone(0, 0); }
@@ -152,13 +166,18 @@ void plat_stop_music_if(uint8_t id) { if (id == MACO_MUSIC_ID) maco_stop_music()
 
 void maco_play_sound(uint8_t id) {
     if (id != MACO_SFX_ID) return;
-    sfx_on = 1; sfx_pos = 0; sfx_left = maco_sfx_frames[0];
-    tone(1, maco_sfx_period[0]);
+    {
+        MACO_ENTER_ASSETS_BANK();
+        sfx_on = 1; sfx_pos = 0; sfx_left = maco_sfx_frames[0];
+        tone(1, maco_sfx_period[0]);
+        MACO_EXIT_ASSETS_BANK();
+    }
 }
 
 /* ---- palettes and fades -------------------------------------------------- */
 /* Palettes for each fade level (0..8) are precomputed by the asset tool. */
 static void apply_palettes(void) {
+    MACO_ENTER_ASSETS_BANK();
 #if defined(__TARGET_gb)
 #ifdef MACO_MONO_GB
     {
@@ -173,14 +192,16 @@ static void apply_palettes(void) {
         OBP1_REG = fade_level ? spr1 : 0xff;
     }
 #else
-    if (_cpu != CGB_TYPE) return;
-    set_bkg_palette(0, MACO_BG_PALETTES, maco_bg_fade + (uint16_t)fade_level * MACO_BG_FADE_STRIDE);
-    set_sprite_palette(0, MACO_SPR_PALETTES, maco_spr_fade + (uint16_t)fade_level * MACO_SPR_FADE_STRIDE);
+    if (_cpu == CGB_TYPE) {
+        set_bkg_palette(0, MACO_BG_PALETTES, maco_bg_fade + (uint16_t)fade_level * MACO_BG_FADE_STRIDE);
+        set_sprite_palette(0, MACO_SPR_PALETTES, maco_spr_fade + (uint16_t)fade_level * MACO_SPR_FADE_STRIDE);
+    }
 #endif
 #else
     set_palette(0, 1, maco_bg_fade + (uint16_t)fade_level * MACO_BG_FADE_STRIDE);
     set_palette(1, 1, maco_spr_fade + (uint16_t)fade_level * MACO_SPR_FADE_STRIDE);
 #endif
+    MACO_EXIT_ASSETS_BANK();
 }
 
 void maco_fade(uint8_t fade_in, uint16_t frames) {
@@ -219,8 +240,14 @@ static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
     meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
 #endif
     q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (wc & 1));
-    *pal = maco_meta_pal[q];
-    return (uint8_t)maco_meta_tile[q];
+    {
+        uint8_t t;
+        MACO_ENTER_ASSETS_BANK();
+        *pal = maco_meta_pal[q];
+        t = (uint8_t)maco_meta_tile[q];
+        MACO_EXIT_ASSETS_BANK();
+        return t;
+    }
 }
 
 /* Column-major tile data (MACO_COL_ROWS per world column) is precomputed by
@@ -246,6 +273,8 @@ static void write_column(int16_t wc) {
         attrs = (loaded_level ? maco_colattr_1 : maco_colattr_0) + offset;
 #endif
     }
+    {
+        MACO_ENTER_ASSETS_BANK();
 #if defined(__TARGET_gb)
     set_bkg_tiles(col, FIRST_WORLD_ROW + NT_ROW_OFFSET, 1, LEVEL_ROWS, tiles);
     if (MACO_COLOR_GB) {
@@ -267,6 +296,8 @@ static void write_column(int16_t wc) {
         __asm__("ei");
     }
 #endif
+        MACO_EXIT_ASSETS_BANK();
+    }
 #if MACO_MAP_OVERLAY
     maco_overlay_apply_column(wc);
 #endif
@@ -282,14 +313,22 @@ static uint8_t overlay_direct;
 
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     const uint8_t* cells;
+    uint8_t res;
     if (tx >= 40 || ty >= 15) return 0;
-    cells = maco_platform_level ? maco_map_1 : maco_map_0;
-    return cells[(uint16_t)ty * 40 + tx];
+    {
+        MACO_ENTER_ASSETS_BANK();
+        cells = maco_platform_level ? maco_map_1 : maco_map_0;
+        res = cells[(uint16_t)ty * 40 + tx];
+        MACO_EXIT_ASSETS_BANK();
+    }
+    return res;
 }
 
 static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     uint8_t meta, r, c;
     meta = (uint8_t)maco_map_get(tx, ty);
+    {
+        MACO_ENTER_ASSETS_BANK();
 #if defined(__TARGET_gb)
     for (r = 0; r < 2; r++) {
         uint8_t row = (uint8_t)(NT_ROW_OFFSET + ty * 2 + r);
@@ -320,6 +359,8 @@ static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     }
     __asm__("ei");
 #endif
+        MACO_EXIT_ASSETS_BANK();
+    }
 }
 
 void plat_map_dirty(uint8_t tx, uint8_t ty) {
@@ -410,6 +451,7 @@ static uint8_t rom_gfx_buffer[256];
 #endif
 
 static void upload_bkg_tiles(void) {
+    MACO_ENTER_ASSETS_BANK();
 #if defined(MACO_BG_TILES_COMPRESSED)
     uint8_t i;
 #if defined(__TARGET_gb)
@@ -435,9 +477,11 @@ static void upload_bkg_tiles(void) {
     set_bkg_4bpp_data(0, MACO_BG_TILE_COUNT, maco_bg_tiles);
 #endif
 #endif
+    MACO_EXIT_ASSETS_BANK();
 }
 
 static void upload_sprite_tiles(void) {
+    MACO_ENTER_ASSETS_BANK();
 #if defined(MACO_SPRITE_TILES_COMPRESSED)
     uint8_t i;
     uint8_t tile = SPR_TILE_BASE;
@@ -459,11 +503,16 @@ static void upload_sprite_tiles(void) {
     set_sprite_4bpp_data(SPR_TILE_BASE, MACO_SPRITE_TILE_COUNT, maco_sprite_tiles);
 #endif
 #endif
+    MACO_EXIT_ASSETS_BANK();
 }
 
 void plat_init(void) {
     uint8_t i;
-    maco_unpack_rom();
+    {
+        MACO_ENTER_ASSETS_BANK();
+        maco_unpack_rom();
+        MACO_EXIT_ASSETS_BANK();
+    }
     DISPLAY_OFF;
     text_count = shown_count = text_force = text_changed = keys = previous_keys = pressed_keys = 0;
     oam_count = oam_used = 0;
@@ -562,6 +611,7 @@ static uint8_t spr_pal[MACO_SPRITE_ID_MAX + 1];
 
 static void init_sprite_table(void) {
     uint8_t g, slot;
+    MACO_ENTER_ASSETS_BANK();
     for (g = 0; g <= MACO_SPRITE_ID_MAX; ++g) {
         slot = maco_sprite_slot[g];
         spr_tile[g] = slot == 0xFF ? 0xFF : (uint8_t)(SPR_TILE_BASE + maco_sprite_base[slot]);
@@ -569,6 +619,7 @@ static void init_sprite_table(void) {
         spr_pal[g] = slot == 0xFF ? 0 : maco_sprite_pal[slot];
 #endif
     }
+    MACO_EXIT_ASSETS_BANK();
 }
 
 /* Writes the two 8x16 halves of a 16x16 actor straight into shadow OAM. */

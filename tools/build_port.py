@@ -356,14 +356,18 @@ def validate_gb_ram(map_text):
 
 
 def validate_native_8bit_rom(data, port):
-    """Enforce current unbanked ROM windows for GBC, SMS and Game Gear."""
+    """Enforce ROM windows for GBC (32 KiB or MBC5 up to 8 MiB) and SMS/GG (48 KiB or Sega Mapper up to 4 MiB)."""
     limits = {'gbc': 32 * 1024, 'sms': 48 * 1024, 'gg': 48 * 1024}
     if port not in limits:
         raise BuildError(f'No unbanked ROM limit is defined for {port}')
     limit = limits[port]
+    if port == 'gbc' and len(data) >= 0x150 and data[0x0147] in (0x19, 0x1A, 0x1B):
+        limit = 8 * 1024 * 1024
+    elif port in ('sms', 'gg') and len(data) > limit and len(data) % 16384 == 0:
+        limit = 4 * 1024 * 1024
     if len(data) > limit:
         raise BuildError(f'{port.upper()} ROM uses {len(data):,} bytes, exceeding the '
-                         f'{limit:,}-byte unbanked cartridge window')
+                         f'{limit:,}-byte cartridge window')
     if port == 'gbc' and len(data) < 0x150:
         raise BuildError('GBC ROM is too small to contain a cartridge header')
     return {'rom_used': len(data), 'rom_limit': limit}
@@ -557,6 +561,11 @@ def native_8bit(config, port, source, pcode, output, build_directory=None):
             raise
         direct_code_banked = True
         print(f'NES: {error}; selecting the banked level profile.', flush=True)
+    except ValueError as error:
+        if port != 'nes' or 'array' not in str(error).lower():
+            raise
+        direct_code_banked = True
+        print(f'NES: {error}; retrying with MMC3 8 KiB PRG-RAM + banked code.', flush=True)
     output.parent.mkdir(parents=True, exist_ok=True)
     nes_layout = None
     with tempfile.TemporaryDirectory(prefix='.maco-8bit-', dir=output.parent) as temp:
@@ -566,7 +575,13 @@ def native_8bit(config, port, source, pcode, output, build_directory=None):
             sdk = config.directory('gbdk', '.toolchain/gbdk', 'include/gb/gb.h')
             lcc = require_file(sdk / 'bin' / ('lcc' + suffix), 'GBDK lcc', 'gbdk', config)
             run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-S', '-o', build / 'game.asm', generated], config.root)
-            run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-Wl-m', '-o', staged, generated], config.root)
+            try:
+                run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-Wl-m', '-o', staged, generated], config.root)
+            except BuildError:
+                print('GB: 32 KiB unbanked ROM overflow; retrying with MBC5 bank switching.', flush=True)
+                from gb_mbc_code import build_gb_mbc5
+                build_gb_mbc5(lcc, 'gb', [], generated, build, staged, config.root,
+                              ['-I' + str(config.root / 'src/ports/native')])
             if not staged.with_suffix('.map').is_file():
                 raise BuildError('GBDK did not produce a link map for RAM validation')
             shutil.copy2(staged.with_suffix('.map'), build / 'game.map')
@@ -736,7 +751,7 @@ def native_console(config, port, source, pcode, output):
                 raise BuildError(f'PC Engine fixed image uses {len(data):,} bytes; expected 32,768')
             bank_data = bank_file.read_bytes() if bank_file and bank_file.is_file() else b''
             image_data = data[-8192:] + data[:-8192] + bank_data
-            limit = 1024 * 1024
+            limit = 2560 * 1024  # Up to 2.5 MiB HuCard (SF2 mapper)
             if len(image_data) > limit:
                 raise BuildError(f'PC Engine HuCard uses {len(image_data):,} bytes; the HuCard limit is {limit:,}')
             if len(image_data) % 8192:
@@ -751,8 +766,22 @@ def native_console(config, port, source, pcode, output):
             sdk = config.directory('gbdk', '.toolchain/gbdk', 'include/gb/gb.h')
             lcc = require_file(sdk / 'bin' / ('lcc' + suffix), 'GBDK lcc', 'gbdk', config)
             target = {'gbc': ['-msm83:gb', '-Wm-yc', '-Wm-ynMACONDO'], 'sms': ['-mz80:sms'], 'gg': ['-mz80:gg']}[port]
-            run([lcc, *target, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-Wl-m', '-Wl-j', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
-                 '-o', staged, *sources, native / 'plat_gbdk.c'], config.root)
+            unbanked_cap = 32 * 1024 if port == 'gbc' else 48 * 1024
+            need_banked = False
+            try:
+                run([lcc, *target, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-Wl-m', '-Wl-j', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+                     '-o', staged, *sources, native / 'plat_gbdk.c'], config.root)
+                if not staged.is_file() or staged.stat().st_size > unbanked_cap:
+                    need_banked = True
+            except BuildError:
+                need_banked = True
+            if need_banked:
+                mapper_label = 'MBC5+RAM' if port == 'gbc' else 'Sega Mapper'
+                print(f'{port.upper()}: unbanked ROM overflow; retrying with {mapper_label} bank switching.', flush=True)
+                from gb_mbc_code import build_gb_mbc5
+                build_gb_mbc5(lcc, port, [native / 'maco_core.c', native / 'plat_gbdk.c'],
+                              build / 'maco_game.c', build, staged, config.root,
+                              ['-DMACONDO_LOW_RESOURCE', '-I' + str(native)])
             map_file = staged.with_suffix('.map')
             if not map_file.is_file():
                 raise BuildError(f'{port} GBDK export did not produce a link map for RAM validation')
@@ -815,7 +844,7 @@ def msx(config, source, pcode, output):
     build.mkdir(parents=True, exist_ok=True)
     code, program, translator = generate(pcode.read_bytes(), 'msx',
                                         {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
-                                        max_array_cells=64)
+                                        max_array_cells=512)
     (build / 'maco_game.c').write_text(code, encoding='ascii')
     (build / 'maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 8\n#define MACO_VIEW_W 256\n'
@@ -1100,7 +1129,7 @@ def wswan(config, source, pcode, output):
     cam_y = 96
     code, program, translator = generate(pcode.read_bytes(), 'wswan',
                                         {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
-                                        max_array_cells=64)
+                                        max_array_cells=1024)
     (src_dir / 'maco_game.c').write_text(code, encoding='ascii')
     (include / 'maco_config.h').write_text(
         '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
@@ -2162,7 +2191,15 @@ def main():
             from build_next_ports import build as build_next
             build_next(config, args.port, source, pcode, output, run, BuildError,
                        _prepare_native_framebuffer_build)
-        elif args.port in ('pcfx', '3do', 'ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2'):
+        elif args.port == 'pcfx':
+            from build_phase5_ports import build_phase5_port
+            build_phase5_port('pcfx', output, config=config,
+                              source_path=source, pcode_bytes=pcode.read_bytes())
+        elif args.port == '3do':
+            from build_phase5_ports import build_phase5_port
+            build_phase5_port(args.port, output, config=config,
+                              source_path=source, pcode_bytes=pcode.read_bytes())
+        elif args.port in ('ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2'):
             from build_phase5_ports import build_phase5_port
             build_phase5_port(args.port, output, config=config)
         elif args.port == 'fmtowns':
@@ -2171,12 +2208,20 @@ def main():
         elif args.port == 'pc88':
             from build_phase4_ports import build_pc88_d88
             build_pc88_d88(output, source, pcode.read_bytes(), config=config)
-        elif args.port in ('xbox360', 'cdi'):
+        elif args.port == 'cdi':
+            from build_phase4_ports import build_cdi_cue
+            build_cdi_cue(output, config=config,
+                          source_path=source, pcode_bytes=pcode.read_bytes())
+        elif args.port == 'xbox360':
             from build_phase4_ports import build_phase4_port
             build_phase4_port(args.port, output, config=config)
-        elif args.port in ('pokemini', 'coco', 'x68000', 'amiga', 'ps3'):
+        elif args.port in ('pokemini', 'coco', 'ps3'):
             from build_phase3_ports import build_phase3_port
             build_phase3_port(args.port, output, config=config)
+        elif args.port in ('amiga', 'x68000'):
+            from build_phase3_ports import build_phase3_port
+            build_phase3_port(args.port, output, config=config,
+                              source_path=source, pcode_bytes=pcode.read_bytes())
         elif args.port in ('ngage', 'vita', 'vb', 'playdate', 'gw_stm32'):
             from build_phase2_ports import build_phase2_port
             build_phase2_port(args.port, source, pcode.read_bytes(), output, config=config)

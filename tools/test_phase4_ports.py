@@ -13,7 +13,9 @@ sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, parse_pcode  # noqa: E402
-from build_phase4_ports import PHASE4_PORTS  # noqa: E402
+from build_phase4_ports import (  # noqa: E402
+    PHASE4_PORTS, _cdi_master_path, _cdi_sdk_path,
+)
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
@@ -114,6 +116,37 @@ class Phase4PortTests(unittest.TestCase):
                 )
                 data = out.read_bytes()
                 self.assertEqual(len(data), 348848)
+                self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_cdi_builds_three_distinct_native_examples(self):
+        import hashlib
+        if _cdi_sdk_path() is None:
+            self.skipTest('CD-i SDK (TwBurn cdi-sdk) not installed in .toolchain/cdi-sdk')
+        if _cdi_master_path() is None:
+            self.skipTest('native CD-i master (.toolchain/cdi-native-master/cdi_master.py) not installed')
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO ENGINE TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p4-cdi-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('cdi', example))
+                out = tmp_dir / f'{example.parent.name}.cue'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'cdi', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                self.assertTrue(out.is_file())
+                bin_file = out.with_suffix('.bin')
+                self.assertTrue(bin_file.is_file())
+                data = bin_file.read_bytes()
+                self.assertGreater(len(data), 1_000_000)
+                self.assertEqual(data[:12], b'\x00' + b'\xFF' * 10 + b'\x00')
+                pvd_off = 16 * 2352 + 24
+                self.assertEqual(data[pvd_off:pvd_off + 6], b'\x01CD-I ')
                 self.assertIn(marker, data)
                 hashes.add(hashlib.sha256(data).hexdigest())
             self.assertEqual(len(hashes), len(EXAMPLES))

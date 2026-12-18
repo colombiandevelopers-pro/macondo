@@ -48,6 +48,10 @@ ENTITY Player {
                     v0 = 0;
                 }
             }
+            if (y != prev_y) {
+                graph = SPR_HERO_JUMP;
+            }
+            prev_y = y;
 
             // Directional auto-fire.
             if (shot_timer > 0) {
@@ -91,11 +95,19 @@ ENTITY Player {
                 }
                 spawn(Bullet, shot_x, shot_y);
                 if (weapon == 2) {
-                    bullet_vy = bullet_vy + 1;
-                    spawn(Bullet, shot_x, shot_y);
-                    bullet_vy = bullet_vy - 2;
-                    spawn(Bullet, shot_x, shot_y);
-                    bullet_vy = bullet_vy + 1;
+                    if (bullet_vx == 0) {
+                        bullet_vx = 1;
+                        spawn(Bullet, shot_x, shot_y);
+                        bullet_vx = -1;
+                        spawn(Bullet, shot_x, shot_y);
+                        bullet_vx = 0;
+                    } else {
+                        bullet_vy = bullet_vy + 1;
+                        spawn(Bullet, shot_x, shot_y);
+                        bullet_vy = bullet_vy - 2;
+                        spawn(Bullet, shot_x, shot_y);
+                        bullet_vy = bullet_vy + 1;
+                    }
                     shot_timer = SPREAD_DELAY;
                 } else {
                     shot_timer = SHOT_DELAY;

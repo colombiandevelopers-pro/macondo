@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // Platform 8-bit: a colour platformer for the native GB Color, Master
 // System, Game Gear, PC Engine, SNES, GBA, Jaguar, SG-1000 and ColecoVision
 // ports (also runs on desktop). TMS9918 targets quantize to their fixed palette.
@@ -408,3 +410,6 @@ WORLD {
 #endif
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

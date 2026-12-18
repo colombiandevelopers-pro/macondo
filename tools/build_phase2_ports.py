@@ -111,63 +111,159 @@ def _build_sfo(title: str, title_id: str) -> bytes:
     return header + bytes(index_table) + bytes(key_table) + bytes(data_table)
 
 
-def _build_vb_rom(output_vb: Path) -> Path:
-    """Build a real 128 KiB Virtual Boy (.vb) V810 ROM that initializes VIP red display."""
-    ROM_SIZE = 128 * 1024
-    rom = bytearray(b'\xFF' * ROM_SIZE)
+def _v810_toolchain(config=None) -> Path | None:
+    """Locate the LLVM V810 toolchain (.toolchain/llvm-v810 or override)."""
+    candidates = []
+    for key in ('MACONDO_V810_LLVM', 'V810_LLVM_DIR'):
+        value = os.environ.get(key)
+        if value:
+            candidates.append(Path(value))
+    if config is not None and hasattr(config, 'value'):
+        value = config.value('v810_llvm', '') if hasattr(config, 'path_value') else ''
+        if value:
+            candidates.append(config.path_value('v810_llvm', ''))
+    candidates.extend([
+        ROOT / '.toolchain' / 'llvm-v810',
+        ROOT / '.toolchain' / 'v810-llvm',
+        Path.home() / 'llvm-v810',
+        Path('C:/llvm-v810'),
+    ])
+    suffix = '.exe' if os.name == 'nt' else ''
+    for root in candidates:
+        if not root:
+            continue
+        root = Path(root)
+        if all((root / 'bin' / f'{tool}{suffix}').is_file()
+               for tool in ('clang', 'ld.lld', 'llvm-mc', 'llvm-objcopy')):
+            return root
+    return None
 
-    # V810 machine code at ROM offset 0x0000 (mapped at 0xFFFE0000):
-    #   movhi 0x0006, r0, r10  -> 0x00060000 (VIP base 0x0005F800 = 0x00060000 - 0x0800)
-    #     format III/I: MOVHI = opcode 0x2F (101111) -> (0x2F<<10)|(r10<<5)|r0 = 0xBD40, imm=0x0006
-    #   movea -0x0800 (0xF800), r10, r10 -> opcode 0x28 (101000) -> 0xA14A, imm=0xF800
-    #   mov 3, r11             -> opcode 0x10 (010000) | (r11<<5) | imm5(3) = 0x4163
-    #   st.h r11, 0x70[r10]    -> BKCOL (0x0005F870) = 3 (bright red!)
-    #     ST.H opcode 0x35 (110101) -> (0x35<<10)|(r11<<5)|r10 = 0xD56A, disp=0x0070
-    #   movhi 0x0000, r0, r11  -> 0xBD60, 0x0000
-    #   movea 0x0303, r11, r11 -> (0x28<<10)|(r11<<5)|r11 = 0xA16B, 0x0303
-    #   st.h r11, 0x22[r10]    -> DPCTRL (0x0005F822) = 0x0303 (enable display + sync)
-    #     0xD56A, disp=0x0022
-    #   jr 0                   -> 0xA800, 0x0000 (infinite loop)
-    code_words = [
-        0xBD40, 0x0006,  # movhi 6, r0, r10
-        0xA14A, 0xF800,  # movea -0x800, r10, r10 -> r10 = 0x0005F800
-        0x4163,          # mov 3, r11
-        0xD56A, 0x0070,  # st.h r11, 0x70[r10] (BKCOL = 3)
-        0xBD60, 0x0000,  # movhi 0, r0, r11
-        0xA16B, 0x0040,  # movea 0x0040, r11, r11
-        0xD56A, 0x0024,  # st.h r11, 0x24[r10] (BRTA = 0x40)
-        0xD56A, 0x0026,  # st.h r11, 0x26[r10] (BRTB = 0x40)
-        0xD56A, 0x0028,  # st.h r11, 0x28[r10] (BRTC = 0x40)
-        0xD40A, 0x002A,  # st.h r0, 0x2A[r10] (REST = 0)
-        0xBD60, 0x0000,  # movhi 0, r0, r11
-        0xA16B, 0x0703,  # movea 0x0703, r11, r11 (LOCK|SYNCE|RE|DISP|DPRST)
-        0xD56A, 0x0022,  # st.h r11, 0x22[r10] (DPCTRL)
-        0x4162,          # mov 2, r11
-        0xD56A, 0x0042,  # st.h r11, 0x42[r10] (XPCTRL = XPEN)
-        0xA800, 0x0000,  # jr 0
+
+def _build_vb_native_rom(output_vb: Path, build_dir: Path, source_path: Path,
+                         pcode_bytes: bytes, config=None) -> Path:
+    """Compile the AOT game as a native Virtual Boy (V810) .vb cartridge."""
+    import hashlib
+    import json
+    from native_aot import generate, feature_defines
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    toolchain = _v810_toolchain(config)
+    if toolchain is None:
+        raise ValueError(
+            'Missing LLVM V810 toolchain for Virtual Boy. Expected .toolchain/llvm-v810 '
+            'or set MACONDO_V810_LLVM/v810_llvm.')
+    suffix = '.exe' if os.name == 'nt' else ''
+    clang = str(toolchain / 'bin' / f'clang{suffix}')
+    ld_lld = str(toolchain / 'bin' / f'ld.lld{suffix}')
+    llvm_mc = str(toolchain / 'bin' / f'llvm-mc{suffix}')
+    objcopy = str(toolchain / 'bin' / f'llvm-objcopy{suffix}')
+
+    source_path = Path(source_path).resolve()
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    code, program, translator = generate(pcode_bytes, 'vb', caps, 32,
+                                         max_array_cells=1024)
+    if translator.uses_script_map:
+        raise ValueError('Virtual Boy native AOT does not support scripted tilemaps yet')
+    (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    (build_dir / 'maco_config.h').write_text(
+        '#pragma once\n'
+        '#define MACO_MAX_ENTITIES 32\n'
+        '#define MACO_VIEW_W 320\n'
+        '#define MACO_VIEW_H 224\n'
+        '#define MACO_CAM_Y 16\n'
+        f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
+        '#define MACO_USE_STRINGS 1\n'
+        '#define MACO_SCRIPT_MAP 0\n' +
+        feature_defines(translator), encoding='ascii')
+    try:
+        namespace = source_path.relative_to(ROOT).as_posix()
+    except ValueError:
+        namespace = source_path.parent.name + '/' + source_path.name
+    save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+    game_name = (source_path.parent.name if source_path.stem.lower() == 'main'
+                 else source_path.stem)
+    title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
+                    for c in game_name.upper())[:16].ljust(16)
+    (build_dir / 'game_console_save.h').write_text(
+        f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+        f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+        f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+    write_header(build_dir / 'game_console_font.h')
+    resources = compile_assets(source_path, pcode_bytes, build_dir, 'vb', native_maps=True)
+    (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+    native = ROOT / 'src/ports/native'
+    common = ROOT / 'src/ports/common'
+    port_dir = ROOT / 'src/ports/vb'
+    sources = [
+        build_dir / 'game_aot.c',
+        native / 'maco_core.c',
+        native / 'plat_console.c',
+        port_dir / 'backend.c',
+        port_dir / 'audio.c',
+        port_dir / 'storage.c',
+        common / 'freestanding' / 'memory.c',
     ]
-    code = b''.join(struct.pack('<H', w) for w in code_words)
-    rom[0:len(code)] = code
-
-    # Standard Virtual Boy ROM footer header at ROM_SIZE - 544 (0xFFFFFDE0)
-    hdr_off = ROM_SIZE - 544
-    rom[hdr_off:hdr_off + 20] = b'MACONDO VB POC'.ljust(20, b' ')
-    rom[hdr_off + 20:hdr_off + 25] = b'\x00' * 5
-    rom[hdr_off + 25:hdr_off + 27] = b'MC'    # Maker code
-    rom[hdr_off + 27:hdr_off + 31] = b'MACE'  # Game code
-    rom[hdr_off + 31] = 0x00                  # Revision
-
-    # Reset vector at ROM_SIZE - 16 (0xFFFFFFF0): JR -0x20000 + 16 = -0x1FFF0 (0xFFFE0000)
-    # 26-bit signed disp = (-0x1FFF0) & 0x03FFFFFF = 0x03FE0010
-    # Wait: in V810 JR disp26, hw0 = 0xA800 | ((disp26 >> 16) & 0x03FF), hw1 = disp26 & 0xFFFF
-    disp = (-0x1FFF0) & 0x03FFFFFF
-    hw0 = 0xA800 | ((disp >> 16) & 0x03FF)
-    hw1 = disp & 0xFFFF
-    struct.pack_into('<HH', rom, ROM_SIZE - 16, hw0, hw1)
-
-    output_vb.write_bytes(bytes(rom))
+    flags = [
+        '-target', 'v810-unknown-vb', '-mcpu=vb', '-O2', '-std=gnu11',
+        '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing',
+        '-ffunction-sections', '-fdata-sections', '-fomit-frame-pointer',
+        '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
+        '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_VB', '-DMACONDO_CONSOLE_SAVE',
+        '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+        '-DMACONDO_TARGET_PORT=66',
+        '-I' + str(build_dir), '-I' + str(port_dir),
+        '-I' + str(native), '-I' + str(common),
+        '-I' + str(common / 'freestanding'),
+    ]
+    objects = []
+    for index, source in enumerate(sources):
+        obj = build_dir / f'vb-{index}.o'
+        result = subprocess.run([clang, *flags, '-c', str(source), '-o', str(obj)],
+                                cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('Virtual Boy compile failed:\n' +
+                             result.stderr.decode('utf-8', 'replace')[-8000:] +
+                             result.stdout.decode('utf-8', 'replace')[-4000:])
+        objects.append(obj)
+    startup = build_dir / 'vb-startup.o'
+    result = subprocess.run([llvm_mc, '--triple', 'v810-unknown-vb', '--filetype=obj',
+                             '-o', str(startup), str(port_dir / 'startup.S')],
+                            cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError('Virtual Boy startup assemble failed:\n' +
+                         result.stderr.decode('utf-8', 'replace')[-4000:])
+    elf = build_dir / 'macondo.elf'
+    link = [clang, '-target', 'v810-unknown-vb', '-mcpu=vb',
+            '--ld-path=' + ld_lld, '-Wl,--gc-sections',
+            '-T' + str(port_dir / 'link.ld'), '-nolibc', '-o', str(elf),
+            str(startup), *[str(obj) for obj in objects]]
+    for builtins in sorted((toolchain / 'lib' / 'clang').glob('*/lib/v810-unknown-vb/libclang_rt.builtins.a')):
+        link.append(str(builtins))
+        break
+    result = subprocess.run(link, cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError('Virtual Boy link failed:\n' +
+                         result.stderr.decode('utf-8', 'replace')[-8000:] +
+                         result.stdout.decode('utf-8', 'replace')[-4000:])
+    rom = build_dir / 'game.vb'
+    result = subprocess.run([objcopy, '-S', '-O', 'binary', str(elf), str(rom)],
+                            cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError('Virtual Boy objcopy failed:\n' +
+                         result.stderr.decode('utf-8', 'replace')[-4000:])
+    data = bytearray(rom.read_bytes())
+    if len(data) < 0x400 or (len(data) & (len(data) - 1)) != 0:
+        raise ValueError(f'Virtual Boy ROM size is not a power of two: {len(data)}')
+    if len(data) < 0x220:
+        raise ValueError('Virtual Boy ROM is too small for its header')
+    rom_title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
+                        for c in game_name.upper())[:20].ljust(20)
+    data[-544:-524] = rom_title.encode('ascii')
+    output_vb.write_bytes(bytes(data))
     return output_vb
-
 
 def build_phase2_port(port: str, source_path: Path, pcode_bytes: bytes, output_path: Path, config=None) -> Path:
     """Build a Phase 2 port with AOT translation and deduplicated console assets."""
@@ -177,10 +273,11 @@ def build_phase2_port(port: str, source_path: Path, pcode_bytes: bytes, output_p
 
     with tempfile.TemporaryDirectory(prefix=f'maco-{port}-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        aot_c, _ = _prepare_aot_and_assets(port, source_path, pcode_bytes, build_dir)
-
         if port == 'vb':
-            return _build_vb_rom(output_path)
+            return _build_vb_native_rom(output_path, build_dir, source_path,
+                                        pcode_bytes, config=config)
+
+        aot_c, _ = _prepare_aot_and_assets(port, source_path, pcode_bytes, build_dir)
 
         if port == 'ngage':
             elf = _compile_arm_c(port, ROOT / 'src/ports/ngage/plat_ngage.c', aot_c, build_dir,

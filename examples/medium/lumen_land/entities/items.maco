@@ -20,6 +20,12 @@ ENTITY Coin {
             }
             if (v0 == 1) {
                 graph = SPR_STAR_GEM;
+                if (v1 == 4) {
+                    y -= 1;
+                }
+                if (v1 == 12) {
+                    y += 1;
+                }
             } else {
                 graph = SPR_COIN1;
                 if (v1 > 3) {
@@ -43,7 +49,13 @@ ENTITY Coin {
                 if (score > high_score) {
                     high_score = score;
                 }
-                play_sound(SFX_COIN);
+                if (coins >= coin_next_life) {
+                    lives += 1;
+                    coin_next_life += 10;
+                    play_sound(SFX_GOAL);
+                } else {
+                    play_sound(SFX_COIN);
+                }
                 destroy();
             }
         }
@@ -78,12 +90,23 @@ ENTITY Node {
     ON_CREATE {
         graph = SPR_NODE;
         v0 = node_kind;
+        v1 = 0;
     }
 
     ON_UPDATE {
         if (game_state != 1) {
             graph = 0;
         } else {
+            v1 += 1;
+            if (v1 > 31) {
+                v1 = 0;
+            }
+            if (v1 == 8) {
+                y -= 1;
+            }
+            if (v1 == 24) {
+                y += 1;
+            }
             graph = SPR_NODE;
             if (v0 == 0) {
                 if (level1_done == 1) {
@@ -95,6 +118,7 @@ ENTITY Node {
                 }
             }
             if (collision(Player)) {
+                near_node = v0 + 1;
                 if (key_pressed(UP)) {
                     selected_level = v0;
                     node_request = 1;

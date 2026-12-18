@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // ECHOES OF ALDER
 // An original top-down action adventure in the spirit of NES-era quests.
 // Explore the village, enter the elder's house and the relic cave, find the
@@ -227,3 +229,6 @@ WORLD {
     load_resource(tile, TILE_ALDER);
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

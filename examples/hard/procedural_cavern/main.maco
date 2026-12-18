@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_PHASE
 // Procedural cavern: scripted tilemap generation, cell queries/mutations and
 // per-cell events. Desktop owns an in-memory 64x20 map; 8/16-bit targets use
 // two equivalent Tiled maps and the shared platform physics. See README.md.
@@ -345,3 +347,6 @@ WORLD {
 #endif
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

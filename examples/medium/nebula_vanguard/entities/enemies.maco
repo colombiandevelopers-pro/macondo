@@ -1,279 +1,69 @@
-// Formation fighters (Grunt, Diver, Sector Commander), power-up pod and cannon.
-// v0 encodes both direction (sign) and kind (1=Grunt, 2=Diver, 3=Commander).
-ENTITY Enemy {
+// Enemy aimed projectiles.
+ENTITY EnemyShot {
     ON_CREATE {
-        x = random(PLAY_LEFT, PLAY_RIGHT);
-        if (enemy_kind == 0) {
-            graph = SPR_GRUNT;
+        graph = SPR_ENEMY_SHOT;
+        // Aim slightly toward player_x on spawn.
+        if (player_x > x + 24) {
             v0 = 1;
-            if (x > VIEW_W / 2) {
-                v0 = -1;
-            }
         } else {
-            if (enemy_kind == 1) {
-                graph = SPR_DIVER;
-                v0 = 2;
-                if (x > VIEW_W / 2) {
-                    v0 = -2;
-                }
+            if (player_x < x - 24) {
+                v0 = -1;
             } else {
-                graph = SPR_COMMANDER1;
-                x = VIEW_W / 2;
-                v0 = 3;
+                v0 = 0;
             }
         }
         v1 = 0;
     }
 
     ON_UPDATE {
-        if (game_state != 1) {
-            graph = 0;
-        } else {
-            if (v0 == 99) {
-                if (v1 > 0) {
-                    v1 -= 1;
-                    graph = SPR_EXPLOSION2;
-                } else {
-#if FX_ACTORS
-                    spawn(Explosion, x, y);
-#endif
-                    destroy();
-                }
-            } else {
-                v1 += 1;
-                if (abs(v0) == 1) {
-                    // Grunt: formation patrol with steady descent.
-                    x = x + v0;
-                    if (stage == 1) {
-                        if (v1 % 2 == 0) {
-                            x = x + v0;
-                        }
-                    }
-                    if (x < PLAY_LEFT) {
-                        v0 = 1;
-                    }
-                    if (x > PLAY_RIGHT) {
-                        v0 = -1;
-                    }
-                    y += 1;
-                    if (y > PLAYER_MAX_Y - 28) {
-                        y = PLAY_TOP;
-                        x = random(PLAY_LEFT, PLAY_RIGHT);
-                    }
-                    graph = SPR_GRUNT;
-                    if (v1 % 16 > 7) {
-                        graph = SPR_GRUNT2;
-                    }
-                    if (v1 > 70) {
-                        v1 = 0;
-                        if (enemy_shot_active == 0) {
-                            enemy_shot_active = 1;
-                            spawn(EnemyShot, x, y + 10);
-                        }
-                    }
-                } else {
-                    if (abs(v0) == 2) {
-                        // Diver: tracks player horizontally while swooping.
-                        if (v1 % 2 == 0) {
-                            if (x < player_x - 2) {
-                                x += 2;
-                            }
-                            if (x > player_x + 2) {
-                                x -= 2;
-                            }
-                        }
-                        if (x < PLAY_LEFT) {
-                            x = PLAY_LEFT;
-                        }
-                        if (x > PLAY_RIGHT) {
-                            x = PLAY_RIGHT;
-                        }
-                        y += 1;
-                        if (v1 % 3 == 0) {
-                            y += 1;
-                        }
-                        if (stage == 1) {
-                            if (v1 % 4 == 0) {
-                                y += 1;
-                            }
-                        }
-                        if (y > PLAYER_MAX_Y - 20) {
-                            y = PLAY_TOP;
-                            x = random(PLAY_LEFT, PLAY_RIGHT);
-                        }
-                        graph = SPR_DIVER;
-                        if (v1 % 12 > 5) {
-                            graph = SPR_DIVER2;
-                        }
-                        if (v1 > 54) {
-                            v1 = 0;
-                            if (enemy_shot_active == 0) {
-                                enemy_shot_active = 1;
-                                spawn(EnemyShot, x, y + 10);
-                            }
-                        }
-                    } else {
-                        // Sector Commander: armored flagship sweeping upper arena.
-                        if (v0 > 0) {
-                            x += 2;
-                        } else {
-                            x -= 2;
-                        }
-                        if (x < PLAY_LEFT) {
-                            v0 = 3;
-                        }
-                        if (x > PLAY_RIGHT) {
-                            v0 = -3;
-                        }
-                        y = PLAY_TOP + (v1 % 32);
-                        if (v1 % 64 >= 32) {
-                            y = PLAY_TOP + 32 - (v1 % 32);
-                        }
-                        graph = SPR_COMMANDER1;
-                        if (v1 % 14 > 6) {
-                            graph = SPR_COMMANDER2;
-                        }
-                        if (boss_hit_cd > 0) {
-                            graph = SPR_EXPLOSION;
-                        }
-                        if (v1 > 40) {
-                            v1 = 0;
-                            if (enemy_shot_active == 0) {
-                                enemy_shot_active = 1;
-                                spawn(EnemyShot, x, y + 12);
-                            }
-                        }
-                    }
-                }
-
-                if (collision(PlayerShot)) {
-                    if (abs(v0) == 3) {
-                        if (boss_hit_cd == 0) {
-                            boss_hit_cd = 4;
-                            if (dual_fire > 0) {
-                                commander_hp -= 2;
-                            } else {
-                                commander_hp -= 1;
-                            }
-                            if (commander_hp > 0) {
-                                play_sound(SFX_HIT);
-                            } else {
-                                score += 500;
-                                kills += 1;
-                                enemies_alive -= 1;
-                                play_sound(SFX_BOOM);
-                                v0 = 99;
-                                v1 = 1;
-                                graph = SPR_EXPLOSION;
-                            }
-                        }
-                    } else {
-                        streak += 1;
-                        if (streak > 6) {
-                            streak = 6;
-                        }
-                        score += 100 + streak * 25;
-                        kills += 1;
-                        enemies_alive -= 1;
-                        play_sound(SFX_HIT);
-                        v0 = 99;
-                        v1 = 1;
-                        graph = SPR_EXPLOSION;
-                    }
-                } else {
-                    if (collision(Player)) {
-                        player_hit = 1;
-                        if (abs(v0) != 3) {
-                            enemies_alive -= 1;
-                            play_sound(SFX_BOOM);
-                            v0 = 99;
-                            v1 = 1;
-                            graph = SPR_EXPLOSION;
-                        }
-                    }
-                }
+        tmp0 = 10;
+        if (game_state != 2) {
+            if (enemy_shots > 0) {
+                enemy_shots -= 1;
             }
-        }
-    }
-}
-
-ENTITY PowerPod {
-    ON_CREATE {
-        graph = SPR_POWER_POD;
-        v0 = 0;
-    }
-
-    ON_UPDATE {
-        if (game_state != 1) {
-            power_pod_active = 0;
             destroy();
-        } else {
-            v0 += 1;
-            y += 1;
-            if (v0 % 10 < 5) {
-                graph = SPR_POWER_POD;
-            } else {
-                graph = SPR_STAR_NEAR;
-            }
-            if (collision(Player)) {
-                if (dual_fire > 0) {
-                    score += 250;
-                    if (invuln < 72) {
-                        invuln = 72;
-                    }
-                } else {
-                    score += 150;
-                }
-                dual_fire = DUAL_FIRE_FRAMES;
-                power_pod_active = 0;
-                play_sound(SFX_POWER);
-                destroy();
-            } else {
-                if (y > STAR_BOTTOM) {
-                    power_pod_active = 0;
-                    destroy();
-                }
-            }
+            return;
         }
-    }
-}
-
-ENTITY EnemyShot {
-    ON_CREATE {
-        graph = SPR_ENEMY_SHOT;
-    }
-
-    ON_UPDATE {
+        v1 += 1;
         y += ENEMY_SHOT_SPEED;
-        if (stage == 1) {
-            y += 1;
-        }
-        if (y > CAM_BASE + VIEW_H - 2) {
-            enemy_shot_active = 0;
-            destroy();
-        } else {
-            if (collision(Player)) {
-                enemy_shot_active = 0;
-                player_hit = 1;
-                destroy();
+        if (stage >= 3) {
+            if (v1 % 3 == 0) {
+                y += 1;
             }
         }
-    }
-}
-
-ENTITY Explosion {
-    ON_CREATE {
-        graph = SPR_EXPLOSION;
-        v0 = 14;
-    }
-
-    ON_UPDATE {
-        v0 -= 1;
-        if (v0 < 8) {
-            graph = SPR_EXPLOSION2;
+        if (v1 % 2 == 0) {
+            x += v0;
         }
-        if (v0 < 1) {
+        tmp1 = 0;
+        if (y > CAM_BASE + VIEW_H - 2) {
+            tmp1 = 1;
+        }
+        if (x < PLAY_LEFT - 8) {
+            tmp1 = 1;
+        }
+        if (x > PLAY_RIGHT + 8) {
+            tmp1 = 1;
+        }
+        if (tmp1 == 1) {
+            if (enemy_shots > 0) {
+                enemy_shots -= 1;
+            }
             destroy();
+        } else {
+            if (dual_fire == 1) {
+                tmp0 = 17;
+            }
+            if (invuln == 0) {
+                if (abs(x - player_x) < tmp0) {
+                    if (abs(y - PLAYER_Y) < 10) {
+                        if (enemy_shots > 0) {
+                            enemy_shots -= 1;
+                        }
+                        player_hit = 1;
+                        destroy();
+                    }
+                }
+            }
         }
     }
 }

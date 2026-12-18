@@ -1,0 +1,40 @@
+// Shared platform capability tiers for the Macondo examples.
+// Include from a main.maco before the example's own includes.  All values are
+// object-like macros and are only safe to use inside #if conditions.
+//
+// Platform macros are defined by src/compiler/platform_preprocessor.h; an
+// undefined port macro evaluates to 0 inside #if.
+
+// --- Nano consoles (Vectrex, Intellivision, Atari 2600) --------------------
+#define MACO_VECTREX MACONDO_VECTREX
+#define MACO_INTV MACONDO_INTV
+#define MACO_ATARI2600 MACONDO_ATARI2600
+#define MACO_NANO (MACONDO_VECTREX || MACONDO_INTV || MACONDO_ATARI2600)
+
+// --- Legacy / phase ports (PC-FX .. Sega 32X) ------------------------------
+// Their native AOT runtime cannot generate scripted tilemaps yet.
+#define MACO_PHASE (MACONDO_PLATFORM >= 48)
+
+// --- Script arrays ---------------------------------------------------------
+// Ports that compile script arrays (all non-Nano ports; 64 cells on 8-bit).
+#define MACO_ARRAYS (MACONDO_PLATFORM <= 32 || MACONDO_PLATFORM >= 36)
+
+// Ports whose 32/64-bit AOT path accepts full-size arrays and tilemaps and is
+// not capped by the 4096-instruction console limit or a 64-cell array budget.
+#define MACO_FULL_ARRAYS (MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47))
+
+// --- Runtime features ------------------------------------------------------
+// Native AOT start_scroll/stop_scroll support (tools/native_aot.py full_features).
+#define MACO_SCROLL (MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_NEOGEO || MACONDO_PLATFORM >= 36)
+
+// Native AOT draw_background support (desktop VM + SNES/PS1/16-bit/phase).
+#define MACO_BACKGROUND (MACONDO_DESKTOP || MACONDO_SNES || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_PLATFORM >= 36)
+
+// Ports whose runtime supports scripted map generation (map_create/map_fill/map_generate).
+#define MACO_SCRIPT_MAP (MACONDO_GBA || MACONDO_GENESIS || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47))
+
+// Ports that can edit a preloaded Tiled map through the overlay runtime.
+#define MACO_MAP_OVERLAY (MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_SMS || MACONDO_GG || MACONDO_NGPC || MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_C64 || MACONDO_WSWAN || MACONDO_ZX)
+
+// Any scripted tilemap usage that the native AOT can translate.
+#define MACO_TILEMAP (MACO_SCRIPT_MAP || MACO_MAP_OVERLAY)

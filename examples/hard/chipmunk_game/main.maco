@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if MACONDO_DESKTOP
 // CHIPMUNK LAB -- two independent native libraries in one Maco program.
 // This file declares the interface and assembles the modules; see README.md.
 import "chipmunk_game.dll"; // index 0: Chipmunk2D bridge
@@ -67,3 +69,6 @@ ENTITY Controller {
 WORLD {
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

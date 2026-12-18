@@ -2,6 +2,7 @@
 # Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
 """Regression and PoC build tests for Phase 5 (Wave 5) experimental ports."""
+import struct
 import subprocess
 import sys
 import tempfile
@@ -13,16 +14,23 @@ sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, parse_pcode  # noqa: E402
-from build_phase5_ports import PHASE5_PORTS, build_phase5_port  # noqa: E402
+from build_phase5_ports import (PHASE5_PORTS, _3do_devkit_path,  # noqa: E402
+                                _pcfx_bios_path, build_phase5_port)
+from build_phase2_ports import _v810_toolchain  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
+EXAMPLES = (
+    ROOT / 'examples/beginner/platform8bitcolor/main.maco',
+    ROOT / 'examples/beginner/sprite_showcase/main.maco',
+    ROOT / 'examples/test/test_battery/main.maco',
+)
 
 
-def _compile_pcode(port: str) -> bytes:
+def _compile_pcode(port: str, source: Path = SOURCE) -> bytes:
     with tempfile.TemporaryDirectory(prefix='maco-p5-', dir=ROOT / 'build') as tmp:
         out = Path(tmp) / 'game.pcode'
-        subprocess.run([str(COMPILER), '--port', port, str(SOURCE), str(out)],
+        subprocess.run([str(COMPILER), '--port', port, str(source), str(out)],
                        cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         return out.read_bytes()
 
@@ -53,10 +61,16 @@ class Phase5PortTests(unittest.TestCase):
             'channelf': '.bin',
             'odyssey2': '.bin',
         }
+        pcfx_ready = _v810_toolchain() is not None and _pcfx_bios_path() is not None
+        three_do_ready = _3do_devkit_path() is not None
         with tempfile.TemporaryDirectory(prefix='maco-p5-build-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
             pcode = tmp_dir / 'dummy.pcode'
             for port, ext in exts.items():
+                if port == 'pcfx' and not pcfx_ready:
+                    continue
+                if port == '3do' and not three_do_ready:
+                    continue
                 pcode.write_bytes(_compile_pcode(port))
                 out = tmp_dir / f'{port}_poc{ext}'
                 subprocess.run(
@@ -70,11 +84,18 @@ class Phase5PortTests(unittest.TestCase):
                     self.assertTrue(bin_file.is_file())
                     data = bin_file.read_bytes()
                     self.assertEqual(data[:16], b'PC-FX:Hu_CD-ROM ')
-                    self.assertEqual(data[16 * 2048:16 * 2048 + 6], b'\x01CD001')
+                    self.assertGreaterEqual(len(data), 300 * 2048)
+                    sect_off, sect_count, prog_off, prog_point = struct.unpack_from(
+                        '<IIII', data, 0x800 + 0x20)
+                    self.assertEqual(sect_off, 2)
+                    self.assertGreaterEqual(sect_count, 1)
+                    self.assertEqual((prog_off, prog_point), (0x8000, 0x8000))
+                    self.assertIn(b'PLATFORM 8BIT', data)
                 elif port == '3do':
                     data = out.read_bytes()
                     self.assertEqual(data[:8], bytes([0x01, 0x5A, 0x5A, 0x5A, 0x5A, 0x5A, 0x01, 0x00]))
-                    self.assertIn(b'LaunchMe', data[2048:4096])
+                    self.assertGreater(len(data), 1_000_000)
+                    self.assertIn(b'LaunchMe', data)
                 elif port == 'ti99':
                     data = out.read_bytes()
                     self.assertEqual(len(data), 8192)
@@ -94,6 +115,56 @@ class Phase5PortTests(unittest.TestCase):
                 elif port == 'odyssey2':
                     data = out.read_bytes()
                     self.assertEqual(len(data), 2048)
+
+    def test_3do_builds_three_distinct_native_examples(self):
+        if _3do_devkit_path() is None:
+            self.skipTest('3DO devkit (trapexit/3do-devkit) not installed')
+        import hashlib
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p5-3do-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('3do', example))
+                out = tmp_dir / f'{example.parent.name}.iso'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     '3do', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(data[:8], bytes([0x01, 0x5A, 0x5A, 0x5A, 0x5A, 0x5A, 0x01, 0x00]))
+                self.assertGreater(len(data), 1_000_000)
+                self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_pcfx_builds_three_distinct_native_examples(self):
+        if _v810_toolchain() is None:
+            self.skipTest('LLVM V810 toolchain not installed')
+        if _pcfx_bios_path() is None:
+            self.skipTest('User-supplied PC-FX BIOS (pcfx.rom) not present')
+        import hashlib
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO ENGINE TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p5-pcfx-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('pcfx', example))
+                out = tmp_dir / f'{example.parent.name}.cue'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'pcfx', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.with_suffix('.bin').read_bytes()
+                self.assertEqual(data[:16], b'PC-FX:Hu_CD-ROM ')
+                self.assertEqual(struct.unpack_from('<I', data, 0x800 + 0x20)[0], 2)
+                self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
 
     def test_ide_lists_all_phase5_ports(self):
         from macondo_ide.core import EXPERIMENTAL_PORTS, PORTS as IDE_PORTS, PORT_NOTES, port_label

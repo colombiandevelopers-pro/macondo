@@ -48,29 +48,56 @@ ENTITY Enemy {
                 }
             }
             if (current_level == 0) {
-                if (x < 64) {
-                    x = 64;
-                    v0 = -v0;
-                }
-                if (x > LEVEL1_LIMIT - 20) {
-                    x = LEVEL1_LIMIT - 20;
-                    v0 = -v0;
+                if (abs(v0) == 1) {
+                    if (x < 64) {
+                        x = 64;
+                        v0 = -v0;
+                    }
+                    if (x > 184) {
+                        x = 184;
+                        v0 = -v0;
+                    }
+                } else {
+                    if (x < 228) {
+                        x = 228;
+                        v0 = -v0;
+                    }
+                    if (x > LEVEL1_LIMIT - 20) {
+                        x = LEVEL1_LIMIT - 20;
+                        v0 = -v0;
+                    }
                 }
             } else {
-                if (x < LEVEL2_START_X) {
-                    x = LEVEL2_START_X;
-                    v0 = -v0;
+                if (abs(v0) == 1) {
+                    if (x < LEVEL2_START_X) {
+                        x = LEVEL2_START_X;
+                        v0 = -v0;
+                    }
+                    if (x > 440) {
+                        x = 440;
+                        v0 = -v0;
+                    }
+                } else {
+                    if (x < 488) {
+                        x = 488;
+                        v0 = -v0;
+                    }
+                    if (x > 552) {
+                        x = 552;
+                        v0 = -v0;
+                    }
                 }
-                if (x > LEVEL2_LIMIT - 20) {
-                    x = LEVEL2_LIMIT - 20;
-                    v0 = -v0;
-                }
+            }
+            flip = 0;
+            if (v0 < 0) {
+                flip = 1;
             }
 
             if (collision(Player)) {
                 if (player_falling == 1) {
                     if (player_y < y - 3) {
-                        score += 100;
+                        stomp_combo += 1;
+                        score += 100 * stomp_combo;
                         if (score > high_score) {
                             high_score = score;
                         }

@@ -42,6 +42,10 @@ ENTITY Controller {
             draw_text("STAGE", HUD_LEVEL_X, HUD_ROW1_Y);
             draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
 #endif
+            if (boss_engaged == 1) {
+                draw_text("CORE", 8, 20);
+                draw_var(boss_hp, 48, 20);
+            }
             if (score > high_score) {
                 high_score = score;
             }
@@ -76,6 +80,8 @@ ENTITY Controller {
         if (game_state == 4) {
             save_var(high_score);
             draw_text("WELL DONE", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
+            draw_text("SCORE", (VIEW_W - 12 * 8) / 2, 108);
+            draw_var(score, (VIEW_W - 12 * 8) / 2 + 48, 108);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
             if (key_pressed(ENTER)) {
                 call(show_title);

@@ -1,0 +1,66 @@
+// Shared minimal playable scene for ports that cannot run an example's full
+// build (Nano, legacy phase ports, or desktop-only examples).
+//
+// It uses only Nano-safe operations: one entity type, two variables, +/-,
+// comparisons, key input, spawn and optional text.  No arrays, MATH, CALL or
+// string helpers are generated here.
+
+int fb_state = 0;
+int fb_score = 0;
+
+ENTITY Portable {
+    ON_CREATE {
+#if MACO_NANO
+        graph = 1;
+#endif
+    }
+
+    ON_UPDATE {
+        if (key_down(LEFT)) {
+            x -= 4;
+        }
+        if (key_down(RIGHT)) {
+            x += 4;
+        }
+        if (x < 16) {
+            x = 16;
+        }
+        if (x > 304) {
+            x = 304;
+        }
+
+        if (fb_state == 0) {
+#if !MACO_ATARI2600
+            draw_text("MACONDO", 132, 40);
+            draw_text("PRESS FIRE", 124, 80);
+#endif
+            if (key_pressed(FIRE)) {
+                fb_state = 1;
+                fb_score = 0;
+            }
+        } else {
+            if (key_down(UP)) {
+                y -= 3;
+            }
+            if (key_down(DOWN)) {
+                y += 3;
+            }
+            if (y < 16) {
+                y = 16;
+            }
+            if (y > 200) {
+                y = 200;
+            }
+            if (key_pressed(FIRE)) {
+                fb_score += 1;
+            }
+#if !MACO_ATARI2600
+            draw_var(fb_score, 152, 24);
+#endif
+        }
+    }
+}
+
+WORLD {
+    spawn(Portable, 160, 120);
+}

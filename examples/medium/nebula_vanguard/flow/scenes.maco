@@ -1,8 +1,5 @@
-// Scene flow shared by the controller: title, stage start, stage clear and the
-// two-level campaign.  Asset selection differs by target but the gameplay
-// state machine is identical on every console.
+// Scene flow: title, stage intro, active combat, challenging stage and progression.
 
-// Fix the entity type table: Slots own types 0/1/2 so real actors start at 3.
 FUNCTION reserve_platform_slots() {
     spawn(SlotPlayer, 0, 0);
     spawn(SlotEnemy, 0, 0);
@@ -11,13 +8,13 @@ FUNCTION reserve_platform_slots() {
 
 FUNCTION set_stage_background() {
 #if MACONDO_DESKTOP
-    if (stage == 0) {
+    if (stage % 2 == 1) {
         start_scroll(sprite, SPR_STARFIELD_1, 0, 2);
     } else {
-        start_scroll(sprite, SPR_STARFIELD_2, 0, 3);
+        start_scroll(sprite, SPR_STARFIELD_2, 0, 2);
     }
 #else
-    if (stage == 0) {
+    if (stage % 2 == 1) {
         set_tilemap(MAP_STAGE_1);
     } else {
         set_tilemap(MAP_STAGE_2);
@@ -36,78 +33,60 @@ FUNCTION spawn_star_field() {
 #if STAR_COUNT > 2
     star_speed = 1;
     spawn(Star, VIEW_W / 2, STAR_TOP + 76);
-    star_speed = 2;
-    spawn(Star, 48, STAR_TOP + 104);
 #endif
 #endif
 }
 
 FUNCTION show_title() {
     clear_scene();
-    stage = 0;
-    stage_number = 1;
+    stage = 1;
     game_state = 0;
+    dual_fire = 0;
+    cap_state = 0;
+    cap_boss = -1;
     call(set_stage_background);
     call(spawn_star_field);
 }
 
 FUNCTION start_stage() {
-    stage_number = stage + 1;
     game_state = 1;
-    kills = 0;
-    enemies_alive = 0;
+    state_timer = 95;
     player_shots = 0;
-    enemy_shot_active = 0;
+    enemy_shots = 0;
     player_hit = 0;
-    invuln = INVULN_FRAMES;
-    spawn_delay = 35;
-    clear_timer = 0;
+    invuln = 60;
     shot_cd = 0;
-    dual_fire = 0;
-    power_pod_active = 0;
-    pod_wave = 0;
-    commander_spawned = 0;
-    boss_hit_cd = 0;
-    if (stage == 0) {
-        commander_hp = 4;
+    stage_hits = 0;
+    if (stage % 3 == 0) {
+        challenging_mode = 1;
     } else {
-        commander_hp = 6;
+        challenging_mode = 0;
     }
+
     clear_scene();
     call(set_stage_background);
     call(spawn_star_field);
+    call(init_formation);
     spawn(Player, VIEW_W / 2, PLAYER_Y);
+    if (stage == 1) {
+        play_music(MUSIC_THEME);
+    }
 }
 
 FUNCTION start_game() {
     score = 0;
-    streak = 0;
     lives = START_LIVES;
-    stage = 0;
+    stage = 1;
+    dual_fire = 0;
+    cap_state = 0;
+    cap_boss = -1;
+    next_extra_life = 20000;
+    shots_fired = 0;
+    shots_hit = 0;
     call(start_stage);
 }
 
-FUNCTION spawn_enemy() {
-    if (kills + enemies_alive >= STAGE_QUOTA - 1) {
-        if (commander_spawned == 0) {
-            commander_spawned = 1;
-            enemy_kind = 2;
-            spawn(Enemy, VIEW_W / 2, PLAY_TOP);
-        }
-    } else {
-        enemy_kind += 1;
-        if (enemy_kind > 1) {
-            enemy_kind = 0;
-        }
-        spawn(Enemy, VIEW_W / 2, PLAY_TOP);
-    }
-}
-
 FUNCTION next_stage() {
-    if (stage == 0) {
-        stage = 1;
-        call(start_stage);
-    } else {
-        game_state = 4;
-    }
+    stage += 1;
+    call(start_stage);
 }

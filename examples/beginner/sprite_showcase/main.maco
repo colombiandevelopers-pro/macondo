@@ -1,7 +1,9 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // Sprite Lab: a small interactive showcase of every sprite property exposed
 // by the Macondo VM, plus the raylib desktop rendering features around it.
 #include "config/constants.maco"
-#if !MACONDO_DESKTOP && !MACONDO_PS1
+#if !MACONDO_DESKTOP
 #include "config/native.maco"
 #else
 
@@ -73,4 +75,7 @@ WORLD {
 
     spawn(Controller, 0, 0);
 }
+#endif
+#else
+#include "../../common/fallback_scene.maco"
 #endif

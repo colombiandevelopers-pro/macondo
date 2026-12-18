@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // Macondo Platformer
 #include "config/constants.maco"
 
@@ -13,7 +15,7 @@ string game_title="MACONDO PLATFORMER";
 string score_label="COINS";
 string instructions="ARROWS: MOVE  SPACE: JUMP";
 
-#if MACONDO_DESKTOP || MACONDO_SNES || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_NEOGEO || MACONDO_PLATFORM >= 36
+#if MACO_BACKGROUND
 #define HAS_BACKGROUND 1
 #else
 #define HAS_BACKGROUND 0
@@ -86,3 +88,6 @@ WORLD {
 #endif
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

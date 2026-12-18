@@ -1,5 +1,4 @@
-// Menu, HUD and spawning director.  This entity is type 10, so it survives
-// clear_scene() and never participates in platform physics.
+// Menu, HUD, stage flags, life icons, challenging stage & results screen.
 ENTITY Controller {
     ON_CREATE {
         call(show_title);
@@ -12,121 +11,173 @@ ENTITY Controller {
         }
 
         if (game_state == 0) {
+            draw_text("1UP", HUD_1UP_X, HUD_1UP_Y);
+            draw_var(score, HUD_SCORE_X, HUD_SCORE_Y);
+            draw_text("HI-SCORE", (VIEW_W - 8 * 8) / 2, HUD_1UP_Y);
+            draw_var(high_score, (VIEW_W - 5 * 8) / 2, HUD_SCORE_Y);
+
             draw_text("NEBULA VANGUARD", (VIEW_W - 15 * 8) / 2, HUD_TITLE_Y);
-            draw_text("ARROWS MOVE  A FIRE", (VIEW_W - 19 * 8) / 2, 96);
-            draw_text("GRAB PODS FOR TWIN", (VIEW_W - 18 * 8) / 2, 112);
-#if VIEW_W <= 176
-            draw_text("HI", 8, HUD_HI_Y);
-            draw_var(high_score, 40, HUD_HI_Y);
-#else
-            draw_text("HI", 120, HUD_HI_Y);
-            draw_var(high_score, 152, HUD_HI_Y);
-#endif
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+
+            // Classic Galaga point table
+            draw_sprite(SPR_COMMANDER1, VIEW_W / 2 - 44, HUD_TITLE_Y + 28);
+            draw_text("150 / 400", VIEW_W / 2 - 20, HUD_TITLE_Y + 24);
+            draw_sprite(SPR_DIVER, VIEW_W / 2 - 44, HUD_TITLE_Y + 48);
+            draw_text(" 80 / 160", VIEW_W / 2 - 20, HUD_TITLE_Y + 44);
+            draw_sprite(SPR_GRUNT, VIEW_W / 2 - 44, HUD_TITLE_Y + 68);
+            draw_text(" 50 / 100", VIEW_W / 2 - 20, HUD_TITLE_Y + 64);
+
+            if ((frame / 24) % 2 == 0) {
+                draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            }
             if (key_pressed(ENTER)) {
                 call(start_game);
+            }
+            return;
+        }
+
+        // Shared in-game HUD
+        draw_text("1UP", HUD_1UP_X, HUD_1UP_Y);
+        draw_var(score, HUD_SCORE_X, HUD_SCORE_Y);
+#if VIEW_W > 176
+        draw_text("HI-SCORE", HUD_HI_LBL_X, HUD_1UP_Y);
+        draw_var(high_score, HUD_HI_VAL_X, HUD_SCORE_Y);
+#endif
+        draw_text("STAGE", HUD_STAGE_X, HUD_STAGE_Y);
+        draw_var(stage, HUD_STAGE_VAL_X, HUD_STAGE_Y);
+
+        // Draw reserve life icons at bottom-left
+        if (lives > 1) {
+            tmp0 = 0;
+            tmp1 = lives - 1;
+            if (tmp1 > 4) {
+                tmp1 = 4;
+            }
+            tmp0 = 0;
+            while (tmp0 < tmp1) {
+                draw_sprite(SPR_SHIP, PLAY_LEFT + tmp0 * 16, BOTTOM_HUD_Y);
+                tmp0 += 1;
+            }
+        }
+
+        // Draw Galaga-style stage flags at bottom-right
+        tmp0 = stage;
+        tmp1 = PLAY_RIGHT;
+        tmp2 = 0;
+        while (tmp0 >= 5) {
+            if (tmp2 >= 4) {
+                tmp0 = 0;
+            } else {
+                draw_sprite(SPR_FLAG_5, tmp1, BOTTOM_HUD_Y);
+                tmp1 -= 12;
+                tmp0 -= 5;
+                tmp2 += 1;
+            }
+        }
+        while (tmp0 >= 1) {
+            if (tmp2 >= 6) {
+                tmp0 = 0;
+            } else {
+                draw_sprite(SPR_FLAG_1, tmp1, BOTTOM_HUD_Y);
+                tmp1 -= 10;
+                tmp0 -= 1;
+                tmp2 += 1;
             }
         }
 
         if (game_state == 1) {
-            if (boss_hit_cd > 0) {
-                boss_hit_cd -= 1;
+            // Stage intro
+            if (challenging_mode == 1) {
+                draw_text("CHALLENGING STAGE", (VIEW_W - 17 * 8) / 2, HUD_MESSAGE_Y - 12);
+            } else {
+                draw_text("STAGE", (VIEW_W - 8 * 8) / 2, HUD_MESSAGE_Y - 12);
+                draw_var(stage, (VIEW_W + 4 * 8) / 2, HUD_MESSAGE_Y - 12);
             }
-            draw_text("SCORE", HUD_SCORE_X, HUD_SCORE_Y);
-            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
-            draw_text("LIVES", HUD_LIVES_X, HUD_LIVES_Y);
-            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LIVES_Y);
-            if (commander_spawned == 1) {
-                if (commander_hp > 0) {
-                    draw_text("BOSS", HUD_STAGE_X, HUD_STAGE_Y);
-                    draw_var(commander_hp, HUD_STAGE_VALUE_X, HUD_STAGE_Y);
-                } else {
-                    draw_text("STAGE", HUD_STAGE_X, HUD_STAGE_Y);
-                    draw_var(stage_number, HUD_STAGE_VALUE_X, HUD_STAGE_Y);
+            draw_text("READY", (VIEW_W - 5 * 8) / 2, HUD_MESSAGE_Y + 6);
+            state_timer -= 1;
+            if (state_timer <= 0) {
+                stop_music();
+                game_state = 2;
+            }
+        } else {
+            if (game_state == 2) {
+                call(update_formation);
+                call(draw_formation);
+                if (enemies_left <= 0) {
+                    save_var(high_score);
+                    play_sound(SFX_CLEAR);
+                    if (challenging_mode == 1) {
+                        if (stage_hits >= FORM_MAX) {
+                            f_arg0 = 10000;
+                            call(award_score);
+                        }
+                        game_state = 5;
+                        state_timer = 150;
+                    } else {
+                        game_state = 4;
+                        state_timer = 75;
+                    }
                 }
             } else {
-                draw_text("STAGE", HUD_STAGE_X, HUD_STAGE_Y);
-                draw_var(stage_number, HUD_STAGE_VALUE_X, HUD_STAGE_Y);
-            }
-            if (score > high_score) {
-                high_score = score;
-            }
-
-            if (power_pod_active == 0) {
-                if (enemies_alive < MAX_ENEMIES) {
-                    if (pod_wave == 0) {
-                        if (kills >= 3) {
-                            pod_wave = 1;
-                            power_pod_active = 1;
-                            spawn(PowerPod, VIEW_W / 2, PLAY_TOP);
+                if (game_state == 3) {
+                    // Fighter captured sequence
+                    call(update_formation);
+                    call(draw_formation);
+                    draw_text("FIGHTER CAPTURED", (VIEW_W - 16 * 8) / 2, HUD_MESSAGE_Y);
+                    state_timer -= 1;
+                    if (state_timer <= 0) {
+                        lives -= 1;
+                        if (lives < 1) {
+                            game_state = 6;
+                            state_timer = 0;
+                        } else {
+                            invuln = INVULN_FRAMES;
+                            player_x = VIEW_W / 2;
+                            game_state = 2;
+                        }
+                    }
+                } else {
+                    if (game_state == 4) {
+                        draw_text("STAGE CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MESSAGE_Y);
+                        state_timer -= 1;
+                        if (state_timer <= 0) {
+                            call(next_stage);
                         }
                     } else {
-                        if (pod_wave == 1) {
-                            if (kills >= 7) {
-                                pod_wave = 2;
-                                power_pod_active = 1;
-                                spawn(PowerPod, VIEW_W / 2, PLAY_TOP);
+                        if (game_state == 5) {
+                            draw_text("NUMBER OF HITS", (VIEW_W - 14 * 8) / 2, HUD_MESSAGE_Y - 12);
+                            draw_var(stage_hits, (VIEW_W - 2 * 8) / 2, HUD_MESSAGE_Y + 2);
+                            if (stage_hits >= FORM_MAX) {
+                                draw_text("PERFECT 10000", (VIEW_W - 13 * 8) / 2, HUD_MESSAGE_Y + 20);
+                            } else {
+                                draw_text("BONUS", (VIEW_W - 5 * 8) / 2, HUD_MESSAGE_Y + 20);
+                            }
+                            state_timer -= 1;
+                            if (state_timer <= 0) {
+                                call(next_stage);
+                            }
+                        } else {
+                            if (game_state == 6) {
+                                tmp0 = 0;
+                                if (shots_fired > 0) {
+                                    tmp0 = (shots_hit * 100) / shots_fired;
+                                }
+                                save_var(high_score);
+                                draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y - 36);
+                                draw_text("RESULTS", (VIEW_W - 7 * 8) / 2, HUD_MESSAGE_Y - 16);
+                                draw_text("SHOTS", VIEW_W / 2 - 56, HUD_MESSAGE_Y);
+                                draw_var(shots_fired, VIEW_W / 2 + 16, HUD_MESSAGE_Y);
+                                draw_text("HITS", VIEW_W / 2 - 56, HUD_MESSAGE_Y + 14);
+                                draw_var(shots_hit, VIEW_W / 2 + 16, HUD_MESSAGE_Y + 14);
+                                draw_text("RATIO", VIEW_W / 2 - 56, HUD_MESSAGE_Y + 28);
+                                draw_var(tmp0, VIEW_W / 2 + 16, HUD_MESSAGE_Y + 28);
+                                draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+                                if (key_pressed(ENTER)) {
+                                    call(show_title);
+                                }
                             }
                         }
                     }
                 }
-            }
-
-            if (spawn_delay > 0) {
-                spawn_delay -= 1;
-            }
-            if (power_pod_active == 0) {
-                if (enemies_alive < MAX_ENEMIES) {
-                    if (spawn_delay == 0) {
-                        if (kills + enemies_alive < STAGE_QUOTA) {
-                            call(spawn_enemy);
-                            enemies_alive += 1;
-                            spawn_delay = 38;
-                            if (stage == 1) {
-                                spawn_delay = 28;
-                            }
-                        }
-                    }
-                }
-            }
-            if (kills >= STAGE_QUOTA) {
-                if (enemies_alive < 1) {
-                    game_state = 3;
-                    clear_timer = 110;
-                    play_sound(SFX_CLEAR);
-                    save_var(high_score);
-                }
-            }
-        }
-
-        if (game_state == 2) {
-            save_var(high_score);
-            draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
-                call(show_title);
-            }
-        }
-
-        if (game_state == 3) {
-            draw_text("STAGE CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MESSAGE_Y);
-            draw_var(score, (VIEW_W - 5 * 8) / 2, 120);
-            if (clear_timer > 0) {
-                clear_timer -= 1;
-            }
-            if (clear_timer == 0) {
-                call(next_stage);
-            }
-        }
-
-        if (game_state == 4) {
-            save_var(high_score);
-            draw_text("VICTORY", (VIEW_W - 7 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("TWO RIFTS CLEARED", (VIEW_W - 17 * 8) / 2, 112);
-            draw_var(score, (VIEW_W - 5 * 8) / 2, 128);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y + 12);
-            if (key_pressed(ENTER)) {
-                call(show_title);
             }
         }
     }

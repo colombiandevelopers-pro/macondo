@@ -2,6 +2,8 @@
 # Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
 """Regression and PoC build tests for Phase 3 (Wave 3) experimental ports."""
+import hashlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,17 @@ from build_phase3_ports import PHASE3_PORTS  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
+EXAMPLES = (
+    ROOT / 'examples/beginner/platform8bitcolor/main.maco',
+    ROOT / 'examples/beginner/sprite_showcase/main.maco',
+    ROOT / 'examples/test/test_battery/main.maco',
+)
+
+
+def _m68k_compiler_available() -> bool:
+    if sys.platform == 'win32':
+        return (ROOT / '.toolchain/sgdk/SGDK-master/bin/gcc.exe').is_file()
+    return shutil.which('m68k-elf-gcc') is not None
 
 
 def _compile_pcode(port: str) -> bytes:
@@ -47,6 +60,8 @@ class Phase3PortTests(unittest.TestCase):
             tmp_dir = Path(tmp)
             pcode = tmp_dir / 'dummy.pcode'
             for port, ext in exts.items():
+                if port in ('amiga', 'x68000') and not _m68k_compiler_available():
+                    continue
                 pcode.write_bytes(_compile_pcode(port))
                 out = tmp_dir / f'{port}_poc{ext}'
                 subprocess.run(
@@ -69,6 +84,56 @@ class Phase3PortTests(unittest.TestCase):
                     self.assertEqual(data[:4], b'DOS\x00')
                 elif port == 'ps3':
                     self.assertEqual(data[:4], b'SCE\x00')
+
+    def test_amiga_builds_three_distinct_native_examples(self):
+        if not _m68k_compiler_available():
+            self.skipTest('68000 compiler not installed')
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO ENGINE TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p3-amiga-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                subprocess.run([str(COMPILER), '--port', 'amiga', str(example), str(pcode)],
+                               cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+                out = tmp_dir / f'{example.parent.name}.adf'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'amiga', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 901120)
+                self.assertEqual(data[:4], b'DOS\x00')
+                self.assertIn(marker, data)
+                self.assertGreater(sum(1 for b in data[1024:] if b), 1000)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_x68000_builds_three_distinct_native_examples(self):
+        if not _m68k_compiler_available():
+            self.skipTest('68000 compiler not installed')
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO ENGINE TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p3-x68-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                subprocess.run([str(COMPILER), '--port', 'x68000', str(example), str(pcode)],
+                               cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+                out = tmp_dir / f'{example.parent.name}.xdf'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'x68000', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 1261568)
+                self.assertEqual(data[0], 0x60)
+                self.assertIn(marker, data)
+                self.assertGreater(sum(1 for b in data[1024:] if b), 1000)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
 
     def test_ide_lists_all_phase3_ports(self):
         from macondo_ide.core import EXPERIMENTAL_PORTS, PORTS as IDE_PORTS, PORT_NOTES, port_label

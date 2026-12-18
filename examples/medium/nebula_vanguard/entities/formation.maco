@@ -1,0 +1,737 @@
+// Galaga-style formation grid, wave entries, swooping dives, 2-HP Bosses,
+// Tractor Beam capture, Dual Fighter rescue and Challenging Stage logic.
+
+FUNCTION award_score() {
+    score += f_arg0;
+    if (score > high_score) {
+        high_score = score;
+    }
+    if (next_extra_life > 0) {
+        if (score >= next_extra_life) {
+            lives += 1;
+            if (next_extra_life <= 20000) {
+                next_extra_life += 10000;
+            } else {
+                next_extra_life = -1;
+            }
+            play_sound(SFX_POWER);
+        }
+    }
+}
+
+FUNCTION calc_home() {
+    tmp0 = (FORM_COLS - 1) * FORM_STEP_X;
+    tmp1 = (VIEW_W - tmp0) / 2;
+#if MACO_FULL_ARRAYS
+    if (f_arg0 < 4) {
+        tmp2 = 0;
+        tmp3 = 3 + f_arg0;
+    } else {
+        if (f_arg0 < 12) {
+            tmp2 = 1;
+            tmp3 = 1 + (f_arg0 - 4);
+        } else {
+            if (f_arg0 < 20) {
+                tmp2 = 2;
+                tmp3 = 1 + (f_arg0 - 12);
+            } else {
+                if (f_arg0 < 30) {
+                    tmp2 = 3;
+                    tmp3 = f_arg0 - 20;
+                } else {
+                    tmp2 = 4;
+                    tmp3 = f_arg0 - 30;
+                }
+            }
+        }
+    }
+#else
+    tmp2 = f_arg0 / FORM_COLS;
+    tmp3 = f_arg0 % FORM_COLS;
+#endif
+    tmp4 = tmp1 + tmp3 * FORM_STEP_X;
+    tmp5 = FORM_TOP + tmp2 * FORM_STEP_Y;
+}
+
+FUNCTION init_formation() {
+    form_offset_x = 0;
+    form_dir = 1;
+    wave_idx = 0;
+    wave_timer = 15;
+    dive_timer = 80;
+    tractor_boss = -1;
+    tractor_timer = 0;
+    enemies_left = FORM_MAX;
+
+    if (cap_state != 2) {
+        cap_state = 0;
+        cap_boss = -1;
+    }
+
+    fi = 0;
+    while (fi < FORM_MAX) {
+        e_state[fi] = 1;
+        e_timer[fi] = 0;
+        e_x[fi] = VIEW_W / 2;
+        e_y[fi] = PLAY_TOP - 20;
+
+#if MACO_FULL_ARRAYS
+        if (fi < 4) {
+            e_type[fi] = 2;
+        } else {
+            if (fi < 20) {
+                e_type[fi] = 1;
+            } else {
+                e_type[fi] = 0;
+            }
+        }
+#else
+        tmp0 = fi / FORM_COLS;
+        tmp1 = fi % FORM_COLS;
+        if (tmp0 == 0) {
+            e_type[fi] = 1;
+            if (tmp1 == 1) {
+                e_type[fi] = 2;
+            }
+            if (tmp1 == 2) {
+                e_type[fi] = 2;
+            }
+        } else {
+            if (tmp0 == 1) {
+                e_type[fi] = 1;
+            } else {
+                e_type[fi] = 0;
+            }
+        }
+#endif
+        fi += 1;
+    }
+}
+
+FUNCTION spawn_entry_wave() {
+    tmp0 = f_arg0; // w
+    tmp1 = FORM_MAX / 5; // per_wave
+    if (tmp1 < 2) {
+        tmp1 = 2;
+    }
+    tmp2 = tmp0 * tmp1;  // start_i
+    tmp3 = tmp2 + tmp1;  // end_i
+    tmp4 = 1;            // side
+    if (tmp0 == 4) {
+        tmp3 = FORM_MAX;
+    }
+    if (tmp3 > FORM_MAX) {
+        tmp3 = FORM_MAX;
+    }
+    if (tmp0 % 2 == 1) {
+        tmp4 = -1;
+    }
+
+    fi = tmp2;
+    while (fi < tmp3) {
+        if (e_state[fi] == 1) {
+            e_state[fi] = 2;
+            e_timer[fi] = (fi - tmp2) * 7;
+            if (tmp4 > 0) {
+                e_x[fi] = PLAY_LEFT + 8;
+            } else {
+                e_x[fi] = PLAY_RIGHT - 8;
+            }
+            e_y[fi] = PLAY_TOP - 16;
+        }
+        fi += 1;
+    }
+}
+
+FUNCTION trigger_dive() {
+    tmp0 = 0;  // tries
+    tmp1 = 0;  // pick
+    tmp2 = -1; // escort
+    tmp3 = 0;  // is_boss
+
+    while (tmp0 < 16) {
+        rng_state = (rng_state * 37 + frame + tmp0 + 13) % 256;
+        tmp1 = rng_state % FORM_MAX;
+        if (e_state[tmp1] == 3) {
+            tmp3 = 0;
+            if (e_type[tmp1] == 2) {
+                tmp3 = 1;
+            }
+            if (e_type[tmp1] == 3) {
+                tmp3 = 1;
+            }
+            if (tmp3 == 1) {
+                if (tractor_boss < 0) {
+                    if (dual_fire == 0) {
+                        if (cap_state == 0) {
+                            rng_state = (rng_state * 37 + frame + 7) % 256;
+                            if (rng_state < 108) {
+                                e_state[tmp1] = 7;
+                                e_timer[tmp1] = 0;
+                                tractor_boss = tmp1;
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+            e_state[tmp1] = 4;
+            e_timer[tmp1] = 0;
+            if (tmp3 == 1) {
+                tmp2 = tmp1 + FORM_COLS;
+                if (tmp2 < FORM_MAX) {
+                    if (e_state[tmp2] == 3) {
+                        e_state[tmp2] = 4;
+                        e_timer[tmp2] = 0;
+                    }
+                }
+            }
+            return;
+        }
+        tmp0 += 1;
+    }
+}
+
+FUNCTION damage_enemy() {
+    tmp0 = f_arg0; // i
+    tmp1 = f_arg1; // in_dive
+    tmp2 = 50;     // pts
+
+    if (e_type[tmp0] == 2) {
+        e_type[tmp0] = 3;
+        play_sound(SFX_BOSS_HIT);
+        shots_hit += 1;
+        return;
+    }
+
+    if (e_type[tmp0] == 0) {
+        if (tmp1) {
+            tmp2 = 100;
+        } else {
+            tmp2 = 50;
+        }
+    } else {
+        if (e_type[tmp0] == 1) {
+            if (tmp1) {
+                tmp2 = 160;
+            } else {
+                tmp2 = 80;
+            }
+        } else {
+            if (tmp1) {
+                tmp2 = 400;
+            } else {
+                tmp2 = 150;
+            }
+        }
+    }
+
+    if (tmp0 == tractor_boss) {
+        tractor_boss = -1;
+        tractor_timer = 0;
+    }
+
+    if (cap_state == 2) {
+        if (cap_boss == tmp0) {
+            if (tmp1) {
+                cap_state = 3;
+                cap_boss = -1;
+                cap_timer = 0;
+            } else {
+                cap_state = 0;
+                cap_boss = -1;
+            }
+        }
+    }
+
+    e_state[tmp0] = 9;
+    e_timer[tmp0] = 10;
+    enemies_left -= 1;
+    shots_hit += 1;
+    stage_hits += 1;
+    if (challenging_mode == 1) {
+        tmp2 = 100;
+    }
+    f_arg0 = tmp2;
+    call(award_score);
+    play_sound(SFX_HIT);
+}
+
+FUNCTION check_shot_hit_formation() {
+    tmp4 = f_arg0; // bx
+    tmp5 = f_arg1; // by
+    f_ret = 0;
+
+    if (cap_state == 2) {
+        if (abs(tmp4 - cap_x) < 10) {
+            if (abs(tmp5 - cap_y) < 10) {
+                cap_state = 0;
+                cap_boss = -1;
+                shots_hit += 1;
+                f_arg0 = 1000;
+                call(award_score);
+                play_sound(SFX_BOOM);
+                f_ret = 1;
+                return;
+            }
+        }
+    }
+    fi = 0;
+    while (fi < FORM_MAX) {
+        if (e_state[fi] >= 2) {
+            if (e_state[fi] <= 8) {
+                if (abs(tmp4 - e_x[fi]) < 10) {
+                    if (abs(tmp5 - e_y[fi]) < 10) {
+                        tmp3 = 0;
+                        if (e_state[fi] != 3) {
+                            tmp3 = 1;
+                        }
+                        f_arg0 = fi;
+                        f_arg1 = tmp3;
+                        call(damage_enemy);
+                        f_ret = 1;
+                        return;
+                    }
+                }
+            }
+        }
+        fi += 1;
+    }
+}
+
+FUNCTION update_formation() {
+    fj = 2; // spd
+    if (stage > 2) {
+        fj = 3;
+    }
+
+    // Sway formation horizontally.
+    if (frame % 4 == 0) {
+        form_offset_x += form_dir;
+        if (VIEW_W <= 176) {
+            if (form_offset_x > 8) {
+                form_dir = -1;
+            }
+            if (form_offset_x < -8) {
+                form_dir = 1;
+            }
+        } else {
+            if (form_offset_x > 16) {
+                form_dir = -1;
+            }
+            if (form_offset_x < -16) {
+                form_dir = 1;
+            }
+        }
+    }
+
+    // Launch entry waves sequentially.
+    if (wave_idx < 5) {
+        if (wave_timer > 0) {
+            wave_timer -= 1;
+        } else {
+            f_arg0 = wave_idx;
+            call(spawn_entry_wave);
+            wave_idx += 1;
+            if (challenging_mode == 1) {
+                wave_timer = 75;
+            } else {
+                wave_timer = 85;
+            }
+        }
+    }
+
+    // Trigger dives after waves start settling.
+    if (challenging_mode == 0) {
+        if (wave_idx >= 3) {
+            if (enemies_left > 0) {
+                if (dive_timer > 0) {
+                    dive_timer -= 1;
+                } else {
+                    call(trigger_dive);
+                    if (enemies_left <= 4) {
+                        dive_timer = 26;
+                    } else {
+                        dive_timer = 64 - stage * 4;
+                        if (dive_timer < 28) {
+                            dive_timer = 28;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Update each enemy slot.
+    fi = 0;
+    while (fi < FORM_MAX) {
+        if (e_state[fi] == 9) {
+            e_timer[fi] = e_timer[fi] - 1;
+            if (e_timer[fi] <= 0) {
+                e_state[fi] = 0;
+            }
+        } else {
+            if (e_state[fi] == 2) {
+                if (e_timer[fi] > 0) {
+                    e_timer[fi] = e_timer[fi] - 1;
+                } else {
+                    e_y[fi] = e_y[fi] + 3;
+                    if (fi % 2 == 0) {
+                        tmp4 = 2;
+                    } else {
+                        tmp4 = -2;
+                    }
+                    if (e_y[fi] < CAM_BASE + VIEW_H / 2) {
+                        e_x[fi] = e_x[fi] + tmp4;
+                    } else {
+                        e_x[fi] = e_x[fi] - tmp4;
+                    }
+                    if (challenging_mode == 0) {
+                        if (stage >= 2) {
+                            rng_state = (rng_state * 37 + frame + fi + 3) % 256;
+                            if (rng_state < 6) {
+                                if (enemy_shots < MAX_ENEMY_SHOTS) {
+                                    enemy_shots += 1;
+                                    spawn(EnemyShot, e_x[fi], e_y[fi] + 8);
+                                }
+                            }
+                        }
+                    }
+                    if (e_y[fi] >= CAM_BASE + VIEW_H - 48) {
+                        if (challenging_mode == 1) {
+                            e_state[fi] = 0;
+                            enemies_left -= 1;
+                        } else {
+                            e_state[fi] = 6;
+                        }
+                    }
+                }
+            } else {
+                if (e_state[fi] == 3) {
+                    f_arg0 = fi;
+                    call(calc_home);
+                    e_x[fi] = tmp4 + form_offset_x;
+                    e_y[fi] = tmp5;
+                } else {
+                    if (e_state[fi] == 4) {
+                        e_timer[fi] = e_timer[fi] + 1;
+                        if (fi % 2 == 0) {
+                            e_x[fi] = e_x[fi] + 2;
+                        } else {
+                            e_x[fi] = e_x[fi] - 2;
+                        }
+                        e_y[fi] = e_y[fi] - 1;
+                        if (e_timer[fi] >= 12) {
+                            e_state[fi] = 5;
+                            e_timer[fi] = 0;
+                        }
+                    } else {
+                        if (e_state[fi] == 5) {
+                            e_timer[fi] = e_timer[fi] + 1;
+                            e_y[fi] = e_y[fi] + fj;
+                            if (e_timer[fi] % 2 == 0) {
+                                if (e_x[fi] < player_x - 4) {
+                                    e_x[fi] = e_x[fi] + 2;
+                                } else {
+                                    if (e_x[fi] > player_x + 4) {
+                                        e_x[fi] = e_x[fi] - 2;
+                                    }
+                                }
+                            }
+                            tmp4 = 0;
+                            if (e_timer[fi] == 16) {
+                                tmp4 = 1;
+                            }
+                            if (e_timer[fi] == 36) {
+                                tmp4 = 1;
+                            }
+                            if (tmp4 == 1) {
+                                if (enemy_shots < MAX_ENEMY_SHOTS) {
+                                    if (e_y[fi] < PLAYER_Y - 36) {
+                                        enemy_shots += 1;
+                                        spawn(EnemyShot, e_x[fi], e_y[fi] + 10);
+                                    }
+                                }
+                            }
+                            if (e_y[fi] > CAM_BASE + VIEW_H + 8) {
+                                f_arg0 = fi;
+                                call(calc_home);
+                                e_y[fi] = PLAY_TOP - 16;
+                                e_x[fi] = tmp4 + form_offset_x;
+                                e_state[fi] = 6;
+                            }
+                        } else {
+                            if (e_state[fi] == 6) {
+                                f_arg0 = fi;
+                                call(calc_home);
+                                tmp4 = tmp4 + form_offset_x;
+                                if (e_x[fi] < tmp4 - 2) {
+                                    e_x[fi] = e_x[fi] + 3;
+                                } else {
+                                    if (e_x[fi] > tmp4 + 2) {
+                                        e_x[fi] = e_x[fi] - 3;
+                                    } else {
+                                        e_x[fi] = tmp4;
+                                    }
+                                }
+                                if (e_y[fi] < tmp5 - 2) {
+                                    e_y[fi] = e_y[fi] + 3;
+                                } else {
+                                    if (e_y[fi] > tmp5 + 2) {
+                                        e_y[fi] = e_y[fi] - 3;
+                                    } else {
+                                        e_y[fi] = tmp5;
+                                    }
+                                }
+                                if (e_x[fi] == tmp4) {
+                                    if (e_y[fi] == tmp5) {
+                                        e_state[fi] = 3;
+                                    }
+                                }
+                            } else {
+                                if (e_state[fi] == 7) {
+                                    e_y[fi] = e_y[fi] + 2;
+                                    if (e_x[fi] < player_x - 2) {
+                                        e_x[fi] = e_x[fi] + 1;
+                                    } else {
+                                        if (e_x[fi] > player_x + 2) {
+                                            e_x[fi] = e_x[fi] - 1;
+                                        }
+                                    }
+                                    if (e_y[fi] >= PLAYER_Y - 58) {
+                                        e_state[fi] = 8;
+                                        tractor_timer = 110;
+                                        tractor_x = e_x[fi];
+                                        tractor_y = e_y[fi];
+                                        play_sound(SFX_TRACTOR);
+                                    }
+                                } else {
+                                    if (e_state[fi] == 8) {
+                                        tractor_timer -= 1;
+                                        tractor_x = e_x[fi];
+                                        tractor_y = e_y[fi];
+                                        if (tractor_timer % 24 == 0) {
+                                            play_sound(SFX_TRACTOR);
+                                        }
+                                        if (invuln == 0) {
+                                            if (dual_fire == 0) {
+                                                if (cap_state == 0) {
+                                                    if (abs(player_x - e_x[fi]) < 15) {
+                                                        cap_state = 1;
+                                                        cap_boss = fi;
+                                                        cap_x = player_x;
+                                                        cap_y = PLAYER_Y;
+                                                        cap_timer = 0;
+                                                        tractor_boss = -1;
+                                                        tractor_timer = 0;
+                                                        e_state[fi] = 6;
+                                                        game_state = 3;
+                                                        state_timer = 90;
+                                                        play_sound(SFX_BOOM);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (tractor_timer <= 0) {
+                                            tractor_boss = -1;
+                                            e_state[fi] = 6;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (challenging_mode == 0) {
+            if (invuln == 0) {
+                if (game_state == 2) {
+                    if (e_state[fi] >= 2) {
+                        if (e_state[fi] <= 8) {
+                            tmp4 = 11;
+                            if (dual_fire == 1) {
+                                tmp4 = 18;
+                            }
+                            if (abs(e_x[fi] - player_x) < tmp4) {
+                                if (abs(e_y[fi] - PLAYER_Y) < 12) {
+                                    player_hit = 1;
+                                    f_arg0 = fi;
+                                    f_arg1 = 1;
+                                    call(damage_enemy);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fi += 1;
+    }
+
+    // Update captured / rescued fighter.
+    if (cap_state == 1) {
+        tmp4 = 0;
+        if (cap_boss >= 0) {
+            if (e_state[cap_boss] > 0) {
+                tmp4 = 1;
+            }
+        }
+        if (tmp4 == 1) {
+            if (cap_x < e_x[cap_boss] - 2) {
+                cap_x += 2;
+            } else {
+                if (cap_x > e_x[cap_boss] + 2) {
+                    cap_x -= 2;
+                } else {
+                    cap_x = e_x[cap_boss];
+                }
+            }
+            if (cap_y > e_y[cap_boss] - 14) {
+                cap_y -= 2;
+            } else {
+                cap_state = 2;
+            }
+        } else {
+            cap_state = 0;
+        }
+    } else {
+        if (cap_state == 2) {
+            tmp4 = 0;
+            if (cap_boss >= 0) {
+                if (e_state[cap_boss] > 0) {
+                    if (e_state[cap_boss] != 9) {
+                        tmp4 = 1;
+                    }
+                }
+            }
+            if (tmp4 == 1) {
+                cap_x = e_x[cap_boss];
+                cap_y = e_y[cap_boss] - 14;
+            } else {
+                cap_state = 0;
+                cap_boss = -1;
+            }
+        } else {
+            if (cap_state == 3) {
+                if (cap_x < player_x + 14) {
+                    cap_x += 2;
+                } else {
+                    if (cap_x > player_x + 16) {
+                        cap_x -= 2;
+                    }
+                }
+                if (cap_y < PLAYER_Y) {
+                    cap_y += 2;
+                } else {
+                    cap_state = 0;
+                    dual_fire = 1;
+                    f_arg0 = 1000;
+                    call(award_score);
+                    play_sound(SFX_POWER);
+                }
+            }
+        }
+    }
+}
+
+FUNCTION draw_one_enemy() {
+    tmp0 = f_arg0; // i
+    tmp1 = SPR_GRUNT;
+    tmp2 = (frame / 12) % 2;
+
+    if (e_state[tmp0] == 9) {
+        if (e_timer[tmp0] > 5) {
+            draw_sprite(SPR_EXPLOSION, e_x[tmp0], e_y[tmp0]);
+        } else {
+            draw_sprite(SPR_EXPLOSION2, e_x[tmp0], e_y[tmp0]);
+        }
+        return;
+    }
+
+    if (e_type[tmp0] == 0) {
+        if (tmp2 == 0) {
+            tmp1 = SPR_GRUNT;
+        } else {
+            tmp1 = SPR_GRUNT2;
+        }
+    } else {
+        if (e_type[tmp0] == 1) {
+            if (tmp2 == 0) {
+                tmp1 = SPR_DIVER;
+            } else {
+                tmp1 = SPR_DIVER2;
+            }
+        } else {
+            if (e_type[tmp0] == 2) {
+                if (tmp2 == 0) {
+                    tmp1 = SPR_COMMANDER1;
+                } else {
+                    tmp1 = SPR_COMMANDER2;
+                }
+            } else {
+                if (tmp2 == 0) {
+                    tmp1 = SPR_BOSS_HIT1;
+                } else {
+                    tmp1 = SPR_BOSS_HIT2;
+                }
+            }
+        }
+    }
+    draw_sprite(tmp1, e_x[tmp0], e_y[tmp0]);
+}
+
+FUNCTION draw_formation() {
+    fj = 0; // drawn
+
+    if (tractor_boss >= 0) {
+        if (tractor_timer > 0) {
+            tmp3 = SPR_TRACTOR1;
+            if ((frame / 4) % 2 == 1) {
+                tmp3 = SPR_TRACTOR2;
+            }
+            draw_sprite(tmp3, tractor_x, tractor_y + 18);
+            draw_sprite(tmp3, tractor_x, tractor_y + 34);
+            fj += 2;
+        }
+    }
+
+    if (cap_state > 0) {
+        if (cap_state == 3) {
+            draw_sprite(SPR_SHIP, cap_x, cap_y);
+        } else {
+            draw_sprite(SPR_CAPTURED, cap_x, cap_y);
+        }
+        fj += 1;
+    }
+
+    fi = 0;
+    while (fi < FORM_MAX) {
+        if (e_state[fi] >= 2) {
+            if (e_state[fi] != 3) {
+                if (fj < OAM_DRAW_CAP) {
+                    f_arg0 = fi;
+                    call(draw_one_enemy);
+                    fj += 1;
+                }
+            }
+        }
+        fi += 1;
+    }
+
+    draw_cursor = (draw_cursor + 5) % FORM_MAX;
+    fi = 0;
+    while (fi < FORM_MAX) {
+        if (fj >= OAM_DRAW_CAP) {
+            return;
+        }
+        tmp3 = (draw_cursor + fi) % FORM_MAX;
+        if (e_state[tmp3] == 3) {
+            f_arg0 = tmp3;
+            call(draw_one_enemy);
+            fj += 1;
+        }
+        fi += 1;
+    }
+}

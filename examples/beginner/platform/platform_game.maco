@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // Macondo Platformer
 #include "config/constants.maco"
 
@@ -13,7 +15,7 @@ string game_title="MACONDO PLATFORMER";
 string score_label="COINS";
 string instructions="ARROWS: MOVE  SPACE: JUMP";
 
-#if !MACONDO_NES
+#if MACONDO_DESKTOP
 ASSET font FONT_PLATFORM "assets/fonts/default.ttf";
 #endif
 ASSET tile TILE_PLATFORM "platform_tiles.png";
@@ -29,13 +31,14 @@ ASSET sprite SPR_COIN_IDLE "assets/sprites/platform_coin.bmp";
 ASSET sprite SPR_COIN_SPIN1 "assets/sprites/platform_coin_spin1.bmp";
 ASSET sprite SPR_COIN_SPIN2 "assets/sprites/platform_coin_spin2.bmp";
 ASSET sprite SPR_COIN_SPIN3 "assets/sprites/platform_coin_spin3.bmp";
-#if MACONDO_NES
-// The NES port uses native tone tracks rather than PCM WAV files.
+#if MACONDO_LOW_RESOURCE
 ASSET sound SFX_COIN "assets/nes/coin.m8t";
 ASSET music MUSIC_PLATFORM "assets/nes/theme.m8t";
 #else
 ASSET sound SFX_COIN "assets/sounds/laser.wav";
 ASSET music MUSIC_PLATFORM "assets/music/chiptune_theme.wav";
+#endif
+#if MACO_BACKGROUND
 ASSET sprite SPR_BACKGROUND "assets/backgrounds/platform.bmp";
 #endif
 
@@ -50,15 +53,18 @@ WORLD {
     restore_var(player_name);
     save_var(high_score);
     save_var(player_name);
-#if !MACONDO_NES
+#if MACO_BACKGROUND
     draw_background(SPR_BACKGROUND);
 #endif
     set_fade_color(5, 14, 30);
     fade_in(45);
     play_music(MUSIC_PLATFORM);
-#if !MACONDO_NES
+#if MACONDO_DESKTOP
     set_font(FONT_PLATFORM);
     set_text_color(1);
 #endif
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

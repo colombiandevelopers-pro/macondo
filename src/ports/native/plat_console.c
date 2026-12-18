@@ -312,10 +312,35 @@ static void draw_map(int16_t scroll) {
     console_video_map(image, scroll);
     return;
 #endif
+#ifdef MACONDO_NATIVE_AMIGA
+    console_video_map(image, scroll);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_X68000
+    console_video_map(image, scroll);
+    return;
+#endif
 #ifdef MACONDO_NATIVE_PC88
     console_video_map(image, scroll);
     return;
 #endif
+#ifdef MACONDO_NATIVE_VB
+    console_video_map(image, scroll);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_PCFX
+    console_video_map(image, scroll);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_3DO
+    console_video_map(image, scroll);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_CDI
+    console_video_map(image, scroll);
+    return;
+#endif
+#if !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_CDI)
     if (!image->pixels) return;
     ConsoleCanvas canvas = console_video_canvas();
     if (!canvas.pixels) return;
@@ -325,13 +350,34 @@ static void draw_map(int16_t scroll) {
     console_video_dirty(0, 0, 320, 240);
 #endif
 #endif
+#endif
 }
 static void overlay(void) {
-#ifdef MACONDO_NEOGEO
+#ifdef MACONDO_NATIVE_CDI
+    console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
+#elif defined(MACONDO_NATIVE_3DO)
+    if (fade_alpha) console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
+#elif defined(MACONDO_NEOGEO)
     console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
 #else
     if (!fade_alpha) return;
 #ifdef MACONDO_NATIVE_ATARIST
+    console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_AMIGA
+    console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_X68000
+    console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_VB
+    console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_PCFX
     console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
     return;
 #endif

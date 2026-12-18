@@ -103,17 +103,14 @@ class ExamplePortability(unittest.TestCase):
             self.assertIn('maco_map_set', gb_code)
             self.assertNotIn('maco_map_generate', gb_code)
 
-    def test_nano_targets_reject_the_full_examples(self):
+    def test_nano_targets_use_the_portable_fallback(self):
         with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
             folder = Path(name)
             for source in GAMES.values():
                 for port in NANO:
                     data = self.compile_pcode(source, port, folder)
                     program = parse_pcode(data)
-                    with self.assertRaises(ValueError) as raised:
-                        build_nano.validate(program, port)
-                    message = str(raised.exception)
-                    self.assertIn(port, message, f'{source.name}: {message}')
+                    build_nano.validate(program, port)
 
 
 if __name__ == '__main__':

@@ -1,4 +1,6 @@
-﻿// COBALT JACKAL
+﻿#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+// COBALT JACKAL
 // Original run-and-gun vertical slice (Contra-inspired, 256x240 design grid).
 //
 // Features: custom 60 Hz player physics (instant run, variable jump, ball
@@ -133,3 +135,6 @@ ASSET music MUSIC_THEME "assets/theme.wav";
 WORLD {
     call(mission_start);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

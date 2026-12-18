@@ -14,12 +14,17 @@ sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, generate, parse_pcode  # noqa: E402
-from build_phase2_ports import PHASE2_CAPS, PHASE2_PORTS  # noqa: E402
+from build_phase2_ports import PHASE2_CAPS, PHASE2_PORTS, _v810_toolchain  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 EXAMPLES = (
     ROOT / 'examples/beginner/platform8bitcolor/main.maco',
     ROOT / 'examples/beginner/sprite_showcase/main.maco',
+)
+VB_EXAMPLES = (
+    ROOT / 'examples/beginner/platform8bitcolor/main.maco',
+    ROOT / 'examples/beginner/sprite_showcase/main.maco',
+    ROOT / 'examples/test/test_battery/main.maco',
 )
 
 
@@ -57,10 +62,13 @@ class Phase2PortTests(unittest.TestCase):
 
     def test_build_port_for_all_phase2_targets_on_examples(self):
         exts = {'ngage': '.sis', 'vita': '.vpk', 'vb': '.vb', 'playdate': '.pdx', 'gw_stm32': '.bin'}
+        has_v810 = _v810_toolchain() is not None
         with tempfile.TemporaryDirectory(prefix='maco-p2-build-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
             for ex in EXAMPLES:
                 for port, ext in exts.items():
+                    if port == 'vb' and not has_v810:
+                        continue
                     pcode = tmp_dir / f'{ex.parent.name}_{port}.pcode'
                     pcode.write_bytes(_compile_pcode(ex, port))
                     out = tmp_dir / f'{ex.parent.name}_{port}{ext}'
@@ -79,11 +87,39 @@ class Phase2PortTests(unittest.TestCase):
                             self.assertIn('sce_sys/param.sfo', zf.namelist())
                     elif port == 'vb':
                         data = out.read_bytes()
-                        self.assertEqual(len(data), 131072)
-                        self.assertIn(b'MACONDO VB POC', data[-544:])
+                        self.assertGreaterEqual(len(data), 0x400)
+                        self.assertEqual(len(data) & (len(data) - 1), 0)
+                        self.assertEqual(data[-544 + 25:-544 + 27], b'MC')
+                        self.assertEqual(data[-544 + 27:-544 + 31], b'MACE')
                     else:
                         self.assertTrue(out.is_file())
                         self.assertGreater(out.stat().st_size, 0)
+
+    def test_vb_builds_three_distinct_native_examples(self):
+        if _v810_toolchain() is None:
+            self.skipTest('LLVM V810 toolchain not installed')
+        import hashlib
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO ENGINE TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p2-vb-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(VB_EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode(example, 'vb'))
+                out = tmp_dir / f'{example.parent.name}.vb'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'vb', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertGreaterEqual(len(data), 0x2000)
+                self.assertEqual(len(data) & (len(data) - 1), 0)
+                self.assertIn(marker, data)
+                expected_title = example.parent.name.upper()[:20].ljust(20).encode('ascii')
+                self.assertEqual(data[-544:-524], expected_title)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(VB_EXAMPLES))
 
     def test_ide_lists_all_phase2_ports(self):
         from macondo_ide.core import EXPERIMENTAL_PORTS, PORTS as IDE_PORTS, PORT_NOTES, port_label

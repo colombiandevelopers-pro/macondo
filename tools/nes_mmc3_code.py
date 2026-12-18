@@ -105,7 +105,8 @@ def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
         '    FIXED: start = $C000, size = $3FC0, file = %O, fill = yes, fillval = $FF, define = yes;',
         '    DMC: start = $FFC0, size = $003A, file = %O, fill = yes;',
         '    VECTORS: start = $FFFA, size = $0006, file = %O, fill = yes;',
-        '    RAM: start = $0300, size = $0480, type = rw;', '}', 'SEGMENTS {',
+        '    RAM: start = $0300, size = $0480, type = rw;',
+        '    PRGRAM: start = $6000, size = $2000, type = rw;', '}', 'SEGMENTS {',
         '    HEADER: load = HEADER, type = ro;',
         '    STARTUP: load = FIXED, type = ro, define = yes;',
         '    LOWCODE: load = FIXED, type = ro, optional = yes;',
@@ -125,6 +126,7 @@ def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
         '    VECTORS: load = VECTORS, type = ro;',
         '    SAMPLES: load = DMC, type = ro, optional = yes;',
         '    BSS: load = RAM, type = bss, define = yes;',
+        '    PRGRAM: load = PRGRAM, type = bss, optional = yes;',
         '    HEAP: load = RAM, type = bss, optional = yes;',
         '    ZEROPAGE: load = ZP, type = zp;',
     ]
@@ -231,8 +233,30 @@ def build_code_banked(config, source, pcode, staged, build_directory):
     env = os.environ.copy()
     env['CC65_HOME'] = str(sdk)
     env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
-    code, program, translator = generate(pcode.read_bytes(), 'nes', CAPS, 8,
-                                         max_array_cells=64, event_segments=True)
+    use_prgram = False
+    try:
+        code, program, translator = generate(pcode.read_bytes(), 'nes', CAPS, 8,
+                                             max_array_cells=64, event_segments=True)
+    except ValueError as err:
+        if 'array' not in str(err).lower():
+            raise
+        use_prgram = True
+        code, program, translator = generate(pcode.read_bytes(), 'nes', CAPS, 8,
+                                             max_array_cells=1024, event_segments=True)
+        print(f'NES: expanding arrays ({translator.array_cells} cells) into MMC3 8 KiB PRG-RAM ($6000-$7FFF).',
+              flush=True)
+    if use_prgram:
+        code = re.sub(
+            r'^(int16_t\s+maco_arr_[^;]+;)',
+            r'#pragma bss-name(push, "PRGRAM")\n\1\n#pragma bss-name(pop)',
+            code,
+            flags=re.M,
+        )
+        code = code.replace(
+            'void maco_init_vars(void) {\n',
+            'void maco_init_vars(void) {\n    *(volatile uint8_t *)0xA001 = 0x80;\n',
+            1,
+        )
     events = sorted(translator.event_names)
     for fn_name in sorted(translator.function_names):
         decl = f'void ev_{fn_name}(uint8_t s);'

@@ -58,7 +58,9 @@ ENTITY Ship {
                 x = 304;
             }
             if (key_pressed(FIRE)) {
+#if !MACONDO_ATARI2600
                 spawn(Bullet, x, y - 14);
+#endif
                 play_sound(1);
             }
             if (collision(Rock)) {
@@ -83,6 +85,7 @@ ENTITY Ship {
     }
 }
 
+#if !MACONDO_ATARI2600
 ENTITY Bullet {
     ON_CREATE {
         graph = 3;
@@ -101,6 +104,7 @@ ENTITY Bullet {
         }
     }
 }
+#endif
 
 ENTITY Rock {
     ON_CREATE {

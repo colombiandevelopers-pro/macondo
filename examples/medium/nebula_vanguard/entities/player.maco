@@ -1,4 +1,4 @@
-// The player ship and the player projectile (standard or twin-laser).
+// The player fighter (single or Dual Fighter) and player projectiles.
 ENTITY Player {
     ON_CREATE {
         graph = SPR_SHIP;
@@ -7,92 +7,127 @@ ENTITY Player {
     }
 
     ON_UPDATE {
-        if (game_state != 1) {
+        tmp0 = 0;
+        if (game_state == 1) {
+            tmp0 = 1;
+        }
+        if (game_state == 2) {
+            tmp0 = 1;
+        }
+        if (tmp0 == 0) {
             graph = 0;
         } else {
             v0 += 1;
             if (v0 > 7) {
                 v0 = 0;
             }
-            graph = SPR_SHIP;
-            if (v0 > 3) {
-                graph = SPR_SHIP2;
-            }
             if (invuln > 0) {
                 invuln -= 1;
-                if (invuln % 8 < 4) {
-                    graph = 0;
-                }
-            }
-            if (dual_fire > 0) {
-                dual_fire -= 1;
             }
             if (shot_cd > 0) {
                 shot_cd -= 1;
             }
+
             if (player_hit == 1) {
-                player_hit = 0;
-                if (invuln == 0) {
-                    lives -= 1;
-                    streak = 0;
-                    dual_fire = 0;
-                    invuln = INVULN_FRAMES;
-                    play_sound(SFX_BOOM);
-                    if (lives < 1) {
-                        game_state = 2;
-                        graph = 0;
-                    } else {
-                        x = VIEW_W / 2;
-                        y = PLAYER_Y;
+                if (game_state == 2) {
+                    player_hit = 0;
+                    if (invuln == 0) {
+                        play_sound(SFX_BOOM);
+                        if (dual_fire == 1) {
+                            dual_fire = 0;
+                            invuln = INVULN_FRAMES;
+                        } else {
+                            lives -= 1;
+                            invuln = INVULN_FRAMES;
+                            if (lives < 1) {
+                                game_state = 6;
+                                state_timer = 0;
+                                graph = 0;
+                                return;
+                            } else {
+                                x = VIEW_W / 2;
+                                y = PLAYER_Y;
+                            }
+                        }
                     }
                 }
             }
+            player_hit = 0;
+
             if (lives > 0) {
+                tmp0 = PLAY_LEFT;
+                tmp1 = PLAY_RIGHT;
+                if (dual_fire == 1) {
+                    tmp0 = PLAY_LEFT + 8;
+                    tmp1 = PLAY_RIGHT - 8;
+                }
                 if (key_down(LEFT)) {
                     x -= PLAYER_SPEED;
                 }
                 if (key_down(RIGHT)) {
                     x += PLAYER_SPEED;
                 }
-                if (key_down(UP)) {
-                    y -= PLAYER_SPEED - 1;
+                if (x < tmp0) {
+                    x = tmp0;
                 }
-                if (key_down(DOWN)) {
-                    y += PLAYER_SPEED - 1;
+                if (x > tmp1) {
+                    x = tmp1;
                 }
-                if (x < PLAY_LEFT) {
-                    x = PLAY_LEFT;
-                }
-                if (x > PLAY_RIGHT) {
-                    x = PLAY_RIGHT;
-                }
-                if (y < PLAYER_MIN_Y) {
-                    y = PLAYER_MIN_Y;
-                }
-                if (y > PLAYER_MAX_Y) {
-                    y = PLAYER_MAX_Y;
-                }
+                y = PLAYER_Y;
                 player_x = x;
 
-                v1 = 0;
-                if (key_pressed(FIRE)) {
-                    v1 = 1;
-                }
-                if (key_down(FIRE)) {
-                    if (shot_cd == 0) {
-                        v1 = 1;
+                tmp2 = 0;
+                if (invuln > 0) {
+                    if (invuln % 8 < 4) {
+                        tmp2 = 1;
                     }
                 }
-                if (v1 == 1) {
-                    if (player_shots < MAX_PLAYER_SHOTS) {
-                        player_shots += 1;
-                        if (dual_fire > 0) {
-                            shot_cd = 7;
-                        } else {
-                            shot_cd = 11;
+                if (tmp2 == 1) {
+                    graph = 0;
+                } else {
+                    tmp3 = SPR_SHIP;
+                    if (v0 > 3) {
+                        tmp3 = SPR_SHIP2;
+                    }
+                    if (dual_fire == 1) {
+                        graph = 0;
+                        draw_sprite(tmp3, x - 8, y);
+                        draw_sprite(tmp3, x + 8, y);
+                    } else {
+                        graph = tmp3;
+                    }
+                }
+
+                // Fire only during active combat (game_state == 2)
+                if (game_state == 2) {
+                    v1 = 0;
+                    if (key_pressed(FIRE)) {
+                        v1 = 1;
+                    }
+                    if (key_down(FIRE)) {
+                        if (shot_cd == 0) {
+                            v1 = 1;
                         }
-                        spawn(PlayerShot, x, y - 14);
-                        play_sound(SFX_SHOT);
+                    }
+                    if (v1 == 1) {
+                        if (dual_fire == 1) {
+                            if (player_shots <= MAX_PLAYER_SHOTS - 2) {
+                                player_shots += 2;
+                                shots_fired += 2;
+                                shot_cd = 7;
+                                spawn(PlayerShot, x - 8, y - 10);
+                                spawn(PlayerShot, x + 8, y - 10);
+                                play_sound(SFX_SHOT);
+                            }
+                        } else {
+                            if (player_shots < 2) {
+                                player_shots += 1;
+                                shots_fired += 1;
+                                shot_cd = 7;
+                                spawn(PlayerShot, x, y - 10);
+                                play_sound(SFX_SHOT);
+                            }
+                        }
                     }
                 }
             }
@@ -102,39 +137,33 @@ ENTITY Player {
 
 ENTITY PlayerShot {
     ON_CREATE {
-        if (dual_fire > 0) {
-            graph = SPR_TWIN_SHOT;
-            v0 = TWIN_SHOT_SPEED;
-        } else {
-            graph = SPR_PLAYER_SHOT;
-            v0 = SHOT_SPEED;
-        }
+        graph = SPR_PLAYER_SHOT;
+        v0 = SHOT_SPEED;
         v1 = 0;
     }
 
     ON_UPDATE {
-        if (game_state != 1) {
+        if (game_state != 2) {
             if (player_shots > 0) {
                 player_shots -= 1;
             }
             destroy();
         } else {
-            if (v1 > 0) {
+            y -= v0;
+            if (y < STAR_TOP) {
                 if (player_shots > 0) {
                     player_shots -= 1;
                 }
                 destroy();
             } else {
-                y -= v0;
-                if (y < STAR_TOP) {
+                f_arg0 = x;
+                f_arg1 = y;
+                call(check_shot_hit_formation);
+                if (f_ret == 1) {
                     if (player_shots > 0) {
                         player_shots -= 1;
                     }
                     destroy();
-                } else {
-                    if (collision(Enemy)) {
-                        v1 = 1;
-                    }
                 }
             }
         }

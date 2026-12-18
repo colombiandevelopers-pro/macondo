@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if MACO_FULL_ARRAYS
 // Modular Macondo chess game. See README.md for rule and port limitations.
 #include "constants.maco"
 #include "modules/state.maco"
@@ -53,3 +55,6 @@ WORLD {
     spawn(ChessBackground, 0, 0);
     spawn(VictoryQuote, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

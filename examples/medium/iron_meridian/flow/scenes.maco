@@ -76,6 +76,8 @@ FUNCTION start_level() {
     invuln = INVULN_FRAMES;
     shot_timer = 0;
     boss_hit_cd = 0;
+    boss_engaged = 0;
+    prev_y = PLAYER_Y;
     clear_timer = 0;
     if (level == 0) {
         level_start_x = LEVEL1_START_X;

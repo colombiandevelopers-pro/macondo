@@ -1,6 +1,6 @@
-// Nebula Vanguard: resource IDs, viewport metrics and HUD layout.
+// Nebula Vanguard: resource IDs, viewport metrics, formation layout and HUD.
 // All gameplay coordinates are expressed in the engine's 320x240 virtual grid;
-// the native ports scale text and centre sprites to their own resolution.
+// native ports scale text and centre sprites to their own resolution.
 
 #define FONT_MAIN 1
 #define SPR_SHIP 10
@@ -21,170 +21,170 @@
 #define SPR_STAR_NEAR 25
 #define SPR_STARFIELD_1 26
 #define SPR_STARFIELD_2 27
+#define SPR_CAPTURED 28
+#define SPR_BOSS_HIT1 29
+#define SPR_BOSS_HIT2 33
+#define SPR_TRACTOR1 34
+#define SPR_TRACTOR2 35
+#define SPR_FLAG_1 36
+#define SPR_FLAG_5 37
 
 #define TILE_SPACE 30
 #define MAP_STAGE_1 31
 #define MAP_STAGE_2 32
 
-// Audio IDs.  The small tone ports use one effect channel and alias all
-// actions to the same asset; PCM ports get one file per action.
+// Audio IDs.
 #if MACONDO_LOW_RESOURCE
 #define SFX_SHOT 40
 #define SFX_HIT 40
 #define SFX_BOOM 40
 #define SFX_POWER 40
 #define SFX_CLEAR 40
+#define SFX_BOSS_HIT 40
+#define SFX_TRACTOR 40
 #else
 #define SFX_SHOT 40
 #define SFX_HIT 41
 #define SFX_BOOM 42
 #define SFX_POWER 43
 #define SFX_CLEAR 44
+#define SFX_BOSS_HIT 45
+#define SFX_TRACTOR 46
 #endif
 #define MUSIC_THEME 50
 
-// Logical viewport used by the game.  CAM_BASE is the native camera offset
-// (MACO_CAM_Y) when a Tiled map is active; adding it to y makes the same script
-// place actors at the same screen row on every port.
+// Logical viewport used by the game.
 #if MACONDO_GB || MACONDO_GBC || MACONDO_GG
 #define VIEW_W 160
 #define VIEW_H 144
 #define CAM_BASE 96
 #define STAR_COUNT 1
-#define PLAY_RIGHT 136
+#define PLAY_RIGHT 144
 #define STAR_RIGHT 152
 #elif MACONDO_NGPC
-// Neo Geo Pocket Color: 160x152 view; the shared camera shows world rows 88..240.
 #define VIEW_W 160
 #define VIEW_H 152
 #define CAM_BASE 88
 #define STAR_COUNT 1
-#define PLAY_RIGHT 136
+#define PLAY_RIGHT 144
 #define STAR_RIGHT 152
 #elif MACONDO_SMS
 #define VIEW_W 256
 #define VIEW_H 192
 #define CAM_BASE 48
 #define STAR_COUNT 1
-#define PLAY_RIGHT 232
+#define PLAY_RIGHT 240
 #define STAR_RIGHT 248
 #elif MACONDO_PCE
 #define VIEW_W 256
 #define VIEW_H 224
 #define CAM_BASE 16
 #define STAR_COUNT 1
-#define PLAY_RIGHT 232
+#define PLAY_RIGHT 240
 #define STAR_RIGHT 248
 #elif MACONDO_GENESIS
 #define VIEW_W 320
 #define VIEW_H 224
 #define CAM_BASE 16
 #define STAR_COUNT 1
-#define PLAY_RIGHT 296
+#define PLAY_RIGHT 304
 #define STAR_RIGHT 312
 #elif MACONDO_GBA
 #define VIEW_W 240
 #define VIEW_H 160
 #define CAM_BASE 80
-#define STAR_COUNT 4
-#define PLAY_RIGHT 216
+#define STAR_COUNT 3
+#define PLAY_RIGHT 224
 #define STAR_RIGHT 232
 #elif MACONDO_NES
 #define VIEW_W 256
 #define VIEW_H 240
 #define CAM_BASE 0
 #define STAR_COUNT 1
-#define PLAY_RIGHT 232
+#define PLAY_RIGHT 240
 #define STAR_RIGHT 248
 #elif MACONDO_SNES
 #define VIEW_W 256
 #define VIEW_H 224
 #define CAM_BASE 0
-#define STAR_COUNT 4
-#define PLAY_RIGHT 232
+#define STAR_COUNT 3
+#define PLAY_RIGHT 240
 #define STAR_RIGHT 248
 #else
-// Desktop uses a repeating sprite layer instead of decorative star actors.
 #define VIEW_W 320
 #define VIEW_H 240
 #define CAM_BASE 0
 #define STAR_COUNT 0
-#define PLAY_RIGHT 296
+#define PLAY_RIGHT 304
 #define STAR_RIGHT 312
 #endif
 
-#define PLAY_LEFT 24
+#define PLAY_LEFT 16
 #define PLAY_TOP (CAM_BASE + 24)
-#define PLAYER_Y (CAM_BASE + VIEW_H - 28)
-#define PLAYER_MIN_Y (CAM_BASE + VIEW_H - 56)
-#define PLAYER_MAX_Y (CAM_BASE + VIEW_H - 22)
-#if VIEW_W <= 176
-#define STAR_TOP (CAM_BASE + 20)
-#else
+#define PLAYER_Y (CAM_BASE + VIEW_H - 22)
+#define BOTTOM_HUD_Y (CAM_BASE + VIEW_H - 10)
 #define STAR_TOP (CAM_BASE + 16)
-#endif
 #define STAR_BOTTOM (CAM_BASE + VIEW_H - 8)
 
-// Eight-actor ports (GB, GBC, NGPC, NES, SMS, GG, PCE, Genesis) run at the
-// 8-entity ceiling.  With one parallax star, they support 2 simultaneous player
-// shots plus 2 enemies (or 1 enemy + 1 pod) and 1 enemy shot = 8 slots.
-#if MACONDO_DESKTOP || MACONDO_GBA || MACONDO_SNES
-#define FX_ACTORS 1
-#define MAX_ENEMIES 3
-#define MAX_PLAYER_SHOTS 3
+// Formation sizing & OAM sprite budget per target.
+// 8-bit consoles share OAM between formation draw_sprite() calls and entities
+// (player, shots, star), so OAM_DRAW_CAP leaves guaranteed headroom for shots.
+#if MACO_FULL_ARRAYS
+#define FORM_MAX 40
+#define FORM_LAST 39
+#define FORM_COLS 10
+#define FORM_STEP_X 22
+#define FORM_STEP_Y 18
+#define FORM_TOP (CAM_BASE + 36)
+#define OAM_DRAW_CAP 40
+#define MAX_ENEMY_SHOTS 4
 #else
-#define FX_ACTORS 0
-#define MAX_ENEMIES 2
-#define MAX_PLAYER_SHOTS 2
+#define FORM_MAX 12
+#define FORM_LAST 11
+#define FORM_COLS 4
+#if VIEW_W <= 176
+#define FORM_STEP_X 24
+#define OAM_DRAW_CAP 4
+#define MAX_ENEMY_SHOTS 1
+#else
+#define FORM_STEP_X 36
+#define OAM_DRAW_CAP 6
+#define MAX_ENEMY_SHOTS 2
+#endif
+#define FORM_STEP_Y 18
+#define FORM_TOP (CAM_BASE + 28)
 #endif
 
-#define STAGE_QUOTA 10
+#define MAX_PLAYER_SHOTS 4
 #define PLAYER_SPEED 3
-#define SHOT_SPEED 6
-#define TWIN_SHOT_SPEED 8
+#define SHOT_SPEED 7
 #define ENEMY_SHOT_SPEED 3
 #define START_LIVES 3
-#define INVULN_FRAMES 96
-#define DUAL_FIRE_FRAMES 360
+#define INVULN_FRAMES 90
 
-// HUD coordinates are virtual-pixel positions.  On 160-pixel text grids the
-// labels move to two compact rows; wider ports keep the single-row layout.
+// HUD coordinates
 #if VIEW_W <= 176
+#define HUD_1UP_X 8
+#define HUD_1UP_Y 2
 #define HUD_SCORE_X 8
-#define HUD_SCORE_Y 4
-#define HUD_SCORE_VALUE_X 64
-#define HUD_LIVES_X 8
-#define HUD_LIVES_Y 12
-#define HUD_LIVES_VALUE_X 64
-#define HUD_STAGE_X 88
-#define HUD_STAGE_Y 12
-#define HUD_STAGE_VALUE_X 136
-#elif MACONDO_NES
+#define HUD_SCORE_Y 10
+#define HUD_HI_LBL_X 80
+#define HUD_HI_VAL_X 104
+#define HUD_STAGE_X 80
+#define HUD_STAGE_Y 10
+#define HUD_STAGE_VAL_X 128
+#else
+#define HUD_1UP_X 16
+#define HUD_1UP_Y 4
 #define HUD_SCORE_X 16
-#define HUD_SCORE_Y 8
-#define HUD_SCORE_VALUE_X 64
-#define HUD_LIVES_X 120
-#define HUD_LIVES_Y 8
-#define HUD_LIVES_VALUE_X 168
-#define HUD_STAGE_X 192
-#define HUD_STAGE_Y 8
-#define HUD_STAGE_VALUE_X 240
-#else
-#define HUD_SCORE_X 8
-#define HUD_SCORE_Y 4
-#define HUD_SCORE_VALUE_X 64
-#define HUD_LIVES_X 128
-#define HUD_LIVES_Y 4
-#define HUD_LIVES_VALUE_X 192
-#define HUD_STAGE_X 232
+#define HUD_SCORE_Y 12
+#define HUD_HI_LBL_X (VIEW_W / 2 - 32)
+#define HUD_HI_VAL_X (VIEW_W / 2 - 24)
+#define HUD_STAGE_X (VIEW_W - 64)
 #define HUD_STAGE_Y 4
-#define HUD_STAGE_VALUE_X 292
+#define HUD_STAGE_VAL_X (VIEW_W - 24)
 #endif
-#define HUD_TITLE_Y 64
-#define HUD_PROMPT_Y 136
-#define HUD_MESSAGE_Y 96
-#if VIEW_W <= 176
-#define HUD_HI_Y (HUD_PROMPT_Y - 16)
-#else
-#define HUD_HI_Y 156
-#endif
+
+#define HUD_TITLE_Y (CAM_BASE + 48)
+#define HUD_MESSAGE_Y (CAM_BASE + VIEW_H / 2 - 8)
+#define HUD_PROMPT_Y (CAM_BASE + VIEW_H - 44)

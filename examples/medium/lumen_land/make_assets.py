@@ -32,8 +32,8 @@ SPRITE_COLORS = {
     'O': (224, 128, 24), 'N': (248, 248, 248), 'K': (24, 24, 32),
 }
 MONO_SPRITE_COLORS = {
-    ' ': MAGENTA, 'R': (85, 85, 85), 'W': (255, 255, 255), 'B': (85, 85, 85),
-    'G': (170, 170, 170), 'D': (85, 85, 85), 'Y': (255, 255, 255),
+    ' ': MAGENTA, 'R': (170, 170, 170), 'W': (255, 255, 255), 'B': (170, 170, 170),
+    'G': (170, 170, 170), 'D': (0, 0, 0), 'Y': (255, 255, 255),
     'O': (170, 170, 170), 'N': (255, 255, 255), 'K': (0, 0, 0),
 }
 
@@ -44,209 +44,211 @@ TILE_COLORS = {
     'G': (88, 208, 72), 'g': (32, 136, 48),
     'W': (255, 255, 255), 'w': (180, 216, 240),
     'Y': (248, 216, 40), 'U': (64, 136, 240),
+    'b': (32, 88, 176), 'K': (24, 28, 40),
 }
 MONO_TILE_COLORS = {
     '.': None, 'D': (170, 170, 170), 'd': (85, 85, 85), 'T': (170, 170, 170),
     'G': (170, 170, 170), 'g': (85, 85, 85), 'W': (255, 255, 255),
     'w': (170, 170, 170), 'Y': (255, 255, 255), 'U': (85, 85, 85),
+    'b': (0, 0, 0), 'K': (0, 0, 0),
 }
 
 HERO_TOP = [
-    "................",
-    "....RRRRRR......",
-    "...RRRRRRRR.....",
-    "...RWWWWWWRR....",
-    "...RWWBWWBWR....",
-    "...RWWWWWWWR....",
-    "....WWWWWW......",
-    "...BBBBBBBB.....",
-    "..BBBBBBBBBB....",
-    "..BBWWBBWWBB....",
-    "..BBBBBBBBBB....",
-    "...BBBBBBBB.....",
+    ".....KKKKKK.....",
+    "....KRRRRRRK....",
+    "...KRRRRRRRRKK..",
+    "...KWWWWWWWWWK..",
+    "...KWKWKWKWWK...",
+    "...KWWWWWWWWK...",
+    "....KWWWRRWK....",
+    "....KKRRRRKK....",
+    "..KRRRRWWRRRRK..",
+    "..KRRWWWWWWRRK..",
+    "..KRRRRRRRRRRK..",
+    "...KKRRRRRRKK...",
 ]
 HERO_LEGS = {
-    'idle': ["....BB..BB......", "....BB..BB......", "...WWW..WWW.....", "................"],
-    'walk1': ["....BB..BB......", "...BB....BB.....", "..WWW....WWW....", "................"],
-    'walk2': ["....BB..BB......", ".....BBBB.......", "....WWWWWW......", "................"],
-    'jump': ["....BBBBBB......", "...BB....BB.....", "..WWW....WWW....", "................"],
+    'idle': ["....KRR..RRK....", "....KRR..RRK....", "...KWWK..KWWK...", "....KK....KK...."],
+    'walk1': ["....KRR..RRK....", "...KRRK..KRRK...", "..KWWK....KWWK..", "...KK......KK..."],
+    'walk2': ["....KRR..RRK....", ".....KRRRRK.....", "....KWWWWWWK....", ".....KKKKKK....."],
+    'jump': ["...KRRRRRRRRK...", "..KRRK....KRRK..", "..KWWK....KWWK..", "...KK......KK..."],
 }
 BLOB_BODY = [
     "................",
-    "................",
-    ".....GGGGGG.....",
-    "...GGGGGGGGGG...",
-    "..GGWWGGGGWWGG..",
-    ".GGGWGGGGGGWGGG.",
-    ".GGGGGGGGGGGGGG.",
-    ".GGDDDDDDDDDDGG.",
-    ".GGDDDDDDDDDDGG.",
-    "..GGGGGGGGGGGG..",
-    "...GG.GGGG.GG...",
-    "....D..DD..D....",
+    ".....KKKKKK.....",
+    "...KKGGGGGGKK...",
+    "..KGGWWGGGGGGK..",
+    ".KGGWGGKKGGKKGK.",
+    ".KGGGGKWKGGKWKG.",
+    ".KGGGGGGGGGGGGK.",
+    ".KGGGGGGGGGGGGK.",
+    ".KGGKKKKKKKKGGK.",
+    "..KGGGGGGGGGGK..",
+    "...KGGKKKKGGK...",
+    "....KKGGGGKK....",
 ]
 BLOB_FEET = {
-    'walk1': ["...DD..DD..DD...", "..DDD..DD..DDD..", ".DDDD..DD..DDDD.", "................"],
-    'walk2': ["..DD..DD..DD....", ".DDD..DD..DDD...", "DDDD..DD..DDDD..", "................"],
+    'walk1': ["...KGGK..KGGK...", "..KGGGK..KGGGK..", ".KGGGGK..KGGGGK.", "..KKKK....KKKK.."],
+    'walk2': ["....KGGGGGGK....", "...KGGGGGGGGK...", "..KGGGGGGGGGGK..", "...KKKKKKKKKK..."],
 }
 HOPPER1 = [
-    "................",
-    ".......WW.......",
-    ".....RRRRRR.....",
-    "...RRRRWWWRRR...",
-    "..RRRWWWWWWWRR..",
-    "..RRWWWRRRWWWR..",
-    ".RRRRRRRRRRRRRR.",
-    ".RRYYRRRRRRYYRR.",
-    "..RRRRRRRRRRRR..",
-    "...RRRRRRRRRR...",
-    "....RR....RR....",
-    "...YYY....YYY...",
-    "..YYY......YYY..",
-    "................",
+    "......KKKK......",
+    ".....KWWWWK.....",
+    "....KRRRRRRK....",
+    "...KRRRWWWRRK...",
+    "..KRRWWWWWWWRK..",
+    "..KRKWWRRKWWWRK."[:16],
+    ".KRRRRRRRRRRRRK.",
+    ".KRRRRRRRRRRRRK.",
+    "..KRRWWWWWWRRK..",
+    "...KKRRRRRRKK...",
+    "....KRR..RRK....",
+    "...KWWK..KWWK...",
+    "..KWWK....KWWK..",
+    "...KK......KK...",
     "................",
     "................",
 ]
 HOPPER2 = [
-    "................",
-    "................",
-    ".......WW.......",
-    ".....RRRRRR.....",
-    "...RRRRWWWRRR...",
-    "..RRRWWWWWWWRR..",
-    "..RRWWWRRRWWWR..",
-    ".RRRRRRRRRRRRRR.",
-    ".RRYYRRRRRRYYRR.",
-    "..RRRRRRRRRRRR..",
-    "...RRRRRRRRRR...",
-    "....RR....RR....",
-    "....YYY..YYY....",
-    "....YYY..YYY....",
+    "......KKKK......",
+    ".....KWWWWK.....",
+    "....KRRRRRRK....",
+    "...KRRRWWWRRK...",
+    "..KRRWWWWWWWRK..",
+    "..KRKWWRRKWWRK..",
+    ".KRRRRRRRRRRRRK.",
+    ".KRRRRRRRRRRRRK.",
+    "..KRRWWWWWWRRK..",
+    "...KKRRRRRRKK...",
+    "....KRR..RRK....",
+    "....KWW..WWK....",
+    "....KWW..WWK....",
+    ".....KK..KK.....",
     "................",
     "................",
 ]
 
 COIN = [
-    "................",
-    "......YYYY......",
-    "....YYWWWWYY....",
-    "...YYWWYYWWYY...",
-    "...YWWYYYYWWY...",
-    "...YWWYYYYWWY...",
-    "...YWWYYYYWWY...",
-    "...YWWYYYYWWY...",
-    "...YWWYYYYWWY...",
-    "...YWWYYYYWWY...",
-    "...YYWWYYWWYY...",
-    "....YYWWWWYY....",
-    "......YYYY......",
+    ".....KKKKKK.....",
+    "....KYYYYYYK....",
+    "...KYWWWWWWYK...",
+    "..KYWWYYYYWWYK..",
+    "..KYWYYWWYYWYK..",
+    "..KYWYYWWYYWYK..",
+    "..KYWYYWWYYWYK..",
+    "..KYWYYWWYYWYK..",
+    "..KYWYYWWYYWYK..",
+    "..KYWWYYYYWWYK..",
+    "...KYWWWWWWYK...",
+    "....KYYYYYYK....",
+    ".....KKKKKK.....",
     "................",
     "................",
     "................",
 ]
 COIN_NARROW = [
-    "................",
-    ".......YY.......",
-    "......YWWY......",
-    "......YWYY......",
-    "......YWYY......",
-    "......YWYY......",
-    "......YWYY......",
-    "......YWYY......",
-    "......YWYY......",
-    "......YWYY......",
-    "......YWYY......",
-    "......YWWY......",
-    ".......YY.......",
+    "......KKKK......",
+    ".....KYYYYK.....",
+    "....KYWWWWYK....",
+    "....KYWYYWYK....",
+    "....KYWYYWYK....",
+    "....KYWYYWYK....",
+    "....KYWYYWYK....",
+    "....KYWYYWYK....",
+    "....KYWYYWYK....",
+    "....KYWYYWYK....",
+    "....KYWWWWYK....",
+    ".....KYYYYK.....",
+    "......KKKK......",
     "................",
     "................",
     "................",
 ]
 COIN_TINY = [
-    "................",
-    "................",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
+    ".......KK.......",
+    "......KYYK......",
+    "......KWWK......",
+    "......KYYK......",
+    "......KYYK......",
+    "......KWWK......",
+    "......KYYK......",
+    "......KYYK......",
+    "......KWWK......",
+    "......KYYK......",
+    "......KYYK......",
+    "......KYYK......",
+    ".......KK.......",
     "................",
     "................",
     "................",
 ]
 STAR_GEM = [
-    "................",
-    ".......YY.......",
-    "......YWWY......",
-    ".....YWWWWY.....",
-    ".YYYYWWWWWWYYYY.",
-    "..YYWWWWWWWWYY..",
-    "...YYWWWWWWYY...",
-    "....YWWWWWWY....",
-    "...YYWWYYWWYY...",
-    "..YYY..YY..YYY..",
-    ".YY..........YY.",
-    "................",
+    ".......KK.......",
+    "......KYYK......",
+    ".....KYWWYK.....",
+    ".KKKKYWWWWYKKKK.",
+    "KYYYYWWWWWWYYYYK",
+    ".KYYWWWWWWWWYYK.",
+    "..KYYWWWWWWYYK..",
+    "...KYWWWWWWYK...",
+    "..KYYWWKKWWYYK..",
+    ".KYYYK....KYYYK.",
+    ".KYYK......KYYK.",
+    "..KK........KK..",
     "................",
     "................",
     "................",
     "................",
 ]
 GOAL = [
-    "................",
-    "....WWWWWWWW....",
-    "...WWYYYYYYWW...",
-    "..WWYYWWWWYYWW..",
-    "..WYYWWWWWWYYW..",
-    "..WYYWWWWWWYYW..",
-    "..WYYWWWWWWYYW..",
-    "..WYYWWWWWWYYW..",
-    "..WYYWWWWWWYYW..",
-    "..WWYYWWWWYYWW..",
-    "...WWYYYYYYWW...",
-    "....WWWWWWWW....",
-    "......WWWW......",
-    "......WWWW......",
-    ".....WWWWWW.....",
+    "....KKKKKKKK....",
+    "...KWWWWWWWWK...",
+    "..KWYYYYYYYYWK..",
+    "..KWYWWWWWWYWK..",
+    "..KWYWYYYYWYWK..",
+    "..KWYWYWWYWYWK..",
+    "..KWYWYYYYWYWK..",
+    "..KWYWWWWWWYWK..",
+    "..KWYYYYYYYYWK..",
+    "...KWWWWWWWWK...",
+    "....KKWWWWKK....",
+    "......KWWK......",
+    "......KWWK......",
+    ".....KWWWWK.....",
+    "....KKKKKKKK....",
     "................",
 ]
 NODE = [
-    "................",
-    "......RRRR......",
-    "....RRWWWWRR....",
-    "...RWWWWWWWWR...",
-    "..RRWWWWWWWWRR..",
-    "..RWWWBBBBWWWR..",
-    "..RWWWBBBBWWWR..",
-    "..RWWWBBBBWWWR..",
-    "..RRWWWWWWWWRR..",
-    "...RWWWWWWWWR...",
-    "....RRWWWWRR....",
-    "......RRRR......",
+    ".....KKKKKK.....",
+    "...KKRRRRRRKK...",
+    "..KRRWWWWWWRRK..",
+    ".KRWWWWWWWWWWK..",
+    ".KRWWRRRRRRWWK..",
+    ".KRWWRWWWWRWWK..",
+    ".KRWWRWWWWRWWK..",
+    ".KRWWRRRRRRWWK..",
+    ".KRWWWWWWWWWWK..",
+    "..KRRWWWWWWRRK..",
+    "...KKRRRRRRKK...",
+    ".....KKKKKK.....",
     "................",
     "................",
     "................",
     "................",
 ]
 NODE_DONE = [
-    "................",
-    "......YYYY......",
-    "....YYWWWWYY....",
-    "...YWWWWWWWWY...",
-    "..YYWWGGGGWWYY..",
-    "..YWWGGGGGGWWY..",
-    "..YWWGGGGGGWWY..",
-    "..YWWGGGGGGWWY..",
-    "..YYWWGGGGWWYY..",
-    "...YWWWWWWWWY...",
-    "....YYWWWWYY....",
-    "......YYYY......",
+    ".....KKKKKK.....",
+    "...KKGGGGGGKK...",
+    "..KGGWWWWWWGGK..",
+    ".KGWWWWWWWWWWK..",
+    ".KGWGGGGGGGGWK..",
+    ".KGWGGWWWWGGWK..",
+    ".KGWGGWWWWGGWK..",
+    ".KGWGGGGGGGGWK..",
+    ".KGWWWWWWWWWWK..",
+    "..KGGWWWWWWGGK..",
+    "...KKGGGGGGKK...",
+    ".....KKKKKK.....",
     "................",
     "................",
     "................",
@@ -272,55 +274,67 @@ SPRITES = {
     'node_done.bmp': NODE_DONE,
 }
 
-GRASS = ["GGGGGGGGGGGGGGGG", "GgGGGgGGGGgGGGgG", "GGGGGGGGGGGGGGGG",
-         "GGgGGGGGgGGGGGgG", "GGGGGGGGGGGGGGGG", "GgGGGGgGGGGgGGGG",
-         "GGGGGGGGGGGGGGGG", "GGGGGGGGGGGGGGGG"] + ["DDDDDDDDDDDDDDDD"] * 8
-DIRT = ["DDDDDDDDDDDDDDDD", "DDDDdDDDDDDDdDDD", "DDDDDDDDdDDDDDDD",
-        "DDdDDDDDDDDDDDdD", "DDDDDDdDDDDdDDDD", "DDDDDDDDDDDDDDDD",
-        "dDDDdDDDDDdDDDDD", "DDDDDDDDdDDDDDDD"] * 2
-BRICK = ["YYYYYYYYYYYYYYYY", "YDDDDDDYDDDDDDDY", "YDDDDDDYDDDDDDDY",
-         "dddddddddddddddd"] * 4
+GRASS = [
+    "GGGGGGGG" * 2, "GgGGGGgG" * 2,
+    "GGGGGGGG" * 2, "GGgGGGGG" * 2,
+    "gGGGGgGG" * 2, "gggggggg" * 2,
+    "gDDDDgDD" * 2, "DDDDgDDD" * 2,
+    "DDDDDDDD" * 2, "DDdDDDDD" * 2,
+    "DDDDDDdD" * 2, "DDDDDDDD" * 2,
+    "dDDDdDDD" * 2, "DDDDDDDD" * 2,
+    "DDDDDdDD" * 2, "dddddddd" * 2,
+]
+DIRT = [
+    "DDDDDDDD" * 2, "DDDDdDDT" * 2, "DDDDDDDD" * 2,
+    "DDdDDDDD" * 2, "DDDDDDdD" * 2, "DDTDDDDD" * 2,
+    "dDDDdDDD" * 2, "DDDDDDDD" * 2,
+] * 2
+BRICK = [
+    "TTTTTTTT" * 2, "TDDDDDDd" * 2, "TDDDDDDd" * 2,
+    "dddddddd" * 2, "TTTTTTTT" * 2, "DDdTDDDD" * 2,
+    "DDdTDDDD" * 2, "dddddddd" * 2,
+] * 2
 BUSH = ["................", "................", "................", "................",
-        "......WWWW......", "....WWGGGGWW....", "...WGGGWWGGGW...",
-        "..WGGWWWWWWGGW..", ".WGWWWWWWWWWWGW.", ".WGWWWWWWWWWWGW.",
-        "WWGWWWWWWWWWWGWW", "WWWWWWWWWWWWWWWW", "gggggggggggggggg",
+        "......gGGg......", "....gGGGGGGg....", "...gGGGGGGGGg...",
+        "..gGGGGGGGGGGg..", ".gGGGGGGGGGGGGg.", ".gGGGGGGGGGGGGg.",
+        "gGGGGGGGGGGGGGGg", "gGGGGggggggGGGGg", "gggggggggggggggg",
         "................", "................", "................"]
 CLOUD = ["................", "................", "................", "................",
          "......WWWW......", "....WWWWWWWW....", "...WWWWWWWWWW...",
          "..WWWWWWWWWWWW..", ".WWWWWWWWWWWWWW.", ".WWWWWWWWWWWWWW.",
          "..wwwwwwwwwwww..", "...wwwwwwwwww...", "................",
          "................", "................", "................"]
-BLOCK = ["YYYYYYYYYYYYYYYY", "YDDDDDDDDDDDDDDY", "YDYYYYYYYYYYYYDY",
-         "YDYDDDDDDDDDDYDY", "YDYDDYYYYYYDDYDY", "YDYDYDDDDDDYDYDY",
-         "YDYDYDDDDDDYDYDY", "YDYDDDDDDDDDDYDY", "YDYDDDDYYDDDDYDY",
-         "YDYDDDDYYDDDDYDY", "YDYDDDDDDDDDDYDY", "YDYDDDDYYDDDDYDY",
-         "YDYDDDDDDDDDDYDY", "YDYYYYYYYYYYYYDY", "YDDDDDDDDDDDDDDY",
-         "YYYYYYYYYYYYYYYY"]
-PIPE = ["GGGGGGGGGGGGGGGG", "GggggggggggggggG", "GgGGGGGGGGGGGGgG",
-        "GgGGGGGGGGGGGGgG", "GgGGGGGGGGGGGGgG", "GGGGGGGGGGGGGGGG",
-        ".GgGGGGGGGGGGgG.", ".GgGGGGGGGGGGgG.", ".GgGGGGGGGGGGgG.",
-        ".GgGGGGGGGGGGgG.", ".GgGGGGGGGGGGgG.", ".GgGGGGGGGGGGgG.",
-        ".GgGGGGGGGGGGgG.", ".GgGGGGGGGGGGgG.", ".GgGGGGGGGGGGgG.",
-        ".GGGGGGGGGGGGGG."]
-WATER = ["UUUUUUUUUUUUUUUU", "UwwUUUUUUUUUwwUU", "UUUUUUwwUUUUUUUU",
-         "UUwwUUUUUUUwwUUU"] * 4
-GOAL = ["................", "................", "......YYYY......",
+BLOCK = ["dddddddddddddddd", "dYYYYYYYYYYYYYYd", "dYYYYYYYYYYYYYYd",
+         "dYYDDDDDDDDDDYYd", "dYYDDYYYYYYDDYYd", "dYYDYDDDDDDYDYYd",
+         "dYYDYDDDDDDYDYYd", "dYYDDDDYYDDDDYYd", "dYYDDDDYYDDDDYYd",
+         "dYYDDDDDDDDDDYYd", "dYYDDDDYYDDDDYYd", "dYYDDDDYYDDDDYYd",
+         "dYYDDDDDDDDDDYYd", "dYYDDDDDDDDDDYYd", "dDDDDDDDDDDDDDDd",
+         "dddddddddddddddd"]
+PIPE = ["gggggggggggggggg", "gGGGGGGGGGGGGGGg", "gGGGGGGGGGGGGGGg",
+        "gGGGGGGGGGGGGGGg", "gggggggggggggggg", "gggggggggggggggg",
+        ".gGGGGGGGGGGGGg.", ".gGGGGGGGGGGGGg.", ".gGGGGGGGGGGGGg.",
+        ".gGGGGGGGGGGGGg.", ".gGGGGGGGGGGGGg.", ".gGGGGGGGGGGGGg.",
+        ".gGGGGGGGGGGGGg.", ".gGGGGGGGGGGGGg.", ".gGGGGGGGGGGGGg.",
+        ".gggggggggggggg."]
+WATER = ["wwwwwwww" * 2, "UUwwUUUU" * 2, "UUUUwwww" * 2,
+         "UUwwUUUU" * 2] * 4
+GOAL = ["................", "......YYYY......", ".....YWWWWY.....",
         "....YYWWWWYY....", "...YYWWWWWWYY...", "..YYWWWWWWWWYY..",
-        "..YWWWWWWWWWWY..", "..YWWWWWWWWWWY..", "..YWWWWWWWWWWY..",
-        "..YWWWWWWWWWWY..", "..YYWWWWWWWWYY..", "...YYWWWWWWYY...",
-        "....YYWWWWYY....", "......YYYY......", "................",
+        "..YWWWYYYYWWWY..", "..YWWWYYYYWWWY..", "..YWWWYYYYWWWY..",
+        "..YYWWWWWWWWYY..", "...YYWWWWWWYY...", "....YYWWWWYY....",
+        ".....YWWWWY.....", "......YYYY......", "................",
         "................"]
 PATH = ["TTTTTTTTTTTTTTTT", "TDDDDDDTDDDDDDDT", "TTTTTDDTTTTTTDDT",
         "TTDDTTTTTTTTTTTT"] * 4
-HILL = ["......GGGG......", "....GGGGGGGG....", "...GGGgGGgGGG...",
-        "..GGgGGGGGGgGG..", ".GGGGGGgGGGGGGG.", ".GgGGGGGGGGGgGG.",
-        "GGGGGGgGGGGGGGGG", "GGgGGGGGGGGGgGGG", "DDDDDDDDDDDDDDDD",
-        "DDDDdDDDDDDDdDDD", "DDDDDDDDdDDDDDDD", "DDdDDDDDDDDDDDdD",
-        "DDDDDDdDDDDdDDDD", "DDDDDDDDDDDDDDDD", "dDDDdDDDDDdDDDDD",
-        "DDDDDDDDdDDDDDDD"]
-FLOWER = ["................", "................", "................", "......YY........",
-          ".....YWYY.......", "......YY........", ".......G........", ".......G........",
-          ".......G........", "......GGG.......", ".......G........", "................",
+HILL = ["......gGGg......", "....gGGGGGGg....", "...gGGGGGGGGg...",
+        "..gGGGGGGGGGGg..", ".gGGGGgGGgGGGGg.", ".gGGgGGGGGGgGGg.",
+        "gGGGGGGGGGGGGGGg", "gggggggggggggggg", "DDDDDDDDDDDDDDDD",
+        "DDDDDDDDDDDDDDDD", "DDDDDDDDDDDDDDDD", "DDDDDDDDDDDDDDDD",
+        "DDDDDDDDDDDDDDDD", "DDDDDDDDDDDDDDDD", "DDDDDDDDDDDDDDDD",
+        "DDDDDDDDDDDDDDDD"]
+FLOWER = ["................", "................", ".......YY.......", "......YWWY......",
+          ".....YWYYWY.....", "......YWWY......", ".......YY.......", ".......Y........",
+          ".......G........", "......GGG.......", ".......G........", "......GGG.......",
           "................", "................", "................", "................"]
 TILES = [GRASS, DIRT, BRICK, BUSH, CLOUD, BLOCK, PIPE, WATER, GOAL, PATH, HILL, FLOWER]
 # Water (7) is intentionally non-solid so falling into a water gap hurts/respawns.
@@ -475,15 +489,15 @@ def sky_strip(path: Path, tint, kind: str):
 MUSIC = [
     (523, 6), (659, 6), (784, 6), (659, 6), (523, 6), (587, 6), (659, 12),
     (784, 6), (880, 6), (1047, 6), (880, 6), (784, 6), (659, 6), (587, 12),
-    (523, 6), (587, 6), (659, 6), (784, 6), (880, 6), (784, 6), (659, 6), (523, 6),
+    (659, 6), (784, 6), (880, 6), (1047, 6), (880, 6), (784, 6), (659, 12),
     (587, 6), (659, 6), (784, 6), (659, 6), (587, 6), (494, 6), (523, 12),
-    (0, 6), (0, 6),
+    (0, 6),
 ]
-COIN = [(1319, 3), (1760, 6)]
-JUMP = [(440, 2), (659, 3), (880, 3)]
-HIT = [(220, 4), (165, 5)]
-STOMP = [(392, 2), (587, 3), (880, 3)]
-GOAL_SFX = [(659, 5), (784, 5), (1047, 5), (1319, 10)]
+COIN = [(1319, 2), (1760, 5)]
+JUMP = [(392, 2), (587, 2), (880, 3)]
+HIT = [(240, 3), (175, 4), (130, 5)]
+STOMP = [(330, 2), (523, 2), (784, 3)]
+GOAL_SFX = [(523, 4), (659, 4), (784, 4), (1047, 6), (1319, 12)]
 
 
 def main():
@@ -522,8 +536,29 @@ def main():
     sky_strip(ASSETS / 'sky_far.png', (136, 196, 244), 'far')
     sky_strip(ASSETS / 'sky_mid.png', (232, 244, 255), 'mid')
     sky_strip(ASSETS / 'sky_near.png', (255, 255, 255), 'near')
-    png(ASSETS / 'sky_blue.png',
-        [[(88, 176, 248, 255)] * 320 for _ in range(240)])
+    sky_rows = []
+    for y in range(240):
+        r = 36 + (y * 64) // 240
+        g = 86 + (y * 102) // 240
+        b = 176 + (y * 74) // 240
+        row = []
+        for x in range(320):
+            dx, dy = x - 268, y - 42
+            dist2 = dx * dx + dy * dy
+            if dist2 <= 169:
+                # Moon disc with soft crater shading.
+                if (dx - 4) * (dx - 4) + (dy + 3) * (dy + 3) <= 100:
+                    row.append((252, 248, 224, 255))
+                else:
+                    row.append((224, 228, 210, 255))
+            elif dist2 <= 360:
+                row.append((min(255, r + 28), min(255, g + 28), min(255, b + 24), 255))
+            elif y < 110 and (x * 17 + y * 31) % 211 == 0:
+                row.append((236, 244, 255, 255))
+            else:
+                row.append((r, g, b, 255))
+        sky_rows.append(row)
+    png(ASSETS / 'sky_blue.png', sky_rows)
 
     tones(ASSETS / 'theme.m8t', MUSIC, 'Lumen Land looping theme')
     tones(ASSETS / 'coin.m8t', COIN, 'coin pickup')

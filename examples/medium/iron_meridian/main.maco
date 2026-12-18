@@ -1,3 +1,5 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
 // IRON MERIDIAN
 // An original run-and-gun inspired by the NES-era commando games.  Two
 // sectors, auto-fire in eight directions, spread weapon, one-hit deaths and a
@@ -26,6 +28,8 @@ int weapon = 1;           // 1 rifle, 2 spread
 int weapon_timer = 0;
 int boss_hp = 0;
 int boss_hit_cd = 0;
+int boss_engaged = 0;
+int prev_y = PLAYER_Y;
 int level_complete = 0;
 int clear_timer = 0;
 int level_start_x = LEVEL1_START_X;
@@ -40,11 +44,13 @@ int shot_y = 0;
 ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
 ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
 ASSET sprite SPR_HERO_WALK2 "assets/gb/hero_walk2.bmp";
+ASSET sprite SPR_HERO_JUMP "assets/gb/hero_jump.bmp";
 ASSET sprite SPR_BULLET "assets/gb/bullet.bmp";
 ASSET sprite SPR_ENEMY_BULLET "assets/gb/enemy_bullet.bmp";
 ASSET sprite SPR_SOLDIER1 "assets/gb/soldier1.bmp";
 ASSET sprite SPR_SOLDIER2 "assets/gb/soldier2.bmp";
 ASSET sprite SPR_DRONE1 "assets/gb/drone1.bmp";
+ASSET sprite SPR_DRONE2 "assets/gb/drone2.bmp";
 ASSET sprite SPR_TURRET "assets/gb/turret.bmp";
 ASSET sprite SPR_PICKUP_SPREAD "assets/gb/pickup_spread.bmp";
 ASSET sprite SPR_PICKUP_LIFE "assets/gb/pickup_life.bmp";
@@ -53,11 +59,13 @@ ASSET sprite SPR_BOSS "assets/gb/boss.bmp";
 ASSET sprite SPR_HERO_IDLE "assets/hero_idle.bmp";
 ASSET sprite SPR_HERO_WALK1 "assets/hero_walk1.bmp";
 ASSET sprite SPR_HERO_WALK2 "assets/hero_walk2.bmp";
+ASSET sprite SPR_HERO_JUMP "assets/hero_jump.bmp";
 ASSET sprite SPR_BULLET "assets/bullet.bmp";
 ASSET sprite SPR_ENEMY_BULLET "assets/enemy_bullet.bmp";
 ASSET sprite SPR_SOLDIER1 "assets/soldier1.bmp";
 ASSET sprite SPR_SOLDIER2 "assets/soldier2.bmp";
 ASSET sprite SPR_DRONE1 "assets/drone1.bmp";
+ASSET sprite SPR_DRONE2 "assets/drone2.bmp";
 ASSET sprite SPR_TURRET "assets/turret.bmp";
 ASSET sprite SPR_PICKUP_SPREAD "assets/pickup_spread.bmp";
 ASSET sprite SPR_PICKUP_LIFE "assets/pickup_life.bmp";
@@ -120,3 +128,6 @@ WORLD {
 #endif
     spawn(Controller, 0, 0);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

@@ -87,12 +87,23 @@ ENTITY Drone {
                 bullet_vy = 2;
                 spawn(EnemyBullet, x, y + 12);
             }
+            flip = 0;
+            if (v0 < 0) {
+                flip = 1;
+            }
             graph = SPR_DRONE1;
+            if (v1 % 8 >= 4) {
+                graph = SPR_DRONE2;
+            }
             if (collision(Bullet)) {
                 destroy_entities(Bullet);
                 score += 150;
                 play_sound(SFX_HIT);
                 destroy();
+            } else {
+                if (collision(Player)) {
+                    player_hit = 1;
+                }
             }
         }
     }
@@ -134,7 +145,8 @@ ENTITY Turret {
                 play_sound(SFX_HIT);
                 if (v0 < 1) {
                     score += 300;
-                        destroy();
+                    play_sound(SFX_EXPLODE);
+                    destroy();
                 }
             }
         }
@@ -157,13 +169,19 @@ ENTITY Boss {
             graph = SPR_BOSS;
             if (boss_hit_cd > 0) {
                 boss_hit_cd -= 1;
+                if (boss_hit_cd % 4 > 1) {
+                    graph = 0;
+                }
             }
             if (boss_hp < 1) {
+                boss_engaged = 0;
+                score += 1000 + lives * 200;
                 level_complete = 1;
                 play_sound(SFX_CLEAR);
                 destroy();
             } else {
                 if (abs(x - player_x) < 200) {
+                    boss_engaged = 1;
                     v1 += 1;
                     x = x + v0;
                     if (x < 480) {
@@ -177,16 +195,41 @@ ENTITY Boss {
                         y = 180 - (v1 % 80);
                     }
                     if (v1 % 80 == 0) {
-                        bullet_vx = 2;
-                        bullet_vy = 0;
-                        spawn(EnemyBullet, x, y);
-                        bullet_vx = -2;
-                        spawn(EnemyBullet, x, y);
-                        bullet_vx = 0;
-                        bullet_vy = 2;
-                        spawn(EnemyBullet, x, y);
-                        bullet_vy = -2;
-                        spawn(EnemyBullet, x, y);
+                        if (boss_hp <= 6) {
+                            if (v1 % 160 == 0) {
+                                bullet_vx = 2;
+                                bullet_vy = 2;
+                                spawn(EnemyBullet, x, y);
+                                bullet_vx = -2;
+                                spawn(EnemyBullet, x, y);
+                                bullet_vy = -2;
+                                spawn(EnemyBullet, x, y);
+                                bullet_vx = 2;
+                                spawn(EnemyBullet, x, y);
+                            } else {
+                                bullet_vx = 2;
+                                bullet_vy = 0;
+                                spawn(EnemyBullet, x, y);
+                                bullet_vx = -2;
+                                spawn(EnemyBullet, x, y);
+                                bullet_vx = 0;
+                                bullet_vy = 2;
+                                spawn(EnemyBullet, x, y);
+                                bullet_vy = -2;
+                                spawn(EnemyBullet, x, y);
+                            }
+                        } else {
+                            bullet_vx = 2;
+                            bullet_vy = 0;
+                            spawn(EnemyBullet, x, y);
+                            bullet_vx = -2;
+                            spawn(EnemyBullet, x, y);
+                            bullet_vx = 0;
+                            bullet_vy = 2;
+                            spawn(EnemyBullet, x, y);
+                            bullet_vy = -2;
+                            spawn(EnemyBullet, x, y);
+                        }
                     }
                     if (collision(Bullet)) {
                         destroy_entities(Bullet);
