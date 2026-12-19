@@ -1,5 +1,4 @@
 /.toolchain/
 /documentation/*
 !/documentation/*.html
-!/documentation/NEXT_PORTS.md
 /build/

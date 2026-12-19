@@ -907,11 +907,14 @@ uint16_t maco_sprite_limit(void) {
 
 static void render_frame(void) {
     uint8_t i, tiled = has_tiled(), res, submitted;
+#if !defined(MACONDO_NATIVE_CDI)
     uint8_t act, typ;
-    int16_t scroll_x = 0, x, y, g, p0v, p1v, p2v, flipv;
+    int16_t p0v, p1v, p2v, flipv;
     const uint8_t *pa = maco_active, *pt = maco_type;
     const int16_t *pf = maco_p3;
     const int16_t *p0 = maco_p0, *p1 = maco_p1, *p2 = maco_p2;
+#endif
+    int16_t scroll_x = 0, x, y, g;
     maco_drawn_sprites = maco_script_sprites;
     maco_script_sprites = 0;
     maco_culled_sprites = 0;
@@ -932,6 +935,30 @@ static void render_frame(void) {
     (void)act; (void)typ; (void)flipv; (void)p0v; (void)p1v; (void)p2v;
     (void)pa; (void)pt; (void)pf; (void)p0; (void)p1; (void)p2;
     pm_queue_sprites(scroll_x, (int16_t)tiled);
+#elif defined(MACONDO_NATIVE_CDI)
+    /* The CD-i xcc 68K compiler miscompiles the parallel pointer walk below
+       (sprites are dropped); indexed access keeps the sprites visible. */
+    for (i = 0; i < maco_pool_count; ++i) {
+        if (!maco_active[i]) continue;
+        g = maco_p2[i];
+        if (g <= 0 || g > maco_sprite_max) continue;
+        res = maco_sprite_res[g];
+        if (!res || !maco_res[res - 1]) continue;
+        x = maco_p0[i];
+        y = maco_p1[i] - (tiled ? MACO_CAM_Y : 0);
+        if (tiled) x -= scroll_x;
+        if (x < -32 || x > MACO_VIEW_W + 32 || y < -32 || y > MACO_VIEW_H + 32) {
+            maco_culled_sprites++;
+            continue;
+        }
+        if (submitted >= MACO_MAX_ENTITIES) {
+            maco_culled_sprites++;
+            continue;
+        }
+        plat_draw_sprite((uint8_t)g, x, y, (uint8_t)(maco_p3[i] & 1));
+        submitted++;
+        maco_drawn_sprites++;
+    }
 #else
     for (i = 0; i < maco_pool_count; ++i) {
         act = *pa++; typ = *pt++; flipv = *pf++;

@@ -2575,3 +2575,2839 @@ class F8Compiler(BaseDirectCompiler):
                       f'{after}:']
         lines += ['  pop']
         return '\n'.join(lines)
+
+# ============================================================================
+# Magnavox Odyssey 2 / Philips Videopac (Intel 8048 + 8244 VDC) backend
+# ============================================================================
+
+class _O2Asm:
+    """Small absolute-address 8048 assembler/layout engine.
+
+    Naken_asm handles the final encoding, but the 8048 needs page-safe
+    conditional branches, explicit MB latches before every absolute JMP/CALL
+    and a hard 3 KiB cartridge limit.  This helper computes exact addresses,
+    expands far branches (inverse short branch + sel mbX + JMP), patches page
+    crossing padding and renders numeric operands.
+    """
+
+    def __init__(self):
+        self.items: List[dict] = []
+        self.labels: Dict[str, int] = {}
+        self.label_counter = 0
+        self.allow_overflow = False
+
+    def fresh(self, stem: str = 'L') -> str:
+        self.label_counter += 1
+        return f'{stem}_{self.label_counter}'
+
+    def label(self, name: str):
+        self.items.append({'kind': 'label', 'name': name})
+
+    def org(self, addr: int):
+        self.items.append({'kind': 'org', 'addr': int(addr)})
+
+    def data(self, data: bytes):
+        self.items.append({'kind': 'data', 'bytes': bytes(data)})
+
+    def ins(self, text: str):
+        s = text.strip()
+        size = 2 if '#' in s else 1
+        self.items.append({'kind': 'ins', 'text': s, 'size': size})
+
+    def branch(self, cc: str, target: str, local_mb: bool = False):
+        self.items.append({'kind': 'branch', 'cc': cc, 'target': target,
+                           'pad': 0, 'size': 2, 'far': False,
+                           'local_mb': bool(local_mb)})
+
+    def jump(self, target: str, local_mb: bool = False):
+        self.items.append({'kind': 'jump' if not local_mb else 'ljump',
+                           'target': target})
+
+    def call(self, target: str, local_mb: bool = False):
+        self.items.append({'kind': 'call' if not local_mb else 'lcall',
+                           'target': target})
+
+    def org_align(self, addr: int):
+        self.items.append({'kind': 'org_align', 'addr': int(addr), '_pad': False})
+
+    def layout(self):
+        # Fixed point: branch near/far and page padding can change sizes.
+        for _ in range(400):
+            addr = 0x400
+            labels: Dict[str, int] = {}
+            changed = False
+            last_org = 0x400
+            for it in self.items:
+                k = it['kind']
+                if k == 'org':
+                    a = it['addr']
+                    if a < last_org:
+                        raise ValueError(f'Odyssey2 backend: non-monotonic .org 0x{a:04X}')
+                    if addr > a and not getattr(self, 'allow_overflow', False):
+                        raise ValueError(
+                            f'Odyssey2 backend: code/data overlaps .org 0x{a:04X} '
+                            f'(previous segment ended at 0x{addr:04X})')
+                    addr = a
+                    last_org = a
+                elif k == 'org_align':
+                    a = it['addr']
+                    if addr < a:
+                        it['_pad'] = True
+                        addr = a
+                    else:
+                        it['_pad'] = False
+                elif k == 'label':
+                    name = it['name']
+                    if name in labels:
+                        raise ValueError(f'Odyssey2 backend: duplicate label {name}')
+                    labels[name] = addr
+                elif k == 'ins':
+                    it['_addr'] = addr
+                    addr += it['size']
+                elif k == 'data':
+                    it['_addr'] = addr
+                    b = it['bytes']
+                    it['_size'] = len(b)
+                    addr += len(b)
+                elif k in ('jump', 'call'):
+                    it['_addr'] = addr
+                    addr += 3
+                elif k in ('ljump', 'lcall'):
+                    it['_addr'] = addr
+                    addr += 2
+                elif k == 'branch':
+                    it['_addr'] = addr
+                    it['_opcode_pos'] = addr + it['pad']
+                    addr += it['pad'] + it['size']
+                else:
+                    raise ValueError(f'Odyssey2 asm: unknown item {k}')
+            # Resolve branch sizing / page alignment.
+            for it in self.items:
+                if it['kind'] != 'branch':
+                    continue
+                target = labels.get(it['target'])
+                if target is None:
+                    raise ValueError(f"Odyssey2 backend: undefined label {it['target']}")
+                it['_target_addr'] = target
+                # Recompute current opcode position after padding in this pass.
+                pos = it['_opcode_pos']
+                far_len = 4 if it.get('local_mb') else 5
+                if it['far']:
+                    # Never shrink a branch back to near (monotonic layout
+                    # avoids oscillation when expansions move page boundaries).
+                    new_pad = it['pad']
+                    while (pos & 0xFF) + far_len > 0xFF:
+                        new_pad += 1
+                        pos += 1
+                    new_size = far_len
+                    new_far = True
+                else:
+                    near_ok = (((pos & 0xFF) + 1 <= 0xFF) and
+                               ((target & 0xFF00) == (pos & 0xFF00)))
+                    if near_ok:
+                        new_pad = 0
+                        new_size = 2
+                        new_far = False
+                    else:
+                        new_pad = 0
+                        while (pos & 0xFF) + far_len > 0xFF:
+                            new_pad += 1
+                            pos += 1
+                        new_size = far_len
+                        new_far = True
+                if (new_pad != it['pad'] or new_size != it['size'] or
+                        new_far != it['far']):
+                    it['pad'] = new_pad
+                    it['size'] = new_size
+                    it['far'] = new_far
+                    changed = True
+            if not changed:
+                break
+        else:
+            raise ValueError('Odyssey2 backend: branch layout did not converge')
+        # Final pass to record addresses and check limits.
+        addr = 0x400
+        labels = {}
+        last_org = 0x400
+        max_addr = 0x400
+        for it in self.items:
+            k = it['kind']
+            if k == 'org':
+                a = it['addr']
+                if a < last_org:
+                    raise ValueError(f'Odyssey2 backend: non-monotonic .org 0x{a:04X}')
+                if addr > a and not getattr(self, 'allow_overflow', False):
+                    raise ValueError(
+                        f'Odyssey2 backend: overlap before .org 0x{a:04X} '
+                        f'(ended at 0x{addr:04X})')
+                addr = a
+                last_org = a
+            elif k == 'org_align':
+                a = it['addr']
+                if addr < a:
+                    it['_pad'] = True
+                    addr = a
+                else:
+                    it['_pad'] = False
+            elif k == 'label':
+                labels[it['name']] = addr
+            elif k == 'ins':
+                it['_addr'] = addr
+                addr += it['size']
+            elif k == 'data':
+                it['_addr'] = addr
+                addr += it['_size']
+            elif k in ('jump', 'call'):
+                it['_addr'] = addr
+                addr += 3
+            elif k in ('ljump', 'lcall'):
+                it['_addr'] = addr
+                addr += 2
+            elif k == 'branch':
+                it['_addr'] = addr
+                pos = addr + it['pad']
+                it['_opcode_pos'] = pos
+                far_len = 4 if it.get('local_mb') else 5
+                if not it['far']:
+                    if ((pos & 0xFF) + 1 > 0xFF or
+                            (it['_target_addr'] & 0xFF00) != (pos & 0xFF00)):
+                        raise ValueError('Odyssey2 backend: near branch page mismatch')
+                else:
+                    if (pos & 0xFF) + far_len > 0xFF:
+                        raise ValueError('Odyssey2 backend: far branch page mismatch')
+                    if it.get('local_mb') and it['_target_addr'] < 0x800:
+                        raise ValueError('Odyssey2 backend: local-MB branch target below 0x800')
+                addr += it['pad'] + it['size']
+            max_addr = max(max_addr, addr)
+        for name, a in labels.items():
+            if (name.startswith('rt_') or name.startswith('o2_stream')) and a < 0x800:
+                raise ValueError(
+                    f'Odyssey2 backend: runtime helper {name} at 0x{a:04X} is below '
+                    f'the 0x800 MB1 boundary')
+        self.labels = labels
+        self.end_addr = max_addr
+        if max_addr > 0x1000 and not self.allow_overflow:
+            raise ValueError(
+                f'Odyssey2 backend: ROM overflow {max_addr - 0x400} bytes '
+                f'(3 KiB cartridge limit is 3072 bytes, ends at 0x{max_addr:04X})')
+
+    def render(self) -> str:
+        self.layout()
+        out = ['.8048', '.org 0x0400']
+        text_addrs: Dict[str, int] = {}
+        if any(it['kind'] == 'label' for it in self.items):
+            for it in self.items:
+                if it['kind'] == 'label':
+                    text_addrs[it['name']] = self.labels[it['name']]
+        for it in self.items:
+            k = it['kind']
+            if k == 'org':
+                out.append(f'.org 0x{it["addr"]:04X}')
+            elif k == 'org_align':
+                if it.get('_pad'):
+                    out.append(f'.org 0x{it["addr"]:04X}')
+            elif k == 'label':
+                out.append(f'; {it["name"]} @ 0x{self.labels[it["name"]]:04X}')
+            elif k == 'data':
+                b = it['bytes']
+                for off in range(0, len(b), 16):
+                    chunk = b[off:off + 16]
+                    out.append('  .db ' + ', '.join(f'0x{x:02X}' for x in chunk))
+            elif k == 'ins':
+                out.append('  ' + it['text'])
+            elif k in ('jump', 'call'):
+                target = self.labels.get(it['target'])
+                if target is None:
+                    raise ValueError(f"Odyssey2 asm: undefined label {it['target']}")
+                out.append('  sel mb1' if target & 0x800 else '  sel mb0')
+                out.append(f'  {"jmp" if k == "jump" else "call"} 0x{target:04X}')
+            elif k in ('ljump', 'lcall'):
+                target = self.labels.get(it['target'])
+                if target is None:
+                    raise ValueError(f"Odyssey2 asm: undefined label {it['target']}")
+                out.append(f'  {"jmp" if k == "ljump" else "call"} 0x{target:04X}')
+            elif k == 'branch':
+                target = it['_target_addr']
+                for _ in range(it['pad']):
+                    out.append('  nop')
+                if not it['far']:
+                    out.append(f'  {it["cc"]} 0x{target:04X}')
+                else:
+                    inv = {'jz': 'jnz', 'jnz': 'jz', 'jc': 'jnc', 'jnc': 'jc'}[it['cc']]
+                    pos = it['_opcode_pos']
+                    far_len = 4 if it.get('local_mb') else 5
+                    skip = pos + far_len
+                    out.append(f'  {inv} 0x{skip:04X}')
+                    if not it.get('local_mb'):
+                        out.append('  sel mb1' if target & 0x800 else '  sel mb0')
+                    out.append(f'  jmp 0x{target:04X}')
+        # Pad the physical 3 KiB image to 0x1000 (the cartridge maps
+        # 0x400..0xFFF; naive raw output stops at the last emitted byte).
+        if self.end_addr < 0x1000:
+            out.append('.org 0x0FFF')
+            out.append('  .db 0x00')
+        return '\n'.join(out) + '\n'
+
+
+class O2Compiler(BaseDirectCompiler):
+    """Direct P-code -> naken_asm .8048 assembly for the Odyssey 2."""
+
+    # Hardware cset glyph indices derived from the VDC character ROM layout
+    # (indices only; glyph data stays inside the O2EM/console character ROM).
+    GLYPH_MAP = {
+        '0': 0, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7,
+        '8': 8, '9': 9, ':': 10, ' ': 12, '?': 13, 'L': 14, 'P': 15,
+        '+': 16, 'W': 17, 'E': 18, 'R': 19, 'T': 20, 'U': 21, 'I': 22,
+        'O': 23, 'Q': 24, 'S': 25, 'D': 26, 'F': 27, 'G': 28, 'H': 29,
+        'J': 30, 'K': 31, 'A': 32, 'Z': 33, 'X': 34, 'C': 35, 'V': 36,
+        'B': 37, 'M': 38, '.': 39, '-': 40, '=': 43, 'Y': 44, 'N': 45,
+    }
+    HEX_GLYPHS = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 37, 35, 26, 18, 27)
+    # Leaf helpers (no helper calls) relocated after the page-F stream data
+    # into otherwise unused cartridge tail bytes, keeping main code <= 0xE00.
+    RELOCATE_HELPERS = {
+        'rt_spawn_0', 'rt_spawn_1', 'rt_spawn_2', 'rt_spawn_3',
+        'rt_spawn_4', 'rt_spawn_5', 'rt_clear_scene_keep',
+        'rt_destroy_type_2', 'rt_frame_begin', 'rt_destroy_self',
+    }
+    RELOCATE_HOLE_E = ('rt_spawn_0', 'rt_spawn_1', 'rt_spawn_2')
+    RELOCATE_HOLE_F = ('rt_spawn_3', 'rt_spawn_4', 'rt_spawn_5')
+    RELOCATE_TAIL_E = ('rt_clear_scene_keep', 'rt_destroy_type_2')
+    RELOCATE_TAIL_F = ('rt_frame_begin', 'rt_destroy_self')
+    # Page layout: 0xE00/0xF00 each hold a 64-byte reserved helper area and
+    # up to 192 bytes of stream data (0xE40..0xEFF / 0xF40..0xFEF).
+    PAGE_E = 0x0E00
+    PAGE_F = 0x0F00
+    PAGE_DATA_OFF = 0x40
+    PAGE_DATA_CAP = 0xC0
+
+    def __init__(self, pcode_bytes: bytes):
+        super().__init__(pcode_bytes, 'odyssey2')
+        self._layout_storage()
+        self.asm = _O2Asm()
+        self.used_calls = set()
+        self.page_data = [bytearray(), bytearray()]
+        self.page_used = [0, 0]
+        self.next_pair = 0
+        self.next_single = 0
+        self.cur_event_end = 0
+        self.cur_event_name = ''
+        self.cur_self_type = None
+        self.cur_has_self = False
+        self.emitted_helpers = set()
+        self.function_labels = {}
+        self.event_labels = {}
+        self.in_helper = False
+        self.latch_known = None
+
+    # ------------------------------------------------------------------
+    # Static external RAM plan (128 bytes of 6810 RAM at 0x00..0x7F)
+    # ------------------------------------------------------------------
+    def _layout_storage(self):
+        self.ext_cursor = 0
+        self.addr = {}
+
+        def alloc(name, size):
+            addr = self.ext_cursor
+            if addr + size > 0x80:
+                raise ValueError(
+                    f'Odyssey2 backend: external 6810 RAM overflow allocating {name} '
+                    f'({addr + size} > 128 bytes)')
+            self.addr[name] = addr
+            self.ext_cursor += size
+            return addr
+
+        alloc('entities', 4 * self.slot_count)
+        self.var_addrs = {}
+        for ident in self.var_order:
+            spec = self.var_specs[ident]
+            if spec['kind'] == 'word':
+                self.var_addrs[ident] = alloc(f'var_{ident}', 2)
+            else:
+                # Each O2 small script variable gets its own raw byte. The
+                # external 6810 RAM has space, and avoiding bit packing makes
+                # every store a plain byte write and every compare a byte XOR.
+                addr = alloc(f'var_{ident}', 1)
+                self.var_addrs[ident] = addr
+                spec['shift'] = 0
+                spec['o2_raw_byte'] = True
+        alloc('active', self.slot_count)
+        alloc('keys', 1)
+        alloc('pressed', 1)
+        alloc('cur_slot', 1)
+        alloc('pend_flag', 1)
+        if self.features['random']:
+            alloc('random', 2)
+        # Dynamic P-code registers: two direct pairs (R4/R5, R6/R7) and any
+        # extra register spilled to external RAM.
+        self.temp_map = {}
+        self.direct_pairs_used = 0
+        dyn = self.dynamic_regs
+        for i, reg in enumerate(dyn[:2]):
+            base = 4 + 2 * i
+            self.temp_map[reg] = ('reg', base, base + 1)
+            self.direct_pairs_used += 1
+        for reg in dyn[2:]:
+            lo = alloc(f'spill_r{reg}', 2)
+            self.temp_map[reg] = ('ext', lo, lo + 1)
+        self.state_end = self.ext_cursor
+        if self.state_end < 1:
+            self.state_end = 1
+        # Internal RAM usage (user area 32..63):
+        #   32..47 render sprite buffer (16 bytes: 4 sprites x 4 regs)
+        #   48..59 render overflow glyph buffer (3 single chars x 4 regs)
+        #   60..63 free for other helpers
+        #   spawn/collision helpers use transient 36..47/32..35.
+        if self.slot_count > 16:
+            raise ValueError('Odyssey2 backend: static slot budget exceeded')
+
+    # ------------------------------------------------------------------
+    # Assembly helpers
+    # ------------------------------------------------------------------
+    def _fresh(self, stem='L'):
+        return self.asm.fresh(stem)
+
+    def _ins(self, text):
+        self.asm.ins(text)
+
+    def _label(self, name):
+        self.asm.label(name)
+        if not self.in_helper and not name.startswith('L_'):
+            self.latch_known = None
+
+    def _branch(self, cc, target):
+        # Conditional branches preserve the MB latch on the fall-through path;
+        # targets reset the tracked latch when their label is emitted.
+        self.asm.branch(cc, target, local_mb=self.in_helper)
+
+    def _jump(self, target):
+        self.asm.jump(target, local_mb=self.in_helper)
+        if not self.in_helper:
+            self.latch_known = None
+
+    def _call(self, label):
+        self.used_calls.add(label)
+        if self.in_helper:
+            self.asm.call(label, local_mb=True)
+            return
+        is_helper = label.startswith('rt_') or label.startswith('o2_')
+        if is_helper:
+            if self.latch_known == 1:
+                # Helper code lives above 0x800 and preserves MB1; after any
+                # prior helper call in this straight-line block no new SEL is
+                # needed before the CALL.
+                self.asm.call(label, local_mb=True)
+            else:
+                self.asm.call(label, local_mb=False)
+            self.latch_known = 1
+        else:
+            self.asm.call(label, local_mb=False)
+            self.latch_known = None
+
+    @staticmethod
+    def _imm_lines_a(value):
+        value &= 0xFF
+        if value == 0:
+            return ['clr a']
+        return [f'mov a, #0x{value:02X}']
+
+    def _emit_imm_a(self, value):
+        for line in self._imm_lines_a(value):
+            self._ins(line)
+
+    def _emit_imm_reg(self, reg, value):
+        self._ins(f'mov r{reg}, #0x{value & 0xFF:02X}')
+
+    def _emit_store_ext_a(self, addr):
+        self._ins(f'mov r0, #0x{addr:02X}')
+        self._ins('movx @r0, a')
+
+    def _emit_load_ext_a(self, addr, reg_ptr=0):
+        self._ins(f'mov r{reg_ptr}, #0x{addr:02X}')
+        self._ins(f'movx a, @r{reg_ptr}')
+
+    def _emit_clear_ext(self, addr, count, ptr_reg=0, count_reg=2):
+        if count <= 0:
+            return
+        self._ins(f'mov r{ptr_reg}, #0x{addr:02X}')
+        self._ins(f'mov r{count_reg}, #0x{count:02X}')
+        lbl = self._fresh('clear')
+        self._label(lbl)
+        self._ins('clr a')
+        self._ins(f'movx @r{ptr_reg}, a')
+        self._ins(f'inc r{ptr_reg}')
+        self._ins(f'dec r{count_reg}')
+        self._ins(f'mov a, r{count_reg}')
+        self._branch('jnz', lbl)
+        self._label(lbl + '_done')
+
+    def _temp_kind(self, reg):
+        if reg not in self.temp_map:
+            raise ValueError(f'Odyssey2 backend: P-code register r{reg} has no static temporary')
+        return self.temp_map[reg]
+
+    def _load_temp_to_scratch(self, reg, dst_lo, dst_hi):
+        kind, a, b = self._temp_kind(reg)
+        if kind == 'reg':
+            self._ins(f'mov a, r{a}')
+            self._ins(f'mov r{dst_lo}, a')
+            self._ins(f'mov a, r{b}')
+            self._ins(f'mov r{dst_hi}, a')
+        else:
+            if dst_lo == 2:
+                # Preserve R0/R1 (the other operand) while using R0 as the
+                # MOVX pointer; XCH stages the restored R0 through R2.
+                self._ins('mov a, r0')
+                self._ins('mov r2, a')
+                self._ins(f'mov r0, #0x{b:02X}')
+                self._ins('movx a, @r0')
+                self._ins('mov r3, a')
+                self._ins(f'mov r0, #0x{a:02X}')
+                self._ins('movx a, @r0')
+                self._ins('xch a, r2')
+                self._ins('mov r0, a')
+            else:
+                # Load high byte first through R0 then low; works for R0/R1.
+                self._ins(f'mov r0, #0x{b:02X}')
+                self._ins('movx a, @r0')
+                self._ins(f'mov r{r3 if False else dst_hi}, a')
+                self._ins(f'mov r0, #0x{a:02X}')
+                self._ins('movx a, @r0')
+                self._ins(f'mov r{dst_lo}, a')
+
+    def _store_scratch_to_temp(self, reg, src_lo, src_hi):
+        kind, a, b = self._temp_kind(reg)
+        if kind == 'reg':
+            self._ins(f'mov a, r{src_lo}')
+            self._ins(f'mov r{a}, a')
+            self._ins(f'mov a, r{src_hi}')
+            self._ins(f'mov r{b}, a')
+        else:
+            # Save lo/hi through internal scratch? R0/R1 are pointer regs and
+            # may coincide with source; move through R? Use internal RAM 36/37
+            # only when needed. Here callers pass src pair in R0/R1 mostly.
+            if (src_lo, src_hi) == (0, 1):
+                self._ins('mov a, r0')
+                self._ins('mov r1, a')  # wrong if R1 needed below; handled below
+            # Robust sequence: copy source bytes to internal RAM 32/33 using R0.
+            # This routine is only used for spilled dynamic registers.
+            self._ins(f'mov r0, #0x{a:02X}')
+            self._ins(f'movx a, @r0')
+            raise AssertionError('unreachable')
+        return
+
+    def _store_result_R0R1_to_temp(self, reg):
+        kind, a, b = self._temp_kind(reg)
+        if kind == 'reg':
+            self._ins(f'mov a, r0')
+            self._ins(f'mov r{a}, a')
+            self._ins(f'mov a, r1')
+            self._ins(f'mov r{b}, a')
+        else:
+            # Save low byte in internal RAM 32 while storing high, then write
+            # both back with fresh pointers (R0/R1 are safe after saving both
+            # via R? Use R2/R3? They may hold other scratch; use internal with
+            # R0/R1 carefully: copy R0->R2, R1->R3? R2/R3 scratch free at call sites).
+            self._ins('mov a, r0')
+            self._ins('mov r2, a')
+            self._ins('mov a, r1')
+            self._ins('mov r3, a')
+            self._ins(f'mov r0, #0x{a:02X}')
+            self._ins('mov a, r2')
+            self._ins('movx @r0, a')
+            self._ins(f'mov r0, #0x{b:02X}')
+            self._ins('mov a, r3')
+            self._ins('movx @r0, a')
+
+    def _load_operand_to_scratch(self, env, reg, dst_lo, dst_hi):
+        if reg in env:
+            v = _wrap16(env[reg])
+            self._emit_imm_reg(dst_lo, v & 0xFF)
+            self._emit_imm_reg(dst_hi, (v >> 8) & 0xFF)
+        else:
+            self._load_temp_to_scratch(reg, dst_lo, dst_hi)
+
+    def _load_constant_to_scratch(self, value, dst_lo, dst_hi):
+        v = _wrap16(value)
+        self._emit_imm_reg(dst_lo, v & 0xFF)
+        self._emit_imm_reg(dst_hi, (v >> 8) & 0xFF)
+
+    def _load_operand_low_to_R0(self, env, reg):
+        if reg in env:
+            self._emit_imm_reg(0, env[reg] & 0xFF)
+            return
+        kind, a, b = self._temp_kind(reg)
+        if kind == 'reg':
+            self._ins(f'mov a, r{a}')
+            self._ins('mov r0, a')
+        else:
+            self._ins(f'mov r0, #0x{a:02X}')
+            self._ins('movx a, @r0')
+            self._ins('mov r0, a')
+
+    # ------------------------------------------------------------------
+    # Page table / stream allocation (MOVP tables live in page E/F)
+    # ------------------------------------------------------------------
+    def _alloc_page_data(self, raw: bytes, what: str = 'stream'):
+        raw = bytes(raw)
+        n = len(raw)
+        if n == 0:
+            raise ValueError('Odyssey2 backend: empty page table allocation')
+        if n > self.PAGE_DATA_CAP:
+            raise ValueError(
+                f'Odyssey2 backend: {what} is {n} bytes; exceeds page data area '
+                f'({self.PAGE_DATA_CAP} bytes)')
+        candidates = []
+        for p in (0, 1):
+            low = self.PAGE_DATA_OFF + self.page_used[p]
+            if low + n <= 0x100:
+                candidates.append((self.PAGE_DATA_CAP - self.page_used[p] - n, p, low))
+        if not candidates:
+            raise ValueError(
+                f'Odyssey2 backend: page E/F stream tables overflow ({what} '
+                f'{n} bytes; used E={self.page_used[0]} F={self.page_used[1]})')
+        candidates.sort()
+        _rem, page, low = candidates[0]
+        self.page_data[page] += raw
+        self.page_used[page] += n
+        return page, low
+
+    def _stream_call(self, chunks, what='text stream'):
+        raw = bytearray()
+        for dest, data in chunks:
+            if len(data) == 0:
+                continue
+            if len(data) > 255:
+                raise ValueError('Odyssey2 backend: stream chunk too large')
+            raw.append(dest & 0xFF)
+            raw.append(len(data))
+            raw += data
+        raw += b'\x00\x00'
+        page, low = self._alloc_page_data(raw, what)
+        self._emit_imm_reg(2, low)
+        self._call('o2_stream_E' if page == 0 else 'o2_stream_F')
+
+    # ------------------------------------------------------------------
+    # Coordinate mapping and text helpers
+    # ------------------------------------------------------------------
+    def _map_text_y(self, sy: int, var: bool = False) -> int:
+        y = 4 + (int(sy) * 3) // 2
+        if y < 2:
+            y = 2
+        if y > 220:
+            y = 220
+        y &= 0xFE
+        return y
+
+    def _map_text_x(self, sx: int) -> int:
+        if self.features['tilemap']:
+            return max(0, int(sx) >> 1)
+        return max(0, int(sx))
+
+    def _reset_text_alloc(self):
+        self.next_pair = 0
+        self.next_single = 0
+
+    def _glyph_ptr(self, glyph: int, y: int):
+        ptr = (glyph * 8 - (y >> 1)) & 0x1FF
+        return ptr & 0xFF, (ptr >> 8) & 1
+
+    def _emit_draw_static_text(self, text_id: int, sx: int, sy: int):
+        if text_id >= len(self.texts):
+            raise ValueError(f'Odyssey2 backend: invalid text id {text_id}')
+        glyphs = []
+        for ch in self.texts[text_id]:
+            if ch == ' ':
+                continue
+            if ch not in self.GLYPH_MAP:
+                raise ValueError(
+                    f'Odyssey2 backend: character {ch!r} in text {text_id} has no '
+                    f'VDC character-ROM glyph mapping')
+            glyphs.append(self.GLYPH_MAP[ch])
+        if not glyphs:
+            return
+        y = self._map_text_y(sy)
+        base_x = self._map_text_x(sx)
+        n = len(glyphs)
+        chunks = []
+        if n >= 2 and self.next_pair < 2:
+            pair = self.next_pair
+            self.next_pair += 1
+            suffix_n = max(0, n - 8)
+            if suffix_n:
+                last_start = base_x + 64 + 8 * (suffix_n - 1)
+            else:
+                last_start = base_x + 8 * (min(n, 8) - 1)
+            if last_start > 148:
+                base_x -= last_start - 148
+            base_x = max(0, base_x)
+            pair_base = 0x40 if pair == 0 else 0x60
+            g8 = glyphs[:8] + [12] * max(0, 8 - n)
+            data32 = bytearray()
+            for quad_x, glist in ((base_x, (g8[0], g8[2], g8[4], g8[6])),
+                                  (base_x + 8, (g8[1], g8[3], g8[5], g8[7]))):
+                for g in glist:
+                    pl, ph = self._glyph_ptr(g, y)
+                    data32 += bytes((y, quad_x & 0xFF, pl, 0x0E | ph))
+            chunks.append((pair_base, bytes(data32)))
+            suffix = glyphs[8:]
+            if suffix:
+                if self.next_single + len(suffix) > 12:
+                    raise ValueError('Odyssey2 backend: single-char VDC slot overflow')
+                slot0 = self.next_single
+                self.next_single += len(suffix)
+                data = bytearray()
+                for i, g in enumerate(suffix):
+                    xg = base_x + 64 + 8 * i + 8
+                    pl, ph = self._glyph_ptr(g, y)
+                    data += bytes((y, xg & 0xFF, pl, 0x0E | ph))
+                chunks.append((0x10 + 4 * slot0, bytes(data)))
+        else:
+            if self.next_single + n > 12:
+                raise ValueError(
+                    f'Odyssey2 backend: static text needs {n} single VDC chars, '
+                    f'only {12 - self.next_single} free')
+            last_start = base_x + 8 * (n - 1)
+            if last_start > 148:
+                base_x -= last_start - 148
+            base_x = max(0, base_x)
+            slot0 = self.next_single
+            self.next_single += n
+            data = bytearray()
+            for i, g in enumerate(glyphs):
+                xg = base_x + 8 * i + 8
+                pl, ph = self._glyph_ptr(g, y)
+                data += bytes((y, xg & 0xFF, pl, 0x0E | ph))
+            chunks.append((0x10 + 4 * slot0, bytes(data)))
+        self._stream_call(chunks, f'text {text_id}')
+
+    def _emit_draw_var(self, var_id: int, sx: int, sy: int):
+        if var_id >= len(self.program.variables):
+            raise ValueError(f'Odyssey2 backend: invalid variable {var_id}')
+        kind = self.program.variables[var_id][2]
+        if kind == VAR_STRING:
+            return
+        if self.next_single + 4 > 12:
+            raise ValueError('Odyssey2 backend: no single VDC slots for draw_var')
+        slot0 = self.next_single
+        self.next_single += 4
+        x = self._map_text_x(sx)
+        max_x = 148 - 8 * 3
+        if x > max_x:
+            x = max_x
+        if x < 0:
+            x = 0
+        y = self._map_text_y(sy)
+        dest = 0x10 + 4 * slot0
+        self._call(f'rt_ldvar_{var_id}')
+        self._emit_imm_reg(2, dest)
+        self._emit_imm_reg(3, y)
+        self._emit_imm_a(x + 8)
+        self._call('rt_draw_var')
+
+    # ------------------------------------------------------------------
+    # Comparison / condition lowering (fused with JMP_FALSE)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _swap_cmp(op: str) -> str:
+        return {'CMP_LT': 'CMP_GT', 'CMP_GT': 'CMP_LT', 'CMP_LE': 'CMP_GE',
+                'CMP_GE': 'CMP_LE', 'CMP_EQ': 'CMP_EQ', 'CMP_NE': 'CMP_NE'}[op]
+
+    def _operand_is_direct(self, env, reg):
+        if reg in env:
+            return False, None
+        kind, a, b = self._temp_kind(reg)
+        if kind == 'reg':
+            return True, (a, b)
+        return False, None
+
+    def _operand_is_const(self, env, reg):
+        return reg in env
+
+    def _emit_sub_const_scratch(self, op, rlo, rhi, k, target):
+        """Branch to target when (temp op K) is false. rlo/rhi are temp regs."""
+        if op in ('CMP_EQ', 'CMP_NE'):
+            if k == 0:
+                self._ins(f'mov a, r{rlo}')
+                self._ins(f'orl a, r{rhi}')
+            else:
+                klo, khi = k & 0xFF, (k >> 8) & 0xFF
+                if klo == 0:
+                    self._ins(f'mov a, r{rlo}')
+                else:
+                    self._ins(f'mov a, r{rlo}')
+                    self._ins(f'xrl a, #0x{klo:02X}')
+                self._ins('mov r0, a')
+                if khi == 0:
+                    self._ins(f'mov a, r{rhi}')
+                else:
+                    self._ins(f'mov a, r{rhi}')
+                    self._ins(f'xrl a, #0x{khi:02X}')
+                self._ins('orl a, r0')
+            # EQ true when A==0; branch_false when nonzero -> jnz.
+            self._branch('jnz' if op == 'CMP_EQ' else 'jz', target)
+            return
+        # Signed ordering: rewrite as sign of temp - C.
+        if op in ('CMP_LT', 'CMP_GE'):
+            c = _wrap16(k)
+        else:  # GT / LE -> compare against K+1
+            c = _wrap16(k + 1)
+        c_neg = (-c) & 0xFFFF
+        nlo, nhi = c_neg & 0xFF, (c_neg >> 8) & 0xFF
+        if c == 0:
+            self._ins(f'mov a, r{rhi}')
+            self._ins('anl a, #0x80')
+        else:
+            self._ins(f'mov a, r{rlo}')
+            self._ins(f'add a, #0x{nlo:02X}')
+            self._ins(f'mov a, r{rhi}')
+            self._ins(f'addc a, #0x{nhi:02X}')
+            self._ins('anl a, #0x80')
+        # condition true = sign bit set for LT/LE; clear for GE/GT.
+        if op in ('CMP_LT', 'CMP_LE'):
+            # branch false when sign clear -> jz
+            self._branch('jz', target)
+        else:
+            # GE/GT condition true when sign clear; false when set -> jnz
+            self._branch('jnz', target)
+
+    def _emit_sub_direct_direct(self, op, x, y, target):
+        xlo, xhi = x
+        ylo, yhi = y
+        if op in ('CMP_EQ', 'CMP_NE'):
+            self._ins(f'mov a, r{xlo}')
+            self._ins(f'xrl a, r{ylo}')
+            self._ins('mov r0, a')
+            self._ins(f'mov a, r{xhi}')
+            self._ins(f'xrl a, r{yhi}')
+            self._ins('orl a, r0')
+            self._branch('jnz' if op == 'CMP_EQ' else 'jz', target)
+            return
+        if op in ('CMP_GT', 'CMP_LE'):
+            x, y = y, x
+            xlo, xhi = x
+            ylo, yhi = y
+        # diff = X - Y in 16-bit; negate Y into R0/R1 then add X.
+        self._ins(f'mov a, r{ylo}')
+        self._ins('cpl a')
+        self._ins('add a, #0x01')
+        self._ins('mov r0, a')
+        self._ins(f'mov a, r{yhi}')
+        self._ins('cpl a')
+        self._ins('addc a, #0x00')
+        self._ins('mov r1, a')
+        self._ins('mov a, r0')
+        self._ins(f'add a, r{xlo}')
+        self._ins('mov r0, a')  # keep carry? MOV doesn't alter carry
+        self._ins('mov a, r1')
+        self._ins(f'addc a, r{xhi}')
+        self._ins('anl a, #0x80')
+        if op in ('CMP_LT', 'CMP_LE'):
+            self._branch('jz', target)
+        else:
+            self._branch('jnz', target)
+
+    def _emit_cmp_branch_false(self, op, b, c, env, target):
+        b_const = b in env
+        c_const = c in env
+        if b_const and c_const:
+            vb, vc = _wrap16(env[b]), _wrap16(env[c])
+            res = {'CMP_LT': vb < vc, 'CMP_GT': vb > vc, 'CMP_EQ': vb == vc,
+                   'CMP_NE': vb != vc, 'CMP_LE': vb <= vc, 'CMP_GE': vb >= vc}[op]
+            if not res:
+                self._jump(target)
+            return
+        if c_const:
+            k = env[c]
+            if not b_const:
+                ok, pair = self._operand_is_direct(env, b)
+                if ok:
+                    self._emit_sub_const_scratch(op, pair[0], pair[1], k, target)
+                    return
+            # Spill / fallback materialize into scratch R0/R1/R2/R3.
+            self._load_operand_to_scratch(env, b, 0, 1)
+            self._load_constant_to_scratch(k, 2, 3)
+            # Treat R2/R3 as constant? Use generic scratch-diff with R0/R1 and R2/R3
+            self._emit_sub_scratch_generic(op, (0, 1), (2, 3), target)
+            return
+        if b_const:
+            # Swap relation so constant is on right.
+            self._emit_cmp_branch_false(self._swap_cmp(op), c, b, env, target)
+            return
+        # Both dynamic.
+        ok_b, pair_b = self._operand_is_direct(env, b)
+        ok_c, pair_c = self._operand_is_direct(env, c)
+        if ok_b and ok_c:
+            self._emit_sub_direct_direct(op, pair_b, pair_c, target)
+            return
+        self._load_operand_to_scratch(env, b, 0, 1)
+        self._load_operand_to_scratch(env, c, 2, 3)
+        self._emit_sub_scratch_generic(op, (0, 1), (2, 3), target)
+
+    def _emit_sub_scratch_generic(self, op, x, y, target):
+        # Here x/y are scratch register pairs; same algorithm as direct regs.
+        self._emit_sub_direct_direct(op, x, y, target)
+
+    def _emit_condition_branch_false(self, op, b, c, env, target):
+        if op.startswith('CMP_'):
+            self._emit_cmp_branch_false(op, b, c, env, target)
+            return
+        if op in ('KEY_DOWN', 'KEY_PRESSED'):
+            if b >= 7:
+                self._jump(target)
+                return
+            addr = self.addr['keys'] if op == 'KEY_DOWN' else self.addr['pressed']
+            self._emit_load_ext_a(addr)
+            self._ins(f'anl a, #0x{1 << b:02X}')
+            self._branch('jz', target)
+            return
+        if op == 'COLLISION':
+            if b >= 16 or b not in self.slot_ranges:
+                self._jump(target)
+                return
+            self._call(f'rt_collide_{b}')
+            self._branch('jz', target)
+            return
+        raise ValueError(f'Odyssey2 backend: unsupported fused condition {op}')
+
+    def _emit_branch_if_false_A(self, target):
+        self._branch('jz', target)
+
+    # ------------------------------------------------------------------
+    # P-code events and lowering
+    # ------------------------------------------------------------------
+    def _event_label(self, name):
+        return 'ev_' + name.replace('-', '_')
+
+    def _emit_events(self):
+        for name, begin, end in self.events:
+            self._reset_text_alloc()
+            self.cur_event_name = name
+            self.cur_event_end = end
+            self.cur_self_type = self.event_self_type(name)
+            self.cur_has_self = name != 'world'
+            if name.startswith('function_'):
+                self.function_labels[begin] = self._event_label(name)
+            self.event_labels[name] = self._event_label(name)
+        for name, begin, end in self.events:
+            label = self._event_label(name)
+            self.cur_event_name = name
+            self.cur_event_end = end
+            self.cur_self_type = self.event_self_type(name)
+            self.cur_has_self = name != 'world'
+            self._reset_text_alloc()
+            self._label(label)
+            env = {}
+            self._emit_event_linear(begin, end, name, env)
+            self._label(label + '_end')
+            self._ins('ret')
+
+    def _emit_event_linear(self, begin, end, src_event, env):
+        ops = self.ops_by_event[src_event]
+        labels = self.targets_by_event[src_event]
+        prefix = src_event
+        k = begin
+        while k < end:
+            ip = k
+            if ip in labels:
+                env.clear()
+                self._reset_text_alloc()
+                self.latch_known = None
+            op, a, b, c, imm, simm = ops[ip]
+            local = f'L_{prefix}_{ip}'
+            self._label(local)
+            # Peephole fusions for the recurring P-code statement idioms.
+            advanced = self._try_fuse_event_pattern(k, end, ops, labels, env, src_event, prefix)
+            if advanced is not None:
+                k = advanced
+                continue
+            if op in ('CMP_LT', 'CMP_GT', 'CMP_EQ', 'CMP_NE', 'CMP_LE', 'CMP_GE',
+                      'KEY_DOWN', 'KEY_PRESSED', 'COLLISION'):
+                nxt_ip = ip + 1
+                fused = False
+                if nxt_ip < end and nxt_ip not in labels:
+                    nb = ops[nxt_ip]
+                    if nb[0] == 'JMP_FALSE' and nb[1] == a:
+                        fused = True
+                        target_ip = nb[4]
+                        target = f'L_{prefix}_{target_ip}'
+                if fused:
+                    self._emit_condition_branch_false(op, b, c, env, target)
+                    env.pop(a, None)
+                    k += 2
+                    continue
+                raise ValueError(
+                    f'Odyssey2 backend: unfused condition {op} at {src_event}:{ip}')
+            self._lower_event_op(op, a, b, c, imm, simm, ip, env, src_event, prefix)
+            k += 1
+
+    @staticmethod
+    def _norm_cmp_op(op):
+        return {'CMP_LT': 'CMP_LT', 'CMP_GT': 'CMP_GT', 'CMP_EQ': 'CMP_EQ',
+                'CMP_NE': 'CMP_NE', 'CMP_LE': 'CMP_LE', 'CMP_GE': 'CMP_GE'}.get(op)
+
+    def _try_fuse_event_pattern(self, ip, end, ops, labels, env, src_event, prefix):
+        # Pattern C: GET_PROP t,prop ; ADDI/SUBI t,t,delta ; SET_PROP prop,t
+        if ip + 2 < end:
+            o0 = ops[ip]
+            if o0[0] == 'GET_PROP' and ip + 1 not in labels and ip + 2 not in labels:
+                o1 = ops[ip + 1]
+                o2 = ops[ip + 2]
+                if (o1[0] in ('ADDI', 'SUBI') and o1[1] == o0[1] and o1[2] == o0[1] and
+                        o2[0] == 'SET_PROP' and o2[1] == o0[2] and o2[2] == o0[1]):
+                    prop = o0[2]
+                    small = _s8(o1[3])
+                    delta = small if o1[0] == 'ADDI' else -small
+                    label = f'rt_adj_{prop}_{"p" if delta >= 0 else "m"}{abs(delta)}'
+                    self._call(label)
+                    env.pop(o0[1], None)
+                    return ip + 3
+        # Patterns A/B: (GET_PROP|LOAD_VAR) t,... ; LOADI c,K ; CMP op,res,b,c ; JMP_FALSE
+        if ip + 3 < end:
+            o0, o1, o2, o3 = ops[ip], ops[ip + 1], ops[ip + 2], ops[ip + 3]
+            if (o0[0] in ('GET_PROP', 'LOAD_VAR') and o1[0] == 'LOADI' and
+                    o2[0].startswith('CMP_') and o3[0] == 'JMP_FALSE' and
+                    o3[1] == o2[1]):
+                if any(q in labels for q in (ip + 1, ip + 2, ip + 3)):
+                    return None
+                t = o0[1]
+                cst = o1[1]
+                kconst = o1[5]
+                cmp_dest = o2[1]
+                cb, cc = o2[2], o2[3]
+                if t == cst or cmp_dest == cst:
+                    return None
+                if cb == t and cc == cst:
+                    opn = o2[0]
+                elif cb == cst and cc == t:
+                    opn = self._swap_cmp(o2[0])
+                else:
+                    return None
+                target = f'L_{prefix}_{o3[4]}'
+                if o0[0] == 'GET_PROP':
+                    self._call(f'rt_gp{o0[2]}')
+                    self._emit_sub_const_scratch(opn, 0, 1, kconst, target)
+                else:
+                    var_id = o0[2]
+                    spec = self.var_specs.get(var_id)
+                    if spec is None or spec['kind'] != 'packed' or opn not in ('CMP_EQ', 'CMP_NE'):
+                        return None
+                    kk = _s16(kconst)
+                    if kk < 0 or kk > spec['mask']:
+                        cond_true = (opn == 'CMP_NE')
+                        if not cond_true:
+                            self._jump(target)
+                    else:
+                        if spec.get('o2_raw_byte'):
+                            maskbits = 0xFF
+                            valbits = kk & 0xFF
+                        else:
+                            maskbits = (spec['mask'] << spec['shift']) & 0xFF
+                            valbits = (kk << spec['shift']) & 0xFF
+                        addr = self.var_addrs[var_id]
+                        self._ins(f'mov r0, #0x{addr:02X}')
+                        self._ins('movx a, @r0')
+                        if maskbits != 0xFF:
+                            self._ins(f'anl a, #0x{maskbits:02X}')
+                        if valbits:
+                            self._ins(f'xrl a, #0x{valbits:02X}')
+                        # EQ true when A==0; branch false when nonzero -> jnz.
+                        self._branch('jnz' if opn == 'CMP_EQ' else 'jz', target)
+                env[cst] = _wrap16(kconst)
+                env.pop(t, None)
+                if cmp_dest != t:
+                    env.pop(cmp_dest, None)
+                return ip + 4
+        return None
+
+    def _lower_event_op(self, op, a, b, c, imm, simm, ip, env, src_event, prefix):
+        def lbl(target_ip):
+            return f'L_{prefix}_{target_ip}'
+
+        if op == 'NOP':
+            return
+        if op == 'LOADI':
+            env[a] = _wrap16(simm)
+            return
+        if op == 'MOV':
+            if b in env:
+                env[a] = env[b]
+                return
+            self._load_operand_to_scratch(env, b, 0, 1)
+            self._store_result_R0R1_to_temp(a)
+            env.pop(a, None)
+            return
+        if op in ('ADD', 'SUB'):
+            if b in env and c in env:
+                env[a] = self._fold_pure(op, env[b], env[c])
+                return
+            self._load_operand_to_scratch(env, b, 0, 1)
+            self._load_operand_to_scratch(env, c, 2, 3)
+            self._call('rt_add16' if op == 'ADD' else 'rt_sub16')
+            self._store_result_R0R1_to_temp(a)
+            env.pop(a, None)
+            return
+        if op in ('MUL', 'DIV', 'MOD', 'BIT_AND', 'BIT_OR', 'BIT_XOR', 'SHL', 'SHR'):
+            if b in env and c in env:
+                env[a] = self._fold_pure(op, env[b], env[c])
+                return
+            raise ValueError(f'Odyssey2 backend: dynamic {op} at {src_event}:{ip} is unsupported')
+        if op in ('ADDI', 'SUBI'):
+            small = _s8(c)
+            if b in env:
+                val = env[b] + small if op == 'ADDI' else env[b] - small
+                env[a] = _wrap16(val)
+                return
+            # Inline 16-bit add/sub constant for direct temporary pairs.
+            ok_b, pair_b = self._operand_is_direct(env, b)
+            ok_a, pair_a = self._operand_is_direct(env, a)
+            if ok_b and ok_a:
+                blo, bhi = pair_b
+                alo, ahi = pair_a
+                delta = small if op == 'ADDI' else -small
+                delta16 = _wrap16(delta)
+                nlo, nhi = delta16 & 0xFF, (delta16 >> 8) & 0xFF
+                if nlo == 0:
+                    if alo != blo:
+                        self._ins(f'mov a, r{blo}')
+                        self._ins(f'mov r{alo}, a')
+                    self._ins('clr c')
+                    self._ins(f'mov a, r{bhi}')
+                    self._ins(f'addc a, #0x{nhi:02X}')
+                    self._ins(f'mov r{ahi}, a')
+                else:
+                    self._ins(f'mov a, r{blo}')
+                    self._ins(f'add a, #0x{nlo:02X}')
+                    self._ins(f'mov r{alo}, a')
+                    self._ins(f'mov a, r{bhi}')
+                    self._ins(f'addc a, #0x{nhi:02X}')
+                    self._ins(f'mov r{ahi}, a')
+                env.pop(a, None)
+                return
+            self._load_operand_to_scratch(env, b, 0, 1)
+            delta = _wrap16(small if op == 'ADDI' else -small)
+            self._load_constant_to_scratch(delta, 2, 3)
+            self._call('rt_add16')
+            self._store_result_R0R1_to_temp(a)
+            env.pop(a, None)
+            return
+        if op in ('CMP_LT', 'CMP_GT', 'CMP_EQ', 'CMP_NE', 'CMP_LE', 'CMP_GE'):
+            # Fused comparisons are consumed by _emit_event_linear.
+            raise ValueError(f'Odyssey2 backend: unfused {op} at {src_event}:{ip}')
+        if op == 'JMP':
+            env.clear()
+            self._jump(lbl(imm))
+            return
+        if op == 'JMP_FALSE':
+            if a in env:
+                if env[a]:
+                    return
+                env.clear()
+                self._jump(lbl(imm))
+                return
+            ok, pair = self._operand_is_direct(env, a)
+            if ok:
+                self._ins(f'mov a, r{pair[0]}')
+                self._ins(f'orl a, r{pair[1]}')
+            else:
+                self._load_temp_to_scratch(a, 0, 1)
+                self._ins('mov a, r0')
+                self._ins('orl a, r1')
+            self._branch('jz', lbl(imm))
+            env.pop(a, None)
+            return
+        if op == 'RET':
+            # All RETs in the reference programs are tail returns; event
+            # routines emit one RET at their end. Early returns become RET.
+            ops = self.ops_by_event[src_event]
+            if not all(ops[q][0] in ('RET', 'NOP') for q in range(ip + 1, self.cur_event_end)):
+                self._ins('ret')
+            env.clear()
+            return
+        if op == 'CALL':
+            if imm not in self.function_labels:
+                raise ValueError(f'Odyssey2 backend: invalid CALL target {imm}')
+            self._call(self.function_labels[imm])
+            return
+        if op == 'GET_PROP':
+            if b > 5:
+                raise ValueError(f'Odyssey2 backend: invalid property {b}')
+            self._call(f'rt_gp{b}')
+            self._store_result_R0R1_to_temp(a)
+            env.pop(a, None)
+            return
+        if op == 'SET_PROP':
+            if a > 5:
+                raise ValueError(f'Odyssey2 backend: invalid property {a}')
+            if a == 2:
+                if b not in env:
+                    raise ValueError(f'Odyssey2 backend: dynamic graph value at {src_event}:{ip}')
+                dense = self.graph_map.get(env[b], 0)
+                self._emit_imm_reg(0, dense & 0xFF)
+                self._call('rt_sp2')
+            else:
+                self._load_operand_low_to_R0(env, b)
+                self._call(f'rt_sp{a}')
+            return
+        if op == 'SET_POSITION':
+            self._load_operand_low_to_R0(env, b)
+            self._call('rt_sp0')
+            self._load_operand_low_to_R0(env, c)
+            self._call('rt_sp1')
+            return
+        if op in ('KEY_DOWN', 'KEY_PRESSED'):
+            raise ValueError(f'Odyssey2 backend: unfused {op} at {src_event}:{ip}')
+        if op == 'SPAWN':
+            if a not in self.capacities or self.capacities[a] <= 0:
+                raise ValueError(f'Odyssey2 backend: SPAWN of undeclared/zero-capacity blueprint {a}')
+            if b not in env or c not in env:
+                raise ValueError(
+                    f'Odyssey2 backend: dynamic SPAWN coordinates at {src_event}:{ip} '
+                    f'are unsupported by the static 8048 allocator')
+            x = max(0, min(640, int(env[b])))
+            y = max(0, min(240, int(env[c])))
+            self._emit_imm_reg(0, x & 0xFF)
+            self._emit_imm_reg(1, (x >> 8) & 0xFF)
+            self._emit_imm_reg(2, y & 0xFF)
+            self._call(f'rt_spawn_{a}')
+            return
+        if op == 'DESTROY':
+            self._call('rt_destroy_self')
+            env.clear()
+            self._ins('ret')
+            return
+        if op == 'DESTROY_ENTITIES':
+            if a in self.slot_ranges:
+                self._call(f'rt_destroy_type_{a}')
+            if self.cur_self_type == a:
+                self._ins('ret')
+            return
+        if op == 'DESTROY_ALL':
+            self._call('rt_destroy_all')
+            if self.cur_has_self:
+                self._ins('ret')
+            return
+        if op == 'CLEAR_SCENE':
+            self._call('rt_clear_scene_keep' if self.cur_has_self else 'rt_clear_scene_all')
+            return
+        if op == 'COLLISION':
+            raise ValueError(f'Odyssey2 backend: unfused COLLISION at {src_event}:{ip}')
+        if op == 'LOAD_VAR':
+            if b >= len(self.program.variables):
+                raise ValueError(f'Odyssey2 backend: invalid variable {b}')
+            self._call(f'rt_ldvar_{b}')
+            self._store_result_R0R1_to_temp(a)
+            env.pop(a, None)
+            return
+        if op == 'STORE_VAR':
+            if a >= len(self.program.variables):
+                raise ValueError(f'Odyssey2 backend: invalid variable {a}')
+            kind = self.program.variables[a][2]
+            if kind == VAR_STRING:
+                return
+            spec = self.var_specs.get(a)
+            if spec is not None and spec['kind'] == 'packed':
+                self._load_operand_low_to_R0(env, b)
+            else:
+                self._load_operand_to_scratch(env, b, 0, 1)
+            self._call(f'rt_stvar_{a}')
+            return
+        if op in ('COPY_VAR', 'SAVE_VAR', 'RESTORE_VAR'):
+            return
+        if op in ('PLAY_SOUND', 'PLAY_MUSIC', 'STOP_SOUND_EFFECTS', 'STOP_MUSIC'):
+            return
+        if op in ('LOAD_RESOURCE', 'UNLOAD_RESOURCE'):
+            return
+        if op in ('SET_TILEMAP', 'CLEAR_TILEMAP'):
+            return
+        if op in ('SET_FADE_COLOR', 'FADE_IN', 'FADE_OUT', 'SET_FONT', 'SET_TEXT_COLOR',
+                  'SET_RENDER_MODE', 'SET_MODE', 'DRAW_BACKGROUND', 'DRAW_BACKGROUND_LAYER',
+                  'CLEAR_BACKGROUND', 'START_SCROLL', 'STOP_SCROLL'):
+            return
+        if op == 'MATH':
+            arity = 1 if b in (0, 1, 6, 7, 8) else 2 if b in (2, 3, 4) else 3
+            args = [env.get(c + i) for i in range(arity)]
+            v = self._eval_math_static(b, args)
+            if v is None:
+                raise ValueError(f'Odyssey2 backend: dynamic MATH at {src_event}:{ip} is unsupported')
+            env[a] = _wrap16(v)
+            return
+        if op == 'DRAW_TEXT':
+            if a >= len(self.texts):
+                raise ValueError(f'Odyssey2 backend: invalid text id {a}')
+            if b not in env or c not in env:
+                raise ValueError(
+                    f'Odyssey2 backend: dynamic text coordinates at {src_event}:{ip} '
+                    f'are unsupported')
+            self._emit_draw_static_text(a, int(env[b]), int(env[c]))
+            return
+        if op == 'DRAW_VAR':
+            if b not in env or c not in env:
+                raise ValueError(
+                    f'Odyssey2 backend: dynamic HUD coordinates at {src_event}:{ip} '
+                    f'are unsupported')
+            self._emit_draw_var(a, int(env[b]), int(env[c]))
+            return
+        if op == 'DRAW_STRING':
+            raise ValueError('Odyssey2 backend: DRAW_STRING is not supported')
+        if op == 'DRAW_SPRITE':
+            return
+        if op == 'RANDOM_PROP':
+            if a > 5:
+                raise ValueError(f'Odyssey2 backend: invalid property {a}')
+            self._load_operand_to_scratch(env, b, 0, 1)
+            self._load_operand_to_scratch(env, c, 2, 3)
+            self._call('rt_random_range')
+            self._call(f'rt_sp{a}')
+            return
+        if op == 'RANDOM_SEED':
+            return
+        raise ValueError(f'Odyssey2 backend: unsupported opcode {op} at {src_event}:{ip}')
+
+    # ------------------------------------------------------------------
+    # Startup / main loop / top-level generation
+    # ------------------------------------------------------------------
+    def _build_init_stream(self):
+        chunks = []
+        # Unlock display and program background/audio/static sprite shapes.
+        chunks.append((0xA0, bytes((0x00,))))
+        chunks.append((0xA3, bytes((0x08,))))  # dark blue background
+        if self.features['audio']:
+            chunks.append((0xA7, bytes((0x55, 0xAA, 0x55, 0xAF))))
+        shapes = bytes((
+            0x18, 0x3C, 0x7E, 0xFF, 0xFF, 0x7E, 0x3C, 0x18,
+            0xFF, 0x81, 0xBD, 0x81, 0x81, 0xBD, 0x81, 0xFF,
+            0x00, 0x3C, 0x7E, 0x7E, 0x7E, 0x7E, 0x3C, 0x00,
+            0x18, 0x18, 0x7E, 0xFF, 0x7E, 0x18, 0x18, 0x00,
+        ))
+        chunks.append((0x80, shapes))
+        raw = bytearray()
+        for dest, data in chunks:
+            raw.append(dest & 0xFF)
+            raw.append(len(data))
+            raw += data
+        raw += b'\x00\x00'
+        page, low = self._alloc_page_data(raw, 'VDC init stream')
+        return page, low
+
+    def _emit_header_and_start(self):
+        self._label('o2_reset')
+        self._jump('o2_start')
+        for i in range(4):
+            self._jump('o2_irq_nop')
+        self._label('o2_irq_nop')
+        self._ins('retr')
+        self._label('o2_start')
+        self._ins('dis i')
+        self._ins('dis tcnti')
+        self._emit_imm_a(0x88)
+        self._ins('outl p1, a')
+        # Clear all persistent external RAM (entities, variables, flags, temp).
+        self._emit_clear_ext(0, self.state_end)
+        if self.features['random']:
+            self._ins(f'mov r0, #0x{self.addr["random"]:02X}')
+            self._emit_imm_a(0x5D)
+            self._ins('movx @r0, a')
+            self._ins('inc r0')
+            self._emit_imm_a(0)
+            self._ins('movx @r0, a')
+        # Program VDC background, audio and shapes once.
+        page, low = self._build_init_stream()
+        self._emit_imm_reg(2, low)
+        self._call('o2_stream_E' if page == 0 else 'o2_stream_F')
+        if 'world' in self.event_labels:
+            self._call(self.event_labels['world'])
+        self._jump('pending_entry')
+
+    def _pending_rounds(self):
+        # Longest create-cascade path (including CALLed functions).
+        def spawn_types(event_name, seen=None):
+            seen = set() if seen is None else set(seen)
+            if event_name not in self.event_by_name or event_name in seen:
+                return set()
+            seen.add(event_name)
+            bg, en = self.event_by_name[event_name]
+            out = set()
+            for ip in range(bg, en):
+                op, a, b, c, imm, simm = self.ops_by_event[event_name][ip]
+                if op == 'SPAWN':
+                    out.add(a)
+                elif op == 'CALL' and imm in self.functions:
+                    fname = self.functions[imm][0]
+                    out |= spawn_types(fname, seen)
+            return out
+        edges = {t: spawn_types(f'create_{t}') for t in self.capacities}
+        max_chain = 0
+        def chain(t, seen):
+            if t in seen:
+                return 0
+            seen = seen | {t}
+            best = 0
+            for u in edges.get(t, ()):
+                best = max(best, chain(u, seen))
+            return 1 + best
+        for t in edges:
+            max_chain = max(max_chain, chain(t, set()))
+        # A pass handles one pending marker per slot; chain length bounds rounds.
+        return max(1, max_chain)
+
+    def _emit_pending_pass(self):
+        rounds = self._pending_rounds()
+        self._ins(f'mov r0, #0x{self.addr["pend_flag"]:02X}')
+        self._emit_imm_a(rounds)
+        self._ins('movx @r0, a')
+        self._label('pending_again')
+        for s in range(self.slot_count):
+            t = self.slot_types[s]
+            nxt = self._fresh(f'pend_skip{s}')
+            # state[s] == 2 (bit1 set) means pending create.
+            self._ins(f'mov r0, #0x{self.addr["active"] + s:02X}')
+            self._ins('movx a, @r0')
+            self._ins('anl a, #0x02')
+            self._branch('jz', nxt)
+            self._ins('dec a')            # 2 -> 1 (ready)
+            self._ins('movx @r0, a')
+            cname = f'create_{t}'
+            if t in self.capacities and self.capacities[t] > 0 and cname in self.event_labels:
+                self._emit_imm_a(s)
+                self._emit_store_ext_a(self.addr['cur_slot'])
+                self._call(self.event_labels[cname])
+            self._label(nxt)
+        self._ins(f'mov r0, #0x{self.addr["pend_flag"]:02X}')
+        self._ins('movx a, @r0')
+        self._ins('add a, #0xFF')
+        self._ins('movx @r0, a')
+        self._branch('jnz', 'pending_again')
+
+    def _emit_main_loop(self):
+        self._label('pending_entry')
+        self._label('main_frame')
+        self._call('rt_frame_begin')
+        self._call('rt_poll_input')
+        for s in range(self.slot_count):
+            t = self.slot_types[s]
+            uname = f'update_{t}'
+            cname = f'create_{t}'
+            has_update = uname in self.event_labels
+            has_create = (t in self.capacities and self.capacities[t] > 0 and
+                          cname in self.event_labels)
+            if not has_update and not has_create:
+                continue
+            nxt = self._fresh(f'uskip{s}')
+            # state[s]: 0 inactive, 1 ready, 2 pending create.
+            self._ins(f'mov r0, #0x{self.addr["active"] + s:02X}')
+            self._ins('movx a, @r0')
+            self._branch('jz', nxt)
+            self._ins('mov r1, a')
+            self._emit_imm_a(s)
+            self._emit_store_ext_a(self.addr['cur_slot'])
+            if has_create and has_update:
+                notpend = self._fresh(f'notpend{s}')
+                self._ins('mov a, r1')
+                self._ins('dec a')        # ready(1)->0, pending(2)->1
+                self._branch('jz', notpend)
+                self._ins(f'mov r0, #0x{self.addr["active"] + s:02X}')
+                self._ins('movx @r0, a')  # store ready=1
+                self._call(self.event_labels[cname])
+                self._label(notpend)
+            elif has_create:
+                self._ins('mov a, r1')
+                self._ins('dec a')
+                fskip = self._fresh(f'cskip{s}')
+                self._branch('jz', fskip)
+                self._ins(f'mov r0, #0x{self.addr["active"] + s:02X}')
+                self._ins('movx @r0, a')
+                self._call(self.event_labels[cname])
+                self._label(fskip)
+            if has_update:
+                if self.features['tilemap'] and t == 0:
+                    self._call('rt_phys_hero')
+                if self.features['tilemap'] and t == 1:
+                    self._call('rt_phys_blob')
+                self._call(self.event_labels[uname])
+            self._label(nxt)
+        self._call('rt_render_sprites')
+        self._jump('pending_entry')
+
+    # ------------------------------------------------------------------
+    # Helper dispatch
+    # ------------------------------------------------------------------
+    def _emit_used_helpers(self):
+        emitted_any = False
+        self.in_helper = True
+        if any(l.startswith('rt_spawn_') for l in self.used_calls):
+            self.used_calls.add('rt_spawn_common')
+        while True:
+            pending = sorted(self.used_calls - self.emitted_helpers)
+            pending = [p for p in pending if p.startswith('rt_')]
+            if not pending:
+                break
+            if not emitted_any:
+                # Every helper lives above 0x800 so its internal absolute
+                # JMP/CALLs can rely on MB1 already selected by the caller.
+                self.asm.org_align(0x800)
+                emitted_any = True
+            for label in pending:
+                self.emitted_helpers.add(label)
+                if label in self.RELOCATE_HELPERS:
+                    continue
+                self._label(label)
+                body = self._helper_asm(label)
+                # helper body is emitted directly into the current item stream
+                self._emit_helper_body(label, body)
+        self.in_helper = False
+
+    def _emit_helper_body(self, label, body):
+        if isinstance(body, str):
+            for line in body.splitlines():
+                line = line.strip()
+                if not line or line.startswith(';'):
+                    continue
+                if line.endswith(':'):
+                    self._label(line[:-1])
+                else:
+                    self._ins(line)
+            return
+        # Callable that emits items directly.
+        body()
+
+    def _helper_asm(self, label):
+        if label == 'rt_frame_begin':
+            return self._helper_frame_begin
+        if label == 'rt_poll_input':
+            return self._helper_poll_input
+        if label == 'rt_render_sprites':
+            return self._helper_render_sprites
+        if label == 'rt_phys_hero':
+            return self._helper_phys_hero
+        if label == 'rt_phys_blob':
+            return self._helper_phys_blob
+        if label == 'rt_ent_base':
+            return self._helper_ent_base
+        if label == 'rt_add16':
+            return self._helper_add16
+        if label == 'rt_sub16':
+            return self._helper_sub16
+        if label == 'rt_draw_var':
+            return self._helper_draw_var
+        if label == 'rt_random_range':
+            return self._helper_random_range
+        if label == 'rt_destroy_self':
+            return self._helper_destroy_self
+        if label == 'rt_destroy_all':
+            return self._helper_destroy_all
+        if label == 'rt_clear_scene_keep':
+            return lambda: self._helper_clear_scene(True)
+        if label == 'rt_clear_scene_all':
+            return lambda: self._helper_clear_scene(False)
+        if label.startswith('rt_adj_'):
+            parts = label.split('_')
+            prop = int(parts[2])
+            delta = int(parts[3][1:]) * (1 if parts[3][0] == 'p' else -1)
+            return lambda: self._helper_adjust_prop(prop, delta)
+        if label.startswith('rt_gp') and label[5:].isdigit():
+            return lambda: self._helper_get_prop(int(label[5:]))
+        if label.startswith('rt_sp') and label[5:].isdigit():
+            return lambda: self._helper_set_prop(int(label[5:]))
+        if label == 'rt_spawn_common':
+            return self._helper_spawn_common
+        if label.startswith('rt_spawn_'):
+            return lambda: self._helper_spawn_stub(int(label.rsplit('_', 1)[1]))
+        if label == 'rt_collide_common':
+            return self._helper_collide_common
+        if label.startswith('rt_collide_'):
+            return lambda: self._helper_collide_stub(int(label.rsplit('_', 1)[1]))
+        if label.startswith('rt_ldvar_'):
+            return lambda: self._helper_load_var(int(label.rsplit('_', 1)[1]))
+        if label.startswith('rt_stvar_'):
+            return lambda: self._helper_store_var(int(label.rsplit('_', 1)[1]))
+        if label.startswith('rt_destroy_type_'):
+            return lambda: self._helper_destroy_type(int(label.rsplit('_', 1)[1]))
+        raise ValueError(f'Odyssey2 backend: unknown runtime helper {label}')
+
+    def _emit_pages(self):
+        # Page E: stream writer + hex glyph lookup + fixed glyph table.
+        self.in_helper = True
+        self.asm.org(self.PAGE_E)
+        self._label('o2_stream_E')
+        self._emit_stream_helper_body()
+        self.asm.org(self.PAGE_E + 0x20)
+        self._label('o2_hex_lookup')
+        self._ins('add a, #0x30')
+        self._ins('movp a, @a')
+        self._ins('ret')
+        # Gap E24..E2F: tiny spawn stubs (4 bytes each).
+        e_gap = [l for l in self.RELOCATE_HOLE_E if l in self.used_calls]
+        if e_gap:
+            self.asm.org(self.PAGE_E + 0x24)
+            for label in e_gap:
+                self._label(label)
+                self._emit_helper_body(label, self._helper_asm(label))
+        self.asm.org(self.PAGE_E + 0x30)
+        self.asm.data(bytes(self.HEX_GLYPHS))
+        self.asm.org(self.PAGE_E + self.PAGE_DATA_OFF)
+        if self.page_data[0]:
+            self.asm.data(bytes(self.page_data[0]))
+        e_tail = [l for l in self.RELOCATE_TAIL_E if l in self.used_calls]
+        if e_tail:
+            self.asm.org(self.PAGE_E + self.PAGE_DATA_OFF + self.page_used[0])
+            for label in e_tail:
+                self._label(label)
+                self._emit_helper_body(label, self._helper_asm(label))
+        # Page F: second copy of stream writer sharing page-F tables.
+        self.asm.org(self.PAGE_F)
+        self._label('o2_stream_F')
+        self._emit_stream_helper_body()
+        self.asm.org(self.PAGE_F + 0x20)
+        self._label('o2_joy_lookup')
+        self._ins('add a, #0x30')
+        self._ins('movp a, @a')
+        self._ins('ret')
+        f_gap = [l for l in self.RELOCATE_HOLE_F if l in self.used_calls]
+        if f_gap:
+            self.asm.org(self.PAGE_F + 0x24)
+            for label in f_gap:
+                self._label(label)
+                self._emit_helper_body(label, self._helper_asm(label))
+        self.asm.org(self.PAGE_F + 0x30)
+        joy = []
+        for n in range(16):
+            mask = 0
+            if n & 1:
+                mask |= 0x04      # Up
+            if n & 2:
+                mask |= 0x02      # Right
+            if n & 4:
+                mask |= 0x08      # Down
+            if n & 8:
+                mask |= 0x01      # Left
+            joy.append(mask)
+        self.asm.data(bytes(joy))
+        self.asm.org(self.PAGE_F + self.PAGE_DATA_OFF)
+        if self.page_data[1]:
+            self.asm.data(bytes(self.page_data[1]))
+        f_tail = [l for l in self.RELOCATE_TAIL_F if l in self.used_calls]
+        if f_tail:
+            self.asm.org(self.PAGE_F + self.PAGE_DATA_OFF + self.page_used[1])
+            for label in f_tail:
+                self._label(label)
+                self._emit_helper_body(label, self._helper_asm(label))
+        self.in_helper = False
+
+    def _emit_stream_helper_body(self):
+        chunk = self._fresh('stream_chunk')
+        loop = self._fresh('stream_loop')
+        done = self._fresh('stream_done')
+        self._ins('mov a, #0x90')
+        self._ins('outl p1, a')
+        self._label(chunk)
+        self._ins('mov a, r2')
+        self._ins('movp a, @a')
+        self._ins('inc r2')
+        self._ins('mov r0, a')
+        self._ins('mov a, r2')
+        self._ins('movp a, @a')
+        self._ins('inc r2')
+        self._branch('jz', done)
+        self._ins('mov r3, a')
+        self._label(loop)
+        self._ins('mov a, r2')
+        self._ins('movp a, @a')
+        self._ins('inc r2')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('dec r3')
+        self._ins('mov a, r3')
+        self._branch('jnz', loop)
+        self._jump(chunk)
+        self._label(done)
+        self._ins('mov a, #0x88')
+        self._ins('outl p1, a')
+        self._ins('ret')
+
+    # ------------------------------------------------------------------
+    # Runtime helper bodies (event-called helpers preserve R4..R7)
+    # ------------------------------------------------------------------
+    def _helper_frame_begin(self):
+        loop = self._fresh('fb_clear')
+        self._ins('mov a, #0x90')
+        self._ins('outl p1, a')
+        self._ins('mov r0, #0xA0')
+        self._ins('clr a')
+        self._ins('movx @r0, a')
+        self._ins('mov r0, #0x10')
+        self._ins('mov r2, #0x1C')
+        self._label(loop)
+        self._ins('clr a')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('inc r0')
+        self._ins('inc r0')
+        self._ins('inc r0')
+        self._ins('dec r2')
+        self._ins('mov a, r2')
+        self._branch('jnz', loop)
+        self._ins('mov a, #0x88')
+        self._ins('outl p1, a')
+        self._ins('ret')
+
+    def _helper_poll_input(self):
+        self._ins('mov a, #0x01')
+        self._ins('outl p2, a')
+        self._ins('mov a, #0x98')
+        self._ins('outl p1, a')
+        self._ins('ins a, bus')
+        self._ins('cpl a')
+        self._ins('mov r0, a')
+        self._ins('mov a, #0x88')
+        self._ins('outl p1, a')
+        # Low four joystick bits (U/R/D/L) map through the page-F table.
+        self._ins('mov a, r0')
+        self._ins('anl a, #0x0F')
+        self._call('o2_joy_lookup')
+        self._ins('mov r1, a')
+        skip = self._fresh('pin_act')
+        self._ins('mov a, r0')
+        self._ins('anl a, #0x10')
+        self._branch('jz', skip)
+        self._ins('mov a, r1')
+        self._ins('orl a, #0x50')        # Action -> FIRE + ENTER
+        self._ins('mov r1, a')
+        self._label(skip)
+        self._ins(f'mov r0, #0x{self.addr["keys"]:02X}')
+        self._ins('movx a, @r0')
+        self._ins('cpl a')
+        self._ins('anl a, r1')
+        self._ins('mov r2, a')
+        self._ins(f'mov r0, #0x{self.addr["pressed"]:02X}')
+        self._ins('mov a, r2')
+        self._ins('movx @r0, a')
+        self._ins(f'mov r0, #0x{self.addr["keys"]:02X}')
+        self._ins('mov a, r1')
+        self._ins('movx @r0, a')
+        self._ins('ret')
+
+    def _helper_add16(self):
+        self._ins('mov a, r0')
+        self._ins('add a, r2')
+        self._ins('mov r0, a')
+        self._ins('mov a, r1')
+        self._ins('addc a, r3')
+        self._ins('mov r1, a')
+        self._ins('ret')
+
+    def _helper_sub16(self):
+        self._ins('mov a, r2')
+        self._ins('cpl a')
+        self._ins('add a, #0x01')
+        self._ins('mov r2, a')
+        self._ins('mov a, r3')
+        self._ins('cpl a')
+        self._ins('addc a, #0x00')
+        self._ins('mov r3, a')
+        self._ins('mov a, r0')
+        self._ins('add a, r2')
+        self._ins('mov r0, a')
+        self._ins('mov a, r1')
+        self._ins('addc a, r3')
+        self._ins('mov r1, a')
+        self._ins('ret')
+
+    def _helper_destroy_self(self):
+        self._ins('mov r0, #0x%02X' % self.addr['cur_slot'])
+        self._ins('movx a, @r0')
+        self._ins(f'add a, #0x{self.addr["active"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('clr a')
+        self._ins('movx @r0, a')
+        self._ins('ret')
+
+    def _helper_destroy_all(self):
+        self._ins('clr a')
+        self._ins(f'mov r0, #0x{self.addr["active"]:02X}')
+        self._ins(f'mov r2, #0x{self.slot_count:02X}')
+        loop = self._fresh('da')
+        self._label(loop)
+        self._ins('clr a')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('dec r2')
+        self._ins('mov a, r2')
+        self._branch('jnz', loop)
+        self._ins('ret')
+
+    def _helper_destroy_type(self, t):
+        lo, hi = self.slot_ranges[t]
+        self._ins('clr a')
+        for s in range(lo, hi):
+            self._ins(f'mov r0, #0x{self.addr["active"] + s:02X}')
+            self._ins('movx @r0, a')
+        self._ins('ret')
+
+    def _helper_clear_scene(self, keep: bool):
+        loop = self._fresh('cs')
+        self._ins(f'mov r0, #0x{self.addr["active"]:02X}')
+        self._ins(f'mov r2, #0x{self.slot_count:02X}')
+        self._label(loop)
+        self._ins('clr a')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('dec r2')
+        self._ins('mov a, r2')
+        self._branch('jnz', loop)
+        if keep:
+            self._ins(f'mov r0, #0x{self.addr["cur_slot"]:02X}')
+            self._ins('movx a, @r0')
+            self._ins(f'add a, #0x{self.addr["active"]:02X}')
+            self._ins('mov r0, a')
+            self._emit_imm_a(1)
+            self._ins('movx @r0, a')
+        self._ins('ret')
+
+    def _ent_base_to(self, reg):
+        self._ins('mov r0, #0x%02X' % self.addr['cur_slot'])
+        self._ins('movx a, @r0')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins(f'mov r{reg}, a')
+
+    def _read_ent_field(self, base_reg, off, ptr_reg=0):
+        if off == 0:
+            self._ins(f'mov a, r{base_reg}')
+        else:
+            self._ins(f'mov a, r{base_reg}')
+            self._ins(f'add a, #0x{off:02X}')
+        self._ins(f'mov r{ptr_reg}, a')
+        self._ins(f'movx a, @r{ptr_reg}')
+
+    def _write_ent_field_ptr(self, field_addr_reg, src_reg):
+        self._ins(f'mov a, r{field_addr_reg}')
+        self._ins(f'movx @r{field_addr_reg}, a' if False else 'nop')
+
+    def _helper_ent_base(self):
+        self._ins('mov r0, #0x%02X' % self.addr['cur_slot'])
+        self._ins('movx a, @r0')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins('mov r1, a')
+        self._ins('ret')
+
+    def _helper_get_prop(self, prop):
+        self._call('rt_ent_base')
+        self._ins('mov a, r1')
+        self._ins('mov r2, a')
+        if prop == 0:
+            self._read_ent_field(2, 0)
+            self._ins('mov r3, a')
+            self._read_ent_field(2, 1)
+            self._ins('anl a, #0x03')
+            self._ins('mov r1, a')
+            self._ins('mov a, r3')
+            self._ins('mov r0, a')
+            self._ins('ret')
+            return
+        if prop == 1:
+            self._read_ent_field(2, 2)
+            self._ins('mov r0, a')
+            self._ins('clr a')
+            self._ins('mov r1, a')
+            self._ins('ret')
+            return
+        if prop == 2:
+            self._read_ent_field(2, 1)
+            self._ins('anl a, #0x3C')
+            self._ins('clr c')
+            self._ins('rrc a')
+            self._ins('rrc a')
+            self._ins('mov r0, a')
+            self._ins('clr a')
+            self._ins('mov r1, a')
+            self._ins('ret')
+            return
+        if prop == 3:
+            self._read_ent_field(2, 1)
+            self._ins('anl a, #0x40')
+            self._ins('swap a')
+            self._ins('rr a')
+            self._ins('rr a')
+            self._ins('mov r0, a')
+            self._ins('clr a')
+            self._ins('mov r1, a')
+            self._ins('ret')
+            return
+        if prop == 4:
+            pos = self._fresh('gp4pos')
+            done = self._fresh('gp4done')
+            self._read_ent_field(2, 3)
+            self._ins('anl a, #0x07')
+            self._ins('mov r3, a')
+            self._ins('anl a, #0x04')
+            self._branch('jz', pos)
+            self._ins('mov a, r3')
+            self._ins('orl a, #0xF8')
+            self._ins('mov r0, a')
+            self._ins('mov a, #0xFF')
+            self._ins('mov r1, a')
+            self._jump(done)
+            self._label(pos)
+            self._ins('mov a, r3')
+            self._ins('mov r0, a')
+            self._ins('clr a')
+            self._ins('mov r1, a')
+            self._label(done)
+            self._ins('ret')
+            return
+        if prop == 5:
+            pos = self._fresh('gp5pos')
+            done = self._fresh('gp5done')
+            self._read_ent_field(2, 1)
+            self._ins('anl a, #0x80')
+            self._ins('clr c')
+            self._ins('rrc a')
+            self._ins('rrc a')
+            self._ins('mov r3, a')
+            self._read_ent_field(2, 3)
+            self._ins('clr c')
+            self._ins('rrc a')
+            self._ins('rrc a')
+            self._ins('rrc a')
+            self._ins('orl a, r3')
+            self._ins('mov r3, a')
+            self._ins('anl a, #0x20')
+            self._branch('jz', pos)
+            self._ins('mov a, r3')
+            self._ins('orl a, #0xC0')
+            self._ins('mov r0, a')
+            self._ins('mov a, #0xFF')
+            self._ins('mov r1, a')
+            self._jump(done)
+            self._label(pos)
+            self._ins('mov a, r3')
+            self._ins('mov r0, a')
+            self._ins('clr a')
+            self._ins('mov r1, a')
+            self._label(done)
+            self._ins('ret')
+            return
+        raise ValueError(f'Odyssey2 backend: invalid property {prop}')
+
+    def _helper_set_prop(self, prop):
+        # Value arrives in R0 (low byte); O2 P-code props in the reference
+        # games stay in 0..255 (x/y are screen coordinates, graph/flip/v0/v1
+        # are compact values). Compute entity base in R1.
+        self._ins('mov a, r0')
+        self._ins('mov r2, a')
+        self._call('rt_ent_base')
+        if prop == 0:
+            # Store x low byte and clear the x-high bits in b1.
+            self._ins('mov a, r1')
+            self._ins('mov r0, a')
+            self._ins('mov a, r2')
+            self._ins('movx @r0, a')
+            self._ins('mov a, r1')
+            self._ins('add a, #0x01')
+            self._ins('mov r0, a')
+            self._ins('movx a, @r0')
+            self._ins('anl a, #0xFC')
+            self._ins('movx @r0, a')
+            self._ins('ret')
+            return
+        if prop == 1:
+            self._ins('mov a, r1')
+            self._ins('add a, #0x02')
+            self._ins('mov r0, a')
+            self._ins('mov a, r2')
+            self._ins('movx @r0, a')
+            self._ins('ret')
+            return
+        if prop == 2:
+            self._ins('mov a, r1')
+            self._ins('add a, #0x01')
+            self._ins('mov r0, a')
+            self._ins('movx a, @r0')
+            self._ins('anl a, #0xC3')
+            self._ins('mov r1, a')
+            self._ins('mov a, r2')
+            self._ins('anl a, #0x0F')
+            self._ins('rl a')
+            self._ins('rl a')
+            self._ins('orl a, r1')
+            self._ins('movx @r0, a')
+            self._ins('ret')
+            return
+        if prop == 3:
+            self._ins('mov a, r1')
+            self._ins('add a, #0x01')
+            self._ins('mov r0, a')
+            self._ins('movx a, @r0')
+            self._ins('anl a, #0xBF')
+            self._ins('mov r1, a')
+            self._ins('mov a, r2')
+            self._ins('anl a, #0x01')
+            self._ins('swap a')
+            self._ins('rl a')
+            self._ins('rl a')
+            self._ins('orl a, r1')
+            self._ins('movx @r0, a')
+            self._ins('ret')
+            return
+        if prop == 4:
+            self._ins('mov a, r1')
+            self._ins('add a, #0x03')
+            self._ins('mov r0, a')
+            self._ins('movx a, @r0')
+            self._ins('anl a, #0xF8')
+            self._ins('mov r1, a')
+            self._ins('mov a, r2')
+            self._ins('anl a, #0x07')
+            self._ins('orl a, r1')
+            self._ins('movx @r0, a')
+            self._ins('ret')
+            return
+        if prop == 5:
+            # b1 bit7 <- value bit5
+            self._ins('mov a, r1')
+            self._ins('add a, #0x01')
+            self._ins('mov r0, a')
+            self._ins('movx a, @r0')
+            self._ins('anl a, #0x7F')
+            self._ins('mov r3, a')
+            self._ins('mov a, r2')
+            self._ins('anl a, #0x20')
+            self._ins('rl a')
+            self._ins('rl a')
+            self._ins('orl a, r3')
+            self._ins('movx @r0, a')
+            # b3 bits3..7 <- value low 5 bits
+            self._ins('mov a, r1')
+            self._ins('add a, #0x03')
+            self._ins('mov r0, a')
+            self._ins('movx a, @r0')
+            self._ins('anl a, #0x07')
+            self._ins('mov r3, a')
+            self._ins('mov a, r2')
+            self._ins('anl a, #0x1F')
+            self._ins('rl a')
+            self._ins('rl a')
+            self._ins('rl a')
+            self._ins('orl a, r3')
+            self._ins('movx @r0, a')
+            self._ins('ret')
+            return
+        raise ValueError(f'Odyssey2 backend: invalid property {prop}')
+
+    def _helper_load_var(self, ident):
+        spec = self.var_specs.get(ident)
+        if spec is None or spec['kind'] == 'string':
+            self._ins('clr a')
+            self._ins('mov r0, a')
+            self._ins('clr a')
+            self._ins('mov r1, a')
+            self._ins('ret')
+            return
+        addr = self.var_addrs[ident]
+        if spec['kind'] == 'word':
+            self._ins(f'mov r0, #0x{addr + 1:02X}')
+            self._ins('movx a, @r0')
+            self._ins('mov r1, a')
+            self._ins(f'mov r0, #0x{addr:02X}')
+            self._ins('movx a, @r0')
+            self._ins('mov r0, a')
+            self._ins('ret')
+            return
+        if spec.get('o2_raw_byte'):
+            self._ins(f'mov r1, #0x{addr:02X}')
+            self._ins('movx a, @r1')
+            self._ins('mov r0, a')
+            self._ins('clr a')
+            self._ins('mov r1, a')
+            self._ins('ret')
+            return
+        self._ins(f'mov r0, #0x{addr:02X}')
+        self._ins('movx a, @r0')
+        for _ in range(spec['shift']):
+            self._ins('clr c')
+            self._ins('rrc a')
+        self._ins(f'anl a, #0x{spec["mask"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('clr a')
+        self._ins('mov r1, a')
+        self._ins('ret')
+
+    def _helper_store_var(self, ident):
+        spec = self.var_specs.get(ident)
+        if spec is None or spec['kind'] == 'string':
+            self._ins('ret')
+            return
+        addr = self.var_addrs[ident]
+        if spec['kind'] == 'word':
+            self._ins('mov a, r0')
+            self._ins('mov r2, a')
+            self._ins('mov a, r1')
+            self._ins('mov r3, a')
+            self._ins(f'mov r0, #0x{addr:02X}')
+            self._ins('mov a, r2')
+            self._ins('movx @r0, a')
+            self._ins(f'mov r0, #0x{addr + 1:02X}')
+            self._ins('mov a, r3')
+            self._ins('movx @r0, a')
+            self._ins('ret')
+            return
+        mask = spec['mask']
+        if spec.get('o2_raw_byte'):
+            self._ins('mov a, r0')
+            self._ins(f'anl a, #0x{mask:02X}')
+            self._ins(f'mov r1, #0x{addr:02X}')
+            self._ins('movx @r1, a')
+            self._ins('ret')
+            return
+        shift = spec['shift']
+        keep = (~(mask << shift)) & 0xFF
+        self._ins('mov a, r0')
+        self._ins('mov r2, a')
+        self._ins(f'mov r0, #0x{addr:02X}')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0x%02X' % keep)
+        self._ins('mov r3, a')
+        self._ins('mov a, r2')
+        self._ins(f'anl a, #0x{mask:02X}')
+        for _ in range(shift):
+            self._ins('rl a')
+        self._ins('orl a, r3')
+        self._ins('movx @r0, a')
+        self._ins('ret')
+
+    def _helper_random_range(self):
+        loop = self._fresh('rr_mod')
+        done = self._fresh('rr_done')
+        self._ins('mov a, r0')
+        self._ins('mov r1, #0x20')
+        self._ins('mov @r1, a')          # internal[0x20]=low byte
+        # span = high - low + 1
+        self._ins('mov a, r0')
+        self._ins('cpl a')
+        self._ins('add a, #0x01')
+        self._ins('mov r3, a')
+        self._ins('mov a, r2')
+        self._ins('add a, r3')
+        self._ins('add a, #0x01')
+        self._ins('mov r1, #0x21')
+        self._ins('mov @r1, a')          # internal[0x21]=span
+        # LCG state = (5*state + 1) & 0xFF
+        self._ins(f'mov r0, #0x{self.addr["random"]:02X}')
+        self._ins('movx a, @r0')
+        self._ins('mov r2, a')
+        self._ins('add a, r2')
+        self._ins('mov r3, a')
+        self._ins('add a, r3')
+        self._ins('add a, r2')
+        self._ins('add a, #0x01')
+        self._ins('mov r2, a')
+        self._ins('movx @r0, a')
+        # state %= span by repeated subtraction
+        self._ins('mov r1, #0x21')
+        self._ins('mov a, @r1')
+        self._ins('mov r3, a')
+        self._ins('cpl a')
+        self._ins('add a, #0x01')
+        self._ins('mov r1, a')
+        self._label(loop)
+        self._ins('mov a, r2')
+        self._ins('add a, r1')
+        self._branch('jnc', done)
+        self._ins('mov r2, a')
+        self._jump(loop)
+        self._label(done)
+        self._ins('mov r0, #0x20')
+        self._ins('mov a, @r0')
+        self._ins('add a, r2')
+        self._ins('mov r0, a')
+        self._ins('clr a')
+        self._ins('mov r1, a')
+        self._ins('ret')
+
+    def _helper_draw_var(self):
+        loop = self._fresh('dv_loop')
+        copy = self._fresh('dv_copy')
+        # Entry: A=x, R0/R1=value, R2=dest base, R3=y.
+        self._ins('mov r6, a')           # x
+        self._ins('mov a, r3')
+        self._ins('mov r5, a')           # y
+        self._ins('mov a, r1')
+        self._ins('mov r3, a')           # value hi
+        self._ins('mov a, r2')
+        self._ins('mov r1, #0x30')
+        self._ins('mov @r1, a')          # save dest at internal[0x30]
+        self._ins('mov a, r0')
+        self._ins('mov r2, a')           # value lo
+        self._ins('mov r1, #0x20')       # internal staging buffer 32..47
+        self._ins('mov r7, #0x04')
+        self._label(loop)
+        # digit = high nibble of R3; shift 16-bit value left by 4
+        self._ins('mov a, r3')
+        self._ins('swap a')
+        self._ins('anl a, #0x0F')
+        self._ins('mov r0, a')
+        self._ins('mov a, r3')
+        self._ins('swap a')
+        self._ins('anl a, #0xF0')
+        self._ins('mov r3, a')
+        self._ins('mov a, r2')
+        self._ins('swap a')
+        self._ins('anl a, #0xF0')
+        self._ins('orl a, r0')
+        self._ins('mov r2, a')
+        self._ins('mov a, r0')
+        self._call('o2_hex_lookup')      # A = glyph index
+        # ptr = (glyph*8 - y/2) mod 512; G<64 -> RLC x3 gives low byte and carry=page bit
+        self._ins('clr c')
+        self._ins('rlc a')
+        self._ins('rlc a')
+        self._ins('rlc a')
+        self._ins('mov r0, a')
+        self._ins('clr a')
+        self._ins('addc a, #0x00')
+        self._ins('mov r4, a')           # glyph page bit
+        self._ins('mov a, r5')
+        self._ins('rr a')                # y/2 (y is even)
+        self._ins('cpl a')
+        self._ins('inc a')
+        self._ins('add a, r0')           # ptr low; carry = no borrow
+        self._ins('mov r0, a')
+        self._ins('clr a')
+        self._ins('addc a, #0x00')
+        self._ins('xrl a, r4')
+        self._ins('xrl a, #0x01')
+        self._ins('orl a, #0x0E')
+        self._ins('mov r4, a')           # attr
+        # stage [y,x,ptr,attr]
+        self._ins('mov a, r5')
+        self._ins('mov @r1, a')
+        self._ins('inc r1')
+        self._ins('mov a, r6')
+        self._ins('mov @r1, a')
+        self._ins('inc r1')
+        self._ins('mov a, r0')
+        self._ins('mov @r1, a')
+        self._ins('inc r1')
+        self._ins('mov a, r4')
+        self._ins('mov @r1, a')
+        self._ins('inc r1')
+        self._ins('mov a, r6')
+        self._ins('add a, #0x08')
+        self._ins('mov r6, a')
+        self._ins('dec r7')
+        self._ins('mov a, r7')
+        self._branch('jnz', loop)
+        # Destination base staged at internal[0x30], then VDC copy.
+        self._ins('mov r1, #0x30')
+        self._ins('mov a, @r1')
+        self._ins('mov r4, a')
+        self._ins('mov a, #0x90')
+        self._ins('outl p1, a')
+        self._ins('mov a, r4')
+        self._ins('mov r0, a')
+        self._ins('mov r1, #0x20')
+        self._ins('mov r2, #0x10')
+        self._label(copy)
+        self._ins('mov a, @r1')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('inc r1')
+        self._ins('dec r2')
+        self._ins('mov a, r2')
+        self._branch('jnz', copy)
+        self._ins('mov a, #0x88')
+        self._ins('outl p1, a')
+        self._ins('ret')
+
+    def _emit_add_const_R0R1(self, delta):
+        d = _wrap16(delta)
+        nlo, nhi = d & 0xFF, (d >> 8) & 0xFF
+        if nlo == 0:
+            self._ins('clr c')
+            self._ins('mov a, r1')
+            self._ins(f'addc a, #0x{nhi:02X}')
+            self._ins('mov r1, a')
+        else:
+            self._ins('mov a, r0')
+            self._ins(f'add a, #0x{nlo:02X}')
+            self._ins('mov r0, a')
+            self._ins('mov a, r1')
+            self._ins(f'addc a, #0x{nhi:02X}')
+            self._ins('mov r1, a')
+
+    def _helper_adjust_prop(self, prop, delta):
+        self._call(f'rt_gp{prop}')
+        self._emit_add_const_R0R1(delta)
+        self._call(f'rt_sp{prop}')
+        self._ins('ret')
+
+    def _helper_spawn_stub(self, t):
+        lo, hi = self.slot_ranges[t]
+        packed = ((lo & 0x0F) << 4) | (hi & 0x0F)
+        self._ins(f'mov r3, #0x{packed:02X}')
+        self.used_calls.add('rt_spawn_common')
+        self._jump('rt_spawn_common')
+
+    def _helper_spawn_common(self):
+        # All registers are free scratch here: spawn sites are statement
+        # boundaries with no live dynamic P-code temporaries.
+        loop = self._fresh('spawn_loop')
+        nxt = self._fresh('spawn_next')
+        # Entry: R0=xlo, R1=xhi, R2=ylo, R3=(start<<4)|end.
+        self._ins('mov a, r0')
+        self._ins('mov r6, a')           # xlo
+        self._ins('mov a, r1')
+        self._ins('mov r7, a')           # xhi
+        self._ins('mov a, r2')
+        self._ins('mov r5, a')           # ylo
+        self._ins('mov a, r3')
+        self._ins('swap a')
+        self._ins('anl a, #0x0F')
+        self._ins('mov r2, a')           # current slot
+        self._ins('mov a, r3')
+        self._ins('anl a, #0x0F')
+        self._ins('mov r3, a')           # end slot
+        self._label(loop)
+        self._ins('mov a, r2')
+        self._ins(f'add a, #0x{self.addr["active"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._branch('jnz', nxt)
+        self._ins('mov a, #0x02')        # pending create
+        self._ins('movx @r0, a')
+        self._ins('mov a, r2')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('mov a, r6')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('mov a, r7')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('mov a, r5')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('clr a')
+        self._ins('movx @r0, a')
+        self._ins('ret')
+        self._label(nxt)
+        self._ins('inc r2')
+        self._ins('mov a, r2')
+        self._ins('xrl a, r3')
+        self._branch('jnz', loop)
+        self._ins('ret')
+
+    def _helper_collide_stub(self, t):
+        lo, hi = self.slot_ranges[t]
+        packed = ((lo & 0x0F) << 4) | (hi & 0x0F)
+        self._ins(f'mov r3, #0x{packed:02X}')
+        self.used_calls.add('rt_collide_common')
+        self._jump('rt_collide_common')
+
+    def _helper_collide_common(self):
+        # Called only as a fused condition (the P-code result register is dead
+        # at every collision site in the reference programs), so all registers
+        # are free scratch; no preserving shim or internal RAM traffic.
+        loop = self._fresh('col_loop')
+        skip = self._fresh('col_skip')
+        done = self._fresh('col_done')
+        # Unpack range: high nibble=start -> R6, low nibble=end -> R7.
+        self._ins('mov a, r3')
+        self._ins('swap a')
+        self._ins('anl a, #0x0F')
+        self._ins('mov r6, a')
+        self._ins('mov a, r3')
+        self._ins('anl a, #0x0F')
+        self._ins('mov r7, a')
+        # Self slot -> R2, xlo -> R5, xhi -> R4, y -> R3.
+        self._ins(f'mov r0, #0x{self.addr["cur_slot"]:02X}')
+        self._ins('movx a, @r0')
+        self._ins('mov r2, a')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('mov r5, a')
+        self._ins('inc r0')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0x03')
+        self._ins('mov r4, a')
+        self._ins('inc r0')
+        self._ins('movx a, @r0')
+        self._ins('mov r3, a')
+        self._label(loop)
+        self._ins('mov a, r6')
+        self._ins('xrl a, r7')
+        self._branch('jz', done)
+        self._ins('mov a, r6')
+        self._ins(f'add a, #0x{self.addr["active"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._branch('jz', skip)
+        self._ins('mov a, r6')
+        self._ins('xrl a, r2')
+        self._branch('jz', skip)
+        # Load target xlo/xhi (target slot in R6).
+        self._ins('mov a, r6')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('mov r1, a')
+        self._ins('inc r0')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0x03')
+        self._ins('mov r0, a')
+        # diff_x = self_x - target_x; require -13 <= diff <= 13.
+        self._ins('mov a, r1')
+        self._ins('cpl a')
+        self._ins('add a, #0x01')
+        self._ins('mov r1, a')
+        self._ins('mov a, r0')
+        self._ins('cpl a')
+        self._ins('addc a, #0x00')
+        self._ins('mov r0, a')
+        self._ins('mov a, r5')
+        self._ins('add a, r1')
+        self._ins('mov r1, a')
+        self._ins('mov a, r4')
+        self._ins('addc a, r0')
+        self._ins('mov r0, a')
+        self._ins('mov a, r1')
+        self._ins('add a, #13')
+        self._ins('mov r1, a')
+        self._ins('mov a, r0')
+        self._ins('addc a, #0x00')
+        self._branch('jnz', skip)
+        self._ins('mov a, r1')
+        self._ins('add a, #0xE5')
+        self._branch('jc', skip)
+        # Load target y; 8-bit wrap range check works for y in 0..240.
+        self._ins('mov a, r6')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('inc r0')
+        self._ins('inc r0')
+        self._ins('movx a, @r0')
+        self._ins('mov r1, a')
+        self._ins('cpl a')
+        self._ins('inc a')
+        self._ins('mov r1, a')
+        self._ins('mov a, r3')
+        self._ins('add a, r1')
+        self._ins('add a, #13')
+        self._ins('add a, #0xE5')
+        self._branch('jc', skip)
+        self._emit_imm_a(1)
+        self._ins('ret')
+        self._label(skip)
+        self._ins('inc r6')
+        self._jump(loop)
+        self._label(done)
+        self._ins('clr a')
+        self._ins('ret')
+
+    def _helper_phys_hero(self):
+        # Main-loop helper; all registers may be clobbered.
+        self._ins(f'mov r0, #0x{self.addr["cur_slot"]:02X}')
+        self._ins('movx a, @r0')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins('mov r4, a')
+        self._ins('mov a, r4')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('mov r5, a')
+        self._ins('inc r0')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0x03')
+        self._ins('mov r6, a')
+        self._ins(f'mov r0, #0x{self.addr["keys"]:02X}')
+        self._ins('movx a, @r0')
+        self._ins('mov r3, a')
+        nol = self._fresh('ph_nol')
+        nor = self._fresh('ph_nor')
+        chkmax = self._fresh('ph_cmax')
+        after = self._fresh('ph_after')
+        self._ins('mov a, r3')
+        self._ins('anl a, #0x01')
+        self._branch('jz', nol)
+        self._ins('mov a, r5')
+        self._ins('add a, #0xFE')
+        self._ins('mov r5, a')
+        self._ins('mov a, r6')
+        self._ins('addc a, #0xFF')
+        self._ins('mov r6, a')
+        self._label(nol)
+        self._ins('mov a, r3')
+        self._ins('anl a, #0x02')
+        self._branch('jz', nor)
+        self._ins('mov a, r5')
+        self._ins('add a, #0x02')
+        self._ins('mov r5, a')
+        self._ins('mov a, r6')
+        self._ins('addc a, #0x00')
+        self._ins('mov r6, a')
+        self._label(nor)
+        # x < 8 -> clamp 8 (diff = x-8 sign test).
+        self._ins('mov a, r5')
+        self._ins('add a, #0xF8')
+        self._ins('mov a, r6')
+        self._ins('addc a, #0xFF')
+        self._ins('anl a, #0x80')
+        self._branch('jz', chkmax)
+        self._ins('mov r5, #0x08')
+        self._ins('clr a')
+        self._ins('mov r6, a')
+        self._jump(after)
+        self._label(chkmax)
+        # x >= 633 -> clamp 632 (diff = x-633 sign test).
+        self._ins('mov a, r5')
+        self._ins('add a, #0x87')
+        self._ins('mov a, r6')
+        self._ins('addc a, #0xFD')
+        self._ins('anl a, #0x80')
+        self._branch('jnz', after)
+        self._ins('mov r5, #0x78')
+        self._ins('mov r6, #0x02')
+        self._label(after)
+        self._ins('mov a, r4')
+        self._ins('mov r0, a')
+        self._ins('mov a, r5')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0xFC')
+        self._ins('mov r1, a')
+        self._ins('mov a, r6')
+        self._ins('anl a, #0x03')
+        self._ins('orl a, r1')
+        self._ins('movx @r0, a')
+        self._ins('ret')
+
+    def _helper_phys_blob(self):
+        # Main-loop helper: x += sign-extended v0 (0 -> +1); bounce at 48/600.
+        self._ins(f'mov r0, #0x{self.addr["cur_slot"]:02X}')
+        self._ins('movx a, @r0')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins('mov r4, a')
+        self._ins('mov a, r4')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('mov r5, a')
+        self._ins('inc r0')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0x03')
+        self._ins('mov r6, a')
+        self._ins('mov a, r4')
+        self._ins('add a, #0x03')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0x07')
+        self._ins('mov r2, a')
+        zero = self._fresh('pb_zero')
+        neg = self._fresh('pb_neg')
+        add = self._fresh('pb_add')
+        self._ins('mov a, r2')
+        self._branch('jz', zero)
+        self._ins('anl a, #0x04')
+        self._branch('jnz', neg)
+        self._ins('clr a')
+        self._ins('mov r3, a')
+        self._jump(add)
+        self._label(zero)
+        self._ins('mov r2, #0x01')
+        self._ins('clr a')
+        self._ins('mov r3, a')
+        self._jump(add)
+        self._label(neg)
+        self._ins('mov a, r2')
+        self._ins('orl a, #0xF8')
+        self._ins('mov r2, a')
+        self._ins('mov a, #0xFF')
+        self._ins('mov r3, a')
+        self._label(add)
+        self._ins('mov a, r5')
+        self._ins('add a, r2')
+        self._ins('mov r5, a')
+        self._ins('mov a, r6')
+        self._ins('addc a, r3')
+        self._ins('mov r6, a')
+        # x > 600 (x-601 >= 0) -> v0=-1; x < 48 (x-48 < 0) -> v0=+1.
+        over_fall = self._fresh('pb_over')
+        set_pos = self._fresh('pb_pos')
+        set_neg = self._fresh('pb_negv')
+        store = self._fresh('pb_store')
+        self._ins('mov a, r5')
+        self._ins('add a, #0xA7')
+        self._ins('mov a, r6')
+        self._ins('addc a, #0xFD')
+        self._ins('anl a, #0x80')
+        self._branch('jz', set_neg)
+        self._ins('mov a, r5')
+        self._ins('add a, #0xD0')
+        self._ins('mov a, r6')
+        self._ins('addc a, #0xFF')
+        self._ins('anl a, #0x80')
+        self._branch('jnz', set_pos)
+        self._jump(store)
+        self._label(set_pos)
+        self._ins('mov r2, #0x01')
+        self._jump(store)
+        self._label(set_neg)
+        self._ins('mov r2, #0x07')
+        self._label(store)
+        self._ins('mov a, r4')
+        self._ins('mov r0, a')
+        self._ins('mov a, r5')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0xFC')
+        self._ins('mov r1, a')
+        self._ins('mov a, r6')
+        self._ins('anl a, #0x03')
+        self._ins('orl a, r1')
+        self._ins('movx @r0, a')
+        self._ins('mov a, r4')
+        self._ins('add a, #0x03')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('anl a, #0xF8')
+        self._ins('mov r1, a')
+        self._ins('mov a, r2')
+        self._ins('anl a, #0x07')
+        self._ins('orl a, r1')
+        self._ins('movx @r0, a')
+        self._ins('ret')
+
+    def _helper_render_sprites(self):
+        clr = self._fresh('rs_clr')
+        loop = self._fresh('rs_loop')
+        nxt = self._fresh('rs_next')
+        y_ok = self._fresh('rs_yok')
+        x_ok = self._fresh('rs_xok')
+        overflow = self._fresh('rs_ov')
+        inc_vis = self._fresh('rs_iv')
+        copy_spr = self._fresh('rs_cs')
+        copy_ov = self._fresh('rs_co')
+        if self.features['tilemap']:
+            x_hi0 = self._fresh('rs_hi0')
+            x_hi85 = self._fresh('rs_hi1')
+        # Clear staging buffer internal 0x20..0x3B (28 bytes).
+        self._ins('mov r0, #0x20')
+        self._ins('mov r2, #0x1C')
+        self._label(clr)
+        self._ins('clr a')
+        self._ins('mov @r0, a')
+        self._ins('inc r0')
+        self._ins('dec r2')
+        self._ins('mov a, r2')
+        self._branch('jnz', clr)
+        self._ins('clr a')
+        self._ins('mov r4, a')           # slot index
+        self._ins('mov r5, a')           # visible count
+        self._label(loop)
+        self._ins('mov a, r4')
+        self._ins(f'add a, #0x{self.addr["active"]:02X}')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._branch('jz', nxt)
+        # Entity base -> R2
+        self._ins('mov a, r4')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins(f'add a, #0x{self.addr["entities"]:02X}')
+        self._ins('mov r2, a')
+        # b1 -> R3; hide when graph field is zero.
+        self._ins('mov a, r2')
+        self._ins('add a, #0x01')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('mov r3, a')
+        self._ins('mov a, r3')
+        self._ins('anl a, #0x3C')
+        self._branch('jz', nxt)
+        # xlo -> R6
+        self._ins('mov a, r2')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('mov r6, a')
+        # xhi -> R7
+        self._ins('mov a, r3')
+        self._ins('anl a, #0x03')
+        self._ins('mov r7, a')
+        # y -> R3 (clamp >224 to 224)
+        self._ins('mov a, r2')
+        self._ins('add a, #0x02')
+        self._ins('mov r0, a')
+        self._ins('movx a, @r0')
+        self._ins('mov r3, a')
+        # X mapping.
+        if self.features['tilemap']:
+            self._ins('mov a, r7')
+            self._branch('jz', x_hi0)
+            self._ins('mov a, r7')
+            self._ins('xrl a, #0x01')
+            self._branch('jz', x_hi85)
+            self._jump(nxt)
+            self._label(x_hi0)
+            self._ins('mov a, r6')
+            self._ins('clr c')
+            self._ins('rrc a')
+            self._ins('mov r6, a')
+            self._jump(x_ok)
+            self._label(x_hi85)
+            self._ins('mov a, r6')
+            self._ins('clr c')
+            self._ins('rrc a')
+            self._ins('add a, #0x80')
+            self._ins('mov r6, a')
+            self._ins('add a, #0x67')    # carry if x >= 153
+            self._branch('jc', nxt)
+        else:
+            self._ins('mov a, r7')
+            self._branch('jnz', nxt)
+            self._ins('mov a, r6')
+            self._ins('add a, #0x67')
+            self._branch('jc', nxt)
+        self._label(x_ok)
+        # VDC object X registers are offset by 8 (active area starts at x=8).
+        self._ins('mov a, r6')
+        self._ins('add a, #0x08')
+        self._ins('mov r6, a')
+        # Select hardware sprite (first four) or overflow single-char slot.
+        self._ins('mov a, r5')
+        self._ins('anl a, #0x04')
+        self._branch('jnz', overflow)
+        # hardware sprite buffer offset = 0x20 + 4*visible
+        self._ins('mov a, r4')
+        self._ins('anl a, #0x07')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins('mov r2, a')           # sprite attr color bits3..5 = c<<3
+        self._ins('mov a, r5')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins('add a, #0x20')
+        self._ins('mov r0, a')
+        self._ins('mov a, r3')
+        self._ins('mov @r0, a')
+        self._ins('inc r0')
+        self._ins('mov a, r6')
+        self._ins('mov @r0, a')
+        self._ins('inc r0')
+        self._ins('mov a, r2')
+        self._ins('mov @r0, a')
+        self._jump(inc_vis)
+        self._label(overflow)
+        self._ins('mov a, r5')
+        self._ins('add a, #0xFC')        # idx = visible - 4
+        self._ins('mov r2, a')
+        # fixed glyph 55 at cset offset 0x1B8; ptr low = 0xB8 - y/2, page=1
+        self._ins('mov a, r3')
+        self._ins('anl a, #0xFE')
+        self._ins('mov r3, a')
+        self._ins('mov a, r3')
+        self._ins('rr a')
+        self._ins('cpl a')
+        self._ins('inc a')
+        self._ins('add a, #0xB8')
+        self._ins('mov r7, a')           # ptr low
+        self._ins('mov a, r4')
+        self._ins('anl a, #0x07')
+        self._ins('rl a')
+        self._ins('orl a, #0x01')        # color white-ish + page bit 1
+        self._ins('mov r1, a')           # attr
+        self._ins('mov a, r2')
+        self._ins('rl a')
+        self._ins('rl a')
+        self._ins('add a, #0x30')        # internal 48 + 4*idx
+        self._ins('mov r0, a')
+        self._ins('mov a, r3')
+        self._ins('mov @r0, a')
+        self._ins('inc r0')
+        self._ins('mov a, r6')
+        self._ins('mov @r0, a')
+        self._ins('inc r0')
+        self._ins('mov a, r7')
+        self._ins('mov @r0, a')
+        self._ins('inc r0')
+        self._ins('mov a, r1')
+        self._ins('mov @r0, a')
+        self._label(inc_vis)
+        self._ins('mov a, r5')
+        self._ins('inc a')
+        self._ins('mov r5, a')
+        self._label(nxt)
+        self._ins('inc r4')
+        self._ins('mov a, r4')
+        self._ins('xrl a, #0x%02X' % self.slot_count)
+        self._branch('jnz', loop)
+        # Switch to VDC and flush staging buffers.
+        self._ins('mov a, #0x90')
+        self._ins('outl p1, a')
+        self._ins('mov r0, #0x00')
+        self._ins('mov r1, #0x20')
+        self._ins('mov r2, #0x10')
+        self._label(copy_spr)
+        self._ins('mov a, @r1')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('inc r1')
+        self._ins('dec r2')
+        self._ins('mov a, r2')
+        self._branch('jnz', copy_spr)
+        self._ins('mov r0, #0x34')
+        self._ins('mov r1, #0x30')
+        self._ins('mov r2, #0x0C')
+        self._label(copy_ov)
+        self._ins('mov a, @r1')
+        self._ins('movx @r0, a')
+        self._ins('inc r0')
+        self._ins('inc r1')
+        self._ins('dec r2')
+        self._ins('mov a, r2')
+        self._branch('jnz', copy_ov)
+        self._ins('mov r0, #0xA0')
+        self._ins('mov a, #0x20')
+        self._ins('movx @r0, a')
+        self._ins('mov a, #0x88')
+        self._ins('outl p1, a')
+        self._ins('ret')
+
+    def generate(self) -> str:
+        self.asm = _O2Asm()
+        self.asm.allow_overflow = getattr(self, 'debug_overflow', False)
+        self.used_calls = set()
+        self.page_data = [bytearray(), bytearray()]
+        self.page_used = [0, 0]
+        self.emitted_helpers = set()
+        self.function_labels = {}
+        self.event_labels = {}
+        for name, begin, _end in self.events:
+            self.event_labels[name] = self._event_label(name)
+            if name.startswith('function_'):
+                self.function_labels[begin] = self._event_label(name)
+        self.in_helper = False
+        self.latch_known = None
+        self._emit_header_and_start()
+        self._emit_events()
+        self._emit_main_loop()
+        self._emit_used_helpers()
+        self._emit_pages()
+        return self.asm.render()

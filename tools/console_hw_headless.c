@@ -306,6 +306,9 @@ static bool environment(unsigned command, void* data) {
         else if (!strcmp(var->key, "reicast_boot_to_bios")) var->value = "disabled";
         else if (!strcmp(var->key, "reicast_hle_bios")) var->value = "disabled";
         else if (!strcmp(var->key, "reicast_cpu_mode")) var->value = "interpreter";
+        /* OSD messages would show up in the captured frame even if the game
+           itself is still black. */
+        else if (!strcmp(var->key, "dolphin_osd_enabled")) var->value = "disabled";
         else {
             for (int i = 0; i < core_option_count; i++) {
                 if (!strcmp(core_options[i].key, var->key)) {
@@ -455,6 +458,7 @@ int main(int argc, char** argv) {
                 captured_h = framebuffer_height;
             }
             if (captured_pixels) {
+                glFinish();
                 glPixelStorei(GL_PACK_ALIGNMENT, 1);
                 glReadPixels(0, 0, (GLsizei)captured_w, (GLsizei)captured_h, GL_RGBA, GL_UNSIGNED_BYTE, captured_pixels);
             }

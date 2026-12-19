@@ -86,10 +86,14 @@ static void upload_texture(void) {
             destination += 16;
         }
     }
-    /* Touch the right-hand padding of the first tile row (outside the sampled
-     * quad) so Dolphin's sampled texture hash changes every frame. */
-    for (x = GX_TEX_PAD_BEGIN; x < GX_TEX_PAD_END; x++)
-        texture_pixels[x] ^= 1u;
+    /* Touch the right-hand padding of every tile row (outside the sampled
+     * quad) so Dolphin's sampled texture hash changes every frame; flipping
+     * only tile row 0 is not enough because the sample stride can skip it. */
+    for (y = 0; y < GX_TEX_HEIGHT / 4; y++) {
+        uint16_t* pad = texture_pixels + (y * (GX_TEX_WIDTH / 4)) * 16;
+        for (x = GX_TEX_PAD_BEGIN; x < GX_TEX_PAD_END; x++)
+            pad[x] ^= 1u;
+    }
     DCFlushRange(texture_pixels, GX_TEX_WIDTH * GX_TEX_HEIGHT * sizeof(uint16_t));
 }
 

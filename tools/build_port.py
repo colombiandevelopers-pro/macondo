@@ -1522,7 +1522,7 @@ def bbc(config, source, pcode, output):
         data = binary.read_bytes()
         if len(data) < 4096:
             raise BuildError('cc65 did not produce a BBC Micro binary')
-        make_ssd(output, data, 0x1000, 0x1000)
+        make_ssd(output, data, 0x1900, 0x1900)
         print(f'BBC Micro: {len(data):,} binary bytes, {translator.array_cells} array cells')
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(output.read_bytes(), 'bbc')

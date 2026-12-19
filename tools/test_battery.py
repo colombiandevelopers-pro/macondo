@@ -79,7 +79,11 @@ PORTS = [
     dict(port='apple2', core='applewin_libretro', suffix='.dsk'),
     dict(port='bbc', core='b2_libretro', suffix='.ssd'),
     dict(port='vic20', core='vice_xvic_libretro', suffix='.prg', frames=420),
-    dict(port='atari7800', core='prosystem_libretro', suffix='.a78'),
+    # ProSystem auto-loads the optional 7800 BIOS when present in system/,
+    # which boots to the Atari logo instead of the cartridge; probe with an
+    # empty system directory so the cartridge itself is exercised.
+    dict(port='atari7800', core='prosystem_libretro', suffix='.a78',
+         empty_system=True),
     dict(port='ngpc', core='mednafen_ngp_libretro', suffix='.ngc'),
     dict(port='ps1', core='pcsx_rearmed_libretro', suffix='.cue'),
     dict(port='dreamcast', core='flycast_libretro', suffix='.cdi',
@@ -166,9 +170,13 @@ def run_emulator(spec, rom, workdir):
     min_nonblack = spec.get('min_nonblack', 50)
     ppm = workdir / 'frame.ppm'
     wav = workdir / 'audio.wav'
+    system_dir = SYSTEM
+    if spec.get('empty_system'):
+        system_dir = workdir / 'empty-system'
+        system_dir.mkdir(exist_ok=True)
     result = run([sys.executable, str(RUNNER), str(path), str(rom), str(ppm),
                   '--frames', str(frames), '--audio-wav', str(wav),
-                  '--system-dir', str(SYSTEM)], timeout=900)
+                  '--system-dir', str(system_dir)], timeout=900)
     text = result.stdout + result.stderr
     nonblack_match = re.search(r'non-black pixels (\d+)', text)
     peak_match = re.search(r'audio peak (\d+)', text)
@@ -186,7 +194,7 @@ def run_emulator(spec, rom, workdir):
         early = workdir / 'frame-early.ppm'
         probe = run([sys.executable, str(RUNNER), str(path), str(rom), str(early),
                      '--frames', str(spec['motion_probe_frames']),
-                     '--system-dir', str(SYSTEM)], timeout=900)
+                     '--system-dir', str(system_dir)], timeout=900)
         if probe.returncode == 0:
             try:
                 first, final = early.read_bytes(), ppm_bytes(ppm)
