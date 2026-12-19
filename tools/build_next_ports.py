@@ -251,8 +251,10 @@ def _find_bash(config):
     candidates = []
     configured = config.value('next_bash', '')
     if configured:
-        candidates.append(Path(configured).expanduser())
-    candidates += [Path(r'C:\Program Files\Git\bin\bash.exe'),
+        path = Path(configured).expanduser()
+        candidates.append(path if path.is_absolute() else config.root / path)
+    candidates += [config.root / '.toolchain/devkitPro/msys2/usr/bin/bash.exe',
+                   Path(r'C:\Program Files\Git\bin\bash.exe'),
                    Path(r'C:\Program Files\Git\usr\bin\bash.exe')]
     found = shutil.which('bash')
     if found:
@@ -263,9 +265,13 @@ def _find_bash(config):
     return None
 
 
-def _posix(path):
-    text = Path(path).resolve().as_posix()
-    return text
+def _msys_path(path):
+    p = Path(path).resolve()
+    drive = p.drive.rstrip(':').lower()
+    if drive and len(drive) == 1:
+        rest = p.as_posix()[len(p.drive):]
+        return f'/{drive}{rest}'
+    return p.as_posix()
 
 
 def _clean_xbox_objects(sources, build):
@@ -299,10 +305,11 @@ def build_xbox(config, source, pcode, output, run, error, prepare):
     if output.suffix.lower() != '.xbe':
         raise error('xbox: output must be .xbe or .pcode.')
     nxdk = config.directory('nxdk', '.toolchain/next/xbox/nxdk', 'Makefile')
-    make = _tool(config, 'make', 'make', 'GNU make')
     bash = _find_bash(config)
     if bash is None:
         raise error('xbox: a MINGW64-compatible bash is required. Install Git for Windows or set next_bash.')
+    msys_make = bash.with_name('make.exe')
+    make = msys_make if msys_make.is_file() else _tool(config, 'make', 'make', 'GNU make')
 
     build = config.root / 'build/exports/xbox-native'
     translator, resources, raw_title = prepare(config, 'xbox', source, pcode, build)
@@ -315,7 +322,7 @@ def build_xbox(config, source, pcode, output, run, error, prepare):
     relative_sources = ['$(CURDIR)/' + os.path.relpath(p, project).replace('\\', '/') for p in sources]
     makefile = [
         f'XBE_TITLE = {title}',
-        'NXDK_DIR ?= ' + _posix(nxdk),
+        'NXDK_DIR ?= ' + _msys_path(nxdk),
         'NXDK_SDL = y',
         'OUTPUT_DIR = bin',
         'SRCS = ' + ' \\\n       '.join(relative_sources),
@@ -338,18 +345,20 @@ def build_xbox(config, source, pcode, output, run, error, prepare):
         path_parts.append(llvm / 'bin')
     if flex and flex.is_dir():
         path_parts.append(flex)
-    path_text = ':'.join(_posix(p) for p in path_parts)
+    path_text = ':'.join(_msys_path(p) for p in path_parts)
     env['PATH'] = os.pathsep.join(str(p) for p in path_parts) + os.pathsep + env.get('PATH', '')
     env['NXDK_DIR'] = str(nxdk)
+    env['MSYSTEM'] = 'MINGW64'
     env.pop('CC', None)
     env.pop('CXX', None)
     script = (
         'set -e; '
-        f'export NXDK_DIR="{_posix(nxdk)}"; '
+        'export MSYSTEM=MINGW64; '
+        f'export NXDK_DIR="{_msys_path(nxdk)}"; '
         f'export PATH="{path_text}:$PATH"; '
         f'unset CC CXX; '
-        f'cd "{_posix(project)}"; '
-        f'"{_posix(make)}" SHELL=/usr/bin/bash -j2'
+        f'cd "{_msys_path(project)}"; '
+        f'"{_msys_path(make)}" SHELL=/usr/bin/bash -j2'
     )
     try:
         run([str(bash), '-lc', script], config.root, env)

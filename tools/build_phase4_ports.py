@@ -103,11 +103,49 @@ def _xsdk_docker_ready() -> bool:
     return _XSDK_IMAGE_CACHE[image]
 
 
+def _xsdk_llvm_paths(config=None) -> tuple[Path, Path, Path] | None:
+    """Locate native Windows clang.exe, ld.lld.exe and the xsdk-gcc libgcc dir."""
+    if os.name != 'nt':
+        return None
+    if os.environ.get('MACONDO_XSDK_FORCE_DOCKER') == '1':
+        return None
+    candidates: list[Path] = []
+    for env_name in ('MACONDO_XSDK_LLVM', 'XSDK_LLVM'):
+        value = os.environ.get(env_name)
+        if value:
+            candidates.append(Path(value))
+    if config is not None:
+        for key in ('xsdk_llvm', 'llvm'):
+            try:
+                value = config.path_value(key, '')
+                if value:
+                    candidates.append(Path(value))
+            except Exception:
+                pass
+    candidates.append(ROOT / '.toolchain' / 'next' / 'llvm')
+    toolchain = _xsdk_toolchain_root(config)
+    if toolchain is None:
+        return None
+    gcc_lib_root = toolchain / 'lib' / 'gcc' / 'powerpc-xsdk-elf'
+    gcc_lib_dirs = sorted(gcc_lib_root.glob('*')) if gcc_lib_root.is_dir() else []
+    gcc_lib_dir = next((d for d in reversed(gcc_lib_dirs) if (d / 'libgcc.a').is_file()), None)
+    if gcc_lib_dir is None:
+        return None
+    for candidate in candidates:
+        clang = candidate / 'bin' / 'clang.exe'
+        lld = candidate / 'bin' / 'ld.lld.exe'
+        if clang.is_file() and lld.is_file():
+            return clang, lld, gcc_lib_dir
+    return None
+
+
 def _xbox360_ready(config=None) -> bool:
-    """Whether the local xsdk cross toolchain, library and Docker image are usable."""
-    return (_xsdk_toolchain_root(config) is not None and
-            _xsdk_source_root(config) is not None and
-            _xsdk_docker_ready())
+    """Whether the local xsdk toolchain is usable (native Windows LLVM or Docker)."""
+    if _xsdk_toolchain_root(config) is None or _xsdk_source_root(config) is None:
+        return False
+    if os.name == 'nt' and _xsdk_llvm_paths(config) is not None:
+        return True
+    return _xsdk_docker_ready()
 
 
 def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = None,
@@ -136,10 +174,12 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             'Missing xsdk Xbox 360 toolchain (expected .toolchain/xsdk-gcc with '
             'bin/powerpc-xsdk-elf-gcc and .toolchain/xsdk with build/libxsdk.a; '
             'set XSDK_TOOLCHAIN/XSDK_ROOT)')
-    if os.name == 'nt' and not _xsdk_docker_ready():
+    llvm_paths = _xsdk_llvm_paths(config) if os.name == 'nt' else None
+    use_native_llvm = llvm_paths is not None
+    if os.name == 'nt' and not use_native_llvm and not _xsdk_docker_ready():
         raise ValueError(
-            f'Missing xsdk Docker image {_xsdk_docker_image()!r}; Windows builds run the '
-            'Linux powerpc-xsdk-elf toolchain through that local image')
+            f'Missing native Windows LLVM (.toolchain/next/llvm) and Docker image '
+            f'{_xsdk_docker_image()!r} for Xbox 360 builds')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
             'background', 'script_map', 'mode'}
@@ -160,7 +200,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             '#define MACO_MAX_ENTITIES 32\n'
             '#define MACO_VIEW_W 320\n'
             '#define MACO_VIEW_H 240\n'
-            '#define MACO_CAM_Y 16\n'
+            '#define MACO_CAM_Y 0\n'
             f'#define MACONDO_ARRAY_CELLS {cells}\n'
             '#define MACO_USE_STRINGS 1\n'
             '#define MACO_SCRIPT_MAP 0\n' +
@@ -224,51 +264,113 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             ))
         raw_elf = build_dir / 'macondo.elf'
         xex_file = build_dir / 'macondo.xex'
-        link_cmd = [
-            cc, '-mcpu=cell', '-fno-pic', '-static', '-nostdlib',
-            '-T', linker_script, *compile_objects, '-o', mapped(raw_elf),
-            '-Wl,--start-group', '-lstdc++', libxsdk, '-lc', '-lm', '-lgcc',
-            '-Wl,--end-group',
-        ]
-        pack_cmd = [
-            ('python3' if use_docker else sys.executable), elf2xex,
-            '--title-id', f'0x{title_id:08X}', '--title-name', title,
-            mapped(raw_elf), mapped(xex_file),
-        ]
 
-        if use_docker:
-            script_lines = ['set -e', f'cd {shlex.quote(mapped(build_dir))}']
-            for label, command in compile_steps:
-                script_lines.append(f'echo {shlex.quote(label)}')
-                script_lines.append(shlex.join(command))
-            script_lines.append("echo 'LD macondo.elf'")
-            script_lines.append(shlex.join(link_cmd))
-            script_lines.append("echo 'XEX macondo.xex'")
-            script_lines.append(shlex.join(pack_cmd))
-            script = '\n'.join(script_lines)
-            result = subprocess.run(
-                ['docker', 'run', '--rm', '-v', f'{ROOT}:/repo', '-w', '/repo',
-                 _xsdk_docker_image(), 'sh', '-c', script],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            if result.returncode:
-                detail = (result.stderr.decode('utf-8', 'replace') + '\n' +
-                          result.stdout.decode('utf-8', 'replace'))[-6000:]
-                raise ValueError('Xbox 360 build failed:\n' + detail)
+        if use_native_llvm:
+            clang, lld, gcc_lib_dir = llvm_paths
+            compat_h = build_dir / 'xsdk_llvm_compat.h'
+            compat_h.write_text(
+                '#pragma once\n'
+                '/* Suppress variadic xsdk_log_write calls from clang PPC32 objects\n'
+                ' * against libxsdk.a compiled with GCC -mcall-xsdk varargs ABI. */\n'
+                '#include "xsdk/log.h"\n'
+                '#define xsdk_log_write(...) ((void)0)\n',
+                encoding='ascii')
+            xsdk_lib_dir = toolchain / 'powerpc-xsdk-elf' / 'lib'
+            xsdk_inc_dir = toolchain / 'powerpc-xsdk-elf' / 'include'
+            gcc_inc_dir = gcc_lib_dir / 'include'
+            llvm_flags = [
+                '--target=powerpc-unknown-elf', '-mcpu=970', '-m32', '-mbig-endian',
+                '-fno-pic', '-O2', '-fno-optimize-sibling-calls',
+                '-fno-vectorize', '-fno-slp-vectorize',
+                '-std=gnu17', '-Wall', '-Wextra', '-fno-strict-aliasing',
+                '-ffreestanding', '-nostdinc',
+                '-isystem', str(gcc_inc_dir),
+                '-isystem', str(xsdk_inc_dir),
+                '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_XBOX360', '-DMACONDO_CONSOLE_SAVE',
+                '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_DISABLE_PERSISTENCE',
+                '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=55',
+                '-include', str(compat_h),
+                *['-I' + str(path) for path in include_dirs],
+            ]
+            llvm_objs = []
+            for index, source in enumerate(sources):
+                obj = build_dir / f'x360-{index}.o'
+                llvm_objs.append(str(obj))
+                result = subprocess.run(
+                    [str(clang), *llvm_flags, '-c', str(source), '-o', str(obj)],
+                    cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                if result.returncode:
+                    raise ValueError(
+                        f'Xbox 360 CC {source.name} failed:\n' +
+                        result.stderr.decode('utf-8', 'replace')[-5000:] +
+                        result.stdout.decode('utf-8', 'replace')[-2000:])
+            llvm_link = [
+                str(lld), '-static', '-T', str(xsdk / 'src' / 'xsdk.ld'),
+                *llvm_objs, '-o', str(raw_elf),
+                '-L', str(xsdk_lib_dir), '-L', str(gcc_lib_dir),
+                '--start-group', '-lstdc++', str(xsdk / 'build' / 'libxsdk.a'),
+                '-lc', '-lm', '-lgcc', '--end-group',
+            ]
+            llvm_pack = [
+                sys.executable, str(xsdk / 'tools' / 'elf2xex.py'),
+                '--title-id', f'0x{title_id:08X}', '--title-name', title,
+                str(raw_elf), str(xex_file),
+            ]
+            for label, command in (('link', llvm_link), ('elf2xex', llvm_pack)):
+                result = subprocess.run(
+                    command, cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                if result.returncode:
+                    raise ValueError(
+                        f'Xbox 360 {label} failed:\n' +
+                        result.stderr.decode('utf-8', 'replace')[-5000:] +
+                        result.stdout.decode('utf-8', 'replace')[-2000:])
         else:
-            for label, command in compile_steps:
-                result = subprocess.run(command, cwd=build_dir, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE)
+            use_docker = os.name == 'nt'
+            link_cmd = [
+                cc, '-mcpu=cell', '-fno-pic', '-static', '-nostdlib',
+                '-T', linker_script, *compile_objects, '-o', mapped(raw_elf),
+                '-Wl,--start-group', '-lstdc++', libxsdk, '-lc', '-lm', '-lgcc',
+                '-Wl,--end-group',
+            ]
+            pack_cmd = [
+                ('python3' if use_docker else sys.executable), elf2xex,
+                '--title-id', f'0x{title_id:08X}', '--title-name', title,
+                mapped(raw_elf), mapped(xex_file),
+            ]
+
+            if use_docker:
+                script_lines = ['set -e', f'cd {shlex.quote(mapped(build_dir))}']
+                for label, command in compile_steps:
+                    script_lines.append(f'echo {shlex.quote(label)}')
+                    script_lines.append(shlex.join(command))
+                script_lines.append("echo 'LD macondo.elf'")
+                script_lines.append(shlex.join(link_cmd))
+                script_lines.append("echo 'XEX macondo.xex'")
+                script_lines.append(shlex.join(pack_cmd))
+                script = '\n'.join(script_lines)
+                result = subprocess.run(
+                    ['docker', 'run', '--rm', '-v', f'{ROOT}:/repo', '-w', '/repo',
+                     _xsdk_docker_image(), 'sh', '-c', script],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 if result.returncode:
-                    raise ValueError(f'Xbox 360 {label} failed:\n' +
-                                     result.stderr.decode('utf-8', 'replace')[-5000:] +
-                                     result.stdout.decode('utf-8', 'replace')[-2000:])
-            for label, command in (('link', link_cmd), ('elf2xex', pack_cmd)):
-                result = subprocess.run(command, cwd=build_dir, stdout=subprocess.PIPE,
-                                        stderr=subprocess.PIPE)
-                if result.returncode:
-                    raise ValueError(f'Xbox 360 {label} failed:\n' +
-                                     result.stderr.decode('utf-8', 'replace')[-5000:] +
-                                     result.stdout.decode('utf-8', 'replace')[-2000:])
+                    detail = (result.stderr.decode('utf-8', 'replace') + '\n' +
+                              result.stdout.decode('utf-8', 'replace'))[-6000:]
+                    raise ValueError('Xbox 360 build failed:\n' + detail)
+            else:
+                for label, command in compile_steps:
+                    result = subprocess.run(command, cwd=build_dir, stdout=subprocess.PIPE,
+                                            stderr=subprocess.PIPE)
+                    if result.returncode:
+                        raise ValueError(f'Xbox 360 {label} failed:\n' +
+                                         result.stderr.decode('utf-8', 'replace')[-5000:] +
+                                         result.stdout.decode('utf-8', 'replace')[-2000:])
+                for label, command in (('link', link_cmd), ('elf2xex', pack_cmd)):
+                    result = subprocess.run(command, cwd=build_dir, stdout=subprocess.PIPE,
+                                            stderr=subprocess.PIPE)
+                    if result.returncode:
+                        raise ValueError(f'Xbox 360 {label} failed:\n' +
+                                         result.stderr.decode('utf-8', 'replace')[-5000:] +
+                                         result.stdout.decode('utf-8', 'replace')[-2000:])
         if not xex_file.is_file():
             raise ValueError('Xbox 360 build completed without producing macondo.xex')
         if xex_file.resolve() != output_xex:
@@ -480,7 +582,7 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
             '#define MACO_MAX_ENTITIES 32\n'
             '#define MACO_VIEW_W 320\n'
             '#define MACO_VIEW_H 240\n'
-            '#define MACO_CAM_Y 16\n'
+            '#define MACO_CAM_Y 0\n'
             f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
             '#define MACO_USE_STRINGS 1\n'
             f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' +

@@ -118,7 +118,7 @@ def _build_neogeocd_cue(output_cue: Path, build_dir: Path, source_path: Path,
     (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
     (build_dir / 'maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n'
-        '#define MACO_VIEW_H 240\n#define MACO_CAM_Y 16\n'
+        '#define MACO_VIEW_H 240\n#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         '#define MACO_USE_STRINGS 1\n#define MACO_SCRIPT_MAP 0\n' +
         feature_defines(translator), encoding='ascii')

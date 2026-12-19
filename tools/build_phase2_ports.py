@@ -104,7 +104,7 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
         '#define MACO_MAX_ENTITIES 32\n'
         '#define MACO_VIEW_W 320\n'
         '#define MACO_VIEW_H 240\n'
-        '#define MACO_CAM_Y 16\n'
+        '#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {cells}\n'
         '#define MACO_USE_STRINGS 1\n'
         '#define MACO_SCRIPT_MAP 0\n' +
