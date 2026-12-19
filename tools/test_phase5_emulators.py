@@ -21,8 +21,8 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import emulator_paths  # noqa: E402
 from build_phase2_ports import _v810_toolchain  # noqa: E402
 from build_phase5_ports import (_3do_devkit_path, _loopy_toolchain,  # noqa: E402
-                                _pcfx_bios_path, _ti99_toolchain_paths, _z88dk_zcc,
-                                build_phase5_port)
+                                naken_asm_path, _pcfx_bios_path, _ti99_toolchain_paths,
+                                _z88dk_zcc, build_phase5_port)
 from run_astrocade_mame import (find_astrocade_rompath, find_mame,  # noqa: E402
                                 run_scenario)
 from run_loopy_mame import (find_loopy_rompath,  # noqa: E402
@@ -538,20 +538,134 @@ class Phase5EmulatorTests(unittest.TestCase):
             self.skipTest('freechaf libretro core not installed')
         if not _has_any_bios('sl31253.bin', 'sl31254.bin', 'sl90025.bin'):
             self.skipTest('User-supplied Channel F BIOS (sl31253.bin/sl31254.bin) not present in RetroArch system/')
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        try:
+            naken_asm_path()
+        except RuntimeError:
+            self.skipTest('naken_asm assembler not installed')
         with tempfile.TemporaryDirectory(prefix='maco-emu-channelf-', dir=ROOT / 'build') as tmp:
-            rom = build_phase5_port('channelf', Path(tmp) / 'channelf_poc.bin')
-            ppm = _run_libretro_probe('freechaf', rom)
-            self.assertTrue(ppm.is_file())
+            tmp_dir = Path(tmp)
+            built = {}
+            for source in EXAMPLES:
+                tag = source.parent.name
+                built[tag] = build_phase5_port(
+                    'channelf', tmp_dir / f'{tag}.bin',
+                    pcode_bytes=_compile_pcode('channelf', tmp_dir, source))
+
+            # platform8bitcolor: title -> B (ENTER) play -> RIGHT moves/collects.
+            p8 = built['platform8bitcolor']
+            self.assertEqual(p8.stat().st_size, 8192)
+            title = _run_probe('freechaf', p8, 30, ppm_path=tmp_dir / 'p8_title.ppm')
+            play = _run_probe('freechaf', p8, 40, presses=('B:8-10',),
+                              audio_wav=tmp_dir / 'p8_play.wav',
+                              ppm_path=tmp_dir / 'p8_play.ppm')
+            right = _run_probe('freechaf', p8, 70,
+                               presses=('B:8-10', 'RIGHT:15-65'),
+                               ppm_path=tmp_dir / 'p8_right.ppm')
+            _, title_colors = _pixel_stats(title)
+            nonblack, play_colors = _pixel_stats(play)
+            self.assertGreater(nonblack, 10000, 'Channel F title frame is black')
+            self.assertGreaterEqual(title_colors, 2, 'Channel F title frame is flat')
+            self.assertGreaterEqual(play_colors, 3, 'Channel F play frame is flat')
+            self.assertGreater(_pixel_diff(title, play), 1000,
+                               'Channel F B/ENTER did not leave the title')
+            self.assertGreater(_pixel_diff(play, right), 100,
+                               'Channel F RIGHT did not move/collect')
+            self.assertGreater(_wav_last_peak(tmp_dir / 'p8_play.wav'), 100,
+                               'Channel F play audio is silent')
+
+            # sprite_showcase: RIGHT moves the player and A (FIRE) lights the gem.
+            sprites = built['sprite_showcase']
+            sp_idle = _run_probe('freechaf', sprites, 30,
+                                 ppm_path=tmp_dir / 'sp_idle.ppm')
+            sp_input = _run_probe('freechaf', sprites, 60,
+                                  presses=('RIGHT:8-45', 'A:10-30'),
+                                  ppm_path=tmp_dir / 'sp_input.ppm')
+            self.assertGreater(_pixel_stats(sp_idle)[0], 10000, 'Channel F sprite frame is black')
+            self.assertGreaterEqual(_pixel_stats(sp_input)[1], 3, 'Channel F sprite input frame is flat')
+            self.assertGreater(_pixel_diff(sp_idle, sp_input), 1000,
+                               'Channel F RIGHT/A did not change the gallery')
+
+            # test_battery: HUD text and bouncing sprites animate with audio.
+            battery = built['test_battery']
+            first = _run_probe('freechaf', battery, 10,
+                               audio_wav=tmp_dir / 'bat_first.wav',
+                               ppm_path=tmp_dir / 'bat_first.ppm')
+            second = _run_probe('freechaf', battery, 30,
+                                ppm_path=tmp_dir / 'bat_second.ppm')
+            self.assertGreater(_pixel_stats(first)[0], 10000, 'Channel F battery frame is black')
+            self.assertGreaterEqual(_pixel_stats(first)[1], 2, 'Channel F battery frame is flat')
+            self.assertGreater(_pixel_diff(first, second), 1000,
+                               'Channel F battery did not animate')
+            self.assertGreater(_wav_last_peak(tmp_dir / 'bat_first.wav'), 100,
+                               'Channel F battery audio is silent')
 
     def test_odyssey2_boots_when_bios_present(self):
         if not emulator_paths.available('o2em'):
             self.skipTest('o2em libretro core not installed')
         if not _has_any_bios('o2rom.bin', 'g7400.bin', 'c52.bin'):
             self.skipTest('User-supplied Odyssey 2 BIOS (o2rom.bin) not present in RetroArch system/')
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        try:
+            naken_asm_path()
+        except RuntimeError:
+            self.skipTest('naken_asm assembler not installed')
         with tempfile.TemporaryDirectory(prefix='maco-emu-o2-', dir=ROOT / 'build') as tmp:
-            rom = build_phase5_port('odyssey2', Path(tmp) / 'odyssey2_poc.bin')
-            ppm = _run_libretro_probe('o2em', rom)
-            self.assertTrue(ppm.is_file())
+            tmp_dir = Path(tmp)
+            built = {}
+            for source in EXAMPLES:
+                tag = source.parent.name
+                built[tag] = build_phase5_port(
+                    'odyssey2', tmp_dir / f'{tag}.bin',
+                    pcode_bytes=_compile_pcode('odyssey2', tmp_dir, source))
+
+            # platform8bitcolor: title -> B (Action = ENTER+FIRE) play -> RIGHT.
+            p8 = built['platform8bitcolor']
+            self.assertEqual(p8.stat().st_size, 3072)
+            title = _run_probe('o2em', p8, 5, ppm_path=tmp_dir / 'p8_title.ppm')
+            play = _run_probe('o2em', p8, 40, presses=('B:8-10',),
+                              audio_wav=tmp_dir / 'p8_play.wav',
+                              ppm_path=tmp_dir / 'p8_play.ppm')
+            right = _run_probe('o2em', p8, 70,
+                               presses=('B:8-10', 'RIGHT:15-65'),
+                               ppm_path=tmp_dir / 'p8_right.ppm')
+            self.assertGreater(_pixel_stats(title)[0], 50000, 'Odyssey 2 title frame is black')
+            self.assertGreaterEqual(_pixel_stats(title)[1], 3, 'Odyssey 2 title frame is flat')
+            self.assertGreaterEqual(_pixel_stats(play)[1], 4, 'Odyssey 2 play frame is flat')
+            self.assertGreater(_pixel_diff(title, play), 1000,
+                               'Odyssey 2 B/ENTER did not leave the title')
+            self.assertGreater(_pixel_diff(play, right), 200,
+                               'Odyssey 2 RIGHT did not move/collect')
+            self.assertGreater(_wav_last_peak(tmp_dir / 'p8_play.wav'), 100,
+                               'Odyssey 2 play audio is silent')
+
+            # sprite_showcase: RIGHT moves the hero in the gallery.
+            sprites = built['sprite_showcase']
+            sp_idle = _run_probe('o2em', sprites, 30,
+                                 ppm_path=tmp_dir / 'sp_idle.ppm')
+            sp_input = _run_probe('o2em', sprites, 60,
+                                  presses=('RIGHT:8-45',),
+                                  ppm_path=tmp_dir / 'sp_input.ppm')
+            self.assertGreater(_pixel_stats(sp_idle)[0], 50000, 'Odyssey 2 sprite frame is black')
+            self.assertGreaterEqual(_pixel_stats(sp_idle)[1], 4, 'Odyssey 2 sprite frame is flat')
+            self.assertGreater(_pixel_diff(sp_idle, sp_input), 200,
+                               'Odyssey 2 RIGHT did not move the hero')
+
+            # test_battery: HUD text and bouncing sprites animate with audio.
+            battery = built['test_battery']
+            first = _run_probe('o2em', battery, 2,
+                               audio_wav=tmp_dir / 'bat_first.wav',
+                               ppm_path=tmp_dir / 'bat_first.ppm')
+            second = _run_probe('o2em', battery, 20,
+                                ppm_path=tmp_dir / 'bat_second.ppm')
+            self.assertGreater(_pixel_stats(first)[0], 50000, 'Odyssey 2 battery frame is black')
+            self.assertGreaterEqual(_pixel_stats(first)[1], 4, 'Odyssey 2 battery frame is flat')
+            self.assertGreater(_pixel_diff(first, second), 100,
+                               'Odyssey 2 battery did not animate')
+            self.assertGreater(_wav_last_peak(tmp_dir / 'bat_first.wav'), 100,
+                               'Odyssey 2 battery audio is silent')
 
 
 if __name__ == '__main__':

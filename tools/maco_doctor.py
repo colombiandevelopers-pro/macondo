@@ -89,7 +89,7 @@ PATH_KEYS = {
     'mingw': 'dir',
     'raylib': 'dir',
     'sdcc': 'dir',
-    'naken_asm': 'file',
+    'naken_asm': 'file',  # Phase 5 direct-asm backends: Fairchild F8 (.f8) and Intel 8048 (.8048)
     'v810_gcc': 'dir',
     'v810_llvm': 'dir',
     '3do_devkit': 'dir',

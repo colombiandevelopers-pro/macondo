@@ -15,8 +15,8 @@ sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, parse_pcode  # noqa: E402
 from build_phase5_ports import (PHASE5_PORTS, _3do_devkit_path,  # noqa: E402
-                                _loopy_toolchain, _pcfx_bios_path, _ti99_toolchain_paths,
-                                _z88dk_zcc, build_phase5_port)
+                                _loopy_toolchain, naken_asm_path, _pcfx_bios_path,
+                                _ti99_toolchain_paths, _z88dk_zcc, build_phase5_port)
 
 
 def _astrocade_toolchain():
@@ -134,11 +134,13 @@ class Phase5PortTests(unittest.TestCase):
                     self.assertEqual(data[-2:], b'\xFF\xFF')
                 elif port == 'channelf':
                     data = out.read_bytes()
-                    self.assertEqual(len(data), 2048)
+                    self.assertEqual(len(data), 8192)
                     self.assertEqual(data[:2], b'\x55\x2B')
                 elif port == 'odyssey2':
                     data = out.read_bytes()
-                    self.assertEqual(len(data), 2048)
+                    self.assertEqual(len(data), 3072)
+                    self.assertEqual(data[:1], b'\xE5')
+                    self.assertNotEqual(data, b'\x00' * 3072)
 
     def test_3do_builds_three_distinct_native_examples(self):
         if _3do_devkit_path() is None:
@@ -292,6 +294,61 @@ class Phase5PortTests(unittest.TestCase):
                 bank1 = data[8192:]
                 self.assertNotEqual(bank1, b'\xFF' * 8192)
                 self.assertNotEqual(bank0, bank1)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_channelf_builds_three_distinct_native_examples(self):
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        try:
+            naken_asm_path()
+        except RuntimeError:
+            self.skipTest('naken_asm assembler not installed')
+        import hashlib
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACO TEST')
+        with tempfile.TemporaryDirectory(prefix='maco-p5-channelf-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('channelf', example))
+                out = tmp_dir / f'{example.parent.name}.bin'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'channelf', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 8192)
+                self.assertEqual(data[:2], b'\x55\x2B')
+                self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_odyssey2_builds_three_distinct_native_examples(self):
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        try:
+            naken_asm_path()
+        except RuntimeError:
+            self.skipTest('naken_asm assembler not installed')
+        import hashlib
+        with tempfile.TemporaryDirectory(prefix='maco-p5-o2-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example in EXAMPLES:
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('odyssey2', example))
+                out = tmp_dir / f'{example.parent.name}.bin'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'odyssey2', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 3072)
+                self.assertEqual(data[:1], b'\xE5')
+                self.assertNotEqual(data, b'\x00' * 3072)
                 hashes.add(hashlib.sha256(data).hexdigest())
             self.assertEqual(len(hashes), len(EXAMPLES))
 

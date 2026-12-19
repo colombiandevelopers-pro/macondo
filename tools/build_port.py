@@ -2201,7 +2201,7 @@ def main():
                               source_path=source, pcode_bytes=pcode.read_bytes())
         elif args.port in ('ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2'):
             from build_phase5_ports import build_phase5_port
-            native_ports = ('ti99', 'astrocade', 'loopy')
+            native_ports = ('ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2')
             build_phase5_port(args.port, output, config=config,
                               source_path=source if args.port in native_ports else None,
                               pcode_bytes=pcode.read_bytes() if args.port in native_ports else None)

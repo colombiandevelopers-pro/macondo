@@ -9,8 +9,8 @@ Covers:
   - ti99      (TMS9900 native AOT in a 16 KiB paged cartridge via TMS9900 GCC)
   - astrocade (Z80 native AOT in a banked 256 KiB cartridge + Blue Ram 32K)
   - loopy     (Hitachi SH-1/SH-2 big-endian native AOT 2 MiB cartridge ROM)
-  - channelf  (Fairchild F8 2 KiB cartridge ROM via naken_asm)
-  - odyssey2  (Intel 8048 2 KiB cartridge ROM via naken_asm)
+  - channelf  (Fairchild F8 native direct-asm AOT, 8 KiB padded cartridge via naken_asm)
+  - odyssey2  (Intel 8048 native direct-asm AOT, 3 KiB flat cartridge via naken_asm)
 
 No copyrighted BIOS or proprietary SDKs are used or distributed.
 """
@@ -27,9 +27,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 PHASE5_PORTS = ('pcfx', '3do', 'ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2')
 
-NAKEN_SPECS = {
-    'channelf': {'asm': ROOT / 'src/ports/channelf/poc_channelf.asm', 'pad_size': 2048, 'fill': 0xFF},
-    'odyssey2': {'asm': ROOT / 'src/ports/odyssey2/poc_odyssey2.asm', 'pad_size': 2048, 'fill': 0xFF},
+DIRECT_ASM_SPECS = {
+    'channelf': {'pad_size': 8192, 'fill': 0xFF},
+    'odyssey2': {'pad_size': 3072, 'fill': 0x00},
 }
 
 
@@ -1387,9 +1387,31 @@ def build_ti99_rom(output_bin: Path, source_path: Path | None = None,
     return output_bin
 
 
+def build_direct_asm_rom(port: str, output_path: Path, pcode_bytes: bytes,
+                         config=None) -> Path:
+    """Compile P-code through the zero-stack F8/8048 direct assembly backend."""
+    from direct_asm_backend import F8Compiler, O2Compiler
+    output_path = Path(output_path).resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if pcode_bytes is None:
+        raise ValueError(f'{port} native AOT build requires compiled P-code')
+    spec = DIRECT_ASM_SPECS.get(port)
+    if spec is None:
+        raise ValueError(f'Unknown direct-assembly port: {port}')
+    compiler = (F8Compiler if port == 'channelf' else O2Compiler)(bytes(pcode_bytes))
+    asm_text = compiler.generate()
+    with tempfile.TemporaryDirectory(prefix=f'maco-{port}-') as tmp:
+        asm_file = Path(tmp) / f'{port}.asm'
+        asm_file.write_text(asm_text, encoding='ascii')
+        raw_out = Path(tmp) / f'{port}.bin'
+        rom = _assemble_naken(asm_file, raw_out, spec['pad_size'], spec['fill'], config=config)
+    output_path.write_bytes(rom)
+    return output_path
+
+
 def build_phase5_port(port: str, output_path: Path, config=None,
                       source_path: Path | None = None, pcode_bytes: bytes | None = None) -> Path:
-    """Build a Phase 5 native port or PoC ROM/CD image at ``output_path``."""
+    """Build a Phase 5 native port or ROM/CD image at ``output_path``."""
     output_path = Path(output_path).resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if port == 'pcfx':
@@ -1409,11 +1431,8 @@ def build_phase5_port(port: str, output_path: Path, config=None,
             raise ValueError('TI-99 native AOT build requires source and compiled P-code')
         return build_ti99_rom(output_path, source_path=source_path,
                               pcode_bytes=pcode_bytes, config=config)
-    if port in NAKEN_SPECS:
-        spec = NAKEN_SPECS[port]
-        with tempfile.TemporaryDirectory(prefix=f'maco-{port}-') as tmp:
-            raw_out = Path(tmp) / f'{port}.bin'
-            rom = _assemble_naken(spec['asm'], raw_out, spec['pad_size'], spec['fill'], config=config)
-            output_path.write_bytes(rom)
-            return output_path
+    if port in DIRECT_ASM_SPECS:
+        if pcode_bytes is None:
+            raise ValueError(f'{port} native AOT build requires compiled P-code')
+        return build_direct_asm_rom(port, output_path, pcode_bytes, config=config)
     raise ValueError(f'Unknown Phase 5 port: {port}')

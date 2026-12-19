@@ -2612,7 +2612,9 @@ class _O2Asm:
     def ins(self, text: str):
         s = text.strip()
         size = 2 if '#' in s else 1
-        self.items.append({'kind': 'ins', 'text': s, 'size': size})
+        item = {'kind': 'ins', 'text': s, 'size': size}
+        self.items.append(item)
+        return item
 
     def branch(self, cc: str, target: str, local_mb: bool = False):
         self.items.append({'kind': 'branch', 'cc': cc, 'target': target,
@@ -2624,8 +2626,10 @@ class _O2Asm:
                            'target': target})
 
     def call(self, target: str, local_mb: bool = False):
-        self.items.append({'kind': 'call' if not local_mb else 'lcall',
-                           'target': target})
+        item = {'kind': 'call' if not local_mb else 'lcall',
+                'target': target}
+        self.items.append(item)
+        return item
 
     def org_align(self, addr: int):
         self.items.append({'kind': 'org_align', 'addr': int(addr), '_pad': False})
@@ -2868,18 +2872,28 @@ class O2Compiler(BaseDirectCompiler):
     RELOCATE_HELPERS = {
         'rt_spawn_0', 'rt_spawn_1', 'rt_spawn_2', 'rt_spawn_3',
         'rt_spawn_4', 'rt_spawn_5', 'rt_clear_scene_keep',
-        'rt_destroy_type_2', 'rt_frame_begin', 'rt_destroy_self',
+        'rt_destroy_type_2', 'rt_frame_begin',
     }
     RELOCATE_HOLE_E = ('rt_spawn_0', 'rt_spawn_1', 'rt_spawn_2')
     RELOCATE_HOLE_F = ('rt_spawn_3', 'rt_spawn_4', 'rt_spawn_5')
     RELOCATE_TAIL_E = ('rt_clear_scene_keep', 'rt_destroy_type_2')
-    RELOCATE_TAIL_F = ('rt_frame_begin', 'rt_destroy_self')
-    # Page layout: 0xE00/0xF00 each hold a 64-byte reserved helper area and
-    # up to 192 bytes of stream data (0xE40..0xEFF / 0xF40..0xFEF).
+    RELOCATE_TAIL_F = ('rt_frame_begin',)
+    # Page layout:
+    #   E: main code may use 0xE00..0xE1F; 0xE20 hex lookup, 0xE24..0xE2F
+    #      spawn stubs, 0xE30..0xE3F hex glyph table, 0xE40..0xE5B stream
+    #      writer, 0xE5C.. data + tail helpers (32 bytes reserved max).
+    #   F: 0xF00..0xF1B stream writer, 0xF20 joy lookup, 0xF24..0xF2F spawn
+    #      stubs, 0xF30..0xF3F joy table, 0xF40.. data + tail helpers
+    #      (34 bytes reserved max).
     PAGE_E = 0x0E00
     PAGE_F = 0x0F00
-    PAGE_DATA_OFF = 0x40
-    PAGE_DATA_CAP = 0xC0
+    PAGE_E_STREAM = PAGE_E + 0x40
+    PAGE_E_DATA = PAGE_E + 0x5C
+    PAGE_F_DATA = PAGE_F + 0x40
+    PAGE_E_TAIL_RESERVE = 32
+    PAGE_F_TAIL_RESERVE = 34
+    PAGE_E_DATA_CAP = 0x100 - 0x5C - PAGE_E_TAIL_RESERVE
+    PAGE_F_DATA_CAP = 0x100 - 0x40 - PAGE_F_TAIL_RESERVE
 
     def __init__(self, pcode_bytes: bytes):
         super().__init__(pcode_bytes, 'odyssey2')
@@ -2888,6 +2902,7 @@ class O2Compiler(BaseDirectCompiler):
         self.used_calls = set()
         self.page_data = [bytearray(), bytearray()]
         self.page_used = [0, 0]
+        self.stream_requests = []
         self.next_pair = 0
         self.next_single = 0
         self.cur_event_end = 0
@@ -2988,21 +3003,21 @@ class O2Compiler(BaseDirectCompiler):
     def _call(self, label):
         self.used_calls.add(label)
         if self.in_helper:
-            self.asm.call(label, local_mb=True)
-            return
+            return self.asm.call(label, local_mb=True)
         is_helper = label.startswith('rt_') or label.startswith('o2_')
         if is_helper:
             if self.latch_known == 1:
                 # Helper code lives above 0x800 and preserves MB1; after any
                 # prior helper call in this straight-line block no new SEL is
                 # needed before the CALL.
-                self.asm.call(label, local_mb=True)
+                item = self.asm.call(label, local_mb=True)
             else:
-                self.asm.call(label, local_mb=False)
+                item = self.asm.call(label, local_mb=False)
             self.latch_known = 1
         else:
-            self.asm.call(label, local_mb=False)
+            item = self.asm.call(label, local_mb=False)
             self.latch_known = None
+        return item
 
     @staticmethod
     def _imm_lines_a(value):
@@ -3070,7 +3085,7 @@ class O2Compiler(BaseDirectCompiler):
                 # Load high byte first through R0 then low; works for R0/R1.
                 self._ins(f'mov r0, #0x{b:02X}')
                 self._ins('movx a, @r0')
-                self._ins(f'mov r{r3 if False else dst_hi}, a')
+                self._ins(f'mov r{dst_hi}, a')
                 self._ins(f'mov r0, #0x{a:02X}')
                 self._ins('movx a, @r0')
                 self._ins(f'mov r{dst_lo}, a')
@@ -3153,24 +3168,59 @@ class O2Compiler(BaseDirectCompiler):
         n = len(raw)
         if n == 0:
             raise ValueError('Odyssey2 backend: empty page table allocation')
-        if n > self.PAGE_DATA_CAP:
+        if n > max(self.PAGE_E_DATA_CAP, self.PAGE_F_DATA_CAP):
             raise ValueError(
-                f'Odyssey2 backend: {what} is {n} bytes; exceeds page data area '
-                f'({self.PAGE_DATA_CAP} bytes)')
-        candidates = []
-        for p in (0, 1):
-            low = self.PAGE_DATA_OFF + self.page_used[p]
-            if low + n <= 0x100:
-                candidates.append((self.PAGE_DATA_CAP - self.page_used[p] - n, p, low))
-        if not candidates:
+                f'Odyssey2 backend: {what} is {n} bytes; exceeds page data area')
+        req = {'raw': raw, 'what': what, 'n': n, 'fixups': []}
+        self.stream_requests.append(req)
+        return req
+
+    def _resolve_streams(self):
+        reqs = self.stream_requests
+        sizes = [r['n'] for r in reqs]
+        total = sum(sizes)
+        cap_e = self.PAGE_E_DATA_CAP
+        cap_f = self.PAGE_F_DATA_CAP
+        # Exact subset-sum packing: E gets a subset <= cap_e and F the rest
+        # <= cap_f, preferring the fullest E page.  This handles the tight
+        # 3 KiB case where a greedy allocator strands large text streams.
+        sums = {0: 0}
+        for i, s in enumerate(sizes):
+            for sm, mask in list(sums.items()):
+                ns = sm + s
+                if ns <= cap_e and ns not in sums:
+                    sums[ns] = mask | (1 << i)
+        best = None
+        for sm in sorted(sums, reverse=True):
+            if total - sm <= cap_f:
+                best = (sm, sums[sm])
+                break
+        if best is None:
             raise ValueError(
-                f'Odyssey2 backend: page E/F stream tables overflow ({what} '
-                f'{n} bytes; used E={self.page_used[0]} F={self.page_used[1]})')
-        candidates.sort()
-        _rem, page, low = candidates[0]
-        self.page_data[page] += raw
-        self.page_used[page] += n
-        return page, low
+                f'Odyssey2 backend: page E/F stream tables overflow (total '
+                f'{total} bytes; E cap {cap_e}, F cap {cap_f}; '
+                f'sizes {sizes})')
+        _sm, mask = best
+        bases = (0x5C, 0x40)
+        used = [0, 0]
+        self.page_data = [bytearray(), bytearray()]
+        for i, req in enumerate(reqs):
+            page = 0 if ((mask >> i) & 1) else 1
+            low = bases[page] + used[page]
+            used[page] += req['n']
+            self.page_data[page] += req['raw']
+            req['page'] = page
+            req['low'] = low
+        self.page_used = used
+        for req in reqs:
+            for kind, item in req['fixups']:
+                if kind == 'mov':
+                    item['text'] = f'mov r2, #0x{req["low"]:02X}'
+                    item['size'] = 2
+                elif kind == 'call':
+                    item['target'] = 'o2_stream_E' if req['page'] == 0 else 'o2_stream_F'
+                else:
+                    raise ValueError(f'Odyssey2 backend: bad stream fixup {kind}')
 
     def _stream_call(self, chunks, what='text stream'):
         raw = bytearray()
@@ -3183,19 +3233,24 @@ class O2Compiler(BaseDirectCompiler):
             raw.append(len(data))
             raw += data
         raw += b'\x00\x00'
-        page, low = self._alloc_page_data(raw, what)
-        self._emit_imm_reg(2, low)
-        self._call('o2_stream_E' if page == 0 else 'o2_stream_F')
+        req = self._alloc_page_data(raw, what)
+        mov_item = self.asm.ins('mov r2, #0x00')
+        call_item = self._call('o2_stream_E')
+        req['fixups'].append(('mov', mov_item))
+        req['fixups'].append(('call', call_item))
 
     # ------------------------------------------------------------------
     # Coordinate mapping and text helpers
     # ------------------------------------------------------------------
     def _map_text_y(self, sy: int, var: bool = False) -> int:
-        y = 4 + (int(sy) * 3) // 2
+        # VDC character glyphs are 7 ink rows doubled to 14 output scanlines.
+        # Scale the 200-line script space by 7/4 so 8-pixel text rows stay
+        # separated (sy=8 -> 14 scanlines) while all titles remain on screen.
+        y = 4 + (int(sy) * 7) // 4
         if y < 2:
             y = 2
-        if y > 220:
-            y = 220
+        if y > 230:
+            y = 230
         y &= 0xFE
         return y
 
@@ -3230,7 +3285,7 @@ class O2Compiler(BaseDirectCompiler):
         base_x = self._map_text_x(sx)
         n = len(glyphs)
         chunks = []
-        if n >= 2 and self.next_pair < 2:
+        if n >= 5 and self.next_pair < 2:
             pair = self.next_pair
             self.next_pair += 1
             suffix_n = max(0, n - 8)
@@ -3244,8 +3299,8 @@ class O2Compiler(BaseDirectCompiler):
             pair_base = 0x40 if pair == 0 else 0x60
             g8 = glyphs[:8] + [12] * max(0, 8 - n)
             data32 = bytearray()
-            for quad_x, glist in ((base_x, (g8[0], g8[2], g8[4], g8[6])),
-                                  (base_x + 8, (g8[1], g8[3], g8[5], g8[7]))):
+            for quad_x, glist in ((base_x + 8, (g8[0], g8[2], g8[4], g8[6])),
+                                  (base_x + 16, (g8[1], g8[3], g8[5], g8[7]))):
                 for g in glist:
                     pl, ph = self._glyph_ptr(g, y)
                     data32 += bytes((y, quad_x & 0xFF, pl, 0x0E | ph))
@@ -3402,7 +3457,9 @@ class O2Compiler(BaseDirectCompiler):
         self._ins('mov a, r1')
         self._ins(f'addc a, r{xhi}')
         self._ins('anl a, #0x80')
-        if op in ('CMP_LT', 'CMP_LE'):
+        # LT/GT compute a difference whose sign bit set means the condition
+        # is true; GE/LE swap the operands so sign clear means true.
+        if op in ('CMP_LT', 'CMP_GT'):
             self._branch('jz', target)
         else:
             self._branch('jnz', target)
@@ -3887,8 +3944,8 @@ class O2Compiler(BaseDirectCompiler):
             raw.append(len(data))
             raw += data
         raw += b'\x00\x00'
-        page, low = self._alloc_page_data(raw, 'VDC init stream')
-        return page, low
+        req = self._alloc_page_data(raw, 'VDC init stream')
+        return req
 
     def _emit_header_and_start(self):
         self._label('o2_reset')
@@ -3912,9 +3969,11 @@ class O2Compiler(BaseDirectCompiler):
             self._emit_imm_a(0)
             self._ins('movx @r0, a')
         # Program VDC background, audio and shapes once.
-        page, low = self._build_init_stream()
-        self._emit_imm_reg(2, low)
-        self._call('o2_stream_E' if page == 0 else 'o2_stream_F')
+        req = self._build_init_stream()
+        mov_item = self.asm.ins('mov r2, #0x00')
+        call_item = self._call('o2_stream_E')
+        req['fixups'].append(('mov', mov_item))
+        req['fixups'].append(('call', call_item))
         if 'world' in self.event_labels:
             self._call(self.event_labels['world'])
         self._jump('pending_entry')
@@ -4126,11 +4185,8 @@ class O2Compiler(BaseDirectCompiler):
         raise ValueError(f'Odyssey2 backend: unknown runtime helper {label}')
 
     def _emit_pages(self):
-        # Page E: stream writer + hex glyph lookup + fixed glyph table.
+        # Page E: hex lookup, spawn stubs, glyph table, stream writer, data/tail.
         self.in_helper = True
-        self.asm.org(self.PAGE_E)
-        self._label('o2_stream_E')
-        self._emit_stream_helper_body()
         self.asm.org(self.PAGE_E + 0x20)
         self._label('o2_hex_lookup')
         self._ins('add a, #0x30')
@@ -4145,12 +4201,15 @@ class O2Compiler(BaseDirectCompiler):
                 self._emit_helper_body(label, self._helper_asm(label))
         self.asm.org(self.PAGE_E + 0x30)
         self.asm.data(bytes(self.HEX_GLYPHS))
-        self.asm.org(self.PAGE_E + self.PAGE_DATA_OFF)
+        self.asm.org(self.PAGE_E_STREAM)
+        self._label('o2_stream_E')
+        self._emit_stream_helper_body()
+        self.asm.org(self.PAGE_E_DATA)
         if self.page_data[0]:
             self.asm.data(bytes(self.page_data[0]))
         e_tail = [l for l in self.RELOCATE_TAIL_E if l in self.used_calls]
         if e_tail:
-            self.asm.org(self.PAGE_E + self.PAGE_DATA_OFF + self.page_used[0])
+            self.asm.org(self.PAGE_E_DATA + self.page_used[0])
             for label in e_tail:
                 self._label(label)
                 self._emit_helper_body(label, self._helper_asm(label))
@@ -4183,12 +4242,12 @@ class O2Compiler(BaseDirectCompiler):
                 mask |= 0x01      # Left
             joy.append(mask)
         self.asm.data(bytes(joy))
-        self.asm.org(self.PAGE_F + self.PAGE_DATA_OFF)
+        self.asm.org(self.PAGE_F_DATA)
         if self.page_data[1]:
             self.asm.data(bytes(self.page_data[1]))
         f_tail = [l for l in self.RELOCATE_TAIL_F if l in self.used_calls]
         if f_tail:
-            self.asm.org(self.PAGE_F + self.PAGE_DATA_OFF + self.page_used[1])
+            self.asm.org(self.PAGE_F_DATA + self.page_used[1])
             for label in f_tail:
                 self._label(label)
                 self._emit_helper_body(label, self._helper_asm(label))
@@ -4238,7 +4297,9 @@ class O2Compiler(BaseDirectCompiler):
         self._ins('mov r0, #0x10')
         self._ins('mov r2, #0x1C')
         self._label(loop)
-        self._ins('clr a')
+        # 0xFE is off-screen for characters, quads and hardware sprites in
+        # the VDC/emulator; y=0 would still draw stale quads at the top edge.
+        self._ins('mov a, #0xFE')
         self._ins('movx @r0, a')
         self._ins('inc r0')
         self._ins('inc r0')
@@ -4430,8 +4491,9 @@ class O2Compiler(BaseDirectCompiler):
             self._read_ent_field(2, 1)
             self._ins('anl a, #0x40')
             self._ins('swap a')
-            self._ins('rr a')
-            self._ins('rr a')
+            self._ins('clr c')
+            self._ins('rrc a')
+            self._ins('rrc a')
             self._ins('mov r0, a')
             self._ins('clr a')
             self._ins('mov r1, a')
@@ -4473,6 +4535,7 @@ class O2Compiler(BaseDirectCompiler):
             self._ins('rrc a')
             self._ins('rrc a')
             self._ins('rrc a')
+            self._ins('anl a, #0x1F')
             self._ins('orl a, r3')
             self._ins('mov r3, a')
             self._ins('anl a, #0x20')
@@ -4730,34 +4793,39 @@ class O2Compiler(BaseDirectCompiler):
 
     def _helper_draw_var(self):
         loop = self._fresh('dv_loop')
-        copy = self._fresh('dv_copy')
-        # Entry: A=x, R0/R1=value, R2=dest base, R3=y.
+        # Entry: A=x (with VDC +8 offset), R0/R1=value, R2=dest, R3=y.
+        # Write the four VDC single-character slots directly while the bus is
+        # switched to the VDC; no internal staging copy is required.
         self._ins('mov r6, a')           # x
         self._ins('mov a, r3')
         self._ins('mov r5, a')           # y
         self._ins('mov a, r1')
         self._ins('mov r3, a')           # value hi
         self._ins('mov a, r2')
-        self._ins('mov r1, #0x30')
-        self._ins('mov @r1, a')          # save dest at internal[0x30]
+        self._ins('mov r1, a')           # VDC destination pointer
         self._ins('mov a, r0')
         self._ins('mov r2, a')           # value lo
-        self._ins('mov r1, #0x20')       # internal staging buffer 32..47
+        self._ins('mov a, #0x90')
+        self._ins('outl p1, a')
         self._ins('mov r7, #0x04')
         self._label(loop)
         # digit = high nibble of R3; shift 16-bit value left by 4
         self._ins('mov a, r3')
         self._ins('swap a')
         self._ins('anl a, #0x0F')
-        self._ins('mov r0, a')
+        self._ins('mov r0, a')           # digit
+        self._ins('mov a, r2')
+        self._ins('swap a')
+        self._ins('anl a, #0x0F')
+        self._ins('mov r4, a')           # old R2 high nibble
         self._ins('mov a, r3')
         self._ins('swap a')
         self._ins('anl a, #0xF0')
+        self._ins('orl a, r4')
         self._ins('mov r3, a')
         self._ins('mov a, r2')
         self._ins('swap a')
         self._ins('anl a, #0xF0')
-        self._ins('orl a, r0')
         self._ins('mov r2, a')
         self._ins('mov a, r0')
         self._call('o2_hex_lookup')      # A = glyph index
@@ -4771,6 +4839,7 @@ class O2Compiler(BaseDirectCompiler):
         self._ins('addc a, #0x00')
         self._ins('mov r4, a')           # glyph page bit
         self._ins('mov a, r5')
+        self._ins('clr c')
         self._ins('rr a')                # y/2 (y is even)
         self._ins('cpl a')
         self._ins('inc a')
@@ -4782,18 +4851,18 @@ class O2Compiler(BaseDirectCompiler):
         self._ins('xrl a, #0x01')
         self._ins('orl a, #0x0E')
         self._ins('mov r4, a')           # attr
-        # stage [y,x,ptr,attr]
+        # write [y,x,ptr,attr] straight into the VDC character slot
         self._ins('mov a, r5')
-        self._ins('mov @r1, a')
+        self._ins('movx @r1, a')
         self._ins('inc r1')
         self._ins('mov a, r6')
-        self._ins('mov @r1, a')
+        self._ins('movx @r1, a')
         self._ins('inc r1')
         self._ins('mov a, r0')
-        self._ins('mov @r1, a')
+        self._ins('movx @r1, a')
         self._ins('inc r1')
         self._ins('mov a, r4')
-        self._ins('mov @r1, a')
+        self._ins('movx @r1, a')
         self._ins('inc r1')
         self._ins('mov a, r6')
         self._ins('add a, #0x08')
@@ -4801,24 +4870,6 @@ class O2Compiler(BaseDirectCompiler):
         self._ins('dec r7')
         self._ins('mov a, r7')
         self._branch('jnz', loop)
-        # Destination base staged at internal[0x30], then VDC copy.
-        self._ins('mov r1, #0x30')
-        self._ins('mov a, @r1')
-        self._ins('mov r4, a')
-        self._ins('mov a, #0x90')
-        self._ins('outl p1, a')
-        self._ins('mov a, r4')
-        self._ins('mov r0, a')
-        self._ins('mov r1, #0x20')
-        self._ins('mov r2, #0x10')
-        self._label(copy)
-        self._ins('mov a, @r1')
-        self._ins('movx @r0, a')
-        self._ins('inc r0')
-        self._ins('inc r1')
-        self._ins('dec r2')
-        self._ins('mov a, r2')
-        self._branch('jnz', copy)
         self._ins('mov a, #0x88')
         self._ins('outl p1, a')
         self._ins('ret')
@@ -5323,6 +5374,7 @@ class O2Compiler(BaseDirectCompiler):
         self._ins('anl a, #0xFE')
         self._ins('mov r3, a')
         self._ins('mov a, r3')
+        self._ins('clr c')
         self._ins('rr a')
         self._ins('cpl a')
         self._ins('inc a')
@@ -5396,6 +5448,7 @@ class O2Compiler(BaseDirectCompiler):
         self.used_calls = set()
         self.page_data = [bytearray(), bytearray()]
         self.page_used = [0, 0]
+        self.stream_requests = []
         self.emitted_helpers = set()
         self.function_labels = {}
         self.event_labels = {}
@@ -5409,5 +5462,6 @@ class O2Compiler(BaseDirectCompiler):
         self._emit_events()
         self._emit_main_loop()
         self._emit_used_helpers()
+        self._resolve_streams()
         self._emit_pages()
         return self.asm.render()
