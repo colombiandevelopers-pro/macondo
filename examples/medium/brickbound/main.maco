@@ -26,6 +26,7 @@
 // Game Boy: monochrome artwork, 16x16 sprites and a 40x15 Tiled level.
 ASSET tile TILE_MAIN "assets/gb/tiles.png";
 ASSET tiled MAP_MAIN "maps/level_gb.json";
+ASSET tiled MAP_LEVEL2 "maps/level2_gb.json";
 ASSET sprite SPR_SMALL "assets/gb/small_player.bmp";
 ASSET sprite SPR_BIG_TOP "assets/gb/big_top.bmp";
 ASSET sprite SPR_BIG_BOT "assets/gb/big_bottom.bmp";
@@ -44,11 +45,29 @@ ASSET sprite SPR_BRICK "assets/gb/brick.bmp";
 ASSET sprite SPR_QBLOCK "assets/gb/qblock.bmp";
 ASSET sprite SPR_USED "assets/gb/used.bmp";
 ASSET sprite SPR_COIN "assets/gb/coin.bmp";
+ASSET sprite SPR_SMALL_W "assets/gb/small_player_w.bmp";
+ASSET sprite SPR_SMALL_L "assets/gb/small_player_l.bmp";
+ASSET sprite SPR_SMALL_LW "assets/gb/small_player_lw.bmp";
+ASSET sprite SPR_BIG_TOP_L "assets/gb/big_top_l.bmp";
+ASSET sprite SPR_BIG_BOT_W "assets/gb/big_bottom_w.bmp";
+ASSET sprite SPR_BIG_BOT_L "assets/gb/big_bottom_l.bmp";
+ASSET sprite SPR_BIG_BOT_LW "assets/gb/big_bottom_lw.bmp";
+ASSET sprite SPR_FIRE_TOP_L "assets/gb/fire_top_l.bmp";
+ASSET sprite SPR_FIRE_BOT_W "assets/gb/fire_bottom_w.bmp";
+ASSET sprite SPR_FIRE_BOT_L "assets/gb/fire_bottom_l.bmp";
+ASSET sprite SPR_FIRE_BOT_LW "assets/gb/fire_bottom_lw.bmp";
+ASSET sprite SPR_GOOMBA_W "assets/gb/goomba_w.bmp";
+ASSET sprite SPR_GOOMBA_L "assets/gb/goomba_l.bmp";
+ASSET sprite SPR_GOOMBA_LW "assets/gb/goomba_lw.bmp";
+ASSET sprite SPR_KOOPA_W "assets/gb/koopa_w.bmp";
+ASSET sprite SPR_KOOPA_L "assets/gb/koopa_l.bmp";
+ASSET sprite SPR_KOOPA_LW "assets/gb/koopa_lw.bmp";
 #else
 // SNES, NGPC and desktop: colour artwork with the same geometry.
 ASSET tile TILE_MAIN "assets/tiles.png";
 #if !MACONDO_DESKTOP
 ASSET tiled MAP_MAIN "maps/level.json";
+ASSET tiled MAP_LEVEL2 "maps/level2.json";
 #endif
 ASSET sprite SPR_SMALL "assets/small_player.bmp";
 ASSET sprite SPR_BIG_TOP "assets/big_top.bmp";
@@ -68,6 +87,23 @@ ASSET sprite SPR_BRICK "assets/brick.bmp";
 ASSET sprite SPR_QBLOCK "assets/qblock.bmp";
 ASSET sprite SPR_USED "assets/used.bmp";
 ASSET sprite SPR_COIN "assets/coin.bmp";
+ASSET sprite SPR_SMALL_W "assets/small_player_w.bmp";
+ASSET sprite SPR_SMALL_L "assets/small_player_l.bmp";
+ASSET sprite SPR_SMALL_LW "assets/small_player_lw.bmp";
+ASSET sprite SPR_BIG_TOP_L "assets/big_top_l.bmp";
+ASSET sprite SPR_BIG_BOT_W "assets/big_bottom_w.bmp";
+ASSET sprite SPR_BIG_BOT_L "assets/big_bottom_l.bmp";
+ASSET sprite SPR_BIG_BOT_LW "assets/big_bottom_lw.bmp";
+ASSET sprite SPR_FIRE_TOP_L "assets/fire_top_l.bmp";
+ASSET sprite SPR_FIRE_BOT_W "assets/fire_bottom_w.bmp";
+ASSET sprite SPR_FIRE_BOT_L "assets/fire_bottom_l.bmp";
+ASSET sprite SPR_FIRE_BOT_LW "assets/fire_bottom_lw.bmp";
+ASSET sprite SPR_GOOMBA_W "assets/goomba_w.bmp";
+ASSET sprite SPR_GOOMBA_L "assets/goomba_l.bmp";
+ASSET sprite SPR_GOOMBA_LW "assets/goomba_lw.bmp";
+ASSET sprite SPR_KOOPA_W "assets/koopa_w.bmp";
+ASSET sprite SPR_KOOPA_L "assets/koopa_l.bmp";
+ASSET sprite SPR_KOOPA_LW "assets/koopa_lw.bmp";
 #endif
 
 #if MACONDO_LOW_RESOURCE
@@ -90,6 +126,12 @@ ASSET music MUSIC_THEME "assets/theme.wav";
 
 #if MACONDO_DESKTOP
 ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#endif
+
+// GBA and Genesis cap P-code at 4096 instructions, so the two generated
+// script maps do not fit there; they keep the static Tiled maps and cover
+// used/broken blocks with overlay sprites like SNES.
+#if MACONDO_HAS_SCRIPT_MAPS && !MACONDO_GBA && !MACONDO_GENESIS
 #include "config/script_maps.maco"
 #endif
 
@@ -119,11 +161,14 @@ ENTITY Runtime {
 #if MACONDO_DESKTOP
             draw_text("ARROWS MOVE  Z JUMP", (TXT_W - 19 * TXT_CW) / 2, HINT_Y);
             draw_text("ENTER RUN AND FIRE", (TXT_W - 18 * TXT_CW) / 2, HINT_Y + LINE_H);
+#elif MACONDO_PS1
+            draw_text("X JUMP  START RUN/FIRE", (TXT_W - 22 * TXT_CW) / 2, HINT_Y);
 #else
             draw_text("A JUMP  B RUN/FIRE", (TXT_W - 18 * TXT_CW) / 2, HINT_Y);
 #endif
             draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
             if (key_pressed(ENTER)) {
+                current_level = 0;
                 lives = START_LIVES;
                 score = 0;
                 coins = 0;
@@ -182,6 +227,16 @@ ENTITY Runtime {
             draw_var(lives, 170, 4);
             draw_text("TI", 208, 4);
             draw_var(time_left, 228, 4);
+#elif MACONDO_GBA
+            // Positions map to 8px HUD columns (col = x * 30 / 320).
+            draw_text("SCR", 0, 4);
+            draw_var(score, 43, 4);
+            draw_text("COIN", 118, 4);
+            draw_var(coins, 171, 4);
+            draw_text("LIFE", 0, 16);
+            draw_var(lives, 54, 16);
+            draw_text("TIME", 118, 16);
+            draw_var(time_left, 171, 16);
 #elif MACONDO_GB
             draw_text("SCR", 4, 4);
             draw_var(score, 48, 4);
@@ -191,6 +246,15 @@ ENTITY Runtime {
             draw_var(lives, 64, 20);
             draw_text("TIME", 160, 20);
             draw_var(time_left, 224, 20);
+#elif MACONDO_PS1
+            draw_text("SCR", 8, 4);
+            draw_var(score, 36, 4);
+            draw_text("COIN", 96, 4);
+            draw_var(coins, 132, 4);
+            draw_text("LIFE", 168, 4);
+            draw_var(lives, 204, 4);
+            draw_text("TIME", 236, 4);
+            draw_var(time_left, 272, 4);
 #else
             draw_text("SCR", 2, 2);
             draw_var(score, 26, 2);
@@ -203,12 +267,37 @@ ENTITY Runtime {
 #endif
 
             if (game_state == 2) {
-                draw_text("STAGE CLEAR", (TXT_W - 11 * TXT_CW) / 2, MSG_Y);
-                draw_text("SCORE", (TXT_W - 11 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
-                draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
-                draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
-                if (key_pressed(ENTER)) {
-                    game_state = 0;
+                frame_counter += 1;
+                if (current_level == 0) {
+                    draw_text("STAGE 1 CLEAR", (TXT_W - 13 * TXT_CW) / 2, MSG_Y);
+                    draw_text("NEXT LEVEL", (TXT_W - 10 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+                    tmp_a = 0;
+                    if (frame_counter >= 90) {
+                        tmp_a = 1;
+                    }
+                    if (key_pressed(ENTER)) {
+                        tmp_a = 1;
+                    }
+                    if (key_pressed(FIRE)) {
+                        tmp_a = 1;
+                    }
+                    if (tmp_a != 0) {
+                        ax = pl_power;
+                        current_level = 1;
+                        call(reset_level);
+                        pl_power = ax;
+                        game_state = 1;
+                    }
+                } else {
+                    draw_text("ALL CLEAR", (TXT_W - 9 * TXT_CW) / 2, MSG_Y);
+                    draw_text("SCORE", (TXT_W - 11 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+                    draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
+                    draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
+                    if (key_pressed(ENTER)) {
+                        current_level = 0;
+                        call(reset_level);
+                        game_state = 0;
+                    }
                 }
             }
             if (game_state == 3) {
@@ -217,6 +306,8 @@ ENTITY Runtime {
                 draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
                 draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
                 if (key_pressed(ENTER)) {
+                    current_level = 0;
+                    call(reset_level);
                     game_state = 0;
                 }
             }
@@ -235,9 +326,6 @@ WORLD {
     set_font(FONT_MAIN);
     set_text_color(1);
     load_resource(tile, TILE_MAIN);
-    call(build_map);
-#else
-    set_tilemap(MAP_MAIN);
 #endif
     spawn(Runtime, 0, 0);
 }

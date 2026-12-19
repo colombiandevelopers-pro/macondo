@@ -504,7 +504,8 @@ void hal_ps1_set_script_map(uint8_t map_id, const uint8_t* cells, const uint8_t*
         for (unsigned x = 0; x < map->width; x++) {
             uint32_t index = (uint32_t)y * map->width + x;
             if (x < width && y < height) {
-                uint32_t tile = cells[y * width + x];
+                uint32_t raw_tile = cells[y * width + x];
+                uint32_t tile = raw_tile < PS1_SCRIPT_TILE_COUNT ? ps1_script_tiles[raw_tile] : 0;
                 uint8_t flag = solid[y * width + x];
                 if (flag == 0xFF) flag = (map_cells[map_id][index] & 0x10000u) ? 1 : 0;
                 map_cells[map_id][index] = tile | (flag ? 0x10000u : 0);
@@ -863,6 +864,20 @@ static bool change_map_images(unsigned map_index, bool load) {
         unsigned image = map_cells[map_index][i] & 0xffffu;
         if (!image || image > PS1_SPRITE_COUNT) continue;
         image--;
+        if (seen[image >> 3] & (1u << (image & 7))) continue;
+        if (load && !retain_image(image)) {
+            for (unsigned n = 0; n < PS1_SPRITE_COUNT; n++)
+                if (seen[n >> 3] & (1u << (n & 7))) release_image(n);
+            return false;
+        }
+        if (!load) release_image(image);
+        seen[image >> 3] |= (uint8_t)(1u << (image & 7));
+    }
+    /* Scripted maps can switch cells to any tile in the map's tilesets,
+       including tiles absent from the initial Tiled layer (used ? blocks).
+       Keep every tileset tile sprite resident while this map is loaded. */
+    for (uint32_t image = 0; image < PS1_SPRITE_COUNT; image++) {
+        if (ps1_sprites[image].tile != 1) continue;
         if (seen[image >> 3] & (1u << (image & 7))) continue;
         if (load && !retain_image(image)) {
             for (unsigned n = 0; n < PS1_SPRITE_COUNT; n++)

@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_TMS
 // LUMEN LAND
 // An original world-map platformer inspired by Game Boy Mario Land 2.
 // Walk to a level node, collect coins and star gems, stomp blobs and hoppers,

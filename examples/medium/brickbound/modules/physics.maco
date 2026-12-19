@@ -22,9 +22,33 @@ FUNCTION probe_tile() {
         qkind = 0;
         return;
     }
+    // Special blocks only live in rows 4, 6 and 9 in both levels.  All other
+    // rows are plain static tiles: skip the linear block-table scan there so
+    // ordinary floor/wall probes stay cheap on 8-bit CPUs.
+#if MACONDO_NES
+    // Every special block cell is solid in the base tilemap.  Query the fast
+    // solid bitmap first: air cells cannot hold special blocks and avoid the
+    // linear block scan entirely (important while actors fall beside blocks).
+    map_solid_at((qtx << 4) + 8, (qty << 4) + 8, qkind);
+    if (qkind == 0) {
+        return;
+    }
+    qkind = 1;
+    if ((qty != 4) & (qty != 6) & (qty != 9)) {
+        return;
+    }
+#else
+    if ((qty != 4) & (qty != 6) & (qty != 9)) {
+        map_solid_at((qtx << 4) + 8, (qty << 4) + 8, qkind);
+        if (qkind != 0) {
+            qkind = 1;
+        }
+        return;
+    }
+#endif
     tmp_a = (qty << 6) | qtx;
     tmp_i = 0;
-    while (tmp_i < BLOCK_COUNT) {
+    while (tmp_i < block_count) {
         tmp_b = blocks[tmp_i];
         if ((tmp_b & 1023) == tmp_a) {
             tmp_c = (tmp_b >> 10) & 7;
@@ -49,10 +73,14 @@ FUNCTION probe_tile() {
         }
         tmp_i += 1;
     }
+#if MACONDO_NES
+    return;
+#else
     map_solid_at((qtx << 4) + 8, (qty << 4) + 8, qkind);
     if (qkind != 0) {
         qkind = 1;
     }
+#endif
 }
 
 // Vertical edge test for horizontal movement.  Input: chk_fx = X edge in

@@ -196,6 +196,147 @@ def _compile_playdate_tones(declarations, project, header_path, source=None):
                                     'PdTone', 'pd')
 
 
+def _compile_ti99_tones(declarations, project, header_path, source=None):
+    """Precompute TI-99/4A SN94624 (SN76489) 10-bit tone dividers."""
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
+    tones = []
+    for ident, kind, path in declarations:
+        if kind not in (2, 6):
+            continue
+        tone_path = _find_atarist_tone(Path(path), source)
+        tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
+    lines = ['#pragma once', '#include "' + header_include + '"',
+             'typedef struct { uint16_t id, type, count, loop; '
+             'const uint16_t *dividers; const uint16_t *frames; } Ti99Tone;']
+    total_bytes = 0
+    # MAME SN94624 input clock is 447443 Hz; tone = clock / (32 * divider).
+    for index, (_, _, notes) in enumerate(tones):
+        dividers, frames = [], []
+        for frequency, frame_count in notes:
+            frames.append(frame_count)
+            if frequency <= 0:
+                dividers.append(0)
+                continue
+            divider = int(round(447443.0 / (32.0 * frequency)))
+            dividers.append(max(1, min(1023, divider)))
+        for suffix, values in (('dividers', dividers), ('frames', frames)):
+            lines.append(f'static const uint16_t ti99_tone_{index}_{suffix}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                         for i in range(0, len(values), 24))
+            lines.append('};')
+        total_bytes += len(notes) * 4
+    lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+              'static const Ti99Tone console_tones[] = {']
+    for index, (ident, kind, notes) in enumerate(tones):
+        loop = 1 if kind == 6 else 0
+        lines.append(f'    {{{ident},{kind},{len(notes)},{loop},'
+                     f'ti99_tone_{index}_dividers,ti99_tone_{index}_frames}},')
+    lines += ['    {0,0,0,0,NULL,NULL}', '};', '']
+    (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+    return [], total_bytes
+
+
+def _compile_coco_tones(declarations, project, header_path, source=None):
+    """Precompute CoCo 6-bit DAC square-wave half-period loop counts."""
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
+    tones = []
+    for ident, kind, path in declarations:
+        if kind not in (2, 6):
+            continue
+        tone_path = _find_atarist_tone(Path(path), source)
+        tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
+    lines = ['#pragma once', '#include "' + header_include + '"',
+             'typedef struct { uint16_t id, type, count, loop; '
+             'const uint16_t *periods; const uint16_t *frames; } CocoTone;']
+    total_bytes = 0
+    # CoCo 3 high speed CPU is 1.79 MHz. One helper delay iteration costs
+    # about 12 cycles; subtract the fixed per-half-cycle polling overhead.
+    for index, (_, _, notes) in enumerate(tones):
+        periods, frames = [], []
+        for frequency, frame_count in notes:
+            frames.append(frame_count)
+            if frequency <= 0:
+                periods.append(0)
+                continue
+            half_cycles = 1789772.0 / (2.0 * frequency)
+            count = int(round((half_cycles - 31.0) / 12.0))
+            periods.append(max(1, min(65535, count)))
+        for suffix, values in (('periods', periods), ('frames', frames)):
+            lines.append(f'static const uint16_t coco_tone_{index}_{suffix}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                         for i in range(0, len(values), 24))
+            lines.append('};')
+        total_bytes += len(notes) * 4
+    lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+              'static const CocoTone console_tones[] = {']
+    for index, (ident, kind, notes) in enumerate(tones):
+        loop = 1 if kind == 6 else 0
+        lines.append(f'    {{{ident},{kind},{len(notes)},{loop},'
+                     f'coco_tone_{index}_periods,coco_tone_{index}_frames}},')
+    lines += ['    {0,0,0,0,NULL,NULL}', '};', '']
+    (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+    return [], total_bytes
+
+
+def _compile_pokemini_tones(declarations, project, header_path, source=None):
+    """Precompute Pokemon Mini Timer 3 (PTM_C) 16-bit preset/pivot pairs."""
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
+    tones = []
+    for ident, kind, path in declarations:
+        if kind not in (2, 6):
+            continue
+        tone_path = _find_atarist_tone(Path(path), source)
+        tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
+    lines = ['#ifndef MACO_POKEMINI_AUDIO_H',
+             '#define MACO_POKEMINI_AUDIO_H',
+             '#include "' + header_include + '"',
+             '#include <stdint.h>',
+             'typedef struct { uint16_t id, type, count, loop; '
+             'const uint16_t *presets, *pivots, *frames; } PokeTone;']
+    total_bytes = 0
+    # OSC3 (4 MHz) / 32 = 125 kHz timer clock; 16-bit preset = rate/freq - 1.
+    # A pivot of half the preset produces a 50% duty square wave.
+    timer_rate = 125000.0
+    for index, (_, _, notes) in enumerate(tones):
+        presets, pivots, frames = [], [], []
+        for frequency, frame_count in notes:
+            frames.append(frame_count)
+            if frequency <= 0:
+                presets.append(0)
+                pivots.append(0)
+                continue
+            preset = int(round(timer_rate / float(frequency))) - 1
+            preset = max(1, min(65535, preset))
+            presets.append(preset)
+            pivots.append(max(1, preset // 2))
+        for suffix, values in (('presets', presets), ('pivots', pivots),
+                               ('frames', frames)):
+            lines.append(f'static const uint16_t poke_tone_{index}_{suffix}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 12]) + ','
+                         for i in range(0, len(values), 12))
+            lines.append('};')
+        total_bytes += len(notes) * 6
+    lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+              'static const PokeTone console_tones[] = {']
+    for index, (ident, kind, notes) in enumerate(tones):
+        loop = 1 if kind == 6 else 0
+        lines.append(f'    {{{ident},{kind},{len(notes)},{loop},'
+                     f'poke_tone_{index}_presets,poke_tone_{index}_pivots,'
+                     f'poke_tone_{index}_frames}},')
+    lines += ['    {0,0,0,0,NULL,NULL,NULL}', '};', '#endif', '']
+    (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+    return [], total_bytes
+
+
 def _compile_astrocade_tones(declarations, project, header_path, source=None):
     """Precompute Bally custom sound chip divisor registers (fixed master)."""
     try:
@@ -303,8 +444,14 @@ def compile_audio(declarations, project, port, header_path, source=None):
         return _compile_cdi_tones(declarations, project, header_path, source)
     if port == 'playdate':
         return _compile_playdate_tones(declarations, project, header_path, source)
+    if port == 'ti99':
+        return _compile_ti99_tones(declarations, project, header_path, source)
     if port == 'astrocade':
         return _compile_astrocade_tones(declarations, project, header_path, source)
+    if port == 'coco':
+        return _compile_coco_tones(declarations, project, header_path, source)
+    if port == 'pokemini':
+        return _compile_pokemini_tones(declarations, project, header_path, source)
     if port == 'x68000':
         return _compile_x68000_tones(declarations, project, header_path, source)
     if port in ('atarist', 'pc88'):
@@ -319,8 +466,9 @@ def compile_audio(declarations, project, port, header_path, source=None):
             continue
         if port not in ('n64', 'dreamcast', 'saturn', 'jaguar', 'neogeo', 'msdos', 'portmaster', 'wasm',
                         'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android',
-                        'ngage', 'vita', 'vb', 'playdate', 'gw_stm32',
-                        'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88'):
+                        'ngage', 'vita', 'xbox360', 'vb', 'playdate', 'gw_stm32',
+                        'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88',
+                        'ps3'):
             unsupported.append({'id': ident, 'type': kind, 'path': str(path)})
             continue
         with pcm_source(path, port) as decoded:

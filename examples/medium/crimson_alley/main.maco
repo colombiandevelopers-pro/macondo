@@ -1,0 +1,128 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_TMS && !MACO_SMS_GG
+// CRIMSON ALLEY - Classic 2.5D Street Beat 'Em Up (Double Dragon NES style)
+// Native AOT targets: Game Boy (gb), Neo Geo Pocket Color (ngpc), Super Nintendo (snes).
+
+#include "config/platform_assets.maco"
+
+// ---------------------------------------------------------------------------
+// Global state (8/16-bit AOT: <= 64 total variables including arrays)
+// ---------------------------------------------------------------------------
+int wave_data[32];
+int wave_lock_x[4];
+
+// Game flow & player progression
+int game_state = STATE_TITLE;
+int frame = 0;
+int score = 0;
+int high_score = 0;
+int lives = START_LIVES;
+int player_hp = PLAYER_MAX_HP;
+int tech_level = 1;
+int player_xp = 0;
+
+// Camera & wave director
+int cam_x = 0;
+int current_wave = 0;
+int wave_active = 0;
+int wave_remaining = 0;
+int wave_spawn_idx = 0;
+int wave_spawn_timer = 0;
+int go_timer = 0;
+
+// Active entity counters (strictly <= 8 on GB/NGPC)
+int enemies_alive = 0;
+int weapons_alive = 0;
+int player_hb_alive = 0;
+int fx_alive = 0;
+
+// Player mirrored state
+int player_x = 32;
+int player_ground_y = 200;
+int player_z = 0;
+int player_dir = 0;
+int player_weapon = WPN_NONE;
+int player_wpn_hits = 0;
+int player_hurt_req = 0;
+int player_invuln = 0;
+int hitstop_timer = 0;
+
+// Grapple state
+int grapple_active = 0;
+int grapple_knee_req = 0;
+int grapple_throw_req = 0;
+
+// Player melee hitbox handshake (read by Enemy)
+int hitbox_valid = 0;
+int atk_x = 0;
+int atk_y = 0;
+int atk_dir = 0;
+int atk_dmg = 0;
+int atk_knockdown = 0;
+
+// Thrown knife projectile handshake (read by Enemy)
+int proj_valid = 0;
+int proj_x = 0;
+int proj_y = 0;
+int proj_dir = 0;
+int proj_hit = 0;
+
+// Spawn handshakes
+int spawn_hb_owner = 0;
+int sp_enemy_type = 0;
+int sp_enemy_wpn = 0;
+int sp_enemy_slot = 0;
+int drop_wpn_type = 0;
+int drop_wpn_x = 0;
+int drop_wpn_y = 0;
+
+// Thrown enemy bowling shockwave & weapon pickup flag
+int thrown_wave_x = 0;
+int thrown_wave_y = 0;
+int thrown_wave_dir = 0;
+int pickup_req = 0;
+
+// Scratch registers
+int tmp1 = 0;
+int tmp2 = 0;
+int tmp3 = 0;
+int tmp4 = 0;
+int tmp5 = 0;
+
+// ---------------------------------------------------------------------------
+// Gameplay modules (01 holds all FUNCTIONs and reserves entity type IDs)
+// ---------------------------------------------------------------------------
+#if MACONDO_DESKTOP
+#include "config/script_maps.maco"
+#endif
+#include "gameplay/01_wave_director.maco"
+#include "gameplay/02_player.maco"
+#include "gameplay/03_combat_hitbox.maco"
+#include "gameplay/04_enemies.maco"
+#include "gameplay/05_weapons.maco"
+
+// ---------------------------------------------------------------------------
+// Entry point: WORLD runs once at boot.
+// ---------------------------------------------------------------------------
+WORLD {
+    restore_var(high_score);
+    if (high_score < 0) {
+        high_score = 0;
+    }
+    save_var(high_score);
+#if MACONDO_DESKTOP
+    set_mode(320, 240);
+    set_text_color(1);
+    load_resource(tile, TILE_ALLEY);
+    call(build_alley_map);
+#else
+    set_tilemap(MAP_ALLEY);
+#endif
+    set_fade_color(16, 8, 12);
+    fade_in(20);
+    seed_random(1988);
+    spawn(WaveDirector, CAM_CENTER_X, LANE_MIN_Y);
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif

@@ -50,3 +50,90 @@ def write_header(path):
              'static const unsigned char console_font[128][8] = {']
     lines += ['    {' + ','.join(str(value) for value in rows(code)) + '},' for code in range(128)]
     path.write_text('\n'.join(lines + ['};', '']), encoding='ascii')
+
+
+def _coco_font_tables():
+    rows_out = []
+    for code in range(32, 128):
+        bits_rows = rows(code)
+        for bits in bits_rows:
+            val_hi = val_lo = 0
+            mask_hi = mask_lo = 0xFF
+            for col in range(8):
+                if bits & (0x80 >> col):
+                    shift = (3 - (col & 3)) * 2
+                    bit = 1 << shift
+                    if col < 4:
+                        val_hi |= bit
+                        mask_hi &= (~(3 << shift)) & 0xFF
+                    else:
+                        val_lo |= bit
+                        mask_lo &= (~(3 << shift)) & 0xFF
+            rows_out.extend((val_hi, val_lo, mask_hi, mask_lo))
+    mask_lut = []
+    for value in range(256):
+        mask = 0xFF
+        for col in range(4):
+            shift = (3 - col) * 2
+            if (value >> shift) & 3:
+                mask &= (~(3 << shift)) & 0xFF
+        mask_lut.append(mask)
+    hflip_lut = []
+    for value in range(256):
+        out = 0
+        for i in range(4):
+            out |= ((value >> (i * 2)) & 3) << ((3 - i) * 2)
+        hflip_lut.append(out)
+    return rows_out, mask_lut, hflip_lut
+
+
+def _pokemini_font_rows():
+    """Emit 5x7 glyphs as five vertical 8-bit columns per character.
+
+    Each of the five bytes holds the eight glyph rows with bit 0 at the top,
+    matching the PRC frame-buffer vertical bit order.  Three padding bytes keep
+    each glyph at an 8-byte stride.
+    """
+    out = []
+    for code in range(32, 128):
+        pattern = PATTERNS.get(chr(code).upper(), PATTERNS['?'])
+        rows = [int(value, 16) for value in pattern.split()]
+        for col in range(5):
+            bits = 0
+            for row_index, row_bits in enumerate(rows[:8]):
+                if row_bits & (0x10 >> col):
+                    bits |= 1 << row_index
+            out.append(bits)
+        out.extend((0, 0, 0))
+    return out
+
+
+def write_pokemini_header(path):
+    """Emit an 8-column 1bpp font for the Pokemon Mini backend."""
+    values = _pokemini_font_rows()
+    lines = ['/* Generated Pokemon Mini 1bpp diagnostic font. GPL-2.0. */',
+             '#ifndef MACO_POKEMINI_FONT_H',
+             '#define MACO_POKEMINI_FONT_H',
+             'const uint8_t console_pokemini_font[768] = {']
+    lines.extend('    ' + ','.join(str(v) for v in values[i:i + 16]) + ','
+                 for i in range(0, len(values), 16))
+    lines += ['};', '#endif', '']
+    path.write_text('\n'.join(lines), encoding='ascii')
+
+
+def write_coco_header(path):
+    """Emit CoCo 3 2bpp font/mask LUTs consumed by the assembly blitters."""
+    rows_out, mask_lut, hflip_lut = _coco_font_tables()
+    lines = ['/* Generated CoCo 3 2bpp font and blitter lookup tables. GPL-2.0. */',
+             '#pragma once',
+             'const uint8_t coco_font_lut[3072] = {']
+    lines.extend('    ' + ','.join(str(v) for v in rows_out[i:i + 24]) + ','
+                 for i in range(0, len(rows_out), 24))
+    lines += ['};', 'const uint8_t coco_mask_lut[256] = {']
+    lines.extend('    ' + ','.join(str(v) for v in mask_lut[i:i + 24]) + ','
+                 for i in range(0, len(mask_lut), 24))
+    lines += ['};', 'const uint8_t coco_hflip_lut[256] = {']
+    lines.extend('    ' + ','.join(str(v) for v in hflip_lut[i:i + 24]) + ','
+                 for i in range(0, len(hflip_lut), 24))
+    lines += ['};', '']
+    path.write_text('\n'.join(lines), encoding='ascii')

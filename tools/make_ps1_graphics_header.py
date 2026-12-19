@@ -82,6 +82,15 @@ def raster_font(path, java=None):
     return list(result[:95]), rows
 
 
+def load_image(path):
+    suffix = path.suffix.lower()
+    if suffix == '.png':
+        return read_png(path)
+    if suffix == '.bmp':
+        return read_bmp(path)
+    raise ValueError(f'Unsupported image format (expected BMP or PNG): {path}')
+
+
 def color16(pixel):
     r, g, b = pixel[:3]
     if (len(pixel) == 4 and pixel[3] < 128) or (r, g, b) == (255, 0, 255):
@@ -97,6 +106,7 @@ def main():
     declarations = find_assets(args.source, 'ps1')
     textures, sprites, maps, fonts = [], [], [], []
     sprite_textures, texture_lookup = [], {}
+    script_tiles = None
 
     def add_image(rows, asset_id, is_tile=False):
         height, width = len(rows), len(rows[0])
@@ -130,11 +140,11 @@ def main():
     for kind, asset_id, rel in declarations:
         if kind != 'sprite': continue
         path = resolve(args.source, rel)
-        if path.suffix.lower() != '.bmp' or not path.is_file():
-            raise ValueError(f'PS1 sprites require existing 24-bit BMP: {path}')
+        if path.suffix.lower() not in ('.bmp', '.png') or not path.is_file():
+            raise ValueError(f'PS1 sprites require an existing BMP or PNG: {path}')
         if any(s[0] == asset_id and not s[5] for s in sprites):
             raise ValueError(f'duplicate PS1 sprite ID {asset_id}')
-        add_image(read_bmp(path), asset_id)
+        add_image(load_image(path), asset_id)
 
     for kind, asset_id, rel in declarations:
         if kind != 'font': continue
@@ -173,7 +183,7 @@ def main():
             image_path = (image_dir / ts['image']).resolve()
             key = (image_path, columns, count, ts.get('margin', 0), ts.get('spacing', 0))
             if key not in tileset_cache:
-                rows = read_png(image_path)
+                rows = load_image(image_path)
                 first_tile = len(sprites)
                 for tile in range(count):
                     tx = ts.get('margin', 0) + (tile % columns) * (16 + ts.get('spacing', 0))
@@ -188,6 +198,22 @@ def main():
                      if any(prop.get('name') == 'solid' and prop.get('value') is True for prop in tile.get('properties', []))}
             tile_sets.append((firstgid, count, tileset_cache[key], solid))
         tile_sets.sort(reverse=True)
+        if script_tiles is None:
+            # Script maps store Tiled GID values in their editable cell grid.
+            # Translate those GIDs to the 1-based PS1 sprite slots used by
+            # Tiled map cells (tileset tiles are appended after normal sprites).
+            entries = {}
+            max_gid = 0
+            for firstgid, count, first_tile, _ in tile_sets:
+                for tile in range(count):
+                    gid = firstgid + tile
+                    if gid < 256:
+                        entries[gid] = first_tile + tile + 1
+                        if gid > max_gid:
+                            max_gid = gid
+            script_tiles = [0] * (max(1, max_gid + 1))
+            for gid, index in entries.items():
+                script_tiles[gid] = index
         cells, visibility = [], []
         for layer in layers:
             if (layer.get('width', width) != width or layer.get('height', height) != height or
@@ -243,6 +269,9 @@ def main():
         lines.append('    {' + ', '.join(str(int(v)) for v in sprite) + '},')
     if not sprites: lines.append('    {0},')
     lines.extend(['};', f'#define PS1_SPRITE_COUNT {len(sprites)}'])
+    lines.append(f'#define PS1_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
+    lines.append('static const uint16_t ps1_script_tiles[] = {' +
+                 ','.join(str(v) for v in (script_tiles or [0])) + '};')
     lines.append(f'static const Ps1Map ps1_maps[{max(1, len(maps))}] = {{')
     for i, (w, h, visible, _) in enumerate(maps):
         lines.append(f'    {{{w}, {h}, {len(visible)}, {{' + ', '.join(map(str, visible)) + f'}}, {map_offsets[i]}' + '},')

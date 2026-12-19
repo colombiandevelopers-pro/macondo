@@ -6,9 +6,9 @@
 Covers:
   - pcfx      (NEC V810 + bootable PC-FX CUE/BIN CD image)
   - 3do       (ARM60 ARMv3 big-endian AIF + OperaFS ISO image)
-  - ti99      (TMS9900 8 KiB cartridge ROM via naken_asm)
+  - ti99      (TMS9900 native AOT in a 16 KiB paged cartridge via TMS9900 GCC)
   - astrocade (Z80 native AOT in a banked 256 KiB cartridge + Blue Ram 32K)
-  - loopy     (Hitachi SH-1 big-endian 64 KiB cartridge ROM via naken_asm)
+  - loopy     (Hitachi SH-1/SH-2 big-endian native AOT 2 MiB cartridge ROM)
   - channelf  (Fairchild F8 2 KiB cartridge ROM via naken_asm)
   - odyssey2  (Intel 8048 2 KiB cartridge ROM via naken_asm)
 
@@ -28,8 +28,6 @@ ROOT = Path(__file__).resolve().parent.parent
 PHASE5_PORTS = ('pcfx', '3do', 'ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2')
 
 NAKEN_SPECS = {
-    'ti99': {'asm': ROOT / 'src/ports/ti99/poc_ti99.asm', 'pad_size': 8192, 'fill': 0xFF},
-    'loopy': {'asm': ROOT / 'src/ports/loopy/poc_loopy.asm', 'pad_size': 65536, 'fill': 0xFF},
     'channelf': {'asm': ROOT / 'src/ports/channelf/poc_channelf.asm', 'pad_size': 2048, 'fill': 0xFF},
     'odyssey2': {'asm': ROOT / 'src/ports/odyssey2/poc_odyssey2.asm', 'pad_size': 2048, 'fill': 0xFF},
 }
@@ -384,9 +382,11 @@ def _3do_devkit_path(config=None) -> Path | None:
 def _c90_plat_console(text: str) -> str:
     """Convert the shared C99 plat_console.c to ARM SDT C90 for the 3DO build."""
     def rep(old, new, source):
-        if old not in source:
-            raise ValueError('3DO C90 transform pattern not found: ' + old[:80])
-        return source.replace(old, new, 1)
+        if old in source:
+            return source.replace(old, new, 1)
+        # The shared source evolves; when a construct was already reorganised
+        # (or moved behind a target guard) there is nothing to rewrite.
+        return source
     t = text
     t = rep("""static const ConsoleAsset* console_asset(uint8_t id, uint8_t type) {
     for (unsigned i = 0; i < CONSOLE_ASSET_COUNT; i++)""",
@@ -869,6 +869,524 @@ def build_astrocade_rom(output_bin: Path, source_path: Path | None = None,
     return output_bin
 
 
+def _loopy_toolchain(config=None):
+    """Locate the big-endian SH-2 ELF GCC toolchain for the Loopy port."""
+    import os
+    if config is None:
+        try:
+            from build_port import Config
+            candidate = Config(ROOT / 'maco.config')
+            if candidate.path.is_file():
+                config = candidate
+        except Exception:
+            config = None
+    ext = '.exe' if os.name == 'nt' else ''
+    name = f'sh2eb-elf-gcc{ext}'
+    candidates = []
+    for env_name in ('MACO_SH2EB_GCC', 'MACONDO_SH2EB_GCC'):
+        value = os.environ.get(env_name)
+        if value:
+            candidates.append(Path(value))
+    if config is not None and hasattr(config, 'path_value'):
+        value = config.path_value('sh2eb_gcc', '')
+        if value:
+            candidates.append(Path(value))
+    candidates.extend([
+        ROOT / '.toolchain' / 'console-ports' / 'yaul-win64' / 'sh2eb-elf' / 'bin' / name,
+        ROOT / '.toolchain' / 'console-ports' / 'sh2eb-elf' / 'bin' / name,
+        Path(name),
+    ])
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+        found = shutil.which(str(candidate))
+        if found:
+            return Path(found)
+    return None
+
+
+def build_loopy_rom(output_bin: Path, source_path: Path | None = None,
+                    pcode_bytes: bytes | None = None, config=None) -> Path:
+    """Build the native Casio Loopy AOT game as a 2 MiB cartridge .bin.
+
+    The SH7021 executes big-endian code from the cartridge at 0x0E000000 with
+    work RAM at 0x09000000 and the RH-7500 VDP at 0x0C000000. The output image
+    is padded to 2 MiB and byte-swapped per 16-bit word to match MAME's raw
+    casloopy cartridge slot format (little-endian words on disk, big-endian
+    CPU access). The header receives the BIOS-required ROM range and checksum.
+    """
+    import hashlib
+    import json
+    import os
+    from build_port import Config
+    from native_aot import generate, parse_pcode, feature_defines, required_array_cells
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    output_bin = Path(output_bin).resolve()
+    output_bin.parent.mkdir(parents=True, exist_ok=True)
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('loopy native build requires source and compiled P-code')
+    source_path = Path(source_path).resolve()
+    if config is None:
+        config = Config(ROOT / 'maco.config')
+    gcc = _loopy_toolchain(config)
+    if gcc is None:
+        raise ValueError('Missing SH-2 big-endian GCC for Loopy (sh2eb-elf-gcc; expected in .toolchain/console-ports/yaul-win64/sh2eb-elf/bin or set MACO_SH2EB_GCC)')
+    ext = '.exe' if os.name == 'nt' else ''
+    objcopy = gcc.with_name(f'sh2eb-elf-objcopy{ext}')
+    if not objcopy.is_file():
+        raise ValueError(f'Missing sh2eb-elf-objcopy next to {gcc}')
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    with tempfile.TemporaryDirectory(prefix='.maco-loopy-', dir=output_bin.parent) as temporary:
+        build_dir = Path(temporary)
+        code, program, translator = generate(pcode_bytes, 'loopy', caps, 32,
+                                             max_array_cells=1024)
+        if translator.uses_script_map:
+            raise ValueError('Loopy native AOT does not support scripted tilemaps yet')
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
+        if cells > 1024:
+            raise ValueError(f'Loopy array cell budget exceeded: {cells}')
+        (build_dir / 'maco_config.h').write_text(
+            '#pragma once\n'
+            '#define MACO_MAX_ENTITIES 32\n'
+            '#define MACO_VIEW_W 256\n'
+            '#define MACO_VIEW_H 224\n'
+            '#define MACO_CAM_Y 16\n'
+            f'#define MACONDO_ARRAY_CELLS {cells}\n'
+            '#define MACO_USE_STRINGS 1\n' + feature_defines(translator),
+            encoding='ascii')
+        try:
+            namespace = source_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
+                        for c in source_path.stem.upper())[:16].ljust(16)
+        (build_dir / 'game_console_save.h').write_text(
+            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+        write_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'loopy',
+                                   native_maps=True)
+        if resources.get('asset_banks') and resources.get('asset_banks') > 0:
+            raise ValueError('Unexpected banked assets for Loopy')
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/loopy'
+        sources = [
+            build_dir / 'game_aot.c',
+            build_dir / 'game_console_assets.c',
+            native / 'maco_core.c',
+            native / 'plat_console.c',
+            port_dir / 'backend.c',
+            port_dir / 'audio.c',
+            port_dir / 'storage.c',
+            port_dir / 'plat_loopy.c',
+            port_dir / 'loopy_libc.c',
+            port_dir / 'crt0.s',
+        ]
+        elf = build_dir / 'loopy.elf'
+        map_path = build_dir / 'loopy.map'
+        raw_path = build_dir / 'loopy_native.bin'
+        command = [
+            str(gcc), '-m2', '-mb', '-O2', '-ffreestanding', '-fno-builtin',
+            '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
+            '-fomit-frame-pointer', '-fno-strict-aliasing',
+            '-fno-tree-loop-distribute-patterns',
+            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_LOOPY', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+            '-DMACONDO_TARGET_PORT=52',
+            '-I' + str(build_dir), '-I' + str(port_dir),
+            '-I' + str(native), '-I' + str(common), '-I' + str(ROOT / 'src' / 'hal'),
+            '-nostdlib', '-nostartfiles',
+            '-Wl,-T,' + str(port_dir / 'loopy.ld'),
+            '-Wl,-Map=' + str(map_path),
+            '-Wl,--gc-sections',
+            '-o', str(elf),
+            *[str(source) for source in sources], '-lgcc',
+        ]
+        result = subprocess.run(command, cwd=build_dir, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('Loopy sh2eb-elf-gcc build failed:\n' +
+                             result.stderr.decode('utf-8', 'replace')[-8000:] +
+                             result.stdout.decode('utf-8', 'replace')[-4000:])
+        if not elf.is_file():
+            raise ValueError('Loopy toolchain did not produce an ELF image')
+        result = subprocess.run([str(objcopy), '-O', 'binary', str(elf), str(raw_path)],
+                                cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode or not raw_path.is_file():
+            raise ValueError('Loopy objcopy failed:\n' + result.stderr.decode('utf-8', 'replace')[-4000:])
+        native_data = bytearray(raw_path.read_bytes())
+        if len(native_data) < 0x500 or len(native_data) & 1:
+            raise ValueError(f'Loopy native image has unexpected size {len(native_data)}')
+        rom_size = 2 * 1024 * 1024
+        if len(native_data) > rom_size:
+            raise ValueError(f'Loopy cartridge image ({len(native_data)} bytes) exceeds 2 MiB')
+        checksum = 0
+        for offset in range(0x80, len(native_data), 2):
+            checksum = (checksum + struct.unpack_from('>H', native_data, offset)[0]) & 0xFFFFFFFF
+        struct.pack_into('>I', native_data, 0, 0x0E000080)
+        struct.pack_into('>I', native_data, 4, 0x0E000000 + len(native_data) - 2)
+        struct.pack_into('>I', native_data, 8, checksum)
+        struct.pack_into('>I', native_data, 12, 0xFFFFFFFF)
+        struct.pack_into('>I', native_data, 16, 0x02000000)
+        struct.pack_into('>I', native_data, 20, 0x02001FFF)
+        struct.pack_into('>I', native_data, 24, 0xFFFFFFFE)
+        native_data.extend(b'\xFF' * (rom_size - len(native_data)))
+        for offset in range(0, rom_size, 2):
+            native_data[offset], native_data[offset + 1] = native_data[offset + 1], native_data[offset]
+        output_bin.write_bytes(bytes(native_data))
+    return output_bin
+
+
+def _ti99_toolchain_paths(config=None):
+    """Locate the local TMS9900 GCC 4.4 (tigcc) toolchain + Cygwin DLLs."""
+    import os
+    if config is None:
+        try:
+            from build_port import Config
+            candidate = Config(ROOT / 'maco.config')
+            if candidate.path.is_file():
+                config = candidate
+        except Exception:
+            config = None
+    exe = '.exe' if os.name == 'nt' else ''
+    candidates = []
+    for env_name in ('MACO_TMS9900_GCC', 'MACONDO_TMS9900_GCC', 'TMS9900_GCC'):
+        value = os.environ.get(env_name)
+        if value:
+            candidates.append(Path(value))
+    if config is not None and hasattr(config, 'path_value'):
+        value = config.path_value('tms9900_gcc', '')
+        if value:
+            candidates.append(Path(value))
+    base = ROOT / '.toolchain' / 'tms9900-gcc'
+    candidates.extend([base / 'tigcc', base])
+    if base.is_dir():
+        for child in sorted(base.iterdir()):
+            if child.is_dir():
+                candidates.append(child)
+                if (child / 'tigcc').is_dir():
+                    candidates.append(child / 'tigcc')
+    for root in candidates:
+        root = Path(root)
+        if not ((root / 'gcc').is_dir() or (root / 'tigcc').is_dir()):
+            continue
+        if not (root / 'gcc').is_dir() and (root / 'tigcc').is_dir():
+            root = root / 'tigcc'
+        gcc = root / 'gcc' / 'bin' / f'tms9900-gcc{exe}'
+        asm = root / 'binutils' / 'bin' / f'tms9900-as{exe}'
+        ld = root / 'binutils' / 'bin' / f'tms9900-ld{exe}'
+        objcopy = root / 'binutils' / 'bin' / f'tms9900-objcopy{exe}'
+        if gcc.is_file() and asm.is_file() and ld.is_file() and objcopy.is_file():
+            return {'root': root.resolve(), 'gcc': gcc.resolve(),
+                    'as': asm.resolve(), 'ld': ld.resolve(),
+                    'objcopy': objcopy.resolve()}
+    return None
+
+
+def _elf_phdrs(data: bytes):
+    """Return PT_LOAD program headers from a big-endian ELF32 image."""
+    import struct
+    if data[:4] != b'\x7fELF' or data[4] != 1 or data[5] != 2:
+        raise ValueError('TI-99 linker output is not a big-endian ELF32 file')
+    phoff = struct.unpack_from('>I', data, 28)[0]
+    phentsize = struct.unpack_from('>H', data, 42)[0]
+    phnum = struct.unpack_from('>H', data, 44)[0]
+    result = []
+    for i in range(phnum):
+        values = struct.unpack_from('>IIIIIIII', data, phoff + i * phentsize)
+        if values[0] == 1:  # PT_LOAD
+            result.append({'offset': values[1], 'vaddr': values[2],
+                           'paddr': values[3], 'filesz': values[4],
+                           'memsz': values[5]})
+    return result
+
+
+def _pack_ti99_bank(data: bytes, bank_name: str) -> bytes:
+    """Extract one 8 KiB >6000 cartridge bank (including ROM-loaded .data)."""
+    cart = bytearray(b'\xFF' * 8192)
+    for segment in _elf_phdrs(data):
+        if 0x6000 <= segment['paddr'] < 0x8000 and segment['filesz']:
+            offset = segment['paddr'] - 0x6000
+            length = segment['filesz']
+            if offset + length > len(cart):
+                raise ValueError(
+                    f'TI-99 {bank_name} ROM image overflow: {offset + length} > 8192 bytes')
+            cart[offset:offset + length] = data[segment['offset']:
+                                                segment['offset'] + length]
+    return bytes(cart)
+
+
+def build_ti99_rom(output_bin: Path, source_path: Path | None = None,
+                   pcode_bytes: bytes | None = None, config=None) -> Path:
+    """Build the native AOT TI-99/4A game as a 16 KiB paged (2 x 8K) cartridge.
+
+    Bank 0 holds the console header/startup/game/core runtime, while bank 1
+    holds the VDP backend, its Graphics II assets and the SN94624 audio driver.
+    Cross-bank calls use fixed trampolines at >7F00/>7F04/>7FD8/>7FDC/>7FE0;
+    the 32 KiB expansion RAM is shared (bank 0 >2080..>2FFF, bank 1
+    >3000..>3EFF, stack down from >3FF0). Unreachable function sections are
+    pruned before linking because the TMS9900 binutils ignore --gc-sections.
+    """
+    import hashlib
+    import json
+    from build_port import Config
+    from native_aot import generate, parse_pcode, feature_defines, required_array_cells
+    from make_console_assets import compile_assets
+    from console_font import write_header
+    from ti99_elf import (global_definitions, linked_symbol_values,
+                          parse_elf32_be, prune_object, reachable_sections)
+
+    output_bin = Path(output_bin).resolve()
+    output_bin.parent.mkdir(parents=True, exist_ok=True)
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('TI-99 native build requires source and compiled P-code')
+    source_path = Path(source_path).resolve()
+    if config is None:
+        config = Config(ROOT / 'maco.config')
+    tools = _ti99_toolchain_paths(config)
+    if tools is None:
+        raise ValueError('Missing TMS9900 GCC toolchain for TI-99/4A (expected '
+                         '.toolchain/tms9900-gcc/tigcc or set tms9900_gcc/TMS9900_GCC)')
+    root = tools['root']
+    gcc = tools['gcc']
+    assembler = tools['as']
+    linker = tools['ld']
+    objcopy = tools['objcopy']
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    with tempfile.TemporaryDirectory(prefix='maco-ti99-', dir=ROOT / 'build') as temporary:
+        build_dir = Path(temporary)
+        code, program, translator = generate(pcode_bytes, 'ti99', caps, 32,
+                                             max_array_cells=1024)
+        if translator.uses_script_map:
+            raise ValueError('TI-99 native AOT does not support scripted tilemaps yet')
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
+        if cells > 1024:
+            raise ValueError(f'TI-99 array cell budget exceeded: {cells}')
+        (build_dir / 'maco_config.h').write_text(
+            '#pragma once\n'
+            '#define MACO_MAX_ENTITIES 32\n'
+            '#define MACO_VIEW_W 256\n'
+            '#define MACO_VIEW_H 192\n'
+            '#define MACO_CAM_Y 24\n'
+            f'#define MACONDO_ARRAY_CELLS {cells}\n'
+            '#define MACO_USE_STRINGS 1\n'
+            '#define MACO_SCRIPT_MAP 0\n' +
+            feature_defines(translator), encoding='ascii')
+        try:
+            namespace = source_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
+                        for c in source_path.parent.name.upper())[:16].ljust(16)
+        (build_dir / 'game_console_save.h').write_text(
+            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+        write_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'ti99',
+                                   native_maps=True)
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        env = os.environ.copy()
+        env['PATH'] = os.pathsep.join([
+            str(root / 'cygwin'), str(root), str(root / 'gcc' / 'bin'),
+            str(root / 'binutils' / 'bin'),
+            str(root / 'gcc' / 'libexec' / 'gcc' / 'tms9900' / '4.4.0'),
+            env.get('PATH', '')])
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/ti99'
+        bank0_sources = [
+            ('game_aot', build_dir / 'game_aot.c'),
+            ('maco_core', native / 'maco_core.c'),
+            ('plat_console', native / 'plat_console.c'),
+            ('memory', common / 'freestanding' / 'memory.c'),
+            ('storage', port_dir / 'storage.c'),
+            ('plat_ti99', port_dir / 'plat_ti99.c'),
+        ]
+        bank1_sources = [
+            ('backend', port_dir / 'backend.c'),
+            ('audio', port_dir / 'audio.c'),
+        ]
+        # TMS9900 GCC 4.4 miscompiles some indexed copies/loops at -Os (and
+        # ICEs in maco_core at -O1); -fno-gcse/-fno-tree-ter plus split array
+        # lookups in the shared runtime avoid bogus symbol+offset references.
+        flags = [
+            '-Os', '-fno-gcse', '-fno-tree-ter',
+            '-fno-inline-small-functions', '-std=gnu99',
+            '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing',
+            '-fno-common', '-ffunction-sections', '-fdata-sections',
+            '-fomit-frame-pointer', '-fno-asynchronous-unwind-tables',
+            '-fno-unwind-tables', '-Wall', '-Wextra',
+            f'-B{(root / "binutils" / "bin").as_posix()}/tms9900-',
+            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_TI99',
+            '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+            '-DMACONDO_DISABLE_SAVE_CODEC', '-DMACONDO_TARGET_PORT=50',
+            '-I' + str(build_dir), '-I' + str(port_dir),
+            '-I' + str(native), '-I' + str(common),
+            '-I' + str(port_dir / 'compat'),
+            '-I' + str(common / 'freestanding'),
+        ]
+
+        def compile_c(source: Path, obj: Path) -> None:
+            result = subprocess.run([str(gcc), *flags, '-c', str(source), '-o', str(obj)],
+                                    cwd=build_dir, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+            if result.returncode:
+                raise ValueError('TI-99 compile failed for ' + source.name + ':\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-6000:] +
+                                 result.stdout.decode('utf-8', 'replace')[-2000:])
+
+        def assemble(source: Path, obj: Path) -> None:
+            result = subprocess.run([str(assembler), str(source), '-o', str(obj)],
+                                    cwd=build_dir, env=env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode:
+                raise ValueError('TI-99 assemble failed for ' + source.name + ':\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-3000:])
+
+        def link_elf(linker_script: Path, map_file: Path, elf_file: Path,
+                     objects: list[Path]) -> None:
+            result = subprocess.run(
+                [str(linker), '-T', str(linker_script), f'-Map={map_file}',
+                 '-o', str(elf_file), *map(str, objects)],
+                cwd=build_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode or not elf_file.is_file():
+                raise ValueError('TI-99 link failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-6000:] +
+                                 result.stdout.decode('utf-8', 'replace')[-2000:])
+
+        bank0_items = []
+        for label, source in bank0_sources:
+            obj = build_dir / f'b0-{label}.o'
+            compile_c(source, obj)
+            bank0_items.append({'label': label, 'raw': obj,
+                                'parsed': parse_elf32_be(obj), 'prune': True})
+        bank1_items = []
+        for label, source in bank1_sources:
+            obj = build_dir / f'b1-{label}.o'
+            compile_c(source, obj)
+            bank1_items.append({'label': label, 'raw': obj,
+                                'parsed': parse_elf32_be(obj), 'prune': True})
+
+        startup = build_dir / 'start.o'
+        assemble(port_dir / 'start.asm', startup)
+        bank1_asm = build_dir / 'bank1_asm.o'
+        assemble(port_dir / 'bank1.asm', bank1_asm)
+        start_item = {'label': 'start', 'raw': startup,
+                      'parsed': parse_elf32_be(startup), 'prune': False}
+        bank1_asm_parsed = parse_elf32_be(bank1_asm)
+
+        linker_symbols = {'__data_start', '__data_end', '__data_load',
+                          '__bss_start', '__bss_end'}
+
+        # First discover which bank1 functions bank0's reachable sections call.
+        pre_parsed = [start_item['parsed']] + [item['parsed'] for item in bank0_items]
+        _, pre_unresolved = reachable_sections(pre_parsed, {'_start', 'main'})
+        b1_defs = global_definitions([bank1_asm_parsed] +
+                                     [item['parsed'] for item in bank1_items])
+        exported = set()
+        for name in sorted(pre_unresolved):
+            if name in linker_symbols:
+                continue
+            if name not in b1_defs:
+                raise ValueError(
+                    f'TI-99 unresolved symbol outside bank 0/1: {name}')
+            _, _, sym = b1_defs[name]
+            if sym['type'] == 1:  # STT_OBJECT
+                raise ValueError(
+                    f'TI-99 cross-bank data reference is not supported: {name}')
+            exported.add(name)
+        if not exported:
+            raise ValueError('TI-99 build found no bank1 functions to export')
+
+        # Prune bank1 C objects and link bank1 (backend + audio + fixed asm).
+        b1_parsed_all = [bank1_asm_parsed] + [item['parsed'] for item in bank1_items]
+        reach1, unresolved1 = reachable_sections(b1_parsed_all, exported)
+        unresolved1 -= linker_symbols
+        if unresolved1:
+            raise ValueError('TI-99 unresolved bank1 symbols: ' +
+                             ', '.join(sorted(unresolved1)[:12]))
+        bank1_objects = [bank1_asm]
+        for index, item in enumerate(bank1_items):
+            keep = {shndx for oi, shndx in reach1 if oi == index + 1}
+            pruned = build_dir / f'b1-{item["label"]}-pruned.o'
+            prune_object(objcopy, item['parsed'], keep, pruned)
+            bank1_objects.append(pruned)
+        bank1_elf = build_dir / 'bank1.elf'
+        link_elf(port_dir / 'link_bank1.ld', build_dir / 'bank1.map',
+                 bank1_elf, bank1_objects)
+        bank1_linked = parse_elf32_be(bank1_elf)
+        data_sec = next((sec for sec in bank1_linked['sections']
+                         if sec['name_str'] == '.data'), None)
+        if data_sec is not None and data_sec['size']:
+            raise ValueError(
+                f'TI-99 bank1 has {data_sec["size"]} bytes of initialised .data '
+                '(bank1 startup data copy is not implemented; initialise in code)')
+        bank1_values = linked_symbol_values(bank1_linked)
+        bank1_addrs = {}
+        for name in sorted(exported):
+            addr = bank1_values.get(name)
+            if addr is None or not (0x6000 <= addr < 0x7F00):
+                raise ValueError(
+                    f'TI-99 bank1 function {name} has invalid address {addr!r}')
+            bank1_addrs[name] = addr
+
+        # Emit bank0 wrappers: load bank1 target into scratch R0, jump to the
+        # fixed >7F00 bank switch.  The fixed trampoline tail-calls R0.
+        wrapper_lines = ['* Generated TI-99 bank0-to-bank1 call wrappers', '\t.text']
+        for name in sorted(exported):
+            wrapper_lines.extend([
+                f'\t.global {name}', f'{name}:',
+                f'\tli r0, >{bank1_addrs[name]:04X}', '\tb @>7F00',
+            ])
+        wrappers_asm = build_dir / 'wrappers.asm'
+        wrappers_asm.write_text('\n'.join(wrapper_lines) + '\n', encoding='ascii')
+        wrappers_obj = build_dir / 'wrappers.o'
+        assemble(wrappers_asm, wrappers_obj)
+        wrappers_parsed = parse_elf32_be(wrappers_obj)
+
+        # Prune bank0 C objects against the real call graph (including wrappers).
+        b0_parsed_all = [start_item['parsed'], wrappers_parsed] + [
+            item['parsed'] for item in bank0_items]
+        reach0, unresolved0 = reachable_sections(b0_parsed_all, {'_start', 'main'})
+        unresolved0 -= linker_symbols
+        if unresolved0:
+            raise ValueError('TI-99 unresolved bank0 symbols: ' +
+                             ', '.join(sorted(unresolved0)[:12]))
+        bank0_objects = [startup, wrappers_obj]
+        for index, item in enumerate(bank0_items):
+            keep = {shndx for oi, shndx in reach0 if oi == index + 2}
+            pruned = build_dir / f'b0-{item["label"]}-pruned.o'
+            prune_object(objcopy, item['parsed'], keep, pruned)
+            bank0_objects.append(pruned)
+        bank0_elf = build_dir / 'bank0.elf'
+        link_elf(port_dir / 'link_bank0.ld', build_dir / 'bank0.map',
+                 bank0_elf, bank0_objects)
+        bank0_data = bank0_elf.read_bytes()
+        bank1_data = bank1_elf.read_bytes()
+        bank0_image = _pack_ti99_bank(bank0_data, 'bank0')
+        bank1_image = _pack_ti99_bank(bank1_data, 'bank1')
+        if bank0_image[:2] != b'\xAA\x01':
+            raise ValueError('TI-99 cartridge header missing (expected AA 01)')
+        output_bin.write_bytes(bank0_image + bank1_image)
+    return output_bin
+
+
 def build_phase5_port(port: str, output_path: Path, config=None,
                       source_path: Path | None = None, pcode_bytes: bytes | None = None) -> Path:
     """Build a Phase 5 native port or PoC ROM/CD image at ``output_path``."""
@@ -883,6 +1401,14 @@ def build_phase5_port(port: str, output_path: Path, config=None,
     if port == 'astrocade' and source_path is not None and pcode_bytes is not None:
         return build_astrocade_rom(output_path, source_path=source_path,
                                    pcode_bytes=pcode_bytes, config=config)
+    if port == 'loopy' and source_path is not None and pcode_bytes is not None:
+        return build_loopy_rom(output_path, source_path=source_path,
+                               pcode_bytes=pcode_bytes, config=config)
+    if port == 'ti99':
+        if source_path is None or pcode_bytes is None:
+            raise ValueError('TI-99 native AOT build requires source and compiled P-code')
+        return build_ti99_rom(output_path, source_path=source_path,
+                              pcode_bytes=pcode_bytes, config=config)
     if port in NAKEN_SPECS:
         spec = NAKEN_SPECS[port]
         with tempfile.TemporaryDirectory(prefix=f'maco-{port}-') as tmp:

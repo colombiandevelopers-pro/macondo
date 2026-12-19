@@ -20,10 +20,15 @@ sys.path.insert(0, str(ROOT / 'tools'))
 
 import emulator_paths  # noqa: E402
 from build_phase2_ports import _v810_toolchain  # noqa: E402
-from build_phase5_ports import (_3do_devkit_path, _pcfx_bios_path,  # noqa: E402
-                                _z88dk_zcc, build_phase5_port)
+from build_phase5_ports import (_3do_devkit_path, _loopy_toolchain,  # noqa: E402
+                                _pcfx_bios_path, _ti99_toolchain_paths, _z88dk_zcc,
+                                build_phase5_port)
 from run_astrocade_mame import (find_astrocade_rompath, find_mame,  # noqa: E402
                                 run_scenario)
+from run_loopy_mame import (find_loopy_rompath,  # noqa: E402
+                            run_scenario as run_loopy_scenario)
+from run_ti99_mame import (find_ti99_rompath,  # noqa: E402
+                           run_scenario as run_ti99_scenario)
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 EXAMPLES = (
@@ -359,6 +364,174 @@ class Phase5EmulatorTests(unittest.TestCase):
                                'Astrocade test_battery did not animate')
             self.assertGreater(battery_result['wav']['peak'], 100,
                                'Astrocade battery audio is silent')
+
+    def test_loopy_runs_in_mame(self):
+        mame = find_mame()
+        if not mame:
+            self.skipTest('standalone MAME not installed (set MACO_MAME or maco.config mame)')
+        rompath = find_loopy_rompath()
+        if not rompath:
+            self.skipTest('User-supplied Casio Loopy BIOS (casloopy.zip) not present in MAME rompath')
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        if _loopy_toolchain() is None:
+            self.skipTest('sh2eb-elf-gcc for Casio Loopy not installed')
+        with tempfile.TemporaryDirectory(prefix='maco-emu-loopy-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            built = {}
+            for source in EXAMPLES:
+                tag = source.parent.name
+                built[tag] = build_phase5_port(
+                    'loopy', tmp_dir / f'{tag}.bin', source_path=source,
+                    pcode_bytes=_compile_pcode('loopy', tmp_dir, source))
+
+            # platform8bitcolor: title -> ENTER play -> RIGHT collects the gem
+            # (SCORE 10) and scrolls the map.
+            p8 = built['platform8bitcolor']
+            result = run_loopy_scenario(
+                p8, tmp_dir / 'p8', seconds=5,
+                presses=[{'key': 'ENTER', 'start': 90, 'end': 98},
+                         {'key': 'RIGHT', 'start': 130, 'end': 250}],
+                captures=[{'name': 'title', 'start': 30, 'end': 50},
+                          {'name': 'idle', 'start': 112, 'end': 126},
+                          {'name': 'play', 'start': 170, 'end': 230}],
+                focus={'title': (0, 0, 256, 224),
+                       'idle': (0, 0, 256, 24),
+                       'play': (0, 0, 256, 24)})
+            self.assertEqual(result['cart_bytes'], 2 * 1024 * 1024)
+            title = result['captures']['title']
+            idle = result['captures']['idle']
+            play = result['captures']['play']
+            self.assertGreater(title['nonblack'], 10000, 'Loopy title frame is black')
+            self.assertGreaterEqual(title['colors'], 4, 'Loopy title frame is flat')
+            self.assertGreater(title['active_white'], 500, 'Loopy title text is incomplete')
+            self.assertGreater(idle['nonblack'], 10000, 'Loopy play frame is black')
+            self.assertGreater(play['nonblack'], 10000, 'Loopy play frame is black')
+            self.assertGreaterEqual(play['colors'], 4, 'Loopy play frame is flat')
+            self.assertGreater(play['focus_white'], 100, 'Loopy HUD score is missing')
+            self.assertGreater(_pixel_diff(Path(title['ppm']), Path(play['ppm'])), 300,
+                               'Loopy ENTER did not leave the title')
+            self.assertGreater(_pixel_diff(Path(idle['ppm']), Path(play['ppm'])), 100,
+                               'Loopy RIGHT did not move the hero')
+            # MAME 0.280's casloopy driver declares MACHINE_NO_SOUND, so the
+            # emulator exposes no audio stream to capture for the audio check.
+            self.assertIsNone(result['audio'])
+            self.assertIn('MACHINE_NO_SOUND', result['audio_note'])
+
+            # sprite_showcase: RIGHT moves the hero and FIRE swaps gem -> star.
+            sprites = built['sprite_showcase']
+            sprite_result = run_loopy_scenario(
+                sprites, tmp_dir / 'sprites', seconds=5,
+                presses=[{'key': 'RIGHT', 'start': 100, 'end': 220},
+                         {'key': 'FIRE', 'start': 120, 'end': 230}],
+                captures=[{'name': 'idle', 'start': 60, 'end': 95},
+                          {'name': 'input', 'start': 180, 'end': 220}])
+            sp_idle = sprite_result['captures']['idle']
+            sp_input = sprite_result['captures']['input']
+            self.assertGreater(sp_idle['nonblack'], 500, 'Loopy sprite frame is black')
+            self.assertGreaterEqual(sp_idle['colors'], 4, 'Loopy sprite frame is flat')
+            self.assertGreaterEqual(sp_input['colors'], 4, 'Loopy sprite input frame is flat')
+            self.assertGreater(_pixel_diff(Path(sp_idle['ppm']), Path(sp_input['ppm'])), 200,
+                               'Loopy RIGHT/FIRE did not change the gallery')
+            self.assertIsNone(sprite_result['audio'])
+
+            # test_battery: HUD text, tick counter and bouncing sprites animate.
+            battery = built['test_battery']
+            battery_result = run_loopy_scenario(
+                battery, tmp_dir / 'battery', seconds=5,
+                presses=[{'key': 'FIRE', 'start': 110, 'end': 118}],
+                captures=[{'name': 'first', 'start': 60, 'end': 95},
+                          {'name': 'second', 'start': 170, 'end': 220}])
+            first = battery_result['captures']['first']
+            second = battery_result['captures']['second']
+            self.assertGreater(first['nonblack'], 500, 'Loopy battery frame is black')
+            self.assertGreaterEqual(first['colors'], 3, 'Loopy battery frame is flat')
+            self.assertGreater(_pixel_diff(Path(first['ppm']), Path(second['ppm'])), 100,
+                               'Loopy test_battery did not animate')
+            self.assertIsNone(battery_result['audio'])
+
+    def test_ti99_runs_in_mame(self):
+        mame = find_mame()
+        if not mame:
+            self.skipTest('standalone MAME not installed (set MACO_MAME or maco.config mame)')
+        rompath = find_ti99_rompath()
+        if not rompath:
+            self.skipTest('User-supplied TI-99/4A console ROMs (ti99_4a.zip) not present in MAME rompath')
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        if _ti99_toolchain_paths() is None:
+            self.skipTest('TMS9900 GCC toolchain for TI-99/4A not installed')
+        with tempfile.TemporaryDirectory(prefix='maco-emu-ti99-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            built = {}
+            for source in EXAMPLES:
+                tag = source.parent.name
+                built[tag] = build_phase5_port(
+                    'ti99', tmp_dir / f'{tag}.bin', source_path=source,
+                    pcode_bytes=_compile_pcode('ti99', tmp_dir, source))
+
+            # platform8bitcolor: title -> START play (HUD, tiled sky) -> RIGHT
+            # moves the hero, scrolls the Graphics II map and collects a gem.
+            p8 = built['platform8bitcolor']
+            result = run_ti99_scenario(
+                p8, tmp_dir / 'p8', seconds=10,
+                presses=[{'key': 'START', 'start': 250, 'end': 270},
+                         {'key': 'RIGHT', 'start': 360, 'end': 500}],
+                captures=[{'name': 'title', 'start': 230, 'end': 245},
+                          {'name': 'idle', 'start': 325, 'end': 340},
+                          {'name': 'play', 'start': 505, 'end': 520}],
+                wav=True)
+            self.assertEqual(result['cart_bytes'], 16384)
+            title = result['captures']['title']
+            idle = result['captures']['idle']
+            play = result['captures']['play']
+            self.assertGreater(title['nonblack'], 10000, 'TI-99 title frame is black')
+            self.assertGreaterEqual(title['colors'], 4, 'TI-99 title frame is flat')
+            self.assertGreater(title['white'], 200, 'TI-99 title text is incomplete')
+            self.assertGreater(idle['nonblack'], 10000, 'TI-99 play frame is black')
+            self.assertGreater(play['nonblack'], 10000, 'TI-99 play frame is black')
+            self.assertGreaterEqual(play['colors'], 4, 'TI-99 play frame is flat')
+            self.assertGreater(_pixel_diff(Path(title['ppm']), Path(play['ppm'])), 1000,
+                               'TI-99 START did not leave the title')
+            self.assertGreater(_pixel_diff(Path(idle['ppm']), Path(play['ppm'])), 500,
+                               'TI-99 RIGHT did not move/scroll/collect')
+            self.assertGreater(_wav_last_peak(Path(result['wav']['wav'])), 100,
+                               'TI-99 SN94624 play audio is silent')
+
+            # sprite_showcase: RIGHT moves the hero and B swaps gem -> star.
+            sprites = built['sprite_showcase']
+            sprite_result = run_ti99_scenario(
+                sprites, tmp_dir / 'sprites', seconds=8,
+                presses=[{'key': 'RIGHT', 'start': 230, 'end': 360},
+                         {'key': 'B', 'start': 260, 'end': 360}],
+                captures=[{'name': 'idle', 'start': 210, 'end': 225},
+                          {'name': 'input', 'start': 365, 'end': 380}],
+                wav=True)
+            sp_idle = sprite_result['captures']['idle']
+            sp_input = sprite_result['captures']['input']
+            self.assertGreater(sp_idle['nonblack'], 300, 'TI-99 sprite frame is black')
+            self.assertGreaterEqual(sp_input['colors'], 3, 'TI-99 sprite frame is flat')
+            self.assertGreater(_pixel_diff(Path(sp_idle['ppm']), Path(sp_input['ppm'])), 200,
+                               'TI-99 RIGHT/B did not change the gallery')
+            self.assertGreater(_wav_last_peak(Path(sprite_result['wav']['wav'])), 100,
+                               'TI-99 SN94624 sprite audio is silent')
+
+            # test_battery: HUD text, values, player and orb animate.
+            battery = built['test_battery']
+            battery_result = run_ti99_scenario(
+                battery, tmp_dir / 'battery', seconds=8,
+                presses=[],
+                captures=[{'name': 'first', 'start': 270, 'end': 285},
+                          {'name': 'second', 'start': 360, 'end': 375}],
+                wav=True)
+            first = battery_result['captures']['first']
+            second = battery_result['captures']['second']
+            self.assertGreater(first['nonblack'], 300, 'TI-99 battery frame is black')
+            self.assertGreaterEqual(first['colors'], 2, 'TI-99 battery frame is flat')
+            self.assertGreater(_pixel_diff(Path(first['ppm']), Path(second['ppm'])), 100,
+                               'TI-99 test_battery did not animate')
+            self.assertGreater(_wav_last_peak(Path(battery_result['wav']['wav'])), 100,
+                               'TI-99 SN94624 battery audio is silent')
 
     def test_channelf_boots_when_bios_present(self):
         if not emulator_paths.available('freechaf'):

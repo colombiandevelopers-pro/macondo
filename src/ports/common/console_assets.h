@@ -9,6 +9,12 @@ typedef struct {
     uint16_t width, height;
 #ifdef MACONDO_NATIVE_PC88
     const uint8_t* pixels; /* PC-88 3bpp planar rows expanded 2x horizontally */
+#elif defined(MACONDO_NATIVE_LOOPY)
+    const uint8_t* pixels; /* Casio Loopy 8-bit palette indices (0 transparent) */
+#elif defined(MACONDO_NATIVE_COCO)
+    const uint8_t* pixels; /* CoCo 3 2bpp packed pixels, MSB field = leftmost pixel */
+#elif defined(MACONDO_NATIVE_POKEMINI)
+    const uint8_t* pixels; /* Pokemon Mini 1bpp row-packed images / map block IDs */
 #else
     const uint16_t* pixels; /* RGBA5551, alpha=0 transparent */
 #endif
@@ -39,7 +45,10 @@ typedef struct {
 void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
                          uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip);
 void console_video_overlay(uint8_t r, uint8_t g, uint8_t b, uint8_t alpha);
-#if defined(MACONDO_NATIVE_ATARIST) || defined(MACONDO_NATIVE_AMIGA) || defined(MACONDO_NATIVE_X68000) || defined(MACONDO_NATIVE_PC88) || defined(MACONDO_NATIVE_VB) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_3DO) || defined(MACONDO_NATIVE_CDI) || defined(MACONDO_NATIVE_PLAYDATE) || defined(MACONDO_NATIVE_ASTROCADE)
+#if defined(MACONDO_NATIVE_ATARIST) || defined(MACONDO_NATIVE_AMIGA) || defined(MACONDO_NATIVE_X68000) || defined(MACONDO_NATIVE_PC88) || defined(MACONDO_NATIVE_VB) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_3DO) || defined(MACONDO_NATIVE_CDI) || defined(MACONDO_NATIVE_PLAYDATE) || defined(MACONDO_NATIVE_NGAGE) || defined(MACONDO_NATIVE_ASTROCADE) || defined(MACONDO_NATIVE_LOOPY) || defined(MACONDO_NATIVE_COCO) || defined(MACONDO_NATIVE_POKEMINI) || defined(MACONDO_NATIVE_TI99)
 void console_video_map(const ConsoleImage* image, int16_t scroll);
+#endif
+#ifdef MACONDO_NATIVE_TI99
+void console_video_map_level(uint8_t level, int16_t scroll);
 #endif
 #endif

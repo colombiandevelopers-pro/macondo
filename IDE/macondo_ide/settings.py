@@ -101,11 +101,13 @@ class SettingsDialog(QDialog):
 
             backend = QComboBox()
             detected = emulator_backend(settings, port, self.catalog, self.retrobat_catalog)
-            auto_label = {"retroarch": "Auto — RetroArch", "retrobat": "Auto — RetroBat"}.get(
+            auto_label = {"retroarch": "Auto — RetroArch", "retrobat": "Auto — RetroBat",
+                          "custom": "Auto — Other emulator"}.get(
                 detected, "Auto — no emulator detected")
             backend.addItem(auto_label, "")
             backend.addItem("RetroArch", "retroarch")
             backend.addItem("RetroBat", "retrobat")
+            backend.addItem("Other emulator (custom)", "custom")
             chosen_backend = current_backend.get(port, "")
             backend_index = backend.findData(chosen_backend)
             backend.setCurrentIndex(backend_index if backend_index >= 0 else 0)

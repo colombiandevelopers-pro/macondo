@@ -53,6 +53,21 @@ class NativeAotTests(unittest.TestCase):
         self.assertIn('if (!((maco_v1) == (2))) goto', code)
         self.assertIn('maco_p2[s] = (15);', code)
 
+    def test_dead_register_elimination_keeps_modulo_condition(self):
+        with tempfile.TemporaryDirectory(prefix='maco-aot-', dir=ROOT / 'build') as temp:
+            source = Path(temp) / 'modulo.maco'
+            source.write_text('int v = 0;\nint out = 0;\nWORLD {\n'
+                              '    if (v % 2 == 1) {\n        out = 7;\n    }\n'
+                              '    if (v % 4 == 0) {\n        out = 3;\n    }\n}\n',
+                              encoding='ascii')
+            data = pcode(source, 'gba')
+        code, _, _ = generate(data, 'gba', CAPS, 16)
+        # The register holding the modulo result feeds a folded equality test;
+        # liveness must not mistake the '==' in the condition for an assignment.
+        self.assertEqual(code.count('% r1) : 0;'), 2, code)
+        self.assertIn('if (!(r0 == (1))) goto', code)
+        self.assertIn('if (!(r0 == (0))) goto', code)
+
     def test_spawn_inside_an_event_checks_the_caller(self):
         code, _, _ = generate(pcode(ROOT / 'examples/beginner/platform8bitcolor/main.maco', 'pce'), 'pce', CAPS, 16)
         self.assertIn('if (!maco_active[s] || maco_gen[s] != g) return;', code)

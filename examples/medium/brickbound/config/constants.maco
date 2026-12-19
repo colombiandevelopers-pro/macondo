@@ -26,34 +26,52 @@
 #define SPR_QBLOCK 27
 #define SPR_USED 28
 #define SPR_COIN 29
+#define SPR_SMALL_W 30
+#define SPR_SMALL_L 31
+#define SPR_SMALL_LW 32
+#define SPR_BIG_TOP_L 33
+#define SPR_BIG_BOT_W 34
+#define SPR_BIG_BOT_L 35
+#define SPR_BIG_BOT_LW 36
+#define SPR_FIRE_TOP_L 37
+#define SPR_FIRE_BOT_W 38
+#define SPR_FIRE_BOT_L 39
+#define SPR_FIRE_BOT_LW 40
+#define SPR_GOOMBA_W 41
+#define SPR_GOOMBA_L 42
+#define SPR_GOOMBA_LW 43
+#define SPR_KOOPA_W 44
+#define SPR_KOOPA_L 45
+#define SPR_KOOPA_LW 46
 
 #if MACONDO_LOW_RESOURCE
-// GB, NGPC and SNES share one short native tone to stay inside tight ROM
+// GB, NGPC, NES and SNES share one short native tone to stay inside tight ROM
 // and sound-driver budgets.
-#define SFX_JUMP 40
-#define SFX_COIN 40
-#define SFX_STOMP 40
-#define SFX_POWER 40
-#define SFX_HURT 40
-#define SFX_BRICK 40
-#define SFX_FIRE 40
-#define SFX_KICK 40
-#define SFX_GOAL 40
+#define SFX_JUMP 60
+#define SFX_COIN 60
+#define SFX_STOMP 60
+#define SFX_POWER 60
+#define SFX_HURT 60
+#define SFX_BRICK 60
+#define SFX_FIRE 60
+#define SFX_KICK 60
+#define SFX_GOAL 60
 #else
-#define SFX_JUMP 40
-#define SFX_COIN 41
-#define SFX_STOMP 42
-#define SFX_POWER 43
-#define SFX_HURT 44
-#define SFX_BRICK 45
-#define SFX_FIRE 46
-#define SFX_KICK 47
-#define SFX_GOAL 48
+#define SFX_JUMP 60
+#define SFX_COIN 61
+#define SFX_STOMP 62
+#define SFX_POWER 63
+#define SFX_HURT 64
+#define SFX_BRICK 65
+#define SFX_FIRE 66
+#define SFX_KICK 67
+#define SFX_GOAL 68
 #endif
-#define MUSIC_THEME 50
+#define MUSIC_THEME 70
+#define MAP_LEVEL2 51
 
 // ---- screen / camera geometry ------------------------------------------
-// Desktop shows the requested 256x240 logical frame; SNES maps the engine's
+// Desktop and NES show a 256x240 logical frame; SNES maps the engine's
 // 320x240 virtual frame to 256x224; GB and NGPC show a 160 px window into
 // the same 576 px wide playable level.
 #if MACONDO_DESKTOP
@@ -63,6 +81,16 @@
 #define ENGINE_CENTER_X 160
 #define MAX_SCROLL 320
 #define CAMERA_HALF 128
+#elif MACONDO_NES
+// NES native scrolling centres the camera actor with MACO_VIEW_W / 2 = 128;
+// matching it here keeps the static Tiled background aligned with the
+// player, enemies and block overlays (which use screen = world - camera_x).
+#define GAME_VIEW_W 256
+#define GAME_VIEW_H 240
+#define CAM_Y 0
+#define ENGINE_CENTER_X 128
+#define MAX_SCROLL 320
+#define CAMERA_HALF 128
 #elif MACONDO_SNES
 #define GAME_VIEW_W 320
 #define GAME_VIEW_H 240
@@ -70,6 +98,14 @@
 #define ENGINE_CENTER_X 160
 #define MAX_SCROLL 256
 #define CAMERA_HALF 160
+#elif MACONDO_GBA
+// GBA shows a 240x160 window cropped from the bottom of the 320x240 world.
+#define GAME_VIEW_W 240
+#define GAME_VIEW_H 160
+#define CAM_Y 80
+#define ENGINE_CENTER_X 120
+#define MAX_SCROLL 336
+#define CAMERA_HALF 120
 #elif MACONDO_GB
 #define GAME_VIEW_W 160
 #define GAME_VIEW_H 144
@@ -93,8 +129,9 @@
 #define CAMERA_HALF 160
 #endif
 
-// Text layout.  Desktop draws text in real pixels, GB/SNES in the 320x240
-// virtual grid and NGPC in its native 160x152 pixels.
+// Text layout.  Desktop draws text in real pixels, NES in native 256x240
+// pixels, GB/SNES in the 320x240 virtual grid and NGPC in its native 160x152
+// pixels.
 #if MACONDO_DESKTOP
 #define TXT_W 256
 #define TXT_CW 6
@@ -104,7 +141,26 @@
 #define HINT_Y 112
 #define PROMPT_Y 160
 #define MSG_Y 84
+#elif MACONDO_NES
+#define TXT_W 256
+#define TXT_CW 8
+#define LINE_H 8
+#define TITLE_Y 32
+#define SUB_Y 48
+#define HINT_Y 64
+#define PROMPT_Y 100
+#define MSG_Y 48
 #elif MACONDO_SNES
+#define TXT_W 320
+#define TXT_CW 10
+#define LINE_H 12
+#define TITLE_Y 56
+#define SUB_Y 80
+#define HINT_Y 120
+#define PROMPT_Y 168
+#define MSG_Y 80
+#elif MACONDO_GBA
+// GBA maps the 320x240 text grid onto 30x20 8x8 tiles.
 #define TXT_W 320
 #define TXT_CW 10
 #define LINE_H 12
@@ -122,6 +178,16 @@
 #define HINT_Y 112
 #define PROMPT_Y 144
 #define MSG_Y 72
+#elif MACONDO_PS1
+// PlayStation uses the SDK's built-in 8x8 font on the native 320x240 frame.
+#define TXT_W 320
+#define TXT_CW 8
+#define LINE_H 8
+#define TITLE_Y 32
+#define SUB_Y 48
+#define HINT_Y 64
+#define PROMPT_Y 100
+#define MSG_Y 48
 #else
 #define TXT_W 160
 #define TXT_CW 8
@@ -171,8 +237,8 @@
 #define POWER_BIG 1
 #define POWER_FIRE 2
 
-#define BLOCK_COUNT 11
-#define ENEMY_COUNT 4
+#define BLOCK_COUNT 15
+#define ENEMY_COUNT 5
 #define FIRE_COUNT 2
 #define PARTICLE_COUNT 4
 

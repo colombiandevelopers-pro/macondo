@@ -1,0 +1,63 @@
+{
+  "type": "tileset",
+  "name": "kombat_shrine_ngpc",
+  "tilewidth": 16,
+  "tileheight": 16,
+  "columns": 5,
+  "tilecount": 5,
+  "image": "../assets/ngpc/tiles.png",
+  "imagewidth": 80,
+  "imageheight": 16,
+  "tiles": [
+    {
+      "id": 0,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": false
+        }
+      ]
+    }
+  ]
+}

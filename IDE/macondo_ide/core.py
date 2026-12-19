@@ -4,11 +4,15 @@
 from __future__ import annotations
 
 import codecs
+import configparser
 import fnmatch
+import hashlib
 import json
 import os
 import re
 import shutil
+import struct
+import subprocess
 import sys
 import tempfile
 import zipfile
@@ -106,25 +110,25 @@ PORT_NOTES = {
     "android": "Native AOT NativeActivity; EGL/GLES2 320x240 canvas, OpenSL ES PCM audio and key/gamepad input (.apk).",
     "pcfx": "Phase 5 Native AOT (NEC PC-FX V810); bootable Mode-1 CUE/BIN CD image with KING BG0 256-colour bitmap video, FX-PAD input and SoundBox PSG tones. Boot sector template extracted at build time from user-supplied PC-FX BIOS; validated in mednafen_pcfx.",
     "3do": "Phase 5 Native AOT (3DO ARM60/Portfolio); trapexit 3do-devkit in .toolchain/3do-devkit (Norcroft ARM C, armlink, modbin, 3dt) builds a signed OperaFS .iso with 320x240 15-bit RGB video, sprites, tilemap, text, control pad input and square.dsp/mixer2x2 audio. Requires user-supplied 3DO BIOS in Opera; validated in opera.",
-    "ti99": "Phase 5 R&D PoC (TMS9900 + TMS9918A); 8 KiB cartridge ROM (.bin) assembled with naken_asm. Requires TI-99/4A system ROMs in MAME.",
+    "ti99": "Phase 5 Native AOT (TMS9900 + TMS9918A); 16 KiB paged cartridge (.bin) built with TMS9900 GCC 4.4 in .toolchain/tms9900-gcc/tigcc: Graphics II 256x192 quantized tilemaps, 16x16 hardware sprites, font text and SN94624 tone audio. Run in MAME ti99_4a with 32 KiB RAM upgrade and user-supplied ti99_4a.zip; validated.",
     "astrocade": "Phase 5 Native AOT (Z80); 256 KiB banked cartridge (.bin) with 160x102 2bpp bitmap, 4-colour sprites/text, Tiled maps, banked assets, Bally tone audio and Blue Ram 32K expansion. Run in MAME with -exp blue_ram_32k -cart game.bin and user-supplied Astrocade BIOS.",
-    "loopy": "Phase 5 R&D PoC (Hitachi SH-1 big-endian); 64 KiB cartridge ROM (.bin). Experimental; MAME emulation is incomplete.",
+    "loopy": "Phase 5 Native AOT (Hitachi SH7021 big-endian); 2 MiB cartridge ROM (.bin, 16-bit word byte-swapped for MAME's raw casloopy slot) with 256x224 8bpp bitmap VRAM, 8-bit palette sprites/text, DMA map rows and double-buffered VDP pages. D-pad/Start/A input via raw gamepad registers; MAME 0.280 has no emulated Loopy sound (audio stub). Run in MAME with -cart game.bin and user-supplied casloopy.zip BIOS.",
     "channelf": "Phase 5 R&D PoC (Fairchild F8); 2 KiB cartridge ROM (.bin) assembled with naken_asm. Requires Channel F BIOS in FreeChaF/MAME.",
     "odyssey2": "Phase 5 R&D PoC (Intel 8048); 2 KiB cartridge ROM (.bin) assembled with naken_asm. Requires o2rom.bin BIOS in O2EM/MAME.",
-    "xbox360": "Phase 4 PoC (Xenon PowerPC64); XEX2 executable (.xex). Requires RGH/JTAG on hardware; limited homebrew support in Xenia.",
+    "xbox360": "Phase 4 Native AOT (Xenon PowerPC, open-source xsdk in .toolchain/xsdk-gcc + .toolchain/xsdk; Windows builds use local Docker image macondo-xsdk:local); XEX2 title with 320x240 RGB565 canvas, 1280x720 display/VdSwap fallback, controller input and 48 kHz xsdk audio. Validated in Xenia Edge libretro.",
     "pc88": "Phase 4 Native AOT (NEC PC-88 Z80); z88dk +pc88 .d88 boot image with 640x200 8-colour GVRAM bitplanes, tilemap/sprites, keyboard-matrix input and YM2203 SSG tones. Validated in Quasi88 with user-supplied PC-88 BIOS.",
     "fmtowns": "Phase 4 Native AOT (FM Towns x86/32-bit); DJGPP + IPL4 loader + ISO9660 (.iso). Requires FM Towns BIOS in system/geartowns (or configured system dir).",
     "cdi": "Phase 4 Native AOT (Philips CD-i SCC68070/CD-RTOS); TwBurn cdi-sdk (xcc/l68/fixmod) in .toolchain/cdi-sdk + native Green Book master (tools/cdi-native-master/cdi_master.py, no DOSBox) build a bootable .cue/.bin with a CD-RTOS module, 384x280 MCD212 CLUT7 video (320x240 4bpp canvas), text/sprites/tilemap, pointer/D-pad input and D_ASTRO soundmap audio. Requires user-supplied CD-i BIOS in same_cdi.",
-    "pokemini": "Phase 3 PoC (S1C88); 64 KiB .min cartridge ROM. Validated in PokeMini with bios.min.",
-    "coco": "Phase 3 PoC (TRS-80 CoCo 6809); 8 KiB .ccc Program Pak assembled with naken_asm.",
+    "pokemini": "Phase 3 Native AOT (Pokemon Mini S1C88); 64 KiB .min cartridge built with TASKING C88 c88tools in .toolchain/pokemini/c88tools: 96x64 1bpp PRC frame-buffer renderer, pre-shifted 16x16 sprites, maps, 5x7 text, input keypad and Timer3/PTM_C tones. Run in RetroArch PokeMini with user-supplied bios.min; validated.",
+    "coco": "Phase 3 Native AOT (TRS-80 Color Computer 3 6809); 32 KiB .ccc cartridge built with CMOC/LWTOOLS: 160x192 4-colour GIME 2bpp sprites/text/tilemaps, hardware HVEN scrolling, PIA1 DAC tones and keyboard input. Run in MAME coco3 with 512 KiB RAM; validated.",
     "x68000": "Phase 3 Native AOT (Sharp X68000 68000); 1232 KiB .xdf loader uses IOCS _B_READ, 512x512 16-colour GVRAM mode 4 (320x200 game viewport), YM2151 OPM audio and PIA joystick input. Requires Keropi BIOS (iplrom.dat + cgrom.dat) in RetroArch system/keropi/; validated in px68k.",
     "amiga": "Phase 3 Native AOT (Amiga OCS/ECS 68000); checksummed 880 KiB .adf bootblock loads the game via trackdisk.device, 320x200 16-colour 4-bitplane video/copper, Paula audio and joystick input. Validated in PUAE with AROS or Kickstart.",
-    "ps3": "Phase 3 PoC (Cell PPU64); SCE FSELF (.self). Requires ps3dev/PSL1GHT and legal PS3UPDAT.PUP in RPCS3.",
-    "ngage": "Phase 2 Native AOT (Nokia N-Gage ARMv4T); Symbian 6.1 framebuffer 176x208, deduplicated assets (.sis).",
-    "vita": "Phase 2 Native AOT (PS Vita ARMv7-A); 960x544 GXM/libvita2d, ux0:data saves, deduplicated assets (.vpk).",
+    "ps3": "Phase 3 Native AOT (PlayStation 3 Cell PPU/RSX); signed .self built with the open-source PS3DK toolchain in .toolchain/ps3dk: 320x240 RGBA5551 software canvas scaled 3x on a 1280x720 RSX transfer-scale display, pad input and CellAudio 48 kHz stereo PCM. Run in RetroArch RPCS3 with legal local system/rpcs3 firmware (dev_flash); validated.",
+    "ngage": "Phase 2 Native AOT (Nokia N-Gage ARMv4T); real Symbian 6.1 EKA1 E32 old-format SIS with 176x208 RGB444 HAL framebuffer, Windowserver IPC input and deduplicated assets; validated in EKA2L1 Qt (NEM-4). No EKA1 audio path yet.",
+    "vita": "Phase 2 Native AOT (PS Vita ARMv7-A via open-source VitaSDK in .toolchain/vitasdk); signed .vpk (SELF eboot.bin + param.sfo) with SceDisplay 960x544 A8B8G8R8 output of a 320x240 RGB565 canvas scaled 2x, SceCtrl pad input and SceAudioOut 48 kHz stereo PCM; RAM-only saves. Validated in Vita3K libretro with legal local firmware.",
     "vb": "Phase 2 Native AOT (Virtual Boy V810); power-of-two .vb with software-rendered 384x224 2bpp VIP framebuffers (4 red shades), tilemap/sprites/text, VSU tones and serial gamepad input. Built with bundled .toolchain/llvm-v810; validated in mednafen_vb.",
     "playdate": "Phase 2 Native AOT (Playdate Cortex-M7 via SDK C API); 400x240 1-bit LCD (320x240 viewport) with glyph/sprites/tilemap, D-pad/A (ENTER) / B (FIRE) input and AudioSource square-wave tones. Builds pdex.dll (Simulator) and pdex.bin (device) into a .pdx; validated in Playdate Simulator 2.6.2.",
-    "gw_stm32": "Phase 2 Native AOT (Game & Watch 2020/2021 STM32H7B0); 320x240 RGB565 TFT + QSPI BIOS nano (.bin). Not SM5xx.",
+    "gw_stm32": "Phase 2 Native AOT (Game & Watch 2020/2021 STM32H7B0); real raw .bin with Cortex-M7 vector table/linker, LTDC 320x240 RGB565 framebuffer and GPIO input, compact runtime tilemaps; validated in GWemu (not SM5xx). Audio stub only.",
     "neogeocd": "Phase 1 Native AOT (Neo Geo CD 68000); ISO9660 IPL.TXT + PRG.PRG (.cue/.bin). Validated in NeoCD with user BIOS.",
     "segacd": "Phase 1 Native AOT (Sega CD / Mega-CD 68000); freestanding Genesis VDP/PSG runtime in Word RAM + ISO9660 payload, region security program extracted at build time from local legal BIOS (.cue/.bin). Validated in Genesis Plus GX and PicoDrive.",
     "atarist": "Phase 1 Native AOT (Atari ST/STE 68000); 720 KiB .st floppy with XBIOS Floprd boot-sector payload loader, Shifter 320x200 16-colour bitplanes, IKBD input and YM2149 tones. Validated in Hatari with TOS/EmuTOS.",
@@ -346,8 +350,34 @@ def selected_retrobat(settings: dict, catalog: dict, port: str) -> dict | None:
                 records[0] if records else None)
 
 
+def _engine_root(settings: dict) -> Path:
+    value = str(settings.get("engine_root") or "").strip()
+    return Path(value).expanduser() if value else IDE_ROOT.parent
+
+
+def _maco_config_value(root: Path, key: str) -> str:
+    """Read one tool/SDK path from the engine's maco.config, if present."""
+    path = root / "maco.config"
+    if not path.is_file():
+        return ""
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            parser.read_file(stream)
+    except (OSError, configparser.Error):
+        return ""
+    host = "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
+    for section in (host, "common"):
+        if parser.has_section(section):
+            value = parser.get(section, key, fallback="").strip()
+            if value:
+                resolved = Path(os.path.expanduser(value))
+                return str(resolved if resolved.is_absolute() else (root / resolved).resolve())
+    return ""
+
+
 def custom_emulator_entry(settings: dict, port: str) -> dict | None:
-    """Return a configured or auto-detected standalone emulator from ``other_emulators``."""
+    """Return a configured or auto-detected standalone emulator."""
     entry = (settings.get("custom_emulator_map") or {}).get(port)
     if isinstance(entry, dict) and entry.get("command"):
         cmd = str(entry["command"])
@@ -356,11 +386,49 @@ def custom_emulator_entry(settings: dict, port: str) -> dict | None:
             return {"display": str(entry.get("display") or cmd_path.stem),
                     "command": cmd,
                     "args": [str(a) for a in (entry.get("args") or [])]}
+    root = _engine_root(settings)
     base = str(settings.get("other_emulators") or default_other_emulators()).strip()
-    if base and port == "ngage":
-        eka = Path(base) / "eka2l1" / ("eka2l1_qt.exe" if os.name == "nt" else "eka2l1_qt")
-        if eka.is_file():
-            return {"display": "EKA2L1 (N-Gage)", "command": str(eka), "args": []}
+    if port == "ngage":
+        candidates = []
+        if base:
+            candidates.append(Path(base) / "eka2l1" / ("eka2l1_qt.exe" if os.name == "nt" else "eka2l1_qt"))
+        value = _maco_config_value(root, "eka2l1")
+        if value:
+            candidates.append(Path(value))
+        candidates.append(root / ".toolchain" / "eka2l1" / "eka2l1_qt.exe")
+        for eka in candidates:
+            if eka.is_file():
+                return {"display": "EKA2L1 (N-Gage)", "command": str(eka), "args": []}
+    if port == "playdate":
+        candidates = []
+        value = _maco_config_value(root, "playdate_sdk")
+        if value:
+            sdk = Path(value)
+            candidates += [sdk / "bin" / "PlaydateSimulator.exe", sdk / "bin" / "PlaydateSimulator"]
+        candidates.append(root / ".toolchain" / "playdate-sdk" / "bin" / "PlaydateSimulator.exe")
+        if base:
+            candidates.append(Path(base) / "playdate-sdk" / "bin" / "PlaydateSimulator.exe")
+        for simulator in candidates:
+            if simulator.is_file():
+                return {"display": "Playdate Simulator", "command": str(simulator), "args": []}
+    if port == "gw_stm32":
+        candidates = []
+        value = _maco_config_value(root, "gwemu")
+        if value:
+            candidates.append(Path(value))
+        candidates += [root / ".toolchain" / "gwemu" / "gwemu-portable.exe",
+                       root / ".toolchain" / "gwemu" / "gwemu.exe"]
+        if base:
+            candidates.append(Path(base) / "gwemu" / "gwemu-portable.exe")
+        for emulator in candidates:
+            if emulator.is_file():
+                return {"display": "GWemu (Game & Watch STM32)", "command": str(emulator), "args": []}
+    if port == "wasm":
+        command = "cmd" if os.name == "nt" else ("open" if sys.platform == "darwin" else "xdg-open")
+        located = shutil.which(command)
+        if located:
+            args = ["/c", "start", ""] if os.name == "nt" else []
+            return {"display": "Default Web Browser", "command": located, "args": args}
     return None
 
 
@@ -773,6 +841,200 @@ def _dolphin_homebrew_command(settings: dict, port: str, rom: Path,
             str(dolphin.parent))
 
 
+EKA2L1_LAUNCH_DIR = "macondo-eka2l1-ngage"
+EKA2L1_DEFAULT_DEVICES = """NEM-4:
+  platver: epoc6
+  manufacturer: (c)NMP
+  firmcode: NEM-4
+  model: V 4.03
+  machine-uid: 270502937
+  isolated-drives: false
+"""
+
+
+def _eka2l1_firmware(emulator: Path) -> tuple[Path | None, Path | None]:
+    """Return (roms directory with nem-4/SYM.ROM, optional devices.yml)."""
+    roots = [
+        emulator.parent / "data",
+        Path("C:/RetroArch-Win64/system/eka2l1"),
+        Path("C:/retrobat/bios/eka2l1/data"),
+    ]
+    for data in roots:
+        roms = data / "roms"
+        if (roms / "nem-4" / "SYM.ROM").is_file():
+            devices = data / "devices.yml"
+            return roms, devices if devices.is_file() else None
+        if (data / "firmware" / "SYM.ROM").is_file():
+            return data, None
+    return None, None
+
+
+def _extract_sis_e32(sis_bytes: bytes) -> bytes:
+    """Extract the E32 executable from an uncompressed Symbian 6.x old SIS."""
+    if len(sis_bytes) < 116:
+        raise ValueError("truncated SIS")
+    _uid1, uid2 = struct.unpack_from("<II", sis_bytes, 0)
+    if uid2 not in (0x1000006D, 0x10003A12):
+        raise ValueError("unexpected SIS type UID")
+    num_files = struct.unpack_from("<H", sis_bytes, 20)[0]
+    if num_files < 1:
+        raise ValueError("SIS contains no files")
+    file_ptr = struct.unpack_from("<I", sis_bytes, 52)[0]
+    stored_len, position, original_len = struct.unpack_from("<III", sis_bytes, file_ptr + 28)
+    if not original_len or stored_len == 0 or position + stored_len > len(sis_bytes):
+        raise ValueError("SIS file record has invalid payload bounds")
+    payload = sis_bytes[position:position + stored_len]
+    if original_len != stored_len:
+        raise ValueError("compressed SIS payloads are not supported")
+    return payload
+
+
+def _junction(link: Path, target: Path) -> None:
+    """Create a directory junction (or fall back to a copy) for EKA2L1 data."""
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.exists():
+        return
+    target = target.resolve()
+    if os.name == "nt":
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if result.returncode == 0:
+            return
+    else:
+        try:
+            os.symlink(target, link, target_is_directory=target.is_dir())
+            return
+        except OSError:
+            pass
+    if target.is_dir():
+        shutil.copytree(target, link, dirs_exist_ok=True)
+    else:
+        shutil.copy2(target, link)
+
+
+def _patch_eka2l1_config(text: str) -> str:
+    replacements = {
+        "log-write": "false",
+        "log-read": "false",
+        "log-ipc": "false",
+        "log-svc": "false",
+        "log-passed": "false",
+        "log-exports": "false",
+        "log-filter": '"*:warning"',
+        "device": "0",
+        "data-storage": "data",
+        "integer-scaling": "true",
+        "hide-system-apps": "true",
+    }
+    found = set()
+    lines = []
+    for line in text.splitlines():
+        match = re.match(r"^([A-Za-z0-9_-]+):(.*)$", line)
+        if match and match.group(1) in replacements:
+            key = match.group(1)
+            line = f"{key}: {replacements[key]}"
+            found.add(key)
+        lines.append(line)
+    for key, value in replacements.items():
+        if key not in found:
+            lines.append(f"{key}: {value}")
+    return "\n".join(lines) + "\n"
+
+
+GW_STM32_FLASH_SIZE = 256 * 1024
+
+
+def _gw_stm32_command(entry: dict, rom: Path) -> tuple[str, list[str], str]:
+    """Stage a raw STM32 Game & Watch firmware and launch it in GWemu."""
+    executable = Path(entry["command"]).expanduser()
+    if not executable.is_file():
+        located = shutil.which(entry["command"])
+        if located:
+            executable = Path(located)
+    if not executable.is_file():
+        raise ValueError("GWemu executable not found. Check maco.config or Macondo > Settings.")
+    rom = Path(rom).expanduser()
+    if not rom.is_file():
+        raise ValueError(f"The exported file does not exist: {rom}")
+    if rom.suffix.lower() != ".bin":
+        raise ValueError("GWemu needs the exported Game & Watch .bin firmware.")
+    data = rom.read_bytes()
+    if not data:
+        raise ValueError(f"The exported firmware is empty: {rom}")
+    if len(data) > GW_STM32_FLASH_SIZE:
+        raise ValueError(f"The firmware is {len(data)} bytes, larger than the "
+                         f"{GW_STM32_FLASH_SIZE}-byte internal flash bank.")
+    tag = hashlib.sha1(str(executable.parent).lower().encode("utf-8", "replace")).hexdigest()[:10]
+    env_dir = Path(tempfile.gettempdir()) / f"macondo-gwemu-stm32-{tag}"
+    env_dir.mkdir(parents=True, exist_ok=True)
+    (env_dir / "bank1.bin").write_bytes(data + b"\xff" * (GW_STM32_FLASH_SIZE - len(data)))
+    args = [*entry.get("args", []), "-machine", "gnw-h7b0",
+            "-global", "gnw-h7b0-soc.bank1-image=bank1.bin"]
+    return str(executable), args, str(env_dir)
+
+
+def _ngage_emulator_command(entry: dict, rom: Path) -> tuple[str, list[str], str]:
+    """Prepare an isolated EKA2L1 environment and launch the exported SIS.
+
+    EKA2L1 does not accept a bare .sis path: it runs an installed executable
+    virtually with ``--run``.  Extract the E32 from the old-format SIS into a
+    temporary drive E, link the user's firmware/resources and keep the user's
+    own emulator data untouched.
+    """
+    executable = Path(entry["command"]).expanduser()
+    if not executable.is_file():
+        located = shutil.which(entry["command"])
+        if located:
+            executable = Path(located)
+    if not executable.is_file():
+        raise ValueError("EKA2L1 executable not found. Check Macondo > Settings.")
+    rom = Path(rom).expanduser()
+    if not rom.is_file():
+        raise ValueError(f"The exported file does not exist: {rom}")
+    if rom.suffix.lower() != ".sis":
+        raise ValueError("EKA2L1 needs the exported N-Gage .sis package.")
+    try:
+        payload = _extract_sis_e32(rom.read_bytes())
+    except ValueError as error:
+        raise ValueError(f"{rom.name} is not a compatible old-format Symbian SIS: {error}")
+    roms, devices = _eka2l1_firmware(executable)
+    if roms is None:
+        raise ValueError("EKA2L1 NEM-4 firmware (SYM.ROM) not found. "
+                         "Install an N-Gage device firmware in EKA2L1 first.")
+    tag = hashlib.sha1(str(executable.parent).lower().encode("utf-8", "replace")).hexdigest()[:10]
+    env_dir = Path(tempfile.gettempdir()) / f"{EKA2L1_LAUNCH_DIR}-{tag}"
+    env_dir.mkdir(parents=True, exist_ok=True)
+    resources = executable.parent / "resources"
+    if resources.is_dir():
+        _junction(env_dir / "resources", resources)
+    for name in ("bindings", "compat"):
+        source = executable.parent / name
+        if source.is_dir():
+            _junction(env_dir / name, source)
+    source_config = executable.parent / "config.yml"
+    base_config = source_config.read_text(encoding="utf-8-sig") if source_config.is_file() else ""
+    (env_dir / "config.yml").write_text(_patch_eka2l1_config(base_config), encoding="utf-8")
+    data = env_dir / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    _junction(data / "roms", roms)
+    if devices is not None:
+        shutil.copy2(devices, data / "devices.yml")
+    else:
+        (data / "devices.yml").write_text(EKA2L1_DEFAULT_DEVICES, encoding="utf-8")
+    source_z = roms.parent / "drives" / "z"
+    if source_z.is_dir():
+        _junction(data / "drives" / "z", source_z)
+    target = data / "drives" / "e" / "sys" / "bin" / "Macondo.exe"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        target.write_bytes(payload)
+    except OSError as error:
+        raise ValueError(f"Could not update the EKA2L1 launch environment: {error}")
+    args = [*entry.get("args", []), "--run", "E:\\sys\\bin\\Macondo.exe"]
+    return str(executable), args, str(env_dir)
+
+
 def _retrobat_command(settings: dict, port: str, rom: Path,
                       catalog: dict | None = None) -> tuple[str, list[str], str]:
     """Build a RetroBat emulatorLauncher command for one exported ROM."""
@@ -818,6 +1080,10 @@ def emulator_command(settings: dict, port: str, rom: Path, catalog: dict | None 
         entry = custom_emulator_entry(settings, port)
         if not entry:
             raise ValueError(f"No custom emulator configured for {port_label(port)}.")
+        if port == "ngage" and "eka2l1" in Path(entry["command"]).stem.lower():
+            return _ngage_emulator_command(entry, rom)
+        if port == "gw_stm32" and "gwemu" in Path(entry["command"]).stem.lower():
+            return _gw_stm32_command(entry, rom)
         cmd_path = Path(entry["command"])
         cwd = str(cmd_path.parent) if cmd_path.is_file() else str(rom.resolve().parent)
         return entry["command"], [*entry["args"], str(rom.resolve())], cwd

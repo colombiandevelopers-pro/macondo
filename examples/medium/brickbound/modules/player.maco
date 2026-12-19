@@ -20,6 +20,18 @@ FUNCTION spawn_fireball() {
         }
         tmp_i += 1;
     }
+    // Always fire on every press by recycling slot 0 when both are active.
+    fx[0] = pl_x + 192;
+    if (pl_face != 0) {
+        fx[0] = pl_x - 192;
+    }
+    fy[0] = pl_y - 256;
+    fvx[0] = FIRE_SPEED;
+    if (pl_face != 0) {
+        fvx[0] = -FIRE_SPEED;
+    }
+    fvy[0] = 0;
+    play_sound(SFX_FIRE);
 }
 
 FUNCTION update_fireballs() {
@@ -68,6 +80,9 @@ FUNCTION update_fireballs() {
                     tmp_b = (est[tmp_d] >> 1) & 7;
                     if ((tmp_b >= STATE_WALK) & (tmp_b <= STATE_SHELL_MOVE)) {
                         if ((fx[tmp_j] - FIRE_HW < ex[tmp_d] + ENEMY_HW) & (fx[tmp_j] + FIRE_HW > ex[tmp_d] - ENEMY_HW) & (fy[tmp_j] - FIRE_H < ey[tmp_d]) & (fy[tmp_j] > ey[tmp_d] - ENEMY_H)) {
+                            ax = ex[tmp_d];
+                            ay = ey[tmp_d] - 128;
+                            call(spawn_sparks);
                             est[tmp_d] = 0;
                             score += 100;
                             fx[tmp_j] = -1000;
@@ -182,7 +197,7 @@ FUNCTION update_player() {
     //  - GB / GBC / SNES / NGPC: A (FIRE) = jump, B (ESC) = run + fireball.
     //    The GB/NES-family and SNES ports map A and B to separate actions.
     tmp_a = 0;
-#if MACONDO_GB || MACONDO_SNES || MACONDO_NGPC
+#if MACONDO_GBA || MACONDO_GB || MACONDO_SNES || MACONDO_NGPC || MACONDO_NES
     if (key_down(ESC)) {
         tmp_a = 1;
     }
@@ -195,7 +210,7 @@ FUNCTION update_player() {
     }
 #endif
     tmp_b = 0;
-#if MACONDO_GB || MACONDO_SNES || MACONDO_NGPC
+#if MACONDO_GBA || MACONDO_GB || MACONDO_SNES || MACONDO_NGPC || MACONDO_NES
     if (key_pressed(ESC)) {
         tmp_b = 1;
     }
@@ -368,6 +383,7 @@ FUNCTION update_player() {
 
     if (pl_x > (552 << 4)) {
         game_state = 2;
+        frame_counter = 0;
         score += 1000;
         play_sound(SFX_GOAL);
         return;

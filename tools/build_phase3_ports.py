@@ -5,7 +5,7 @@
 
 Covers:
   - pokemini (S1C88 .min cartridge ROM)
-  - coco     (6809 .ccc cartridge ROM via naken_asm)
+  - coco     (TRS-80 Color Computer 3 native AOT 32 KiB .ccc via CMOC/LWTOOLS)
   - x68000   (68000 1232 KiB .xdf floppy image via naken_asm)
   - amiga    (68000 880 KiB .adf bootblock image via naken_asm)
   - ps3      (Cell PPU64 ELF64 + SCE .self FSELF wrapper)
@@ -48,8 +48,236 @@ def _naken_assemble(asm_file: Path, config=None) -> bytes:
         return out.read_bytes()
 
 
-def build_pokemini_min(output_min: Path, config=None) -> Path:
-    """Build a valid 64 KiB Pokemon Mini (.min) S1C88 PoC cartridge ROM."""
+def _pokemini_toolchain_paths(config=None):
+    """Locate the local c88tools TASKING S1C88 compiler and srec_cat."""
+    import shutil
+    if config is None:
+        try:
+            from build_port import Config
+            candidate = Config(ROOT / 'maco.config')
+            if candidate.path.is_file():
+                config = candidate
+        except Exception:
+            config = None
+    ext = '.exe' if os.name == 'nt' else ''
+    candidates = []
+    for env_name in ('MACO_POKEMINI_CC88', 'MACO_CC88', 'MACONDO_CC88'):
+        value = os.environ.get(env_name)
+        if value:
+            candidates.append(Path(value))
+    if config is not None and hasattr(config, 'path_value'):
+        for key in ('pokemini_cc88', 'pokemini_c88'):
+            value = config.path_value(key, '')
+            if value:
+                candidates.append(Path(value))
+    candidates.append(ROOT / '.toolchain' / 'pokemini' / 'c88tools' / 'bin' / f'cc88{ext}')
+    cc88 = None
+    for candidate in candidates:
+        if candidate.is_dir():
+            for relative in (f'bin/cc88{ext}', f'cc88{ext}'):
+                item = candidate / relative
+                if item.is_file():
+                    cc88 = item
+                    break
+            if cc88 is not None:
+                break
+        elif candidate.is_file():
+            cc88 = candidate
+            break
+        else:
+            found = shutil.which(str(candidate))
+            if found:
+                cc88 = Path(found)
+                break
+    if cc88 is None:
+        return None
+    srec = cc88.with_name(f'srec_cat{ext}')
+    if not srec.is_file():
+        alt = cc88.parent.parent / 'srec_cat' / f'srec_cat{ext}'
+        if alt.is_file():
+            srec = alt
+    tools_root = cc88.parent.parent
+    include = tools_root / 'include'
+    lib = tools_root / 'lib'
+    if not srec.is_file() or not include.is_dir() or not lib.is_dir():
+        return None
+    return {'cc88': cc88, 'srec_cat': srec, 'include': include, 'lib': lib,
+            'root': tools_root}
+
+
+def _build_pokemini_native(output_min: Path, config=None,
+                           source_path: Path | None = None,
+                           pcode_bytes: bytes | None = None) -> Path:
+    import hashlib
+    import json
+    import shutil
+    from build_port import Config
+    from native_aot import generate, parse_pcode, feature_defines, required_array_cells
+    from make_console_assets import compile_assets
+    from console_font import write_pokemini_header
+
+    output_min = Path(output_min).resolve()
+    output_min.parent.mkdir(parents=True, exist_ok=True)
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('Pokemon Mini native build requires source and compiled P-code')
+    source_path = Path(source_path).resolve()
+    if config is None:
+        config = Config(ROOT / 'maco.config')
+    toolchain = _pokemini_toolchain_paths(config)
+    if toolchain is None:
+        raise ValueError(
+            'Missing Pokemon Mini S1C88 toolchain (expected '
+            '.toolchain/pokemini/c88tools/bin/cc88.exe; set MACO_POKEMINI_CC88 or '
+            'maco.config pokemini_cc88)')
+    cc88 = toolchain['cc88'].resolve()
+    srec_cat = toolchain['srec_cat'].resolve()
+    tools_root = toolchain['root'].resolve()
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    with tempfile.TemporaryDirectory(prefix='.maco-pokemini-', dir=output_min.parent) as temporary:
+        build_dir = Path(temporary)
+        code, program, translator = generate(pcode_bytes, 'pokemini', caps, 8,
+                                             max_array_cells=1024)
+        if translator.uses_script_map:
+            raise ValueError('Pokemon Mini native AOT does not support scripted tilemaps yet')
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
+        if cells > 1024:
+            raise ValueError(f'Pokemon Mini array cell budget exceeded: {cells}')
+        cam_y = 152
+        config_lines = [
+            '#ifndef MACO_CONFIG_H',
+            '#define MACO_CONFIG_H',
+            '#define MACO_MAX_ENTITIES 8',
+            '#define MACO_VIEW_W 96',
+            '#define MACO_VIEW_H 64',
+            f'#define MACO_CAM_Y {cam_y}',
+            f'#define MACONDO_ARRAY_CELLS {cells}',
+            '#define MACO_USE_STRINGS 1',
+            '#define MACO_SCRIPT_MAP 0',
+            feature_defines(translator),
+            '#endif',
+            '',
+        ]
+        (build_dir / 'maco_config.h').write_text('\n'.join(config_lines), encoding='ascii')
+        try:
+            namespace = source_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"'
+                        else '_' for c in source_path.stem.upper())[:16].ljust(16)
+        (build_dir / 'game_console_save.h').write_text(
+            '#ifndef MACO_POKEMINI_SAVE_H\n#define MACO_POKEMINI_SAVE_H\n'
+            f'#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_GAME_TITLE "{title}"\n#endif\n', encoding='ascii')
+        write_pokemini_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'pokemini',
+                                   native_maps=True, cam_y=cam_y)
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/pokemini'
+        sources = [
+            ('game_aot.c', build_dir / 'game_aot.c'),
+            ('game_console_assets.c', build_dir / 'game_console_assets.c'),
+            ('maco_core.c', native / 'maco_core.c'),
+            ('plat_console.c', native / 'plat_console.c'),
+            ('backend.c', port_dir / 'backend.c'),
+            ('audio.c', port_dir / 'audio.c'),
+            ('storage.c', port_dir / 'storage.c'),
+            ('plat_pokemini.c', port_dir / 'plat_pokemini.c'),
+        ]
+        for base_name, source in sources:
+            target = build_dir / base_name
+            if source.resolve() != target.resolve():
+                target.write_bytes(source.read_bytes())
+        (build_dir / 'startup.asm').write_bytes((port_dir / 'startup.asm').read_bytes())
+        (build_dir / 'pm_helpers.asm').write_bytes((port_dir / 'pm_helpers.asm').read_bytes())
+
+        env = os.environ.copy()
+        path_parts = [str(cc88.parent)]
+        env['PATH'] = os.pathsep.join(path_parts + [env.get('PATH', '')])
+        env['C88INC'] = str(tools_root / 'include')
+        env['C88LIB'] = str(tools_root / 'lib')
+        defines = [
+            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_POKEMINI',
+            '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE',
+            '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=59',
+        ]
+        includes = [
+            '-I' + (port_dir / 'compat').as_posix(),
+            '-I' + build_dir.as_posix(),
+            '-I' + native.as_posix(),
+            '-I' + common.as_posix(),
+            '-I' + (ROOT / 'src' / 'hal').as_posix(),
+            '-I' + (ROOT / 'src' / 'vm').as_posix(),
+            '-I' + port_dir.as_posix(),
+        ]
+        cflags = ['-Md', '-O1', '-v', '-d', 'pokemini', *includes, '-Tc-v', '-v']
+        objects = []
+        for base_name, _ in sources:
+            obj_name = base_name[:-2] + '.obj'
+            command = [cc88.as_posix(), '-c', '-o', obj_name, *defines, *cflags, base_name]
+            result = subprocess.run(command, cwd=build_dir, env=env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode:
+                raise ValueError('Pokemon Mini C88 compile failed for ' + base_name + ':\n' +
+                                 result.stdout.decode('utf-8', 'replace')[-4000:] +
+                                 result.stderr.decode('utf-8', 'replace')[-8000:])
+            objects.append(obj_name)
+        result = subprocess.run(
+            [cc88.as_posix(), '-c', '-o', 'startup.obj', *cflags, 'startup.asm'],
+            cwd=build_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('Pokemon Mini startup assembly failed:\n' +
+                             result.stdout.decode('utf-8', 'replace')[-4000:] +
+                             result.stderr.decode('utf-8', 'replace')[-8000:])
+        result = subprocess.run(
+            [cc88.as_posix(), '-c', '-o', 'pm_helpers.obj', *cflags, 'pm_helpers.asm'],
+            cwd=build_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('Pokemon Mini helper assembly failed:\n' +
+                             result.stdout.decode('utf-8', 'replace')[-4000:] +
+                             result.stderr.decode('utf-8', 'replace')[-8000:])
+        objects.insert(0, 'startup.obj')
+        objects.insert(1, 'pm_helpers.obj')
+        result = subprocess.run(
+            [cc88.as_posix(), '-Md', '-v', '-d', 'pokemini', '-Tlc-e -M -f2',
+             '-o', 'game.sre', *objects],
+            cwd=build_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('Pokemon Mini link failed:\n' +
+                             result.stdout.decode('utf-8', 'replace')[-6000:] +
+                             result.stderr.decode('utf-8', 'replace')[-6000:])
+        result = subprocess.run(
+            [srec_cat.as_posix(), 'game.sre', '-o', 'game.min', '-binary'],
+            cwd=build_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode or not (build_dir / 'game.min').is_file():
+            raise ValueError('Pokemon Mini srec_cat conversion failed:\n' +
+                             result.stdout.decode('utf-8', 'replace')[-4000:] +
+                             result.stderr.decode('utf-8', 'replace')[-4000:])
+        data = (build_dir / 'game.min').read_bytes()
+        if len(data) > 65536:
+            raise ValueError(f'Pokemon Mini native ROM is too large: {len(data)} bytes (> 65536)')
+        if len(data) < 0x21D0 or data[0x2100:0x2102] != b'MN' or data[0x21A4:0x21AC] != b'NINTENDO':
+            raise ValueError('Pokemon Mini linker output is missing the expected cartridge header')
+        rom = bytearray(b'\xFF' * 65536)
+        rom[:len(data)] = data
+        output_min.write_bytes(bytes(rom))
+    return output_min
+
+
+def build_pokemini_min(output_min: Path, config=None,
+                       source_path: Path | None = None,
+                       pcode_bytes: bytes | None = None) -> Path:
+    """Build a native Pokemon Mini .min cartridge (or legacy 64 KiB PoC)."""
+    if source_path is not None and pcode_bytes is not None:
+        return _build_pokemini_native(output_min, config=config,
+                                      source_path=source_path, pcode_bytes=pcode_bytes)
     output_min = Path(output_min).resolve()
     output_min.parent.mkdir(parents=True, exist_ok=True)
 
@@ -84,14 +312,342 @@ def build_pokemini_min(output_min: Path, config=None) -> Path:
     return output_min
 
 
-def build_coco_ccc(output_ccc: Path, config=None) -> Path:
-    """Assemble src/ports/coco/poc_coco.asm (6809) into an 8 KiB .ccc ROM."""
+def _coco_toolchain_paths(config=None):
+    """Locate the CMOC/LWTOOLS 6809 toolchain and its C preprocessor."""
+    import shutil
+    if config is None:
+        try:
+            from build_port import Config
+            candidate = Config(ROOT / 'maco.config')
+            if candidate.path.is_file():
+                config = candidate
+        except Exception:
+            config = None
+    ext = '.exe' if os.name == 'nt' else ''
+
+    def config_path(key):
+        if config is not None and hasattr(config, 'path_value'):
+            value = config.path_value(key, '')
+            if value:
+                return Path(value)
+        return None
+
+    cmoc = None
+    candidates = []
+    for env_name in ('MACO_CMOC', 'MACONDO_CMOC', 'MACO_COCO_CMOC'):
+        value = os.environ.get(env_name)
+        if value:
+            candidates.append(Path(value))
+    cfg_cmoc = config_path('coco_cmoc')
+    if cfg_cmoc is not None:
+        candidates.append(cfg_cmoc)
+    candidates.append(ROOT / '.toolchain' / 'coco' / 'cmoc' / 'usr' / 'bin' / f'cmoc{ext}')
+    candidates.append(Path(f'cmoc{ext}'))
+    for candidate in candidates:
+        if candidate.is_dir():
+            for relative in (f'cmoc{ext}', f'usr/bin/cmoc{ext}', f'bin/cmoc{ext}'):
+                item = candidate / relative
+                if item.is_file():
+                    cmoc = item
+                    break
+            if cmoc is not None:
+                break
+        elif candidate.is_file():
+            cmoc = candidate
+            break
+        else:
+            found = shutil.which(str(candidate))
+            if found:
+                cmoc = Path(found)
+                break
+    if cmoc is None:
+        return None
+    lwasm = cmoc.with_name(f'lwasm{ext}')
+    lwlink = cmoc.with_name(f'lwlink{ext}')
+    if not lwasm.is_file() or not lwlink.is_file():
+        return None
+    cpp = None
+    candidates = []
+    for env_name in ('MACO_COCO_CPP', 'MACO_CPP', 'MACONDO_CPP'):
+        value = os.environ.get(env_name)
+        if value:
+            candidates.append(Path(value))
+    cfg_cpp = config_path('coco_cpp')
+    if cfg_cpp is not None:
+        candidates.append(cfg_cpp)
+    candidates.extend([
+        ROOT / '.toolchain' / 'mingw' / 'mingw64' / 'bin' / f'cpp{ext}',
+        Path(f'cpp{ext}'),
+    ])
+    for candidate in candidates:
+        if candidate.is_file():
+            cpp = candidate
+            break
+        found = shutil.which(str(candidate))
+        if found:
+            cpp = Path(found)
+            break
+    if cpp is None:
+        return None
+    # CMOC installation layout: <prefix>/bin/cmoc and <prefix>/share/cmoc/lib.
+    lib = cmoc.parent.parent / 'share' / 'cmoc' / 'lib'
+    if not (lib / 'libcmoc-crt-ecb.a').is_file():
+        return None
+    return {'cmoc': cmoc, 'lwasm': lwasm, 'lwlink': lwlink, 'cpp': cpp, 'lib': lib}
+
+
+def _coco_toolchain(config=None):
+    """Return the local CMOC executable, or None when the toolchain is absent."""
+    paths = _coco_toolchain_paths(config)
+    return paths['cmoc'] if paths else None
+
+
+def build_coco_ccc(output_ccc: Path, config=None, source_path: Path | None = None,
+                   pcode_bytes: bytes | None = None) -> Path:
+    """Build a native TRS-80 Color Computer 3 AOT game as a 32 KiB .ccc ROM.
+
+    The 32 KiB cartridge image uses the CoCo 3 GIME 32K ROM map:
+    $C000-$FDFF is file 0x0000-0x3DFF (crt, maco_core, generated game and
+    initgl); $8000-$BFFF is file 0x4000-0x7FFF (platform runtime and asset
+    tables).  A 14-byte boot stub at $C000 sets the stack to $7F00, masks
+    interrupts, switches GIME to native 32K SCS mode ($FF90=0x47) and requests
+    the 1.79 MHz high-speed clock ($FFD9).  Globals/stack live in CPU slot 3
+    ($6000-$7FFF) and the GIME native 160x192 4-colour framebuffer double
+    buffers live in physical RAM banks 0x30/0x31.
+    """
+    import hashlib
+    import json
+    import re
+    from build_port import Config
+    from native_aot import generate, parse_pcode, feature_defines, required_array_cells
+    from make_console_assets import compile_assets
+    from console_font import write_coco_header
+
     output_ccc = Path(output_ccc).resolve()
     output_ccc.parent.mkdir(parents=True, exist_ok=True)
-    raw = _naken_assemble(ROOT / 'src/ports/coco/poc_coco.asm', config=config)
-    if len(raw) > 8192:
-        raise RuntimeError(f'CoCo PoC exceeds 8192 bytes ({len(raw)})')
-    output_ccc.write_bytes(raw + b'\xFF' * (8192 - len(raw)))
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('CoCo native build requires source and compiled P-code')
+    source_path = Path(source_path).resolve()
+    if config is None:
+        config = Config(ROOT / 'maco.config')
+    toolchain = _coco_toolchain_paths(config)
+    if toolchain is None:
+        raise ValueError(
+            'Missing CMOC/LWTOOLS CoCo toolchain (expected .toolchain/coco/cmoc/usr/bin/cmoc.exe; '
+            'set MACO_CMOC / coco_cmoc and coco_cpp)')
+    cmoc = toolchain['cmoc'].resolve()
+    lwasm = toolchain['lwasm'].resolve()
+    lwlink = toolchain['lwlink'].resolve()
+    cpp = toolchain['cpp'].resolve()
+    lib = toolchain['lib'].resolve()
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    with tempfile.TemporaryDirectory(prefix='.maco-coco-', dir=output_ccc.parent) as temporary:
+        build_dir = Path(temporary)
+        code, program, translator = generate(pcode_bytes, 'coco', caps, 16,
+                                             max_array_cells=1024)
+        if translator.uses_script_map:
+            raise ValueError('CoCo native AOT does not support scripted tilemaps yet')
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
+        if cells > 1024:
+            raise ValueError(f'CoCo array cell budget exceeded: {cells}')
+        (build_dir / 'maco_config.h').write_text(
+            '#pragma once\n'
+            '#define MACO_MAX_ENTITIES 16\n'
+            '#define MACO_VIEW_W 160\n'
+            '#define MACO_VIEW_H 192\n'
+            '#define MACO_CAM_Y 48\n'
+            f'#define MACONDO_ARRAY_CELLS {cells}\n'
+            '#define MACO_USE_STRINGS 1\n'
+            '#define MACO_SCRIPT_MAP 0\n' + feature_defines(translator),
+            encoding='ascii')
+        try:
+            namespace = source_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"'
+                        else '_' for c in source_path.stem.upper())[:16].ljust(16)
+        (build_dir / 'game_console_save.h').write_text(
+            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+        write_coco_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'coco',
+                                   native_maps=True)
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/coco'
+        sources = [
+            ('game_aot.c', build_dir / 'game_aot.c'),
+            ('game_console_assets.c', build_dir / 'game_console_assets.c'),
+            ('maco_core.c', native / 'maco_core.c'),
+            ('plat_console.c', native / 'plat_console.c'),
+            ('backend.c', port_dir / 'backend.c'),
+            ('audio.c', port_dir / 'audio.c'),
+            ('storage.c', port_dir / 'storage.c'),
+            ('plat_coco.c', port_dir / 'plat_coco.c'),
+        ]
+        for base_name, source in sources:
+            target = build_dir / base_name
+            if source.resolve() != target.resolve():
+                target.write_bytes(source.read_bytes())
+        (build_dir / 'coco_helpers.s').write_bytes((port_dir / 'coco_helpers.s').read_bytes())
+
+        env = os.environ.copy()
+        path_parts = [str(cmoc.parent), str(cpp.parent)]
+        mingw_bin = ROOT / '.toolchain' / 'mingw' / 'mingw64' / 'bin'
+        if mingw_bin.is_dir():
+            path_parts.append(str(mingw_bin))
+        env['PATH'] = os.pathsep.join(path_parts + [env.get('PATH', '')])
+        defines = [
+            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_COCO', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+            '-DMACONDO_TARGET_PORT=60',
+        ]
+        includes = [
+            '-I' + (port_dir / 'compat').as_posix(),
+            '-I' + build_dir.as_posix(),
+            '-I' + native.as_posix(),
+            '-I' + common.as_posix(),
+            '-I' + (ROOT / 'src' / 'hal').as_posix(),
+            '-I' + (ROOT / 'src' / 'vm').as_posix(),
+            '-I' + port_dir.as_posix(),
+        ]
+        low_code = {'plat_console.c', 'audio.c', 'storage.c'}
+        for base_name, _ in sources:
+            command = [
+                cmoc.as_posix(), '--coco', '-S', '-O2',
+                '--cpp=' + cpp.as_posix() + ' -P',
+                '--lwasm=' + lwasm.as_posix(), '--lwlink=' + lwlink.as_posix(),
+                *defines, *includes, base_name,
+            ]
+            result = subprocess.run(command, cwd=build_dir, env=env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode:
+                raise ValueError('CoCo CMOC compile failed for ' + base_name + ':\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-8000:] +
+                                 result.stdout.decode('utf-8', 'replace')[-4000:])
+            asm_path = build_dir / (base_name[:-2] + '.s')
+            if not asm_path.is_file():
+                raise ValueError('CMOC did not produce ' + asm_path.name)
+            text = asm_path.read_text(encoding='utf-8', errors='replace')
+            if base_name in low_code:
+                if '\tSECTION\tcode\n' not in text:
+                    raise ValueError('CoCo CMOC assembly is missing SECTION code in ' + base_name)
+                text = text.replace('\tSECTION\tcode\n', '\tSECTION\tcode_low\n')
+                asm_path.write_text(text, encoding='utf-8')
+
+        asm_files = [base_name[:-2] + '.s' for base_name, _ in sources] + ['coco_helpers.s']
+        objects = []
+        for asm_name in asm_files:
+            obj_name = asm_name[:-2] + '.o'
+            result = subprocess.run([lwasm.as_posix(), '--6809', '-fobj', '-o', obj_name, asm_name],
+                                    cwd=build_dir, env=env,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode:
+                raise ValueError('CoCo lwasm failed for ' + asm_name + ':\n' +
+                                 result.stdout.decode('utf-8', 'replace')[-4000:] +
+                                 result.stderr.decode('utf-8', 'replace')[-4000:])
+            objects.append(obj_name)
+
+        # $C000: LDS #$7F00; ORCC #$50; LDA #$47; STA $FF90; STA $FFD9
+        # (native 32K GIME SCS/MMU mode + fast 1.79 MHz clock), then fall into crt.
+        boot = bytes.fromhex('10ce7f001a508647b7ff90b7ffd9')
+        script = (
+            'define basesympat s_%s\n'
+            'define lensympat l_%s\n'
+            f'section start load {0xC000 + len(boot):04x}\n'
+            'section code\n'
+            'section constructors_start\n'
+            'section constructors\n'
+            'section constructors_end\n'
+            'section destructors_start\n'
+            'section destructors\n'
+            'section destructors_end\n'
+            'section initgl_start\n'
+            'section initgl\n'
+            'section initgl_end\n'
+            'section code_low load 8000\n'
+            'section rodata\n'
+            'section rwdata load 6000\n'
+            'section bss,bss\n'
+            'section program_end\n'
+            'entry program_start\n'
+        )
+        (build_dir / 'coco.link').write_text(script, encoding='ascii')
+        link_command = [
+            lwlink.as_posix(), '--format=raw', '--output=out.raw',
+            '--script=coco.link', '--map=out.map',
+            '-L' + lib.as_posix(), '-lcmoc-crt-ecb', '-lcmoc-std-ecb',
+            (lib / 'float-ctor.ecb_o').as_posix(), '-lcmoc-float-ecb',
+            *objects,
+        ]
+        result = subprocess.run(link_command, cwd=build_dir, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('CoCo lwlink failed:\n' +
+                             result.stdout.decode('utf-8', 'replace')[-6000:] +
+                             result.stderr.decode('utf-8', 'replace')[-4000:])
+        raw_path = build_dir / 'out.raw'
+        map_path = build_dir / 'out.map'
+        if not raw_path.is_file() or not map_path.is_file():
+            raise ValueError('CoCo lwlink did not produce raw image/map')
+        raw = raw_path.read_bytes()
+        map_text = map_path.read_text(encoding='utf-8', errors='replace')
+        sections = []
+        for line in map_text.splitlines():
+            match = re.match(
+                r'Section: (\S+) \((.*)\) load at ([0-9A-Fa-f]+), length ([0-9A-Fa-f]+)',
+                line)
+            if match:
+                sections.append((match.group(1), match.group(2),
+                                 int(match.group(3), 16), int(match.group(4), 16)))
+        if not sections:
+            raise ValueError('CoCo linker map contains no sections')
+
+        cart = bytearray(b'\xFF' * 32768)
+        cart[:len(boot)] = boot
+        position = 0
+        bss_end = 0
+        for name, obj, address, length in sections:
+            if name == 'bss':
+                if length:
+                    bss_end = max(bss_end, address + length)
+                continue
+            chunk = raw[position:position + length]
+            if len(chunk) != length:
+                raise ValueError(f'CoCo raw image is shorter than map section {name} ({obj})')
+            position += length
+            if not length:
+                continue
+            if 0xC000 <= address < 0xFE00:
+                if address + length > 0xFE00:
+                    raise ValueError(f'CoCo upper ROM overflow in {name} ({obj}): '
+                                     f'0x{address:04X}+0x{length:X} > 0xFDFF')
+                offset = address - 0xC000
+            elif 0x8000 <= address < 0xC000:
+                if address + length > 0xC000:
+                    raise ValueError(f'CoCo lower ROM overflow in {name} ({obj}): '
+                                     f'0x{address:04X}+0x{length:X} > 0xBFFF')
+                offset = 0x4000 + (address - 0x8000)
+            elif 0x6000 <= address < 0x8000:
+                if name != 'rwdata':
+                    raise ValueError(f'Unexpected CoCo RAM section {name} ({obj})')
+                continue
+            else:
+                raise ValueError(f'CoCo section outside cartridge mapping: '
+                                 f'{name} ({obj}) at 0x{address:04X} len 0x{length:X}')
+            cart[offset:offset + length] = chunk
+        if position != len(raw):
+            raise ValueError(f'CoCo linker raw output consumed {position} of {len(raw)} bytes')
+        if bss_end > 0x7F00:
+            raise ValueError(f'CoCo BSS ends at 0x{bss_end:04X}, above the 0x7F00 stack')
+        output_ccc.write_bytes(bytes(cart))
     return output_ccc
 
 
@@ -459,8 +1015,185 @@ def build_amiga_adf(output_adf: Path, config=None, source_path: Path | None = No
         return output_adf
 
 
-def build_ps3_self(output_self: Path, config=None) -> Path:
-    """Build a minimal PS3 SCE FSELF (.self) wrapping a big-endian ELF64 PPC64 stub."""
+def _ps3dk_root(config=None) -> Path | None:
+    """Locate the local PS3DK Windows/Linux release without bundling it."""
+    candidates = []
+    env_root = os.environ.get('MACO_PS3DK') or os.environ.get('PS3DK')
+    if env_root:
+        candidates.append(Path(env_root))
+    if config is not None and hasattr(config, 'path_value'):
+        cfg = config.path_value('ps3dk', '')
+        if cfg:
+            candidates.append(cfg)
+    base = ROOT / '.toolchain' / 'ps3dk'
+    if base.is_dir():
+        candidates.append(base)
+        for child in sorted(base.iterdir()):
+            if child.is_dir():
+                candidates.append(child)
+    candidates.append(ROOT / '.toolchain' / 'ps3dk' / 'ps3-sdk-v0.39.0-windows-x86_64')
+    exe = '.exe' if os.name == 'nt' else ''
+    for candidate in candidates:
+        if (candidate / 'ppu/bin' / f'powerpc64-ps3-elf-gcc{exe}').is_file():
+            return candidate.resolve()
+    return None
+
+
+def _build_ps3_native(output_self: Path, config=None, source_path: Path | None = None,
+                      pcode_bytes: bytes | None = None) -> Path:
+    """Compile the native AOT PS3 game with PS3DK and package a signed .self."""
+    import hashlib
+    import json
+    from native_aot import generate, feature_defines
+    from make_console_assets import compile_assets
+    from console_font import write_header
+    from build_port import Config
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('PS3 native build requires source and compiled P-code')
+    if config is None:
+        config = Config(ROOT / 'maco.config')
+    source_path = Path(source_path).resolve()
+    output_self = Path(output_self).resolve()
+    output_self.parent.mkdir(parents=True, exist_ok=True)
+    sdk = _ps3dk_root(config)
+    if sdk is None:
+        raise ValueError('Missing PS3DK toolchain (extract ps3-sdk-v*-windows-x86_64.zip '
+                         'under .toolchain/ps3dk or set PS3DK)')
+    exe = '.exe' if os.name == 'nt' else ''
+    cc = sdk / 'ppu/bin' / f'powerpc64-ps3-elf-gcc{exe}'
+    strip = sdk / 'ppu/bin' / f'powerpc64-ps3-elf-strip{exe}'
+    sprxlinker = sdk / 'bin' / f'sprxlinker{exe}'
+    make_self = sdk / 'bin' / f'make_self{exe}'
+    for tool, label in ((cc, 'PS3 PPU compiler'), (strip, 'PS3 PPU strip'),
+                        (sprxlinker, 'sprxlinker'), (make_self, 'make_self')):
+        if not tool.is_file():
+            raise ValueError(f'Missing {label} in PS3DK: {tool}')
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    code, program, translator = generate(pcode_bytes, 'ps3', caps, 32,
+                                         max_array_cells=1024)
+    if translator.uses_script_map:
+        raise ValueError('PS3 native AOT does not support scripted tilemaps yet')
+
+    with tempfile.TemporaryDirectory(prefix='maco-ps3-', dir=ROOT / 'build') as tmp:
+        build_dir = Path(tmp)
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        (build_dir / 'maco_config.h').write_text(
+            '#pragma once\n'
+            '#define MACO_MAX_ENTITIES 32\n'
+            '#define MACO_VIEW_W 320\n'
+            '#define MACO_VIEW_H 240\n'
+            '#define MACO_CAM_Y 16\n'
+            f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
+            '#define MACO_USE_STRINGS 1\n'
+            '#define MACO_SCRIPT_MAP 0\n' +
+            feature_defines(translator), encoding='ascii')
+        try:
+            namespace = source_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '"\\' else '_'
+                        for c in source_path.stem.upper())[:16].ljust(16)
+        (build_dir / 'game_console_save.h').write_text(
+            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+        write_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'ps3',
+                                   native_maps=True)
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        env = _mingw_env()
+        env['PS3DK'] = str(sdk)
+        env['PS3DEV'] = sdk.as_posix()
+        env['PSL1GHT'] = sdk.as_posix()
+        env['PATH'] = os.pathsep.join([
+            str(sdk / 'bin'), str(sdk / 'ppu/bin'), str(sdk / 'spu/bin'),
+            env.get('PATH', '')])
+
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/ps3'
+        includes = [
+            '-I' + str(build_dir), '-I' + str(port_dir),
+            '-I' + str(native), '-I' + str(common),
+            '-isystem', str(sdk / 'ppu/include'),
+        ]
+        if (sdk / 'ppu/include/simdmath').is_dir():
+            includes += ['-isystem', str(sdk / 'ppu/include/simdmath')]
+        flags = [
+            '-mcpu=cell', '-mhard-float', '-fmodulo-sched', '-O2', '-std=gnu11',
+            '-ffunction-sections', '-fdata-sections', '-fno-strict-aliasing',
+            '-Wall', '-Wextra',
+            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PS3', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_DISABLE_PERSISTENCE',
+            '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=63',
+            *includes,
+        ]
+        sources = [
+            build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
+            common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'save.c',
+            port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
+            port_dir / 'plat_ps3.c',
+        ]
+        objects = []
+        for index, source in enumerate(sources):
+            obj = build_dir / f'ps3-{index}.o'
+            result = subprocess.run([str(cc), *flags, '-c', str(source), '-o', str(obj)],
+                                    cwd=build_dir, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+            if result.returncode:
+                raise ValueError('PS3 compile failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-4000:] +
+                                 result.stdout.decode('utf-8', 'replace')[-1500:])
+            objects.append(obj)
+        raw_elf = build_dir / 'macondo.elf'
+        map_file = build_dir / 'macondo.map'
+        link = [
+            str(cc), '-mcpu=cell', '-mhard-float', '-fmodulo-sched',
+            '-ffunction-sections', '-fdata-sections',
+            '-Wl,--gc-sections,-Map=' + str(map_file),
+            *map(str, objects), '-o', str(raw_elf),
+            '-laudio', '-lrsx', '-lgcm_sys', '-lio', '-lsysutil', '-lrt', '-llv2', '-lm',
+        ]
+        result = subprocess.run(link, cwd=build_dir, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('PS3 link failed:\n' +
+                             result.stderr.decode('utf-8', 'replace')[-4000:] +
+                             result.stdout.decode('utf-8', 'replace')[-1500:])
+        stripped = build_dir / 'macondo_stripped.elf'
+        result = subprocess.run([str(strip), '-o', str(stripped), str(raw_elf)],
+                                cwd=build_dir, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('PS3 strip failed:\n' +
+                             result.stderr.decode('utf-8', 'replace')[-2000:])
+        result = subprocess.run([str(sprxlinker), str(stripped)], cwd=build_dir, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode:
+            raise ValueError('PS3 sprxlinker failed:\n' +
+                             result.stderr.decode('utf-8', 'replace')[-2000:])
+        built_self = build_dir / 'macondo.self'
+        result = subprocess.run([str(make_self), str(stripped), str(built_self)],
+                                cwd=build_dir, env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE)
+        if result.returncode or not built_self.is_file():
+            raise ValueError('PS3 make_self failed:\n' +
+                             result.stderr.decode('utf-8', 'replace')[-2500:] +
+                             result.stdout.decode('utf-8', 'replace')[-1000:])
+        output_self.write_bytes(built_self.read_bytes())
+    return output_self
+
+
+def build_ps3_self(output_self: Path, config=None, source_path: Path | None = None,
+                   pcode_bytes: bytes | None = None) -> Path:
+    """Build a native PS3 signed .self, or the legacy SCE FSELF PoC stub."""
+    if source_path is not None and pcode_bytes is not None:
+        return _build_ps3_native(output_self, config=config, source_path=source_path,
+                                 pcode_bytes=pcode_bytes)
     output_self = Path(output_self).resolve()
     output_self.parent.mkdir(parents=True, exist_ok=True)
 
@@ -505,14 +1238,17 @@ def build_phase3_port(port: str, output_path: Path, config=None,
     """Build a Phase 3 port ROM/disk/executable (Amiga project or PoC)."""
     output_path = Path(output_path).resolve()
     if port == 'pokemini':
-        return build_pokemini_min(output_path, config=config)
+        return build_pokemini_min(output_path, config=config,
+                                  source_path=source_path, pcode_bytes=pcode_bytes)
     if port == 'coco':
-        return build_coco_ccc(output_path, config=config)
+        return build_coco_ccc(output_path, config=config,
+                              source_path=source_path, pcode_bytes=pcode_bytes)
     if port == 'x68000':
         return build_x68000_xdf(output_path, config=config, source_path=source_path, pcode_bytes=pcode_bytes)
     if port == 'amiga':
         return build_amiga_adf(output_path, config=config,
                                source_path=source_path, pcode_bytes=pcode_bytes)
     if port == 'ps3':
-        return build_ps3_self(output_path, config=config)
+        return build_ps3_self(output_path, config=config,
+                              source_path=source_path, pcode_bytes=pcode_bytes)
     raise ValueError(f'Unknown Phase 3 port: {port}')

@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 # Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
-"""Quantize BMP backgrounds to SNES mode-1 4bpp tiles and emit C data."""
+"""Quantize BMP/PNG backgrounds to SNES mode-1 4bpp tiles and emit C data."""
 
 import argparse
 import json
 import struct
 from pathlib import Path
 
+from make_ps1_graphics_header import read_png
+
 SPRITE_ASSET_TYPE = 1
 OUTPUT_WIDTH = 256
 OUTPUT_HEIGHT = 224
 MAX_BACKGROUNDS = 4
-MAX_TILES = 1024
+MAX_TILES = 256  # BG2 tile area: 8 KiB of 4bpp tiles
 
 
 def read_bmp(path: Path):
@@ -36,6 +38,14 @@ def read_bmp(path: Path):
             for x in range(width)
         ])
     return width, height, pixels
+
+
+def read_background_image(path: Path):
+    if path.suffix.lower() == ".png":
+        rows = read_png(path)
+        pixels = [[tuple(pixel[:3]) for pixel in row] for row in rows]
+        return len(pixels[0]), len(pixels), pixels
+    return read_bmp(path)
 
 
 def median_cut(histogram, colors=16):
@@ -91,7 +101,7 @@ def encode_tile(indices):
 
 
 def convert_background(path: Path):
-    width, height, source = read_bmp(path)
+    width, height, source = read_background_image(path)
     sampled = []
     histogram = {}
     for y in range(OUTPUT_HEIGHT):
@@ -104,41 +114,53 @@ def convert_background(path: Path):
             histogram[color] = histogram.get(color, 0) + 1
         sampled.append(row)
 
-    palette = median_cut(histogram)
+    # Painted PNG backgrounds can need more than 256 unique 8x8 tiles at full
+    # 16-colour quantisation. Reduce palette depth until the BG2 tile budget
+    # is met instead of rejecting or silently dropping the image.
+    for palette_colors in range(16, 1, -1):
+        palette = median_cut(histogram, palette_colors)
+        quantized = []
+        palette_cache = {}
+        for row in sampled:
+            indexes = []
+            for color in row:
+                if color not in palette_cache:
+                    palette_cache[color] = min(
+                        range(len(palette)),
+                        key=lambda index: sum((palette[index][channel] - color[channel]) ** 2 for channel in range(3)),
+                    )
+                indexes.append(palette_cache[color])
+            quantized.append(indexes)
+
+        tile_data = bytearray()
+        tile_lookup = {}
+        tilemap = [0] * (32 * 32)
+        overflow = False
+        for tile_y in range(OUTPUT_HEIGHT // 8):
+            for tile_x in range(OUTPUT_WIDTH // 8):
+                indices = [
+                    quantized[tile_y * 8 + y][tile_x * 8 + x]
+                    for y in range(8) for x in range(8)
+                ]
+                encoded = encode_tile(indices)
+                tile_index = tile_lookup.get(encoded)
+                if tile_index is None:
+                    tile_index = len(tile_lookup)
+                    if tile_index >= MAX_TILES:
+                        overflow = True
+                        break
+                    tile_lookup[encoded] = tile_index
+                    tile_data.extend(encoded)
+                tilemap[tile_y * 32 + tile_x] = tile_index | (1 << 10)
+            if overflow:
+                break
+        if not overflow:
+            break
+    if overflow:
+        raise ValueError(f"background has more than {MAX_TILES} unique tiles: {path}")
+
     while len(palette) < 16:
         palette.append((0, 0, 0))
-    quantized = []
-    palette_cache = {}
-    for row in sampled:
-        indexes = []
-        for color in row:
-            if color not in palette_cache:
-                palette_cache[color] = min(
-                    range(16),
-                    key=lambda index: sum((palette[index][channel] - color[channel]) ** 2 for channel in range(3)),
-                )
-            indexes.append(palette_cache[color])
-        quantized.append(indexes)
-
-    tile_data = bytearray()
-    tile_lookup = {}
-    tilemap = [0] * (32 * 32)
-    for tile_y in range(OUTPUT_HEIGHT // 8):
-        for tile_x in range(OUTPUT_WIDTH // 8):
-            indices = [
-                quantized[tile_y * 8 + y][tile_x * 8 + x]
-                for y in range(8) for x in range(8)
-            ]
-            encoded = encode_tile(indices)
-            tile_index = tile_lookup.get(encoded)
-            if tile_index is None:
-                tile_index = len(tile_lookup)
-                if tile_index >= MAX_TILES:
-                    raise ValueError(f"background has more than {MAX_TILES} unique tiles: {path}")
-                tile_lookup[encoded] = tile_index
-                tile_data.extend(encoded)
-            tilemap[tile_y * 32 + tile_x] = tile_index | (1 << 10)
-
     snes_palette = []
     for red, green, blue in palette:
         snes_palette.append((red >> 3) | ((green >> 3) << 5) | ((blue >> 3) << 10))
@@ -164,17 +186,17 @@ def main():
         if asset.get("type") != SPRITE_ASSET_TYPE:
             continue
         path = Path(asset["path"])
-        if path.suffix.lower() != ".bmp" or not path.is_file():
+        if path.suffix.lower() not in (".bmp", ".png") or not path.is_file():
             continue
         try:
-            width, height, _ = read_bmp(path)
+            width, height, _ = read_background_image(path)
         except (OSError, ValueError):
             continue
         if width >= OUTPUT_WIDTH and height >= OUTPUT_HEIGHT:
             backgrounds.setdefault(path.resolve(), (asset["id"], path))
     sources = sorted(backgrounds.values(), key=lambda item: item[0])
     if len(sources) > MAX_BACKGROUNDS:
-        raise ValueError(f"SNES supports at most {MAX_BACKGROUNDS} BMP backgrounds; found {len(sources)}")
+        raise ValueError(f"SNES supports at most {MAX_BACKGROUNDS} BMP/PNG backgrounds; found {len(sources)}")
 
     lines = [
         "#pragma once",

@@ -643,9 +643,9 @@ FUNCTION draw_one_enemy() {
 
     if (e_state[tmp0] == 9) {
         if (e_timer[tmp0] > 5) {
-            draw_sprite(SPR_EXPLOSION, e_x[tmp0], e_y[tmp0]);
+            draw_sprite(SPR_EXPLOSION, e_x[tmp0], e_y[tmp0] - CAM_BASE);
         } else {
-            draw_sprite(SPR_EXPLOSION2, e_x[tmp0], e_y[tmp0]);
+            draw_sprite(SPR_EXPLOSION2, e_x[tmp0], e_y[tmp0] - CAM_BASE);
         }
         return;
     }
@@ -679,7 +679,7 @@ FUNCTION draw_one_enemy() {
             }
         }
     }
-    draw_sprite(tmp1, e_x[tmp0], e_y[tmp0]);
+    draw_sprite(tmp1, e_x[tmp0], e_y[tmp0] - CAM_BASE);
 }
 
 FUNCTION draw_formation() {
@@ -691,17 +691,17 @@ FUNCTION draw_formation() {
             if ((frame / 4) % 2 == 1) {
                 tmp3 = SPR_TRACTOR2;
             }
-            draw_sprite(tmp3, tractor_x, tractor_y + 18);
-            draw_sprite(tmp3, tractor_x, tractor_y + 34);
+            draw_sprite(tmp3, tractor_x, tractor_y + 18 - CAM_BASE);
+            draw_sprite(tmp3, tractor_x, tractor_y + 34 - CAM_BASE);
             fj += 2;
         }
     }
 
     if (cap_state > 0) {
         if (cap_state == 3) {
-            draw_sprite(SPR_SHIP, cap_x, cap_y);
+            draw_sprite(SPR_SHIP, cap_x, cap_y - CAM_BASE);
         } else {
-            draw_sprite(SPR_CAPTURED, cap_x, cap_y);
+            draw_sprite(SPR_CAPTURED, cap_x, cap_y - CAM_BASE);
         }
         fj += 1;
     }

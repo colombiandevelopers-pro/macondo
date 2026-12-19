@@ -16,6 +16,19 @@
 void console_video_dirty(int16_t x, int16_t y, uint16_t w, uint16_t h);
 #endif
 #include "../../hal/hal_gfx.h"
+#ifdef MACONDO_NATIVE_POKEMINI
+void console_video_number(int16_t value, int16_t x, int16_t y);
+void console_video_text_pm(const char *text, int16_t x, int16_t y);
+void console_video_sprite_pm(const ConsoleImage *image, int16_t cx, int16_t cy,
+                             uint8_t flip);
+#endif
+#ifdef MACONDO_NATIVE_TI99
+void console_video_sprite(uint16_t image_index, int16_t cx, int16_t cy, uint8_t flip);
+static char ti99_text_ram[33];
+#endif
+#ifdef MACONDO_NATIVE_GW_STM32
+uint16_t *gw_stm32_map_cache(void);
+#endif
 
 static uint8_t keys, pressed, sprite_count, text_count, music_id;
 static int16_t render_mode;
@@ -27,21 +40,53 @@ static uint16_t benchmark_start, benchmark_frames, benchmark_fps;
 #ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
 static uint8_t graphics_ready;
 #endif
-#define CONSOLE_SPRITE_CAP (MACO_MAX_ENTITIES < 64 ? 64 : MACO_MAX_ENTITIES)
-static struct { uint8_t graph, flip; int16_t x, y; } sprites[CONSOLE_SPRITE_CAP];
-static struct { const char *text; int16_t value, x, y; uint8_t number; } texts[16];
+#ifdef MACONDO_NATIVE_COCO
+/* CMOC does not fold a ternary expression in an array dimension. */
+#define CONSOLE_SPRITE_CAP 128
+#elif defined(MACONDO_NATIVE_POKEMINI)
+#define CONSOLE_SPRITE_CAP 16
+#else
+#define CONSOLE_SPRITE_CAP (MACO_MAX_ENTITIES < 128 ? 128 : MACO_MAX_ENTITIES)
+#endif
+/* Parallel queues with write cursors avoid struct-array indexing multiplies
+ * and dynamic element-size multiplies on 8-bit targets. */
+static uint8_t sprite_graph_queue[CONSOLE_SPRITE_CAP], sprite_flip_queue[CONSOLE_SPRITE_CAP];
+static int16_t sprite_x_queue[CONSOLE_SPRITE_CAP], sprite_y_queue[CONSOLE_SPRITE_CAP];
+static uint8_t *sprite_graph_cursor, *sprite_flip_cursor;
+static int16_t *sprite_x_cursor, *sprite_y_cursor;
+static const char *text_string_queue[16];
+static int16_t text_value_queue[16], text_x_queue[16], text_y_queue[16];
+static uint8_t text_number_queue[16];
+static const char **text_string_cursor;
+static int16_t *text_value_cursor, *text_x_cursor, *text_y_cursor;
+static uint8_t *text_number_cursor;
+#ifdef MACONDO_NATIVE_POKEMINI
+static const ConsoleImage* pm_image_lookup[CONSOLE_IMAGE_COUNT];
+static const ConsoleImage* pm_map_image0;
+#if CONSOLE_MAP_COUNT > 1
+static const ConsoleImage* pm_map_image1;
+#endif
+static uint8_t sprite_image_pm[256];
+#define SPRITE_IMAGE_LOOKUP(g) sprite_image_pm[(g)]
+#define SPRITE_IMAGE_MISSING(g) (sprite_image_pm[(g)] == 0xffu)
+#else
+#define SPRITE_IMAGE_LOOKUP(g) sprite_image[(g)]
+#define SPRITE_IMAGE_MISSING(g) (sprite_image[(g)] == 0xffffu)
+#endif
 static uint16_t sprite_image[256];
 static uint16_t fade_alpha, fade_target, fade_frames, fade_left;
 static uint8_t fade_r, fade_g, fade_b;
 
 static const ConsoleAsset* console_asset(uint8_t id, uint8_t type) {
-    for (unsigned i = 0; i < CONSOLE_ASSET_COUNT; i++)
+    unsigned i;
+    for (i = 0; i < CONSOLE_ASSET_COUNT; i++)
         if (console_assets[i].id == id && console_assets[i].type == type) return &console_assets[i];
     return NULL;
 }
 
 static uint8_t asset_ready(uint8_t id, uint8_t type) {
-    for (uint8_t i = 0; i < maco_asset_count; i++)
+    uint8_t i;
+    for (i = 0; i < maco_asset_count; i++)
         if (maco_asset_ids[i] == id && maco_asset_types[i] == type) return maco_res[i];
     return 0;
 }
@@ -51,6 +96,12 @@ void maco_set_render_mode(int16_t mode) {
     render_mode = (int16_t)(mode < 0 ? 0 : mode > 2 ? 2 : mode);
 }
 
+#ifdef MACONDO_NATIVE_COCO
+void maco_benchmark_tick(void) {
+    benchmark_started = 1;
+    benchmark_fps = console_clock_hz();
+}
+#else
 void maco_benchmark_tick(void) {
     uint16_t now = console_clock(), frequency = console_clock_hz();
     uint16_t elapsed;
@@ -70,6 +121,7 @@ void maco_benchmark_tick(void) {
         benchmark_start = now;
     }
 }
+#endif
 
 int16_t maco_benchmark_fps(void) {
     return console_clock_hz() ? (int16_t)benchmark_fps : -1;
@@ -86,7 +138,10 @@ void maco_start_scroll(uint8_t type, uint8_t id, int16_t speed_x, int16_t speed_
     if (type == 1) {
         if (!asset_ready(id, 1) || sprite_image[id] == 0xffff) return;
     } else if (type == 4) {
-        if (id >= CONSOLE_MAP_COUNT || !maco_res[maco_map_res[id]]) return;
+        volatile uint8_t res_index;
+        if (id >= CONSOLE_MAP_COUNT) return;
+        res_index = maco_map_res[id];
+        if (!maco_res[res_index]) return;
     } else {
         return;
     }
@@ -203,6 +258,7 @@ void plat_map_dirty_all(void) {
 #endif
 
 void plat_init(void) {
+    unsigned i;
     render_mode = 0;
     font_id = 0;
     scroll_active = 0;
@@ -211,15 +267,30 @@ void plat_init(void) {
     benchmark_started = 0;
     benchmark_start = benchmark_frames = benchmark_fps = 0;
 #if MACO_SCRIPT_MAP
-    for (unsigned i = 0; i < (CONSOLE_MAP_COUNT ? CONSOLE_MAP_COUNT : 1); i++) {
+    for (i = 0; i < (CONSOLE_MAP_COUNT ? CONSOLE_MAP_COUNT : 1); i++) {
         script_map_pixels[i] = NULL;
         script_map_ready[i] = 0;
     }
 #endif
-    for (unsigned i = 0; i < 256; i++) sprite_image[i] = 0xffff;
-    for (unsigned i = 0; i < CONSOLE_ASSET_COUNT; i++)
-        if (console_assets[i].type == 1 && console_assets[i].id < 256)
+    for (i = 0; i < 256; i++) sprite_image[i] = 0xffff;
+#ifdef MACONDO_NATIVE_POKEMINI
+    for (i = 0; i < 256; i++) sprite_image_pm[i] = 0xffu;
+    for (i = 0; i < CONSOLE_IMAGE_COUNT; i++) pm_image_lookup[i] = &console_images[i];
+#if CONSOLE_MAP_COUNT > 0
+    pm_map_image0 = pm_image_lookup[console_native_map_image[0]];
+#endif
+#if CONSOLE_MAP_COUNT > 1
+    pm_map_image1 = pm_image_lookup[console_native_map_image[1]];
+#endif
+#endif
+    for (i = 0; i < CONSOLE_ASSET_COUNT; i++)
+        if (console_assets[i].type == 1 && console_assets[i].id < 256) {
             sprite_image[console_assets[i].id] = console_assets[i].image;
+#ifdef MACONDO_NATIVE_POKEMINI
+            if (console_assets[i].image < 255)
+                sprite_image_pm[console_assets[i].id] = (uint8_t)console_assets[i].image;
+#endif
+        }
 #ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
     /* Native Dreamcast assets live in GRAPHICS.BIN, not linked ROM arrays. */
     graphics_ready = console_disc_graphics_init();
@@ -258,26 +329,112 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
         return solid == 0xFF ? 0 : solid;
     }
 #endif
+#ifdef MACONDO_NATIVE_TI99
+    {
+        static const uint8_t solid_bits[8] = {1u,2u,4u,8u,16u,32u,64u,128u};
+        unsigned cell = (unsigned)((y >> 4) * 40 + (x >> 4));
+        uint8_t packed = console_maps[level].solid[cell >> 3];
+        return (packed & solid_bits[cell & 7u]) ? 1u : 0u;
+    }
+#else
     return console_maps[level].solid[(y >> 4) * 40 + (x >> 4)];
+#endif
 }
-void plat_begin_frame(void) { sprite_count = text_count = 0; }
+void plat_begin_frame(void) {
+    sprite_count = text_count = 0;
+    sprite_graph_cursor = sprite_graph_queue;
+    sprite_flip_cursor = sprite_flip_queue;
+    sprite_x_cursor = sprite_x_queue;
+    sprite_y_cursor = sprite_y_queue;
+    text_string_cursor = text_string_queue;
+    text_value_cursor = text_value_queue;
+    text_x_cursor = text_x_queue;
+    text_y_cursor = text_y_queue;
+    text_number_cursor = text_number_queue;
+}
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
-    if (sprite_image[graph] == 0xffff || sprite_count == CONSOLE_SPRITE_CAP) return;
-    sprites[sprite_count].graph = graph; sprites[sprite_count].flip = flip;
-    sprites[sprite_count].x = x;
-    sprites[sprite_count++].y = y;
+    if (SPRITE_IMAGE_MISSING(graph) || sprite_count >= CONSOLE_SPRITE_CAP) return;
+    *sprite_graph_cursor++ = graph;
+    *sprite_flip_cursor++ = flip;
+    *sprite_x_cursor++ = x;
+    *sprite_y_cursor++ = y;
+    sprite_count++;
 }
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
     if (!text || text_count == 16) return;
-    texts[text_count].text = text; texts[text_count].number = 0;
-    texts[text_count].x = x; texts[text_count++].y = y;
+    *text_string_cursor++ = text;
+    *text_value_cursor++ = 0;
+    *text_number_cursor++ = 0;
+    *text_x_cursor++ = x;
+    *text_y_cursor++ = y;
+    text_count++;
 }
 void maco_draw_int(int16_t value, int16_t x, int16_t y) {
     if (text_count == 16) return;
-    texts[text_count].number = 1; texts[text_count].value = value;
-    texts[text_count].x = x; texts[text_count++].y = y;
+    *text_string_cursor++ = NULL;
+    *text_number_cursor++ = 1;
+    *text_value_cursor++ = value;
+    *text_x_cursor++ = x;
+    *text_y_cursor++ = y;
+    text_count++;
 }
 static void draw_map(int16_t scroll) {
+#ifdef MACONDO_NATIVE_GW_STM32
+    /* The Game & Watch firmware bank is small, so map cells stay compact.
+       The 640x240 RGB565 map is assembled from tiles once per level in an AXI
+       SRAM cache and each frame just copies the visible 320x240 window. */
+    if (maco_platform_level < CONSOLE_MAP_COUNT) {
+        static uint8_t cached_level = 0xFFu;
+        const ConsoleMap *map = &console_maps[maco_platform_level];
+        ConsoleCanvas canvas = console_video_canvas();
+        uint16_t *cache = gw_stm32_map_cache();
+        int max_scroll = (int)map->width * 16 - (int)MACO_VIEW_W;
+        unsigned y, x;
+        if (max_scroll < 0) max_scroll = 0;
+        if (scroll < 0) scroll = 0;
+        if (scroll > max_scroll) scroll = max_scroll;
+        if (cache && canvas.pixels) {
+            if (cached_level != maco_platform_level) {
+                const uint16_t sky = (uint16_t)((11u << 11) | (22u << 6) |
+                                                ((22u << 1) & 32u) | 31u);
+                ConsoleCanvas cache_canvas;
+                cache_canvas.pixels = cache;
+                cache_canvas.width = 640u;
+                cache_canvas.height = 240u;
+                cache_canvas.stride = 640u;
+                cache_canvas.format = CONSOLE_RGB565;
+                for (y = 0; y < 240u; y++) {
+                    uint16_t *row = cache + y * 640u;
+                    for (x = 0; x < 640u; x++) row[x] = sky;
+                }
+                for (y = 0; y < map->height; y++) {
+                    for (x = 0; x < map->width; x++) {
+                        uint32_t value = map->cells[y * map->width + x];
+                        unsigned ident = value & 0x00FFFFFFu;
+                        const ConsoleImage *tile;
+                        uint8_t flip = 0;
+                        if (!ident || ident > CONSOLE_IMAGE_COUNT) continue;
+                        tile = &console_images[ident - 1];
+                        if (!tile->pixels || tile->width < 16 || tile->height < 16) continue;
+                        if (value & 0x80000000u) flip |= 1;
+                        if (value & 0x40000000u) flip |= 2;
+                        console_raster_image(cache_canvas, tile, 0, 0, 16, 16,
+                                             (int16_t)(x * 16), (int16_t)(y * 16), flip);
+                    }
+                }
+                cached_level = (uint8_t)maco_platform_level;
+            }
+            for (y = 0; y < MACO_VIEW_H; y++) {
+                const uint16_t *src = cache + y * 640u + (unsigned)scroll;
+                uint16_t *dst = canvas.pixels + y * canvas.stride;
+                for (x = 0; x < MACO_VIEW_W; x++) dst[x] = src[x];
+            }
+        }
+    }
+    return;
+#elif defined(MACONDO_NATIVE_TI99)
+    console_video_map_level(maco_platform_level, scroll);
+#else
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active && maco_platform_level < CONSOLE_MAP_COUNT &&
         script_map_ready[maco_platform_level]) {
@@ -298,6 +455,13 @@ static void draw_map(int16_t scroll) {
         ? (uint16_t)(CONSOLE_IMAGE_COUNT - CONSOLE_MAP_COUNT + maco_platform_level)
         : 0;
     const ConsoleImage *image = &console_images[map_image];
+#elif defined(MACONDO_NATIVE_POKEMINI)
+    const ConsoleImage *image;
+    if (maco_platform_level == 0) image = pm_map_image0;
+#if CONSOLE_MAP_COUNT > 1
+    else if (maco_platform_level == 1) image = pm_map_image1;
+#endif
+    else return;
 #else
     const ConsoleImage *image = &console_images[console_native_map_image[maco_platform_level]];
 #endif
@@ -344,11 +508,31 @@ static void draw_map(int16_t scroll) {
     console_video_map(image, scroll);
     return;
 #endif
+#ifdef MACONDO_NATIVE_NGAGE
+    console_video_map(image, scroll);
+    return;
+#endif
 #ifdef MACONDO_NATIVE_ASTROCADE
     console_video_map(image, scroll);
     return;
 #endif
-#if !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_ASTROCADE)
+#ifdef MACONDO_NATIVE_LOOPY
+    console_video_map(image, scroll);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_COCO
+    console_video_map(image, scroll);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_POKEMINI
+    console_video_map(image, scroll);
+    return;
+#endif
+#ifdef MACONDO_NATIVE_TI99
+    console_video_map(image, scroll);
+    return;
+#endif
+#if !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_NGAGE) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_TI99)
     if (!image->pixels) return;
     ConsoleCanvas canvas = console_video_canvas();
     if (!canvas.pixels) return;
@@ -359,13 +543,14 @@ static void draw_map(int16_t scroll) {
 #endif
 #endif
 #endif
+#endif
 }
 static void overlay(void) {
 #ifdef MACONDO_NATIVE_CDI
     console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
 #elif defined(MACONDO_NATIVE_3DO)
     if (fade_alpha) console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
-#elif defined(MACONDO_NEOGEO) || defined(MACONDO_NATIVE_PLAYDATE) || defined(MACONDO_NATIVE_ASTROCADE)
+#elif defined(MACONDO_NEOGEO) || defined(MACONDO_NATIVE_PLAYDATE) || defined(MACONDO_NATIVE_ASTROCADE) || defined(MACONDO_NATIVE_LOOPY) || defined(MACONDO_NATIVE_COCO) || defined(MACONDO_NATIVE_POKEMINI) || defined(MACONDO_NATIVE_TI99)
     console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
 #else
     if (!fade_alpha) return;
@@ -446,8 +631,8 @@ static const ConsoleImage* background_image_layer(uint8_t layer) {
     if (!graphics_ready) return NULL;
 #endif
     uint8_t id = layer < MACO_BACKGROUND_LAYERS ? maco_background_ids[layer] : 0;
-    if (!maco_background_ready_layer(layer) || sprite_image[id] == 0xffff) return NULL;
-    return &console_images[sprite_image[id]];
+    if (!maco_background_ready_layer(layer) || SPRITE_IMAGE_MISSING(id)) return NULL;
+    return &console_images[SPRITE_IMAGE_LOOKUP(id)];
 }
 static const ConsoleImage* background_image(void) { return background_image_layer(0); }
 /* Transparent sky strips repeat horizontally. Layer 0 moves at half the camera
@@ -455,9 +640,11 @@ static const ConsoleImage* background_image(void) { return background_image_laye
 static void draw_parallax(int16_t scroll) {
     int layer;
     for (layer = MACO_BACKGROUND_LAYERS - 1; layer >= 0; --layer) {
-        const ConsoleImage* image = background_image_layer((uint8_t)layer);
+        const ConsoleImage* image;
+        int16_t offset;
+        image = background_image_layer((uint8_t)layer);
         if (!image || !image->width || image->height >= 240) continue;
-        int16_t offset = (int16_t)((uint16_t)(scroll / (2 << layer)) % image->width);
+        offset = (int16_t)((uint16_t)(scroll / (2 << layer)) % image->width);
         console_video_image(image, 0, 0, image->width, image->height, -offset, 0, 0);
         if (offset) console_video_image(image, 0, 0, image->width, image->height,
                                         (int16_t)(image->width - offset), 0, 0);
@@ -469,6 +656,7 @@ static void draw_parallax(int16_t scroll) {
    layer without requiring per-tile submissions. */
 static void draw_scroll(void) {
     const ConsoleImage* image;
+    int y, x;
     if (!scroll_active) return;
     if (scroll_type == 1) {
         const ConsoleAsset* asset = console_asset(scroll_id, 1);
@@ -482,8 +670,12 @@ static void draw_scroll(void) {
         if (!graphics_ready || scroll_id >= CONSOLE_MAP_COUNT) return;
         image = &console_images[CONSOLE_IMAGE_COUNT - CONSOLE_MAP_COUNT + scroll_id];
 #else
-        if (scroll_id >= CONSOLE_MAP_COUNT) return;
-        if (!maco_res[maco_map_res[scroll_id]]) { scroll_active = 0; return; }
+        {
+            volatile uint8_t res_index;
+            if (scroll_id >= CONSOLE_MAP_COUNT) return;
+            res_index = maco_map_res[scroll_id];
+            if (!maco_res[res_index]) { scroll_active = 0; return; }
+        }
         image = &console_images[console_native_map_image[scroll_id]];
 #endif
     } else {
@@ -492,8 +684,8 @@ static void draw_scroll(void) {
     if (!image->pixels || !image->width || !image->height) return;
     scroll_x = (int16_t)wrap_coordinate(scroll_x + scroll_speed_x, image->width);
     scroll_y = (int16_t)wrap_coordinate(scroll_y + scroll_speed_y, image->height);
-    for (int y = -scroll_y; y < MACO_VIEW_H; y += image->height)
-        for (int x = -scroll_x; x < MACO_VIEW_W; x += image->width)
+    for (y = -scroll_y; y < MACO_VIEW_H; y += image->height)
+        for (x = -scroll_x; x < MACO_VIEW_W; x += image->width)
             console_video_image(image, 0, 0, image->width, image->height,
                                 (int16_t)x, (int16_t)y, 0);
 }
@@ -524,10 +716,31 @@ static void draw_font_text(const char* text, int16_t x, int16_t y) {
 
 
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
+#if !defined(MACONDO_NATIVE_TI99) || MACO_ENABLE_BACKGROUND
+    const ConsoleImage *background;
+    bool parallax;
+    uint8_t layer;
+#endif
+    unsigned i;
+    uint8_t next;
+#ifndef MACONDO_NATIVE_POKEMINI
     if (fade_left) {
         fade_left--;
+#ifdef MACONDO_NATIVE_TI99
+        {
+            uint16_t left = fade_left;
+            uint16_t frames = fade_frames ? fade_frames : 1u;
+            uint16_t alpha;
+            if (left > 255u) left = 255u;
+            alpha = (uint16_t)((uint16_t)(left * 255u) / frames);
+            if (alpha > 255u) alpha = 255u;
+            fade_alpha = fade_target ? 255u - alpha : alpha;
+        }
+#else
         fade_alpha = fade_target ? 255 - (uint32_t)fade_left * 255 / fade_frames : (uint32_t)fade_left * 255 / fade_frames;
+#endif
     }
+#endif
 #ifdef MACONDO_NATIVE_NDS
     {
         const ConsoleImage* cover = NULL;
@@ -539,50 +752,130 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (!cover || !cover->pixels || cover->width < MACO_VIEW_W || cover->height < MACO_VIEW_H)
             console_video_begin();
     }
+#elif defined(MACONDO_NATIVE_POKEMINI)
+    /* Full-screen map blits overwrite the whole 96x64 buffer, so clearing
+     * first only wastes S1C88 cycles. */
+    if (!(tiled && maco_platform_level < CONSOLE_MAP_COUNT))
+        console_video_begin();
+#elif defined(MACONDO_NATIVE_GW_STM32)
+    /* The compact tilemap renderer overwrites the full 320x240 canvas from
+     * the cached map, so only non-tilemap frames need a clear. */
+    if (!(tiled && maco_platform_level < CONSOLE_MAP_COUNT))
+        console_video_begin();
 #else
     console_video_begin();
 #endif
 #ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
     if (!graphics_ready) console_video_text("DISC GRAPHICS ERROR", 0, 0, 15);
 #endif
-    const ConsoleImage *background = background_image();
+#if !defined(MACONDO_NATIVE_TI99) || MACO_ENABLE_BACKGROUND
+    background = NULL;
+    parallax = false;
+#ifdef MACONDO_NATIVE_POKEMINI
+    if (maco_background_count) {
+#endif
+    background = background_image();
     /* Short images are parallax strips; 320x240 images keep the historical
      * full-frame background behavior. */
-    bool parallax = false;
-    for (uint8_t layer = 0; layer < MACO_BACKGROUND_LAYERS; ++layer) {
+    for (layer = 0; layer < MACO_BACKGROUND_LAYERS; ++layer) {
         const ConsoleImage *strip = background_image_layer(layer);
         if (strip && strip->height < 240) parallax = true;
     }
     if (background && !(scroll_active && scroll_type == 1) && (!tiled || background->height >= 240))
         console_video_image(background, 0, 0, background->width, background->height, 0, 0, 0);
+#ifdef MACONDO_NATIVE_POKEMINI
+    }
+#endif
+#endif
+#if !defined(MACONDO_NATIVE_TI99) || MACO_ENABLE_SCROLL
     if (scroll_active) draw_scroll();
+#endif
 #ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
     if (graphics_ready && tiled && maco_platform_level < CONSOLE_MAP_COUNT) draw_map(scroll_x);
 #else
     if (tiled && maco_platform_level < CONSOLE_MAP_COUNT) draw_map(scroll_x);
 #endif
+#if !defined(MACONDO_NATIVE_TI99) || MACO_ENABLE_BACKGROUND
     if (tiled && parallax) draw_parallax(scroll_x);
-    for (unsigned i = 0; i < sprite_count; i++) {
-        const ConsoleImage *image = &console_images[sprite_image[sprites[i].graph]];
-        console_video_image(image, 0, 0, image->width, image->height,
-                            sprites[i].x - (image->width / 2), sprites[i].y - (image->height / 2),
-                            sprites[i].flip);
-    }
-    for (unsigned i = 0; i < text_count; i++) {
-        char buf[7]; const char *str = texts[i].text;
-        if (texts[i].number) {
-            uint16_t v = texts[i].value < 0 ? -(uint16_t)texts[i].value : texts[i].value;
-            unsigned n = 6; buf[n] = 0;
-            do { buf[--n] = '0' + v % 10; v /= 10; } while (v);
-            if (texts[i].value < 0) buf[--n] = '-';
-            str = buf + n;
+#endif
+    {
+        const uint8_t *pg = sprite_graph_queue;
+        const uint8_t *pf = sprite_flip_queue;
+        const int16_t *px = sprite_x_queue;
+        const int16_t *py = sprite_y_queue;
+        for (i = 0; i < sprite_count; i++) {
+            uint8_t graph = *pg++;
+            uint8_t sflip = *pf++;
+            int16_t sx = *px++;
+            int16_t sy = *py++;
+#ifdef MACONDO_NATIVE_TI99
+            console_video_sprite((uint16_t)SPRITE_IMAGE_LOOKUP(graph), sx, sy, sflip);
+#else
+            const ConsoleImage *image = &console_images[SPRITE_IMAGE_LOOKUP(graph)];
+#ifdef MACONDO_NATIVE_POKEMINI
+            console_video_sprite_pm(image, sx, sy, sflip);
+#else
+            console_video_image(image, 0, 0, image->width, image->height,
+                                sx - (image->width / 2),
+                                sy - (image->height / 2), sflip);
+#endif
+#endif
         }
-        if (font_id) draw_font_text(str, texts[i].x, texts[i].y);
-        else console_video_text(str, texts[i].x, texts[i].y, 15);
     }
+    {
+        const uint8_t *pn = text_number_queue;
+        const int16_t *pv = text_value_queue;
+        const int16_t *px = text_x_queue;
+        const int16_t *py = text_y_queue;
+        const char *const *ps = text_string_queue;
+        for (i = 0; i < text_count; i++) {
+            const char *str = *ps++;
+            uint8_t is_number = *pn++;
+            int16_t value = *pv++;
+            int16_t tx = *px++;
+            int16_t ty = *py++;
+#ifdef MACONDO_NATIVE_POKEMINI
+            if (is_number) console_video_number(value, tx, ty);
+            else console_video_text_pm(str, tx, ty);
+#elif defined(MACONDO_NATIVE_TI99)
+            {
+                char buf[7];
+                unsigned n = 0;
+                if (is_number) {
+                    uint16_t v = value < 0 ? -(uint16_t)value : value;
+                    unsigned j = 6; buf[j] = 0;
+                    do { buf[--j] = '0' + v % 10; v /= 10; } while (v);
+                    if (value < 0) buf[--j] = '-';
+                    str = buf + j;
+                }
+                while (str[n] && n < sizeof(ti99_text_ram) - 1u) {
+                    ti99_text_ram[n] = str[n];
+                    n++;
+                }
+                ti99_text_ram[n] = 0;
+                console_video_text(ti99_text_ram, tx, ty, 15);
+            }
+#else
+            {
+                char buf[7];
+                if (is_number) {
+                    uint16_t v = value < 0 ? -(uint16_t)value : value;
+                    unsigned n = 6; buf[n] = 0;
+                    do { buf[--n] = '0' + v % 10; v /= 10; } while (v);
+                    if (value < 0) buf[--n] = '-';
+                    str = buf + n;
+                }
+                if (font_id) draw_font_text(str, tx, ty);
+                else console_video_text(str, tx, ty, 15);
+            }
+#endif
+        }
+    }
+#ifndef MACONDO_NATIVE_POKEMINI
     overlay();
+#endif
     console_audio_update(); console_video_present();
-    uint8_t next = console_input_poll();
+    next = console_input_poll();
     pressed = next & ~keys; keys = next;
 }
 void plat_clear_scene(void) { scroll_active = 0; hal_stop_sound_effects(); }

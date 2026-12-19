@@ -1,0 +1,144 @@
+// CRIMSON ALLEY - Module 05: Pickups & Thrown Weapons (Baseball Bat, Knife, Apple).
+// Entity Type 6.
+//   v0 bits 0..1 = weapon_type (WPN_BAT / WPN_KNIFE / WPN_APPLE)
+//   v0 bit  2    = mode (0 = lying on street, 1 = thrown projectile)
+//   v0 bit  3    = dir (0 = right, 1 = left)
+//   v1           = lifetime countdown (frames)
+
+ENTITY WeaponItem {
+    ON_CREATE {
+        if (pickup_req == 2) {
+            pickup_req = 0;
+            v0 = (drop_wpn_type & 3) + 4 + ((atk_dir & 1) << 3);
+            v1 = 45;
+            flip = atk_dir;
+        } else {
+            v0 = (drop_wpn_type & 3);
+            v1 = 480;
+            flip = 0;
+        }
+        if (drop_wpn_type == WPN_BAT) {
+            graph = SPR_WPN_BAT;
+        } else {
+            if (drop_wpn_type == WPN_APPLE) {
+                graph = SPR_ITEM_APPLE;
+            } else {
+                graph = SPR_WPN_KNIFE;
+            }
+        }
+        drop_wpn_type = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAY) {
+            if ((v0 & 4) != 0) {
+                proj_valid = 0;
+                proj_hit = 0;
+            }
+            if (weapons_alive > 0) {
+                weapons_alive -= 1;
+            }
+            destroy();
+        } else {
+            tmp1 = v0 & 3;
+            tmp2 = (v0 >> 2) & 1;
+
+            if (tmp2 == 1) {
+                if (proj_hit == 1) {
+                    proj_valid = 0;
+                    proj_hit = 0;
+                    if (weapons_alive > 0) {
+                        weapons_alive -= 1;
+                    }
+                    destroy();
+                }
+            }
+
+            if (v1 > 0) {
+                v1 -= 1;
+            }
+
+            if (v1 == 0) {
+                if (tmp2 == 1) {
+                    proj_valid = 0;
+                    proj_hit = 0;
+                }
+                if (weapons_alive > 0) {
+                    weapons_alive -= 1;
+                }
+                destroy();
+            } else {
+                if (tmp2 == 0) {
+                    // Ground pickup
+                    if (tmp1 == WPN_APPLE) {
+                        if (player_hp < PLAYER_MAX_HP) {
+                            if (player_z == 0) {
+                                if (abs(x - player_x) <= 14) {
+                                    if (abs(y - player_ground_y) <= Z_TOLERANCE) {
+                                        player_hp += 8;
+                                        if (player_hp > PLAYER_MAX_HP) {
+                                            player_hp = PLAYER_MAX_HP;
+                                        }
+                                        play_sound(SFX_PICKUP);
+                                        if (weapons_alive > 0) {
+                                            weapons_alive -= 1;
+                                        }
+                                        destroy();
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        if (player_weapon == WPN_NONE) {
+                            if (player_z == 0) {
+                                if (abs(x - player_x) <= 14) {
+                                    if (abs(y - player_ground_y) <= Z_TOLERANCE) {
+                                        player_weapon = tmp1;
+                                        if (tmp1 == WPN_BAT) {
+                                            player_wpn_hits = 4;
+                                        } else {
+                                            player_wpn_hits = 1;
+                                        }
+                                        play_sound(SFX_PICKUP);
+                                        if (weapons_alive > 0) {
+                                            weapons_alive -= 1;
+                                        }
+                                        destroy();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Thrown knife flying horizontally
+                    if ((v0 & 8) == 0) {
+                        x += 4;
+                    } else {
+                        x -= 4;
+                    }
+                    proj_valid = 1;
+                    proj_x = x;
+                    proj_y = y;
+                    proj_dir = (v0 >> 3) & 1;
+                    if (x < cam_x) {
+                        proj_valid = 0;
+                        proj_hit = 0;
+                        if (weapons_alive > 0) {
+                            weapons_alive -= 1;
+                        }
+                        destroy();
+                    } else {
+                        if (x > cam_x + VIEW_W) {
+                            proj_valid = 0;
+                            proj_hit = 0;
+                            if (weapons_alive > 0) {
+                                weapons_alive -= 1;
+                            }
+                            destroy();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,431 @@
+// KOMBAT SHRINE - Module 01: Input Buffer, Fighter Stats, Shared Helpers and Match Setup.
+//
+// Entity type reservation:
+//   Macondo gives legacy built-in behaviour to the first three entity types
+//   whenever a tilemap is active (type 0 = platformer player physics, type 1 =
+//   auto-pacer, type 2 = coin updater). Those behaviours corrupted the fighters
+//   on every target (P1 was pushed/gravity-jumped by the engine, CPU moved by
+//   its state timer and StrikeHitbox ran out of order). EngineSlot0..2 are
+//   registered here as entity types 0..2 and are never spawned, so every real
+//   gameplay entity (FighterP1, FighterCPU, StrikeHitbox, Projectile, HitSpark,
+//   MatchDirector) receives an ordinary script-driven type ID >= 3.
+
+FUNCTION reserve_engine_types() {
+    spawn(EngineSlot0, 0, 0);
+    spawn(EngineSlot1, 0, 0);
+    spawn(EngineSlot2, 0, 0);
+}
+
+// Shared melee hitbox spawner for both fighters. Called from FighterP1 /
+// FighterCPU ON_UPDATE, so x/y are the calling fighter's properties.
+// Caller fills sp_hb_owner, sp_hb_dir, sp_hb_dmg, sp_hb_type (bit 4 requests
+// the long-lived Shadow Rush hitbox).
+FUNCTION spawn_melee_hitbox() {
+    if (sp_hb_owner == 0) {
+        if (p1_hb_alive > 0) {
+            return;
+        }
+        p1_hb_alive += 1;
+    } else {
+        if (cpu_hb_alive > 0) {
+            return;
+        }
+        cpu_hb_alive += 1;
+    }
+    tmp1 = x;
+    if (sp_hb_dir == 0) {
+        tmp1 = tmp1 + 12;
+    } else {
+        tmp1 = tmp1 - 12;
+    }
+    tmp2 = y;
+    tmp3 = sp_hb_type & 7;
+    if (tmp3 == HIT_UPPERCUT) {
+        tmp2 = tmp2 - 4;
+    }
+    if (tmp3 == HIT_SWEEP) {
+        tmp2 = tmp2 + 4;
+    }
+    spawn(StrikeHitbox, tmp1, tmp2);
+}
+
+// CPU Shadow Rush helper (sets caller v0 through the entity property).
+FUNCTION start_cpu_rush() {
+    cpu_state = FSTATE_SPECIAL;
+    v0 = 14;
+    if (cpu_dir == 0) {
+        cpu_vx = 4;
+    } else {
+        cpu_vx = -4;
+    }
+    cpu_cd = 28;
+    sp_hb_owner = 1;
+    sp_hb_dir = cpu_dir;
+    sp_hb_dmg = 10 + fighter_stats[(cpu_id << 2) + 2];
+    sp_hb_type = HIT_NORMAL | 16;
+    call(spawn_melee_hitbox);
+    play_sound(SFX_KICK);
+}
+
+// Shared hit reaction for both fighters. Called from FighterP1 / FighterCPU
+// ON_UPDATE, so caller properties x (knockback/pull) and v0 (state timer) are
+// updated directly. The sp_* globals are safe scratch here because spawn
+// handshakes are consumed synchronously by ON_CREATE later in the frame.
+//   in : sp_hb_owner=state, sp_hb_type=hit_type, sp_hb_dir=hit_dir,
+//        sp_hb_dmg=damage, sp_proj_owner=victim_id, sp_proj_type=hp
+//   out: sp_hb_owner=new_state, sp_proj_type=new_hp,
+//        sp_proj_owner=new_vy, sp_proj_dir=new_vx
+FUNCTION apply_fighter_hit() {
+    tmp5 = sp_proj_owner;
+    sp_proj_owner = 0;
+    sp_proj_dir = 0;
+    if (sp_hb_owner == FSTATE_BLOCK) {
+        sp_proj_type = sp_proj_type - 1;
+        if (sp_hb_type == HIT_SPEAR) {
+            // Spear still pulls a blocking opponent
+            sp_hb_owner = FSTATE_HITSTUN;
+            v0 = STUN_HIT;
+            if (sp_hb_dir == 0) {
+                x = x - 14;
+            } else {
+                x = x + 14;
+            }
+            play_sound(SFX_SPECIAL);
+        } else {
+            if (sp_hb_dir == 0) {
+                x = x + 3;
+            } else {
+                x = x - 3;
+            }
+            play_sound(SFX_PUNCH);
+        }
+    } else {
+        sp_proj_type = sp_proj_type - sp_hb_dmg;
+        if (sp_hb_type == HIT_FREEZE) {
+            sp_hb_owner = FSTATE_FROZEN;
+            v0 = STUN_FROZEN;
+            play_sound(SFX_FREEZE);
+        } else {
+            if (sp_hb_type == HIT_SPEAR) {
+                sp_hb_owner = FSTATE_HITSTUN;
+                v0 = STUN_HIT + 8;
+                if (sp_hb_dir == 0) {
+                    x = x - 22;
+                } else {
+                    x = x + 22;
+                }
+                play_sound(SFX_SPECIAL);
+            } else {
+                if (sp_hb_type == HIT_UPPERCUT) {
+                    sp_hb_owner = FSTATE_KNOCKDOWN;
+                    v0 = STUN_KNOCKDOWN;
+                    sp_proj_owner = UPPERCUT_VEL;
+                    if (sp_hb_dir == 0) {
+                        sp_proj_dir = 2;
+                    } else {
+                        sp_proj_dir = -2;
+                    }
+                    shake_timer = 12;
+                    set_fade_color(255, 255, 255);
+                    fade_in(6);
+                    play_sound(SFX_UPPERCUT);
+                } else {
+                    if (sp_hb_type == HIT_SWEEP) {
+                        if (tmp5 == FIGHTER_GORGON) {
+                            sp_hb_owner = FSTATE_HITSTUN;
+                            v0 = 10;
+                            if (sp_hb_dir == 0) {
+                                x = x + 4;
+                            } else {
+                                x = x - 4;
+                            }
+                            play_sound(SFX_KICK);
+                        } else {
+                            sp_hb_owner = FSTATE_KNOCKDOWN;
+                            v0 = STUN_KNOCKDOWN - 6;
+                            sp_proj_owner = -4;
+                            if (sp_hb_dir == 0) {
+                                sp_proj_dir = 2;
+                            } else {
+                                sp_proj_dir = -2;
+                            }
+                            play_sound(SFX_KICK);
+                        }
+                    } else {
+                        sp_hb_owner = FSTATE_HITSTUN;
+                        v0 = STUN_HIT;
+                        if (sp_hb_dir == 0) {
+                            x = x + 5;
+                        } else {
+                            x = x - 5;
+                        }
+                        play_sound(SFX_PUNCH);
+                    }
+                }
+            }
+        }
+    }
+    if (sp_proj_type <= 0) {
+        sp_proj_type = 0;
+        sp_hb_owner = FSTATE_KNOCKDOWN;
+        v0 = STUN_KNOCKDOWN;
+        if (sp_hb_type == HIT_UPPERCUT) {
+            sp_proj_owner = UPPERCUT_VEL;
+        } else {
+            sp_proj_owner = -5;
+        }
+        if (sp_hb_dir == 0) {
+            sp_proj_dir = 2;
+        } else {
+            sp_proj_dir = -2;
+        }
+    }
+}
+
+// Destroy active attack entities and drop pending hit handshakes.
+// Used on round transitions and when FINISH HIM starts (no stray projectile
+// or old hitbox may finish the dizzy opponent or hurt P1 after the KO).
+FUNCTION clear_attack_entities() {
+    destroy_entities(StrikeHitbox);
+    destroy_entities(Projectile);
+    p1_hb_alive = 0;
+    cpu_hb_alive = 0;
+    p1_proj_alive = 0;
+    cpu_proj_alive = 0;
+    p1_hit_dmg = 0;
+    p1_hit_type = 0;
+    p1_hit_dir = 0;
+    cpu_hit_dmg = 0;
+    cpu_hit_type = 0;
+    cpu_hit_dir = 0;
+}
+
+FUNCTION clear_combat_entities() {
+    destroy_entities(FighterP1);
+    destroy_entities(FighterCPU);
+    call(clear_attack_entities);
+    destroy_entities(HitSpark);
+    fx_alive = 0;
+    p1_state = FSTATE_IDLE;
+    cpu_state = FSTATE_IDLE;
+}
+
+FUNCTION init_fighter_stats() {
+    // 4 fighters x 4 stats: [0]=max_hp, [1]=walk_spd, [2]=dmg_bonus, [3]=proj_type
+    // 0: Kaze (Balanced Monk)
+    fighter_stats[0] = 100;
+    fighter_stats[1] = 2;
+    fighter_stats[2] = 0;
+    fighter_stats[3] = PROJ_FIREBALL;
+
+    // 1: Viper (Spectre Ninja - Spear pull)
+    fighter_stats[4] = 96;
+    fighter_stats[5] = 2;
+    fighter_stats[6] = 1;
+    fighter_stats[7] = PROJ_SPEAR;
+
+    // 2: Frost (Glacial Warrior - Ice Orb freeze)
+    fighter_stats[8] = 98;
+    fighter_stats[9] = 2;
+    fighter_stats[10] = 0;
+    fighter_stats[11] = PROJ_ICE;
+
+    // 3: Gorgon (Heavy Sub-Boss - Sweep immune, high HP/DMG)
+    fighter_stats[12] = 120;
+    fighter_stats[13] = 1;
+    fighter_stats[14] = 3;
+    fighter_stats[15] = PROJ_BOULDER;
+}
+
+FUNCTION clear_input_buffer() {
+    tmp1 = 0;
+    while (tmp1 < 16) {
+        p1_input_buf[tmp1] = 0;
+        tmp1 += 1;
+    }
+    cmd_detected = CMD_NONE;
+}
+
+FUNCTION push_input_buffer() {
+    tmp1 = 15;
+    while (tmp1 > 0) {
+        p1_input_buf[tmp1] = p1_input_buf[tmp1 - 1];
+        tmp1 -= 1;
+    }
+    tmp2 = 0;
+    if (key_down(UP)) {
+        tmp2 = tmp2 | 1;
+    }
+    if (key_down(DOWN)) {
+        tmp2 = tmp2 | 2;
+    }
+    if (key_down(LEFT)) {
+        tmp2 = tmp2 | 4;
+    }
+    if (key_down(RIGHT)) {
+        tmp2 = tmp2 | 8;
+    }
+    if (key_down(FIRE)) {
+        tmp2 = tmp2 | 16;
+    }
+    if (key_down(ESC)) {
+        tmp2 = tmp2 | 32;
+    }
+    if (key_down(ENTER)) {
+        tmp2 = tmp2 | 64;
+    }
+    p1_input_buf[0] = tmp2;
+}
+
+// Reads p1_input_buf[16] and writes result to cmd_detected.
+// Motions are evaluated relative to P1 facing (p1_dir 0 = right, 1 = left):
+//   Down -> Forward + Punch : projectile special
+//   Down + Punch            : uppercut
+//   Back -> Forward + Kick  : Shadow Rush
+//   Back + Kick             : sweep
+FUNCTION detect_special_cmd() {
+    cmd_detected = CMD_NONE;
+    // tmp1 = forward mask, tmp2 = back mask
+    if (p1_dir == 0) {
+        tmp1 = 8;
+        tmp2 = 4;
+    } else {
+        tmp1 = 4;
+        tmp2 = 8;
+    }
+
+    if (key_pressed(FIRE)) {
+        // Scan newest -> oldest: find a recent forward press, then an older down.
+        tmp3 = 0;
+        tmp4 = 0;
+        tmp5 = 0;
+        while (tmp3 < 12) {
+            if (tmp4 == 0) {
+                if ((p1_input_buf[tmp3] & tmp1) != 0) {
+                    if (tmp3 < 6) {
+                        tmp4 = 1;
+                    }
+                }
+            } else {
+                if ((p1_input_buf[tmp3] & 2) != 0) {
+                    tmp5 = 1;
+                }
+            }
+            tmp3 += 1;
+        }
+        if (tmp5 != 0) {
+            cmd_detected = CMD_PROJ;
+        } else {
+            if (key_down(DOWN)) {
+                cmd_detected = CMD_UPPERCUT;
+            }
+        }
+    } else {
+        if (key_pressed(ESC)) {
+            // Scan newest -> oldest: recent forward press, then an older back.
+            tmp3 = 0;
+            tmp4 = 0;
+            tmp5 = 0;
+            while (tmp3 < 12) {
+                if (tmp4 == 0) {
+                    if ((p1_input_buf[tmp3] & tmp1) != 0) {
+                        if (tmp3 < 6) {
+                            tmp4 = 1;
+                        }
+                    }
+                } else {
+                    if ((p1_input_buf[tmp3] & tmp2) != 0) {
+                        tmp5 = 1;
+                    }
+                }
+                tmp3 += 1;
+            }
+            if (tmp5 != 0) {
+                cmd_detected = CMD_RUSH;
+            } else {
+                if ((p1_input_buf[0] & tmp2) != 0) {
+                    cmd_detected = CMD_SWEEP;
+                }
+            }
+        }
+    }
+}
+
+// Resolves sprite ID into tmp3 given tmp1 = fighter_id, tmp2 = fstate.
+// Sprites are laid out as: base = 12 + id*4, +0 idle, +1 walk/jump, +2 atk, +3 hurt.
+FUNCTION resolve_fighter_sprite() {
+    tmp4 = 12 + (tmp1 << 2);
+    tmp3 = tmp4;
+    if (tmp2 == FSTATE_WALK) {
+        tmp3 = tmp4 + 1;
+    }
+    if (tmp2 == FSTATE_JUMP) {
+        tmp3 = tmp4 + 1;
+    }
+    if (tmp2 >= FSTATE_PUNCH) {
+        if (tmp2 <= FSTATE_SPECIAL) {
+            tmp3 = tmp4 + 2;
+        }
+    }
+    if (tmp2 >= FSTATE_HITSTUN) {
+        if (tmp2 <= FSTATE_DIZZY) {
+            tmp3 = tmp4 + 3;
+        }
+    }
+}
+
+// Four-stage arcade ladder: three rotating non-Gorgon fighters and Gorgon
+// as the final sub-boss / mirror boss at STG 4.
+FUNCTION select_stage_cpu() {
+    if (arcade_stage >= 3) {
+        cpu_id = FIGHTER_GORGON;
+    } else {
+        if (p1_id < FIGHTER_GORGON) {
+            tmp1 = p1_id + 1;
+        } else {
+            tmp1 = 0;
+        }
+        tmp1 = (tmp1 + arcade_stage) % 3;
+        cpu_id = tmp1;
+    }
+}
+
+FUNCTION start_next_round() {
+    call(clear_combat_entities);
+    call(clear_input_buffer);
+    round_timer = ROUND_TIME_INIT;
+    sec_accum = 0;
+    fatal_finish = 0;
+    flawless_p1 = 1;
+    spawn(FighterP1, ARENA_LEFT + 32, GROUND_Y);
+    spawn(FighterCPU, ARENA_RIGHT - 32, GROUND_Y);
+    game_state = STATE_INTRO;
+    state_timer = 75;
+}
+
+// ---------------------------------------------------------------------------
+// Dummy blueprints reserving legacy engine entity types 0..2 (never spawned).
+// ---------------------------------------------------------------------------
+ENTITY EngineSlot0 {
+    ON_CREATE {
+        graph = 0;
+        x = 0;
+        y = 0;
+    }
+}
+
+ENTITY EngineSlot1 {
+    ON_CREATE {
+        graph = 0;
+        x = 0;
+        y = 0;
+    }
+}
+
+ENTITY EngineSlot2 {
+    ON_CREATE {
+        graph = 0;
+        x = 0;
+        y = 0;
+    }
+}

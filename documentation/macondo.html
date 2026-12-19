@@ -644,7 +644,7 @@ WORLD {
       <tr><td><code>float</code></td><td><code>float speed=1.5;</code></td><td>Decimal scalar. GBA/Genesis use fixed precision of two decimal places in P-code.</td></tr>
       <tr><td><code>double</code></td><td><code>double precision=3.14159;</code></td><td>Scalar and persistable, depending on the types supported by the port.</td></tr>
       <tr><td><code>string</code></td><td><code>string title="Game";</code></td><td>Text for HUD and persistence. On capable ports it reserves a writable buffer.</td></tr>
-      <tr><td><code>int nombre[N]</code></td><td><code>int board[128];</code></td><td>Global array of 16-bit integers. Desktop and every native AOT target except Nano; without initializers and without <code>+=</code> indexed. Each exporter applies its cell budget (commonly 64 cells on 8-bit ports and GBA, 512 on Neo Geo, 1024 on Genesis, up to 4096 on 32-bit ports).</td></tr>
+      <tr><td><code>int nombre[N]</code></td><td><code>int board[128];</code></td><td>Global array of 16-bit integers. Desktop and every native AOT target except Nano; without initializers and without <code>+=</code> indexed. Each exporter applies its cell budget (64 cells on standard 8-bit/GBA, 512 on MSX and Neo Geo, 1024 on NES MMC3 PRG-RAM, WonderSwan and Genesis, up to 4096 on 32-bit ports).</td></tr>
     </tbody>
   </table></div>
 
@@ -961,7 +961,8 @@ unload_resource(sprite, SPR_COIN);</code></pre>
   <ul>
     <li>On desktop, the executable contains P-code and declared resources compressed with DEFLATE. The runtime decompresses them in memory; you do not need an <code>assets</code> folder next to the executable. Distribute <code>raylib.dll</code> with Windows games.</li>
     <li>For <code>ASSET tiled</code> the JSON/TMJ/TMX, the external TSJ tilesets and their PNG images are included.</li>
-    <li>GBA and Genesis generate build-specific headers and manifests, validate the resource budget before compiling, and check the final ROM size before publishing. A ROM that is too large is not published.</li>
+    <li>GBA and Genesis generate build-specific headers and manifests, validate the resource budget before compiling, and check the final ROM size before publishing (up to 32 MiB on GBA, 8 MiB on SNES/Genesis, and 2.5 MiB on PC Engine HuCard).</li>
+    <li><strong>Automatic cartridge expansion:</strong> when an 8-bit project exceeds its unbanked window or internal RAM, Macondo automatically upgrades to banked mappers—<strong>MBC5 + 32 KiB Cart-RAM</strong> (up to 8 MiB) on GB/GBC, <strong>Sega Mapper</strong> (up to 4 MiB) on SMS/GG, and <strong>MMC3 + 8 KiB PRG-RAM</strong> (up to 512 KiB PRG and 1,024 array cells) on NES.</li>
     <li>On PS1 the converted data resides on the CD; loading allocates VRAM or SPU memory and unloading frees that space. CD reads are synchronous and can pause the game.</li>
     <li>On SNES, ROM and VRAM/SPC positions are static: the logical load/unload state is native, but unloading does not reclaim physical memory.</li>
   </ul>
@@ -1012,7 +1013,7 @@ spawn(Player, 32, 200);</code></pre>
 
 <section id="arreglos">
   <h2>Arrays, expressions and functions</h2>
-  <p>Arrays and <code>FUNCTION</code>/<code>call</code> are available on desktop and on every native AOT target except the Nano runtime (Atari 2600, Vectrex and Intellivision reject arrays). The compiler and exporters apply a per-port array budget: 64 cells on 8-bit AOT ports and GBA, 512 on Neo Geo, 1024 on Genesis, and up to 4096 on the other 32-bit targets. Native AOT translators emit parameterless functions as C functions; recursion is rejected and nesting is limited to eight levels. The desktop VM allows recursion up to depth 16.</p>
+  <p>Arrays and <code>FUNCTION</code>/<code>call</code> are available on desktop and on every native AOT target except the Nano runtime (Atari 2600, Vectrex and Intellivision reject arrays). The compiler and exporters apply a per-port array budget: 64 cells on standard 8-bit AOT ports and GBA, 512 on MSX and Neo Geo, 1024 on NES MMC3 PRG-RAM, WonderSwan and Genesis, and up to 4096 on the other 32-bit targets. Native AOT translators emit parameterless functions as C functions; recursion is rejected and nesting is limited to eight levels. The desktop VM allows recursion up to depth 16.</p>
 
   <pre><code>int board[128];
 int index=0;
@@ -1045,7 +1046,7 @@ WORLD {
     </tbody>
   </table></div>
 
-  <p>On native ports, arrays are sized per game: <code>native_aot.required_array_cells()</code> and <code>MACONDO_ARRAY_CELLS</code> reserve only the declared cells (minimum one). Exporters reject projects that exceed their budget: 64 cells on 8-bit targets and GBA, 512 on Neo Geo, 1024 on Genesis, and up to 4096 on the other 32-bit targets.</p>
+  <p>On native ports, arrays are sized per game: <code>native_aot.required_array_cells()</code> and <code>MACONDO_ARRAY_CELLS</code> reserve only the declared cells (minimum one). Exporters reject projects that exceed their budget: 64 cells on standard 8-bit targets and GBA, 512 on MSX and Neo Geo, 1024 on NES MMC3 PRG-RAM, WonderSwan and Genesis, and up to 4096 on the other 32-bit targets.</p>
 </section>
 
 <section id="matematicas">

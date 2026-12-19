@@ -590,7 +590,560 @@ def _write_astrocade_assets(declarations, project, images, assets, maps, native_
     return payload
 
 
-def compile_assets(source, data, project, port, java=None, native_maps=False):
+def _write_loopy_assets(declarations, project, images, assets, maps, native_map_images,
+                        script_tiles, source=None):
+    """Emit 8bpp paletted assets for the Casio Loopy 256x224 bitmap layer.
+
+    Index 0 is transparent/backdrop, index 1 is the diagnostic white used by
+    text and the remaining entries are the project's opaque RGB555 colours.
+    All pixels are stored as flat uint8_t rows in cartridge ROM; sprites and
+    fonts are copied by the backend into a RAM canvas before DMA blitting it
+    into a VDP bitmap page.
+    """
+    from collections import Counter
+    counts = Counter()
+    for item in images:
+        counts.update(pixel for pixel in item['pixels'] if pixel & 1)
+
+    def channels(pixel):
+        return (pixel >> 11) & 31, (pixel >> 6) & 31, (pixel >> 1) & 31
+
+    white = 0xFFFF
+    colors = []
+    for value, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        if value == white:
+            continue
+        if len(colors) >= 254:
+            break
+        colors.append(value)
+    color_map = {white: 1}
+    exact = {value: index + 2 for index, value in enumerate(colors)}
+    palette_rgb = [channels(value) for value in [white] + colors]
+    for value in counts:
+        if value in exact:
+            color_map[value] = exact[value]
+            continue
+        rgb = channels(value)
+        best, best_distance = 1, None
+        for index, other in enumerate(palette_rgb, 1):
+            distance = sum((a - b) ** 2 for a, b in zip(rgb, other))
+            if best_distance is None or distance < best_distance:
+                best, best_distance = index, distance
+        color_map[value] = best
+
+    palette_words = [0] * 256
+    palette_words[1] = 0x7FFF
+    for index, value in enumerate(colors):
+        r, g, b = channels(value)
+        palette_words[index + 2] = (r << 10) | (g << 5) | b
+
+    defs = ['/* Generated Casio Loopy native assets. */',
+            '#include "game_console_assets.h"', '',
+            'const uint16_t console_loopy_palette[256] = {']
+    for offset in range(0, 256, 16):
+        defs.append('    ' + ','.join(str(value) for value in palette_words[offset:offset + 16]) + ',')
+    defs += ['};', '']
+    image_names = []
+    total_bytes = 0
+    for index, item in enumerate(images):
+        width, height = item['width'], item['height']
+        packed = bytearray(width * height)
+        for pos, pixel in enumerate(item['pixels']):
+            packed[pos] = 0 if not (pixel & 1) else color_map[pixel]
+        name = f'loopy_img_{index}'
+        image_names.append(name)
+        defs.append(f'static const uint8_t {name}[] = {{')
+        for offset in range(0, len(packed), 32):
+            defs.append('    ' + ','.join(str(value) for value in packed[offset:offset + 32]) + ',')
+        defs.append('};')
+        total_bytes += len(packed)
+    defs.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    defs.append('const ConsoleImage console_images[] = {')
+    for index, item in enumerate(images):
+        defs.append(f'    {{{item["width"]},{item["height"]},{image_names[index]},0,0,NULL}},')
+    defs += ['    {0,0,NULL,0,0,NULL}', '};']
+    defs.append('const uint16_t console_script_tiles[] = {' +
+                ','.join(str(value) for value in (script_tiles or [0])) + '};')
+    for index, asset in enumerate(assets):
+        if asset['advances']:
+            defs.append(f'static const uint8_t advances_{index}[] = {{')
+            defs.extend('    ' + ','.join(str(v) for v in asset['advances'][i:i + 24]) + ','
+                        for i in range(0, len(asset['advances']), 24))
+            defs.append('};')
+    defs.append(f'#define CONSOLE_ASSET_COUNT {len(assets)}')
+    defs.append('const ConsoleAsset console_assets[] = {')
+    for index, asset in enumerate(assets):
+        advances = f'advances_{index}' if asset['advances'] else 'NULL'
+        defs.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},{advances}}},')
+    defs += ['    {0,0,0,NULL}', '};']
+    for index, m in enumerate(maps):
+        cells = m['cells'] or [0]
+        defs.append(f'static const uint32_t cells_{index}[{len(cells)}] = {{')
+        defs.extend('    ' + ','.join(str(v) for v in cells[i:i + 12]) + ','
+                    for i in range(0, len(cells), 12))
+        defs.append('};')
+        solid = m['solid'] or [0]
+        defs.append(f'static const uint8_t solid_{index}[{len(solid)}] = {{')
+        defs.extend('    ' + ','.join(str(v) for v in solid[i:i + 24]) + ','
+                    for i in range(0, len(solid), 24))
+        defs.append('};')
+    defs.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
+    if maps:
+        defs.append('const ConsoleMap console_maps[] = {')
+        for index, m in enumerate(maps):
+            defs.append(
+                f'    {{{m["id"]},{m["width"]},{m["height"]},{m["tw"]},{m["th"]},'
+                f'{m["layers"]},cells_{index},solid_{index}}},')
+        defs.append('    {0,0,0,0,0,0,NULL,NULL}')
+        defs.append('};')
+    else:
+        defs.append('const ConsoleMap console_maps[] = { {0,0,0,0,0,0,NULL,NULL} };')
+    defs.append('const uint16_t console_native_map_image[] = {' +
+                ','.join(str(v) for v in (native_map_images or [0])) + '};')
+    defs.append('')
+    (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
+
+    lines = ['#pragma once', '#include "' + os.path.relpath(
+        Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+        project).replace('\\', '/') + '"']
+    lines.append('extern const uint16_t console_loopy_palette[256];')
+    lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    lines.append('extern const ConsoleImage console_images[];')
+    lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
+    lines.append('extern const uint16_t console_script_tiles[];')
+    lines.append(f'#define CONSOLE_ASSET_COUNT {len(assets)}')
+    lines.append('extern const ConsoleAsset console_assets[];')
+    lines.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
+    lines.append('extern const ConsoleMap console_maps[];')
+    lines.append('extern const uint16_t console_native_map_image[];')
+    lines.append('')
+    (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
+
+    from make_console_audio import compile_audio
+    unsupported, audio_bytes = compile_audio(
+        declarations, project, 'loopy',
+        Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
+        source=source)
+    payload = {'images': [{'width': item['width'], 'height': item['height']}
+                          for item in images],
+               'assets': assets, 'maps': len(maps),
+               'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
+               'audio_bytes': audio_bytes, 'format': 'loopy-8bpp'}
+    (project / 'console_assets.json').write_text(
+        json.dumps(payload, separators=(',', ':')), encoding='utf-8')
+    return payload
+
+
+def _write_coco_assets(declarations, project, images, assets, maps, native_map_images,
+                       script_tiles, source=None):
+    """Emit CoCo 3 160x192 4-colour GIME native assets.
+
+    The runtime renders into a 2bpp framebuffer (four pixels per byte, most
+    significant field = leftmost pixel, 40 bytes per row, 7,680 bytes total).
+    Index 0 is the transparent/backdrop colour, index 1 is white and indices
+    2/3 are the two highest-frequency opaque project colours (when maps are
+    present, index 2 keeps the native sky colour).  Native 640x240 maps are
+    not stored as bitmaps: only compact 1-byte tile cells (image index + H/V
+    flip bits), their collision bytes and 16x16 tile images are emitted, so
+    the runtime expands the 640x192 map into CoCo 3 RAM once per level.
+    """
+    from collections import Counter
+
+    counts = Counter()
+    for item in images:
+        counts.update(pixel for pixel in item['pixels'] if pixel & 1)
+
+    def channels(pixel):
+        return (pixel >> 11) & 31, (pixel >> 6) & 31, (pixel >> 1) & 31
+
+    def gime_color(pixel):
+        r, g, b = channels(pixel)
+        r2, g2, b2 = r >> 3, g >> 3, b >> 3
+        return (((r2 & 2) << 4) | ((g2 & 2) << 3) | ((b2 & 2) << 2) |
+                ((r2 & 1) << 2) | ((g2 & 1) << 1) | (b2 & 1))
+
+    white = 0xFFFF
+    sky = (11 << 11) | (22 << 6) | (31 << 1) | 1
+    colors = []
+    if native_map_images and sky in counts:
+        colors.append(sky)
+    for value, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        if value == white or value in colors:
+            continue
+        if len(colors) >= 2:
+            break
+        colors.append(value)
+    while len(colors) < 2:
+        colors.append(0x0001)  # opaque black fallback, usually unused
+    exact = {white: 1, colors[0]: 2, colors[1]: 3}
+    palette_rgb = [(1, channels(white)), (2, channels(colors[0])), (3, channels(colors[1]))]
+
+    def quantized(value):
+        if value in exact:
+            return exact[value]
+        rgb = channels(value)
+        best, best_distance = 1, None
+        for index, other in palette_rgb:
+            distance = sum((a - b) ** 2 for a, b in zip(rgb, other))
+            if best_distance is None or distance < best_distance:
+                best, best_distance = index, distance
+        exact[value] = best
+        return best
+
+    color_map = {value: quantized(value) for value in counts}
+    palette_codes = [0] * 16
+    palette_codes[1] = gime_color(white)
+    palette_codes[2] = gime_color(colors[0])
+    palette_codes[3] = gime_color(colors[1])
+    bg_index = color_map.get(sky, 2) if native_map_images else 0
+
+    used_map_images = set()
+    for m in maps:
+        for cell in (m['cells'] or []):
+            ident = cell & 0xffffff
+            if ident:
+                used_map_images.add(ident - 1)
+
+    def pack_image(item, image_index):
+        width, height = item['width'], item['height']
+        if width & 3:
+            raise ValueError('CoCo asset images require a width divisible by 4')
+        packed = bytearray()
+        pixels = item['pixels']
+        transparent_index = bg_index if image_index in used_map_images else 0
+        for y in range(height):
+            base = y * width
+            for x in range(0, width, 4):
+                value = 0
+                for px in range(4):
+                    pixel = pixels[base + x + px]
+                    index = transparent_index if not (pixel & 1) else color_map[pixel]
+                    value = (value << 2) | (index & 3)
+                packed.append(value)
+        return bytes(packed)
+
+    defs = ['/* Generated CoCo 3 native assets (160x192, 4-colour GIME). */',
+            '#include "game_console_assets.h"', '',
+            'const uint8_t console_coco_palette[16] = {']
+    defs.append('    ' + ','.join(str(value) for value in palette_codes) + ',')
+    defs += ['};', '']
+
+    map_levels = {image_index: level for level, image_index in enumerate(native_map_images)}
+    image_names = []
+    total_bytes = len(palette_codes)
+    for index, item in enumerate(images):
+        if index in map_levels:
+            level = map_levels[index]
+            cells = maps[level]['cells'] or [0]
+            packed = bytearray()
+            for value in cells:
+                ident = value & 0xffffff
+                flags = ((0x80 if value & 0x80000000 else 0) |
+                         (0x40 if value & 0x40000000 else 0))
+                if ident:
+                    if ident > 63:
+                        raise ValueError('CoCo map tile image index exceeds 63')
+                    packed.append(flags | ident)
+                else:
+                    packed.append(0)
+            name = f'coco_cells_{level}'
+            defs.append(f'static const uint8_t {name}[] = {{')
+            for offset in range(0, len(packed), 32):
+                defs.append('    ' + ','.join(str(value) for value in packed[offset:offset + 32]) + ',')
+            defs.append('};')
+            image_names.append(name)
+            total_bytes += len(packed)
+        else:
+            packed = pack_image(item, index)
+            name = f'coco_img_{index}'
+            defs.append(f'static const uint8_t {name}[] = {{')
+            for offset in range(0, len(packed), 32):
+                defs.append('    ' + ','.join(str(value) for value in packed[offset:offset + 32]) + ',')
+            defs.append('};')
+            image_names.append(name)
+            total_bytes += len(packed)
+
+    defs.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    defs.append('const ConsoleImage console_images[] = {')
+    for index, item in enumerate(images):
+        if index in map_levels:
+            defs.append(f'    {{{item["width"]},{item["height"]},{image_names[index]},0,{bg_index},0}},')
+        else:
+            defs.append(f'    {{{item["width"]},{item["height"]},{image_names[index]},0,0,0}},')
+    defs += ['    {0,0,0,0,0,0}', '};']
+    defs.append('const uint16_t console_script_tiles[] = {' +
+                ','.join(str(value) for value in (script_tiles or [0])) + '};')
+    for index, asset in enumerate(assets):
+        if asset['advances']:
+            defs.append(f'static const uint8_t advances_{index}[] = {{')
+            defs.extend('    ' + ','.join(str(v) for v in asset['advances'][i:i + 24]) + ','
+                        for i in range(0, len(asset['advances']), 24))
+            defs.append('};')
+    defs.append(f'#define CONSOLE_ASSET_COUNT {len(assets)}')
+    defs.append('const ConsoleAsset console_assets[] = {')
+    for index, asset in enumerate(assets):
+        advances = f'advances_{index}' if asset['advances'] else '0'
+        defs.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},{advances}}},')
+    defs += ['    {0,0,0,0}', '};']
+    for index, m in enumerate(maps):
+        solid = m['solid'] or [0]
+        defs.append(f'static const uint8_t solid_{index}[{len(solid)}] = {{')
+        for offset in range(0, len(solid), 24):
+            defs.append('    ' + ','.join(str(value) for value in solid[offset:offset + 24]) + ',')
+        defs.append('};')
+    defs.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
+    if maps:
+        defs.append('const ConsoleMap console_maps[] = {')
+        for index, m in enumerate(maps):
+            defs.append(
+                f'    {{{m["id"]},{m["width"]},{m["height"]},{m["tw"]},{m["th"]},'
+                f'{m["layers"]},0,solid_{index}}},')
+        defs.append('    {0,0,0,0,0,0,0,0}')
+        defs.append('};')
+    else:
+        defs.append('const ConsoleMap console_maps[] = { {0,0,0,0,0,0,0,0} };')
+    defs.append('const uint16_t console_native_map_image[] = {' +
+                ','.join(str(value) for value in (native_map_images or [0])) + '};')
+    defs.append('')
+    (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
+
+    lines = ['#pragma once', '#include "' + os.path.relpath(
+        Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+        project).replace('\\', '/') + '"']
+    lines.append('extern const uint8_t console_coco_palette[16];')
+    lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    lines.append('extern const ConsoleImage console_images[];')
+    lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
+    lines.append('extern const uint16_t console_script_tiles[];')
+    lines.append(f'#define CONSOLE_ASSET_COUNT {len(assets)}')
+    lines.append('extern const ConsoleAsset console_assets[];')
+    lines.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
+    lines.append('extern const ConsoleMap console_maps[];')
+    lines.append('extern const uint16_t console_native_map_image[];')
+    lines.append('')
+    (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
+
+    from make_console_audio import compile_audio
+    unsupported, audio_bytes = compile_audio(
+        declarations, project, 'coco',
+        Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
+        source=source)
+    payload = {'images': [{'width': item['width'], 'height': item['height']}
+                          for item in images],
+               'assets': assets, 'maps': len(maps),
+               'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
+               'audio_bytes': audio_bytes, 'format': 'coco-2bpp-4color'}
+    (project / 'console_assets.json').write_text(
+        json.dumps(payload, separators=(',', ':')), encoding='utf-8')
+    return payload
+
+
+def _write_pokemini_assets(declarations, project, images, assets, maps, native_map_images,
+                           script_tiles, source=None, cam_y=0):
+    """Emit Pokemon Mini 96x64 1bpp native assets.
+
+    16x16 sprites are stored as eight pre-shifted vertical phases of three
+    16-byte band strips in PRC frame-buffer bit order. Native 640x240 maps are
+    emitted as eight 640-byte horizontal bands for the fixed MACO_CAM_Y crop,
+    so the runtime map blitter copies 96 contiguous bytes per visible band.
+    """
+    from collections import Counter
+
+    counts = Counter()
+    for item in images:
+        counts.update(pixel for pixel in item['pixels'] if pixel & 1)
+
+    def channels(pixel):
+        return (pixel >> 11) & 31, (pixel >> 6) & 31, (pixel >> 1) & 31
+
+    white = 0xFFFF
+    sky = (11 << 11) | (22 << 6) | (31 << 1) | 1
+    colors = []
+    if native_map_images and sky in counts:
+        colors.append(sky)
+    for value, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        if value == white or value in colors:
+            continue
+        if len(colors) >= 2:
+            break
+        colors.append(value)
+    while len(colors) < 2:
+        colors.append(0x0001)
+    exact = {white: 1, colors[0]: 2, colors[1]: 3}
+    palette_rgb = [(1, channels(white)), (2, channels(colors[0])), (3, channels(colors[1]))]
+
+    def quantized(value):
+        if value in exact:
+            return exact[value]
+        rgb = channels(value)
+        best, best_distance = 1, None
+        for index, other in palette_rgb:
+            distance = sum((a - b) ** 2 for a, b in zip(rgb, other))
+            if best_distance is None or distance < best_distance:
+                best, best_distance = index, distance
+        exact[value] = best
+        return best
+
+    color_map = {value: quantized(value) for value in counts}
+    bg_index = color_map.get(sky, 2) if native_map_images else 0
+    map_levels = {image_index: level for level, image_index in enumerate(native_map_images)}
+
+    def pack_image_bits(item):
+        width, height = item['width'], item['height']
+        stride = (width + 7) // 8
+        packed = bytearray(stride * height)
+        pixels = item['pixels']
+        for y in range(height):
+            base = y * width
+            out = y * stride
+            for x in range(width):
+                if pixels[base + x] & 1:
+                    packed[out + (x >> 3)] |= 0x80 >> (x & 7)
+        return bytes(packed)
+
+    def pack_sprite_phases(item):
+        """Pre-shift a 16x16 sprite for all eight vertical alignments.
+
+        Each phase block is three 16-byte row-band strips (48 bytes): band 0
+        is the target frame-buffer row containing the sprite's top row, band 1
+        the next 8-pixel band and band 2 the third band.  Bit 0 of each byte is
+        the top pixel of the band, matching the PRC frame-buffer layout.
+        """
+        width, height = item['width'], item['height']
+        pixels = item['pixels']
+        packed = bytearray(8 * 48)
+        for phase in range(8):
+            phase_base = phase * 48
+            for band in range(3):
+                out = phase_base + band * 16
+                for x in range(16):
+                    bits = 0
+                    for k in range(8):
+                        sy = band * 8 + k - phase
+                        if 0 <= sy < height and (pixels[sy * width + x] & 1):
+                            bits |= 1 << k
+                    packed[out + x] = bits
+        return bytes(packed)
+
+    map_blobs = {}
+    if native_map_images and (cam_y < 0 or cam_y + 64 > 240 or (cam_y & 7)):
+        raise ValueError('Pokemon Mini map crop must be 8-pixel aligned within 240 rows')
+    for level, image_index in enumerate(native_map_images):
+        item = images[image_index]
+        if item['width'] != 640 or item['height'] != 240:
+            raise ValueError('Pokemon Mini native maps must be 640x240')
+        pixels = item['pixels']
+        blob = bytearray(8 * 640)
+        for row in range(64):
+            wy = cam_y + row
+            dst = (row >> 3) * 640
+            src = wy * 640
+            bit = 1 << (row & 7)
+            for x in range(640):
+                pixel = pixels[src + x]
+                if (pixel & 1) and color_map.get(pixel, bg_index) != bg_index:
+                    blob[dst + x] |= bit
+        map_blobs[image_index] = bytes(blob)
+
+    defs = ['/* Generated Pokemon Mini native assets (96x64, 1bpp PRC tiles). */',
+            '#include "game_console_assets.h"', '#include <stdint.h>', '',
+            'const uint8_t console_pokemini_blocks[] = { 0 };', '']
+
+    image_names = []
+    total_bytes = 0
+    for index, item in enumerate(images):
+        if index in map_levels:
+            packed = map_blobs[index]
+            name = f'pokemini_map_{map_levels[index]}'
+        elif item['width'] == 16 and item['height'] == 16:
+            packed = pack_sprite_phases(item)
+            name = f'pokemini_img_{index}'
+        else:
+            packed = pack_image_bits(item)
+            name = f'pokemini_img_{index}'
+        defs.append(f'static const uint8_t {name}[] = {{')
+        for offset in range(0, len(packed), 16):
+            defs.append('    ' + ','.join(str(v) for v in packed[offset:offset + 16]) + ',')
+        defs.append('};')
+        image_names.append(name)
+        total_bytes += len(packed)
+
+    defs.append('const ConsoleImage console_images[] = {')
+    for index, item in enumerate(images):
+        defs.append(
+            f'    {{{item["width"]},{item["height"]},{image_names[index]},0,0,0}},')
+    defs += ['    {0,0,0,0,0,0}', '};']
+    defs.append('const uint16_t console_script_tiles[] = {' +
+                ','.join(str(value) for value in (script_tiles or [0])) + '};')
+    for index, asset in enumerate(assets):
+        if asset['advances']:
+            defs.append(f'static const uint8_t advances_{index}[] = {{')
+            defs.extend('    ' + ','.join(str(v) for v in asset['advances'][i:i + 16]) + ','
+                        for i in range(0, len(asset['advances']), 16))
+            defs.append('};')
+    defs.append('const ConsoleAsset console_assets[] = {')
+    for index, asset in enumerate(assets):
+        advances = f'advances_{index}' if asset['advances'] else '0'
+        defs.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},{advances}}},')
+    defs += ['    {0,0,0,0}', '};']
+    for index, m in enumerate(maps):
+        solid = m['solid'] or [0]
+        defs.append(f'static const uint8_t solid_{index}[{len(solid)}] = {{')
+        for offset in range(0, len(solid), 16):
+            defs.append('    ' + ','.join(str(v) for v in solid[offset:offset + 16]) + ',')
+        defs.append('};')
+    if maps:
+        defs.append('const ConsoleMap console_maps[] = {')
+        for index, m in enumerate(maps):
+            defs.append(
+                f'    {{{m["id"]},{m["width"]},{m["height"]},{m["tw"]},{m["th"]},'
+                f'{m["layers"]},0,solid_{index}}},')
+        defs.append('    {0,0,0,0,0,0,0,0}')
+        defs.append('};')
+    else:
+        defs.append('const ConsoleMap console_maps[] = { {0,0,0,0,0,0,0,0} };')
+    defs.append('const uint16_t console_native_map_image[] = {' +
+                ','.join(str(value) for value in (native_map_images or [0])) + '};')
+    defs.append('')
+    (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
+
+    header = ['/* Generated Pokemon Mini native asset declarations. */',
+              '#ifndef MACO_POKEMINI_ASSETS_H',
+              '#define MACO_POKEMINI_ASSETS_H',
+              '#include "' + os.path.relpath(
+                  Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+                  project).replace('\\', '/') + '"',
+              '#include <stdint.h>',
+              'extern const uint8_t console_pokemini_blocks[];',
+              '#define POKEMINI_BLOCK_COUNT 1',
+              f'#define CONSOLE_IMAGE_COUNT {len(images)}',
+              'extern const ConsoleImage console_images[];',
+              f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}',
+              'extern const uint16_t console_script_tiles[];',
+              f'#define CONSOLE_ASSET_COUNT {len(assets)}',
+              'extern const ConsoleAsset console_assets[];',
+              f'#define CONSOLE_MAP_COUNT {len(maps)}',
+              'extern const ConsoleMap console_maps[];',
+              'extern const uint16_t console_native_map_image[];',
+              '#endif', '']
+    (project / 'game_console_assets.h').write_text('\n'.join(header), encoding='utf-8')
+
+    from make_console_audio import compile_audio
+    unsupported, audio_bytes = compile_audio(
+        declarations, project, 'pokemini',
+        Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
+        source=source)
+    payload = {'images': [{'width': item['width'], 'height': item['height']}
+                          for item in images],
+               'assets': assets, 'maps': len(maps),
+               'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
+               'audio_bytes': audio_bytes, 'format': 'pokemini-1bpp'}
+    (project / 'console_assets.json').write_text(
+        json.dumps(payload, separators=(',', ':')), encoding='utf-8')
+    return payload
+
+
+def compile_assets(source, data, project, port, java=None, native_maps=False, cam_y=0):
     count = struct.unpack_from('<H', data, 10)[0]
     declarations = []
     for i in range(count):
@@ -629,8 +1182,8 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             if native_maps and port not in ('dreamcast', 'n64', 'saturn', 'msdos', 'portmaster', 'wasm',
                                            'gamecube', 'wii', 'nds', '3ds', 'switch',
                                            'ps2', 'psp', 'xbox', 'android',
-                                           'ngage', 'vita', 'vb', 'playdate', 'gw_stm32',
-                                           'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
+                                           'ngage', 'vita', 'vb', 'playdate', 'gw_stm32', 'xbox360',
+                                           'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88', 'loopy', 'coco') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
                 raise ValueError(f'Native {port} sprites must be 16x16: {path}')
             assets.append({'id': ident, 'type': kind, 'image': image(rows), 'advances': None})
         elif kind == 5:
@@ -725,6 +1278,11 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
         for m in maps:
             if (m['width'], m['height'], m['tw'], m['th'], m['layers']) != (40, 15, 16, 16, 1):
                 raise ValueError('Native platform maps must be 40x15 cells of 16px with one layer')
+            if port == 'gw_stm32':
+                # The STM32H7B0 port keeps tiles and cell maps compact and
+                # renders the 320x240 viewport at runtime instead of linking
+                # two 640x240 pre-rendered bitmaps into the firmware bank.
+                continue
             pixels = [sky] * (640 * 240)
             for cell, value in enumerate(m['cells']):
                 ident = value & 0xffffff
@@ -749,6 +1307,19 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
     if port == 'astrocade':
         return _write_astrocade_assets(declarations, project, images, assets, maps,
                                        native_map_images, script_tiles, source)
+    if port == 'loopy':
+        return _write_loopy_assets(declarations, project, images, assets, maps,
+                                   native_map_images, script_tiles, source)
+    if port == 'coco':
+        return _write_coco_assets(declarations, project, images, assets, maps,
+                                  native_map_images, script_tiles, source)
+    if port == 'pokemini':
+        return _write_pokemini_assets(declarations, project, images, assets, maps,
+                                      native_map_images, script_tiles, source,
+                                      cam_y=cam_y)
+    if port == 'ti99':
+        return _write_ti99_assets(declarations, project, images, assets, maps,
+                                  native_map_images, script_tiles, source)
 
     native_tile = 1
     native_tile_maps = None
@@ -812,7 +1383,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
             lines.append('#elif defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_PORTMASTER) || defined(MACONDO_NATIVE_WASM) || '
                          'defined(MACONDO_NATIVE_GAMECUBE) || defined(MACONDO_NATIVE_WII) || defined(MACONDO_NATIVE_3DS) || '
                          'defined(MACONDO_NATIVE_SWITCH) || defined(MACONDO_NATIVE_XBOX) || defined(MACONDO_NATIVE_ANDROID) || '
-                         'defined(MACONDO_NATIVE_NGAGE) || defined(MACONDO_NATIVE_VITA) || defined(MACONDO_NATIVE_PLAYDATE) || '
+                         'defined(MACONDO_NATIVE_NGAGE) || defined(MACONDO_NATIVE_VITA) || defined(MACONDO_NATIVE_XBOX360) || defined(MACONDO_NATIVE_PLAYDATE) || '
                          'defined(MACONDO_NATIVE_GW_STM32) || defined(MACONDO_NATIVE_NEOGEOCD) || defined(MACONDO_NATIVE_SEGACD) || '
                          'defined(MACONDO_NATIVE_ATARIST) || defined(MACONDO_NATIVE_SEGA32X)')
             rgb565 = [((p >> 11) << 11) | (((p >> 6) & 31) << 6) | (((p >> 6) & 1) << 5) | ((p >> 1) & 31) for p in item['pixels']]
@@ -891,3 +1462,236 @@ def compile_assets(source, data, project, port, java=None, native_maps=False):
                'graphics_bytes': memory, 'audio_bytes': audio_bytes}
     (project / 'console_assets.json').write_text(json.dumps(payload, separators=(',', ':')), encoding='utf-8')
     return payload
+
+def _write_ti99_assets(declarations, project, images, assets, maps,
+                        native_map_images, script_tiles, source):
+    """Write compact TI-99/4A VDP assets: metadata + Graphics II tiles/sprites.
+
+    The generic 16-bit RGBA5551 pixel arrays are far too large for an 8 KiB
+    cartridge, so the TI-99 build emits 8x8 VDP Graphics II pattern/color
+    blocks for both pre-rendered maps (nibble-packed coarse 8-pixel scroll
+    lookup), 16x16 hardware sprite masks, bit-packed collision tables and a
+    compact metadata header for plat_console.
+    """
+    import json
+    from collections import Counter
+    from make_console_audio import compile_audio
+
+    # MAME/TI TMS9918A palette (R. Nabet); index 0 is transparent/backdrop.
+    palette = [
+        (0, 0, 0), (0, 0, 0), (33, 200, 66), (94, 220, 120),
+        (84, 85, 237), (125, 118, 252), (212, 82, 77), (66, 235, 245),
+        (252, 85, 84), (255, 121, 120), (212, 193, 84), (230, 206, 128),
+        (33, 176, 59), (201, 91, 186), (204, 204, 204), (255, 255, 255),
+    ]
+
+    def rgb8(pixel):
+        return (((pixel >> 11) & 31) * 255 // 31,
+                ((pixel >> 6) & 31) * 255 // 31,
+                ((pixel >> 1) & 31) * 255 // 31)
+
+    def color_index(pixel):
+        if not (pixel & 1):
+            return 0
+        r, g, b = rgb8(pixel)
+        best, distance = 1, 1 << 30
+        for idx in range(1, 16):
+            pr, pg, pb = palette[idx]
+            d = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2
+            if d < distance:
+                best, distance = idx, d
+        return best
+
+    sky_pixel = (11 << 11) | (22 << 6) | (31 << 1) | 1
+    sky_color = color_index(sky_pixel)
+
+    def block_descriptor(pixels, width, x0, y0):
+        patterns, colors = [], []
+        for dy in range(8):
+            row = []
+            for dx in range(8):
+                idx = color_index(pixels[(y0 + dy) * width + x0 + dx])
+                if idx == 0:
+                    idx = sky_color
+                row.append(idx)
+            counts = Counter(row)
+            if len(counts) == 1:
+                c = next(iter(counts))
+                patterns.append(0)
+                colors.append((c << 4) | c)
+                continue
+            ordered = counts.most_common()
+            fg, bg = ordered[0][0], ordered[1][0]
+            pr, pg, pb = palette[fg]
+            br, bgc, bb = palette[bg]
+            pat = 0
+            for dx, idx in enumerate(row):
+                r, g, b = palette[idx]
+                if idx == fg or (idx != bg and
+                                 (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2 <=
+                                 (r - br) ** 2 + (g - bgc) ** 2 + (b - bb) ** 2):
+                    pat |= 0x80 >> dx
+            patterns.append(pat)
+            colors.append((fg << 4) | bg)
+        return tuple(patterns + colors)
+
+    blank = (0,) * 8 + (0x11,) * 8
+    block_lookup = [{blank: 0} for _ in range(3)]
+    block_data = [[blank] for _ in range(3)]
+    map_slots = []
+    for map_idx in range(len(maps)):
+        image = images[native_map_images[map_idx]]
+        pixels, width, height = image['pixels'], image['width'], image['height']
+        if width != 640 or height != 240:
+            raise ValueError('TI-99 native maps must be 640x240 RGBA5551 images')
+        rows = []
+        for cy in range(24):
+            y = 24 + cy * 8
+            third = cy >> 3
+            row = []
+            for bx in range(80):
+                desc = block_descriptor(pixels, width, bx * 8, y)
+                slot = block_lookup[third].get(desc)
+                if slot is None:
+                    slot = len(block_data[third])
+                    if slot >= 16:
+                        raise ValueError('TI-99 Graphics II tile slots overflow (max 15)')
+                    block_lookup[third][desc] = slot
+                    block_data[third].append(desc)
+                row.append(slot)
+            rows.append(row)
+        map_slots.append(rows)
+
+    # 16x16 hardware sprites: one opaque silhouette mask and one colour per
+    # sprite asset image. The TMS9918A has one colour per sprite; the backend
+    # expands each mask into normal and horizontally-flipped pattern codes.
+    sprite_lookup = [0xFF] * len(images)
+    sprite_colors = []
+    sprite_masks = []
+    sprite_owners = {}
+    for asset in assets:
+        if asset['type'] != 1:
+            continue
+        idx = asset['image']
+        if idx >= len(images):
+            continue
+        if idx in sprite_owners:
+            continue
+        image = images[idx]
+        if image.get('width') != 16 or image.get('height') != 16:
+            continue
+        pixels = image['pixels']
+        rows = []
+        counts = Counter()
+        for y in range(16):
+            bits = 0
+            for x in range(16):
+                p = pixels[y * 16 + x]
+                if p & 1:
+                    bits |= 1 << (15 - x)
+                    counts[color_index(p)] += 1
+            rows.append(bits)
+        visible = {c: n for c, n in counts.items() if c not in (0, 1)}
+        color = max(visible, key=visible.get) if visible else 15
+        sprite_owners[idx] = len(sprite_masks)
+        sprite_lookup[idx] = len(sprite_masks)
+        sprite_colors.append(color)
+        sprite_masks.append(rows)
+    if len(sprite_masks) > 32:
+        raise ValueError('TI-99 sprite pattern table supports at most 32 sprites (256 patterns)')
+
+    audio_header = Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h'
+    unsupported_audio, audio_bytes = compile_audio(declarations, project, 'ti99',
+                                                    audio_header, source)
+
+    try:
+        assets_include = os.path.relpath(
+            Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+            project).replace('\\', '/')
+    except ValueError:
+        assets_include = 'console_assets.h'
+
+    def emit_array(lines, ctype, name, values, per_line=24):
+        lines.append(f'static const {ctype} {name}[] = {{')
+        lines.extend('    ' + ','.join(str(v) for v in values[i:i + per_line]) + ','
+                     for i in range(0, len(values), per_line))
+        lines.append('};')
+
+    def bitpack_solid(solid):
+        packed = bytearray((len(solid) + 7) // 8)
+        for i, value in enumerate(solid):
+            if value:
+                packed[i >> 3] |= 1 << (i & 7)
+        return list(packed)
+
+    # Root metadata header consumed by plat_console.c.
+    lines = ['#pragma once', '#include "' + assets_include + '"']
+    emit_array(lines, 'uint16_t', 'console_native_map_image',
+               native_map_images or [0])
+    lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
+    lines.append('static const ConsoleImage console_images[] = {')
+    for image in images:
+        lines.append(f'    {{{image["width"]},{image["height"]},NULL,0,0,NULL}},')
+    lines += ['    {0,0,NULL,0,0,NULL},', '};']
+    lines.append(f'#define CONSOLE_ASSET_COUNT {len(assets)}')
+    lines.append('static const ConsoleAsset console_assets[] = {')
+    for asset in assets:
+        lines.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},NULL}},')
+    lines += ['    {0,0,0,NULL},', '};']
+    lines.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
+    if maps:
+        for i, m in enumerate(maps):
+            emit_array(lines, 'uint8_t', f'ti99_solid_{i}', bitpack_solid(m['solid']))
+        lines.append('static const ConsoleMap console_maps[] = {')
+        for i, m in enumerate(maps):
+            lines.append(f'    {{{m["id"]},{m["width"]},{m["height"]},{m["tw"]},{m["th"]},'
+                         f'{m["layers"]},NULL,ti99_solid_{i}}},')
+        lines += ['    {0,0,0,0,0,0,NULL,NULL},', '};']
+    else:
+        lines += ['static const ConsoleMap console_maps[] = {',
+                  '    {0,0,0,0,0,0,NULL,NULL},', '};']
+    lines += ['#define CONSOLE_SCRIPT_TILE_COUNT 0',
+              'static const uint16_t console_script_tiles[] = {0};', '']
+    (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
+
+    # VDP-specific compact tables consumed by the TI-99 backend.
+    vdp = ['#pragma once', '#include <stdint.h>',
+           f'#define TI99_MAP_COUNT {len(maps)}',
+           f'#define TI99_IMAGE_COUNT {len(images)}',
+           f'#define TI99_SKY_COLOR {sky_color}',
+           f'#define TI99_SPRITE_COUNT {len(sprite_masks)}']
+    for third in range(3):
+        descs = block_data[third]
+        vdp.append(f'#define TI99_BLOCK_COUNT_{third} {len(descs)}')
+        pats, cols = [], []
+        for desc in descs:
+            pats.extend(desc[:8])
+            cols.extend(desc[8:])
+        emit_array(vdp, 'uint8_t', f'ti99_block_patterns_{third}', pats)
+        emit_array(vdp, 'uint8_t', f'ti99_block_colors_{third}', cols)
+    # Nibble-pack each 80-column map row (2 source blocks per byte).
+    packed_slots = []
+    for map_idx in range(len(maps)):
+        for row in map_slots[map_idx]:
+            for bx in range(0, 80, 2):
+                packed_slots.append((row[bx] & 0x0F) | ((row[bx + 1] & 0x0F) << 4))
+    emit_array(vdp, 'uint8_t', 'ti99_map_slots', packed_slots or [0])
+    emit_array(vdp, 'uint8_t', 'ti99_sprite_lookup', sprite_lookup)
+    emit_array(vdp, 'uint8_t', 'ti99_sprite_colors', sprite_colors or [0])
+    mask_values = []
+    for mask in sprite_masks:
+        mask_values.extend(mask)
+    emit_array(vdp, 'uint16_t', 'ti99_sprite_masks', mask_values or [0], per_line=8)
+    vdp.append('')
+    (project / 'game_ti99_vdp.h').write_text('\n'.join(vdp), encoding='ascii')
+
+    graphics_bytes = sum(len(item['pixels']) * 2 for item in images)
+    payload = {'images': images, 'assets': assets, 'maps': len(maps),
+               'unsupported_audio': unsupported_audio,
+               'graphics_bytes': graphics_bytes, 'audio_bytes': audio_bytes,
+               'ti99_blocks': [len(block_data[i]) for i in range(3)],
+               'ti99_sprites': len(sprite_masks)}
+    (project / 'console_assets.json').write_text(json.dumps(payload, separators=(',', ':')),
+                                                 encoding='utf-8')
+    return payload
+

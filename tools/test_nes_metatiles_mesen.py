@@ -19,6 +19,7 @@ import zlib
 from pathlib import Path
 
 from build_port import Config, native_8bit
+from nes_fixture_utils import copy_example
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIR = ROOT / 'examples/beginner/platform8bitcolor'
@@ -59,9 +60,9 @@ def build_tileset(project):
             row.append(tile_pixel((y // 16) * COLUMNS + x // 16, x % 16, y % 16))
         rows.append(row)
     write_png(project / 'assets' / 'tiles8.png', rows)
-    (project / 'tiles8.tsj').write_text(json.dumps({
+    (project / 'assets' / 'tiles8.tsj').write_text(json.dumps({
         'type': 'tileset', 'name': 'tiles8', 'tilewidth': 16, 'tileheight': 16,
-        'columns': COLUMNS, 'tilecount': TILE_COUNT, 'image': 'assets/tiles8.png',
+        'columns': COLUMNS, 'tilecount': TILE_COUNT, 'image': 'tiles8.png',
         'imagewidth': COLUMNS * 16, 'imageheight': ROWS * 16,
         'tiles': [{'id': i, 'properties': [{'name': 'solid', 'type': 'bool', 'value': True}]}
                   for i in range(TILE_COUNT)],
@@ -73,15 +74,17 @@ def build_maps(project):
     for x in range(40):
         data[13 * 40 + x] = 1 + (x * 2) % TILE_COUNT
         data[14 * 40 + x] = 1 + (x * 2 + 1) % TILE_COUNT
+    payload = json.dumps({
+        'type': 'map', 'version': '1.10', 'tiledversion': '1.10',
+        'orientation': 'orthogonal', 'renderorder': 'right-down',
+        'width': 40, 'height': 15, 'tilewidth': 16, 'tileheight': 16,
+        'infinite': False, 'tilesets': [{'firstgid': 1, 'source': 'tiles8.tsj'}],
+        'layers': [{'type': 'tilelayer', 'name': 'Level', 'width': 40, 'height': 15,
+                    'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'data': data}],
+    }) + '\n'
     for name in ('level1.json', 'level2.json', 'level3.json', 'level4.json'):
-        (project / name).write_text(json.dumps({
-            'type': 'map', 'version': '1.10', 'tiledversion': '1.10',
-            'orientation': 'orthogonal', 'renderorder': 'right-down',
-            'width': 40, 'height': 15, 'tilewidth': 16, 'tileheight': 16,
-            'infinite': False, 'tilesets': [{'firstgid': 1, 'source': 'tiles8.tsj'}],
-            'layers': [{'type': 'tilelayer', 'name': 'Level', 'width': 40, 'height': 15,
-                        'x': 0, 'y': 0, 'opacity': 1, 'visible': True, 'data': data}],
-        }) + '\n', encoding='ascii')
+        (project / 'assets' / name).write_text(payload, encoding='ascii')
+        (project / 'assets' / name.replace('.json', '_baked.json')).write_text(payload, encoding='ascii')
 
 
 def patch_source(project):
@@ -89,10 +92,12 @@ def patch_source(project):
     text = source.read_text(encoding='utf-8')
     text = text.replace('#define MAP_LEVEL_2 22\n',
                         '#define MAP_LEVEL_2 22\n#define MAP_LEVEL_3 23\n#define MAP_LEVEL_4 24\n')
-    text = text.replace('ASSET tiled MAP_LEVEL_2 "level2.json";\n',
-                        'ASSET tiled MAP_LEVEL_2 "level2.json";\n'
-                        'ASSET tiled MAP_LEVEL_3 "level3.json";\n'
-                        'ASSET tiled MAP_LEVEL_4 "level4.json";\n')
+    declaration = ('ASSET tiled MAP_LEVEL_3 "assets/level3.json";\n'
+                   'ASSET tiled MAP_LEVEL_4 "assets/level4.json";\n')
+    for anchor in ('ASSET tiled MAP_LEVEL_2 "assets/level2.json";\n',
+                   'ASSET tiled MAP_LEVEL_2 "assets/level2_baked.json";\n'):
+        if anchor in text:
+            text = text.replace(anchor, anchor + declaration)
     source.write_text(text, encoding='utf-8')
 
 
@@ -114,8 +119,7 @@ def main():
     config = Config(ROOT / 'maco.config')
     with tempfile.TemporaryDirectory(prefix='maco-nes-metatiles-', dir=ROOT / 'build') as name:
         folder = Path(name)
-        project = folder / 'project'
-        shutil.copytree(SOURCE_DIR, project)
+        project = copy_example(ROOT, folder, SOURCE_DIR)
         build_tileset(project)
         build_maps(project)
         patch_source(project)

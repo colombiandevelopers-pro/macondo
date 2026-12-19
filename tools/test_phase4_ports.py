@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, parse_pcode  # noqa: E402
 from build_phase4_ports import (  # noqa: E402
-    PHASE4_PORTS, _cdi_master_path, _cdi_sdk_path,
+    PHASE4_PORTS, _cdi_master_path, _cdi_sdk_path, _xbox360_ready,
 )
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
@@ -49,10 +49,13 @@ class Phase4PortTests(unittest.TestCase):
 
     def test_build_port_and_headers_for_all_phase4_targets(self):
         exts = {'xbox360': '.xex', 'pc88': '.d88', 'fmtowns': '.iso', 'cdi': '.cue'}
+        xbox_ready = _xbox360_ready()
         with tempfile.TemporaryDirectory(prefix='maco-p4-build-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
             pcode = tmp_dir / 'dummy.pcode'
             for port, ext in exts.items():
+                if port == 'xbox360' and not xbox_ready:
+                    continue
                 pcode.write_bytes(_compile_pcode(port))
                 out = tmp_dir / f'{port}_poc{ext}'
                 subprocess.run(
@@ -62,7 +65,9 @@ class Phase4PortTests(unittest.TestCase):
                 )
                 self.assertTrue(out.is_file(), port)
                 if port == 'xbox360':
-                    self.assertEqual(out.read_bytes()[:4], b'XEX2')
+                    data = out.read_bytes()
+                    self.assertEqual(data[:4], b'XEX2')
+                    self.assertGreater(len(data), 100_000)
                 elif port == 'pc88':
                     self.assertEqual(out.stat().st_size, 348848)
                 elif port == 'fmtowns':
@@ -77,6 +82,30 @@ class Phase4PortTests(unittest.TestCase):
                     self.assertEqual(data[:12], b'\x00' + b'\xFF' * 10 + b'\x00')
                     pvd_off = 16 * 2352 + 24
                     self.assertEqual(data[pvd_off:pvd_off + 6], b'\x01CD-I ')
+
+    def test_xbox360_builds_three_distinct_native_examples(self):
+        import hashlib
+        if not _xbox360_ready():
+            self.skipTest('xsdk Xbox 360 toolchain/Docker image not installed')
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO ENGINE TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p4-xbox-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('xbox360', example))
+                out = tmp_dir / f'{example.parent.name}.xex'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'xbox360', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(data[:4], b'XEX2')
+                self.assertGreater(len(data), 100_000)
+                self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
 
     def test_fmtowns_builds_three_distinct_native_examples(self):
         import hashlib

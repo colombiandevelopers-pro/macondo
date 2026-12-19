@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_TMS
 // IRON MERIDIAN
 // An original run-and-gun inspired by the NES-era commando games.  Two
 // sectors, auto-fire in eight directions, spread weapon, one-hit deaths and a

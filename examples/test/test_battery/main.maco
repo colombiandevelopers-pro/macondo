@@ -28,8 +28,25 @@ string hud_line = "BOOT";
 #endif
 
 // ---- Resolution-adapted UX geometry ----
+// Pokemon Mini 96x64 monochrome LCD (6-pixel text advance).
+#if MACONDO_POKEMINI
+#define PLAY_MIN_X  12
+#define PLAY_MAX_X  84
+#define PLAY_MIN_Y  26
+#define PLAY_MAX_Y  50
+#define START_PX    32
+#define START_PY    36
+#define START_OX    60
+#define START_OY    42
+#define HUD_X       8
+#define HUD_Y0      0
+#define HUD_Y1      8
+#define HUD_TICK_X  72
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  72
+#define HUD_HITS_Y  8
 // Bally Astrocade 160x102 native bitmap viewport.
-#if MACONDO_ASTROCADE
+#elif MACONDO_ASTROCADE
 #define PLAY_MIN_X  16
 #define PLAY_MAX_X  144
 #define PLAY_MIN_Y  26

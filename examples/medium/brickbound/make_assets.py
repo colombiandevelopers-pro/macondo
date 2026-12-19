@@ -39,6 +39,7 @@ COLORS = {
     'W': (248, 248, 248),   # white accents
     'B': (40, 96, 232),     # player small/big
     'F': (248, 136, 32),    # fire player / flower / fireball / flag
+    'N': (248, 192, 144),   # skin / cream
 }
 
 # Game Boy uses three monochrome tones; each source char maps to a shade.
@@ -57,6 +58,7 @@ MONO = {
     'W': (255, 255, 255),
     'B': (170, 170, 170),
     'F': (85, 85, 85),
+    'N': (255, 255, 255),
 }
 
 # ---- 16x16 placeholder tiles --------------------------------------------
@@ -170,42 +172,353 @@ TILES = [
     flag_tile(),
 ]
 
-# ---- 16x16 placeholder sprites -----------------------------------------
-def centered_square(ch, size=8):
-    rows = []
-    start = (16 - size) // 2
-    for y in range(16):
-        if start <= y < start + size:
-            rows.append(' ' * start + ch * size + ' ' * (16 - start - size))
-        else:
-            rows.append(' ' * 16)
-    return rows
+# ---- 16x16 pixel-art sprites (<=3 opaque colors per sprite for GB/NGPC) ---
+def flip_h(rows):
+    return [r[::-1] for r in rows]
 
 
-def flat_goomba():
-    rows = [' ' * 16 for _ in range(10)] + ['D' * 16 for _ in range(6)]
-    return rows
+# Girl hero (facing right): hair bow, ponytail, expressive face, flared dress.
+SMALL_PLAYER_SPR = [
+    "                ",
+    "     RR KKK     ",
+    "    RRRRKKKK    ",
+    "   RRKKKKKKKN   ",
+    "  KKKNNNNKNNN   ",
+    "  KKKNNNNKNNN   ",
+    "   KKNNNNNNN    ",
+    "     RRRRRR     ",
+    "    RRRRRRRR    ",
+    "   NNRRRRRRNN   ",
+    "   NRRRRRRRRN   ",
+    "    RRRRRRRR    ",
+    "     NN  NN     ",
+    "     NN  NN     ",
+    "     KK  KK     ",
+    "     KKK KKK    ",
+]
+
+SMALL_PLAYER_W_SPR = [
+    "                ",
+    "     RR KKK     ",
+    "    RRRRKKKK    ",
+    "   RRKKKKKKKN   ",
+    "  KKKNNNNKNNN   ",
+    "  KKKNNNNKNNN   ",
+    "   KKNNNNNNN    ",
+    "     RRRRRR     ",
+    "    RRRRRRRR    ",
+    "  NNRRRRRRRR    ",
+    "   NRRRRRRRRNN  ",
+    "    RRRRRRRR    ",
+    "    NN    NN    ",
+    "   NN      NN   ",
+    "   KK      KK   ",
+    "  KKK      KKK  ",
+]
+
+
+def make_girl_top(accent):
+    return [
+        "    " + accent * 2 + " KKKK     ",
+        "   " + accent * 4 + "KKKKK    ",
+        "  " + accent * 2 + "KKKKKKKKKK  ",
+        "  KKKKKKKKKKN   ",
+        " KKKKNNNNKNNN   ",
+        " KKKKNNNNKNNN   ",
+        " KKKKNNNNNNN    ",
+        " KKK  NNNNN     ",
+        "  KK  " + accent * 4 + "      ",
+        "     " + accent * 6 + "     ",
+        "    " + accent * 8 + "    ",
+        "   " + accent * 8 + "N    ",
+        "   N" + accent * 6 + "NN    ",
+        "   NN" + accent * 5 + "      ",
+        "    " + accent * 6 + "      ",
+        "    " + accent * 6 + "      ",
+    ]
+
+
+def make_girl_bot(skirt, step):
+    if step == 0:
+        legs = [
+            "     NN  NN     ",
+            "     NN  NN     ",
+            "     KK  KK     ",
+            "     KKK KKK    ",
+        ]
+    else:
+        legs = [
+            "    NN    NN    ",
+            "   NN      NN   ",
+            "   KK      KK   ",
+            "  KKK      KKK  ",
+        ]
+    return [
+        "    KKKKKKKK    ",
+        "   " + skirt * 10 + "   ",
+        "   " + skirt * 10 + "   ",
+        "  " + skirt * 12 + "  ",
+        "  " + skirt * 12 + "  ",
+        "  " + skirt * 12 + "  ",
+        " " + skirt * 14 + " ",
+        " " + skirt * 14 + " ",
+        " " + skirt * 14 + " ",
+        "  " + skirt * 12 + "  ",
+        "  KKKKKKKKKKKK  ",
+        "                ",
+    ] + legs
+
+
+# Hedgehog enemy (replaces Goomba), facing right.
+HEDGEHOG_SPR = [
+    "                ",
+    "     K  K  K    ",
+    "    KGKKGKKGK   ",
+    "   KGGGGGGGGK   ",
+    "  KGGGGGGGGGGK  ",
+    " KGGGGGGNNNNNK  ",
+    " KGGGGGGNNKNNK  ",
+    " KGGGGGGNNNNNNK ",
+    "  KGGGGGGGGNNKK ",
+    "  KGGGGGGNNNNN  ",
+    "   KGGGGNNNNN   ",
+    "    KKKKKKKK    ",
+    "     NN  NN     ",
+    "     NN  NN     ",
+    "    KKK  KKK    ",
+    "    KK    KK    ",
+]
+
+HEDGEHOG_W_SPR = [
+    "                ",
+    "    K  K  K     ",
+    "   KGKKGKKGK    ",
+    "  KGGGGGGGGGK   ",
+    " KGGGGGGGGGGGK  ",
+    " KGGGGGGNNNNNK  ",
+    " KGGGGGGNNKNNK  ",
+    " KGGGGGGNNNNNNK ",
+    "  KGGGGGGGGNNKK ",
+    "  KGGGGGGNNNNN  ",
+    "   KGGGGNNNNN   ",
+    "    KKKKKKKK    ",
+    "    NN    NN    ",
+    "   NN      NN   ",
+    "   KK      KK   ",
+    "  KKK      KKK  ",
+]
+
+HEDGEHOG_FLAT_SPR = [
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "   K  K  K  K   ",
+    "  KGGGGGGGGGGK  ",
+    " KGGGGGGNNKNNK  ",
+    " KGGGGGGNNNNNNK ",
+    " KGGGGGGGGGGKKK ",
+    "  KKKKKKKKKKKK  ",
+    "                ",
+]
+
+# Snail enemy (replaces Koopa), facing right; retracts into spiral shell.
+SNAIL_SPR = [
+    "                ",
+    "            N N ",
+    "            T T ",
+    "   TTTTT    N N ",
+    "  TPPPPPT   NNN ",
+    " TPTPPPTPT NNTN ",
+    " TPPTPTPPT NNNN ",
+    " TPTPPPTPT NNNN ",
+    "  TPPPPPT  NNN  ",
+    "  TTTTTTTTNNNN  ",
+    "  NNNNNNNNNNNN  ",
+    " NNNNNNNNNNNNN  ",
+    " NNNNNNNNNNNN   ",
+    "  TT  TT  TT    ",
+    "  TTTTTTTTTTT   ",
+    "                ",
+]
+
+SNAIL_W_SPR = [
+    "                ",
+    "           N N  ",
+    "           T T  ",
+    "   TTTTT   N N  ",
+    "  TPPPPPT  NNN  ",
+    " TPTPPPTPT NNTN ",
+    " TPPTPTPPT NNNN ",
+    " TPTPPPTPT NNNN ",
+    "  TPPPPPT  NNN  ",
+    "  TTTTTTTTNNNN  ",
+    " NNNNNNNNNNNNNN ",
+    "NNNNNNNNNNNNNNN ",
+    " NNNNNNNNNNNNN  ",
+    "   TT  TT  TT   ",
+    "  TTTTTTTTTTTT  ",
+    "                ",
+]
+
+SNAIL_SHELL_SPR = [
+    "                ",
+    "                ",
+    "                ",
+    "    TTTTTTTT    ",
+    "   TPPPPPPPPT   ",
+    "  TPPWPPPPWPPT  ",
+    " TPWPTWTTWTPWPT ",
+    " TPPTWPPPWTPPPT ",
+    " TPPTWPWWPTPPPT ",
+    " TPPTTPPPTTPPPT ",
+    "  TPPPPPPPPPPT  ",
+    "   TPPPPPPPPT   ",
+    "    TTTTTTTT    ",
+    "                ",
+    "                ",
+    "                ",
+]
+
+# Star bonus (replaces Mushroom).
+STAR_SPR = [
+    "       OO       ",
+    "       YO       ",
+    "      OYYO      ",
+    "      OYYO      ",
+    " OOOOOYWWYOOOOO ",
+    " OYYYYYWWYYYYYO ",
+    "  OYYYOYYOYYYO  ",
+    "   OYYOYYOYYO   ",
+    "    OYYYYYYO    ",
+    "    OYYYYYYO    ",
+    "   OYYYYYYYYO   ",
+    "   OYYOOOOYYO   ",
+    "  OYYO    OYYO  ",
+    "  OYO      OYO  ",
+    "  OO        OO  ",
+    "                ",
+]
+
+FLOWER_SPR = [
+    "     FFFFFF     ",
+    "   FFFFFFFFWF   ",
+    "  FFWWWWWWWWFF  ",
+    " FWWFFFFFFFFWWF ",
+    " FWFWWWWWWWWFWF ",
+    " FWWFFFFFFFFWWF ",
+    "  FFWWWWWWWWFF  ",
+    "   FFFFFFFFFF   ",
+    "     PPPPPP     ",
+    "       PP       ",
+    "  PPPP PP PPPP  ",
+    " PPPPP PP PPPPP ",
+    "  PPPPPPPPPPPP  ",
+    "   PPPPPPPPPP   ",
+    "       PP       ",
+    "                ",
+]
+
+# Strawberry fruit collectible (replaces Coin).
+FRUIT_SPR = [
+    "       PP       ",
+    "     PPPPPP     ",
+    "    PPPPPPRP    ",
+    "   PRRRRRRRRP   ",
+    "  PRRWRRRRWRRP  ",
+    "  PRRRRRRRRRRP  ",
+    "  PRRRRRWRRRRP  ",
+    "  PRRWRRRRRRRP  ",
+    "   PRRRRRWRRP   ",
+    "   PRRWRRRRRP   ",
+    "    PRRRRRRP    ",
+    "     PRWRRP     ",
+    "      PRRP      ",
+    "       PP       ",
+    "                ",
+    "                ",
+]
+
+FIREBALL_SPR = [
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "      FFFF      ",
+    "     FYYYYF     ",
+    "    FYWWWWYF    ",
+    "    FYWWWWYF    ",
+    "    FYWWWWYF    ",
+    "    FYWWWWYF    ",
+    "     FYYYYF     ",
+    "      FFFF      ",
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+]
+
+DEBRIS_SPR = [
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "     KKKKKK     ",
+    "    KRRRRRRK    ",
+    "    KRRKKRRK    ",
+    "    KRKKKKRK    ",
+    "    KRRRRRRK    ",
+    "    KRRKKRRK    ",
+    "     KKKKKK     ",
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+    "                ",
+]
 
 
 SPRITES = {
-    'small_player.bmp': solid_tile('B'),
-    'big_top.bmp': solid_tile('B'),
-    'big_bottom.bmp': solid_tile('B'),
-    'fire_top.bmp': solid_tile('F'),
-    'fire_bottom.bmp': solid_tile('F'),
-    'goomba.bmp': solid_tile('D'),
-    'goomba_flat.bmp': flat_goomba(),
-    'koopa.bmp': solid_tile('P'),
-    'shell.bmp': solid_tile('T'),
-    'mushroom.bmp': solid_tile('R'),
-    'flower.bmp': solid_tile('F'),
-    'fireball.bmp': centered_square('F', 8),
-    'debris.bmp': centered_square('R', 8),
+    'small_player.bmp': SMALL_PLAYER_SPR,
+    'small_player_w.bmp': SMALL_PLAYER_W_SPR,
+    'small_player_l.bmp': flip_h(SMALL_PLAYER_SPR),
+    'small_player_lw.bmp': flip_h(SMALL_PLAYER_W_SPR),
+    'big_top.bmp': make_girl_top('R'),
+    'big_top_l.bmp': flip_h(make_girl_top('R')),
+    'big_bottom.bmp': make_girl_bot('B', 0),
+    'big_bottom_w.bmp': make_girl_bot('B', 1),
+    'big_bottom_l.bmp': flip_h(make_girl_bot('B', 0)),
+    'big_bottom_lw.bmp': flip_h(make_girl_bot('B', 1)),
+    'fire_top.bmp': make_girl_top('W'),
+    'fire_top_l.bmp': flip_h(make_girl_top('W')),
+    'fire_bottom.bmp': make_girl_bot('F', 0),
+    'fire_bottom_w.bmp': make_girl_bot('F', 1),
+    'fire_bottom_l.bmp': flip_h(make_girl_bot('F', 0)),
+    'fire_bottom_lw.bmp': flip_h(make_girl_bot('F', 1)),
+    'goomba.bmp': HEDGEHOG_SPR,
+    'goomba_w.bmp': HEDGEHOG_W_SPR,
+    'goomba_l.bmp': flip_h(HEDGEHOG_SPR),
+    'goomba_lw.bmp': flip_h(HEDGEHOG_W_SPR),
+    'goomba_flat.bmp': HEDGEHOG_FLAT_SPR,
+    'koopa.bmp': SNAIL_SPR,
+    'koopa_w.bmp': SNAIL_W_SPR,
+    'koopa_l.bmp': flip_h(SNAIL_SPR),
+    'koopa_lw.bmp': flip_h(SNAIL_W_SPR),
+    'shell.bmp': SNAIL_SHELL_SPR,
+    'mushroom.bmp': STAR_SPR,
+    'flower.bmp': FLOWER_SPR,
+    'fireball.bmp': FIREBALL_SPR,
+    'debris.bmp': DEBRIS_SPR,
     'blank.bmp': solid_tile('S'),
     'brick.bmp': TILES[T_BRICK],
     'qblock.bmp': TILES[T_QBLOCK],
     'used.bmp': TILES[T_USED],
-    'coin.bmp': solid_tile('Y'),
+    'coin.bmp': FRUIT_SPR,
 }
 
 # ---- hardcoded 40x15 level matrix --------------------------------------
@@ -258,6 +571,36 @@ SOLID_CELLS = {
     if LEVEL_DATA[y * COLS + x] in SOLID_GIDS
 }
 
+# Elaborate Level 2 (40x15): multi-tier platforms, tall pipes, 4 pits,
+# high secret ? blocks, stone staircase before the goal flag.
+MATRIX_2 = [
+    "........................................",
+    "........................................",
+    "........................................",
+    "........................................",
+    "............C!C.........................",
+    "........................................",
+    "......BBB........BBB.......B!B..........",
+    "........................................",
+    "........................................",
+    "..C.B!.............||..........#...F....",
+    "............||.....||.........##...F....",
+    ".......||...||.....||........###...F....",
+    ".......||...||.....||.......####...F....",
+    "#########..######..#####..######..######",
+    "#########..######..#####..######..######",
+]
+assert len(MATRIX_2) == ROWS
+for _row in MATRIX_2:
+    assert len(_row) == COLS, (len(_row), _row)
+
+LEVEL_DATA_2, BLOCK_ENTRIES_2 = matrix_cells(MATRIX_2)
+assert len(BLOCK_ENTRIES_2) == 15, BLOCK_ENTRIES_2
+SOLID_CELLS_2 = {
+    (x, y) for y in range(ROWS) for x in range(COLS)
+    if LEVEL_DATA_2[y * COLS + x] in SOLID_GIDS
+}
+
 # ---- original chiptune audio -------------------------------------------
 THEME = [
     (523, 6), (659, 6), (784, 6), (659, 6), (880, 6), (784, 6), (659, 12),
@@ -286,10 +629,15 @@ def main():
     gb = ASSETS / 'gb'
     gb.mkdir(parents=True, exist_ok=True)
 
+    used_sprite_colors = set()
     for name, rows in SPRITES.items():
         assert len(rows) == 16 and all(len(r) == 16 for r in rows), name
+        whole = {ch for row in rows for ch in row} - {' '}
+        assert len(whole) <= 3, (name, whole)
+        used_sprite_colors.update(COLORS[ch] for ch in whole)
         bmp(ASSETS / name, rows, COLORS)
         bmp(gb / name, rows, MONO)
+    assert len(used_sprite_colors) <= 15, len(used_sprite_colors)
 
     tile_sheet(ASSETS / 'tiles.png', TILES, COLORS)
     tile_sheet(gb / 'tiles.png', TILES, MONO)
@@ -299,30 +647,49 @@ def main():
                  '../assets/gb/tiles.png', len(TILES), SOLID_TILES)
     tiled_map(MAPS / 'level.json', LEVEL_DATA, 'tiles.tsj', layer_name='Level')
     tiled_map(MAPS / 'level_gb.json', LEVEL_DATA, 'tiles_gb.tsj', layer_name='Level')
+    tiled_map(MAPS / 'level2.json', LEVEL_DATA_2, 'tiles.tsj', layer_name='Level')
+    tiled_map(MAPS / 'level2_gb.json', LEVEL_DATA_2, 'tiles_gb.tsj', layer_name='Level')
 
-    # Desktop uses a script map for visuals and collision; only this target
-    # compiles the generated function.
+    # Desktop uses script maps for visuals and collision; only this target
+    # compiles the generated functions.
     (CONFIG / 'script_maps.maco').write_text(
         '// Generated by make_assets.py. Do not edit by hand.\n' +
-        '\n'.join(script_map_calls(LEVEL_DATA, SOLID_CELLS, 'build_map')) + '\n',
+        '\n'.join(script_map_calls(LEVEL_DATA, SOLID_CELLS, 'build_map_1')) + '\n\n' +
+        '\n'.join(script_map_calls(LEVEL_DATA_2, SOLID_CELLS_2, 'build_map_2')) + '\n',
         encoding='ascii')
 
-    # Generated hardcoded block table and readable matrix comment.
+    # Generated hardcoded block tables and readable matrix comments.
     lines = [
         '// Generated by make_assets.py. Do not edit by hand.',
-        '// Hardcoded level matrix (40 x 15):',
+        '// Level 1 matrix (40 x 15):',
         '//',
     ]
     for row in MATRIX:
         lines.append('//   ' + row)
     lines += [
         '//',
+        '// Level 2 matrix (40 x 15):',
+        '//',
+    ]
+    for row in MATRIX_2:
+        lines.append('//   ' + row)
+    lines += [
+        '//',
         '// Packed block table: low 10 bits = (ty << 6) | tx,',
         '// bits 10..12 = kind (1 brick, 2 ?coin, 3 ?power).',
         'FUNCTION load_blocks() {',
+        '    if (current_level == 0) {',
+        f'        block_count = {len(BLOCK_ENTRIES)};',
     ]
     for index, (value, x, y, kind) in enumerate(BLOCK_ENTRIES):
-        lines.append(f'    blocks[{index}] = {value};')
+        lines.append(f'        blocks[{index}] = {value};')
+    lines += [
+        '    } else {',
+        f'        block_count = {len(BLOCK_ENTRIES_2)};',
+    ]
+    for index, (value, x, y, kind) in enumerate(BLOCK_ENTRIES_2):
+        lines.append(f'        blocks[{index}] = {value};')
+    lines.append('    }')
     lines.append('}')
     (CONFIG / 'level_data.maco').write_text('\n'.join(lines) + '\n', encoding='ascii')
 

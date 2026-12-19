@@ -5,140 +5,250 @@
 //   bit 0     kind (0 Goomba, 1 Koopa)
 //   bits 1-3  state (0 inactive, 1 walking, 2 idle shell, 3 sliding shell,
 //             4 squashed)
+//   bit 4     grounded (resting on a solid tile)
 //   bits 5-9  squashed countdown
 
 FUNCTION update_enemies() {
     // ---- Phase 1: per-enemy movement and gravity ------------------------
+#if MACONDO_NES
+    awake_mask = 0;
+#endif
     tmp_d = 0;
     while (tmp_d < ENEMY_COUNT) {
-        tmp_b = (est[tmp_d] >> 1) & 7;
+        tmp_c = est[tmp_d];
+        tmp_b = (tmp_c >> 1) & 7;
         if (tmp_b == STATE_SQUASHED) {
-            if (((est[tmp_d] >> 5) & 31) <= 1) {
+#if MACONDO_NES
+            tmp_a = (ex[tmp_d] >> 4) - camera_x;
+            if ((tmp_a >= -32) & (tmp_a < GAME_VIEW_W - 48)) {
+                awake_mask = awake_mask | (1 << tmp_d);
+            }
+#endif
+            if (((tmp_c >> 5) & 31) <= 1) {
                 est[tmp_d] = 0;
             } else {
-                est[tmp_d] = est[tmp_d] - 32;
+                est[tmp_d] = tmp_c - 32;
             }
         } else {
             if (tmp_b != STATE_INACTIVE) {
+#if MACONDO_NES
+                // NES keeps off-screen enemies dormant (standard 8-bit
+                // behaviour): skip movement/collision work until they come
+                // near the camera.
+                tmp_a = (ex[tmp_d] >> 4) - camera_x;
+                if ((tmp_a >= -32) & (tmp_a < GAME_VIEW_W - 48)) {
+                awake_mask = awake_mask | (1 << tmp_d);
+#endif
                 ax = ex[tmp_d];
+                tmp_j = ax;
                 ay = ey[tmp_d];
                 ahw = ENEMY_HW;
                 ah = ENEMY_H;
                 if (tmp_b == STATE_SHELL_IDLE) {
                     evx[tmp_d] = 0;
                 } else {
-                    if (evx[tmp_d] != 0) {
-                        avx = evx[tmp_d];
+                    avx = evx[tmp_d];
+                    if (avx != 0) {
                         call(actor_move_x);
                         ex[tmp_d] = ax;
                         if (hit_x != 0) {
-                            evx[tmp_d] = -evx[tmp_d];
+                            evx[tmp_d] = -avx;
                         }
                     }
                 }
-                evy[tmp_d] = evy[tmp_d] + ENEMY_GRAV;
-                if (evy[tmp_d] > MAX_FALL) {
-                    evy[tmp_d] = MAX_FALL;
+                tmp_c = est[tmp_d];
+                tmp_a = 0;
+                if (((ax - 128) >> 8) != ((tmp_j - 128) >> 8)) {
+                    tmp_a = 1;
                 }
-                ax = ex[tmp_d];
-                ay = ey[tmp_d];
-                avy = evy[tmp_d];
-                call(actor_move_y);
-                ey[tmp_d] = ay;
-                evy[tmp_d] = avy;
-                if (ey[tmp_d] > 4000) {
+                if (((ax + 127) >> 8) != ((tmp_j + 127) >> 8)) {
+                    tmp_a = 1;
+                }
+                tmp_j = 1;
+                if ((tmp_c & 16) != 0) {
+                    if (tmp_a == 0) {
+                        tmp_j = 0;
+                    } else {
+                        qty = ay >> 8;
+                        qtx = (ax - 128) >> 8;
+                        call(probe_tile);
+                        if (qkind != 0) {
+                            tmp_j = 0;
+                        } else {
+                            qtx = (ax + 127) >> 8;
+                            call(probe_tile);
+                            if (qkind != 0) {
+                                tmp_j = 0;
+                            }
+                        }
+                    }
+                }
+                if (tmp_j != 0) {
+                    avy = evy[tmp_d] + ENEMY_GRAV;
+                    if (avy > MAX_FALL) {
+                        avy = MAX_FALL;
+                    }
+                    call(actor_move_y);
+                    ey[tmp_d] = ay;
+                    evy[tmp_d] = avy;
+                    if (avy == 0) {
+                        est[tmp_d] = est[tmp_d] | 16;
+                    } else {
+                        est[tmp_d] = est[tmp_d] & 15;
+                    }
+                    if (ay > 4000) {
+                        est[tmp_d] = 0;
+                    }
+                }
+                if (ax < -256) {
                     est[tmp_d] = 0;
                 }
-                if (ex[tmp_d] < -256) {
+                if (ax > 10752) {
                     est[tmp_d] = 0;
                 }
-                if (ex[tmp_d] > 10752) {
-                    est[tmp_d] = 0;
+#if MACONDO_NES
                 }
+#endif
             }
         }
         tmp_d += 1;
     }
 
     // ---- Phase 2: enemy/enemy collisions --------------------------------
+#if MACONDO_NES
+    if ((awake_mask & (awake_mask - 1)) != 0) {
+#endif
     tmp_d = 0;
+#if MACONDO_NES
+    qtx = awake_mask;
+    while ((tmp_d < ENEMY_COUNT) & (qtx != 0)) {
+#else
     while (tmp_d < ENEMY_COUNT) {
+#endif
+#if MACONDO_NES
+        if ((qtx & 1) != 0) {
+#endif
         tmp_a = (est[tmp_d] >> 1) & 7;
         if ((tmp_a >= STATE_WALK) & (tmp_a <= STATE_SHELL_MOVE)) {
+            ax = ex[tmp_d];
+            ay = ey[tmp_d];
             tmp_j = tmp_d + 1;
+#if MACONDO_NES
+            qty = qtx >> 1;
+            while ((tmp_j < ENEMY_COUNT) & (qty != 0)) {
+#else
             while (tmp_j < ENEMY_COUNT) {
+#endif
+#if MACONDO_NES
+                if ((qty & 1) != 0) {
+#endif
                 tmp_b = (est[tmp_j] >> 1) & 7;
                 if ((tmp_b >= STATE_WALK) & (tmp_b <= STATE_SHELL_MOVE)) {
-                    if ((abs(ex[tmp_d] - ex[tmp_j]) < 256) & (abs(ey[tmp_d] - ey[tmp_j]) < 256)) {
-                        if (tmp_a == STATE_SHELL_MOVE) {
-                            if (tmp_b == STATE_WALK) {
-                                est[tmp_j] = 0;
-                                score += 100;
-                                play_sound(SFX_STOMP);
-                            }
-                        } else {
-                            if (tmp_b == STATE_SHELL_MOVE) {
-                                if (tmp_a == STATE_WALK) {
-                                    est[tmp_d] = 0;
+                    tmp_i = ax - ex[tmp_j];
+                    if ((tmp_i > -256) & (tmp_i < 256)) {
+                        tmp_i = ay - ey[tmp_j];
+                        if ((tmp_i > -256) & (tmp_i < 256)) {
+                            if (tmp_a == STATE_SHELL_MOVE) {
+                                if (tmp_b == STATE_WALK) {
+                                    est[tmp_j] = 0;
                                     score += 100;
                                     play_sound(SFX_STOMP);
                                 }
                             } else {
-                                if ((tmp_a == STATE_WALK) & (tmp_b == STATE_WALK)) {
-                                    evx[tmp_d] = -evx[tmp_d];
-                                    evx[tmp_j] = -evx[tmp_j];
-                                    if (ex[tmp_d] < ex[tmp_j]) {
-                                        ex[tmp_d] = ex[tmp_d] - 128;
-                                        ex[tmp_j] = ex[tmp_j] + 128;
-                                    } else {
-                                        ex[tmp_d] = ex[tmp_d] + 128;
-                                        ex[tmp_j] = ex[tmp_j] - 128;
+                                if (tmp_b == STATE_SHELL_MOVE) {
+                                    if (tmp_a == STATE_WALK) {
+                                        est[tmp_d] = 0;
+                                        score += 100;
+                                        play_sound(SFX_STOMP);
+                                    }
+                                } else {
+                                    if ((tmp_a == STATE_WALK) & (tmp_b == STATE_WALK)) {
+                                        evx[tmp_d] = -evx[tmp_d];
+                                        evx[tmp_j] = -evx[tmp_j];
+                                        tmp_c = ex[tmp_j];
+                                        if (ax < tmp_c) {
+                                            ax = ax - 128;
+                                            ex[tmp_d] = ax;
+                                            ex[tmp_j] = tmp_c + 128;
+                                        } else {
+                                            ax = ax + 128;
+                                            ex[tmp_d] = ax;
+                                            ex[tmp_j] = tmp_c - 128;
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+#if MACONDO_NES
+                }
+                qty = qty >> 1;
+#endif
                 tmp_j += 1;
             }
         }
+#if MACONDO_NES
+        }
+        qtx = qtx >> 1;
+#endif
         tmp_d += 1;
     }
+#if MACONDO_NES
+    }
+#endif
 
     // ---- Phase 3: enemy/player stomp, shell kick and damage -------------
+#if MACONDO_NES
+    if (awake_mask != 0) {
+    tmp_j = awake_mask;
+#endif
+    ahw = pl_x - PLAYER_HW;
+    ah = pl_x + PLAYER_HW;
+    avy = pl_y - PLAYER_H_SMALL;
+    if (pl_power != POWER_SMALL) {
+        avy = pl_y - PLAYER_H_BIG;
+    }
+    avx = pl_y + 128;
     tmp_d = 0;
+#if MACONDO_NES
+    while ((tmp_d < ENEMY_COUNT) & (tmp_j != 0)) {
+#else
     while (tmp_d < ENEMY_COUNT) {
-        tmp_a = (est[tmp_d] >> 1) & 7;
+#endif
+#if MACONDO_NES
+        if ((tmp_j & 1) != 0) {
+#endif
+        tmp_i = est[tmp_d];
+        tmp_a = (tmp_i >> 1) & 7;
         if ((tmp_a >= STATE_WALK) & (tmp_a <= STATE_SHELL_MOVE)) {
-            tmp_b = pl_y - PLAYER_H_SMALL;
-            if (pl_power != POWER_SMALL) {
-                tmp_b = pl_y - PLAYER_H_BIG;
-            }
-            if ((pl_x - PLAYER_HW < ex[tmp_d] + ENEMY_HW) & (pl_x + PLAYER_HW > ex[tmp_d] - ENEMY_HW) & (tmp_b < ey[tmp_d]) & (pl_y > ey[tmp_d] - ENEMY_H)) {
+            ax = ex[tmp_d];
+            ay = ey[tmp_d];
+            if ((ahw < ax + ENEMY_HW) & (ah > ax - ENEMY_HW) & (avy < ay) & (pl_y > ay - ENEMY_H)) {
                 tmp_c = 0;
                 if (pl_vy > 0) {
-                    if (pl_y < ey[tmp_d] - 128) {
+                    if (avx < ay) {
                         tmp_c = 1;
                     }
                 }
                 if (tmp_c == 1) {
                     // Stomp: snap feet to the enemy top, then bounce.
-                    pl_y = ey[tmp_d] - ENEMY_H;
+                    pl_y = ay - ENEMY_H;
                     if (tmp_a == STATE_WALK) {
                         score += 100;
                         evx[tmp_d] = 0;
                         evy[tmp_d] = 0;
-                        if ((est[tmp_d] & 1) == 0) {
+                        if ((tmp_i & 1) == 0) {
                             est[tmp_d] = (STATE_SQUASHED << 1) | (24 << 5);
                         } else {
-                            est[tmp_d] = 1 | (STATE_SHELL_IDLE << 1);
+                            est[tmp_d] = (tmp_i & 17) | (STATE_SHELL_IDLE << 1);
                         }
                         pl_vy = STOMP_BOUNCE;
                         play_sound(SFX_STOMP);
                     } else {
                         if (tmp_a == STATE_SHELL_IDLE) {
-                            est[tmp_d] = (est[tmp_d] & 1) | (STATE_SHELL_MOVE << 1);
-                            if (pl_x < ex[tmp_d]) {
+                            est[tmp_d] = (tmp_i & 17) | (STATE_SHELL_MOVE << 1);
+                            if (pl_x < ax) {
                                 evx[tmp_d] = SHELL_SPEED;
                             } else {
                                 evx[tmp_d] = -SHELL_SPEED;
@@ -147,7 +257,7 @@ FUNCTION update_enemies() {
                             pl_vy = STOMP_BOUNCE;
                             play_sound(SFX_KICK);
                         } else {
-                            est[tmp_d] = (est[tmp_d] & 1) | (STATE_SHELL_IDLE << 1);
+                            est[tmp_d] = (tmp_i & 17) | (STATE_SHELL_IDLE << 1);
                             evx[tmp_d] = 0;
                             evy[tmp_d] = 0;
                             pl_vy = STOMP_BOUNCE;
@@ -157,8 +267,8 @@ FUNCTION update_enemies() {
                 } else {
                     if (tmp_a == STATE_SHELL_IDLE) {
                         // Touching an idle shell from the side kicks it away.
-                        est[tmp_d] = (est[tmp_d] & 1) | (STATE_SHELL_MOVE << 1);
-                        if (pl_x < ex[tmp_d]) {
+                        est[tmp_d] = (tmp_i & 17) | (STATE_SHELL_MOVE << 1);
+                        if (pl_x < ax) {
                             evx[tmp_d] = SHELL_SPEED;
                         } else {
                             evx[tmp_d] = -SHELL_SPEED;
@@ -171,6 +281,13 @@ FUNCTION update_enemies() {
                 }
             }
         }
+#if MACONDO_NES
+        }
+        tmp_j = tmp_j >> 1;
+#endif
         tmp_d += 1;
     }
+#if MACONDO_NES
+    }
+#endif
 }

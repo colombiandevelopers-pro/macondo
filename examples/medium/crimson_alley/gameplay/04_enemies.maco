@@ -1,0 +1,630 @@
+// CRIMSON ALLEY - Module 04: Enemies (Williams, Linda, Abobo boss).
+// Entity Type 5.
+//   v0 bits 0..1   = enemy_type (ETYPE_WILLIAMS / LINDA / ABOBO)
+//   v0 bits 2..5   = estate (ESTATE_*)
+//   v0 bits 6..10  = hp (0..31)
+//   v0 bits 11..12 = carried_wpn (WPN_NONE / BAT / KNIFE)
+//   v0 bits 13..15 = slot_id (bit13 = flank side, bit14 = back slot)
+//   v1 bits 0..7   = state_timer
+//   v1 bit  13     = thrown flag (sliding body damages other enemies)
+//   v1 bit  14     = knock_dir (0 = right, 1 = left)
+
+ENTITY Enemy {
+    ON_CREATE {
+        v0 = (sp_enemy_type & 3) + (ESTATE_CHASE << 2) + ((sp_enemy_wpn & 3) << 11) + ((sp_enemy_slot & 7) << 13);
+        if (sp_enemy_type == ETYPE_ABOBO) {
+            v0 = v0 + (16 << 6);
+            graph = SPR_ABOBO_IDLE;
+        } else {
+            if (sp_enemy_type == ETYPE_LINDA) {
+                v0 = v0 + (5 << 6);
+                graph = SPR_LINDA_IDLE;
+            } else {
+                v0 = v0 + (6 << 6);
+                graph = SPR_WILLIAMS_IDLE;
+            }
+        }
+        v1 = 20;
+        if (x > player_x) {
+            flip = 1;
+        } else {
+            flip = 0;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAY) {
+            graph = 0;
+        } else {
+            if (hitstop_timer > 0) {
+                // impact freeze
+            } else {
+                tmp1 = v0 & 3;
+                tmp2 = (v0 >> 2) & 15;
+                tmp3 = (v0 >> 6) & 31;
+                if ((v1 & 255) > 0) {
+                    v1 = v1 - 1;
+                }
+
+                // 1) Resolve incoming player attacks (melee, thrown knife, bowling body)
+                tmp4 = 0;
+                tmp5 = 0;
+                if (hitbox_valid == 1) {
+                    if (tmp2 != ESTATE_DOWN) {
+                        if (tmp2 != ESTATE_GRAPPLED) {
+                            if (abs(y - atk_y) <= Z_TOLERANCE) {
+                                if (abs(x - atk_x) <= 18) {
+                                    hitbox_valid = 0;
+                                    tmp4 = atk_dmg;
+                                    tmp5 = atk_dir;
+                                    if (atk_knockdown != 0) {
+                                        tmp4 += 100;
+                                        tmp5 += 2;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (tmp4 == 0) {
+                    if (proj_valid == 1) {
+                        if (proj_hit == 0) {
+                            if (tmp2 != ESTATE_DOWN) {
+                                if (tmp2 != ESTATE_GRAPPLED) {
+                                    if (abs(y - proj_y) <= Z_TOLERANCE) {
+                                        if (abs(x - proj_x) <= 16) {
+                                            proj_hit = 1;
+                                            tmp4 = 104;
+                                            tmp5 = proj_dir + 2;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (tmp4 == 0) {
+                    if (thrown_wave_x > 0) {
+                        if (tmp2 != ESTATE_DOWN) {
+                            if (tmp2 != ESTATE_GRAPPLED) {
+                                if (abs(y - thrown_wave_y) <= Z_TOLERANCE) {
+                                    if (abs(x - thrown_wave_x) <= 16) {
+                                        tmp4 = 103;
+                                        tmp5 = thrown_wave_dir + 2;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (tmp4 > 0) {
+                    if (tmp4 >= 100) {
+                        tmp4 -= 100;
+                    }
+                    tmp3 -= tmp4;
+                    if (tmp3 <= 0) {
+                        tmp3 = 0;
+                        if (((v0 >> 11) & 3) != WPN_NONE) {
+                            drop_wpn_type = (v0 >> 11) & 3;
+                            drop_wpn_x = x;
+                            drop_wpn_y = y;
+                        }
+                        if (tmp1 == ETYPE_ABOBO) {
+                            tmp4 = 500;
+                            tmp5 = 120;
+                        } else {
+                            if (tmp1 == ETYPE_LINDA) {
+                                tmp4 = 150;
+                                tmp5 = 35;
+                            } else {
+                                tmp4 = 100;
+                                tmp5 = 25;
+                            }
+                        }
+                        tmp1 = tmp4;
+                        tmp2 = tmp5;
+                        call(add_score_and_xp);
+                        enemies_alive -= 1;
+                        if (grapple_active == 1) {
+                            grapple_active = 0;
+                        }
+                        grapple_knee_req = 0;
+                        grapple_throw_req = 0;
+                        play_sound(SFX_KO);
+                        destroy();
+                    } else {
+                        if (tmp5 >= 2) {
+                            tmp2 = ESTATE_DOWN;
+                            if (tmp5 == 2) {
+                                v1 = 24;
+                            } else {
+                                v1 = 16384 + 24;
+                            }
+                            hitstop_timer = 2;
+                            score += 20;
+                            player_xp += 10;
+                            call(check_tech_level);
+                            play_sound(SFX_KICK);
+                        } else {
+                            tmp2 = ESTATE_STUN;
+                            if (tmp5 == 0) {
+                                v1 = 18;
+                            } else {
+                                v1 = 16384 + 18;
+                            }
+                            score += 10;
+                            player_xp += 5;
+                            call(check_tech_level);
+                            play_sound(SFX_HIT);
+                        }
+                    }
+                }
+
+                // 2) Grapple initiation (Lv 3+): close to stunned Williams/Linda
+                if (tech_level >= 3) {
+                    if (grapple_active == 0) {
+                        if (tmp1 != ETYPE_ABOBO) {
+                            if (tmp2 == ESTATE_STUN) {
+                                if (player_z == 0) {
+                                    if (player_invuln == 0) {
+                                        if (abs(x - player_x) <= 14) {
+                                            if (abs(y - player_ground_y) <= Z_TOLERANCE) {
+                                                grapple_active = 1;
+                                                grapple_knee_req = 0;
+                                                grapple_throw_req = 0;
+                                                tmp2 = ESTATE_GRAPPLED;
+                                                v1 = 100;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3) State machine
+                if (tmp2 == ESTATE_GRAPPLED) {
+                    if (grapple_active == 0) {
+                        tmp2 = ESTATE_CHASE;
+                        v1 = 20;
+                    } else {
+                        if (player_dir == 0) {
+                            x = player_x + 12;
+                            flip = 1;
+                        } else {
+                            x = player_x - 12;
+                            flip = 0;
+                        }
+                        y = player_ground_y;
+
+                        if (grapple_knee_req > 0) {
+                            tmp4 = grapple_knee_req;
+                            grapple_knee_req = 0;
+                            tmp3 -= tmp4;
+                            hitstop_timer = 1;
+                            if (tmp3 <= 0) {
+                                tmp3 = 0;
+                                if (((v0 >> 11) & 3) != WPN_NONE) {
+                                    drop_wpn_type = (v0 >> 11) & 3;
+                                    drop_wpn_x = x;
+                                    drop_wpn_y = y;
+                                }
+                                if (tmp1 == ETYPE_ABOBO) {
+                                    tmp4 = 500;
+                                    tmp5 = 120;
+                                } else {
+                                    if (tmp1 == ETYPE_LINDA) {
+                                        tmp4 = 150;
+                                        tmp5 = 35;
+                                    } else {
+                                        tmp4 = 100;
+                                        tmp5 = 25;
+                                    }
+                                }
+                                tmp1 = tmp4;
+                                tmp2 = tmp5;
+                                call(add_score_and_xp);
+                                enemies_alive -= 1;
+                                grapple_active = 0;
+                                grapple_knee_req = 0;
+                                grapple_throw_req = 0;
+                                play_sound(SFX_KO);
+                                destroy();
+                            } else {
+                                score += 10;
+                                player_xp += 5;
+                                call(check_tech_level);
+                                play_sound(SFX_HIT);
+                            }
+                        }
+
+                        if (tmp3 > 0) {
+                            if (grapple_throw_req == 1) {
+                                grapple_throw_req = 0;
+                                grapple_active = 0;
+                                tmp3 -= 1;
+                                hitstop_timer = 2;
+                                if (tmp3 <= 0) {
+                                    tmp3 = 0;
+                                    if (((v0 >> 11) & 3) != WPN_NONE) {
+                                        drop_wpn_type = (v0 >> 11) & 3;
+                                        drop_wpn_x = x;
+                                        drop_wpn_y = y;
+                                    }
+                                    if (tmp1 == ETYPE_ABOBO) {
+                                        tmp4 = 500;
+                                        tmp5 = 120;
+                                    } else {
+                                        if (tmp1 == ETYPE_LINDA) {
+                                            tmp4 = 150;
+                                            tmp5 = 35;
+                                        } else {
+                                            tmp4 = 100;
+                                            tmp5 = 25;
+                                        }
+                                    }
+                                    tmp1 = tmp4;
+                                    tmp2 = tmp5;
+                                    call(add_score_and_xp);
+                                    enemies_alive -= 1;
+                                    grapple_knee_req = 0;
+                                    play_sound(SFX_KO);
+                                    destroy();
+                                } else {
+                                    tmp2 = ESTATE_DOWN;
+                                    if (player_dir == 0) {
+                                        v1 = 8192 + 24;
+                                    } else {
+                                        v1 = 8192 + 16384 + 24;
+                                    }
+                                    thrown_wave_x = x;
+                                    thrown_wave_y = y;
+                                    thrown_wave_dir = player_dir;
+                                    score += 30;
+                                    player_xp += 15;
+                                    call(check_tech_level);
+                                    play_sound(SFX_KICK);
+                                }
+                            }
+                        }
+
+                        if (tmp2 == ESTATE_GRAPPLED) {
+                            if ((v1 & 255) == 0) {
+                                grapple_active = 0;
+                                tmp2 = ESTATE_CHASE;
+                                v1 = 20;
+                            }
+                        }
+                    }
+                } else {
+                    if (tmp2 == ESTATE_DOWN) {
+                        if ((v1 & 255) == 0) {
+                            tmp2 = ESTATE_CHASE;
+                            v1 = 20;
+                            thrown_wave_x = 0;
+                        } else {
+                            if ((v1 & 8192) != 0) {
+                                if ((v1 & 16384) == 0) {
+                                    x += 3;
+                                } else {
+                                    x -= 3;
+                                }
+                                if ((v1 & 255) > 4) {
+                                    thrown_wave_x = x;
+                                    thrown_wave_y = y;
+                                    if ((v1 & 16384) == 0) {
+                                        thrown_wave_dir = 0;
+                                    } else {
+                                        thrown_wave_dir = 1;
+                                    }
+                                } else {
+                                    thrown_wave_x = 0;
+                                }
+                            } else {
+                                if ((v1 & 16384) == 0) {
+                                    x += 1;
+                                } else {
+                                    x -= 1;
+                                }
+                            }
+                        }
+                    } else {
+                        if (tmp2 == ESTATE_STUN) {
+                            if ((v1 & 255) == 0) {
+                                tmp2 = ESTATE_CHASE;
+                                v1 = 18;
+                            }
+                        } else {
+                            if (tmp2 == ESTATE_WINDUP) {
+                                if ((v1 & 255) == 0) {
+                                    tmp2 = ESTATE_ATTACK;
+                                    v1 = 10;
+                                    tmp4 = 22;
+                                    tmp5 = 2;
+                                    if (tmp1 == ETYPE_LINDA) {
+                                        tmp4 = 26;
+                                    }
+                                    if (tmp1 == ETYPE_ABOBO) {
+                                        tmp4 = 24;
+                                        tmp5 = 4;
+                                    }
+                                    if (((v0 >> 11) & 3) == WPN_BAT) {
+                                        tmp4 = 30;
+                                        tmp5 = 3;
+                                    }
+                                    if (tmp1 == ETYPE_ABOBO) {
+                                        tmp5 += 100;
+                                    } else {
+                                        if (((v0 >> 11) & 3) == WPN_BAT) {
+                                            tmp5 += 100;
+                                        }
+                                    }
+
+                                    if (player_hurt_req == 0) {
+                                        if (player_invuln == 0) {
+                                            if (player_z < 10) {
+                                                if (abs(y - player_ground_y) <= Z_TOLERANCE) {
+                                                    if (flip == 0) {
+                                                        if (player_x >= x - 2) {
+                                                            if (player_x <= x + tmp4) {
+                                                                player_hurt_req = tmp5;
+                                                                play_sound(SFX_HIT);
+                                                            }
+                                                        }
+                                                    } else {
+                                                        if (player_x <= x + 2) {
+                                                            if (player_x >= x - tmp4) {
+                                                                player_hurt_req = tmp5;
+                                                                play_sound(SFX_HIT);
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (fx_alive < 1) {
+                                        spawn_hb_owner = 1;
+                                        fx_alive += 1;
+                                        if (flip == 0) {
+                                            spawn(AttackHitbox, x + 14, y);
+                                        } else {
+                                            spawn(AttackHitbox, x - 14, y);
+                                        }
+                                    }
+                                }
+                            } else {
+                                if (tmp2 == ESTATE_ATTACK) {
+                                    if ((v1 & 255) == 0) {
+                                        tmp2 = ESTATE_CHASE;
+                                        if (tmp1 == ETYPE_LINDA) {
+                                            v1 = 16;
+                                        } else {
+                                            if (tmp1 == ETYPE_ABOBO) {
+                                                v1 = 34;
+                                            } else {
+                                                v1 = 24;
+                                            }
+                                        }
+                                        if (((v0 >> 11) & 3) == WPN_BAT) {
+                                            v1 = 28;
+                                        }
+                                    }
+                                } else {
+                                    if (tmp2 == ESTATE_CHARGE) {
+                                        if (flip == 0) {
+                                            x += 3;
+                                        } else {
+                                            x -= 3;
+                                        }
+                                        if (player_hurt_req == 0) {
+                                            if (player_invuln == 0) {
+                                                if (player_z < 10) {
+                                                    if (abs(y - player_ground_y) <= Z_TOLERANCE) {
+                                                        if (abs(x - player_x) <= 15) {
+                                                            player_hurt_req = 103;
+                                                            play_sound(SFX_KICK);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if ((v1 & 255) == 0) {
+                                            tmp2 = ESTATE_CHASE;
+                                            v1 = 34;
+                                        }
+                                    } else {
+                                        // ESTATE_CHASE / ESTATE_IDLE: 2.5D flanking AI
+                                        tmp4 = 2;
+                                        if (tmp1 == ETYPE_ABOBO) {
+                                            tmp4 = 1;
+                                        }
+                                        if (y < player_ground_y - 2) {
+                                            y += tmp4;
+                                        } else {
+                                            if (y > player_ground_y + 2) {
+                                                y -= tmp4;
+                                            }
+                                        }
+
+                                        tmp5 = 15;
+                                        if (((v0 >> 14) & 1) != 0) {
+                                            tmp5 += 6;
+                                        }
+                                        if (((v0 >> 13) & 1) == 0) {
+                                            tmp5 = player_x + tmp5;
+                                            if (x < tmp5) {
+                                                x += tmp4;
+                                            } else {
+                                                if (x > tmp5 + 1) {
+                                                    x -= tmp4;
+                                                }
+                                            }
+                                        } else {
+                                            tmp5 = player_x - tmp5;
+                                            if (x > tmp5) {
+                                                x -= tmp4;
+                                            } else {
+                                                if (x < tmp5 - 1) {
+                                                    x += tmp4;
+                                                }
+                                            }
+                                        }
+                                        if (x > player_x) {
+                                            flip = 1;
+                                        } else {
+                                            flip = 0;
+                                        }
+
+                                        if (abs(y - player_ground_y) <= Z_TOLERANCE) {
+                                            if ((v1 & 255) == 0) {
+                                                if (tmp1 == ETYPE_ABOBO) {
+                                                    if (abs(x - player_x) >= 34) {
+                                                        if (abs(x - player_x) <= 78) {
+                                                            tmp2 = ESTATE_CHARGE;
+                                                            if (x > player_x) {
+                                                                flip = 1;
+                                                            } else {
+                                                                flip = 0;
+                                                            }
+                                                            v1 = 24;
+                                                        }
+                                                    } else {
+                                                        if (abs(x - player_x) <= 24) {
+                                                            tmp2 = ESTATE_WINDUP;
+                                                            if (x > player_x) {
+                                                                flip = 1;
+                                                            } else {
+                                                                flip = 0;
+                                                            }
+                                                            v1 = 14;
+                                                        }
+                                                    }
+                                                } else {
+                                                    tmp5 = 22;
+                                                    if (tmp1 == ETYPE_LINDA) {
+                                                        tmp5 = 26;
+                                                    }
+                                                    if (((v0 >> 11) & 3) == WPN_BAT) {
+                                                        tmp5 = 30;
+                                                    }
+                                                    if (abs(x - player_x) <= tmp5) {
+                                                        tmp2 = ESTATE_WINDUP;
+                                                        if (x > player_x) {
+                                                            flip = 1;
+                                                        } else {
+                                                            flip = 0;
+                                                        }
+                                                        if (tmp1 == ETYPE_LINDA) {
+                                                            v1 = 9;
+                                                        } else {
+                                                            v1 = 14;
+                                                        }
+                                                        if (((v0 >> 11) & 3) == WPN_BAT) {
+                                                            v1 = 16;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Clamp to active screen and walkable street lane
+                if (x < cam_x + 8) {
+                    x = cam_x + 8;
+                }
+                if (x > cam_x + VIEW_W - 8) {
+                    x = cam_x + VIEW_W - 8;
+                }
+                if (y < LANE_MIN_Y) {
+                    y = LANE_MIN_Y;
+                }
+                if (y > LANE_MAX_Y) {
+                    y = LANE_MAX_Y;
+                }
+
+                // Pack state/HP back into v0 (keep type, weapon and slot bits)
+                v0 = (v0 & 63488) + (tmp3 << 6) + (tmp2 << 2) + tmp1;
+
+                // Select sprite frame per archetype and state
+                if (tmp1 == ETYPE_ABOBO) {
+                    if (tmp2 == ESTATE_STUN) {
+                        graph = SPR_ABOBO_HURT;
+                    } else {
+                        if (tmp2 == ESTATE_DOWN) {
+                            graph = SPR_ABOBO_HURT;
+                        } else {
+                            if (tmp2 == ESTATE_GRAPPLED) {
+                                graph = SPR_ABOBO_HURT;
+                            } else {
+                                if (tmp2 == ESTATE_CHARGE) {
+                                    graph = SPR_ABOBO_CHARGE;
+                                } else {
+                                    if (tmp2 == ESTATE_ATTACK) {
+                                        graph = SPR_ABOBO_CHARGE;
+                                    } else {
+                                        if (tmp2 == ESTATE_WINDUP) {
+                                            graph = SPR_ABOBO_CHARGE;
+                                        } else {
+                                            if ((frame & 8) == 0) {
+                                                graph = SPR_ABOBO_WALK;
+                                            } else {
+                                                graph = SPR_ABOBO_IDLE;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (tmp1 == ETYPE_LINDA) {
+                        if (tmp2 >= ESTATE_STUN) {
+                            graph = SPR_LINDA_HURT;
+                        } else {
+                            if (tmp2 == ESTATE_ATTACK) {
+                                graph = SPR_LINDA_WHIP;
+                            } else {
+                                if (tmp2 == ESTATE_WINDUP) {
+                                    graph = SPR_LINDA_WHIP;
+                                } else {
+                                    if ((frame & 8) == 0) {
+                                        graph = SPR_LINDA_WALK;
+                                    } else {
+                                        graph = SPR_LINDA_IDLE;
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        if (tmp2 >= ESTATE_STUN) {
+                            graph = SPR_WILLIAMS_HURT;
+                        } else {
+                            if (tmp2 == ESTATE_ATTACK) {
+                                graph = SPR_WILLIAMS_PUNCH;
+                            } else {
+                                if (tmp2 == ESTATE_WINDUP) {
+                                    graph = SPR_WILLIAMS_PUNCH;
+                                } else {
+                                    if ((frame & 8) == 0) {
+                                        graph = SPR_WILLIAMS_WALK;
+                                    } else {
+                                        graph = SPR_WILLIAMS_IDLE;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

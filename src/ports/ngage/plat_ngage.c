@@ -1,22 +1,13 @@
 /* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
-/* Nokia N-Gage (ARMv4T Symbian 6.1 / EKA1) native AOT runtime. */
-#include <stdint.h>
+/* Native Nokia N-Gage (Symbian 6.1/EKA1, ARMv4T) entry point. GPL-2.0.
+ * The EKA1 bootstrap calls this entry directly from the loaded E32 code
+ * segment with a valid user stack. */
+#include "maco_rt.h"
 
-#define MACO_NGAGE_W 176
-#define MACO_NGAGE_H 208
-
-__attribute__((weak)) void maco_event_world(void) {}
-
-static uint16_t ngage_fb[MACO_NGAGE_W * MACO_NGAGE_H];
-
-int maco_ngage_main(void) {
-    maco_event_world();
-    ngage_fb[0] = 0x07E0u;
-    return 0;
-}
-
-void _start(void) {
-    (void)maco_ngage_main();
+void _start(void) __attribute__((section(".text._start"), noreturn));
+void _start(void)
+{
+    maco_run();
     for (;;) {
     }
 }

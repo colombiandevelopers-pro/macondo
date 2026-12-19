@@ -1,0 +1,352 @@
+// CRIMSON ALLEY - Module 01: Wave Director, Camera Lock, HUD, and Shared Functions.
+// WaveDirector is Entity Type 0 (engine camera anchor). SlotEnemy/SlotItem reserve
+// engine types 1 and 2 so the built-in platformer auto-pacer never touches our actors.
+//
+// Entity type map:
+//   0 WaveDirector (camera anchor)    1 SlotEnemy (dummy)
+//   2 SlotItem (dummy)                3 Player
+//   4 AttackHitbox (melee spark)      5 Enemy
+//   6 WeaponItem (pickups / knife)
+
+FUNCTION reserve_pool_types() {
+    destroy_entities(WaveDirector);
+    spawn(SlotEnemy, 0, 0);
+    spawn(SlotItem, 0, 0);
+    destroy_entities(Player);
+    destroy_entities(AttackHitbox);
+    destroy_entities(Enemy);
+    destroy_entities(WeaponItem);
+}
+
+FUNCTION check_tech_level() {
+    if (score > high_score) {
+        high_score = score;
+    }
+    if (tech_level == 1) {
+        if (player_xp >= 100) {
+            tech_level = 2;
+            play_sound(SFX_PICKUP);
+        }
+    } else {
+        if (tech_level == 2) {
+            if (player_xp >= 250) {
+                tech_level = 3;
+                play_sound(SFX_PICKUP);
+            }
+        }
+    }
+}
+
+FUNCTION add_score_and_xp() {
+    score += tmp1;
+    player_xp += tmp2;
+    call(check_tech_level);
+}
+
+FUNCTION init_waves() {
+#if MACONDO_GB || MACONDO_NGPC
+    wave_lock_x[0] = 0;
+    wave_lock_x[1] = 160;
+    wave_lock_x[2] = 320;
+    wave_lock_x[3] = MAX_SCROLL;
+#else
+    wave_lock_x[0] = 0;
+    wave_lock_x[1] = 104;
+    wave_lock_x[2] = 208;
+    wave_lock_x[3] = MAX_SCROLL;
+#endif
+
+    // Wave 0: 2 Williams (one carries a baseball bat)
+    wave_data[0] = 2;
+    wave_data[1] = ETYPE_WILLIAMS;
+    wave_data[2] = WPN_BAT;
+    wave_data[3] = ETYPE_WILLIAMS;
+    wave_data[4] = WPN_NONE;
+    wave_data[5] = ETYPE_WILLIAMS;
+    wave_data[6] = WPN_NONE;
+    wave_data[7] = ETYPE_WILLIAMS;
+
+    // Wave 1: Williams + Linda (knife) + Williams (bat)
+    wave_data[8] = 3;
+    wave_data[9] = ETYPE_WILLIAMS;
+    wave_data[10] = WPN_NONE;
+    wave_data[11] = ETYPE_LINDA;
+    wave_data[12] = WPN_KNIFE;
+    wave_data[13] = ETYPE_WILLIAMS;
+    wave_data[14] = WPN_BAT;
+    wave_data[15] = ETYPE_LINDA;
+
+    // Wave 2: Twin Lindas + Williams
+    wave_data[16] = 3;
+    wave_data[17] = ETYPE_LINDA;
+    wave_data[18] = WPN_NONE;
+    wave_data[19] = ETYPE_WILLIAMS;
+    wave_data[20] = WPN_BAT;
+    wave_data[21] = ETYPE_LINDA;
+    wave_data[22] = WPN_KNIFE;
+    wave_data[23] = ETYPE_WILLIAMS;
+
+    // Wave 3 (Boss): Abobo + Williams + Linda
+    wave_data[24] = 3;
+    wave_data[25] = ETYPE_ABOBO;
+    wave_data[26] = WPN_NONE;
+    wave_data[27] = ETYPE_WILLIAMS;
+    wave_data[28] = WPN_NONE;
+    wave_data[29] = ETYPE_LINDA;
+    wave_data[30] = WPN_KNIFE;
+    wave_data[31] = ETYPE_ABOBO;
+}
+
+FUNCTION reset_game_state() {
+    destroy_entities(Player);
+    destroy_entities(AttackHitbox);
+    destroy_entities(Enemy);
+    destroy_entities(WeaponItem);
+
+    score = 0;
+    lives = START_LIVES;
+    player_hp = PLAYER_MAX_HP;
+    tech_level = 1;
+    player_xp = 0;
+
+    cam_x = 0;
+    current_wave = 0;
+    wave_active = 0;
+    wave_remaining = 0;
+    wave_spawn_idx = 0;
+    wave_spawn_timer = 0;
+    go_timer = 0;
+
+    enemies_alive = 0;
+    weapons_alive = 0;
+    player_hb_alive = 0;
+    fx_alive = 0;
+
+    player_x = 32;
+    player_ground_y = LANE_MIN_Y + 24;
+    player_z = 0;
+    player_dir = 0;
+    player_weapon = WPN_NONE;
+    player_wpn_hits = 0;
+    player_hurt_req = 0;
+    player_invuln = 0;
+    hitstop_timer = 0;
+
+    grapple_active = 0;
+    grapple_knee_req = 0;
+    grapple_throw_req = 0;
+    hitbox_valid = 0;
+    proj_valid = 0;
+    proj_hit = 0;
+    thrown_wave_x = 0;
+    thrown_wave_y = 0;
+    thrown_wave_dir = 0;
+    drop_wpn_type = 0;
+    pickup_req = 0;
+
+    call(init_waves);
+    spawn(Player, player_x, player_ground_y);
+}
+
+FUNCTION spawn_next_wave_enemy() {
+    tmp1 = (current_wave << 3) + 1 + (wave_spawn_idx << 1);
+    if (wave_spawn_idx >= 3) {
+        sp_enemy_type = wave_data[(current_wave << 3) + 7];
+        sp_enemy_wpn = WPN_NONE;
+    } else {
+        sp_enemy_type = wave_data[tmp1];
+        sp_enemy_wpn = wave_data[tmp1 + 1];
+    }
+    sp_enemy_slot = wave_spawn_idx & 3;
+
+    if ((wave_spawn_idx & 1) == 0) {
+        tmp2 = cam_x + VIEW_W - 12;
+    } else {
+        tmp2 = cam_x + 12;
+    }
+    tmp3 = LANE_MIN_Y + 16 + ((wave_spawn_idx & 1) << 4);
+
+    enemies_alive += 1;
+    wave_remaining -= 1;
+    wave_spawn_idx += 1;
+    spawn(Enemy, tmp2, tmp3);
+}
+
+// Dummy blueprints reserving engine entity types 1 and 2.
+ENTITY SlotEnemy {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY SlotItem {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY WaveDirector {
+    ON_CREATE {
+        graph = 0;
+        x = CAM_CENTER_X;
+        y = LANE_MIN_Y;
+    }
+
+    ON_UPDATE {
+        graph = 0;
+        frame += 1;
+        if (hitstop_timer > 0) {
+            hitstop_timer -= 1;
+        }
+        if (player_invuln > 0) {
+            player_invuln -= 1;
+        }
+
+        if (game_state == STATE_TITLE) {
+            draw_text("CRIMSON ALLEY", TXT_TITLE_X, TXT_TITLE_Y);
+            draw_text("STREET BRAWLER", TXT_SUB_X, TXT_SUB_Y);
+            draw_text("HI", TXT_HI_X, TXT_HI_Y);
+            draw_var(high_score, TXT_HI_X + TXT_HI_VX, TXT_HI_Y);
+            if ((frame & 31) < 20) {
+                draw_text("PRESS ENTER TO START", TXT_PROMPT_X, TXT_PROMPT_Y);
+            }
+            if (key_pressed(ENTER)) {
+                call(reset_game_state);
+                game_state = STATE_PLAY;
+                play_music(MUSIC_ALLEY);
+            }
+            x = CAM_CENTER_X;
+            y = LANE_MIN_Y;
+        } else {
+            if (game_state == STATE_PLAY) {
+                // Camera horizontal progression with wave ambush locks
+                if (wave_active == 0) {
+                    if (player_x > cam_x + CAM_CENTER_X + 12) {
+                        cam_x = player_x - CAM_CENTER_X - 12;
+                    }
+                    if (cam_x > MAX_SCROLL) {
+                        cam_x = MAX_SCROLL;
+                    }
+                    if (cam_x < 0) {
+                        cam_x = 0;
+                    }
+                    if (current_wave < TOTAL_WAVES) {
+                        tmp1 = wave_lock_x[current_wave];
+                        if (cam_x >= tmp1) {
+                            cam_x = tmp1;
+                            wave_active = 1;
+                            wave_remaining = wave_data[current_wave << 3];
+                            wave_spawn_idx = 0;
+                            wave_spawn_timer = 15;
+                            go_timer = 0;
+                        }
+                    }
+                }
+
+                // Active wave spawning & completion check
+                if (wave_active == 1) {
+                    if (wave_remaining > 0) {
+                        if (enemies_alive < MAX_ACTIVE_ENEMIES) {
+                            if (wave_spawn_timer > 0) {
+                                wave_spawn_timer -= 1;
+                            } else {
+                                call(spawn_next_wave_enemy);
+                                wave_spawn_timer = 32;
+                            }
+                        }
+                    } else {
+                        if (enemies_alive <= 0) {
+                            wave_active = 0;
+                            current_wave += 1;
+                            if (current_wave >= TOTAL_WAVES) {
+                                save_var(high_score);
+                                play_sound(SFX_GO);
+                                game_state = STATE_VICTORY;
+                            } else {
+                                go_timer = 150;
+                                play_sound(SFX_GO);
+                                // Drop a healing apple after Wave 2 before Abobo boss
+                                if (current_wave == 3) {
+                                    drop_wpn_type = WPN_APPLE;
+                                    drop_wpn_x = cam_x + CAM_CENTER_X;
+                                    drop_wpn_y = LANE_MIN_Y + 24;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Spawn dropped weapons / healing items requested by enemies
+                if (drop_wpn_type != 0) {
+                    if (weapons_alive < MAX_WEAPONS) {
+                        pickup_req = 0;
+                        weapons_alive += 1;
+                        spawn(WeaponItem, drop_wpn_x, drop_wpn_y);
+                        drop_wpn_type = 0;
+                    }
+                }
+
+                // HUD
+                draw_text("HP", HUD_HP_X, HUD_Y1);
+                draw_var(player_hp, HUD_HP_VX, HUD_Y1);
+                draw_text("LV", HUD_LV_X, HUD_Y1);
+                draw_var(tech_level, HUD_LV_VX, HUD_Y1);
+                draw_text("SC", HUD_SC_X, HUD_Y1);
+                draw_var(score, HUD_SC_VX, HUD_Y1);
+                draw_text("LF", HUD_HP_X, HUD_Y2);
+                draw_var(lives, HUD_HP_VX, HUD_Y2);
+                if (player_weapon == WPN_BAT) {
+                    draw_text("BAT", HUD_LV_X, HUD_Y2);
+                } else {
+                    if (player_weapon == WPN_KNIFE) {
+                        draw_text("KNIFE", HUD_LV_X, HUD_Y2);
+                    }
+                }
+
+                if (go_timer > 0) {
+                    go_timer -= 1;
+                    if ((go_timer & 15) < 10) {
+                        draw_text("GO ->", HUD_GO_X, HUD_GO_Y);
+                    }
+                }
+
+                x = cam_x + CAM_CENTER_X;
+                y = LANE_MIN_Y;
+            } else {
+                // STATE_GAMEOVER or STATE_VICTORY
+                if (game_state == STATE_VICTORY) {
+                    draw_text("ALLEY CLEARED!", TXT_TITLE_X, TXT_TITLE_Y);
+                } else {
+                    draw_text("GAME OVER", TXT_TITLE_X, TXT_TITLE_Y);
+                }
+                draw_text("SCORE", TXT_HI_X, TXT_SUB_Y);
+                draw_var(score, TXT_HI_X + TXT_SCORE_VX, TXT_SUB_Y);
+                draw_text("HI", TXT_HI_X, TXT_HI_Y);
+                draw_var(high_score, TXT_HI_X + TXT_HI_VX, TXT_HI_Y);
+                if ((frame & 31) < 20) {
+                    draw_text("PRESS ENTER", TXT_PROMPT_X, TXT_PROMPT_Y);
+                }
+                if (key_pressed(ENTER)) {
+                    fade_out(10);
+                    destroy_entities(Player);
+                    destroy_entities(AttackHitbox);
+                    destroy_entities(Enemy);
+                    destroy_entities(WeaponItem);
+                    enemies_alive = 0;
+                    weapons_alive = 0;
+                    player_hb_alive = 0;
+                    fx_alive = 0;
+                    hitbox_valid = 0;
+                    proj_valid = 0;
+                    proj_hit = 0;
+                    thrown_wave_x = 0;
+                    grapple_active = 0;
+                    game_state = STATE_TITLE;
+                    fade_in(10);
+                }
+                x = CAM_CENTER_X;
+                y = LANE_MIN_Y;
+            }
+        }
+    }
+}

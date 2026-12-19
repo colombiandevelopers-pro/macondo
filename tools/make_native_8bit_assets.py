@@ -1449,6 +1449,22 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                 lines += c_array('uint8_t', f'maco_map_{image_id}', cells, per_line=40)
         if port == 'nes':
             lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
+            # Fixed-window solid bitmap for code-banked MMC3 builds: 40x15
+            # cells packed as 5 bytes per row (75 bytes per map). Keeping this
+            # in the fixed RODATA window lets plat_solid answer collision
+            # queries without switching the banked map window every probe.
+            if level_data is None and map_cells and 1 <= len(unique_maps) <= 2:
+                lines.append('#define MACO_NES_SOLID_BITS 1')
+                for image_id, cells in enumerate(unique_maps):
+                    rows = max(1, (len(cells) + 39) // 40)
+                    bits = [0] * (rows * 8)
+                    for index, cell in enumerate(cells):
+                        if meta_solid_values[cell]:
+                            row, col = divmod(index, 40)
+                            bits[row * 8 + (col >> 3)] |= 1 << (col & 7)
+                    lines += c_array('uint8_t', f'maco_solid_bits_{image_id}', bits, per_line=16)
+                if len(unique_maps) == 1:
+                    lines.append('#define maco_solid_bits_1 maco_solid_bits_0')
         if port != 'nes' and not pce_banked and not no_columns:
             for image_id in range(len(unique_maps)):
                 values = map_columns[image_id]

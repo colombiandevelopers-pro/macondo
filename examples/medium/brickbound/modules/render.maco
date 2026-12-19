@@ -13,15 +13,59 @@ FUNCTION draw_player() {
     }
     tmp_a = (pl_x >> 4) - camera_x;
     tmp_b = (pl_y >> 4) - CAM_Y;
+    tmp_c = 0;
+    if (pl_vx != 0) {
+        if (frame_counter >= 12) {
+            tmp_c = 1;
+        }
+    }
     if (pl_power == POWER_SMALL) {
-        draw_sprite(SPR_SMALL, tmp_a, tmp_b - 8);
+        if (pl_face == 0) {
+            if (tmp_c == 0) {
+                draw_sprite(SPR_SMALL, tmp_a, tmp_b - 8);
+            } else {
+                draw_sprite(SPR_SMALL_W, tmp_a, tmp_b - 8);
+            }
+        } else {
+            if (tmp_c == 0) {
+                draw_sprite(SPR_SMALL_L, tmp_a, tmp_b - 8);
+            } else {
+                draw_sprite(SPR_SMALL_LW, tmp_a, tmp_b - 8);
+            }
+        }
     } else {
         if (pl_power == POWER_BIG) {
-            draw_sprite(SPR_BIG_TOP, tmp_a, tmp_b - 24);
-            draw_sprite(SPR_BIG_BOT, tmp_a, tmp_b - 8);
+            if (pl_face == 0) {
+                draw_sprite(SPR_BIG_TOP, tmp_a, tmp_b - 24);
+                if (tmp_c == 0) {
+                    draw_sprite(SPR_BIG_BOT, tmp_a, tmp_b - 8);
+                } else {
+                    draw_sprite(SPR_BIG_BOT_W, tmp_a, tmp_b - 8);
+                }
+            } else {
+                draw_sprite(SPR_BIG_TOP_L, tmp_a, tmp_b - 24);
+                if (tmp_c == 0) {
+                    draw_sprite(SPR_BIG_BOT_L, tmp_a, tmp_b - 8);
+                } else {
+                    draw_sprite(SPR_BIG_BOT_LW, tmp_a, tmp_b - 8);
+                }
+            }
         } else {
-            draw_sprite(SPR_FIRE_TOP, tmp_a, tmp_b - 24);
-            draw_sprite(SPR_FIRE_BOT, tmp_a, tmp_b - 8);
+            if (pl_face == 0) {
+                draw_sprite(SPR_FIRE_TOP, tmp_a, tmp_b - 24);
+                if (tmp_c == 0) {
+                    draw_sprite(SPR_FIRE_BOT, tmp_a, tmp_b - 8);
+                } else {
+                    draw_sprite(SPR_FIRE_BOT_W, tmp_a, tmp_b - 8);
+                }
+            } else {
+                draw_sprite(SPR_FIRE_TOP_L, tmp_a, tmp_b - 24);
+                if (tmp_c == 0) {
+                    draw_sprite(SPR_FIRE_BOT_L, tmp_a, tmp_b - 8);
+                } else {
+                    draw_sprite(SPR_FIRE_BOT_LW, tmp_a, tmp_b - 8);
+                }
+            }
         }
     }
 }
@@ -37,7 +81,7 @@ FUNCTION render_scene() {
         if ((tmp_a > -16) & (tmp_a < GAME_VIEW_W + 16) & (tmp_b > -16) & (tmp_b < GAME_VIEW_H + 16)) {
             draw_sprite(SPR_BLANK, tmp_a, tmp_b);
             tmp_b = tmp_b - (4 - abs(bump_timer - 4));
-            if (bump_kind == 0) {
+            if ((bump_kind & 1) == 0) {
                 draw_sprite(SPR_BRICK, tmp_a, tmp_b);
             } else {
                 draw_sprite(SPR_USED, tmp_a, tmp_b);
@@ -65,28 +109,68 @@ FUNCTION render_scene() {
         }
     }
 
+#if MACONDO_NES
+    tmp_j = awake_mask;
+    tmp_i = 0;
+    while ((tmp_i < ENEMY_COUNT) & (tmp_j != 0)) {
+#else
     tmp_i = 0;
     while (tmp_i < ENEMY_COUNT) {
-        tmp_a = (est[tmp_i] >> 1) & 7;
+#endif
+#if MACONDO_NES
+        if ((tmp_j & 1) != 0) {
+#endif
+        tmp_d = est[tmp_i];
+        tmp_a = (tmp_d >> 1) & 7;
         if ((tmp_a >= STATE_WALK) & (tmp_a <= STATE_SQUASHED)) {
             tmp_b = (ex[tmp_i] >> 4) - camera_x;
-            tmp_c = (ey[tmp_i] >> 4) - 8 - CAM_Y;
-            if ((tmp_b > -16) & (tmp_b < GAME_VIEW_W + 16) & (tmp_c > -16) & (tmp_c < GAME_VIEW_H + 16)) {
-                if (tmp_a == STATE_SQUASHED) {
-                    draw_sprite(SPR_GOOMBA_FLAT, tmp_b, tmp_c);
-                } else {
-                    if ((est[tmp_i] & 1) == 0) {
-                        draw_sprite(SPR_GOOMBA, tmp_b, tmp_c);
+            if ((tmp_b > -16) & (tmp_b < GAME_VIEW_W + 16)) {
+                tmp_c = (ey[tmp_i] >> 4) - 8 - CAM_Y;
+                if ((tmp_c > -16) & (tmp_c < GAME_VIEW_H + 16)) {
+                    if (tmp_a == STATE_SQUASHED) {
+                        draw_sprite(SPR_GOOMBA_FLAT, tmp_b, tmp_c);
                     } else {
-                        if (tmp_a == STATE_WALK) {
-                            draw_sprite(SPR_KOOPA, tmp_b, tmp_c);
+                        if ((tmp_d & 1) == 0) {
+                            if (evx[tmp_i] >= 0) {
+                                if (frame_counter < 12) {
+                                    draw_sprite(SPR_GOOMBA, tmp_b, tmp_c);
+                                } else {
+                                    draw_sprite(SPR_GOOMBA_W, tmp_b, tmp_c);
+                                }
+                            } else {
+                                if (frame_counter < 12) {
+                                    draw_sprite(SPR_GOOMBA_L, tmp_b, tmp_c);
+                                } else {
+                                    draw_sprite(SPR_GOOMBA_LW, tmp_b, tmp_c);
+                                }
+                            }
                         } else {
-                            draw_sprite(SPR_SHELL, tmp_b, tmp_c);
+                            if (tmp_a == STATE_WALK) {
+                                if (evx[tmp_i] >= 0) {
+                                    if (frame_counter < 12) {
+                                        draw_sprite(SPR_KOOPA, tmp_b, tmp_c);
+                                    } else {
+                                        draw_sprite(SPR_KOOPA_W, tmp_b, tmp_c);
+                                    }
+                                } else {
+                                    if (frame_counter < 12) {
+                                        draw_sprite(SPR_KOOPA_L, tmp_b, tmp_c);
+                                    } else {
+                                        draw_sprite(SPR_KOOPA_LW, tmp_b, tmp_c);
+                                    }
+                                }
+                            } else {
+                                draw_sprite(SPR_SHELL, tmp_b, tmp_c);
+                            }
                         }
                     }
                 }
             }
         }
+#if MACONDO_NES
+        }
+        tmp_j = tmp_j >> 1;
+#endif
         tmp_i += 1;
     }
 
@@ -108,23 +192,46 @@ FUNCTION render_scene() {
             tmp_b = (px[tmp_i] >> 4) - camera_x;
             tmp_c = (py[tmp_i] >> 4) - CAM_Y;
             if ((tmp_b > -16) & (tmp_b < GAME_VIEW_W + 16) & (tmp_c > -16) & (tmp_c < GAME_VIEW_H + 16)) {
-                draw_sprite(SPR_DEBRIS, tmp_b, tmp_c);
+                if ((bump_kind & 2) != 0) {
+                    draw_sprite(SPR_FIREBALL, tmp_b, tmp_c);
+                } else {
+                    draw_sprite(SPR_DEBRIS, tmp_b, tmp_c);
+                }
             }
         }
         tmp_i += 1;
     }
 
-#if !MACONDO_HAS_SCRIPT_MAPS && !MACONDO_HAS_MAP_OVERLAY
-    // Static-map ports (SNES, PCE, Jaguar, Neo Geo, etc.) keep the Tiled map
-    // static, so broken bricks and used ? blocks are covered with persistent
-    // OAM overlay sprites.
+#if (!MACONDO_HAS_SCRIPT_MAPS && !MACONDO_HAS_MAP_OVERLAY) || MACONDO_NES || MACONDO_GBA || MACONDO_GENESIS
+    // Static-map ports (SNES, PCE, Jaguar, Neo Geo, etc.), GBA/Genesis
+    // (4096-instruction P-code cap) and NES keep the Tiled map static, so
+    // broken bricks and used ? blocks are covered with persistent OAM overlay
+    // sprites.
+    if ((bump_kind & 4) != 0) {
     tmp_i = 0;
-    while (tmp_i < BLOCK_COUNT) {
+#if MACONDO_NES
+    while (tmp_i < ((bump_kind >> 4) & 15)) {
+        tmp_a = blocks[tmp_i];
+        tmp_b = tmp_a & 1023;
+        tmp_c = (tmp_a >> 10) & 7;
+        tmp_d = ((tmp_b & 63) << 4) + 8 - camera_x;
+        tmp_b = (((tmp_b >> 6) & 15) << 4) + 8 - CAM_Y;
+        if ((tmp_d > -16) & (tmp_d < 256 + 16) & (tmp_b > -16) & (tmp_b < GAME_VIEW_H + 16)) {
+            if (tmp_c == BLOCK_EMPTY) {
+                draw_sprite(SPR_BLANK, tmp_d, tmp_b);
+            } else {
+                draw_sprite(SPR_USED, tmp_d, tmp_b);
+            }
+        }
+        tmp_i += 1;
+    }
+#else
+    while (tmp_i < block_count) {
         tmp_a = blocks[tmp_i];
         tmp_b = tmp_a & 1023;
         if (tmp_b != 0) {
             tmp_c = (tmp_a >> 10) & 7;
-            if ((tmp_c == BLOCK_EMPTY) | (tmp_c == BLOCK_USED)) {
+            if ((tmp_c & 3) == 0) {
                 tmp_d = ((tmp_b & 63) << 4) + 8 - camera_x;
                 tmp_b = (((tmp_b >> 6) & 15) << 4) + 8 - CAM_Y;
                 if (tmp_c == BLOCK_EMPTY) {
@@ -135,6 +242,8 @@ FUNCTION render_scene() {
             }
         }
         tmp_i += 1;
+    }
+#endif
     }
 #endif
 }

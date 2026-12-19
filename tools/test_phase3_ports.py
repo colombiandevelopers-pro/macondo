@@ -15,7 +15,8 @@ sys.path.insert(0, str(ROOT / 'tools'))
 sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, parse_pcode  # noqa: E402
-from build_phase3_ports import PHASE3_PORTS  # noqa: E402
+from build_phase3_ports import (PHASE3_PORTS, _coco_toolchain_paths,
+                                _pokemini_toolchain_paths, _ps3dk_root)  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
@@ -30,6 +31,18 @@ def _m68k_compiler_available() -> bool:
     if sys.platform == 'win32':
         return (ROOT / '.toolchain/sgdk/SGDK-master/bin/gcc.exe').is_file()
     return shutil.which('m68k-elf-gcc') is not None
+
+
+def _coco_toolchain_available() -> bool:
+    return _coco_toolchain_paths() is not None
+
+
+def _pokemini_toolchain_available() -> bool:
+    return _pokemini_toolchain_paths() is not None
+
+
+def _ps3_toolchain_available() -> bool:
+    return _ps3dk_root() is not None
 
 
 def _compile_pcode(port: str) -> bytes:
@@ -62,6 +75,12 @@ class Phase3PortTests(unittest.TestCase):
             for port, ext in exts.items():
                 if port in ('amiga', 'x68000') and not _m68k_compiler_available():
                     continue
+                if port == 'coco' and not _coco_toolchain_available():
+                    continue
+                if port == 'pokemini' and not _pokemini_toolchain_available():
+                    continue
+                if port == 'ps3' and not _ps3_toolchain_available():
+                    continue
                 pcode.write_bytes(_compile_pcode(port))
                 out = tmp_dir / f'{port}_poc{ext}'
                 subprocess.run(
@@ -75,8 +94,13 @@ class Phase3PortTests(unittest.TestCase):
                     self.assertEqual(len(data), 65536)
                     self.assertEqual(data[0x2100:0x2102], b'MN')
                     self.assertEqual(data[0x21A4:0x21AC], b'NINTENDO')
+                    self.assertEqual(data[0x21AC:0x21B0], b'MC64')
+                    self.assertEqual(data[0x21B0:0x21BC], b'MACONDO AOT ')
+                    self.assertIn(b'PLATFORM 8BIT', data)
                 elif port == 'coco':
-                    self.assertEqual(len(data), 8192)
+                    self.assertEqual(len(data), 32768)
+                    self.assertEqual(data[:14], bytes.fromhex('10ce7f001a508647b7ff90b7ffd9'))
+                    self.assertIn(b'PLATFORM 8BIT', data)
                 elif port == 'x68000':
                     self.assertEqual(len(data), 1261568)
                 elif port == 'amiga':
@@ -84,6 +108,7 @@ class Phase3PortTests(unittest.TestCase):
                     self.assertEqual(data[:4], b'DOS\x00')
                 elif port == 'ps3':
                     self.assertEqual(data[:4], b'SCE\x00')
+                    self.assertGreater(len(data), 4096)
 
     def test_amiga_builds_three_distinct_native_examples(self):
         if not _m68k_compiler_available():
@@ -132,6 +157,79 @@ class Phase3PortTests(unittest.TestCase):
                 self.assertEqual(data[0], 0x60)
                 self.assertIn(marker, data)
                 self.assertGreater(sum(1 for b in data[1024:] if b), 1000)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_coco_builds_three_distinct_native_examples(self):
+        if not _coco_toolchain_available():
+            self.skipTest('CMOC/LWTOOLS CoCo toolchain not installed')
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACO TEST')
+        with tempfile.TemporaryDirectory(prefix='maco-p3-coco-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                subprocess.run([str(COMPILER), '--port', 'coco', str(example), str(pcode)],
+                               cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+                out = tmp_dir / f'{example.parent.name}.ccc'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'coco', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 32768)
+                self.assertEqual(data[:14], bytes.fromhex('10ce7f001a508647b7ff90b7ffd9'))
+                self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_pokemini_builds_three_distinct_native_examples(self):
+        if not _pokemini_toolchain_available():
+            self.skipTest('TASKING C88/S1C88 c88tools toolchain not installed')
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACO TEST')
+        with tempfile.TemporaryDirectory(prefix='maco-p3-pm-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                subprocess.run([str(COMPILER), '--port', 'pokemini', str(example), str(pcode)],
+                               cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+                out = tmp_dir / f'{example.parent.name}.min'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'pokemini', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 65536)
+                self.assertEqual(data[0x2100:0x2102], b'MN')
+                self.assertEqual(data[0x21A4:0x21AC], b'NINTENDO')
+                self.assertEqual(data[0x21AC:0x21B0], b'MC64')
+                self.assertEqual(data[0x21B0:0x21BC], b'MACONDO AOT ')
+                self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_ps3_builds_three_distinct_native_examples(self):
+        if not _ps3_toolchain_available():
+            self.skipTest('PS3DK toolchain not installed')
+        with tempfile.TemporaryDirectory(prefix='maco-p3-ps3-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example in EXAMPLES:
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                subprocess.run([str(COMPILER), '--port', 'ps3', str(example), str(pcode)],
+                               cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+                out = tmp_dir / f'{example.parent.name}.self'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'ps3', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(data[:4], b'SCE\x00')
+                self.assertGreater(len(data), 4096)
                 hashes.add(hashlib.sha256(data).hexdigest())
             self.assertEqual(len(hashes), len(EXAMPLES))
 

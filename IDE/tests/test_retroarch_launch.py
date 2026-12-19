@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Focused launcher regression tests; deliberately independent of PySide6."""
+import struct
 import sys
 import tempfile
 import unittest
@@ -72,6 +73,103 @@ class RetroArchLaunchTests(unittest.TestCase):
             self.assertIn("[GCPad1]\nDevice = DInput/0/Keyboard Mouse", gc_ini)
             self.assertIn("Buttons/Start = `RETURN`", gc_ini)
             self.assertIn("D-Pad/Right = `RIGHT`", gc_ini)
+
+    def test_toolchain_emulators_are_auto_detected_per_port(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            simulator = root / ".toolchain" / "playdate-sdk" / "bin" / "PlaydateSimulator.exe"
+            gwemu = root / ".toolchain" / "gwemu" / "gwemu-portable.exe"
+            for path in (simulator, gwemu):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"MZ")
+            settings = {"engine_root": str(root)}
+            for port, expected in (("playdate", simulator), ("gw_stm32", gwemu)):
+                entry = core.custom_emulator_entry(settings, port)
+                self.assertIsNotNone(entry, port)
+                self.assertEqual(Path(entry["command"]), expected, port)
+                self.assertEqual(core.emulator_backend(settings, port, {}, {}), "custom", port)
+
+    def test_gw_stm32_custom_emulator_stages_flash_and_uses_gwemu_machine(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            emulator = root / "gwemu" / "gwemu-portable.exe"
+            emulator.parent.mkdir(parents=True)
+            emulator.write_bytes(b"MZ")
+            firmware = root / "game-gw_stm32.bin"
+            firmware.write_bytes(b"\x00\x04\x01\x20FIRMWARE")
+            settings = {"custom_emulator_map": {"gw_stm32": {
+                "display": "GWemu", "command": str(emulator), "args": []}}}
+            with mock.patch.object(core.tempfile, "gettempdir", return_value=str(root)):
+                program, args, cwd = core.emulator_command(settings, "gw_stm32", firmware, {}, {})
+            self.assertEqual(program, str(emulator))
+            self.assertEqual(args, ["-machine", "gnw-h7b0",
+                                    "-global", "gnw-h7b0-soc.bank1-image=bank1.bin"])
+            staged = Path(cwd) / "bank1.bin"
+            self.assertEqual(staged.stat().st_size, core.GW_STM32_FLASH_SIZE)
+            self.assertTrue(staged.read_bytes().startswith(b"\x00\x04\x01\x20FIRMWARE"))
+            self.assertEqual(staged.read_bytes()[len(b"\x00\x04\x01\x20FIRMWARE"):][:4], b"\xff\xff\xff\xff")
+
+    def test_ngage_custom_emulator_prepares_isolated_eka2l1_run(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            emulator_dir = root / "eka2l1"
+            emulator = emulator_dir / "eka2l1_qt.exe"
+            emulator.parent.mkdir(parents=True)
+            emulator.write_bytes(b"MZ")
+            firmware = emulator_dir / "data" / "roms" / "nem-4" / "SYM.ROM"
+            firmware.parent.mkdir(parents=True)
+            firmware.write_bytes(b"ROM")
+            (emulator_dir / "data" / "devices.yml").write_text(
+                "NEM-4:\n  firmcode: NEM-4\n", encoding="utf-8")
+            (emulator_dir / "resources").mkdir()
+            (emulator_dir / "config.yml").write_text(
+                "device: 2\nlog-write: true\n", encoding="utf-8")
+
+            payload = b"E32-PAYLOAD"
+            sis = root / "game-ngage.sis"
+            file_ptr = 116
+            position = file_ptr + 40
+            raw = bytearray(position + len(payload))
+            struct.pack_into("<II", raw, 0, 0x1000006D, 0x1000006D)
+            struct.pack_into("<H", raw, 20, 1)
+            struct.pack_into("<I", raw, 52, file_ptr)
+            struct.pack_into("<III", raw, file_ptr + 28,
+                             len(payload), position, len(payload))
+            raw[position:position + len(payload)] = payload
+            sis.write_bytes(bytes(raw))
+
+            settings = {"custom_emulator_map": {"ngage": {
+                "display": "EKA2L1 (N-Gage)", "command": str(emulator),
+                "args": ["--fullscreen"]}}}
+            with mock.patch.object(core.tempfile, "gettempdir", return_value=str(root)):
+                program, args, cwd = core.emulator_command(settings, "ngage", sis, {}, {})
+
+            self.assertEqual(program, str(emulator))
+            self.assertEqual(args, ["--fullscreen", "--run", "E:\\sys\\bin\\Macondo.exe"])
+            env_dir = Path(cwd)
+            self.assertEqual(env_dir.parent, root)
+            self.assertEqual(
+                (env_dir / "data" / "drives" / "e" / "sys" / "bin" / "Macondo.exe").read_bytes(),
+                payload)
+            config = (env_dir / "config.yml").read_text(encoding="utf-8")
+            self.assertIn("device: 0", config)
+            self.assertIn("data-storage: data", config)
+            self.assertIn("log-write: false", config)
+            self.assertTrue((env_dir / "data" / "roms" / "nem-4" / "SYM.ROM").is_file())
+
+    def test_ngage_custom_emulator_reports_missing_firmware(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            emulator = root / "eka2l1" / "eka2l1_qt.exe"
+            emulator.parent.mkdir(parents=True)
+            emulator.write_bytes(b"MZ")
+            sis = root / "game-ngage.sis"
+            sis.write_bytes(b"\0" * 116)
+            settings = {"custom_emulator_map": {"ngage": {
+                "display": "EKA2L1 (N-Gage)", "command": str(emulator),
+                "args": []}}}
+            with self.assertRaises(ValueError):
+                core.emulator_command(settings, "ngage", sis, {}, {})
 
     def test_append_config_precedes_core_and_disables_focus_pause(self):
         with tempfile.TemporaryDirectory() as temp:

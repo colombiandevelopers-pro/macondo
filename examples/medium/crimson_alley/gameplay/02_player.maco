@@ -1,0 +1,498 @@
+// CRIMSON ALLEY - Module 02: Player Entity (2.5D movement, combos, jump kick, grapple, weapons).
+// Entity Type 3 (types 0-2 are reserved for the camera anchor and legacy engine slots).
+//   v0 bits 0..3   = state (PSTATE_*)
+//   v0 bits 4..11  = state timer
+//   v0 bit  14     = combo queued
+//   v1 bits 0..7   = z height (0..63)
+//   v1 bits 8..15  = vz + 32 (vertical velocity biased by +32)
+
+ENTITY Player {
+    ON_CREATE {
+        x = 32;
+        player_ground_y = LANE_MIN_Y + 24;
+        y = player_ground_y;
+        player_x = x;
+        player_z = 0;
+        player_dir = 0;
+        flip = 0;
+        v0 = PSTATE_IDLE;
+        v1 = 32 << 8;
+        graph = SPR_PLAYER_IDLE;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAY) {
+            graph = 0;
+        } else {
+            tmp1 = v0 & 15;
+            tmp2 = (v0 >> 4) & 255;
+            player_z = v1 & 255;
+            tmp3 = ((v1 >> 8) & 255) - 32;
+
+            // Apply incoming damage from enemies (>= 100 encodes knockdown)
+            if (player_hurt_req > 0) {
+                if (player_invuln == 0) {
+                    tmp4 = player_hurt_req;
+                    if (tmp4 >= 100) {
+                        tmp4 -= 100;
+                    }
+                    player_hp -= tmp4;
+                    grapple_active = 0;
+                    grapple_knee_req = 0;
+                    grapple_throw_req = 0;
+                    tmp3 = 0;
+                    player_z = 0;
+                    v0 = v0 & 16383;
+                    if (player_dir == 0) {
+                        x -= 10;
+                    } else {
+                        x += 10;
+                    }
+                    if (player_hp <= 0) {
+                        player_hp = 0;
+                        lives -= 1;
+                        if (lives <= 0) {
+                            save_var(high_score);
+                            play_sound(SFX_KO);
+                            game_state = STATE_GAMEOVER;
+                            graph = SPR_PLAYER_HURT;
+                            return;
+                        } else {
+                            player_hp = PLAYER_MAX_HP;
+                            tmp1 = PSTATE_KNOCKDOWN;
+                            tmp2 = 36;
+                            player_invuln = 90;
+                            play_sound(SFX_KO);
+                        }
+                    } else {
+                        if (player_hurt_req >= 100) {
+                            tmp1 = PSTATE_KNOCKDOWN;
+                            tmp2 = 28;
+                            player_invuln = 55;
+                        } else {
+                            tmp1 = PSTATE_HURT;
+                            tmp2 = 14;
+                            player_invuln = 28;
+                        }
+                        play_sound(SFX_HIT);
+                    }
+                }
+                player_hurt_req = 0;
+            }
+
+            if (grapple_active == 1) {
+                tmp1 = PSTATE_GRAPPLE;
+                tmp2 = 0;
+                if (key_pressed(FIRE)) {
+                    grapple_knee_req = 2;
+                    play_sound(SFX_HIT);
+                }
+                if (key_pressed(ESC)) {
+                    grapple_throw_req = 1;
+                    play_sound(SFX_KICK);
+                }
+            } else {
+                if (tmp1 == PSTATE_GRAPPLE) {
+                    tmp1 = PSTATE_IDLE;
+                    tmp2 = 0;
+                }
+                if (tmp1 == PSTATE_WALK) {
+                    tmp1 = PSTATE_IDLE;
+                }
+
+                // State timers and punch combo chaining
+                if (tmp1 == PSTATE_HURT) {
+                    if (tmp2 > 0) {
+                        tmp2 -= 1;
+                    }
+                    if (tmp2 == 0) {
+                        tmp1 = PSTATE_IDLE;
+                    }
+                } else {
+                    if (tmp1 == PSTATE_KNOCKDOWN) {
+                        if (tmp2 > 0) {
+                            tmp2 -= 1;
+                        }
+                        if (tmp2 == 0) {
+                            tmp1 = PSTATE_IDLE;
+                        }
+                    } else {
+                        if (tmp1 == PSTATE_PUNCH1) {
+                            if (tmp2 > 0) {
+                                tmp2 -= 1;
+                            }
+                            if (key_pressed(FIRE)) {
+                                v0 = v0 | 16384;
+                            }
+                            if (tmp2 == 0) {
+                                if ((v0 & 16384) != 0) {
+                                    v0 = v0 & 16383;
+                                    tmp1 = PSTATE_PUNCH2;
+                                    tmp2 = 10;
+                                    if (player_dir == 0) {
+                                        atk_x = x + 14;
+                                    } else {
+                                        atk_x = x - 14;
+                                    }
+                                    atk_y = player_ground_y;
+                                    atk_dir = player_dir;
+                                    atk_dmg = 2;
+                                    atk_knockdown = 0;
+                                    spawn_hb_owner = 0;
+                                    if (player_hb_alive < 1) {
+                                        player_hb_alive += 1;
+                                        spawn(AttackHitbox, atk_x, atk_y);
+                                    }
+                                    play_sound(SFX_HIT);
+                                } else {
+                                    tmp1 = PSTATE_IDLE;
+                                }
+                            }
+                        } else {
+                            if (tmp1 == PSTATE_PUNCH2) {
+                                if (tmp2 > 0) {
+                                    tmp2 -= 1;
+                                }
+                                if (key_pressed(FIRE)) {
+                                    v0 = v0 | 16384;
+                                }
+                                if (tmp2 == 0) {
+                                    if ((v0 & 16384) != 0) {
+                                        v0 = v0 & 16383;
+                                        if (tech_level >= 2) {
+                                            tmp1 = PSTATE_UPPERCUT;
+                                            tmp2 = 14;
+                                            atk_dmg = 4;
+                                        } else {
+                                            tmp1 = PSTATE_KICK;
+                                            tmp2 = 12;
+                                            atk_dmg = 3;
+                                        }
+                                        if (player_dir == 0) {
+                                            atk_x = x + 15;
+                                        } else {
+                                            atk_x = x - 15;
+                                        }
+                                        atk_y = player_ground_y;
+                                        atk_dir = player_dir;
+                                        atk_knockdown = 1;
+                                        spawn_hb_owner = 0;
+                                        if (player_hb_alive < 1) {
+                                            player_hb_alive += 1;
+                                            spawn(AttackHitbox, atk_x, atk_y);
+                                        }
+                                        play_sound(SFX_KICK);
+                                    } else {
+                                        tmp1 = PSTATE_IDLE;
+                                    }
+                                }
+                            } else {
+                                if (tmp1 == PSTATE_KICK) {
+                                    if (tmp2 > 0) {
+                                        tmp2 -= 1;
+                                    }
+                                    if (tmp2 == 0) {
+                                        tmp1 = PSTATE_IDLE;
+                                    }
+                                } else {
+                                    if (tmp1 == PSTATE_UPPERCUT) {
+                                        if (tmp2 > 0) {
+                                            tmp2 -= 1;
+                                        }
+                                        if (tmp2 == 0) {
+                                            tmp1 = PSTATE_IDLE;
+                                        }
+                                    } else {
+                                        if (tmp1 == PSTATE_JUMPKICK) {
+                                            if (tmp2 > 0) {
+                                                tmp2 -= 1;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Free movement and ground attacks
+                if (tmp1 == PSTATE_IDLE) {
+                    if (key_down(LEFT)) {
+                        x -= 2;
+                        player_dir = 1;
+                        flip = 1;
+                        tmp1 = PSTATE_WALK;
+                    }
+                    if (key_down(RIGHT)) {
+                        x += 2;
+                        player_dir = 0;
+                        flip = 0;
+                        tmp1 = PSTATE_WALK;
+                    }
+                    if (player_z == 0) {
+                        if (key_down(UP)) {
+                            player_ground_y -= 1;
+                            tmp1 = PSTATE_WALK;
+                        }
+                        if (key_down(DOWN)) {
+                            player_ground_y += 1;
+                            tmp1 = PSTATE_WALK;
+                        }
+
+                        // Jump: FIRE + ESC pressed together
+                        if (key_pressed(FIRE)) {
+                            if (key_down(ESC)) {
+                                tmp3 = 6;
+                                player_z = 1;
+                                tmp1 = PSTATE_JUMP;
+                                tmp2 = 0;
+                            }
+                        }
+                        if (player_z == 0) {
+                            if (key_pressed(ESC)) {
+                                if (key_down(FIRE)) {
+                                    tmp3 = 6;
+                                    player_z = 1;
+                                    tmp1 = PSTATE_JUMP;
+                                    tmp2 = 0;
+                                }
+                            }
+                        }
+
+                        if (player_z == 0) {
+                            if (key_pressed(FIRE)) {
+                                tmp4 = 0;
+                                if (player_weapon == WPN_KNIFE) {
+                                    if (weapons_alive < MAX_WEAPONS) {
+                                        player_weapon = WPN_NONE;
+                                        player_wpn_hits = 0;
+                                        drop_wpn_type = WPN_KNIFE;
+                                        pickup_req = 2;
+                                        atk_dir = player_dir;
+                                        proj_hit = 0;
+                                        weapons_alive += 1;
+                                        if (player_dir == 0) {
+                                            spawn(WeaponItem, x + 12, player_ground_y);
+                                        } else {
+                                            spawn(WeaponItem, x - 12, player_ground_y);
+                                        }
+                                        tmp1 = PSTATE_PUNCH1;
+                                        tmp2 = 10;
+                                        play_sound(SFX_KICK);
+                                        tmp4 = 1;
+                                    }
+                                }
+                                if (tmp4 == 0) {
+                                    v0 = v0 & 16383;
+                                    tmp1 = PSTATE_PUNCH1;
+                                    tmp2 = 10;
+                                    if (player_dir == 0) {
+                                        atk_x = x + 14;
+                                    } else {
+                                        atk_x = x - 14;
+                                    }
+                                    atk_y = player_ground_y;
+                                    atk_dir = player_dir;
+                                    spawn_hb_owner = 0;
+                                    if (player_weapon == WPN_BAT) {
+                                        atk_dmg = 4;
+                                        atk_knockdown = 1;
+                                        player_wpn_hits -= 1;
+                                        if (player_wpn_hits <= 0) {
+                                            player_weapon = WPN_NONE;
+                                        }
+                                        play_sound(SFX_KICK);
+                                    } else {
+                                        atk_dmg = 2;
+                                        atk_knockdown = 0;
+                                        play_sound(SFX_HIT);
+                                    }
+                                    if (player_hb_alive < 1) {
+                                        player_hb_alive += 1;
+                                        spawn(AttackHitbox, atk_x, atk_y);
+                                    }
+                                }
+                            } else {
+                                if (key_pressed(ESC)) {
+                                    tmp1 = PSTATE_KICK;
+                                    if (tech_level >= 3) {
+                                        tmp2 = 15;
+                                        atk_dmg = 4;
+                                    } else {
+                                        tmp2 = 12;
+                                        atk_dmg = 3;
+                                    }
+                                    if (player_dir == 0) {
+                                        atk_x = x + 16;
+                                    } else {
+                                        atk_x = x - 16;
+                                    }
+                                    atk_y = player_ground_y;
+                                    atk_dir = player_dir;
+                                    atk_knockdown = 1;
+                                    spawn_hb_owner = 0;
+                                    if (player_hb_alive < 1) {
+                                        player_hb_alive += 1;
+                                        spawn(AttackHitbox, atk_x, atk_y);
+                                    }
+                                    play_sound(SFX_KICK);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (tmp1 == PSTATE_JUMP) {
+                        if (key_down(LEFT)) {
+                            x -= 2;
+                            player_dir = 1;
+                            flip = 1;
+                        }
+                        if (key_down(RIGHT)) {
+                            x += 2;
+                            player_dir = 0;
+                            flip = 0;
+                        }
+                        tmp4 = 0;
+                        if (key_pressed(FIRE)) {
+                            tmp4 = 1;
+                        }
+                        if (key_pressed(ESC)) {
+                            tmp4 = 1;
+                        }
+                        if (tmp4 == 1) {
+                            tmp1 = PSTATE_JUMPKICK;
+                            tmp2 = 16;
+                            if (player_dir == 0) {
+                                atk_x = x + 16;
+                            } else {
+                                atk_x = x - 16;
+                            }
+                            atk_y = player_ground_y;
+                            atk_dir = player_dir;
+                            atk_knockdown = 1;
+                            spawn_hb_owner = 0;
+                            if (tech_level >= 2) {
+                                atk_dmg = 4;
+                            } else {
+                                atk_dmg = 3;
+                            }
+                            if (player_hb_alive < 1) {
+                                player_hb_alive += 1;
+                                spawn(AttackHitbox, atk_x, atk_y);
+                            }
+                            play_sound(SFX_KICK);
+                        }
+                    } else {
+                        if (tmp1 == PSTATE_JUMPKICK) {
+                            if (key_down(LEFT)) {
+                                x -= 2;
+                            }
+                            if (key_down(RIGHT)) {
+                                x += 2;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Vertical jump physics
+            if (player_z > 0) {
+                player_z += tmp3;
+                if ((frame & 1) == 0) {
+                    tmp3 -= 1;
+                }
+                if (player_z > 48) {
+                    player_z = 48;
+                    if (tmp3 > 0) {
+                        tmp3 = 0;
+                    }
+                }
+                if (player_z <= 0) {
+                    player_z = 0;
+                    tmp3 = 0;
+                    if (tmp1 == PSTATE_JUMP) {
+                        tmp1 = PSTATE_IDLE;
+                        tmp2 = 0;
+                    } else {
+                        if (tmp1 == PSTATE_JUMPKICK) {
+                            tmp1 = PSTATE_IDLE;
+                            tmp2 = 0;
+                        }
+                    }
+                }
+            }
+
+            // Clamp X to camera/level bounds and Y to walkable 2.5D street lane
+            if (x < cam_x + 10) {
+                x = cam_x + 10;
+            }
+            if (x > cam_x + VIEW_W - 10) {
+                x = cam_x + VIEW_W - 10;
+            }
+            if (player_ground_y < LANE_MIN_Y) {
+                player_ground_y = LANE_MIN_Y;
+            }
+            if (player_ground_y > LANE_MAX_Y) {
+                player_ground_y = LANE_MAX_Y;
+            }
+
+            player_x = x;
+            y = player_ground_y - player_z;
+
+            // Pack state back into v0/v1
+            v0 = (v0 & 16384) + (tmp2 << 4) + tmp1;
+            v1 = ((tmp3 + 32) << 8) + (player_z & 255);
+
+            // Select sprite frame (with invulnerability blink and air poses)
+            if (player_invuln > 0) {
+                if ((frame & 2) == 0) {
+                    graph = 0;
+                } else {
+                    graph = SPR_PLAYER_IDLE;
+                }
+            } else {
+                if (player_z > 0) {
+                    if (tmp1 == PSTATE_JUMPKICK) {
+                        graph = SPR_PLAYER_KICK;
+                    } else {
+                        graph = SPR_PLAYER_JUMP;
+                    }
+                } else {
+                    if (tmp1 == PSTATE_IDLE) {
+                        graph = SPR_PLAYER_IDLE;
+                    } else {
+                        if (tmp1 == PSTATE_WALK) {
+                            if ((frame & 8) == 0) {
+                                graph = SPR_PLAYER_WALK;
+                            } else {
+                                graph = SPR_PLAYER_IDLE;
+                            }
+                        } else {
+                            if (tmp1 == PSTATE_PUNCH1) {
+                                graph = SPR_PLAYER_PUNCH;
+                            } else {
+                                if (tmp1 == PSTATE_PUNCH2) {
+                                    graph = SPR_PLAYER_PUNCH;
+                                } else {
+                                    if (tmp1 == PSTATE_GRAPPLE) {
+                                        graph = SPR_PLAYER_PUNCH;
+                                    } else {
+                                        if (tmp1 == PSTATE_UPPERCUT) {
+                                            graph = SPR_PLAYER_UPPERCUT;
+                                        } else {
+                                            if (tmp1 == PSTATE_KICK) {
+                                                graph = SPR_PLAYER_KICK;
+                                            } else {
+                                                graph = SPR_PLAYER_HURT;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

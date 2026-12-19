@@ -2201,9 +2201,10 @@ def main():
                               source_path=source, pcode_bytes=pcode.read_bytes())
         elif args.port in ('ti99', 'astrocade', 'loopy', 'channelf', 'odyssey2'):
             from build_phase5_ports import build_phase5_port
+            native_ports = ('ti99', 'astrocade', 'loopy')
             build_phase5_port(args.port, output, config=config,
-                              source_path=source if args.port == 'astrocade' else None,
-                              pcode_bytes=pcode.read_bytes() if args.port == 'astrocade' else None)
+                              source_path=source if args.port in native_ports else None,
+                              pcode_bytes=pcode.read_bytes() if args.port in native_ports else None)
         elif args.port == 'fmtowns':
             from build_phase4_ports import build_fmtowns_iso
             build_fmtowns_iso(output, source, pcode.read_bytes(), config=config)
@@ -2216,10 +2217,12 @@ def main():
                           source_path=source, pcode_bytes=pcode.read_bytes())
         elif args.port == 'xbox360':
             from build_phase4_ports import build_phase4_port
-            build_phase4_port(args.port, output, config=config)
+            build_phase4_port(args.port, output, config=config,
+                              source_path=source, pcode_bytes=pcode.read_bytes())
         elif args.port in ('pokemini', 'coco', 'ps3'):
             from build_phase3_ports import build_phase3_port
-            build_phase3_port(args.port, output, config=config)
+            build_phase3_port(args.port, output, config=config,
+                              source_path=source, pcode_bytes=pcode.read_bytes())
         elif args.port in ('amiga', 'x68000'):
             from build_phase3_ports import build_phase3_port
             build_phase3_port(args.port, output, config=config,

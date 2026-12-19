@@ -16,6 +16,7 @@ import ctypes.util
 import os
 import struct
 import sys
+import time
 import wave
 from pathlib import Path
 
@@ -115,6 +116,9 @@ CORE_VALUES = {
     # (POTGOR bit 14) so the native Amiga runtime can decode START as ENTER;
     # RetroPad B remains the primary fire (PRA bit 7).
     'puae_mapper_start': 'JOYSTICK_2ND_FIRE',
+    # RPCS3: use the OpenGL renderer through our hidden WGL context; the
+    # Vulkan-without-HW-context software readback path crashes on present.
+    'rpcs3_renderer': 'opengl',
 }
 
 
@@ -194,14 +198,15 @@ def parse_press(specs):
 
 
 def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=(),
-        ram_dump=None, audio_wav=None):
+        ram_dump=None, audio_wav=None, frame_delay_ms=0, wait_first_frame=False):
     presses = parse_press(presses)
     core_path = str(Path(core_path).resolve())
     rom_path = str(Path(rom_path).resolve())
     system_dir = str(Path(system_dir).resolve())
     lib = ctypes.WinDLL(core_path)
     pixel_format = ctypes.c_int(PIXEL_0RGB1555)
-    last = {'data': None, 'width': 0, 'height': 0, 'pitch': 0, 'frame': None}
+    last = {'data': None, 'width': 0, 'height': 0, 'pitch': 0, 'frame': None, 'hw': False}
+    hw_state = {'ctx': None, 'enabled': False, 'reset': None}
     system_bytes = system_dir.encode('utf-8')
     save_bytes = system_dir.encode('utf-8')
     value_cache = {}
@@ -228,6 +233,41 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
     def environment(cmd, data):
         if verbose:
             print(f'env {cmd} data={data}', file=sys.stderr)
+        if cmd == 14:
+            # RETRO_ENVIRONMENT_SET_HW_RENDER: create a hidden Win32 WGL
+            # context and advertise its frontend callbacks.  Cores such as
+            # RPCS3 use it to draw straight into the OpenGL context instead
+            # of their slow/fragile memory-readback present path.
+            if os.name != 'nt' or not data:
+                return False
+            context_type = ctypes.c_uint.from_address(data).value
+            if context_type not in (1, 3):  # OPENGL, OPENGL_CORE
+                return False
+            version_major = ctypes.c_uint.from_address(data + 36).value
+            version_minor = ctypes.c_uint.from_address(data + 40).value
+            if hw_state['ctx'] is None:
+                try:
+                    from libretro_wgl import HiddenWGLContext
+                    core_profile = context_type == 3
+                    if not core_profile:
+                        version_major, version_minor = 2, 1
+                    hw_state['ctx'] = HiddenWGLContext(
+                        1280, 720, version_major, version_minor, core_profile=core_profile)
+                except Exception as error:
+                    if verbose:
+                        print(f'HW_RENDER context creation failed: {error}', file=sys.stderr)
+                    return False
+            ctx = hw_state['ctx']
+            reset_addr = ctypes.c_void_p.from_address(data + 8).value
+            if reset_addr:
+                hw_state['reset'] = reset_addr
+            ctypes.c_size_t.from_address(data + 16).value = ctx.get_framebuffer_pointer()
+            ctypes.c_void_p.from_address(data + 24).value = ctx.get_proc_address_pointer()
+            hw_state['enabled'] = True
+            if verbose:
+                print(f'HW_RENDER accepted type={context_type} '
+                      f'v{version_major}.{version_minor}', file=sys.stderr)
+            return True
         if cmd == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
             pixel_format.value = ctypes.cast(data, ctypes.POINTER(ctypes.c_int))[0]
             return True
@@ -344,9 +384,15 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
         return False
 
     def video(data, width, height, pitch):
+        if hw_state['enabled']:
+            # Hardware rendering: the pixels live in the current OpenGL
+            # surface; they are read back once at the end of the probe.
+            last.update(data=bool(data), width=width, height=height, pitch=0,
+                        frame=None, hw=True)
+            return
         if data:
             last.update(data=True, width=width, height=height, pitch=pitch,
-                        frame=ctypes.string_at(data, pitch * height))
+                        frame=ctypes.string_at(data, pitch * height), hw=False)
 
     audio_samples = []
 
@@ -406,6 +452,12 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
     if not lib.retro_load_game(ctypes.byref(info)):
         lib.retro_deinit()
         raise RuntimeError('libretro core rejected the ROM or requires a missing system file')
+    if hw_state['enabled']:
+        hw_state['ctx'].make_current()
+        if hw_state['reset']:
+            ctypes.CFUNCTYPE(None)(hw_state['reset'])()
+        if verbose:
+            print('HW_RENDER context_reset called', file=sys.stderr)
     # Some cores (e.g. Beetle PC-FX) leave input_type at NONE until the
     # frontend explicitly binds a joypad to each controller port.
     if hasattr(lib, 'retro_set_controller_port_device'):
@@ -413,11 +465,34 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
         lib.retro_set_controller_port_device(1, RETRO_DEVICE_JOYPAD)
     av = RetroSystemAVInfo()
     lib.retro_get_system_av_info(ctypes.byref(av))
+    if wait_first_frame:
+        # Async cores (RPCS3) boot on a worker thread: retro_run() returns
+        # before the emulator has produced its first picture, so keep the
+        # frontend alive until video arrives and only then start the frame
+        # timeline used by --press ranges and captures.
+        deadline = time.monotonic() + 30.0
+        while last['frame'] is None and not last['hw'] and time.monotonic() < deadline:
+            lib.retro_run()
+            if last['frame'] is None and not last['hw']:
+                time.sleep(0.01)
     for frame in range(frames):
         current_frame[0] = frame
         lib.retro_run()
+        if frame_delay_ms > 0:
+            time.sleep(frame_delay_ms / 1000.0)
         if verbose and frame % 60 == 0:
             print(f'frame {frame}', file=sys.stderr)
+    if last['hw'] and hw_state['ctx'] is not None:
+        ctx = hw_state['ctx']
+        width = last['width'] or int(av.geometry.base_width) or 1280
+        height = last['height'] or int(av.geometry.base_height) or 720
+        if verbose:
+            print(f'reading {width}x{height} OpenGL frame', file=sys.stderr)
+        last['frame'] = ctx.read_bgrx(width, height)
+        last['width'] = width
+        last['height'] = height
+        last['pitch'] = width * 4
+        pixel_format.value = PIXEL_XRGB8888
     if ram_dump:
         lib.retro_get_memory_data.restype = ctypes.c_void_p
         lib.retro_get_memory_data.argtypes = [ctypes.c_uint]
@@ -428,8 +503,10 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
         data = ctypes.string_at(pointer, size) if pointer and size else b''
         Path(ram_dump).write_bytes(data)
         print(f'{ram_dump}: dumped {len(data)} bytes of system RAM', file=sys.stderr)
-    lib.retro_unload_game()
-    lib.retro_deinit()
+    is_rpcs3 = 'rpcs3' in Path(core_path).name.lower()
+    if not is_rpcs3:
+        lib.retro_unload_game()
+        lib.retro_deinit()
     peak = max((abs(sample) for sample in audio_samples), default=0)
     if audio_wav:
         sample_rate = int(round(av.timing.sample_rate)) or 44100
@@ -474,12 +551,29 @@ def main():
                         help='write the last 2 KiB of system RAM to PATH')
     parser.add_argument('--audio-wav', default=None, metavar='PATH',
                         help='write captured stereo audio to a WAV file')
+    parser.add_argument('--frame-delay-ms', type=int, default=0,
+                        help='sleep between retro_run calls (async cores such as rpcs3)')
+    parser.add_argument('--wait-first-frame', action='store_true',
+                        help='wait for the core to produce its first frame before starting frame 0')
     args = parser.parse_args()
     w, h, nonblack, peak = run(args.core, args.rom, args.frames, args.output, args.system_dir,
-                               args.verbose, args.press, args.ram_dump, args.audio_wav)
+                               args.verbose, args.press, args.ram_dump, args.audio_wav,
+                               args.frame_delay_ms, args.wait_first_frame)
     print(f'{args.output}: {w}x{h}, non-black pixels {nonblack}')
     if args.audio_wav:
         print(f'{args.audio_wav}: audio peak {peak}')
+    if 'rpcs3' in Path(args.core).name.lower():
+        # Skip Python/DLL teardown while RPCS3 worker threads are still alive
+        # (the core access-violates during unload); frame/WAV are already on disk.
+        sys.stdout.flush()
+        sys.stderr.flush()
+        if os.name == 'nt':
+            import ctypes
+            kernel32 = ctypes.WinDLL('kernel32')
+            kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+            kernel32.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            kernel32.TerminateProcess(kernel32.GetCurrentProcess(), 0)
+        os._exit(0)
 
 
 if __name__ == '__main__':

@@ -15,6 +15,7 @@ import tempfile
 from pathlib import Path
 
 from build_port import Config, native_8bit
+from nes_fixture_utils import copy_example
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIR = ROOT / 'examples/beginner/platform8bitcolor'
@@ -31,20 +32,21 @@ def main():
     config = Config(ROOT / 'maco.config')
     with tempfile.TemporaryDirectory(prefix='maco-nes-many-', dir=ROOT / 'build') as name:
         folder = Path(name)
-        project = folder / 'project'
-        shutil.copytree(SOURCE_DIR, project)
+        project = copy_example(ROOT, folder, SOURCE_DIR)
         source = project / 'main.maco'
         text = source.read_text(encoding='utf-8')
         defines, assets = [], []
         for index in range(3, LEVELS + 1):
             ident = 100 + index - 3
             defines.append(f'#define MAP_LEVEL_{index} {ident}\n')
-            assets.append(f'ASSET tiled MAP_LEVEL_{index} "level{index}.json";\n')
-            shutil.copyfile(project / 'level1.json', project / f'level{index}.json')
+            assets.append(f'ASSET tiled MAP_LEVEL_{index} "assets/level{index}.json";\n')
+            shutil.copyfile(project / 'assets/level1.json', project / f'assets/level{index}.json')
         text = text.replace('#define MAP_LEVEL_2 22\n',
                             '#define MAP_LEVEL_2 22\n' + ''.join(defines))
-        text = text.replace('ASSET tiled MAP_LEVEL_2 "level2.json";\n',
-                            'ASSET tiled MAP_LEVEL_2 "level2.json";\n' + ''.join(assets))
+        for anchor in ('ASSET tiled MAP_LEVEL_2 "assets/level2.json";\n',
+                       'ASSET tiled MAP_LEVEL_2 "assets/level2_baked.json";\n'):
+            if anchor in text:
+                text = text.replace(anchor, anchor + ''.join(assets))
         source.write_text(text, encoding='utf-8')
         pcode, rom = folder / 'game.pcode', folder / 'game.nes'
         build_dir = folder / 'build'

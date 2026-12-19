@@ -34,38 +34,245 @@ def _mingw_env() -> dict[str, str]:
     return env
 
 
-def build_xbox360_xex(output_xex: Path, config=None) -> Path:
-    """Build a minimal XEX2 PoC executable (optional xsdk powerpc-xsdk-elf)."""
+_XSDK_IMAGE_CACHE: dict[str, bool] = {}
+
+
+def _xsdk_toolchain_root(config=None) -> Path | None:
+    """Locate the local powerpc-xsdk-elf GCC prefix built by xsdk."""
+    candidates: list[Path] = []
+    for env_name in ('XSDK_TOOLCHAIN', 'MACONDO_XSDK_TOOLCHAIN'):
+        value = os.environ.get(env_name)
+        if value:
+            candidates.append(Path(value))
+    if config is not None:
+        try:
+            value = config.path_value('xsdk', '')
+            if value:
+                candidates.append(Path(value))
+        except Exception:
+            pass
+    candidates.append(ROOT / '.toolchain' / 'xsdk-gcc')
+    for candidate in candidates:
+        if (candidate / 'bin' / 'powerpc-xsdk-elf-gcc').is_file():
+            return candidate
+    return None
+
+
+def _xsdk_source_root(config=None) -> Path | None:
+    """Locate the xsdk checkout with headers, linker script, elf2xex and libxsdk.a."""
+    candidates: list[Path] = []
+    for env_name in ('XSDK_ROOT', 'MACONDO_XSDK_ROOT'):
+        value = os.environ.get(env_name)
+        if value:
+            candidates.append(Path(value))
+    if config is not None:
+        try:
+            value = config.path_value('xsdk_root', '')
+            if value:
+                candidates.append(Path(value))
+        except Exception:
+            pass
+    candidates.append(ROOT / '.toolchain' / 'xsdk')
+    for candidate in candidates:
+        if ((candidate / 'include' / 'xsdk' / 'gpu.h').is_file() and
+                (candidate / 'build' / 'libxsdk.a').is_file() and
+                (candidate / 'src' / 'xsdk.ld').is_file() and
+                (candidate / 'tools' / 'elf2xex.py').is_file()):
+            return candidate
+    return None
+
+
+def _xsdk_docker_image() -> str:
+    return os.environ.get('MACONDO_XSDK_IMAGE', 'macondo-xsdk:local')
+
+
+def _xsdk_docker_ready() -> bool:
+    if os.name != 'nt':
+        return True
+    if shutil.which('docker') is None:
+        return False
+    image = _xsdk_docker_image()
+    if image not in _XSDK_IMAGE_CACHE:
+        try:
+            result = subprocess.run(
+                ['docker', 'image', 'inspect', image],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+            _XSDK_IMAGE_CACHE[image] = result.returncode == 0
+        except Exception:
+            _XSDK_IMAGE_CACHE[image] = False
+    return _XSDK_IMAGE_CACHE[image]
+
+
+def _xbox360_ready(config=None) -> bool:
+    """Whether the local xsdk cross toolchain, library and Docker image are usable."""
+    return (_xsdk_toolchain_root(config) is not None and
+            _xsdk_source_root(config) is not None and
+            _xsdk_docker_ready())
+
+
+def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = None,
+                      pcode_bytes: bytes | None = None) -> Path:
+    """Build the native AOT Xbox 360 game as an xsdk PowerPC XEX2 title."""
+    import hashlib
+    import json
+    import shlex
+    from build_port import Config
+    from native_aot import generate, feature_defines, parse_pcode, required_array_cells
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    if source_path is None or pcode_bytes is None:
+        raise ValueError('Xbox 360 native AOT build requires source and compiled P-code')
     output_xex = Path(output_xex).resolve()
     output_xex.parent.mkdir(parents=True, exist_ok=True)
+    source_path = Path(source_path).resolve()
+    if config is None:
+        config = Config(ROOT / 'maco.config')
 
-    # Minimal PowerPC64 big-endian payload: li r3, 0 (0x38600000); blr (0x4E800020)
-    ppc_payload = struct.pack('>II', 0x38600000, 0x4E800020)
-    # Minimal PE/COFF MZ+PE stub inside XEX2
-    pe_stub = bytearray(512)
-    pe_stub[0:2] = b'MZ'
-    struct.pack_into('<I', pe_stub, 0x3C, 0x80)
-    pe_stub[0x80:0x84] = b'PE\x00\x00'
-    struct.pack_into('<HH', pe_stub, 0x84, 0x01F2, 1)  # PowerPC BE machine type
-    pe_stub[0x100:0x100 + len(ppc_payload)] = ppc_payload
+    toolchain = _xsdk_toolchain_root(config)
+    xsdk = _xsdk_source_root(config)
+    if toolchain is None or xsdk is None:
+        raise ValueError(
+            'Missing xsdk Xbox 360 toolchain (expected .toolchain/xsdk-gcc with '
+            'bin/powerpc-xsdk-elf-gcc and .toolchain/xsdk with build/libxsdk.a; '
+            'set XSDK_TOOLCHAIN/XSDK_ROOT)')
+    if os.name == 'nt' and not _xsdk_docker_ready():
+        raise ValueError(
+            f'Missing xsdk Docker image {_xsdk_docker_image()!r}; Windows builds run the '
+            'Linux powerpc-xsdk-elf toolchain through that local image')
 
-    # XEX2 header (24 bytes) + 1 optional header (Execution Info) + Security Info (0x180 bytes)
-    opt_headers_size = 8
-    header_size = 24 + opt_headers_size + 0x180
-    xex = bytearray(header_size)
-    xex[0:4] = b'XEX2'
-    # module_flags=1 (title), pe_offset=header_size, reserved=0, cert_offset=24+opt_headers_size, opt_count=1
-    struct.pack_into('>IIIIII', xex, 0,
-                     0x58455832,       # 'XEX2'
-                     0x00000001,       # Title module
-                     header_size,      # Offset to PE image
-                     0,
-                     24 + opt_headers_size,
-                     1)                # 1 optional header
-    # Optional header: 0x00040006 (Execution ID) -> offset 24+opt_headers_size
-    struct.pack_into('>II', xex, 24, 0x00040006, 24 + opt_headers_size)
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode'}
+    code, program, translator = generate(pcode_bytes, 'xbox360', caps, 32,
+                                         max_array_cells=1024)
+    if translator.uses_script_map:
+        raise ValueError('Xbox 360 native AOT does not support scripted tilemaps yet')
+    cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
+    if cells > 1024:
+        raise ValueError(f'Xbox 360 array cell budget exceeded: {cells}')
 
-    output_xex.write_bytes(bytes(xex) + bytes(pe_stub))
+    (ROOT / 'build').mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='maco-x360-', dir=ROOT / 'build') as temporary:
+        build_dir = Path(temporary).resolve()
+        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+        (build_dir / 'maco_config.h').write_text(
+            '#pragma once\n'
+            '#define MACO_MAX_ENTITIES 32\n'
+            '#define MACO_VIEW_W 320\n'
+            '#define MACO_VIEW_H 240\n'
+            '#define MACO_CAM_Y 16\n'
+            f'#define MACONDO_ARRAY_CELLS {cells}\n'
+            '#define MACO_USE_STRINGS 1\n'
+            '#define MACO_SCRIPT_MAP 0\n' +
+            feature_defines(translator), encoding='ascii')
+        try:
+            namespace = source_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        game_name = (source_path.parent.name if source_path.stem.lower() == 'main'
+                     else source_path.stem)
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '"\\' else '_'
+                        for c in game_name.upper())[:16].strip() or 'MACONDO XBOX360'
+        title_id = 0x4D410000 | (save_id & 0xFFFF)
+        (build_dir / 'game_console_save.h').write_text(
+            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+            f'#define MACONDO_GAME_TITLE "{title[:16]}"\n', encoding='ascii')
+        write_header(build_dir / 'game_console_font.h')
+        resources = compile_assets(source_path, pcode_bytes, build_dir, 'xbox360',
+                                   native_maps=True)
+        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+        native = ROOT / 'src/ports/native'
+        common = ROOT / 'src/ports/common'
+        port_dir = ROOT / 'src/ports/xbox360'
+        sources = [
+            build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
+            common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'save.c',
+            port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
+            port_dir / 'plat_xbox360.c',
+        ]
+        use_docker = os.name == 'nt'
+
+        def mapped(path: Path) -> str:
+            if not use_docker:
+                return str(path)
+            return '/repo/' + Path(path).resolve().relative_to(ROOT).as_posix()
+
+        cc = mapped(toolchain / 'bin' / 'powerpc-xsdk-elf-gcc')
+        linker_script = mapped(xsdk / 'src' / 'xsdk.ld')
+        libxsdk = mapped(xsdk / 'build' / 'libxsdk.a')
+        elf2xex = mapped(xsdk / 'tools' / 'elf2xex.py')
+        include_dirs = [build_dir, port_dir, native, common, xsdk / 'include']
+        flags = [
+            '-mcpu=cell', '-fno-pic', '-O2', '-std=gnu17', '-Wall', '-Wextra',
+            '-fno-strict-aliasing',
+            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_XBOX360', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_DISABLE_PERSISTENCE',
+            '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=55',
+            *['-I' + mapped(path) for path in include_dirs],
+        ]
+        compile_steps = []
+        compile_objects = []
+        for index, source in enumerate(sources):
+            obj = build_dir / f'x360-{index}.o'
+            compile_objects.append(mapped(obj))
+            compile_steps.append((
+                f'CC {source.name}',
+                [cc, *flags, '-c', mapped(source), '-o', mapped(obj)],
+            ))
+        raw_elf = build_dir / 'macondo.elf'
+        xex_file = build_dir / 'macondo.xex'
+        link_cmd = [
+            cc, '-mcpu=cell', '-fno-pic', '-static', '-nostdlib',
+            '-T', linker_script, *compile_objects, '-o', mapped(raw_elf),
+            '-Wl,--start-group', '-lstdc++', libxsdk, '-lc', '-lm', '-lgcc',
+            '-Wl,--end-group',
+        ]
+        pack_cmd = [
+            ('python3' if use_docker else sys.executable), elf2xex,
+            '--title-id', f'0x{title_id:08X}', '--title-name', title,
+            mapped(raw_elf), mapped(xex_file),
+        ]
+
+        if use_docker:
+            script_lines = ['set -e', f'cd {shlex.quote(mapped(build_dir))}']
+            for label, command in compile_steps:
+                script_lines.append(f'echo {shlex.quote(label)}')
+                script_lines.append(shlex.join(command))
+            script_lines.append("echo 'LD macondo.elf'")
+            script_lines.append(shlex.join(link_cmd))
+            script_lines.append("echo 'XEX macondo.xex'")
+            script_lines.append(shlex.join(pack_cmd))
+            script = '\n'.join(script_lines)
+            result = subprocess.run(
+                ['docker', 'run', '--rm', '-v', f'{ROOT}:/repo', '-w', '/repo',
+                 _xsdk_docker_image(), 'sh', '-c', script],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode:
+                detail = (result.stderr.decode('utf-8', 'replace') + '\n' +
+                          result.stdout.decode('utf-8', 'replace'))[-6000:]
+                raise ValueError('Xbox 360 build failed:\n' + detail)
+        else:
+            for label, command in compile_steps:
+                result = subprocess.run(command, cwd=build_dir, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE)
+                if result.returncode:
+                    raise ValueError(f'Xbox 360 {label} failed:\n' +
+                                     result.stderr.decode('utf-8', 'replace')[-5000:] +
+                                     result.stdout.decode('utf-8', 'replace')[-2000:])
+            for label, command in (('link', link_cmd), ('elf2xex', pack_cmd)):
+                result = subprocess.run(command, cwd=build_dir, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE)
+                if result.returncode:
+                    raise ValueError(f'Xbox 360 {label} failed:\n' +
+                                     result.stderr.decode('utf-8', 'replace')[-5000:] +
+                                     result.stdout.decode('utf-8', 'replace')[-2000:])
+        if not xex_file.is_file():
+            raise ValueError('Xbox 360 build completed without producing macondo.xex')
+        if xex_file.resolve() != output_xex:
+            shutil.copyfile(xex_file, output_xex)
     return output_xex
 
 
@@ -668,7 +875,8 @@ def build_phase4_port(port: str, output_path: Path, config=None,
     """Build a Phase 4 artifact for ``port``."""
     output_path = Path(output_path).resolve()
     if port == 'xbox360':
-        return build_xbox360_xex(output_path, config=config)
+        return build_xbox360_xex(output_path, config=config,
+                                 source_path=source_path, pcode_bytes=pcode_bytes)
     if port == 'pc88':
         return build_pc88_d88(output_path, source_path, pcode_bytes, config=config)
     if port == 'fmtowns':

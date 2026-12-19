@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import emulator_paths  # noqa: E402
+import run_xenia_edge  # noqa: E402
 from build_phase4_ports import (  # noqa: E402
-    _cdi_master_path, _cdi_sdk_path, build_phase4_port,
+    _cdi_master_path, _cdi_sdk_path, _xbox360_ready, build_phase4_port,
 )
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
@@ -49,6 +50,17 @@ def _run_libretro_probe(core_name: str, rom_path: Path, frames: int = 30,
         command += ['--audio-wav', str(audio_wav)]
     command += [str(core_dll), str(rom_path), str(ppm_path)]
     subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    return ppm_path
+
+
+def _run_xbox_probe(rom_path: Path, frames: int, presses=(), audio_wav: Path | None = None,
+                    ppm_path: Path | None = None) -> Path:
+    if ppm_path is None:
+        ppm_path = rom_path.with_suffix('.ppm')
+    core = run_xenia_edge.find_core()
+    if core is None:
+        raise RuntimeError('Xenia Edge libretro core not installed')
+    run_xenia_edge.run(core, rom_path, frames, ppm_path, presses, audio_wav)
     return ppm_path
 
 
@@ -101,6 +113,87 @@ def _wav_peak(wav_path: Path) -> int:
 
 
 class Phase4EmulatorTests(unittest.TestCase):
+    @unittest.skipUnless(COMPILER.is_file(), 'compiler not built')
+    def test_xbox360_runs_in_xenia_edge(self):
+        if sys.platform != 'win32':
+            self.skipTest('Xenia Edge RetroArch automation requires Windows')
+        if not emulator_paths.available('xenia_edge'):
+            self.skipTest('Xenia Edge libretro core not installed')
+        if run_xenia_edge.find_retroarch() is None:
+            self.skipTest('RetroArch frontend not installed')
+        if run_xenia_edge.find_ffmpeg() is None:
+            self.skipTest('FFmpeg not installed for audio capture')
+        if not _xbox360_ready():
+            self.skipTest('xsdk Xbox 360 toolchain/Docker image not installed')
+        with tempfile.TemporaryDirectory(prefix='maco-emu-xbox-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            built = {}
+            for source in EXAMPLES:
+                tag = source.parent.name
+                built[tag] = build_phase4_port(
+                    'xbox360', tmp_dir / f'{tag}.xex',
+                    source_path=source,
+                    pcode_bytes=_compile_pcode('xbox360', tmp_dir, source))
+                self.assertEqual(built[tag].read_bytes()[:4], b'XEX2')
+
+            # platform8bitcolor: title screen; START enters the level and RIGHT
+            # walks the hero to collect the first gem (SCORE 10).
+            platform = built['platform8bitcolor']
+            title = _run_xbox_probe(platform, 180, ppm_path=tmp_dir / 'p8_title.ppm')
+            nonblack, colors = _pixel_stats(title)
+            self.assertGreater(nonblack, 100000, 'Xbox 360 title frame is black')
+            self.assertGreaterEqual(colors, 8, 'Xbox 360 title frame is flat')
+            idle = _run_xbox_probe(
+                platform, 330, presses=('START:150-175',),
+                ppm_path=tmp_dir / 'p8_idle.ppm')
+            play = _run_xbox_probe(
+                platform, 330,
+                presses=('START:150-175', 'RIGHT:190-280'),
+                audio_wav=tmp_dir / 'p8_play.wav',
+                ppm_path=tmp_dir / 'p8_play.ppm')
+            nonblack, colors = _pixel_stats(play)
+            self.assertGreater(nonblack, 100000, 'Xbox 360 play frame is black')
+            self.assertGreaterEqual(colors, 8, 'Xbox 360 play frame is flat')
+            self.assertGreater(_pixel_diff(title, idle), 1000,
+                               'Xbox 360 START did not leave the title')
+            self.assertGreater(_pixel_diff(idle, play), 1000,
+                               'Xbox 360 RIGHT did not move/scroll/collect')
+            self.assertGreater(_wav_peak(tmp_dir / 'p8_play.wav'), 100,
+                               'Xbox 360 play audio is silent')
+
+            # sprite_showcase: gallery visible; RIGHT moves the hero and B
+            # swaps the gem sprite for a star.
+            sprites = built['sprite_showcase']
+            sp_idle = _run_xbox_probe(
+                sprites, 330, ppm_path=tmp_dir / 'sprites_idle.ppm')
+            sp_input = _run_xbox_probe(
+                sprites, 330,
+                presses=('RIGHT:160-290', 'B:200-320'),
+                audio_wav=tmp_dir / 'sprites.wav',
+                ppm_path=tmp_dir / 'sprites_input.ppm')
+            nonblack, colors = _pixel_stats(sp_input)
+            self.assertGreater(nonblack, 1000, 'Xbox 360 sprite frame is black')
+            self.assertGreaterEqual(colors, 4, 'Xbox 360 sprite frame is flat')
+            self.assertGreater(_pixel_diff(sp_idle, sp_input), 300,
+                               'Xbox 360 RIGHT/B did not change the gallery')
+            self.assertGreater(_wav_peak(tmp_dir / 'sprites.wav'), 100,
+                               'Xbox 360 sprite audio is silent')
+
+            # test_battery: HUD text/variables, animated player/orb and audio.
+            battery = built['test_battery']
+            bat_a = _run_xbox_probe(
+                battery, 240, audio_wav=tmp_dir / 'battery.wav',
+                ppm_path=tmp_dir / 'battery_a.ppm')
+            bat_b = _run_xbox_probe(
+                battery, 360, ppm_path=tmp_dir / 'battery_b.ppm')
+            nonblack, colors = _pixel_stats(bat_a)
+            self.assertGreater(nonblack, 1000, 'Xbox 360 battery frame is black')
+            self.assertGreaterEqual(colors, 3, 'Xbox 360 battery frame is flat')
+            self.assertGreater(_pixel_diff(bat_a, bat_b), 100,
+                               'Xbox 360 test_battery animation is frozen')
+            self.assertGreater(_wav_peak(tmp_dir / 'battery.wav'), 100,
+                               'Xbox 360 battery audio is silent')
+
     def test_pc88_boots_when_bios_present(self):
         if not emulator_paths.available('quasi88'):
             self.skipTest('quasi88 libretro core not installed')

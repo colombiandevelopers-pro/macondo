@@ -1,14 +1,13 @@
 /* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
-/* PlayStation 3 (Cell PPU) Phase 3 PoC runtime stub for ps3dev / PSL1GHT. */
-#include <stdint.h>
 
-volatile uint32_t maco_ps3_poc_magic = 0x53434500u; /* "SCE\0" */
+/* Native PlayStation 3 application entry point (PSL1GHT runtime). GPL-2.0. */
+#include <sys/process.h>
+#include "maco_rt.h"
 
-int main(void) {
-    /*
-     * Full RSX/GL, audio and pad integration requires ps3dev/PSL1GHT and
-     * legal PS3UPDAT.PUP system firmware in RPCS3.
-     */
-    maco_ps3_poc_magic = 0x4D41434Fu; /* "MACO" */
+SYS_PROCESS_PARAM(1001, 0x100000);
+
+int main(void)
+{
+    maco_run();
     return 0;
 }

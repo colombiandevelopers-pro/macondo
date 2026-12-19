@@ -6,6 +6,16 @@
  *
  * Loops stop after maco_pool_count slots: one past the highest live slot. */
 #include "maco_rt.h"
+#ifdef maco_array_load
+#undef maco_array_load
+#undef maco_array_store
+#endif
+#ifdef maco_draw_sprite
+#undef maco_draw_sprite
+#endif
+#ifdef MACONDO_NATIVE_POKEMINI
+void pm_queue_sprites(int16_t scroll_x, int16_t tiled);
+#endif
 #ifdef MACONDO_PS1
 #include "../../hal/hal_gfx.h"
 #endif
@@ -30,24 +40,20 @@ uint8_t maco_background_ids[MACO_BACKGROUND_LAYERS];
 uint8_t maco_background_count;
 static uint8_t spawn_depth;
 static uint8_t player;
-static uint8_t script_sprites;
+uint8_t maco_script_sprites;
 #if MACO_ENABLE_RANDOM
+#if defined(MACONDO_NATIVE_COCO) || defined(MACONDO_NATIVE_POKEMINI) || defined(MACONDO_NATIVE_TI99)
+/* Raw cartridge images cannot load initialised .rwdata; seed in code. */
+static uint16_t random_state;
+#else
 static uint16_t random_state = 0x79F5u;
 #endif
+#endif
 void maco_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
-    if (script_sprites < 255) script_sprites++;
+    if (maco_script_sprites < 255) maco_script_sprites++;
     plat_draw_sprite(graph, x, y, flip);
 }
-#ifdef MACONDO_LOW_RESOURCE
-#ifndef MACONDO_ARRAY_CELLS
-#define MACONDO_ARRAY_CELLS 64
-#endif
-#else
-#ifndef MACONDO_ARRAY_CELLS
-#define MACONDO_ARRAY_CELLS 4096
-#endif
-#endif
-static int16_t maco_array_cells[MACONDO_ARRAY_CELLS];
+int16_t maco_array_cells[MACONDO_ARRAY_CELLS];
 
 int16_t maco_array_load(uint16_t base, uint16_t length, int16_t offset) {
     if ((uint16_t)offset >= length || base + (uint16_t)offset >= MACONDO_ARRAY_CELLS) return 0;
@@ -66,8 +72,12 @@ static const int16_t coin_positions[2][3][2] = {
 };
 
 static uint8_t has_tiled(void) {
+    uint8_t res_index;
     if (maco_platform_level >= MACO_MAP_COUNT) return 0;
-    return maco_tilemap_enabled && maco_res[maco_map_res[maco_platform_level]];
+    /* Keep the two array lookups in separate statements: TMS9900 GCC 4.4
+       miscompiles a nested subscript into a bogus symbol+offset reference. */
+    res_index = maco_map_res[maco_platform_level];
+    return maco_tilemap_enabled && maco_res[res_index];
 }
 
 /* Non-trigonometric math shared with the generated event code. The sin/atan
@@ -654,20 +664,27 @@ void maco_spawn(uint8_t type, int16_t x, int16_t y) {
 #ifdef __CC65__
 #pragma static-locals(push, on)
 #endif
+#ifndef MACONDO_NATIVE_POKEMINI
 uint8_t maco_collision(uint8_t s, uint8_t type) {
-    uint8_t i;
-    int16_t d, x = maco_p0[s], y = maco_p1[s];
+    uint8_t i, t, a;
+    int16_t d, x, y, ox, oy;
+    const uint8_t *pt = maco_type, *pa = maco_active;
+    const int16_t *p0 = maco_p0, *p1 = maco_p1;
+    x = maco_p0[s]; y = maco_p1[s];
     for (i = 0; i < maco_pool_count; ++i) {
-        if (maco_type[i] != type || !maco_active[i] || i == s) continue;
+        t = *pt++; a = *pa++;
+        ox = *p0++; oy = *p1++;
+        if (t != type || !a || i == s) continue;
         /* |d| < 14  <=>  (unsigned)(d + 13) < 27 */
-        d = x - maco_p0[i];
+        d = x - ox;
         if ((uint16_t)(d + 13) >= 27u) continue;
-        d = y - maco_p1[i];
+        d = y - oy;
         if ((uint16_t)(d + 13) >= 27u) continue;
         return 1;
     }
     return 0;
 }
+#endif
 #ifdef __CC65__
 #pragma static-locals(pop)
 #endif
@@ -890,11 +907,17 @@ uint16_t maco_sprite_limit(void) {
 
 static void render_frame(void) {
     uint8_t i, tiled = has_tiled(), res, submitted;
-    int16_t scroll_x = 0, x, y, g;
-    maco_drawn_sprites = script_sprites;
-    script_sprites = 0;
+    uint8_t act, typ;
+    int16_t scroll_x = 0, x, y, g, p0v, p1v, p2v, flipv;
+    const uint8_t *pa = maco_active, *pt = maco_type;
+    const int16_t *pf = maco_p3;
+    const int16_t *p0 = maco_p0, *p1 = maco_p1, *p2 = maco_p2;
+    maco_drawn_sprites = maco_script_sprites;
+    maco_script_sprites = 0;
     maco_culled_sprites = 0;
-    submitted = maco_drawn_sprites;
+    /* Script-issued sprites are already queued; only entity submissions
+       consume the per-entity render budget. */
+    submitted = 0;
     if (tiled) {
         /* Scripts may have destroyed or replaced the player during the step. */
         if (player == MACO_NONE || !maco_active[player] || maco_type[player]) player = find_player();
@@ -904,30 +927,43 @@ static void render_frame(void) {
             if (scroll_x > 640 - MACO_VIEW_W) scroll_x = 640 - MACO_VIEW_W;
         }
     }
+#ifdef MACONDO_NATIVE_POKEMINI
+    (void)i; (void)res; (void)submitted; (void)x; (void)y; (void)g;
+    (void)act; (void)typ; (void)flipv; (void)p0v; (void)p1v; (void)p2v;
+    (void)pa; (void)pt; (void)pf; (void)p0; (void)p1; (void)p2;
+    pm_queue_sprites(scroll_x, (int16_t)tiled);
+#else
     for (i = 0; i < maco_pool_count; ++i) {
-        if (!maco_active[i]) continue;
-        g = maco_p2[i];
+        act = *pa++; typ = *pt++; flipv = *pf++;
+        p0v = *p0++; p1v = *p1++; p2v = *p2++;
+        if (!act) continue;
+        g = p2v;
         if (g <= 0 || g > maco_sprite_max) continue;
         res = maco_sprite_res[g];
         if (!res || !maco_res[res - 1]) continue;
-        x = maco_p0[i];
-        y = maco_p1[i] - (tiled ? MACO_CAM_Y : 0);
+        x = p0v;
+#ifdef MACONDO_NATIVE_TI99
+        y = (int16_t)(p1v - MACO_CAM_Y);
+#else
+        y = p1v - (tiled ? MACO_CAM_Y : 0);
+#endif
         if (tiled) x -= scroll_x;
         if (x < -32 || x > MACO_VIEW_W + 32 || y < -32 || y > MACO_VIEW_H + 32) {
             maco_culled_sprites++;
             continue;
         }
-        if (submitted >= maco_sprite_limit()) {
+        if (submitted >= MACO_MAX_ENTITIES) {
             maco_culled_sprites++;
             continue;
         }
 #ifdef MACO_TILED_SPRITE_Y_OFFSET
-        if (tiled && maco_type[i] <= 2) y -= MACO_TILED_SPRITE_Y_OFFSET;
+        if (tiled && typ <= 2) y -= MACO_TILED_SPRITE_Y_OFFSET;
 #endif
-        plat_draw_sprite((uint8_t)g, x, y, (uint8_t)(maco_p3[i] & 1));
+        plat_draw_sprite((uint8_t)g, x, y, (uint8_t)(flipv & 1));
         submitted++;
         maco_drawn_sprites++;
     }
+#endif
     maco_draw_hud();
     plat_end_frame(tiled, scroll_x);
 }
@@ -954,7 +990,7 @@ void maco_native_start(void) {
     maco_pool_count = 0;
     { uint16_t ai; for (ai = 0; ai < MACONDO_ARRAY_CELLS; ++ai) maco_array_cells[ai] = 0; }
     spawn_depth = 0;
-    script_sprites = 0;
+    maco_script_sprites = 0;
     maco_platform_level = 0;
     maco_tilemap_enabled = 0;
 #if MACO_SCRIPT_MAP
@@ -965,6 +1001,9 @@ void maco_native_start(void) {
 #endif
     maco_clear_background();
     player = MACO_NONE;
+#if MACO_ENABLE_RANDOM && (defined(MACONDO_NATIVE_COCO) || defined(MACONDO_NATIVE_POKEMINI) || defined(MACONDO_NATIVE_TI99))
+    random_state = 0x79F5u;
+#endif
     maco_init_vars();
     plat_init();
     for (i = 0; i < maco_asset_count; ++i)
@@ -989,7 +1028,7 @@ void maco_run(void) {
     maco_pool_count = 0;
     { uint16_t ai; for (ai = 0; ai < MACONDO_ARRAY_CELLS; ++ai) maco_array_cells[ai] = 0; }
     spawn_depth = 0;
-    script_sprites = 0;
+    maco_script_sprites = 0;
     maco_platform_level = 0;
     maco_tilemap_enabled = 0;
 #if MACO_SCRIPT_MAP
@@ -1000,6 +1039,9 @@ void maco_run(void) {
 #endif
     maco_clear_background();
     player = MACO_NONE;
+#if MACO_ENABLE_RANDOM && (defined(MACONDO_NATIVE_COCO) || defined(MACONDO_NATIVE_POKEMINI) || defined(MACONDO_NATIVE_TI99))
+    random_state = 0x79F5u;
+#endif
     maco_init_vars();
     plat_init();
     for (i = 0; i < maco_asset_count; ++i)

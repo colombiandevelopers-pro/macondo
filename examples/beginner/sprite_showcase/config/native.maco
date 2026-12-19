@@ -23,7 +23,15 @@ int high_score=0;
 FUNCTION rebuild_gallery() {
     clear_scene();
     score = 0;
-#if MACONDO_ASTROCADE
+#if MACONDO_POKEMINI
+    spawn(Player, 24, 48);
+    spawn(Arrow, 16, 16);
+    spawn(Arrow, 80, 16);
+    spawn(Walker, 48, 16);
+    spawn(Coin, 48, 48);
+    spawn(Enemy, 72, 48);
+    spawn(Gem, 16, 32);
+#elif MACONDO_ASTROCADE
     spawn(Player, 64, 84);
     spawn(Arrow, 24, 36);
     spawn(Arrow, 56, 36);
@@ -63,12 +71,27 @@ ENTITY Player {
         if (key_down(DOWN)) {
             y += 1;
         }
+#if MACONDO_POKEMINI
+        if (x < 16) {
+            x = 16;
+        }
+        if (x > 76) {
+            x = 76;
+        }
+        if (y < 16) {
+            y = 16;
+        }
+        if (y > 48) {
+            y = 48;
+        }
+#else
         if (x < 8) {
             x = 8;
         }
         if (x > 144) {
             x = 144;
         }
+#endif
 #if MACONDO_ASTROCADE
         if (y < 60) {
             y = 60;
@@ -76,7 +99,7 @@ ENTITY Player {
         if (y > 92) {
             y = 92;
         }
-#else
+#elif !MACONDO_POKEMINI
         if (y < 64) {
             y = 64;
         }
@@ -85,8 +108,13 @@ ENTITY Player {
         }
 #endif
         if (collision(Enemy)) {
+#if MACONDO_POKEMINI
+            x = 28;
+            y = 48;
+#else
             x = 80;
             y = 80;
+#endif
             play_sound(SFX_DEMO);
         }
     }
@@ -105,6 +133,16 @@ ENTITY Walker {
     }
     ON_UPDATE {
         x = x + v0;
+#if MACONDO_POKEMINI
+        if (x > 56) {
+            v0 = -1;
+            flip = 1;
+        }
+        if (x < 40) {
+            v0 = 1;
+            flip = 0;
+        }
+#else
         if (x > 120) {
             v0 = -1;
             flip = 1;
@@ -113,6 +151,7 @@ ENTITY Walker {
             v0 = 1;
             flip = 0;
         }
+#endif
         v1 += 1;
         if (v1 > 11) {
             v1 = 0;
@@ -143,11 +182,16 @@ ENTITY Coin {
                 save_var(high_score);
             }
             play_sound(SFX_DEMO);
+#if MACONDO_POKEMINI
+            x = random(16, 72);
+            y = random(16, 48);
+#else
             x = random(16, 144);
 #if MACONDO_ASTROCADE
             y = random(68, 90);
 #else
             y = random(72, 128);
+#endif
 #endif
         }
     }
@@ -158,6 +202,16 @@ ENTITY Enemy {
     }
     ON_UPDATE {
         x = x + v0;
+#if MACONDO_POKEMINI
+        if (x < 64) {
+            v0 = 1;
+            flip = 0;
+        }
+        if (x > 80) {
+            v0 = -1;
+            flip = 1;
+        }
+#else
         if (x < 16) {
             v0 = 1;
             flip = 0;
@@ -166,6 +220,7 @@ ENTITY Enemy {
             v0 = -1;
             flip = 1;
         }
+#endif
         v1 += 1;
         if (v1 > 15) {
             v1 = 0;
@@ -189,9 +244,15 @@ ENTITY Controller {
         call(rebuild_gallery);
     }
     ON_UPDATE {
-#if MACONDO_ASTROCADE
+#if MACONDO_POKEMINI
+        draw_text("SPRITE LAB", 8, 0);
+        draw_var(score, 72, 0);
+#elif MACONDO_ASTROCADE
         draw_text("SPRITE LAB", 8, 4);
         draw_var(score, 88, 4);
+#elif MACONDO_COCO
+        draw_text("SPRITE LAB", 8, 8);
+        draw_var(score, 104, 8);
 #else
         draw_text("SPRITE LAB", 8, 8);
         draw_var(score, 176, 8);

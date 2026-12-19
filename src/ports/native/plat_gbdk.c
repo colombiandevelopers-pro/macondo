@@ -234,10 +234,17 @@ static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
     uint8_t meta, q;
     if (loaded_level == 0xFF || wc < 0 || wc >= 80) { *pal = MACO_FONT_PALETTE; return 0; }
 #if MACO_MAP_OVERLAY
-    meta = maco_overlay_active ? (uint8_t)maco_map_get((uint8_t)(wc >> 1), wr >> 1)
-                               : level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    if (maco_overlay_active) {
+        meta = (uint8_t)maco_map_get((uint8_t)(wc >> 1), wr >> 1);
+    } else {
+        MACO_ENTER_ASSETS_BANK();
+        meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+        MACO_EXIT_ASSETS_BANK();
+    }
 #else
+    MACO_ENTER_ASSETS_BANK();
     meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    MACO_EXIT_ASSETS_BANK();
 #endif
     q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (wc & 1));
     {
@@ -593,8 +600,14 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
         if (override >= 0) return (uint8_t)override;
     }
 #endif
-    cells = level_maps[level & 1];
-    return maco_meta_solid[cells[row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    {
+        uint8_t solid;
+        MACO_ENTER_ASSETS_BANK();
+        cells = level_maps[level & 1];
+        solid = maco_meta_solid[cells[row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+        MACO_EXIT_ASSETS_BANK();
+        return solid;
+    }
 }
 
 void plat_begin_frame(void) {

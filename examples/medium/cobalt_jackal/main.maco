@@ -1,5 +1,5 @@
 ﻿#include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_TMS && !MACO_SMS_GG && !MACONDO_C64
 // COBALT JACKAL
 // Original run-and-gun vertical slice (Contra-inspired, 256x240 design grid).
 //

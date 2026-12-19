@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from build_port import Config, native_8bit
+from nes_fixture_utils import copy_example
 from test_nes_visual_mesen import symbol
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -106,19 +107,21 @@ def diversify_levels(project):
     """Add two extra maps and make the second pair use another tile subset."""
     # The example only ships two maps; declaring and using the extra pair is
     # what pushes the automatic exporter into the per-level tileset profile.
-    for target, source in (('level3.json', 'level1.json'), ('level4.json', 'level2.json')):
+    for target, source in (('assets/level3.json', 'assets/level1.json'), ('assets/level4.json', 'assets/level2.json')):
         if not (project / target).exists():
             shutil.copyfile(project / source, project / target)
     source = project / 'main.maco'
     text = source.read_text(encoding='utf-8')
     text = text.replace('#define MAP_LEVEL_2 22\n',
                         '#define MAP_LEVEL_2 22\n#define MAP_LEVEL_3 23\n#define MAP_LEVEL_4 24\n')
-    text = text.replace('ASSET tiled MAP_LEVEL_2 "level2.json";\n',
-                        'ASSET tiled MAP_LEVEL_2 "level2.json";\n'
-                        'ASSET tiled MAP_LEVEL_3 "level3.json";\n'
-                        'ASSET tiled MAP_LEVEL_4 "level4.json";\n')
+    declaration = ('ASSET tiled MAP_LEVEL_3 "assets/level3.json";\n'
+                   'ASSET tiled MAP_LEVEL_4 "assets/level4.json";\n')
+    for anchor in ('ASSET tiled MAP_LEVEL_2 "assets/level2.json";\n',
+                   'ASSET tiled MAP_LEVEL_2 "assets/level2_baked.json";\n'):
+        if anchor in text:
+            text = text.replace(anchor, anchor + declaration)
     source.write_text(text, encoding='utf-8')
-    for name in ('level2.json', 'level4.json'):
+    for name in ('assets/level2.json', 'assets/level4.json', 'assets/level2_baked.json'):
         path = project / name
         data = json.loads(path.read_text(encoding='utf-8'))
         for layer in data['layers']:
@@ -139,8 +142,7 @@ def main():
     config = Config(ROOT / 'maco.config')
     with tempfile.TemporaryDirectory(prefix='maco-nes-levels-', dir=ROOT / 'build') as name:
         folder = Path(name)
-        project = folder / 'project'
-        shutil.copytree(SOURCE_DIR, project)
+        project = copy_example(ROOT, folder, SOURCE_DIR)
         diversify_levels(project)
         source = project / 'main.maco'
         pcode, rom = folder / 'game.pcode', folder / 'game.nes'

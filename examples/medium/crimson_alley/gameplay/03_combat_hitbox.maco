@@ -1,0 +1,56 @@
+// CRIMSON ALLEY - Module 03: Melee Hitbox / Impact Spark Entity.
+// Entity Type 4.
+//   v0 = lifetime countdown (frames)
+//   v1 = owner (0 = player melee hitbox, 1 = visual impact spark)
+//
+// Player melee hits are resolved by Enemy against the atk_* handshake globals.
+// Enemy attacks resolve directly in Enemy and spawn this entity only as a spark.
+
+ENTITY AttackHitbox {
+    ON_CREATE {
+        v0 = 5;
+        v1 = spawn_hb_owner;
+        graph = SPR_FX_HIT;
+        flip = 0;
+        if (spawn_hb_owner == 0) {
+            hitbox_valid = 1;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAY) {
+            if (v1 == 0) {
+                hitbox_valid = 0;
+                if (player_hb_alive > 0) {
+                    player_hb_alive -= 1;
+                }
+            } else {
+                if (fx_alive > 0) {
+                    fx_alive -= 1;
+                }
+            }
+            destroy();
+        } else {
+            if (v0 > 0) {
+                v0 -= 1;
+                if ((v0 & 1) == 0) {
+                    graph = SPR_FX_HIT;
+                } else {
+                    graph = 0;
+                }
+            } else {
+                if (v1 == 0) {
+                    hitbox_valid = 0;
+                    if (player_hb_alive > 0) {
+                        player_hb_alive -= 1;
+                    }
+                } else {
+                    if (fx_alive > 0) {
+                        fx_alive -= 1;
+                    }
+                }
+                destroy();
+            }
+        }
+    }
+}

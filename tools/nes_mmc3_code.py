@@ -15,7 +15,7 @@ from pathlib import Path
 
 from make_native_8bit_assets import (build as build_assets, SKY_DEFAULT,
                                      NesCodeBankingRequired)
-from native_aot import generate, feature_defines
+from native_aot import generate, feature_defines, OP_NAMES
 from nes_mmc3_thunks import EventThunk, emit_event_thunks
 
 BANK = 8192
@@ -148,7 +148,7 @@ def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=Fal
              f'#define MACO_MAP_COUNT {map_count}',
              f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}',
              *((['#define MACO_MAP_PATCHES 64', '#define MACO_MAP_COMPACT_PATCHES 1']) if translator.uses_map_overlay else []),
-             '#define MACO_DIRECT_KEYS 1',
+             '#define MACO_DIRECT_KEYS 1', '#define MACO_DIRECT_SPRITE 1',
              '#define MACO_NES_MMC3 1', '#define MACO_NES_CODE_BANKING 1']
     if level_tilesets:
         lines.append('#define MACO_NES_LEVEL_TILESETS 1')
@@ -257,34 +257,44 @@ def build_code_banked(config, source, pcode, staged, build_directory):
             'void maco_init_vars(void) {\n    *(volatile uint8_t *)0xA001 = 0x80;\n',
             1,
         )
-    events = sorted(translator.event_names)
-    for fn_name in sorted(translator.function_names):
-        decl = f'void ev_{fn_name}(uint8_t s);'
-        defn = f'\nvoid ev_{fn_name}(uint8_t s) {{'
-        if decl in code and defn in code:
-            code = code.replace(decl, f'{decl}\nvoid maco_thunk_{fn_name}(uint8_t s);', 1)
-            start_idx = code.index(defn) + 1
-            end_idx = code.index('\n}\n', start_idx) + 3
-            body = code[start_idx:end_idx]
-            wrapped = f'#pragma code-name(push, "E_{fn_name}")\n{body}#pragma code-name(pop)\n'
-            code = code[:start_idx] + wrapped + code[end_idx:]
-            code = code.replace(f'ev_{fn_name}(s);', f'maco_thunk_{fn_name}(s);')
-            events.append(fn_name)
-    events = sorted(set(events))
-    init_sig = '\nvoid maco_init_vars(void) {\n    uint16_t i;\n'
-    world_sig = '\n}\nvoid maco_event_world(void) {'
-    if init_sig in code and world_sig in code:
-        code = code.replace(
-            init_sig,
-            '\n#pragma code-name(push, "E_init_vars")\nvoid ev_init_vars(uint8_t s) {\n    uint16_t i;\n    (void)s;\n',
-            1,
-        ).replace(
-            world_sig,
-            '\n}\n#pragma code-name(pop)\nvoid maco_thunk_init_vars(uint8_t s);\n'
-            'void maco_init_vars(void) { maco_thunk_init_vars(0); }\nvoid maco_event_world(void) {',
-            1,
-        )
-        events = sorted(set(events) | {'init_vars'})
+    base_code = code
+
+    def prepare_code(pinned):
+        body_text = base_code
+        event_list = sorted(translator.event_names)
+        for fn_name in sorted(translator.function_names):
+            decl = f'void ev_{fn_name}(uint8_t s);'
+            defn = f'\nvoid ev_{fn_name}(uint8_t s) {{'
+            if decl in body_text and defn in body_text:
+                if fn_name not in pinned:
+                    body_text = body_text.replace(
+                        decl, f'{decl}\nvoid maco_thunk_{fn_name}(uint8_t s);', 1)
+                    start_idx = body_text.index(defn) + 1
+                    end_idx = body_text.index('\n}\n', start_idx) + 3
+                    body = body_text[start_idx:end_idx]
+                    wrapped = (f'#pragma code-name(push, "E_{fn_name}")\n'
+                               f'{body}#pragma code-name(pop)\n')
+                    body_text = body_text[:start_idx] + wrapped + body_text[end_idx:]
+                    body_text = body_text.replace(f'ev_{fn_name}(s);', f'maco_thunk_{fn_name}(s);')
+                    event_list.append(fn_name)
+        event_list = sorted(set(event_list))
+        init_sig = '\nvoid maco_init_vars(void) {\n    uint16_t i;\n'
+        world_sig = '\n}\nvoid maco_event_world(void) {'
+        if init_sig in body_text and world_sig in body_text:
+            body_text = body_text.replace(
+                init_sig,
+                '\n#pragma code-name(push, "E_init_vars")\nvoid ev_init_vars(uint8_t s) {\n    uint16_t i;\n    (void)s;\n',
+                1,
+            ).replace(
+                world_sig,
+                '\n}\n#pragma code-name(pop)\nvoid maco_thunk_init_vars(uint8_t s);\n'
+                'void maco_init_vars(void) { maco_thunk_init_vars(0); }\nvoid maco_event_world(void) {',
+                1,
+            )
+            event_list = sorted(set(event_list) | {'init_vars'})
+        return body_text, event_list
+
+    code, events = prepare_code(set())
     map_count = max(1, sum(1 for _ident, kind, _rel in program.assets if kind == 4))
     try:
         asset_text = build_assets(program.assets, source, 'nes', SKY_DEFAULT, 0)
@@ -295,7 +305,6 @@ def build_code_banked(config, source, pcode, staged, build_directory):
         level_tilesets = True
         print('NES: banked level profile: per-level tilesets and maps.', flush=True)
     (folder / 'maco_assets.h').write_text(asset_text, encoding='ascii')
-    (folder / 'game_body.inc').write_text(code, encoding='ascii')
     (folder / 'game.c').write_text(
         '#include "maco_config.h"\n#pragma rodata-name(push, "GAMEDATA")\n'
         '#include "game_body.inc"\n#pragma rodata-name(pop)\n'
@@ -306,27 +315,93 @@ def build_code_banked(config, source, pcode, staged, build_directory):
     compile_args = [cc, '-t', 'nes', '-Oirs', '-DMACONDO_LOW_RESOURCE', '-DMACO_NES_MMC3',
                     '-DMACO_NES_CODE_BANKING', '-I', neslib, '-I', folder,
                     '-I', config.root / 'src/ports/native']
-    _run([*compile_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
-         'NES code banking: C compilation failed')
-    _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
-         config.root, env, 'NES code banking: assembly failed')
-    sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
-    event_segments = {f'E_{event}': sizes.get(f'E_{event}', 0) for event in events}
-    missing = [name for name, size in event_segments.items() if not size]
-    if missing:
-        raise ValueError(f'NES code banking: missing event segment(s) {", ".join(missing)}')
-    extra_segments = {}
-    if level_tilesets:
-        for index in range(map_count):
-            name = f'NESLVL_{index}'
-            extra_segments[name] = sizes.get(name, 0)
-        extra_segments['NESSPR'] = sizes.get('NESSPR', 0)
-        missing = [name for name, size in extra_segments.items() if not size]
+
+    def write_body(static_locals):
+        # AOT rejects recursion, so generated event/function locals can live in
+        # static storage (much faster on cc65's software stack). Keep the
+        # pragma around the generated body only; fall back to stack locals if
+        # the target project's RAM area cannot hold them.
+        prefix = '#pragma static-locals(push, on)\n' if static_locals else ''
+        suffix = '\n#pragma static-locals(pop)\n' if static_locals else ''
+        (folder / 'game_body.inc').write_text(prefix + code + suffix, encoding='ascii')
+
+    static_locals = True
+    for attempt in range(2):
+        write_body(static_locals)
+        _run([*compile_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
+             'NES code banking: C compilation failed')
+        _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
+             config.root, env, 'NES code banking: assembly failed')
+        sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
+        # Link-time RAM also holds ~90 bytes from crt0/support/library BSS.
+        if static_locals and sizes.get('DATA', 0) + sizes.get('BSS', 0) + 90 > 0x480:
+            static_locals = False
+            continue
+        break
+    # Pin frequently called helper functions into the fixed CODE window when
+    # room remains there. Direct calls from banked events remove thunk bank
+    # switches for small collision/physics/drawing helpers.
+    called_from_function = set()
+    for name, begin, end in translator.split_events():
+        if not name.startswith('function_'):
+            continue
+        for word in program.words[begin:end]:
+            if OP_NAMES.get(word >> 24) == 'CALL':
+                called_from_function.add(f'function_{word & 0xffff}')
+    # Fixed-area usage is the resident game segments plus crt0/support/
+    # neslib code, the startup vectors and the per-event thunk table.
+    other_fixed = 3900 + 11 * len(events)
+    fixed_free = 0x3fc0 - (
+        sizes.get('CODE', 0) + sizes.get('RODATA', 0) + sizes.get('DATA', 0) + other_fixed)
+    pin_budget = fixed_free - 32
+    candidates = []
+    if pin_budget > 0:
+        for fn_name in translator.function_names:
+            if fn_name not in called_from_function:
+                continue
+            size = sizes.get(f'E_{fn_name}', 0)
+            if 0 < size <= pin_budget:
+                candidates.append((size, fn_name))
+    pinned = set()
+    used = 0
+    for size, fn_name in sorted(candidates):
+        if used + size <= pin_budget:
+            pinned.add(fn_name)
+            used += size
+    if pinned:
+        code, events = prepare_code(pinned)
+        write_body(static_locals)
+    for segment_attempt in range(2):
+        event_segments = {f'E_{event}': sizes.get(f'E_{event}', 0) for event in events}
+        missing = [name for name, size in event_segments.items() if not size]
         if missing:
-            raise ValueError(f'NES code banking: missing level segment(s) {", ".join(missing)}')
-    all_segments = dict(event_segments)
-    all_segments.update(extra_segments)
-    banks, placement = _pack(all_segments)
+            raise ValueError(f'NES code banking: missing event segment(s) {", ".join(missing)}')
+        extra_segments = {}
+        if level_tilesets:
+            for index in range(map_count):
+                name = f'NESLVL_{index}'
+                extra_segments[name] = sizes.get(name, 0)
+            extra_segments['NESSPR'] = sizes.get('NESSPR', 0)
+            missing = [name for name, size in extra_segments.items() if not size]
+            if missing:
+                raise ValueError(f'NES code banking: missing level segment(s) {", ".join(missing)}')
+        all_segments = dict(event_segments)
+        all_segments.update(extra_segments)
+        try:
+            banks, placement = _pack(all_segments)
+            break
+        except ValueError:
+            if segment_attempt or 'MACO_NO_INLINE_ARRAYS' in compile_args:
+                raise
+            # Inlining every array access can push one huge script function
+            # past one 8 KiB R7 bank. Retry with the callable runtime
+            # helpers, which keeps such functions bankable.
+            compile_args.append('-DMACO_NO_INLINE_ARRAYS')
+            _run([*compile_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
+                 'NES code banking: array fallback C compilation failed')
+            _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
+                 config.root, env, 'NES code banking: array fallback assembly failed')
+            sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
     gfx_bank = map_bank = None
     if level_tilesets:
         required = len(banks) + 2

@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 from build_port import Config, native_8bit
+from nes_fixture_utils import copy_example
 from test_nes_visual_mesen import PLATFORM_LUA, symbol
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,8 +41,7 @@ def main():
     config = Config(ROOT / 'maco.config')
     with tempfile.TemporaryDirectory(prefix='maco-mmc3-code-', dir=ROOT / 'build') as name:
         folder = Path(name)
-        project = folder / 'project'
-        shutil.copytree(SOURCE_DIR, project)
+        project = copy_example(ROOT, folder, SOURCE_DIR)
         source = project / 'main.maco'
         text = inflate(inflate(source.read_text(encoding='utf-8'), 'Controller', 100), 'Hero', 100)
         source.write_text(text, encoding='utf-8')

@@ -1,0 +1,289 @@
+// KOMBAT SHRINE - Platform configuration, hardware budgets, and assets.
+// Target platforms: Game Boy (gb), Neo Geo Pocket Color (ngpc), Super Nintendo (snes).
+
+// ---------------------------------------------------------------------------
+// Game states, fighter IDs, combat states, and command IDs
+// ---------------------------------------------------------------------------
+#define STATE_TITLE 0
+#define STATE_SELECT 1
+#define STATE_INTRO 2
+#define STATE_FIGHT 3
+#define STATE_FINISH_HIM 4
+#define STATE_ROUND_END 5
+#define STATE_MATCH_END 6
+
+#define FIGHTER_KAZE 0
+#define FIGHTER_VIPER 1
+#define FIGHTER_FROST 2
+#define FIGHTER_GORGON 3
+
+#define FSTATE_IDLE 0
+#define FSTATE_WALK 1
+#define FSTATE_CROUCH 2
+#define FSTATE_JUMP 3
+#define FSTATE_BLOCK 4
+#define FSTATE_PUNCH 5
+#define FSTATE_KICK 6
+#define FSTATE_UPPERCUT 7
+#define FSTATE_SWEEP 8
+#define FSTATE_SPECIAL 9
+#define FSTATE_HITSTUN 10
+#define FSTATE_FROZEN 11
+#define FSTATE_KNOCKDOWN 12
+#define FSTATE_DIZZY 13
+#define FSTATE_VICTORY 14
+
+#define CMD_NONE 0
+#define CMD_UPPERCUT 1
+#define CMD_SWEEP 2
+#define CMD_PROJ 3
+#define CMD_RUSH 4
+
+#define PROJ_FIREBALL 0
+#define PROJ_SPEAR 1
+#define PROJ_ICE 2
+#define PROJ_BOULDER 3
+
+// Hit reactions sent from StrikeHitbox / Projectile to the victim fighter
+#define HIT_NORMAL 0
+#define HIT_UPPERCUT 1
+#define HIT_SPEAR 2
+#define HIT_FREEZE 3
+#define HIT_SWEEP 4
+
+// Physics & stun budgets (integer arithmetic)
+#define GRAVITY 1
+#define JUMP_VEL -7
+#define JUMP_VX 2
+#define UPPERCUT_VEL -9
+#define STUN_HIT 14
+#define STUN_FROZEN 75
+#define STUN_KNOCKDOWN 32
+#define STUN_DIZZY 300
+#define ROUND_TIME_INIT 99
+#define FRAMES_PER_SEC 60
+
+// ---------------------------------------------------------------------------
+// Resource IDs
+// ---------------------------------------------------------------------------
+#define TILE_SHRINE 1
+#define MAP_SHRINE 2
+#define MUSIC_SHRINE 3
+#define SFX_PUNCH 4
+#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#define SFX_KICK 4
+#define SFX_UPPERCUT 4
+#define SFX_SPECIAL 4
+#define SFX_FREEZE 4
+#define SFX_KO 4
+#define SFX_FIGHT 4
+#else
+#define SFX_KICK 5
+#define SFX_UPPERCUT 6
+#define SFX_SPECIAL 7
+#define SFX_FREEZE 8
+#define SFX_KO 9
+#define SFX_FIGHT 10
+#endif
+
+#define SPR_KAZE_IDLE 12
+#define SPR_KAZE_WALK 13
+#define SPR_KAZE_ATK 14
+#define SPR_KAZE_HURT 15
+
+#define SPR_VIPER_IDLE 16
+#define SPR_VIPER_WALK 17
+#define SPR_VIPER_ATK 18
+#define SPR_VIPER_HURT 19
+
+#define SPR_FROST_IDLE 20
+#define SPR_FROST_WALK 21
+#define SPR_FROST_ATK 22
+#define SPR_FROST_HURT 23
+
+#define SPR_GORGON_IDLE 24
+#define SPR_GORGON_WALK 25
+#define SPR_GORGON_ATK 26
+#define SPR_GORGON_HURT 27
+
+#define SPR_PROJ_FIRE 28
+#define SPR_PROJ_SPEAR 29
+#define SPR_PROJ_ICE 30
+#define SPR_FX_SPARK 31
+#define SPR_HITBOX_DBG 32
+
+// ---------------------------------------------------------------------------
+// Platform-specific arena dimensions, entity budgets, HUD layout, and assets
+// ---------------------------------------------------------------------------
+#if MACONDO_GB || MACONDO_GBC
+#define VIEW_W 160
+#define VIEW_H 144
+#define CAM_CENTER_X 80
+#define CAM_CENTER_Y 72
+#define GROUND_Y 204
+#define ARENA_LEFT 12
+#define ARENA_RIGHT 148
+#define MAX_SPARKS 1
+
+#define HUD_Y1 0
+#define HUD_Y2 8
+#define HUD_P1_X 4
+#define HUD_P1_VX 24
+#define HUD_TM_X 72
+#define HUD_P2_X 104
+#define HUD_P2_VX 128
+#define BANNER_X 40
+#define BANNER_Y 56
+#define TXT_TITLE_X 24
+#define TXT_TITLE_Y 32
+#define TXT_SUB_X 20
+#define TXT_SUB_Y 56
+#define TXT_PROMPT_X 16
+#define TXT_PROMPT_Y 112
+
+ASSET sprite SPR_KAZE_IDLE "assets/gb/kaze_idle.png";
+ASSET sprite SPR_KAZE_WALK "assets/gb/kaze_walk.png";
+ASSET sprite SPR_KAZE_ATK "assets/gb/kaze_atk.png";
+ASSET sprite SPR_KAZE_HURT "assets/gb/kaze_hurt.png";
+ASSET sprite SPR_VIPER_IDLE "assets/gb/viper_idle.png";
+ASSET sprite SPR_VIPER_WALK "assets/gb/viper_walk.png";
+ASSET sprite SPR_VIPER_ATK "assets/gb/viper_atk.png";
+ASSET sprite SPR_VIPER_HURT "assets/gb/viper_hurt.png";
+ASSET sprite SPR_FROST_IDLE "assets/gb/frost_idle.png";
+ASSET sprite SPR_FROST_WALK "assets/gb/frost_walk.png";
+ASSET sprite SPR_FROST_ATK "assets/gb/frost_atk.png";
+ASSET sprite SPR_FROST_HURT "assets/gb/frost_hurt.png";
+ASSET sprite SPR_GORGON_IDLE "assets/gb/gorgon_idle.png";
+ASSET sprite SPR_GORGON_WALK "assets/gb/gorgon_walk.png";
+ASSET sprite SPR_GORGON_ATK "assets/gb/gorgon_atk.png";
+ASSET sprite SPR_GORGON_HURT "assets/gb/gorgon_hurt.png";
+ASSET sprite SPR_PROJ_FIRE "assets/gb/proj_fire.png";
+ASSET sprite SPR_PROJ_SPEAR "assets/gb/proj_spear.png";
+ASSET sprite SPR_PROJ_ICE "assets/gb/proj_ice.png";
+ASSET sprite SPR_FX_SPARK "assets/gb/fx_spark.png";
+ASSET tile TILE_SHRINE "assets/gb/tiles.png";
+ASSET tiled MAP_SHRINE "maps/shrine_gb.json";
+
+#elif MACONDO_NGPC
+#define VIEW_W 160
+#define VIEW_H 152
+#define CAM_CENTER_X 80
+#define CAM_CENTER_Y 76
+#define GROUND_Y 204
+#define ARENA_LEFT 12
+#define ARENA_RIGHT 148
+#define MAX_SPARKS 1
+
+#define HUD_Y1 0
+#define HUD_Y2 8
+#define HUD_P1_X 4
+#define HUD_P1_VX 24
+#define HUD_TM_X 72
+#define HUD_P2_X 104
+#define HUD_P2_VX 128
+#define BANNER_X 40
+#define BANNER_Y 60
+#define TXT_TITLE_X 24
+#define TXT_TITLE_Y 32
+#define TXT_SUB_X 20
+#define TXT_SUB_Y 56
+#define TXT_PROMPT_X 16
+#define TXT_PROMPT_Y 116
+
+ASSET sprite SPR_KAZE_IDLE "assets/ngpc/kaze_idle.png";
+ASSET sprite SPR_KAZE_WALK "assets/ngpc/kaze_walk.png";
+ASSET sprite SPR_KAZE_ATK "assets/ngpc/kaze_atk.png";
+ASSET sprite SPR_KAZE_HURT "assets/ngpc/kaze_hurt.png";
+ASSET sprite SPR_VIPER_IDLE "assets/ngpc/viper_idle.png";
+ASSET sprite SPR_VIPER_WALK "assets/ngpc/viper_walk.png";
+ASSET sprite SPR_VIPER_ATK "assets/ngpc/viper_atk.png";
+ASSET sprite SPR_VIPER_HURT "assets/ngpc/viper_hurt.png";
+ASSET sprite SPR_FROST_IDLE "assets/ngpc/frost_idle.png";
+ASSET sprite SPR_FROST_WALK "assets/ngpc/frost_walk.png";
+ASSET sprite SPR_FROST_ATK "assets/ngpc/frost_atk.png";
+ASSET sprite SPR_FROST_HURT "assets/ngpc/frost_hurt.png";
+ASSET sprite SPR_GORGON_IDLE "assets/ngpc/gorgon_idle.png";
+ASSET sprite SPR_GORGON_WALK "assets/ngpc/gorgon_walk.png";
+ASSET sprite SPR_GORGON_ATK "assets/ngpc/gorgon_atk.png";
+ASSET sprite SPR_GORGON_HURT "assets/ngpc/gorgon_hurt.png";
+ASSET sprite SPR_PROJ_FIRE "assets/ngpc/proj_fire.png";
+ASSET sprite SPR_PROJ_SPEAR "assets/ngpc/proj_spear.png";
+ASSET sprite SPR_PROJ_ICE "assets/ngpc/proj_ice.png";
+ASSET sprite SPR_FX_SPARK "assets/ngpc/fx_spark.png";
+ASSET tile TILE_SHRINE "assets/ngpc/tiles.png";
+ASSET tiled MAP_SHRINE "maps/shrine_ngpc.json";
+
+#else
+// Super Nintendo (snes - 256x224) and Desktop
+#define VIEW_W 256
+#define VIEW_H 224
+#define CAM_CENTER_X 128
+#define CAM_CENTER_Y 112
+#define GROUND_Y 188
+#define ARENA_LEFT 20
+#define ARENA_RIGHT 236
+#define MAX_SPARKS 3
+
+#define HUD_Y1 8
+#define HUD_Y2 20
+#define HUD_P1_X 12
+#define HUD_P1_VX 52
+#define HUD_TM_X 120
+#define HUD_P2_X 172
+#define HUD_P2_VX 212
+#define BANNER_X 88
+#define BANNER_Y 88
+#define TXT_TITLE_X 72
+#define TXT_TITLE_Y 48
+#define TXT_SUB_X 64
+#define TXT_SUB_Y 76
+#define TXT_PROMPT_X 52
+#define TXT_PROMPT_Y 168
+
+ASSET sprite SPR_KAZE_IDLE "assets/snes/kaze_idle.bmp";
+ASSET sprite SPR_KAZE_WALK "assets/snes/kaze_walk.bmp";
+ASSET sprite SPR_KAZE_ATK "assets/snes/kaze_atk.bmp";
+ASSET sprite SPR_KAZE_HURT "assets/snes/kaze_hurt.bmp";
+ASSET sprite SPR_VIPER_IDLE "assets/snes/viper_idle.bmp";
+ASSET sprite SPR_VIPER_WALK "assets/snes/viper_walk.bmp";
+ASSET sprite SPR_VIPER_ATK "assets/snes/viper_atk.bmp";
+ASSET sprite SPR_VIPER_HURT "assets/snes/viper_hurt.bmp";
+ASSET sprite SPR_FROST_IDLE "assets/snes/frost_idle.bmp";
+ASSET sprite SPR_FROST_WALK "assets/snes/frost_walk.bmp";
+ASSET sprite SPR_FROST_ATK "assets/snes/frost_atk.bmp";
+ASSET sprite SPR_FROST_HURT "assets/snes/frost_hurt.bmp";
+ASSET sprite SPR_GORGON_IDLE "assets/snes/gorgon_idle.bmp";
+ASSET sprite SPR_GORGON_WALK "assets/snes/gorgon_walk.bmp";
+ASSET sprite SPR_GORGON_ATK "assets/snes/gorgon_atk.bmp";
+ASSET sprite SPR_GORGON_HURT "assets/snes/gorgon_hurt.bmp";
+ASSET sprite SPR_PROJ_FIRE "assets/snes/proj_fire.bmp";
+ASSET sprite SPR_PROJ_SPEAR "assets/snes/proj_spear.bmp";
+ASSET sprite SPR_PROJ_ICE "assets/snes/proj_ice.bmp";
+ASSET sprite SPR_FX_SPARK "assets/snes/fx_spark.bmp";
+ASSET tile TILE_SHRINE "assets/snes/tiles.png";
+ASSET tiled MAP_SHRINE "maps/shrine_snes.json";
+#endif
+
+// Audio (.m8t on low-resource ports, .wav on Desktop and PCM consoles)
+#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+ASSET sound SFX_PUNCH "assets/sfx_punch.m8t";
+ASSET music MUSIC_SHRINE "assets/music_shrine.m8t";
+#elif MACONDO_LOW_RESOURCE
+ASSET sound SFX_PUNCH "assets/sfx_punch.m8t";
+ASSET sound SFX_KICK "assets/sfx_kick.m8t";
+ASSET sound SFX_UPPERCUT "assets/sfx_uppercut.m8t";
+ASSET sound SFX_SPECIAL "assets/sfx_special.m8t";
+ASSET sound SFX_FREEZE "assets/sfx_freeze.m8t";
+ASSET sound SFX_KO "assets/sfx_ko.m8t";
+ASSET sound SFX_FIGHT "assets/sfx_fight.m8t";
+ASSET music MUSIC_SHRINE "assets/music_shrine.m8t";
+#else
+ASSET sound SFX_PUNCH "assets/sfx_punch.wav";
+ASSET sound SFX_KICK "assets/sfx_kick.wav";
+ASSET sound SFX_UPPERCUT "assets/sfx_uppercut.wav";
+ASSET sound SFX_SPECIAL "assets/sfx_special.wav";
+ASSET sound SFX_FREEZE "assets/sfx_freeze.wav";
+ASSET sound SFX_KO "assets/sfx_ko.wav";
+ASSET sound SFX_FIGHT "assets/sfx_fight.wav";
+ASSET music MUSIC_SHRINE "assets/music_shrine.wav";
+#endif

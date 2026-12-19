@@ -26,8 +26,16 @@ def main() -> int:
         print(f'VitaSDK not found at {VITASDK_DIR}')
         return 1
 
-    bash = shutil.which('bash') or r'C:\Program Files\Git\bin\bash.exe'
-    if not Path(bash).is_file():
+    # Prefer a real Git/MSYS bash; Windows' WSL launcher stub (WindowsApps)
+    # prints a misleading "/bin/bash not found" error on hosts without WSL.
+    bash = None
+    for candidate in (r'C:\Program Files\Git\bin\bash.exe',
+                      r'C:\Program Files\Git\usr\bin\bash.exe',
+                      shutil.which('bash')):
+        if candidate and Path(candidate).is_file():
+            bash = candidate
+            break
+    if not bash:
         print('Error: Git Bash or MSYS2 bash is required to bootstrap VitaSDK.', file=sys.stderr)
         return 1
 

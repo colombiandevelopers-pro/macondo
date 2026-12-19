@@ -15,7 +15,8 @@ sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, parse_pcode  # noqa: E402
 from build_phase5_ports import (PHASE5_PORTS, _3do_devkit_path,  # noqa: E402
-                                _pcfx_bios_path, _z88dk_zcc, build_phase5_port)
+                                _loopy_toolchain, _pcfx_bios_path, _ti99_toolchain_paths,
+                                _z88dk_zcc, build_phase5_port)
 
 
 def _astrocade_toolchain():
@@ -72,6 +73,8 @@ class Phase5PortTests(unittest.TestCase):
         pcfx_ready = _v810_toolchain() is not None and _pcfx_bios_path() is not None
         three_do_ready = _3do_devkit_path() is not None
         astrocade_ready = _astrocade_toolchain() is not None
+        loopy_ready = _loopy_toolchain() is not None
+        ti99_ready = _ti99_toolchain_paths() is not None
         with tempfile.TemporaryDirectory(prefix='maco-p5-build-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
             pcode = tmp_dir / 'dummy.pcode'
@@ -81,6 +84,10 @@ class Phase5PortTests(unittest.TestCase):
                 if port == '3do' and not three_do_ready:
                     continue
                 if port == 'astrocade' and not astrocade_ready:
+                    continue
+                if port == 'loopy' and not loopy_ready:
+                    continue
+                if port == 'ti99' and not ti99_ready:
                     continue
                 pcode.write_bytes(_compile_pcode(port))
                 out = tmp_dir / f'{port}_poc{ext}'
@@ -109,8 +116,9 @@ class Phase5PortTests(unittest.TestCase):
                     self.assertIn(b'LaunchMe', data)
                 elif port == 'ti99':
                     data = out.read_bytes()
-                    self.assertEqual(len(data), 8192)
+                    self.assertEqual(len(data), 16384)
                     self.assertEqual(data[:2], b'\xAA\x01')
+                    self.assertNotEqual(data[8192:], b'\xFF' * 8192)
                 elif port == 'astrocade':
                     data = out.read_bytes()
                     self.assertEqual(len(data), 262144)
@@ -118,8 +126,12 @@ class Phase5PortTests(unittest.TestCase):
                     self.assertIn(b'PLATFORM 8BIT', data)
                 elif port == 'loopy':
                     data = out.read_bytes()
-                    self.assertEqual(len(data), 65536)
-                    self.assertEqual(data[:4], b'\x0E\x00\x04\x00')
+                    self.assertEqual(len(data), 2 * 1024 * 1024)
+                    # MAME's raw casloopy slot stores each big-endian 16-bit
+                    # word byte-swapped on disk; native vector address
+                    # 0x0E000080 becomes 00 0E 80 00.
+                    self.assertEqual(data[:4], b'\x00\x0E\x80\x00')
+                    self.assertEqual(data[-2:], b'\xFF\xFF')
                 elif port == 'channelf':
                     data = out.read_bytes()
                     self.assertEqual(len(data), 2048)
@@ -182,6 +194,51 @@ class Phase5PortTests(unittest.TestCase):
                 hashes.add(hashlib.sha256(data).hexdigest())
             self.assertEqual(len(hashes), len(EXAMPLES))
 
+    def test_loopy_builds_three_distinct_native_examples(self):
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        if _loopy_toolchain() is None:
+            self.skipTest('sh2eb-elf-gcc for Casio Loopy not installed')
+        import hashlib
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p5-loopy-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('loopy', example))
+                out = tmp_dir / f'{example.parent.name}.bin'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'loopy', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 2 * 1024 * 1024)
+                # Undo the 16-bit word byte swap to inspect the native ROM.
+                native = bytearray(data)
+                for offset in range(0, len(native), 2):
+                    native[offset], native[offset + 1] = native[offset + 1], native[offset]
+                self.assertEqual(bytes(native[:4]), b'\x0E\x00\x00\x80')
+                fields = struct.unpack_from('>7I', native, 0)
+                self.assertEqual(fields[0], 0x0E000080)
+                self.assertEqual(fields[3], 0xFFFFFFFF)
+                self.assertEqual(fields[4], 0x02000000)
+                self.assertEqual(fields[5], 0x02001FFF)
+                self.assertEqual(fields[6], 0xFFFFFFFE)
+                self.assertEqual(bytes(native[0x1C:0x80]), b'\xFF' * 0x64)
+                used_len = fields[1] - 0x0E000000 + 2
+                self.assertGreater(used_len, 0x480)
+                self.assertLessEqual(used_len, len(native))
+                checksum = 0
+                for offset in range(0x80, used_len, 2):
+                    checksum = (checksum + struct.unpack_from('>H', native, offset)[0]) & 0xFFFFFFFF
+                self.assertEqual(fields[2], checksum)
+                self.assertEqual(bytes(native[used_len:used_len + 16]), b'\xFF' * 16)
+                self.assertIn(marker, native)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
     def test_pcfx_builds_three_distinct_native_examples(self):
         if _v810_toolchain() is None:
             self.skipTest('LLVM V810 toolchain not installed')
@@ -205,6 +262,36 @@ class Phase5PortTests(unittest.TestCase):
                 self.assertEqual(data[:16], b'PC-FX:Hu_CD-ROM ')
                 self.assertEqual(struct.unpack_from('<I', data, 0x800 + 0x20)[0], 2)
                 self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(EXAMPLES))
+
+    def test_ti99_builds_three_distinct_native_examples(self):
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        if _ti99_toolchain_paths() is None:
+            self.skipTest('TMS9900 GCC toolchain for TI-99/4A not installed')
+        import hashlib
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p5-ti99-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode('ti99', example))
+                out = tmp_dir / f'{example.parent.name}.bin'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'ti99', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertEqual(len(data), 16384)
+                self.assertEqual(data[:2], b'\xAA\x01')
+                self.assertIn(marker, data[:8192])
+                bank0 = data[:8192]
+                bank1 = data[8192:]
+                self.assertNotEqual(bank1, b'\xFF' * 8192)
+                self.assertNotEqual(bank0, bank1)
                 hashes.add(hashlib.sha256(data).hexdigest())
             self.assertEqual(len(hashes), len(EXAMPLES))
 

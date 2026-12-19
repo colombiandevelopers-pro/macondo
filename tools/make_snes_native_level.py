@@ -52,11 +52,11 @@ def main():
         if asset.get('type') == TILED_ASSET_TYPE and path.suffix.lower() == '.json' and path.is_file():
             if json.loads(path.read_text(encoding='utf-8')).get('type') == 'map':
                 maps.setdefault(path.resolve(), path)
-        if asset.get('type') in (3, 4) and path.suffix.lower() == '.png' and tile_png is None:
+        if asset.get('type') in (3, 4) and path.suffix.lower() in ('.png', '.bmp') and tile_png is None:
             tile_png = path
     ordered = sorted(maps.values(), key=lambda p: p.name)
     if len(ordered) > 2 or (ordered and tile_png is None):
-        raise ValueError('SNES native level needs one or two Tiled maps and a PNG tileset')
+        raise ValueError('SNES native level needs one or two Tiled maps and a PNG/BMP tileset')
     # The whole tileset is used: each Tiled cell draws its own tile (gid).
     image = read_pixels(tile_png) if tile_png else [[None] * 16 for _ in range(16)]
     columns = max(1, len(image[0]) // 16)

@@ -26,7 +26,7 @@ game-over screen. This keeps the sky alive after the main menu.
 
 `make_assets.py` emits `assets/sky_far.png`, `assets/sky.png` (middle) and
 `assets/sky_near.png` as transparent 320x56 strips. It also emits
-`level*_baked.json` variants with the same cloud cells baked into the single
+`assets/level*_baked.json` variants with the same cloud cells baked into the single
 Tiled layer. GB/GBC, NES, SMS, GG, PCE, SNES, PS1, GBA, Jaguar, SG-1000,
 ColecoVision, MSX, Atari 8-bit/5200/7800, Lynx, C64, VIC-20, ZX Spectrum, CPC,
 Apple II and BBC Micro use those baked maps: their hardware/bitmap budget has

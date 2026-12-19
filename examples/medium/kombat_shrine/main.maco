@@ -1,0 +1,128 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+// KOMBAT SHRINE - Classic 1v1 Arcade Fighting Game
+// Native AOT targets: Game Boy (gb), Neo Geo Pocket Color (ngpc), Super Nintendo (snes).
+
+#include "config/platform_assets.maco"
+
+// ---------------------------------------------------------------------------
+// Global state (8/16-bit AOT: <= 64 scalar globals, <= 64 total array cells)
+// ---------------------------------------------------------------------------
+int p1_input_buf[16];
+int fighter_stats[16];
+
+// Match flow & persistent streak
+int game_state = STATE_TITLE;
+int frame = 0;
+int state_timer = 0;
+int round_num = 1;
+int round_timer = ROUND_TIME_INIT;
+int sec_accum = 0;
+int win_streak = 0;
+int arcade_stage = 0;
+int fatal_finish = 0;
+int flawless_p1 = 1;
+
+// Fighter selection & round scores
+int p1_id = FIGHTER_KAZE;
+int cpu_id = FIGHTER_VIPER;
+int p1_rounds = 0;
+int cpu_rounds = 0;
+
+// Active entity counters (strictly <= 8 active entities on GB/NGPC:
+// MatchDirector + P1 + CPU + 2 hitboxes + 2 projectiles + 1 spark)
+int p1_hb_alive = 0;
+int cpu_hb_alive = 0;
+int p1_proj_alive = 0;
+int cpu_proj_alive = 0;
+int fx_alive = 0;
+
+// Mirrored fighter state for fast collision & auto-facing
+int p1_x = 48;
+int p1_y = GROUND_Y;
+int p1_hp = 100;
+int p1_dir = 0;
+int p1_state = FSTATE_IDLE;
+int p1_vy = 0;
+int p1_vx = 0;
+int p1_air = 0;
+
+int cpu_x = 112;
+int cpu_y = GROUND_Y;
+int cpu_hp = 100;
+int cpu_dir = 1;
+int cpu_state = FSTATE_IDLE;
+int cpu_vy = 0;
+int cpu_vx = 0;
+int cpu_cd = 0;
+int cpu_air = 0;
+
+// Incoming hit handshakes (0 = none)
+int p1_hit_dmg = 0;
+int p1_hit_type = 0;
+int p1_hit_dir = 0;
+int cpu_hit_dmg = 0;
+int cpu_hit_type = 0;
+int cpu_hit_dir = 0;
+
+// Live projectile X positions for mid-air projectile cancels
+int p1_proj_x = 0;
+int cpu_proj_x = 0;
+
+// Spawn handshakes for StrikeHitbox, Projectile, and HitSpark
+int sp_hb_owner = 0;
+int sp_hb_dir = 0;
+int sp_hb_dmg = 0;
+int sp_hb_type = 0;
+
+int sp_proj_owner = 0;
+int sp_proj_dir = 0;
+int sp_proj_type = 0;
+
+int shake_timer = 0;
+int cmd_detected = CMD_NONE;
+int tmp1 = 0;
+int tmp2 = 0;
+int tmp3 = 0;
+int tmp4 = 0;
+int tmp5 = 0;
+
+// ---------------------------------------------------------------------------
+// Gameplay modules (01..05)
+// ---------------------------------------------------------------------------
+#if MACONDO_DESKTOP
+#include "config/script_maps.maco"
+#endif
+#include "gameplay/01_input_buffer.maco"
+#include "gameplay/02_fighter_p1.maco"
+#include "gameplay/03_fighter_cpu.maco"
+#include "gameplay/04_combat_system.maco"
+#include "gameplay/05_fx_and_hud.maco"
+
+// ---------------------------------------------------------------------------
+// Entry point: WORLD runs once at boot and launches MatchDirector.
+// ---------------------------------------------------------------------------
+WORLD {
+    restore_var(win_streak);
+    if (win_streak < 0) {
+        win_streak = 0;
+    }
+    save_var(win_streak);
+#if MACONDO_DESKTOP
+    set_mode(256, 224);
+    set_text_color(1);
+    load_resource(tile, TILE_SHRINE);
+    call(build_shrine_map);
+#else
+    set_tilemap(MAP_SHRINE);
+#endif
+    set_fade_color(8, 8, 12);
+    fade_in(16);
+    seed_random(1993);
+    call(init_fighter_stats);
+    call(clear_input_buffer);
+    spawn(MatchDirector, CAM_CENTER_X, CAM_CENTER_Y);
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif

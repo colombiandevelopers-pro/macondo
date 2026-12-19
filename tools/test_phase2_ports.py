@@ -15,7 +15,8 @@ sys.path.insert(0, str(ROOT / 'IDE'))
 
 from native_aot import PORT_IDS, generate, parse_pcode  # noqa: E402
 from build_phase2_ports import (PHASE2_CAPS, PHASE2_PORTS, _devkitarm,  # noqa: E402
-                                _playdate_host_cc, _playdate_sdk, _v810_toolchain)
+                                _playdate_host_cc, _playdate_sdk, _v810_toolchain,
+                                _vitasdk_root)
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 EXAMPLES = (
@@ -64,12 +65,15 @@ class Phase2PortTests(unittest.TestCase):
     def test_build_port_for_all_phase2_targets_on_examples(self):
         exts = {'ngage': '.sis', 'vita': '.vpk', 'vb': '.vb', 'playdate': '.pdx', 'gw_stm32': '.bin'}
         has_v810 = _v810_toolchain() is not None
+        has_vitasdk = _vitasdk_root() is not None
         has_playdate = _playdate_sdk() is not None and _playdate_host_cc() is not None
         with tempfile.TemporaryDirectory(prefix='maco-p2-build-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
             for ex in EXAMPLES:
                 for port, ext in exts.items():
                     if port == 'vb' and not has_v810:
+                        continue
+                    if port == 'vita' and not has_vitasdk:
                         continue
                     if port == 'playdate' and not has_playdate:
                         continue
@@ -92,6 +96,8 @@ class Phase2PortTests(unittest.TestCase):
                         with zipfile.ZipFile(out, 'r') as zf:
                             self.assertIn('eboot.bin', zf.namelist())
                             self.assertIn('sce_sys/param.sfo', zf.namelist())
+                            self.assertEqual(zf.read('eboot.bin')[:4], b'SCE\x00')
+                            self.assertEqual(zf.read('sce_sys/param.sfo')[:4], b'\x00PSF')
                     elif port == 'vb':
                         data = out.read_bytes()
                         self.assertGreaterEqual(len(data), 0x400)
@@ -125,6 +131,118 @@ class Phase2PortTests(unittest.TestCase):
                 self.assertIn(marker, data)
                 expected_title = example.parent.name.upper()[:20].ljust(20).encode('ascii')
                 self.assertEqual(data[-544:-524], expected_title)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(VB_EXAMPLES))
+
+    def test_vita_builds_three_distinct_native_examples(self):
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        if _vitasdk_root() is None:
+            self.skipTest('VitaSDK not installed (.toolchain/vitasdk)')
+        import hashlib
+        with tempfile.TemporaryDirectory(prefix='maco-p2-vita-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example in VB_EXAMPLES:
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode(example, 'vita'))
+                out = tmp_dir / f'{example.parent.name}.vpk'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'vita', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                with zipfile.ZipFile(out, 'r') as zf:
+                    names = set(zf.namelist())
+                    self.assertIn('eboot.bin', names)
+                    self.assertIn('sce_sys/param.sfo', names)
+                    eboot = zf.read('eboot.bin')
+                    sfo = zf.read('sce_sys/param.sfo')
+                self.assertEqual(eboot[:4], b'SCE\x00')
+                self.assertGreater(len(eboot), 10000)
+                self.assertEqual(sfo[:4], b'\x00PSF')
+                self.assertIn(b'TITLE_ID', sfo)
+                hashes.add(hashlib.sha256(eboot).hexdigest())
+                hashes.add(hashlib.sha256(out.read_bytes()).hexdigest())
+            self.assertEqual(len(hashes), 2 * len(VB_EXAMPLES))
+
+    def test_ngage_builds_three_distinct_native_examples(self):
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        try:
+            _devkitarm()
+        except Exception:
+            self.skipTest('devkitARM toolchain not installed')
+        if 'ngage' not in PHASE2_PORTS:
+            self.skipTest('N-Gage port not configured')
+        import hashlib
+        import struct
+        from ngage_e32 import parse_e32_header, parse_sis_old_header
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACO TEST')
+        with tempfile.TemporaryDirectory(prefix='maco-p2-ngage-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(VB_EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode(example, 'ngage'))
+                out = tmp_dir / f'{example.parent.name}.sis'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'ngage', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertGreater(len(data), 80000)
+                header = parse_sis_old_header(data)
+                self.assertEqual(header['uid2'], 0x10003A12)
+                self.assertEqual(header['num_files'], 1)
+                self.assertEqual(header['op'] & 0x8, 0x8)
+                record = header['file_ptr']
+                stored_len, position, original_len = struct.unpack_from(
+                    '<III', data, record + 28)
+                self.assertEqual(stored_len, original_len)
+                self.assertGreater(stored_len, 70000)
+                e32 = parse_e32_header(data[position:position + stored_len])
+                self.assertEqual(e32['uid1'], 0x1000007A)
+                self.assertEqual(e32['cpu'], 0x2000)
+                self.assertEqual(e32['entry_point'], 0)
+                self.assertEqual(e32['code_offset'], 0x80)
+                self.assertGreater(e32['code_size'], 70000)
+                self.assertIn(marker, data)
+                hashes.add(hashlib.sha256(data).hexdigest())
+            self.assertEqual(len(hashes), len(VB_EXAMPLES))
+
+    def test_gw_stm32_builds_three_distinct_native_examples(self):
+        if not COMPILER.is_file():
+            self.skipTest('compiler not built')
+        try:
+            _devkitarm()
+        except Exception:
+            self.skipTest('devkitARM toolchain not installed')
+        import hashlib
+        import struct
+        markers = (b'PLATFORM 8BIT', b'SPRITE LAB', b'MACONDO ENGINE TEST BATTERY')
+        with tempfile.TemporaryDirectory(prefix='maco-p2-gw-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            hashes = set()
+            for example, marker in zip(VB_EXAMPLES, markers):
+                pcode = tmp_dir / f'{example.parent.name}.pcode'
+                pcode.write_bytes(_compile_pcode(example, 'gw_stm32'))
+                out = tmp_dir / f'{example.parent.name}.bin'
+                subprocess.run(
+                    [sys.executable, str(ROOT / 'tools/build_port.py'),
+                     'gw_stm32', str(example), str(pcode), str(out)],
+                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
+                )
+                data = out.read_bytes()
+                self.assertGreater(len(data), 60000)
+                self.assertLessEqual(len(data), 256 * 1024)
+                sp, reset = struct.unpack_from('<II', data, 0)
+                self.assertEqual(sp, 0x20020000)
+                self.assertEqual(reset & 1, 1)
+                self.assertGreaterEqual(reset, 0x08000000)
+                self.assertLess(reset, 0x08040000)
+                self.assertIn(marker, data)
                 hashes.add(hashlib.sha256(data).hexdigest())
             self.assertEqual(len(hashes), len(VB_EXAMPLES))
 

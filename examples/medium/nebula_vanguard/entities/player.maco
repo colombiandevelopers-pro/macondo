@@ -91,8 +91,8 @@ ENTITY Player {
                     }
                     if (dual_fire == 1) {
                         graph = 0;
-                        draw_sprite(tmp3, x - 8, y);
-                        draw_sprite(tmp3, x + 8, y);
+                        draw_sprite(tmp3, x - 8, y - CAM_BASE);
+                        draw_sprite(tmp3, x + 8, y - CAM_BASE);
                     } else {
                         graph = tmp3;
                     }

@@ -1,8 +1,10 @@
 // Global gameplay state.  Macondo functions share globals, so the script
-// keeps its budgets small: 61 variables (limit 64) and 55 array cells
-// (limit 64 on GB and NGPC).
+// keeps its budgets small: 63 variables (64 on NES with awake_mask, limit 64)
+// and 64 array cells (limit 64 on 8-bit targets).
 
 int game_state = 0;        // 0 title, 1 playing, 2 stage clear, 3 game over
+int current_level = 0;     // 0 level 1, 1 level 2
+int block_count = 11;
 int score = 0;
 int coins = 0;
 int lives = 3;
@@ -23,9 +25,15 @@ int pl_on_ground = 1;
 // Animated tiles and coin popup.
 int bump_cell = 0;
 int bump_timer = 0;
-int bump_kind = 0;         // 0 brick, 1 used block
+int bump_kind = 0;         // bits0..2 bump/sparks/block-overlay flags, bits4..7 modified-block count
 int coin_cell = 0;
 int coin_t = 0;
+
+#if MACONDO_NES
+// Per-tick visible-enemy bitmask (one bit per ENEMY_COUNT slot).  The NES
+// enemy phases and renderer test this to skip dormant/off-screen slots.
+int awake_mask = 0;
+#endif
 
 // Emerging power-up: 0 none, 1 mushroom, 2 fire flower.
 int pu_state = 0;
@@ -65,15 +73,15 @@ int tmp_b = 0;
 int tmp_c = 0;
 int tmp_d = 0;
 
-// ---- arrays (55 cells total) -------------------------------------------
+// ---- arrays (64 cells total) -------------------------------------------
 // Special blocks: low 10 bits hold (ty << 6) | tx, bits 10..12 hold kind.
-int blocks[11];
-// Enemies: 4 slots, centre X, feet Y, velocities, packed kind/state/timer.
-int ex[4];
-int ey[4];
-int evx[4];
-int evy[4];
-int est[4];
+int blocks[15];
+// Enemies: 5 slots, centre X, feet Y, velocities, packed kind/state/timer.
+int ex[5];
+int ey[5];
+int evx[5];
+int evy[5];
+int est[5];
 // Fireballs: 2 slots; fx < 0 means inactive.
 int fx[2];
 int fy[2];

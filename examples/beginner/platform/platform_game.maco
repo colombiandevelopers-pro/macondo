@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACONDO_GB && !MACONDO_GBC && !MACONDO_NGPC
 // Macondo Platformer
 #include "config/constants.maco"
 
@@ -18,9 +18,9 @@ string instructions="ARROWS: MOVE  SPACE: JUMP";
 #if MACONDO_DESKTOP
 ASSET font FONT_PLATFORM "assets/fonts/default.ttf";
 #endif
-ASSET tile TILE_PLATFORM "platform_tiles.png";
-ASSET tiled MAP_PLATFORM_1 "platform_tiled_1.json";
-ASSET tiled MAP_PLATFORM_2 "platform_tiled_2.json";
+ASSET tile TILE_PLATFORM "assets/tiles/platform_tiles.png";
+ASSET tiled MAP_PLATFORM_1 "assets/maps/platform_tiled_1.json";
+ASSET tiled MAP_PLATFORM_2 "assets/maps/platform_tiled_2.json";
 ASSET sprite SPR_PLAYER_IDLE "assets/sprites/platform_player.bmp";
 ASSET sprite SPR_PLAYER_WALK1 "assets/sprites/platform_player_walk.bmp";
 ASSET sprite SPR_PLAYER_WALK2 "assets/sprites/platform_player_walk2.bmp";

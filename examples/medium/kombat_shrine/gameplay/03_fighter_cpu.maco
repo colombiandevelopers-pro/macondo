@@ -1,0 +1,495 @@
+// KOMBAT SHRINE - Module 03: CPU Opponent Fighter (FighterCPU) & Arcade AI.
+// Local vars:
+//   v0 = state_timer
+//   v1 = AI random roll
+//   cpu_vy = vy (vertical velocity)
+//   cpu_vx = vx (horizontal velocity)
+//   cpu_cd = ai_cooldown
+//   cpu_air = air_attacked (0 or 1 per jump)
+
+ENTITY FighterCPU {
+    ON_CREATE {
+        x = ARENA_RIGHT - 32;
+        y = GROUND_Y;
+        cpu_x = x;
+        cpu_y = y;
+        cpu_dir = 1;
+        flip = 1;
+        cpu_state = FSTATE_IDLE;
+        cpu_hp = fighter_stats[cpu_id << 2];
+        cpu_hit_dmg = 0;
+        cpu_hit_type = 0;
+        cpu_hit_dir = 0;
+        cpu_vy = 0;
+        cpu_vx = 0;
+        cpu_cd = 20;
+        cpu_air = 0;
+        v0 = 0;
+        v1 = 0;
+        tmp1 = cpu_id;
+        tmp2 = FSTATE_IDLE;
+        call(resolve_fighter_sprite);
+        graph = tmp3;
+    }
+
+    ON_UPDATE {
+        if (game_state < STATE_INTRO) {
+            graph = 0;
+            return;
+        }
+
+        // -------------------------------------------------------------------
+        // 1. Apply incoming hit from StrikeHitbox or Projectile
+        // -------------------------------------------------------------------
+        if (cpu_hit_dmg > 0) {
+            if (game_state == STATE_FINISH_HIM) {
+                // Any strike during FINISH HIM triggers FATAL VICTORY!
+                cpu_hp = 0;
+                cpu_state = FSTATE_KNOCKDOWN;
+                v0 = STUN_KNOCKDOWN + 20;
+                cpu_vy = UPPERCUT_VEL;
+                if (cpu_hit_dir == 0) {
+                    cpu_vx = 2;
+                } else {
+                    cpu_vx = -2;
+                }
+                if (y >= GROUND_Y) {
+                    y -= 1;
+                }
+                fatal_finish = 1;
+                shake_timer = 20;
+                set_fade_color(200, 24, 24);
+                fade_in(14);
+                play_sound(SFX_KO);
+                cpu_hit_dmg = 0;
+                cpu_x = x;
+                cpu_y = y;
+                tmp1 = cpu_id;
+                tmp2 = FSTATE_KNOCKDOWN;
+                call(resolve_fighter_sprite);
+                graph = tmp3;
+                return;
+            }
+
+            if (cpu_state != FSTATE_KNOCKDOWN) {
+                sp_proj_owner = cpu_id;
+                sp_proj_type = cpu_hp;
+                sp_hb_owner = cpu_state;
+                sp_hb_dir = cpu_hit_dir;
+                sp_hb_dmg = cpu_hit_dmg;
+                sp_hb_type = cpu_hit_type;
+                call(apply_fighter_hit);
+                cpu_state = sp_hb_owner;
+                cpu_hp = sp_proj_type;
+                cpu_vy = sp_proj_owner;
+                cpu_vx = sp_proj_dir;
+            }
+            cpu_hit_dmg = 0;
+        }
+
+        // -------------------------------------------------------------------
+        // 2. Non-combat states (Intro, Round End, Match End, Finish Him dummy)
+        // -------------------------------------------------------------------
+        if (game_state != STATE_FIGHT) {
+            if (game_state == STATE_FINISH_HIM) {
+                // Dizzy sway during FINISH HIM! (settle to the floor if KO'd mid-air)
+                cpu_state = FSTATE_DIZZY;
+                cpu_vy = 0;
+                cpu_vx = 0;
+                if (y < GROUND_Y) {
+                    y += 4;
+                    if (y >= GROUND_Y) {
+                        y = GROUND_Y;
+                    }
+                } else {
+                    y = GROUND_Y;
+                }
+                if ((frame & 7) < 4) {
+                    x += 1;
+                } else {
+                    x -= 1;
+                }
+                if (x < ARENA_LEFT) {
+                    x = ARENA_LEFT;
+                }
+                if (x > ARENA_RIGHT) {
+                    x = ARENA_RIGHT;
+                }
+                cpu_x = x;
+                cpu_y = y;
+                tmp1 = cpu_id;
+                tmp2 = FSTATE_DIZZY;
+                call(resolve_fighter_sprite);
+                graph = tmp3;
+                flip = cpu_dir;
+                return;
+            }
+            if (cpu_state == FSTATE_VICTORY) {
+                if ((frame & 15) < 8) {
+                    y = GROUND_Y - 2;
+                } else {
+                    y = GROUND_Y;
+                }
+            } else {
+                if (y < GROUND_Y) {
+                    cpu_vy += GRAVITY;
+                    y += cpu_vy;
+                    x += cpu_vx;
+                    if (y >= GROUND_Y) {
+                        y = GROUND_Y;
+                        cpu_vy = 0;
+                        cpu_vx = 0;
+                    }
+                } else {
+                    if (cpu_vy < 0) {
+                        y += cpu_vy;
+                        cpu_vy += GRAVITY;
+                        x += cpu_vx;
+                    }
+                }
+            }
+            if (x < ARENA_LEFT) {
+                x = ARENA_LEFT;
+            }
+            if (x > ARENA_RIGHT) {
+                x = ARENA_RIGHT;
+            }
+            cpu_x = x;
+            cpu_y = y;
+            tmp1 = cpu_id;
+            tmp2 = cpu_state;
+            call(resolve_fighter_sprite);
+            graph = tmp3;
+            if (cpu_state == FSTATE_FROZEN) {
+                flip = (frame >> 2) & 1;
+            } else {
+                flip = cpu_dir;
+            }
+            return;
+        }
+
+        // -------------------------------------------------------------------
+        // 3. Combat frame (STATE_FIGHT)
+        // -------------------------------------------------------------------
+        if (cpu_state >= FSTATE_HITSTUN) {
+            // Hitstun / Frozen / Knockdown / Dizzy timers & physics
+            if (y < GROUND_Y) {
+                cpu_vy += GRAVITY;
+                y += cpu_vy;
+                x += cpu_vx;
+                if (y >= GROUND_Y) {
+                    y = GROUND_Y;
+                    cpu_vy = 0;
+                    cpu_vx = 0;
+                }
+            } else {
+                if (cpu_vy < 0) {
+                    y += cpu_vy;
+                    cpu_vy += GRAVITY;
+                    x += cpu_vx;
+                }
+            }
+            if (v0 > 0) {
+                v0 -= 1;
+            } else {
+                cpu_state = FSTATE_IDLE;
+                cpu_vy = 0;
+                cpu_vx = 0;
+            }
+        } else {
+            if (cpu_state >= FSTATE_PUNCH) {
+                // Active attack state (PUNCH..SPECIAL)
+                if (cpu_state == FSTATE_SPECIAL) {
+                    if (cpu_vx != 0) {
+                        x += cpu_vx;
+                    }
+                }
+                if (v0 > 0) {
+                    v0 -= 1;
+                } else {
+                    cpu_state = FSTATE_IDLE;
+                    cpu_vx = 0;
+                }
+            } else {
+                tmp1 = 0;
+                if (cpu_state == FSTATE_JUMP) {
+                    tmp1 = 1;
+                }
+                if (y < GROUND_Y) {
+                    tmp1 = 1;
+                }
+                if (tmp1 != 0) {
+                    // -------------------------------------------------------
+                    // Airborne physics & CPU Flying Kick
+                    // -------------------------------------------------------
+                    cpu_state = FSTATE_JUMP;
+                    x += cpu_vx;
+                    cpu_vy += GRAVITY;
+                    y += cpu_vy;
+                    if (cpu_air == 0) {
+                        tmp1 = abs(x - p1_x);
+                        if (tmp1 < 24) {
+                            if (cpu_vy > -3) {
+                                cpu_air = 1;
+                                sp_hb_owner = 1;
+                                sp_hb_dir = cpu_dir;
+                                sp_hb_dmg = 8 + fighter_stats[(cpu_id << 2) + 2];
+                                sp_hb_type = HIT_NORMAL;
+                                call(spawn_melee_hitbox);
+                                play_sound(SFX_KICK);
+                            }
+                        }
+                    }
+                    if (y >= GROUND_Y) {
+                        y = GROUND_Y;
+                        cpu_vy = 0;
+                        cpu_vx = 0;
+                        cpu_air = 0;
+                        cpu_state = FSTATE_IDLE;
+                    }
+                } else {
+                    // -------------------------------------------------------
+                    // Grounded neutral: auto-facing + Reactive Arcade AI
+                    // -------------------------------------------------------
+                    if (p1_x < x) {
+                        cpu_dir = 1;
+                    } else {
+                        cpu_dir = 0;
+                    }
+                    flip = cpu_dir;
+
+                    if (cpu_state == FSTATE_BLOCK) {
+                        if (cpu_cd > 0) {
+                            cpu_cd -= 1;
+                        } else {
+                            cpu_state = FSTATE_IDLE;
+                        }
+                    } else {
+                        if (cpu_cd > 0) {
+                            cpu_cd -= 1;
+                            if (cpu_state == FSTATE_WALK) {
+                                if (cpu_dir == 0) {
+                                    x += fighter_stats[(cpu_id << 2) + 1];
+                                } else {
+                                    x -= fighter_stats[(cpu_id << 2) + 1];
+                                }
+                            }
+                        } else {
+                            tmp1 = abs(p1_x - x);
+                            // Aggression / projectile chance scales with arcade_stage
+                            tmp3 = 18 + (arcade_stage * 12);
+                            v1 = random(0, 99);
+                            tmp4 = 0;
+
+                            // 1a. Block incoming projectile at range
+                            if (tmp4 == 0) {
+                                if (p1_proj_alive > 0) {
+                                    if (tmp1 > 24) {
+                                        if (v1 < (40 + arcade_stage * 12)) {
+                                            cpu_state = FSTATE_BLOCK;
+                                            cpu_cd = 14;
+                                            tmp4 = 1;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 1b. Reactive block against a nearby P1 attack
+                            if (tmp4 == 0) {
+                                if (tmp1 <= 30) {
+                                    if (p1_state >= FSTATE_PUNCH) {
+                                        if (p1_state <= FSTATE_SPECIAL) {
+                                            if (v1 < (26 + arcade_stage * 8)) {
+                                                cpu_state = FSTATE_BLOCK;
+                                                cpu_cd = 12;
+                                                tmp4 = 1;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2. Anti-air uppercut if P1 jumps in close
+                            if (tmp4 == 0) {
+                                if (p1_y < GROUND_Y - 8) {
+                                    if (tmp1 < 28) {
+                                        if (v1 < (tmp3 + 30)) {
+                                            cpu_state = FSTATE_UPPERCUT;
+                                            v0 = 16;
+                                            cpu_cd = 22;
+                                            sp_hb_owner = 1;
+                                            sp_hb_dir = cpu_dir;
+                                            sp_hb_dmg = 12 + fighter_stats[(cpu_id << 2) + 2];
+                                            sp_hb_type = HIT_UPPERCUT;
+                                            call(spawn_melee_hitbox);
+                                            play_sound(SFX_UPPERCUT);
+                                            tmp4 = 1;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3. Close-range melee / defensive block
+                            if (tmp4 == 0) {
+                                if (tmp1 <= 22) {
+                                    v1 = random(0, 99);
+                                    if (v1 < 16) {
+                                        cpu_state = FSTATE_BLOCK;
+                                        cpu_cd = 10;
+                                    } else {
+                                        if (v1 < 46) {
+                                            cpu_state = FSTATE_PUNCH;
+                                            v0 = 10;
+                                            cpu_cd = 20 - (arcade_stage << 1);
+                                            sp_hb_owner = 1;
+                                            sp_hb_dir = cpu_dir;
+                                            sp_hb_dmg = 6 + fighter_stats[(cpu_id << 2) + 2];
+                                            sp_hb_type = HIT_NORMAL;
+                                            call(spawn_melee_hitbox);
+                                            play_sound(SFX_PUNCH);
+                                        } else {
+                                            if (v1 < 74) {
+                                                cpu_state = FSTATE_KICK;
+                                                v0 = 12;
+                                                cpu_cd = 22 - (arcade_stage << 1);
+                                                sp_hb_owner = 1;
+                                                sp_hb_dir = cpu_dir;
+                                                sp_hb_dmg = 8 + fighter_stats[(cpu_id << 2) + 2];
+                                                sp_hb_type = HIT_NORMAL;
+                                                call(spawn_melee_hitbox);
+                                                play_sound(SFX_KICK);
+                                            } else {
+                                                cpu_state = FSTATE_SWEEP;
+                                                v0 = 14;
+                                                cpu_cd = 24;
+                                                sp_hb_owner = 1;
+                                                sp_hb_dir = cpu_dir;
+                                                sp_hb_dmg = 7 + fighter_stats[(cpu_id << 2) + 2];
+                                                sp_hb_type = HIT_SWEEP;
+                                                call(spawn_melee_hitbox);
+                                                play_sound(SFX_KICK);
+                                            }
+                                        }
+                                    }
+                                    tmp4 = 1;
+                                }
+                            }
+
+                            // 4. Mid/Far range: Projectile, Rush, Jump-in, or Approach
+                            if (tmp4 == 0) {
+                                if (tmp1 > 22) {
+                                    if (tmp1 <= 46) {
+                                        v1 = random(0, 99);
+                                        if (v1 < (14 + arcade_stage * 4)) {
+                                            call(start_cpu_rush);
+                                        } else {
+                                            if (v1 < (30 + arcade_stage * 4)) {
+                                                // Jump-in attack
+                                                cpu_state = FSTATE_JUMP;
+                                                cpu_vy = JUMP_VEL;
+                                                cpu_air = 0;
+                                                if (cpu_dir == 0) {
+                                                    cpu_vx = JUMP_VX;
+                                                } else {
+                                                    cpu_vx = -JUMP_VX;
+                                                }
+                                                y += cpu_vy;
+                                                cpu_cd = 18;
+                                            } else {
+                                                cpu_state = FSTATE_WALK;
+                                                cpu_cd = 10;
+                                            }
+                                        }
+                                        tmp4 = 1;
+                                    } else {
+                                        v1 = random(0, 99);
+                                        if (v1 < tmp3) {
+                                            if (cpu_proj_alive < 1) {
+                                                cpu_state = FSTATE_SPECIAL;
+                                                v0 = 16;
+                                                cpu_vx = 0;
+                                                cpu_cd = 32 - (arcade_stage << 2);
+                                                sp_proj_owner = 1;
+                                                sp_proj_dir = cpu_dir;
+                                                sp_proj_type = fighter_stats[(cpu_id << 2) + 3];
+                                                cpu_proj_alive += 1;
+                                                if (cpu_dir == 0) {
+                                                    spawn(Projectile, x + 12, y - 4);
+                                                } else {
+                                                    spawn(Projectile, x - 12, y - 4);
+                                                }
+                                                play_sound(SFX_SPECIAL);
+                                                tmp4 = 1;
+                                            }
+                                        }
+                                        if (tmp4 == 0) {
+                                            if (v1 < (tmp3 + 18 + arcade_stage * 3)) {
+                                                call(start_cpu_rush);
+                                            } else {
+                                                if (v1 < 86) {
+                                                    cpu_state = FSTATE_WALK;
+                                                    cpu_cd = 14;
+                                                } else {
+                                                    cpu_state = FSTATE_IDLE;
+                                                    cpu_cd = 10;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // -------------------------------------------------------------------
+        // 4. Arena walls, ground pushbox separation, mirrored state & sprite
+        // -------------------------------------------------------------------
+        if (x < ARENA_LEFT) {
+            x = ARENA_LEFT;
+        }
+        if (x > ARENA_RIGHT) {
+            x = ARENA_RIGHT;
+        }
+        if (y >= GROUND_Y) {
+            if (p1_y >= GROUND_Y) {
+                tmp1 = abs(x - p1_x);
+                if (tmp1 < 12) {
+                    if (x <= p1_x) {
+                        if (x > ARENA_LEFT) {
+                            x -= 1;
+                        } else {
+                            x += 1;
+                        }
+                    } else {
+                        if (x < ARENA_RIGHT) {
+                            x += 1;
+                        } else {
+                            x -= 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        cpu_x = x;
+        cpu_y = y;
+
+        tmp1 = cpu_id;
+        tmp2 = cpu_state;
+        if (cpu_state == FSTATE_JUMP) {
+            if (cpu_air != 0) {
+                tmp2 = FSTATE_KICK;
+            }
+        }
+        call(resolve_fighter_sprite);
+        graph = tmp3;
+        if (cpu_state == FSTATE_FROZEN) {
+            flip = (frame >> 2) & 1;
+        } else {
+            flip = cpu_dir;
+        }
+    }
+}

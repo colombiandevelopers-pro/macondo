@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 class SnesLevelAssetTests(unittest.TestCase):
     def test_single_map_aliases_second_level_instead_of_emitting_copy(self):
         example = ROOT / 'examples/beginner/platform8bitcolor'
-        map_one = example / 'level1.json'
-        map_two = example / 'level2.json'
+        map_one = example / 'assets/level1.json'
+        map_two = example / 'assets/level2.json'
         tiles = example / 'assets/tiles8.png'
         with tempfile.TemporaryDirectory(prefix='maco-snes-level-') as name:
             folder = Path(name)

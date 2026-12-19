@@ -7,6 +7,7 @@
 #include "maco_assets.h"
 #define TILE_BASE 16
 #define SPR_BASE (TILE_BASE + MACO_BG_TILE_COUNT)
+#define GENESIS_SPRITE_CAP 80
 static uint8_t keys, previous, pressed, sprite_count, shown_sprites;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t loaded_level = 255, loaded_tiled;
@@ -92,7 +93,7 @@ void plat_begin_frame(void) {
 }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     uint8_t slot;
-    if (sprite_count >= 32 || graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 255) return;
+    if (sprite_count >= GENESIS_SPRITE_CAP || graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 255) return;
     VDP_setSpriteFull(sprite_count, x - 8, y - 8, SPRITE_SIZE(2,2), TILE_ATTR_FULL(PAL1,1,0,flip & 1,SPR_BASE + maco_sprite_base[slot]), sprite_count + 1);
     ++sprite_count;
 }

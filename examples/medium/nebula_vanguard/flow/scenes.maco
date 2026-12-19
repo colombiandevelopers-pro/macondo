@@ -1,11 +1,5 @@
 // Scene flow: title, stage intro, active combat, challenging stage and progression.
 
-FUNCTION reserve_platform_slots() {
-    spawn(SlotPlayer, 0, 0);
-    spawn(SlotEnemy, 0, 0);
-    spawn(SlotItem, 0, 0);
-}
-
 FUNCTION set_stage_background() {
 #if MACONDO_DESKTOP
     if (stage % 2 == 1) {

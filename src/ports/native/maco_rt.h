@@ -13,6 +13,14 @@
 #endif
 #include "maco_config.h"
 
+#ifndef MACONDO_ARRAY_CELLS
+#ifdef MACONDO_LOW_RESOURCE
+#define MACONDO_ARRAY_CELLS 64
+#else
+#define MACONDO_ARRAY_CELLS 4096
+#endif
+#endif
+
 #ifndef MACO_MAX_ENTITIES
 #define MACO_MAX_ENTITIES 24
 #endif
@@ -273,5 +281,26 @@ void plat_clear_scene(void);
 void plat_stop_music_if(uint8_t id);
 void maco_native_start(void);
 void maco_native_frame(void);
+
+/* Inline array-cell access. MACONDO_ARRAY_CELLS is the highest base+length
+   allocated by the AOT translator, so any offset below its array length is
+   already inside maco_array_cells and needs only the unsigned bound check.
+   The runtime keeps the callable functions for other translation units. */
+extern uint8_t maco_script_sprites;
+#ifdef MACO_DIRECT_SPRITE
+#define maco_draw_sprite(graph, x, y, flip) do { \
+    if (maco_script_sprites < 255) maco_script_sprites++; \
+    plat_draw_sprite((uint8_t)(graph), (x), (y), (uint8_t)(flip)); \
+} while (0)
+#endif
+extern int16_t maco_array_cells[MACONDO_ARRAY_CELLS];
+#ifndef MACO_NO_INLINE_ARRAYS
+#define maco_array_load(base, length, offset) \
+    (((uint16_t)(offset) < (uint16_t)(length)) ? \
+     maco_array_cells[(uint16_t)(base) + (uint16_t)(offset)] : (int16_t)0)
+#define maco_array_store(base, length, offset, value) \
+    do { if ((uint16_t)(offset) < (uint16_t)(length)) \
+        maco_array_cells[(uint16_t)(base) + (uint16_t)(offset)] = (int16_t)(value); } while (0)
+#endif
 
 #endif

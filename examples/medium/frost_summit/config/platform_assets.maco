@@ -19,7 +19,7 @@
 #define SPR_NITPICKER     18
 #define SPR_POLAR_BEAR    19
 #define SPR_CLOUD         20
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_GBC
 // Monochrome GB shares two distinct veggie silhouettes & icicle frame to save ROM tiles
 #define SPR_VEGGIE_EGG    21
 #define SPR_VEGGIE_CAR    22
@@ -49,11 +49,19 @@
 #define SPR_BLOCK_LEDGE   36
 
 #define SFX_JUMP          40
+#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#define SFX_HAMMER        40
+#define SFX_HIT           40
+#define SFX_BONUS         40
+#define MUSIC_CLIMB       50
+#define MUSIC_BONUS       50
+#else
 #define SFX_HAMMER        41
 #define SFX_HIT           42
 #define SFX_BONUS         43
 #define MUSIC_CLIMB       50
 #define MUSIC_BONUS       51
+#endif
 
 // ---- 1-Based Tiled GIDs (matches make_assets.py tiles.png order) -----------
 #define GID_SKY           1
@@ -82,7 +90,7 @@
 #define BLOCK_LEDGE       7
 
 // ---- Platform Geometry, Coordinate Offsets & Hardware Budgets --------------
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_GBC
 #define VIEW_W            160
 #define VIEW_H            144
 #define CAM_Y             96
@@ -248,7 +256,7 @@
 #define STATE_GAMEOVER    4
 
 // ---- Conditional Asset Declarations ----------------------------------------
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_GBC
 ASSET tile TILE_MAIN "assets/gb/tiles.png";
 ASSET tiled MAP_MAIN "maps/mountain_gb.json";
 ASSET sprite SPR_CLIMBER_IDLE "assets/gb/climber_idle.png";
@@ -322,10 +330,22 @@ ASSET sprite SPR_BLOCK_SLIP "assets/snes/block_slip.png";
 ASSET sprite SPR_BLOCK_LEDGE "assets/snes/block_ledge.png";
 #endif
 
-// ---- Audio (.m8t native across Desktop, GB, NGPC, SNES) --------------------
+// ---- Audio (.m8t on low-resource ports, .wav on Desktop and PCM consoles) ---
+#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+ASSET sound SFX_JUMP "assets/audio/sfx_jump.m8t";
+ASSET music MUSIC_CLIMB "assets/audio/music_climb.m8t";
+#elif MACONDO_LOW_RESOURCE
 ASSET sound SFX_JUMP "assets/audio/sfx_jump.m8t";
 ASSET sound SFX_HAMMER "assets/audio/sfx_hammer.m8t";
 ASSET sound SFX_HIT "assets/audio/sfx_hit.m8t";
 ASSET sound SFX_BONUS "assets/audio/sfx_bonus.m8t";
 ASSET music MUSIC_CLIMB "assets/audio/music_climb.m8t";
 ASSET music MUSIC_BONUS "assets/audio/music_bonus.m8t";
+#else
+ASSET sound SFX_JUMP "assets/audio/sfx_jump.wav";
+ASSET sound SFX_HAMMER "assets/audio/sfx_hammer.wav";
+ASSET sound SFX_HIT "assets/audio/sfx_hit.wav";
+ASSET sound SFX_BONUS "assets/audio/sfx_bonus.wav";
+ASSET music MUSIC_CLIMB "assets/audio/music_climb.wav";
+ASSET music MUSIC_BONUS "assets/audio/music_bonus.wav";
+#endif

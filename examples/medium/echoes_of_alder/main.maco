@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_TMS
 // ECHOES OF ALDER
 // An original top-down action adventure in the spirit of NES-era quests.
 // Explore the village, enter the elder's house and the relic cave, find the

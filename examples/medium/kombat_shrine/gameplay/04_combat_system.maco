@@ -1,0 +1,333 @@
+// KOMBAT SHRINE - Module 04: Melee Hitboxes & Special Projectiles.
+// Hardware budget: max 1 StrikeHitbox + 1 Projectile per fighter on GB/NGPC.
+// StrikeHitbox:
+//   v0 bits 0    = owner (0=P1, 1=CPU)
+//      bit  1    = facing direction (0=right, 1=left)
+//      bits 2..4 = hit type (HIT_NORMAL..HIT_FREEZE)
+//      bits 5..8 = remaining life frames
+//   v1 = damage
+// Projectile:
+//   v0 bits 0    = owner
+//      bit  1    = direction
+//      bits 2..3 = projectile type (PROJ_FIREBALL..PROJ_BOULDER)
+//   v1 = speed
+
+ENTITY StrikeHitbox {
+    ON_CREATE {
+        graph = 0;
+        // Bit 4 of sp_hb_type requests a long-lived dash hitbox (14 frames)
+        if ((sp_hb_type & 16) != 0) {
+            v0 = (sp_hb_owner & 1) | ((sp_hb_dir & 1) << 1) | ((sp_hb_type & 7) << 2) | (14 << 5);
+        } else {
+            v0 = (sp_hb_owner & 1) | ((sp_hb_dir & 1) << 1) | ((sp_hb_type & 7) << 2) | (5 << 5);
+        }
+        v1 = sp_hb_dmg;
+    }
+
+    ON_UPDATE {
+        graph = 0;
+        tmp3 = v0 & 1;
+        if (game_state != STATE_FIGHT) {
+            if (game_state != STATE_FINISH_HIM) {
+                if (tmp3 == 0) {
+                    if (p1_hb_alive > 0) {
+                        p1_hb_alive -= 1;
+                    }
+                } else {
+                    if (cpu_hb_alive > 0) {
+                        cpu_hb_alive -= 1;
+                    }
+                }
+                destroy();
+                return;
+            }
+        }
+
+        // Follow the owner during Shadow Rush dashes and airborne Flying Kicks
+        tmp4 = (v0 >> 1) & 1;
+        if (tmp3 == 0) {
+            if (p1_state == FSTATE_SPECIAL) {
+                if (p1_vx != 0) {
+                    if (tmp4 == 0) {
+                        x = p1_x + 14;
+                    } else {
+                        x = p1_x - 14;
+                    }
+                    y = p1_y;
+                }
+            } else {
+                if (p1_state == FSTATE_JUMP) {
+                    if (p1_air != 0) {
+                        if (tmp4 == 0) {
+                            x = p1_x + 12;
+                        } else {
+                            x = p1_x - 12;
+                        }
+                        y = p1_y;
+                    }
+                }
+            }
+        } else {
+            if (cpu_state == FSTATE_SPECIAL) {
+                if (cpu_vx != 0) {
+                    if (tmp4 == 0) {
+                        x = cpu_x + 14;
+                    } else {
+                        x = cpu_x - 14;
+                    }
+                    y = cpu_y;
+                }
+            } else {
+                if (cpu_state == FSTATE_JUMP) {
+                    if (cpu_air != 0) {
+                        if (tmp4 == 0) {
+                            x = cpu_x + 12;
+                        } else {
+                            x = cpu_x - 12;
+                        }
+                        y = cpu_y;
+                    }
+                }
+            }
+        }
+
+        if (tmp3 == 0) {
+            // P1 hitbox vs CPU (downed opponents are invulnerable)
+            if (cpu_state != FSTATE_KNOCKDOWN) {
+                tmp1 = abs(x - cpu_x);
+                tmp2 = abs(y - cpu_y);
+                if (tmp1 < 16) {
+                    if (tmp2 < 24) {
+                        cpu_hit_dmg = v1;
+                        cpu_hit_type = (v0 >> 2) & 7;
+                        cpu_hit_dir = (v0 >> 1) & 1;
+                        if (fx_alive < MAX_SPARKS) {
+                            fx_alive += 1;
+                            spawn(HitSpark, cpu_x, cpu_y - 2);
+                        }
+                        if (p1_hb_alive > 0) {
+                            p1_hb_alive -= 1;
+                        }
+                        destroy();
+                        return;
+                    }
+                }
+            }
+        } else {
+            // CPU hitbox vs P1 (CPU cannot attack during FINISH HIM)
+            if (game_state == STATE_FIGHT) {
+                if (p1_state != FSTATE_KNOCKDOWN) {
+                    tmp1 = abs(x - p1_x);
+                    tmp2 = abs(y - p1_y);
+                    if (tmp1 < 16) {
+                        if (tmp2 < 24) {
+                            p1_hit_dmg = v1;
+                            p1_hit_type = (v0 >> 2) & 7;
+                            p1_hit_dir = (v0 >> 1) & 1;
+                            if (fx_alive < MAX_SPARKS) {
+                                fx_alive += 1;
+                                spawn(HitSpark, p1_x, p1_y - 2);
+                            }
+                            if (cpu_hb_alive > 0) {
+                                cpu_hb_alive -= 1;
+                            }
+                            destroy();
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        tmp1 = (v0 >> 5) & 15;
+        if (tmp1 > 1) {
+            tmp1 -= 1;
+            v0 = (v0 & 31) | (tmp1 << 5);
+        } else {
+            if (tmp3 == 0) {
+                if (p1_hb_alive > 0) {
+                    p1_hb_alive -= 1;
+                }
+            } else {
+                if (cpu_hb_alive > 0) {
+                    cpu_hb_alive -= 1;
+                }
+            }
+            destroy();
+        }
+    }
+}
+
+ENTITY Projectile {
+    ON_CREATE {
+        v0 = (sp_proj_owner & 1) | ((sp_proj_dir & 1) << 1) | ((sp_proj_type & 3) << 2);
+        flip = sp_proj_dir & 1;
+        graph = SPR_PROJ_FIRE;
+        v1 = 3;
+        if (sp_proj_type == PROJ_SPEAR) {
+            graph = SPR_PROJ_SPEAR;
+            v1 = 4;
+        } else {
+            if (sp_proj_type == PROJ_ICE) {
+                graph = SPR_PROJ_ICE;
+                v1 = 3;
+            } else {
+                if (sp_proj_type == PROJ_BOULDER) {
+                    graph = SPR_PROJ_FIRE;
+                    v1 = 4;
+                }
+            }
+        }
+        if ((v0 & 1) == 0) {
+            p1_proj_x = x;
+        } else {
+            cpu_proj_x = x;
+        }
+    }
+
+    ON_UPDATE {
+        tmp3 = v0 & 1;
+        if (game_state != STATE_FIGHT) {
+            if (game_state != STATE_FINISH_HIM) {
+                if (tmp3 == 0) {
+                    if (p1_proj_alive > 0) {
+                        p1_proj_alive -= 1;
+                    }
+                } else {
+                    if (cpu_proj_alive > 0) {
+                        cpu_proj_alive -= 1;
+                    }
+                }
+                destroy();
+                return;
+            }
+        }
+        // CPU projectiles vanish once FINISH HIM begins
+        if (tmp3 == 1) {
+            if (game_state == STATE_FINISH_HIM) {
+                if (cpu_proj_alive > 0) {
+                    cpu_proj_alive -= 1;
+                }
+                destroy();
+                return;
+            }
+        }
+
+        tmp1 = (v0 >> 1) & 1;
+        if (tmp1 == 0) {
+            x += v1;
+        } else {
+            x -= v1;
+        }
+        if (tmp3 == 0) {
+            p1_proj_x = x;
+        } else {
+            cpu_proj_x = x;
+        }
+
+        tmp2 = 0;
+        if (x < ARENA_LEFT - 10) {
+            tmp2 = 1;
+        }
+        if (x > ARENA_RIGHT + 10) {
+            tmp2 = 1;
+        }
+        if (tmp2 != 0) {
+            if (tmp3 == 0) {
+                if (p1_proj_alive > 0) {
+                    p1_proj_alive -= 1;
+                }
+            } else {
+                if (cpu_proj_alive > 0) {
+                    cpu_proj_alive -= 1;
+                }
+            }
+            destroy();
+            return;
+        }
+
+        // Projectile vs projectile cancel (P1-owned projectile tests once)
+        if (tmp3 == 0) {
+            if (cpu_proj_alive > 0) {
+                tmp1 = abs(x - cpu_proj_x);
+                if (tmp1 < 10) {
+                    p1_proj_alive = 0;
+                    cpu_proj_alive = 0;
+                    if (fx_alive < MAX_SPARKS) {
+                        fx_alive += 1;
+                        spawn(HitSpark, x, y);
+                    }
+                    destroy_entities(Projectile);
+                    return;
+                }
+            }
+        }
+
+        tmp4 = (v0 >> 2) & 3;
+        if (tmp3 == 0) {
+            // P1 projectile vs CPU
+            if (cpu_state != FSTATE_KNOCKDOWN) {
+                tmp1 = abs(x - cpu_x);
+                tmp2 = abs(y - cpu_y);
+                if (tmp1 < 12) {
+                    if (tmp2 < 16) {
+                        cpu_hit_dmg = 10;
+                        cpu_hit_type = HIT_NORMAL;
+                        if (tmp4 == PROJ_SPEAR) {
+                            cpu_hit_dmg = 8;
+                            cpu_hit_type = HIT_SPEAR;
+                        } else {
+                            if (tmp4 == PROJ_ICE) {
+                                cpu_hit_dmg = 7;
+                                cpu_hit_type = HIT_FREEZE;
+                            }
+                        }
+                        cpu_hit_dir = (v0 >> 1) & 1;
+                        if (fx_alive < MAX_SPARKS) {
+                            fx_alive += 1;
+                            spawn(HitSpark, cpu_x, cpu_y - 2);
+                        }
+                        if (p1_proj_alive > 0) {
+                            p1_proj_alive -= 1;
+                        }
+                        destroy();
+                        return;
+                    }
+                }
+            }
+        } else {
+            // CPU projectile vs P1
+            if (game_state == STATE_FIGHT) {
+                if (p1_state != FSTATE_KNOCKDOWN) {
+                    tmp1 = abs(x - p1_x);
+                    tmp2 = abs(y - p1_y);
+                    if (tmp1 < 12) {
+                        if (tmp2 < 16) {
+                            p1_hit_dmg = 10;
+                            p1_hit_type = HIT_NORMAL;
+                            if (tmp4 == PROJ_SPEAR) {
+                                p1_hit_dmg = 8;
+                                p1_hit_type = HIT_SPEAR;
+                            } else {
+                                if (tmp4 == PROJ_ICE) {
+                                    p1_hit_dmg = 7;
+                                    p1_hit_type = HIT_FREEZE;
+                                }
+                            }
+                            p1_hit_dir = (v0 >> 1) & 1;
+                            if (fx_alive < MAX_SPARKS) {
+                                fx_alive += 1;
+                                spawn(HitSpark, p1_x, p1_y - 2);
+                            }
+                            if (cpu_proj_alive > 0) {
+                                cpu_proj_alive -= 1;
+                            }
+                            destroy();
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

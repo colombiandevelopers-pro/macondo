@@ -4,20 +4,23 @@
 
 Llegar a la bandera de meta en la columna 35, recogiendo monedas, rompiendo
 ladrillos, obteniendo mejoras y eliminando o esquivando enemigos. Tienes 3
-vidas y 300 unidades de tiempo (bajan una cada 24 frames a 60 FPS).
+vidas y 300 unidades de tiempo (bajan una cada 24 ticks: ≈0.4 s a 60 FPS y
+≈0.8 s en NES a 30 FPS).
 
 ## Controles
 
-| Acción | Escritorio | SNES | Game Boy | NGPC |
-|---|---|---|---|---|
-| Mover | Flechas / A,D | Cruceta | Cruceta | Cruceta |
-| Saltar (A) | Espacio o Z | A (`FIRE`) | A (`FIRE`) | A (`FIRE`) |
-| Correr / Bola de fuego (B) | Enter o Flecha arriba | B (`ESC`) | B (`ESC`) | B (`ESC`) |
-| Empezar / reiniciar | Enter | Start | Start | Option (`ENTER`) |
+| Acción | Escritorio | NES | SNES | Game Boy | NGPC |
+|---|---|---|---|---|---|
+| Mover | Flechas / A,D | Cruceta | Cruceta | Cruceta | Cruceta |
+| Saltar (A) | Espacio o Z | A (`FIRE`) | A (`FIRE`) | A (`FIRE`) | A (`FIRE`) |
+| Correr / Bola de fuego (B) | Enter o Flecha arriba | B (`ESC`) | B (`ESC`) | B (`ESC`) | B (`ESC`) |
+| Empezar / reiniciar | Enter | Start | Start | Start | Option (`ENTER`) |
 
-Nota de plataforma: en GB, GBC, SNES y NGPC los botones A y B son
+Nota de plataforma: en GB, GBC, NES, SNES y NGPC los botones A y B son
 independientes (`FIRE` = A, `ESC` = B, `ENTER` = Start/Option). En escritorio
 se mantiene el mapeo histórico (`ENTER` o `ARRIBA` para correr/disparar).
+En NES el HUD fijo ocupa las dos primeras filas y el juego se actualiza a 30
+FPS estables (cada tick ocupa como máximo 2 frames).
 
 ## Física del jugador
 
@@ -66,7 +69,7 @@ se mantiene el mapeo histórico (`ENTER` o `ARRIBA` para correr/disparar).
 - **Ladrillo:** con el jugador pequeño solo rebota; con `GRANDE` o `FUEGO` se
   rompe y genera **4 partículas** de escombros con física propia.
 - En GB/NGPC/escritorio los cambios de bloque se dibujan con `map_set`; en SNES
-  se cubren con sprites overlay OAM porque su BG Tiled es estático.
+  y NES se cubren con sprites overlay OAM porque su BG Tiled es estático.
 
 ## Enemigos
 

@@ -192,9 +192,9 @@ def tileset(path=ASSETS / 'tiles8.png', colors=TILE_COLORS):
         rows.append(row)
     write_png(path, rows)
     if path == ASSETS / 'tiles8.png':
-        (HERE / 'tiles8.tsj').write_text(json.dumps({
+        (ASSETS / 'tiles8.tsj').write_text(json.dumps({
             'type': 'tileset', 'name': 'tiles8', 'tilewidth': 16, 'tileheight': 16, 'columns': len(TILES),
-            'tilecount': len(TILES), 'image': 'assets/tiles8.png',
+            'tilecount': len(TILES), 'image': 'tiles8.png',
             'imagewidth': 16 * len(TILES), 'imageheight': 16,
             'tiles': [{'id': i, 'properties': [{'name': 'solid', 'type': 'bool', 'value': i < 3}]}
                       for i in range(len(TILES))],
@@ -246,7 +246,7 @@ def level(index, baked=False):
             if data[cell] == 0:
                 data[cell] = 5 + variant
     name = f'level{index + 1}{"_baked" if baked else ""}.json'
-    path = HERE / name
+    path = ASSETS / name
     path.write_text(json.dumps({
         'type': 'map', 'version': '1.10', 'tiledversion': '1.10', 'orientation': 'orthogonal',
         'renderorder': 'right-down', 'width': 40, 'height': 15, 'tilewidth': 16, 'tileheight': 16,

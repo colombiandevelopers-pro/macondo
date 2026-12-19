@@ -280,6 +280,7 @@ class Translator:
         self.writable = set()
         self.uses_script_map = False
         self.uses_map_overlay = False
+        self.invalidating_functions = set()
 
     def require(self, cap, name, ip):
         if cap not in self.caps:
@@ -391,6 +392,20 @@ class Translator:
             end = positions[n + 1] if n + 1 < len(positions) else count
             result.append((starts[begin], begin, end))
         graph = {begin: {word & 0xffff for word in p.words[begin:end] if OP_NAMES.get(word >> 24) == 'CALL'} for _, begin, end in result}
+        # Calls only need an entity-lifecycle guard when the callee (directly or
+        # transitively) can spawn or destroy entities.  Pure helper functions
+        # keep the caller's slot valid, so skipping the check saves a branch
+        # and array lookup after every script call.
+        invalidate_ops = {'DESTROY', 'DESTROY_ENTITIES', 'DESTROY_ALL', 'SPAWN'}
+        invalidating = {begin for _, begin, end in result
+                        if any(OP_NAMES.get(word >> 24) in invalidate_ops
+                               for word in p.words[begin:end])}
+        changed = True
+        while changed:
+            previous = set(invalidating)
+            invalidating.update(ip for ip, calls in graph.items() if calls & invalidating)
+            changed = previous != invalidating
+        self.invalidating_functions = invalidating
         self_ops = {'GET_PROP', 'SET_PROP', 'SET_POSITION', 'MOVE_LEFT', 'MOVE_RIGHT', 'MOVE_BY_V0', 'DESTROY', 'COLLISION', 'RANDOM_PROP'}
         needs_self = {begin for _, begin, end in result if any(OP_NAMES.get(word >> 24) in self_ops for word in p.words[begin:end])}
         changed = True
@@ -452,8 +467,11 @@ class Translator:
         self.function_context = event.startswith('function_')
         has_self = not in_world
         self.guard_self = False
-        rendered = [self.statement(ip, name, a, b, c, imm, has_self) for ip, name, a, b, c, imm in decoded]
+        constants = self.constant_registers(decoded, targets)
+        rendered = [self.statement(ip, name, a, b, c, imm, has_self, constants[ip])
+                    for ip, name, a, b, c, imm in decoded]
         rendered = self.forward_expressions(decoded, rendered, targets)
+        self.eliminate_dead_registers(decoded, rendered)
         body = []
         dead = False
         for (ip, *_), text in zip(decoded, rendered):
@@ -546,6 +564,8 @@ class Translator:
                 j += 1
             if j >= count or decoded[j][0] in targets or result[j] is None:
                 continue
+            if decoded[j][1] in ('ARRAY_LOAD', 'ARRAY_STORE'):
+                continue
             nxt = result[j]
             if reg in live_out[j] and reg not in writes[j]:
                 continue
@@ -559,6 +579,141 @@ class Translator:
             expression = '(' + text[len(prefix):-1] + ')'
             result[j] = head + pattern.sub(lambda _: expression, tail)
             result[k] = None
+        return result
+
+    def eliminate_dead_registers(self, decoded, rendered):
+        """Drop pure register assignments whose value is never read.
+
+        Constant propagation removes some register operands (for example the
+        immediate shift count), leaving dead ``rN = k;`` assignments behind.
+        """
+        count = len(decoded)
+        index_of = {ip: k for k, (ip, *_rest) in enumerate(decoded)}
+        reads, writes, succ = [], [], []
+        pure_assignment = [None] * count
+        for k, (ip, name, a, b, c, imm) in enumerate(decoded):
+            text = rendered[k]
+            if text is None or text.strip() == ';':
+                reads.append(set()); writes.append(set()); succ.append([k + 1] if k + 1 < count else [])
+                continue
+            stripped = text.strip()
+            match = re.fullmatch(r'r(\d+) = (.*);', stripped)
+            target = int(match.group(1)) if match else None
+            body_rx = match.group(2) if match else text
+            tokens = re.findall(r'\b[A-Za-z_][A-Za-z0-9_]*\b', body_rx)
+            allowed = all(
+                re.fullmatch(r'r\d+', token) or re.fullmatch(r'maco_v\d+', token)
+                or token in ('int16_t', 'uint16_t', 'uint8_t', 'int', 'maco_res',
+                             'maco_key_down', 'maco_key_pressed', 'maco_abs', 'maco_min',
+                             'maco_max', 'maco_clamp', 'maco_floor', 'maco_ceil', 'maco_lerp',
+                             'maco_array_load', 'maco_array_cells', 'maco_map_solid_at',
+                             'maco_platform_level', 'plat_solid')
+                or re.fullmatch(r'maco_p[0-5]', token)
+                for token in tokens)
+            if match and allowed and ';' not in body_rx:
+                pure_assignment[k] = target
+            write_set = {target} if target is not None else set()
+            # Reads come from the RHS of a simple assignment or the whole
+            # statement otherwise.  Do not strip ``rN =`` with a regex: that
+            # also matches the ``==`` comparison operator in conditions such
+            # as ``if (!(r0 == 1))`` and wrongly marks r0 as unread.
+            read_set = {int(n) for n in re.findall(r'\br(\d+)\b', body_rx)}
+            reads.append(read_set); writes.append(write_set)
+            if name in ('RET', 'DESTROY'):
+                succ.append([])
+            elif name == 'JMP':
+                succ.append([index_of[imm]])
+            elif name == 'JMP_FALSE':
+                succ.append([k + 1, index_of[imm]] if k + 1 < count else [index_of[imm]])
+            else:
+                succ.append([k + 1] if k + 1 < count else [])
+        live_in = [set() for _ in range(count)]
+        live_out = [set() for _ in range(count)]
+        changed = True
+        while changed:
+            changed = False
+            for k in range(count - 1, -1, -1):
+                out = set().union(*(live_in[n] for n in succ[k])) if succ[k] else set()
+                new_in = reads[k] | (out - writes[k])
+                if out != live_out[k] or new_in != live_in[k]:
+                    live_out[k], live_in[k] = out, new_in
+                    changed = True
+        for k in range(count):
+            target = pure_assignment[k]
+            if target is None or target in live_out[k]:
+                continue
+            match = re.fullmatch(r'r\d+ = (.*);', rendered[k].strip())
+            if match and target in writes[k]:
+                rendered[k] = None
+
+    def constant_registers(self, decoded, targets):
+        """Track constant integer registers inside straight-line blocks.
+
+        The compiler emits ``LOADI rN, k`` immediately before variable-count
+        shift and division instructions.  Without propagating ``k`` the
+        generated C performs a generic 16-bit variable shift (a costly runtime
+        loop on 8-bit CPUs) even for the common constant immediate case.
+        Control-flow targets clear the state so loop joins stay conservative.
+        """
+        def signed16(value):
+            value &= 0xffff
+            return value - 0x10000 if value & 0x8000 else value
+
+        state = {}
+        result = {}
+        for ip, name, a, b, c, imm in decoded:
+            if ip in targets:
+                state = {}
+            result[ip] = dict(state)
+            nxt = dict(state)
+            if name == 'LOADI':
+                nxt[a] = signed16(imm)
+            elif name == 'MOV':
+                if b in state:
+                    nxt[a] = state[b]
+                else:
+                    nxt.pop(a, None)
+            elif name in ('ADDI', 'SUBI'):
+                if b in state:
+                    delta = _s8(c) if name == 'ADDI' else -_s8(c)
+                    nxt[a] = signed16(state[b] + delta)
+                else:
+                    nxt.pop(a, None)
+            elif name in ('ADD', 'SUB', 'BIT_AND', 'BIT_OR', 'BIT_XOR', 'MUL'):
+                if b in state and c in state:
+                    x, y = state[b], state[c]
+                    if name == 'ADD': value = x + y
+                    elif name == 'SUB': value = x - y
+                    elif name == 'BIT_AND': value = (x & 0xffff) & (y & 0xffff)
+                    elif name == 'BIT_OR': value = (x & 0xffff) | (y & 0xffff)
+                    elif name == 'BIT_XOR': value = (x & 0xffff) ^ (y & 0xffff)
+                    else: value = x * y
+                    nxt[a] = signed16(value)
+                else:
+                    nxt.pop(a, None)
+            elif name in ('DIV', 'MOD'):
+                if b in state and c in state and state[c] != 0:
+                    x, y = state[b], state[c]
+                    quot = abs(x) // abs(y)
+                    if (x < 0) != (y < 0): quot = -quot
+                    nxt[a] = signed16(quot if name == 'DIV' else x - quot * y)
+                elif b in state and c in state and state[c] == 0:
+                    nxt[a] = 0
+                else:
+                    nxt.pop(a, None)
+            elif name in ('SHL', 'SHR'):
+                if b in state and c in state:
+                    count = state[c] & 0xffff
+                    nxt[a] = 0 if count >= 16 else signed16(
+                        ((state[b] & 0xffff) << count if name == 'SHL'
+                         else (state[b] & 0xffff) >> count))
+                else:
+                    nxt.pop(a, None)
+            elif name in _WRITERS:
+                nxt.pop(a, None)
+            if name in ('JMP', 'JMP_FALSE', 'RET', 'DESTROY'):
+                nxt = {}
+            state = nxt
         return result
 
     def array_bounds(self, index, ip):
@@ -579,7 +734,8 @@ class Translator:
             raise ValueError(f'native AOT: invalid variable at instruction {ip}')
         return self.p.variables[index][2]
 
-    def statement(self, ip, name, a, b, c, imm, has_self):
+    def statement(self, ip, name, a, b, c, imm, has_self, constants=None):
+        constants = constants or {}
         simm = _s16(imm)
         small = _s8(c)
         guard = 's != MACO_NONE && (!maco_active[s] || maco_gen[s] != g)' if self.function_context else '!maco_active[s] || maco_gen[s] != g'
@@ -597,11 +753,29 @@ class Translator:
         if name in ('ADDI', 'SUBI'):
             sym = '+' if name == 'ADDI' else '-'
             return f'r{a} = (int16_t)(r{b} {sym} ({small}));'
-        if name == 'MUL': return f'r{a} = (int16_t)(r{b} * r{c});'
-        if name == 'DIV': return f'r{a} = r{c} ? (int16_t)(r{b} / r{c}) : 0;'
-        if name == 'MOD': return f'r{a} = r{c} ? (int16_t)(r{b} % r{c}) : 0;'
+        if name == 'MUL':
+            k = constants.get(c)
+            if k is not None:
+                return f'r{a} = (int16_t)(r{b} * ({k}));'
+            return f'r{a} = (int16_t)(r{b} * r{c});'
+        if name == 'DIV':
+            k = constants.get(c)
+            if k == 0: return f'r{a} = 0;'
+            if k == 1: return f'r{a} = r{b};'
+            return f'r{a} = r{c} ? (int16_t)(r{b} / r{c}) : 0;'
+        if name == 'MOD':
+            k = constants.get(c)
+            if k == 0: return f'r{a} = 0;'
+            if k == 1: return f'r{a} = 0;'
+            return f'r{a} = r{c} ? (int16_t)(r{b} % r{c}) : 0;'
         if name in ('SHL', 'SHR'):
             sym = '<<' if name == 'SHL' else '>>'
+            k = constants.get(c)
+            if k is not None:
+                count = k & 0xffff
+                if count >= 16: return f'r{a} = 0;'
+                if count == 0: return f'r{a} = r{b};'
+                return f'r{a} = (int16_t)((uint16_t)r{b} {sym} ({count}));'
             return f'r{a} = ((uint16_t)r{c} < 16) ? (int16_t)((uint16_t)r{b} {sym} r{c}) : 0;'
         if name in ('CMP_LT', 'CMP_GT', 'CMP_EQ', 'CMP_NE', 'CMP_LE', 'CMP_GE'):
             sym = {'CMP_LT': '<', 'CMP_GT': '>', 'CMP_EQ': '==', 'CMP_NE': '!=', 'CMP_LE': '<=', 'CMP_GE': '>='}[name]
@@ -612,7 +786,7 @@ class Translator:
         if name == 'CALL':
             if imm not in self.functions:
                 raise ValueError(f'native AOT: invalid function call at {ip}')
-            if has_self:
+            if has_self and imm in self.invalidating_functions:
                 self.guard_self = True
                 return f'ev_function_{imm}(s); if ({guard}) return;'
             return f'ev_function_{imm}(s);'
@@ -928,6 +1102,9 @@ class Translator:
         if name == 'MAP_SOLID_AT':
             self.require_map(name, ip)
             if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            if (self.p.port == PORT_IDS['nes'] and not self.uses_map_overlay
+                    and not self.uses_script_map):
+                return f'maco_v{a} = plat_solid(maco_platform_level, r1, r2);'
             return f'maco_v{a} = maco_map_solid_at(r1, r2);'
         if name == 'MAP_ENABLE':
             self.require_map(name, ip)

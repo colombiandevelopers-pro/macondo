@@ -162,8 +162,31 @@
 #define START_LIVES 3
 #define INVULN_FRAMES 90
 
+// Text layout canvas and character cell width.  GBA text maps the 320x240
+// virtual canvas onto 30x20 8x8 cells, so centring must use that canvas
+// instead of the 240x160 sprite viewport.
+#if MACONDO_GBA
+#define TEXT_W 320
+#define TEXT_CELL_W 10
+#else
+#define TEXT_W VIEW_W
+#define TEXT_CELL_W 8
+#endif
+
 // HUD coordinates
-#if VIEW_W <= 176
+#if MACONDO_GBA
+// 30-column virtual text grid (column -> screen x = col * 8).
+#define HUD_1UP_X 0
+#define HUD_1UP_Y 4
+#define HUD_SCORE_X 0
+#define HUD_SCORE_Y 12
+#define HUD_HI_LBL_X 86
+#define HUD_HI_VAL_X 86
+// STAGE cols 21-25, value cols 27-29 (up to three digits).
+#define HUD_STAGE_X 224
+#define HUD_STAGE_Y 4
+#define HUD_STAGE_VAL_X 288
+#elif VIEW_W <= 176
 #define HUD_1UP_X 8
 #define HUD_1UP_Y 2
 #define HUD_SCORE_X 8
@@ -185,6 +208,13 @@
 #define HUD_STAGE_VAL_X (VIEW_W - 24)
 #endif
 
+#if MACONDO_GBA
+// Virtual 320x240 text rows (row = y / 12): title row 4, point rows 6/8/10.
+#define HUD_TITLE_Y 48
+#define HUD_MESSAGE_Y 120
+#define HUD_PROMPT_Y 192
+#else
 #define HUD_TITLE_Y (CAM_BASE + 48)
 #define HUD_MESSAGE_Y (CAM_BASE + VIEW_H / 2 - 8)
 #define HUD_PROMPT_Y (CAM_BASE + VIEW_H - 44)
+#endif

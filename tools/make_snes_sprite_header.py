@@ -10,6 +10,8 @@ import subprocess
 import zlib
 from pathlib import Path
 
+from make_ps1_graphics_header import read_png
+
 
 TRANSPARENT_BGR = (255, 0, 255)
 SPRITE_ASSET_TYPE = 1
@@ -39,6 +41,23 @@ def read_bmp(path: Path):
             row.append(tuple(data[at : at + 3]))
         pixels.append(row)
     return width, height, pixels
+
+
+def read_sprite_image(path: Path):
+    if path.suffix.lower() == ".png":
+        rows = read_png(path)
+        pixels = []
+        for row in rows:
+            converted = []
+            for pixel in row:
+                red, green, blue = pixel[:3]
+                if (len(pixel) > 3 and pixel[3] < 128) or (red, green, blue) == (255, 0, 255):
+                    converted.append(TRANSPARENT_BGR)
+                else:
+                    converted.append((blue, green, red))
+            pixels.append(converted)
+        return len(pixels[0]), len(pixels), pixels
+    return read_bmp(path)
 
 
 def read_platform_tile(path: Path):
@@ -165,10 +184,12 @@ def main():
     seen_paths = set()
     for asset in manifest["assets"]:
         path = Path(asset["path"])
-        if asset["type"] != SPRITE_ASSET_TYPE or path.suffix.lower() != ".bmp" or path in seen_paths:
+        if (asset["type"] != SPRITE_ASSET_TYPE or
+                path.suffix.lower() not in (".bmp", ".png") or
+                path in seen_paths):
             continue
         seen_paths.add(path)
-        width, height, pixels = read_bmp(path)
+        width, height, pixels = read_sprite_image(path)
         if width != 16 or height != 16:
             continue
         sprites.append((asset["id"], path, pixels))

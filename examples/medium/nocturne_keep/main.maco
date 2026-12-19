@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_TMS
 // NOCTURNE KEEP
 // An original gothic action-platformer inspired by the 8/16-bit castle games.
 // Whip through the Marble Hall and the Sunken Crypt, break relic candles,

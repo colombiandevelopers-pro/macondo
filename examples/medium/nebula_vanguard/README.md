@@ -20,8 +20,11 @@ python examples/medium/nebula_vanguard/make_assets.py
 .\macoc.exe --port gba     examples/medium/nebula_vanguard/main.maco build/exports/nebula_vanguard.gba
 .\macoc.exe --port genesis examples/medium/nebula_vanguard/main.maco build/exports/nebula_vanguard.bin
 .\macoc.exe --port snes    examples/medium/nebula_vanguard/main.maco build/exports/nebula_vanguard.sfc
+.\macoc.exe --port ps1     examples/medium/nebula_vanguard/main.maco build/exports/nebula_vanguard.cue
 .\macoc.exe --port ngpc    examples/medium/nebula_vanguard/main.maco build/exports/nebula_vanguard.ngc
 ```
+
+The PS1 command writes both `nebula_vanguard.cue` and `nebula_vanguard.bin`.
 
 The game was build-verified for every command above with the local toolchain.
 
@@ -33,6 +36,7 @@ The game was build-verified for every command above with the local toolchain.
 | NGPC | colour `assets/*.bmp`, `assets/space_tiles.png`, `maps/*.json` | `.m8t` | Tiled stage + two star actors |
 | NES, GBC, SMS, GG, PCE, GBA, Genesis | colour `assets/*.bmp`, `assets/space_tiles.png`, `maps/*.json` | `.m8t` | Tiled stage + star actors |
 | SNES | colour sprites and Tiled stages | `.m8t` (converted to BRR) | Tiled stage + star actors |
+| PS1 | colour sprites and Tiled stages | `.wav` (converted to SPU ADPCM) | Tiled stage (static star accents in the map) |
 | Desktop | colour sprites and `assets/starfield_*.png` | `.wav` | real `start_scroll` bitmap layer |
 
 The inactive branch is removed by `#if`, so a GB ROM does not contain WAVs,
@@ -64,9 +68,10 @@ The build matrix used in this repository produced:
 | GBC | native ROM |
 | SMS / GG | native ROMs |
 | PC Engine | native HuCard |
-| GBA | native ROM |
-| Genesis | native ROM |
+| GBA | native ROM; title, stage entry, fire/scoring and audio checked in headless mGBA |
+| Genesis | native ROM; title, stage entry, fire/scoring and audio checked in headless Genesis Plus GX |
 | SNES | native ROM, 49 unique background tiles |
+| PS1 | native CUE/BIN; title, 40-enemy stage, fire/scoring and SPU audio checked in headless PCSX-ReARMed |
 | NGPC | native `.ngc`; boot, movement, shot kills and scoring checked in headless mednafen_ngp |
 
 Emulator behaviour and physical hardware are not certified by this example.

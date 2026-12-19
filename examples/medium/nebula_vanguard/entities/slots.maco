@@ -1,5 +1,7 @@
 // Types 0/1/2 are reserved by the shared platform runtime.  This game never
 // spawns them, so no automatic platform physics or camera scrolling runs.
+// main.maco's reserve_platform_slots() is kept as the first function naming
+// entities so these slots are assigned types 0/1/2 before EnemyShot.
 ENTITY SlotPlayer {
     ON_CREATE {
         graph = 0;
