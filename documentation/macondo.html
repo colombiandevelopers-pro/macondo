@@ -357,7 +357,7 @@ WORLD {
 
 <span class="comment"># Sega Genesis / Mega Drive</span>
 <span class="cmd">macoc.exe --port genesis examples/beginner/platform8bit/main.maco game.bin</span></code></pre>
-  <p>The output file extension selects the format. If it ends in <code>.pcode</code>, P-code is compiled and no SDK is needed, even if a <code>--port</code> is given.</p>
+  <p>The output file extension selects the format. Only desktop targets (<code>windows</code>, <code>linux</code>, <code>macos</code>) generate <code>.pcode</code> (for <code>macorun</code>, with no console SDK required); console exports generate their native ROM, disc image, or executable formats using the target SDK.</p>
 
   <h3>Repository structure</h3>
   <pre><code>&lt;Macondo installation&gt;/
@@ -1287,7 +1287,7 @@ if (score &gt; high_score) {
 
 <section id="plataformas">
   <h2>Platforms and output formats</h2>
-  <p>The output extension and <code>--port</code> determine the format. An <code>.pcode</code> output always produces P-code and does not need an SDK. For a real export, install and configure the target SDK. Entity and view values correspond to the AOT profiles of the repository; the exporter prints the exact budget for each build.</p>
+  <p>The output extension and <code>--port</code> determine the format. Only desktop targets (<code>windows</code>, <code>linux</code>, <code>macos</code>) generate <code>.pcode</code> (no console SDK required). Console and non-desktop exports produce their native ROM, disc image, executable, or package format and require the target SDK. Entity and view values correspond to the AOT profiles of the repository; the exporter prints the exact budget for each build.</p>
 
   <div class="table-wrap"><table class="compact">
     <thead><tr><th>Platform</th><th><code>--port</code></th><th>Output</th><th>Main SDK</th><th class="center">Entities</th><th>View</th><th>Audio</th><th>Save</th><th>Status</th></tr></thead>
@@ -1772,8 +1772,8 @@ if (score &gt; high_score) {
 
 <section id="exportar">
   <h2>Export and test</h2>
-  <pre><code><span class="comment"># P-code without an SDK</span>
-<span class="cmd">macoc.exe --port gba game/main.maco game.pcode</span>
+  <pre><code><span class="comment"># Desktop P-code (no console SDK required)</span>
+<span class="cmd">macoc.exe game/main.maco game.pcode</span>
 
 <span class="comment"># Desktop</span>
 <span class="cmd">macoc.exe --port windows game/main.maco game.exe</span>
@@ -1793,7 +1793,7 @@ if (score &gt; high_score) {
 <span class="cmd">macoc.exe --port psp examples/beginner/platform8bitcolor/main.maco game.pbp</span>
 <span class="cmd">macoc.exe --port xbox examples/beginner/platform8bitcolor/main.maco game.xbe</span>
 <span class="cmd">macoc.exe --port android examples/beginner/platform8bitcolor/main.maco game.apk</span></code></pre>
-  <p>Cross-desktop exports do not compile the runtime for the other system: provide a <code>runtime_&lt;target&gt;</code> built on the target system. A <code>.pcode</code> output always compiles without any SDK, including for all high-resource targets.</p>
+  <p>Cross-desktop exports do not compile the runtime for the other system: provide a <code>runtime_&lt;target&gt;</code> built on the target system. Only desktop targets (<code>windows</code>, <code>linux</code>, <code>macos</code>) generate <code>.pcode</code>; console and high-resource targets export their native formats using the target SDK.</p>
 
   <h3>Capabilities report by script</h3>
   <p>The AOT exporter parses the P-code and writes a function manifest to <code>maco_config.h</code> of the target:</p>

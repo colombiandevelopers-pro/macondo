@@ -43,7 +43,7 @@ Export the same script to a console:
 .\macoc.exe --port genesis examples/beginner/platform8bit/main.maco build/platform.bin
 ```
 
-The output extension selects the format. A `.pcode` output always produces P-code and needs no console SDK, even when `--port` is present. See [Building on Windows](#building-on-windows-with-mingw-w64-and-raylib) for Makefile and host notes.
+The output extension selects the format. Only desktop targets (`windows`, `linux`, `macos`) generate `.pcode` (for `macorun`, no console SDK required); console exports generate their native ROM, disc image, or executable formats. See [Building on Windows](#building-on-windows-with-mingw-w64-and-raylib) for Makefile and host notes.
 
 ## Platforms and limits at a glance
 
@@ -164,28 +164,28 @@ The compiler accepts `--port` before or after the paths:
 ./macoc --port windows game/main.maco game.pcode
 ./macoc --port linux game/main.maco game.pcode
 ./macoc --port macos game/main.maco game.pcode
-./macoc --port gba game/main.maco game-gba.pcode
-./macoc --port genesis game/main.maco game-genesis.pcode
-./macoc --port snes game/main.maco game-snes.pcode
-./macoc --port ps1 game/main.maco game-ps1.pcode
-./macoc --port msdos game/main.maco game-msdos.pcode
-./macoc --port portmaster game/main.maco game-portmaster.pcode
-./macoc --port wasm game/main.maco game-wasm.pcode
-./macoc --port gamecube game/main.maco game-gamecube.pcode
-./macoc --port wii game/main.maco game-wii.pcode
-./macoc --port nds game/main.maco game-nds.pcode
-./macoc --port 3ds game/main.maco game-3ds.pcode
-./macoc --port switch game/main.maco game-switch.pcode
-./macoc --port ps2 game/main.maco game-ps2.pcode
-./macoc --port psp game/main.maco game-psp.pcode
-./macoc --port xbox game/main.maco game-xbox.pcode
-./macoc --port android game/main.maco game-android.pcode
-./macoc --port dreamcast game/main.maco game-dreamcast.pcode
-./macoc --port saturn game/main.maco game-saturn.pcode
-./macoc --port n64 game/main.maco game-n64.pcode
-./macoc --port jaguar game/main.maco game-jaguar.pcode
-./macoc --port neogeo game/main.maco game-neogeo.pcode
-./macoc --port ngpc game/main.maco game-ngpc.pcode
+./macoc --port gba game/main.maco game-gba.gba
+./macoc --port genesis game/main.maco game-genesis.bin
+./macoc --port snes game/main.maco game-snes.sfc
+./macoc --port ps1 game/main.maco game-ps1.cue
+./macoc --port msdos game/main.maco game-msdos.exe
+./macoc --port portmaster game/main.maco game-portmaster.zip
+./macoc --port wasm game/main.maco game-wasm.html
+./macoc --port gamecube game/main.maco game-gamecube.dol
+./macoc --port wii game/main.maco game-wii.dol
+./macoc --port nds game/main.maco game-nds.nds
+./macoc --port 3ds game/main.maco game-3ds.3dsx
+./macoc --port switch game/main.maco game-switch.nro
+./macoc --port ps2 game/main.maco game-ps2.elf
+./macoc --port psp game/main.maco game-psp.pbp
+./macoc --port xbox game/main.maco game-xbox.xbe
+./macoc --port android game/main.maco game-android.apk
+./macoc --port dreamcast game/main.maco game-dreamcast.cdi
+./macoc --port saturn game/main.maco game-saturn.cue
+./macoc --port n64 game/main.maco game-n64.z64
+./macoc --port jaguar game/main.maco game-jaguar.cof
+./macoc --port neogeo game/main.maco game-neogeo.zip
+./macoc --port ngpc game/main.maco game-ngpc.ngc
 ./macoc --port zx game/main.maco game-zx.tap
 ./macoc --port cpc game/main.maco game-cpc.dsk
 ./macoc --port apple2 game/main.maco game-apple2.dsk
@@ -194,7 +194,7 @@ The compiler accepts `--port` before or after the paths:
 ./macoc --port atari7800 game/main.maco game-7800.a78
 ```
 
-Without `--port`, the compiler produces P-code for the current host: Windows, Linux or macOS. An explicit `.pcode` output also produces P-code only. SNES and PS1 also generate native `.sfc` ROM and `.cue`/`.bin` disc images respectively. High-resource ports use the extensions `.exe` (MS-DOS), `.zip` (PortMaster), `.html` (WebAssembly), `.dol` (GameCube/Wii), `.nds`, `.3dsx`, `.nro`, `.elf` (PS2), `.pbp` (PSP), `.xbe` plus `.iso` companion (Xbox) and `.apk` (Android). Aliases accepted by `--port` include `dos`, `web`/`emscripten`, `gc`/`ngc` (GameCube; use `ngpc` for Neo Geo Pocket Color), `ds`, `3dsx`, `nx`, `apk`, `ngp`, `intellivision`, `vcs`, `pc-fx`, `opera`, `ti-99`/`ti994a`, `bally`, `casio-loopy`, `channel-f`/`ves`, `videopac`/`o2`, `360`/`xenon`, `pc-88`, `fm-towns`/`towns`, `cd-i`, `pm`, `trs80`, `x68k`, `aga`, `n-gage`, `psvita`, `virtualboy`, `pd`, `gw-stm32`/`gameandwatch`, `ngcd`, `megacd`, `st`/`ste` and `32x`.
+Only desktop targets (`windows`, `linux`, `macos`) generate `.pcode` (for `macorun`); without `--port`, the compiler produces P-code for the current host. Console and non-desktop exports always target their native format (no P-code in the exported image): `.gba` (GBA), `.bin` (Genesis), `.sfc` (SNES), `.cue`/`.bin` (PS1), `.cdi`/`.elf` (Dreamcast), `.cue`/`.iso` (Saturn), `.z64`/`.elf` (N64), `.cof` (Jaguar), `.zip` + XML (Neo Geo), `.ngc` (NGPC), etc. High-resource ports use the extensions `.exe` (MS-DOS), `.zip` (PortMaster), `.html` (WebAssembly), `.dol` (GameCube/Wii), `.nds`, `.3dsx`, `.nro`, `.elf` (PS2), `.pbp` (PSP), `.xbe` plus `.iso` companion (Xbox) and `.apk` (Android). Aliases accepted by `--port` include `dos`, `web`/`emscripten`, `gc`/`ngc` (GameCube; use `ngpc` for Neo Geo Pocket Color), `ds`, `3dsx`, `nx`, `apk`, `ngp`, `intellivision`, `vcs`, `pc-fx`, `opera`, `ti-99`/`ti994a`, `bally`, `casio-loopy`, `channel-f`/`ves`, `videopac`/`o2`, `360`/`xenon`, `pc-88`, `fm-towns`/`towns`, `cd-i`, `pm`, `trs80`, `x68k`, `aga`, `n-gage`, `psvita`, `virtualboy`, `pd`, `gw-stm32`/`gameandwatch`, `ngcd`, `megacd`, `st`/`ste` and `32x`.
 
 `--preprocess` writes the target-expanded source instead of P-code:
 
