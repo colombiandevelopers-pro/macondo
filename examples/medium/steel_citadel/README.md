@@ -139,21 +139,21 @@ panel lateral de 48 píxeles; los sprites de 16×16 se centran en celdas de
 Los recursos se seleccionan con `#if` por plataforma desde
 `config/platform_assets.maco`:
 
-* `assets/gb/*` y `maps/*_gb.json`: sprites 16×16 monocromos de 3 tonos +
+* `assets/gb/*` y `assets/maps/*_gb.json`: sprites 16×16 monocromos de 3 tonos +
   transparencia con siluetas distintas para cada variante de tanque, tiles
   2bpp de 16×16 y audio `.m8t`.
-* `assets/ngpc/*` y `maps/*_ngpc.json`: sprites 16×16 a color con máximo 3
+* `assets/ngpc/*` y `assets/maps/*_ngpc.json`: sprites 16×16 a color con máximo 3
   colores opacos + transparencia por tile 8×8, tiles 2bpp de 16×16 y audio
   `.m8t`.
-* `assets/snes/*` y `maps/*_snes.json`: paleta compartida, hoja de 13 tiles,
+* `assets/snes/*` y `assets/maps/*_snes.json`: paleta compartida, hoja de 13 tiles,
   sprites de superposición de terreno, mapa estático sin escalar
   (`snes_unscaled` con el tablero inicial y el panel de etiquetas) y audio
   `.m8t` convertido a BRR.
-* `assets/nes/*` y `maps/*_nes.json`: sprites 16×16 en cuatro paletas de 3
+* `assets/nes/*` y `assets/maps/*_nes.json`: sprites 16×16 en cuatro paletas de 3
   colores + transparencia, hoja de 13 tiles (terrenos, panel y etiquetas),
   mapas de 40×15 con el tablero 13×13 y audio `.m8t` convertido a tonos APU.
-* `assets/sms/tiles.png` / `assets/gg/tiles.png` y `maps/*_sms.json` /
-  `maps/*_gg.json`: hoja compacta de 6 tiles de terreno y mapas 40×15 vacíos
+* `assets/sms/tiles.png` / `assets/gg/tiles.png` y `assets/maps/*_sms.json` /
+  `assets/maps/*_gg.json`: hoja compacta de 6 tiles de terreno y mapas 40×15 vacíos
   que se pintan con `map_set`; los sprites y el audio se comparten con
   `assets/snes/` (también usados por SG-1000, ColecoVision, MSX, WonderSwan,
   ZX y el fallback compacto).

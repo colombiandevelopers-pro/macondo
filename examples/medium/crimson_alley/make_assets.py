@@ -889,7 +889,7 @@ def build_alley_map(platform: str) -> list[int]:
 
 def main() -> None:
     assets_dir = HERE / 'assets'
-    maps_dir = HERE / 'maps'
+    maps_dir = HERE / 'assets' / 'maps'
     config_dir = HERE / 'config'
 
     for plat, spr_pal, tile_pal in [
@@ -916,7 +916,7 @@ def main() -> None:
             tileset_json(
                 maps_dir / tsj_name,
                 f'crimson_alley_{plat}',
-                f'../assets/{plat}/tiles.png',
+                f'../{plat}/tiles.png',
                 len(TILES),
                 solid_ids=(),
             )

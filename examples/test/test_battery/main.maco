@@ -187,7 +187,7 @@ ASSET sprite SPR_PLAYER  "assets/player.bmp";
 ASSET sprite SPR_PLAYER2 "assets/player2.bmp";
 ASSET sprite SPR_ORB     "assets/orb.bmp";
 // Full-screen bitmap background on targets with a free bitmap background layer.
-#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_SNES || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_SNES || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47)
 ASSET sprite SPR_BG "assets/background.bmp";
 #endif
 #if MACONDO_LOW_RESOURCE
@@ -413,7 +413,7 @@ WORLD {
 #if !MACONDO_VECTREX && !MACONDO_INTV
     play_music(MUSIC_LOOP);
 #endif
-#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_SNES || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_SNES || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47)
     draw_background(SPR_BG);
 #endif
     spawn(Player, START_PX, START_PY);

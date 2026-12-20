@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // NEBULA VANGUARD
 // Galaga-inspired vertical formation shooter: wave entries, breathing grid,
 // swooping dives with escorts, 2-HP Boss Galaga with Tractor Beam capture,
@@ -129,20 +129,20 @@ ASSET sprite SPR_STAR_NEAR "assets/star_near.bmp";
 #if !MACONDO_DESKTOP
 #if MACONDO_GB
 ASSET tile TILE_SPACE "assets/gb/space_tiles.png";
-ASSET tiled MAP_STAGE_1 "maps/stage_1_gb.json";
-ASSET tiled MAP_STAGE_2 "maps/stage_2_gb.json";
+ASSET tiled MAP_STAGE_1 "assets/maps/stage_1_gb.json";
+ASSET tiled MAP_STAGE_2 "assets/maps/stage_2_gb.json";
 #elif MACONDO_GBC || MACONDO_NGPC
 ASSET tile TILE_SPACE "assets/gbc/space_tiles.png";
-ASSET tiled MAP_STAGE_1 "maps/stage_1_gbc.json";
-ASSET tiled MAP_STAGE_2 "maps/stage_2_gbc.json";
+ASSET tiled MAP_STAGE_1 "assets/maps/stage_1_gbc.json";
+ASSET tiled MAP_STAGE_2 "assets/maps/stage_2_gbc.json";
 #elif MACONDO_SNES
 ASSET tile TILE_SPACE "assets/space_tiles_snes.png";
-ASSET tiled MAP_STAGE_1 "maps/stage_1_snes.json";
-ASSET tiled MAP_STAGE_2 "maps/stage_2_snes.json";
+ASSET tiled MAP_STAGE_1 "assets/maps/stage_1_snes.json";
+ASSET tiled MAP_STAGE_2 "assets/maps/stage_2_snes.json";
 #else
 ASSET tile TILE_SPACE "assets/space_tiles.png";
-ASSET tiled MAP_STAGE_1 "maps/stage_1.json";
-ASSET tiled MAP_STAGE_2 "maps/stage_2.json";
+ASSET tiled MAP_STAGE_1 "assets/maps/stage_1.json";
+ASSET tiled MAP_STAGE_2 "assets/maps/stage_2.json";
 #endif
 #endif
 

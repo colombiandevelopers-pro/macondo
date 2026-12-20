@@ -1,0 +1,37 @@
+{
+  "columns": 10,
+  "image": "../genesis/bubble_tiles.png",
+  "imageheight": 16,
+  "imagewidth": 160,
+  "margin": 0,
+  "name": "bubble_tiles_genesis",
+  "spacing": 0,
+  "tilecount": 10,
+  "tiledversion": "1.10.2",
+  "tileheight": 16,
+  "tiles": [
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    }
+  ],
+  "tilewidth": 16,
+  "type": "tileset",
+  "version": "1.10"
+}

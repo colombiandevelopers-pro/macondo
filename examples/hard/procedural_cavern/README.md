@@ -40,7 +40,7 @@ del suelo.
 
 - **Escritorio:** `map_generate`, consultas y mutaciones de celdas, cámara de
   64 columnas y colores de tile del HAL.
-- **Consolas 8/16 bits:** `cave_a.json`/`cave_b.json` horneados con sus
+- **Consolas 8/16 bits:** `assets/maps/cave_a.json`/`assets/maps/cave_b.json` horneados con sus
   tilesets; el ciclo de nivel del motor alterna entre ambos mapas. Los sprites
   tienen variante Game Boy en `assets/gb/`.
 - Audio `.m8t` en puertos de recursos bajos y WAV PCM en escritorio/PS1.
@@ -60,7 +60,7 @@ El ejemplo se exportó correctamente a:
   recarga solo las columnas sucias, Genesis actualiza los tiles VDP de la
   celda, PS1 copia la rejilla a su mapa en RAM y Dreamcast/N64 hacen un único
   blit de 16×16 sobre una copia escribible de la imagen de mapa.
-- **GB/GBC (overlay):** usan `cave_a.json` como mapa base y una tabla de
+- **GB/GBC (overlay):** usan `assets/maps/cave_a.json` como mapa base y una tabla de
   parches. `map_set`, `map_set_solid` y los eventos editan solo las celdas
   tocadas; el renderer escribe las 2×2 entradas de tilemap de esa celda.
   `map_generate` no está disponible en GB/GBC. SNES sigue usando el mapa Tiled

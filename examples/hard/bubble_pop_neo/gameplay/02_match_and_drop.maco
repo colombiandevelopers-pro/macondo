@@ -1,0 +1,585 @@
+// Bubble Pop Neo - 02: Iterative BFS Match-3+ & Floating Avalanche Detection,
+// Neo Geo style circle collision, anchored hex snap placement, and shot finish.
+// Zero recursion! Uses bit-packed vis_row[8] and 64-entry packed bfs_q[32].
+
+FUNCTION vis_clear() {
+    tmp_i = 0;
+    while (tmp_i < GRID_ROWS) {
+        vis_row[tmp_i] = 0;
+        tmp_i += 1;
+    }
+}
+
+// Sets tmp_ok = 1 if cell (g_col, g_row) is visited, else 0.
+// Clobbers tmp_i, tmp_v; preserves g_col, g_row.
+FUNCTION vis_get() {
+    tmp_ok = 0;
+    if (g_row < 0) {
+        return;
+    }
+    if (g_row >= GRID_ROWS) {
+        return;
+    }
+    if (g_col < 0) {
+        return;
+    }
+    if (g_col >= GRID_COLS) {
+        return;
+    }
+    tmp_i = g_col;
+    call(calc_pow2);
+    tmp_ok = (vis_row[g_row] / tmp_v) % 2;
+}
+
+// Marks cell (g_col, g_row) as visited. Preserves g_col, g_row.
+FUNCTION vis_set() {
+    if (g_row < 0) {
+        return;
+    }
+    if (g_row >= GRID_ROWS) {
+        return;
+    }
+    if (g_col < 0) {
+        return;
+    }
+    if (g_col >= GRID_COLS) {
+        return;
+    }
+    tmp_i = g_col;
+    call(calc_pow2);
+    if (((vis_row[g_row] / tmp_v) % 2) == 0) {
+        vis_row[g_row] = vis_row[g_row] + tmp_v;
+    }
+}
+
+// Pushes cell index g_idx (0..63) into packed bfs_q[32] at q_tail.
+FUNCTION q_push() {
+    if (q_tail >= GRID_CELLS) {
+        return;
+    }
+    tmp_i = q_tail / 2;
+    if ((q_tail % 2) == 0) {
+        tmp_n = bfs_q[tmp_i] / 64;
+        bfs_q[tmp_i] = g_idx + tmp_n * 64;
+    } else {
+        tmp_n = bfs_q[tmp_i] % 64;
+        bfs_q[tmp_i] = tmp_n + g_idx * 64;
+    }
+    q_tail += 1;
+}
+
+// Pops cell index from bfs_q[32] at q_head into g_idx (0..63).
+FUNCTION q_pop() {
+    tmp_i = q_head / 2;
+    if ((q_head % 2) == 0) {
+        g_idx = bfs_q[tmp_i] % 64;
+    } else {
+        g_idx = bfs_q[tmp_i] / 64;
+    }
+    q_head += 1;
+}
+
+// Attempts to visit & enqueue neighbor (g_col, g_row) matching tmp_c (or any >0 if tmp_c == 0).
+FUNCTION try_enqueue_neighbor() {
+    if (g_row < 0) {
+        return;
+    }
+    if (g_row >= GRID_ROWS) {
+        return;
+    }
+    if (g_col < 0) {
+        return;
+    }
+    if (g_col >= GRID_COLS) {
+        return;
+    }
+    if ((g_row % 2) == 1) {
+        if (g_col >= GRID_COLS - 1) {
+            return;
+        }
+    }
+    call(vis_get);
+    if (tmp_ok == 1) {
+        return;
+    }
+    call(grid_get);
+    if (g_val == 0) {
+        return;
+    }
+    if (tmp_c > 0) {
+        if (g_val != tmp_c) {
+            return;
+        }
+    }
+    call(vis_set);
+    g_idx = g_row * GRID_COLS + g_col;
+    call(q_push);
+}
+
+// Expands all 6 hexagonal neighbors of (tmp_x, tmp_y) using color filter tmp_c.
+FUNCTION expand_hex_neighbors() {
+    // Left & Right
+    g_row = tmp_y;
+    g_col = tmp_x - 1;
+    call(try_enqueue_neighbor);
+    g_row = tmp_y;
+    g_col = tmp_x + 1;
+    call(try_enqueue_neighbor);
+
+    // Up & Down diagonals depend on row parity (odd rows shifted right)
+    if ((tmp_y % 2) == 0) {
+        g_row = tmp_y - 1;
+        g_col = tmp_x - 1;
+        call(try_enqueue_neighbor);
+        g_row = tmp_y - 1;
+        g_col = tmp_x;
+        call(try_enqueue_neighbor);
+
+        g_row = tmp_y + 1;
+        g_col = tmp_x - 1;
+        call(try_enqueue_neighbor);
+        g_row = tmp_y + 1;
+        g_col = tmp_x;
+        call(try_enqueue_neighbor);
+    } else {
+        g_row = tmp_y - 1;
+        g_col = tmp_x;
+        call(try_enqueue_neighbor);
+        g_row = tmp_y - 1;
+        g_col = tmp_x + 1;
+        call(try_enqueue_neighbor);
+
+        g_row = tmp_y + 1;
+        g_col = tmp_x;
+        call(try_enqueue_neighbor);
+        g_row = tmp_y + 1;
+        g_col = tmp_x + 1;
+        call(try_enqueue_neighbor);
+    }
+}
+
+// Spawns a pop or falling FX bubble (limited by fx_left per shot).
+// fx_x / fx_y are logical CENTER coordinates; pack_pos_b converts for SNES.
+FUNCTION spawn_fx_bubble() {
+    if (fx_left <= 0) {
+        return;
+    }
+    fx_left -= 1;
+    tmp_x = fx_x;
+    tmp_y = fx_y;
+    call(pack_pos_b);
+    spawn(FallingBubble, tmp_x, tmp_y);
+}
+
+// Checks Match-3+ starting from snapped cell (snap_col, snap_row) with color fb_color,
+// then runs a ceiling-anchored BFS to drop any disconnected floating bubbles.
+FUNCTION resolve_match_and_drop() {
+    drop_count = 0;
+    call(vis_clear);
+    q_head = 0;
+    q_tail = 0;
+    tmp_c = fb_color;
+
+    // Seed BFS with the newly landed bubble
+    g_col = snap_col;
+    g_row = snap_row;
+    call(vis_set);
+    g_idx = snap_row * GRID_COLS + snap_col;
+    call(q_push);
+
+    while (q_head < q_tail) {
+        call(q_pop);
+        tmp_y = g_idx / GRID_COLS;
+        tmp_x = g_idx % GRID_COLS;
+        call(expand_hex_neighbors);
+    }
+
+    // Only pop if connected group has >= 3 bubbles of the same color
+    if (q_tail >= 3) {
+        score = score + q_tail * 10;
+        fx_left = MAX_FALLING_FX;
+        play_sound(SFX_POP);
+
+        q_head = 0;
+        while (q_head < q_tail) {
+            call(q_pop);
+            g_row = g_idx / GRID_COLS;
+            g_col = g_idx % GRID_COLS;
+            call(cell_to_px);
+            fx_x = tmp_x + 8;
+            fx_y = tmp_y + 8;
+            fx_color = fb_color;
+            fx_mode = 0;
+            call(spawn_fx_bubble);
+            g_val = 0;
+            call(grid_set);
+        }
+
+        // Find all bubbles still anchored to the ceiling (row 0)
+        call(vis_clear);
+        q_head = 0;
+        q_tail = 0;
+        tmp_c = 0;
+        g_row = 0;
+        g_col = 0;
+        while (g_col < GRID_COLS) {
+            call(try_enqueue_neighbor);
+            g_col += 1;
+        }
+        while (q_head < q_tail) {
+            call(q_pop);
+            tmp_y = g_idx / GRID_COLS;
+            tmp_x = g_idx % GRID_COLS;
+            call(expand_hex_neighbors);
+        }
+
+        // Drop every non-empty cell that was NOT visited from row 0
+        g_row = 0;
+        while (g_row < GRID_ROWS) {
+            g_col = 0;
+            while (g_col < GRID_COLS) {
+                call(grid_get);
+                if (g_val > 0) {
+                    call(vis_get);
+                    if (tmp_ok == 0) {
+                        drop_count += 1;
+                        call(cell_to_px);
+                        fx_x = tmp_x + 8;
+                        fx_y = tmp_y + 8;
+                        fx_color = g_val;
+                        fx_mode = 1;
+                        call(spawn_fx_bubble);
+                        g_val = 0;
+                        call(grid_set);
+                    }
+                }
+                g_col += 1;
+            }
+            g_row += 1;
+        }
+
+        // Avalanche bonus: 20 * 2^(n-1) capped at 8 bubbles to stay 16-bit safe
+        if (drop_count > 0) {
+            tmp_i = drop_count;
+            if (tmp_i > MAX_DROPS_BONUS) {
+                tmp_i = MAX_DROPS_BONUS;
+            }
+            tmp_j = 1 << (tmp_i - 1);
+            score = score + 20 * tmp_j;
+            play_sound(SFX_AVALANCHE);
+            play_sound(SFX_CAT_CHEER);
+        }
+
+        if (score > high_score) {
+            high_score = score;
+            save_var(high_score);
+        }
+        cat_anim_state = CAT_CHEER;
+        cat_cheer_timer = 45;
+    }
+}
+
+// Checks if cell (g_col, g_row) is attached to the ceiling (row 0) or to any
+// orthogonally adjacent occupied hex cell. Output: tmp_ok = 1/0.
+// Preserves g_col, g_row, tmp_x, tmp_y, g_idx, fx_x, fx_y.
+FUNCTION is_anchored_cell() {
+    if (g_row == 0) {
+        tmp_ok = 1;
+        return;
+    }
+    // Left
+    tmp_c = g_col - 1;
+    tmp_r = g_row;
+    call(grid_occupied_at);
+    if (tmp_ok == 1) {
+        return;
+    }
+    // Right
+    tmp_c = g_col + 1;
+    tmp_r = g_row;
+    call(grid_occupied_at);
+    if (tmp_ok == 1) {
+        return;
+    }
+    if ((g_row % 2) == 0) {
+        tmp_r = g_row - 1;
+        tmp_c = g_col - 1;
+        call(grid_occupied_at);
+        if (tmp_ok == 1) {
+            return;
+        }
+        tmp_r = g_row - 1;
+        tmp_c = g_col;
+        call(grid_occupied_at);
+        if (tmp_ok == 1) {
+            return;
+        }
+        tmp_r = g_row + 1;
+        tmp_c = g_col - 1;
+        call(grid_occupied_at);
+        if (tmp_ok == 1) {
+            return;
+        }
+        tmp_r = g_row + 1;
+        tmp_c = g_col;
+        call(grid_occupied_at);
+        if (tmp_ok == 1) {
+            return;
+        }
+    } else {
+        tmp_r = g_row - 1;
+        tmp_c = g_col;
+        call(grid_occupied_at);
+        if (tmp_ok == 1) {
+            return;
+        }
+        tmp_r = g_row - 1;
+        tmp_c = g_col + 1;
+        call(grid_occupied_at);
+        if (tmp_ok == 1) {
+            return;
+        }
+        tmp_r = g_row + 1;
+        tmp_c = g_col;
+        call(grid_occupied_at);
+        if (tmp_ok == 1) {
+            return;
+        }
+        tmp_r = g_row + 1;
+        tmp_c = g_col + 1;
+        call(grid_occupied_at);
+        if (tmp_ok == 1) {
+            return;
+        }
+    }
+    tmp_ok = 0;
+}
+
+// Finds the nearest EMPTY valid hex cell that is anchored (row 0 or adjacent
+// to an occupied bubble) to the collision CENTER (tmp_x, tmp_y).
+// Output: snap_col, snap_row (-1 if the board is completely full).
+FUNCTION find_snap_cell() {
+    // Keep stable center coordinates in fx_x / fx_y scratch (fx_left = best dist)
+    fx_x = tmp_x;
+    fx_y = tmp_y;
+    snap_row = -1;
+    snap_col = 0;
+    fx_left = 30000;
+
+    // Estimated row from collision center -> tmp_x
+    if (tmp_y < ceiling_y + 8) {
+        tmp_x = 0;
+    } else {
+        tmp_v = tmp_y - ceiling_y - 8;
+        tmp_x = (tmp_v + ROW_H / 2) / ROW_H;
+        if (tmp_x >= GRID_ROWS) {
+            tmp_x = GRID_ROWS - 1;
+        }
+    }
+
+    // Pass 1: within +/-2 rows of collision
+    g_row = 0;
+    while (g_row < GRID_ROWS) {
+        tmp_n = g_row - tmp_x;
+        if (tmp_n < 0) {
+            tmp_n = -tmp_n;
+        }
+        if (tmp_n <= 2) {
+            g_col = 0;
+            while (g_col < GRID_COLS) {
+                tmp_ok = 1;
+                if ((g_row % 2) == 1) {
+                    if (g_col >= GRID_COLS - 1) {
+                        tmp_ok = 0;
+                    }
+                }
+                if (tmp_ok == 1) {
+                    tmp_c = g_col;
+                    tmp_r = g_row;
+                    call(grid_occupied_at);
+                    if (tmp_ok == 0) {
+                        tmp_y = ARENA_LEFT + g_col * TILE_SIZE;
+                        if ((g_row % 2) == 1) {
+                            tmp_y += 8;
+                        }
+                        tmp_y += 8;
+                        tmp_y = fx_x - tmp_y;
+                        tmp_v = ceiling_y + g_row * ROW_H + 8;
+                        tmp_v = fx_y - tmp_v;
+                        g_idx = tmp_y * tmp_y + tmp_v * tmp_v;
+                        if (g_idx < fx_left) {
+                            call(is_anchored_cell);
+                            if (tmp_ok == 1) {
+                                fx_left = g_idx;
+                                snap_col = g_col;
+                                snap_row = g_row;
+                            }
+                        }
+                    }
+                }
+                g_col += 1;
+            }
+        }
+        g_row += 1;
+    }
+    if (snap_row >= 0) {
+        return;
+    }
+
+    // Pass 2: global anchored fallback (edge cases when local cells are full)
+    g_row = 0;
+    while (g_row < GRID_ROWS) {
+        g_col = 0;
+        while (g_col < GRID_COLS) {
+            tmp_ok = 1;
+            if ((g_row % 2) == 1) {
+                if (g_col >= GRID_COLS - 1) {
+                    tmp_ok = 0;
+                }
+            }
+            if (tmp_ok == 1) {
+                tmp_c = g_col;
+                tmp_r = g_row;
+                call(grid_occupied_at);
+                if (tmp_ok == 0) {
+                    tmp_y = ARENA_LEFT + g_col * TILE_SIZE;
+                    if ((g_row % 2) == 1) {
+                        tmp_y += 8;
+                    }
+                    tmp_y += 8;
+                    tmp_y = fx_x - tmp_y;
+                    tmp_v = ceiling_y + g_row * ROW_H + 8;
+                    tmp_v = fx_y - tmp_v;
+                    g_idx = tmp_y * tmp_y + tmp_v * tmp_v;
+                    if (g_idx < fx_left) {
+                        call(is_anchored_cell);
+                        if (tmp_ok == 1) {
+                            fx_left = g_idx;
+                            snap_col = g_col;
+                            snap_row = g_row;
+                        }
+                    }
+                }
+            }
+            g_col += 1;
+        }
+        g_row += 1;
+    }
+}
+
+// Checks if flying bubble CENTER (tmp_x, tmp_y) overlaps any occupied bubble.
+// Output: tmp_ok = 1 if hit. Uses fx_x/fx_y as saved center scratch.
+FUNCTION check_bubble_hit() {
+    fx_x = tmp_x;
+    fx_y = tmp_y;
+    tmp_ok = 0;
+    if (tmp_y < ceiling_y + 8) {
+        tmp_r = 0;
+    } else {
+        tmp_v = tmp_y - ceiling_y - 8;
+        tmp_r = (tmp_v + ROW_H / 2) / ROW_H;
+        if (tmp_r >= GRID_ROWS) {
+            tmp_r = GRID_ROWS - 1;
+        }
+    }
+    tmp_j = tmp_r - 1;
+    if (tmp_j < 0) {
+        tmp_j = 0;
+    }
+    tmp_c = tmp_r + 1;
+    if (tmp_c >= GRID_ROWS) {
+        tmp_c = GRID_ROWS - 1;
+    }
+    g_row = tmp_j;
+    while (g_row <= tmp_c) {
+#if !BPN_COMPACT
+        g_idx = g_row * GRID_COLS;
+        g_col = 0;
+        while (g_col < GRID_COLS) {
+            if (cells[g_idx + g_col] > 0) {
+                tmp_i = ARENA_LEFT + (g_col << 4);
+                if ((g_row & 1) == 1) {
+                    tmp_i += 8;
+                }
+                tmp_i += 8;
+                tmp_v = ceiling_y + g_row * ROW_H + 8;
+                tmp_x = fx_x - tmp_i;
+                tmp_y = fx_y - tmp_v;
+                if (tmp_x * tmp_x + tmp_y * tmp_y <= HIT_RADIUS_SQ) {
+                    tmp_ok = 1;
+                    return;
+                }
+            }
+            g_col += 1;
+        }
+#else
+        g_col = 0;
+        while (g_col < GRID_COLS) {
+            call(grid_get);
+            if (g_val > 0) {
+                tmp_i = ARENA_LEFT + g_col * TILE_SIZE;
+                if ((g_row % 2) == 1) {
+                    tmp_i += 8;
+                }
+                tmp_i += 8;
+                tmp_v = ceiling_y + g_row * ROW_H + 8;
+                tmp_x = fx_x - tmp_i;
+                tmp_y = fx_y - tmp_v;
+                if (tmp_x * tmp_x + tmp_y * tmp_y <= HIT_RADIUS_SQ) {
+                    tmp_ok = 1;
+                    return;
+                }
+            }
+            g_col += 1;
+        }
+#endif
+        g_row += 1;
+    }
+}
+
+// Called after a landed bubble is resolved: increments the shot counter,
+// drops the ceiling when due, refreshes fair colors, updates board status,
+// triggers level clear / game over and re-renders tile boards.
+FUNCTION finish_shot() {
+    shots_fired += 1;
+    bubble_in_flight = 0;
+    call(check_board_status);
+    if (tmp_ok == 1) {
+        game_state = STATE_LEVEL_CLEAR;
+        state_timer = 110;
+        hurry_flag = 0;
+        hurry_secs = 0;
+#if !BPN_COMPACT
+        guide_ver = -1;
+#endif
+        call(render_grid);
+        play_sound(SFX_CLEAR);
+        return;
+    }
+    if (shots_fired >= shots_needed) {
+        ceiling_y += ROW_H;
+        shots_fired = 0;
+        play_sound(SFX_CEILING);
+        call(check_board_status);
+    }
+#if !BPN_COMPACT
+    guide_ver = -1;
+#endif
+    if (color_mask != 0) {
+        if ((color_mask & (1 << cur_bubble_color)) == 0) {
+            call(pick_color);
+            cur_bubble_color = tmp_v;
+        }
+        if ((color_mask & (1 << next_bubble_color)) == 0) {
+            call(pick_color);
+            next_bubble_color = tmp_v;
+        }
+    }
+    if (tmp_ok == 3) {
+        game_state = STATE_GAME_OVER;
+        hurry_flag = 0;
+        hurry_secs = 0;
+        play_sound(SFX_GAMEOVER);
+    }
+    call(render_grid);
+}

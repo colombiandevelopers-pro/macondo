@@ -20,20 +20,20 @@ def make_archive_fixture(folder):
     shutil.copytree(source_dir, game)
     source = game / 'main.maco'
     text = source.read_text(encoding='utf-8')
-    text = text.replace('ASSET sprite SPR_ENEMY "enemy.bmp";',
-                        'ASSET sprite SPR_ENEMY "player_duplicate.bmp";')
-    text = text.replace('ASSET sprite SPR_STARS "stars.bmp";',
-                        'ASSET sprite SPR_STARS "stars_random.bmp";')
-    text = text.replace('ASSET music MUSIC_THEME "music.wav";',
-                        'ASSET music MUSIC_THEME "music.m8t";')
-    text = text.replace('ASSET sound SFX_HIT "hit.wav";',
-                        'ASSET sound SFX_HIT "hit.wav";\nASSET sound 99 "unused.wav";')
+    text = text.replace('ASSET sprite SPR_ENEMY "assets/enemy.bmp";',
+                        'ASSET sprite SPR_ENEMY "assets/player_duplicate.bmp";')
+    text = text.replace('ASSET sprite SPR_STARS "assets/stars.bmp";',
+                        'ASSET sprite SPR_STARS "assets/stars_random.bmp";')
+    text = text.replace('ASSET music MUSIC_THEME "assets/music.wav";',
+                        'ASSET music MUSIC_THEME "assets/music.m8t";')
+    text = text.replace('ASSET sound SFX_HIT "assets/hit.wav";',
+                        'ASSET sound SFX_HIT "assets/hit.wav";\nASSET sound 99 "unused.wav";')
     source.write_text(text, encoding='utf-8')
-    shutil.copy2(game / 'player.bmp', game / 'player_duplicate.bmp')
+    shutil.copy2(game / 'assets' / 'player.bmp', game / 'assets' / 'player_duplicate.bmp')
     rng = random.Random(0x4D41434F)
     pixels = [[(rng.randrange(256), rng.randrange(256), rng.randrange(256))
                for _ in range(300)] for _ in range(100)]
-    write_bmp(game / 'stars_random.bmp', pixels)
+    write_bmp(game / 'assets' / 'stars_random.bmp', pixels)
     return source
 
 

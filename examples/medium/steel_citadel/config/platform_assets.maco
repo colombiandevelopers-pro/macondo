@@ -92,7 +92,7 @@
 #define SPR_PU_SHIELD 38
 #define SPR_PU_LIFE 39
 
-#if MACONDO_SNES || (!MACONDO_HAS_SCRIPT_MAPS && !MACONDO_HAS_MAP_OVERLAY)
+#if MACONDO_SNES || (!(MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACO_MAP_OVERLAY)
 #define USE_TERRAIN_ENTITIES 1
 #else
 #define USE_TERRAIN_ENTITIES 0
@@ -220,8 +220,8 @@ ASSET sprite SPR_PU_SHIELD "assets/gb/pu_shield.bmp";
 ASSET sprite SPR_PU_LIFE "assets/gb/pu_life.bmp";
 
 ASSET tile TILE_ID "assets/gb/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_gb.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_gb.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_gb.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_gb.json";
 
 ASSET sound SFX_SHOOT "assets/gb/sfx.m8t";
 ASSET music MUSIC_THEME "assets/gb/theme.m8t";
@@ -323,8 +323,8 @@ ASSET sprite SPR_PU_SHIELD "assets/ngpc/pu_shield.bmp";
 ASSET sprite SPR_PU_LIFE "assets/ngpc/pu_life.bmp";
 
 ASSET tile TILE_ID "assets/ngpc/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_ngpc.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_ngpc.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_ngpc.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_ngpc.json";
 
 ASSET sound SFX_SHOOT "assets/ngpc/sfx.m8t";
 ASSET music MUSIC_THEME "assets/ngpc/theme.m8t";
@@ -441,8 +441,8 @@ ASSET sprite SPR_T_ICE "assets/snes/terrain_ice.bmp";
 ASSET sprite SPR_T_FLOOR "assets/snes/terrain_floor.bmp";
 
 ASSET tile TILE_ID "assets/snes/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_snes.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_snes.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_snes.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_snes.json";
 
 ASSET sound SFX_SHOOT "assets/snes/shot.m8t";
 ASSET sound SFX_HIT "assets/snes/hit.m8t";
@@ -554,8 +554,8 @@ ASSET sprite SPR_PU_SHIELD "assets/nes/pu_shield.bmp";
 ASSET sprite SPR_PU_LIFE "assets/nes/pu_life.bmp";
 
 ASSET tile TILE_ID "assets/nes/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_nes.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_nes.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_nes.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_nes.json";
 
 ASSET sound SFX_SHOOT "assets/nes/sfx.m8t";
 ASSET music MUSIC_THEME "assets/nes/theme.m8t";
@@ -723,12 +723,12 @@ ASSET sprite SPR_PU_LIFE "assets/snes/pu_life.bmp";
 
 #if MACONDO_SMS
 ASSET tile TILE_ID "assets/sms/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_sms.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_sms.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_sms.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_sms.json";
 #else
 ASSET tile TILE_ID "assets/gg/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_gg.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_gg.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_gg.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_gg.json";
 #endif
 
 ASSET sound SFX_SHOOT "assets/snes/shot.m8t";
@@ -854,8 +854,8 @@ ASSET sprite SPR_PU_SHIELD "assets/snes/pu_shield.bmp";
 ASSET sprite SPR_PU_LIFE "assets/snes/pu_life.bmp";
 
 ASSET tile TILE_ID "assets/sms/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_sms.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_sms.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_sms.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_sms.json";
 
 ASSET sound SFX_SHOOT "assets/snes/shot.m8t";
 ASSET music MUSIC_THEME "assets/snes/theme.m8t";
@@ -957,8 +957,8 @@ ASSET sprite SPR_PU_SHIELD "assets/snes/pu_shield.bmp";
 ASSET sprite SPR_PU_LIFE "assets/snes/pu_life.bmp";
 
 ASSET tile TILE_ID "assets/sms/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_sms.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_sms.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_sms.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_sms.json";
 
 ASSET sound SFX_SHOOT "assets/snes/shot.m8t";
 ASSET music MUSIC_THEME "assets/snes/theme.m8t";
@@ -1149,8 +1149,8 @@ ASSET sprite SPR_T_FLOOR "assets/snes/terrain_floor.bmp";
 ASSET tile TILE_ID "assets/snes/tiles.png";
 #else
 ASSET tile TILE_ID "assets/sms/tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_sms.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_sms.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_sms.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_sms.json";
 #endif
 
 #if MACONDO_LOW_RESOURCE

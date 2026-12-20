@@ -1,7 +1,7 @@
 // Level state, block interaction, brick debris and respawn setup.
 
 FUNCTION set_level_map() {
-#if MACONDO_HAS_SCRIPT_MAPS && !MACONDO_GBA && !MACONDO_GENESIS
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACONDO_GBA && !MACONDO_GENESIS
 #if !MACONDO_DESKTOP
     // Native script-map ports pick the preloaded level image before the
     // generated map_create/map_set calls fill the writable cell grid.
@@ -54,7 +54,7 @@ FUNCTION reset_level() {
     // Ports with script maps or tilemap overlays redraw changed cells through
     // map_set; static-map ports (SNES, PCE, Jaguar, Neo Geo, etc.) and NES
     // (to save BSS RAM) cover changed cells with OAM overlay sprites instead.
-#if ((MACONDO_HAS_SCRIPT_MAPS && !MACONDO_GBA && !MACONDO_GENESIS) || MACONDO_HAS_MAP_OVERLAY) && !MACONDO_NES
+#if (((MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACONDO_GBA && !MACONDO_GENESIS) || MACO_MAP_OVERLAY) && !MACONDO_NES
     tmp_i = 0;
     while (tmp_i < block_count) {
         tmp_a = blocks[tmp_i];
@@ -237,7 +237,7 @@ FUNCTION bump_block() {
             bump_kind += 16;
 #endif
             bump_kind = bump_kind | 4;
-#if ((MACONDO_HAS_SCRIPT_MAPS && !MACONDO_GBA && !MACONDO_GENESIS) || MACONDO_HAS_MAP_OVERLAY) && !MACONDO_NES
+#if (((MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACONDO_GBA && !MACONDO_GENESIS) || MACO_MAP_OVERLAY) && !MACONDO_NES
             map_set(hit_key & 63, (hit_key >> 6) & 15, GID_SKY);
 #endif
             score += 50;
@@ -257,7 +257,7 @@ FUNCTION bump_block() {
             bump_kind += 16;
 #endif
             bump_kind = bump_kind | 4;
-#if ((MACONDO_HAS_SCRIPT_MAPS && !MACONDO_GBA && !MACONDO_GENESIS) || MACONDO_HAS_MAP_OVERLAY) && !MACONDO_NES
+#if (((MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACONDO_GBA && !MACONDO_GENESIS) || MACO_MAP_OVERLAY) && !MACONDO_NES
             map_set(hit_key & 63, (hit_key >> 6) & 15, GID_USED);
 #endif
             bump_cell = tmp_a;
@@ -285,7 +285,7 @@ FUNCTION bump_block() {
                 bump_kind += 16;
 #endif
                 bump_kind = bump_kind | 4;
-#if ((MACONDO_HAS_SCRIPT_MAPS && !MACONDO_GBA && !MACONDO_GENESIS) || MACONDO_HAS_MAP_OVERLAY) && !MACONDO_NES
+#if (((MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACONDO_GBA && !MACONDO_GENESIS) || MACO_MAP_OVERLAY) && !MACONDO_NES
                 map_set(hit_key & 63, (hit_key >> 6) & 15, GID_USED);
 #endif
                 bump_cell = tmp_a;

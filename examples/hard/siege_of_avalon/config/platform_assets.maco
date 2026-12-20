@@ -1,0 +1,301 @@
+// Siege of Avalon - Shared constants, hardware budgets and ONE unified asset set.
+// Every target (Desktop, SNES, Game Boy, NGPC, NES, Neo Geo, N64, Dreamcast,
+// GameCube, Wii and other AOT/PCM ports) declares the exact same shared
+// sprites, tileset, Tiled maps and audio scores from assets/shared/assets/audio.
+
+// Battlefield grid: 5 lanes x 8 columns = 40 cells
+#define LANES               5
+#define COLS                8
+#define TOTAL_STAGES        3
+
+// Shared map-cell layout (40x15 Tiled maps, identical on every platform):
+// lawn = cols 1..8, rows 8..12; seed bank = row 7; gate/mower lane = col 0.
+// Script-space pixel coordinates are derived per platform below
+// (BOARD_X0/CELL_W/LANE_Y0/LANE_STEP/SPR_OFF) so Desktop, GB, NGPC, NES and
+// the unscaled 1:1 SNES background all align with the exact same Tiled maps.
+#define BOARD_COL0          1
+#define BOARD_ROW0          8
+#define CARD_COL0           1
+#define SHOVEL_COL          5
+#define SEED_ROW            7
+#define GATE_COL            0
+
+// Defender classes / seed packets (card index 0..3 maps to unit type 1..4)
+#define UNIT_NONE           0
+#define UNIT_SQUIRE         1
+#define UNIT_CROSSBOW       2
+#define UNIT_TEMPLAR        3
+#define UNIT_MAGE           4
+#define CARD_COUNT          4
+#define CARD_SHOVEL         4
+#define COST_SQUIRE         50
+#define COST_CROSSBOW       100
+#define COST_TEMPLAR        50
+#define COST_MAGE           150
+#define START_GOLD          150
+#define SUN_VALUE           25
+#define HP_SQUIRE           6
+#define HP_CROSSBOW         6
+#define HP_TEMPLAR          24
+#define HP_MAGE             5
+#define SQUIRE_CD           100
+#define CROSSBOW_CD         40
+#define MAGE_CD             56
+#define CD_SQUIRE           260
+#define CD_CROSSBOW         220
+#define CD_TEMPLAR          420
+#define CD_MAGE             320
+
+// Invader archetypes
+#define ENEMY_SCOUT         1
+#define ENEMY_LANCER        2
+#define ENEMY_WITCH         3
+#define ENEMY_OGRE          4
+#define HP_SCOUT            6
+#define HP_LANCER           8
+#define HP_WITCH            10
+#define HP_OGRE             22
+
+// Game states
+#define STATE_TITLE         0
+#define STATE_STAGE_SELECT  1
+#define STATE_STAGE_INTRO   2
+#define STATE_PLAYING       3
+#define STATE_STAGE_CLEAR   4
+#define STATE_GAME_OVER     5
+#define STATE_VICTORY       6
+
+// Shared tile GIDs (1-based columns in assets/shared/stage_tiles.png)
+#define TILE_GRASS_A        1
+#define TILE_GRASS_B        2
+#define TILE_STONE_WALL     3
+#define TILE_STONE_DARK     4
+#define TILE_SKY_NIGHT      5
+#define TILE_BANNER         6
+#define TILE_FOREST         7
+#define TILE_FOREST_DEEP    8
+#define TILE_MOAT           9
+#define TILE_GATE_PATH      10
+#define TILE_MOWER_READY    11
+#define TILE_MOWER_SPENT    12
+#define TILE_GOLDBOX        13
+#define TILE_SEEDBANK       14
+#define TILE_CARD_SQUIRE_RDY 15
+#define TILE_CARD_XBOW_RDY  16
+#define TILE_CARD_TEMPLAR_RDY 17
+#define TILE_CARD_MAGE_RDY  18
+#define TILE_CARD_SHOVEL_RDY 19
+#define TILE_CARD_COOL      20
+#define TILE_CARD_SQUIRE_SEL 21
+#define TILE_CARD_XBOW_SEL  22
+#define TILE_CARD_TEMPLAR_SEL 23
+#define TILE_CARD_MAGE_SEL  24
+#define TILE_UNIT_SQUIRE    25
+#define TILE_UNIT_XBOW      26
+#define TILE_UNIT_TEMPLAR   27
+#define TILE_UNIT_MAGE      28
+
+// Shared sprite asset IDs
+#define SPR_CURSOR          10
+#define SPR_SQUIRE          11
+#define SPR_CROSSBOW        12
+#define SPR_TEMPLAR         13
+#define SPR_MAGE            14
+#define SPR_TEMPLAR_DMG     15
+#define SPR_ELF_SCOUT_0     16
+#define SPR_ELF_SCOUT_1     17
+#define SPR_ELF_LANCER_0    18
+#define SPR_ELF_LANCER_1    19
+#define SPR_WITCH_0         20
+#define SPR_WITCH_1         21
+#define SPR_OGRE_0          22
+#define SPR_OGRE_1          23
+#define SPR_BOLT            24
+#define SPR_FIREBALL        25
+#define SPR_GOLD            26
+#define SPR_MOWER           27
+#define SPR_SELECT_FRAME    28
+#define SPR_CARD_COOL       29
+
+// Shared tileset and Tiled map IDs
+#define TILE_STAGE          30
+#define MAP_STAGE_A         31
+#define MAP_STAGE_B         32
+
+// Shared .m8t audio IDs
+#define SFX_SUMMON          40
+#define SFX_BOLT            41
+#define SFX_HIT             42
+#define SFX_CURSE           43
+#define SFX_GOLD            44
+#define SFX_CLEAR           45
+#define SFX_GAMEOVER        46
+#define MUSIC_SIEGE         47
+#define SFX_MOWER           48
+#define SFX_SELECT          49
+
+// Platform budgets and rendering helpers
+#define SOA_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32))
+#define SOA_HAS_OVERLAY (MACO_MAP_OVERLAY || MACONDO_GBA)
+#if MACONDO_SNES
+    // SNES: unscaled 1:1 Tiled background (cell = 16 screen px). Sprites and
+    // text use the VM's 4/5 x 14/15 scaling, so script-space cells are 20 px
+    // wide and 17 px tall across lanes (rounded script coords aligned to 16px).
+    #define SPR_OFF         0
+    #define SPR_CENTER_ADJ  8
+    #define BOARD_X0        20
+    #define CELL_W          20
+    #define LANE_Y0         138
+    #define LANE_STEP       17
+    #define GATE_X          0
+    #define SEED_Y          120
+    #define BREACH_CX       18
+    #define MAX_INVADERS    12
+    #define MAX_ARROWS      8
+    #define MAX_GOLD        2
+    #define IS_TILE_RENDER  0
+    #define IS_COMPACT_HUD  0
+    #define ENEMY_SPAWN_X   180
+    #define PROJ_MAX_X      330
+    #define TXT_COL_W       16
+    #define TXT_ROW_H       14
+#elif MACONDO_GB
+    // GB: 8 entities max; defenders/UI/lawnmowers live in the tile overlay.
+    #define SPR_OFF         8
+    #define SPR_CENTER_ADJ  0
+    #define BOARD_X0        16
+    #define CELL_W          16
+    #define LANE_Y0         136
+    #define LANE_STEP       16
+    #define GATE_X          8
+    #define SEED_Y          120
+    #define BREACH_CX       18
+    #define MAX_INVADERS    4
+    #define MAX_ARROWS      2
+    #define MAX_GOLD        1
+    #define IS_TILE_RENDER  1
+    #define IS_COMPACT_HUD  1
+    #define ENEMY_SPAWN_X   152
+    #define PROJ_MAX_X      172
+    #define TXT_COL_W       16
+    #define TXT_ROW_H       14
+#elif SOA_COMPACT && !MACONDO_GB && !MACONDO_NES
+    // Compact 8-bit / GBA targets: 8 entities / 59 array cells.
+    #define SPR_OFF         8
+    #define SPR_CENTER_ADJ  0
+    #define BOARD_X0        16
+    #define CELL_W          16
+    #define LANE_Y0         136
+    #define LANE_STEP       16
+    #define GATE_X          8
+    #define SEED_Y          120
+    #define BREACH_CX       18
+    #define MAX_INVADERS    4
+    #define MAX_ARROWS      2
+    #define MAX_GOLD        1
+#if SOA_HAS_OVERLAY
+    #define IS_TILE_RENDER  1
+#else
+    #define IS_TILE_RENDER  0
+#endif
+    #define IS_COMPACT_HUD  1
+    #define ENEMY_SPAWN_X   152
+    #define PROJ_MAX_X      172
+    #define TXT_COL_W       8
+    #define TXT_ROW_H       8
+#elif MACONDO_NES
+    // NES: 8 entities maximum (same overlay budget as GB/NGPC) on a 256x240
+    // screen; the shared 40x15 Tiled map is shown 1:1 with 16px lawn cells.
+    #define SPR_OFF         8
+    #define SPR_CENTER_ADJ  0
+    #define BOARD_X0        16
+    #define CELL_W          16
+    #define LANE_Y0         136
+    #define LANE_STEP       16
+    #define GATE_X          8
+    #define SEED_Y          120
+    #define BREACH_CX       18
+    #define MAX_INVADERS    4
+    #define MAX_ARROWS      2
+    #define MAX_GOLD        1
+    #define IS_TILE_RENDER  1
+    #define IS_COMPACT_HUD  1
+    #define ENEMY_SPAWN_X   152
+    #define PROJ_MAX_X      244
+    #define TXT_COL_W       8
+    #define TXT_ROW_H       8
+#else
+    // Desktop: 320x240 runtime map built from the shared Tiled layout/tileset.
+    #define SPR_OFF         8
+    #define SPR_CENTER_ADJ  0
+    #define BOARD_X0        16
+    #define CELL_W          16
+    #define LANE_Y0         136
+    #define LANE_STEP       16
+    #define GATE_X          8
+    #define SEED_Y          120
+    #define BREACH_CX       18
+    #define MAX_INVADERS    12
+    #define MAX_ARROWS      8
+    #define MAX_GOLD        2
+    #define IS_TILE_RENDER  0
+    #define IS_COMPACT_HUD  0
+    #define ENEMY_SPAWN_X   152
+    #define PROJ_MAX_X      300
+    #define TXT_COL_W       16
+    #define TXT_ROW_H       14
+#endif
+
+// ONE unified resource declaration set shared by ALL platforms.
+ASSET tile   TILE_STAGE          "assets/shared/stage_tiles.png";
+ASSET tiled  MAP_STAGE_A         "assets/maps/map_stage_a.json";
+ASSET tiled  MAP_STAGE_B         "assets/maps/map_stage_b.json";
+ASSET sprite SPR_CURSOR          "assets/shared/cursor.png";
+ASSET sprite SPR_SQUIRE          "assets/shared/squire.png";
+ASSET sprite SPR_CROSSBOW        "assets/shared/crossbow.png";
+ASSET sprite SPR_TEMPLAR         "assets/shared/templar.png";
+ASSET sprite SPR_MAGE            "assets/shared/mage.png";
+ASSET sprite SPR_TEMPLAR_DMG     "assets/shared/templar_dmg.png";
+ASSET sprite SPR_ELF_SCOUT_0     "assets/shared/elf_scout_0.png";
+ASSET sprite SPR_ELF_SCOUT_1     "assets/shared/elf_scout_1.png";
+ASSET sprite SPR_ELF_LANCER_0    "assets/shared/elf_lancer_0.png";
+ASSET sprite SPR_ELF_LANCER_1    "assets/shared/elf_lancer_1.png";
+ASSET sprite SPR_WITCH_0         "assets/shared/witch_0.png";
+ASSET sprite SPR_WITCH_1         "assets/shared/witch_1.png";
+ASSET sprite SPR_OGRE_0          "assets/shared/ogre_0.png";
+ASSET sprite SPR_OGRE_1          "assets/shared/ogre_1.png";
+ASSET sprite SPR_BOLT            "assets/shared/bolt.png";
+ASSET sprite SPR_FIREBALL        "assets/shared/fireball.png";
+ASSET sprite SPR_GOLD            "assets/shared/gold.png";
+ASSET sprite SPR_MOWER           "assets/shared/mower.png";
+ASSET sprite SPR_SELECT_FRAME    "assets/shared/select_frame.png";
+ASSET sprite SPR_CARD_COOL       "assets/shared/card_cool.png";
+
+// Audio: ONE set of .m8t tone scores shared by GB/NES/NGPC/SNES/Desktop.
+// PCM-only ports (N64, Dreamcast, Neo Geo, Saturn, GameCube, Wii, NDS, 3DS,
+// Switch, PS2, PSP, Xbox, Android, MS-DOS/PortMaster/WASM) receive WAV
+// companions rendered from the exact same note sequences by make_assets.py.
+// MACONDO_SOUND_M8T is the compiler's capability flag for tone-score ports.
+#if !MACONDO_SOUND_M8T
+ASSET sound SFX_SUMMON           "assets/audio/wav/summon.wav";
+ASSET sound SFX_BOLT             "assets/audio/wav/bolt.wav";
+ASSET sound SFX_HIT              "assets/audio/wav/hit.wav";
+ASSET sound SFX_CURSE            "assets/audio/wav/curse.wav";
+ASSET sound SFX_GOLD             "assets/audio/wav/gold.wav";
+ASSET sound SFX_CLEAR            "assets/audio/wav/clear.wav";
+ASSET sound SFX_GAMEOVER         "assets/audio/wav/gameover.wav";
+ASSET sound SFX_MOWER            "assets/audio/wav/mower.wav";
+ASSET sound SFX_SELECT           "assets/audio/wav/select.wav";
+ASSET music MUSIC_SIEGE          "assets/audio/wav/siege_theme.wav";
+#else
+ASSET sound SFX_SUMMON           "assets/audio/summon.m8t";
+ASSET sound SFX_BOLT             "assets/audio/bolt.m8t";
+ASSET sound SFX_HIT              "assets/audio/hit.m8t";
+ASSET sound SFX_CURSE            "assets/audio/curse.m8t";
+ASSET sound SFX_GOLD             "assets/audio/gold.m8t";
+ASSET sound SFX_CLEAR            "assets/audio/clear.m8t";
+ASSET sound SFX_GAMEOVER         "assets/audio/gameover.m8t";
+ASSET sound SFX_MOWER            "assets/audio/mower.m8t";
+ASSET sound SFX_SELECT           "assets/audio/select.m8t";
+ASSET music MUSIC_SIEGE          "assets/audio/siege_theme.m8t";
+#endif

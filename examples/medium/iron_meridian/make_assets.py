@@ -19,7 +19,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, png, put, render_wav,
                          tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 CONFIG = HERE / 'config'
 
 SPRITE_COLORS = {
@@ -608,11 +608,11 @@ def main():
     tile_sheet(ASSETS / 'jungle_tiles.png', TILES, TILE_COLORS)
     tile_sheet(gb / 'jungle_tiles.png', TILES, MONO_TILE_COLORS)
     tile_sheet(ASSETS / 'snes_tiles.png', SNES_TILES, TILE_COLORS)
-    tileset_json(MAPS / 'jungle_tiles.tsj', 'jungle_tiles', '../assets/jungle_tiles.png',
+    tileset_json(MAPS / 'jungle_tiles.tsj', 'jungle_tiles', '../jungle_tiles.png',
                  len(TILES), SOLID)
-    tileset_json(MAPS / 'jungle_tiles_gb.tsj', 'jungle_tiles_gb', '../assets/gb/jungle_tiles.png',
+    tileset_json(MAPS / 'jungle_tiles_gb.tsj', 'jungle_tiles_gb', '../gb/jungle_tiles.png',
                  len(TILES), SOLID)
-    tileset_json(MAPS / 'jungle_tiles_snes.tsj', 'jungle_tiles_snes', '../assets/snes_tiles.png',
+    tileset_json(MAPS / 'jungle_tiles_snes.tsj', 'jungle_tiles_snes', '../snes_tiles.png',
                  len(TILES), SOLID)
 
     level1 = level_1_map()

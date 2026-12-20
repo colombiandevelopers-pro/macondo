@@ -17,13 +17,17 @@
 // Sega 8-bit (Master System, Game Gear) share a 256-tile BG+sprite index space.
 #define MACO_SMS_GG (MACONDO_SMS || MACONDO_GG)
 
+// --- Direct-ASM consoles (Channel F, Odyssey 2) ----------------------------
+// tools/direct_asm_backend.py compiles these without arrays, strings or MAP_*.
+#define MACO_DIRECT_ASM (MACONDO_CHANNELF || MACONDO_ODYSSEY2)
+
 // --- Legacy / phase ports (PC-FX .. Sega 32X) ------------------------------
 // Their native AOT runtime cannot generate scripted tilemaps yet.
 #define MACO_PHASE (MACONDO_PLATFORM >= 48)
 
 // --- Script arrays ---------------------------------------------------------
-// Ports that compile script arrays (all non-Nano ports; 64 cells on 8-bit).
-#define MACO_ARRAYS (MACONDO_PLATFORM <= 32 || MACONDO_PLATFORM >= 36)
+// Ports that compile script arrays (all non-Nano, non-direct-ASM ports; 64 cells on 8-bit/GBA).
+#define MACO_ARRAYS (MACONDO_PLATFORM <= 32 || (MACONDO_PLATFORM >= 36 && !MACO_DIRECT_ASM))
 
 // Ports whose 32/64-bit AOT path accepts full-size arrays and tilemaps and is
 // not capped by the 4096-instruction console limit or a 64-cell array budget.
@@ -31,10 +35,11 @@
 
 // --- Runtime features ------------------------------------------------------
 // Native AOT start_scroll/stop_scroll support (tools/native_aot.py full_features).
-#define MACO_SCROLL (MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_NEOGEO || MACONDO_PLATFORM >= 36)
+// Sega 32X wraps Genesis native AOT and Channel F / Odyssey 2 use direct ASM.
+#define MACO_SCROLL (MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_NEOGEO || (MACONDO_PLATFORM >= 36 && !MACO_DIRECT_ASM && !MACONDO_SEGA32X))
 
-// Native AOT draw_background support (desktop VM + SNES/PS1/16-bit/phase).
-#define MACO_BACKGROUND (MACONDO_DESKTOP || MACONDO_SNES || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_PLATFORM >= 36)
+// Native AOT draw_background support (desktop VM + SNES/PS1/16-bit/phase except Sega 32X).
+#define MACO_BACKGROUND (MACONDO_DESKTOP || MACONDO_SNES || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && !MACONDO_SEGA32X))
 
 // Ports whose runtime supports scripted map generation (map_create/map_fill/map_generate).
 #define MACO_SCRIPT_MAP (MACONDO_GBA || MACONDO_GENESIS || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47))

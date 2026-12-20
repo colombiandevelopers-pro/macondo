@@ -1,0 +1,16 @@
+{
+  "columns": 28,
+  "image": "../shared/stage_tiles.png",
+  "imageheight": 16,
+  "imagewidth": 448,
+  "margin": 0,
+  "name": "stage_tiles",
+  "spacing": 0,
+  "tilecount": 28,
+  "tiledversion": "1.10.2",
+  "tileheight": 16,
+  "tiles": [],
+  "tilewidth": 16,
+  "type": "tileset",
+  "version": "1.10"
+}

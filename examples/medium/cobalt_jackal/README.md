@@ -182,8 +182,8 @@ escritorio **4073 instrucciones** (límite 8192); P-code de consola **3116**
 
 | Destino | Sprites | Tiles / Mapa | Sólidos | Audio | Viewport lógico |
 |---|---|---|---|---|---|
-| GB / GBC / NGPC | `assets/gb/*.bmp` (3 tonos) | `assets/gb/tiles.png`, `maps/level_gb.json` | `map_solid_at` sobre Tiled | `.m8t` (`theme.m8t`, efecto compartido `sfx.m8t`) | 160x144 / 160x152, `CAM_Y` 96 / 88 |
-| SNES | `assets/*.bmp` (color) | `assets/snes_tiles.png`, `maps/level_snes.json` | `map_solid_at` sobre Tiled | `.m8t` convertido a BRR | 320x240, `CAM_Y` 0 |
+| GB / GBC / NGPC | `assets/gb/*.bmp` (3 tonos) | `assets/gb/tiles.png`, `assets/maps/level_gb.json` | `map_solid_at` sobre Tiled | `.m8t` (`theme.m8t`, efecto compartido `sfx.m8t`) | 160x144 / 160x152, `CAM_Y` 96 / 88 |
+| SNES | `assets/*.bmp` (color) | `assets/snes_tiles.png`, `assets/maps/level_snes.json` | `map_solid_at` sobre Tiled | `.m8t` convertido a BRR | 320x240, `CAM_Y` 0 |
 | Escritorio | `assets/*.bmp` (color) | `assets/tiles.png` + `config/script_maps.maco` | `map_solid_at` sobre mapa de script | WAV (`theme.wav`, `shot/hit/hurt/power/clear.wav`) | 320x240, `CAM_Y` 0 |
 
 - **Otros puertos verificados:** GBA (240x160, `CAM_Y` 80, sprites color,

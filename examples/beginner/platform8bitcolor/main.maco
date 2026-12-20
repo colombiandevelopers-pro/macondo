@@ -31,7 +31,8 @@ int current_level = 0;
 
 // Three independent cloud bands on ports with a free bitmap layer. The layer
 // index selects the scroll fraction: 2 = far (slow), 1 = middle, 0 = near.
-#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_DESKTOP
+#define P8_BG_PARALLAX (MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47) || MACONDO_DESKTOP)
+#if P8_BG_PARALLAX
 FUNCTION draw_sky() {
     draw_background(SPR_SKY_FAR, 2);
     draw_background(SPR_SKY, 1);
@@ -55,7 +56,7 @@ ASSET sprite SPR_GEM2 "assets/gb/gem2.bmp";
 ASSET sprite SPR_GEM3 "assets/gb/gem3.bmp";
 #else
 ASSET tile TILE_SET "assets/tiles8.png";
-#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_DESKTOP
+#if P8_BG_PARALLAX
 ASSET tiled MAP_LEVEL_1 "assets/level1.json";
 ASSET tiled MAP_LEVEL_2 "assets/level2.json";
 #else
@@ -74,7 +75,7 @@ ASSET sprite SPR_GEM3 "assets/gem3.bmp";
 #endif
 // Targets with a bitmap background layer draw this strip at half the camera
 // speed. Other targets bake the same clouds into the level tilemap.
-#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_DESKTOP
+#if P8_BG_PARALLAX
 ASSET sprite SPR_SKY "assets/sky.png";
 ASSET sprite SPR_SKY_FAR "assets/sky_far.png";
 ASSET sprite SPR_SKY_NEAR "assets/sky_near.png";
@@ -262,7 +263,7 @@ ENTITY Controller {
                 load_resource(tiled, MAP_LEVEL_2);
                 load_resource(sound, SFX_GEM);
                 set_tilemap(MAP_LEVEL_1);
-#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_DESKTOP
+#if P8_BG_PARALLAX
                 call(draw_sky);
 #endif
                 score = 0;
@@ -328,7 +329,7 @@ ENTITY Controller {
 #endif
             if (v0 == 0) {
                 clear_scene();
-#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_DESKTOP
+#if P8_BG_PARALLAX
                 call(draw_sky);
 #endif
                 unload_resource(tiled, MAP_LEVEL_2);
@@ -363,7 +364,7 @@ ENTITY Controller {
             if (v1 == 1) {
                 clear_scene();
                 set_tilemap(MAP_LEVEL_1);
-#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_DESKTOP
+#if P8_BG_PARALLAX
                 call(draw_sky);
 #endif
 #if MACONDO_POKEMINI
@@ -478,7 +479,7 @@ WORLD {
     fade_in(30);
     play_music(MUSIC_THEME);
     set_tilemap(MAP_LEVEL_1);
-#if MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_DESKTOP
+#if P8_BG_PARALLAX
     call(draw_sky);
 #endif
     spawn(Controller, 0, 0);

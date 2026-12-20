@@ -7,6 +7,7 @@ ROMBANKS := 16
 SRAMSIZE := 01
 SRC := src
 GENERATED_DIR ?= $(abspath ../../../build/exports/snes)
+FASTROM := 1
 
 include $(PVSNESLIB_HOME)/devkitsnes/snes_rules
 
@@ -24,22 +25,22 @@ src/sprite_assets.ps: $(GENERATED_DIR)/game_snes_gfx.h
 src/audio_assets.asm: src/audio_assets.ps $(GENERATED_DIR)/game_snes_audio_data.inc
 	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
 	$(CTF) $(GENERATED_DIR)/game_snes_audio_data.inc $(@:.asm=.asp) $@
-	@rm $(@:.asm=.asp)
+	@rm -f $(@:.asm=.asp)
 
 src/background_assets.asm: src/background_assets.ps $(GENERATED_DIR)/game_snes_bg_data.inc
 	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
 	$(CTF) $(GENERATED_DIR)/game_snes_bg_data.inc $(@:.asm=.asp) $@
-	@rm $(@:.asm=.asp)
+	@rm -f $(@:.asm=.asp)
 
 src/level_assets.asm: src/level_assets.ps $(GENERATED_DIR)/game_snes_level_data.inc
 	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
 	$(CTF) $(GENERATED_DIR)/game_snes_level_data.inc $(@:.asm=.asp) $@
-	@rm $(@:.asm=.asp)
+	@rm -f $(@:.asm=.asp)
 
 src/sprite_assets.asm: src/sprite_assets.ps $(GENERATED_DIR)/game_snes_gfx.h
 	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
 	$(CTF) $(GENERATED_DIR)/game_snes_gfx.h $(@:.asm=.asp) $@
-	@rm $(@:.asm=.asp)
+	@rm -f $(@:.asm=.asp)
 
 .PHONY: all buildActual clean
 

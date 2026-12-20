@@ -20,7 +20,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, put, rect, render_wav,
                          tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 CONFIG = HERE / 'config'
 
 # Original sprite colours.  Each 8x8 quadrant stays within three visible
@@ -1209,12 +1209,12 @@ def main():
     # needs more unique tiles than its 384-tile window holds, so this target
     # gets the flat two-tone variant defined above.
     tile_sheet(ASSETS / 'snes_tiles.png', SNES_TILES, TILE_COLORS)
-    tileset_json(MAPS / 'alder_tiles.tsj', 'alder_tiles', '../assets/alder_tiles.png',
+    tileset_json(MAPS / 'alder_tiles.tsj', 'alder_tiles', '../alder_tiles.png',
                  len(TILES), SOLID)
     tileset_json(MAPS / 'alder_tiles_gb.tsj', 'alder_tiles_gb',
-                 '../assets/gb/alder_tiles.png', len(TILES), SOLID)
+                 '../gb/alder_tiles.png', len(TILES), SOLID)
     tileset_json(MAPS / 'alder_tiles_snes.tsj', 'alder_tiles_snes',
-                 '../assets/snes_tiles.png', len(SNES_TILES), SOLID)
+                 '../snes_tiles.png', len(SNES_TILES), SOLID)
 
     village_full = village_map()
     interior_full = interior_map()

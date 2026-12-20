@@ -41,7 +41,7 @@ code-banked MMC3 profile and fits its fixed and banked windows.
 | Lynx | cursor-following 3×2 sprite window | `assets/sweep.png`, `board_*_lynx.json`, `.m8t` |
 | PCE, GBA, Genesis, SNES | full 6×5 sprite board | `assets/sweep.png` (SNES: `sweep_snes.png`), `board_*.json`, `.m8t` |
 | Desktop | ornate 16-tile HD backdrop + glossy HD sprites | `assets/hd/`, `assets/sweep_hd.png`, `assets/fonts/default.ttf`, `.wav` |
-| Wii / native framebuffer ports | pre-rendered Tiled board + full 6×5 colour sprites | `assets/sweep.png`, `maps/board_*.json`, colour sprites, `.wav` |
+| Wii / native framebuffer ports | pre-rendered Tiled board + full 6×5 colour sprites | `assets/sweep.png`, `assets/maps/board_*.json`, colour sprites, `.wav` |
 
 Wii, GameCube, NDS, 3DS, Switch, PS2, PSP, Xbox, Android, MS-DOS, PortMaster
 and WebAssembly use the default full-board branch. Sprite order for cursor and

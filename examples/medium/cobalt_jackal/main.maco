@@ -1,5 +1,5 @@
-﻿#include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_TMS && !MACO_SMS_GG && !MACONDO_C64
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // COBALT JACKAL
 // Original run-and-gun vertical slice (Contra-inspired, 256x240 design grid).
 //
@@ -26,7 +26,7 @@
 //   Desktop         : colour sprites + colour tiles + script-generated map
 //                     + WAV audio
 // ---------------------------------------------------------------------------
-#if MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_NGPC || MACONDO_GG || MACONDO_SMS
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_NGPC || MACONDO_GG || MACONDO_SMS || MACO_TMS || MACONDO_C64
 ASSET sprite SPR_PLAYER_IDLE "assets/gb/player_idle.bmp";
 ASSET sprite SPR_PLAYER_RUN1 "assets/gb/player_run1.bmp";
 ASSET sprite SPR_PLAYER_RUN2 "assets/gb/player_run2.bmp";
@@ -85,15 +85,15 @@ ASSET sprite SPR_MUZZLE "assets/muzzle.bmp";
 #if MACONDO_DESKTOP
 // The desktop VM gets solids from config/script_maps.maco, not Tiled JSON.
 ASSET tile TILE_LEVEL "assets/tiles.png";
-#elif MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_NGPC || MACONDO_GG || MACONDO_SMS
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_NGPC || MACONDO_GG || MACONDO_SMS || MACO_TMS || MACONDO_C64
 ASSET tile TILE_LEVEL "assets/gb/tiles.png";
-ASSET tiled MAP_LEVEL "maps/level_gb.json";
+ASSET tiled MAP_LEVEL "assets/maps/level_gb.json";
 #elif MACONDO_SNES
 ASSET tile TILE_LEVEL "assets/snes_tiles.png";
-ASSET tiled MAP_LEVEL "maps/level_snes.json";
+ASSET tiled MAP_LEVEL "assets/maps/level_snes.json";
 #else
 ASSET tile TILE_LEVEL "assets/tiles.png";
-ASSET tiled MAP_LEVEL "maps/level.json";
+ASSET tiled MAP_LEVEL "assets/maps/level.json";
 #endif
 
 #if MACONDO_LOW_RESOURCE

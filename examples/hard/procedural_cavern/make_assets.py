@@ -293,16 +293,18 @@ def main():
         write_bmp(ASSETS / name, rows, SPRITE_COLORS)
         write_bmp(gb / name, rows, mono_palette(rows))
         write_bmp(four / name, rows, four_color_palette(name, rows))
-    tileset(ASSETS / 'cave_tiles.png', HERE / 'cave_tiles.tsj', 'cave_tiles',
-            TILE_COLORS, 'assets/cave_tiles.png')
-    tileset(gb / 'cave_tiles.png', HERE / 'cave_tiles_gb.tsj', 'cave_tiles_gb',
-            MONO_TILE, 'assets/gb/cave_tiles.png')
-    tileset(four / 'cave_tiles.png', HERE / 'cave_tiles_4c.tsj', 'cave_tiles_4c',
-            TILE_4C, 'assets/4c/cave_tiles.png')
+    maps = ASSETS / 'maps'
+    maps.mkdir(parents=True, exist_ok=True)
+    tileset(ASSETS / 'cave_tiles.png', maps / 'cave_tiles.tsj', 'cave_tiles',
+            TILE_COLORS, '../cave_tiles.png')
+    tileset(gb / 'cave_tiles.png', maps / 'cave_tiles_gb.tsj', 'cave_tiles_gb',
+            MONO_TILE, '../gb/cave_tiles.png')
+    tileset(four / 'cave_tiles.png', maps / 'cave_tiles_4c.tsj', 'cave_tiles_4c',
+            TILE_4C, '../4c/cave_tiles.png')
     for variant, name in enumerate(('cave_a', 'cave_b')):
-        map_file(HERE / f'{name}.json', 'cave_tiles.tsj', variant)
-        map_file(HERE / f'{name}_gb.json', 'cave_tiles_gb.tsj', variant)
-        map_file(HERE / f'{name}_4c.json', 'cave_tiles_4c.tsj', variant)
+        map_file(maps / f'{name}.json', 'cave_tiles.tsj', variant)
+        map_file(maps / f'{name}_gb.json', 'cave_tiles_gb.tsj', variant)
+        map_file(maps / f'{name}_4c.json', 'cave_tiles_4c.tsj', variant)
     tones(ASSETS / 'theme.m8t', THEME_NOTES, 'cavern theme')
     tones(ASSETS / 'coin.m8t', COIN_NOTES, 'coin pickup')
     tones(ASSETS / 'hit.m8t', HIT_NOTES, 'damage')

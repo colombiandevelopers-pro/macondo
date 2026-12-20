@@ -1,0 +1,138 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM
+// Bubble Pop Neo - Main entry point, global variables, static arrays, and WORLD setup.
+// Original arcade puzzle game inspired by Bust-a-Move / Puzzle Bobble (Neo Geo),
+// starring an animated gunner cat (CatGunner) across 5 progressive levels.
+// Compiles natively (AOT) for all 8/16/32/64-bit ports (!MACO_NANO && !MACO_DIRECT_ASM).
+
+#include "config/platform_assets.maco"
+
+// Global progression and HUD state
+int score = 0;
+int high_score = 0;
+int current_level = 0;
+int shots_fired = 0;
+int drop_interval = 7;
+int shots_needed = 7;
+int level_colors = 3;
+int ceiling_y = ARENA_TOP_Y;
+int game_state = STATE_TITLE;
+int state_timer = 0;
+int disp_lvl = 1;
+
+// Board statistics (updated only when the board changes)
+int board_count = 0;
+int color_mask = 0;
+int danger_flag = 0;
+int pick_seed = 7;
+
+// Cannon and bubble chamber state
+int aim_angle = 0;
+int cur_bubble_color = BUBBLE_RED;
+int next_bubble_color = BUBBLE_BLUE;
+int bubble_in_flight = 0;
+int shot_timer = 0;
+int hurry_flag = 0;
+int hurry_secs = 0;
+
+// CatGunner animation state machine
+int cat_anim_state = CAT_IDLE;
+int cat_anim_timer = 0;
+int cat_shoot_timer = 0;
+int cat_cheer_timer = 0;
+
+// Flying bubble fixed-point (x16) state: center coordinates in logical pixels
+int fb_x_fp = 0;
+int fb_y_fp = 0;
+int fb_vx_fp = 0;
+int fb_vy_fp = 0;
+int fb_color = BUBBLE_RED;
+
+// FX spawn payload (logical center coordinates) and per-shot FX budget
+int fx_x = 0;
+int fx_y = 0;
+int fx_color = BUBBLE_RED;
+int fx_mode = 0;
+int fx_left = 0;
+
+// Landing / resolution state
+int snap_col = 0;
+int snap_row = 0;
+int drop_count = 0;
+
+// Grid / BFS / shared scratch registers (keeps 16-bit global count <= 64)
+int g_col = 0;
+int g_row = 0;
+int g_val = 0;
+int g_idx = 0;
+int q_head = 0;
+int q_tail = 0;
+int tmp_c = 0;
+int tmp_r = 0;
+int tmp_i = 0;
+int tmp_j = 0;
+int tmp_v = 0;
+int tmp_x = 0;
+int tmp_y = 0;
+int tmp_ok = 0;
+int tmp_n = 0;
+
+#if !BPN_COMPACT
+// Cached aiming guide path for the dotted trajectory line (16/32/64-bit/Desktop).
+int guide_angle = -999;
+int guide_ver = -1;
+int guide_n = 0;
+#endif
+
+// Static fixed-size arrays (56 cells on GB/NGPC/GBA <= 64-cell hardware budget):
+// - grid_l[8] + grid_r[8] = full 8x8 hex grid (4 cells/int, 3 bits/cell, 0..5)
+// - vis_row[8]            = full 8x8 visited bitmask (8 bits/row)
+// - bfs_q[32]             = full 64-entry iterative BFS queue (2 indices/int)
+int grid_l[8];
+int grid_r[8];
+int vis_row[8];
+int bfs_q[32];
+#if !BPN_COMPACT
+int guide_pos[20];
+int cells[64];
+int occ_mask[8];
+#endif
+
+// Ordered helper modules (all FUNCTION blocks must precede ENTITY and WORLD)
+#include "gameplay/01_hex_grid.maco"
+#include "data/levels_data.maco"
+#include "gameplay/02_match_and_drop.maco"
+
+// Ordered entity modules
+// Type 0 is a never-spawned null actor: the native runtime treats an active
+// type-0 entity on a tiled map as a platformer player, so keeping it idle
+// prevents physics/camera hijacking on every native platform (GB, SNES,
+// NGPC, GBA, Genesis, PS1 and Desktop).
+#include "gameplay/03_cat_and_launcher.maco"
+#include "gameplay/04_flying_bubble.maco"
+#include "gameplay/05_falling_fx.maco"
+
+WORLD {
+    restore_var(high_score);
+    if (high_score < 0) {
+        high_score = 0;
+    }
+    set_fade_color(24, 20, 40);
+#if MACO_FULL_ARRAYS && !MACONDO_PS1
+    draw_background(SPR_ARENA_BG);
+#else
+    set_tilemap(MAP_ARENA);
+#endif
+    fade_in(16);
+    play_music(MUSIC_THEME);
+    spawn(CatGunner, CAT_X, CAT_Y);
+    spawn(BubbleLauncher, LAUNCHER_X, LAUNCHER_Y);
+    spawn(CurrentBubble, LAUNCHER_X, LAUNCHER_Y);
+    spawn(NextBubble, NEXT_X, NEXT_Y);
+#if BPN_COMPACT
+    spawn(AimDot, LAUNCHER_X, LAUNCHER_Y - 28);
+#endif
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif

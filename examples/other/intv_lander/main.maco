@@ -18,8 +18,10 @@ ENTITY Lander {
             draw_text("VECTREX", 140, 56);
 #elif MACONDO_INTV
             draw_text("INTELLIVISION", 100, 56);
-#else
+#elif MACONDO_ATARI2600
             draw_text("ATARI 2600", 120, 56);
+#else
+            draw_text("MACONDO", 132, 56);
 #endif
 #if MACONDO_INTV
             draw_text("HOLD FIRE THRUST", 32, 96);

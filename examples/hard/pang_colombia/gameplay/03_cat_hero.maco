@@ -1,0 +1,646 @@
+// Pang Colombia - 03: CatHero entity (movement, ladder climbing, 5 animations,
+// shooting, shield aura, global state machine, and HUD).
+
+ENTITY CatHero {
+    ON_CREATE {
+        cat_x_fp = CAT_START_X * 16;
+        cat_y_fp = (GROUND_Y - 8) * 16;
+        tmp_x = cat_x_fp / 16;
+        tmp_y = cat_y_fp / 16;
+        call(pack_pos_spr);
+        x = tmp_x;
+        y = tmp_y + CAM_OFF_Y;
+        graph = SPR_CAT_WALK_0;
+    }
+
+    ON_UPDATE {
+        frame_tick += 1;
+        if (invuln_timer > 0) {
+            invuln_timer -= 1;
+        }
+
+        // SNES & Desktop draw platforms, ladders, blocks, ropes, and shield aura
+#if !PC_COMPACT
+        if (game_state == STATE_PLAYING) {
+            call(draw_arena_sprites);
+        }
+        if (game_state == STATE_CLEAR) {
+            call(draw_arena_sprites);
+        }
+        if (game_state == STATE_LOST_LIFE) {
+            call(draw_arena_sprites);
+        }
+#endif
+
+        // ================= MENU STATE =================
+        if (game_state == STATE_MENU) {
+            cat_tick += 1;
+            cat_state = CAT_WALK;
+            if (((frame_tick / 90) % 2) == 0) {
+                cat_dir = 0;
+                cat_x_fp += 8;
+                if (cat_x_fp > (WALL_RIGHT - 20) * 16) {
+                    cat_x_fp = (WALL_RIGHT - 20) * 16;
+                }
+            } else {
+                cat_dir = 1;
+                cat_x_fp -= 8;
+                if (cat_x_fp < (WALL_LEFT + 20) * 16) {
+                    cat_x_fp = (WALL_LEFT + 20) * 16;
+                }
+            }
+            // Browse unlocked Colombian destinations with LEFT/RIGHT
+            if (key_pressed(RIGHT)) {
+                if (current_level < unlocked_level - 1) {
+                    current_level += 1;
+                    call(select_level_bg);
+                }
+            }
+            if (key_pressed(LEFT)) {
+                if (current_level > 0) {
+                    current_level -= 1;
+                    call(select_level_bg);
+                }
+            }
+#if MACONDO_GB
+            draw_text("PANG COLOMBIA", 48, 42);
+            draw_text("HI", 96, 84);
+            draw_var(high_score, 144, 84);
+            draw_text("STG", 96, 112);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 160, 112);
+            draw_text("PRESS A", 96, 154);
+#elif PC_COMPACT
+            draw_text("PANG COLOMBIA", 28, 28);
+            draw_text("HI", 48, 52);
+            draw_var(high_score, 72, 52);
+            draw_text("STG", 48, 68);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 80, 68);
+            draw_text("PRESS A", 52, 96);
+#elif MACONDO_SNES
+            draw_text("PANG COLOMBIA", 104, 54);
+            draw_text("GATO ARPONERO", 104, 74);
+            draw_text("HI", 120, 108);
+            draw_var(high_score, 148, 108);
+            draw_text("STAGE", 112, 132);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 166, 132);
+            draw_text("PRESS A / START", 96, 162);
+#else
+            draw_text("PANG COLOMBIA", 108, 56);
+            draw_text("GATO ARPONERO", 108, 74);
+            draw_text("HI", 124, 108);
+            draw_var(high_score, 150, 108);
+            draw_text("STAGE", 114, 130);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 166, 130);
+            draw_text("/10", 182, 130);
+            draw_text("PRESS SPACE / ENTER", 84, 162);
+#endif
+            tmp_ok = 0;
+            if (key_pressed(FIRE)) {
+                tmp_ok = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_ok = 1;
+            }
+            if (tmp_ok == 1) {
+                fade_out(10);
+                score = 0;
+                lives = 3;
+                weapon_type = WPN_SIMPLE;
+                shield_active = 0;
+                call(start_stage);
+                game_state = STATE_INTRO;
+                state_timer = 90;
+                fade_in(10);
+            }
+        }
+
+        // ================= DESTINATION INTRO (1/10 .. 10/10) =================
+        if (game_state == STATE_INTRO) {
+            cat_state = CAT_CHEER;
+            tmp_v = current_level + 1;
+#if MACONDO_GB
+            draw_text("DESTINO", 80, 62);
+            draw_var(tmp_v, 192, 62);
+            draw_text("/10", 208, 62);
+#elif PC_COMPACT
+            draw_text("DESTINO", 36, 48);
+            draw_var(tmp_v, 96, 48);
+            draw_text("/10", 108, 48);
+#else
+            draw_text("DESTINO", 108, 82);
+            draw_var(tmp_v, 186, 82);
+            draw_text("/10", 204, 82);
+#endif
+#if MACONDO_GB
+            if (current_level == 0) {
+                draw_text("CANO CRISTALES", 48, 98);
+                draw_text("META", 128, 118);
+            }
+            if (current_level == 1) {
+                draw_text("PIEDRA PENOL", 64, 98);
+                draw_text("ANTIOQUIA", 88, 118);
+            }
+            if (current_level == 2) {
+                draw_text("VALLE COCORA", 64, 98);
+                draw_text("QUINDIO", 104, 118);
+            }
+            if (current_level == 3) {
+                draw_text("MURALLAS", 96, 98);
+                draw_text("CARTAGENA", 88, 118);
+            }
+            if (current_level == 4) {
+                draw_text("LA TATACOA", 80, 98);
+                draw_text("HUILA", 120, 118);
+            }
+            if (current_level == 5) {
+                draw_text("CIUDAD PERDIDA", 48, 98);
+                draw_text("SIERRA NEVADA", 56, 118);
+            }
+            if (current_level == 6) {
+                draw_text("LAS LAJAS", 88, 98);
+                draw_text("NARINO", 112, 118);
+            }
+            if (current_level == 7) {
+                draw_text("PUNTA GALLINAS", 48, 98);
+                draw_text("LA GUAJIRA", 80, 118);
+            }
+            if (current_level == 8) {
+                draw_text("NEVADO RUIZ", 72, 98);
+                draw_text("CALDAS/TOLIMA", 56, 118);
+            }
+            if (current_level == 9) {
+                draw_text("BARICHARA", 88, 98);
+                draw_text("SANTANDER", 88, 118);
+            }
+#elif PC_COMPACT
+            if (current_level == 0) {
+                draw_text("CANO CRISTALES", 24, 72);
+                draw_text("META", 64, 86);
+            }
+            if (current_level == 1) {
+                draw_text("PIEDRA PENOL", 32, 72);
+                draw_text("ANTIOQUIA", 44, 86);
+            }
+            if (current_level == 2) {
+                draw_text("VALLE COCORA", 32, 72);
+                draw_text("QUINDIO", 52, 86);
+            }
+            if (current_level == 3) {
+                draw_text("MURALLAS", 48, 72);
+                draw_text("CARTAGENA", 44, 86);
+            }
+            if (current_level == 4) {
+                draw_text("LA TATACOA", 40, 72);
+                draw_text("HUILA", 60, 86);
+            }
+            if (current_level == 5) {
+                draw_text("CIUDAD PERDIDA", 24, 72);
+                draw_text("SIERRA NEVADA", 28, 86);
+            }
+            if (current_level == 6) {
+                draw_text("LAS LAJAS", 44, 72);
+                draw_text("NARINO", 56, 86);
+            }
+            if (current_level == 7) {
+                draw_text("PUNTA GALLINAS", 24, 72);
+                draw_text("LA GUAJIRA", 40, 86);
+            }
+            if (current_level == 8) {
+                draw_text("NEVADO RUIZ", 36, 72);
+                draw_text("CALDAS/TOLIMA", 28, 86);
+            }
+            if (current_level == 9) {
+                draw_text("BARICHARA", 44, 72);
+                draw_text("SANTANDER", 44, 86);
+            }
+#elif MACONDO_SNES
+            if (current_level == 0) {
+                draw_text("CANO CRISTALES", 104, 108);
+                draw_text("META", 144, 128);
+            }
+            if (current_level == 1) {
+                draw_text("PIEDRA DEL PENOL", 96, 108);
+                draw_text("ANTIOQUIA", 124, 128);
+            }
+            if (current_level == 2) {
+                draw_text("VALLE DE COCORA", 100, 108);
+                draw_text("QUINDIO", 132, 128);
+            }
+            if (current_level == 3) {
+                draw_text("CIUDAD AMURALLADA", 92, 108);
+                draw_text("CARTAGENA", 124, 128);
+            }
+            if (current_level == 4) {
+                draw_text("DESIERTO TATACOA", 96, 108);
+                draw_text("HUILA", 140, 128);
+            }
+            if (current_level == 5) {
+                draw_text("CIUDAD PERDIDA", 104, 108);
+                draw_text("SIERRA NEVADA", 108, 128);
+            }
+            if (current_level == 6) {
+                draw_text("LAS LAJAS", 124, 108);
+                draw_text("NARINO", 136, 128);
+            }
+            if (current_level == 7) {
+                draw_text("PUNTA GALLINAS", 104, 108);
+                draw_text("LA GUAJIRA", 120, 128);
+            }
+            if (current_level == 8) {
+                draw_text("NEVADO DEL RUIZ", 100, 108);
+                draw_text("CALDAS / TOLIMA", 100, 128);
+            }
+            if (current_level == 9) {
+                draw_text("BARICHARA", 124, 108);
+                draw_text("SANTANDER", 124, 128);
+            }
+#else
+            if (current_level == 0) {
+                draw_text("CANO CRISTALES", 104, 112);
+                draw_text("META", 144, 130);
+            }
+            if (current_level == 1) {
+                draw_text("PIEDRA DEL PENOL", 96, 112);
+                draw_text("ANTIOQUIA", 124, 130);
+            }
+            if (current_level == 2) {
+                draw_text("VALLE DE COCORA", 100, 112);
+                draw_text("QUINDIO", 132, 130);
+            }
+            if (current_level == 3) {
+                draw_text("CIUDAD AMURALLADA", 92, 112);
+                draw_text("CARTAGENA", 124, 130);
+            }
+            if (current_level == 4) {
+                draw_text("DESIERTO TATACOA", 96, 112);
+                draw_text("HUILA", 140, 130);
+            }
+            if (current_level == 5) {
+                draw_text("CIUDAD PERDIDA", 104, 112);
+                draw_text("SIERRA NEVADA", 108, 130);
+            }
+            if (current_level == 6) {
+                draw_text("SANTUARIO LAS LAJAS", 84, 112);
+                draw_text("NARINO", 136, 130);
+            }
+            if (current_level == 7) {
+                draw_text("PUNTA GALLINAS", 104, 112);
+                draw_text("LA GUAJIRA", 120, 130);
+            }
+            if (current_level == 8) {
+                draw_text("NEVADO DEL RUIZ", 100, 112);
+                draw_text("CALDAS / TOLIMA", 100, 130);
+            }
+            if (current_level == 9) {
+                draw_text("BARICHARA", 124, 112);
+                draw_text("SANTANDER", 124, 130);
+            }
+#endif
+            state_timer -= 1;
+            if (key_pressed(FIRE)) {
+                state_timer = 0;
+            }
+            if (state_timer <= 0) {
+                game_state = STATE_PLAYING;
+                cat_state = CAT_WALK;
+                frame_tick = 0;
+            }
+        }
+
+        // ================= PLAYING STATE =================
+        if (game_state == STATE_PLAYING) {
+            // 99-second arcade countdown clock
+            if ((frame_tick % 60) == 0) {
+                if (stage_timer > 0) {
+                    stage_timer -= 1;
+                }
+                if (stage_timer == 0) {
+                    call(damage_cat);
+                }
+            }
+            if (freeze_timer > 0) {
+                freeze_timer -= 1;
+            }
+            if (cat_shoot_cd > 0) {
+                cat_shoot_cd -= 1;
+            }
+
+            // Horizontal movement
+            tmp_n = 0;
+            if (key_down(LEFT)) {
+                cat_x_fp -= CAT_SPEED_FP;
+                cat_dir = 1;
+                tmp_n = 1;
+            }
+            if (key_down(RIGHT)) {
+                cat_x_fp += CAT_SPEED_FP;
+                cat_dir = 0;
+                tmp_n = 1;
+            }
+            if (cat_x_fp < (WALL_LEFT + 8) * 16) {
+                cat_x_fp = (WALL_LEFT + 8) * 16;
+            }
+            if (cat_x_fp > (WALL_RIGHT - 8) * 16) {
+                cat_x_fp = (WALL_RIGHT - 8) * 16;
+            }
+
+            // Ladder climbing & platform gravity
+            tmp_x = cat_x_fp / 16;
+            tmp_y = cat_y_fp / 16;
+            call(is_on_ladder);
+            if (tmp_ok == 1) {
+                if (key_down(UP)) {
+                    cat_climbing = 1;
+                    cat_y_fp -= 24;
+                    tmp_n = 2;
+                }
+                if (key_down(DOWN)) {
+                    cat_climbing = 1;
+                    cat_y_fp += 24;
+                    tmp_n = 2;
+                }
+            } else {
+                cat_climbing = 0;
+            }
+
+            // Snap to platform / ground when not actively climbing
+            if (cat_climbing == 0) {
+                tmp_x = cat_x_fp / 16;
+                tmp_y = (cat_y_fp / 16) + 8;
+                call(find_cat_support_y);
+                tmp_w = tmp_v * 16;
+                if (cat_y_fp < tmp_w) {
+                    cat_y_fp += 32;
+                    if (cat_y_fp > tmp_w) {
+                        cat_y_fp = tmp_w;
+                    }
+                } else {
+                    cat_y_fp = tmp_w;
+                }
+            }
+            if (cat_y_fp < (CEIL_Y + 8) * 16) {
+                cat_y_fp = (CEIL_Y + 8) * 16;
+            }
+            if (cat_y_fp > (GROUND_Y - 8) * 16) {
+                cat_y_fp = (GROUND_Y - 8) * 16;
+            }
+
+            // Fire harpoon!
+            if (key_pressed(FIRE)) {
+                if (cat_shoot_cd == 0) {
+                    call(fire_harpoon);
+                }
+            }
+
+            // CatHero animation selection
+            if (cat_shoot_cd > 2) {
+                cat_state = CAT_SHOOT;
+            } else {
+                if (tmp_n == 2) {
+                    cat_state = CAT_CLIMB;
+                    cat_tick += 1;
+                } else {
+                    if (tmp_n == 1) {
+                        cat_state = CAT_WALK;
+                        cat_tick += 1;
+                    } else {
+                        cat_state = CAT_WALK;
+                        cat_tick = 0;
+                    }
+                }
+            }
+
+            // Check victory condition for this Colombian destination!
+            if (active_balls <= 0) {
+                score += stage_timer * 10;
+                if (score > high_score) {
+                    high_score = score;
+                }
+                if (current_level + 2 > unlocked_level) {
+                    if (current_level + 2 <= TOTAL_LEVELS) {
+                        unlocked_level = current_level + 2;
+                    } else {
+                        unlocked_level = TOTAL_LEVELS;
+                    }
+                }
+                save_var(high_score);
+                save_var(unlocked_level);
+                play_sound(SFX_POWERUP);
+                cat_state = CAT_CHEER;
+                game_state = STATE_CLEAR;
+                state_timer = 100;
+            }
+
+#if MACONDO_GB
+            draw_text("L", 16, 0);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 32, 0);
+            draw_text("P", 64, 0);
+            draw_var(score, 80, 0);
+            draw_text("T", 176, 0);
+            draw_var(stage_timer, 192, 0);
+            draw_text("C", 256, 0);
+            draw_var(lives, 272, 0);
+#elif PC_COMPACT
+            draw_text("L", 0, 0);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 8, 0);
+            draw_text("P", 32, 0);
+            draw_var(score, 40, 0);
+            draw_text("T", 92, 0);
+            draw_var(stage_timer, 100, 0);
+            draw_text("C", 132, 0);
+            draw_var(lives, 140, 0);
+#elif MACONDO_SNES
+            draw_text("LVL", 8, 2);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 36, 2);
+            draw_text("PTS", 68, 2);
+            draw_var(score, 98, 2);
+            draw_text("TIME", 168, 2);
+            draw_var(stage_timer, 206, 2);
+            draw_text("CAT", 248, 2);
+            draw_var(lives, 278, 2);
+            if (freeze_timer > 0) {
+                draw_text("FREEZE!", 128, 24);
+            } else {
+                if (weapon_type == WPN_DOUBLE) {
+                    draw_text("2X HARP", 124, 24);
+                }
+                if (weapon_type == WPN_HOOK) {
+                    draw_text("HOOK", 138, 24);
+                }
+            }
+#else
+            draw_text("LVL", 42, 10);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 70, 10);
+            draw_text("/10", 86, 10);
+            draw_text("PTS", 118, 10);
+            draw_var(score, 148, 10);
+            draw_text("TIME", 198, 10);
+            draw_var(stage_timer, 234, 10);
+            draw_text("CAT", 258, 10);
+            draw_var(lives, 282, 10);
+            if (freeze_timer > 0) {
+                draw_text("FREEZE!", 134, 26);
+            } else {
+                if (weapon_type == WPN_DOUBLE) {
+                    draw_text("2X HARPOON", 122, 26);
+                }
+                if (weapon_type == WPN_HOOK) {
+                    draw_text("HOOK CLAW", 126, 26);
+                }
+            }
+            if (shield_active == 1) {
+                draw_text("SOMBRERO!", 128, 218);
+            }
+#endif
+        }
+
+        // ================= LEVEL CLEAR =================
+        if (game_state == STATE_CLEAR) {
+            cat_state = CAT_CHEER;
+#if MACONDO_GB
+            draw_text("NIVEL LISTO!", 48, 84);
+#elif PC_COMPACT
+            draw_text("NIVEL LISTO!", 32, 64);
+#else
+            draw_text("NIVEL COMPLETADO!", 92, 104);
+#endif
+            state_timer -= 1;
+            if (state_timer <= 0) {
+                fade_out(10);
+                current_level += 1;
+                if (current_level >= TOTAL_LEVELS) {
+                    game_state = STATE_VICTORY;
+                    state_timer = 240;
+                } else {
+                    call(start_stage);
+                    game_state = STATE_INTRO;
+                    state_timer = 90;
+                }
+                fade_in(10);
+            }
+        }
+
+        // ================= LOST LIFE =================
+        if (game_state == STATE_LOST_LIFE) {
+            cat_state = CAT_HURT;
+#if MACONDO_GB
+            draw_text("MIAU!", 112, 84);
+#elif PC_COMPACT
+            draw_text("MIAU!", 60, 64);
+#else
+            draw_text("MIAU! CUIDADO", 108, 104);
+#endif
+            state_timer -= 1;
+            if (state_timer <= 0) {
+                fade_out(10);
+                if (lives <= 0) {
+                    save_var(high_score);
+                    game_state = STATE_GAME_OVER;
+                    state_timer = 0;
+                } else {
+                    call(start_stage);
+                    game_state = STATE_INTRO;
+                    state_timer = 65;
+                }
+                fade_in(10);
+            }
+        }
+
+        // ================= GAME OVER =================
+        if (game_state == STATE_GAME_OVER) {
+            cat_state = CAT_HURT;
+#if MACONDO_GB
+            draw_text("GAME OVER", 80, 72);
+            draw_text("PTS", 96, 106);
+            draw_var(score, 144, 106);
+            draw_text("PRESS A", 96, 144);
+#elif PC_COMPACT
+            draw_text("GAME OVER", 44, 48);
+            draw_text("PTS", 48, 72);
+            draw_var(score, 80, 72);
+            draw_text("PRESS A", 52, 100);
+#else
+            draw_text("GAME OVER", 122, 86);
+            draw_text("SCORE", 112, 114);
+            draw_var(score, 166, 114);
+            draw_text("HI", 126, 134);
+            draw_var(high_score, 152, 134);
+            draw_text("PRESS A / ENTER", 100, 164);
+#endif
+            tmp_ok = 0;
+            if (key_pressed(FIRE)) {
+                tmp_ok = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_ok = 1;
+            }
+            if (tmp_ok == 1) {
+                fade_out(10);
+                current_level = 0;
+                call(select_level_bg);
+                game_state = STATE_MENU;
+                fade_in(10);
+            }
+        }
+
+        // ================= VICTORY (10/10 COLOMBIA!) =================
+        if (game_state == STATE_VICTORY) {
+            cat_state = CAT_CHEER;
+#if MACONDO_GB
+            draw_text("CAMPEON!", 96, 62);
+            draw_text("COLOMBIA 10/10", 48, 92);
+            draw_var(score, 112, 122);
+            draw_text("PRESS A", 96, 152);
+#elif PC_COMPACT
+            draw_text("CAMPEON!", 48, 42);
+            draw_text("COLOMBIA 10/10", 24, 64);
+            draw_var(score, 58, 86);
+            draw_text("PRESS A", 52, 108);
+#else
+            draw_text("FELICITACIONES!", 100, 68);
+            draw_text("COLOMBIA 10/10", 104, 96);
+            draw_text("SCORE", 112, 126);
+            draw_var(score, 166, 126);
+            draw_text("PRESS A / ENTER", 100, 162);
+#endif
+            tmp_ok = 0;
+            if (key_pressed(FIRE)) {
+                tmp_ok = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_ok = 1;
+            }
+            if (tmp_ok == 1) {
+                fade_out(10);
+                current_level = 0;
+                call(select_level_bg);
+                game_state = STATE_MENU;
+                fade_in(10);
+            }
+        }
+
+        // Update CatHero sprite, flip, invulnerability blink, and screen position
+        call(update_cat_sprite);
+        if (game_state == STATE_PLAYING) {
+            if (invuln_timer > 0) {
+                if ((invuln_timer % 4) == 0) {
+                    graph = 0;
+                }
+            }
+        }
+        flip = cat_dir;
+        tmp_x = cat_x_fp / 16;
+        tmp_y = cat_y_fp / 16;
+        call(pack_pos_spr);
+        x = tmp_x;
+        y = tmp_y + CAM_OFF_Y;
+    }
+}

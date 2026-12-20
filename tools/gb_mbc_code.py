@@ -125,6 +125,21 @@ def _split_generated_source(c_text: str):
         globals_lines.append(line)
         i += 1
 
+    # The script math LUT helpers are emitted as static functions in the
+    # globals section. Banked event functions call them, so give them external
+    # linkage in bank 0 and declare them in the shared header.
+    math_prototypes = {
+        'maco_sin': 'extern int16_t maco_sin(int16_t degrees);',
+        'maco_cos': 'extern int16_t maco_cos(int16_t degrees);',
+        'maco_atan2': 'extern int16_t maco_atan2(int16_t y, int16_t x);',
+    }
+    for idx, line in enumerate(globals_lines):
+        for fn, proto in math_prototypes.items():
+            if line.startswith(f'static int16_t {fn}('):
+                globals_lines[idx] = line[len('static '):]
+                if proto not in extern_lines:
+                    extern_lines.append(proto)
+
     while i < n:
         line = lines[i]
         m_def = _FUNC_DEF_RE.match(line)

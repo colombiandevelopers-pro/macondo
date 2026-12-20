@@ -1,0 +1,797 @@
+// Colombia Slider - 02: Entities (PlatformGuard, TileCursor, SlidingPiece,
+// SparkleFX). Peak simultaneous entities: 4 (<=8 GB/NGPC, <=32 SNES, <=4096 PC).
+// All draw_text / draw_var / draw_string calls live inside ON_UPDATE so menus
+// never leak stale HUD entries.
+
+ENTITY PlatformGuard {
+    ON_UPDATE {
+        v0 = 0;
+    }
+}
+
+ENTITY TileCursor {
+    ON_CREATE {
+        graph = 0;
+        v0 = 0;
+    }
+
+    ON_UPDATE {
+        frame_tick += 1;
+        if (frame_tick >= 60) {
+            frame_tick = 0;
+            if (game_state == STATE_PLAYING) {
+                if (timer_sec < 999) {
+                    timer_sec += 1;
+                }
+            }
+        }
+        disp_lvl = current_level + 1;
+
+        // Always sync tile-based board when dirty on Desktop / GB / NGPC
+#if CS_TIER_DESKTOP
+        if (board_dirty == 1) {
+            call(puzzle_render_desktop);
+        }
+#elif IS_OVERLAY_PORT
+        if (board_dirty == 1) {
+            call(puzzle_render_overlay);
+        }
+#endif
+
+        // ============================================================
+        // STATE: TITLE
+        // ============================================================
+        if (game_state == STATE_TITLE) {
+#if CS_TIER_SPRITE
+            call(puzzle_draw_snes_board);
+            draw_text("COLOMBIA SLIDER", 60, 8);
+            draw_text("10 ANIME LANDSCAPES", 44, 24);
+            draw_text("A/START: PLAY", 84, 200);
+            draw_text("BEST LVL:", 84, 218);
+            draw_var(unlocked_level, 180, 218);
+#elif MACONDO_GB
+            draw_text("COLOMBIA SLIDER", 16, 0);
+            draw_text("PRESS A/START", 32, 14);
+#elif CS_TIER_OVERLAY
+            draw_text("COLOMBIA SLIDER", 20, 0);
+            draw_text("10 LANDSCAPES", 28, 8);
+            draw_text("PRESS A / OPT", 28, 16);
+#else
+            draw_text("COLOMBIA", 236, 40);
+            draw_text("SLIDER", 244, 52);
+            draw_text("10 PAISAJES", 230, 80);
+            draw_text("A/SPC:PLAY", 230, 118);
+            draw_text("B/X:PREVIEW", 230, 134);
+            draw_text("MAX LVL", 230, 168);
+            draw_var(unlocked_level, 294, 168);
+            draw_text("COLOMBIA ANIME PUZZLE", 36, 12);
+#endif
+            // Slowly cycle showcase background landmark every ~4s on Title
+            if (frame_tick == 0) {
+                v1 += 1;
+                if (v1 >= 4) {
+                    v1 = 0;
+                    current_level = (current_level + 1) % TOTAL_LEVELS;
+                    board_dirty = 1;
+                }
+            }
+            tmp_btn = 0;
+            if (key_pressed(FIRE)) {
+                tmp_btn = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_btn = 1;
+            }
+            if (tmp_btn == 1) {
+#if MACONDO_SOUND_M8T
+                play_sound(SFX_SLIDE);
+#endif
+                current_level = unlocked_level - 1;
+                if (current_level < 0) {
+                    current_level = 0;
+                }
+                if (current_level >= TOTAL_LEVELS) {
+                    current_level = TOTAL_LEVELS - 1;
+                }
+#if MACONDO_DESKTOP
+                call(update_dest_name);
+#endif
+                board_dirty = 1;
+                game_state = STATE_SELECT;
+            }
+            return;
+        }
+
+        // ============================================================
+        // STATE: DESTINATION SELECT (1/10 .. 10/10 + 3x3 / 4x4 mode)
+        // ============================================================
+        if (game_state == STATE_SELECT) {
+#if CS_TIER_SPRITE
+            call(puzzle_draw_snes_board);
+            draw_text("DESTINO", 40, 8);
+            draw_var(disp_lvl, 120, 8);
+            draw_text("/10", 140, 8);
+            if (grid_mode == 3) {
+                draw_text("3X3 FACIL", 190, 8);
+            } else {
+                draw_text("4X4 CLASICO", 180, 8);
+            }
+            if (current_level == 0) {
+                draw_text("CANO CRISTALES", 80, 26);
+            }
+            if (current_level == 1) {
+                draw_text("PIEDRA PENOL", 88, 26);
+            }
+            if (current_level == 2) {
+                draw_text("VALLE COCORA", 88, 26);
+            }
+            if (current_level == 3) {
+                draw_text("CARTAGENA", 104, 26);
+            }
+            if (current_level == 4) {
+                draw_text("TATACOA DESERT", 80, 26);
+            }
+            if (current_level == 5) {
+                draw_text("CIUDAD PERDIDA", 80, 26);
+            }
+            if (current_level == 6) {
+                draw_text("LAS LAJAS", 104, 26);
+            }
+            if (current_level == 7) {
+                draw_text("PUNTA GALLINAS", 80, 26);
+            }
+            if (current_level == 8) {
+                draw_text("NEVADO RUIZ", 96, 26);
+            }
+            if (current_level == 9) {
+                draw_text("BARICHARA", 104, 26);
+            }
+            draw_text("L/R:TRIP B:MODE A:GO", 48, 212);
+#elif MACONDO_GB
+            draw_text("L", 0, 0);
+            draw_var(disp_lvl, 16, 0);
+            draw_text("/10", 48, 0);
+            if (grid_mode == 3) {
+                draw_text("3X3 FACIL", 128, 0);
+            } else {
+                draw_text("4X4 CLAS.", 128, 0);
+            }
+            if (current_level == 0) {
+                draw_text("CANO CRISTALES", 16, 14);
+            }
+            if (current_level == 1) {
+                draw_text("PIEDRA PENOL", 16, 14);
+            }
+            if (current_level == 2) {
+                draw_text("VALLE COCORA", 16, 14);
+            }
+            if (current_level == 3) {
+                draw_text("CARTAGENA", 16, 14);
+            }
+            if (current_level == 4) {
+                draw_text("TATACOA", 16, 14);
+            }
+            if (current_level == 5) {
+                draw_text("CIUDAD PERDIDA", 16, 14);
+            }
+            if (current_level == 6) {
+                draw_text("LAS LAJAS", 16, 14);
+            }
+            if (current_level == 7) {
+                draw_text("PUNTA GALLINAS", 16, 14);
+            }
+            if (current_level == 8) {
+                draw_text("NEVADO RUIZ", 16, 14);
+            }
+            if (current_level == 9) {
+                draw_text("BARICHARA", 16, 14);
+            }
+#elif CS_TIER_OVERLAY
+            draw_text("DEST", 8, 0);
+            draw_var(disp_lvl, 48, 0);
+            draw_text("/10", 64, 0);
+            if (grid_mode == 3) {
+                draw_text("3X3", 112, 0);
+            } else {
+                draw_text("4X4", 112, 0);
+            }
+            if (current_level == 0) {
+                draw_text("CANO CRISTALES", 8, 8);
+            }
+            if (current_level == 1) {
+                draw_text("PIEDRA PENOL", 8, 8);
+            }
+            if (current_level == 2) {
+                draw_text("VALLE COCORA", 8, 8);
+            }
+            if (current_level == 3) {
+                draw_text("CARTAGENA", 8, 8);
+            }
+            if (current_level == 4) {
+                draw_text("TATACOA", 8, 8);
+            }
+            if (current_level == 5) {
+                draw_text("CIUDAD PERDIDA", 8, 8);
+            }
+            if (current_level == 6) {
+                draw_text("LAS LAJAS", 8, 8);
+            }
+            if (current_level == 7) {
+                draw_text("PUNTA GALLINAS", 8, 8);
+            }
+            if (current_level == 8) {
+                draw_text("NEVADO RUIZ", 8, 8);
+            }
+            if (current_level == 9) {
+                draw_text("BARICHARA", 8, 8);
+            }
+            draw_text("A:PLAY B:MODE", 24, 16);
+#else
+            draw_string(dest_name, 36, 12);
+            draw_text("DESTINO", 230, 36);
+            draw_var(disp_lvl, 286, 36);
+            draw_text("/10", 300, 36);
+            draw_text("MODO:", 230, 62);
+            if (grid_mode == 3) {
+                draw_text("3X3 FACIL", 230, 76);
+            } else {
+                draw_text("4X4 CLASICO", 230, 76);
+            }
+            draw_text("BEST", 230, 106);
+            best_disp = best_moves[current_level];
+            draw_var(best_disp, 278, 106);
+            draw_text("L/R:DESTINO", 230, 140);
+            draw_text("X:3X3/4X4", 230, 156);
+            draw_text("SPC:JUGAR", 230, 172);
+#endif
+            if (key_pressed(LEFT)) {
+                current_level -= 1;
+                if (current_level < 0) {
+                    current_level = TOTAL_LEVELS - 1;
+                }
+#if MACONDO_DESKTOP
+                call(update_dest_name);
+#endif
+#if MACONDO_SOUND_M8T
+                play_sound(SFX_SLIDE);
+#endif
+                board_dirty = 1;
+            }
+            if (key_pressed(RIGHT)) {
+                current_level += 1;
+                if (current_level >= TOTAL_LEVELS) {
+                    current_level = 0;
+                }
+#if MACONDO_DESKTOP
+                call(update_dest_name);
+#endif
+#if MACONDO_SOUND_M8T
+                play_sound(SFX_SLIDE);
+#endif
+                board_dirty = 1;
+            }
+            if (key_pressed(UP)) {
+                if (slide_step == 0) {
+                    slide_step = 1;
+                } else {
+                    slide_step = 0;
+                }
+#if MACONDO_SOUND_M8T
+                play_sound(SFX_SLIDE);
+#endif
+            }
+            if (key_pressed(ESC)) {
+                if (grid_mode == 3) {
+                    grid_mode = 4;
+                } else {
+                    grid_mode = 3;
+                }
+#if MACONDO_SOUND_M8T
+                play_sound(SFX_SLIDE);
+#endif
+            }
+            tmp_btn = 0;
+            if (key_pressed(FIRE)) {
+                tmp_btn = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_btn = 1;
+            }
+            if (tmp_btn == 1) {
+                seed_random(frame_tick + current_level * 37 + moves + 7);
+                call(puzzle_start_level);
+#if MACONDO_SOUND_M8T
+                play_sound(SFX_SLIDE);
+#endif
+            }
+            return;
+        }
+
+        // ============================================================
+        // STATE: PLAYING
+        // ============================================================
+        if (game_state == STATE_PLAYING) {
+            // Hold B (ESC) for clean full reference photo preview!
+            tmp_v = show_hint;
+            if (key_down(ESC)) {
+                show_hint = 1;
+            } else {
+                show_hint = 0;
+            }
+            if (show_hint != tmp_v) {
+                board_dirty = 1;
+            }
+
+            if (show_hint == 0) {
+                if (slide_active == 0) {
+                    if (move_cd > 0) {
+                        move_cd -= 1;
+                    }
+                    if (move_cd == 0) {
+                        tmp_ok = 0;
+                        if (key_down(LEFT)) {
+                            if (cursor_col > 0) {
+                                cursor_col -= 1;
+                                tmp_ok = 1;
+                            }
+                        }
+                        if (key_down(RIGHT)) {
+                            if (cursor_col < grid_mode - 1) {
+                                cursor_col += 1;
+                                tmp_ok = 1;
+                            }
+                        }
+                        if (key_down(UP)) {
+                            if (cursor_row > 0) {
+                                cursor_row -= 1;
+                                tmp_ok = 1;
+                            }
+                        }
+                        if (key_down(DOWN)) {
+                            if (cursor_row < grid_mode - 1) {
+                                cursor_row += 1;
+                                tmp_ok = 1;
+                            }
+                        }
+                        if (tmp_ok == 1) {
+                            move_cd = 9;
+                        }
+                    }
+                    if (key_pressed(FIRE)) {
+                        call(puzzle_try_slide);
+                    }
+                    if (key_pressed(ENTER)) {
+                        // Start/Enter returns to Destination Selector
+                        game_state = STATE_SELECT;
+                        board_dirty = 1;
+#if MACONDO_SOUND_M8T
+                        play_sound(SFX_SLIDE);
+#endif
+                        return;
+                    }
+                }
+            }
+
+#if CS_TIER_SPRITE
+            call(puzzle_draw_snes_board);
+            // Draw cursor 4 corner brackets (hidden during slide / preview!)
+            if (show_hint == 0) {
+                if (slide_active == 0) {
+                    if (grid_mode == 3) {
+                        tmp_x = SPR_BOARD_X3 + cursor_col * SPR_TILE_X * 2;
+                        tmp_j = cursor_row * 2;
+                        tmp_y = SPR_BOARD_Y3 + tmp_j * SPR_TILE_Y;
+#if MACONDO_SNES
+                        if (tmp_j >= 4) {
+                            tmp_y += 1;
+                        }
+#endif
+                    } else {
+                        tmp_x = SPR_BOARD_X + cursor_col * SPR_TILE_X * 2;
+                        tmp_j = cursor_row * 2;
+                        tmp_y = SPR_BOARD_Y + tmp_j * SPR_TILE_Y;
+#if MACONDO_SNES
+                        if (tmp_j >= 5) {
+                            tmp_y += 1;
+                        }
+#endif
+                    }
+                    tmp_ox = SPR_TILE_X;
+                    tmp_oy = SPR_TILE_Y;
+                    draw_sprite(SPR_CUR_TL, tmp_x, tmp_y);
+                    draw_sprite(SPR_CUR_TR, tmp_x + tmp_ox, tmp_y);
+                    draw_sprite(SPR_CUR_BL, tmp_x, tmp_y + tmp_oy);
+                    draw_sprite(SPR_CUR_BR, tmp_x + tmp_ox, tmp_y + tmp_oy);
+                }
+            }
+            if (show_hint == 1) {
+                draw_text("FOTO ORIGINAL", 80, 12);
+            } else {
+                draw_text("LVL", 40, 12);
+                draw_var(disp_lvl, 70, 12);
+                draw_text("MOV", 120, 12);
+                draw_var(moves, 152, 12);
+                draw_text("T", 210, 12);
+                draw_var(timer_sec, 224, 12);
+            }
+            draw_text("A:MOVE B:HINT ST:MENU", 44, 212);
+#elif MACONDO_GB
+            // Draw 4 corner brackets on GB (screen coords: world_y - 96 -> y=16..144)
+            if (show_hint == 0) {
+                if (slide_active == 0) {
+                    if (grid_mode == 3) {
+                        tmp_x = 32 + cursor_col * 32;
+                        tmp_y = 32 + cursor_row * 32;
+                    } else {
+                        tmp_x = 16 + cursor_col * 32;
+                        tmp_y = 16 + cursor_row * 32;
+                    }
+                    draw_sprite(SPR_CUR_TL, tmp_x + 8, tmp_y + 8);
+                    draw_sprite(SPR_CUR_TR, tmp_x + 24, tmp_y + 8);
+                    draw_sprite(SPR_CUR_BL, tmp_x + 8, tmp_y + 24);
+                    draw_sprite(SPR_CUR_BR, tmp_x + 24, tmp_y + 24);
+                }
+            }
+            if (show_hint == 1) {
+                draw_text("FOTO ORIGINAL", 32, 0);
+            } else {
+                draw_text("L", 0, 0);
+                draw_var(disp_lvl, 16, 0);
+                draw_text("M", 80, 0);
+                draw_var(moves, 96, 0);
+                draw_text("T", 192, 0);
+                draw_var(timer_sec, 208, 0);
+            }
+            draw_text("A:SLIDE B:FOTO", 32, 14);
+#elif CS_TIER_OVERLAY
+            // Draw 4 corner brackets on overlay targets (screen coords)
+            if (show_hint == 0) {
+                if (slide_active == 0) {
+                    if (grid_mode == 3) {
+                        tmp_x = 32 + cursor_col * 32;
+                        tmp_y = 40 + cursor_row * 32;
+                    } else {
+                        tmp_x = 16 + cursor_col * 32;
+                        tmp_y = 24 + cursor_row * 32;
+                    }
+                    draw_sprite(SPR_CUR_TL, tmp_x + 8, tmp_y + 8);
+                    draw_sprite(SPR_CUR_TR, tmp_x + 24, tmp_y + 8);
+                    draw_sprite(SPR_CUR_BL, tmp_x + 8, tmp_y + 24);
+                    draw_sprite(SPR_CUR_BR, tmp_x + 24, tmp_y + 24);
+                }
+            }
+            if (show_hint == 1) {
+                draw_text("FOTO ORIGINAL", 24, 0);
+            } else {
+                draw_text("L", 8, 0);
+                draw_var(disp_lvl, 16, 0);
+                draw_text("M", 48, 0);
+                draw_var(moves, 56, 0);
+                draw_text("T", 104, 0);
+                draw_var(timer_sec, 112, 0);
+            }
+            draw_text("A:SLD B:FOTO ST:MENU", 0, 12);
+#else
+            // Desktop 192x192 (OFFSET_X=32, OFFSET_Y=32)
+            if (show_hint == 0) {
+                if (slide_active == 0) {
+                    if (grid_mode == 3) {
+                        tmp_x = OFFSET_X + cursor_col * 64;
+                        tmp_y = OFFSET_Y + cursor_row * 64;
+                        tmp_ox = 48;
+                    } else {
+                        tmp_x = OFFSET_X + cursor_col * 48;
+                        tmp_y = OFFSET_Y + cursor_row * 48;
+                        tmp_ox = 32;
+                    }
+                    draw_sprite(SPR_CUR_TL, tmp_x + 8, tmp_y + 8);
+                    draw_sprite(SPR_CUR_TR, tmp_x + tmp_ox + 8, tmp_y + 8);
+                    draw_sprite(SPR_CUR_BL, tmp_x + 8, tmp_y + tmp_ox + 8);
+                    draw_sprite(SPR_CUR_BR, tmp_x + tmp_ox + 8, tmp_y + tmp_ox + 8);
+                }
+            }
+            if (show_hint == 1) {
+                draw_text("FOTO ORIGINAL", 64, 12);
+            } else {
+                draw_string(dest_name, 36, 12);
+            }
+            draw_text("LVL", 230, 38);
+            draw_var(disp_lvl, 266, 38);
+            draw_text("/10", 284, 38);
+            draw_text("MOVES", 230, 64);
+            draw_var(moves, 276, 64);
+            draw_text("TIME", 230, 88);
+            draw_var(timer_sec, 276, 88);
+            draw_text("BEST", 230, 112);
+            best_disp = best_moves[current_level];
+            draw_var(best_disp, 276, 112);
+            draw_text("SPC:SLIDE", 230, 148);
+            draw_text("X:PREVIEW", 230, 164);
+            draw_text("ENT:MENU", 230, 180);
+#endif
+            return;
+        }
+
+        // ============================================================
+        // STATE: LEVEL CLEAR (clean reveal + sparkles)
+        // ============================================================
+        if (game_state == STATE_CLEAR) {
+            state_timer -= 1;
+#if CS_TIER_SPRITE
+            call(puzzle_draw_snes_board);
+            draw_text("COMPLETADO!", 88, 12);
+            draw_text("MOVES:", 68, 212);
+            draw_var(moves, 128, 212);
+            draw_text("T:", 172, 212);
+            draw_var(timer_sec, 192, 212);
+#elif MACONDO_GB
+            draw_text("PAISAJE LISTO!", 32, 0);
+            draw_text("M", 64, 14);
+            draw_var(moves, 80, 14);
+            draw_text("A:SIG", 160, 14);
+#elif CS_TIER_OVERLAY
+            draw_text("PAISAJE LISTO!", 24, 0);
+            draw_text("M", 32, 12);
+            draw_var(moves, 48, 12);
+            draw_text("A:SIGUIENTE", 72, 12);
+#else
+            draw_string(dest_name, 36, 12);
+            draw_text("LISTO!", 234, 46);
+            draw_text("MOVES", 234, 78);
+            draw_var(moves, 278, 78);
+            draw_text("TIME", 234, 102);
+            draw_var(timer_sec, 278, 102);
+            draw_text("A:SIG.", 234, 148);
+#endif
+            tmp_btn = 0;
+            if (key_pressed(FIRE)) {
+                tmp_btn = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_btn = 1;
+            }
+            if (state_timer <= 0) {
+                tmp_btn = 1;
+            }
+            if (tmp_btn == 1) {
+                destroy_entities(SparkleFX);
+                if (current_level < TOTAL_LEVELS - 1) {
+                    current_level += 1;
+                    call(puzzle_start_level);
+                } else {
+                    game_state = STATE_GALLERY;
+                    current_level = 0;
+                    state_timer = 0;
+#if MACONDO_DESKTOP
+                    call(update_dest_name);
+#endif
+                    board_dirty = 1;
+                    spawn(SparkleFX, 0, 0);
+                    spawn(SparkleFX, 1, 0);
+                }
+            }
+            return;
+        }
+
+        // ============================================================
+        // STATE: FINAL GALLERY (browse all 10 completed postcards!)
+        // ============================================================
+        if (game_state == STATE_GALLERY) {
+#if CS_TIER_SPRITE
+            call(puzzle_draw_snes_board);
+            draw_text("GALERIA COLOMBIA", 60, 12);
+            draw_var(disp_lvl, 200, 12);
+            draw_text("/10", 218, 12);
+            draw_text("L/R:VER  A:MENU", 68, 212);
+#elif MACONDO_GB
+            draw_text("GALERIA", 32, 0);
+            draw_var(disp_lvl, 160, 0);
+            draw_text("L/R A:MENU", 32, 14);
+#elif CS_TIER_OVERLAY
+            draw_text("GALERIA", 20, 0);
+            draw_var(disp_lvl, 92, 0);
+            draw_text("/10", 108, 0);
+            draw_text("L/R:VER A:MENU", 20, 12);
+#else
+            draw_string(dest_name, 36, 12);
+            draw_text("GALERIA", 230, 42);
+            draw_var(disp_lvl, 230, 62);
+            draw_text("/10", 248, 62);
+            draw_text("GRACIAS!", 230, 96);
+            draw_text("L/R:FOTO", 230, 144);
+            draw_text("A:MENU", 230, 164);
+#endif
+            if (key_pressed(LEFT)) {
+                current_level -= 1;
+                if (current_level < 0) {
+                    current_level = TOTAL_LEVELS - 1;
+                }
+#if MACONDO_DESKTOP
+                call(update_dest_name);
+#endif
+                board_dirty = 1;
+            }
+            if (key_pressed(RIGHT)) {
+                current_level += 1;
+                if (current_level >= TOTAL_LEVELS) {
+                    current_level = 0;
+                }
+#if MACONDO_DESKTOP
+                call(update_dest_name);
+#endif
+                board_dirty = 1;
+            }
+            tmp_btn = 0;
+            if (key_pressed(FIRE)) {
+                tmp_btn = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_btn = 1;
+            }
+            if (tmp_btn == 1) {
+                destroy_entities(SparkleFX);
+                game_state = STATE_SELECT;
+                board_dirty = 1;
+            }
+        }
+    }
+}
+
+ENTITY SlidingPiece {
+    // Animates smoothly across 4 frames from slide_from_idx to slide_to_idx,
+    // drawing the sliding tile (actual 2x2 art on SNES, sleek sliding frame
+    // on Desktop/GB/NGPC) before committing the swap into board[].
+    ON_CREATE {
+        graph = 0;
+        v0 = 0;
+    }
+
+    ON_UPDATE {
+        if (slide_active == 0) {
+            destroy();
+            return;
+        }
+        v0 += 1;
+        tmp_c = slide_from_idx % grid_mode;
+        tmp_r = slide_from_idx / grid_mode;
+
+#if CS_TIER_SPRITE
+        // Real 2x2 landscape sprite chunk sliding smoothly across 4 frames!
+        tmp_src_x = (slide_piece % grid_mode) * 2;
+        tmp_src_y = (slide_piece / grid_mode) * 2;
+        tmp_gy = 0;
+        while (tmp_gy < 2) {
+            tmp_gx = 0;
+            while (tmp_gx < 2) {
+                if (grid_mode == 3) {
+                    tmp_idx = (tmp_src_y + tmp_gy) * 6 + (tmp_src_x + tmp_gx);
+                    tmp_x = SPR_BOARD_X3 + (tmp_c * 2 + tmp_gx) * SPR_TILE_X + slide_dx * v0 * SPR_SLIDE_X;
+                    tmp_j = tmp_r * 2 + tmp_gy;
+                    tmp_y = SPR_BOARD_Y3 + tmp_j * SPR_TILE_Y + slide_dy * v0 * SPR_SLIDE_Y;
+#if MACONDO_SNES
+                    if (tmp_j >= 4) {
+                        tmp_y += 1;
+                    }
+#endif
+                } else {
+                    tmp_idx = (tmp_src_y + tmp_gy) * 8 + (tmp_src_x + tmp_gx);
+                    tmp_x = SPR_BOARD_X + (tmp_c * 2 + tmp_gx) * SPR_TILE_X + slide_dx * v0 * SPR_SLIDE_X;
+                    tmp_j = tmp_r * 2 + tmp_gy;
+                    tmp_y = SPR_BOARD_Y + tmp_j * SPR_TILE_Y + slide_dy * v0 * SPR_SLIDE_Y;
+#if MACONDO_SNES
+                    if (tmp_j >= 5) {
+                        tmp_y += 1;
+                    }
+#endif
+                }
+                call(snes_read_tile);
+                draw_sprite(SNES_TILE_BASE + tmp_tile, tmp_x, tmp_y);
+                tmp_gx += 1;
+            }
+            tmp_gy += 1;
+        }
+#elif MACONDO_GB
+        if (grid_mode == 3) {
+            tmp_x = 32 + tmp_c * 32 + slide_dx * v0 * 8;
+            tmp_y = 32 + tmp_r * 32 + slide_dy * v0 * 8;
+        } else {
+            tmp_x = 16 + tmp_c * 32 + slide_dx * v0 * 8;
+            tmp_y = 16 + tmp_r * 32 + slide_dy * v0 * 8;
+        }
+        draw_sprite(SPR_SLIDE, tmp_x + 16, tmp_y + 16);
+#elif CS_TIER_OVERLAY
+        if (grid_mode == 3) {
+            tmp_x = 32 + tmp_c * 32 + slide_dx * v0 * 8;
+            tmp_y = 40 + tmp_r * 32 + slide_dy * v0 * 8;
+        } else {
+            tmp_x = 16 + tmp_c * 32 + slide_dx * v0 * 8;
+            tmp_y = 24 + tmp_r * 32 + slide_dy * v0 * 8;
+        }
+        draw_sprite(SPR_SLIDE, tmp_x + 16, tmp_y + 16);
+#else
+        // Desktop: the map tiles carry the piece's real artwork across the board
+        // in exact 16px steps (3 steps in 4x4, 4 steps in 3x3), with cursor
+        // brackets framing the sliding piece on every frame.
+        tmp_n = 12 / grid_mode;
+        if (v0 <= tmp_n) {
+            slide_anim = v0;
+            call(puzzle_render_desktop);
+            if (grid_mode == 3) {
+                tmp_x = OFFSET_X + tmp_c * 64 + slide_dx * v0 * 16;
+                tmp_y = OFFSET_Y + tmp_r * 64 + slide_dy * v0 * 16;
+                tmp_ox = 48;
+            } else {
+                tmp_x = OFFSET_X + tmp_c * 48 + slide_dx * v0 * 16;
+                tmp_y = OFFSET_Y + tmp_r * 48 + slide_dy * v0 * 16;
+                tmp_ox = 32;
+            }
+            draw_sprite(SPR_CUR_TL, tmp_x + 8, tmp_y + 8);
+            draw_sprite(SPR_CUR_TR, tmp_x + tmp_ox + 8, tmp_y + 8);
+            draw_sprite(SPR_CUR_BL, tmp_x + 8, tmp_y + tmp_ox + 8);
+            draw_sprite(SPR_CUR_BR, tmp_x + tmp_ox + 8, tmp_y + tmp_ox + 8);
+            return;
+        }
+        call(puzzle_commit_slide);
+        cursor_col = slide_to_idx % grid_mode;
+        cursor_row = slide_to_idx / grid_mode;
+        destroy();
+        return;
+#endif
+        if (v0 >= 4) {
+            call(puzzle_commit_slide);
+            cursor_col = slide_to_idx % grid_mode;
+            cursor_row = slide_to_idx / grid_mode;
+            destroy();
+        }
+    }
+}
+
+ENTITY SparkleFX {
+    // 2 celebration sparkle entities orbiting the revealed Colombian landmark.
+    ON_CREATE {
+        graph = 0;
+        v0 = x;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        v1 += 1;
+#if MACONDO_GB
+        // Pure integer perimeter twinkle on GB (avoids MBC5 sin/cos bank split bug)
+        tmp_p = ((v1 / 12) + v0 * 2) % 4;
+        if (tmp_p == 0) {
+            tmp_x = 32;
+            tmp_y = 32;
+        }
+        if (tmp_p == 1) {
+            tmp_x = 128;
+            tmp_y = 32;
+        }
+        if (tmp_p == 2) {
+            tmp_x = 128;
+            tmp_y = 128;
+        }
+        if (tmp_p == 3) {
+            tmp_x = 32;
+            tmp_y = 128;
+        }
+#else
+        tmp_p = (v1 * 4 + v0 * 180) % 360;
+#if CS_TIER_SPRITE
+        tmp_x = 160 + cos(tmp_p) * 56 / 1000;
+        tmp_y = 120 + sin(tmp_p) * 56 / 1000;
+#elif CS_TIER_OVERLAY
+        tmp_x = 80 + cos(tmp_p) * 44 / 1000;
+        tmp_y = 88 + sin(tmp_p) * 44 / 1000;
+#else
+        tmp_x = 128 + cos(tmp_p) * 76 / 1000;
+        tmp_y = 128 + sin(tmp_p) * 76 / 1000;
+#endif
+#endif
+        if (((v1 / 6) + v0) % 2 == 0) {
+            draw_sprite(SPR_SPARKLE_0, tmp_x, tmp_y);
+        } else {
+            draw_sprite(SPR_SPARKLE_1, tmp_x, tmp_y);
+        }
+    }
+}

@@ -40,7 +40,7 @@ class Ps1GraphicsTests(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
-            shutil.copyfile(root / 'examples/medium/platform/platform_tiles.png', tmp / 'tiles.png')
+            shutil.copyfile(root / 'examples/medium/platform/assets/tiles/platform_tiles.png', tmp / 'tiles.png')
             tileset = {'tilewidth': 16, 'tileheight': 16, 'columns': 4, 'tilecount': 4,
                        'image': 'tiles.png', 'tiles': [{'id': 0, 'properties': [{'name': 'solid', 'value': True}]}]}
             (tmp / 'tiles.tsj').write_text(json.dumps(tileset))
@@ -63,7 +63,7 @@ class Ps1GraphicsTests(unittest.TestCase):
 
     def test_generated_png(self):
         root = Path(__file__).resolve().parent.parent
-        rows = graphics.read_png(root / 'examples/medium/platform/platform_tiles.png')
+        rows = graphics.read_png(root / 'examples/medium/platform/assets/tiles/platform_tiles.png')
         self.assertEqual((len(rows), len(rows[0])), (16, 64))
         self.assertEqual(rows[0][0], (70, 180, 70, 255))
         self.assertEqual(rows[0][16], (0, 0, 0, 0))

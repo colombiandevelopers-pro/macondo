@@ -3,7 +3,7 @@
 Outputs:
   assets/*.bmp, assets/gb/*.bmp, assets/4c/*.bmp  16x16 sprites
   assets/board_tiles.png, assets/gb/board_tiles.png, assets/4c/board_tiles.png
-  maps/board_tiles*.tsj, maps/board_map*.json (incl. SNES unscaled variant)
+  assets/maps/board_tiles*.tsj, assets/maps/board_map*.json (incl. SNES unscaled variant)
   assets/move.m8t, assets/move.wav
 
 Sprite colours:
@@ -29,7 +29,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, put, render_wav, tiled_map,
                          tile_sheet, tileset_json, tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 
 # ---------------------------------------------------------------------------
 # 16x16 piece masks: '.' transparent/bare, 'X' fill, 'O' outline/detail.
@@ -456,13 +456,13 @@ def main():
     tile_sheet(ASSETS / 'c64' / 'board_tiles.png', c64_tiles, C64_TILE_COLORS)
 
     tileset_json(MAPS / 'board_tiles.tsj', 'board_tiles',
-                 '../assets/board_tiles.png', len(tiles))
+                 '../board_tiles.png', len(tiles))
     tileset_json(MAPS / 'board_tiles_gb.tsj', 'board_tiles_gb',
-                 '../assets/gb/board_tiles.png', len(tiles))
+                 '../gb/board_tiles.png', len(tiles))
     tileset_json(MAPS / 'board_tiles_4c.tsj', 'board_tiles_4c',
-                 '../assets/4c/board_tiles.png', len(tiles))
+                 '../4c/board_tiles.png', len(tiles))
     tileset_json(MAPS / 'board_tiles_c64.tsj', 'board_tiles_c64',
-                 '../assets/c64/board_tiles.png', len(c64_tiles))
+                 '../c64/board_tiles.png', len(c64_tiles))
 
     # ---- base board maps: empty squares at tx 1..8, ty 7..14 ----
     data = blank_map()

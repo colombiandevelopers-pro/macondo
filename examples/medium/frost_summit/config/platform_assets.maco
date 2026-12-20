@@ -19,7 +19,7 @@
 #define SPR_NITPICKER     18
 #define SPR_POLAR_BEAR    19
 #define SPR_CLOUD         20
-#if MACONDO_GB || MACONDO_GBC
+#if MACONDO_GB || MACONDO_GBC || MACO_TMS || MACO_SMS_GG
 // Monochrome GB shares two distinct veggie silhouettes & icicle frame to save ROM tiles
 #define SPR_VEGGIE_EGG    21
 #define SPR_VEGGIE_CAR    22
@@ -49,7 +49,7 @@
 #define SPR_BLOCK_LEDGE   36
 
 #define SFX_JUMP          40
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 #define SFX_HAMMER        40
 #define SFX_HIT           40
 #define SFX_BONUS         40
@@ -90,7 +90,7 @@
 #define BLOCK_LEDGE       7
 
 // ---- Platform Geometry, Coordinate Offsets & Hardware Budgets --------------
-#if MACONDO_GB || MACONDO_GBC
+#if MACONDO_GB || MACONDO_GBC || MACO_TMS || MACO_SMS_GG
 #define VIEW_W            160
 #define VIEW_H            144
 #define CAM_Y             96
@@ -256,9 +256,9 @@
 #define STATE_GAMEOVER    4
 
 // ---- Conditional Asset Declarations ----------------------------------------
-#if MACONDO_GB || MACONDO_GBC
+#if MACONDO_GB || MACONDO_GBC || MACO_TMS || MACO_SMS_GG
 ASSET tile TILE_MAIN "assets/gb/tiles.png";
-ASSET tiled MAP_MAIN "maps/mountain_gb.json";
+ASSET tiled MAP_MAIN "assets/maps/mountain_gb.json";
 ASSET sprite SPR_CLIMBER_IDLE "assets/gb/climber_idle.png";
 ASSET sprite SPR_CLIMBER_WALK "assets/gb/climber_walk.png";
 ASSET sprite SPR_CLIMBER_JUMP "assets/gb/climber_jump.png";
@@ -276,7 +276,7 @@ ASSET sprite SPR_CONDOR "assets/gb/condor.png";
 ASSET sprite SPR_ICICLE "assets/gb/icicle.png";
 #elif MACONDO_NGPC
 ASSET tile TILE_MAIN "assets/ngpc/tiles.png";
-ASSET tiled MAP_MAIN "maps/mountain_ngpc.json";
+ASSET tiled MAP_MAIN "assets/maps/mountain_ngpc.json";
 ASSET sprite SPR_CLIMBER_IDLE "assets/ngpc/climber_idle.png";
 ASSET sprite SPR_CLIMBER_WALK "assets/ngpc/climber_walk.png";
 ASSET sprite SPR_CLIMBER_JUMP "assets/ngpc/climber_jump.png";
@@ -300,7 +300,7 @@ ASSET tile TILE_MAIN "assets/snes/tiles.png";
 #if MACONDO_DESKTOP
 ASSET font FONT_MAIN "assets/fonts/default.ttf";
 #else
-ASSET tiled MAP_MAIN "maps/mountain_snes.json";
+ASSET tiled MAP_MAIN "assets/maps/mountain_snes.json";
 #endif
 ASSET sprite SPR_CLIMBER_IDLE "assets/snes/climber_idle.png";
 ASSET sprite SPR_CLIMBER_WALK "assets/snes/climber_walk.png";
@@ -331,7 +331,7 @@ ASSET sprite SPR_BLOCK_LEDGE "assets/snes/block_ledge.png";
 #endif
 
 // ---- Audio (.m8t on low-resource ports, .wav on Desktop and PCM consoles) ---
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 ASSET sound SFX_JUMP "assets/audio/sfx_jump.m8t";
 ASSET music MUSIC_CLIMB "assets/audio/music_climb.m8t";
 #elif MACONDO_LOW_RESOURCE

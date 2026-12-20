@@ -282,6 +282,8 @@ static void queue_frame_draw(MacondoVM* vm, uint8_t kind, uint8_t id, int16_t x,
     draw->id = id;
     draw->x = x;
     draw->y = y;
+    draw->snapshot = 0;
+    draw->has_snapshot = 0;
 }
 
 void vm_init(MacondoVM* vm) {
@@ -1224,6 +1226,17 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
             case OP_DRAW_VAR: {
                 queue_frame_draw(vm, HUD_DRAW_VAR, a, R[b], R[c]);
+                if (vm->frame_draw_count > 0 && a < vm->header.variable_count) {
+                    VariableEntry* var = &vm->header.variables[a];
+                    VmFrameDraw* draw = &vm->frame_draws[vm->frame_draw_count - 1];
+                    if (var->type == VAR_INT) {
+                        draw->snapshot = var->value.integer;
+                        draw->has_snapshot = 1;
+                    } else if (var->type == VAR_LONG) {
+                        draw->snapshot = (int32_t)var->value.long_integer;
+                        draw->has_snapshot = 1;
+                    }
+                }
                 break;
             }
 
@@ -1728,7 +1741,14 @@ static void vm_draw_frame_text(MacondoVM* vm) {
         if (draw->kind == HUD_DRAW_TEXT && draw->id < vm->header.text_count)
             hal_draw_text(vm->header.texts[draw->id].text, draw->x, draw->y, 0);
         else if (draw->kind == HUD_DRAW_VAR && draw->id < vm->header.variable_count) {
-            format_variable(vm_render_text, sizeof(vm_render_text), &vm->header.variables[draw->id]);
+            if (draw->has_snapshot) {
+                VariableEntry temp = vm->header.variables[draw->id];
+                temp.type = VAR_INT;
+                temp.value.integer = (int16_t)draw->snapshot;
+                format_variable(vm_render_text, sizeof(vm_render_text), &temp);
+            } else {
+                format_variable(vm_render_text, sizeof(vm_render_text), &vm->header.variables[draw->id]);
+            }
             hal_draw_text(vm_render_text, draw->x, draw->y, 0);
         } else if (draw->kind == HUD_DRAW_STRING && draw->id < vm->header.variable_count &&
                    vm->header.variables[draw->id].type == VAR_STRING)

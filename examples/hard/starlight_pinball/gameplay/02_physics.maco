@@ -1,0 +1,793 @@
+// 02_physics.maco - Fixed-point pinball physics, flippers, bumpers, slingshots,
+// and the Scene A / Scene B table rules.
+
+FUNCTION clamp_ball_speed() {
+if (ball_vx > MAX_SPEED) {
+ball_vx = MAX_SPEED;
+}
+if (ball_vx < -MAX_SPEED) {
+ball_vx = -MAX_SPEED;
+}
+if (ball_vy > MAX_SPEED) {
+ball_vy = MAX_SPEED;
+}
+if (ball_vy < -MAX_SPEED) {
+ball_vy = -MAX_SPEED;
+}
+}
+
+// Circle collision used by bumpers and flippers.
+// Inputs: tmp_a=cx, tmp_b=cy, tmp_c=radius, tmp_d=kick power (0 = bounce).
+// Output: tmp_flag=1 when the ball touched the circle. Clobbers tmp_f/g/h.
+FUNCTION circle_collide() {
+tmp_flag = 0;
+if (ball_x >= tmp_a - tmp_c) {
+if (ball_x <= tmp_a + tmp_c) {
+if (ball_y >= tmp_b - tmp_c) {
+if (ball_y <= tmp_b + tmp_c) {
+tmp_f = ball_x - tmp_a;
+tmp_g = ball_y - tmp_b;
+if (tmp_f * tmp_f + tmp_g * tmp_g <= tmp_c * tmp_c) {
+tmp_flag = 1;
+tmp_h = abs(tmp_f) + abs(tmp_g);
+if (tmp_h < 1) {
+tmp_h = 1;
+tmp_f = 1;
+tmp_g = 0;
+}
+if (tmp_d > 0) {
+// 8-direction radial pop kick
+if (abs(tmp_f) * 2 >= abs(tmp_g) * 3) {
+if (tmp_f >= 0) {
+ball_vx = tmp_d;
+} else {
+ball_vx = -tmp_d;
+}
+ball_vy = 0;
+} else {
+if (abs(tmp_g) * 2 >= abs(tmp_f) * 3) {
+if (tmp_g >= 0) {
+ball_vy = tmp_d;
+} else {
+ball_vy = -tmp_d;
+}
+ball_vx = 0;
+if (abs(tmp_f) < 5) {
+if ((frame_count & 8) != 0) {
+ball_vx = (tmp_d * 3) / 5;
+} else {
+ball_vx = -(tmp_d * 3) / 5;
+}
+}
+} else {
+if (tmp_f >= 0) {
+ball_vx = (tmp_d * 3) / 4;
+} else {
+ball_vx = -(tmp_d * 3) / 4;
+}
+if (tmp_g >= 0) {
+ball_vy = (tmp_d * 3) / 4;
+} else {
+ball_vy = -(tmp_d * 3) / 4;
+}
+}
+}
+ball_x = tmp_a + (tmp_f * tmp_c) / tmp_h;
+ball_y = tmp_b + (tmp_g * tmp_c) / tmp_h;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+} else {
+// Solid surface bounce along the radial normal (flippers/guides)
+if (tmp_f == 0) {
+if (tmp_g == 0) {
+tmp_g = -1;
+}
+}
+// Normalized normal in -50..50 from the radial direction
+tmp_h = atan2(tmp_g, tmp_f);
+tmp_f = cos(tmp_h) / 20;
+tmp_g = sin(tmp_h) / 20;
+// Push the ball out to the circle boundary
+ball_x = tmp_a + (tmp_f * tmp_c) / 50;
+ball_y = tmp_b + (tmp_g * tmp_c) / 50;
+// Reflect the velocity with low restitution when moving into surface
+tmp_h = (ball_vx * tmp_f + ball_vy * tmp_g) / 50;
+if (tmp_h < 0) {
+tmp_h = (tmp_h * 3) / 2;
+ball_vx = ball_vx - (tmp_h * tmp_f) / 50;
+ball_vy = ball_vy - (tmp_h * tmp_g) / 50;
+}
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+}
+}
+}
+}
+}
+}
+}
+
+FUNCTION left_flip_kick() {
+ball_vy = -FLIPPER_IMPULSE_Y;
+ball_vx = (ball_vx / 2) + 26;
+}
+
+FUNCTION right_flip_kick() {
+ball_vy = -FLIPPER_IMPULSE_Y;
+ball_vx = (ball_vx / 2) - 26;
+}
+
+FUNCTION collide_left_flipper() {
+// Five overlapping circles cover the whole flipper capsule from pivot to tip.
+tmp_e = 0;
+while (tmp_e < 5) {
+tmp_a = FL_PIV_LX + (FL_LEN * tmp_e) / 4;
+if (flipper_l_up != 0) {
+tmp_b = FL_PIV_LY + (FL_UP_DY * tmp_e) / 4;
+} else {
+tmp_b = FL_PIV_LY + (FL_DOWN_DY * tmp_e) / 4;
+}
+tmp_c = BALL_R + FL_RADIUS;
+tmp_d = 0;
+call(circle_collide);
+if (tmp_flag != 0) {
+if (flipper_l_up != 0) {
+if (flipper_l_timer > 0) {
+if (ball_vy > -40) {
+call(left_flip_kick);
+return;
+}
+} else {
+if (tmp_g < 0) {
+if (ball_vy > -40) {
+call(left_flip_kick);
+return;
+}
+}
+}
+}
+}
+tmp_e += 1;
+}
+}
+
+FUNCTION collide_right_flipper() {
+tmp_e = 0;
+while (tmp_e < 5) {
+tmp_a = FL_PIV_RX - (FL_LEN * tmp_e) / 4;
+if (flipper_r_up != 0) {
+tmp_b = FL_PIV_RY + (FL_UP_DY * tmp_e) / 4;
+} else {
+tmp_b = FL_PIV_RY + (FL_DOWN_DY * tmp_e) / 4;
+}
+tmp_c = BALL_R + FL_RADIUS;
+tmp_d = 0;
+call(circle_collide);
+if (tmp_flag != 0) {
+if (flipper_r_up != 0) {
+if (flipper_r_timer > 0) {
+if (ball_vy > -40) {
+call(right_flip_kick);
+return;
+}
+} else {
+if (tmp_g < 0) {
+if (ball_vy > -40) {
+call(right_flip_kick);
+return;
+}
+}
+}
+}
+}
+tmp_e += 1;
+}
+}
+
+FUNCTION collide_flippers() {
+    call(collide_left_flipper);
+    call(collide_right_flipper);
+}
+
+FUNCTION collide_slings() {
+// Left slingshot
+tmp_f = ball_x - SLING_L_X;
+tmp_g = ball_y - SLING_L_Y;
+if (abs(tmp_f) <= SLING_R) {
+if (abs(tmp_g) <= SLING_R) {
+if (tmp_f * tmp_f + tmp_g * tmp_g <= SLING_R * SLING_R) {
+ball_vx = SLING_KICK_X;
+ball_vy = -SLING_KICK_Y;
+ball_x = SLING_L_X + SLING_R;
+ball_y = SLING_L_Y - SLING_R / 2;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+award_amt = PTS_10;
+call(add_award);
+play_sound(SFX_BUMPER);
+}
+}
+}
+// Right slingshot
+tmp_f = ball_x - SLING_R_X;
+tmp_g = ball_y - SLING_R_Y;
+if (abs(tmp_f) <= SLING_R) {
+if (abs(tmp_g) <= SLING_R) {
+if (tmp_f * tmp_f + tmp_g * tmp_g <= SLING_R * SLING_R) {
+ball_vx = -SLING_KICK_X;
+ball_vy = -SLING_KICK_Y;
+ball_x = SLING_R_X - SLING_R;
+ball_y = SLING_R_Y - SLING_R / 2;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+award_amt = PTS_10;
+call(add_award);
+play_sound(SFX_BUMPER);
+}
+}
+}
+}
+
+FUNCTION pow3() {
+// input tmp_a (0..2), output tmp_b (1,3,9)
+if (tmp_a == 0) {
+tmp_b = 1;
+} else {
+if (tmp_a == 1) {
+tmp_b = 3;
+} else {
+tmp_b = 9;
+}
+}
+}
+
+FUNCTION advance_chick() {
+// input tmp_a = chick index 0..2
+tmp_g = tmp_a;
+call(pow3);
+tmp_f = tmp_b;
+tmp_c = chicks_code;
+tmp_e = 0;
+tmp_d = tmp_a;
+while (tmp_e < tmp_d) {
+tmp_c = tmp_c / 3;
+tmp_e += 1;
+}
+tmp_e = tmp_c % 3;
+tmp_d = (tmp_e + 1) % 3;
+chicks_code = chicks_code + (tmp_d - tmp_e) * tmp_f;
+tmp_a = 12 + tmp_g;
+if (tmp_d == 0) {
+tmp_b = GID_EGG;
+}
+if (tmp_d == 1) {
+tmp_b = GID_CHICK;
+}
+if (tmp_d == 2) {
+tmp_b = GID_LAMP_OFF;
+}
+call(cell_update);
+if (chicks_code == 13) {
+stoppers = 3;
+award_amt = PTS_1000;
+call(add_award);
+play_sound(SFX_BONUS);
+}
+}
+
+FUNCTION reset_a_targets_up() {
+a_targets_mask = 0;
+tmp_g = 0;
+while (tmp_g < 4) {
+tmp_a = A_LIGHTS + tmp_g;
+tmp_b = GID_TARGET_UP;
+call(cell_update);
+tmp_g += 1;
+}
+}
+
+// ---------------------------------------------------------------------------
+// Scene A (upper table)
+// ---------------------------------------------------------------------------
+FUNCTION step_ball_a() {
+// Outer cabinet bounds
+if (ball_x < PF_L + BALL_R) {
+ball_x = PF_L + BALL_R;
+ball_fx = ball_x * 16;
+if (ball_vx < 0) {
+ball_vx = -(ball_vx * 7) / 8;
+}
+}
+if (ball_x > PF_R - BALL_R) {
+ball_x = PF_R - BALL_R;
+ball_fx = ball_x * 16;
+if (ball_vx > 0) {
+ball_vx = -(ball_vx * 7) / 8;
+}
+}
+if (ball_y < PF_T + BALL_R) {
+ball_y = PF_T + BALL_R;
+ball_fy = ball_y * 16;
+if (ball_vy < 0) {
+ball_vy = -(ball_vy * 7) / 8;
+}
+}
+
+call(collide_slings);
+
+// Left lane lights (arcade lane bonus)
+if (cd_lights == 0) {
+if (ball_x <= A_LIGHT_ZR) {
+if (ball_y >= A_LIGHT_ZT) {
+if (ball_y <= A_LIGHT_ZB) {
+cd_lights = A_LIGHT_CD;
+if (lane_lights < A_LIGHTS) {
+tmp_a = lane_lights;
+tmp_b = GID_LAMP_ON;
+call(cell_update);
+lane_lights += 1;
+award_amt = PTS_100;
+call(add_award);
+play_sound(SFX_TARGET);
+if (lane_lights == A_LIGHTS) {
+award_amt = PTS_2000;
+call(add_award);
+play_sound(SFX_BONUS);
+counter_val = 1;
+tmp_g = 0;
+while (tmp_g < A_LIGHTS) {
+tmp_a = tmp_g;
+tmp_b = GID_LAMP_OFF;
+call(cell_update);
+tmp_g += 1;
+}
+lane_lights = 0;
+}
+}
+}
+}
+}
+}
+
+// Counter target (upper-left): counter rises 100..1000
+if (cd_counter == 0) {
+tmp_f = ball_x - A_CNT_X;
+tmp_g = ball_y - A_CNT_Y;
+if (abs(tmp_f) <= A_CNT_R) {
+if (abs(tmp_g) <= A_CNT_R) {
+cd_counter = 24;
+ball_x = A_CNT_X + A_CNT_R;
+ball_fx = ball_x * 16;
+ball_vx = (abs(ball_vx) * 2) / 3 + 20;
+ball_vy = (ball_vy * 2) / 3;
+award_amt = counter_val * 100;
+call(add_award);
+if (counter_val < 10) {
+counter_val += 1;
+}
+play_sound(SFX_TARGET);
+}
+}
+}
+
+// Four left drop targets
+tmp_g = 0;
+while (tmp_g < 4) {
+if ((a_targets_mask & (1 << tmp_g)) == 0) {
+tmp_f = ball_x - A_TGT_X;
+tmp_h = ball_y - (A_TGT_Y0 + tmp_g * A_TGT_DY);
+if (abs(tmp_f) <= A_TGT_R) {
+if (abs(tmp_h) <= A_TGT_R) {
+a_targets_mask = a_targets_mask | (1 << tmp_g);
+tmp_a = A_LIGHTS + tmp_g;
+tmp_b = GID_TARGET_DOWN;
+call(cell_update);
+ball_x = A_TGT_X + A_TGT_R;
+ball_fx = ball_x * 16;
+ball_vx = (abs(ball_vx) * 2) / 3 + 22;
+ball_vy = (ball_vy * 2) / 3;
+award_amt = PTS_100;
+call(add_award);
+play_sound(SFX_TARGET);
+if (a_targets_mask == 15) {
+award_amt = PTS_1000;
+call(add_award);
+play_sound(SFX_BONUS);
+}
+}
+}
+}
+tmp_g += 1;
+}
+
+// Green lane: spins the slots and cancels the block post
+if (cd_green == 0) {
+if (ball_x >= A_GREEN_X0) {
+if (ball_x <= A_GREEN_X1) {
+if (ball_y >= A_GREEN_Y0) {
+if (ball_y <= A_GREEN_Y1) {
+cd_green = A_GREEN_CD;
+award_amt = PTS_500;
+call(add_award);
+play_sound(SFX_TARGET);
+call(start_slots);
+}
+}
+}
+}
+}
+
+// Top rollover lanes (500 / 1000 / 500)
+if (lane_lock == 0) {
+if (ball_vy > 0) {
+if (ball_y <= LANE_SENSOR_Y) {
+tmp_f = abs(ball_x - LANE_L_X);
+if (tmp_f < 13) {
+lane_lock = 1;
+award_amt = PTS_500;
+call(add_award);
+play_sound(SFX_TARGET);
+if (a_targets_mask == 15) {
+call(reset_a_targets_up);
+}
+} else {
+tmp_f = abs(ball_x - LANE_C_X);
+if (tmp_f < 13) {
+lane_lock = 1;
+award_amt = PTS_1000;
+call(add_award);
+play_sound(SFX_TARGET);
+if (a_targets_mask == 15) {
+call(reset_a_targets_up);
+}
+} else {
+tmp_f = abs(ball_x - LANE_R_X);
+if (tmp_f < 13) {
+lane_lock = 1;
+award_amt = PTS_500;
+call(add_award);
+play_sound(SFX_TARGET);
+if (a_targets_mask == 15) {
+call(reset_a_targets_up);
+}
+}
+}
+}
+}
+}
+} else {
+if (ball_y > LANE_LOCK_OFF_Y) {
+lane_lock = 0;
+}
+}
+
+call(collide_flippers);
+
+// Falls through the bottom of the upper table -> lower table
+if (ball_y > PF_B) {
+req = 1;
+}
+}
+
+// ---------------------------------------------------------------------------
+// Scene B (lower table with shooter lane, cards, targets, chicks, hole, exit)
+// ---------------------------------------------------------------------------
+FUNCTION step_ball_b() {
+if (ball_in_lane != 0) {
+// Shooter lane channel
+tmp_a = DIV_X + 16 + BALL_R;
+if (ball_x < tmp_a) {
+ball_x = tmp_a;
+ball_fx = ball_x * 16;
+if (ball_vx < 0) {
+ball_vx = 0;
+}
+}
+tmp_a = PF_R - BALL_R;
+if (ball_x > tmp_a) {
+ball_x = tmp_a;
+ball_fx = ball_x * 16;
+if (ball_vx > 0) {
+ball_vx = 0;
+}
+}
+if (ball_y >= LANE_SPAWN_Y) {
+ball_y = LANE_SPAWN_Y;
+ball_fy = ball_y * 16;
+if (ball_vy > 0) {
+ball_vy = 0;
+}
+ball_vx = 0;
+}
+if (ball_vy < 0) {
+if (ball_y <= LANE_TOP_Y) {
+req = 5;
+return;
+}
+}
+return;
+}
+
+// Playfield bounds. Below DIV_TOP the shooter-lane divider is a wall.
+if (ball_x < PF_L + BALL_R) {
+ball_x = PF_L + BALL_R;
+ball_fx = ball_x * 16;
+if (ball_vx < 0) {
+ball_vx = -(ball_vx * 7) / 8;
+}
+}
+if (ball_y >= DIV_TOP) {
+tmp_h = DIV_X - BALL_R;
+} else {
+tmp_h = PF_R - BALL_R;
+}
+if (ball_x > tmp_h) {
+ball_x = tmp_h;
+ball_fx = ball_x * 16;
+if (ball_vx > 0) {
+ball_vx = -(ball_vx * 7) / 8;
+}
+// Ball escaping through the side exit above the divider bounces back
+}
+
+// Top: shoot back up to Scene A through the card lanes, else top wall
+if (ball_y < PF_T + BALL_R) {
+if (ball_vy < 0) {
+if (ball_x >= B_CARD_X0 - 8) {
+if (ball_x <= B_CARD_X0 + 4 * B_CARD_DX + 8) {
+req = 2;
+return;
+}
+}
+}
+ball_y = PF_T + BALL_R;
+ball_fy = ball_y * 16;
+if (ball_vy < 0) {
+ball_vy = -(ball_vy * 7) / 8;
+}
+}
+
+// Hole -> bonus stage
+tmp_f = ball_x - B_HOLE_X;
+tmp_g = ball_y - B_HOLE_Y;
+if (abs(tmp_f) <= B_HOLE_R) {
+if (abs(tmp_g) <= B_HOLE_R) {
+if (tmp_f * tmp_f + tmp_g * tmp_g <= B_HOLE_R * B_HOLE_R) {
+req = 3;
+return;
+}
+}
+}
+
+// Exit gate (relaunch when all seven targets are down)
+if (exit_open != 0) {
+tmp_f = ball_x - B_EXIT_X;
+tmp_g = ball_y - B_EXIT_Y;
+if (abs(tmp_f) <= B_EXIT_R) {
+if (abs(tmp_g) <= B_EXIT_R) {
+if (tmp_f * tmp_f + tmp_g * tmp_g <= B_EXIT_R * B_EXIT_R) {
+exit_open = 0;
+tmp_a = 16;
+tmp_b = GID_EXIT_CLOSED;
+call(cell_update);
+call(setup_ball_lane);
+play_sound(SFX_PLUNGER);
+return;
+}
+}
+}
+}
+
+// Five card rollover lanes
+if (ball_y > B_CARD_Y + 26) {
+card_lock = 0;
+}
+if (card_lock == 0) {
+if (ball_vy > 0) {
+if (ball_y >= B_CARD_Y - 12) {
+if (ball_y <= B_CARD_Y + 12) {
+tmp_g = 0;
+while (tmp_g < 5) {
+tmp_f = ball_x - (B_CARD_X0 + tmp_g * B_CARD_DX);
+if (abs(tmp_f) <= B_CARD_ZONE) {
+if ((cards_mask & (1 << tmp_g)) == 0) {
+cards_mask = cards_mask | (1 << tmp_g);
+tmp_a = tmp_g;
+tmp_b = GID_CARD_UP;
+call(cell_update);
+award_amt = PTS_500;
+call(add_award);
+play_sound(SFX_TARGET);
+if (cards_mask == 31) {
+award_amt = PTS_5000;
+call(add_award);
+block_timer = 9999;
+double_active = 0;
+play_sound(SFX_BONUS);
+call(update_post_cell);
+}
+}
+card_lock = 1;
+}
+tmp_g += 1;
+}
+}
+}
+}
+}
+
+// Seven left drop targets (two-row bank on narrow screens)
+tmp_g = 0;
+while (tmp_g < 7) {
+if ((b_targets_mask & (1 << tmp_g)) == 0) {
+#if WIDE_VIEW
+tmp_c = B_TGT_X;
+tmp_d = B_TGT_Y0 + tmp_g * B_TGT_DY;
+#else
+if (tmp_g < 4) {
+tmp_c = B_TGT_X;
+tmp_d = B_TGT_Y0 + tmp_g * B_TGT_DY;
+} else {
+tmp_c = B_TGT_X2;
+tmp_d = B_TGT_Y2 + (tmp_g - 4) * B_TGT_DY;
+}
+#endif
+tmp_f = ball_x - tmp_c;
+tmp_h = ball_y - tmp_d;
+if (abs(tmp_f) <= B_TGT_R) {
+if (abs(tmp_h) <= B_TGT_R) {
+b_targets_mask = b_targets_mask | (1 << tmp_g);
+tmp_a = 5 + tmp_g;
+tmp_b = GID_TARGET_DOWN;
+call(cell_update);
+ball_x = tmp_c + B_TGT_R;
+ball_fx = ball_x * 16;
+ball_vx = (abs(ball_vx) * 2) / 3 + 18;
+ball_vy = (ball_vy * 2) / 3;
+award_amt = PTS_100;
+call(add_award);
+play_sound(SFX_TARGET);
+if (b_targets_mask == 127) {
+award_amt = PTS_1000;
+call(add_award);
+exit_open = 1;
+tmp_a = 16;
+tmp_b = GID_EXIT_OPEN;
+call(cell_update);
+play_sound(SFX_BONUS);
+}
+}
+}
+}
+tmp_g += 1;
+}
+
+// Three egg / chick rollover lights above the flippers
+if (cd_chicks == 0) {
+if (ball_y >= B_CHICK_Y - B_CHICK_R) {
+if (ball_y <= B_CHICK_Y + B_CHICK_R) {
+tmp_g = 0;
+while (tmp_g < 3) {
+if (cd_chicks == 0) {
+tmp_f = ball_x - (B_CHICK_X0 + tmp_g * B_CHICK_DX);
+if (abs(tmp_f) <= B_CHICK_R) {
+cd_chicks = 18;
+tmp_a = tmp_g;
+call(advance_chick);
+play_sound(SFX_TARGET);
+}
+}
+tmp_g += 1;
+}
+}
+}
+}
+
+call(collide_slings);
+
+// Block post between the flippers
+if (block_timer > 0) {
+tmp_f = ball_x - B_POST_CX;
+tmp_g = ball_y - B_POST_Y;
+if (abs(tmp_f) <= B_POST_HALF) {
+if (abs(tmp_g) <= B_POST_H) {
+if (tmp_g <= 0) {
+ball_y = B_POST_Y - B_POST_H - 1;
+ball_fy = ball_y * 16;
+ball_vy = -abs(ball_vy) / 2 - 26;
+} else {
+ball_y = B_POST_Y + B_POST_H + 1;
+ball_fy = ball_y * 16;
+ball_vy = abs(ball_vy) / 2 + 18;
+}
+if (tmp_f < 0) {
+ball_vx = -(abs(ball_vx) / 2) - 14;
+} else {
+ball_vx = (abs(ball_vx) / 2) + 14;
+}
+play_sound(SFX_BUMPER);
+}
+}
+}
+
+// Side escape-lane stoppers (earned by hatching all three chicks)
+if (stoppers != 0) {
+if (ball_y >= B_STOP_L_Y - B_STOP_R) {
+if (ball_y <= B_STOP_L_Y + B_STOP_R + 16) {
+if (ball_x <= B_STOP_L_X + B_STOP_R) {
+if ((stoppers & 1) != 0) {
+stoppers = stoppers - 1;
+ball_x = B_STOP_L_X + B_STOP_R;
+ball_y = B_STOP_L_Y - B_STOP_R;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+ball_vx = 34;
+ball_vy = -58;
+play_sound(SFX_BUMPER);
+}
+} else {
+if (ball_x >= B_STOP_R_X - B_STOP_R) {
+if ((stoppers & 2) != 0) {
+stoppers = stoppers - 2;
+ball_x = B_STOP_R_X - B_STOP_R;
+ball_y = B_STOP_R_Y - B_STOP_R;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+ball_vx = -34;
+ball_vy = -58;
+play_sound(SFX_BUMPER);
+}
+}
+}
+}
+}
+}
+
+call(collide_flippers);
+
+// Bottom drain
+if (ball_y > PF_B) {
+call(lose_ball);
+}
+}
+
+// ---------------------------------------------------------------------------
+// Main per-frame ball step (called from Pinball entity)
+// ---------------------------------------------------------------------------
+FUNCTION step_ball() {
+if (game_state != STATE_PLAYING) {
+return;
+}
+if (req != 0) {
+return;
+}
+// Gravity (Game A floats, Game B is heavier)
+if (game_mode == 0) {
+ball_vy += GRAVITY_A;
+} else {
+ball_vy += GRAVITY_B;
+}
+// Subtle air friction on horizontal speed
+if ((frame_count & 31) == 0) {
+if (ball_vx > 1) {
+ball_vx -= 1;
+}
+if (ball_vx < -1) {
+ball_vx += 1;
+}
+}
+call(clamp_ball_speed);
+ball_fx += ball_vx;
+ball_fy += ball_vy;
+ball_x = ball_fx / 16;
+ball_y = ball_fy / 16;
+if (scene == SCENE_A) {
+call(step_ball_a);
+} else {
+if (scene == SCENE_B) {
+call(step_ball_b);
+} else {
+call(step_ball_c);
+}
+}
+}

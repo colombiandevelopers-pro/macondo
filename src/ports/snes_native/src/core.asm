@@ -2,6 +2,7 @@
 .accu 16
 .index 16
 .16bit
+.BASE $80
 .define __tccs_{WLA_FILENAME}_has_tiled_locals 1
 .define __tccs_{WLA_FILENAME}_maco_str_length_locals 2
 .define __maco_str_copy_locals 2
@@ -66,7 +67,7 @@ cmp 5 + 1,s
 bcs __local_2
 clc
 adc 3 + 1,s
-cmp.w #60
+cmp.w #542
 bcc +
 __local_1:
 brl __local_2
@@ -96,7 +97,7 @@ cmp 5 + 1,s
 bcs __local_9
 clc
 adc 3 + 1,s
-cmp.w #60
+cmp.w #542
 bcc +
 __local_6:
 bra __local_9
@@ -126,7 +127,7 @@ tas
 .endif
 lda.w maco_platform_level + 0
 and.w #$00FF
-cmp.w #2
+cmp.w #1
 bcc __local_10
 lda.w #0
 sta.b tcc__r0
@@ -2314,7 +2315,7 @@ rtl
 maco_set_tilemap:
 lda 3 + 1,s
 and.w #$00FF
-cmp.w #2
+cmp.w #1
 bcs __local_173
 __local_172:
 lda.w #0
@@ -2497,7 +2498,7 @@ sta -5 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 rep #$20
 lda -5 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
-cmp.w #2
+cmp.w #1
 bcc __local_183
 lda.w #0
 sep #$20
@@ -3566,46 +3567,45 @@ sep #$20
 lda.b tcc__r0
 sta -2 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 rep #$20
-stz.b tcc__r0
-lda.b tcc__r0
-sta -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.w #:maco_active
 sta.b tcc__r0h
 lda.w #maco_active + 0
-sta -28 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -20 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b tcc__r0h
-sta -26 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -18 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.w #:maco_type
 sta.b tcc__r0h
 lda.w #maco_type + 0
-sta -32 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -24 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b tcc__r0h
-sta -30 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -22 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.w #:maco_p3
 sta.b tcc__r0h
 lda.w #maco_p3 + 0
-sta -36 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -28 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b tcc__r0h
-sta -34 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -26 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.w #:maco_p0
 sta.b tcc__r0h
 lda.w #maco_p0 + 0
-sta -40 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -32 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b tcc__r0h
-sta -38 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -30 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.w #:maco_p1
 sta.b tcc__r0h
 lda.w #maco_p1 + 0
-sta -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -36 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b tcc__r0h
-sta -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -34 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.w #:maco_p2
 sta.b tcc__r0h
 lda.w #maco_p2 + 0
-sta -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -40 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b tcc__r0h
-sta -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-lda.w #0
+sta -38 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+stz.b tcc__r0
+lda.b tcc__r0
+sta -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sep #$20
 lda.w maco_script_sprites + 0
 sta.w maco_drawn_sprites + 0
@@ -3668,7 +3668,7 @@ tax
 lda.l maco_p0,x
 sec
 sbc.w #160
-sta -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #0
 bvc +
@@ -3677,9 +3677,9 @@ eor #$8000
 bpl __local_273
 stz.b tcc__r0
 lda.b tcc__r0
-sta -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 __local_273:
-lda -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #320
 beq ++
@@ -3691,7 +3691,7 @@ bpl +++
 brl __local_274
 +++
 lda.w #320
-sta -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 __local_274:
 __local_272:
 __local_267:
@@ -3727,6 +3727,36 @@ sta -1 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 rep #$20
 bra __local_277
 __local_276:
+lda -18 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta.b tcc__r0h
+lda -20 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta.b tcc__r0
+sta.b tcc__r1
+lda.b tcc__r0h
+sta.b tcc__r1h
+inc.b tcc__r0
+lda.b tcc__r0
+sta -20 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda.b [tcc__r1]
+and.w #$00FF
+sep #$20
+sta -5 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+rep #$20
+lda -22 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta.b tcc__r0h
+lda -24 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta.b tcc__r0
+sta.b tcc__r1
+lda.b tcc__r0h
+sta.b tcc__r1h
+inc.b tcc__r0
+lda.b tcc__r0
+sta -24 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda.b [tcc__r1]
+and.w #$00FF
+sep #$20
+sta -6 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+rep #$20
 lda -26 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta.b tcc__r0h
 lda -28 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -3735,13 +3765,11 @@ sta.b tcc__r1
 lda.b tcc__r0h
 sta.b tcc__r1h
 inc.b tcc__r0
+inc.b tcc__r0
 lda.b tcc__r0
 sta -28 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b [tcc__r1]
-and.w #$00FF
-sep #$20
-sta -5 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-rep #$20
+sta -14 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda -30 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta.b tcc__r0h
 lda -32 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -3750,13 +3778,11 @@ sta.b tcc__r1
 lda.b tcc__r0h
 sta.b tcc__r1h
 inc.b tcc__r0
+inc.b tcc__r0
 lda.b tcc__r0
 sta -32 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b [tcc__r1]
-and.w #$00FF
-sep #$20
-sta -6 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-rep #$20
+sta -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda -34 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta.b tcc__r0h
 lda -36 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -3769,7 +3795,7 @@ inc.b tcc__r0
 lda.b tcc__r0
 sta -36 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b [tcc__r1]
-sta -22 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda -38 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta.b tcc__r0h
 lda -40 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -3782,33 +3808,7 @@ inc.b tcc__r0
 lda.b tcc__r0
 sta -40 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda.b [tcc__r1]
-sta -16 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-lda -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-sta.b tcc__r0h
-lda -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-sta.b tcc__r0
-sta.b tcc__r1
-lda.b tcc__r0h
-sta.b tcc__r1h
-inc.b tcc__r0
-inc.b tcc__r0
-lda.b tcc__r0
-sta -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-lda.b [tcc__r1]
-sta -18 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-lda -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-sta.b tcc__r0h
-lda -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-sta.b tcc__r0
-sta.b tcc__r1
-lda.b tcc__r0h
-sta.b tcc__r1h
-inc.b tcc__r0
-inc.b tcc__r0
-lda.b tcc__r0
-sta -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-lda.b [tcc__r1]
-sta -20 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda -5 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3817,8 +3817,8 @@ bne __local_279
 __local_278:
 jmp.w __local_280
 __local_279:
-lda -20 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-sta -14 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #0
 beq ++
@@ -3832,7 +3832,7 @@ jmp.w __local_284
 lda.l maco_sprite_max + 0
 and.w #$00FF
 sta.b tcc__r0
-lda -14 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.b tcc__r0
 beq +++
@@ -3847,7 +3847,7 @@ bra __local_283
 __local_282:
 jmp.w __local_284
 __local_283:
-lda -14 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 tax
 lda.l maco_sprite_res,x
 and.w #$00FF
@@ -3872,8 +3872,8 @@ __local_285:
 __local_286:
 jmp.w __local_288
 __local_287:
-lda -16 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-sta -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda -2 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3882,21 +3882,21 @@ bne __local_290
 __local_289:
 __local_290:
 __local_291:
-lda -18 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #0
-sta -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda -2 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 beq __local_292
-lda -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
-sbc -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-sta -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sbc -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 __local_292:
-lda -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #-32
 bvc +
@@ -3905,7 +3905,7 @@ eor #$8000
 bpl +
 jmp.w __local_296
 +
-lda -10 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #352
 beq +++
@@ -3916,7 +3916,7 @@ bmi +++
 __local_293:
 bra __local_296
 +++
-lda -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #-32
 bvc +
@@ -3926,7 +3926,7 @@ bpl +
 __local_294:
 bra __local_296
 +
-lda -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #272
 beq +++
@@ -3970,23 +3970,23 @@ bcc +++
 __local_301:
 brl __local_302
 +++
-lda -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #8
-sta -12 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+sta -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 __local_302:
-lda -14 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #255
 sta.b tcc__r0
-lda -22 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -14 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #1
 and.w #255
 sep #$20
 pha
 rep #$20
-lda -11 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -45 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 pha
-lda -7 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -41 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 pha
 sep #$20
 lda.b tcc__r0
@@ -4006,7 +4006,7 @@ rep #$20
 jmp.w __local_303
 __local_275:
 jsr.l maco_draw_hud
-lda -8 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
+lda -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 pha
 lda.w #0
 sep #$20
@@ -4203,7 +4203,7 @@ sta.w maco_pool_count + 0
 rep #$20
 sta -4 + __maco_native_start_locals + 1,s
 __local_320:
-cmp.w #60
+cmp.w #542
 bcc __local_319
 brl __local_318
 __local_321:
@@ -4353,7 +4353,7 @@ sta.w maco_pool_count + 0
 rep #$20
 sta -4 + __maco_run_locals + 1,s
 __local_333:
-cmp.w #60
+cmp.w #542
 bcc __local_332
 brl __local_331
 __local_334:
@@ -4446,6 +4446,7 @@ tas
 .endif
 rtl
 .ENDS
+.BASE $00
 .RAMSECTION "ram{WLA_FILENAME}.data" APPENDTO "globram.data"
 tccs_{WLA_FILENAME}_random_state dsb 2
 tccs_{WLA_FILENAME}_enemy_positions dsb 8
@@ -4465,6 +4466,7 @@ tccs_{WLA_FILENAME}_L.{WLA_FILENAME}3: .db $0
 
 
 
+.BASE $00
 .RAMSECTION ".bss" BANK $7e SLOT 2
 maco_p0 dsb 64
 maco_p1 dsb 64
@@ -4487,5 +4489,5 @@ maco_background_count dsb 1
 tccs_{WLA_FILENAME}_spawn_depth dsb 1
 tccs_{WLA_FILENAME}_player dsb 1
 maco_script_sprites dsb 1
-maco_array_cells dsb 120
+maco_array_cells dsb 1084
 .ENDS

@@ -112,7 +112,14 @@ static int16_t cam_x;
 static uint8_t hud_scroll, level_scroll;
 static uint8_t fade_level, fade_target, fade_delay, fade_count;
 static const uint8_t *level_cells;
-static const uint8_t *const level_maps[2] = {maco_map_0, maco_map_1};
+#ifndef MACO_MAP_COUNT
+#define MACO_MAP_COUNT 2
+#endif
+static const uint8_t *const level_maps[3] = {maco_map_0, maco_map_1, maco_map_2};
+static const uint8_t *const col_maps[3] = {maco_col_0, maco_col_1, maco_col_2};
+#if defined(__TARGET_gb)
+static const uint8_t *const colattr_maps[3] = {maco_colattr_0, maco_colattr_1, maco_colattr_2};
+#endif
 static const uint16_t row40[15] = {0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560};
 
 /* ---- audio: square tones (.m8t) ---------------------------------------- */
@@ -273,11 +280,11 @@ static void write_column(int16_t wc) {
 #if defined(__TARGET_gb)
     const uint8_t *attrs = blank_attrs;
 #endif
-    if (loaded_level != 0xFF && wc >= 0 && wc < 80) {
+    if (loaded_level != 0xFF && loaded_level < MACO_MAP_COUNT && wc >= 0 && wc < 80) {
         uint16_t offset = (uint16_t)wc * MACO_COL_ROWS;
-        tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
+        tiles = col_maps[loaded_level] + offset;
 #if defined(__TARGET_gb)
-        attrs = (loaded_level ? maco_colattr_1 : maco_colattr_0) + offset;
+        attrs = colattr_maps[loaded_level] + offset;
 #endif
     }
     {
@@ -311,7 +318,10 @@ static void write_column(int16_t wc) {
 }
 
 #if MACO_MAP_OVERLAY
-#define GBDK_OVERLAY_DIRTY_MAX 32
+/* The largest board repaint (a full 8x8 metatile puzzle) patches 64 cells;
+   a smaller queue forced a full load_view() with the LCD off for dozens of
+   frames, which showed as a white flash on real DMG timing. */
+#define GBDK_OVERLAY_DIRTY_MAX 64
 static uint8_t overlay_dirty_x[GBDK_OVERLAY_DIRTY_MAX];
 static uint8_t overlay_dirty_y[GBDK_OVERLAY_DIRTY_MAX];
 static uint8_t overlay_dirty_count;
@@ -324,7 +334,7 @@ uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     if (tx >= 40 || ty >= 15) return 0;
     {
         MACO_ENTER_ASSETS_BANK();
-        cells = maco_platform_level ? maco_map_1 : maco_map_0;
+        cells = level_maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0];
         res = cells[(uint16_t)ty * 40 + tx];
         MACO_EXIT_ASSETS_BANK();
     }
@@ -603,7 +613,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     {
         uint8_t solid;
         MACO_ENTER_ASSETS_BANK();
-        cells = level_maps[level & 1];
+        cells = level_maps[level < MACO_MAP_COUNT ? level : 0];
         solid = maco_meta_solid[cells[row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
         MACO_EXIT_ASSETS_BANK();
         return solid;
@@ -846,7 +856,7 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
     /* VRAM updates run at the start of vertical blank. */
     if (level != loaded_level) {
         loaded_level = level;
-        if (level != 0xFF) level_cells = level_maps[level & 1];
+        if (level != 0xFF) level_cells = level_maps[level < MACO_MAP_COUNT ? level : 0];
         cam_x = scroll_x;
         load_view();
     } else if (level != 0xFF) {

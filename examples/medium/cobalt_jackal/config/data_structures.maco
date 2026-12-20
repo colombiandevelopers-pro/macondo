@@ -1,4 +1,4 @@
-﻿// COBALT JACKAL - data structures
+// COBALT JACKAL - data structures
 //
 // Macondo has no user-defined struct/class syntax.  Records are laid out as
 // structure-of-arrays tables over 16-bit integers plus scalar fields, with

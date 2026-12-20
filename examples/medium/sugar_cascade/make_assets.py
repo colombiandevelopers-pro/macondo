@@ -20,7 +20,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, put, render_wav, tiled_map,
                          tile_sheet, tileset_json, tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 
 # Console sprite palette.  Every 8x8 quadrant of a sprite stays within three
 # opaque colours (plus transparency) so GB/GBC/NGPC and NES keep their tile and
@@ -1222,13 +1222,13 @@ def main():
     tile_sheet(ASSETS / 'sweep_zx.png', zx_tiles, ZX_TILE_COLORS)
     tile_sheet(ASSETS / 'sweep_hd.png', hd_tiles(), HD_TILE_COLORS)
 
-    tileset_json(MAPS / 'sweep.tsj', 'sweep', '../assets/sweep.png', len(TEXT_TILES))
-    tileset_json(MAPS / 'sweep_gb.tsj', 'sweep_gb', '../assets/sweep_gb.png', len(gb_tiles))
-    tileset_json(MAPS / 'sweep_8bit.tsj', 'sweep_8bit', '../assets/sweep_8bit.png', len(c8_tiles))
-    tileset_json(MAPS / 'sweep_color.tsj', 'sweep_color', '../assets/sweep_color.png', len(overlay_tiles))
-    tileset_json(MAPS / 'sweep_snes.tsj', 'sweep_snes', '../assets/sweep_snes.png', len(SNES_TILES))
-    tileset_json(MAPS / 'sweep_tms.tsj', 'sweep_tms', '../assets/sweep_tms.png', len(tms_tiles))
-    tileset_json(MAPS / 'sweep_zx.tsj', 'sweep_zx', '../assets/sweep_zx.png', len(zx_tiles))
+    tileset_json(MAPS / 'sweep.tsj', 'sweep', '../sweep.png', len(TEXT_TILES))
+    tileset_json(MAPS / 'sweep_gb.tsj', 'sweep_gb', '../sweep_gb.png', len(gb_tiles))
+    tileset_json(MAPS / 'sweep_8bit.tsj', 'sweep_8bit', '../sweep_8bit.png', len(c8_tiles))
+    tileset_json(MAPS / 'sweep_color.tsj', 'sweep_color', '../sweep_color.png', len(overlay_tiles))
+    tileset_json(MAPS / 'sweep_snes.tsj', 'sweep_snes', '../sweep_snes.png', len(SNES_TILES))
+    tileset_json(MAPS / 'sweep_tms.tsj', 'sweep_tms', '../sweep_tms.png', len(tms_tiles))
+    tileset_json(MAPS / 'sweep_zx.tsj', 'sweep_zx', '../sweep_zx.png', len(zx_tiles))
 
     # GID 1=slot, 16=frame, 17=wall, 18=floor on the 18-tile 8-bit/DMG sheets;
     # GID 1=slot, 2=frame, 3=wall, 4=floor on the 4-tile sprite-mode sheet.

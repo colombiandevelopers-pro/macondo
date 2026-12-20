@@ -34,8 +34,10 @@ ENTITY Catcher {
             draw_text("VECTREX", 140, 58);
 #elif MACONDO_INTV
             draw_text("INTELLIVISION", 100, 58);
-#else
+#elif MACONDO_ATARI2600
             draw_text("ATARI 2600", 120, 58);
+#else
+            draw_text("MACONDO", 132, 58);
 #endif
 #if MACONDO_INTV
             draw_text("MOVE LEFT RIGHT", 66, 92);

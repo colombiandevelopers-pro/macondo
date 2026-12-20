@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_TMS
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // ECHOES OF ALDER
 // An original top-down action adventure in the spirit of NES-era quests.
 // Explore the village, enter the elder's house and the relic cave, find the
@@ -180,17 +180,17 @@ ASSET tile TILE_ALDER "assets/alder_tiles.png";
 
 #if !MACONDO_DESKTOP
 #if MACONDO_GB
-ASSET tiled MAP_VILLAGE "maps/village_gb.json";
-ASSET tiled MAP_INTERIOR "maps/interior_gb.json";
+ASSET tiled MAP_VILLAGE "assets/maps/village_gb.json";
+ASSET tiled MAP_INTERIOR "assets/maps/interior_gb.json";
 #elif MACONDO_SNES
-ASSET tiled MAP_VILLAGE "maps/village_snes.json";
-ASSET tiled MAP_INTERIOR "maps/interior_snes.json";
+ASSET tiled MAP_VILLAGE "assets/maps/village_snes.json";
+ASSET tiled MAP_INTERIOR "assets/maps/interior_snes.json";
 #elif MACONDO_NES
-ASSET tiled MAP_VILLAGE "maps/village_nes.json";
-ASSET tiled MAP_INTERIOR "maps/interior_nes.json";
+ASSET tiled MAP_VILLAGE "assets/maps/village_nes.json";
+ASSET tiled MAP_INTERIOR "assets/maps/interior_nes.json";
 #else
-ASSET tiled MAP_VILLAGE "maps/village.json";
-ASSET tiled MAP_INTERIOR "maps/interior.json";
+ASSET tiled MAP_VILLAGE "assets/maps/village.json";
+ASSET tiled MAP_INTERIOR "assets/maps/interior.json";
 #endif
 #endif
 

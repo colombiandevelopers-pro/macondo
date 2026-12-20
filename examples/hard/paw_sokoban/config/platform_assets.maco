@@ -1,0 +1,187 @@
+// Paw Sokoban - Platform constants, layout, and conditional asset declarations.
+// Targets: all 8/16/32/64-bit ports (!MACO_NANO && !MACO_DIRECT_ASM).
+#define PS_DESKTOP      (MACONDO_DESKTOP)
+#define PS_OVERLAY      (MACO_MAP_OVERLAY || MACONDO_GBA)
+#define PS_COMPACT      (PS_OVERLAY || MACONDO_POKEMINI || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32))
+#define PS_ENTITY_BOARD (!PS_DESKTOP && !PS_COMPACT)
+//
+// Desktop deliberately uses the exact same SNES tileset, sprites, palette,
+// 320x240 room layout and HUD panel as the SNES build. Because the desktop VM
+// does not load static Tiled maps, desktop draws the same board at runtime with
+// a scripted map made from assets/snes/sokoban_tiles.png.
+
+// Board grid
+#define GRID_W              8
+#define GRID_H              8
+#define TILE_SIZE           16
+#define TOTAL_LEVELS        6
+#define MAX_CRATES          6
+#define UNDO_MAX            16
+#define LEVEL_CLEAR_DELAY   50
+
+// 1-based tile GIDs shared by Tiled maps, GB/NGPC overlay map_set and the
+// desktop scripted map. GID 1 is tileset column 0 (void/backdrop), GID 2 is
+// floor, GID 3 is wall, GID 4 is target floor.
+#define GID_VOID            1
+#define GID_FLOOR           2
+#define GID_WALL            3
+#define GID_TARGET          4
+
+// Game states
+#define STATE_TITLE         0
+#define STATE_SELECT        1
+#define STATE_PLAYING       2
+#define STATE_LEVEL_CLEAR   3
+#define STATE_VICTORY       4
+
+// Facing directions
+#define DIR_DOWN            0
+#define DIR_UP              1
+#define DIR_LEFT            2
+#define DIR_RIGHT           3
+
+// Sprite asset IDs
+#define SPR_CAT_DOWN        10
+#define SPR_CAT_UP          11
+#define SPR_CAT_LEFT        12
+#define SPR_CAT_RIGHT       13
+#define SPR_CAT_PUSH_DOWN   14
+#define SPR_CAT_PUSH_UP     15
+#define SPR_CAT_PUSH_SIDE   16
+#define SPR_CRATE_NORMAL    17
+#define SPR_CRATE_GOAL      18
+#define SPR_DUST_PUFF       19
+#define SPR_TARGET_MARKER   20
+#define SPR_INNER_WALL      21
+
+// Tileset and base Tiled map IDs
+#define TILE_SOKOBAN        30
+#define MAP_BOARD           31
+
+// Audio asset IDs (.m8t chiptune tones)
+#define SFX_STEP            40
+#define SFX_PUSH            41
+#define SFX_GOAL            42
+#define SFX_UNDO            43
+#define SFX_RESET           44
+#define SFX_CLEAR           45
+#define MUSIC_THEME         46
+
+// Platform layout and assets
+#if PS_ENTITY_BOARD
+    // 16/32/64-bit targets (>=32 entities): static Tiled room (board_snes.json)
+    // bakes outer walls and floor; inner walls/targets are entity sprites.
+    #define BOARD_COL0       2
+    #define BOARD_ROW0       3
+    #define OFFSET_X         32
+    #define OFFSET_Y         48
+    #define SPR_OFF          0
+    #define USE_ENTITY_BOARD 1
+    #define HAS_DUST_FX      0
+    #define TITLE_CAT_X      96
+    #define TITLE_CAT_Y      112
+
+    ASSET tile   TILE_SOKOBAN      "examples/hard/paw_sokoban/assets/snes/sokoban_tiles.png";
+    ASSET tiled  MAP_BOARD         "examples/hard/paw_sokoban/assets/maps/board_snes.json";
+    ASSET sprite SPR_CAT_DOWN      "examples/hard/paw_sokoban/assets/snes/cat_down.png";
+    ASSET sprite SPR_CAT_UP        "examples/hard/paw_sokoban/assets/snes/cat_up.png";
+    ASSET sprite SPR_CAT_LEFT      "examples/hard/paw_sokoban/assets/snes/cat_left.png";
+    ASSET sprite SPR_CAT_RIGHT     "examples/hard/paw_sokoban/assets/snes/cat_right.png";
+    ASSET sprite SPR_CAT_PUSH_DOWN "examples/hard/paw_sokoban/assets/snes/cat_push_down.png";
+    ASSET sprite SPR_CAT_PUSH_UP   "examples/hard/paw_sokoban/assets/snes/cat_push_up.png";
+    ASSET sprite SPR_CAT_PUSH_SIDE "examples/hard/paw_sokoban/assets/snes/cat_push_side.png";
+    ASSET sprite SPR_CRATE_NORMAL  "examples/hard/paw_sokoban/assets/snes/crate_normal.png";
+    ASSET sprite SPR_CRATE_GOAL    "examples/hard/paw_sokoban/assets/snes/crate_goal.png";
+    ASSET sprite SPR_TARGET_MARKER "examples/hard/paw_sokoban/assets/snes/target_marker.png";
+    ASSET sprite SPR_INNER_WALL    "examples/hard/paw_sokoban/assets/snes/inner_wall.png";
+#elif MACONDO_GB
+    // GB: 160x144 view with MACO_CAM_Y=96. The 16px top HUD band is screen
+    // rows 0-1, so the 128px board starts at screen y=16: map row 7,
+    // world y=112 (screen y = world y - 96). Fits 16..144 exactly.
+    // Dynamic text uses a 20-column grid measured in virtual 320x240 units.
+    #define BOARD_COL0       1
+    #define BOARD_ROW0       7
+    #define OFFSET_X         16
+    #define OFFSET_Y         112
+    #define SPR_OFF          8
+    #define USE_ENTITY_BOARD 0
+    #define HAS_DUST_FX      0
+    #define TITLE_CAT_X      72
+    #define TITLE_CAT_Y      152
+    #define TXT_W            16
+    #define TXT_H            14
+
+    ASSET tile   TILE_SOKOBAN      "examples/hard/paw_sokoban/assets/gb/sokoban_tiles.png";
+    ASSET tiled  MAP_BOARD         "examples/hard/paw_sokoban/assets/maps/board_gb.json";
+    ASSET sprite SPR_CAT_DOWN      "examples/hard/paw_sokoban/assets/gb/cat_down.png";
+    ASSET sprite SPR_CAT_UP        "examples/hard/paw_sokoban/assets/gb/cat_up.png";
+    ASSET sprite SPR_CAT_LEFT      "examples/hard/paw_sokoban/assets/gb/cat_left.png";
+    ASSET sprite SPR_CAT_RIGHT     "examples/hard/paw_sokoban/assets/gb/cat_right.png";
+    ASSET sprite SPR_CAT_PUSH_DOWN "examples/hard/paw_sokoban/assets/gb/cat_push_down.png";
+    ASSET sprite SPR_CAT_PUSH_UP   "examples/hard/paw_sokoban/assets/gb/cat_push_up.png";
+    ASSET sprite SPR_CAT_PUSH_SIDE "examples/hard/paw_sokoban/assets/gb/cat_push_side.png";
+    ASSET sprite SPR_CRATE_NORMAL  "examples/hard/paw_sokoban/assets/gb/crate_normal.png";
+    ASSET sprite SPR_CRATE_GOAL    "examples/hard/paw_sokoban/assets/gb/crate_goal.png";
+#elif PS_COMPACT
+    // Color 8-bit/GBA/PocketMini compact targets (8 entities max, <= 64 cells).
+    // Uses overlay map_set on overlay ports, static board_ngpc.json otherwise.
+    #define BOARD_COL0       1
+    #define BOARD_ROW0       6
+    #define OFFSET_X         16
+    #define OFFSET_Y         96
+    #define SPR_OFF          8
+    #define USE_ENTITY_BOARD 0
+    #define HAS_DUST_FX      0
+    #define TITLE_CAT_X      72
+    #define TITLE_CAT_Y      152
+    #define TXT_W            8
+    #define TXT_H            8
+
+    ASSET tile   TILE_SOKOBAN      "examples/hard/paw_sokoban/assets/ngpc/sokoban_tiles.png";
+    ASSET tiled  MAP_BOARD         "examples/hard/paw_sokoban/assets/maps/board_ngpc.json";
+    ASSET sprite SPR_CAT_DOWN      "examples/hard/paw_sokoban/assets/ngpc/cat_down.png";
+    ASSET sprite SPR_CAT_UP        "examples/hard/paw_sokoban/assets/ngpc/cat_up.png";
+    ASSET sprite SPR_CAT_LEFT      "examples/hard/paw_sokoban/assets/ngpc/cat_left.png";
+    ASSET sprite SPR_CAT_RIGHT     "examples/hard/paw_sokoban/assets/ngpc/cat_right.png";
+    ASSET sprite SPR_CAT_PUSH_DOWN "examples/hard/paw_sokoban/assets/ngpc/cat_push_down.png";
+    ASSET sprite SPR_CAT_PUSH_UP   "examples/hard/paw_sokoban/assets/ngpc/cat_push_up.png";
+    ASSET sprite SPR_CAT_PUSH_SIDE "examples/hard/paw_sokoban/assets/ngpc/cat_push_side.png";
+    ASSET sprite SPR_CRATE_NORMAL  "examples/hard/paw_sokoban/assets/ngpc/crate_normal.png";
+    ASSET sprite SPR_CRATE_GOAL    "examples/hard/paw_sokoban/assets/ngpc/crate_goal.png";
+#else
+    // Desktop (Windows/Linux/macOS): exactly the SNES tileset, sprites and
+    // 320x240 room/HUD layout. The board is drawn with a scripted map using
+    // the SNES tileset PNG so no static Tiled map dependency is needed.
+    #define BOARD_COL0       2
+    #define BOARD_ROW0       3
+    #define OFFSET_X         32
+    #define OFFSET_Y         48
+    #define SPR_OFF          8
+    #define USE_ENTITY_BOARD 0
+    #define HAS_DUST_FX      1
+    #define TITLE_CAT_X      104
+    #define TITLE_CAT_Y      120
+
+    ASSET tile   TILE_SOKOBAN      "examples/hard/paw_sokoban/assets/snes/sokoban_tiles.png";
+    ASSET sprite SPR_CAT_DOWN      "examples/hard/paw_sokoban/assets/snes/cat_down.png";
+    ASSET sprite SPR_CAT_UP        "examples/hard/paw_sokoban/assets/snes/cat_up.png";
+    ASSET sprite SPR_CAT_LEFT      "examples/hard/paw_sokoban/assets/snes/cat_left.png";
+    ASSET sprite SPR_CAT_RIGHT     "examples/hard/paw_sokoban/assets/snes/cat_right.png";
+    ASSET sprite SPR_CAT_PUSH_DOWN "examples/hard/paw_sokoban/assets/snes/cat_push_down.png";
+    ASSET sprite SPR_CAT_PUSH_UP   "examples/hard/paw_sokoban/assets/snes/cat_push_up.png";
+    ASSET sprite SPR_CAT_PUSH_SIDE "examples/hard/paw_sokoban/assets/snes/cat_push_side.png";
+    ASSET sprite SPR_CRATE_NORMAL  "examples/hard/paw_sokoban/assets/snes/crate_normal.png";
+    ASSET sprite SPR_CRATE_GOAL    "examples/hard/paw_sokoban/assets/snes/crate_goal.png";
+    ASSET sprite SPR_DUST_PUFF     "examples/hard/paw_sokoban/assets/snes/dust_puff.png";
+#endif
+
+// Shared .m8t audio assets (only tone-score targets; no .wav companions exist)
+#if MACONDO_SOUND_M8T
+ASSET sound SFX_STEP    "examples/hard/paw_sokoban/assets/audio/step.m8t";
+ASSET sound SFX_PUSH    "examples/hard/paw_sokoban/assets/audio/push.m8t";
+ASSET sound SFX_GOAL    "examples/hard/paw_sokoban/assets/audio/goal.m8t";
+ASSET sound SFX_UNDO    "examples/hard/paw_sokoban/assets/audio/undo.m8t";
+ASSET sound SFX_RESET   "examples/hard/paw_sokoban/assets/audio/reset.m8t";
+ASSET sound SFX_CLEAR   "examples/hard/paw_sokoban/assets/audio/clear.m8t";
+ASSET music MUSIC_THEME "examples/hard/paw_sokoban/assets/audio/theme.m8t";
+#endif

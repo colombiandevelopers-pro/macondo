@@ -9,9 +9,9 @@ Los identificadores de recursos están en `constants.maco`. El fondo repite un
 tile de estrellas y se desplaza por hardware en escritorio/PS1/Dreamcast.
 En los ports nativos pequeños, las estrellas son una entidad explícita. La melodía y
 el efecto de impacto utilizan tonos generados por las consolas. Sus recursos
-fuente son `music.m8t` y `hit.m8t`. El script ahora selecciona esos tonos con
+fuente son `assets/music.m8t` y `assets/hit.m8t`. El script ahora selecciona esos tonos con
 `#if MACONDO_LOW_RESOURCE`; en escritorio/PS1/Dreamcast selecciona sus
-compañeros PCM `music.wav` y `hit.wav`, sin empaquetar la otra rama. Esto no
+compañeros PCM `assets/music.wav` y `assets/hit.wav`, sin empaquetar la otra rama. Esto no
 empaqueta recursos de la otra rama. Los ports nativos ahora usan las variantes
 16×16 de `assets/16`; los BMP originales de 8×8 se conservan para escritorio.
 

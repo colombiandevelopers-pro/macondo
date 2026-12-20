@@ -202,7 +202,7 @@ FUNCTION render_scene() {
         tmp_i += 1;
     }
 
-#if (!MACONDO_HAS_SCRIPT_MAPS && !MACONDO_HAS_MAP_OVERLAY) || MACONDO_NES || MACONDO_GBA || MACONDO_GENESIS
+#if (!(MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACO_MAP_OVERLAY) || MACONDO_NES || MACONDO_GBA || MACONDO_GENESIS
     // Static-map ports (SNES, PCE, Jaguar, Neo Geo, etc.), GBA/Genesis
     // (4096-instruction P-code cap) and NES keep the Tiled map static, so
     // broken bricks and used ? blocks are covered with persistent OAM overlay

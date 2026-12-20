@@ -1,0 +1,139 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM
+// Pang Colombia - Original Super Pang (1990) arcade game starring an adventurer cat.
+// 10 progressive levels across iconic anime-styled landscapes of Colombia.
+// Compiles natively (AOT) for all 8/16/32/64-bit ports (!MACO_NANO && !MACO_DIRECT_ASM).
+
+#include "config/platform_assets.maco"
+
+// Global progression, persistence, and HUD state
+int score = 0;
+int high_score = 0;
+int lives = 3;
+int current_level = 0;
+int unlocked_level = 1;
+int stage_timer = 99;
+int frame_tick = 0;
+int game_state = STATE_MENU;
+int state_timer = 0;
+
+// Combat, weapons, and power-up timers
+int active_balls = 0;
+int weapon_type = WPN_SIMPLE;
+int freeze_timer = 0;
+int shield_active = 0;
+int invuln_timer = 0;
+int combo_count = 0;
+int active_harps = 0;
+
+// CatHero fixed-point (x16) position & animation state
+int cat_x_fp = 0;
+int cat_y_fp = 0;
+int cat_state = CAT_WALK;
+int cat_dir = 0;
+int cat_tick = 0;
+int cat_shoot_cd = 0;
+int cat_climbing = 0;
+int cat_on_ground = 1;
+
+// Harpoon slot 0 state (and slot 1 on SNES/Desktop for true Double Harpoon)
+int h0_x = 0;
+int h0_top = 0;
+int h0_bot = 0;
+int h0_st = HARP_OFF;
+int h0_tm = 0;
+
+#if !PC_COMPACT
+int h1_x = 0;
+int h1_top = 0;
+int h1_bot = 0;
+int h1_st = HARP_OFF;
+int h1_tm = 0;
+#else
+int prev_hx = 0;
+int prev_ht = 0;
+#endif
+
+// Active falling power-up item
+int pwr_active = 0;
+int pwr_kind = 0;
+int pwr_x = 0;
+int pwr_y_fp = 0;
+int pwr_tm = 0;
+
+// Shared RNG & scratch registers (keeps total global variable count <= 64)
+int rng_seed = 37;
+int tmp_i = 0;
+int tmp_j = 0;
+int tmp_x = 0;
+int tmp_y = 0;
+int tmp_w = 0;
+int tmp_h = 0;
+int tmp_v = 0;
+int tmp_n = 0;
+int tmp_ok = 0;
+int pop_x = 0;
+int pop_y = 0;
+int pop_sz = 0;
+int pop_vx = 0;
+
+// Fixed-size static arrays (61 cells total on GB/NGPC <= 64 hardware budget!)
+#if PC_COMPACT
+int ball_x[5];
+int ball_y[5];
+int ball_vx[5];
+int ball_vy[5];
+int ball_sz[5];
+int plat_x[9];
+int plat_y[9];
+int plat_w[9];
+int plat_t[9];
+#else
+int ball_x[16];
+int ball_y[16];
+int ball_vx[16];
+int ball_vy[16];
+int ball_sz[16];
+int plat_x[16];
+int plat_y[16];
+int plat_w[16];
+int plat_t[16];
+#endif
+
+// Ordered modules (all FUNCTION declarations precede ENTITY and WORLD)
+#include "data/levels_data.maco"
+#include "gameplay/01_physics_and_arena.maco"
+#include "gameplay/02_weapons_and_items.maco"
+#include "gameplay/03_cat_hero.maco"
+#include "gameplay/04_bounce_balls.maco"
+
+WORLD {
+    restore_var(high_score);
+    restore_var(unlocked_level);
+    if (high_score < 0) {
+        high_score = 0;
+    }
+    if (unlocked_level < 1) {
+        unlocked_level = 1;
+    }
+    if (unlocked_level > TOTAL_LEVELS) {
+        unlocked_level = TOTAL_LEVELS;
+    }
+    set_fade_color(20, 16, 36);
+#if PC_HAS_OVERLAY
+    set_tilemap(MAP_ARENA);
+    call(render_arena_gb);
+#elif PC_COMPACT || !MACO_BACKGROUND
+    set_tilemap(MAP_ARENA);
+#else
+    call(select_level_bg);
+#endif
+    fade_in(16);
+#if MACONDO_SOUND_M8T
+    play_music(MUSIC_BGM);
+#endif
+    spawn(CatHero, CAT_START_X, (GROUND_Y - 8) + CAM_OFF_Y);
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif

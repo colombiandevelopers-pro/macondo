@@ -1,0 +1,365 @@
+// Paw Sokoban - Board manager: level data, board drawing, crate lookup,
+// multi-step undo and classic Sokoban movement rules.
+
+// Sets tmp_cell = 1 if (tmp_gx, tmp_gy) is a wall.
+FUNCTION query_is_wall() {
+    tmp_cell = (board_rows[tmp_gy] >> tmp_gx) & 1;
+}
+
+// Sets tmp_cell = 1 if (tmp_gx, tmp_gy) is a target.
+FUNCTION query_is_target() {
+    tmp_cell = (board_rows[tmp_gy] >> (tmp_gx + 8)) & 1;
+}
+
+FUNCTION recount_boxes_on_target() {
+    boxes_on_target = 0;
+    tmp_i = 0;
+    while (tmp_i < crate_count) {
+        tmp_gx = crate_gx[tmp_i];
+        tmp_gy = crate_gy[tmp_i];
+        call(query_is_target);
+        if (tmp_cell == 1) {
+            crate_on_tgt[tmp_i] = 1;
+            boxes_on_target += 1;
+        } else {
+            crate_on_tgt[tmp_i] = 0;
+        }
+        tmp_i += 1;
+    }
+}
+
+FUNCTION draw_board_tiles() {
+#if USE_ENTITY_BOARD
+    // SNES: the static Tiled room already has outer walls and floor; spawn
+    // inner walls and target cushions BEFORE crates/cat so they render below.
+    // The SNES runtime shifts entity types <= 2 up by MACO_TILED_SPRITE_Y_OFFSET
+    // (8 px); InnerWall (type 1) and TargetMarker (type 2) cancel that with +8
+    // so they align exactly with the Tiled room and the crate/cat sprites.
+    tmp_gy = 1;
+    while (tmp_gy < GRID_H - 1) {
+        tmp_gx = 1;
+        while (tmp_gx < GRID_W - 1) {
+            call(query_is_wall);
+            if (tmp_cell == 1) {
+                spawn(InnerWall, OFFSET_X + tmp_gx * TILE_SIZE, OFFSET_Y + tmp_gy * TILE_SIZE + 8);
+            } else {
+                call(query_is_target);
+                if (tmp_cell == 1) {
+                    spawn(TargetMarker, OFFSET_X + tmp_gx * TILE_SIZE, OFFSET_Y + tmp_gy * TILE_SIZE + 8);
+                }
+            }
+            tmp_gx += 1;
+        }
+        tmp_gy += 1;
+    }
+#else
+    // Desktop scripted map and overlay targets take 1-based tile GIDs.
+#if PS_DESKTOP || PS_OVERLAY
+    tmp_gy = 0;
+    while (tmp_gy < GRID_H) {
+        tmp_gx = 0;
+        while (tmp_gx < GRID_W) {
+            tmp_tile = GID_FLOOR;
+            call(query_is_wall);
+            if (tmp_cell == 1) {
+                tmp_tile = GID_WALL;
+            } else {
+                call(query_is_target);
+                if (tmp_cell == 1) {
+                    tmp_tile = GID_TARGET;
+                }
+            }
+            map_set(BOARD_COL0 + tmp_gx, BOARD_ROW0 + tmp_gy, tmp_tile);
+            tmp_gx += 1;
+        }
+        tmp_gy += 1;
+    }
+#endif
+#endif
+}
+
+FUNCTION draw_menu_background() {
+#if PS_ENTITY_BOARD || (PS_COMPACT && !PS_OVERLAY)
+    // Static Tiled room always shows the empty arena.
+#elif PS_OVERLAY
+    // Compact overlay targets: return the 8x8 board overlay to the dark void tile.
+    tmp_gy = 0;
+    while (tmp_gy < GRID_H) {
+        tmp_gx = 0;
+        while (tmp_gx < GRID_W) {
+            map_set(BOARD_COL0 + tmp_gx, BOARD_ROW0 + tmp_gy, GID_VOID);
+            tmp_gx += 1;
+        }
+        tmp_gy += 1;
+    }
+#else
+    // Desktop: draw the exact SNES room (wall border + wooden floor) from the
+    // SNES tileset PNG via the scripted map.
+    tmp_gy = 0;
+    while (tmp_gy < GRID_H) {
+        tmp_gx = 0;
+        while (tmp_gx < GRID_W) {
+            tmp_tile = GID_FLOOR;
+            if (tmp_gx == 0) {
+                tmp_tile = GID_WALL;
+            }
+            if (tmp_gx == GRID_W - 1) {
+                tmp_tile = GID_WALL;
+            }
+            if (tmp_gy == 0) {
+                tmp_tile = GID_WALL;
+            }
+            if (tmp_gy == GRID_H - 1) {
+                tmp_tile = GID_WALL;
+            }
+            map_set(BOARD_COL0 + tmp_gx, BOARD_ROW0 + tmp_gy, tmp_tile);
+            tmp_gx += 1;
+        }
+        tmp_gy += 1;
+    }
+#endif
+}
+
+// Clears every entity and scene layer except the calling GameDirector, then
+// restores the board surface. clear_scene() avoids destroy_entities() chains,
+// which some AOT compilers mishandle when several entity types are removed in
+// one function; it works identically on SNES, GB, NGPC and desktop.
+FUNCTION reset_board_surface() {
+    clear_scene();
+#if MACONDO_DESKTOP
+    map_create(40, 15, GID_VOID);
+#else
+    set_tilemap(MAP_BOARD);
+#endif
+}
+
+FUNCTION prepare_menu_background() {
+    call(reset_board_surface);
+    call(draw_menu_background);
+    spawn(CatActor, TITLE_CAT_X, TITLE_CAT_Y);
+}
+
+FUNCTION spawn_crate_entities() {
+    tmp_i = 0;
+    while (tmp_i < crate_count) {
+        crate_spawn_id = tmp_i;
+        spawn(CrateEntity, OFFSET_X + crate_gx[tmp_i] * TILE_SIZE + SPR_OFF, OFFSET_Y + crate_gy[tmp_i] * TILE_SIZE + SPR_OFF);
+        tmp_i += 1;
+    }
+}
+
+FUNCTION spawn_cat_actor() {
+    spawn(CatActor, OFFSET_X + cat_gx * TILE_SIZE + SPR_OFF, OFFSET_Y + cat_gy * TILE_SIZE + SPR_OFF);
+}
+
+FUNCTION load_current_level() {
+    call(reset_board_surface);
+    moves_count = 0;
+    pushes_count = 0;
+    boxes_on_target = 0;
+    undo_head = 0;
+    undo_count = 0;
+    cat_dir = DIR_DOWN;
+    cat_pushing = 0;
+    call(load_raw_level_data);
+    call(recount_boxes_on_target);
+#if USE_ENTITY_BOARD
+    // SNES OAM: lower OAM index is in front. Spawn the cat and crates first so
+    // they render above InnerWall/TargetMarker sprites spawned afterwards.
+    call(spawn_cat_actor);
+    call(spawn_crate_entities);
+    call(draw_board_tiles);
+#else
+    // Map-based targets: board first, crates next, cat spawned last (on top).
+    call(draw_board_tiles);
+    call(spawn_crate_entities);
+    call(spawn_cat_actor);
+#endif
+    disp_lvl = current_level + 1;
+}
+
+FUNCTION start_level() {
+    call(load_current_level);
+    game_state = STATE_PLAYING;
+    state_timer = 0;
+    fade_in(8);
+}
+
+// Finds crate index at (query_x, query_y); sets found_crate_idx (-1 if none).
+FUNCTION find_crate_at() {
+    found_crate_idx = -1;
+    tmp_i = 0;
+    while (tmp_i < crate_count) {
+        if (crate_gx[tmp_i] == query_x) {
+            if (crate_gy[tmp_i] == query_y) {
+                found_crate_idx = tmp_i;
+            }
+        }
+        tmp_i += 1;
+    }
+}
+
+// Sets cell_blocked = 1 if (query_x, query_y) is out of bounds or a wall.
+FUNCTION check_wall_blocked() {
+    cell_blocked = 0;
+    if (query_x < 0) {
+        cell_blocked = 1;
+    }
+    if (query_x >= GRID_W) {
+        cell_blocked = 1;
+    }
+    if (query_y < 0) {
+        cell_blocked = 1;
+    }
+    if (query_y >= GRID_H) {
+        cell_blocked = 1;
+    }
+    if (cell_blocked == 0) {
+        tmp_gx = query_x;
+        tmp_gy = query_y;
+        call(query_is_wall);
+        if (tmp_cell == 1) {
+            cell_blocked = 1;
+        }
+    }
+}
+
+FUNCTION mark_level_cleared() {
+    if (current_level >= TOTAL_LEVELS - 1) {
+        if (unlocked_level < TOTAL_LEVELS - 1) {
+            unlocked_level = TOTAL_LEVELS - 1;
+            save_var(unlocked_level);
+        }
+    } else {
+        if (current_level + 1 > unlocked_level) {
+            unlocked_level = current_level + 1;
+            save_var(unlocked_level);
+        }
+    }
+#if MACONDO_SOUND_M8T
+    play_sound(SFX_CLEAR);
+#endif
+    state_timer = LEVEL_CLEAR_DELAY;
+    game_state = STATE_LEVEL_CLEAR;
+}
+
+// Classic Sokoban move: step into empty floor/target, push exactly one crate
+// if the cell behind it is free, or stay put when blocked. Every legal move
+// is recorded in the undo ring (walks store box = -1).
+FUNCTION try_move() {
+    target_x = cat_gx + move_dx;
+    target_y = cat_gy + move_dy;
+    query_x = target_x;
+    query_y = target_y;
+    call(check_wall_blocked);
+    if (cell_blocked == 0) {
+        call(find_crate_at);
+        if (found_crate_idx >= 0) {
+            tmp_hit_crate = found_crate_idx;
+            push_x = target_x + move_dx;
+            push_y = target_y + move_dy;
+            query_x = push_x;
+            query_y = push_y;
+            call(check_wall_blocked);
+            tmp_push_ok = 1;
+            if (cell_blocked == 1) {
+                tmp_push_ok = 0;
+            }
+            if (tmp_push_ok == 1) {
+                call(find_crate_at);
+                if (found_crate_idx >= 0) {
+                    tmp_push_ok = 0;
+                }
+            }
+            if (tmp_push_ok == 1) {
+                tmp_prev_on_tgt = boxes_on_target;
+                undo_box[undo_head] = (tmp_hit_crate << 8) | (crate_gx[tmp_hit_crate] << 4) | crate_gy[tmp_hit_crate];
+                undo_cat[undo_head] = (cat_gx << 4) | cat_gy;
+                undo_head += 1;
+                if (undo_head >= UNDO_MAX) {
+                    undo_head = 0;
+                }
+                if (undo_count < UNDO_MAX) {
+                    undo_count += 1;
+                }
+                crate_gx[tmp_hit_crate] = push_x;
+                crate_gy[tmp_hit_crate] = push_y;
+                cat_gx = target_x;
+                cat_gy = target_y;
+                moves_count += 1;
+                pushes_count += 1;
+                cat_pushing = 1;
+                call(recount_boxes_on_target);
+                if (boxes_on_target >= total_targets) {
+                    call(mark_level_cleared);
+                } else {
+#if MACONDO_SOUND_M8T
+                    if (boxes_on_target > tmp_prev_on_tgt) {
+                        play_sound(SFX_GOAL);
+                    } else {
+                        play_sound(SFX_PUSH);
+                    }
+#endif
+#if HAS_DUST_FX
+                    spawn(DustPuff, OFFSET_X + push_x * TILE_SIZE + SPR_OFF, OFFSET_Y + push_y * TILE_SIZE + SPR_OFF);
+#endif
+                }
+            } else {
+                cat_pushing = 0;
+            }
+        } else {
+            // Empty floor or target cushion: step without pushing.
+            undo_box[undo_head] = -1;
+            undo_cat[undo_head] = (cat_gx << 4) | cat_gy;
+            undo_head += 1;
+            if (undo_head >= UNDO_MAX) {
+                undo_head = 0;
+            }
+            if (undo_count < UNDO_MAX) {
+                undo_count += 1;
+            }
+            cat_gx = target_x;
+            cat_gy = target_y;
+            moves_count += 1;
+            cat_pushing = 0;
+#if MACONDO_SOUND_M8T
+            play_sound(SFX_STEP);
+#endif
+        }
+    } else {
+        cat_pushing = 0;
+    }
+}
+
+// Undo the most recent move (multi-step ring, up to 16 moves).
+FUNCTION perform_undo() {
+    if (undo_count > 0) {
+        if (undo_head == 0) {
+            undo_head = UNDO_MAX - 1;
+        } else {
+            undo_head -= 1;
+        }
+        tmp_idx = undo_head;
+        tmp_a = undo_cat[tmp_idx];
+        cat_gx = (tmp_a >> 4) & 15;
+        cat_gy = tmp_a & 15;
+        tmp_b = undo_box[tmp_idx];
+        if (tmp_b >= 0) {
+            tmp_i = (tmp_b >> 8) & 255;
+            crate_gx[tmp_i] = (tmp_b >> 4) & 15;
+            crate_gy[tmp_i] = tmp_b & 15;
+            if (pushes_count > 0) {
+                pushes_count -= 1;
+            }
+        }
+        if (moves_count > 0) {
+            moves_count -= 1;
+        }
+        undo_count -= 1;
+        cat_pushing = 0;
+        call(recount_boxes_on_target);
+#if MACONDO_SOUND_M8T
+        play_sound(SFX_UNDO);
+#endif
+    }
+}

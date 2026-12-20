@@ -20,7 +20,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, render_wav, script_map_calls,
                          tiled_map, tile_sheet, tileset_json, tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 CONFIG = HERE / 'config'
 
 
@@ -925,7 +925,7 @@ def build_maps():
         tile_count = (len(TERRAIN_ORDER) if platform in ('sms', 'gg')
                       else tile_count)
         tileset_json(MAPS / f'tiles_{platform}.tsj', f'tiles_{platform}',
-                     f'../assets/{platform}/tiles.png', tile_count, solid_ids=())
+                     f'../{platform}/tiles.png', tile_count, solid_ids=())
         for level in (1, 2):
             if platform == 'snes':
                 snes_tiled_map(MAPS / f'level_{level}_snes.json',

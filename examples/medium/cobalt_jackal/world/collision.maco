@@ -1,4 +1,4 @@
-﻿// COBALT JACKAL - world collision helpers.
+// COBALT JACKAL - world collision helpers.
 //
 // Tilemap categories:
 //   SOLID      floor + wall tiles queried through map_solid_at()   (s13 = s13)

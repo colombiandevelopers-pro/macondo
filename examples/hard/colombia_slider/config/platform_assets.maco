@@ -1,0 +1,272 @@
+// Colombia Slider - Shared constants, platform layouts, and conditional assets.
+// Targets: all 8/16/32/64-bit Macondo ports (!MACO_NANO && !MACO_DIRECT_ASM).
+
+#define CS_TIER_DESKTOP     (MACONDO_DESKTOP)
+#define CS_TIER_OVERLAY     (MACO_MAP_OVERLAY || MACONDO_GBA)
+#define CS_TIER_SPRITE      (!CS_TIER_DESKTOP && !CS_TIER_OVERLAY)
+#define CS_USE_SNES_ARRAYS  (CS_TIER_SPRITE && (MACONDO_SNES || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_JAGUAR || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47) || (MACONDO_PLATFORM >= 48 && MACONDO_PLATFORM <= 71 && !MACO_DIRECT_ASM && !MACONDO_NEOGEOCD && !MACONDO_FMTOWNS)))
+
+#define TOTAL_LEVELS        10
+#define MODE_3X3            3
+#define MODE_4X4            4
+
+// Global game states
+#define STATE_TITLE         0
+#define STATE_SELECT        1
+#define STATE_PLAYING       2
+#define STATE_CLEAR         3
+#define STATE_GALLERY       4
+
+// Shared UI sprite asset IDs (strict 16x16, <=3 opaque colors per 8x8 quadrant)
+#define SPR_CUR_TL          10
+#define SPR_CUR_TR          11
+#define SPR_CUR_BL          12
+#define SPR_CUR_BR          13
+#define SPR_SLIDE           14
+#define SPR_SPARKLE_0       15
+#define SPR_SPARKLE_1       16
+
+// Tileset and Tiled map IDs
+#define TILE_WORLD          17
+#define MAP_FRAME           18
+
+// SNES shared 16x16 anime sprite tile range (20..91 = 72 tiles)
+#define SNES_TILE_BASE      20
+
+// Audio asset IDs (.m8t chiptune cues)
+// Note: SFX_SLIDE is declared first so single-SFX 8-bit targets play it.
+#if CS_TIER_SPRITE
+    #define SFX_SLIDE       92
+    #define SFX_BUMP        93
+    #define SFX_WIN         94
+    #define MUSIC_BGM       95
+#else
+    #define SFX_SLIDE       40
+    #define SFX_BUMP        41
+    #define SFX_WIN         42
+    #define MUSIC_BGM       43
+#endif
+
+// Platform geometry, hardware budgets, and conditional asset declarations
+#if MACONDO_GB
+    // Game Boy: 160x144 screen, MACO_CAM_Y=96 (top 16px = fixed HUD band).
+    // 128x128 puzzle board fills cols 1..8, rows 7..14 (screen x=16..144, y=16..144).
+    #define BOARD_PX        128
+    #define CELL_PX         32
+    #define OFFSET_X        16
+    #define OFFSET_Y        112
+    #define BOARD_COL0      1
+    #define BOARD_ROW0      7
+    #define TILE_EMPTY      1
+    #define TILE_BORDER     2
+    #define TXT_COL_W       16
+    #define TXT_ROW_H       14
+    #define IS_COMPACT_HUD  1
+    #define IS_OVERLAY_PORT 1
+    #define SPR_ORIGIN_OFF  8
+
+    ASSET tile   TILE_WORLD    "examples/hard/colombia_slider/assets/gb/colombia_tiles.png";
+    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_gb.json";
+    ASSET sprite SPR_CUR_TL    "examples/hard/colombia_slider/assets/gb/cursor_tl.png";
+    ASSET sprite SPR_CUR_TR    "examples/hard/colombia_slider/assets/gb/cursor_tr.png";
+    ASSET sprite SPR_CUR_BL    "examples/hard/colombia_slider/assets/gb/cursor_bl.png";
+    ASSET sprite SPR_CUR_BR    "examples/hard/colombia_slider/assets/gb/cursor_br.png";
+    ASSET sprite SPR_SLIDE     "examples/hard/colombia_slider/assets/gb/slide_frame.png";
+    ASSET sprite SPR_SPARKLE_0 "examples/hard/colombia_slider/assets/gb/sparkle_0.png";
+    ASSET sprite SPR_SPARKLE_1 "examples/hard/colombia_slider/assets/gb/sparkle_1.png";
+#elif CS_TIER_OVERLAY
+    // Color overlay targets (GBC, NES, SMS, GG, NGPC, MSX, SG-1000, Coleco,
+    // C64, WonderSwan, ZX, GBA): compact 42-cell array budget, 128x128 board
+    // fills cols 1..8, rows 7..14 using the 4-color overlay tileset (<=62 tiles).
+    #define BOARD_PX        128
+    #define CELL_PX         32
+    #define OFFSET_X        16
+    #define OFFSET_Y        112
+    #define BOARD_COL0      1
+    #define BOARD_ROW0      7
+    #define TILE_EMPTY      1
+    #define TILE_BORDER     2
+    #define TXT_COL_W       8
+    #define TXT_ROW_H       8
+    #define IS_COMPACT_HUD  1
+    #define IS_OVERLAY_PORT 1
+    #define SPR_ORIGIN_OFF  8
+
+    ASSET tile   TILE_WORLD    "examples/hard/colombia_slider/assets/ngpc/colombia_tiles.png";
+    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_ngpc.json";
+    ASSET sprite SPR_CUR_TL    "examples/hard/colombia_slider/assets/ngpc/cursor_tl.png";
+    ASSET sprite SPR_CUR_TR    "examples/hard/colombia_slider/assets/ngpc/cursor_tr.png";
+    ASSET sprite SPR_CUR_BL    "examples/hard/colombia_slider/assets/ngpc/cursor_bl.png";
+    ASSET sprite SPR_CUR_BR    "examples/hard/colombia_slider/assets/ngpc/cursor_br.png";
+    ASSET sprite SPR_SLIDE     "examples/hard/colombia_slider/assets/ngpc/slide_frame.png";
+    ASSET sprite SPR_SPARKLE_0 "examples/hard/colombia_slider/assets/ngpc/sparkle_0.png";
+    ASSET sprite SPR_SPARKLE_1 "examples/hard/colombia_slider/assets/ngpc/sparkle_1.png";
+#elif CS_TIER_SPRITE
+    // 16/32/64-bit & non-overlay sprite targets (SNES, Genesis, PS1, DC, N64,
+    // Saturn, Neo Geo, Jaguar, PCE, modern/phase ports): shared 72-tile OAM
+    // puzzle sprite sheet (85 assets <= 96).
+    #define BOARD_PX        128
+    #define CELL_PX         32
+    #define TILE_EMPTY      3
+    #define TILE_BORDER     2
+    #define TXT_COL_W       10
+    #define TXT_ROW_H       8
+    #define IS_COMPACT_HUD  0
+    #define IS_OVERLAY_PORT 0
+    #define SPR_ORIGIN_OFF  0
+    #if MACONDO_SNES
+        // SNES draws through the VM 320x240 -> 256x224 scale tables, so the
+        // board is expressed in logical pixels with 20x17 tile steps.
+        #define OFFSET_X        32
+        #define OFFSET_Y        24
+        #define BOARD_COL0      4
+        #define BOARD_ROW0      3
+        #define SPR_BOARD_X     80
+        #define SPR_BOARD_Y     52
+        #define SPR_BOARD_X3    100
+        #define SPR_BOARD_Y3    69
+        #define SPR_TILE_X      20
+        #define SPR_TILE_Y      17
+        #define SPR_SLIDE_X     10
+        #define SPR_SLIDE_Y     9
+    #else
+        // Genesis / PS1 draw 1:1 at 320x240-ish: 16x16 native tiles, exactly
+        // 32 px per puzzle cell, centred on the 160x160 gallery frame.
+        #define OFFSET_X        96
+        #define OFFSET_Y        48
+        #define BOARD_COL0      6
+        #define BOARD_ROW0      3
+        #define SPR_BOARD_X     96
+        #define SPR_BOARD_Y     48
+        #define SPR_BOARD_X3    112
+        #define SPR_BOARD_Y3    64
+        #define SPR_TILE_X      16
+        #define SPR_TILE_Y      16
+        #define SPR_SLIDE_X     8
+        #define SPR_SLIDE_Y     8
+    #endif
+
+    ASSET tile   TILE_WORLD    "examples/hard/colombia_slider/assets/snes/frame_tiles.png";
+#if MACONDO_GENESIS
+    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_genesis.json";
+#elif MACONDO_PS1
+    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_ps1.json";
+#else
+    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_snes.json";
+#endif
+    ASSET sprite SPR_CUR_TL    "examples/hard/colombia_slider/assets/snes/cursor_tl.png";
+    ASSET sprite SPR_CUR_TR    "examples/hard/colombia_slider/assets/snes/cursor_tr.png";
+    ASSET sprite SPR_CUR_BL    "examples/hard/colombia_slider/assets/snes/cursor_bl.png";
+    ASSET sprite SPR_CUR_BR    "examples/hard/colombia_slider/assets/snes/cursor_br.png";
+    ASSET sprite SPR_SLIDE     "examples/hard/colombia_slider/assets/snes/slide_frame.png";
+    ASSET sprite SPR_SPARKLE_0 "examples/hard/colombia_slider/assets/snes/sparkle_0.png";
+    ASSET sprite SPR_SPARKLE_1 "examples/hard/colombia_slider/assets/snes/sparkle_1.png";
+
+    ASSET sprite 20 "examples/hard/colombia_slider/assets/snes/t_00.png";
+    ASSET sprite 21 "examples/hard/colombia_slider/assets/snes/t_01.png";
+    ASSET sprite 22 "examples/hard/colombia_slider/assets/snes/t_02.png";
+    ASSET sprite 23 "examples/hard/colombia_slider/assets/snes/t_03.png";
+    ASSET sprite 24 "examples/hard/colombia_slider/assets/snes/t_04.png";
+    ASSET sprite 25 "examples/hard/colombia_slider/assets/snes/t_05.png";
+    ASSET sprite 26 "examples/hard/colombia_slider/assets/snes/t_06.png";
+    ASSET sprite 27 "examples/hard/colombia_slider/assets/snes/t_07.png";
+    ASSET sprite 28 "examples/hard/colombia_slider/assets/snes/t_08.png";
+    ASSET sprite 29 "examples/hard/colombia_slider/assets/snes/t_09.png";
+    ASSET sprite 30 "examples/hard/colombia_slider/assets/snes/t_10.png";
+    ASSET sprite 31 "examples/hard/colombia_slider/assets/snes/t_11.png";
+    ASSET sprite 32 "examples/hard/colombia_slider/assets/snes/t_12.png";
+    ASSET sprite 33 "examples/hard/colombia_slider/assets/snes/t_13.png";
+    ASSET sprite 34 "examples/hard/colombia_slider/assets/snes/t_14.png";
+    ASSET sprite 35 "examples/hard/colombia_slider/assets/snes/t_15.png";
+    ASSET sprite 36 "examples/hard/colombia_slider/assets/snes/t_16.png";
+    ASSET sprite 37 "examples/hard/colombia_slider/assets/snes/t_17.png";
+    ASSET sprite 38 "examples/hard/colombia_slider/assets/snes/t_18.png";
+    ASSET sprite 39 "examples/hard/colombia_slider/assets/snes/t_19.png";
+    ASSET sprite 40 "examples/hard/colombia_slider/assets/snes/t_20.png";
+    ASSET sprite 41 "examples/hard/colombia_slider/assets/snes/t_21.png";
+    ASSET sprite 42 "examples/hard/colombia_slider/assets/snes/t_22.png";
+    ASSET sprite 43 "examples/hard/colombia_slider/assets/snes/t_23.png";
+    ASSET sprite 44 "examples/hard/colombia_slider/assets/snes/t_24.png";
+    ASSET sprite 45 "examples/hard/colombia_slider/assets/snes/t_25.png";
+    ASSET sprite 46 "examples/hard/colombia_slider/assets/snes/t_26.png";
+    ASSET sprite 47 "examples/hard/colombia_slider/assets/snes/t_27.png";
+    ASSET sprite 48 "examples/hard/colombia_slider/assets/snes/t_28.png";
+    ASSET sprite 49 "examples/hard/colombia_slider/assets/snes/t_29.png";
+    ASSET sprite 50 "examples/hard/colombia_slider/assets/snes/t_30.png";
+    ASSET sprite 51 "examples/hard/colombia_slider/assets/snes/t_31.png";
+    ASSET sprite 52 "examples/hard/colombia_slider/assets/snes/t_32.png";
+    ASSET sprite 53 "examples/hard/colombia_slider/assets/snes/t_33.png";
+    ASSET sprite 54 "examples/hard/colombia_slider/assets/snes/t_34.png";
+    ASSET sprite 55 "examples/hard/colombia_slider/assets/snes/t_35.png";
+    ASSET sprite 56 "examples/hard/colombia_slider/assets/snes/t_36.png";
+    ASSET sprite 57 "examples/hard/colombia_slider/assets/snes/t_37.png";
+    ASSET sprite 58 "examples/hard/colombia_slider/assets/snes/t_38.png";
+    ASSET sprite 59 "examples/hard/colombia_slider/assets/snes/t_39.png";
+    ASSET sprite 60 "examples/hard/colombia_slider/assets/snes/t_40.png";
+    ASSET sprite 61 "examples/hard/colombia_slider/assets/snes/t_41.png";
+    ASSET sprite 62 "examples/hard/colombia_slider/assets/snes/t_42.png";
+    ASSET sprite 63 "examples/hard/colombia_slider/assets/snes/t_43.png";
+    ASSET sprite 64 "examples/hard/colombia_slider/assets/snes/t_44.png";
+    ASSET sprite 65 "examples/hard/colombia_slider/assets/snes/t_45.png";
+    ASSET sprite 66 "examples/hard/colombia_slider/assets/snes/t_46.png";
+    ASSET sprite 67 "examples/hard/colombia_slider/assets/snes/t_47.png";
+    ASSET sprite 68 "examples/hard/colombia_slider/assets/snes/t_48.png";
+    ASSET sprite 69 "examples/hard/colombia_slider/assets/snes/t_49.png";
+    ASSET sprite 70 "examples/hard/colombia_slider/assets/snes/t_50.png";
+    ASSET sprite 71 "examples/hard/colombia_slider/assets/snes/t_51.png";
+    ASSET sprite 72 "examples/hard/colombia_slider/assets/snes/t_52.png";
+    ASSET sprite 73 "examples/hard/colombia_slider/assets/snes/t_53.png";
+    ASSET sprite 74 "examples/hard/colombia_slider/assets/snes/t_54.png";
+    ASSET sprite 75 "examples/hard/colombia_slider/assets/snes/t_55.png";
+    ASSET sprite 76 "examples/hard/colombia_slider/assets/snes/t_56.png";
+    ASSET sprite 77 "examples/hard/colombia_slider/assets/snes/t_57.png";
+    ASSET sprite 78 "examples/hard/colombia_slider/assets/snes/t_58.png";
+    ASSET sprite 79 "examples/hard/colombia_slider/assets/snes/t_59.png";
+    ASSET sprite 80 "examples/hard/colombia_slider/assets/snes/t_60.png";
+    ASSET sprite 81 "examples/hard/colombia_slider/assets/snes/t_61.png";
+    ASSET sprite 82 "examples/hard/colombia_slider/assets/snes/t_62.png";
+    ASSET sprite 83 "examples/hard/colombia_slider/assets/snes/t_63.png";
+    ASSET sprite 84 "examples/hard/colombia_slider/assets/snes/t_64.png";
+    ASSET sprite 85 "examples/hard/colombia_slider/assets/snes/t_65.png";
+    ASSET sprite 86 "examples/hard/colombia_slider/assets/snes/t_66.png";
+    ASSET sprite 87 "examples/hard/colombia_slider/assets/snes/t_67.png";
+    ASSET sprite 88 "examples/hard/colombia_slider/assets/snes/t_68.png";
+    ASSET sprite 89 "examples/hard/colombia_slider/assets/snes/t_69.png";
+    ASSET sprite 90 "examples/hard/colombia_slider/assets/snes/t_70.png";
+    ASSET sprite 91 "examples/hard/colombia_slider/assets/snes/t_71.png";
+#else
+    // Desktop (320x240): full-fidelity 192x192 anime landscapes (48x48 in 4x4, 64x64 in 3x3).
+    // Scripted map cells align to 16x16 grid: cols 2..13, rows 2..13 (x=32..224, y=32..224).
+    #define BOARD_PX        192
+    #define CELL_PX         48
+    #define OFFSET_X        32
+    #define OFFSET_Y        32
+    #define BOARD_COL0      2
+    #define BOARD_ROW0      2
+    #define TILE_EMPTY      1441
+    #define TILE_BORDER     1442
+    #define TILE_BG         1443
+    #define TILE_ACCENT     1444
+    #define TXT_COL_W       8
+    #define TXT_ROW_H       8
+    #define IS_COMPACT_HUD  0
+    #define IS_OVERLAY_PORT 0
+    #define SPR_ORIGIN_OFF  8
+
+    ASSET tile   TILE_WORLD    "examples/hard/colombia_slider/assets/desktop/desktop_tiles.png";
+    ASSET sprite SPR_CUR_TL    "examples/hard/colombia_slider/assets/desktop/cursor_tl.png";
+    ASSET sprite SPR_CUR_TR    "examples/hard/colombia_slider/assets/desktop/cursor_tr.png";
+    ASSET sprite SPR_CUR_BL    "examples/hard/colombia_slider/assets/desktop/cursor_bl.png";
+    ASSET sprite SPR_CUR_BR    "examples/hard/colombia_slider/assets/desktop/cursor_br.png";
+    ASSET sprite SPR_SLIDE     "examples/hard/colombia_slider/assets/desktop/slide_frame.png";
+    ASSET sprite SPR_SPARKLE_0 "examples/hard/colombia_slider/assets/desktop/sparkle_0.png";
+    ASSET sprite SPR_SPARKLE_1 "examples/hard/colombia_slider/assets/desktop/sparkle_1.png";
+#endif
+
+// Shared chiptune .m8t audio assets (only tone-score targets; no .wav companions exist)
+#if MACONDO_SOUND_M8T
+ASSET sound SFX_SLIDE "examples/hard/colombia_slider/assets/audio/slide.m8t";
+ASSET sound SFX_BUMP  "examples/hard/colombia_slider/assets/audio/bump.m8t";
+ASSET sound SFX_WIN   "examples/hard/colombia_slider/assets/audio/win.m8t";
+ASSET music MUSIC_BGM "examples/hard/colombia_slider/assets/audio/bgm_colombia.m8t";
+#endif

@@ -20,7 +20,7 @@ sys.path.insert(0, str(HERE.parent / 'common'))
 from asset_utils import blank_map, png, put, rect, script_map_calls, tile_sheet, tileset_json, tones
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 CONFIG = HERE / 'config'
 
 # ---- Palettes (max 3 opaque colors per sprite/tile for 2bpp GB/NGPC safety) -
@@ -866,9 +866,9 @@ def build_tiles_and_maps():
     tile_sheet(ASSETS / 'ngpc' / 'tiles.png', ngpc_tiles, PAL_NGPC_ICE)
     tile_sheet(ASSETS / 'snes' / 'tiles.png', snes_tiles, PAL_SNES)
 
-    tileset_json(MAPS / 'tiles_gb.tsj', 'frost_gb', '../assets/gb/tiles.png', tile_count, solid_ids=())
-    tileset_json(MAPS / 'tiles_ngpc.tsj', 'frost_ngpc', '../assets/ngpc/tiles.png', tile_count, solid_ids=())
-    tileset_json(MAPS / 'tiles_snes.tsj', 'frost_snes', '../assets/snes/tiles.png', tile_count, solid_ids=())
+    tileset_json(MAPS / 'tiles_gb.tsj', 'frost_gb', '../gb/tiles.png', tile_count, solid_ids=())
+    tileset_json(MAPS / 'tiles_ngpc.tsj', 'frost_ngpc', '../ngpc/tiles.png', tile_count, solid_ids=())
+    tileset_json(MAPS / 'tiles_snes.tsj', 'frost_snes', '../snes/tiles.png', tile_count, solid_ids=())
 
     compact_map = build_compact_mountain_map()
     snes_map = build_wide_mountain_map(rows_visible=14)

@@ -1,0 +1,510 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM
+// Starlight Pinball - NES Pinball (1984) inspired clone for Desktop, SNES, GB and NGPC.
+// Three connected scenes: A (upper table), B (lower table) and C (bonus rescue stage).
+
+#include "config/layout.maco"
+#include "config/platform_assets.maco"
+
+// ---- Global state (64 variables exactly incl. 3 arrays on GB/NGPC) ----
+int score = 0;
+int high_score = 0;
+int balls_left = 0;
+int game_mode = 0;
+int game_state = 0;
+int state_timer = 0;
+int scene = 0;
+int frame_count = 0;
+int extra_given = 0;
+int req = 0;
+
+// Ball fixed-point physics (16 sub-pixels per pixel)
+int ball_x = 0;
+int ball_y = 0;
+int ball_fx = 0;
+int ball_fy = 0;
+int ball_vx = 0;
+int ball_vy = 0;
+int ball_in_lane = 0;
+int launch_power = 0;
+
+// Flippers / plunger / post
+int flipper_l_up = 0;
+int flipper_r_up = 0;
+int flipper_l_timer = 0;
+int flipper_r_timer = 0;
+int plunger_power = 0;
+int plunger_charging = 0;
+int block_timer = 0;
+int double_active = 0;
+
+// Sensor locks and cooldowns
+int lane_lock = 0;
+int card_lock = 0;
+int cd_lights = 0;
+int cd_counter = 0;
+int cd_green = 0;
+int cd_chicks = 0;
+int cd_lamp = 0;
+
+// Scene A state
+int lane_lights = 0;
+int counter_val = 0;
+int slot1 = 0;
+int slot2 = 0;
+int slot3 = 0;
+int slot_spin = 0;
+int slot_target_x = 0;
+int slot_target_dir = 0;
+int a_targets_mask = 0;
+
+// Scene B state
+int cards_mask = 0;
+int b_targets_mask = 0;
+int chicks_code = 0;
+int stoppers = 0;
+int exit_open = 0;
+
+// Scene C state
+int player_x = 0;
+int lady_x = 0;
+int lady_y = 0;
+int lady_state = 0;
+
+int award_amt = 0;
+int tmp_a = 0;
+int tmp_b = 0;
+int tmp_c = 0;
+int tmp_d = 0;
+int tmp_e = 0;
+int tmp_f = 0;
+int tmp_g = 0;
+int tmp_h = 0;
+int tmp_flag = 0;
+
+// Static arrays: 24 + 12 + 3 = 39 cells (<= 64 budget on GB/NGPC)
+int cell_art[24];
+int bonus_lamps[12];
+int floor_hp[3];
+
+#include "gameplay/01_common.maco"
+#include "gameplay/02_physics.maco"
+#include "gameplay/03_bonus.maco"
+#include "gameplay/04_entities.maco"
+
+ENTITY Controller {
+    ON_CREATE {
+        x = 0;
+        y = 0;
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        // Lock camera to world X = 0 (overrides the legacy platformer player drift)
+        x = 0;
+        y = 0;
+        graph = 0;
+
+        frame_count += 1;
+        if (frame_count > 6000) {
+            frame_count = 0;
+        }
+        if (cd_lights > 0) {
+            cd_lights -= 1;
+        }
+        if (cd_counter > 0) {
+            cd_counter -= 1;
+        }
+        if (cd_green > 0) {
+            cd_green -= 1;
+        }
+        if (cd_chicks > 0) {
+            cd_chicks -= 1;
+        }
+        if (cd_lamp > 0) {
+            cd_lamp -= 1;
+        }
+
+        if (block_timer > 0) {
+            block_timer -= 1;
+            if (block_timer == 0) {
+                double_active = 0;
+                call(update_post_cell);
+            }
+        }
+
+        // Spin the slot reels while slot_spin has active bits
+        if (slot_spin != 0) {
+            if ((frame_count & 7) == 0) {
+                if ((slot_spin & 1) != 0) {
+                    slot1 += 1;
+                    if (slot1 > 2) {
+                        slot1 = 0;
+                    }
+                    if (scene == SCENE_A) {
+                        tmp_a = slot1;
+                        call(slot_to_gid);
+                        tmp_flag = tmp_b;
+                        tmp_a = A_LIGHTS + 4;
+                        tmp_b = tmp_flag;
+                        call(cell_update);
+                    }
+                }
+                if ((slot_spin & 2) != 0) {
+                    slot2 += 1;
+                    if (slot2 > 2) {
+                        slot2 = 0;
+                    }
+                    if (scene == SCENE_A) {
+                        tmp_a = slot2;
+                        call(slot_to_gid);
+                        tmp_flag = tmp_b;
+                        tmp_a = A_LIGHTS + 5;
+                        tmp_b = tmp_flag;
+                        call(cell_update);
+                    }
+                }
+                if ((slot_spin & 4) != 0) {
+                    slot3 += 1;
+                    if (slot3 > 2) {
+                        slot3 = 0;
+                    }
+                    if (scene == SCENE_A) {
+                        tmp_a = slot3;
+                        call(slot_to_gid);
+                        tmp_flag = tmp_b;
+                        tmp_a = A_LIGHTS + 6;
+                        tmp_b = tmp_flag;
+                        call(cell_update);
+                    }
+                }
+            }
+        }
+
+        // Deferred scene transitions (clear_scene preserves only the caller)
+        if (req != 0) {
+            call(handle_request);
+        }
+
+        if (game_state == STATE_TITLE) {
+#if WIDE_VIEW
+            draw_text("STARLIGHT", 124, 70);
+            draw_text("PINBALL", 132, 92);
+            if (game_mode == 0) {
+                draw_text("GAME A", 136, 114);
+            } else {
+                draw_text("GAME B", 136, 114);
+            }
+            draw_text("PRESS START", 116, 136);
+            draw_text("BEST", 128, 158);
+            draw_var(high_score, 172, 158);
+#elif MACONDO_GBA
+            draw_text("STARLIGHT", 112, 50);
+            draw_text("PINBALL", 122, 74);
+            if (game_mode == 0) {
+                draw_text("GAME A", 133, 98);
+            } else {
+                draw_text("GAME B", 133, 98);
+            }
+            draw_text("PRESS START", 101, 122);
+            draw_text("BEST", 122, 146);
+            draw_var(high_score, 186, 146);
+#elif MACONDO_GB
+            draw_text("STARLIGHT", 88, 70);
+            draw_text("PINBALL", 104, 96);
+            if (game_mode == 0) {
+                draw_text("GAME A", 112, 122);
+            } else {
+                draw_text("GAME B", 112, 122);
+            }
+            draw_text("PRESS START", 72, 148);
+            draw_text("BEST", 96, 174);
+            draw_var(high_score, 176, 174);
+#else
+            draw_text("STARLIGHT", 40, 64);
+            draw_text("PINBALL", 48, 80);
+            if (game_mode == 0) {
+                draw_text("GAME A", 56, 96);
+            } else {
+                draw_text("GAME B", 56, 96);
+            }
+            draw_text("PRESS START", 32, 114);
+            draw_text("BEST", 40, 128);
+            draw_var(high_score, 80, 128);
+#endif
+            if (key_pressed(UP)) {
+                game_mode = 0;
+            }
+            if (key_pressed(DOWN)) {
+                game_mode = 1;
+            }
+            tmp_a = 0;
+            if (key_pressed(ENTER)) {
+                tmp_a = 1;
+            }
+            if (key_pressed(FIRE)) {
+                tmp_a = 1;
+            }
+            if (tmp_a == 1) {
+                call(start_new_game);
+            }
+        } else {
+            if (game_state == STATE_PLAYING) {
+#if WIDE_VIEW
+                draw_text("STAR", 4, 8);
+                draw_text("SCORE", 4, 28);
+                draw_var(score, 4, 42);
+                draw_text("BALL", 4, 64);
+                draw_var(balls_left, 4, 78);
+                if (scene == SCENE_A) {
+                    draw_text("TOP", 4, 102);
+                    draw_text("CNT", 4, 122);
+                    tmp_g = counter_val * 100;
+                    draw_var(tmp_g, 4, 136);
+                    draw_text("LIT", 4, 156);
+                    draw_var(lane_lights, 4, 170);
+                } else {
+                    if (scene == SCENE_B) {
+                        draw_text("BOT", 4, 102);
+                        draw_text("CARD", 4, 122);
+                        tmp_a = cards_mask;
+                        call(count_bits);
+                        draw_var(tmp_b, 4, 136);
+                        draw_text("TGT", 4, 156);
+                        tmp_a = b_targets_mask;
+                        call(count_bits);
+                        draw_var(tmp_b, 4, 170);
+                    } else {
+                        draw_text("BONUS", 4, 102);
+                        draw_text("GAME", 4, 122);
+                        if (game_mode == 0) {
+                            draw_text("A", 4, 136);
+                        } else {
+                            draw_text("B", 4, 136);
+                        }
+                    }
+                }
+#elif MACONDO_GB
+                draw_text("S", 4, 2);
+                draw_var(score, 28, 2);
+                draw_text("B", 128, 2);
+                draw_var(balls_left, 144, 2);
+                if (scene == SCENE_A) {
+                    draw_text("TOP", 4, 18);
+                    draw_text("C", 100, 18);
+                    tmp_g = counter_val * 100;
+                    draw_var(tmp_g, 116, 18);
+                    draw_text("L", 196, 18);
+                    draw_var(lane_lights, 212, 18);
+                } else {
+                    if (scene == SCENE_B) {
+                        draw_text("BOT", 4, 18);
+                        draw_text("C", 100, 18);
+                        tmp_a = cards_mask;
+                        call(count_bits);
+                        draw_var(tmp_b, 116, 18);
+                        draw_text("T", 196, 18);
+                        tmp_a = b_targets_mask;
+                        call(count_bits);
+                        draw_var(tmp_b, 212, 18);
+                    } else {
+                        draw_text("BONUS", 4, 18);
+                        draw_text("GAME", 120, 18);
+                        if (game_mode == 0) {
+                            draw_text("A", 188, 18);
+                        } else {
+                            draw_text("B", 188, 18);
+                        }
+                    }
+                }
+#elif MACONDO_GBA
+                draw_text("S", 80, 2);
+                draw_var(score, 90, 2);
+                draw_text("B", 218, 2);
+                draw_var(balls_left, 240, 2);
+                if (scene == SCENE_A) {
+                    draw_text("TOP", 80, 14);
+                    draw_text("C", 144, 14);
+                    tmp_g = counter_val * 100;
+                    draw_var(tmp_g, 165, 14);
+                    draw_text("L", 229, 14);
+                    draw_var(lane_lights, 250, 14);
+                } else {
+                    if (scene == SCENE_B) {
+                        draw_text("BOT", 80, 14);
+                        draw_text("C", 144, 14);
+                        tmp_a = cards_mask;
+                        call(count_bits);
+                        draw_var(tmp_b, 165, 14);
+                        draw_text("T", 229, 14);
+                        tmp_a = b_targets_mask;
+                        call(count_bits);
+                        draw_var(tmp_b, 250, 14);
+                    } else {
+                        draw_text("BONUS", 80, 14);
+                        draw_text("GAME", 154, 14);
+                        if (game_mode == 0) {
+                            draw_text("A", 218, 14);
+                        } else {
+                            draw_text("B", 218, 14);
+                        }
+                    }
+                }
+#else
+                draw_text("S", 4, 0);
+                draw_var(score, 20, 0);
+                draw_text("B", 84, 0);
+                draw_var(balls_left, 100, 0);
+                if (scene == SCENE_A) {
+                    draw_text("TOP", 4, 8);
+                    draw_text("C", 56, 8);
+                    tmp_g = counter_val * 100;
+                    draw_var(tmp_g, 72, 8);
+                    draw_text("L", 120, 8);
+                    draw_var(lane_lights, 136, 8);
+                } else {
+                    if (scene == SCENE_B) {
+                        draw_text("BOT", 4, 8);
+                        draw_text("C", 56, 8);
+                        tmp_a = cards_mask;
+                        call(count_bits);
+                        draw_var(tmp_b, 72, 8);
+                        draw_text("T", 120, 8);
+                        tmp_a = b_targets_mask;
+                        call(count_bits);
+                        draw_var(tmp_b, 136, 8);
+                    } else {
+                        draw_text("BONUS", 4, 8);
+                        draw_text("GAME", 68, 8);
+                        if (game_mode == 0) {
+                            draw_text("A", 104, 8);
+                        } else {
+                            draw_text("B", 104, 8);
+                        }
+                    }
+                }
+#endif
+            } else {
+                if (game_state == STATE_BALL_LOST) {
+#if WIDE_VIEW
+                    draw_text("STAR", 4, 8);
+                    draw_text("SCORE", 4, 28);
+                    draw_var(score, 4, 42);
+                    draw_text("BALL", 4, 64);
+                    draw_var(balls_left, 4, 78);
+                    draw_text("BALL LOST", 124, 150);
+#elif MACONDO_GBA
+                    draw_text("S", 80, 2);
+                    draw_var(score, 90, 2);
+                    draw_text("B", 218, 2);
+                    draw_var(balls_left, 240, 2);
+                    draw_text("BALL LOST", 112, 110);
+#elif MACONDO_GB
+                    draw_text("S", 4, 2);
+                    draw_var(score, 28, 2);
+                    draw_text("B", 128, 2);
+                    draw_var(balls_left, 144, 2);
+                    draw_text("BALL LOST", 88, 122);
+#else
+                    draw_text("S", 4, 0);
+                    draw_var(score, 20, 0);
+                    draw_text("B", 84, 0);
+                    draw_var(balls_left, 100, 0);
+                    draw_text("BALL LOST", 40, 72);
+#endif
+                    state_timer -= 1;
+                    if (state_timer <= 0) {
+                        if (balls_left > 0) {
+                            call(new_ball);
+                        } else {
+                            if (score > high_score) {
+                                high_score = score;
+                                save_var(high_score);
+                            }
+                            game_state = STATE_GAME_OVER;
+                            clear_scene();
+                            scene = SCENE_A;
+#if WIDE_VIEW
+                            clear_tilemap();
+#elif MACONDO_GB
+                            clear_tilemap();
+#elif MACONDO_GBA
+                            clear_tilemap();
+#else
+                            set_tilemap(MAP_C);
+#endif
+                        }
+                    }
+                } else {
+                    // STATE_GAME_OVER
+#if WIDE_VIEW
+                    draw_text("GAME OVER", 124, 70);
+                    draw_text("SCORE", 124, 102);
+                    draw_var(score, 172, 102);
+                    draw_text("PRESS START", 116, 140);
+                    draw_text("BEST", 128, 170);
+                    draw_var(high_score, 172, 170);
+#elif MACONDO_GBA
+                    draw_text("GAME OVER", 112, 50);
+                    draw_text("SCORE", 101, 86);
+                    draw_var(score, 186, 86);
+                    draw_text("PRESS START", 101, 122);
+                    draw_text("BEST", 122, 158);
+                    draw_var(high_score, 186, 158);
+#elif MACONDO_GB
+                    draw_text("GAME OVER", 88, 70);
+                    draw_text("SCORE", 64, 110);
+                    draw_var(score, 160, 110);
+                    draw_text("PRESS START", 72, 148);
+                    draw_text("BEST", 96, 174);
+                    draw_var(high_score, 176, 174);
+#else
+                    draw_text("GAME OVER", 40, 28);
+                    draw_text("SCORE", 40, 44);
+                    draw_var(score, 88, 44);
+                    draw_text("PRESS START", 32, 62);
+                    draw_text("BEST", 40, 78);
+                    draw_var(high_score, 80, 78);
+#endif
+                    tmp_a = 0;
+                    if (key_pressed(ENTER)) {
+                        tmp_a = 1;
+                    }
+                    if (key_pressed(FIRE)) {
+                        tmp_a = 1;
+                    }
+                    if (tmp_a == 1) {
+                        call(start_new_game);
+                    }
+                }
+            }
+        }
+    }
+}
+
+WORLD {
+    restore_var(high_score);
+    if (high_score < 0) {
+        high_score = 0;
+    }
+    if (high_score > MAX_SCORE) {
+        high_score = MAX_SCORE;
+    }
+    set_fade_color(8, 10, 24);
+    scene = SCENE_A;
+#if WIDE_VIEW
+    clear_tilemap();
+#elif MACONDO_GB
+    clear_tilemap();
+#elif MACONDO_GBA
+    clear_tilemap();
+#else
+    set_tilemap(MAP_C);
+#endif
+    fade_in(16);
+    play_music(MUSIC_THEME);
+    spawn(Controller, 0, 0);
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif

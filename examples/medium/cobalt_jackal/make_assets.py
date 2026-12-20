@@ -11,8 +11,8 @@ Outputs:
   assets/tiles.png        colour tile sheet (desktop script map / fallback)
   assets/gb/tiles.png     three-tone tile sheet (GB / NGPC)
   assets/snes_tiles.png   colour tile sheet (SNES)
-  maps/level*.json        Tiled 40x15 level for console targets
-  maps/level_tiles*.tsj   Tilesets (solid property on floor and wall only)
+  assets/maps/level*.json        Tiled 40x15 level for console targets
+  assets/maps/level_tiles*.tsj   Tilesets (solid property on floor and wall only)
   config/script_maps.maco desktop script map (VM does not read Tiled JSON)
   config/level_data.maco  one-way + hazard tables shared with the map
   assets/theme.*, shot.*, hit.*, hurt.*, power.*, clear.*, sfx.m8t
@@ -32,7 +32,7 @@ from asset_utils import (bmp, blank_map, put, render_wav, script_map_calls,
                          tiled_map, tile_sheet, tileset_json, tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 CONFIG = HERE / 'config'
 
 # ---------------------------------------------------------------------------
@@ -842,11 +842,11 @@ def main():
     tile_sheet(gb / 'tiles.png', TILES, MONO_TILE)
     tile_sheet(ASSETS / 'snes_tiles.png', TILES, TILE_COLOR)
 
-    tileset_json(MAPS / 'level_tiles.tsj', 'level_tiles', '../assets/tiles.png',
+    tileset_json(MAPS / 'level_tiles.tsj', 'level_tiles', '../tiles.png',
                  len(TILES), SOLID_IDS)
-    tileset_json(MAPS / 'level_tiles_gb.tsj', 'level_tiles_gb', '../assets/gb/tiles.png',
+    tileset_json(MAPS / 'level_tiles_gb.tsj', 'level_tiles_gb', '../gb/tiles.png',
                  len(TILES), SOLID_IDS)
-    tileset_json(MAPS / 'level_tiles_snes.tsj', 'level_tiles_snes', '../assets/snes_tiles.png',
+    tileset_json(MAPS / 'level_tiles_snes.tsj', 'level_tiles_snes', '../snes_tiles.png',
                  len(TILES), SOLID_IDS)
 
     level = build_level()

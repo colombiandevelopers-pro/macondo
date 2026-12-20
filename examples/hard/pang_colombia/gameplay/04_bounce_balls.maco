@@ -1,0 +1,186 @@
+// Pang Colombia - 04: BounceBall entity with fixed-point (x16) parabolic
+// bounce physics, wall/platform/breakable-block reflections, freeze-clock
+// support, and CatHero collision detection.
+
+ENTITY BounceBall {
+    ON_CREATE {
+        v0 = tmp_h; // slot index 0..MAX_BALLS-1
+        tmp_n = ball_sz[v0];
+        call(ball_sprite_for_size);
+        graph = tmp_v;
+        tmp_x = ball_x[v0] / 16;
+        tmp_y = ball_y[v0] / 16;
+        call(pack_pos_spr);
+        x = tmp_x;
+        y = tmp_y + CAM_OFF_Y;
+    }
+
+    ON_UPDATE {
+        tmp_w = ball_sz[v0];
+        if (tmp_w <= 0) {
+            destroy();
+            return;
+        }
+        if (game_state != STATE_PLAYING) {
+            tmp_n = tmp_w;
+            call(ball_sprite_for_size);
+            graph = tmp_v;
+            return;
+        }
+
+        tmp_n = tmp_w;
+        call(ball_radius_for_size);
+        tmp_h = tmp_v; // radius in px
+
+        // Only simulate gravity & motion when NOT frozen by the Hourglass!
+        if (freeze_timer <= 0) {
+            // Apply fixed-point x16 parabolic gravity
+            ball_vy[v0] = ball_vy[v0] + GRAVITY_FP;
+            if (ball_vy[v0] > 76) {
+                ball_vy[v0] = 76;
+            }
+            ball_x[v0] = ball_x[v0] + ball_vx[v0];
+            ball_y[v0] = ball_y[v0] + ball_vy[v0];
+
+            // Elastic left/right wall bounces
+            tmp_x = ball_x[v0] / 16;
+            if (tmp_x - tmp_h < WALL_LEFT) {
+                ball_x[v0] = (WALL_LEFT + tmp_h) * 16;
+                if (ball_vx[v0] < 0) {
+                    ball_vx[v0] = -ball_vx[v0];
+                }
+            }
+            if (tmp_x + tmp_h > WALL_RIGHT) {
+                ball_x[v0] = (WALL_RIGHT - tmp_h) * 16;
+                if (ball_vx[v0] > 0) {
+                    ball_vx[v0] = -ball_vx[v0];
+                }
+            }
+
+            // Ceiling reflection
+            tmp_y = ball_y[v0] / 16;
+            if (tmp_y - tmp_h < CEIL_Y) {
+                ball_y[v0] = (CEIL_Y + tmp_h) * 16;
+                if (ball_vy[v0] < 0) {
+                    ball_vy[v0] = -ball_vy[v0];
+                }
+            }
+
+            // Authentic Super Pang fixed bounce height per sphere size on ground!
+            if (tmp_y + tmp_h >= GROUND_Y) {
+                ball_y[v0] = (GROUND_Y - tmp_h) * 16;
+#if PC_COMPACT
+                if (tmp_w == 3) {
+                    ball_vy[v0] = -52;
+                }
+                if (tmp_w == 2) {
+                    ball_vy[v0] = -46;
+                }
+                if (tmp_w == 1) {
+                    ball_vy[v0] = -39;
+                }
+#else
+                if (tmp_w == 4) {
+                    ball_vy[v0] = -64;
+                }
+                if (tmp_w == 3) {
+                    ball_vy[v0] = -58;
+                }
+                if (tmp_w == 2) {
+                    ball_vy[v0] = -50;
+                }
+                if (tmp_w == 1) {
+                    ball_vy[v0] = -42;
+                }
+#endif
+                play_sound(SFX_BOUNCE);
+            }
+
+            // Bounce off top & bottom of solid platforms and breakable crystal blocks
+            tmp_x = ball_x[v0] / 16;
+            tmp_y = ball_y[v0] / 16;
+            tmp_i = 0;
+            while (tmp_i < MAX_OBJS) {
+                tmp_v = plat_t[tmp_i];
+                if (tmp_v == OBJ_PLAT) {
+                    if (tmp_x + tmp_h >= plat_x[tmp_i]) {
+                        if (tmp_x - tmp_h <= plat_x[tmp_i] + plat_w[tmp_i]) {
+                            // Hit top of platform while falling
+                            if (ball_vy[v0] > 0) {
+                                if (tmp_y + tmp_h >= plat_y[tmp_i]) {
+                                    if (tmp_y + tmp_h <= plat_y[tmp_i] + 10) {
+                                        ball_y[v0] = (plat_y[tmp_i] - tmp_h) * 16;
+                                        ball_vy[v0] = -44;
+                                    }
+                                }
+                            }
+                            // Hit underside of platform while rising
+                            if (ball_vy[v0] < 0) {
+                                if (tmp_y - tmp_h <= plat_y[tmp_i] + 8) {
+                                    if (tmp_y - tmp_h >= plat_y[tmp_i] - 2) {
+                                        ball_y[v0] = (plat_y[tmp_i] + 8 + tmp_h) * 16;
+                                        ball_vy[v0] = -ball_vy[v0];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (tmp_v == OBJ_BREAK) {
+                    if (tmp_x + tmp_h >= plat_x[tmp_i]) {
+                        if (tmp_x - tmp_h <= plat_x[tmp_i] + 16) {
+                            if (ball_vy[v0] > 0) {
+                                if (tmp_y + tmp_h >= plat_y[tmp_i]) {
+                                    if (tmp_y + tmp_h <= plat_y[tmp_i] + 10) {
+                                        ball_y[v0] = (plat_y[tmp_i] - tmp_h) * 16;
+                                        ball_vy[v0] = -42;
+                                    }
+                                }
+                            }
+                            if (ball_vy[v0] < 0) {
+                                if (tmp_y - tmp_h <= plat_y[tmp_i] + 16) {
+                                    if (tmp_y - tmp_h >= plat_y[tmp_i] + 6) {
+                                        ball_y[v0] = (plat_y[tmp_i] + 16 + tmp_h) * 16;
+                                        ball_vy[v0] = -ball_vy[v0];
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                tmp_i += 1;
+            }
+        }
+
+        // Player collision check (forgiving arcade hitbox inside sphere radius)
+        tmp_x = ball_x[v0] / 16;
+        tmp_y = ball_y[v0] / 16;
+        tmp_v = cat_x_fp / 16;
+        tmp_n = cat_y_fp / 16;
+        tmp_j = tmp_h + 4;
+        if (tmp_x >= tmp_v - tmp_j) {
+            if (tmp_x <= tmp_v + tmp_j) {
+                if (tmp_y >= tmp_n - tmp_j) {
+                    if (tmp_y <= tmp_n + tmp_j) {
+                        call(damage_cat);
+                    }
+                }
+            }
+        }
+
+        // Update sphere graphic (blink subtly when time-frozen!)
+        tmp_n = tmp_w;
+        call(ball_sprite_for_size);
+        graph = tmp_v;
+        if (freeze_timer > 0) {
+            if (freeze_timer < 60) {
+                if ((freeze_timer % 8) < 4) {
+                    graph = 0;
+                }
+            }
+        }
+        call(pack_pos_spr);
+        x = tmp_x;
+        y = tmp_y + CAM_OFF_Y;
+    }
+}

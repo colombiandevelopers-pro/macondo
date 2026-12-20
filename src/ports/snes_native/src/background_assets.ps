@@ -2,6 +2,8 @@
 .accu 16
 .index 16
 .16bit
+.BASE $80
+.BASE $00
 .RAMSECTION "ram{WLA_FILENAME}.data" APPENDTO "globram.data"
 
 macondo_snes_backgrounds dsb 16
@@ -17,5 +19,6 @@ macondo_snes_backgrounds dsb 16
 
 .ENDS
 
+.BASE $00
 .RAMSECTION ".bss" BANK $7e SLOT 2
 .ENDS

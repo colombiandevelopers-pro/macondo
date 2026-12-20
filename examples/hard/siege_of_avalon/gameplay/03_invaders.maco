@@ -1,0 +1,256 @@
+// Siege of Avalon - 03: InvaderEntity (scouts, lancers, witches, siege ogres).
+// Packed state in v0/v1 (fits signed 16-bit):
+//   v0 = type (3b) + lane*8 (3b) + hp*64 (6b) + slow*4096 (3b)
+//   v1 = attack_timer (8b) + special_used*256 (1b) + hit_flash*512 (3b)
+// Enemy attack timer lives in tmp_aux because grid helpers reuse tmp_m.
+
+ENTITY InvaderEntity {
+    ON_CREATE {
+        v0 = spawn_type + spawn_lane * 8 + spawn_dmg * 64;
+        v1 = 0;
+        graph = SPR_ELF_SCOUT_0;
+        if (spawn_type == ENEMY_LANCER) {
+            graph = SPR_ELF_LANCER_0;
+        }
+        if (spawn_type == ENEMY_WITCH) {
+            graph = SPR_WITCH_0;
+        }
+        if (spawn_type == ENEMY_OGRE) {
+            graph = SPR_OGRE_0;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            return;
+        }
+
+        // Unpack state
+        tmp_type = v0 % 8;
+        tmp_lane = (v0 / 8) % 8;
+        tmp_hp = (v0 / 64) % 64;
+        tmp_slow = (v0 / 4096) % 8;
+        tmp_aux = v1 % 256;
+        tmp_used = (v1 / 256) % 2;
+        tmp_flash = (v1 / 512) % 8;
+
+        // 0) Lawnmower sweep in this lane: destroy invaders already on the lawn
+        if (mower_sweep_timer > 0) {
+            if (mower_sweep_lane == tmp_lane) {
+                tmp_x = x + SPR_CENTER_ADJ;
+                if (tmp_x < (BOARD_X0 + COLS * CELL_W)) {
+                    active_invaders -= 1;
+                    if (active_invaders < 0) {
+                        active_invaders = 0;
+                    }
+                    enemies_remaining -= 1;
+                    if (enemies_remaining < 0) {
+                        enemies_remaining = 0;
+                    }
+                    score += 5;
+                    destroy();
+                    return;
+                }
+            }
+        }
+
+        // 1) Projectile hit mailbox for this lane
+        if (lane_hit_dmg[tmp_lane] > 0) {
+            tmp_x = (x + SPR_CENTER_ADJ) - lane_hit_x[tmp_lane];
+            if (tmp_x < 0) {
+                tmp_x = -tmp_x;
+            }
+            if (tmp_x <= 18) {
+                tmp_v = lane_hit_dmg[tmp_lane];
+                tmp_dmg = tmp_v % 16;
+                if (tmp_v >= 16) {
+                    // Fire Mage bolt: burn/slow penalty
+                    tmp_slow = 6;
+                }
+                lane_hit_dmg[tmp_lane] = 0;
+                tmp_hp = tmp_hp - tmp_dmg;
+                tmp_flash = 4;
+                play_sound(SFX_HIT);
+                if (tmp_hp <= 0) {
+                    gold += 10;
+                    score += 10;
+                    if (tmp_type == ENEMY_LANCER) {
+                        gold += 5;
+                        score += 10;
+                    }
+                    if (tmp_type == ENEMY_WITCH) {
+                        gold += 15;
+                        score += 20;
+                    }
+                    if (tmp_type == ENEMY_OGRE) {
+                        gold += 30;
+                        score += 40;
+                    }
+                    active_invaders -= 1;
+                    if (active_invaders < 0) {
+                        active_invaders = 0;
+                    }
+                    enemies_remaining -= 1;
+                    if (enemies_remaining < 0) {
+                        enemies_remaining = 0;
+                    }
+                    destroy();
+                    return;
+                }
+            }
+        }
+
+        // 2) Publish rightmost/leading position in lane for defender targeting
+        tmp_x = x + SPR_CENTER_ADJ;
+        if (tmp_x > lane_front_x[tmp_lane]) {
+            lane_front_x[tmp_lane] = tmp_x;
+        }
+
+        // 3) Collision with a castle defender in the current cell
+        tmp_c = (tmp_x - BOARD_X0 + 6) / CELL_W;
+        tmp_r = tmp_lane;
+        tmp_blk = 0;
+        if (tmp_c >= 0) {
+            if (tmp_c < COLS) {
+                tmp_idx = tmp_r * COLS + tmp_c;
+                call(grid_read_cell);
+                if (tmp_t != UNIT_NONE) {
+                    if (tmp_type == ENEMY_WITCH) {
+                        if (tmp_used == 0) {
+                            // Witch leaps over the first defender she meets
+                            tmp_used = 1;
+                            tmp_dmg = 2;
+                            call(grid_damage_cell);
+                            x = x - 18;
+                            play_sound(SFX_CURSE);
+                            tmp_blk = 0;
+                        } else {
+                            tmp_blk = 1;
+                        }
+                    } else {
+                        tmp_blk = 1;
+                    }
+                }
+            }
+        }
+
+        // 4) Attack blocking defender or march left toward the gate
+        tmp_aux += 1;
+        if (tmp_blk == 1) {
+            if (tmp_aux >= 48) {
+                tmp_aux = 0;
+                tmp_dmg = 1;
+                if (tmp_type == ENEMY_WITCH) {
+                    tmp_dmg = 2;
+                }
+                if (tmp_type == ENEMY_OGRE) {
+                    tmp_dmg = 5;
+                }
+                call(grid_damage_cell);
+            }
+        } else {
+            tmp_spd = 7;
+            if (tmp_type == ENEMY_LANCER) {
+                tmp_spd = 5;
+            }
+            if (tmp_type == ENEMY_WITCH) {
+                tmp_spd = 6;
+            }
+            if (tmp_type == ENEMY_OGRE) {
+                tmp_spd = 10;
+            }
+            if (tmp_slow > 0) {
+                tmp_spd = tmp_spd + 5;
+            }
+            if (tmp_aux >= tmp_spd) {
+                tmp_aux = 0;
+                x = x - 1;
+                if (tmp_slow > 0) {
+                    tmp_slow -= 1;
+                }
+            }
+        }
+
+        // 5) Breach check: lawnmower saves the lane once, otherwise game over
+        tmp_x = x + SPR_CENTER_ADJ;
+        if (tmp_x <= BREACH_CX) {
+            if ((mower_mask & (1 << tmp_lane)) != 0) {
+                mower_mask = mower_mask & ~(1 << tmp_lane);
+                mower_sweep_lane = tmp_lane;
+                mower_sweep_timer = 3;
+                lane_hit_dmg[tmp_lane] = 0;
+#if IS_TILE_RENDER
+                tmp_aux = tmp_lane;
+                call(sync_mower_tile);
+#endif
+                play_sound(SFX_MOWER);
+                active_invaders -= 1;
+                if (active_invaders < 0) {
+                    active_invaders = 0;
+                }
+                enemies_remaining -= 1;
+                if (enemies_remaining < 0) {
+                    enemies_remaining = 0;
+                }
+                score += 5;
+                destroy();
+                return;
+            } else {
+                play_sound(SFX_GAMEOVER);
+                game_state = STATE_GAME_OVER;
+                state_timer = 0;
+                return;
+            }
+        }
+
+        // 6) Clamp & repack state + hit flash / walk animation
+        if (tmp_flash > 0) {
+            tmp_flash -= 1;
+        }
+        if (tmp_hp > 63) {
+            tmp_hp = 63;
+        }
+        if (tmp_hp < 0) {
+            tmp_hp = 0;
+        }
+        if (tmp_slow > 7) {
+            tmp_slow = 7;
+        }
+        if (tmp_aux > 255) {
+            tmp_aux = 255;
+        }
+        v0 = tmp_type + tmp_lane * 8 + tmp_hp * 64 + tmp_slow * 4096;
+        v1 = tmp_aux + tmp_used * 256 + tmp_flash * 512;
+
+        if ((tmp_flash % 2) == 1) {
+            graph = 0;
+        } else {
+            tmp_ok = (frame_tick / 10) % 2;
+            if (tmp_type == ENEMY_SCOUT) {
+                graph = SPR_ELF_SCOUT_0;
+                if (tmp_ok == 1) {
+                    graph = SPR_ELF_SCOUT_1;
+                }
+            }
+            if (tmp_type == ENEMY_LANCER) {
+                graph = SPR_ELF_LANCER_0;
+                if (tmp_ok == 1) {
+                    graph = SPR_ELF_LANCER_1;
+                }
+            }
+            if (tmp_type == ENEMY_WITCH) {
+                graph = SPR_WITCH_0;
+                if (tmp_ok == 1) {
+                    graph = SPR_WITCH_1;
+                }
+            }
+            if (tmp_type == ENEMY_OGRE) {
+                graph = SPR_OGRE_0;
+                if (tmp_ok == 1) {
+                    graph = SPR_OGRE_1;
+                }
+            }
+        }
+    }
+}
+

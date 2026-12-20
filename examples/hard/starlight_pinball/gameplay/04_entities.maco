@@ -1,0 +1,443 @@
+// 04_entities.maco - All gameplay entities (Controller lives in main.maco).
+
+// Reserved legacy platformer type slots (never spawned).
+ENTITY ReservedEnemy {
+ON_CREATE {
+graph = 0;
+}
+ON_UPDATE {
+graph = 0;
+}
+}
+
+ENTITY ReservedCoin {
+ON_CREATE {
+graph = 0;
+}
+ON_UPDATE {
+graph = 0;
+}
+}
+
+ENTITY Pinball {
+ON_CREATE {
+graph = SPR_BALL;
+}
+ON_UPDATE {
+call(step_ball);
+x = ball_x;
+y = ball_y;
+if (game_state == STATE_PLAYING) {
+graph = SPR_BALL;
+} else {
+graph = 0;
+}
+}
+}
+
+ENTITY FlipperLeft {
+ON_CREATE {
+graph = SPR_FLIPPER_L_DOWN;
+}
+ON_UPDATE {
+if (game_state == STATE_PLAYING) {
+tmp_a = 0;
+if (key_down(LEFT)) {
+tmp_a = 1;
+}
+if (tmp_a == 1) {
+if (flipper_l_up == 0) {
+flipper_l_timer = 8;
+play_sound(SFX_FLIPPER);
+}
+flipper_l_up = 1;
+x = FL_L_BASE_UP_X;
+y = FL_L_BASE_UP_Y;
+graph = SPR_FLIPPER_L_UP;
+} else {
+flipper_l_up = 0;
+x = FL_L_BASE_DOWN_X;
+y = FL_L_BASE_DOWN_Y;
+graph = SPR_FLIPPER_L_DOWN;
+}
+if (flipper_l_timer > 0) {
+flipper_l_timer -= 1;
+}
+} else {
+x = FL_L_BASE_DOWN_X;
+y = FL_L_BASE_DOWN_Y;
+graph = SPR_FLIPPER_L_DOWN;
+}
+}
+}
+
+ENTITY FlipperRight {
+ON_CREATE {
+graph = SPR_FLIPPER_R_DOWN;
+}
+ON_UPDATE {
+if (game_state == STATE_PLAYING) {
+tmp_a = 0;
+if (key_down(RIGHT)) {
+tmp_a = 1;
+}
+if (key_down(FIRE)) {
+tmp_a = 1;
+}
+if (key_down(ESC)) {
+tmp_a = 1;
+}
+if (tmp_a == 1) {
+if (flipper_r_up == 0) {
+flipper_r_timer = 8;
+play_sound(SFX_FLIPPER);
+}
+flipper_r_up = 1;
+x = FL_R_BASE_UP_X;
+y = FL_R_BASE_UP_Y;
+graph = SPR_FLIPPER_R_UP;
+} else {
+flipper_r_up = 0;
+x = FL_R_BASE_DOWN_X;
+y = FL_R_BASE_DOWN_Y;
+graph = SPR_FLIPPER_R_DOWN;
+}
+if (flipper_r_timer > 0) {
+flipper_r_timer -= 1;
+}
+} else {
+x = FL_R_BASE_DOWN_X;
+y = FL_R_BASE_DOWN_Y;
+graph = SPR_FLIPPER_R_DOWN;
+}
+}
+}
+
+// Extra half of each wide flipper (SNES/Desktop) so flippers have NES length.
+ENTITY FlipperTip {
+ON_CREATE {
+v0 = tmp_a;
+graph = 0;
+}
+ON_UPDATE {
+if (game_state == STATE_PLAYING) {
+if (v0 == 0) {
+if (flipper_l_up != 0) {
+x = FL_L_TIP_UP_X;
+y = FL_L_TIP_UP_Y;
+graph = SPR_TIP_L_UP;
+} else {
+x = FL_L_TIP_DOWN_X;
+y = FL_L_TIP_DOWN_Y;
+graph = SPR_TIP_L_DOWN;
+}
+} else {
+if (flipper_r_up != 0) {
+x = FL_R_TIP_UP_X;
+y = FL_R_TIP_UP_Y;
+graph = SPR_TIP_R_UP;
+} else {
+x = FL_R_TIP_DOWN_X;
+y = FL_R_TIP_DOWN_Y;
+graph = SPR_TIP_R_DOWN;
+}
+}
+} else {
+graph = 0;
+}
+}
+}
+
+ENTITY Plunger {
+ON_CREATE {
+graph = SPR_PLUNGER_IDLE;
+}
+ON_UPDATE {
+if (game_state == STATE_PLAYING) {
+if (scene == SCENE_B) {
+if (ball_in_lane != 0) {
+tmp_a = 0;
+if (key_down(FIRE)) {
+tmp_a = 1;
+}
+if (key_down(DOWN)) {
+tmp_a = 1;
+}
+if (tmp_a == 1) {
+plunger_charging = 1;
+plunger_power += PLUNGER_STEP;
+if (plunger_power > PLUNGER_MAX) {
+plunger_power = PLUNGER_MAX;
+}
+graph = SPR_PLUNGER_PULL;
+} else {
+if (plunger_charging == 1) {
+if (plunger_power < PLUNGER_MIN) {
+plunger_power = PLUNGER_MIN;
+}
+ball_vy = -plunger_power;
+ball_vx = 0;
+launch_power = plunger_power;
+plunger_power = 0;
+plunger_charging = 0;
+graph = SPR_PLUNGER_IDLE;
+play_sound(SFX_PLUNGER);
+} else {
+graph = SPR_PLUNGER_IDLE;
+}
+}
+} else {
+graph = SPR_PLUNGER_IDLE;
+}
+} else {
+graph = SPR_PLUNGER_IDLE;
+}
+} else {
+graph = SPR_PLUNGER_IDLE;
+}
+}
+}
+
+ENTITY Bumper {
+ON_CREATE {
+v0 = tmp_a;
+v1 = 0;
+if (v0 == 0) {
+graph = SPR_BUMPER_PINK_IDLE;
+} else {
+graph = SPR_BUMPER_GOLD_IDLE;
+}
+}
+ON_UPDATE {
+if (game_state == STATE_PLAYING) {
+if (v1 > 0) {
+v1 -= 1;
+if (v0 == 0) {
+graph = SPR_BUMPER_PINK_HIT;
+} else {
+graph = SPR_BUMPER_GOLD_HIT;
+}
+} else {
+if (v0 == 0) {
+graph = SPR_BUMPER_PINK_IDLE;
+} else {
+graph = SPR_BUMPER_GOLD_IDLE;
+}
+tmp_a = x;
+tmp_b = y;
+tmp_c = 12;
+tmp_d = BUMPER_POWER;
+call(circle_collide);
+if (tmp_flag != 0) {
+v1 = 10;
+if (v0 == 0) {
+graph = SPR_BUMPER_PINK_HIT;
+} else {
+graph = SPR_BUMPER_GOLD_HIT;
+}
+award_amt = PTS_100;
+call(add_award);
+play_sound(SFX_BUMPER);
+}
+}
+} else {
+if (v0 == 0) {
+graph = SPR_BUMPER_PINK_IDLE;
+} else {
+graph = SPR_BUMPER_GOLD_IDLE;
+}
+}
+}
+}
+
+ENTITY SlotTarget {
+ON_CREATE {
+graph = SPR_SLOT_TARGET;
+v1 = 0;
+}
+ON_UPDATE {
+if (game_state == STATE_PLAYING) {
+if (scene == SCENE_A) {
+graph = SPR_SLOT_TARGET;
+slot_target_x += slot_target_dir * 2;
+if (slot_target_x > SLOT_TGT_XMAX) {
+slot_target_x = SLOT_TGT_XMAX;
+slot_target_dir = -1;
+}
+if (slot_target_x < SLOT_TGT_XMIN) {
+slot_target_x = SLOT_TGT_XMIN;
+slot_target_dir = 1;
+}
+x = slot_target_x;
+y = SLOT_TGT_Y;
+if (v1 > 0) {
+v1 -= 1;
+} else {
+tmp_f = ball_x - slot_target_x;
+tmp_g = ball_y - SLOT_TGT_Y;
+if (abs(tmp_f) <= SLOT_TGT_R) {
+if (abs(tmp_g) <= SLOT_TGT_R) {
+if (tmp_f * tmp_f + tmp_g * tmp_g <= SLOT_TGT_R * SLOT_TGT_R) {
+v1 = 10;
+ball_y = SLOT_TGT_Y + SLOT_TGT_R + 1;
+ball_fy = ball_y * 16;
+if (ball_vy < 20) {
+ball_vy = 34;
+} else {
+ball_vy = ball_vy / 2 + 20;
+}
+ball_vx += slot_target_dir * 8;
+award_amt = PTS_100;
+call(add_award);
+call(stop_next_slot);
+play_sound(SFX_TARGET);
+}
+}
+}
+}
+} else {
+graph = 0;
+}
+} else {
+graph = 0;
+}
+}
+}
+
+// Dynamic cell sprite for SNES/Desktop; on GB/NGPC the same cells are patched
+// directly into the Tiled map with map_set (Cell entities are never spawned).
+ENTITY Cell {
+ON_CREATE {
+v0 = tmp_a;
+graph = 0;
+}
+ON_UPDATE {
+if (game_state == STATE_TITLE) {
+graph = 0;
+} else {
+if (game_state == STATE_GAME_OVER) {
+graph = 0;
+} else {
+tmp_a = cell_art[v0];
+call(gid_to_sprite);
+graph = tmp_b;
+}
+}
+}
+}
+
+ENTITY BonusPlayer {
+ON_CREATE {
+graph = SPR_BONUS_PLAYER;
+x = player_x;
+y = C_PLAYER_Y;
+}
+ON_UPDATE {
+if (game_state == STATE_PLAYING) {
+if (scene == SCENE_C) {
+graph = SPR_BONUS_PLAYER;
+if (key_down(LEFT)) {
+player_x -= C_PLAYER_SPEED;
+}
+if (key_down(RIGHT)) {
+player_x += C_PLAYER_SPEED;
+}
+if (player_x < C_PLAYER_XMIN) {
+player_x = C_PLAYER_XMIN;
+}
+if (player_x > C_PLAYER_XMAX) {
+player_x = C_PLAYER_XMAX;
+}
+x = player_x;
+y = C_PLAYER_Y;
+} else {
+graph = 0;
+}
+} else {
+graph = 0;
+}
+}
+}
+
+ENTITY Lady {
+ON_CREATE {
+graph = SPR_LADY;
+x = lady_x;
+y = lady_y;
+}
+ON_UPDATE {
+if (game_state == STATE_PLAYING) {
+if (scene == SCENE_C) {
+graph = SPR_LADY;
+if (lady_state < 2) {
+if (lady_state == 0) {
+lady_x -= C_LADY_SPEED;
+if (lady_x <= C_LADY_XMIN) {
+lady_x = C_LADY_XMIN;
+lady_state = 1;
+}
+} else {
+lady_x += C_LADY_SPEED;
+if (lady_x >= C_LADY_XMAX) {
+lady_x = C_LADY_XMAX;
+lady_state = 0;
+}
+}
+lady_y = C_LADY_Y;
+tmp_a = (lady_x - C_FLOOR_X0 + 16) / C_FLOOR_DX;
+if (tmp_a < 0) {
+tmp_a = 0;
+}
+if (tmp_a > 2) {
+tmp_a = 2;
+}
+if (floor_hp[tmp_a] <= 0) {
+lady_state = 2;
+}
+} else {
+if (lady_state == 2) {
+lady_y += C_LADY_FALL_DY;
+tmp_f = lady_x - player_x;
+if (abs(tmp_f) <= C_PLAYER_HALF + 2) {
+if (lady_y >= C_PLAYER_Y - 16) {
+lady_state = 3;
+lady_y = C_PLAYER_Y - 16;
+play_sound(SFX_TARGET);
+}
+}
+if (lady_state == 2) {
+if (lady_y >= C_PLAYER_Y + 6) {
+call(lose_ball);
+}
+}
+} else {
+lady_x = player_x;
+lady_y = C_PLAYER_Y - 16;
+tmp_a = 0;
+if (player_x <= C_DELIVER_L) {
+tmp_a = 1;
+}
+if (player_x >= C_DELIVER_R) {
+tmp_a = 1;
+}
+if (tmp_a == 1) {
+award_amt = PTS_10000;
+call(add_award);
+play_sound(SFX_BONUS);
+call(bonus_reset_floors);
+lady_x = CX;
+lady_y = C_LADY_Y;
+lady_state = 0;
+}
+}
+}
+x = lady_x;
+y = lady_y;
+} else {
+graph = 0;
+}
+} else {
+graph = 0;
+}
+}
+}

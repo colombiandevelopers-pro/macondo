@@ -13,9 +13,11 @@ Colour model
                  is the sky) and 8 sprite palettes of 3 colours + transparent.
   sms, gg, pce   one 16-colour BG palette and one 16-colour sprite palette.
 """
+import itertools
 import json
 import re
 import sys
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -25,6 +27,7 @@ from pack_rom_resources import resolve  # noqa: E402
 from rom_compress import compress_chunks, worth_compressing  # noqa: E402
 
 ASSET_SPRITE, ASSET_SOUND, ASSET_TILE, ASSET_TILED, ASSET_MUSIC = 1, 2, 3, 4, 6
+LAST_PALETTE_CONVERSIONS = []
 TRANSPARENT = None
 MAX_NES_LEVELS = 200
 
@@ -208,9 +211,123 @@ def _limit_nes_colors(grid, zero, limit=3):
         for color in row] for row in grid]
 
 
+def _nes_rgb_distance_sq(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b))
+
+
+def _nes_rgb_distance_l1(a, b):
+    return sum(abs(x - y) for x, y in zip(a, b))
+
+
+def _nes_palette_mapping(counts, palettes, distance=_nes_rgb_distance_sq):
+    """Choose the closest NES palette and map its source colours injectively.
+
+    Every distinct source colour in a tile must occupy a distinct palette slot;
+    otherwise an icon colour can collapse into the tile background (for example
+    silver and white both becoming white), making the sprite/tile invisible.
+    """
+    items = sorted(counts.items())
+    best = None
+    for index, entries in enumerate(palettes):
+        if len(items) > len(entries) or not entries:
+            continue
+        for assignment in itertools.permutations(entries, len(items)):
+            cost = sum(
+                distance(color, entry) * count
+                for (color, count), entry in zip(items, assignment)
+            )
+            candidate = (cost, index, assignment)
+            if best is None or candidate < best:
+                best = candidate
+    if best is None:
+        raise ValueError('native nes: cannot assign a color palette to this tile')
+    _cost, index, assignment = best
+    mapping = {color: entry for (color, _count), entry in zip(items, assignment)}
+    return index, mapping, _cost
+
+
+def _plan_nes_palettes(groups, required=(), limit=4, residual_distance=None):
+    """Choose NES palettes by greedy exact colour-set coverage.
+
+    Each group is a Counter of quantized colours (pixel weights) for one
+    distinct tile/sprite colour set. Any palette whose three entries contain
+    a group's full colour set draws that group without approximation, so the
+    planner selects palettes that keep complete colour sets intact (the
+    weighted pixel count of exactly covered groups) before falling back to the
+    nearest palette for the remaining sets. ``required`` colours (the black
+    and white of the NES font palette) are pinned to slot 0. When
+    ``residual_distance`` is given, the last palette is chosen from the
+    exact-coverage candidates by minimising the residual approximation error
+    across all groups instead of only coverage weight; sprites pass Manhattan
+    RGB distance so distinctive saturated accents survive instead of being
+    dominated by large dark areas. Returns a list of exactly ``limit`` sorted
+    tuples of palette colours.
+    """
+    merged = {}
+    for counts in groups:
+        if counts:
+            merged.setdefault(frozenset(counts), Counter()).update(counts)
+    colors = sorted({color for counts in merged for color in counts} | set(required))
+    if not colors:
+        return [tuple(sorted(required))] + [()] * (limit - 1)
+
+    items = list(merged.items())
+    frequency = {color: sum(counts.get(color, 0) for counts in merged.values())
+                 for color in colors}
+    size = min(3, len(colors))
+    candidates = [tuple(sorted(choice)) for choice in itertools.combinations(colors, size)]
+    pinned = tuple(sorted(required))
+    pinned_candidates = [palette for palette in candidates
+                         if all(color in palette for color in pinned)]
+
+    palettes = []
+
+    def gain(palette):
+        return sum(sum(counts.values()) for colorset, counts in items
+                   if colorset.issubset(palette)
+                   and not any(colorset.issubset(chosen) for chosen in palettes))
+
+    def choose(options):
+        return max(options, key=lambda palette: (
+            gain(palette),
+            sum(frequency[color] for color in palette),
+            palette,
+        ))
+
+    if required:
+        palettes.append(choose(pinned_candidates or [tuple(pinned)]))
+    while len(palettes) < limit:
+        remaining = [palette for palette in candidates if palette not in palettes]
+        if not remaining:
+            break
+        if residual_distance is not None and len(palettes) == limit - 1:
+            pool = [palette for palette in remaining if gain(palette) > 0] or remaining
+
+            def residual_cost(palette):
+                return sum(
+                    _nes_palette_mapping(counts, palettes + [palette], residual_distance)[2]
+                    for counts in merged.values()
+                )
+
+            best = min(pool, key=lambda palette: (
+                residual_cost(palette), gain(palette), palette))
+        else:
+            best = choose(remaining)
+        if gain(best) <= 0:
+            # No remaining group can be drawn exactly: keep the most frequent
+            # unused colours together for the best remaining approximation.
+            pool = sorted(colors, key=lambda color: (-frequency[color], color))
+            best = tuple(sorted(pool[:size]))
+            if best in palettes:
+                break
+        palettes.append(best)
+    while len(palettes) < limit:
+        palettes.append(())
+    return palettes
+
+
 def _place_nes_palette(palettes, grid, zero):
     """Use a free NES palette or fit this tile to the closest existing one."""
-    from collections import Counter
     colors = {color for row in grid for color in row if color is not None and color != zero}
     try:
         return grid, palettes.place(colors)
@@ -218,21 +335,22 @@ def _place_nes_palette(palettes, grid, zero):
         if len(palettes.sets) < palettes.limit:
             raise error
     counts = Counter(color for row in grid for color in row if color is not None and color != zero)
-    best_index, best_entries, best_error = 0, None, None
-    for index, entries in enumerate(palettes.sets):
-        if not entries:
-            continue
-        error = sum(count * min(sum((a - b) ** 2 for a, b in zip(color, candidate))
-                                for candidate in entries)
-                    for color, count in counts.items())
-        if best_error is None or error < best_error:
-            best_index, best_entries, best_error = index, entries, error
-    if best_entries is None:
-        raise ValueError('native nes: cannot assign a color palette to this tile')
-    mapped = [[None if color is None or color == zero else min(
-        best_entries, key=lambda candidate: sum((a - b) ** 2 for a, b in zip(color, candidate)))
-        for color in row] for row in grid]
-    return mapped, best_index
+    try:
+        index, mapping, _cost = _nes_palette_mapping(counts, palettes.sets)
+    except ValueError:
+        # Legacy bitmap ports can present more colours than a NES-style
+        # palette holds. Keep the closest palette and approximate each colour
+        # with its nearest entry instead of rejecting the whole tile.
+        index, entries = min(
+            ((i, entries) for i, entries in enumerate(palettes.sets) if entries),
+            key=lambda item: sum(count * min(_nes_rgb_distance_sq(color, entry)
+                                            for entry in item[1])
+                                 for color, count in counts.items()))
+        mapping = {color: min(entries, key=lambda entry: _nes_rgb_distance_sq(color, entry))
+                   for color in counts}
+    mapped = [[None if color is None else zero if color == zero else mapping[color]
+               for color in row] for row in grid]
+    return mapped, index
 
 
 def _limit_colors(grid, zero, limit):
@@ -364,12 +482,19 @@ def split8(image, x0, y0):
 
 
 class Palettes:
-    """Assign colour sets to palettes. ``size`` includes the shared colour 0."""
+    """Assign colour sets to palettes. ``size`` includes the shared colour 0.
+
+    When exact placement is impossible and ``limit`` is already reached, the
+    tile is mapped onto the closest existing palette and missing colours fall
+    back to the nearest slot (matching ``maco_asset_pipeline.BundleBuilder``).
+    Every approximation is recorded in ``self.conversions``.
+    """
 
     def __init__(self, size, limit, zero, port=None):
         self.size, self.limit, self.zero = size, limit, zero
         self.port = port
         self.sets = []
+        self.conversions = []
 
     def place(self, colors):
         colors = set(colors) - {self.zero}
@@ -387,12 +512,34 @@ class Palettes:
                 entries.extend(sorted(colors - set(entries)))
                 return index
         if len(self.sets) >= self.limit:
-            raise ValueError(f'more than {self.limit} palettes are needed')
+            if not self.sets:
+                raise ValueError(f'more than {self.limit} palettes are needed')
+            best = min(
+                range(len(self.sets)),
+                key=lambda i: sum(
+                    min(_nes_rgb_distance_sq(c, e) for e in self.sets[i])
+                    if self.sets[i] else 0
+                    for c in colors
+                ),
+            )
+            self.conversions.append(f'palette merged into #{best} (limit {self.limit})')
+            return best
         self.sets.append(sorted(colors))
         return len(self.sets) - 1
 
     def index(self, palette, color):
-        return 0 if color == self.zero or color is None else self.sets[palette].index(color) + 1
+        if color == self.zero or color is None:
+            return 0
+        entries = self.sets[palette]
+        try:
+            return entries.index(color) + 1
+        except ValueError:
+            if not entries:
+                return 0
+            best = min(range(len(entries)),
+                       key=lambda i: _nes_rgb_distance_sq(entries[i], color))
+            self.conversions.append(f'colour {color} -> {entries[best]} (nearest)')
+            return best + 1
 
 
 def encode_tile(port, grid, sprite=False):
@@ -470,6 +617,24 @@ def encode_tile(port, grid, sprite=False):
         low += bytes((planes[0], planes[1]))
         high += bytes((planes[2], planes[3]))
     return bytes(low + high)
+
+
+def flip_nes_tile(data, flip_x=False, flip_y=False):
+    """Mirror an encoded NES 2bpp tile: 8 low-plane rows, then 8 high."""
+    if len(data) != 16:
+        raise ValueError('native nes: tile data must be 16 bytes')
+
+    def reverse_bits(value):
+        value = ((value & 0xF0) >> 4) | ((value & 0x0F) << 4)
+        value = ((value & 0xCC) >> 2) | ((value & 0x33) << 2)
+        return ((value & 0xAA) >> 1) | ((value & 0x55) << 1)
+
+    planes = [list(data[:8]), list(data[8:])]
+    if flip_x:
+        planes = [[reverse_bits(v) for v in plane] for plane in planes]
+    if flip_y:
+        planes = [plane[::-1] for plane in planes]
+    return bytes(planes[0] + planes[1])
 
 
 def encode_pce_sprite(grid16):
@@ -638,7 +803,16 @@ def nes_boot_nametables(cells, meta_tile, meta_pal):
     return result
 
 
-def tiled_layer(path):
+def flip_grid(grid, flip_x=False, flip_y=False):
+    """Mirror a 2D grid without changing its dimensions."""
+    if flip_y:
+        grid = grid[::-1]
+    if flip_x:
+        grid = [row[::-1] for row in grid]
+    return grid
+
+
+def tiled_layer(path, allow_flip=False):
     doc = json.loads(path.read_text(encoding='utf-8'))
     if (doc.get('width') != 40 or doc.get('height') != 15 or doc.get('tilewidth') != 16
             or doc.get('tileheight') != 16):
@@ -657,13 +831,28 @@ def tiled_layer(path):
             if any(p.get('name') == 'solid' and p.get('value') is True for p in tile.get('properties', [])):
                 solid.add(tile['id'])
     cells = []
+    pack = None
+    if allow_flip:
+        # The map-cell layout lives in the standalone packer; import lazily
+        # because that module imports this one for its colour tables.
+        from maco_asset_pipeline import pack_gid
+        pack = pack_gid
     for gid in layers[0]['data']:
-        if not isinstance(gid, int) or gid < 0 or gid & 0xF0000000:
-            raise ValueError(f'native maps do not support flipped/rotated tile cells: {path}')
+        if not isinstance(gid, int) or gid < 0:
+            raise ValueError(f'native maps need positive integer tile cells: {path}')
+        flip_x = flip_y = False
+        if gid & 0xF0000000:
+            if not allow_flip:
+                raise ValueError(f'native maps do not support flipped/rotated tile cells: {path}')
+            if gid & 0x20000000:
+                raise ValueError(f'native maps do not support diagonal tile flips: {path}')
+            flip_x = bool(gid & 0x80000000)
+            flip_y = bool(gid & 0x40000000)
+            gid &= 0x0FFFFFFF
         cell = 0 if gid < first else gid - first + 1
         if cell > 255:
             raise ValueError(f'native maps support at most 255 metatile IDs: {path}')
-        cells.append(cell)
+        cells.append(pack(cell, flip_x, flip_y) if cell and pack else cell)
     return cells, solid
 
 
@@ -706,7 +895,8 @@ def _nes_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font
         metas = [None] * len(local_ids)
         metas[0] = [(0, font_palette) for _ in range(4)]
 
-        for tile_id, local_id in local_ids.items():
+        for cell, local_id in local_ids.items():
+            tile_id = cell & 0xFF
             if tile_id == 0:
                 continue
             tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
@@ -715,6 +905,9 @@ def _nes_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font
             else:
                 source_tile = [row[tx * 16:tx * 16 + 16]
                                for row in image[ty * 16:ty * 16 + 16]]
+            # A flipped map cell is a different metatile; materialise it by
+            # mirroring the source tile before splitting into quarters.
+            source_tile = flip_grid(source_tile, bool(cell & 0x100), bool(cell & 0x200))
             full = [[sky if c is None else quantize(c, 'nes')[1] for c in row]
                     for row in source_tile]
             full = _limit_nes_colors(full, sky)
@@ -742,7 +935,8 @@ def _nes_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font
             meta_tile += [tile for tile, _palette in quarters]
             meta_pal += [palette for _tile, palette in quarters]
         meta_solid = [0] * len(local_ids)
-        for tile_id, local_id in local_ids.items():
+        for cell, local_id in local_ids.items():
+            tile_id = cell & 0xFF
             if tile_id:
                 meta_solid[local_id] = 1 if (tile_id - 1) in solid_ids else 0
         levels.append({
@@ -768,6 +962,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     sheet so runtime map_set() can select tiles not used by the base map.
     """
     sprites, tile_png, maps, audio = [], None, [], {}
+    asset_conversions = []
     for ident, kind, rel in program_assets:
         path = resolve(source, rel)
         if kind not in (ASSET_SPRITE, ASSET_TILE, ASSET_TILED, ASSET_SOUND, ASSET_MUSIC):
@@ -799,7 +994,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             if path.suffix.lower() != '.m8t':
                 raise ValueError(f'native {port}: audio must use .m8t tones: {path}')
             if port == 'gba' and kind in audio:
-                raise ValueError('native gba: one music and one sound asset supported')
+                kind_label = 'music' if kind == ASSET_MUSIC else 'sound'
+                asset_conversions.append(
+                    f'extra {kind_label} asset #{ident} skipped ({path.name}; port keeps first {kind_label})')
+                continue
             audio.setdefault(kind, (ident, parse_tones(path, port)))
     if not sprites:
         sprites = [(0, [[None] * 16 for _ in range(16)])]
@@ -808,11 +1006,11 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             raise ValueError('native level tilesets are only available on NES')
         if len(maps) > MAX_NES_LEVELS:
             raise ValueError(f'native nes: {len(maps)} maps exceed the {MAX_NES_LEVELS}-level guard; the 512 KiB MMC3 PRG budget is checked by the bank packer')
-    elif len(maps) > 2:
+    elif len(maps) > 3:
         if port == 'nes':
             raise NesCodeBankingRequired(
                 f'{len(maps)} Tiled maps need the banked level profile')
-        raise ValueError(f'native {port}: at most two Tiled maps are supported')
+        raise ValueError(f'native {port}: at most three Tiled maps are supported')
 
     monochrome = port in ('gb', 'apple2')
     cell_hires = port in ('c64', 'vic20', 'zx', 'apple2')
@@ -893,7 +1091,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             }]
             map_cells = [[0] * 600]
         else:
-            layers = [tiled_layer(p) for p in maps]
+            layers = [tiled_layer(p, allow_flip=(port == 'nes')) for p in maps]
             solid_ids = layers[0][1]
             if any(solid != solid_ids for _, solid in layers):
                 raise ValueError('native maps must share solid tile properties')
@@ -901,7 +1099,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                                          bg_tiles, bg_lookup, font_palette, solid_ids)
             map_cells = [level['cells'] for level in level_data]
     elif maps:
-        layers = [tiled_layer(p) for p in maps]
+        layers = [tiled_layer(p, allow_flip=(port == 'nes')) for p in maps]
         solid_ids = layers[0][1]
         if any(solid != solid_ids for _, solid in layers):
             raise ValueError('native maps must share solid tile properties')
@@ -910,31 +1108,86 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             raise ValueError(f'native {port}: Tiled maps need a tile PNG asset')
         image = read_pixels(tile_png)
         columns = len(image[0]) // 16
-        used = sorted({c for cells in map_cells for c in cells if c})
+        used = sorted({c & 0xFF for cells in map_cells for c in cells if c})
         max_tile = max(used, default=0)
         if (port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg')
-                or (port in ('c64', 'wswan', 'zx') and map_overlay)):
+                or (port in ('c64', 'wswan', 'zx', 'gba') and map_overlay)):
             # Map-overlay targets can patch cells with any tile in the sheet
             # (map_set), even tiles that do not appear in the base Tiled map.
             sheet_tiles = columns * (len(image) // 16)
             if sheet_tiles > max_tile:
                 max_tile = sheet_tiles
-        for tile_id in range(1, max_tile + 1):
-            tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
-            if ty * 16 + 16 > len(image):
-                source_tile = [[None] * 16 for _ in range(16)]
-            else:
-                source_tile = [r[tx * 16:tx * 16 + 16] for r in image[ty * 16:ty * 16 + 16]]
-            if port == 'nes':
+        nes_tile_plans = None
+        if port == 'nes':
+            tile_grids = {}
+            groups = {}
+            for tile_id in range(1, max_tile + 1):
+                tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
+                if ty * 16 + 16 > len(image):
+                    source_tile = [[None] * 16 for _ in range(16)]
+                else:
+                    source_tile = [r[tx * 16:tx * 16 + 16] for r in image[ty * 16:ty * 16 + 16]]
                 full = [[sky if c is None else quantize(c, port)[1] for c in row] for row in source_tile]
                 full = _limit_nes_colors(full, sky)
-                full, palette = _place_nes_palette(bg_pal, full, sky)
+                tile_grids[tile_id] = full
+                counts = Counter(color for row in full for color in row
+                                 if color is not None and color != sky)
+                if counts:
+                    groups.setdefault(frozenset(counts), Counter()).update(counts)
+            planned = _plan_nes_palettes(list(groups.values()), required=(black, white), limit=4)
+            # Palette 0 is the fixed font palette; keep black at index 1 and
+            # white at index 2 so the glyph tiles already encoded keep working.
+            ordered = []
+            for index, palette in enumerate(planned):
+                if index == 0:
+                    ordered.append([black, white] + [c for c in palette if c not in (black, white)])
+                else:
+                    ordered.append(list(palette))
+            bg_pal.sets[:] = ordered
+            group_mapping = {}
+            for key, counts in groups.items():
+                palette, mapping, _cost = _nes_palette_mapping(counts, ordered)
+                group_mapping[key] = (palette, mapping)
+            nes_tile_plans = {}
+            for tile_id, full in tile_grids.items():
+                counts = Counter(color for row in full for color in row
+                                 if color is not None and color != sky)
+                if not counts:
+                    nes_tile_plans[tile_id] = (full, font_palette)
+                else:
+                    palette, mapping = group_mapping[frozenset(counts)]
+                    mapped = [[None if color is None else
+                               sky if color == sky else mapping[color] for color in row]
+                              for row in full]
+                    nes_tile_plans[tile_id] = (mapped, palette)
+        # Flipped placements become extra metatiles after the base table, so
+        # existing map IDs (and map-overlay patches) keep their meaning.
+        variant_cells = list(range(max_tile + 1))
+        if port == 'nes':
+            for cell in sorted({c for cells in map_cells for c in cells if c > max_tile}):
+                variant_cells.append(cell)
+            cell_meta = {cell: index for index, cell in enumerate(variant_cells)}
+            map_cells = [[cell_meta[c] for c in cells] for cells in map_cells]
+        for meta_id, cell in enumerate(variant_cells[1:], 1):
+            tile_id = cell & 0xFF
+            flip_x, flip_y = bool(cell & 0x100), bool(cell & 0x200)
+            if nes_tile_plans is not None:
+                full, palette = nes_tile_plans[tile_id]
+                full = flip_grid(full, flip_x, flip_y)
                 quarters = []
                 for qy in (0, 8):
                     for qx in (0, 8):
                         q = [row[qx:qx + 8] for row in full[qy:qy + 8]]
                         quarters.append((add_bg(q, palette), palette))
-            elif cell_four or port == 'lynx':
+                metatiles.append(quarters)
+                meta_solid.append(1 if (tile_id - 1) in solid_ids else 0)
+                continue
+            tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
+            if ty * 16 + 16 > len(image):
+                source_tile = [[None] * 16 for _ in range(16)]
+            else:
+                source_tile = [r[tx * 16:tx * 16 + 16] for r in image[ty * 16:ty * 16 + 16]]
+            if cell_four or port == 'lynx':
                 full = [[sky if c is None else quantize(c, port)[1] for c in row] for row in source_tile]
                 full, palette = _place_nes_palette(bg_pal, full, sky)
                 quarters = []
@@ -994,12 +1247,40 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     nes_frames = []
 
     def add_pattern(data):
-        index = pattern_lookup.get(data)
-        if index is None:
-            index = len(sprite_tiles)
-            pattern_lookup[data] = index
-            sprite_tiles.append(data)
-        return index
+        found = pattern_lookup.get(data)
+        if found is not None:
+            return found
+        index = len(sprite_tiles)
+        sprite_tiles.append(data)
+        pattern_lookup[data] = (index, False, False)
+        if port == 'nes':
+            # OAM flips in hardware, so one canonical pattern serves every
+            # mirrored orientation; the cell records which flip to apply.
+            for flip_x, flip_y in ((True, False), (False, True), (True, True)):
+                pattern_lookup.setdefault(flip_nes_tile(data, flip_x, flip_y),
+                                          (index, flip_x, flip_y))
+        return index, False, False
+
+    nes_sprite_plan = None
+    if port == 'nes':
+        groups = {}
+        for _ident, image in sprites:
+            q = [[None if c is None else quantize(c, port)[1] for c in row] for row in image]
+            for qx in (0, 8):
+                for qy in (0, 8):
+                    colors = [row[qx:qx + 8] for row in q[qy:qy + 8]]
+                    colors = _limit_nes_colors(colors, None)
+                    counts = Counter(color for row in colors for color in row if color is not None)
+                    if counts:
+                        groups.setdefault(frozenset(counts), Counter()).update(counts)
+        planned = [list(palette) for palette in _plan_nes_palettes(
+            list(groups.values()), limit=4,
+            residual_distance=_nes_rgb_distance_l1)]
+        spr_pal.sets[:] = planned
+        nes_sprite_plan = {}
+        for key, counts in groups.items():
+            palette, mapping, _cost = _nes_palette_mapping(counts, planned)
+            nes_sprite_plan[key] = (palette, mapping)
 
     for ident, image in sprites:
         q = [[None if c is None else quantize(c, port)[1] for c in row] for row in image]
@@ -1008,7 +1289,6 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             # cannot be mirrored by the chip. Emit 16x16 masks centred in the
             # hardware cell, plus a pre-mirrored copy; identical masks share
             # one 64-byte pattern even when their colour differs.
-            from collections import Counter
             opaque = [c for row in q for c in row if c is not None]
             color = quantize(Counter(opaque).most_common(1)[0][0], 'c64')[0] if opaque else 0
             bases = []
@@ -1021,7 +1301,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                         px = 4 + (15 - x if mirror else x)
                         py = 2 + y
                         data[py * 3 + (px >> 3)] |= 1 << (7 - (px & 7))
-                bases.append(add_pattern(bytes(data)))
+                bases.append(add_pattern(bytes(data))[0])
             base, palette = bases[0], color
             c64_flip_base.append(bases[1])
             c64_color.append(color)
@@ -1049,21 +1329,39 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             sprite_quarter_pal.extend(palettes)
             palette = 0
         elif port == 'nes':
-            tiles, palettes, tile_data = [], [], []
+            from maco_asset_pipeline import pack_gid, unpack_gid
+            tiles, palettes, attrs, tile_data = [], [], [], []
             for qx in (0, 8):
                 for qy in (0, 8):
                     colors = [row[qx:qx + 8] for row in q[qy:qy + 8]]
                     colors = _limit_nes_colors(colors, None)
-                    colors, palette = _place_nes_palette(spr_pal, colors, None)
-                    grid = [[spr_pal.index(palette, c) for c in row] for row in colors]
+                    counts = Counter(color for row in colors for color in row if color is not None)
+                    if counts:
+                        palette, mapping = nes_sprite_plan[frozenset(counts)]
+                        colors = [[None if color is None else mapping[color] for color in row]
+                                  for row in colors]
+                        grid = [[spr_pal.index(palette, c) for c in row] for row in colors]
+                    else:
+                        palette = 0
+                        grid = [[0] * 8 for _ in range(8)]
                     data = encode_tile(port, grid)
+                    # One cell per quadrant: canonical pattern index plus the
+                    # hardware flip OAM will apply.
+                    cell = pack_gid(*add_pattern(data))
+                    index, flip_x, flip_y = unpack_gid(cell)
+                    attr = palette
+                    if flip_x:
+                        attr |= 0x40                       # OAM_FLIP_H
+                    if flip_y:
+                        attr |= 0x80                       # OAM_FLIP_V
                     tile_data.append(data)
-                    tiles.append(add_pattern(data))
+                    tiles.append(index)
                     palettes.append(palette)
+                    attrs.append(attr)
             palette = tuple(palettes)
             base = min(tiles)
             sprite_quadrant_tile.extend(tiles)
-            sprite_quadrant_pal.extend(palettes)
+            sprite_quadrant_pal.extend(attrs)
             nes_frames.append((ident, tile_data, palettes))
         else:
             if port in ('atari8', 'atari5200', 'atari7800', 'lynx'):
@@ -1108,7 +1406,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
 
     use_quadrant_tiles = False
     if port == 'nes':
-        saved_patterns = 4 * len(nes_frames) - len(pattern_lookup)
+        saved_patterns = 4 * len(nes_frames) - len(sprite_tiles)
         use_quadrant_tiles = saved_patterns >= 8
         if not use_quadrant_tiles:
             # The per-quadrant index table costs more NES code than a handful
@@ -1363,7 +1661,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     for n, (ident, _, _) in enumerate(sprite_info):
         slot[ident] = n
     lines += c_array('uint8_t', 'maco_sprite_slot', slot)
-    lines += c_array('uint16_t' if port in ('ngpc', 'ngp') else 'uint8_t',
+    # Genesis sprite tiles start after a 256-tile background bank, so frame
+    # offsets routinely exceed 255; a uint8_t table truncated them and drew
+    # wrong sprites (the broken selection box). Keep 8-bit targets narrow.
+    lines += c_array('uint16_t' if port in ('ngpc', 'ngp', 'genesis') else 'uint8_t',
                      'maco_sprite_base', [b for _, b, _ in sprite_info])
     if port == 'c64':
         lines += c_array('uint8_t', 'maco_sprite_flip_base', c64_flip_base)
@@ -1483,21 +1784,28 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                         lines += [f'static uint8_t maco_colattr_{image_id}[{len(attrs)}];']
                     else:
                         lines += c_array('uint8_t', f'maco_colattr_{image_id}', attrs, per_line=30 - first_row)
-            if len(map_image_ids) == 1 or map_image_ids[1] == map_image_ids[0]:
-                lines.append('#define maco_map_1 maco_map_0')
-                lines.append('#define maco_col_1 maco_col_0')
+            def alias_map_image(dst, src):
+                lines.append(f'#define maco_map_{dst} maco_map_{src}')
+                lines.append(f'#define maco_col_{dst} maco_col_{src}')
                 if compress_cols:
-                    lines.append('#define maco_col_1_lz maco_col_0_lz')
-                    lines.append('#define maco_col_1_chunks maco_col_0_chunks')
-                    lines.append('#define MACO_COL_1_CHUNKS MACO_COL_0_CHUNKS')
-                    lines.append('#define MACO_COL_1_COMPRESSED 1')
+                    lines.append(f'#define maco_col_{dst}_lz maco_col_{src}_lz')
+                    lines.append(f'#define maco_col_{dst}_chunks maco_col_{src}_chunks')
+                    lines.append(f'#define MACO_COL_{dst}_CHUNKS MACO_COL_{src}_CHUNKS')
+                    lines.append(f'#define MACO_COL_{dst}_COMPRESSED 1')
                 if per_tile:
-                    lines.append('#define maco_colattr_1 maco_colattr_0')
+                    lines.append(f'#define maco_colattr_{dst} maco_colattr_{src}')
                     if compress_attrs:
-                        lines.append('#define maco_colattr_1_lz maco_colattr_0_lz')
-                        lines.append('#define maco_colattr_1_chunks maco_colattr_0_chunks')
-                        lines.append('#define MACO_COLATTR_1_CHUNKS MACO_COLATTR_0_CHUNKS')
-                        lines.append('#define MACO_COLATTR_1_COMPRESSED 1')
+                        lines.append(f'#define maco_colattr_{dst}_lz maco_colattr_{src}_lz')
+                        lines.append(f'#define maco_colattr_{dst}_chunks maco_colattr_{src}_chunks')
+                        lines.append(f'#define MACO_COLATTR_{dst}_CHUNKS MACO_COLATTR_{src}_CHUNKS')
+                        lines.append(f'#define MACO_COLATTR_{dst}_COMPRESSED 1')
+            for dst in (1, 2):
+                if dst >= len(map_image_ids):
+                    alias_map_image(dst, 0)
+                elif map_image_ids[dst] == map_image_ids[0]:
+                    alias_map_image(dst, 0)
+                elif map_image_ids[dst] == map_image_ids[1]:
+                    alias_map_image(dst, 1)
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
             unpack_lines = []
             for image_id in range(len(unique_maps)):
@@ -1518,8 +1826,9 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             else:
                 lines.append('#define maco_unpack_rom()')
         elif port != 'nes' and no_columns:
-            if len(map_image_ids) == 1 or map_image_ids[1] == map_image_ids[0]:
-                lines.append('#define maco_map_1 maco_map_0')
+            for dst in (1, 2):
+                if dst >= len(map_image_ids) or map_image_ids[dst] == map_image_ids[0]:
+                    lines.append(f'#define maco_map_{dst} maco_map_0')
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
             lines.append('#define maco_unpack_rom()')
         if pce_banked:
@@ -1577,6 +1886,16 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         # platform layer uses far pointers for the same tables.
         text = re.sub(r'static const (uint8_t|uint16_t) (\w+)\[',
                       r'static const \1 __far \2[', text)
+    global LAST_PALETTE_CONVERSIONS
+    LAST_PALETTE_CONVERSIONS = (
+        list(asset_conversions)
+        + list(bg_pal.conversions)
+        + (list(spr_pal.conversions) if spr_pal is not bg_pal else [])
+    )
+    if LAST_PALETTE_CONVERSIONS:
+        unique = list(dict.fromkeys(LAST_PALETTE_CONVERSIONS))
+        print(f'[{port.upper()}] palette conversions ({len(LAST_PALETTE_CONVERSIONS)} ops, {len(unique)} kinds): '
+              + '; '.join(unique[:4]) + (' ...' if len(unique) > 4 else ''))
     return text
 
 def main():

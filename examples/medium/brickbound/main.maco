@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_PHASE
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // BRICKBOUND - an original NES-era style 2D platformer for Macondo.
 // Mechanics: acceleration/friction/skidding, variable-height jump, air inertia,
 // small/big/fire states, ? blocks, breakable bricks with 4 debris pieces,
@@ -25,8 +25,8 @@
 #if MACONDO_GB
 // Game Boy: monochrome artwork, 16x16 sprites and a 40x15 Tiled level.
 ASSET tile TILE_MAIN "assets/gb/tiles.png";
-ASSET tiled MAP_MAIN "maps/level_gb.json";
-ASSET tiled MAP_LEVEL2 "maps/level2_gb.json";
+ASSET tiled MAP_MAIN "assets/maps/level_gb.json";
+ASSET tiled MAP_LEVEL2 "assets/maps/level2_gb.json";
 ASSET sprite SPR_SMALL "assets/gb/small_player.bmp";
 ASSET sprite SPR_BIG_TOP "assets/gb/big_top.bmp";
 ASSET sprite SPR_BIG_BOT "assets/gb/big_bottom.bmp";
@@ -66,8 +66,8 @@ ASSET sprite SPR_KOOPA_LW "assets/gb/koopa_lw.bmp";
 // SNES, NGPC and desktop: colour artwork with the same geometry.
 ASSET tile TILE_MAIN "assets/tiles.png";
 #if !MACONDO_DESKTOP
-ASSET tiled MAP_MAIN "maps/level.json";
-ASSET tiled MAP_LEVEL2 "maps/level2.json";
+ASSET tiled MAP_MAIN "assets/maps/level.json";
+ASSET tiled MAP_LEVEL2 "assets/maps/level2.json";
 #endif
 ASSET sprite SPR_SMALL "assets/small_player.bmp";
 ASSET sprite SPR_BIG_TOP "assets/big_top.bmp";
@@ -131,7 +131,7 @@ ASSET font FONT_MAIN "assets/fonts/default.ttf";
 // GBA and Genesis cap P-code at 4096 instructions, so the two generated
 // script maps do not fit there; they keep the static Tiled maps and cover
 // used/broken blocks with overlay sprites like SNES.
-#if MACONDO_HAS_SCRIPT_MAPS && !MACONDO_GBA && !MACONDO_GENESIS
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACONDO_GBA && !MACONDO_GENESIS
 #include "config/script_maps.maco"
 #endif
 

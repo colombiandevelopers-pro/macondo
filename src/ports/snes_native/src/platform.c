@@ -82,6 +82,7 @@ static u8 font_row(u8 c, u8 row) {
     switch (c) {
         case ':': return (row == 1 || row == 2 || row == 4 || row == 5) ? 4 : 0;
         case '-': return row == 3 ? 31 : 0;
+        case '=': return (row == 2 || row == 3) ? 31 : 0;
         case '.': return row >= 5 ? 12 : 0;
         case '!': return row == 5 ? 0 : 4;
         case '+': return row == 3 ? 31 : ((row == 2 || row == 4) ? 4 : 0);
@@ -119,9 +120,11 @@ static void vblank(void) {
 }
 
 static void load_level_map(u8 level) {
+    const u16 *map = level == 0 ? macondo_snes_level_map_0 :
+                     level == 1 ? macondo_snes_level_map_1 : macondo_snes_level_map_2;
     blanked = 1;
     REG_INIDISP = 0x80;
-    dmaCopyVram((u8 *)(level ? macondo_snes_level_map_1 : macondo_snes_level_map_0), VRAM_LEVEL_MAP, 4096);
+    dmaCopyVram((u8 *)map, VRAM_LEVEL_MAP, 4096);
     level_loaded = level;
     REG_INIDISP = (u8)(fade_pos >> 8);
     blanked = 0;
@@ -221,9 +224,9 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     u16 tile = sprite_tile[graph];
     int16_t sx, sy;
     if (tile == 0xFFFF || current_oam >= 128) return;
-    sx = macondo_snes_x_scale[x + 32];
-    sy = (y >= -32 && y <= 272) ? macondo_snes_y_scale[y + 32] : 240;
-    if (sx < -15 || sx > 255 || sy < -15 || sy > 223) return;
+    sx = macondo_snes_x_scale[x + 32] - 8;
+    sy = (y >= -32 && y <= 272) ? macondo_snes_y_scale[y + 32] - 8 : 240;
+    if (sx < -16 || sx > 255 || sy < -16 || sy > 223) return;
     oamSet((u16)current_oam << 2, (u16)sx, (u16)sy, 3, flip, 0, tile, 0);
     current_oam++;
 }

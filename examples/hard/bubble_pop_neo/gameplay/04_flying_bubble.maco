@@ -1,0 +1,84 @@
+// Bubble Pop Neo - 04: FlyingBubble entity with fixed-point (x16) center
+// trajectory, exact elastic wall bounce, Neo Geo circle-to-circle bubble
+// collision, anchored empty hex snap placement, Match-3+ / Avalanche trigger,
+// ceiling drop countdown, and win/lose evaluation.
+
+ENTITY FlyingBubble {
+    ON_CREATE {
+        graph = fb_color + 9;
+        tmp_x = fb_x_fp / 16;
+        tmp_y = fb_y_fp / 16;
+        call(pack_pos_b);
+        x = tmp_x;
+        y = tmp_y;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            bubble_in_flight = 0;
+            destroy();
+            return;
+        }
+
+        // Advance fixed-point x16 center position
+        fb_x_fp = fb_x_fp + fb_vx_fp;
+        fb_y_fp = fb_y_fp + fb_vy_fp;
+
+        // Elastic bounce on left / right arena walls (center bounds)
+        if (fb_x_fp < (ARENA_LEFT + 8) * 16) {
+            fb_x_fp = (ARENA_LEFT + 8) * 32 - fb_x_fp;
+            fb_vx_fp = -fb_vx_fp;
+            play_sound(SFX_BOUNCE);
+        }
+        if (fb_x_fp > (ARENA_RIGHT - 8) * 16) {
+            fb_x_fp = (ARENA_RIGHT - 8) * 32 - fb_x_fp;
+            fb_vx_fp = -fb_vx_fp;
+            play_sound(SFX_BOUNCE);
+        }
+
+        tmp_x = fb_x_fp / 16;
+        tmp_y = fb_y_fp / 16;
+
+        // Check collision with ceiling or any occupied hex bubble
+        tmp_ok = 0;
+        if (tmp_y <= ceiling_y + 8) {
+            tmp_ok = 1;
+        } else {
+            call(check_bubble_hit);
+        }
+
+        if (tmp_ok == 1) {
+            // Recompute center (check_bubble_hit reuses tmp_x/tmp_y)
+            tmp_x = fb_x_fp / 16;
+            tmp_y = fb_y_fp / 16;
+            call(find_snap_cell);
+            if (snap_row < 0) {
+                bubble_in_flight = 0;
+                hurry_flag = 0;
+                hurry_secs = 0;
+                game_state = STATE_GAME_OVER;
+                play_sound(SFX_GAMEOVER);
+                destroy();
+                return;
+            }
+            g_col = snap_col;
+            g_row = snap_row;
+            g_val = fb_color;
+            call(grid_set);
+
+            // Resolve Match-3+ & floating bubble avalanches (non-recursive BFS)
+            call(resolve_match_and_drop);
+            // Shot count, ceiling drop, fair colors, clear/gameover, re-render
+            call(finish_shot);
+            destroy();
+            return;
+        }
+
+        // Still flying: update visual entity position
+        tmp_x = fb_x_fp / 16;
+        tmp_y = fb_y_fp / 16;
+        call(pack_pos_b);
+        x = tmp_x;
+        y = tmp_y;
+    }
+}

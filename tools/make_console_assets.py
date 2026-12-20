@@ -1272,8 +1272,9 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
 
     native_map_images = []
     if native_maps:
-        if len(maps) > 2:
-            raise ValueError('Native platform ports support at most two maps')
+        max_native_maps = 3 if port == 'n64' else 2
+        if len(maps) > max_native_maps:
+            raise ValueError(f'Native {port} ports support at most {max_native_maps} maps')
         sky = rgba16((88, 176, 248, 255))
         for m in maps:
             if (m['width'], m['height'], m['tw'], m['th'], m['layers']) != (40, 15, 16, 16, 1):

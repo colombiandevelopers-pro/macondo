@@ -1,0 +1,37 @@
+{
+  "columns": 46,
+  "image": "../ngpc/bubble_tiles.png",
+  "imageheight": 16,
+  "imagewidth": 736,
+  "margin": 0,
+  "name": "bubble_tiles_ngpc",
+  "spacing": 0,
+  "tilecount": 46,
+  "tiledversion": "1.10.2",
+  "tileheight": 16,
+  "tiles": [
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    }
+  ],
+  "tilewidth": 16,
+  "type": "tileset",
+  "version": "1.10"
+}

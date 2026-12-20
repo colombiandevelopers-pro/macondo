@@ -1,0 +1,16 @@
+{
+  "columns": 62,
+  "image": "../ngpc/colombia_tiles.png",
+  "imageheight": 16,
+  "imagewidth": 992,
+  "margin": 0,
+  "name": "colombia_tiles_ngpc",
+  "spacing": 0,
+  "tilecount": 62,
+  "tiledversion": "1.10.2",
+  "tileheight": 16,
+  "tiles": [],
+  "tilewidth": 16,
+  "type": "tileset",
+  "version": "1.10"
+}

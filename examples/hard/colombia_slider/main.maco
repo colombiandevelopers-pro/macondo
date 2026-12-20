@@ -1,0 +1,113 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM
+// Colombia Slider - Original 10-level anime pixel-art sliding puzzle game.
+// Compiles natively AOT (no VM / P-code in ROM) for all 8/16/32/64-bit ports
+// according to each target's capabilities (desktop scripted map, 8-bit/GBA
+// tilemap overlay, or 16/32/64-bit sprite-chunk puzzle).
+
+#include "config/platform_assets.maco"
+
+// Global game progression & puzzle state (kept within 64-variable limit)
+int current_level = 0;
+int unlocked_level = 1;
+int grid_mode = MODE_4X4;
+int moves = 0;
+int timer_sec = 0;
+int frame_tick = 0;
+int show_hint = 0;
+int game_state = STATE_TITLE;
+int state_timer = 0;
+int empty_idx = 15;
+int cursor_col = 2;
+int cursor_row = 3;
+int move_cd = 0;
+int slide_active = 0;
+int slide_piece = 0;
+int slide_from_idx = 0;
+int slide_to_idx = 0;
+int slide_step = 0;
+int slide_anim = 0;
+int slide_dx = 0;
+int slide_dy = 0;
+int board_dirty = 1;
+int disp_lvl = 1;
+int best_disp = 0;
+
+// Shared scratch registers (no function locals in Maco)
+int tmp_i = 0;
+int tmp_j = 0;
+int tmp_c = 0;
+int tmp_r = 0;
+int tmp_x = 0;
+int tmp_y = 0;
+int tmp_v = 0;
+int tmp_ok = 0;
+int tmp_p = 0;
+int tmp_idx = 0;
+int tmp_tile = 0;
+int tmp_pair = 0;
+int tmp_gx = 0;
+int tmp_gy = 0;
+int tmp_ox = 0;
+int tmp_oy = 0;
+int tmp_btn = 0;
+int tmp_n = 0;
+int tmp_piece = 0;
+int tmp_src_x = 0;
+int tmp_src_y = 0;
+
+#if CS_TIER_DESKTOP
+string dest_name = "CANO CRISTALES";
+#endif
+
+// Static fixed-size arrays:
+// Overlay / compact sprite ports: 16 + 16 + 10 = 42 cells (<= 64 budget!).
+// >= 1024-cell sprite ports add packed 14-bit tile tables (320 + 180 = 500; total 542 <= 1024/4096).
+int board[16];
+int goal_board[16];
+int best_moves[10];
+#if CS_USE_SNES_ARRAYS
+int snes_lvl4[320];
+int snes_lvl3[180];
+#endif
+
+// Ordered modules: all FUNCTION blocks MUST precede ENTITY and WORLD.
+#include "data/colombia_destinations.maco"
+#include "gameplay/01_puzzle_logic.maco"
+#include "gameplay/02_cursor_and_slide.maco"
+
+WORLD {
+    call(reserve_platform_blueprint);
+    restore_var(unlocked_level);
+    if (unlocked_level < 1) {
+        unlocked_level = 1;
+    }
+    if (unlocked_level > TOTAL_LEVELS) {
+        unlocked_level = TOTAL_LEVELS;
+    }
+    set_fade_color(17, 17, 34);
+#if CS_TIER_DESKTOP
+    load_resource(tile, TILE_WORLD);
+    call(draw_desktop_frame);
+    call(update_dest_name);
+    call(puzzle_render_desktop);
+#elif CS_TIER_SPRITE
+#if CS_USE_SNES_ARRAYS
+    call(snes_init_maps_a);
+    call(snes_init_maps_b);
+    call(snes_init_maps_3x3);
+#endif
+    set_tilemap(MAP_FRAME);
+#else
+    set_tilemap(MAP_FRAME);
+    call(puzzle_render_overlay);
+#endif
+    fade_in(16);
+#if MACONDO_SOUND_M8T
+    play_music(MUSIC_BGM);
+#endif
+    spawn(TileCursor, 0, 0);
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif

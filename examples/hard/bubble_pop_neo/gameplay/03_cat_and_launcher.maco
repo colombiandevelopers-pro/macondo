@@ -1,0 +1,653 @@
+// Bubble Pop Neo - 03: HUD & text screens, level startup, firing logic,
+// CatGunner state machine, BubbleLauncher (aim + hurry/auto-fire), CurrentBubble
+// and NextBubble entities.
+
+
+
+
+
+
+
+FUNCTION start_level() {
+    destroy_entities(FlyingBubble);
+    destroy_entities(FallingBubble);
+    ceiling_y = ARENA_TOP_Y;
+    shots_fired = 0;
+    aim_angle = 0;
+    bubble_in_flight = 0;
+    shot_timer = 0;
+    hurry_flag = 0;
+    hurry_secs = 0;
+    danger_flag = 0;
+    cat_anim_state = CAT_IDLE;
+    cat_shoot_timer = 0;
+    cat_cheer_timer = 0;
+    pick_seed = 17 + current_level * 53;
+    call(load_level_data);
+    call(check_board_status);
+    call(pick_color);
+    cur_bubble_color = tmp_v;
+    call(pick_color);
+    next_bubble_color = tmp_v;
+#if !BPN_COMPACT
+    guide_ver = -1;
+#endif
+    call(render_grid);
+}
+
+FUNCTION fire_bubble() {
+    if (bubble_in_flight == 1) {
+        return;
+    }
+    fb_color = cur_bubble_color;
+    fb_x_fp = LAUNCHER_X * 16;
+    fb_y_fp = LAUNCHER_Y * 16;
+    fb_vx_fp = sin(aim_angle) * 4 / 50;
+    fb_vy_fp = -(cos(aim_angle) * 4 / 50);
+    if (fb_vy_fp > -16) {
+        fb_vy_fp = -16;
+    }
+    bubble_in_flight = 1;
+    shot_timer = 0;
+    hurry_flag = 0;
+    hurry_secs = 0;
+    cur_bubble_color = next_bubble_color;
+    call(pick_color);
+    next_bubble_color = tmp_v;
+    cat_anim_state = CAT_SHOOT;
+    cat_shoot_timer = 12;
+    play_sound(SFX_SHOOT);
+    tmp_x = LAUNCHER_X;
+    tmp_y = LAUNCHER_Y;
+    call(pack_pos_b);
+    spawn(FlyingBubble, tmp_x, tmp_y);
+}
+
+// Entity type 0 is a never-spawned null actor so the native runtime does not
+// treat any active game entity as a platformer player on tiled maps.
+ENTITY NullActor {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY CatGunner {
+    ON_CREATE {
+        tmp_x = CAT_X;
+        tmp_y = CAT_Y;
+        call(pack_pos_b);
+#if MACONDO_SNES
+        tmp_y += 8;
+#endif
+        x = tmp_x;
+        y = tmp_y;
+        graph = SPR_CAT_IDLE_0;
+    }
+
+    ON_UPDATE {
+        cat_anim_timer += 1;
+#if !BPN_COMPACT || MACONDO_GBA
+        call(draw_board);
+#endif
+#if MACONDO_SNES
+        // Descending ceiling bar as one text line (cheap on 65816)
+        if (game_state != STATE_TITLE) {
+            if (ceiling_y > ARENA_TOP_Y) {
+                tmp_y = ((ceiling_y - 1) >> 3) << 3;
+                tmp_y = tmp_y + ((tmp_y * 73 + 985) >> 10);
+                draw_text("================", 80, tmp_y);
+            }
+        }
+#endif
+        tmp_r = game_state;
+
+        if (tmp_r == STATE_TITLE) {
+            cat_anim_state = CAT_IDLE;
+#if MACONDO_GB
+            draw_text("BUBBLE POP", 80, 56);
+            draw_text("NEO", 144, 84);
+            draw_text("PRESS A", 96, 140);
+            draw_text("HIGH", 112, 182);
+            draw_var(high_score, 192, 182);
+#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+            draw_text("BUBBLE POP", 40, 40);
+            draw_text("NEO", 68, 56);
+            draw_text("PRESS A", 52, 88);
+            draw_text("HIGH", 52, 112);
+            draw_var(high_score, 88, 112);
+#elif MACONDO_SNES
+            draw_text("BUBBLE POP NEO", 90, 78);
+            draw_text("PRESS A / START", 80, 120);
+            draw_text("HIGH", 120, 155);
+            draw_var(high_score, 170, 155);
+#elif MACONDO_GENESIS
+            draw_text("BUBBLE POP NEO", 72, 72);
+            draw_text("PRESS A / START", 64, 108);
+            draw_text("HIGH", 112, 153);
+            draw_var(high_score, 152, 153);
+#elif MACONDO_GBA
+            draw_text("BUBBLE POP NEO", 88, 60);
+            draw_text("PRESS A / START", 77, 96);
+            draw_text("HIGH", 132, 144);
+            draw_var(high_score, 187, 144);
+#else
+            tmp_n = 72;
+            tmp_c = 72;
+            call(set_ui);
+            draw_text("BUBBLE POP NEO", tmp_x, tmp_y);
+            tmp_n = 64;
+            tmp_c = 112;
+            call(set_ui);
+            draw_text("PRESS A / START", tmp_x, tmp_y);
+            tmp_n = 96;
+            tmp_c = 144;
+            call(set_ui);
+            draw_text("HIGH", tmp_x, tmp_y);
+            tmp_n = 136;
+            tmp_c = 144;
+            call(set_ui);
+            draw_var(high_score, tmp_x, tmp_y);
+#endif
+            tmp_ok = 0;
+            if (key_pressed(FIRE)) {
+                tmp_ok = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_ok = 1;
+            }
+            if (tmp_ok == 1) {
+                fade_out(10);
+                current_level = 0;
+                score = 0;
+                call(start_level);
+                game_state = STATE_LEVEL_INTRO;
+                state_timer = 75;
+                fade_in(10);
+            }
+        }
+
+        if (tmp_r == STATE_LEVEL_INTRO) {
+            disp_lvl = current_level + 1;
+            cat_anim_state = CAT_CHEER;
+#if MACONDO_GB
+            draw_text("ROUND", 96, 84);
+            draw_var(disp_lvl, 176, 84);
+            draw_text("/5", 192, 84);
+#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+            draw_text("ROUND", 48, 64);
+            draw_var(disp_lvl, 88, 64);
+            draw_text("/5", 96, 64);
+#elif MACONDO_SNES
+            draw_text("ROUND", 120, 103);
+            draw_var(disp_lvl, 170, 103);
+            draw_text("/5", 180, 103);
+#elif MACONDO_GENESIS
+            draw_text("ROUND", 136, 108);
+            draw_var(disp_lvl, 184, 108);
+            draw_text("/5", 192, 108);
+#elif MACONDO_GBA
+            draw_text("ROUND", 99, 60);
+            draw_var(disp_lvl, 165, 60);
+            draw_text("/5", 176, 60);
+#else
+            tmp_n = 96;
+            tmp_c = 96;
+            call(set_ui);
+            draw_text("ROUND", tmp_x, tmp_y);
+            tmp_n = 136;
+            tmp_c = 96;
+            call(set_ui);
+            draw_var(disp_lvl, tmp_x, tmp_y);
+            tmp_n = 144;
+            tmp_c = 96;
+            call(set_ui);
+            draw_text("/5", tmp_x, tmp_y);
+#endif
+            state_timer -= 1;
+            if (state_timer <= 0) {
+                cat_anim_state = CAT_IDLE;
+                game_state = STATE_PLAYING;
+                shot_timer = 0;
+                hurry_flag = 0;
+                hurry_secs = 0;
+            }
+        }
+
+        if (tmp_r == STATE_PLAYING) {
+            if (cat_shoot_timer > 0) {
+                cat_shoot_timer -= 1;
+                cat_anim_state = CAT_SHOOT;
+            } else {
+                if (cat_cheer_timer > 0) {
+                    cat_cheer_timer -= 1;
+                    cat_anim_state = CAT_CHEER;
+                } else {
+                    tmp_n = 0;
+                    if (danger_flag == 1) {
+                        tmp_n = 1;
+                    }
+                    if (hurry_flag == 1) {
+                        tmp_n = 1;
+                    }
+                    if (tmp_n == 1) {
+                        cat_anim_state = CAT_PANIC;
+                    } else {
+                        tmp_n = 0;
+                        if (key_down(LEFT)) {
+                            tmp_n = 1;
+                        }
+                        if (key_down(RIGHT)) {
+                            tmp_n = 1;
+                        }
+                        if (key_down(UP)) {
+                            tmp_n = 1;
+                        }
+                        if (tmp_n == 1) {
+                            cat_anim_state = CAT_CRANKING;
+                        } else {
+                            cat_anim_state = CAT_IDLE;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (tmp_r == STATE_LEVEL_CLEAR) {
+            cat_anim_state = CAT_VICTORY;
+#if MACONDO_GB
+            draw_text("CLEAR!", 112, 84);
+#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+            draw_text("CLEAR!", 56, 64);
+#elif MACONDO_SNES
+            draw_text("CLEAR!", 130, 112);
+#elif MACONDO_GENESIS
+            draw_text("CLEAR!", 136, 108);
+#elif MACONDO_GBA
+            draw_text("CLEAR!", 132, 72);
+#else
+            tmp_n = 104;
+            tmp_c = 104;
+            call(set_ui);
+            draw_text("CLEAR!", tmp_x, tmp_y);
+#endif
+            state_timer -= 1;
+            if (state_timer <= 0) {
+                fade_out(12);
+                current_level += 1;
+                if (current_level >= TOTAL_LEVELS) {
+                    game_state = STATE_VICTORY;
+                    state_timer = 180;
+                } else {
+                    call(start_level);
+                    game_state = STATE_LEVEL_INTRO;
+                    state_timer = 75;
+                }
+                fade_in(12);
+            }
+        }
+
+        if (tmp_r == STATE_GAME_OVER) {
+            cat_anim_state = CAT_DEFEAT;
+#if MACONDO_GB
+            draw_text("GAME OVER", 80, 84);
+            draw_text("PRESS A", 96, 126);
+#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+            draw_text("GAME OVER", 40, 64);
+            draw_text("PRESS A", 52, 88);
+#elif MACONDO_SNES
+            draw_text("GAME OVER", 110, 103);
+            draw_text("PRESS A", 130, 129);
+#elif MACONDO_GENESIS
+            draw_text("GAME OVER", 120, 108);
+            draw_text("PRESS A", 128, 144);
+#elif MACONDO_GBA
+            draw_text("GAME OVER", 110, 72);
+            draw_text("PRESS A", 121, 108);
+#else
+            tmp_n = 88;
+            tmp_c = 96;
+            call(set_ui);
+            draw_text("GAME OVER", tmp_x, tmp_y);
+            tmp_n = 104;
+            tmp_c = 120;
+            call(set_ui);
+            draw_text("PRESS A", tmp_x, tmp_y);
+#endif
+            tmp_ok = 0;
+            if (key_pressed(FIRE)) {
+                tmp_ok = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_ok = 1;
+            }
+            if (tmp_ok == 1) {
+                fade_out(12);
+                current_level = 0;
+                score = 0;
+                call(start_level);
+                game_state = STATE_LEVEL_INTRO;
+                state_timer = 75;
+                fade_in(12);
+            }
+        }
+
+        if (tmp_r == STATE_VICTORY) {
+            cat_anim_state = CAT_VICTORY;
+#if MACONDO_GB
+            draw_text("VICTORY!", 96, 84);
+            draw_text("PRESS A", 96, 126);
+#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+            draw_text("VICTORY!", 48, 64);
+            draw_text("PRESS A", 52, 88);
+#elif MACONDO_SNES
+            draw_text("VICTORY!", 120, 103);
+            draw_text("PRESS A", 130, 129);
+#elif MACONDO_GENESIS
+            draw_text("VICTORY!", 128, 108);
+            draw_text("PRESS A", 128, 144);
+#elif MACONDO_GBA
+            draw_text("VICTORY!", 121, 72);
+            draw_text("PRESS A", 121, 108);
+#else
+            tmp_n = 96;
+            tmp_c = 96;
+            call(set_ui);
+            draw_text("VICTORY!", tmp_x, tmp_y);
+            tmp_n = 104;
+            tmp_c = 120;
+            call(set_ui);
+            draw_text("PRESS A", tmp_x, tmp_y);
+#endif
+            tmp_ok = 0;
+            if (key_pressed(FIRE)) {
+                tmp_ok = 1;
+            }
+            if (key_pressed(ENTER)) {
+                tmp_ok = 1;
+            }
+            if (tmp_ok == 1) {
+                fade_out(12);
+                game_state = STATE_TITLE;
+                fade_in(12);
+            }
+        }
+
+        // HUD text for PLAYING / LEVEL_CLEAR / GAME_OVER / VICTORY.
+        // (draw_text/draw_var must live inside an ENTITY event, not a FUNCTION,
+        // otherwise the compiler turns them into static WORLD HUD entries.)
+        tmp_n = 0;
+        if (game_state == STATE_PLAYING) {
+            tmp_n = 1;
+        }
+        if (game_state == STATE_LEVEL_CLEAR) {
+            tmp_n = 1;
+        }
+        if (game_state == STATE_GAME_OVER) {
+            tmp_n = 1;
+        }
+        if (game_state == STATE_VICTORY) {
+            tmp_n = 1;
+        }
+        if (tmp_n == 1) {
+        disp_lvl = current_level + 1;
+    #if MACONDO_GB
+        // GB top HUD row: 20 text columns (x = col * 16), y = 0.
+        draw_text("L", 0, 0);
+        draw_var(disp_lvl, 16, 0);
+        draw_text("S", 48, 0);
+        draw_var(score, 64, 0);
+        if (hurry_flag == 1) {
+            draw_text("HURRY", 160, 0);
+            draw_var(hurry_secs, 240, 0);
+        }
+    #elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+        // NGPC top HUD row: direct 160px screen coordinates (8px columns).
+        draw_text("L", 0, 0);
+        draw_var(disp_lvl, 8, 0);
+        draw_text("S", 40, 0);
+        draw_var(score, 48, 0);
+        if (hurry_flag == 1) {
+            draw_text("HURRY", 104, 0);
+            draw_var(hurry_secs, 144, 0);
+        }
+    #elif MACONDO_GBA
+        // GBA 30x20 BG1 text grid in the free top 16 px (2 rows of 8 px).
+        // x = col*11 maps to column col via the runtime x*30/320 formula.
+        draw_text("LVL", 0, 0);
+        draw_var(disp_lvl, 44, 0);
+        draw_text("/5", 55, 0);
+        draw_text("HIGH", 88, 0);
+        draw_var(high_score, 143, 0);
+        draw_text("SCORE", 209, 0);
+        draw_var(score, 275, 0);
+        draw_text("DROP", 0, 12);
+        draw_var(shots_fired, 55, 12);
+        draw_text("/", 66, 12);
+        draw_var(shots_needed, 77, 12);
+        if (hurry_flag == 1) {
+            draw_text("HURRY!", 176, 12);
+            draw_var(hurry_secs, 242, 12);
+        }
+    #elif MACONDO_GENESIS
+        // Genesis text uses 40x28 8-px cells over 320x224; labels are dynamic
+        // because the Genesis map tileset only needs 10 arena tiles.
+        draw_text("ROUND", 8, 18);
+        draw_var(disp_lvl, 8, 36);
+        draw_text("/5", 16, 36);
+        draw_text("HIGH", 8, 63);
+        draw_var(high_score, 8, 81);
+        draw_text("SCORE", 216, 18);
+        draw_var(score, 216, 36);
+        draw_text("DROP", 216, 63);
+        draw_var(shots_fired, 216, 81);
+        draw_text("/", 232, 81);
+        draw_var(shots_needed, 240, 81);
+        if (hurry_flag == 1) {
+            draw_text("HURRY!", 8, 198);
+            draw_var(hurry_secs, 56, 198);
+        }
+    #elif MACONDO_SNES
+        // SNES arcade panels: static labels are baked into the arena tiles,
+        // so only the 5 dynamic values (+ HURRY countdown) are drawn per frame.
+        draw_var(disp_lvl, 10, 35);
+        draw_var(high_score, 10, 78);
+        draw_var(score, 260, 35);
+        draw_var(shots_fired, 260, 78);
+        draw_var(shots_needed, 290, 78);
+        if (hurry_flag == 1) {
+            draw_text("HURRY!", 10, 189);
+            draw_var(hurry_secs, 70, 189);
+        }
+    #else
+        // Desktop arcade panels in logical native coordinates (labels baked
+        // into the shared SNES backdrop image).
+        draw_var(disp_lvl, 8, 32);
+        draw_var(high_score, 8, 72);
+        draw_var(score, 208, 32);
+        draw_var(shots_fired, 208, 72);
+        draw_var(shots_needed, 232, 72);
+        if (hurry_flag == 1) {
+            draw_text("HURRY!", 8, 176);
+            draw_var(hurry_secs, 56, 176);
+        }
+    #endif
+        }
+
+        // Apply CatGunner animation frame based on reactive state machine
+        if (cat_anim_state == CAT_IDLE) {
+            if (((cat_anim_timer >> 4) & 1) == 0) {
+                graph = SPR_CAT_IDLE_0;
+            } else {
+                graph = SPR_CAT_IDLE_1;
+            }
+        }
+        if (cat_anim_state == CAT_CRANKING) {
+            if (((cat_anim_timer >> 2) & 1) == 0) {
+                graph = SPR_CAT_CRANK_0;
+            } else {
+                graph = SPR_CAT_CRANK_1;
+            }
+        }
+        if (cat_anim_state == CAT_SHOOT) {
+            graph = SPR_CAT_SHOOT;
+        }
+        if (cat_anim_state == CAT_CHEER) {
+            if (((cat_anim_timer >> 3) & 1) == 0) {
+                graph = SPR_CAT_CHEER_0;
+            } else {
+                graph = SPR_CAT_CHEER_1;
+            }
+        }
+        if (cat_anim_state == CAT_PANIC) {
+            if (((cat_anim_timer >> 2) & 1) == 0) {
+                graph = SPR_CAT_PANIC_0;
+            } else {
+                graph = SPR_CAT_PANIC_1;
+            }
+        }
+        if (cat_anim_state == CAT_DEFEAT) {
+            graph = SPR_CAT_DEFEAT;
+        }
+        if (cat_anim_state == CAT_VICTORY) {
+            graph = SPR_CAT_VICTORY;
+        }
+    }
+}
+
+ENTITY BubbleLauncher {
+    ON_CREATE {
+        tmp_x = LAUNCHER_X;
+        tmp_y = LAUNCHER_Y;
+        call(pack_pos_b);
+#if MACONDO_SNES
+        tmp_y += 8;
+#endif
+        x = tmp_x;
+        y = tmp_y;
+        graph = SPR_LAUNCHER_C;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            graph = SPR_LAUNCHER_C;
+            return;
+        }
+
+        // Aim: LEFT / RIGHT rotate, UP re-centers the cannon
+        if (key_down(LEFT)) {
+            aim_angle -= AIM_STEP;
+            if (aim_angle < AIM_MIN) {
+                aim_angle = AIM_MIN;
+            }
+        }
+        if (key_down(RIGHT)) {
+            aim_angle += AIM_STEP;
+            if (aim_angle > AIM_MAX) {
+                aim_angle = AIM_MAX;
+            }
+        }
+        if (key_down(UP)) {
+            aim_angle = 0;
+        }
+
+        // 5-angle Neo Geo gold arrow sprite selection
+        graph = SPR_LAUNCHER_C;
+        if (aim_angle < -15) {
+            graph = SPR_LAUNCHER_L1;
+        }
+        if (aim_angle < -42) {
+            graph = SPR_LAUNCHER_L2;
+        }
+        if (aim_angle > 15) {
+            graph = SPR_LAUNCHER_R1;
+        }
+        if (aim_angle > 42) {
+            graph = SPR_LAUNCHER_R2;
+        }
+
+        // Shot timer: auto-fire after 10s (600 frames), HURRY countdown at 5s
+        if (bubble_in_flight == 0) {
+            shot_timer += 1;
+            if (shot_timer >= HURRY_THRESHOLD) {
+                hurry_flag = 1;
+                if (shot_timer >= 540) {
+                    hurry_secs = 1;
+                } else {
+                    if (shot_timer >= 480) {
+                        hurry_secs = 2;
+                    } else {
+                        if (shot_timer >= 420) {
+                            hurry_secs = 3;
+                        } else {
+                            if (shot_timer >= 360) {
+                                hurry_secs = 4;
+                            } else {
+                                hurry_secs = 5;
+                            }
+                        }
+                    }
+                }
+            } else {
+                hurry_flag = 0;
+                hurry_secs = 0;
+            }
+            tmp_ok = 0;
+            if (key_pressed(FIRE)) {
+                tmp_ok = 1;
+            }
+            if (shot_timer >= SHOT_TIMEOUT) {
+                tmp_ok = 1;
+            }
+            if (tmp_ok == 1) {
+                call(fire_bubble);
+            }
+        } else {
+            hurry_flag = 0;
+            hurry_secs = 0;
+        }
+    }
+}
+
+// Loaded bubble currently sitting inside the cannon barrel!
+ENTITY CurrentBubble {
+    ON_CREATE {
+        tmp_x = LAUNCHER_X;
+        tmp_y = LAUNCHER_Y;
+        call(pack_pos_b);
+        x = tmp_x;
+        y = tmp_y;
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            graph = 0;
+            return;
+        }
+        if (bubble_in_flight == 1) {
+            graph = 0;
+            return;
+        }
+        graph = cur_bubble_color + 9;
+    }
+}
+
+// Next bubble displayed beside the launcher on every platform
+ENTITY NextBubble {
+    ON_CREATE {
+        tmp_x = NEXT_X;
+        tmp_y = NEXT_Y;
+        call(pack_pos_b);
+        x = tmp_x;
+        y = tmp_y;
+        graph = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            graph = 0;
+            return;
+        }
+        graph = next_bubble_color + 9;
+    }
+}

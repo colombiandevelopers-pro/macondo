@@ -102,14 +102,14 @@ estrategia de render por familia de consola:
   hardware de 16×16.
 - En modo sprite (16 bits/escritorio) el mapa base solo contiene las casillas
   vacías y las 32 piezas se dibujan cada frame con `draw_sprite`.
-- Ajustes de layout por consola: NES usa `maps/board_map_nes.json` (tablero en
+- Ajustes de layout por consola: NES usa `assets/maps/board_map_nes.json` (tablero en
   celdas 6..13) y HUD en filas 1-2 para evitar el overscan de 8 líneas; Genesis
   compensa `MACO_CAM_Y` (16 px) con piezas en y=96 y texto de 9 px por fila;
-  SNES usa `maps/board_map_snes.json` con la propiedad `snes_unscaled` para que
+  SNES usa `assets/maps/board_map_snes.json` con la propiedad `snes_unscaled` para que
   el nivel se rasterice 1:1 (celdas de 16x16 px) y el HUD vaya en la columna
   lateral derecha. SMS, MSX, SG-1000 y ColecoVision usan
-  `maps/board_map_tms.json` (tablero centrado en celdas 4..11), WonderSwan
-  `maps/board_map_wswan.json` (celdas 3..10) y C64 `maps/board_map_c64.json`
+  `assets/maps/board_map_tms.json` (tablero centrado en celdas 4..11), WonderSwan
+  `assets/maps/board_map_wswan.json` (celdas 3..10) y C64 `assets/maps/board_map_c64.json`
   (celdas 6..13) para centrar el tablero de 128 px en el viewport de cada
   consola.
 - El escritorio no tiene renderizador Tiled genérico: usa `board_bg.bmp` como
@@ -132,7 +132,7 @@ Salidas principales:
 - `assets/board_tiles.png`, `assets/gb/board_tiles.png`,
   `assets/4c/board_tiles.png`: hoja de 26 tiles de 16×16;
   `assets/c64/board_tiles.png` es la variante de 2 colores para VIC-II.
-- `maps/board_tiles*.tsj` y `maps/board_map*.json`: mapas Tiled 40×15 con el
+- `assets/maps/board_tiles*.tsj` y `assets/maps/board_map*.json`: mapas Tiled 40×15 con el
   tablero en las celdas (1..8, 7..14); `board_map_nes.json` lo coloca en las
   filas 6..13 y `board_map_snes.json` pide rasterizado sin escalar;
   `board_map_tms.json`, `board_map_sms.json`, `board_map_wswan.json` y
@@ -200,7 +200,7 @@ Notas:
 | `engine/chess_engine.maco` | Port del motor C: tablero empaquetado, evaluación, generador, make/unmake y búsqueda reanudable. |
 | `engine/nes_chess_engine.c` | Copia del motor C optimizado adjunto, como referencia. |
 | `make_assets.py` | Generador de sprites, tiles, mapas Tiled, fondo de escritorio y audio. |
-| `assets/`, `maps/` | Recursos escalados (`assets/gb`, `assets/4c`, `assets/c64`, `assets/desktop`), hojas de tiles y mapas Tiled con los desplazamientos por consola. |
+| `assets/` (`assets/maps/`) | Recursos escalados (`assets/gb`, `assets/4c`, `assets/c64`, `assets/desktop`), hojas de tiles y mapas Tiled con los desplazamientos por consola. |
 
 ## Verificación realizada
 

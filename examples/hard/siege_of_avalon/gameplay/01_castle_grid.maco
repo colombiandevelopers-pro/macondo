@@ -1,0 +1,579 @@
+// Reserve engine blueprint slot 0 (built-in platformer physics) before any
+// spawn/destroy reference registers another entity first on tiled maps.
+FUNCTION reserve_platform_blueprint() {
+    destroy_entities(PlatformGuard);
+}
+
+// Siege of Avalon - 01: Grid, seed packets, economy, waves and stage manager.
+// All functions live here and BEFORE every ENTITY (Maco requirement).
+// No draw_text / draw_var inside functions: HUD text is emitted dynamically
+// from PlayerCursor.ON_UPDATE so menus never inherit stale static HUD entries.
+
+FUNCTION grid_read_cell() {
+    // Input: tmp_idx (0..39) -> Output: tmp_t, tmp_h, tmp_m
+#if SOA_COMPACT
+    tmp_v = unit_data[tmp_idx];
+    tmp_t = tmp_v % 8;
+    tmp_h = (tmp_v / 8) % 32;
+    tmp_m = (tmp_v / 256) % 128;
+#else
+    tmp_t = unit_type[tmp_idx];
+    tmp_h = unit_hp[tmp_idx];
+    tmp_m = unit_timer[tmp_idx];
+#endif
+}
+
+FUNCTION grid_write_cell() {
+    // Input: tmp_idx, tmp_t, tmp_h, tmp_m
+    if (tmp_h < 0) {
+        tmp_h = 0;
+    }
+    if (tmp_h > 31) {
+        tmp_h = 31;
+    }
+    if (tmp_m < 0) {
+        tmp_m = 0;
+    }
+    if (tmp_m > 127) {
+        tmp_m = 127;
+    }
+#if SOA_COMPACT
+    unit_data[tmp_idx] = tmp_t + tmp_h * 8 + tmp_m * 256;
+#else
+    unit_type[tmp_idx] = tmp_t;
+    unit_hp[tmp_idx] = tmp_h;
+    unit_timer[tmp_idx] = tmp_m;
+#endif
+}
+
+FUNCTION grid_tile_for_cell() {
+    // Input: tmp_c (grid col 0..7), tmp_r (lane 0..4), tmp_t (unit type)
+    // Output: tmp_tile (1-based shared tileset GID)
+    if (tmp_t == UNIT_NONE) {
+        tmp_tile = TILE_GRASS_A;
+        if (((tmp_r + tmp_c) % 2) == 1) {
+            tmp_tile = TILE_GRASS_B;
+        }
+        return;
+    }
+    tmp_tile = 24 + tmp_t;
+}
+
+FUNCTION grid_sync_cell() {
+    // Input: tmp_c, tmp_r, tmp_t. GB/NGPC draw defenders as tile overlays.
+#if IS_TILE_RENDER
+    call(grid_tile_for_cell);
+    map_set(BOARD_COL0 + tmp_c, BOARD_ROW0 + tmp_r, tmp_tile);
+#endif
+}
+
+FUNCTION get_unit_cost() {
+    // Input: tmp_t (unit type 1..4) -> Output: tmp_v
+    tmp_v = COST_SQUIRE;
+    if (tmp_t == UNIT_CROSSBOW) {
+        tmp_v = COST_CROSSBOW;
+    }
+    if (tmp_t == UNIT_TEMPLAR) {
+        tmp_v = COST_TEMPLAR;
+    }
+    if (tmp_t == UNIT_MAGE) {
+        tmp_v = COST_MAGE;
+    }
+}
+
+FUNCTION get_unit_start_hp() {
+    // Input: tmp_t -> Output: tmp_h
+    tmp_h = HP_SQUIRE;
+    if (tmp_t == UNIT_CROSSBOW) {
+        tmp_h = HP_CROSSBOW;
+    }
+    if (tmp_t == UNIT_TEMPLAR) {
+        tmp_h = HP_TEMPLAR;
+    }
+    if (tmp_t == UNIT_MAGE) {
+        tmp_h = HP_MAGE;
+    }
+}
+
+FUNCTION get_unit_start_cd() {
+    // Input: tmp_t -> Output: tmp_m (2-frame attack/action ticks)
+    tmp_m = 0;
+    if (tmp_t == UNIT_SQUIRE) {
+        tmp_m = SQUIRE_CD;
+    }
+    if (tmp_t == UNIT_CROSSBOW) {
+        tmp_m = CROSSBOW_CD;
+    }
+    if (tmp_t == UNIT_MAGE) {
+        tmp_m = MAGE_CD;
+    }
+}
+
+FUNCTION get_card_recharge() {
+    // Input: tmp_aux (card 0..3) -> Output: tmp_v (recharge frames)
+    tmp_v = CD_SQUIRE;
+    if (tmp_aux == 1) {
+        tmp_v = CD_CROSSBOW;
+    }
+    if (tmp_aux == 2) {
+        tmp_v = CD_TEMPLAR;
+    }
+    if (tmp_aux == 3) {
+        tmp_v = CD_MAGE;
+    }
+}
+
+FUNCTION sync_card_tile() {
+    // Input: tmp_aux (card 0..3). Tile-overlay platforms (GB/NGPC) show
+    // ready / cooling / selected card tiles directly in the seed bank row.
+#if IS_TILE_RENDER
+    tmp_ok = 0;
+    if (card_cd[tmp_aux] > 0) {
+        tmp_ok = 1;
+    }
+    if (selected_card == tmp_aux) {
+        if (shovel_mode == 0) {
+            tmp_ok = 2;
+        }
+    }
+    tmp_tile = 15 + tmp_aux;
+    if (tmp_ok == 1) {
+        tmp_tile = TILE_CARD_COOL;
+    }
+    if (tmp_ok == 2) {
+        tmp_tile = 21 + tmp_aux;
+    }
+    map_set(CARD_COL0 + tmp_aux, SEED_ROW, tmp_tile);
+#endif
+}
+
+FUNCTION sync_shovel_tile() {
+#if IS_TILE_RENDER
+    map_set(SHOVEL_COL, SEED_ROW, TILE_CARD_SHOVEL_RDY);
+#endif
+}
+
+FUNCTION sync_all_cards() {
+    tmp_idx = 0;
+    while (tmp_idx < CARD_COUNT) {
+        tmp_aux = tmp_idx;
+        call(sync_card_tile);
+        tmp_idx += 1;
+    }
+    call(sync_shovel_tile);
+}
+
+FUNCTION sync_mower_tile() {
+    // Input: tmp_aux (lane 0..4). GB/NGPC tile overlay for lawnmower state.
+#if IS_TILE_RENDER
+    tmp_tile = TILE_MOWER_READY;
+    if ((mower_mask & (1 << tmp_aux)) == 0) {
+        tmp_tile = TILE_MOWER_SPENT;
+    }
+    map_set(GATE_COL, BOARD_ROW0 + tmp_aux, tmp_tile);
+#endif
+}
+
+FUNCTION grid_clear_all() {
+    tmp_r = 0;
+    while (tmp_r < LANES) {
+        tmp_c = 0;
+        while (tmp_c < COLS) {
+            tmp_idx = tmp_r * COLS + tmp_c;
+            tmp_t = UNIT_NONE;
+            tmp_h = 0;
+            tmp_m = 0;
+            call(grid_write_cell);
+#if IS_TILE_RENDER
+            tmp_tile = TILE_GRASS_A;
+            if (((tmp_r + tmp_c) % 2) == 1) {
+                tmp_tile = TILE_GRASS_B;
+            }
+            map_set(BOARD_COL0 + tmp_c, BOARD_ROW0 + tmp_r, tmp_tile);
+#endif
+            tmp_c += 1;
+        }
+        tmp_r += 1;
+    }
+}
+
+FUNCTION grid_damage_cell() {
+    // Input: tmp_c, tmp_r, tmp_dmg. Output: tmp_ok = 1 if defender was hit.
+    tmp_ok = 0;
+    if (tmp_c < 0) {
+        return;
+    }
+    if (tmp_c >= COLS) {
+        return;
+    }
+    if (tmp_r < 0) {
+        return;
+    }
+    if (tmp_r >= LANES) {
+        return;
+    }
+    tmp_idx = tmp_r * COLS + tmp_c;
+    call(grid_read_cell);
+    if (tmp_t == UNIT_NONE) {
+        return;
+    }
+    tmp_ok = 1;
+    tmp_h = tmp_h - tmp_dmg;
+    play_sound(SFX_HIT);
+    if (tmp_h <= 0) {
+        tmp_t = UNIT_NONE;
+        tmp_h = 0;
+        tmp_m = 0;
+        call(grid_write_cell);
+        call(grid_sync_cell);
+        return;
+    }
+    call(grid_write_cell);
+}
+
+FUNCTION grid_remove_unit() {
+    // Input: tmp_c, tmp_r. Removes a defender quietly (shovel).
+    if (tmp_c < 0) {
+        return;
+    }
+    if (tmp_c >= COLS) {
+        return;
+    }
+    if (tmp_r < 0) {
+        return;
+    }
+    if (tmp_r >= LANES) {
+        return;
+    }
+    tmp_idx = tmp_r * COLS + tmp_c;
+    call(grid_read_cell);
+    if (tmp_t == UNIT_NONE) {
+        return;
+    }
+    tmp_t = UNIT_NONE;
+    tmp_h = 0;
+    tmp_m = 0;
+    call(grid_write_cell);
+    call(grid_sync_cell);
+}
+
+FUNCTION grid_place_unit() {
+    // Tries to plant selected_card on lawn cell (cur_col, cur_row - 1).
+    if (selected_card < 0) {
+        return;
+    }
+    if (shovel_mode == 1) {
+        return;
+    }
+    if (cur_row < 1) {
+        return;
+    }
+    tmp_c = cur_col;
+    tmp_r = cur_row - 1;
+    if (tmp_c < 0) {
+        return;
+    }
+    if (tmp_c >= COLS) {
+        return;
+    }
+    if (tmp_r < 0) {
+        return;
+    }
+    if (tmp_r >= LANES) {
+        return;
+    }
+    tmp_idx = tmp_r * COLS + tmp_c;
+    call(grid_read_cell);
+    if (tmp_t != UNIT_NONE) {
+        return;
+    }
+    tmp_aux = selected_card;
+    if (card_cd[tmp_aux] > 0) {
+        return;
+    }
+    tmp_t = tmp_aux + 1;
+    call(get_unit_cost);
+    if (gold < tmp_v) {
+        return;
+    }
+    gold = gold - tmp_v;
+    call(get_unit_start_hp);
+    call(get_unit_start_cd);
+    call(grid_write_cell);
+    call(grid_sync_cell);
+    call(get_card_recharge);
+    card_cd[tmp_aux] = tmp_v;
+    selected_card = -1;
+    call(sync_all_cards);
+    play_sound(SFX_SUMMON);
+}
+
+FUNCTION grid_apply_tap() {
+    // Action button when no sun coin is under the hand cursor.
+    if (cur_row == 0) {
+        // Seed bank row: col 0..3 = seed packets, col 4 = shovel
+        if (cur_col == CARD_SHOVEL) {
+            if (shovel_mode == 0) {
+                shovel_mode = 1;
+                selected_card = -1;
+            } else {
+                shovel_mode = 0;
+            }
+            call(sync_all_cards);
+            play_sound(SFX_SELECT);
+            return;
+        }
+        if (cur_col < CARD_COUNT) {
+            if (card_cd[cur_col] == 0) {
+                if (selected_card == cur_col) {
+                    selected_card = -1;
+                } else {
+                    selected_card = cur_col;
+                    shovel_mode = 0;
+                }
+                call(sync_all_cards);
+                play_sound(SFX_SELECT);
+            }
+        }
+        return;
+    }
+    // Lawn grid cell
+    tmp_c = cur_col;
+    tmp_r = cur_row - 1;
+    if (shovel_mode == 1) {
+        tmp_idx = tmp_r * COLS + tmp_c;
+        call(grid_read_cell);
+        if (tmp_t != UNIT_NONE) {
+            call(grid_remove_unit);
+            shovel_mode = 0;
+            call(sync_shovel_tile);
+            play_sound(SFX_HIT);
+        }
+        return;
+    }
+    call(grid_place_unit);
+}
+
+FUNCTION grid_update_and_draw() {
+    // Updates all 40 defenders. SNES/Desktop draw dynamic sprites; GB/NGPC
+    // already show them through map_set tile overlays.
+    tmp_r = 0;
+    while (tmp_r < LANES) {
+        tmp_c = 0;
+        while (tmp_c < COLS) {
+            tmp_idx = tmp_r * COLS + tmp_c;
+            call(grid_read_cell);
+            if (tmp_t != UNIT_NONE) {
+                tmp_x = BOARD_X0 + tmp_c * CELL_W + SPR_OFF;
+                tmp_y = LANE_Y0 + tmp_r * LANE_STEP;
+#if !IS_TILE_RENDER
+                tmp_spr = SPR_SQUIRE;
+                if (tmp_t == UNIT_CROSSBOW) {
+                    tmp_spr = SPR_CROSSBOW;
+                }
+                if (tmp_t == UNIT_TEMPLAR) {
+                    tmp_spr = SPR_TEMPLAR;
+                    if (tmp_h <= 12) {
+                        tmp_spr = SPR_TEMPLAR_DMG;
+                    }
+                }
+                if (tmp_t == UNIT_MAGE) {
+                    tmp_spr = SPR_MAGE;
+                }
+                draw_sprite(tmp_spr, tmp_x, tmp_y);
+#endif
+                if (game_state == STATE_PLAYING) {
+                    if ((frame_tick % 2) == 0) {
+                        if (tmp_m > 0) {
+                            tmp_m = tmp_m - 1;
+                            call(grid_write_cell);
+                        } else {
+                            // 1) Squire: produces a collectible gold coin
+                            if (tmp_t == UNIT_SQUIRE) {
+                                tmp_m = SQUIRE_CD;
+                                call(grid_write_cell);
+                                if (active_gold < MAX_GOLD) {
+                                    spawn_target_y = tmp_y;
+                                    active_gold += 1;
+                                    spawn(GoldDrop, tmp_x, tmp_y - 10);
+                                } else {
+                                    gold += SUN_VALUE;
+                                    play_sound(SFX_GOLD);
+                                }
+                            }
+                            // 2) Crossbow: fires a straight bolt at enemies to the right
+                            if (tmp_t == UNIT_CROSSBOW) {
+                                if (lane_front_x[tmp_r] > (BOARD_X0 + tmp_c * CELL_W + SPR_OFF + SPR_CENTER_ADJ)) {
+                                    if (active_arrows < MAX_ARROWS) {
+                                        tmp_m = CROSSBOW_CD;
+                                        call(grid_write_cell);
+                                        spawn_lane = tmp_r;
+                                        spawn_kind = 0;
+                                        spawn_dmg = 2;
+                                        active_arrows += 1;
+                                        play_sound(SFX_BOLT);
+                                        spawn(ArrowEntity, tmp_x + 6, tmp_y);
+                                    }
+                                }
+                            }
+                            // 3) Fire Mage: flaming bolt, more damage + slow
+                            if (tmp_t == UNIT_MAGE) {
+                                if (lane_front_x[tmp_r] > (BOARD_X0 + tmp_c * CELL_W + SPR_OFF + SPR_CENTER_ADJ)) {
+                                    if (active_arrows < MAX_ARROWS) {
+                                        tmp_m = MAGE_CD;
+                                        call(grid_write_cell);
+                                        spawn_lane = tmp_r;
+                                        spawn_kind = 1;
+                                        spawn_dmg = 4;
+                                        active_arrows += 1;
+                                        play_sound(SFX_BOLT);
+                                        spawn(ArrowEntity, tmp_x + 6, tmp_y);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            tmp_c += 1;
+        }
+        tmp_r += 1;
+    }
+}
+
+FUNCTION reset_stage_scene() {
+    destroy_entities(InvaderEntity);
+    destroy_entities(ArrowEntity);
+    destroy_entities(GoldDrop);
+
+    disp_stage = current_stage + 1;
+    call(get_stage_wave_total);
+#if MACONDO_DESKTOP
+    if (current_stage == 1) {
+        call(build_stage_map_b);
+    } else {
+        call(build_stage_map_a);
+    }
+#else
+    if (current_stage == 1) {
+        set_tilemap(MAP_STAGE_B);
+    } else {
+        set_tilemap(MAP_STAGE_A);
+    }
+#endif
+    call(grid_clear_all);
+
+    gold = START_GOLD;
+    selected_card = -1;
+    shovel_mode = 0;
+    wave_idx = 0;
+    wave_no = 1;
+    wave_timer = 180;
+    enemies_remaining = wave_total;
+    active_invaders = 0;
+    active_arrows = 0;
+    active_gold = 0;
+    sky_gold_timer = 120;
+    cur_col = 0;
+    cur_row = 0;
+    move_cd = 0;
+    state_timer = 0;
+    sun_under_cursor = 0;
+    collect_one_flag = 0;
+    collect_all_flag = 0;
+    mower_mask = 31;
+    mower_sweep_lane = -1;
+    mower_sweep_timer = 0;
+
+    tmp_idx = 0;
+    while (tmp_idx < LANES) {
+        lane_front_x[tmp_idx] = -1;
+        lane_hit_x[tmp_idx] = 0;
+        lane_hit_dmg[tmp_idx] = 0;
+        tmp_idx += 1;
+    }
+    tmp_idx = 0;
+    while (tmp_idx < CARD_COUNT) {
+        card_cd[tmp_idx] = 0;
+        tmp_idx += 1;
+    }
+    call(sync_all_cards);
+#if IS_TILE_RENDER
+    tmp_idx = 0;
+    while (tmp_idx < LANES) {
+        tmp_aux = tmp_idx;
+        call(sync_mower_tile);
+        tmp_idx += 1;
+    }
+#endif
+}
+
+FUNCTION update_waves_and_sky_gold() {
+    // 1) Falling sky gold (classic PvZ sun economy)
+    sky_gold_timer -= 1;
+    if (sky_gold_timer <= 0) {
+        sky_gold_timer = 300;
+        if (active_gold < MAX_GOLD) {
+            tmp_c = (frame_tick + score + wave_idx * 3 + gold) % COLS;
+            if (tmp_c < 0) {
+                tmp_c = -tmp_c;
+            }
+            tmp_r = ((frame_tick / 4) + wave_no * 2 + current_stage) % LANES;
+            if (tmp_r < 0) {
+                tmp_r = -tmp_r;
+            }
+            tmp_x = BOARD_X0 + tmp_c * CELL_W + SPR_OFF;
+            spawn_target_y = LANE_Y0 + tmp_r * LANE_STEP;
+            active_gold += 1;
+            spawn(GoldDrop, tmp_x, 24);
+        } else {
+            gold += SUN_VALUE;
+            play_sound(SFX_GOLD);
+        }
+    }
+
+    // 2) Spawn scheduled invaders (retry when the entity pool is full)
+    if (wave_idx < wave_total) {
+        wave_timer -= 1;
+        if (wave_timer <= 0) {
+            if (active_invaders < MAX_INVADERS) {
+                call(get_wave_entry);
+                spawn_type = tmp_type;
+                spawn_lane = tmp_lane;
+                if (tmp_aux == 1) {
+                    wave_no += 1;
+                    state_timer = 110;
+                }
+                tmp_t = spawn_type;
+                call(get_enemy_hp);
+                spawn_dmg = tmp_hp;
+                tmp_y = LANE_Y0 + spawn_lane * LANE_STEP;
+                active_invaders += 1;
+                spawn(InvaderEntity, ENEMY_SPAWN_X, tmp_y);
+                wave_idx += 1;
+                if (wave_idx < wave_total) {
+                    call(get_wave_entry);
+                    wave_timer = tmp_v;
+                }
+            } else {
+                wave_timer = 30;
+            }
+        }
+    }
+
+    // 3) Stage clear when every scheduled invader has been defeated
+    if (enemies_remaining <= 0) {
+        if (active_invaders <= 0) {
+            play_sound(SFX_CLEAR);
+            if (current_stage + 1 < TOTAL_STAGES) {
+                if (unlocked_stage < current_stage + 2) {
+                    unlocked_stage = current_stage + 2;
+                    save_var(unlocked_stage);
+                }
+            }
+            game_state = STATE_STAGE_CLEAR;
+            state_timer = 140;
+        }
+    }
+}
+

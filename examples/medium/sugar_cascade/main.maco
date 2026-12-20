@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // SUGAR CASCADE — Candy Crush Edition
 // Match 3+ sweets, forge Striped / Wrapped / Color Bombs, detonate chain
 // cascades, clear frosted jelly slots and beat each stage target.
@@ -85,58 +85,58 @@ ASSET sprite SPR_BOMB "assets/bomb.bmp";
 
 #if MACONDO_GB
 ASSET tile TILE_SWEEP "assets/sweep_gb.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_gb.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_gb.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_gb.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_gb.json";
 #elif MACONDO_GBC || MACONDO_GG
 ASSET tile TILE_SWEEP "assets/sweep_8bit.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_c8.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_c8.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_c8.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_c8.json";
 #elif MACONDO_SMS
 ASSET tile TILE_SWEEP "assets/sweep_8bit.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_sms.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_sms.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_sms.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_sms.json";
 #elif MACONDO_NES
 ASSET tile TILE_SWEEP "assets/sweep_8bit.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_nes.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_nes.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_nes.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_nes.json";
 #elif MACONDO_GBA
 ASSET tile TILE_SWEEP "assets/sweep.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_gba.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_gba.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_gba.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_gba.json";
 #elif MACONDO_PCE
 ASSET tile TILE_SWEEP "assets/sweep.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_pce.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_pce.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_pce.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_pce.json";
 #elif MACONDO_NGPC
 ASSET tile TILE_SWEEP "assets/sweep_color.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_ngpc.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_ngpc.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_ngpc.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_ngpc.json";
 #elif MACONDO_WSWAN
 ASSET tile TILE_SWEEP "assets/sweep_color.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_wswan.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_wswan.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_wswan.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_wswan.json";
 #elif MACONDO_LYNX
 ASSET tile TILE_SWEEP "assets/sweep.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_lynx.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_lynx.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_lynx.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_lynx.json";
 #elif MACONDO_ZX
 ASSET tile TILE_SWEEP "assets/sweep_zx.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_zx.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_zx.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_zx.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_zx.json";
 #elif MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 ASSET tile TILE_SWEEP "assets/sweep_tms.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_tms.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_tms.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_tms.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_tms.json";
 #elif MACONDO_SNES
 ASSET tile TILE_SWEEP "assets/sweep_snes.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1_snes.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2_snes.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1_snes.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2_snes.json";
 #elif MACONDO_DESKTOP
 ASSET tile TILE_SWEEP "assets/sweep_hd.png";
 #else
 ASSET tile TILE_SWEEP "assets/sweep.png";
-ASSET tiled MAP_BOARD_1 "maps/board_1.json";
-ASSET tiled MAP_BOARD_2 "maps/board_2.json";
+ASSET tiled MAP_BOARD_1 "assets/maps/board_1.json";
+ASSET tiled MAP_BOARD_2 "assets/maps/board_2.json";
 #endif
 
 #if MACONDO_LOW_RESOURCE

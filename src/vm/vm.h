@@ -58,6 +58,8 @@ typedef struct {
     uint8_t id;
     int16_t x;
     int16_t y;
+    int32_t snapshot;
+    uint8_t has_snapshot;
 } VmFrameDraw;
 
 #define VM_BACKGROUND_LAYERS 4

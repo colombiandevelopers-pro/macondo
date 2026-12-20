@@ -1,0 +1,207 @@
+// Paw Sokoban - 6 verified 8x8 classic Sokoban rooms.
+// board_rows[row] packs walls in bits 0..7 (col 0 = bit 0) and targets in
+// bits 8..15 (col 0 = bit 8). All values fit in a signed 16-bit integer.
+//
+// Verified minimal solutions (BFS):
+//   Level 1: 2 crates (Warm-Up,           6 moves / 3 pushes)
+//   Level 2: 3 crates (L-Corridor,       16 moves / 7 pushes)
+//   Level 3: 3 crates (Central Pillar,   22 moves / 7 pushes)
+//   Level 4: 4 crates (Twin Alcoves,     18 moves / 6 pushes)
+//   Level 5: 5 crates (Warehouse Hall,   15 moves / 8 pushes)
+//   Level 6: 6 crates (Grand Cat Chamber,14 moves / 6 pushes)
+
+FUNCTION add_crate_data() {
+    if (crate_count < 6) {
+        crate_gx[crate_count] = tmp_gx;
+        crate_gy[crate_count] = tmp_gy;
+        crate_on_tgt[crate_count] = 0;
+        crate_count += 1;
+    }
+}
+
+FUNCTION init_level_1() {
+    // ######## / #      # / #    . # / #  @$  # / #   $. # / #      # / #      # / ########
+    board_rows[0] = 255;
+    board_rows[1] = 129;
+    board_rows[2] = 8321;
+    board_rows[3] = 129;
+    board_rows[4] = 8321;
+    board_rows[5] = 129;
+    board_rows[6] = 129;
+    board_rows[7] = 255;
+    cat_gx = 3;
+    cat_gy = 3;
+    tmp_gx = 4;
+    tmp_gy = 3;
+    call(add_crate_data);
+    tmp_gx = 4;
+    tmp_gy = 4;
+    call(add_crate_data);
+    total_targets = 2;
+    par_moves = 6;
+}
+
+FUNCTION init_level_2() {
+    // ######## / #      # / # ..   # / #  $$  # / #   $  # / # # @  # / # #  . # / ########
+    board_rows[0] = 255;
+    board_rows[1] = 129;
+    board_rows[2] = 3201;
+    board_rows[3] = 129;
+    board_rows[4] = 129;
+    board_rows[5] = 133;
+    board_rows[6] = 8325;
+    board_rows[7] = 255;
+    cat_gx = 4;
+    cat_gy = 5;
+    tmp_gx = 3;
+    tmp_gy = 3;
+    call(add_crate_data);
+    tmp_gx = 4;
+    tmp_gy = 3;
+    call(add_crate_data);
+    tmp_gx = 4;
+    tmp_gy = 4;
+    call(add_crate_data);
+    total_targets = 3;
+    par_moves = 16;
+}
+
+FUNCTION init_level_3() {
+    // ######## / #    . # / #  $   # / #  ##  # / #  $@$ # / # .    # / #    . # / ########
+    board_rows[0] = 255;
+    board_rows[1] = 8321;
+    board_rows[2] = 129;
+    board_rows[3] = 153;
+    board_rows[4] = 129;
+    board_rows[5] = 1153;
+    board_rows[6] = 8321;
+    board_rows[7] = 255;
+    cat_gx = 4;
+    cat_gy = 4;
+    tmp_gx = 3;
+    tmp_gy = 2;
+    call(add_crate_data);
+    tmp_gx = 3;
+    tmp_gy = 4;
+    call(add_crate_data);
+    tmp_gx = 5;
+    tmp_gy = 4;
+    call(add_crate_data);
+    total_targets = 3;
+    par_moves = 22;
+}
+
+FUNCTION init_level_4() {
+    // ######## / # .  . # / #  $ $ # / #   @  # / #  ##  # / #  $ $ # / # .  . # / ########
+    board_rows[0] = 255;
+    board_rows[1] = 9345;
+    board_rows[2] = 129;
+    board_rows[3] = 129;
+    board_rows[4] = 153;
+    board_rows[5] = 129;
+    board_rows[6] = 9345;
+    board_rows[7] = 255;
+    cat_gx = 4;
+    cat_gy = 3;
+    tmp_gx = 3;
+    tmp_gy = 2;
+    call(add_crate_data);
+    tmp_gx = 5;
+    tmp_gy = 2;
+    call(add_crate_data);
+    tmp_gx = 3;
+    tmp_gy = 5;
+    call(add_crate_data);
+    tmp_gx = 5;
+    tmp_gy = 5;
+    call(add_crate_data);
+    total_targets = 4;
+    par_moves = 18;
+}
+
+FUNCTION init_level_5() {
+    // ######## / #      # / # .  . # / #  $$  # / # .$@$.# / #  $   # / #   .  # / ########
+    board_rows[0] = 255;
+    board_rows[1] = 129;
+    board_rows[2] = 9345;
+    board_rows[3] = 129;
+    board_rows[4] = 17537;
+    board_rows[5] = 129;
+    board_rows[6] = 4225;
+    board_rows[7] = 255;
+    cat_gx = 4;
+    cat_gy = 4;
+    tmp_gx = 3;
+    tmp_gy = 3;
+    call(add_crate_data);
+    tmp_gx = 4;
+    tmp_gy = 3;
+    call(add_crate_data);
+    tmp_gx = 3;
+    tmp_gy = 4;
+    call(add_crate_data);
+    tmp_gx = 5;
+    tmp_gy = 4;
+    call(add_crate_data);
+    tmp_gx = 3;
+    tmp_gy = 5;
+    call(add_crate_data);
+    total_targets = 5;
+    par_moves = 15;
+}
+
+FUNCTION init_level_6() {
+    // ######## / #      # / # .$ $.# / # .$@$.# / # .$ $.# / #      # / #      # / ########
+    board_rows[0] = 255;
+    board_rows[1] = 129;
+    board_rows[2] = 17537;
+    board_rows[3] = 17537;
+    board_rows[4] = 17537;
+    board_rows[5] = 129;
+    board_rows[6] = 129;
+    board_rows[7] = 255;
+    cat_gx = 4;
+    cat_gy = 3;
+    tmp_gx = 3;
+    tmp_gy = 2;
+    call(add_crate_data);
+    tmp_gx = 5;
+    tmp_gy = 2;
+    call(add_crate_data);
+    tmp_gx = 3;
+    tmp_gy = 3;
+    call(add_crate_data);
+    tmp_gx = 5;
+    tmp_gy = 3;
+    call(add_crate_data);
+    tmp_gx = 3;
+    tmp_gy = 4;
+    call(add_crate_data);
+    tmp_gx = 5;
+    tmp_gy = 4;
+    call(add_crate_data);
+    total_targets = 6;
+    par_moves = 14;
+}
+
+FUNCTION load_raw_level_data() {
+    crate_count = 0;
+    if (current_level == 0) {
+        call(init_level_1);
+    }
+    if (current_level == 1) {
+        call(init_level_2);
+    }
+    if (current_level == 2) {
+        call(init_level_3);
+    }
+    if (current_level == 3) {
+        call(init_level_4);
+    }
+    if (current_level == 4) {
+        call(init_level_5);
+    }
+    if (current_level >= 5) {
+        call(init_level_6);
+    }
+}

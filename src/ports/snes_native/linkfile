@@ -13,7 +13,7 @@ src/core.obj
 src/level_assets.obj
 src/spc_ipl.obj
 src/sprite_assets.obj
-d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_SlowROM/crt0_snes.obj
-d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_SlowROM/libc.obj
-d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_SlowROM/libm.obj
-d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_SlowROM/libtcc.obj
+d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_FastROM/crt0_snes.obj
+d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_FastROM/libc.obj
+d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_FastROM/libm.obj
+d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_FastROM/libtcc.obj

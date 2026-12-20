@@ -32,9 +32,9 @@ The game was build-verified for every command above with the local toolchain.
 
 | Target group | Sprites / map | Audio | Background |
 |---|---|---|---|
-| GB | `assets/gb/*.bmp`, `assets/gb/space_tiles.png`, `maps/*_gb.json` | `.m8t` | Tiled stage + two star actors |
-| NGPC | colour `assets/*.bmp`, `assets/space_tiles.png`, `maps/*.json` | `.m8t` | Tiled stage + two star actors |
-| NES, GBC, SMS, GG, PCE, GBA, Genesis | colour `assets/*.bmp`, `assets/space_tiles.png`, `maps/*.json` | `.m8t` | Tiled stage + star actors |
+| GB | `assets/gb/*.bmp`, `assets/gb/space_tiles.png`, `assets/maps/*_gb.json` | `.m8t` | Tiled stage + two star actors |
+| NGPC | colour `assets/*.bmp`, `assets/space_tiles.png`, `assets/maps/*.json` | `.m8t` | Tiled stage + two star actors |
+| NES, GBC, SMS, GG, PCE, GBA, Genesis | colour `assets/*.bmp`, `assets/space_tiles.png`, `assets/maps/*.json` | `.m8t` | Tiled stage + star actors |
 | SNES | colour sprites and Tiled stages | `.m8t` (converted to BRR) | Tiled stage + star actors |
 | PS1 | colour sprites and Tiled stages | `.wav` (converted to SPU ADPCM) | Tiled stage (static star accents in the map) |
 | Desktop | colour sprites and `assets/starfield_*.png` | `.wav` | real `start_scroll` bitmap layer |

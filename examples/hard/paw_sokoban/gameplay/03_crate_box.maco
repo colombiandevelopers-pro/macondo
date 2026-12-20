@@ -1,0 +1,63 @@
+// Paw Sokoban - Entities: PlatformGuard (blueprint 0 reserved, never spawned),
+// CrateEntity (normal/goal sprite sync), SNES-only board markers and dust FX.
+
+ENTITY PlatformGuard {
+    ON_CREATE {
+        v0 = 0;
+    }
+}
+
+ENTITY CrateEntity {
+    ON_CREATE {
+        v0 = crate_spawn_id;
+        v1 = crate_on_tgt[v0];
+        if (v1 == 1) {
+            graph = SPR_CRATE_GOAL;
+        } else {
+            graph = SPR_CRATE_NORMAL;
+        }
+    }
+
+    ON_UPDATE {
+        x = OFFSET_X + crate_gx[v0] * TILE_SIZE + SPR_OFF;
+        y = OFFSET_Y + crate_gy[v0] * TILE_SIZE + SPR_OFF;
+        if (crate_on_tgt[v0] == 1) {
+            v1 = 1;
+            graph = SPR_CRATE_GOAL;
+        } else {
+            v1 = 0;
+            graph = SPR_CRATE_NORMAL;
+        }
+    }
+}
+
+#if USE_ENTITY_BOARD
+ENTITY TargetMarker {
+    ON_CREATE {
+        graph = SPR_TARGET_MARKER;
+    }
+}
+
+ENTITY InnerWall {
+    ON_CREATE {
+        graph = SPR_INNER_WALL;
+    }
+}
+#endif
+
+#if HAS_DUST_FX
+ENTITY DustPuff {
+    ON_CREATE {
+        graph = SPR_DUST_PUFF;
+        v0 = 12;
+    }
+
+    ON_UPDATE {
+        v0 -= 1;
+        y -= 1;
+        if (v0 <= 0) {
+            destroy();
+        }
+    }
+}
+#endif

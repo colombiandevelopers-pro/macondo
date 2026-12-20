@@ -1,0 +1,115 @@
+// Bubble Pop Neo - 5 Progressive 8x8 Hexagonal Levels
+// Packed directly into grid_l[row] (cols 0..3) and grid_r[row] (cols 4..7),
+// 3 bits per cell: c0 + c1*8 + c2*64 + c3*512.
+// Colors: 0=empty, 1=Red(plain), 2=Blue(striped), 3=Green(dot), 4=Yellow(ring), 5=Purple(star).
+// Note: odd rows are hex-shifted and use columns 0..6 (col 7 is always 0).
+
+FUNCTION load_level_data() {
+    // Clear all rows first
+    tmp_r = 0;
+    while (tmp_r < GRID_ROWS) {
+        grid_l[tmp_r] = 0;
+        grid_r[tmp_r] = 0;
+        tmp_r += 1;
+    }
+
+    if (current_level == 0) {
+        // Level 1 - Emerald Forest: 3 colors, symmetric easy arch, ceiling drops every 7 shots
+        level_colors = 3;
+        drop_interval = 7;
+        // Row 0: [1, 1, 2, 2, 3, 3, 1, 1]
+        grid_l[0] = 1 + 1 * 8 + 2 * 64 + 2 * 512;
+        grid_r[0] = 3 + 3 * 8 + 1 * 64 + 1 * 512;
+        // Row 1 (odd): [2, 2, 3, 3, 1, 1, 2, 0]
+        grid_l[1] = 2 + 2 * 8 + 3 * 64 + 3 * 512;
+        grid_r[1] = 1 + 1 * 8 + 2 * 64;
+        // Row 2: [0, 3, 3, 1, 1, 2, 2, 0]
+        grid_l[2] = 0 + 3 * 8 + 3 * 64 + 1 * 512;
+        grid_r[2] = 1 + 2 * 8 + 2 * 64;
+#if !BPN_COMPACT
+        call(sync_cells);
+#endif
+        return;
+    }
+    if (current_level == 1) {
+        // Level 2 - Crystal Cavern: 4 colors, inverted pyramid rewarding wall bounces
+        level_colors = 4;
+        drop_interval = 6;
+        // Row 0: [1, 2, 3, 4, 4, 3, 2, 1]
+        grid_l[0] = 1 + 2 * 8 + 3 * 64 + 4 * 512;
+        grid_r[0] = 4 + 3 * 8 + 2 * 64 + 1 * 512;
+        // Row 1 (odd): [0, 1, 2, 3, 3, 2, 0, 0]
+        grid_l[1] = 0 + 1 * 8 + 2 * 64 + 3 * 512;
+        grid_r[1] = 3 + 2 * 8;
+        // Row 2: [0, 0, 4, 4, 1, 1, 0, 0]
+        grid_l[2] = 0 + 0 * 8 + 4 * 64 + 4 * 512;
+        grid_r[2] = 1 + 1 * 8;
+        // Row 3 (odd): [0, 0, 0, 2, 0, 0, 0, 0]
+        grid_l[3] = 2 * 512;
+        grid_r[3] = 0;
+#if !BPN_COMPACT
+        call(sync_cells);
+#endif
+        return;
+    }
+    if (current_level == 2) {
+        // Level 3 - Sunset Temple: 4 colors, hanging pillars for big avalanches
+        level_colors = 4;
+        drop_interval = 6;
+        // Row 0: [4, 4, 1, 1, 2, 2, 3, 3]
+        grid_l[0] = 4 + 4 * 8 + 1 * 64 + 1 * 512;
+        grid_r[0] = 2 + 2 * 8 + 3 * 64 + 3 * 512;
+        // Row 1 (odd): [4, 0, 1, 0, 2, 0, 3, 0]
+        grid_l[1] = 4 + 1 * 64;
+        grid_r[1] = 2 + 3 * 64;
+        // Row 2: [3, 3, 0, 4, 4, 0, 1, 1]
+        grid_l[2] = 3 + 3 * 8 + 4 * 512;
+        grid_r[2] = 4 + 1 * 64 + 1 * 512;
+        // Row 3 (odd): [2, 0, 0, 4, 0, 0, 2, 0]
+        grid_l[3] = 2 + 4 * 512;
+        grid_r[3] = 2 * 64;
+#if !BPN_COMPACT
+        call(sync_cells);
+#endif
+        return;
+    }
+    if (current_level == 3) {
+        // Level 4 - Clockwork Tower: 5 colors, closed diamond with inner cores
+        level_colors = 5;
+        drop_interval = 5;
+        // Row 0: [0, 5, 5, 1, 1, 4, 4, 0]
+        grid_l[0] = 5 * 8 + 5 * 64 + 1 * 512;
+        grid_r[0] = 1 + 4 * 8 + 4 * 64;
+        // Row 1 (odd): [0, 2, 3, 3, 2, 5, 0, 0]
+        grid_l[1] = 2 * 8 + 3 * 64 + 3 * 512;
+        grid_r[1] = 2 + 5 * 8;
+        // Row 2: [0, 0, 1, 5, 5, 1, 0, 0]
+        grid_l[2] = 1 * 64 + 5 * 512;
+        grid_r[2] = 5 + 1 * 8;
+        // Row 3 (odd): [0, 0, 4, 2, 4, 0, 0, 0]
+        grid_l[3] = 4 * 64 + 2 * 512;
+        grid_r[3] = 4;
+#if !BPN_COMPACT
+        call(sync_cells);
+#endif
+        return;
+    }
+    // Level 5 - Starlight Core: 5 colors, tight ceiling drop every 4 shots
+    level_colors = 5;
+    drop_interval = 4;
+    // Row 0: [5, 1, 2, 3, 4, 2, 1, 5]
+    grid_l[0] = 5 + 1 * 8 + 2 * 64 + 3 * 512;
+    grid_r[0] = 4 + 2 * 8 + 1 * 64 + 5 * 512;
+    // Row 1 (odd): [5, 5, 1, 2, 3, 4, 4, 0]
+    grid_l[1] = 5 + 5 * 8 + 1 * 64 + 2 * 512;
+    grid_r[1] = 3 + 4 * 8 + 4 * 64;
+    // Row 2: [0, 2, 3, 5, 5, 3, 2, 0]
+    grid_l[2] = 2 * 8 + 3 * 64 + 5 * 512;
+    grid_r[2] = 5 + 3 * 8 + 2 * 64;
+    // Row 3 (odd): [0, 1, 4, 2, 4, 1, 0, 0]
+    grid_l[3] = 1 * 8 + 4 * 64 + 2 * 512;
+    grid_r[3] = 4 + 1 * 8;
+#if !BPN_COMPACT
+    call(sync_cells);
+#endif
+}

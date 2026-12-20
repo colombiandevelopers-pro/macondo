@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_TMS
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // LUMEN LAND
 // An original world-map platformer inspired by Game Boy Mario Land 2.
 // Walk to a level node, collect coins and star gems, stomp blobs and hoppers,
@@ -44,7 +44,7 @@ int enemy_kind = 0;
 int coin_kind = 0;
 int player_active = 0;
 
-#if MACONDO_GB
+#if MACONDO_GB || MACO_TMS
 ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
 ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
 ASSET sprite SPR_HERO_WALK2 "assets/gb/hero_walk2.bmp";
@@ -89,22 +89,22 @@ ASSET sprite SPR_SKY_NEAR "assets/sky_near.png";
 ASSET sprite SPR_SKY_BLUE "assets/sky_blue.png";
 #endif
 
-#if MACONDO_GB
+#if MACONDO_GB || MACO_TMS
 ASSET tile TILE_LAND "assets/gb/land_tiles.png";
 #else
 ASSET tile TILE_LAND "assets/land_tiles.png";
 #endif
 
 #if !MACONDO_DESKTOP
-#if MACONDO_GB
-ASSET tiled MAP_WORLD "maps/world_gb.json";
-ASSET tiled MAP_LEVEL "maps/level_gb.json";
+#if MACONDO_GB || MACO_TMS
+ASSET tiled MAP_WORLD "assets/maps/world_gb.json";
+ASSET tiled MAP_LEVEL "assets/maps/level_gb.json";
 #elif BG_CAPABLE
-ASSET tiled MAP_WORLD "maps/world.json";
-ASSET tiled MAP_LEVEL "maps/level_plain.json";
+ASSET tiled MAP_WORLD "assets/maps/world.json";
+ASSET tiled MAP_LEVEL "assets/maps/level_plain.json";
 #else
-ASSET tiled MAP_WORLD "maps/world_baked.json";
-ASSET tiled MAP_LEVEL "maps/level_baked.json";
+ASSET tiled MAP_WORLD "assets/maps/world_baked.json";
+ASSET tiled MAP_LEVEL "assets/maps/level_baked.json";
 #endif
 #endif
 

@@ -1,0 +1,334 @@
+// Paw Sokoban - GameDirector (state machine, input, dynamic HUD/text) and
+// CatActor (purely visual cat sprite).
+//
+// IMPORTANT: all draw_text/draw_var calls live directly inside the entity
+// update so they are per-frame draws, not persistent engine HUD entries.
+
+ENTITY GameDirector {
+    ON_CREATE {
+        graph = 0;
+        flip = 0;
+        v0 = 0;
+    }
+
+    ON_UPDATE {
+        frame_tick += 1;
+        if (frame_tick > 3000) {
+            frame_tick = 0;
+        }
+
+        if (game_state == STATE_TITLE) {
+            // ---- TITLE SCREEN ----
+#if PS_COMPACT
+            draw_text("PAW SOKOBAN", 4 * TXT_W, 1 * TXT_H);
+            draw_text("6 PUZZLES", 5 * TXT_W, 3 * TXT_H);
+            draw_text("PRESS START", 4 * TXT_W, 10 * TXT_H);
+            draw_text("MAX LVL", 5 * TXT_W, 12 * TXT_H);
+            disp_lvl = unlocked_level + 1;
+            draw_var(disp_lvl, 13 * TXT_W, 12 * TXT_H);
+#else
+            draw_text("PAW SOKOBAN", 176, 32);
+            draw_text("6 PUZZLES", 176, 64);
+            draw_text("PRESS START", 176, 112);
+            draw_text("MAX LVL", 176, 152);
+            disp_lvl = unlocked_level + 1;
+            draw_var(disp_lvl, 256, 152);
+#endif
+            tmp_btn = 0;
+            if (key_pressed(ENTER)) {
+                tmp_btn = 1;
+            }
+            if (key_pressed(FIRE)) {
+                tmp_btn = 1;
+            }
+            if (tmp_btn == 1) {
+#if MACONDO_SOUND_M8T
+                play_sound(SFX_GOAL);
+#endif
+                selected_level = unlocked_level;
+                game_state = STATE_SELECT;
+            }
+        } else {
+            if (game_state == STATE_SELECT) {
+                // ---- LEVEL SELECT ----
+#if PS_COMPACT
+                disp_lvl = selected_level + 1;
+                tmp_max_disp = unlocked_level + 1;
+                draw_text("LEVEL SELECT", 4 * TXT_W, 1 * TXT_H);
+                draw_text("LVL", 5 * TXT_W, 3 * TXT_H);
+                draw_var(disp_lvl, 9 * TXT_W, 3 * TXT_H);
+                draw_text("OF", 11 * TXT_W, 3 * TXT_H);
+                draw_var(tmp_max_disp, 14 * TXT_W, 3 * TXT_H);
+                draw_text("L/R PICK", 6 * TXT_W, 9 * TXT_H);
+                draw_text("A PLAY", 7 * TXT_W, 11 * TXT_H);
+                draw_text("B BACK", 7 * TXT_W, 13 * TXT_H);
+#else
+                disp_lvl = selected_level + 1;
+                tmp_max_disp = unlocked_level + 1;
+                draw_text("LEVEL SELECT", 176, 32);
+                draw_text("LVL", 176, 64);
+                draw_var(disp_lvl, 216, 64);
+                draw_text("OF", 236, 64);
+                draw_var(tmp_max_disp, 266, 64);
+                draw_text("L/R PICK", 176, 96);
+                draw_text("A/ST PLAY", 176, 136);
+#if MACONDO_DESKTOP
+                draw_text("X:BACK", 176, 160);
+#else
+                draw_text("B:BACK", 176, 160);
+#endif
+#endif
+                if (key_pressed(LEFT)) {
+                    if (selected_level > 0) {
+                        selected_level -= 1;
+#if MACONDO_SOUND_M8T
+                        play_sound(SFX_STEP);
+#endif
+                    }
+                }
+                if (key_pressed(RIGHT)) {
+                    if (selected_level < unlocked_level) {
+                        selected_level += 1;
+#if MACONDO_SOUND_M8T
+                        play_sound(SFX_STEP);
+#endif
+                    }
+                }
+                if (key_pressed(ESC)) {
+                    call(prepare_menu_background);
+                    game_state = STATE_TITLE;
+                } else {
+                    tmp_btn = 0;
+                    if (key_pressed(ENTER)) {
+                        tmp_btn = 1;
+                    }
+                    if (key_pressed(FIRE)) {
+                        tmp_btn = 1;
+                    }
+                    if (tmp_btn == 1) {
+                        current_level = selected_level;
+                        call(start_level);
+                    }
+                }
+            } else {
+                if (game_state == STATE_PLAYING) {
+                    // ---- ACTIVE GAMEPLAY ----
+#if PS_COMPACT
+                    disp_lvl = current_level + 1;
+                    draw_text("L", 0, 0);
+                    draw_var(disp_lvl, TXT_W, 0);
+                    draw_text("M", 4 * TXT_W, 0);
+                    draw_var(moves_count, 5 * TXT_W, 0);
+                    draw_text("P", 8 * TXT_W, 0);
+                    draw_var(pushes_count, 9 * TXT_W, 0);
+                    draw_text("T", 12 * TXT_W, 0);
+                    draw_var(boxes_on_target, 13 * TXT_W, 0);
+                    draw_text("/", 14 * TXT_W, 0);
+                    draw_var(total_targets, 15 * TXT_W, 0);
+#else
+                    disp_lvl = current_level + 1;
+                    draw_text("PAW SOKOBAN", 176, 16);
+                    draw_text("LVL", 176, 40);
+                    draw_var(disp_lvl, 216, 40);
+                    draw_text("MOV", 176, 56);
+                    draw_var(moves_count, 216, 56);
+                    draw_text("PSH", 176, 72);
+                    draw_var(pushes_count, 216, 72);
+                    draw_text("OK", 176, 88);
+                    draw_var(boxes_on_target, 200, 88);
+                    draw_text("/", 210, 88);
+                    draw_var(total_targets, 220, 88);
+                    draw_text("PAR", 176, 104);
+                    draw_var(par_moves, 216, 104);
+#if MACONDO_DESKTOP
+                    draw_text("X:UNDO", 176, 144);
+                    draw_text("ENTER:RST", 176, 160);
+#else
+                    draw_text("B:UNDO", 176, 144);
+                    draw_text("ST:RST", 176, 160);
+#endif
+#endif
+                    // Classic one-step-per-press movement, multi-step undo,
+                    // and instant restart of the current room.
+                    if (key_pressed(ENTER)) {
+#if MACONDO_SOUND_M8T
+                        play_sound(SFX_RESET);
+#endif
+                        call(load_current_level);
+                    } else {
+                        if (key_pressed(ESC)) {
+                            call(perform_undo);
+                        } else {
+                            move_dx = 0;
+                            move_dy = 0;
+                            tmp_btn = 0;
+                            if (key_pressed(UP)) {
+                                move_dy = -1;
+                                cat_dir = DIR_UP;
+                                tmp_btn = 1;
+                            } else {
+                                if (key_pressed(DOWN)) {
+                                    move_dy = 1;
+                                    cat_dir = DIR_DOWN;
+                                    tmp_btn = 1;
+                                } else {
+                                    if (key_pressed(LEFT)) {
+                                        move_dx = -1;
+                                        cat_dir = DIR_LEFT;
+                                        tmp_btn = 1;
+                                    } else {
+                                        if (key_pressed(RIGHT)) {
+                                            move_dx = 1;
+                                            cat_dir = DIR_RIGHT;
+                                            tmp_btn = 1;
+                                        }
+                                    }
+                                }
+                            }
+                            if (tmp_btn == 1) {
+                                call(try_move);
+                            }
+                        }
+                    }
+                } else {
+                    if (game_state == STATE_LEVEL_CLEAR) {
+                        // ---- ROOM CLEARED ----
+#if PS_COMPACT
+                        draw_text("LEVEL CLEAR!", 4 * TXT_W, 0);
+#else
+                        disp_lvl = current_level + 1;
+                        draw_text("PAW SOKOBAN", 176, 16);
+                        draw_text("LVL", 176, 40);
+                        draw_var(disp_lvl, 216, 40);
+                        draw_text("MOV", 176, 56);
+                        draw_var(moves_count, 216, 56);
+                        draw_text("PSH", 176, 72);
+                        draw_var(pushes_count, 216, 72);
+                        draw_text("OK", 176, 88);
+                        draw_var(boxes_on_target, 200, 88);
+                        draw_text("/", 210, 88);
+                        draw_var(total_targets, 220, 88);
+                        draw_text("PAR", 176, 104);
+                        draw_var(par_moves, 216, 104);
+#if MACONDO_DESKTOP
+                        draw_text("X:UNDO", 176, 144);
+                        draw_text("ENTER:RST", 176, 160);
+#else
+                        draw_text("B:UNDO", 176, 144);
+                        draw_text("ST:RST", 176, 160);
+#endif
+                        draw_text("LEVEL CLEAR!", 176, 184);
+#endif
+                        state_timer -= 1;
+                        if (state_timer <= 0) {
+                            if (current_level >= TOTAL_LEVELS - 1) {
+                                game_state = STATE_VICTORY;
+                            } else {
+                                current_level += 1;
+                                call(start_level);
+                            }
+                        }
+                    } else {
+                        // ---- FINAL VICTORY ----
+#if PS_COMPACT
+                        draw_text("YOU WIN!", 6 * TXT_W, 0);
+#if PS_COMPACT && !MACONDO_GB
+                        draw_text("ALL 6 CLEAR!", 4 * TXT_W, 17 * TXT_H);
+                        draw_text("PRESS START", 4 * TXT_W, 18 * TXT_H);
+#else
+                        draw_text("PRESS START", 4 * TXT_W, 1 * TXT_H);
+#endif
+#else
+                        draw_text("YOU WIN!", 176, 48);
+                        draw_text("ALL 6 CLEAR!", 176, 80);
+                        draw_text("PRESS START", 176, 128);
+#endif
+                        tmp_btn = 0;
+                        if (key_pressed(ENTER)) {
+                            tmp_btn = 1;
+                        }
+                        if (key_pressed(FIRE)) {
+                            tmp_btn = 1;
+                        }
+                        if (tmp_btn == 1) {
+#if MACONDO_SOUND_M8T
+                            play_sound(SFX_GOAL);
+#endif
+                            call(prepare_menu_background);
+                            selected_level = unlocked_level;
+                            game_state = STATE_SELECT;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+ENTITY CatActor {
+    ON_CREATE {
+        graph = SPR_CAT_DOWN;
+        flip = 0;
+        v0 = 0;
+        x = TITLE_CAT_X;
+        y = TITLE_CAT_Y;
+    }
+
+    ON_UPDATE {
+        if (game_state == STATE_TITLE) {
+            x = TITLE_CAT_X;
+            y = TITLE_CAT_Y;
+            flip = 0;
+            v0 = (frame_tick / 16) % 2;
+            if (v0 == 0) {
+                graph = SPR_CAT_DOWN;
+            } else {
+                graph = SPR_CAT_PUSH_DOWN;
+            }
+        } else {
+            if (game_state == STATE_SELECT) {
+                x = TITLE_CAT_X;
+                y = TITLE_CAT_Y;
+                flip = 0;
+                graph = SPR_CAT_RIGHT;
+            } else {
+                // Playing, level clear and victory: sit centered in the cell.
+                x = OFFSET_X + cat_gx * TILE_SIZE + SPR_OFF;
+                y = OFFSET_Y + cat_gy * TILE_SIZE + SPR_OFF;
+                if (cat_dir == DIR_DOWN) {
+                    flip = 0;
+                    if (cat_pushing == 1) {
+                        graph = SPR_CAT_PUSH_DOWN;
+                    } else {
+                        graph = SPR_CAT_DOWN;
+                    }
+                }
+                if (cat_dir == DIR_UP) {
+                    flip = 0;
+                    if (cat_pushing == 1) {
+                        graph = SPR_CAT_PUSH_UP;
+                    } else {
+                        graph = SPR_CAT_UP;
+                    }
+                }
+                if (cat_dir == DIR_LEFT) {
+                    flip = 0;
+                    if (cat_pushing == 1) {
+                        graph = SPR_CAT_PUSH_SIDE;
+                    } else {
+                        graph = SPR_CAT_LEFT;
+                    }
+                }
+                if (cat_dir == DIR_RIGHT) {
+                    if (cat_pushing == 1) {
+                        flip = 1;
+                        graph = SPR_CAT_PUSH_SIDE;
+                    } else {
+                        flip = 0;
+                        graph = SPR_CAT_RIGHT;
+                    }
+                }
+            }
+        }
+    }
+}

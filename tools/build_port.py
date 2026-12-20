@@ -161,8 +161,13 @@ def gba(config, source, pcode, output):
         '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 240\n#define MACO_VIEW_H 160\n'
         f'#define MACO_CAM_Y 80\n#define MACO_SAVE_ID 0x{save_id:08x}u\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
-        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator), encoding='ascii')
-    (build / 'maco_assets.h').write_text(build_assets(program.assets, source, 'gba', SKY_DEFAULT, 80), encoding='ascii')
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+        f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}\n'
+        + ('#define MACO_MAP_PATCHES 64\n' if translator.uses_map_overlay else '')
+        + feature_defines(translator), encoding='ascii')
+    (build / 'maco_assets.h').write_text(
+        build_assets(program.assets, source, 'gba', SKY_DEFAULT, 80,
+                     map_overlay=translator.uses_map_overlay), encoding='ascii')
     elf = build / 'macondo-gba.elf'
     with tempfile.NamedTemporaryFile(prefix='maco-gba-', suffix='.building', dir=build, delete=False) as file:
         staged = Path(file.name)
@@ -239,8 +244,19 @@ def snes(config, source, pcode, output):
         if any(int(size) > 8192 for size in sizes):
             raise BuildError('SNES native port: each background may use at most 256 unique 4bpp tiles (8 KiB)')
         (build / 'maco_game.c').write_text(code, encoding='ascii')
+        snes_map_count = sum(1 for _ident, kind, _rel in translator.program.assets if kind == 4) if hasattr(translator, 'program') else 0
+        if not snes_map_count:
+            import json as _json
+            try:
+                _manifest = _json.loads((build / 'game_rom_manifest.json').read_text(encoding='utf-8'))
+                snes_map_count = len({a['path'] for a in _manifest.get('assets', []) if a.get('type') == 4 and str(a.get('path', '')).lower().endswith('.json')})
+            except Exception:
+                snes_map_count = 0
+        if not snes_map_count:
+            snes_map_count = 1
         (build / 'maco_config.h').write_text(
             '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_TILED_SPRITE_Y_OFFSET 8\n'
+            f'#define MACO_MAP_COUNT {snes_map_count}\n'
             f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n' + feature_defines(translator), encoding='ascii')
         port = config.root / 'src/ports/snes_native'
         # Assemble the SPC700 sound driver and embed it as a C array.
@@ -324,7 +340,11 @@ def ps1(config, source, pcode, output):
         raise BuildError(f'PSn00bSDK did not produce the expected CUE/BIN files in {build}.')
     output.parent.mkdir(parents=True, exist_ok=True)
     binary_output = output.with_suffix('.bin')
-    shutil.copy2(binary, binary_output)
+    from maco_asset_pipeline import atomic_verify_artifact
+    staged_bin = binary_output.with_suffix('.bin.tmp')
+    shutil.copy2(binary, staged_bin)
+    # Never publish a truncated disc image (a parallel build once wrote 128 KiB).
+    atomic_verify_artifact(staged_bin, binary_output, 700000)
     output.write_text(cue.read_text(encoding='ascii').replace('macondo_ps1.bin', binary_output.name), encoding='ascii')
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(binary_output.read_bytes(), 'ps1')
@@ -1667,11 +1687,12 @@ def ngpc(config, source, pcode, output):
                                         {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
                                         max_array_cells=64)
     (support / 'maco_game.c').write_text(code, encoding='ascii')
+    map_count = sum(1 for _ident, kind, _rel in program.assets if kind == 4)
     (include / 'maco_config.h').write_text(
         '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
         '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 152\n'
         f'#define MACO_CAM_Y {cam_y}\n'
-        '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        f'#define MACO_MAP_COUNT {map_count}\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
         f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}\n'
         + ('#define MACO_MAP_PATCHES 64\n' if translator.uses_map_overlay else '') +
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
@@ -2089,6 +2110,51 @@ def wasm(config, source, pcode, output):
     print(f'Created native WebAssembly bundle: {output}')
 
 
+def _print_export_summary(port, diag_report=None, error=None):
+    """Print a concise end-of-export summary of optimizations, conversions, or errors."""
+    stream = sys.stderr if error is not None else sys.stdout
+    print(f'=== Export summary ({port}) ===', file=stream)
+    if error is not None:
+        print('  status: ERROR', file=stream)
+        print(f'  error: {error}', file=stream)
+        return
+    status = diag_report.get('status', 'OK') if diag_report else 'OK'
+    optimizations = []
+    warnings = []
+    converted = []
+    if diag_report:
+        converted = list(diag_report.get('converted', []))
+        for diag in diag_report.get('diagnostics', []):
+            code = diag.get('code', '')
+            if code in ('SPRITE_FLIP_DEDUP', 'COMPRESSION_SELECTED', 'MAP_OVERLAY', 'TOP_TILE_CONTRIBUTORS'):
+                optimizations.append(diag.get('message', ''))
+            elif diag.get('severity') == 'WARN' and code != 'PALETTE_CONVERSIONS':
+                warnings.append(diag.get('message', ''))
+    # Also surface in-process asset/palette conversions even when --diagnose was omitted.
+    if not converted and 'make_native_8bit_assets' in sys.modules:
+        ops = list(getattr(sys.modules['make_native_8bit_assets'], 'LAST_PALETTE_CONVERSIONS', []))
+        if ops:
+            converted = [{'op': op, 'count': ops.count(op)} for op in dict.fromkeys(ops)]
+            if status == 'OK':
+                status = 'OK_WITH_CONVERSIONS'
+    print(f'  status: {status}', file=stream)
+    if optimizations:
+        print('  optimizations:', file=stream)
+        for item in optimizations:
+            print(f'    - {item}', file=stream)
+    else:
+        print('  optimizations: none reported', file=stream)
+    if converted:
+        total_ops = sum(item.get('count', 1) for item in converted)
+        sample = '; '.join(item['op'] for item in converted[:4])
+        suffix = ' ...' if len(converted) > 4 else ''
+        print(f'  conversions ({total_ops} ops, {len(converted)} kinds): {sample}{suffix}', file=stream)
+    else:
+        print('  conversions: none', file=stream)
+    for item in warnings:
+        print(f'  warning: {item}', file=stream)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', default=str(Path(__file__).resolve().parent.parent / 'maco.config'))
@@ -2119,6 +2185,8 @@ def main():
     parser.add_argument('source', type=Path)
     parser.add_argument('pcode', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--diagnose', action='store_true',
+                        help='Run maco_asset_pipeline hardware preflight before invoking the port SDK')
     args = parser.parse_args()
     try:
         config = Config(args.config)
@@ -2148,6 +2216,16 @@ def main():
                    'ngcd': 'neogeocd', 'megacd': 'segacd', 'st': 'atarist',
                    'ste': 'atarist', '32x': 'sega32x'}
         args.port = aliases.get(args.port, args.port)
+        diag_report = None
+        if args.diagnose:
+            from maco_asset_pipeline import AssetPipelineError, diagnose_project
+            diag_dir = config.root / 'build' / 'exports' / args.port / 'diagnostics'
+            try:
+                diag_report = diagnose_project(args.port, source, diag_dir, pcode=pcode)
+            except AssetPipelineError as error:
+                raise BuildError(str(error)) from error
+            if diag_report['status'] == 'ERROR':
+                raise BuildError(f'Asset diagnostic failed for {args.port}; see {diag_dir / "maco_hw_caps.json"}')
         if args.port in ('windows', 'linux', 'macos'):
             desktop(config, args.port, source, pcode, output)
         elif args.port in ('vectrex', 'intv', 'atari2600'):
@@ -2251,7 +2329,9 @@ def main():
             {'gba': gba, 'genesis': genesis, 'snes': snes, 'ps1': ps1}[args.port](config, source, pcode, output)
     except (BuildError, configparser.Error, OSError, ValueError) as error:
         print(f'Error: {error}', file=sys.stderr)
+        _print_export_summary(args.port, error=error)
         return 1
+    _print_export_summary(args.port, diag_report=diag_report)
     return 0
 
 

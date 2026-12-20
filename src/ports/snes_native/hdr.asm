@@ -6,7 +6,7 @@
 
 ; HIROM / FASTROM definitions
 
-
+.DEFINE FASTROM 1
 
 .ifdef HIROM                    ;   ==HiRom==
 
@@ -42,7 +42,7 @@
 .SNESHEADER
   ID "SNES"
   NAME "MACONDO SNES NATIVE"
-  SLOWROM
+  FASTROM
   LOROM
   CARTRIDGETYPE $00
   ROMSIZE $09

@@ -1213,7 +1213,11 @@ def generate(data, port, caps, max_entities, extra_header='', max_array_cells=40
         raise ValueError(f'native AOT: arrays require {required_cells} cells, but {port} supports '
                          f'at most {max_array_cells}')
     tr = Translator(program, caps, max_entities)
-    if uses_map and port in SCRIPT_MAP_PORTS:
+    if uses_map and port == 'gba' and not uses_generate:
+        # GBA supports in-place map_set patches on preloaded Tiled maps.
+        tr.caps.add('map_overlay')
+        tr.uses_map_overlay = True
+    elif uses_map and port in SCRIPT_MAP_PORTS:
         tr.caps.add('script_map')
         tr.uses_script_map = True
     elif uses_map and port in MAP_OVERLAY_PORTS:

@@ -39,8 +39,8 @@ ASSET sprite SPR_SPARK "assets/spark.bmp";
 ASSET sprite SPR_STAR "assets/star.bmp";
 ASSET sprite SPR_GEM "assets/gem.bmp";
 
-ASSET tile TILE_DEMO "examples/medium/platform/platform_tiles.png";
-ASSET tiled MAP_DEMO "examples/medium/platform/platform_tiled_1.json";
+ASSET tile TILE_DEMO "examples/beginner/platform/assets/tiles/platform_tiles.png";
+ASSET tiled MAP_DEMO "examples/beginner/platform/assets/maps/platform_tiled_1.json";
 
 ASSET sound SFX_DEMO "assets/sounds/laser.wav";
 ASSET music MUSIC_DEMO "assets/music/chiptune_theme.wav";

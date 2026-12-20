@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_PHASE
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // Procedural cavern: scripted tilemap generation, cell queries/mutations and
 // per-cell events. Desktop owns an in-memory 64x20 map; 8/16-bit targets use
 // two equivalent Tiled maps and the shared platform physics. See README.md.
@@ -15,7 +15,7 @@
 #define MAP_CAVE_B 22
 #define FONT_MAIN 1
 // GBA's native asset budget allows one sound and one music track.
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 #define SFX_COIN 1
 #define SFX_HIT 1
 #define SFX_LEVEL 1
@@ -71,22 +71,22 @@ ASSET sprite SPR_COIN_SPIN "assets/coin_spin.bmp";
 #if !MACONDO_DESKTOP
 #if MACONDO_GB
 ASSET tile TILE_CAVE "assets/gb/cave_tiles.png";
-ASSET tiled MAP_CAVE_A "cave_a_gb.json";
-ASSET tiled MAP_CAVE_B "cave_b_gb.json";
+ASSET tiled MAP_CAVE_A "assets/maps/cave_a_gb.json";
+ASSET tiled MAP_CAVE_B "assets/maps/cave_b_gb.json";
 #elif MACONDO_GBC || MACONDO_NGPC
 ASSET tile TILE_CAVE "assets/4c/cave_tiles.png";
-ASSET tiled MAP_CAVE_A "cave_a_4c.json";
-ASSET tiled MAP_CAVE_B "cave_b_4c.json";
+ASSET tiled MAP_CAVE_A "assets/maps/cave_a_4c.json";
+ASSET tiled MAP_CAVE_B "assets/maps/cave_b_4c.json";
 #else
 ASSET tile TILE_CAVE "assets/cave_tiles.png";
-ASSET tiled MAP_CAVE_A "cave_a.json";
-ASSET tiled MAP_CAVE_B "cave_b.json";
+ASSET tiled MAP_CAVE_A "assets/maps/cave_a.json";
+ASSET tiled MAP_CAVE_B "assets/maps/cave_b.json";
 #endif
 #endif
 #if MACONDO_DESKTOP
 ASSET font FONT_MAIN "assets/fonts/default.ttf";
 #endif
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 ASSET sound SFX_COIN "assets/coin.m8t";
 ASSET music MUSIC_THEME "assets/theme.m8t";
 #elif MACONDO_LOW_RESOURCE
@@ -105,7 +105,7 @@ FUNCTION start_level() {
     game_state = 1;
     hp = 3;
     clear_scene();
-#if MACONDO_HAS_SCRIPT_MAPS
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP)
     seed = seed + 17;
     if (seed > 9000) {
         seed = 1234;
@@ -129,7 +129,7 @@ FUNCTION start_level() {
     spawn(Coin, 520, 200);
     spawn(Slime, 192, 200);
     spawn(Slime, 400, 200);
-#if MACONDO_HAS_MAP_OVERLAY
+#if MACO_MAP_OVERLAY
     /* A Tiled map has no event metadata: place two cell events over it. */
     map_event_set(4, 12, 1);
     map_event_set(36, 12, 3);
@@ -137,7 +137,7 @@ FUNCTION start_level() {
 #endif
 }
 
-#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
 FUNCTION next_level() {
     level += 1;
     play_sound(SFX_LEVEL);
@@ -213,7 +213,7 @@ ENTITY Slime {
     ON_CREATE {
         graph = SPR_SLIME;
         v1 = 0;
-#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
         x = spawn_x;
         y = spawn_y;
 #endif
@@ -247,7 +247,7 @@ ENTITY Coin {
     ON_CREATE {
         graph = SPR_COIN;
         v1 = 0;
-#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
         x = spawn_x;
         y = spawn_y;
 #endif
@@ -266,7 +266,7 @@ ENTITY Coin {
             if (collision(Hero)) {
                 score += 10;
                 coins += 1;
-#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
                 map_get(x / 16, y / 16, tile);
                 if (tile == 0) {
                     map_set(x / 16, y / 16, 3);
@@ -293,7 +293,7 @@ ENTITY Controller {
         }
 
         if (game_state == 1) {
-#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
             call(handle_events);
             call(dig_down);
             map_solid_at(hero_x, hero_y + 9, solid);
@@ -312,7 +312,7 @@ ENTITY Controller {
             draw_var(hp, 48, 24);
             draw_text("LEVEL", 112, 8);
             draw_var(level, 176, 8);
-#if MACONDO_HAS_SCRIPT_MAPS || MACONDO_HAS_MAP_OVERLAY
+#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
             draw_text("MAP", 112, 24);
             draw_var(map_w, 152, 24);
             draw_var(map_h, 192, 24);

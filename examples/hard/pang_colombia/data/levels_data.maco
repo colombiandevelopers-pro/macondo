@@ -1,0 +1,984 @@
+// Pang Colombia - Level definitions for all 10 iconic Colombian destinations.
+// Adapts arena coordinates, platform/ladder/block layouts, and initial bouncing
+// spheres automatically for GB (160x144), NGPC (160x152), SNES (256x224), and
+// Desktop (320x240 with centered 256x224 colonial frame).
+
+// Reserve Entity Type 0 for NullActor (never called at runtime!) so Macondo's
+// native runtime never hijacks BounceBall or HarpoonWire as a scrolling player.
+FUNCTION reserve_null_type() {
+    if (rng_seed == -9999) {
+        spawn(NullActor, 0, 0);
+    }
+}
+
+FUNCTION clear_level_data() {
+    tmp_i = 0;
+    while (tmp_i < MAX_OBJS) {
+        plat_x[tmp_i] = 0;
+        plat_y[tmp_i] = 0;
+        plat_w[tmp_i] = 0;
+        plat_t[tmp_i] = OBJ_NONE;
+        tmp_i += 1;
+    }
+    tmp_i = 0;
+    while (tmp_i < MAX_BALLS) {
+        ball_sz[tmp_i] = 0;
+        ball_x[tmp_i] = 0;
+        ball_y[tmp_i] = 0;
+        ball_vx[tmp_i] = 0;
+        ball_vy[tmp_i] = 0;
+        tmp_i += 1;
+    }
+    active_balls = 0;
+}
+
+// Helper: add an arena object at slot tmp_i (platform width / ladder height in tmp_w).
+// Caller sets tmp_i, tmp_x, tmp_y, tmp_w, tmp_v (OBJ_PLAT / OBJ_BREAK / OBJ_LADDER).
+FUNCTION put_obj() {
+    if (tmp_i >= MAX_OBJS) {
+        return;
+    }
+    plat_x[tmp_i] = tmp_x;
+    plat_y[tmp_i] = tmp_y;
+    plat_w[tmp_i] = tmp_w;
+    plat_t[tmp_i] = tmp_v;
+    tmp_i += 1;
+}
+
+// Select background landscape for current_level (literal IDs required by compiler).
+FUNCTION select_level_bg() {
+#if MACONDO_SNES
+    if (current_level == 0) {
+        draw_background(BG_REG_WATER);
+        return;
+    }
+    if (current_level == 1) {
+        draw_background(BG_REG_VOLCANO);
+        return;
+    }
+    if (current_level == 2) {
+        draw_background(BG_REG_ANDES);
+        return;
+    }
+    if (current_level == 3) {
+        draw_background(BG_REG_CARIBE);
+        return;
+    }
+    if (current_level == 4) {
+        draw_background(BG_REG_VOLCANO);
+        return;
+    }
+    if (current_level == 5) {
+        draw_background(BG_REG_WATER);
+        return;
+    }
+    if (current_level == 6) {
+        draw_background(BG_REG_ANDES);
+        return;
+    }
+    if (current_level == 7) {
+        draw_background(BG_REG_CARIBE);
+        return;
+    }
+    if (current_level == 8) {
+        draw_background(BG_REG_VOLCANO);
+        return;
+    }
+    draw_background(BG_REG_ANDES);
+#elif !PC_COMPACT && MACO_BACKGROUND
+    if (current_level == 0) {
+        draw_background(BG_COL_01);
+        return;
+    }
+    if (current_level == 1) {
+        draw_background(BG_COL_02);
+        return;
+    }
+    if (current_level == 2) {
+        draw_background(BG_COL_03);
+        return;
+    }
+    if (current_level == 3) {
+        draw_background(BG_COL_04);
+        return;
+    }
+    if (current_level == 4) {
+        draw_background(BG_COL_05);
+        return;
+    }
+    if (current_level == 5) {
+        draw_background(BG_COL_06);
+        return;
+    }
+    if (current_level == 6) {
+        draw_background(BG_COL_07);
+        return;
+    }
+    if (current_level == 7) {
+        draw_background(BG_COL_08);
+        return;
+    }
+    if (current_level == 8) {
+        draw_background(BG_COL_09);
+        return;
+    }
+    draw_background(BG_COL_10);
+#endif
+}
+
+// Spawn a ball into the first free slot using tmp_x (px), tmp_y (px), tmp_w (size),
+// tmp_v (vx_fp), tmp_n (vy_fp).
+FUNCTION add_ball_raw() {
+    if (active_balls >= MAX_BALLS) {
+        return;
+    }
+    tmp_j = 0;
+    while (tmp_j < MAX_BALLS) {
+        if (ball_sz[tmp_j] == 0) {
+            ball_sz[tmp_j] = tmp_w;
+            ball_x[tmp_j] = tmp_x * 16;
+            ball_y[tmp_j] = tmp_y * 16;
+            ball_vx[tmp_j] = tmp_v;
+            ball_vy[tmp_j] = tmp_n;
+            active_balls += 1;
+            tmp_h = tmp_j;
+            spawn(BounceBall, tmp_x, tmp_y + CAM_OFF_Y);
+            return;
+        }
+        tmp_j += 1;
+    }
+}
+
+// Load platforms, ladders, breakable crystal blocks, and starting balls for current_level.
+FUNCTION load_level_objects() {
+    call(clear_level_data);
+    tmp_i = 0;
+
+#if PC_COMPACT
+    // Compact 8x7 tile arena (cols 1..8 = X 16..144, rows 7..13)
+    if (current_level == 0) {
+        // 1. Cano Cristales: open intro over rainbow river
+        return;
+    }
+    if (current_level == 1) {
+        // 2. Piedra del Penol: elevated central granite platform
+        tmp_x = 48;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 64;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 2) {
+        // 3. Valle de Cocora: central ladder + high bridge
+        tmp_x = 48;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 64;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 72;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 48;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 3) {
+        // 4. Ciudad Amurallada: twin balconies + ladders + center breakable blocks
+        tmp_x = 16;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 32;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 112;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 32;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 16;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 48;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        tmp_x = 128;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 48;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        tmp_x = 64;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 80;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 4) {
+        // 5. Desierto de la Tatacoa: narrow cactus/sandstone columns
+        tmp_x = 48;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 96;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 48;
+        tmp_y = GROUND_Y - 32;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 96;
+        tmp_y = GROUND_Y - 32;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 5) {
+        // 6. Ciudad Perdida: three stepped Tayrona stone terraces
+        tmp_x = 16;
+        tmp_y = GROUND_Y - 32;
+        tmp_w = 32;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 64;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 32;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 112;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 32;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 64;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 48;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 6) {
+        // 7. Santuario de Las Lajas: high arched central bridge
+        tmp_x = 32;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 96;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 72;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 64;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 7) {
+        // 8. Punta Gallinas: wide open frantic desert arena!
+        return;
+    }
+    if (current_level == 8) {
+        // 9. Nevado del Ruiz: breakable crystal ceiling maze
+        tmp_x = 32;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 48;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 64;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 80;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 96;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 112;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        return;
+    }
+    // 10. Barichara: multi-platform colonial finale with breakable blocks!
+    tmp_x = 16;
+    tmp_y = GROUND_Y - 48;
+    tmp_w = 32;
+    tmp_v = OBJ_PLAT;
+    call(put_obj);
+    tmp_x = 112;
+    tmp_y = GROUND_Y - 48;
+    tmp_w = 32;
+    tmp_v = OBJ_PLAT;
+    call(put_obj);
+    tmp_x = 48;
+    tmp_y = GROUND_Y - 80;
+    tmp_w = 64;
+    tmp_v = OBJ_PLAT;
+    call(put_obj);
+    tmp_x = 64;
+    tmp_y = GROUND_Y - 48;
+    tmp_w = 16;
+    tmp_v = OBJ_BREAK;
+    call(put_obj);
+    tmp_x = 80;
+    tmp_y = GROUND_Y - 48;
+    tmp_w = 16;
+    tmp_v = OBJ_BREAK;
+    call(put_obj);
+    tmp_x = 32;
+    tmp_y = GROUND_Y - 48;
+    tmp_w = 48;
+    tmp_v = OBJ_LADDER;
+    call(put_obj);
+    tmp_x = 112;
+    tmp_y = GROUND_Y - 48;
+    tmp_w = 48;
+    tmp_v = OBJ_LADDER;
+    call(put_obj);
+#else
+    // SNES & Desktop: full 224x188 playfield relative to (ARENA_OFF_X, ARENA_OFF_Y)
+    if (current_level == 0) {
+        // 1. Cano Cristales: clean introduction
+        return;
+    }
+    if (current_level == 1) {
+        // 2. Piedra del Penol: elevated central rock platform
+        tmp_x = 88 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 76;
+        tmp_w = 80;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 2) {
+        // 3. Valle de Cocora: central ladder + high canopy bridge
+        tmp_x = 80 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 68;
+        tmp_w = 96;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 120 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 68;
+        tmp_w = 68;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 3) {
+        // 4. Ciudad Amurallada: twin Cartagena balconies + ladders + center breakable bricks
+        tmp_x = 24 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 64;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 168 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 64;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 40 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 64;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        tmp_x = 200 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 64;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        tmp_x = 104 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 120 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 136 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 4) {
+        // 5. Desierto de la Tatacoa: narrow sandstone pillars & breakable arches
+        tmp_x = 64 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 96;
+        tmp_w = 32;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 160 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 96;
+        tmp_w = 32;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 72 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 168 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 5) {
+        // 6. Ciudad Perdida: three stepped Tayrona stone terraces
+        tmp_x = 24 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 64;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 96 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 80;
+        tmp_w = 64;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 168 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 112;
+        tmp_w = 64;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 40 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 48;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        tmp_x = 120 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 80;
+        tmp_w = 80;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 6) {
+        // 7. Santuario de Las Lajas: high arched bridge spanning the canyon
+        tmp_x = 56 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 88;
+        tmp_w = 144;
+        tmp_v = OBJ_PLAT;
+        call(put_obj);
+        tmp_x = 120 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 88;
+        tmp_w = 88;
+        tmp_v = OBJ_LADDER;
+        call(put_obj);
+        return;
+    }
+    if (current_level == 7) {
+        // 8. Punta Gallinas: frantic open desert dune arena!
+        return;
+    }
+    if (current_level == 8) {
+        // 9. Nevado del Ruiz: breakable glacier crystal maze protecting upper spheres!
+        tmp_x = 48 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 64 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 80 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 96 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 112 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 128 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 144 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 160 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 176 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        tmp_x = 192 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 104;
+        tmp_w = 16;
+        tmp_v = OBJ_BREAK;
+        call(put_obj);
+        return;
+    }
+    // 10. Barichara: final colonial challenge!
+    tmp_x = 24 + ARENA_OFF_X;
+    tmp_y = GROUND_Y - 64;
+    tmp_w = 64;
+    tmp_v = OBJ_PLAT;
+    call(put_obj);
+    tmp_x = 168 + ARENA_OFF_X;
+    tmp_y = GROUND_Y - 64;
+    tmp_w = 64;
+    tmp_v = OBJ_PLAT;
+    call(put_obj);
+    tmp_x = 80 + ARENA_OFF_X;
+    tmp_y = GROUND_Y - 112;
+    tmp_w = 96;
+    tmp_v = OBJ_PLAT;
+    call(put_obj);
+    tmp_x = 48 + ARENA_OFF_X;
+    tmp_y = GROUND_Y - 64;
+    tmp_w = 64;
+    tmp_v = OBJ_LADDER;
+    call(put_obj);
+    tmp_x = 192 + ARENA_OFF_X;
+    tmp_y = GROUND_Y - 64;
+    tmp_w = 64;
+    tmp_v = OBJ_LADDER;
+    call(put_obj);
+    tmp_x = 104 + ARENA_OFF_X;
+    tmp_y = GROUND_Y - 64;
+    tmp_w = 16;
+    tmp_v = OBJ_BREAK;
+    call(put_obj);
+    tmp_x = 120 + ARENA_OFF_X;
+    tmp_y = GROUND_Y - 64;
+    tmp_w = 16;
+    tmp_v = OBJ_BREAK;
+    call(put_obj);
+    tmp_x = 136 + ARENA_OFF_X;
+    tmp_y = GROUND_Y - 64;
+    tmp_w = 16;
+    tmp_v = OBJ_BREAK;
+    call(put_obj);
+#endif
+}
+
+FUNCTION spawn_level_balls() {
+    destroy_entities(BounceBall);
+    active_balls = 0;
+    tmp_i = 0;
+    while (tmp_i < MAX_BALLS) {
+        ball_sz[tmp_i] = 0;
+        tmp_i += 1;
+    }
+#if PC_COMPACT
+    if (current_level == 0) {
+        tmp_x = 44;
+        tmp_y = CEIL_Y + 26;
+        tmp_w = 3;
+        tmp_v = 12;
+        tmp_n = -12;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 1) {
+        tmp_x = 34;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 3;
+        tmp_v = 13;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 126;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 3;
+        tmp_v = -13;
+        tmp_n = -10;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 2) {
+        tmp_x = 80;
+        tmp_y = CEIL_Y + 18;
+        tmp_w = 3;
+        tmp_v = 13;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 32;
+        tmp_y = CEIL_Y + 42;
+        tmp_w = 2;
+        tmp_v = 15;
+        tmp_n = -12;
+        call(add_ball_raw);
+        tmp_x = 128;
+        tmp_y = CEIL_Y + 42;
+        tmp_w = 2;
+        tmp_v = -15;
+        tmp_n = -12;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 3) {
+        tmp_x = 36;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 3;
+        tmp_v = 14;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 124;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 2;
+        tmp_v = -14;
+        tmp_n = -10;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 4) {
+        tmp_x = 36;
+        tmp_y = GROUND_Y - 40;
+        tmp_w = 2;
+        tmp_v = 18;
+        tmp_n = -16;
+        call(add_ball_raw);
+        tmp_x = 80;
+        tmp_y = GROUND_Y - 48;
+        tmp_w = 2;
+        tmp_v = -18;
+        tmp_n = -14;
+        call(add_ball_raw);
+        tmp_x = 124;
+        tmp_y = GROUND_Y - 40;
+        tmp_w = 2;
+        tmp_v = -17;
+        tmp_n = -16;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 5) {
+        tmp_x = 32;
+        tmp_y = CEIL_Y + 20;
+        tmp_w = 2;
+        tmp_v = 15;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 80;
+        tmp_y = CEIL_Y + 18;
+        tmp_w = 2;
+        tmp_v = -15;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 128;
+        tmp_y = CEIL_Y + 18;
+        tmp_w = 2;
+        tmp_v = 15;
+        tmp_n = -10;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 6) {
+        tmp_x = 32;
+        tmp_y = CEIL_Y + 18;
+        tmp_w = 3;
+        tmp_v = 14;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 128;
+        tmp_y = CEIL_Y + 18;
+        tmp_w = 3;
+        tmp_v = -14;
+        tmp_n = -8;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 7) {
+        tmp_x = 36;
+        tmp_y = CEIL_Y + 24;
+        tmp_w = 3;
+        tmp_v = 15;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 80;
+        tmp_y = CEIL_Y + 16;
+        tmp_w = 3;
+        tmp_v = 14;
+        tmp_n = -12;
+        call(add_ball_raw);
+        tmp_x = 124;
+        tmp_y = CEIL_Y + 24;
+        tmp_w = 3;
+        tmp_v = -15;
+        tmp_n = -8;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 8) {
+        tmp_x = 48;
+        tmp_y = CEIL_Y + 16;
+        tmp_w = 3;
+        tmp_v = 14;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 112;
+        tmp_y = CEIL_Y + 16;
+        tmp_w = 3;
+        tmp_v = -14;
+        tmp_n = -8;
+        call(add_ball_raw);
+        return;
+    }
+    // 10. Barichara finale
+    tmp_x = 36;
+    tmp_y = CEIL_Y + 18;
+    tmp_w = 3;
+    tmp_v = 16;
+    tmp_n = -8;
+    call(add_ball_raw);
+    tmp_x = 80;
+    tmp_y = CEIL_Y + 16;
+    tmp_w = 2;
+    tmp_v = 17;
+    tmp_n = -12;
+    call(add_ball_raw);
+    tmp_x = 124;
+    tmp_y = CEIL_Y + 18;
+    tmp_w = 3;
+    tmp_v = -16;
+    tmp_n = -8;
+    call(add_ball_raw);
+#else
+    if (current_level == 0) {
+        // 1. Cano Cristales: 1 XL sphere intro!
+        tmp_x = 76 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 34;
+        tmp_w = 4;
+        tmp_v = 14;
+        tmp_n = -12;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 1) {
+        // 2. Piedra del Penol: 2 Large spheres
+        tmp_x = 56 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 36;
+        tmp_w = 3;
+        tmp_v = 15;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 200 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 36;
+        tmp_w = 3;
+        tmp_v = -15;
+        tmp_n = -10;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 2) {
+        // 3. Valle de Cocora: 1 Large + 2 Medium spheres
+        tmp_x = 128 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 24;
+        tmp_w = 3;
+        tmp_v = 16;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 48 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 56;
+        tmp_w = 2;
+        tmp_v = 18;
+        tmp_n = -14;
+        call(add_ball_raw);
+        tmp_x = 208 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 56;
+        tmp_w = 2;
+        tmp_v = -18;
+        tmp_n = -14;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 3) {
+        // 4. Ciudad Amurallada: 2 Large + 1 Medium
+        tmp_x = 48 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 28;
+        tmp_w = 3;
+        tmp_v = 16;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 208 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 28;
+        tmp_w = 3;
+        tmp_v = -16;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 128 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 32;
+        tmp_w = 2;
+        tmp_v = 18;
+        tmp_n = -8;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 4) {
+        // 5. Desierto de la Tatacoa: fast low-bouncing spheres!
+        tmp_x = 48 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 56;
+        tmp_w = 2;
+        tmp_v = 22;
+        tmp_n = -18;
+        call(add_ball_raw);
+        tmp_x = 104 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 2;
+        tmp_v = -22;
+        tmp_n = -16;
+        call(add_ball_raw);
+        tmp_x = 152 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 64;
+        tmp_w = 2;
+        tmp_v = 22;
+        tmp_n = -16;
+        call(add_ball_raw);
+        tmp_x = 208 + ARENA_OFF_X;
+        tmp_y = GROUND_Y - 56;
+        tmp_w = 2;
+        tmp_v = -22;
+        tmp_n = -18;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 5) {
+        // 6. Ciudad Perdida: 4 medium spheres over stepped terraces
+        tmp_x = 48 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 24;
+        tmp_w = 2;
+        tmp_v = 18;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 104 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 20;
+        tmp_w = 2;
+        tmp_v = -18;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 160 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 18;
+        tmp_w = 2;
+        tmp_v = 18;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 212 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 2;
+        tmp_v = -18;
+        tmp_n = -10;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 6) {
+        // 7. Santuario de Las Lajas: XL + Large dropping past bridge
+        tmp_x = 48 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 26;
+        tmp_w = 4;
+        tmp_v = 15;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 208 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 26;
+        tmp_w = 4;
+        tmp_v = -15;
+        tmp_n = -8;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 7) {
+        // 8. Punta Gallinas: frantic 3 Large spheres!
+        tmp_x = 56 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 34;
+        tmp_w = 3;
+        tmp_v = 18;
+        tmp_n = -10;
+        call(add_ball_raw);
+        tmp_x = 128 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 3;
+        tmp_v = 17;
+        tmp_n = -14;
+        call(add_ball_raw);
+        tmp_x = 200 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 34;
+        tmp_w = 3;
+        tmp_v = -18;
+        tmp_n = -10;
+        call(add_ball_raw);
+        return;
+    }
+    if (current_level == 8) {
+        // 9. Nevado del Ruiz: spheres trapped above breakable crystal ceiling
+        tmp_x = 76 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 3;
+        tmp_v = 16;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 180 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 3;
+        tmp_v = -16;
+        tmp_n = -8;
+        call(add_ball_raw);
+        tmp_x = 128 + ARENA_OFF_X;
+        tmp_y = CEIL_Y + 22;
+        tmp_w = 2;
+        tmp_v = 19;
+        tmp_n = -8;
+        call(add_ball_raw);
+        return;
+    }
+    // 10. Barichara: final arcade wave!
+    tmp_x = 52 + ARENA_OFF_X;
+    tmp_y = CEIL_Y + 26;
+    tmp_w = 4;
+    tmp_v = 16;
+    tmp_n = -10;
+    call(add_ball_raw);
+    tmp_x = 204 + ARENA_OFF_X;
+    tmp_y = CEIL_Y + 26;
+    tmp_w = 4;
+    tmp_v = -16;
+    tmp_n = -10;
+    call(add_ball_raw);
+    tmp_x = 128 + ARENA_OFF_X;
+    tmp_y = CEIL_Y + 22;
+    tmp_w = 3;
+    tmp_v = 18;
+    tmp_n = -12;
+    call(add_ball_raw);
+#endif
+}
+
+// Note: destination banner text is drawn inline inside CatHero.ON_UPDATE
+// so native AOT does not hoist FUNCTION draw_text() into the always-on HUD.

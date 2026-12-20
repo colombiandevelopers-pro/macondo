@@ -1,0 +1,164 @@
+// 03_bonus.maco - Scene C (Bonus Stage) Breakout-style rescue mini-game.
+
+FUNCTION bonus_update_floor_cell() {
+// input tmp_a = column 0..2; keeps tmp_h intact, uses tmp_g as scratch
+tmp_g = tmp_a;
+tmp_a = C_LAMPS_ROWS * 3 + tmp_g;
+if (floor_hp[tmp_g] >= 3) {
+tmp_b = GID_FLOOR_FULL;
+} else {
+if (floor_hp[tmp_g] <= 0) {
+tmp_b = GID_FLOOR_GONE;
+} else {
+tmp_b = GID_FLOOR_CRACK;
+}
+}
+call(cell_update);
+}
+
+FUNCTION bonus_reset_floors() {
+tmp_h = 0;
+while (tmp_h < 3) {
+floor_hp[tmp_h] = 3;
+tmp_a = tmp_h;
+call(bonus_update_floor_cell);
+tmp_h += 1;
+}
+}
+
+FUNCTION bonus_hit_lamp() {
+// input tmp_a = lamp cell index (0 .. rows*3-1)
+tmp_g = tmp_a;
+tmp_h = tmp_g % 3;
+tmp_a = bonus_lamps[tmp_g] + 1;
+if (tmp_a >= 3) {
+tmp_a = 0;
+}
+bonus_lamps[tmp_g] = tmp_a;
+tmp_flag = tmp_a;
+tmp_a = tmp_h;
+tmp_b = tmp_flag;
+call(bonus_lamp_gid);
+tmp_b = tmp_d;
+tmp_a = tmp_g;
+call(cell_update);
+award_amt = PTS_100;
+call(add_award);
+play_sound(SFX_TARGET);
+cd_lamp = 9;
+// Check whether every lamp in this column shares the colour
+tmp_a = 1;
+tmp_g = 0;
+while (tmp_g < C_LAMPS_ROWS) {
+tmp_f = tmp_g * 3 + tmp_h;
+if (bonus_lamps[tmp_f] != tmp_flag) {
+tmp_a = 0;
+}
+tmp_g += 1;
+}
+if (tmp_a != 0) {
+if (floor_hp[tmp_h] > 0) {
+floor_hp[tmp_h] = floor_hp[tmp_h] - 1;
+}
+tmp_a = tmp_h;
+call(bonus_update_floor_cell);
+award_amt = PTS_500;
+call(add_award);
+play_sound(SFX_BONUS);
+// Mix the column again so it can be matched once more
+tmp_g = 0;
+while (tmp_g < C_LAMPS_ROWS) {
+tmp_f = tmp_g * 3 + tmp_h;
+tmp_flag = (tmp_g + tmp_h + 1) % 3;
+bonus_lamps[tmp_f] = tmp_flag;
+tmp_a = tmp_h;
+tmp_b = tmp_flag;
+call(bonus_lamp_gid);
+tmp_a = tmp_f;
+tmp_b = tmp_d;
+call(cell_update);
+tmp_g += 1;
+}
+}
+}
+
+FUNCTION step_ball_c() {
+// Side walls with exit gates (ball exits back to Scene A hole kicker)
+if (ball_x < PF_L + BALL_R) {
+if (ball_y >= C_EXIT_Y0) {
+if (ball_y <= C_EXIT_Y1) {
+req = 4;
+return;
+}
+}
+ball_x = PF_L + BALL_R;
+ball_fx = ball_x * 16;
+if (ball_vx < 0) {
+ball_vx = -(ball_vx * 7) / 8;
+}
+}
+if (ball_x > PF_R - BALL_R) {
+if (ball_y >= C_EXIT_Y0) {
+if (ball_y <= C_EXIT_Y1) {
+req = 4;
+return;
+}
+}
+ball_x = PF_R - BALL_R;
+ball_fx = ball_x * 16;
+if (ball_vx > 0) {
+ball_vx = -(ball_vx * 7) / 8;
+}
+}
+// Top boundary below the cage floor
+if (ball_y < C_TOP + BALL_R) {
+ball_y = C_TOP + BALL_R;
+ball_fy = ball_y * 16;
+if (ball_vy < 0) {
+ball_vy = -(ball_vy * 7) / 8;
+}
+}
+// Bottom exit -> Scene A kicker
+if (ball_y > C_BOTTOM) {
+req = 4;
+return;
+}
+
+// Numbered bingo lamps (ball changes color when passing over them)
+if (cd_lamp == 0) {
+tmp_g = 0;
+tmp_h = C_LAMPS_ROWS * 3;
+while (tmp_g < tmp_h) {
+tmp_d = tmp_g % 3;
+tmp_e = tmp_g / 3;
+tmp_f = ball_x - (C_LAMP_X0 + tmp_d * C_LAMP_DX);
+tmp_b = ball_y - (C_LAMP_Y0 + tmp_e * C_LAMP_DY);
+if (abs(tmp_f) <= 9) {
+if (abs(tmp_b) <= 8) {
+tmp_a = tmp_g;
+call(bonus_hit_lamp);
+return;
+}
+}
+tmp_g += 1;
+}
+}
+
+// Player platform bounces the ball upward
+if (ball_vy > 0) {
+tmp_f = ball_x - player_x;
+if (abs(tmp_f) <= C_PLAYER_HALF + 2) {
+tmp_b = ball_y - C_PLAYER_Y;
+if (tmp_b >= -12) {
+if (tmp_b <= 4) {
+ball_y = C_PLAYER_Y - 13;
+ball_fy = ball_y * 16;
+ball_vy = -78;
+ball_vx = ball_vx / 2 + tmp_f * 2;
+call(clamp_ball_speed);
+play_sound(SFX_BUMPER);
+}
+}
+}
+}
+}

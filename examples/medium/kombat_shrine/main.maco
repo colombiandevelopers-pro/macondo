@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // KOMBAT SHRINE - Classic 1v1 Arcade Fighting Game
 // Native AOT targets: Game Boy (gb), Neo Geo Pocket Color (ngpc), Super Nintendo (snes).
 

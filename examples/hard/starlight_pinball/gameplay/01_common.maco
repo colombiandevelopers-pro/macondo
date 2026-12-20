@@ -1,0 +1,774 @@
+// 01_common.maco - entity ID anchors, scoring, cell overlays, scene setup, HUD and menus.
+
+// Never called. It only pins entity type IDs in the order expected by the
+// engines (0 = Controller/camera player, 1..2 reserved for legacy demo types).
+FUNCTION entity_type_anchor() {
+destroy_entities(Controller);
+destroy_entities(ReservedEnemy);
+destroy_entities(ReservedCoin);
+destroy_entities(Pinball);
+destroy_entities(FlipperLeft);
+destroy_entities(FlipperRight);
+destroy_entities(FlipperTip);
+destroy_entities(Plunger);
+destroy_entities(Bumper);
+destroy_entities(SlotTarget);
+destroy_entities(Cell);
+destroy_entities(BonusPlayer);
+destroy_entities(Lady);
+}
+
+// Counts set bits: input tmp_a (mask), output tmp_b (count). Clobbers tmp_c.
+FUNCTION count_bits() {
+tmp_b = 0;
+tmp_c = tmp_a;
+while (tmp_c > 0) {
+if ((tmp_c & 1) != 0) {
+tmp_b += 1;
+}
+tmp_c = tmp_c >> 1;
+}
+}
+
+// Computes the pixel centre of dynamic cell "tmp_a" for the current scene:
+// output tmp_b = x, tmp_c = y. Clobbers tmp_d, tmp_e.
+FUNCTION cell_xy() {
+if (scene == SCENE_A) {
+if (tmp_a < A_LIGHTS) {
+tmp_b = A_LIGHT_X;
+tmp_c = A_LIGHT_Y0 + tmp_a * A_LIGHT_DY;
+} else {
+if (tmp_a < A_LIGHTS + 4) {
+tmp_b = A_TGT_X;
+tmp_c = A_TGT_Y0 + (tmp_a - A_LIGHTS) * A_TGT_DY;
+} else {
+tmp_b = A_REEL_X0 + (tmp_a - A_LIGHTS - 4) * A_REEL_DX;
+tmp_c = A_REEL_Y;
+}
+}
+} else {
+if (scene == SCENE_B) {
+if (tmp_a < 5) {
+tmp_b = B_CARD_X0 + tmp_a * B_CARD_DX;
+tmp_c = B_CARD_Y;
+} else {
+if (tmp_a < 12) {
+tmp_d = tmp_a - 5;
+#if WIDE_VIEW
+tmp_b = B_TGT_X;
+tmp_c = B_TGT_Y0 + tmp_d * B_TGT_DY;
+#else
+if (tmp_d < 4) {
+tmp_b = B_TGT_X;
+tmp_c = B_TGT_Y0 + tmp_d * B_TGT_DY;
+} else {
+tmp_b = B_TGT_X2;
+tmp_c = B_TGT_Y2 + (tmp_d - 4) * B_TGT_DY;
+}
+#endif
+} else {
+if (tmp_a < 15) {
+tmp_b = B_CHICK_X0 + (tmp_a - 12) * B_CHICK_DX;
+tmp_c = B_CHICK_Y;
+} else {
+if (tmp_a == 15) {
+tmp_b = CELL_B_POST_X;
+tmp_c = CELL_B_POST_Y;
+} else {
+tmp_b = CELL_B_EXIT_X;
+tmp_c = CELL_B_EXIT_Y;
+}
+}
+}
+}
+} else {
+if (tmp_a < C_LAMPS_ROWS * 3) {
+tmp_d = tmp_a % 3;
+tmp_e = tmp_a / 3;
+tmp_b = C_LAMP_X0 + tmp_d * C_LAMP_DX;
+tmp_c = C_LAMP_Y0 + tmp_e * C_LAMP_DY;
+} else {
+tmp_b = C_FLOOR_X0 + (tmp_a - C_LAMPS_ROWS * 3) * C_FLOOR_DX;
+tmp_c = C_FLOOR_Y;
+}
+}
+}
+}
+
+// Writes a dynamic cell. Input tmp_a = cell id, tmp_b = tile GID / art.
+// On SNES/Desktop Cell entities read cell_art[]; on GB/NGPC map_set patches
+// the Tiled map cell through the engine's overlay path.
+FUNCTION cell_set() {
+cell_art[tmp_a] = tmp_b;
+#if !WIDE_VIEW && (MACO_MAP_OVERLAY || MACONDO_GBA)
+tmp_f = tmp_b;
+call(cell_xy);
+map_set(tmp_b / 16, tmp_c / 16, tmp_f);
+#endif
+}
+
+// Updates a dynamic cell only when its art changes.
+FUNCTION cell_update() {
+if (cell_art[tmp_a] != tmp_b) {
+call(cell_set);
+}
+}
+
+FUNCTION gid_to_sprite() {
+// input tmp_a = tile GID (dynamic cell art), output tmp_b = sprite asset id
+if (tmp_a == GID_CARD_DOWN) {
+tmp_b = SPR_CARD_DOWN;
+} else {
+    if (tmp_a == GID_CARD_UP) {
+tmp_b = SPR_CARD_UP;
+} else {
+    if (tmp_a == GID_TARGET_UP) {
+tmp_b = SPR_TARGET_UP;
+} else {
+    if (tmp_a == GID_TARGET_DOWN) {
+tmp_b = SPR_TARGET_DOWN;
+} else {
+    if (tmp_a == GID_LAMP_OFF) {
+tmp_b = SPR_LAMP_OFF;
+} else {
+    if (tmp_a == GID_LAMP_ON) {
+tmp_b = SPR_LAMP_ON;
+} else {
+    if (tmp_a == GID_SLOT_3) {
+tmp_b = SPR_SLOT_3;
+} else {
+    if (tmp_a == GID_SLOT_7) {
+tmp_b = SPR_SLOT_7;
+} else {
+    if (tmp_a == GID_SLOT_STAR) {
+tmp_b = SPR_SLOT_STAR;
+} else {
+    if (tmp_a == GID_EGG) {
+tmp_b = SPR_EGG;
+} else {
+    if (tmp_a == GID_CHICK) {
+tmp_b = SPR_CHICK;
+} else {
+    if (tmp_a == GID_EXIT_CLOSED) {
+tmp_b = SPR_EXIT_CLOSED;
+} else {
+    if (tmp_a == GID_EXIT_OPEN) {
+tmp_b = SPR_EXIT_OPEN;
+} else {
+    if (tmp_a == GID_POST_UP) {
+tmp_b = SPR_POST_UP;
+} else {
+    if (tmp_a == GID_POST_DOWN) {
+tmp_b = SPR_POST_DOWN;
+} else {
+    if (tmp_a == GID_BL1_BLUE) {
+tmp_b = SPR_BL1_BLUE;
+} else {
+    if (tmp_a == GID_BL1_PINK) {
+tmp_b = SPR_BL1_PINK;
+} else {
+    if (tmp_a == GID_BL1_GOLD) {
+tmp_b = SPR_BL1_GOLD;
+} else {
+    if (tmp_a == GID_BL2_BLUE) {
+tmp_b = SPR_BL2_BLUE;
+} else {
+    if (tmp_a == GID_BL2_PINK) {
+tmp_b = SPR_BL2_PINK;
+} else {
+    if (tmp_a == GID_BL2_GOLD) {
+tmp_b = SPR_BL2_GOLD;
+} else {
+    if (tmp_a == GID_BL3_BLUE) {
+tmp_b = SPR_BL3_BLUE;
+} else {
+    if (tmp_a == GID_BL3_PINK) {
+tmp_b = SPR_BL3_PINK;
+} else {
+    if (tmp_a == GID_BL3_GOLD) {
+tmp_b = SPR_BL3_GOLD;
+} else {
+    if (tmp_a == GID_FLOOR_FULL) {
+tmp_b = SPR_FLOOR_FULL;
+} else {
+    if (tmp_a == GID_FLOOR_CRACK) {
+tmp_b = SPR_FLOOR_CRACK;
+} else {
+    if (tmp_a == GID_FLOOR_GONE) {
+tmp_b = SPR_FLOOR_GONE;
+} else {
+tmp_b = SPR_LAMP_OFF;
+}
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+}
+
+FUNCTION slot_to_gid() {
+if (tmp_a == SYM_3) {
+tmp_b = GID_SLOT_3;
+} else {
+if (tmp_a == SYM_7) {
+tmp_b = GID_SLOT_7;
+} else {
+tmp_b = GID_SLOT_STAR;
+}
+}
+}
+
+FUNCTION bonus_lamp_gid() {
+// input tmp_a = column (0..2), tmp_b = color (0..2); output tmp_d = GID
+if (tmp_a == 0) {
+if (tmp_b == 0) {
+tmp_d = GID_BL1_BLUE;
+}
+if (tmp_b == 1) {
+tmp_d = GID_BL1_PINK;
+}
+if (tmp_b == 2) {
+tmp_d = GID_BL1_GOLD;
+}
+} else {
+if (tmp_a == 1) {
+if (tmp_b == 0) {
+tmp_d = GID_BL2_BLUE;
+}
+if (tmp_b == 1) {
+tmp_d = GID_BL2_PINK;
+}
+if (tmp_b == 2) {
+tmp_d = GID_BL2_GOLD;
+}
+} else {
+if (tmp_b == 0) {
+tmp_d = GID_BL3_BLUE;
+}
+if (tmp_b == 1) {
+tmp_d = GID_BL3_PINK;
+}
+if (tmp_b == 2) {
+tmp_d = GID_BL3_GOLD;
+}
+}
+}
+}
+
+// Fills cell_art[] for every dynamic cell of the current scene from the game state.
+FUNCTION init_scene_cells() {
+if (scene == SCENE_A) {
+tmp_g = 0;
+while (tmp_g < A_LIGHTS) {
+if (tmp_g < lane_lights) {
+cell_art[tmp_g] = GID_LAMP_ON;
+} else {
+cell_art[tmp_g] = GID_LAMP_OFF;
+}
+tmp_g += 1;
+}
+tmp_g = 0;
+while (tmp_g < 4) {
+if ((a_targets_mask & (1 << tmp_g)) != 0) {
+cell_art[A_LIGHTS + tmp_g] = GID_TARGET_DOWN;
+} else {
+cell_art[A_LIGHTS + tmp_g] = GID_TARGET_UP;
+}
+tmp_g += 1;
+}
+tmp_a = slot1;
+call(slot_to_gid);
+cell_art[A_LIGHTS + 4] = tmp_b;
+tmp_a = slot2;
+call(slot_to_gid);
+cell_art[A_LIGHTS + 5] = tmp_b;
+tmp_a = slot3;
+call(slot_to_gid);
+cell_art[A_LIGHTS + 6] = tmp_b;
+} else {
+if (scene == SCENE_B) {
+tmp_g = 0;
+while (tmp_g < 5) {
+if ((cards_mask & (1 << tmp_g)) != 0) {
+cell_art[tmp_g] = GID_CARD_UP;
+} else {
+cell_art[tmp_g] = GID_CARD_DOWN;
+}
+tmp_g += 1;
+}
+tmp_g = 0;
+while (tmp_g < 7) {
+if ((b_targets_mask & (1 << tmp_g)) != 0) {
+cell_art[5 + tmp_g] = GID_TARGET_DOWN;
+} else {
+cell_art[5 + tmp_g] = GID_TARGET_UP;
+}
+tmp_g += 1;
+}
+tmp_g = 0;
+tmp_a = chicks_code;
+while (tmp_g < 3) {
+tmp_b = tmp_a % 3;
+if (tmp_b == 0) {
+cell_art[12 + tmp_g] = GID_EGG;
+}
+if (tmp_b == 1) {
+cell_art[12 + tmp_g] = GID_CHICK;
+}
+if (tmp_b == 2) {
+cell_art[12 + tmp_g] = GID_LAMP_OFF;
+}
+tmp_a = tmp_a / 3;
+tmp_g += 1;
+}
+if (block_timer > 0) {
+cell_art[15] = GID_POST_UP;
+} else {
+cell_art[15] = GID_POST_DOWN;
+}
+if (exit_open != 0) {
+cell_art[16] = GID_EXIT_OPEN;
+} else {
+cell_art[16] = GID_EXIT_CLOSED;
+}
+} else {
+tmp_g = 0;
+while (tmp_g < C_LAMPS_ROWS * 3) {
+tmp_a = tmp_g % 3;
+tmp_b = bonus_lamps[tmp_g];
+call(bonus_lamp_gid);
+cell_art[tmp_g] = tmp_d;
+tmp_g += 1;
+}
+tmp_g = 0;
+while (tmp_g < 3) {
+if (floor_hp[tmp_g] >= 3) {
+cell_art[C_LAMPS_ROWS * 3 + tmp_g] = GID_FLOOR_FULL;
+}
+if (floor_hp[tmp_g] == 2) {
+cell_art[C_LAMPS_ROWS * 3 + tmp_g] = GID_FLOOR_CRACK;
+}
+if (floor_hp[tmp_g] == 1) {
+cell_art[C_LAMPS_ROWS * 3 + tmp_g] = GID_FLOOR_CRACK;
+}
+if (floor_hp[tmp_g] <= 0) {
+cell_art[C_LAMPS_ROWS * 3 + tmp_g] = GID_FLOOR_GONE;
+}
+tmp_g += 1;
+}
+}
+}
+}
+
+// Spawns/patches every dynamic cell of the current scene.
+FUNCTION apply_scene_cells() {
+if (scene == SCENE_A) {
+tmp_h = A_LIGHTS + 7;
+} else {
+if (scene == SCENE_B) {
+tmp_h = 17;
+} else {
+tmp_h = C_LAMPS_ROWS * 3 + 3;
+}
+}
+tmp_g = 0;
+while (tmp_g < tmp_h) {
+tmp_a = tmp_g;
+call(cell_xy);
+#if WIDE_VIEW
+// tmp_a still holds the cell id for Cell.ON_CREATE.
+spawn(Cell, tmp_b, tmp_c);
+#else
+#if MACO_MAP_OVERLAY || MACONDO_GBA
+tmp_f = cell_art[tmp_g];
+map_set(tmp_b / 16, tmp_c / 16, tmp_f);
+#endif
+#endif
+tmp_g += 1;
+}
+}
+
+// Scores points through the double-score multiplier and extra-ball rule.
+FUNCTION add_award() {
+if (double_active != 0) {
+award_amt = award_amt + award_amt;
+}
+score += award_amt;
+if (score > MAX_SCORE) {
+score = MAX_SCORE;
+}
+if (extra_given == 0) {
+if (score >= EXTRA_BALL_SCORE) {
+extra_given = 1;
+balls_left += 1;
+play_sound(SFX_BONUS);
+}
+}
+}
+
+FUNCTION update_post_cell() {
+if (scene == SCENE_B) {
+tmp_a = 15;
+if (block_timer > 0) {
+tmp_b = GID_POST_UP;
+} else {
+tmp_b = GID_POST_DOWN;
+}
+call(cell_update);
+}
+}
+
+// Starts the three slot reels spinning (green lane trigger).
+FUNCTION start_slots() {
+slot_spin = 7;
+block_timer = 0;
+double_active = 0;
+if (scene == SCENE_B) {
+call(update_post_cell);
+}
+}
+
+// Stops the next spinning reel and evaluates slot combinations.
+FUNCTION stop_next_slot() {
+if (slot_spin == 0) {
+return;
+}
+if ((slot_spin & 1) != 0) {
+slot_spin = slot_spin - 1;
+} else {
+if ((slot_spin & 2) != 0) {
+slot_spin = slot_spin - 2;
+} else {
+slot_spin = slot_spin - 4;
+}
+}
+if (scene == SCENE_A) {
+tmp_a = slot1;
+call(slot_to_gid);
+tmp_flag = tmp_b;
+tmp_a = A_LIGHTS + 4;
+tmp_b = tmp_flag;
+call(cell_update);
+tmp_a = slot2;
+call(slot_to_gid);
+tmp_flag = tmp_b;
+tmp_a = A_LIGHTS + 5;
+tmp_b = tmp_flag;
+call(cell_update);
+tmp_a = slot3;
+call(slot_to_gid);
+tmp_flag = tmp_b;
+tmp_a = A_LIGHTS + 6;
+tmp_b = tmp_flag;
+call(cell_update);
+}
+if (slot_spin == 0) {
+if (slot1 == SYM_3) {
+if (slot2 == SYM_3) {
+if (slot3 == SYM_3) {
+award_amt = PTS_3330;
+call(add_award);
+block_timer = 360;
+double_active = 0;
+play_sound(SFX_BONUS);
+}
+}
+}
+if (slot1 == SYM_7) {
+if (slot2 == SYM_7) {
+if (slot3 == SYM_7) {
+award_amt = PTS_7770;
+call(add_award);
+block_timer = 840;
+double_active = 0;
+play_sound(SFX_BONUS);
+}
+}
+}
+if (slot1 == SYM_STAR) {
+if (slot2 == SYM_STAR) {
+if (slot3 == SYM_STAR) {
+award_amt = PTS_10000;
+call(add_award);
+block_timer = 9999;
+double_active = 1;
+play_sound(SFX_BONUS);
+}
+}
+}
+}
+}
+
+FUNCTION setup_ball_lane() {
+ball_x = LANE_SPAWN_X;
+ball_y = LANE_SPAWN_Y;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+ball_vx = 0;
+ball_vy = 0;
+ball_in_lane = 1;
+plunger_power = 0;
+plunger_charging = 0;
+launch_power = 0;
+}
+
+FUNCTION new_ball() {
+block_timer = 0;
+double_active = 0;
+lane_lock = 0;
+card_lock = 0;
+cd_lights = 0;
+cd_counter = 0;
+cd_green = 0;
+cd_chicks = 0;
+cd_lamp = 0;
+lane_lights = 0;
+counter_val = 1;
+slot1 = SYM_3;
+slot2 = SYM_7;
+slot3 = SYM_STAR;
+slot_spin = 0;
+slot_target_x = SLOT_TGT_XMIN;
+slot_target_dir = 1;
+a_targets_mask = 0;
+cards_mask = 0;
+b_targets_mask = 0;
+chicks_code = 0;
+stoppers = 0;
+exit_open = 0;
+tmp_g = 0;
+while (tmp_g < 3) {
+floor_hp[tmp_g] = 3;
+tmp_g += 1;
+}
+tmp_g = 0;
+while (tmp_g < 12) {
+bonus_lamps[tmp_g] = 0;
+tmp_g += 1;
+}
+player_x = CX;
+lady_x = CX;
+lady_y = C_LADY_Y;
+lady_state = 0;
+scene = SCENE_B;
+call(setup_ball_lane);
+call(enter_scene_entities);
+game_state = STATE_PLAYING;
+}
+
+FUNCTION start_new_game() {
+score = 0;
+balls_left = TOTAL_BALLS;
+extra_given = 0;
+req = 0;
+call(new_ball);
+}
+
+FUNCTION return_to_title() {
+clear_scene();
+scene = SCENE_A;
+set_tilemap(MAP_A);
+req = 0;
+game_state = STATE_TITLE;
+}
+
+FUNCTION lose_ball() {
+if (game_state != STATE_PLAYING) {
+return;
+}
+play_sound(SFX_LOSE);
+balls_left -= 1;
+game_state = STATE_BALL_LOST;
+state_timer = 70;
+}
+
+// Spawns every entity of the current scene (Pinball is spawned last so all
+// input/helper entities update before ball physics).
+FUNCTION enter_scene_entities() {
+clear_scene();
+if (scene == SCENE_A) {
+set_tilemap(MAP_A);
+spawn(FlipperLeft, FL_L_BASE_DOWN_X, FL_L_BASE_DOWN_Y);
+spawn(FlipperRight, FL_R_BASE_DOWN_X, FL_R_BASE_DOWN_Y);
+#if WIDE_VIEW
+tmp_a = 0;
+spawn(FlipperTip, FL_L_TIP_DOWN_X, FL_L_TIP_DOWN_Y);
+tmp_a = 1;
+spawn(FlipperTip, FL_R_TIP_DOWN_X, FL_R_TIP_DOWN_Y);
+#endif
+tmp_a = BMP_PINK;
+spawn(Bumper, A_BMP_X, A_BMP_Y);
+spawn(SlotTarget, slot_target_x, SLOT_TGT_Y);
+} else {
+if (scene == SCENE_B) {
+set_tilemap(MAP_B);
+spawn(FlipperLeft, FL_L_BASE_DOWN_X, FL_L_BASE_DOWN_Y);
+spawn(FlipperRight, FL_R_BASE_DOWN_X, FL_R_BASE_DOWN_Y);
+#if WIDE_VIEW
+tmp_a = 0;
+spawn(FlipperTip, FL_L_TIP_DOWN_X, FL_L_TIP_DOWN_Y);
+tmp_a = 1;
+spawn(FlipperTip, FL_R_TIP_DOWN_X, FL_R_TIP_DOWN_Y);
+#endif
+spawn(Plunger, PLUNGER_X, PLUNGER_Y);
+tmp_a = BMP_PINK;
+spawn(Bumper, B_BMP0_X, B_BMP0_Y);
+tmp_a = BMP_GOLD;
+spawn(Bumper, B_BMP1_X, B_BMP1_Y);
+tmp_a = BMP_PINK;
+spawn(Bumper, B_BMP2_X, B_BMP2_Y);
+} else {
+set_tilemap(MAP_C);
+tmp_a = BMP_PINK;
+spawn(Bumper, C_BMP_L_X, C_BMP_L_Y);
+tmp_a = BMP_PINK;
+spawn(Bumper, C_BMP_R_X, C_BMP_R_Y);
+spawn(BonusPlayer, player_x, C_PLAYER_Y);
+spawn(Lady, lady_x, lady_y);
+}
+}
+call(init_scene_cells);
+call(apply_scene_cells);
+spawn(Pinball, ball_x, ball_y);
+}
+
+// Handles deferred scene changes requested by ball/bonus logic.
+FUNCTION handle_request() {
+tmp_g = req;
+req = 0;
+if (tmp_g == 1) {
+// Scene A -> Scene B (fall down from upper table)
+scene = SCENE_B;
+tmp_a = ball_x;
+if (tmp_a < PF_L + BALL_R + 2) {
+tmp_a = PF_L + BALL_R + 2;
+}
+tmp_b = DIV_X - BALL_R - 2;
+if (tmp_a > tmp_b) {
+tmp_a = tmp_b;
+}
+ball_x = tmp_a;
+ball_y = B_ENTRY_Y;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+if (ball_vy < 24) {
+ball_vy = 24;
+}
+ball_vx = (ball_vx * 3) / 4;
+ball_in_lane = 0;
+card_lock = 0;
+lane_lock = 0;
+call(enter_scene_entities);
+} else {
+if (tmp_g == 2) {
+// Scene B -> Scene A (ball shot back up through the card lanes)
+scene = SCENE_A;
+tmp_a = ball_x;
+if (tmp_a < PF_L + BALL_R + 2) {
+tmp_a = PF_L + BALL_R + 2;
+}
+tmp_b = PF_R - BALL_R - 2;
+if (tmp_a > tmp_b) {
+tmp_a = tmp_b;
+}
+ball_x = tmp_a;
+ball_y = A_FROM_B_Y;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+if (ball_vy > -20) {
+ball_vy = -20;
+}
+ball_in_lane = 0;
+lane_lock = 0;
+card_lock = 0;
+call(enter_scene_entities);
+} else {
+if (tmp_g == 3) {
+// Enter bonus stage (Scene C)
+scene = SCENE_C;
+tmp_g = 0;
+while (tmp_g < 3) {
+floor_hp[tmp_g] = 3;
+tmp_g += 1;
+}
+tmp_g = 0;
+while (tmp_g < 12) {
+bonus_lamps[tmp_g] = 0;
+tmp_g += 1;
+}
+player_x = CX;
+lady_x = CX;
+lady_y = C_LADY_Y;
+lady_state = 0;
+cd_lamp = 0;
+ball_x = C_BALL_X;
+ball_y = C_BALL_Y;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+ball_vx = C_BALL_VX;
+ball_vy = C_BALL_VY;
+ball_in_lane = 0;
+call(enter_scene_entities);
+} else {
+if (tmp_g == 4) {
+// Leave bonus stage: ball comes out of Scene A hole kicker
+scene = SCENE_A;
+ball_x = A_KICK_X;
+ball_y = A_KICK_Y;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+ball_vx = -32;
+ball_vy = 30;
+ball_in_lane = 0;
+lane_lock = 0;
+cd_green = A_GREEN_CD;
+call(enter_scene_entities);
+} else {
+if (tmp_g == 5) {
+// Plunger launch: shoot into Scene A top lanes
+scene = SCENE_A;
+if (launch_power < 100) {
+ball_x = LANE_L_X;
+} else {
+if (launch_power < 114) {
+ball_x = LANE_C_X;
+} else {
+ball_x = LANE_R_X;
+}
+}
+ball_y = A_ENTRY_Y;
+ball_fx = ball_x * 16;
+ball_fy = ball_y * 16;
+ball_vx = 0;
+ball_vy = 20;
+ball_in_lane = 0;
+lane_lock = 0;
+call(enter_scene_entities);
+}
+}
+}
+}
+}
+}
+

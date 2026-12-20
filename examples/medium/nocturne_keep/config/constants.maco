@@ -94,7 +94,7 @@
 
 // SMS/GG mirror every sprite in VRAM and share a 256-tile pattern table, so
 // they reuse second animation frames and the blue candle with the base poses.
-#if MACONDO_SMS || MACONDO_GG
+#if MACONDO_SMS || MACONDO_GG || MACO_TMS
 #define SPR_BAT_FRAME2 SPR_BAT1
 #define SPR_GHOUL_FRAME2 SPR_GHOUL1
 #define SPR_CANDLE_SPECIAL SPR_CANDLE
@@ -161,7 +161,7 @@
 
 // Ports with a free bitmap background layer draw a painted backdrop; the rest
 // rely on the Tiled keep scenery and the dark base palette.
-#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_SNES
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_SNES || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47)
 #define BG_CAPABLE 1
 #else
 #define BG_CAPABLE 0

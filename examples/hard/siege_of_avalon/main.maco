@@ -1,0 +1,119 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM
+// Siege of Avalon - Plants vs. Zombies style lane defense (medieval dark fantasy).
+// Original Macondo .maco game. Compiles AOT for all 8/16/32/64-bit ports (!MACO_NANO && !MACO_DIRECT_ASM).
+// ALL targets share the exact same sprites, tileset, Tiled maps and .m8t audio.
+// Desktop renders the SNES/shared maps at runtime from config/maps_data.maco.
+
+#include "config/platform_assets.maco"
+
+// ===== Core state / economy (global scalar budget <= 64 incl. scratch+arrays) =====
+int gold = 150;
+int score = 0;
+int current_stage = 0;
+int unlocked_stage = 1;
+int selected_card = -1;
+int shovel_mode = 0;
+int game_state = STATE_TITLE;
+int state_timer = 0;
+int frame_tick = 0;
+int wave_idx = 0;
+int wave_total = 8;
+int wave_no = 1;
+int wave_waves = 2;
+int wave_timer = 180;
+int enemies_remaining = 0;
+int active_invaders = 0;
+int active_arrows = 0;
+int active_gold = 0;
+int sky_gold_timer = 120;
+int cur_col = 0;
+int cur_row = 0;
+int move_cd = 0;
+int sun_under_cursor = 0;
+int collect_one_flag = 0;
+int collect_all_flag = 0;
+int mower_mask = 31;
+int mower_sweep_lane = -1;
+int mower_sweep_timer = 0;
+int disp_stage = 1;
+int spawn_type = ENEMY_SCOUT;
+int spawn_lane = 0;
+int spawn_kind = 0;
+int spawn_dmg = 2;
+int spawn_target_y = 0;
+
+// ===== Shared scratch registers (no function locals in Maco) =====
+int tmp_c = 0;
+int tmp_r = 0;
+int tmp_t = 0;
+int tmp_type = 0;
+int tmp_h = 0;
+int tmp_m = 0;
+int tmp_x = 0;
+int tmp_y = 0;
+int tmp_v = 0;
+int tmp_ok = 0;
+int tmp_dmg = 0;
+int tmp_spd = 0;
+int tmp_spr = 0;
+int tmp_slow = 0;
+int tmp_used = 0;
+int tmp_flash = 0;
+int tmp_hp = 0;
+int tmp_lane = 0;
+int tmp_idx = 0;
+int tmp_tile = 0;
+int tmp_blk = 0;
+int tmp_aux = 0;
+
+// ===== Static arrays =====
+// GB/NES/NGPC: 40 + 4 + 5 + 5 + 5 = 59 cells <= 64 hardware budget.
+// unit_data[40] packs type:3b | hp:5b | timer:7b (+ slow unused).
+#if SOA_COMPACT
+int unit_data[40];
+#else
+int unit_type[40];
+int unit_hp[40];
+int unit_timer[40];
+#endif
+int card_cd[4];
+int lane_front_x[5];
+int lane_hit_x[5];
+int lane_hit_dmg[5];
+
+// Ordered modules: all FUNCTION blocks must precede ENTITY blocks.
+#if MACONDO_DESKTOP
+#include "config/maps_data.maco"
+#endif
+#include "data/waves_data.maco"
+#include "gameplay/01_castle_grid.maco"
+#include "gameplay/02_player_cursor.maco"
+#include "gameplay/03_invaders.maco"
+#include "gameplay/04_projectiles_and_gold.maco"
+
+WORLD {
+    restore_var(unlocked_stage);
+    if (unlocked_stage < 1) {
+        unlocked_stage = 1;
+    }
+    if (unlocked_stage > TOTAL_STAGES) {
+        unlocked_stage = TOTAL_STAGES;
+    }
+    set_fade_color(12, 10, 18);
+    call(reserve_platform_blueprint);
+#if MACONDO_DESKTOP
+    load_resource(tile, TILE_STAGE);
+    call(build_stage_map_a);
+#else
+    set_tilemap(MAP_STAGE_A);
+#endif
+    call(grid_clear_all);
+    fade_in(14);
+    play_music(MUSIC_SIEGE);
+    spawn(PlayerCursor, BOARD_X0 + cur_col * CELL_W + SPR_OFF, SEED_Y);
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif
+

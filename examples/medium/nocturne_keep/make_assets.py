@@ -22,7 +22,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, png, put, render_wav,
                          tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 CONFIG = HERE / 'config'
 
 # ---------------------------------------------------------------------------
@@ -1484,13 +1484,13 @@ def main():
     tile_sheet(gb / 'keep_tiles.png', TILES, MONO_TILE_COLORS)
     tile_sheet(ASSETS / 'keep_tiles_compact.png', compact_tiles, TILE_COLORS)
     tile_sheet(ASSETS / 'snes_tiles.png', SNES_TILES, TILE_COLORS)
-    tileset_json(MAPS / 'keep_tiles.tsj', 'keep_tiles', '../assets/keep_tiles.png',
+    tileset_json(MAPS / 'keep_tiles.tsj', 'keep_tiles', '../keep_tiles.png',
                  len(TILES), SOLID)
-    tileset_json(MAPS / 'keep_tiles_gb.tsj', 'keep_tiles_gb', '../assets/gb/keep_tiles.png',
+    tileset_json(MAPS / 'keep_tiles_gb.tsj', 'keep_tiles_gb', '../gb/keep_tiles.png',
                  len(TILES), SOLID)
     tileset_json(MAPS / 'keep_tiles_compact.tsj', 'keep_tiles_compact',
-                 '../assets/keep_tiles_compact.png', len(compact_tiles), COMPACT_SOLID)
-    tileset_json(MAPS / 'keep_tiles_snes.tsj', 'keep_tiles_snes', '../assets/snes_tiles.png',
+                 '../keep_tiles_compact.png', len(compact_tiles), COMPACT_SOLID)
+    tileset_json(MAPS / 'keep_tiles_snes.tsj', 'keep_tiles_snes', '../snes_tiles.png',
                  len(TILES), SOLID)
 
     level1 = level_1_map()

@@ -60,6 +60,27 @@ static Texture2D script_tileset_tex;
 static bool script_tileset_ready;
 static int script_tileset_columns;
 
+/* Static Tiled maps (ASSET tiled) rendered on the desktop with the same
+   JSON/TSJ/tileset resources used by the native console exports. */
+#define HAL_MAX_TILED_MAPS 8
+#define HAL_TILED_MAX_CELLS 600
+typedef struct {
+    bool loaded;
+    bool use_script_tileset;
+    Texture2D texture;
+    uint16_t width, height, columns;
+    uint16_t cells[HAL_TILED_MAX_CELLS];
+} DesktopTiledMap;
+static DesktopTiledMap tiled_maps[HAL_MAX_TILED_MAPS];
+static int tiled_map_count = 0;
+
+static void release_tiled_map(DesktopTiledMap* map) {
+    if (!map) return;
+    if (map->texture.id) UnloadTexture(map->texture);
+    memset(map, 0, sizeof(*map));
+}
+static bool draw_loaded_tiled_map(int16_t scroll_x, uint8_t map_id);
+
 void hal_script_map_bind(const uint16_t* cells, const uint8_t* solid, uint8_t width, uint8_t height) {
     script_map_cells = cells;
     script_map_solid = solid;
@@ -965,6 +986,8 @@ void hal_shutdown(void) {
         font_table[i].loaded = false;
     }
     active_font_id = 0;
+    for (int i = 0; i < HAL_MAX_TILED_MAPS; i++) release_tiled_map(&tiled_maps[i]);
+    tiled_map_count = 0;
     if (script_tileset_ready) {
         UnloadTexture(script_tileset_tex);
         script_tileset_tex = (Texture2D){0};
@@ -1441,6 +1464,7 @@ static void draw_background_bands(int16_t scroll_x) {
 
 void hal_draw_tilemap(int16_t scroll_x, uint8_t map_id) {
     flush_instances();
+    if (!script_map_cells && draw_loaded_tiled_map(scroll_x, map_id)) return;
     if (script_map_cells) {
         bool has_full_background = false;
         bool has_bands = false;
@@ -1564,6 +1588,221 @@ void hal_scroll_draw(void) {
     }
 }
 
+static const char* json_skip_ws(const char* p) {
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+    return p;
+}
+
+static const char* json_find_key(const char* json, const char* key) {
+    char pattern[80];
+    size_t key_len = strlen(key);
+    if (!json || key_len + 3 >= sizeof(pattern)) return NULL;
+    pattern[0] = '"';
+    memcpy(pattern + 1, key, key_len);
+    pattern[key_len + 1] = '"';
+    pattern[key_len + 2] = '\0';
+    const char* p = json;
+    while ((p = strstr(p, pattern)) != NULL) {
+        const char* q = json_skip_ws(p + key_len + 2);
+        if (*q == ':') return q + 1;
+        p += key_len + 2;
+    }
+    return NULL;
+}
+
+static bool json_read_int(const char* json, const char* key, int* out) {
+    const char* p = json_find_key(json, key);
+    if (!p) return false;
+    p = json_skip_ws(p);
+    char* end = NULL;
+    long value = strtol(p, &end, 10);
+    if (end == p) return false;
+    *out = (int)value;
+    return true;
+}
+
+static bool json_read_string(const char* json, const char* key, char* out, size_t capacity) {
+    const char* p = json_find_key(json, key);
+    if (!p || capacity == 0) return false;
+    p = json_skip_ws(p);
+    if (*p != '"') return false;
+    p++;
+    size_t n = 0;
+    while (*p && *p != '"' && n + 1 < capacity) {
+        if (*p == '\\' && p[1]) p++;
+        out[n++] = *p++;
+    }
+    out[n] = '\0';
+    return *p == '"';
+}
+
+static unsigned char* read_text_resource(const char* path, int* out_size) {
+    if (out_size) *out_size = 0;
+    if (!path || !*path) return NULL;
+    PackedResource* entry = find_packed_resource(path);
+    if (entry) {
+        PackedResource* packed = acquire_packed_resource(path);
+        if (!packed) return NULL;
+        unsigned char* copy = (unsigned char*)malloc(packed->size + 1);
+        if (copy) {
+            memcpy(copy, packed->data, packed->size);
+            copy[packed->size] = '\0';
+            if (out_size) *out_size = (int)packed->size;
+        }
+        release_packed_resource(packed);
+        return copy;
+    }
+    char resolved[HAL_RESOURCE_PATH];
+    int length = 0;
+    unsigned char* data = LoadFileData(loose_resource_path(path, resolved, sizeof(resolved)), &length);
+    if (!data || length <= 0) {
+        if (data) UnloadFileData(data);
+        return NULL;
+    }
+    unsigned char* copy = (unsigned char*)malloc((size_t)length + 1);
+    if (copy) {
+        memcpy(copy, data, (size_t)length);
+        copy[length] = '\0';
+        if (out_size) *out_size = length;
+    }
+    UnloadFileData(data);
+    return copy;
+}
+
+static void join_relative_path(char* out, size_t capacity, const char* base_file, const char* relative) {
+    if (!relative || !*relative) {
+        if (capacity) out[0] = '\0';
+        return;
+    }
+    if (relative[0] == '/' || relative[0] == '\\' || (relative[0] && relative[1] == ':')) {
+        snprintf(out, capacity, "%s", relative);
+        return;
+    }
+    const char* slash = base_file ? strrchr(base_file, '/') : NULL;
+    const char* back = base_file ? strrchr(base_file, '\\') : NULL;
+    if (!slash || (back && back > slash)) slash = back;
+    if (!slash) {
+        snprintf(out, capacity, "%s", relative);
+        return;
+    }
+    size_t length = (size_t)(slash - base_file + 1);
+    if (length >= capacity) length = capacity - 1;
+    memcpy(out, base_file, length);
+    out[length] = '\0';
+    if (length + strlen(relative) + 1 < capacity) strcat(out, relative);
+}
+
+static void load_tiled_map(int slot, const char* path) {
+    if (slot < 0 || slot >= HAL_MAX_TILED_MAPS) return;
+    DesktopTiledMap* map = &tiled_maps[slot];
+    release_tiled_map(map);
+    int map_size = 0;
+    unsigned char* json = read_text_resource(path, &map_size);
+    if (!json) return;
+    int width = 0, height = 0;
+    if (!json_read_int((const char*)json, "width", &width) ||
+        !json_read_int((const char*)json, "height", &height) ||
+        width < 1 || height < 1 || width * height > HAL_TILED_MAX_CELLS) {
+        free(json);
+        return;
+    }
+    const char* data_key = json_find_key((const char*)json, "data");
+    if (!data_key) { free(json); return; }
+    const char* p = data_key;
+    while (*p && *p != '[') p++;
+    if (*p != '[') { free(json); return; }
+    p++;
+    int count = 0;
+    while (*p && *p != ']') {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == ',') p++;
+        if (*p == ']') break;
+        char* end = NULL;
+        long value = strtol(p, &end, 10);
+        if (end == p) break;
+        if (count < HAL_TILED_MAX_CELLS) map->cells[count] = (uint16_t)(value & 0xFFFF);
+        count++;
+        p = end;
+    }
+    if (count != width * height) { free(json); return; }
+    map->width = (uint16_t)width;
+    map->height = (uint16_t)height;
+    map->columns = 0;
+    char tsj_rel[HAL_RESOURCE_PATH];
+    char tsj_path[HAL_RESOURCE_PATH];
+    char image_rel[HAL_RESOURCE_PATH];
+    char image_path[HAL_RESOURCE_PATH];
+    bool have_tsj = false;
+    if (json_read_string((const char*)json, "source", tsj_rel, sizeof(tsj_rel))) {
+        join_relative_path(tsj_path, sizeof(tsj_path), path, tsj_rel);
+        int tsj_size = 0;
+        unsigned char* tsj = read_text_resource(tsj_path, &tsj_size);
+        if (tsj) {
+            int columns = 0;
+            if (json_read_int((const char*)tsj, "columns", &columns) && columns > 0)
+                map->columns = (uint16_t)columns;
+            if (json_read_string((const char*)tsj, "image", image_rel, sizeof(image_rel))) {
+                join_relative_path(image_path, sizeof(image_path), tsj_path, image_rel);
+                Image img = load_sprite_image(image_path);
+                if (img.data) {
+                    map->texture = LoadTextureFromImage(img);
+                    UnloadImage(img);
+                    if (map->texture.id) {
+                        SetTextureFilter(map->texture, TEXTURE_FILTER_POINT);
+                        if (!map->columns) map->columns = (uint16_t)(map->texture.width / 16);
+                        have_tsj = true;
+                    }
+                }
+            }
+            free(tsj);
+        }
+    } else {
+        if (json_read_string((const char*)json, "image", image_rel, sizeof(image_rel))) {
+            join_relative_path(image_path, sizeof(image_path), path, image_rel);
+            Image img = load_sprite_image(image_path);
+            if (img.data) {
+                map->texture = LoadTextureFromImage(img);
+                UnloadImage(img);
+                if (map->texture.id) {
+                    SetTextureFilter(map->texture, TEXTURE_FILTER_POINT);
+                    if (!map->columns) map->columns = (uint16_t)(map->texture.width / 16);
+                    have_tsj = true;
+                }
+            }
+        }
+    }
+    free(json);
+    if (!have_tsj) map->use_script_tileset = true;
+    if (have_tsj && map->columns == 0) { release_tiled_map(map); return; }
+    map->loaded = true;
+}
+
+static bool draw_loaded_tiled_map(int16_t scroll_x, uint8_t map_id) {
+    if (map_id >= HAL_MAX_TILED_MAPS || map_id >= tiled_map_count) return false;
+    DesktopTiledMap* map = &tiled_maps[map_id];
+    if (!map->loaded) return false;
+    Texture2D tex = map->use_script_tileset ? script_tileset_tex : map->texture;
+    int cols = map->use_script_tileset ? script_tileset_columns : (int)map->columns;
+    if (!tex.id || cols <= 0) return false;
+    int first = scroll_x > 0 ? scroll_x / 16 : 0;
+    int last = (scroll_x + virtual_width + 15) / 16;
+    for (int row = 0; row < map->height; row++) {
+        int sy = row * 16;
+        if (sy >= virtual_height) break;
+        for (int col = first; col < last; col++) {
+            if (col < 0 || col >= map->width) continue;
+            uint16_t gid = map->cells[row * map->width + col];
+            if (!gid) continue;
+            int index = (int)gid - 1;
+            int tx = index % cols, ty = index / cols;
+            if (tx * 16 + 16 > tex.width || ty * 16 + 16 > tex.height) continue;
+            Rectangle source = {(float)(tx * 16), (float)(ty * 16), 16.0f, 16.0f};
+            Rectangle dest = {(float)(col * 16 - scroll_x), (float)sy, 16.0f, 16.0f};
+            DrawTexturePro(tex, source, dest, (Vector2){0, 0}, 0.0f, WHITE);
+        }
+    }
+    return true;
+}
+
 static bool load_font_resource(uint16_t id, const char* path) {
     if (!id || id >= MAX_TEXTURES || !path) return false;
     if (font_table[id].loaded) return true;
@@ -1608,7 +1847,13 @@ bool hal_load_resource(uint16_t id, uint8_t type, const char* path) {
             script_tileset_ready = true;
             return true;
         }
-        case 4: return true; /* Static Tiled maps are not loaded by the desktop HAL. */
+        case 4: {
+            int slot = tiled_map_count;
+            if (slot >= HAL_MAX_TILED_MAPS) return false;
+            load_tiled_map(slot, path);
+            tiled_map_count++;
+            return tiled_maps[slot].loaded;
+        }
         default: return false;
     }
 }

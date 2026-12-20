@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 TILED_ASSET_TYPE = 4
-MAX_MAPS = 2
+MAX_MAPS = 3
 EXPECTED_WIDTH = 40
 EXPECTED_HEIGHT = 15
 

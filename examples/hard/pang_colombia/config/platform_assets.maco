@@ -1,0 +1,330 @@
+// Pang Colombia - Platform constants, hardware budgets, and conditional assets.
+// Compiles natively (AOT) for all 8/16/32/64-bit ports (!MACO_NANO && !MACO_DIRECT_ASM).
+#define PC_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32))
+#define PC_HAS_OVERLAY (MACO_MAP_OVERLAY || MACONDO_GBA)
+
+#define TOTAL_LEVELS        10
+#define STAGE_TIME_START    99
+
+// Global state machine IDs
+#define STATE_MENU          0
+#define STATE_INTRO         1
+#define STATE_PLAYING       2
+#define STATE_CLEAR         3
+#define STATE_LOST_LIFE     4
+#define STATE_GAME_OVER     5
+#define STATE_VICTORY       6
+
+// CatHero animation states
+#define CAT_WALK            0
+#define CAT_SHOOT           1
+#define CAT_CLIMB           2
+#define CAT_CHEER           3
+#define CAT_HURT            4
+
+// Weapon & power-up IDs
+#define WPN_SIMPLE          0
+#define WPN_DOUBLE          1
+#define WPN_HOOK            2
+
+#define PWR_DOUBLE          1
+#define PWR_HOOK            2
+#define PWR_CLOCK           3
+#define PWR_SHIELD          4
+
+// Arena object types inside plat_t[]
+#define OBJ_NONE            0
+#define OBJ_PLAT            1
+#define OBJ_BREAK           2
+#define OBJ_LADDER          3
+
+// Harpoon state IDs
+#define HARP_OFF            0
+#define HARP_RISING         1
+#define HARP_HOOKED         2
+
+// GB/NGPC tile overlay IDs (1-based: 1..14 of pang_tiles.png)
+#define BG_SKY              1
+#define BG_WALL             2
+#define BG_GROUND           3
+#define BG_PLAT             4
+#define BG_LADDER           5
+#define BG_BREAK            6
+#define BG_ROPE             7
+#define BG_HOOK_ROPE        8
+#define BG_PEAK             9
+#define BG_WATER            10
+#define BG_ARCH             11
+#define BG_MESA             12
+#define BG_PALM             13
+#define BG_CLOUD            14
+
+// Sprite asset IDs
+#define SPR_CAT_WALK_0      10
+#define SPR_CAT_WALK_1      11
+#define SPR_CAT_WALK_2      12
+#define SPR_CAT_WALK_3      13
+#define SPR_CAT_SHOOT       14
+#define SPR_CAT_CLIMB_0     15
+#define SPR_CAT_CLIMB_1     16
+#define SPR_CAT_CHEER       17
+#define SPR_CAT_HURT        18
+#define SPR_HARP_TIP        19
+#define SPR_HARP_SEG        20
+#define SPR_HARP_HOOK       21
+#define SPR_BALL_XL         22
+#define SPR_BALL_LG         23
+#define SPR_BALL_MD         24
+#define SPR_BALL_SM         25
+#define SPR_BALL_POP        26
+#define SPR_PWR_DOUBLE      27
+#define SPR_PWR_HOOK        28
+#define SPR_PWR_CLOCK       29
+#define SPR_PWR_SHIELD      30
+#define SPR_PLAT_SOLID      31
+#define SPR_BLOCK_BREAK     32
+#define SPR_LADDER          33
+#define SPR_SHIELD_AURA     34
+
+// Background IDs (Desktop: 10 unique 320x240; SNES: 4 regional 256x224 per MAX_BACKGROUNDS=4)
+#define BG_COL_01           35
+#define BG_COL_02           36
+#define BG_COL_03           37
+#define BG_COL_04           38
+#define BG_COL_05           39
+#define BG_COL_06           40
+#define BG_COL_07           41
+#define BG_COL_08           42
+#define BG_COL_09           43
+#define BG_COL_10           44
+
+#define BG_REG_WATER        35
+#define BG_REG_VOLCANO      36
+#define BG_REG_ANDES        37
+#define BG_REG_CARIBE       38
+
+// Tileset & Map IDs (GB & NGPC)
+#define TILE_PANG           45
+#define MAP_ARENA           46
+
+// Audio asset IDs (.m8t chiptune synthesis)
+#define SFX_POP             50
+#define SFX_SHOOT           51
+#define SFX_BOUNCE          52
+#define SFX_POWERUP         53
+#define SFX_HURT            54
+#define MUSIC_BGM           55
+
+// Platform hardware budgets & arena geometry
+#if MACONDO_GB
+    // Game Boy (160x144, CAM_Y=96): 1 Cat + 1 Harpoon + 5 Balls + 1 PowerItem = 8 entities max
+    #define WALL_LEFT       8
+    #define WALL_RIGHT      152
+    #define CEIL_Y          16
+    #define GROUND_Y        128
+    #define CAM_OFF_Y       96
+    #define MAX_BALLS       5
+    #define MAX_OBJS        9
+    #define MAX_HARPS       1
+    #define MAX_BALL_SIZE   3
+    #define CAT_SPEED_FP    24
+    #define GRAVITY_FP      3
+    #define HARP_SPEED      4
+    #define ARENA_OFF_X     0
+    #define ARENA_OFF_Y     0
+    #define CAT_START_X     80
+#elif PC_COMPACT
+    // Compact 8-bit/GBA targets: strict 8-entity & 64-array-cell budget (61 cells)
+    #define WALL_LEFT       8
+    #define WALL_RIGHT      152
+    #define CEIL_Y          24
+    #define GROUND_Y        136
+    #define CAM_OFF_Y       88
+    #define MAX_BALLS       5
+    #define MAX_OBJS        9
+    #define MAX_HARPS       1
+    #define MAX_BALL_SIZE   3
+    #define CAT_SPEED_FP    24
+    #define GRAVITY_FP      3
+    #define HARP_SPEED      4
+    #define ARENA_OFF_X     0
+    #define ARENA_OFF_Y     0
+    #define CAT_START_X     80
+#elif MACONDO_SNES
+    // Super Nintendo (256x224): 32 entities, 4 ball sizes, double harpoon, 16 active balls
+    #define WALL_LEFT       16
+    #define WALL_RIGHT      240
+    #define CEIL_Y          16
+    #define GROUND_Y        204
+    #define CAM_OFF_Y       0
+    #define MAX_BALLS       16
+    #define MAX_OBJS        16
+    #define MAX_HARPS       2
+    #define MAX_BALL_SIZE   4
+    #define CAT_SPEED_FP    32
+    #define GRAVITY_FP      3
+    #define HARP_SPEED      5
+    #define ARENA_OFF_X     0
+    #define ARENA_OFF_Y     0
+    #define CAT_START_X     128
+#else
+    // Desktop (320x240): crisp 256x224 colonial frame centered at (32, 8)
+    #define WALL_LEFT       48
+    #define WALL_RIGHT      272
+    #define CEIL_Y          24
+    #define GROUND_Y        212
+    #define CAM_OFF_Y       0
+    #define MAX_BALLS       16
+    #define MAX_OBJS        16
+    #define MAX_HARPS       2
+    #define MAX_BALL_SIZE   4
+    #define CAT_SPEED_FP    32
+    #define GRAVITY_FP      3
+    #define HARP_SPEED      5
+    #define ARENA_OFF_X     32
+    #define ARENA_OFF_Y     8
+    #define CAT_START_X     160
+#endif
+
+// Conditional assets by platform
+#if MACONDO_GB
+    ASSET tile   TILE_PANG      "assets/gb/pang_tiles.png";
+    ASSET tiled  MAP_ARENA      "assets/maps/arena_gb.json";
+    ASSET sprite SPR_CAT_WALK_0 "assets/gb/cat_walk_0.png";
+    ASSET sprite SPR_CAT_WALK_1 "assets/gb/cat_walk_1.png";
+    ASSET sprite SPR_CAT_WALK_2 "assets/gb/cat_walk_2.png";
+    ASSET sprite SPR_CAT_WALK_3 "assets/gb/cat_walk_3.png";
+    ASSET sprite SPR_CAT_SHOOT  "assets/gb/cat_shoot.png";
+    ASSET sprite SPR_CAT_CLIMB_0 "assets/gb/cat_climb_0.png";
+    ASSET sprite SPR_CAT_CLIMB_1 "assets/gb/cat_climb_1.png";
+    ASSET sprite SPR_CAT_CHEER  "assets/gb/cat_cheer.png";
+    ASSET sprite SPR_CAT_HURT   "assets/gb/cat_hurt.png";
+    ASSET sprite SPR_HARP_TIP   "assets/gb/harpoon_tip.png";
+    ASSET sprite SPR_HARP_SEG   "assets/gb/harpoon_seg.png";
+    ASSET sprite SPR_HARP_HOOK  "assets/gb/harpoon_hook.png";
+    ASSET sprite SPR_BALL_LG    "assets/gb/ball_lg.png";
+    ASSET sprite SPR_BALL_MD    "assets/gb/ball_md.png";
+    ASSET sprite SPR_BALL_SM    "assets/gb/ball_sm.png";
+    ASSET sprite SPR_BALL_POP   "assets/gb/ball_pop.png";
+    ASSET sprite SPR_PWR_DOUBLE "assets/gb/pwr_double.png";
+    ASSET sprite SPR_PWR_HOOK   "assets/gb/pwr_hook.png";
+    ASSET sprite SPR_PWR_CLOCK  "assets/gb/pwr_clock.png";
+    ASSET sprite SPR_PWR_SHIELD "assets/gb/pwr_shield.png";
+#elif PC_COMPACT
+    ASSET tile   TILE_PANG      "assets/ngpc/pang_tiles.png";
+    ASSET tiled  MAP_ARENA      "assets/maps/arena_ngpc.json";
+    ASSET sprite SPR_CAT_WALK_0 "assets/ngpc/cat_walk_0.png";
+    ASSET sprite SPR_CAT_WALK_1 "assets/ngpc/cat_walk_1.png";
+    ASSET sprite SPR_CAT_WALK_2 "assets/ngpc/cat_walk_2.png";
+    ASSET sprite SPR_CAT_WALK_3 "assets/ngpc/cat_walk_3.png";
+    ASSET sprite SPR_CAT_SHOOT  "assets/ngpc/cat_shoot.png";
+    ASSET sprite SPR_CAT_CLIMB_0 "assets/ngpc/cat_climb_0.png";
+    ASSET sprite SPR_CAT_CLIMB_1 "assets/ngpc/cat_climb_1.png";
+    ASSET sprite SPR_CAT_CHEER  "assets/ngpc/cat_cheer.png";
+    ASSET sprite SPR_CAT_HURT   "assets/ngpc/cat_hurt.png";
+    ASSET sprite SPR_HARP_TIP   "assets/ngpc/harpoon_tip.png";
+    ASSET sprite SPR_HARP_SEG   "assets/ngpc/harpoon_seg.png";
+    ASSET sprite SPR_HARP_HOOK  "assets/ngpc/harpoon_hook.png";
+    ASSET sprite SPR_BALL_LG    "assets/ngpc/ball_lg.png";
+    ASSET sprite SPR_BALL_MD    "assets/ngpc/ball_md.png";
+    ASSET sprite SPR_BALL_SM    "assets/ngpc/ball_sm.png";
+    ASSET sprite SPR_BALL_POP   "assets/ngpc/ball_pop.png";
+    ASSET sprite SPR_PWR_DOUBLE "assets/ngpc/pwr_double.png";
+    ASSET sprite SPR_PWR_HOOK   "assets/ngpc/pwr_hook.png";
+    ASSET sprite SPR_PWR_CLOCK  "assets/ngpc/pwr_clock.png";
+    ASSET sprite SPR_PWR_SHIELD "assets/ngpc/pwr_shield.png";
+#elif MACONDO_SNES
+    // SNES: 4 regional 256x224 BG2 scenes (engine MAX_BACKGROUNDS=4) + 25 shared 15-color sprites
+    ASSET sprite BG_REG_WATER   "assets/snes/bg_reg_water.png";
+    ASSET sprite BG_REG_VOLCANO "assets/snes/bg_reg_volcano.png";
+    ASSET sprite BG_REG_ANDES   "assets/snes/bg_reg_andes.png";
+    ASSET sprite BG_REG_CARIBE  "assets/snes/bg_reg_caribe.png";
+    ASSET sprite SPR_CAT_WALK_0 "assets/snes/cat_walk_0.png";
+    ASSET sprite SPR_CAT_WALK_1 "assets/snes/cat_walk_1.png";
+    ASSET sprite SPR_CAT_WALK_2 "assets/snes/cat_walk_2.png";
+    ASSET sprite SPR_CAT_WALK_3 "assets/snes/cat_walk_3.png";
+    ASSET sprite SPR_CAT_SHOOT  "assets/snes/cat_shoot.png";
+    ASSET sprite SPR_CAT_CLIMB_0 "assets/snes/cat_climb_0.png";
+    ASSET sprite SPR_CAT_CLIMB_1 "assets/snes/cat_climb_1.png";
+    ASSET sprite SPR_CAT_CHEER  "assets/snes/cat_cheer.png";
+    ASSET sprite SPR_CAT_HURT   "assets/snes/cat_hurt.png";
+    ASSET sprite SPR_HARP_TIP   "assets/snes/harpoon_tip.png";
+    ASSET sprite SPR_HARP_SEG   "assets/snes/harpoon_seg.png";
+    ASSET sprite SPR_HARP_HOOK  "assets/snes/harpoon_hook.png";
+    ASSET sprite SPR_BALL_XL    "assets/snes/ball_xl.png";
+    ASSET sprite SPR_BALL_LG    "assets/snes/ball_lg.png";
+    ASSET sprite SPR_BALL_MD    "assets/snes/ball_md.png";
+    ASSET sprite SPR_BALL_SM    "assets/snes/ball_sm.png";
+    ASSET sprite SPR_BALL_POP   "assets/snes/ball_pop.png";
+    ASSET sprite SPR_PWR_DOUBLE "assets/snes/pwr_double.png";
+    ASSET sprite SPR_PWR_HOOK   "assets/snes/pwr_hook.png";
+    ASSET sprite SPR_PWR_CLOCK  "assets/snes/pwr_clock.png";
+    ASSET sprite SPR_PWR_SHIELD "assets/snes/pwr_shield.png";
+    ASSET sprite SPR_PLAT_SOLID "assets/snes/plat_solid.png";
+    ASSET sprite SPR_BLOCK_BREAK "assets/snes/block_break.png";
+    ASSET sprite SPR_LADDER     "assets/snes/ladder.png";
+    ASSET sprite SPR_SHIELD_AURA "assets/snes/shield_aura.png";
+#else
+#if MACO_BACKGROUND
+    // Desktop / 32/64-bit ports with free bitmap background layer
+    ASSET sprite BG_COL_01      "assets/desktop/bg_01_cano_cristales.png";
+    ASSET sprite BG_COL_02      "assets/desktop/bg_02_piedra_penol.png";
+    ASSET sprite BG_COL_03      "assets/desktop/bg_03_valle_cocora.png";
+    ASSET sprite BG_COL_04      "assets/desktop/bg_04_cartagena.png";
+    ASSET sprite BG_COL_05      "assets/desktop/bg_05_tatacoa.png";
+    ASSET sprite BG_COL_06      "assets/desktop/bg_06_ciudad_perdida.png";
+    ASSET sprite BG_COL_07      "assets/desktop/bg_07_las_lajas.png";
+    ASSET sprite BG_COL_08      "assets/desktop/bg_08_punta_gallinas.png";
+    ASSET sprite BG_COL_09      "assets/desktop/bg_09_nevado_ruiz.png";
+    ASSET sprite BG_COL_10      "assets/desktop/bg_10_barichara.png";
+#else
+    // Non-background 16/32-bit targets (Genesis, Sega 32X, Neo Geo, Jaguar)
+    ASSET tile   TILE_PANG      "assets/ngpc/pang_tiles.png";
+    ASSET tiled  MAP_ARENA      "assets/maps/arena_ngpc.json";
+#endif
+    ASSET sprite SPR_CAT_WALK_0 "assets/desktop/cat_walk_0.png";
+    ASSET sprite SPR_CAT_WALK_1 "assets/desktop/cat_walk_1.png";
+    ASSET sprite SPR_CAT_WALK_2 "assets/desktop/cat_walk_2.png";
+    ASSET sprite SPR_CAT_WALK_3 "assets/desktop/cat_walk_3.png";
+    ASSET sprite SPR_CAT_SHOOT  "assets/desktop/cat_shoot.png";
+    ASSET sprite SPR_CAT_CLIMB_0 "assets/desktop/cat_climb_0.png";
+    ASSET sprite SPR_CAT_CLIMB_1 "assets/desktop/cat_climb_1.png";
+    ASSET sprite SPR_CAT_CHEER  "assets/desktop/cat_cheer.png";
+    ASSET sprite SPR_CAT_HURT   "assets/desktop/cat_hurt.png";
+    ASSET sprite SPR_HARP_TIP   "assets/desktop/harpoon_tip.png";
+    ASSET sprite SPR_HARP_SEG   "assets/desktop/harpoon_seg.png";
+    ASSET sprite SPR_HARP_HOOK  "assets/desktop/harpoon_hook.png";
+    ASSET sprite SPR_BALL_XL    "assets/desktop/ball_xl.png";
+    ASSET sprite SPR_BALL_LG    "assets/desktop/ball_lg.png";
+    ASSET sprite SPR_BALL_MD    "assets/desktop/ball_md.png";
+    ASSET sprite SPR_BALL_SM    "assets/desktop/ball_sm.png";
+    ASSET sprite SPR_BALL_POP   "assets/desktop/ball_pop.png";
+    ASSET sprite SPR_PWR_DOUBLE "assets/desktop/pwr_double.png";
+    ASSET sprite SPR_PWR_HOOK   "assets/desktop/pwr_hook.png";
+    ASSET sprite SPR_PWR_CLOCK  "assets/desktop/pwr_clock.png";
+    ASSET sprite SPR_PWR_SHIELD "assets/desktop/pwr_shield.png";
+    ASSET sprite SPR_PLAT_SOLID "assets/desktop/plat_solid.png";
+    ASSET sprite SPR_BLOCK_BREAK "assets/desktop/block_break.png";
+    ASSET sprite SPR_LADDER     "assets/desktop/ladder.png";
+    ASSET sprite SPR_SHIELD_AURA "assets/desktop/shield_aura.png";
+#endif
+
+// Shared audio assets: WAV SFX on platforms with MACONDO_SOUND_WAV (Desktop PCM, SNES BRR),
+// chiptune .m8t on 8-bit tone ports (GB APU, NGPC T6W28).
+// First ASSET sound (SFX_POP) is the primary cue on single-SFX-channel 8-bit ports.
+#if MACONDO_SOUND_WAV
+ASSET sound SFX_POP     "assets/audio/pop.wav";
+ASSET sound SFX_SHOOT   "assets/audio/shoot.wav";
+ASSET sound SFX_BOUNCE  "assets/audio/bounce.wav";
+ASSET sound SFX_POWERUP "assets/audio/powerup.wav";
+ASSET sound SFX_HURT    "assets/audio/hurt.wav";
+#else
+ASSET sound SFX_POP     "assets/audio/pop.m8t";
+ASSET sound SFX_SHOOT   "assets/audio/shoot.m8t";
+ASSET sound SFX_BOUNCE  "assets/audio/bounce.m8t";
+ASSET sound SFX_POWERUP "assets/audio/powerup.m8t";
+ASSET sound SFX_HURT    "assets/audio/hurt.m8t";
+#endif
+#if MACONDO_SOUND_M8T
+ASSET music MUSIC_BGM   "assets/audio/bgm_pang.m8t";
+#endif

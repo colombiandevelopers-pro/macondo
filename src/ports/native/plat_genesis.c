@@ -11,6 +11,7 @@
 static uint8_t keys, previous, pressed, sprite_count, shown_sprites;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t loaded_level = 255, loaded_tiled;
+static const uint8_t *const maco_maps[3] = {maco_map_0, maco_map_1, maco_map_2};
 #if MACO_SCRIPT_MAP
 static uint8_t script_drawn;
 void plat_map_dirty(uint8_t tx, uint8_t ty) {
@@ -60,7 +61,9 @@ void maco_fade(uint8_t in, uint16_t frames) { fade_target = in ? 8 : 0; if (in) 
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
-    const uint8_t *cells = level ? maco_map_1 : maco_map_0;
+    const uint8_t *cells;
+    if (level >= MACO_MAP_COUNT) level = 0;
+    cells = maco_maps[level];
     if (x < 0 || x >= 640 || y >= 240) return 1; if (y < 0) return 0;
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active) {
@@ -105,7 +108,7 @@ void plat_clear_scene(void) {
 }
 void plat_end_frame(uint8_t tiled, int16_t sx) {
     uint8_t row, col, meta, q, i;
-    const uint8_t *cells = maco_platform_level ? maco_map_1 : maco_map_0;
+    const uint8_t *cells = maco_maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0];
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active && tiled && !script_drawn) {
         VDP_clearPlane(BG_A, TRUE);

@@ -1,0 +1,114 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM
+// Paw Sokoban - Classic Sokoban clone starring a crate-pushing cat.
+// Targets: all 8/16/32/64-bit Macondo ports (!MACO_NANO && !MACO_DIRECT_ASM).
+
+#include "config/platform_assets.maco"
+
+// Progression and HUD state
+int current_level = 0;
+int selected_level = 0;
+int unlocked_level = 0;
+int game_state = 0;
+int state_timer = 0;
+int frame_tick = 0;
+int moves_count = 0;
+int pushes_count = 0;
+int boxes_on_target = 0;
+int total_targets = 2;
+int par_moves = 6;
+int disp_lvl = 1;
+int tmp_max_disp = 1;
+
+// Cat logical grid state and visual pose
+int cat_gx = 3;
+int cat_gy = 3;
+int cat_dir = 0;
+int cat_pushing = 0;
+
+// Multi-step undo ring buffer (up to UNDO_MAX = 16 moves)
+int undo_head = 0;
+int undo_count = 0;
+
+// Crate table
+int crate_count = 0;
+int crate_spawn_id = 0;
+
+// Shared scratch variables (keeps local/register pressure low on 8-bit CPUs)
+int query_x = 0;
+int query_y = 0;
+int target_x = 0;
+int target_y = 0;
+int push_x = 0;
+int push_y = 0;
+int move_dx = 0;
+int move_dy = 0;
+int found_crate_idx = -1;
+int cell_blocked = 0;
+int tmp_i = 0;
+int tmp_gx = 0;
+int tmp_gy = 0;
+int tmp_cell = 0;
+int tmp_tile = 0;
+int tmp_btn = 0;
+int tmp_push_ok = 0;
+int tmp_hit_crate = 0;
+int tmp_prev_on_tgt = 0;
+int tmp_idx = 0;
+int tmp_a = 0;
+int tmp_b = 0;
+
+// Static fixed-size arrays:
+// board_rows[8] packs walls in bits 0..7 and targets in bits 8..15.
+// Total: 8 + 6 + 6 + 6 + 16 + 16 = 58 cells (<= 64 on GB/NGPC, same on all).
+int board_rows[8];
+int crate_gx[6];
+int crate_gy[6];
+int crate_on_tgt[6];
+int undo_cat[16];
+int undo_box[16];
+
+// Blueprint 0 is reserved by the engine for built-in platformer physics on
+// tiled maps. This unused reference claims slot 0 so GameDirector/CatActor,
+// crates and markers never receive type 0 and the platformer logic stays off.
+// PlatformGuard is never spawned.
+FUNCTION reserve_platform_blueprint() {
+    destroy_entities(PlatformGuard);
+}
+
+// Ordered helper modules (all FUNCTION blocks must precede ENTITY and WORLD)
+#include "data/levels_data.maco"
+#include "gameplay/01_board_manager.maco"
+
+// Ordered entity modules
+// GB/NGPC: 1 GameDirector + 1 CatActor + up to 6 crates = 8 entities max.
+// SNES/Desktop: markers/walls + crates + cat are spawned under the 32/4096 cap.
+#include "gameplay/02_cat_player.maco"
+#include "gameplay/03_crate_box.maco"
+
+WORLD {
+    restore_var(unlocked_level);
+    if (unlocked_level < 0) {
+        unlocked_level = 0;
+    }
+    if (unlocked_level >= TOTAL_LEVELS) {
+        unlocked_level = TOTAL_LEVELS - 1;
+    }
+    set_fade_color(24, 20, 37);
+#if PS_DESKTOP
+    // Desktop: SNES-style room drawn at runtime from the SNES tileset PNG.
+    map_create(40, 15, GID_VOID);
+    call(draw_menu_background);
+#else
+    set_tilemap(MAP_BOARD);
+#endif
+    fade_in(16);
+#if MACONDO_SOUND_M8T
+    play_music(MUSIC_THEME);
+#endif
+    spawn(GameDirector, 0, 0);
+    spawn(CatActor, TITLE_CAT_X, TITLE_CAT_Y);
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif

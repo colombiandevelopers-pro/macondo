@@ -1,0 +1,154 @@
+// Siege of Avalon - 04: ArrowEntity (crossbow bolts / mage fireballs) and
+// GoldDrop (falling sky gold + squire-produced collectible coins).
+
+ENTITY ArrowEntity {
+    ON_CREATE {
+        // v0 = lane + kind*8 (kind: 0 = crossbow bolt, 1 = fireball)
+        // v1 = damage
+        v0 = spawn_lane + spawn_kind * 8;
+        v1 = spawn_dmg;
+        graph = SPR_BOLT;
+        if (spawn_kind == 1) {
+            graph = SPR_FIREBALL;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            active_arrows -= 1;
+            if (active_arrows < 0) {
+                active_arrows = 0;
+            }
+            destroy();
+            return;
+        }
+
+        tmp_lane = v0 % 8;
+        tmp_t = (v0 / 8) % 2;
+
+        // Fly forward only while this lane's hit mailbox is free
+        if (lane_hit_dmg[tmp_lane] == 0) {
+            if (tmp_t == 1) {
+                x = x + 3;
+            } else {
+                x = x + 4;
+            }
+            if (collision(InvaderEntity)) {
+                tmp_v = v1;
+                if (tmp_t == 1) {
+                    // +16 flag tells the invader this hit also applies slow/burn
+                    tmp_v = tmp_v + 16;
+                }
+                lane_hit_x[tmp_lane] = x + SPR_CENTER_ADJ;
+                lane_hit_dmg[tmp_lane] = tmp_v;
+                active_arrows -= 1;
+                if (active_arrows < 0) {
+                    active_arrows = 0;
+                }
+                destroy();
+                return;
+            }
+        }
+
+        if (x > PROJ_MAX_X) {
+            active_arrows -= 1;
+            if (active_arrows < 0) {
+                active_arrows = 0;
+            }
+            destroy();
+        }
+    }
+}
+
+ENTITY GoldDrop {
+    ON_CREATE {
+        // v0 = target resting Y, v1 = age in frames
+        v0 = spawn_target_y;
+        v1 = 0;
+        graph = SPR_GOLD;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            active_gold -= 1;
+            if (active_gold < 0) {
+                active_gold = 0;
+            }
+            destroy();
+            return;
+        }
+
+        if (y < v0) {
+            y = y + 2;
+            if (y > v0) {
+                y = v0;
+            }
+        }
+        v1 += 1;
+
+        // Cursor cell center (same raw coordinate convention as entities)
+        tmp_x = BOARD_X0 + cur_col * CELL_W + SPR_OFF;
+        if (cur_row == 0) {
+            tmp_y = SEED_Y;
+        } else {
+            tmp_y = LANE_Y0 + (cur_row - 1) * LANE_STEP;
+        }
+        tmp_v = tmp_x - x;
+        if (tmp_v < 0) {
+            tmp_v = -tmp_v;
+        }
+        tmp_dmg = tmp_y - y;
+        if (tmp_dmg < 0) {
+            tmp_dmg = -tmp_dmg;
+        }
+
+        // Publish "sun under hand" for next frame's tap (strict same cell:
+        // adjacent cells are 16 apart, sun falls 2px/frame -> +4 margin on tap)
+        if (tmp_v <= 12) {
+            if (tmp_dmg <= 12) {
+                sun_under_cursor = 1;
+            }
+        }
+
+        // Collect when tapped on (collect_one_flag) or B/ESC quick-collects all
+        tmp_ok = 0;
+        if (collect_one_flag == 1) {
+            if (tmp_v <= 16) {
+                if (tmp_dmg <= 16) {
+                    tmp_ok = 1;
+                }
+            }
+        }
+        if (collect_all_flag == 1) {
+            tmp_ok = 1;
+        }
+        if (tmp_ok == 1) {
+            gold += SUN_VALUE;
+            score += 5;
+            play_sound(SFX_GOLD);
+            active_gold -= 1;
+            if (active_gold < 0) {
+                active_gold = 0;
+            }
+            destroy();
+            return;
+        }
+
+        // Blink during the last second, then expire
+        if (v1 >= 420) {
+            if ((v1 % 8) < 4) {
+                graph = SPR_GOLD;
+            } else {
+                graph = 0;
+            }
+        }
+        if (v1 >= 480) {
+            active_gold -= 1;
+            if (active_gold < 0) {
+                active_gold = 0;
+            }
+            destroy();
+        }
+    }
+}
+

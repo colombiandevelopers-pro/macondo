@@ -22,7 +22,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, png, put, render_wav,
                          tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 CONFIG = HERE / 'config'
 
 SPRITE_COLORS = {
@@ -512,9 +512,9 @@ def main():
 
     tile_sheet(ASSETS / 'land_tiles.png', TILES, TILE_COLORS)
     tile_sheet(gb / 'land_tiles.png', TILES, MONO_TILE_COLORS)
-    tileset_json(MAPS / 'land_tiles.tsj', 'land_tiles', '../assets/land_tiles.png',
+    tileset_json(MAPS / 'land_tiles.tsj', 'land_tiles', '../land_tiles.png',
                  len(TILES), SOLID)
-    tileset_json(MAPS / 'land_tiles_gb.tsj', 'land_tiles_gb', '../assets/gb/land_tiles.png',
+    tileset_json(MAPS / 'land_tiles_gb.tsj', 'land_tiles_gb', '../gb/land_tiles.png',
                  len(TILES), SOLID)
 
     tiled_map(MAPS / 'world.json', world_map(False), 'land_tiles.tsj', layer_name='World')

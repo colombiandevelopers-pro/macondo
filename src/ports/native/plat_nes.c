@@ -676,6 +676,18 @@ void plat_begin_frame(void) {
     ntext_count = 0; ntext_changed = 0; ntext_dirty_mask = 0; oam = 4;
 }
 #define OAM_BUF ((uint8_t *)0x0200)
+/* Per-quadrant OAM attributes. In quadrant mode the table already carries the
+   hardware H/V flips recorded by the asset packer; otherwise it is a palette
+   index and a mirrored frame sets H flip on every quadrant. */
+static uint8_t quadrant_attr(uint8_t index, uint8_t mirror) {
+#ifdef MACO_SPRITE_QUADRANT_TILES
+    uint8_t attr = maco_sprite_quadrant_pal[index];
+    return mirror ? (uint8_t)(attr ^ OAM_FLIP_H) : attr;
+#else
+    uint8_t attr = (uint8_t)(maco_sprite_quadrant_pal[index] & 3);
+    return mirror ? (uint8_t)(attr | OAM_FLIP_H) : attr;
+#endif
+}
 #ifdef NES_FAST_PLAT
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     uint8_t slot, attr, q, tile, flip_bit, on_screen;
@@ -698,27 +710,25 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
         if (flip_bit) {
             i0 = (uint8_t)(base + 2); i1 = (uint8_t)(base + 3);
             i2 = base; i3 = (uint8_t)(base + 1);
-            attr = OAM_FLIP_H;
         } else {
             i0 = base; i1 = (uint8_t)(base + 1);
             i2 = (uint8_t)(base + 2); i3 = (uint8_t)(base + 3);
-            attr = 0;
         }
         OAM_BUF[o] = y8;
         OAM_BUF[(uint8_t)(o + 1)] = maco_sprite_quadrant_tile[i0];
-        OAM_BUF[(uint8_t)(o + 2)] = (uint8_t)((maco_sprite_quadrant_pal[i0] & 3) | attr);
+        OAM_BUF[(uint8_t)(o + 2)] = quadrant_attr(i0, flip_bit);
         OAM_BUF[(uint8_t)(o + 3)] = x8;
         OAM_BUF[(uint8_t)(o + 4)] = y2;
         OAM_BUF[(uint8_t)(o + 5)] = maco_sprite_quadrant_tile[i1];
-        OAM_BUF[(uint8_t)(o + 6)] = (uint8_t)((maco_sprite_quadrant_pal[i1] & 3) | attr);
+        OAM_BUF[(uint8_t)(o + 6)] = quadrant_attr(i1, flip_bit);
         OAM_BUF[(uint8_t)(o + 7)] = x8;
         OAM_BUF[(uint8_t)(o + 8)] = y8;
         OAM_BUF[(uint8_t)(o + 9)] = maco_sprite_quadrant_tile[i2];
-        OAM_BUF[(uint8_t)(o + 10)] = (uint8_t)((maco_sprite_quadrant_pal[i2] & 3) | attr);
+        OAM_BUF[(uint8_t)(o + 10)] = quadrant_attr(i2, flip_bit);
         OAM_BUF[(uint8_t)(o + 11)] = x2;
         OAM_BUF[(uint8_t)(o + 12)] = y2;
         OAM_BUF[(uint8_t)(o + 13)] = maco_sprite_quadrant_tile[i3];
-        OAM_BUF[(uint8_t)(o + 14)] = (uint8_t)((maco_sprite_quadrant_pal[i3] & 3) | attr);
+        OAM_BUF[(uint8_t)(o + 14)] = quadrant_attr(i3, flip_bit);
         OAM_BUF[(uint8_t)(o + 15)] = x2;
         oam = (uint8_t)(o + 16);
         return;
@@ -746,8 +756,7 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 #else
         tile = (uint8_t)(base_tile + source_q);
 #endif
-        attr = (uint8_t)(maco_sprite_quadrant_pal[idx] & 3);
-        if (flip_bit) attr |= OAM_FLIP_H;
+        attr = quadrant_attr(idx, flip_bit);
         o = oam;
         OAM_BUF[o] = (uint8_t)py;
         OAM_BUF[(uint8_t)(o + 1)] = tile;
@@ -790,8 +799,7 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 #else
         tile = (uint8_t)(base_tile + source_q);
 #endif
-        attr = (uint8_t)(maco_sprite_quadrant_pal[idx] & 3);
-        if (flip_bit) attr |= OAM_FLIP_H;
+        attr = quadrant_attr(idx, flip_bit);
         op = OAM_BUF + oam;
         op[0] = (uint8_t)py;
         op[1] = tile;

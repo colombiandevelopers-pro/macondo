@@ -1,9 +1,90 @@
 // Shared minimal playable scene for ports that cannot run an example's full
-// build (Nano, legacy phase ports, or desktop-only examples).
+// build (Nano, direct-ASM, legacy phase ports, or desktop-only examples).
 //
 // It uses only Nano-safe operations: one entity type, two variables, +/-,
 // comparisons, key input, spawn and optional text.  No arrays, MATH, CALL or
-// string helpers are generated here.
+// string helpers are generated here.  Layout adapts to MACONDO_SCREEN_W/H
+// using constant coordinates so direct-ASM and Nano targets stay compatible.
+
+#if MACONDO_SCREEN_W <= 128
+#define FB_MIN_X 12
+#define FB_MAX_X 84
+#define FB_MIN_Y 16
+#define FB_MAX_Y 52
+#define FB_START_X 48
+#define FB_START_Y 40
+#define FB_TITLE_X 16
+#define FB_TITLE_Y 4
+#define FB_MSG_X 8
+#define FB_MSG_Y 16
+#define FB_SCORE_X 40
+#define FB_SCORE_Y 4
+#elif MACONDO_SCREEN_H <= 102
+#define FB_MIN_X 16
+#define FB_MAX_X 144
+#define FB_MIN_Y 16
+#define FB_MAX_Y 56
+#define FB_START_X 80
+#define FB_START_Y 44
+#define FB_TITLE_X 48
+#define FB_TITLE_Y 4
+#define FB_MSG_X 36
+#define FB_MSG_Y 16
+#define FB_SCORE_X 72
+#define FB_SCORE_Y 4
+#elif MACONDO_SCREEN_W <= 176
+#define FB_MIN_X 16
+#define FB_MAX_X 144
+#define FB_MIN_Y 16
+#define FB_MAX_Y 120
+#define FB_START_X 80
+#define FB_START_Y 80
+#define FB_TITLE_X 48
+#define FB_TITLE_Y 20
+#define FB_MSG_X 36
+#define FB_MSG_Y 40
+#define FB_SCORE_X 72
+#define FB_SCORE_Y 12
+#elif MACONDO_SCREEN_W <= 240
+#define FB_MIN_X 16
+#define FB_MAX_X 208
+#define FB_MIN_Y 16
+#define FB_MAX_Y 132
+#define FB_START_X 112
+#define FB_START_Y 84
+#define FB_TITLE_X 80
+#define FB_TITLE_Y 24
+#define FB_MSG_X 68
+#define FB_MSG_Y 48
+#define FB_SCORE_X 104
+#define FB_SCORE_Y 16
+#elif MACONDO_SCREEN_W < 320
+#define FB_MIN_X 16
+#define FB_MAX_X 240
+#define FB_MIN_Y 16
+#define FB_MAX_Y 176
+#define FB_START_X 128
+#define FB_START_Y 104
+#define FB_TITLE_X 96
+#define FB_TITLE_Y 32
+#define FB_MSG_X 84
+#define FB_MSG_Y 64
+#define FB_SCORE_X 120
+#define FB_SCORE_Y 16
+#else
+#define FB_MIN_X 16
+#define FB_MAX_X 304
+#define FB_MIN_Y 16
+#define FB_MAX_Y 200
+#define FB_START_X 160
+#define FB_START_Y 120
+#define FB_TITLE_X 132
+#define FB_TITLE_Y 40
+#define FB_MSG_X 124
+#define FB_MSG_Y 80
+#define FB_SCORE_X 152
+#define FB_SCORE_Y 24
+#endif
 
 int fb_state = 0;
 int fb_score = 0;
@@ -22,17 +103,17 @@ ENTITY Portable {
         if (key_down(RIGHT)) {
             x += 4;
         }
-        if (x < 16) {
-            x = 16;
+        if (x < FB_MIN_X) {
+            x = FB_MIN_X;
         }
-        if (x > 304) {
-            x = 304;
+        if (x > FB_MAX_X) {
+            x = FB_MAX_X;
         }
 
         if (fb_state == 0) {
 #if !MACO_ATARI2600
-            draw_text("MACONDO", 132, 40);
-            draw_text("PRESS FIRE", 124, 80);
+            draw_text("MACONDO", FB_TITLE_X, FB_TITLE_Y);
+            draw_text("PRESS FIRE", FB_MSG_X, FB_MSG_Y);
 #endif
             if (key_pressed(FIRE)) {
                 fb_state = 1;
@@ -45,22 +126,22 @@ ENTITY Portable {
             if (key_down(DOWN)) {
                 y += 3;
             }
-            if (y < 16) {
-                y = 16;
+            if (y < FB_MIN_Y) {
+                y = FB_MIN_Y;
             }
-            if (y > 200) {
-                y = 200;
+            if (y > FB_MAX_Y) {
+                y = FB_MAX_Y;
             }
             if (key_pressed(FIRE)) {
                 fb_score += 1;
             }
 #if !MACO_ATARI2600
-            draw_var(fb_score, 152, 24);
+            draw_var(fb_score, FB_SCORE_X, FB_SCORE_Y);
 #endif
         }
     }
 }
 
 WORLD {
-    spawn(Portable, 160, 120);
+    spawn(Portable, FB_START_X, FB_START_Y);
 }

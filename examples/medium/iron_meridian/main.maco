@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_TMS
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // IRON MERIDIAN
 // An original run-and-gun inspired by the NES-era commando games.  Two
 // sectors, auto-fire in eight directions, spread weapon, one-hit deaths and a
@@ -40,7 +40,7 @@ int pickup_kind = 0;
 int shot_x = 0;
 int shot_y = 0;
 
-#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES || MACO_TMS
 ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
 ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
 ASSET sprite SPR_HERO_WALK2 "assets/gb/hero_walk2.bmp";
@@ -72,18 +72,18 @@ ASSET sprite SPR_PICKUP_LIFE "assets/pickup_life.bmp";
 ASSET sprite SPR_BOSS "assets/boss.bmp";
 #endif
 
-#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
+#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES || MACO_TMS
 ASSET tile TILE_JUNGLE "assets/gb/jungle_tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_gb.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_gb.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_gb.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_gb.json";
 #elif MACONDO_SNES
 ASSET tile TILE_JUNGLE "assets/snes_tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_snes.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_snes.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_snes.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_snes.json";
 #else
 ASSET tile TILE_JUNGLE "assets/jungle_tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2.json";
 #endif
 
 #if BG_CAPABLE

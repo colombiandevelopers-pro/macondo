@@ -16,8 +16,8 @@ static uint8_t fade_level = 8, fade_target = 8;
 static uint16_t fade_delay, fade_left;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint16_t hud[32 * 32];
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
-#if MACO_SCRIPT_MAP
+static const uint8_t *const maps[3] = {maco_map_0, maco_map_1, maco_map_2};
+#if MACO_SCRIPT_MAP || MACO_MAP_OVERLAY
 static uint8_t map_dirty[10];
 static void map_dirty_set(uint8_t col) {
     if (col < 80) map_dirty[col >> 3] |= (uint8_t)(1u << (col & 7));
@@ -30,6 +30,12 @@ void plat_map_dirty(uint8_t tx, uint8_t ty) {
 void plat_map_dirty_all(void) {
     for (uint8_t i = 0; i < 10; i++) map_dirty[i] = 0xFF;
     loaded_level = 255;
+}
+#endif
+#if MACO_MAP_OVERLAY
+uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
+    if (tx >= 40 || ty >= 15) return 0;
+    return maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][ty * 40 + tx];
 }
 #endif
 
@@ -106,7 +112,8 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
         return maco_meta_solid[maco_script_map_cells[cell]];
     }
 #endif
-    return maco_meta_solid[maps[level & 1][(y >> 4) * 40 + (x >> 4)]];
+    if (level >= MACO_MAP_COUNT) level = 0;
+    return maco_meta_solid[maps[level][(y >> 4) * 40 + (x >> 4)]];
 }
 void plat_begin_frame(void) {
     for (unsigned i = 0; i < object_count; ++i) objects[i].attr0 = ATTR0_HIDE;
@@ -158,7 +165,11 @@ static void column(int wc, uint8_t level) {
                 meta = maco_script_map_cells[(row >> 1) * 40 + (wc >> 1)];
             else
 #endif
-                meta = maps[level & 1][(row >> 1) * 40 + (wc >> 1)];
+#if MACO_MAP_OVERLAY
+                meta = (unsigned)maco_map_get((int16_t)(wc >> 1), (int16_t)(row >> 1));
+#else
+                meta = maps[level < MACO_MAP_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
+#endif
             tile = maco_meta_tile[meta * 4 + (row & 1) * 2 + (wc & 1)];
         }
         nt[row * 32] = tile;
@@ -175,7 +186,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     } else if (first > loaded_col) column(first + 30, level);
     else if (first < loaded_col) column(first, level);
     loaded_level = level; loaded_col = first;
-#if MACO_SCRIPT_MAP
+#if MACO_SCRIPT_MAP || MACO_MAP_OVERLAY
     for (unsigned c = 0; c < 80; c++) {
         uint8_t mask = (uint8_t)(1u << (c & 7));
         if (!(map_dirty[c >> 3] & mask)) continue;

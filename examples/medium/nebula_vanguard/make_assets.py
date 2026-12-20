@@ -21,7 +21,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, png, put, render_wav,
                          tiled_map, tile_sheet, tileset_json, tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 
 # Three opaque colours per 8x8 quadrant keep the same art usable on NES/GBC/NGPC.
 SPRITE_COLORS = {
@@ -570,10 +570,10 @@ def main():
     tile_sheet(ASSETS / 'space_tiles_snes.png', SNES_TILES, TILE_COLORS)
     tile_sheet(gb / 'space_tiles.png', TILES, MONO_TILE_COLORS)
     tile_sheet(gbc / 'space_tiles.png', TILES, GBC_TILE_COLORS)
-    tileset_json(MAPS / 'space_tiles.tsj', 'space_tiles', '../assets/space_tiles.png', len(TILES))
-    tileset_json(MAPS / 'space_tiles_snes.tsj', 'space_tiles_snes', '../assets/space_tiles_snes.png', len(SNES_TILES))
-    tileset_json(MAPS / 'space_tiles_gb.tsj', 'space_tiles_gb', '../assets/gb/space_tiles.png', len(TILES))
-    tileset_json(MAPS / 'space_tiles_gbc.tsj', 'space_tiles_gbc', '../assets/gbc/space_tiles.png', len(TILES))
+    tileset_json(MAPS / 'space_tiles.tsj', 'space_tiles', '../space_tiles.png', len(TILES))
+    tileset_json(MAPS / 'space_tiles_snes.tsj', 'space_tiles_snes', '../space_tiles_snes.png', len(SNES_TILES))
+    tileset_json(MAPS / 'space_tiles_gb.tsj', 'space_tiles_gb', '../gb/space_tiles.png', len(TILES))
+    tileset_json(MAPS / 'space_tiles_gbc.tsj', 'space_tiles_gbc', '../gbc/space_tiles.png', len(TILES))
 
     tiled_map(MAPS / 'stage_1.json', stage(11, False), 'space_tiles.tsj', layer_name='Stage 1')
     tiled_map(MAPS / 'stage_2.json', stage(29, True), 'space_tiles.tsj', layer_name='Stage 2')

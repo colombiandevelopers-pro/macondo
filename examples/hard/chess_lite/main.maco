@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // CHESS LITE - lightweight chess for 8/16-bit Macondo targets.
 // Port of the attached optimized NES chess engine (engine/nes_chess_engine.c).
 // Board/piece logic: engine/chess_engine.maco.  Menu, input, HUD and rendering:
@@ -26,7 +26,7 @@ ASSET sprite SPR_THINK2 "examples/hard/chess_lite/assets/gb/think2.bmp";
 ASSET sprite SPR_THINK3 "examples/hard/chess_lite/assets/gb/think3.bmp";
 ASSET sprite SPR_THINK4 "examples/hard/chess_lite/assets/gb/think4.bmp";
 ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/gb/board_tiles.png";
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_gb.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_gb.json";
 #else
 #if CHESS_VARIANT_4C
 ASSET sprite SPR_CURSOR "examples/hard/chess_lite/assets/4c/cursor.bmp";
@@ -37,7 +37,7 @@ ASSET sprite SPR_THINK2 "examples/hard/chess_lite/assets/4c/think2.bmp";
 ASSET sprite SPR_THINK3 "examples/hard/chess_lite/assets/4c/think3.bmp";
 ASSET sprite SPR_THINK4 "examples/hard/chess_lite/assets/4c/think4.bmp";
 ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/4c/board_tiles.png";
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_4c.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_4c.json";
 #else
 #if CHESS_TILE_MODE
 ASSET sprite SPR_CURSOR "examples/hard/chess_lite/assets/cursor.bmp";
@@ -81,19 +81,19 @@ ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/c64/board_tiles.png";
 ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/board_tiles.png";
 #endif
 #if MACONDO_SNES
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_snes.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_snes.json";
 #elif MACONDO_NES
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_nes.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_nes.json";
 #elif MACONDO_SMS
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_sms.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_sms.json";
 #elif MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_tms.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_tms.json";
 #elif MACONDO_C64
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_c64.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_c64.json";
 #elif MACONDO_WSWAN
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map_wswan.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_wswan.json";
 #else
-ASSET tiled MAP_BOARD "examples/hard/chess_lite/maps/board_map.json";
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map.json";
 #endif
 #endif
 #endif

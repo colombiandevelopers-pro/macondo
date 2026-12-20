@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // RPG text/math showcase: typewriter dialogue, string helpers and integer math.
 // Desktop uses the full string library; 8/16-bit targets branch to compact
 // literal prefixes and keep the same playable flow. See README.md.
@@ -12,7 +12,7 @@
 #define FONT_MAIN 1
 // GBA's native asset budget allows one sound and one music track. Reuse the
 // cast tone for every event there; other targets get distinct effects.
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 #define SFX_CAST 1
 #define SFX_HIT 1
 #define SFX_WIN 1
@@ -85,7 +85,7 @@ ASSET sprite SPR_BG "assets/background.bmp";
 #if MACONDO_DESKTOP
 ASSET font FONT_MAIN "assets/fonts/default.ttf";
 #endif
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 ASSET sound SFX_CAST "assets/cast.m8t";
 ASSET music MUSIC_THEME "assets/theme.m8t";
 #elif MACONDO_LOW_RESOURCE

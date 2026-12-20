@@ -1,0 +1,73 @@
+// Bubble Pop Neo - 05: FallingBubble FX (pop burst & gravity fall) and the
+// single glowing aim dot for GB/NGPC/GBA (SNES/Genesis/PS1/Desktop draw a
+// dotted guide path).
+
+ENTITY FallingBubble {
+    ON_CREATE {
+        v0 = fx_mode;   // 0 = pop burst, 1 = gravity fall
+        v1 = 0;         // life timer / vertical speed
+        if (fx_mode == 0) {
+            graph = SPR_BUB_POP;
+        } else {
+            graph = fx_color + 9;
+        }
+    }
+
+    ON_UPDATE {
+        v1 += 1;
+        if (v0 == 0) {
+            // Pop burst lasts 14 frames then destroys
+            if (v1 >= 14) {
+                destroy();
+                return;
+            }
+        } else {
+            // Gravity fall until off-screen
+            y = y + 2 + (v1 / 4);
+            if (y > DEADLINE_Y + 56) {
+                destroy();
+                return;
+            }
+        }
+    }
+}
+
+#if BPN_COMPACT
+// Single glowing trajectory dot ahead of the cannon arrow on GB, NGPC & GBA.
+ENTITY AimDot {
+    ON_CREATE {
+        graph = SPR_AIM_DOT;
+        tmp_x = LAUNCHER_X;
+        tmp_y = LAUNCHER_Y - 28;
+        call(pack_pos_b);
+        x = tmp_x;
+        y = tmp_y;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            graph = 0;
+            return;
+        }
+        if (bubble_in_flight == 1) {
+            graph = 0;
+            return;
+        }
+        graph = SPR_AIM_DOT;
+        tmp_x = LAUNCHER_X + (sin(aim_angle) * 28) / 1000;
+        tmp_y = LAUNCHER_Y - (cos(aim_angle) * 28) / 1000;
+        if (tmp_x < ARENA_LEFT + 8) {
+            tmp_x = ARENA_LEFT + 8;
+        }
+        if (tmp_x > ARENA_RIGHT - 8) {
+            tmp_x = ARENA_RIGHT - 8;
+        }
+        if (tmp_y < ceiling_y + 8) {
+            tmp_y = ceiling_y + 8;
+        }
+        call(pack_pos_b);
+        x = tmp_x;
+        y = tmp_y;
+    }
+}
+#endif

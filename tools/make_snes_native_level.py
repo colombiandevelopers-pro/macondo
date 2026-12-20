@@ -55,8 +55,8 @@ def main():
         if asset.get('type') in (3, 4) and path.suffix.lower() in ('.png', '.bmp') and tile_png is None:
             tile_png = path
     ordered = sorted(maps.values(), key=lambda p: p.name)
-    if len(ordered) > 2 or (ordered and tile_png is None):
-        raise ValueError('SNES native level needs one or two Tiled maps and a PNG/BMP tileset')
+    if len(ordered) > 3 or (ordered and tile_png is None):
+        raise ValueError('SNES native level needs one to three Tiled maps and a PNG/BMP tileset')
     # The whole tileset is used: each Tiled cell draws its own tile (gid).
     image = read_pixels(tile_png) if tile_png else [[None] * 16 for _ in range(16)]
     columns = max(1, len(image[0]) // 16)
@@ -145,6 +145,8 @@ def main():
               'extern const uint16_t macondo_snes_level_map_0[2048];',
               ('extern const uint16_t macondo_snes_level_map_1[2048];' if len(level_maps) > 1
                else '#define macondo_snes_level_map_1 macondo_snes_level_map_0'),
+              ('extern const uint16_t macondo_snes_level_map_2[2048];' if len(level_maps) > 2
+               else f'#define macondo_snes_level_map_2 macondo_snes_level_map_{1 if len(level_maps) > 1 else 0}'),
               'extern const uint16_t macondo_snes_level_palette[16];',
               'extern const int16_t macondo_snes_x_scale[385];',
               'extern const int16_t macondo_snes_y_scale[305];', '']

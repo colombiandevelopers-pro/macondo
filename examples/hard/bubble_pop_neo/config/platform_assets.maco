@@ -1,0 +1,479 @@
+// Bubble Pop Neo - Platform constants, hardware budgets, and conditional assets.
+// Compiles natively (AOT) for GB, SNES, NGPC, GBA, Genesis, PS1 and Desktop.
+
+// Hexagonal grid dimensions (8 cols x 8 rows = 64 cells; odd rows have 7 cols)
+#define GRID_COLS           8
+#define GRID_ROWS           8
+#define GRID_CELLS          64
+#define TILE_SIZE           16
+#define TOTAL_LEVELS        5
+
+// Bubble color IDs (1..5; 0 = empty)
+#define BUBBLE_EMPTY        0
+#define BUBBLE_RED          1
+#define BUBBLE_BLUE         2
+#define BUBBLE_GREEN        3
+#define BUBBLE_YELLOW       4
+#define BUBBLE_PURPLE       5
+
+// CatGunner protagonist animation states
+#define CAT_IDLE            0
+#define CAT_CRANKING        1
+#define CAT_SHOOT           2
+#define CAT_CHEER           3
+#define CAT_PANIC           4
+#define CAT_DEFEAT          5
+#define CAT_VICTORY         6
+
+// Global game states
+#define STATE_TITLE         0
+#define STATE_LEVEL_INTRO   1
+#define STATE_PLAYING       2
+#define STATE_LEVEL_CLEAR   4
+#define STATE_GAME_OVER     5
+#define STATE_VICTORY       6
+
+// Cannon / shot tuning (degrees, 60fps: 10s timeout, HURRY countdown at 5s)
+#define AIM_MIN            -72
+#define AIM_MAX             72
+#define AIM_STEP            3
+#define SHOT_TIMEOUT        600
+#define HURRY_THRESHOLD     300
+#define HIT_RADIUS_SQ       225
+#define MAX_DROPS_BONUS     8
+
+// Map-overlay metatile IDs (1-based: meta 1 = tile 0 of bubble_tiles.png; 0 = blank)
+#define BG_TILE_FLOOR       1
+#define BG_TILE_WALL        2
+#define BG_TILE_CEIL        3
+#define BG_TILE_BUB1        4
+#define BG_TILE_BUB2        5
+#define BG_TILE_BUB3        6
+#define BG_TILE_BUB4        7
+#define BG_TILE_BUB5        8
+#define BG_TILE_DEADLINE    9
+#define BG_TILE_PANEL       10
+#define BG_TILE_COMBO       11
+
+// Sprite asset IDs
+#define SPR_BUB_1           10
+#define SPR_BUB_2           11
+#define SPR_BUB_3           12
+#define SPR_BUB_4           13
+#define SPR_BUB_5           14
+#define SPR_BUB_POP         15
+#define SPR_AIM_DOT         16
+#define SPR_CAT_IDLE_0      17
+#define SPR_CAT_IDLE_1      18
+#define SPR_CAT_CRANK_0     19
+#define SPR_CAT_CRANK_1     20
+#define SPR_CAT_SHOOT       21
+#define SPR_CAT_CHEER_0     22
+#define SPR_CAT_CHEER_1     23
+#define SPR_CAT_PANIC_0     24
+#define SPR_CAT_PANIC_1     25
+#define SPR_CAT_DEFEAT      26
+#define SPR_CAT_VICTORY     27
+#define SPR_LAUNCHER_L2     28
+#define SPR_LAUNCHER_L1     29
+#define SPR_LAUNCHER_C      30
+#define SPR_LAUNCHER_R1     31
+#define SPR_LAUNCHER_R2     32
+#define SPR_CEIL            33
+#define SPR_ARENA_BG        34
+
+// Tileset and map IDs
+#define TILE_BUBBLES        35
+#define MAP_ARENA           36
+
+// Audio asset IDs (.m8t chiptune cues for tone ports, PCM WAV for PCM-only ports)
+#define BPN_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32))
+#define BPN_HAS_OVERLAY (MACO_MAP_OVERLAY)
+#define BPN_SINGLE_SFX  (MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX)
+#if BPN_SINGLE_SFX
+    // The GBA/Genesis native tone backends expose one SFX slot; alias every
+    // gameplay cue to the single declared sound asset.
+    #define SFX_SHOOT       40
+    #define SFX_BOUNCE      40
+    #define SFX_POP         40
+    #define SFX_AVALANCHE   40
+    #define SFX_CAT_CHEER   40
+    #define SFX_CEILING     40
+    #define SFX_CLEAR       40
+    #define SFX_GAMEOVER    40
+#else
+    #define SFX_SHOOT       40
+    #define SFX_BOUNCE      41
+    #define SFX_POP         42
+    #define SFX_AVALANCHE   43
+    #define SFX_CAT_CHEER   44
+    #define SFX_CEILING     45
+    #define SFX_CLEAR       46
+    #define SFX_GAMEOVER    47
+#endif
+#define MUSIC_THEME         48
+
+// Platform-specific arena dimensions, camera coordinates, and entity budgets
+#if MACONDO_SNES
+    // SNES: logical 320x240 coordinates mapped through the runtime scale table
+    // so everything lands pixel-exact over the unscaled 256x224 Tiled arena.
+    #define ARENA_LEFT      64
+    #define ARENA_RIGHT     192
+    #define ARENA_TOP_Y     16
+    #define DEADLINE_Y      176
+    #define ROW_H           14
+    #define BOARD_COL0      4
+    #define BOARD_ROW0      1
+    #define LAUNCHER_X      128
+    #define LAUNCHER_Y      204
+    #define CAT_X           104
+    #define CAT_Y           206
+    #define NEXT_X          176
+    #define NEXT_Y          206
+    #define MAX_FALLING_FX  4
+    #define GUIDE_MAX       4
+    #define GUIDE_STEP      6
+    #define IS_TILE_GRID    0
+#elif MACONDO_GB
+    // GB: 160x144 (camera Y = 96..240), arena cols 1..8 (X 16..144)
+    #define ARENA_LEFT      16
+    #define ARENA_RIGHT     144
+    #define ARENA_TOP_Y     112
+    #define DEADLINE_Y      208
+    #define ROW_H           16
+    #define BOARD_COL0      1
+    #define BOARD_ROW0      7
+    #define LAUNCHER_X      80
+    #define LAUNCHER_Y      214
+    #define CAT_X           56
+    #define CAT_Y           220
+    #define NEXT_X          120
+    #define NEXT_Y          214
+    #define MAX_FALLING_FX  3
+    #define GUIDE_MAX       0
+    #define GUIDE_STEP      4
+    #define IS_TILE_GRID    1
+#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+    // Compact 8-bit targets (GBC/NES/SMS/GG/NGPC/MSX/SG-1000/Coleco/C64/WSwan/ZX/PCE/etc.)
+    #define ARENA_LEFT      16
+    #define ARENA_RIGHT     144
+    #define ARENA_TOP_Y     112
+    #define DEADLINE_Y      208
+    #define ROW_H           16
+    #define BOARD_COL0      1
+    #define BOARD_ROW0      7
+    #define LAUNCHER_X      80
+    #define LAUNCHER_Y      214
+    #define CAT_X           56
+    #define CAT_Y           220
+    #define NEXT_X          120
+    #define NEXT_Y          214
+    #define MAX_FALLING_FX  3
+    #define GUIDE_MAX       0
+    #define GUIDE_STEP      4
+    #define IS_TILE_GRID    1
+#elif MACONDO_GBA
+    // GBA: 240x160 viewport, camera Y = 80, BG0 metatile rows 6..14 appear at
+    // screen y 16..159 (top 16 px is the BG1 text HUD). Arena is 128 px wide at
+    // screen x 48..175; board cells are drawn with dynamic sprites.
+    #define ARENA_LEFT      48
+    #define ARENA_RIGHT     176
+    #define ARENA_TOP_Y     112
+    #define DEADLINE_Y      208
+    #define ROW_H           16
+    #define BOARD_COL0      3
+    #define BOARD_ROW0      7
+    #define LAUNCHER_X      112
+    #define LAUNCHER_Y      232
+    #define CAT_X           88
+    #define CAT_Y           232
+    #define NEXT_X          208
+    #define NEXT_Y          232
+    #define MAX_FALLING_FX  3
+    #define GUIDE_MAX       0
+    #define GUIDE_STEP      4
+    #define IS_TILE_GRID    0
+#elif MACONDO_GENESIS
+    // Genesis: 320x224 screen, BG_A scrolls down 16 px (MACO_CAM_Y = 16), so
+    // map/entity logical y = screen y + 16. Layout matches the SNES/Desktop
+    // arena with the ceiling bar at screen y 0..15 and deadline at y 176.
+    #define ARENA_LEFT      64
+    #define ARENA_RIGHT     192
+    #define ARENA_TOP_Y     32
+    #define DEADLINE_Y      192
+    #define ROW_H           14
+    #define BOARD_COL0      4
+    #define BOARD_ROW0      1
+    #define LAUNCHER_X      128
+    #define LAUNCHER_Y      220
+    #define CAT_X           104
+    #define CAT_Y           222
+    #define NEXT_X          176
+    #define NEXT_Y          222
+    #define MAX_FALLING_FX  2
+    #define GUIDE_MAX       4
+    #define GUIDE_STEP      5
+    #define IS_TILE_GRID    0
+#elif MACONDO_PS1
+    // PS1: native 320x240 framebuffer sharing the SNES arena Tiled map/sprites.
+    #define ARENA_LEFT      64
+    #define ARENA_RIGHT     192
+    #define ARENA_TOP_Y     16
+    #define DEADLINE_Y      176
+    #define ROW_H           14
+    #define BOARD_COL0      4
+    #define BOARD_ROW0      1
+    #define LAUNCHER_X      128
+    #define LAUNCHER_Y      204
+    #define CAT_X           104
+    #define CAT_Y           206
+    #define NEXT_X          176
+    #define NEXT_Y          206
+    #define MAX_FALLING_FX  4
+    #define GUIDE_MAX       8
+    #define GUIDE_STEP      4
+    #define IS_TILE_GRID    0
+#else
+    // Desktop: 320x240 using the exact SNES sprites, tiles and arena backdrop!
+    #define ARENA_LEFT      64
+    #define ARENA_RIGHT     192
+    #define ARENA_TOP_Y     16
+    #define DEADLINE_Y      176
+    #define ROW_H           14
+    #define BOARD_COL0      4
+    #define BOARD_ROW0      1
+    #define LAUNCHER_X      128
+    #define LAUNCHER_Y      204
+    #define CAT_X           104
+    #define CAT_Y           206
+    #define NEXT_X          176
+    #define NEXT_Y          206
+    #define MAX_FALLING_FX  4
+    #define GUIDE_MAX       8
+    #define GUIDE_STEP      4
+    #define IS_TILE_GRID    0
+#endif
+
+// Conditional asset declarations by platform
+#if MACONDO_GB
+    ASSET tile   TILE_BUBBLES     "assets/gb/bubble_tiles.png";
+    ASSET tiled  MAP_ARENA        "assets/maps/arena_gb.json";
+    ASSET sprite SPR_BUB_1        "assets/gb/bubble_1.png";
+    ASSET sprite SPR_BUB_2        "assets/gb/bubble_2.png";
+    ASSET sprite SPR_BUB_3        "assets/gb/bubble_3.png";
+    ASSET sprite SPR_BUB_4        "assets/gb/bubble_4.png";
+    ASSET sprite SPR_BUB_5        "assets/gb/bubble_5.png";
+    ASSET sprite SPR_BUB_POP      "assets/gb/bubble_pop.png";
+    ASSET sprite SPR_AIM_DOT      "assets/gb/aim_dot.png";
+    ASSET sprite SPR_CAT_IDLE_0   "assets/gb/cat_idle_0.png";
+    ASSET sprite SPR_CAT_IDLE_1   "assets/gb/cat_idle_1.png";
+    ASSET sprite SPR_CAT_CRANK_0  "assets/gb/cat_crank_0.png";
+    ASSET sprite SPR_CAT_CRANK_1  "assets/gb/cat_crank_1.png";
+    ASSET sprite SPR_CAT_SHOOT    "assets/gb/cat_shoot.png";
+    ASSET sprite SPR_CAT_CHEER_0  "assets/gb/cat_cheer_0.png";
+    ASSET sprite SPR_CAT_CHEER_1  "assets/gb/cat_cheer_1.png";
+    ASSET sprite SPR_CAT_PANIC_0  "assets/gb/cat_panic_0.png";
+    ASSET sprite SPR_CAT_PANIC_1  "assets/gb/cat_panic_1.png";
+    ASSET sprite SPR_CAT_DEFEAT   "assets/gb/cat_defeat.png";
+    ASSET sprite SPR_CAT_VICTORY  "assets/gb/cat_victory.png";
+    ASSET sprite SPR_LAUNCHER_L2  "assets/gb/launcher_l2.png";
+    ASSET sprite SPR_LAUNCHER_L1  "assets/gb/launcher_l1.png";
+    ASSET sprite SPR_LAUNCHER_C   "assets/gb/launcher_center.png";
+    ASSET sprite SPR_LAUNCHER_R1  "assets/gb/launcher_r1.png";
+    ASSET sprite SPR_LAUNCHER_R2  "assets/gb/launcher_r2.png";
+#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+    ASSET tile   TILE_BUBBLES     "assets/ngpc/bubble_tiles.png";
+    ASSET tiled  MAP_ARENA        "assets/maps/arena_ngpc.json";
+    ASSET sprite SPR_BUB_1        "assets/ngpc/bubble_1.png";
+    ASSET sprite SPR_BUB_2        "assets/ngpc/bubble_2.png";
+    ASSET sprite SPR_BUB_3        "assets/ngpc/bubble_3.png";
+    ASSET sprite SPR_BUB_4        "assets/ngpc/bubble_4.png";
+    ASSET sprite SPR_BUB_5        "assets/ngpc/bubble_5.png";
+    ASSET sprite SPR_BUB_POP      "assets/ngpc/bubble_pop.png";
+    ASSET sprite SPR_AIM_DOT      "assets/ngpc/aim_dot.png";
+    ASSET sprite SPR_CAT_IDLE_0   "assets/ngpc/cat_idle_0.png";
+    ASSET sprite SPR_CAT_IDLE_1   "assets/ngpc/cat_idle_1.png";
+    ASSET sprite SPR_CAT_CRANK_0  "assets/ngpc/cat_crank_0.png";
+    ASSET sprite SPR_CAT_CRANK_1  "assets/ngpc/cat_crank_1.png";
+    ASSET sprite SPR_CAT_SHOOT    "assets/ngpc/cat_shoot.png";
+    ASSET sprite SPR_CAT_CHEER_0  "assets/ngpc/cat_cheer_0.png";
+    ASSET sprite SPR_CAT_CHEER_1  "assets/ngpc/cat_cheer_1.png";
+    ASSET sprite SPR_CAT_PANIC_0  "assets/ngpc/cat_panic_0.png";
+    ASSET sprite SPR_CAT_PANIC_1  "assets/ngpc/cat_panic_1.png";
+    ASSET sprite SPR_CAT_DEFEAT   "assets/ngpc/cat_defeat.png";
+    ASSET sprite SPR_CAT_VICTORY  "assets/ngpc/cat_victory.png";
+    ASSET sprite SPR_LAUNCHER_L2  "assets/ngpc/launcher_l2.png";
+    ASSET sprite SPR_LAUNCHER_L1  "assets/ngpc/launcher_l1.png";
+    ASSET sprite SPR_LAUNCHER_C   "assets/ngpc/launcher_center.png";
+    ASSET sprite SPR_LAUNCHER_R1  "assets/ngpc/launcher_r1.png";
+    ASSET sprite SPR_LAUNCHER_R2  "assets/ngpc/launcher_r2.png";
+#elif MACONDO_GBA
+    // GBA: 16-colour NGPC-style 4bpp art + 240x160 arena map (rows 6..14 visible).
+    // Board bubbles, ceiling beam and guide dot are dynamic sprites.
+    ASSET tile   TILE_BUBBLES     "assets/gba/bubble_tiles.png";
+    ASSET tiled  MAP_ARENA        "assets/maps/arena_gba.json";
+    ASSET sprite SPR_BUB_1     "assets/gba/bubble_1.png";
+    ASSET sprite SPR_BUB_2     "assets/gba/bubble_2.png";
+    ASSET sprite SPR_BUB_3     "assets/gba/bubble_3.png";
+    ASSET sprite SPR_BUB_4     "assets/gba/bubble_4.png";
+    ASSET sprite SPR_BUB_5     "assets/gba/bubble_5.png";
+    ASSET sprite SPR_BUB_POP   "assets/gba/bubble_pop.png";
+    ASSET sprite SPR_AIM_DOT   "assets/gba/aim_dot.png";
+    ASSET sprite SPR_CAT_IDLE_0 "assets/gba/cat_idle_0.png";
+    ASSET sprite SPR_CAT_IDLE_1 "assets/gba/cat_idle_1.png";
+    ASSET sprite SPR_CAT_CRANK_0 "assets/gba/cat_crank_0.png";
+    ASSET sprite SPR_CAT_CRANK_1 "assets/gba/cat_crank_1.png";
+    ASSET sprite SPR_CAT_SHOOT "assets/gba/cat_shoot.png";
+    ASSET sprite SPR_CAT_CHEER_0 "assets/gba/cat_cheer_0.png";
+    ASSET sprite SPR_CAT_CHEER_1 "assets/gba/cat_cheer_1.png";
+    ASSET sprite SPR_CAT_PANIC_0 "assets/gba/cat_panic_0.png";
+    ASSET sprite SPR_CAT_PANIC_1 "assets/gba/cat_panic_1.png";
+    ASSET sprite SPR_CAT_DEFEAT "assets/gba/cat_defeat.png";
+    ASSET sprite SPR_CAT_VICTORY "assets/gba/cat_victory.png";
+    ASSET sprite SPR_LAUNCHER_L2 "assets/gba/launcher_l2.png";
+    ASSET sprite SPR_LAUNCHER_L1 "assets/gba/launcher_l1.png";
+    ASSET sprite SPR_LAUNCHER_C "assets/gba/launcher_center.png";
+    ASSET sprite SPR_LAUNCHER_R1 "assets/gba/launcher_r1.png";
+    ASSET sprite SPR_LAUNCHER_R2 "assets/gba/launcher_r2.png";
+    ASSET sprite SPR_CEIL      "assets/gba/ceiling_tile.png";
+#elif MACONDO_GENESIS
+    // Genesis: 16-colour 4bpp art + 320x224 arena map (scrolled down 16 px).
+    // Board bubbles, ceiling beam and guide dots are dynamic sprites.
+    ASSET tile   TILE_BUBBLES     "assets/genesis/bubble_tiles.png";
+    ASSET tiled  MAP_ARENA        "assets/maps/arena_genesis.json";
+    ASSET sprite SPR_BUB_1     "assets/genesis/bubble_1.png";
+    ASSET sprite SPR_BUB_2     "assets/genesis/bubble_2.png";
+    ASSET sprite SPR_BUB_3     "assets/genesis/bubble_3.png";
+    ASSET sprite SPR_BUB_4     "assets/genesis/bubble_4.png";
+    ASSET sprite SPR_BUB_5     "assets/genesis/bubble_5.png";
+    ASSET sprite SPR_BUB_POP   "assets/genesis/bubble_pop.png";
+    ASSET sprite SPR_AIM_DOT   "assets/genesis/aim_dot.png";
+    ASSET sprite SPR_CAT_IDLE_0 "assets/genesis/cat_idle_0.png";
+    ASSET sprite SPR_CAT_IDLE_1 "assets/genesis/cat_idle_1.png";
+    ASSET sprite SPR_CAT_CRANK_0 "assets/genesis/cat_crank_0.png";
+    ASSET sprite SPR_CAT_CRANK_1 "assets/genesis/cat_crank_1.png";
+    ASSET sprite SPR_CAT_SHOOT "assets/genesis/cat_shoot.png";
+    ASSET sprite SPR_CAT_CHEER_0 "assets/genesis/cat_cheer_0.png";
+    ASSET sprite SPR_CAT_CHEER_1 "assets/genesis/cat_cheer_1.png";
+    ASSET sprite SPR_CAT_PANIC_0 "assets/genesis/cat_panic_0.png";
+    ASSET sprite SPR_CAT_PANIC_1 "assets/genesis/cat_panic_1.png";
+    ASSET sprite SPR_CAT_DEFEAT "assets/genesis/cat_defeat.png";
+    ASSET sprite SPR_CAT_VICTORY "assets/genesis/cat_victory.png";
+    ASSET sprite SPR_LAUNCHER_L2 "assets/genesis/launcher_l2.png";
+    ASSET sprite SPR_LAUNCHER_L1 "assets/genesis/launcher_l1.png";
+    ASSET sprite SPR_LAUNCHER_C "assets/genesis/launcher_center.png";
+    ASSET sprite SPR_LAUNCHER_R1 "assets/genesis/launcher_r1.png";
+    ASSET sprite SPR_LAUNCHER_R2 "assets/genesis/launcher_r2.png";
+    ASSET sprite SPR_CEIL      "assets/genesis/ceiling_tile.png";
+#elif MACONDO_PS1
+    // PS1: reuses the SNES 23-tile arena map (320x240 top-left view) and sprites.
+    ASSET tile   TILE_BUBBLES     "assets/snes/bubble_tiles.png";
+    ASSET tiled  MAP_ARENA        "assets/maps/arena_snes.json";
+    ASSET sprite SPR_BUB_1     "assets/snes/bubble_1.png";
+    ASSET sprite SPR_BUB_2     "assets/snes/bubble_2.png";
+    ASSET sprite SPR_BUB_3     "assets/snes/bubble_3.png";
+    ASSET sprite SPR_BUB_4     "assets/snes/bubble_4.png";
+    ASSET sprite SPR_BUB_5     "assets/snes/bubble_5.png";
+    ASSET sprite SPR_BUB_POP   "assets/snes/bubble_pop.png";
+    ASSET sprite SPR_AIM_DOT   "assets/snes/aim_dot.png";
+    ASSET sprite SPR_CAT_IDLE_0 "assets/snes/cat_idle_0.png";
+    ASSET sprite SPR_CAT_IDLE_1 "assets/snes/cat_idle_1.png";
+    ASSET sprite SPR_CAT_CRANK_0 "assets/snes/cat_crank_0.png";
+    ASSET sprite SPR_CAT_CRANK_1 "assets/snes/cat_crank_1.png";
+    ASSET sprite SPR_CAT_SHOOT "assets/snes/cat_shoot.png";
+    ASSET sprite SPR_CAT_CHEER_0 "assets/snes/cat_cheer_0.png";
+    ASSET sprite SPR_CAT_CHEER_1 "assets/snes/cat_cheer_1.png";
+    ASSET sprite SPR_CAT_PANIC_0 "assets/snes/cat_panic_0.png";
+    ASSET sprite SPR_CAT_PANIC_1 "assets/snes/cat_panic_1.png";
+    ASSET sprite SPR_CAT_DEFEAT "assets/snes/cat_defeat.png";
+    ASSET sprite SPR_CAT_VICTORY "assets/snes/cat_victory.png";
+    ASSET sprite SPR_LAUNCHER_L2 "assets/snes/launcher_l2.png";
+    ASSET sprite SPR_LAUNCHER_L1 "assets/snes/launcher_l1.png";
+    ASSET sprite SPR_LAUNCHER_C "assets/snes/launcher_center.png";
+    ASSET sprite SPR_LAUNCHER_R1 "assets/snes/launcher_r1.png";
+    ASSET sprite SPR_LAUNCHER_R2 "assets/snes/launcher_r2.png";
+    ASSET sprite SPR_CEIL      "assets/snes/ceiling_tile.png";
+#elif !MACO_FULL_ARRAYS || MACONDO_PS1
+    // SNES/NeoGeo/Jaguar/PS1/Phase targets use the static Tiled arena map.
+    ASSET tile   TILE_BUBBLES     "assets/snes/bubble_tiles.png";
+    ASSET tiled  MAP_ARENA        "assets/maps/arena_snes.json";
+    ASSET sprite SPR_BUB_1        "assets/snes/bubble_1.png";
+    ASSET sprite SPR_BUB_2        "assets/snes/bubble_2.png";
+    ASSET sprite SPR_BUB_3        "assets/snes/bubble_3.png";
+    ASSET sprite SPR_BUB_4        "assets/snes/bubble_4.png";
+    ASSET sprite SPR_BUB_5        "assets/snes/bubble_5.png";
+    ASSET sprite SPR_BUB_POP      "assets/snes/bubble_pop.png";
+    ASSET sprite SPR_AIM_DOT      "assets/snes/aim_dot.png";
+    ASSET sprite SPR_CAT_IDLE_0   "assets/snes/cat_idle_0.png";
+    ASSET sprite SPR_CAT_IDLE_1   "assets/snes/cat_idle_1.png";
+    ASSET sprite SPR_CAT_CRANK_0  "assets/snes/cat_crank_0.png";
+    ASSET sprite SPR_CAT_CRANK_1  "assets/snes/cat_crank_1.png";
+    ASSET sprite SPR_CAT_SHOOT    "assets/snes/cat_shoot.png";
+    ASSET sprite SPR_CAT_CHEER_0  "assets/snes/cat_cheer_0.png";
+    ASSET sprite SPR_CAT_CHEER_1  "assets/snes/cat_cheer_1.png";
+    ASSET sprite SPR_CAT_PANIC_0  "assets/snes/cat_panic_0.png";
+    ASSET sprite SPR_CAT_PANIC_1  "assets/snes/cat_panic_1.png";
+    ASSET sprite SPR_CAT_DEFEAT   "assets/snes/cat_defeat.png";
+    ASSET sprite SPR_CAT_VICTORY  "assets/snes/cat_victory.png";
+    ASSET sprite SPR_LAUNCHER_L2  "assets/snes/launcher_l2.png";
+    ASSET sprite SPR_LAUNCHER_L1  "assets/snes/launcher_l1.png";
+    ASSET sprite SPR_LAUNCHER_C   "assets/snes/launcher_center.png";
+    ASSET sprite SPR_LAUNCHER_R1  "assets/snes/launcher_r1.png";
+    ASSET sprite SPR_LAUNCHER_R2  "assets/snes/launcher_r2.png";
+    ASSET sprite SPR_CEIL         "assets/snes/ceiling_tile.png";
+#else
+    // Desktop shares the exact SNES sprites plus the pre-rendered SNES arena backdrop.
+    // No Tiled asset is declared on Desktop: the runtime draws SPR_ARENA_BG directly.
+    ASSET sprite SPR_ARENA_BG     "assets/snes/arena_bg.png";
+    ASSET sprite SPR_BUB_1        "assets/snes/bubble_1.png";
+    ASSET sprite SPR_BUB_2        "assets/snes/bubble_2.png";
+    ASSET sprite SPR_BUB_3        "assets/snes/bubble_3.png";
+    ASSET sprite SPR_BUB_4        "assets/snes/bubble_4.png";
+    ASSET sprite SPR_BUB_5        "assets/snes/bubble_5.png";
+    ASSET sprite SPR_BUB_POP      "assets/snes/bubble_pop.png";
+    ASSET sprite SPR_AIM_DOT      "assets/snes/aim_dot.png";
+    ASSET sprite SPR_CAT_IDLE_0   "assets/snes/cat_idle_0.png";
+    ASSET sprite SPR_CAT_IDLE_1   "assets/snes/cat_idle_1.png";
+    ASSET sprite SPR_CAT_CRANK_0  "assets/snes/cat_crank_0.png";
+    ASSET sprite SPR_CAT_CRANK_1  "assets/snes/cat_crank_1.png";
+    ASSET sprite SPR_CAT_SHOOT    "assets/snes/cat_shoot.png";
+    ASSET sprite SPR_CAT_CHEER_0  "assets/snes/cat_cheer_0.png";
+    ASSET sprite SPR_CAT_CHEER_1  "assets/snes/cat_cheer_1.png";
+    ASSET sprite SPR_CAT_PANIC_0  "assets/snes/cat_panic_0.png";
+    ASSET sprite SPR_CAT_PANIC_1  "assets/snes/cat_panic_1.png";
+    ASSET sprite SPR_CAT_DEFEAT   "assets/snes/cat_defeat.png";
+    ASSET sprite SPR_CAT_VICTORY  "assets/snes/cat_victory.png";
+    ASSET sprite SPR_LAUNCHER_L2  "assets/snes/launcher_l2.png";
+    ASSET sprite SPR_LAUNCHER_L1  "assets/snes/launcher_l1.png";
+    ASSET sprite SPR_LAUNCHER_C   "assets/snes/launcher_center.png";
+    ASSET sprite SPR_LAUNCHER_R1  "assets/snes/launcher_r1.png";
+    ASSET sprite SPR_LAUNCHER_R2  "assets/snes/launcher_r2.png";
+    ASSET sprite SPR_CEIL         "assets/snes/ceiling_tile.png";
+#endif
+
+// Audio assets: .m8t chiptune cues for tone ports, PCM WAV for PCM-only ports.
+#if BPN_SINGLE_SFX
+// Single hardware SFX channel on these native tone backends (all SFX macros alias 40).
+ASSET sound SFX_SHOOT     "assets/audio/pop.m8t";
+ASSET music MUSIC_THEME   "assets/audio/theme.m8t";
+#elif !MACONDO_SOUND_M8T
+ASSET sound SFX_SHOOT     "assets/audio/shoot.wav";
+ASSET sound SFX_BOUNCE    "assets/audio/bounce.wav";
+ASSET sound SFX_POP       "assets/audio/pop.wav";
+ASSET sound SFX_AVALANCHE "assets/audio/avalanche.wav";
+ASSET sound SFX_CAT_CHEER "assets/audio/cat_cheer.wav";
+ASSET sound SFX_CEILING   "assets/audio/ceiling.wav";
+ASSET sound SFX_CLEAR     "assets/audio/clear.wav";
+ASSET sound SFX_GAMEOVER  "assets/audio/gameover.wav";
+ASSET music MUSIC_THEME   "assets/audio/theme.wav";
+#else
+ASSET sound SFX_SHOOT     "assets/audio/shoot.m8t";
+ASSET sound SFX_BOUNCE    "assets/audio/bounce.m8t";
+ASSET sound SFX_POP       "assets/audio/pop.m8t";
+ASSET sound SFX_AVALANCHE "assets/audio/avalanche.m8t";
+ASSET sound SFX_CAT_CHEER "assets/audio/cat_cheer.m8t";
+ASSET sound SFX_CEILING   "assets/audio/ceiling.m8t";
+ASSET sound SFX_CLEAR     "assets/audio/clear.m8t";
+ASSET sound SFX_GAMEOVER  "assets/audio/gameover.m8t";
+ASSET music MUSIC_THEME   "assets/audio/theme.m8t";
+#endif

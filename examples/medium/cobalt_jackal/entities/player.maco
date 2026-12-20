@@ -1,4 +1,4 @@
-﻿// COBALT JACKAL - player controller (60 Hz custom platform physics).
+// COBALT JACKAL - player controller (60 Hz custom platform physics).
 //
 // Persistent player fields live in config/game_state.maco.  Scratch slots
 // used here:

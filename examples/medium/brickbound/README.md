@@ -29,12 +29,12 @@ Ver [GAMEPLAY.md](GAMEPLAY.md) para controles, reglas y detalles de física.
 | Destino | Sprites / tiles | Mapa | Audio | Texto / HUD |
 |---|---|---|---|---|
 | Escritorio (`256×240`) | `assets/*.bmp`, `assets/tiles.png` | Mapa de script 40×15 | `.wav` + fuente `default.ttf` | Píxeles reales |
-| NES (`256×240`) | `assets/*.bmp`, `assets/tiles.png` | `maps/level.json` estático | `.m8t` | Píxeles NES con HUD fijo |
-| SNES (`256×224` desde 320×240 virtual) | `assets/*.bmp`, `assets/tiles.png` | `maps/level.json` estático | `.m8t` → BRR | Grilla virtual 320×240 |
-| Game Boy (`160×144`) | `assets/gb/*.bmp`, `assets/gb/tiles.png` monocromo | `maps/level_gb.json` | `.m8t` | Grilla virtual 320×240 (20 columnas) |
-| Game Boy Advance (`240×160`) | `assets/*.bmp`, `assets/tiles.png` | `maps/level.json` estático + overlay de bloques usados/rotos | `.m8t` | Ventana inferior (`CAM_Y=80`) en grilla 30×20 de 8×8 |
-| PlayStation (`320×240`) | `assets/*.bmp`, `assets/tiles.png` vía Tiled | `maps/level.json` + mapa de script | `.wav` → SPU ADPCM | Píxeles nativos 320×240 con fuente SDK 8×8 |
-| Neo Geo Pocket Color (`160×152`) | `assets/*.bmp`, `assets/tiles.png` | `maps/level.json` | `.m8t` | Píxeles nativos 160×152 |
+| NES (`256×240`) | `assets/*.bmp`, `assets/tiles.png` | `assets/maps/level.json` estático | `.m8t` | Píxeles NES con HUD fijo |
+| SNES (`256×224` desde 320×240 virtual) | `assets/*.bmp`, `assets/tiles.png` | `assets/maps/level.json` estático | `.m8t` → BRR | Grilla virtual 320×240 |
+| Game Boy (`160×144`) | `assets/gb/*.bmp`, `assets/gb/tiles.png` monocromo | `assets/maps/level_gb.json` | `.m8t` | Grilla virtual 320×240 (20 columnas) |
+| Game Boy Advance (`240×160`) | `assets/*.bmp`, `assets/tiles.png` | `assets/maps/level.json` estático + overlay de bloques usados/rotos | `.m8t` | Ventana inferior (`CAM_Y=80`) en grilla 30×20 de 8×8 |
+| PlayStation (`320×240`) | `assets/*.bmp`, `assets/tiles.png` vía Tiled | `assets/maps/level.json` + mapa de script | `.wav` → SPU ADPCM | Píxeles nativos 320×240 con fuente SDK 8×8 |
+| Neo Geo Pocket Color (`160×152`) | `assets/*.bmp`, `assets/tiles.png` | `assets/maps/level.json` | `.m8t` | Píxeles nativos 160×152 |
 
 Código específico de plataforma incluido:
 

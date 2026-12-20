@@ -125,7 +125,10 @@ def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
         '    DATA: load = FIXED, run = RAM, type = rw, define = yes;',
         '    VECTORS: load = VECTORS, type = ro;',
         '    SAMPLES: load = DMC, type = ro, optional = yes;',
-        '    BSS: load = RAM, type = bss, define = yes;',
+        # The MMC3 code-banked profile owns 8 KiB PRG-RAM at $6000-$7FFF.
+        # Keeping BSS there leaves the 2 KiB internal RAM for DATA and the
+        # 6502 stack, so larger scripts with map-overlay tables still fit.
+        '    BSS: load = PRGRAM, type = bss, define = yes;',
         '    PRGRAM: load = PRGRAM, type = bss, optional = yes;',
         '    HEAP: load = RAM, type = bss, optional = yes;',
         '    ZEROPAGE: load = ZP, type = zp;',
@@ -161,7 +164,17 @@ def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=Fal
 
 def _assemble_neslib(folder, neslib, assembler, env, cwd):
     from build_port import prepare_neslib_native_audio
-    crt = prepare_neslib_native_audio(neslib, folder, disable_famitone=True, error_cls=ValueError)
+    crt = Path(prepare_neslib_native_audio(neslib, folder, disable_famitone=True, error_cls=ValueError))
+    # BSS lives in MMC3 PRG-RAM ($6000-$7FFF), so enable it before cc65's
+    # zerobss startup loop clears that segment. Also declare the 8 KiB
+    # PRG-RAM bank in the iNES header for emulators that inspect byte 8.
+    text = crt.read_text(encoding='ascii')
+    if text.count('jsr\tzerobss') != 1 or text.count('.res 8,0') != 1:
+        raise ValueError('NES code banking: unsupported neslib crt0 startup layout')
+    text = text.replace('    jsr\tzerobss',
+                        '    lda #$80\n    sta $A001\n    jsr\tzerobss', 1)
+    text = text.replace('.res 8,0', '.byte 1\n\t.res 7,0', 1)
+    crt.write_text(text, encoding='ascii')
     _run([assembler, '-t', 'nes', '-I', folder, '-o', folder / 'crt0.o', crt], cwd, env,
          'NES code banking: crt0 assembly failed')
 
@@ -170,7 +183,7 @@ def _validate(image, map_text, total_banks, placement, sizes, gfx_bank=None,
               map_bank=None, level_count=0):
     if len(image) != 16 + total_banks * BANK:
         raise ValueError('NES code banking: PRG image length does not match its header')
-    header = bytes((0x4e, 0x45, 0x53, 0x1a, total_banks // 2, 0, 0x41, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    header = bytes((0x4e, 0x45, 0x53, 0x1a, total_banks // 2, 0, 0x41, 0, 1, 0, 0, 0, 0, 0, 0, 0))
     if image[:16] != header:
         raise ValueError('NES code banking: invalid iNES header or mapper')
     section = map_text.split('Segment list:', 1)[1].split('Exports list', 1)[0]
@@ -304,6 +317,12 @@ def build_code_banked(config, source, pcode, staged, build_directory):
                                   level_tilesets=True)
         level_tilesets = True
         print('NES: banked level profile: per-level tilesets and maps.', flush=True)
+    if translator.uses_map_overlay:
+        # NES_FAST_PLAT is disabled for map-overlay builds, so the fixed-window
+        # solid bitmaps are dead weight in RODATA (120 bytes per map).
+        asset_text = asset_text.replace('#define MACO_NES_SOLID_BITS 1\n', '')
+        asset_text = asset_text.replace('#define maco_solid_bits_1 maco_solid_bits_0\n', '')
+        asset_text = re.sub(r'static const uint8_t maco_solid_bits_\d+\[\d+\] = \{[^}]*\};\n', '', asset_text)
     (folder / 'maco_assets.h').write_text(asset_text, encoding='ascii')
     (folder / 'game.c').write_text(
         '#include "maco_config.h"\n#pragma rodata-name(push, "GAMEDATA")\n'
@@ -472,8 +491,53 @@ def build_code_banked(config, source, pcode, staged, build_directory):
     objects.append(folder / 'game.o')
     image_path = folder / 'game.nes'
     map_path = folder / 'game.map'
-    _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
-          *objects], config.root, env, 'NES code banking: link failed')
+    try:
+        _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
+              *objects], config.root, env, 'NES code banking: link failed')
+    except ValueError as link_error:
+        message = str(link_error)
+        if '-Oirs' not in compile_args or ('FIXED' not in message and 'GAME' not in message
+                                            and 'R6 bank 0' not in message
+                                            and 'fixed window' not in message):
+            raise
+        # cc65's -Oi inlines runtime helpers at every call site; dropping -i
+        # keeps identical semantics while freeing hundreds of bytes in GAME/FIXED.
+        print('NES code banking: GAME/FIXED overflow with -Oirs; retrying with -Ors.', flush=True)
+        compact_args = ['-Ors' if arg == '-Oirs' else arg for arg in compile_args]
+        _run([*compact_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
+             'NES code banking: compact C compilation failed')
+        _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
+             config.root, env, 'NES code banking: compact assembly failed')
+        final_sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
+        all_segments = {name: final_sizes.get(name, 0) for name in all_segments}
+        banks, placement = _pack(all_segments)
+        if level_tilesets:
+            required = len(banks) + 2
+        else:
+            gfx_bank = len(banks) + 1
+            map_bank = len(banks) + 2
+            required = 1 + len(banks) + 2 + 2
+        total_banks = 8
+        while total_banks < required:
+            total_banks *= 2
+        if total_banks > MAX_BANKS:
+            raise ValueError('NES code banking: compact PRG exceeds 512 KiB') from link_error
+        (folder / 'maco_config.h').write_text(
+            _config_header(translator, gfx_bank or 1, map_bank or 2, map_count, level_tilesets),
+            encoding='ascii')
+        _run([*compact_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
+             'NES code banking: compact final C compilation failed')
+        _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
+             config.root, env, 'NES code banking: compact final assembly failed')
+        final_sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
+        _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank)
+        thunks.write_text(emit_event_thunks(
+            [EventThunk(f'maco_thunk_{event}', f'ev_{event}', placement[f'E_{event}'][0])
+             for event in events], segment='CODE'), encoding='ascii')
+        _run([assembler, '-t', 'nes', '-o', folder / 'thunks.o', thunks], config.root, env,
+             'NES code banking: compact thunk assembly failed')
+        _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
+              *objects], config.root, env, 'NES code banking: compact link failed')
     image = image_path.read_bytes()
     map_text = map_path.read_text(encoding='ascii', errors='replace')
     layout = _validate(image, map_text, total_banks, placement, final_sizes, gfx_bank,

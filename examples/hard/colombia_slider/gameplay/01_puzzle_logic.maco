@@ -1,0 +1,595 @@
+// Colombia Slider - 01: Puzzle matrix logic, inversion-safe shuffle, and
+// platform-specific board rendering (Desktop scripted map, GB/NGPC map overlay,
+// SNES OAM tile sprites). All FUNCTION blocks live before ENTITY and WORLD.
+
+FUNCTION reserve_platform_blueprint() {
+    // Claims blueprint slot 0 for never-spawned PlatformGuard so the engine's
+    // built-in platformer physics never hijack TileCursor/SlidingPiece/SparkleFX.
+    destroy_entities(PlatformGuard);
+}
+
+FUNCTION puzzle_init_goal() {
+    tmp_n = grid_mode * grid_mode;
+    tmp_i = 0;
+    while (tmp_i < tmp_n) {
+        goal_board[tmp_i] = tmp_i;
+        tmp_i += 1;
+    }
+}
+
+FUNCTION puzzle_find_empty() {
+    tmp_n = grid_mode * grid_mode;
+    tmp_v = tmp_n - 1;
+    empty_idx = tmp_v;
+    tmp_i = 0;
+    while (tmp_i < tmp_n) {
+        if (board[tmp_i] == tmp_v) {
+            empty_idx = tmp_i;
+            return;
+        }
+        tmp_i += 1;
+    }
+}
+
+FUNCTION puzzle_check_solved() {
+    // Output: tmp_ok = 1 if every tile sits in its solved index.
+    tmp_n = grid_mode * grid_mode;
+    tmp_ok = 1;
+    tmp_i = 0;
+    while (tmp_i < tmp_n) {
+        if (board[tmp_i] != goal_board[tmp_i]) {
+            tmp_ok = 0;
+            return;
+        }
+        tmp_i += 1;
+    }
+}
+
+FUNCTION puzzle_shuffle_valid() {
+    // Applies 20 valid random reverse moves from current board (100% solvable).
+    // Uses frame_tick entropy mixed into the engine PRNG.
+    tmp_n = grid_mode * grid_mode;
+    tmp_i = 0;
+    tmp_v = -1;
+    tmp_ok = frame_tick + current_level * 73 + moves * 17 + 1234;
+    while (tmp_i < 20) {
+        tmp_r = empty_idx / grid_mode;
+        tmp_c = empty_idx % grid_mode;
+        tmp_ok = (tmp_ok * 73 + 19) % 409;
+        tmp_p = (tmp_ok / 4) % 4;
+        tmp_idx = -1;
+        if (tmp_p == 0) {
+            if (tmp_r > 0) {
+                tmp_idx = empty_idx - grid_mode;
+            }
+        }
+        if (tmp_p == 1) {
+            if (tmp_r < grid_mode - 1) {
+                tmp_idx = empty_idx + grid_mode;
+            }
+        }
+        if (tmp_p == 2) {
+            if (tmp_c > 0) {
+                tmp_idx = empty_idx - 1;
+            }
+        }
+        if (tmp_p == 3) {
+            if (tmp_c < grid_mode - 1) {
+                tmp_idx = empty_idx + 1;
+            }
+        }
+        if (tmp_idx >= 0) {
+            if (tmp_idx != tmp_v) {
+                tmp_tile = board[tmp_idx];
+                board[tmp_idx] = board[empty_idx];
+                board[empty_idx] = tmp_tile;
+                tmp_v = empty_idx;
+                empty_idx = tmp_idx;
+                tmp_i += 1;
+            }
+        }
+    }
+    call(puzzle_check_solved);
+    if (tmp_ok == 1) {
+        // Ensure at least one move from solved
+        if ((empty_idx % grid_mode) > 0) {
+            tmp_idx = empty_idx - 1;
+        } else {
+            tmp_idx = empty_idx + 1;
+        }
+        tmp_tile = board[tmp_idx];
+        board[tmp_idx] = board[empty_idx];
+        board[empty_idx] = tmp_tile;
+        empty_idx = tmp_idx;
+    }
+    moves = 0;
+    timer_sec = 0;
+    frame_tick = 0;
+    board_dirty = 1;
+}
+
+FUNCTION puzzle_start_level() {
+    call(puzzle_init_goal);
+    call(puzzle_load_seed);
+    if (slide_step == 1) {
+        call(puzzle_shuffle_valid);
+    }
+    moves = 0;
+    timer_sec = 0;
+    frame_tick = 0;
+    show_hint = 0;
+    slide_active = 0;
+    cursor_col = empty_idx % grid_mode;
+    cursor_row = empty_idx / grid_mode;
+    // Place cursor initially on an adjacent movable piece
+    if (cursor_col > 0) {
+        cursor_col -= 1;
+    } else {
+        cursor_col += 1;
+    }
+#if CS_TIER_DESKTOP
+    call(update_dest_name);
+#endif
+    destroy_entities(SlidingPiece);
+    destroy_entities(SparkleFX);
+    board_dirty = 1;
+    game_state = STATE_PLAYING;
+}
+
+FUNCTION puzzle_try_slide() {
+    // Attempts to slide piece under (cursor_col, cursor_row) into empty_idx.
+    if (slide_active == 1) {
+        return;
+    }
+    tmp_idx = cursor_row * grid_mode + cursor_col;
+    if (tmp_idx == empty_idx) {
+#if MACONDO_SOUND_M8T
+        play_sound(SFX_BUMP);
+#endif
+        return;
+    }
+    tmp_r = empty_idx / grid_mode;
+    tmp_c = empty_idx % grid_mode;
+    tmp_ox = abs(cursor_col - tmp_c);
+    tmp_oy = abs(cursor_row - tmp_r);
+    if ((tmp_ox + tmp_oy) != 1) {
+#if MACONDO_SOUND_M8T
+        play_sound(SFX_BUMP);
+#endif
+        return;
+    }
+    slide_from_idx = tmp_idx;
+    slide_to_idx = empty_idx;
+    slide_piece = board[tmp_idx];
+    slide_dx = tmp_c - cursor_col;
+    slide_dy = tmp_r - cursor_row;
+    slide_anim = 0;
+    slide_active = 1;
+#if MACONDO_SOUND_M8T
+    play_sound(SFX_SLIDE);
+#endif
+    spawn(SlidingPiece, 0, 0);
+    board_dirty = 1;
+}
+
+FUNCTION puzzle_commit_slide() {
+    // Called by SlidingPiece on animation frame 4 to swap tiles and check victory.
+    tmp_tile = board[slide_from_idx];
+    board[slide_from_idx] = board[slide_to_idx];
+    board[slide_to_idx] = tmp_tile;
+    empty_idx = slide_from_idx;
+    moves += 1;
+    slide_active = 0;
+    board_dirty = 1;
+    call(puzzle_check_solved);
+    if (tmp_ok == 1) {
+        tmp_v = best_moves[current_level];
+        if (tmp_v == 0) {
+            best_moves[current_level] = moves;
+        } else {
+            if (moves < tmp_v) {
+                best_moves[current_level] = moves;
+            }
+        }
+        if (current_level + 1 >= unlocked_level) {
+            if (unlocked_level < TOTAL_LEVELS) {
+                unlocked_level = current_level + 2;
+                if (unlocked_level > TOTAL_LEVELS) {
+                    unlocked_level = TOTAL_LEVELS;
+                }
+                save_var(unlocked_level);
+            }
+        }
+#if MACONDO_SOUND_M8T
+        play_sound(SFX_WIN);
+#endif
+        show_hint = 0;
+        game_state = STATE_CLEAR;
+        state_timer = 180;
+        spawn(SparkleFX, 0, 0);
+        spawn(SparkleFX, 1, 0);
+    }
+}
+
+#if CS_TIER_DESKTOP
+FUNCTION draw_desktop_frame() {
+    map_create(20, 15, TILE_BG);
+    // Decorative Andean border framing the 192x192 board (cols 2..13, rows 2..13)
+    tmp_c = 1;
+    while (tmp_c <= 14) {
+        map_set(tmp_c, 1, TILE_BORDER);
+        map_set(tmp_c, 14, TILE_BORDER);
+        tmp_c += 1;
+    }
+    tmp_r = 2;
+    while (tmp_r <= 13) {
+        map_set(1, tmp_r, TILE_BORDER);
+        map_set(14, tmp_r, TILE_BORDER);
+        tmp_r += 1;
+    }
+    map_set(1, 1, TILE_ACCENT);
+    map_set(14, 1, TILE_ACCENT);
+    map_set(1, 14, TILE_ACCENT);
+    map_set(14, 14, TILE_ACCENT);
+}
+
+FUNCTION puzzle_render_desktop() {
+    // Draws full 192x192 landscape (12x12 tiles of 16x16) onto cols 2..13, rows 2..13.
+    // Mode 4x4: 3x3 tiles/piece (48x48 px). Mode 3x3: 4x4 tiles/piece (64x64 px).
+    tmp_n = 12 / grid_mode;
+    tmp_v = grid_mode * grid_mode - 1;
+    tmp_r = 0;
+    while (tmp_r < grid_mode) {
+        tmp_c = 0;
+        while (tmp_c < grid_mode) {
+            tmp_idx = tmp_r * grid_mode + tmp_c;
+            if (show_hint == 1) {
+                tmp_piece = tmp_idx;
+            } else {
+                if (game_state == STATE_CLEAR) {
+                    tmp_piece = tmp_idx;
+                } else {
+                    if (game_state == STATE_GALLERY) {
+                        tmp_piece = tmp_idx;
+                    } else {
+                        if (game_state == STATE_TITLE) {
+                            tmp_piece = tmp_idx;
+                        } else {
+                            if (game_state == STATE_SELECT) {
+                                tmp_piece = tmp_idx;
+                            } else {
+                                tmp_piece = board[tmp_idx];
+                            }
+                        }
+                    }
+                }
+            }
+            tmp_ox = 0;
+            if (slide_active == 1) {
+                if (show_hint == 0) {
+                    if (tmp_idx == slide_from_idx) {
+                        tmp_ox = 1;
+                    }
+                }
+            }
+            tmp_src_x = (tmp_piece % grid_mode) * tmp_n;
+            tmp_src_y = (tmp_piece / grid_mode) * tmp_n;
+            tmp_gy = 0;
+            while (tmp_gy < tmp_n) {
+                tmp_gx = 0;
+                while (tmp_gx < tmp_n) {
+                    if (tmp_piece == tmp_v) {
+                        tmp_ok = 0;
+                        if (show_hint == 1) {
+                            tmp_ok = 1;
+                        }
+                        if (game_state != STATE_PLAYING) {
+                            tmp_ok = 1;
+                        }
+                        if (tmp_ok == 1) {
+                            tmp_tile = 1 + current_level * 144 + (tmp_src_y + tmp_gy) * 12 + (tmp_src_x + tmp_gx);
+                        } else {
+                            tmp_tile = TILE_EMPTY;
+                        }
+                    } else {
+                        if (tmp_ox == 1) {
+                            tmp_tile = TILE_EMPTY;
+                        } else {
+                            tmp_tile = 1 + current_level * 144 + (tmp_src_y + tmp_gy) * 12 + (tmp_src_x + tmp_gx);
+                        }
+                    }
+                    map_set(BOARD_COL0 + tmp_c * tmp_n + tmp_gx, BOARD_ROW0 + tmp_r * tmp_n + tmp_gy, tmp_tile);
+                    tmp_gx += 1;
+                }
+                tmp_gy += 1;
+            }
+            tmp_c += 1;
+        }
+        tmp_r += 1;
+    }
+    // Desktop slide animation: draw the moving piece's real artwork shifted
+    // in 16px tile steps from its source cell into the empty destination cell,
+    // on top of the already-erased source slot and destination gap.
+    if (slide_active == 1) {
+        if (show_hint == 0) {
+            if (game_state == STATE_PLAYING) {
+                tmp_n = 12 / grid_mode;
+                tmp_c = slide_from_idx % grid_mode;
+                tmp_r = slide_from_idx / grid_mode;
+                tmp_src_x = (slide_piece % grid_mode) * tmp_n;
+                tmp_src_y = (slide_piece / grid_mode) * tmp_n;
+                tmp_gy = 0;
+                while (tmp_gy < tmp_n) {
+                    tmp_gx = 0;
+                    while (tmp_gx < tmp_n) {
+                        tmp_tile = 1 + current_level * 144 + (tmp_src_y + tmp_gy) * 12 + (tmp_src_x + tmp_gx);
+                        tmp_ox = BOARD_COL0 + tmp_c * tmp_n + slide_dx * slide_anim + tmp_gx;
+                        tmp_ok = BOARD_ROW0 + tmp_r * tmp_n + slide_dy * slide_anim + tmp_gy;
+                        map_set(tmp_ox, tmp_ok, tmp_tile);
+                        tmp_gx += 1;
+                    }
+                    tmp_gy += 1;
+                }
+            }
+        }
+    }
+    board_dirty = 0;
+}
+#endif
+
+#if IS_OVERLAY_PORT
+FUNCTION stride_sample_6() {
+    // Maps 0..5 -> {0, 1, 3, 4, 6, 7} so 3x3 mode preserves full landmark framing.
+    // Input: tmp_v (0..5) -> Output: tmp_v (0..7)
+    if (tmp_v == 2) {
+        tmp_v = 3;
+        return;
+    }
+    if (tmp_v == 3) {
+        tmp_v = 4;
+        return;
+    }
+    if (tmp_v == 4) {
+        tmp_v = 6;
+        return;
+    }
+    if (tmp_v == 5) {
+        tmp_v = 7;
+    }
+}
+
+FUNCTION puzzle_render_overlay() {
+    // Patches ONLY the 64 board cells (cols 1..8, rows 7..14) on GB & NGPC.
+    // Mode 4x4: 8x8 metatiles (32x32 pieces). Mode 3x3: centered 6x6 (32x32 pieces).
+    tmp_v = grid_mode * grid_mode - 1;
+    tmp_ok = 0;
+    if (show_hint == 1) {
+        tmp_ok = 1;
+    }
+    if (game_state != STATE_PLAYING) {
+        tmp_ok = 1;
+    }
+    if (grid_mode == 3) {
+        // Fill outer ring of the 8x8 box with gallery border tile
+        if (tmp_ok == 0) {
+            tmp_i = 0;
+            while (tmp_i < 8) {
+                map_set(BOARD_COL0 + tmp_i, BOARD_ROW0, TILE_BORDER);
+                map_set(BOARD_COL0 + tmp_i, BOARD_ROW0 + 7, TILE_BORDER);
+                map_set(BOARD_COL0, BOARD_ROW0 + tmp_i, TILE_BORDER);
+                map_set(BOARD_COL0 + 7, BOARD_ROW0 + tmp_i, TILE_BORDER);
+                tmp_i += 1;
+            }
+        } else {
+            // In preview/title/select/clear show full 8x8 crisp landmark!
+            tmp_r = 0;
+            while (tmp_r < 8) {
+                tmp_c = 0;
+                while (tmp_c < 8) {
+                    tmp_idx = tmp_r * 8 + tmp_c;
+                    call(get_level_tile);
+                    map_set(BOARD_COL0 + tmp_c, BOARD_ROW0 + tmp_r, tmp_tile);
+                    tmp_c += 1;
+                }
+                tmp_r += 1;
+            }
+            board_dirty = 0;
+            return;
+        }
+        tmp_r = 0;
+        while (tmp_r < 3) {
+            tmp_c = 0;
+            while (tmp_c < 3) {
+                tmp_piece = board[tmp_r * 3 + tmp_c];
+                tmp_ox = 0;
+                if (slide_active == 1) {
+                    if ((tmp_r * 3 + tmp_c) == slide_from_idx) {
+                        tmp_ox = 1;
+                    }
+                }
+                tmp_src_x = (tmp_piece % 3) * 2;
+                tmp_src_y = (tmp_piece / 3) * 2;
+                tmp_gy = 0;
+                while (tmp_gy < 2) {
+                    tmp_gx = 0;
+                    while (tmp_gx < 2) {
+                        if (tmp_piece == tmp_v) {
+                            tmp_tile = TILE_EMPTY;
+                        } else {
+                            if (tmp_ox == 1) {
+                                tmp_tile = TILE_EMPTY;
+                            } else {
+                                tmp_v = tmp_src_x + tmp_gx;
+                                call(stride_sample_6);
+                                tmp_j = tmp_v;
+                                tmp_v = tmp_src_y + tmp_gy;
+                                call(stride_sample_6);
+                                tmp_idx = tmp_v * 8 + tmp_j;
+                                tmp_v = 8;
+                                call(get_level_tile);
+                            }
+                        }
+                        map_set(BOARD_COL0 + 1 + tmp_c * 2 + tmp_gx, BOARD_ROW0 + 1 + tmp_r * 2 + tmp_gy, tmp_tile);
+                        tmp_gx += 1;
+                    }
+                    tmp_gy += 1;
+                }
+                tmp_c += 1;
+            }
+            tmp_r += 1;
+        }
+    } else {
+        tmp_r = 0;
+        while (tmp_r < 4) {
+            tmp_c = 0;
+            while (tmp_c < 4) {
+                tmp_idx = tmp_r * 4 + tmp_c;
+                if (tmp_ok == 1) {
+                    tmp_piece = tmp_idx;
+                } else {
+                    tmp_piece = board[tmp_idx];
+                }
+                tmp_ox = 0;
+                if (slide_active == 1) {
+                    if (tmp_ok == 0) {
+                        if (tmp_idx == slide_from_idx) {
+                            tmp_ox = 1;
+                        }
+                    }
+                }
+                tmp_src_x = (tmp_piece % 4) * 2;
+                tmp_src_y = (tmp_piece / 4) * 2;
+                tmp_gy = 0;
+                while (tmp_gy < 2) {
+                    tmp_gx = 0;
+                    while (tmp_gx < 2) {
+                        if (tmp_ok == 1) {
+                            tmp_idx = (tmp_src_y + tmp_gy) * 8 + (tmp_src_x + tmp_gx);
+                            call(get_level_tile);
+                        } else {
+                            if (tmp_piece == tmp_v) {
+                                tmp_tile = TILE_EMPTY;
+                            } else {
+                                if (tmp_ox == 1) {
+                                    tmp_tile = TILE_EMPTY;
+                                } else {
+                                    tmp_idx = (tmp_src_y + tmp_gy) * 8 + (tmp_src_x + tmp_gx);
+                                    call(get_level_tile);
+                                }
+                            }
+                        }
+                        map_set(BOARD_COL0 + tmp_c * 2 + tmp_gx, BOARD_ROW0 + tmp_r * 2 + tmp_gy, tmp_tile);
+                        tmp_gx += 1;
+                    }
+                    tmp_gy += 1;
+                }
+                tmp_c += 1;
+            }
+            tmp_r += 1;
+        }
+    }
+    board_dirty = 0;
+}
+#endif
+
+#if CS_TIER_SPRITE
+FUNCTION snes_read_tile() {
+    // Input: current_level, grid_mode, tmp_idx (0..63 in 4x4, 0..35 in 3x3)
+    // Output: tmp_tile (0..71 tile index -> sprite ID = SNES_TILE_BASE + tmp_tile)
+    tmp_p = tmp_idx / 2;
+#if CS_USE_SNES_ARRAYS
+    if (grid_mode == 3) {
+        tmp_pair = snes_lvl3[current_level * 18 + tmp_p];
+    } else {
+        tmp_pair = snes_lvl4[current_level * 32 + tmp_p];
+    }
+#else
+    if (grid_mode == 3) {
+        tmp_p = current_level * 18 + tmp_p;
+        call(snes_lookup_3x3);
+    } else {
+        tmp_p = current_level * 32 + tmp_p;
+        call(snes_lookup_4x4);
+    }
+#endif
+    if ((tmp_idx % 2) == 0) {
+        tmp_tile = tmp_pair % 72;
+    } else {
+        tmp_tile = tmp_pair / 72;
+    }
+}
+
+FUNCTION puzzle_draw_snes_board() {
+    // Draws continuous OAM 16x16 landscape tiles aligned pixel-exact on SNES:
+    //   4x4: 8x8 tiles (128x128) at sx=64..192, sy=48..176 (60 piece sprites max)
+    //   3x3: 6x6 tiles (96x96)   at sx=80..176, sy=64..160 (32 piece sprites max)
+    tmp_v = grid_mode * grid_mode - 1;
+    tmp_ok = 0;
+    if (show_hint == 1) {
+        tmp_ok = 1;
+    }
+    if (game_state != STATE_PLAYING) {
+        tmp_ok = 1;
+    }
+    tmp_r = 0;
+    while (tmp_r < grid_mode) {
+        tmp_c = 0;
+        while (tmp_c < grid_mode) {
+            tmp_n = tmp_r * grid_mode + tmp_c;
+            if (tmp_ok == 1) {
+                tmp_piece = tmp_n;
+            } else {
+                tmp_piece = board[tmp_n];
+            }
+            tmp_ox = 0;
+            if (tmp_ok == 0) {
+                if (tmp_piece == tmp_v) {
+                    tmp_ox = 1;
+                }
+                if (slide_active == 1) {
+                    if (tmp_n == slide_from_idx) {
+                        tmp_ox = 1;
+                    }
+                }
+            }
+            if (tmp_ox == 0) {
+                tmp_src_x = (tmp_piece % grid_mode) * 2;
+                tmp_src_y = (tmp_piece / grid_mode) * 2;
+                tmp_gy = 0;
+                while (tmp_gy < 2) {
+                    tmp_gx = 0;
+                    while (tmp_gx < 2) {
+                        if (grid_mode == 3) {
+                            tmp_idx = (tmp_src_y + tmp_gy) * 6 + (tmp_src_x + tmp_gx);
+                            tmp_x = SPR_BOARD_X3 + (tmp_c * 2 + tmp_gx) * SPR_TILE_X;
+                            tmp_j = tmp_r * 2 + tmp_gy;
+                            tmp_y = SPR_BOARD_Y3 + tmp_j * SPR_TILE_Y;
+#if MACONDO_SNES
+                            if (tmp_j >= 4) {
+                                tmp_y += 1;
+                            }
+#endif
+                        } else {
+                            tmp_idx = (tmp_src_y + tmp_gy) * 8 + (tmp_src_x + tmp_gx);
+                            tmp_x = SPR_BOARD_X + (tmp_c * 2 + tmp_gx) * SPR_TILE_X;
+                            tmp_j = tmp_r * 2 + tmp_gy;
+                            tmp_y = SPR_BOARD_Y + tmp_j * SPR_TILE_Y;
+#if MACONDO_SNES
+                            if (tmp_j >= 5) {
+                                tmp_y += 1;
+                            }
+#endif
+                        }
+                        call(snes_read_tile);
+                        draw_sprite(SNES_TILE_BASE + tmp_tile, tmp_x, tmp_y);
+                        tmp_gx += 1;
+                    }
+                    tmp_gy += 1;
+                }
+            }
+            tmp_c += 1;
+        }
+        tmp_r += 1;
+    }
+}
+#endif

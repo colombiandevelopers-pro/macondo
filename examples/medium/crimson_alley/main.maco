@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_TMS && !MACO_SMS_GG
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // CRIMSON ALLEY - Classic 2.5D Street Beat 'Em Up (Double Dragon NES style)
 // Native AOT targets: Game Boy (gb), Neo Geo Pocket Color (ngpc), Super Nintendo (snes).
 

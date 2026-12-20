@@ -1,0 +1,296 @@
+// Starlight Pinball - constants, tile/sprite IDs, and platform asset declarations.
+// Desktop shares the exact SNES tile/map/sprite resources (assets/snes + *_snes.json).
+
+// ---- Canonical tile GIDs (shared by every platform tileset) ----
+#define GID_FLOOR          1
+#define GID_WALL           2
+#define GID_WALL2          3
+#define GID_WALL_DARK      4
+#define GID_HUD_BG         5
+#define GID_CARD_DOWN      6
+#define GID_CARD_UP        7
+#define GID_TARGET_UP      8
+#define GID_TARGET_DOWN    9
+#define GID_LAMP_OFF       10
+#define GID_LAMP_ON        11
+#define GID_SLOT_3         12
+#define GID_SLOT_7         13
+#define GID_SLOT_STAR      14
+#define GID_EGG            15
+#define GID_CHICK          16
+#define GID_EXIT_CLOSED    17
+#define GID_EXIT_OPEN      18
+#define GID_POST_UP        19
+#define GID_POST_DOWN      20
+#define GID_GREEN_LANE     21
+#define GID_SLOT_FRAME     22
+#define GID_HOLE           23
+#define GID_KICKER         24
+#define GID_LANE_L         25
+#define GID_LANE_C         26
+#define GID_LANE_R         27
+#define GID_BL1_BLUE       28
+#define GID_BL1_PINK       29
+#define GID_BL1_GOLD       30
+#define GID_BL2_BLUE       31
+#define GID_BL2_PINK       32
+#define GID_BL2_GOLD       33
+#define GID_BL3_BLUE       34
+#define GID_BL3_PINK       35
+#define GID_BL3_GOLD       36
+#define GID_FLOOR_FULL     37
+#define GID_FLOOR_CRACK    38
+#define GID_FLOOR_GONE     39
+#define GID_EXIT_ARROW_L   40
+#define GID_EXIT_ARROW_R   41
+#define GID_CAGE_BAR       42
+#define GID_CAGE_WALL      43
+#define GID_LANE_GAP       44
+#define GID_DRAIN          45
+#define GID_RAIL_V         46
+#define GID_RAIL_H         47
+#define GID_SLING_L        48
+#define GID_SLING_R        49
+
+// ---- Sprite asset IDs ----
+#define SPR_BALL             10
+#define SPR_FLIPPER_L_DOWN   11
+#define SPR_FLIPPER_L_UP     12
+#define SPR_FLIPPER_R_DOWN   13
+#define SPR_FLIPPER_R_UP     14
+#define SPR_PLUNGER_IDLE     15
+#define SPR_PLUNGER_PULL     16
+#define SPR_BUMPER_PINK_IDLE 17
+#define SPR_BUMPER_PINK_HIT  18
+#define SPR_BUMPER_GOLD_IDLE 19
+#define SPR_BUMPER_GOLD_HIT  20
+#define SPR_SLOT_TARGET      21
+#define SPR_BONUS_PLAYER     22
+#define SPR_LADY             23
+#define SPR_TIP_L_DOWN       24
+#define SPR_TIP_L_UP         25
+#define SPR_TIP_R_DOWN       26
+#define SPR_TIP_R_UP         27
+// Dynamic cell sprites (used on SNES/Desktop; GB/NGPC use map_set tiles)
+#define SPR_CARD_DOWN        30
+#define SPR_CARD_UP          31
+#define SPR_TARGET_UP        32
+#define SPR_TARGET_DOWN      33
+#define SPR_LAMP_OFF         34
+#define SPR_LAMP_ON          35
+#define SPR_SLOT_3           36
+#define SPR_SLOT_7           37
+#define SPR_SLOT_STAR        38
+#define SPR_EGG              39
+#define SPR_CHICK            40
+#define SPR_EXIT_CLOSED      41
+#define SPR_EXIT_OPEN        42
+#define SPR_POST_UP          43
+#define SPR_POST_DOWN        44
+#define SPR_BL1_BLUE         45
+#define SPR_BL1_PINK         46
+#define SPR_BL1_GOLD         47
+#define SPR_BL2_BLUE         48
+#define SPR_BL2_PINK         49
+#define SPR_BL2_GOLD         50
+#define SPR_BL3_BLUE         51
+#define SPR_BL3_PINK         52
+#define SPR_BL3_GOLD         53
+#define SPR_FLOOR_FULL       54
+#define SPR_FLOOR_CRACK      55
+#define SPR_FLOOR_GONE       56
+
+// ---- Asset IDs ----
+#define TILE_PINBALL         70
+#define MAP_A                71
+#define MAP_B                72
+#define MAP_C                73
+#define SFX_BUMPER           80
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+// Native runtimes with one tone-effect channel; share the bumper click.
+#define SFX_FLIPPER          80
+#define SFX_PLUNGER          80
+#define SFX_TARGET           80
+#define SFX_BONUS            80
+#define SFX_LOSE             80
+#else
+#define SFX_FLIPPER          81
+#define SFX_PLUNGER          82
+#define SFX_TARGET           83
+#define SFX_BONUS            84
+#define SFX_LOSE             85
+#endif
+#define MUSIC_THEME          86
+
+// ---- Game constants ----
+#define STATE_TITLE          0
+#define STATE_PLAYING        1
+#define STATE_BALL_LOST      2
+#define STATE_GAME_OVER      3
+#define SCENE_A              0
+#define SCENE_B              1
+#define SCENE_C              2
+#define SYM_3                0
+#define SYM_7                1
+#define SYM_STAR             2
+#define BMP_PINK             0
+#define BMP_GOLD             1
+#define FP_SHIFT             4
+#define BALL_R               5
+#define MAX_SPEED            112
+#define GRAVITY_A            2
+#define GRAVITY_B            3
+#define PLUNGER_MIN          86
+#define PLUNGER_MAX          122
+#define PLUNGER_STEP         3
+#define FLIPPER_IMPULSE_Y    112
+#define BUMPER_POWER         84
+#define SLING_KICK_X         62
+#define SLING_KICK_Y         66
+#define POST_HALF            14
+#define POST_MIN_SPEED       14
+#define LADY_MAX_X_FALL      4
+#define TOTAL_BALLS          3
+#define BONUS_LAMPS          12
+#define BONUS_MAX_CELLS      24
+#define PTS_10               10
+#define PTS_100              100
+#define PTS_500              500
+#define PTS_1000             1000
+#define PTS_2000             2000
+#define PTS_3330             3330
+#define PTS_5000             5000
+#define PTS_7770             7770
+#define PTS_10000            10000
+#define MAX_SCORE            30000
+#define EXTRA_BALL_SCORE     20000
+
+// ---- Conditional assets: 32-bit/desktop, SNES and Genesis share SNES resources ----
+#if WIDE_VIEW
+    ASSET tile   TILE_PINBALL       "assets/snes/pinball_tiles.png";
+    ASSET tiled  MAP_A              "assets/maps/table_a_snes.json";
+    ASSET tiled  MAP_B              "assets/maps/table_b_snes.json";
+    ASSET tiled  MAP_C              "assets/maps/table_c_snes.json";
+    ASSET sprite SPR_BALL           "assets/snes/ball.png";
+    ASSET sprite SPR_FLIPPER_L_DOWN "assets/snes/flipper_l_down.png";
+    ASSET sprite SPR_FLIPPER_L_UP   "assets/snes/flipper_l_up.png";
+    ASSET sprite SPR_FLIPPER_R_DOWN "assets/snes/flipper_r_down.png";
+    ASSET sprite SPR_FLIPPER_R_UP   "assets/snes/flipper_r_up.png";
+    ASSET sprite SPR_PLUNGER_IDLE   "assets/snes/plunger_idle.png";
+    ASSET sprite SPR_PLUNGER_PULL   "assets/snes/plunger_pull.png";
+    ASSET sprite SPR_BUMPER_PINK_IDLE "assets/snes/bumper_pink_idle.png";
+    ASSET sprite SPR_BUMPER_PINK_HIT  "assets/snes/bumper_pink_hit.png";
+    ASSET sprite SPR_BUMPER_GOLD_IDLE "assets/snes/bumper_gold_idle.png";
+    ASSET sprite SPR_BUMPER_GOLD_HIT  "assets/snes/bumper_gold_hit.png";
+    ASSET sprite SPR_SLOT_TARGET    "assets/snes/slot_target.png";
+    ASSET sprite SPR_BONUS_PLAYER   "assets/snes/bonus_player.png";
+    ASSET sprite SPR_LADY           "assets/snes/lady.png";
+    ASSET sprite SPR_TIP_L_DOWN     "assets/snes/flipper_tip_l_down.png";
+    ASSET sprite SPR_TIP_L_UP       "assets/snes/flipper_tip_l_up.png";
+    ASSET sprite SPR_TIP_R_DOWN     "assets/snes/flipper_tip_r_down.png";
+    ASSET sprite SPR_TIP_R_UP       "assets/snes/flipper_tip_r_up.png";
+    ASSET sprite SPR_CARD_DOWN      "assets/snes/cell_card_down.png";
+    ASSET sprite SPR_CARD_UP        "assets/snes/cell_card_up.png";
+    ASSET sprite SPR_TARGET_UP      "assets/snes/cell_target_up.png";
+    ASSET sprite SPR_TARGET_DOWN    "assets/snes/cell_target_down.png";
+    ASSET sprite SPR_LAMP_OFF       "assets/snes/cell_lamp_off.png";
+    ASSET sprite SPR_LAMP_ON        "assets/snes/cell_lamp_on.png";
+    ASSET sprite SPR_SLOT_3         "assets/snes/cell_slot_3.png";
+    ASSET sprite SPR_SLOT_7         "assets/snes/cell_slot_7.png";
+    ASSET sprite SPR_SLOT_STAR      "assets/snes/cell_slot_star.png";
+    ASSET sprite SPR_EGG            "assets/snes/cell_egg.png";
+    ASSET sprite SPR_CHICK          "assets/snes/cell_chick.png";
+    ASSET sprite SPR_EXIT_CLOSED    "assets/snes/cell_exit_closed.png";
+    ASSET sprite SPR_EXIT_OPEN      "assets/snes/cell_exit_open.png";
+    ASSET sprite SPR_POST_UP        "assets/snes/cell_post_up.png";
+    ASSET sprite SPR_POST_DOWN      "assets/snes/cell_post_down.png";
+    ASSET sprite SPR_BL1_BLUE       "assets/snes/cell_bonus_l1_blue.png";
+    ASSET sprite SPR_BL1_PINK       "assets/snes/cell_bonus_l1_pink.png";
+    ASSET sprite SPR_BL1_GOLD       "assets/snes/cell_bonus_l1_gold.png";
+    ASSET sprite SPR_BL2_BLUE       "assets/snes/cell_bonus_l2_blue.png";
+    ASSET sprite SPR_BL2_PINK       "assets/snes/cell_bonus_l2_pink.png";
+    ASSET sprite SPR_BL2_GOLD       "assets/snes/cell_bonus_l2_gold.png";
+    ASSET sprite SPR_BL3_BLUE       "assets/snes/cell_bonus_l3_blue.png";
+    ASSET sprite SPR_BL3_PINK       "assets/snes/cell_bonus_l3_pink.png";
+    ASSET sprite SPR_BL3_GOLD       "assets/snes/cell_bonus_l3_gold.png";
+    ASSET sprite SPR_FLOOR_FULL     "assets/snes/cell_floor_full.png";
+    ASSET sprite SPR_FLOOR_CRACK    "assets/snes/cell_floor_crack.png";
+    ASSET sprite SPR_FLOOR_GONE     "assets/snes/cell_floor_gone.png";
+#elif MACONDO_GB
+    ASSET tile   TILE_PINBALL       "assets/gb/pinball_tiles.png";
+    ASSET tiled  MAP_A              "assets/maps/table_a_gb.json";
+    ASSET tiled  MAP_B              "assets/maps/table_b_gb.json";
+    ASSET tiled  MAP_C              "assets/maps/table_c_gb.json";
+    ASSET sprite SPR_BALL           "assets/gb/ball.png";
+    ASSET sprite SPR_FLIPPER_L_DOWN "assets/gb/flipper_l_down.png";
+    ASSET sprite SPR_FLIPPER_L_UP   "assets/gb/flipper_l_up.png";
+    ASSET sprite SPR_FLIPPER_R_DOWN "assets/gb/flipper_r_down.png";
+    ASSET sprite SPR_FLIPPER_R_UP   "assets/gb/flipper_r_up.png";
+    ASSET sprite SPR_PLUNGER_IDLE   "assets/gb/plunger_idle.png";
+    ASSET sprite SPR_PLUNGER_PULL   "assets/gb/plunger_pull.png";
+    ASSET sprite SPR_BUMPER_PINK_IDLE "assets/gb/bumper_pink_idle.png";
+    ASSET sprite SPR_BUMPER_PINK_HIT  "assets/gb/bumper_pink_hit.png";
+    ASSET sprite SPR_BUMPER_GOLD_IDLE "assets/gb/bumper_gold_idle.png";
+    ASSET sprite SPR_BUMPER_GOLD_HIT  "assets/gb/bumper_gold_hit.png";
+    ASSET sprite SPR_SLOT_TARGET    "assets/gb/slot_target.png";
+    ASSET sprite SPR_BONUS_PLAYER   "assets/gb/bonus_player.png";
+    ASSET sprite SPR_LADY           "assets/gb/lady.png";
+#elif MACONDO_GBA
+    ASSET tile   TILE_PINBALL       "assets/ngpc/pinball_tiles.png";
+    ASSET tiled  MAP_A              "assets/maps/table_a_gba.json";
+    ASSET tiled  MAP_B              "assets/maps/table_b_gba.json";
+    ASSET tiled  MAP_C              "assets/maps/table_c_gba.json";
+    ASSET sprite SPR_BALL           "assets/ngpc/ball.png";
+    ASSET sprite SPR_FLIPPER_L_DOWN "assets/ngpc/flipper_l_down.png";
+    ASSET sprite SPR_FLIPPER_L_UP   "assets/ngpc/flipper_l_up.png";
+    ASSET sprite SPR_FLIPPER_R_DOWN "assets/ngpc/flipper_r_down.png";
+    ASSET sprite SPR_FLIPPER_R_UP   "assets/ngpc/flipper_r_up.png";
+    ASSET sprite SPR_PLUNGER_IDLE   "assets/ngpc/plunger_idle.png";
+    ASSET sprite SPR_PLUNGER_PULL   "assets/ngpc/plunger_pull.png";
+    ASSET sprite SPR_BUMPER_PINK_IDLE "assets/ngpc/bumper_pink_idle.png";
+    ASSET sprite SPR_BUMPER_PINK_HIT  "assets/ngpc/bumper_pink_hit.png";
+    ASSET sprite SPR_BUMPER_GOLD_IDLE "assets/ngpc/bumper_gold_idle.png";
+    ASSET sprite SPR_BUMPER_GOLD_HIT  "assets/ngpc/bumper_gold_hit.png";
+    ASSET sprite SPR_SLOT_TARGET    "assets/ngpc/slot_target.png";
+    ASSET sprite SPR_BONUS_PLAYER   "assets/ngpc/bonus_player.png";
+    ASSET sprite SPR_LADY           "assets/ngpc/lady.png";
+#else
+    ASSET tile   TILE_PINBALL       "assets/ngpc/pinball_tiles.png";
+    ASSET tiled  MAP_A              "assets/maps/table_a_ngpc.json";
+    ASSET tiled  MAP_B              "assets/maps/table_b_ngpc.json";
+    ASSET tiled  MAP_C              "assets/maps/table_c_ngpc.json";
+    ASSET sprite SPR_BALL           "assets/ngpc/ball.png";
+    ASSET sprite SPR_FLIPPER_L_DOWN "assets/ngpc/flipper_l_down.png";
+    ASSET sprite SPR_FLIPPER_L_UP   "assets/ngpc/flipper_l_up.png";
+    ASSET sprite SPR_FLIPPER_R_DOWN "assets/ngpc/flipper_r_down.png";
+    ASSET sprite SPR_FLIPPER_R_UP   "assets/ngpc/flipper_r_up.png";
+    ASSET sprite SPR_PLUNGER_IDLE   "assets/ngpc/plunger_idle.png";
+    ASSET sprite SPR_PLUNGER_PULL   "assets/ngpc/plunger_pull.png";
+    ASSET sprite SPR_BUMPER_PINK_IDLE "assets/ngpc/bumper_pink_idle.png";
+    ASSET sprite SPR_BUMPER_PINK_HIT  "assets/ngpc/bumper_pink_hit.png";
+    ASSET sprite SPR_BUMPER_GOLD_IDLE "assets/ngpc/bumper_gold_idle.png";
+    ASSET sprite SPR_BUMPER_GOLD_HIT  "assets/ngpc/bumper_gold_hit.png";
+    ASSET sprite SPR_SLOT_TARGET    "assets/ngpc/slot_target.png";
+    ASSET sprite SPR_BONUS_PLAYER   "assets/ngpc/bonus_player.png";
+    ASSET sprite SPR_LADY           "assets/ngpc/lady.png";
+#endif
+
+#if !MACONDO_SOUND_M8T
+ASSET sound SFX_BUMPER  "assets/audio/bumper.wav";
+ASSET sound SFX_FLIPPER "assets/audio/flipper.wav";
+ASSET sound SFX_PLUNGER "assets/audio/plunger.wav";
+ASSET sound SFX_TARGET  "assets/audio/plunger2.wav";
+ASSET sound SFX_BONUS   "assets/audio/bonus.wav";
+ASSET sound SFX_LOSE    "assets/audio/stage_clear.wav";
+ASSET music MUSIC_THEME "assets/audio/theme.wav";
+#else
+ASSET sound SFX_BUMPER  "assets/audio/bumper.m8t";
+#if !MACONDO_GBA && !MACONDO_GENESIS && !MACONDO_SEGA32X && !MACONDO_JAGUAR && !MACONDO_SG1000 && !MACONDO_COLECO && !MACONDO_MSX
+ASSET sound SFX_FLIPPER "assets/audio/flipper.m8t";
+ASSET sound SFX_PLUNGER "assets/audio/plunger.m8t";
+ASSET sound SFX_TARGET  "assets/audio/plunger2.m8t";
+ASSET sound SFX_BONUS   "assets/audio/bonus.m8t";
+ASSET sound SFX_LOSE    "assets/audio/stage_clear.m8t";
+#endif
+ASSET music MUSIC_THEME "assets/audio/theme.m8t";
+#endif

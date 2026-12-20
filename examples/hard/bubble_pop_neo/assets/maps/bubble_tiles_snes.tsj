@@ -1,0 +1,37 @@
+{
+  "columns": 23,
+  "image": "../snes/bubble_tiles.png",
+  "imageheight": 16,
+  "imagewidth": 368,
+  "margin": 0,
+  "name": "bubble_tiles_snes",
+  "spacing": 0,
+  "tilecount": 23,
+  "tiledversion": "1.10.2",
+  "tileheight": 16,
+  "tiles": [
+    {
+      "id": 1,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "properties": [
+        {
+          "name": "solid",
+          "type": "bool",
+          "value": true
+        }
+      ]
+    }
+  ],
+  "tilewidth": 16,
+  "type": "tileset",
+  "version": "1.10"
+}

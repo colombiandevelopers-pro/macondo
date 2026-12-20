@@ -20,7 +20,7 @@ from asset_utils import (MAGENTA, bmp, blank_map, png, put, render_wav,
                          tones)
 
 ASSETS = HERE / 'assets'
-MAPS = HERE / 'maps'
+MAPS = HERE / 'assets' / 'maps'
 CONFIG = HERE / 'config'
 
 # ---- compact 14-colour palette shared by every colour target ------------
@@ -642,9 +642,9 @@ def main():
     tile_sheet(ASSETS / 'tiles.png', TILES, COLORS)
     tile_sheet(gb / 'tiles.png', TILES, MONO)
     tileset_json(MAPS / 'tiles.tsj', 'brickbound_tiles',
-                 '../assets/tiles.png', len(TILES), SOLID_TILES)
+                 '../tiles.png', len(TILES), SOLID_TILES)
     tileset_json(MAPS / 'tiles_gb.tsj', 'brickbound_tiles_gb',
-                 '../assets/gb/tiles.png', len(TILES), SOLID_TILES)
+                 '../gb/tiles.png', len(TILES), SOLID_TILES)
     tiled_map(MAPS / 'level.json', LEVEL_DATA, 'tiles.tsj', layer_name='Level')
     tiled_map(MAPS / 'level_gb.json', LEVEL_DATA, 'tiles_gb.tsj', layer_name='Level')
     tiled_map(MAPS / 'level2.json', LEVEL_DATA_2, 'tiles.tsj', layer_name='Level')

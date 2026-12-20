@@ -70,7 +70,7 @@
 #define MAP_SHRINE 2
 #define MUSIC_SHRINE 3
 #define SFX_PUNCH 4
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 #define SFX_KICK 4
 #define SFX_UPPERCUT 4
 #define SFX_SPECIAL 4
@@ -162,7 +162,7 @@ ASSET sprite SPR_PROJ_SPEAR "assets/gb/proj_spear.png";
 ASSET sprite SPR_PROJ_ICE "assets/gb/proj_ice.png";
 ASSET sprite SPR_FX_SPARK "assets/gb/fx_spark.png";
 ASSET tile TILE_SHRINE "assets/gb/tiles.png";
-ASSET tiled MAP_SHRINE "maps/shrine_gb.json";
+ASSET tiled MAP_SHRINE "assets/maps/shrine_gb.json";
 
 #elif MACONDO_NGPC
 #define VIEW_W 160
@@ -211,7 +211,7 @@ ASSET sprite SPR_PROJ_SPEAR "assets/ngpc/proj_spear.png";
 ASSET sprite SPR_PROJ_ICE "assets/ngpc/proj_ice.png";
 ASSET sprite SPR_FX_SPARK "assets/ngpc/fx_spark.png";
 ASSET tile TILE_SHRINE "assets/ngpc/tiles.png";
-ASSET tiled MAP_SHRINE "maps/shrine_ngpc.json";
+ASSET tiled MAP_SHRINE "assets/maps/shrine_ngpc.json";
 
 #else
 // Super Nintendo (snes - 256x224) and Desktop
@@ -261,11 +261,11 @@ ASSET sprite SPR_PROJ_SPEAR "assets/snes/proj_spear.bmp";
 ASSET sprite SPR_PROJ_ICE "assets/snes/proj_ice.bmp";
 ASSET sprite SPR_FX_SPARK "assets/snes/fx_spark.bmp";
 ASSET tile TILE_SHRINE "assets/snes/tiles.png";
-ASSET tiled MAP_SHRINE "maps/shrine_snes.json";
+ASSET tiled MAP_SHRINE "assets/maps/shrine_snes.json";
 #endif
 
 // Audio (.m8t on low-resource ports, .wav on Desktop and PCM consoles)
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 ASSET sound SFX_PUNCH "assets/sfx_punch.m8t";
 ASSET music MUSIC_SHRINE "assets/music_shrine.m8t";
 #elif MACONDO_LOW_RESOURCE

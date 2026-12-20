@@ -24,8 +24,8 @@ static uint16_t compiler_variable_count = 0;
 static uint16_t compiler_array_cells = 0;
 static bool compiler_code_overflow = false;
 static bool compiler_text_overflow = false;
-#define MAX_SCRIPT_FUNCTIONS 32
-#define MAX_SCRIPT_CALLS 128
+#define MAX_SCRIPT_FUNCTIONS 128
+#define MAX_SCRIPT_CALLS 1024
 typedef struct { char name[32]; uint16_t ip; bool defined; } ScriptFunction;
 typedef struct { uint16_t ip; uint8_t function; SourceLocation location; } ScriptCall;
 static ScriptFunction script_functions[MAX_SCRIPT_FUNCTIONS];
@@ -1848,8 +1848,8 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
     }
 
     if (!syntax_finish()) return compiler_failure();
-    if ((port == PCODE_PORT_GBA || port == PCODE_PORT_GENESIS || port == PCODE_PORT_SNES) && code_len > 4096) {
-        compiler_error("this console supports at most 4096 instructions\n"); return compiler_failure();
+    if ((port == PCODE_PORT_GBA || port == PCODE_PORT_GENESIS || port == PCODE_PORT_SNES) && code_len > 8192) {
+        compiler_error("this console supports at most 8192 instructions\n"); return compiler_failure();
     }
     if (compiler_code_overflow || compiler_text_overflow || jmp_sp != 0 || in_function) {
         compiler_error("P-code/text limit exceeded or unclosed conditional/loop/function\n");

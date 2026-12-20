@@ -128,19 +128,23 @@ static const uint8_t z80_driver[] = {
     0x18, 0xD6
 };
 
+#ifndef MACO_MAP_COUNT
+#define MACO_MAP_COUNT 2
+#endif
+
 static const uint8_t *map_image(uint8_t level)
 {
-    return level ? maco_map_1 : maco_map_0;
+    return level == 1 ? maco_map_1 : level == 2 ? maco_map_2 : maco_map_0;
 }
 
 static const uint8_t *column_image(uint8_t level)
 {
-    return level ? maco_col_1 : maco_col_0;
+    return level == 1 ? maco_col_1 : level == 2 ? maco_col_2 : maco_col_0;
 }
 
 static const uint8_t *column_palette(uint8_t level)
 {
-    return level ? maco_colattr_1 : maco_colattr_0;
+    return level == 1 ? maco_colattr_1 : level == 2 ? maco_colattr_2 : maco_colattr_0;
 }
 
 uint8_t maco_keys, maco_pressed;
@@ -184,7 +188,7 @@ uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty)
 {
     const uint8_t *cells;
     if (tx >= 40 || ty >= 15) return 0;
-    cells = loaded_level == 1 ? maco_map_1 : maco_map_0;
+    cells = map_image(loaded_level);
     return cells[(uint16_t)ty * 40u + tx];
 }
 
@@ -219,7 +223,7 @@ static void write_column(int16_t wc, uint8_t screen_col)
     const uint16_t *tiles;
     const uint8_t *pals;
     uint16_t offset;
-    if (loaded_level >= 2 || wc < 0 || wc >= 80) {
+    if (loaded_level >= MACO_MAP_COUNT || wc < 0 || wc >= 80) {
         for (row = 0; row < CELL_H; ++row) put_cell(screen_col, row, 0, 0);
         return;
     }
@@ -576,7 +580,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x)
         scroll_x = 0;
     } else {
         level = maco_platform_level;
-        if (level >= 2) level = 0xFF;
+        if (level >= MACO_MAP_COUNT) level = 0xFF;
     }
     first = (int16_t)(scroll_x >> 3);
     if (first < 0) first = 0;
@@ -595,7 +599,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x)
         loaded_level = level;
         loaded_first = -1;
     }
-    if (level < 2) {
+    if (level < MACO_MAP_COUNT) {
         if (loaded_first < 0 || first > loaded_first + 1 || first < loaded_first - 1) {
             fill_ring(first);
         } else if (first == loaded_first + 1) {

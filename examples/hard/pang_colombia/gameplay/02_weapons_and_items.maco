@@ -1,0 +1,555 @@
+// Pang Colombia - 02: Harpoon vertical wire logic, full-body rope collision,
+// breakable crystal blocks, power-up drops, and HarpoonWire / PowerItem entities.
+
+// Spawn a power-up drop at saved (pwr_x, pwr_y_fp) if slot is free (~28% chance).
+FUNCTION maybe_drop_powerup() {
+    if (pwr_active >= 1) {
+        return;
+    }
+    call(next_rand);
+    if (tmp_v > 72) {
+        return;
+    }
+    call(next_rand);
+    tmp_n = (tmp_v % 4) + 1;
+    pwr_kind = tmp_n;
+    pwr_tm = 420;
+    pwr_active = 1;
+    tmp_y = pwr_y_fp / 16;
+    spawn(PowerItem, pwr_x, tmp_y + CAM_OFF_Y);
+}
+
+// Pop ball slot tmp_i (used when harpoon full vertical body hits a sphere!).
+// Splits size S > 1 into two S-1 spheres with opposite horizontal impulse.
+FUNCTION pop_ball_slot() {
+    pop_sz = ball_sz[tmp_i];
+    if (pop_sz <= 0) {
+        return;
+    }
+    pop_x = ball_x[tmp_i] / 16;
+    pop_y = ball_y[tmp_i] / 16;
+    pop_vx = ball_vx[tmp_i];
+    if (pop_vx < 0) {
+        pop_vx = -pop_vx;
+    }
+    if (pop_vx == 0) {
+        pop_vx = 14;
+    }
+    if (pwr_active == 0) {
+        pwr_x = pop_x;
+        pwr_y_fp = pop_y * 16;
+    }
+    ball_sz[tmp_i] = 0;
+    active_balls -= 1;
+    combo_count += 1;
+
+    // Score scales by sphere size + active combo streak!
+    if (pop_sz == 4) {
+        score += 100 + combo_count * 10;
+    }
+    if (pop_sz == 3) {
+        score += 150 + combo_count * 10;
+    }
+    if (pop_sz == 2) {
+        score += 250 + combo_count * 15;
+    }
+    if (pop_sz == 1) {
+        score += 400 + combo_count * 20;
+    }
+    if (score > high_score) {
+        high_score = score;
+    }
+    play_sound(SFX_POP);
+
+    // Split into 2 smaller spheres respecting platform active-ball budget!
+    // Uses saved pop_x, pop_y, pop_sz, pop_vx because add_ball_raw/ON_CREATE overwrite tmp_*.
+    // Child spheres inherit the exact same horizontal speed magnitude as the parent ball.
+    if (pop_sz > 1) {
+        pop_sz -= 1;
+        tmp_w = pop_sz;
+        tmp_x = pop_x;
+        tmp_y = pop_y;
+        tmp_n = -36;
+        if (pop_sz == 2) {
+            tmp_n = -34;
+        }
+        if (pop_sz == 1) {
+            tmp_n = -30;
+        }
+        tmp_v = pop_vx;
+        call(add_ball_raw);
+        tmp_w = pop_sz;
+        tmp_x = pop_x;
+        tmp_y = pop_y;
+        tmp_n = -36;
+        if (pop_sz == 2) {
+            tmp_n = -34;
+        }
+        if (pop_sz == 1) {
+            tmp_n = -30;
+        }
+        tmp_v = -pop_vx;
+        call(add_ball_raw);
+    }
+
+    // Chance to drop a collectible power-up at the popped sphere location
+    call(maybe_drop_powerup);
+}
+
+// Test full vertical harpoon rope (x = tmp_x, top = tmp_y, bot = tmp_h) against
+// breakable crystal blocks, solid platforms (stop ceiling), and ALL active spheres!
+// Returns tmp_ok = 1 if rope should vanish (non-hook hit a ball or break block),
+// tmp_ok = 2 if tip hit ceiling/solid platform, else 0.
+FUNCTION check_harpoon_hits() {
+    tmp_ok = 0;
+
+    // 1. Check solid platforms & breakable crystal blocks at tip
+    tmp_i = 0;
+    while (tmp_i < MAX_OBJS) {
+        tmp_v = plat_t[tmp_i];
+        if (tmp_v == OBJ_PLAT) {
+            if (tmp_x >= plat_x[tmp_i]) {
+                if (tmp_x <= plat_x[tmp_i] + plat_w[tmp_i]) {
+                    if (tmp_y <= plat_y[tmp_i] + 8) {
+                        if (tmp_h > plat_y[tmp_i] + 8) {
+                            tmp_ok = 2;
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        if (tmp_v == OBJ_BREAK) {
+            if (tmp_x >= plat_x[tmp_i] - 3) {
+                if (tmp_x <= plat_x[tmp_i] + 19) {
+                    if (tmp_y <= plat_y[tmp_i] + 16) {
+                        if (tmp_h > plat_y[tmp_i]) {
+                            // Shatter crystal block!
+                            plat_t[tmp_i] = OBJ_NONE;
+                            score += 50;
+                            if (score > high_score) {
+                                high_score = score;
+                            }
+                            play_sound(SFX_POP);
+#if PC_COMPACT
+                            #if PC_HAS_OVERLAY
+    call(render_arena_gb);
+#endif
+#endif
+                            tmp_ok = 1;
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        tmp_i += 1;
+    }
+
+    // 2. Check FULL vertical rope body against EVERY active bouncing ball!
+    tmp_i = 0;
+    while (tmp_i < MAX_BALLS) {
+        if (ball_sz[tmp_i] > 0) {
+            tmp_n = ball_sz[tmp_i];
+            call(ball_radius_for_size);
+            tmp_w = tmp_v + 4; // rope half-width + sphere radius
+            tmp_v = ball_x[tmp_i] / 16;
+            if (tmp_v >= tmp_x - tmp_w) {
+                if (tmp_v <= tmp_x + tmp_w) {
+                    tmp_v = ball_y[tmp_i] / 16;
+                    if (tmp_v + tmp_w >= tmp_y) {
+                        if (tmp_v - tmp_w <= tmp_h) {
+                            // Pop the sphere!
+                            call(pop_ball_slot);
+                            tmp_ok = 1;
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        tmp_i += 1;
+    }
+
+    // 3. Ceiling check
+    if (tmp_y <= CEIL_Y) {
+        tmp_ok = 2;
+    }
+}
+
+// Launch harpoon if slot available!
+FUNCTION fire_harpoon() {
+    tmp_x = cat_x_fp / 16;
+    tmp_y = cat_y_fp / 16;
+
+    // On 8-bit: single active HarpoonWire; snap X to center of rope tile column!
+    if (h0_st == HARP_OFF) {
+#if PC_COMPACT
+        tmp_x = (tmp_x / 16) * 16 + 8;
+        if (tmp_x < 24) {
+            tmp_x = 24;
+        }
+        if (tmp_x > 136) {
+            tmp_x = 136;
+        }
+#endif
+        h0_x = tmp_x;
+        h0_bot = tmp_y + 6;
+        h0_top = tmp_y - 6;
+        h0_st = HARP_RISING;
+        h0_tm = 0;
+        active_harps += 1;
+        cat_state = CAT_SHOOT;
+        cat_shoot_cd = 10;
+        if (weapon_type == WPN_DOUBLE) {
+            cat_shoot_cd = 4;
+        }
+        play_sound(SFX_SHOOT);
+        tmp_h = 0;
+        spawn(HarpoonWire, h0_x, h0_top + CAM_OFF_Y);
+        return;
+    }
+#if !PC_COMPACT
+    // SNES & Desktop: true Double Harpoon simultaneously when weapon_type == WPN_DOUBLE!
+    if (weapon_type == WPN_DOUBLE) {
+        if (h1_st == HARP_OFF) {
+            h1_x = tmp_x;
+            h1_bot = tmp_y + 6;
+            h1_top = tmp_y - 6;
+            h1_st = HARP_RISING;
+            h1_tm = 0;
+            active_harps += 1;
+            cat_state = CAT_SHOOT;
+            cat_shoot_cd = 8;
+            play_sound(SFX_SHOOT);
+            tmp_h = 1;
+            spawn(HarpoonWire, h1_x, h1_top + CAM_OFF_Y);
+        }
+    }
+#endif
+}
+
+// Update GB/NGPC map-overlay harpoon rope column cleanly (reusing cols 1..8).
+FUNCTION gb_draw_rope() {
+#if PC_COMPACT
+    if (prev_hx > 0) {
+        // Restore previous rope column by re-rendering clean arena if rope moved/cleared
+        #if PC_HAS_OVERLAY
+    call(render_arena_gb);
+#endif
+    }
+    if (h0_st > 0) {
+        tmp_x = h0_x / 16;
+        if (tmp_x < 1) {
+            tmp_x = 1;
+        }
+        if (tmp_x > 8) {
+            tmp_x = 8;
+        }
+        tmp_n = (h0_top + CAM_OFF_Y) / 16;
+        tmp_v = (h0_bot + CAM_OFF_Y) / 16;
+        if (tmp_n < 7) {
+            tmp_n = 7;
+        }
+        if (tmp_v > 13) {
+            tmp_v = 13;
+        }
+        prev_hx = tmp_x;
+        prev_ht = tmp_n;
+        tmp_w = BG_ROPE;
+        if (h0_st == HARP_HOOKED) {
+            tmp_w = BG_HOOK_ROPE;
+        }
+        tmp_j = tmp_n;
+        while (tmp_j <= tmp_v) {
+#if PC_HAS_OVERLAY
+            map_set(tmp_x, tmp_j, tmp_w);
+#endif
+            tmp_j += 1;
+        }
+    }
+#endif
+}
+
+// Type 0 null actor: never spawned so Macondo native runtime never applies
+// platformer-player physics to any active game entity on tiled maps.
+ENTITY NullActor {
+    ON_CREATE {
+        graph = 0;
+    }
+}
+
+ENTITY HarpoonWire {
+    ON_CREATE {
+        v0 = tmp_h; // 0 = slot 0, 1 = slot 1 (Double Harpoon)
+        if (weapon_type == WPN_HOOK) {
+            graph = SPR_HARP_HOOK;
+        } else {
+            graph = SPR_HARP_TIP;
+        }
+        tmp_x = h0_x;
+        tmp_y = h0_top;
+#if !PC_COMPACT
+        if (v0 == 1) {
+            tmp_x = h1_x;
+            tmp_y = h1_top;
+        }
+#endif
+        call(pack_pos_spr);
+        x = tmp_x;
+        y = tmp_y + CAM_OFF_Y;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            if (v0 == 0) {
+                h0_st = HARP_OFF;
+            }
+#if !PC_COMPACT
+            if (v0 == 1) {
+                h1_st = HARP_OFF;
+            }
+#endif
+            active_harps = 0;
+            destroy();
+            return;
+        }
+
+        // Load slot state into tmp_*
+        if (v0 == 0) {
+            if (h0_st == HARP_RISING) {
+                h0_top -= HARP_SPEED;
+                if (weapon_type == WPN_DOUBLE) {
+                    h0_top -= 2;
+                }
+            }
+            tmp_x = h0_x;
+            tmp_y = h0_top;
+            tmp_h = h0_bot;
+            tmp_w = h0_st;
+        }
+#if !PC_COMPACT
+        if (v0 == 1) {
+            if (h1_st == HARP_RISING) {
+                h1_top -= HARP_SPEED;
+                h1_top -= 2;
+            }
+            tmp_x = h1_x;
+            tmp_y = h1_top;
+            tmp_h = h1_bot;
+            tmp_w = h1_st;
+        }
+#endif
+
+        // Full vertical body collision check against balls, break blocks, and ceiling
+        call(check_harpoon_hits);
+
+        if (tmp_ok == 1) {
+            // Destroyed a ball or breakable crystal block!
+            // Hook weapon persists through ball hits while hooked as a 3s barrier.
+            if (tmp_w != HARP_HOOKED) {
+                if (v0 == 0) {
+                    h0_st = HARP_OFF;
+                }
+#if !PC_COMPACT
+                if (v0 == 1) {
+                    h1_st = HARP_OFF;
+                }
+#endif
+                if (active_harps > 0) {
+                    active_harps -= 1;
+                }
+#if PC_COMPACT
+                call(gb_draw_rope);
+#endif
+                destroy();
+                return;
+            }
+        }
+
+        if (tmp_ok == 2) {
+            // Reached ceiling or solid platform!
+            if (weapon_type == WPN_HOOK) {
+                // Anchor claw hook for 3 seconds (180 frames)!
+                if (v0 == 0) {
+                    if (h0_st == HARP_RISING) {
+                        h0_st = HARP_HOOKED;
+                        h0_tm = 180;
+                    }
+                    h0_tm -= 1;
+                    if (h0_tm <= 0) {
+                        h0_st = HARP_OFF;
+                        if (active_harps > 0) {
+                            active_harps -= 1;
+                        }
+#if PC_COMPACT
+                        call(gb_draw_rope);
+#endif
+                        destroy();
+                        return;
+                    }
+                }
+#if !PC_COMPACT
+                if (v0 == 1) {
+                    if (h1_st == HARP_RISING) {
+                        h1_st = HARP_HOOKED;
+                        h1_tm = 180;
+                    }
+                    h1_tm -= 1;
+                    if (h1_tm <= 0) {
+                        h1_st = HARP_OFF;
+                        if (active_harps > 0) {
+                            active_harps -= 1;
+                        }
+                        destroy();
+                        return;
+                    }
+                }
+#endif
+            } else {
+                // Standard / Double harpoon disappears at ceiling
+                if (v0 == 0) {
+                    h0_st = HARP_OFF;
+                }
+#if !PC_COMPACT
+                if (v0 == 1) {
+                    h1_st = HARP_OFF;
+                }
+#endif
+                if (active_harps > 0) {
+                    active_harps -= 1;
+                }
+#if PC_COMPACT
+                call(gb_draw_rope);
+#endif
+                destroy();
+                return;
+            }
+        }
+
+        // Sync tip sprite coordinates & GB rope overlay
+        if (v0 == 0) {
+            tmp_x = h0_x;
+            tmp_y = h0_top;
+            if (h0_st == HARP_HOOKED) {
+                graph = SPR_HARP_HOOK;
+            }
+        }
+#if !PC_COMPACT
+        if (v0 == 1) {
+            tmp_x = h1_x;
+            tmp_y = h1_top;
+            if (h1_st == HARP_HOOKED) {
+                graph = SPR_HARP_HOOK;
+            }
+        }
+#endif
+#if PC_COMPACT
+        call(gb_draw_rope);
+        tmp_x = h0_x;
+        tmp_y = h0_top;
+#endif
+        call(pack_pos_spr);
+        x = tmp_x;
+        y = tmp_y + CAM_OFF_Y;
+    }
+}
+
+ENTITY PowerItem {
+    ON_CREATE {
+        if (pwr_kind == PWR_DOUBLE) {
+            graph = SPR_PWR_DOUBLE;
+        }
+        if (pwr_kind == PWR_HOOK) {
+            graph = SPR_PWR_HOOK;
+        }
+        if (pwr_kind == PWR_CLOCK) {
+            graph = SPR_PWR_CLOCK;
+        }
+        if (pwr_kind == PWR_SHIELD) {
+            graph = SPR_PWR_SHIELD;
+        }
+        tmp_x = pwr_x;
+        tmp_y = pwr_y_fp / 16;
+        call(pack_pos_spr);
+        x = tmp_x;
+        y = tmp_y + CAM_OFF_Y;
+    }
+
+    ON_UPDATE {
+        if (game_state != STATE_PLAYING) {
+            pwr_active = 0;
+            destroy();
+            return;
+        }
+        pwr_tm -= 1;
+        if (pwr_tm <= 0) {
+            pwr_active = 0;
+            destroy();
+            return;
+        }
+        // Fall gently until ground
+        pwr_y_fp += 18;
+        if (pwr_y_fp > (GROUND_Y - 8) * 16) {
+            pwr_y_fp = (GROUND_Y - 8) * 16;
+        }
+        tmp_x = pwr_x;
+        tmp_y = pwr_y_fp / 16;
+
+        // Pickup check against CatHero
+        tmp_v = cat_x_fp / 16;
+        tmp_n = cat_y_fp / 16;
+        if (tmp_x >= tmp_v - 13) {
+            if (tmp_x <= tmp_v + 13) {
+                if (tmp_y >= tmp_n - 13) {
+                    if (tmp_y <= tmp_n + 13) {
+                        play_sound(SFX_POWERUP);
+                        score += 100;
+                        if (score > high_score) {
+                            high_score = score;
+                        }
+                        if (pwr_kind == PWR_DOUBLE) {
+                            weapon_type = WPN_DOUBLE;
+                        }
+                        if (pwr_kind == PWR_HOOK) {
+                            weapon_type = WPN_HOOK;
+                        }
+                        if (pwr_kind == PWR_CLOCK) {
+                            freeze_timer = 240;
+                        }
+                        if (pwr_kind == PWR_SHIELD) {
+                            shield_active = 1;
+                        }
+                        pwr_active = 0;
+                        destroy();
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Blink before expiring
+        if (pwr_tm < 90) {
+            if ((pwr_tm % 8) < 4) {
+                graph = 0;
+            } else {
+                if (pwr_kind == PWR_DOUBLE) {
+                    graph = SPR_PWR_DOUBLE;
+                }
+                if (pwr_kind == PWR_HOOK) {
+                    graph = SPR_PWR_HOOK;
+                }
+                if (pwr_kind == PWR_CLOCK) {
+                    graph = SPR_PWR_CLOCK;
+                }
+                if (pwr_kind == PWR_SHIELD) {
+                    graph = SPR_PWR_SHIELD;
+                }
+            }
+        }
+
+        call(pack_pos_spr);
+        x = tmp_x;
+        y = tmp_y + CAM_OFF_Y;
+    }
+}

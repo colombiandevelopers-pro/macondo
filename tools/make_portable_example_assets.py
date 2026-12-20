@@ -29,7 +29,7 @@ def main():
     for name in ('ship', 'laser', 'enemy', 'explosion'):
         variant(f'assets/sprites/{name}.bmp', f'examples/beginner/ship/assets/16/{name}.bmp')
     for name in ('player', 'enemy', 'stars', 'life'):
-        variant(f'examples/beginner/native_8bit_game/{name}.bmp', f'examples/beginner/native_8bit_game/assets/16/{name}.bmp')
+        variant(f'examples/beginner/native_8bit_game/assets/{name}.bmp', f'examples/beginner/native_8bit_game/assets/16/{name}.bmp')
     shared = {'hero_idle': 'hero_idle', 'hero_walk1': 'hero_walk1', 'hero_walk2': 'hero_walk2',
               'enemy1': 'blob_walk1', 'enemy2': 'blob_walk2', 'coin1': 'gem0', 'coin2': 'gem2'}
     for example in ('examples/beginner/sprite_showcase', 'examples/test/benchmark'):

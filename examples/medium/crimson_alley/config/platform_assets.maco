@@ -52,7 +52,7 @@
 #define MAP_ALLEY 2
 #define MUSIC_ALLEY 3
 #define SFX_HIT 4
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 #define SFX_KICK 4
 #define SFX_KO 4
 #define SFX_PICKUP 4
@@ -95,7 +95,7 @@
 // ---------------------------------------------------------------------------
 // Platform-specific hardware budgets, walkable Y-lane, HUD layout, and assets
 // ---------------------------------------------------------------------------
-#if MACONDO_GB || MACONDO_GBC
+#if MACONDO_GB || MACONDO_GBC || MACO_TMS || MACO_SMS_GG
 #define VIEW_W 160
 #define VIEW_H 144
 #define CAM_CENTER_X 80
@@ -151,7 +151,7 @@ ASSET sprite SPR_FX_HIT "assets/gb/fx_hit.png";
 ASSET sprite SPR_PLAYER_JUMP "assets/gb/player_jump.png";
 ASSET sprite SPR_ITEM_APPLE "assets/gb/item_apple.png";
 ASSET tile TILE_ALLEY "assets/gb/tiles.png";
-ASSET tiled MAP_ALLEY "maps/level_1_gb.json";
+ASSET tiled MAP_ALLEY "assets/maps/level_1_gb.json";
 
 #elif MACONDO_NGPC
 #define VIEW_W 160
@@ -207,7 +207,7 @@ ASSET sprite SPR_FX_HIT "assets/ngpc/fx_hit.png";
 ASSET sprite SPR_PLAYER_JUMP "assets/ngpc/player_jump.png";
 ASSET sprite SPR_ITEM_APPLE "assets/ngpc/item_apple.png";
 ASSET tile TILE_ALLEY "assets/ngpc/tiles.png";
-ASSET tiled MAP_ALLEY "maps/level_1_ngpc.json";
+ASSET tiled MAP_ALLEY "assets/maps/level_1_ngpc.json";
 
 #elif MACONDO_DESKTOP
 #define VIEW_W 320
@@ -319,10 +319,10 @@ ASSET sprite SPR_FX_HIT "assets/snes/fx_hit.bmp";
 ASSET sprite SPR_PLAYER_JUMP "assets/snes/player_jump.bmp";
 ASSET sprite SPR_ITEM_APPLE "assets/snes/item_apple.bmp";
 ASSET tile TILE_ALLEY "assets/snes/tiles.png";
-ASSET tiled MAP_ALLEY "maps/level_1_snes.json";
+ASSET tiled MAP_ALLEY "assets/maps/level_1_snes.json";
 #endif
 
-#if MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 // Single sound + single music (.m8t) for ports limited to 1 SFX + 1 music
 ASSET sound SFX_HIT "assets/sfx_hit.m8t";
 ASSET music MUSIC_ALLEY "assets/music_alley.m8t";

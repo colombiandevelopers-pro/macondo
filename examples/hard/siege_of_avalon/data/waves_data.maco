@@ -1,0 +1,175 @@
+// Siege of Avalon - Compact data-driven wave schedule for all 3 stages.
+// Outputs of get_wave_entry():
+//   tmp_type = invader archetype, tmp_lane = lane (0..4),
+//   tmp_v = delay frames before this entry spawns, tmp_aux = 1 marks a new wave/flag.
+// Pure arithmetic keeps P-code compact for 8/16-bit consoles (4096-word limit).
+
+FUNCTION get_stage_wave_total() {
+    if (current_stage == 0) {
+        wave_total = 12;
+        wave_waves = 2;
+        return;
+    }
+    if (current_stage == 1) {
+        wave_total = 15;
+        wave_waves = 2;
+        return;
+    }
+    wave_total = 18;
+    wave_waves = 3;
+}
+
+FUNCTION get_wave_entry() {
+    tmp_aux = 0;
+    tmp_lane = 0;
+    tmp_v = 190;
+    tmp_type = ENEMY_SCOUT;
+
+    if (current_stage == 0) {
+        // Stage 1: Bosque Fronterizo - 12 invaders, 2 waves (flag at idx 6)
+        tmp_lane = (wave_idx * 3 + 2) % 5;
+        tmp_v = 170 + (wave_idx % 3) * 20;
+        if ((wave_idx % 4) == 2) {
+            tmp_type = ENEMY_LANCER;
+        }
+        if (wave_idx == 3) {
+            tmp_type = ENEMY_WITCH;
+            tmp_lane = 1;
+        }
+        if (wave_idx == 5) {
+            tmp_type = ENEMY_LANCER;
+            tmp_lane = 0;
+        }
+        if (wave_idx == 6) {
+            tmp_aux = 1;
+            tmp_type = ENEMY_LANCER;
+            tmp_lane = 2;
+            tmp_v = 240;
+        }
+        if (wave_idx == 7) {
+            tmp_type = ENEMY_WITCH;
+            tmp_lane = 3;
+        }
+        if (wave_idx == 9) {
+            tmp_type = ENEMY_OGRE;
+            tmp_lane = 2;
+            tmp_v = 250;
+        }
+        if (wave_idx == 11) {
+            tmp_type = ENEMY_OGRE;
+            tmp_lane = 4;
+            tmp_v = 220;
+        }
+        return;
+    }
+
+    if (current_stage == 1) {
+        // Stage 2: Puente de Piedra - 15 invaders, 2 waves (flag at idx 8)
+        tmp_lane = (wave_idx * 2 + 1) % 5;
+        tmp_v = 160 + (wave_idx % 3) * 20;
+        if ((wave_idx % 3) == 1) {
+            tmp_type = ENEMY_LANCER;
+        }
+        if (wave_idx == 2) {
+            tmp_type = ENEMY_WITCH;
+            tmp_lane = 3;
+        }
+        if (wave_idx == 5) {
+            tmp_type = ENEMY_OGRE;
+            tmp_lane = 1;
+        }
+        if (wave_idx == 7) {
+            tmp_type = ENEMY_WITCH;
+            tmp_lane = 4;
+        }
+        if (wave_idx == 8) {
+            tmp_aux = 1;
+            tmp_type = ENEMY_LANCER;
+            tmp_lane = 2;
+            tmp_v = 230;
+        }
+        if (wave_idx == 10) {
+            tmp_type = ENEMY_OGRE;
+            tmp_lane = 0;
+            tmp_v = 250;
+        }
+        if (wave_idx == 12) {
+            tmp_type = ENEMY_WITCH;
+            tmp_lane = 4;
+        }
+        if (wave_idx == 14) {
+            tmp_type = ENEMY_OGRE;
+            tmp_lane = 2;
+            tmp_v = 220;
+        }
+        return;
+    }
+
+    // Stage 3: Puertas de Avalon - 18 invaders, 3 waves (flags at idx 7 and 12)
+    tmp_lane = (wave_idx * 3 + 1) % 5;
+    tmp_v = 150 + (wave_idx % 3) * 20;
+    if ((wave_idx % 3) == 1) {
+        tmp_type = ENEMY_LANCER;
+    }
+    if (wave_idx == 2) {
+        tmp_type = ENEMY_WITCH;
+        tmp_lane = 3;
+    }
+    if (wave_idx == 4) {
+        tmp_type = ENEMY_OGRE;
+        tmp_lane = 2;
+    }
+    if (wave_idx == 7) {
+        tmp_aux = 1;
+        tmp_type = ENEMY_LANCER;
+        tmp_lane = 1;
+        tmp_v = 220;
+    }
+    if (wave_idx == 8) {
+        tmp_type = ENEMY_LANCER;
+        tmp_lane = 4;
+    }
+    if (wave_idx == 9) {
+        tmp_type = ENEMY_WITCH;
+        tmp_lane = 0;
+    }
+    if (wave_idx == 10) {
+        tmp_type = ENEMY_OGRE;
+        tmp_lane = 2;
+        tmp_v = 250;
+    }
+    if (wave_idx == 12) {
+        tmp_aux = 1;
+        tmp_type = ENEMY_OGRE;
+        tmp_lane = 3;
+        tmp_v = 240;
+    }
+    if (wave_idx == 14) {
+        tmp_type = ENEMY_WITCH;
+        tmp_lane = 0;
+    }
+    if (wave_idx == 15) {
+        tmp_type = ENEMY_LANCER;
+        tmp_lane = 4;
+    }
+    if (wave_idx == 17) {
+        tmp_type = ENEMY_OGRE;
+        tmp_lane = 4;
+        tmp_v = 230;
+    }
+}
+
+FUNCTION get_enemy_hp() {
+    // Input: tmp_t (ENEMY_*) -> Output: tmp_hp
+    tmp_hp = HP_SCOUT;
+    if (tmp_t == ENEMY_LANCER) {
+        tmp_hp = HP_LANCER;
+    }
+    if (tmp_t == ENEMY_WITCH) {
+        tmp_hp = HP_WITCH;
+    }
+    if (tmp_t == ENEMY_OGRE) {
+        tmp_hp = HP_OGRE;
+    }
+}
+

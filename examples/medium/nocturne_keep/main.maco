@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_TMS
+#if !MACO_NANO && !MACO_DIRECT_ASM
 // NOCTURNE KEEP
 // An original gothic action-platformer inspired by the 8/16-bit castle games.
 // Whip through the Marble Hall and the Sunken Crypt, break relic candles,
@@ -52,7 +52,7 @@ int next_wave_x = 0;
 int spawn_x = 0;
 int spawn_y = 0;
 
-#if MACONDO_SMS || MACONDO_GG
+#if MACONDO_SMS || MACONDO_GG || MACO_TMS
 // Mirrored SMS/GG sprites and shared 256-tile VRAM: reuse base poses.
 ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
 ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
@@ -122,23 +122,23 @@ ASSET sprite SPR_WRAITH1 "assets/wraith1.bmp";
 ASSET sprite SPR_WRAITH2 "assets/wraith2.bmp";
 #endif
 
-#if MACONDO_SMS || MACONDO_GG
+#if MACONDO_SMS || MACONDO_GG || MACO_TMS
 ASSET tile TILE_KEEP "assets/keep_tiles_compact.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_compact.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_compact.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_compact.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_compact.json";
 #elif MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES
 ASSET tile TILE_KEEP "assets/gb/keep_tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_gb.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_gb.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_gb.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_gb.json";
 #elif MACONDO_SNES
 // Flat 8x8 motifs keep the pre-rasterised SNES levels inside 384 VRAM tiles.
 ASSET tile TILE_KEEP "assets/snes_tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1_snes.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2_snes.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_snes.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_snes.json";
 #else
 ASSET tile TILE_KEEP "assets/keep_tiles.png";
-ASSET tiled MAP_LEVEL_1 "maps/level_1.json";
-ASSET tiled MAP_LEVEL_2 "maps/level_2.json";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2.json";
 #endif
 
 #if MACONDO_SNES
