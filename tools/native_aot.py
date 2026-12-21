@@ -486,12 +486,69 @@ class Translator:
             body.append('    ;')
         if self.guard_self:
             lines.append('    uint8_t g = s == MACO_NONE ? 0 : maco_gen[s];' if self.function_context else '    uint8_t g = maco_gen[s];')
+        lut = self._fold_lookup_table(event, body) if (self.function_context and not self.guard_self) else None
+        if lut is not None:
+            lines.extend(lut)
+            lines.append('}')
+            return event, lines
         used = sorted({int(n) for text in rendered if text for n in re.findall(r'\br(\d+)\b', text)})
         if used:
             lines.append('    int16_t ' + ', '.join(f'r{n}' for n in used) + ';')
+        if self.function_context:
+            lines.append('    (void)s;')
         lines += body
         lines.append('}')
         return event, lines
+
+    def _fold_lookup_table(self, event, body):
+        """Fold pure ``if (idx == k) { out = const; return; }`` functions into a ROM LUT.
+
+        Valid C89/C99: ``static const int16_t`` is emitted before any statement,
+        and out-of-range / sparse indices return the function's default value.
+        Saves hundreds of bytes of CODE per lookup function on 8-bit ports.
+        """
+        stmts = [line.strip() for line in body if line.strip() and not line.strip().endswith(':')]
+        if len(stmts) < 13:  # default + at least 4 entries * 3 stmts
+            return None
+        m_def = re.fullmatch(r'(maco_v\d+)\s*=\s*\((-?\d+)\);', stmts[0])
+        if not m_def:
+            return None
+        out_var, default_val = m_def.group(1), int(m_def.group(2))
+        rest = stmts[1:]
+        if len(rest) % 3 == 1 and rest[-1] == 'return;':
+            rest = rest[:-1]
+        if len(rest) % 3 != 0:
+            return None
+        idx_var = None
+        entries = {}
+        for i in range(0, len(rest), 3):
+            m_if = re.fullmatch(r'if \(!\(\((maco_v\d+)\) == \((-?\d+)\)\)\) goto L\d+;', rest[i])
+            m_set = re.fullmatch(rf'{re.escape(out_var)}\s*=\s*\((-?\d+)\);', rest[i + 1])
+            if not m_if or not m_set or rest[i + 2] != 'return;':
+                return None
+            cur_idx, key = m_if.group(1), int(m_if.group(2))
+            if key < 0 or key >= 256:
+                return None
+            if idx_var is None:
+                idx_var = cur_idx
+            elif idx_var != cur_idx:
+                return None
+            entries.setdefault(key, int(m_set.group(1)))
+        if len(entries) < 4:
+            return None
+        size = max(entries) + 1
+        if len(entries) * 5 < size * 2:  # require >= 40% table density
+            return None
+        table = [entries.get(k, default_val) for k in range(size)]
+        if any(v < -32768 or v > 32767 for v in table):
+            return None
+        vals = ', '.join(str(v) for v in table)
+        lut_name = f'maco_lut_{event}'
+        return [
+            f'    static const int16_t {lut_name}[{size}] = {{{vals}}};',
+            '    (void)s;',
+            f'    {out_var} = ((uint16_t){idx_var} < {size}u) ? {lut_name}[{idx_var}] : {default_val};',
+        ]
 
     def forward_expressions(self, decoded, rendered, targets):
         """Fold single-use register definitions into the next statement.

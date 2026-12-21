@@ -595,14 +595,23 @@ uint8_t maco_overlay_patch_count(void) {
     return maco_patch_count;
 }
 
+uint8_t maco_overlay_patch_has_tile(uint8_t index) {
+    if (index >= maco_patch_count) return 0;
+    return MACO_PATCH_TILE(index) != MACO_PATCH_UNSET;
+}
+
 uint16_t maco_overlay_patch_word(uint8_t index) {
     if (index >= maco_patch_count) return 0;
 #if MACO_MAP_COMPACT_PATCHES
     return maco_patch_cell[index];
 #else
-    return (uint16_t)(MACO_PATCH_X(index) & 0x3Fu) |
-           (uint16_t)((MACO_PATCH_Y(index) & 0x0Fu) << 6) |
-           (uint16_t)((MACO_PATCH_TILE(index) & 0x3Fu) << 10);
+    {
+        uint8_t tile = MACO_PATCH_TILE(index);
+        uint8_t encoded = (tile == MACO_PATCH_UNSET) ? 63u : (uint8_t)(tile & 0x3Fu);
+        return (uint16_t)(MACO_PATCH_X(index) & 0x3Fu) |
+               (uint16_t)((MACO_PATCH_Y(index) & 0x0Fu) << 6) |
+               (uint16_t)(encoded << 10);
+    }
 #endif
 }
 #ifdef __CC65__

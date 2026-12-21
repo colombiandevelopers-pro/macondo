@@ -57,7 +57,12 @@ def build(assets, source, port, map_overlay=False):
             if path.suffix.lower() != '.m8t':
                 raise ValueError(f'native {port}: audio must be .m8t: {path}')
             if kind in audio:
-                raise ValueError(f'native {port}: one music and one sound asset supported')
+                # Keep the first sound / music asset on single-channel ports,
+                # matching make_native_8bit_assets.py.
+                kind_label = 'music' if kind == 6 else 'sound'
+                print(f'[{port.upper()}] extra {kind_label} asset #{ident} skipped '
+                      f'({path.name}; port keeps first {kind_label})')
+                continue
             notes = parse_tones(path, 'sms')
             if not tms:
                 notes = [(int(line.split('#')[0].split()[0]), duration)
@@ -103,14 +108,25 @@ def build(assets, source, port, map_overlay=False):
         grids = [[[SKY_DEFAULT] * 8 for _ in range(8)]]
         for c in range(32, 96):
             grids.append([[(255, 255, 255) if v == 1 else SKY_DEFAULT for v in row] for row in glyph(c)])
+        # Deduplicate identical 8x8 quadrants across metatiles so TMS9918
+        # ports (MSX, SG-1000, ColecoVision) fit more metatiles in 256 patterns.
+        grid_lookup = {tuple(tuple(r) for r in g): idx for idx, g in enumerate(grids)}
         meta = [0] * 4
         for tile in tiles[1:]:
             for y in (0, 8):
                 for x in (0, 8):
-                    meta.append(len(grids))
-                    grids.append([row[x:x + 8] for row in tile[y:y + 8]])
+                    q = [row[x:x + 8] for row in tile[y:y + 8]]
+                    key = tuple(tuple(r) for r in q)
+                    idx = grid_lookup.get(key)
+                    if idx is None:
+                        idx = len(grids)
+                        grid_lookup[key] = idx
+                        grids.append(q)
+                    meta.append(idx)
         if len(grids) > 256:
-            raise ValueError('TMS9918 background exceeds 256 patterns')
+            raise ValueError(
+                f'TMS9918 background uses {len(grids)} unique 8x8 patterns '
+                f'(exceeds 256; free {len(grids) - 256})')
         from tms_scroll_assets import generate
         encoded, rows, level_rows, meta_patterns = generate(grids, meta, cells, nearest, TMS_COLORS)
         first_row = min((index // 40 * 2 for level in cells for index, cell in enumerate(level) if cell and index // 40 >= 4), default=29)

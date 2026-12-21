@@ -16,7 +16,17 @@ static uint8_t fade_level = 8, fade_target = 8;
 static uint16_t fade_delay, fade_left;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint16_t hud[32 * 32];
+#ifdef MACO_GBA_LEVEL_TILESETS
+static uint8_t loaded_tile_level = 255;
+static void gba_load_level_tiles(uint8_t level) {
+    if (level >= MACO_GBA_LEVEL_COUNT || level == loaded_tile_level) return;
+    memcpy16(&tile_mem[0][0], maco_level_tiles[level], maco_level_tile_bytes[level] / 2);
+    loaded_tile_level = level;
+    pal_dirty = 1;
+}
+#else
 static const uint8_t *const maps[3] = {maco_map_0, maco_map_1, maco_map_2};
+#endif
 #if MACO_SCRIPT_MAP || MACO_MAP_OVERLAY
 static uint8_t map_dirty[10];
 static void map_dirty_set(uint8_t col) {
@@ -35,7 +45,11 @@ void plat_map_dirty_all(void) {
 #if MACO_MAP_OVERLAY
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     if (tx >= 40 || ty >= 15) return 0;
+#ifdef MACO_GBA_LEVEL_TILESETS
+    return maco_level_cells[maco_platform_level < MACO_GBA_LEVEL_COUNT ? maco_platform_level : 0][ty * 40 + tx];
+#else
     return maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][ty * 40 + tx];
+#endif
 }
 #endif
 
@@ -84,7 +98,11 @@ void maco_fade(uint8_t in, uint16_t frames) {
 }
 void plat_init(void) {
     REG_DISPCNT = DCNT_BLANK;
+#ifdef MACO_GBA_LEVEL_TILESETS
+    gba_load_level_tiles(0);
+#else
     memcpy16(&tile_mem[0][0], maco_bg_tiles, sizeof(maco_bg_tiles) / 2);
+#endif
     memcpy16(&tile_mem[4][0], maco_sprite_tiles, sizeof(maco_sprite_tiles) / 2);
     memset16(&se_mem[28][0], 0, 1024);
     memset16(&se_mem[29][0], 0, 1024);
@@ -112,8 +130,13 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
         return maco_meta_solid[maco_script_map_cells[cell]];
     }
 #endif
+#ifdef MACO_GBA_LEVEL_TILESETS
+    if (level >= MACO_GBA_LEVEL_COUNT) level = 0;
+    return maco_level_meta_solid[level][maco_level_cells[level][(y >> 4) * 40 + (x >> 4)]];
+#else
     if (level >= MACO_MAP_COUNT) level = 0;
     return maco_meta_solid[maps[level][(y >> 4) * 40 + (x >> 4)]];
+#endif
 }
 void plat_begin_frame(void) {
     for (unsigned i = 0; i < object_count; ++i) objects[i].attr0 = ATTR0_HIDE;
@@ -168,9 +191,17 @@ static void column(int wc, uint8_t level) {
 #if MACO_MAP_OVERLAY
                 meta = (unsigned)maco_map_get((int16_t)(wc >> 1), (int16_t)(row >> 1));
 #else
+#ifdef MACO_GBA_LEVEL_TILESETS
+                meta = maco_level_cells[level < MACO_GBA_LEVEL_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
+#else
                 meta = maps[level < MACO_MAP_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
 #endif
+#endif
+#ifdef MACO_GBA_LEVEL_TILESETS
+            tile = maco_level_meta_tile[level < MACO_GBA_LEVEL_COUNT ? level : 0][meta * 4 + (row & 1) * 2 + (wc & 1)];
+#else
             tile = maco_meta_tile[meta * 4 + (row & 1) * 2 + (wc & 1)];
+#endif
         }
         nt[row * 32] = tile;
     }
@@ -181,6 +212,9 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     int first = scroll_x >> 3;
     while (REG_VCOUNT >= 160) {}
     while (REG_VCOUNT < 160) {}
+#ifdef MACO_GBA_LEVEL_TILESETS
+    if (level != 255) gba_load_level_tiles(level);
+#endif
     if (level != loaded_level || first > loaded_col + 1 || first < loaded_col - 1) {
         for (int i = 0; i < 31; i++) column(first + i, level);
     } else if (first > loaded_col) column(first + 30, level);
@@ -212,7 +246,14 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         pal_dirty = 1;
     }
     if (pal_dirty) {
+#ifdef MACO_GBA_LEVEL_TILESETS
+        {
+            uint8_t pl = loaded_tile_level < MACO_GBA_LEVEL_COUNT ? loaded_tile_level : 0;
+            memcpy16(pal_bg_mem, maco_level_bg_fade[pl] + fade_level * MACO_BG_FADE_STRIDE, MACO_BG_FADE_STRIDE);
+        }
+#else
         memcpy16(pal_bg_mem, maco_bg_fade + fade_level * MACO_BG_FADE_STRIDE, MACO_BG_FADE_STRIDE);
+#endif
         memcpy16(pal_obj_mem, maco_spr_fade + fade_level * MACO_SPR_FADE_STRIDE, MACO_SPR_FADE_STRIDE);
         pal_dirty = 0;
     }

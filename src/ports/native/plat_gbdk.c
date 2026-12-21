@@ -183,6 +183,9 @@ void maco_play_sound(uint8_t id) {
 
 /* ---- palettes and fades -------------------------------------------------- */
 /* Palettes for each fade level (0..8) are precomputed by the asset tool. */
+#if defined(__TARGET_gb) && defined(MACO_GB_LEVEL_TILESETS)
+static uint8_t loaded_tile_level = 0xFF;
+#endif
 static void apply_palettes(void) {
     MACO_ENTER_ASSETS_BANK();
 #if defined(__TARGET_gb)
@@ -200,7 +203,12 @@ static void apply_palettes(void) {
     }
 #else
     if (_cpu == CGB_TYPE) {
+#ifdef MACO_GB_LEVEL_TILESETS
+        uint8_t pl = loaded_tile_level < MACO_GB_LEVEL_COUNT ? loaded_tile_level : 0;
+        set_bkg_palette(0, MACO_BG_PALETTES, maco_level_bg_fade[pl] + (uint16_t)fade_level * MACO_BG_FADE_STRIDE);
+#else
         set_bkg_palette(0, MACO_BG_PALETTES, maco_bg_fade + (uint16_t)fade_level * MACO_BG_FADE_STRIDE);
+#endif
         set_sprite_palette(0, MACO_SPR_PALETTES, maco_spr_fade + (uint16_t)fade_level * MACO_SPR_FADE_STRIDE);
     }
 #endif
@@ -257,8 +265,16 @@ static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
     {
         uint8_t t;
         MACO_ENTER_ASSETS_BANK();
+#if defined(__TARGET_gb) && defined(MACO_GB_LEVEL_TILESETS)
+        {
+            uint8_t pl = loaded_level < MACO_GB_LEVEL_COUNT ? loaded_level : 0;
+            *pal = maco_level_meta_pal[pl][q];
+            t = (uint8_t)maco_level_meta_tile[pl][q];
+        }
+#else
         *pal = maco_meta_pal[q];
         t = (uint8_t)maco_meta_tile[q];
+#endif
         MACO_EXIT_ASSETS_BANK();
         return t;
     }
@@ -467,7 +483,21 @@ static void init_sprite_table(void);
 static uint8_t rom_gfx_buffer[256];
 #endif
 
+#if defined(__TARGET_gb) && defined(MACO_GB_LEVEL_TILESETS)
+static void gb_load_level_tiles(uint8_t level) {
+    if (level >= MACO_GB_LEVEL_COUNT || level == loaded_tile_level) return;
+    MACO_ENTER_ASSETS_BANK();
+    set_bkg_data(0, (uint8_t)maco_level_tile_count[level], maco_level_tiles[level]);
+    MACO_EXIT_ASSETS_BANK();
+    loaded_tile_level = level;
+    apply_palettes();
+}
+#endif
+
 static void upload_bkg_tiles(void) {
+#if defined(__TARGET_gb) && defined(MACO_GB_LEVEL_TILESETS)
+    gb_load_level_tiles(0);
+#else
     MACO_ENTER_ASSETS_BANK();
 #if defined(MACO_BG_TILES_COMPRESSED)
     uint8_t i;
@@ -495,6 +525,7 @@ static void upload_bkg_tiles(void) {
 #endif
 #endif
     MACO_EXIT_ASSETS_BANK();
+#endif
 }
 
 static void upload_sprite_tiles(void) {

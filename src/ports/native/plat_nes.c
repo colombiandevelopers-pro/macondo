@@ -881,7 +881,15 @@ static uint8_t tile_at(uint8_t tiled, int16_t wc, uint8_t row) {
 #if MACO_MAP_OVERLAY
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     if (tx >= 40 || ty >= 15) return 0;
-#if MACO_MAP_COUNT > 1
+#ifdef MACO_NES_LEVEL_TILESETS
+    if (maco_platform_level >= MACO_NES_LEVEL_COUNT) return 0;
+    if (!maco_mmc3_data_enter(maco_nes_level_bank[maco_platform_level])) return 0;
+    {
+        uint8_t val = maco_level_cells[maco_platform_level][nes_row40[ty] + tx];
+        maco_mmc3_data_leave();
+        return val;
+    }
+#elif MACO_MAP_COUNT > 1
     {
         const uint8_t *cells = maco_platform_level ? maco_map_1 : maco_map_0;
 #ifdef MACO_NES_CODE_BANKING

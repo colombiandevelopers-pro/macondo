@@ -261,8 +261,9 @@ static void flush_overlay(void) {
     if (!ov_scan) return;
     n = maco_overlay_patch_count();
     for (i = 0; i < OVERLAY_SCAN_BATCH && ov_scan_next < n; i++, ov_scan_next++) {
-        uint16_t word = maco_overlay_patch_word(ov_scan_next);
-        if (((word >> 10) & 0x3F) == 63) continue;
+        uint16_t word;
+        if (!maco_overlay_patch_has_tile(ov_scan_next)) continue;
+        word = maco_overlay_patch_word(ov_scan_next);
         write_overlay_cell((uint8_t)(word & 0x3F), (uint8_t)((word >> 6) & 0x0F));
     }
     if (ov_scan_next >= n) ov_scan = 0;

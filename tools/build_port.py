@@ -961,21 +961,27 @@ def c64(config, source, pcode, output):
     with tempfile.TemporaryDirectory(prefix='.maco-c64-', dir=output.parent) as temporary:
         temp = Path(temporary)
         staged = temp / 'game.prg'
-        run([linker, '-t', 'c64', '-C', config.root / 'src/ports/c64/c64-game.cfg', '-Oirs',
-             '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
-             '-m', build / 'game.map', '-o', staged,
-             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_c64.c'], config.root, env)
+        c64_args = [linker, '-t', 'c64', '-C', config.root / 'src/ports/c64/c64-game.cfg',
+                    '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+                    '-m', build / 'game.map', '-o', staged,
+                    build / 'maco_game.c', native / 'maco_core.c', native / 'plat_c64.c']
+        try:
+            run(c64_args, config.root, env)
+        except BuildError:
+            print('C64: -Oirs overflowed MAIN/BSS; retrying automatically with -Ors (size optimization).')
+            c64_args[5] = '-Ors'
+            run(c64_args, config.root, env)
         data = staged.read_bytes()
         if len(data) < 3 or data[:2] != b'\x01\x08':
             raise BuildError('cc65 did not produce a C64 BASIC-stub PRG')
-        if len(data) > 0xA000 - 0x0801:
-            raise BuildError(f'C64 PRG uses {len(data):,} bytes; the fixed VIC bank needs it below $A000')
+        if len(data) > 0xC000 - 0x0801:
+            raise BuildError(f'C64 PRG uses {len(data):,} bytes; the fixed VIC bank needs it below $C000')
         map_text = (build / 'game.map').read_text(encoding='ascii', errors='replace')
         ram = re.search(r'^BSS\s+([0-9A-Fa-f]{6})\s+([0-9A-Fa-f]{6})\s+([0-9A-Fa-f]{6})', map_text, re.M)
         ram_end = int(ram.group(2), 16) if ram else 0
         ram_used = int(ram.group(3), 16) if ram else 0
-        if ram_end and ram_end > 0xA000:
-            raise BuildError('C64 BSS overlaps the $A000 KERNAL window')
+        if ram_end and ram_end > 0xC000:
+            raise BuildError('C64 BSS overlaps the $C000 VIC bank window')
         os.replace(staged, output)
         print(f'C64: {len(data):,} PRG bytes, BSS {ram_used:,} bytes, '
               f'{translator.array_cells} array cells')

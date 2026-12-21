@@ -1092,8 +1092,12 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                         } else {
                             asset->type = 0;
                         }
-                        strncpy(asset->path, path, MAX_RESOURCE_PATH - 1);
-                        asset->path[MAX_RESOURCE_PATH - 1] = '\0';
+                        {
+                            size_t path_len = strlen(path);
+                            if (path_len >= MAX_RESOURCE_PATH) path_len = MAX_RESOURCE_PATH - 1;
+                            memcpy(asset->path, path, path_len);
+                            asset->path[path_len] = '\0';
+                        }
 
                         if (asset->type == ASSET_SOUND && sound_count < MAX_SOUNDS) {
                             sound_table[sound_count++] = *asset;
@@ -1577,7 +1581,12 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             char* close;
             char* rest;
             char* third;
-            snprintf(args, sizeof(args), "%s", line + 6);
+            {
+                size_t args_len = strlen(line + 6);
+                if (args_len >= sizeof(args)) args_len = sizeof(args) - 1;
+                memcpy(args, line + 6, args_len);
+                args[args_len] = '\0';
+            }
             close = strrchr(args, ')');
             if (!close) {
                 compiler_error("spawn requires spawn(Entity, x, y)\n");
@@ -1771,6 +1780,27 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                         if (!compile_int_expr(rhs_local, 1, code, &code_len)) return compiler_failure();
                         emit(code, &code_len, ENCODE_ABC(OP_STORE_VAR, var_id, 1, 0));
                         continue;
+                    }
+                    if (compiler_variables[var_id].type == VAR_STRING) {
+                        char* quote = strchr(rhs_local, '"');
+                        char* end_quote = quote ? strrchr(quote + 1, '"') : NULL;
+                        if (quote && end_quote) {
+                            char text[MAX_TEXT_LENGTH] = {0};
+                            size_t text_len = (size_t)(end_quote - quote - 1);
+                            if (text_len >= sizeof(text)) text_len = sizeof(text) - 1;
+                            memcpy(text, quote + 1, text_len);
+                            uint16_t text_id = add_text(&header, text);
+                            emit(code, &code_len, ENCODE_ABC(OP_SET_STRING, (uint8_t)var_id,
+                                                              (uint8_t)text_id, 0));
+                            continue;
+                        }
+                        if (find_variable(rhs_local) >= 0) {
+                            emit(code, &code_len, ENCODE_ABC(OP_COPY_VAR, (uint8_t)var_id,
+                                (uint8_t)find_variable(rhs_local), 0));
+                            continue;
+                        }
+                        compiler_error("string variable '%s' expects a string literal or string variable\n", lhs_local);
+                        return compiler_failure();
                     }
                     if (compiler_variables[var_id].type == VAR_INT_ARRAY) {
                         compiler_error("assign an array element, not the array itself\n"); return compiler_failure();

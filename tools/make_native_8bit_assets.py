@@ -856,6 +856,208 @@ def tiled_layer(path, allow_flip=False):
     return cells, solid
 
 
+OVERLAY_LIMIT_COMPACT = 62
+OVERLAY_LIMIT_UINT8 = 254
+LEVEL_TILESET_PORTS = ('nes', 'gba', 'gb', 'gbc')
+
+
+def overlay_metatile_limit(port, map_overlay=False):
+    """Return the maximum metatile count allowed for ``port`` in overlay mode.
+
+    Compact 6-bit patch tables (GB/GBC/NES/NGPC/SMS/GG and 8-bit overlay
+    targets) reserve 63 as "unset", allowing 1..62 metatiles. Non-compact
+    uint8_t patch tables (e.g. GBA) reserve 255, allowing 1..254 metatiles.
+    Returns ``None`` when ``port`` is not subject to an overlay patch limit.
+    """
+    if port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg'):
+        return OVERLAY_LIMIT_COMPACT
+    if port in ('c64', 'wswan', 'zx') and map_overlay:
+        return OVERLAY_LIMIT_COMPACT
+    if port == 'gba' and map_overlay:
+        return OVERLAY_LIMIT_UINT8
+    return None
+
+
+def _validate_bg_tile_2bpp(tile_png, tile_id, qx, qy, grid, port):
+    """Fail with exact file/tile/quadrant coordinates when an 8x8 BG tile overflows 2bpp."""
+    colors = {c for row in grid for c in row}
+    if len(colors) > 4:
+        sample = ', '.join(str(c) for c in sorted(colors, key=lambda v: (v is not None, v or (0, 0, 0))))
+        raise ValueError(
+            f'native {port}: background tile #{tile_id} in {tile_png.name} '
+            f'(8x8 quadrant at {qx},{qy}) uses {len(colors)} colours ({sample}); '
+            f'this console allows 4 per 8x8 tile. Quantize the tile or reduce palette colours.')
+
+
+def _gb_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font_lookup,
+                   font_palette, solid_ids, port):
+    """Build one independent 2bpp background tileset and map bundle per GB/GBC level.
+
+    Uses the existing MBC5 assets bank (MACO_GB_ASSETS_BANK) so each level gets
+    the shared font tiles first, then only the unique 8x8 quadrants its own map
+    uses, plus its own CGB 8-palette set when ``port == 'gbc'``.
+    """
+    if tile_png is None:
+        raise ValueError(f'native {port}: Tiled maps need a tile PNG asset')
+    image = read_pixels(tile_png)
+    if not image or not image[0]:
+        raise ValueError(f'native {port}: tile sheet is empty')
+    columns = len(image[0]) // 16
+    if columns < 1:
+        raise ValueError(f'native {port}: tile sheet must be at least 16 pixels wide')
+
+    monochrome = port == 'gb'
+    pal_limit = 1 if monochrome else 8
+    levels = []
+    for number, (cells, _solid) in enumerate(layers):
+        level_pal = Palettes(pal_limit, 4, sky)
+        if level_pal.place(set(font_palette_colors)) != font_palette:
+            raise ValueError(f'native {port}: the font palette must be palette 0 of every level')
+        local_ids = {0: 0}
+        for cell in cells:
+            if cell not in local_ids:
+                local_ids[cell] = len(local_ids)
+        if len(local_ids) > 256:
+            raise ValueError(f'native {port}: level {number + 1} uses more than 256 metatiles')
+
+        tiles = list(font_tiles)
+        lookup = dict(font_lookup)
+        metas = [None] * len(local_ids)
+        metas[0] = [(0, font_palette) for _ in range(4)]
+
+        for cell, local_id in local_ids.items():
+            tile_id = cell & 0xFF
+            if tile_id == 0:
+                continue
+            tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
+            if ty * 16 + 16 > len(image):
+                source_tile = [[None] * 16 for _ in range(16)]
+            else:
+                source_tile = [row[tx * 16:tx * 16 + 16]
+                               for row in image[ty * 16:ty * 16 + 16]]
+            quarters = []
+            for qy in (0, 8):
+                for qx in (0, 8):
+                    q = split8(source_tile, qx, qy)
+                    q = [[sky if c is None else quantize(c, port)[1] for c in row] for row in q]
+                    if not monochrome:
+                        _validate_bg_tile_2bpp(tile_png, tile_id, qx, qy, q, port)
+                    palette = level_pal.place({c for row in q for c in row})
+                    grid = [[level_pal.index(palette, c) for c in row] for row in q]
+                    data = encode_tile(port, grid)
+                    key = (data, palette if not monochrome else 0)
+                    if key not in lookup:
+                        lookup[key] = len(tiles)
+                        tiles.append(data)
+                    quarters.append((lookup[key], palette))
+            metas[local_id] = quarters
+
+        if len(tiles) > 256:
+            raise ValueError(
+                f'native {port}: level {number + 1} needs {len(tiles)} background tiles; '
+                'pattern table holds 256 (65 are reserved for the font)')
+
+        meta_tile = []
+        meta_pal = []
+        for quarters in metas:
+            for tile_index, palette in quarters:
+                meta_tile.append(tile_index)
+                meta_pal.append(palette)
+        levels.append({
+            'tiles': tiles,
+            'tile_count': len(tiles),
+            'meta_tile': meta_tile,
+            'meta_pal': meta_pal,
+            'meta_solid': [1 if ((cell & 0xFF) - 1) in solid_ids else 0 for cell in local_ids],
+            'cells': [local_ids[cell] for cell in cells],
+            'palettes': [list(entries) for entries in level_pal.sets],
+        })
+    return levels
+
+
+def _gba_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font_lookup,
+                    font_palette, solid_ids):
+    """Build one independent 4bpp background tileset and map bundle per GBA level.
+
+    Each level gets the shared font tiles first, then only the 16x16 metatiles
+    its own map uses, plus an independent 16-palette GBA background set.
+    """
+    if tile_png is None:
+        raise ValueError('native gba: Tiled maps need a tile PNG asset')
+    image = read_pixels(tile_png)
+    if not image or not image[0]:
+        raise ValueError('native gba: tile sheet is empty')
+    columns = len(image[0]) // 16
+    if columns < 1:
+        raise ValueError('native gba: tile sheet must be at least 16 pixels wide')
+
+    levels = []
+    for number, (cells, _solid) in enumerate(layers):
+        level_pal = Palettes(16, 16, sky)
+        if level_pal.place(set(font_palette_colors)) != font_palette:
+            raise ValueError('native gba: the font palette must be palette 0 of every level')
+        local_ids = {0: 0}
+        for cell in cells:
+            if cell not in local_ids:
+                local_ids[cell] = len(local_ids)
+        if len(local_ids) > 256:
+            raise ValueError(f'native gba: level {number + 1} uses more than 256 metatiles')
+
+        tiles = list(font_tiles)
+        lookup = dict(font_lookup)
+        metas = [None] * len(local_ids)
+        metas[0] = [(0, font_palette) for _ in range(4)]
+
+        for cell, local_id in local_ids.items():
+            tile_id = cell & 0xFF
+            if tile_id == 0:
+                continue
+            tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
+            if ty * 16 + 16 > len(image):
+                source_tile = [[None] * 16 for _ in range(16)]
+            else:
+                source_tile = [row[tx * 16:tx * 16 + 16]
+                               for row in image[ty * 16:ty * 16 + 16]]
+            full = [[sky if c is None else quantize(c, 'gba')[1] for c in row]
+                    for row in source_tile]
+            quarters = []
+            for qy in (0, 8):
+                for qx in (0, 8):
+                    q = [row[qx:qx + 8] for row in full[qy:qy + 8]]
+                    palette = level_pal.place({c for row in q for c in row})
+                    grid = [[level_pal.index(palette, c) for c in row] for row in q]
+                    data = encode_tile('gba', grid)
+                    key = (data, palette)
+                    if key not in lookup:
+                        lookup[key] = len(tiles)
+                        tiles.append(data)
+                    quarters.append((lookup[key], palette))
+            metas[local_id] = quarters
+
+        if len(tiles) > 1024:
+            raise ValueError(
+                f'native gba: level {number + 1} needs {len(tiles)} background tiles; '
+                'GBA BG charblock holds 1024 4bpp tiles')
+
+        meta_tile = []
+        meta_pal = []
+        for quarters in metas:
+            for tile_index, palette in quarters:
+                meta_tile.append((palette << 12) | tile_index)
+                meta_pal.append(palette)
+        levels.append({
+            'tiles': tiles,
+            'tile_count': len(tiles),
+            'tile_bytes': len(tiles) * 32,
+            'meta_tile': meta_tile,
+            'meta_pal': meta_pal,
+            'meta_solid': [1 if ((cell & 0xFF) - 1) in solid_ids else 0 for cell in local_ids],
+            'cells': [local_ids[cell] for cell in cells],
+            'palettes': [list(entries) for entries in level_pal.sets],
+        })
+    return levels
+
+
 def _nes_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font_lookup,
                     font_palette, solid_ids):
     """Build one independent background tileset and map bundle per level.
@@ -1002,8 +1204,9 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     if not sprites:
         sprites = [(0, [[None] * 16 for _ in range(16)])]
     if level_tilesets:
-        if port != 'nes':
-            raise ValueError('native level tilesets are only available on NES')
+        if port not in LEVEL_TILESET_PORTS:
+            supported = ', '.join(p.upper() for p in LEVEL_TILESET_PORTS)
+            raise ValueError(f'native level tilesets are only available on {supported}')
         if len(maps) > MAX_NES_LEVELS:
             raise ValueError(f'native nes: {len(maps)} maps exceed the {MAX_NES_LEVELS}-level guard; the 512 KiB MMC3 PRG budget is checked by the bank packer')
     elif len(maps) > 3:
@@ -1095,8 +1298,15 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             solid_ids = layers[0][1]
             if any(solid != solid_ids for _, solid in layers):
                 raise ValueError('native maps must share solid tile properties')
-            level_data = _nes_level_data(layers, tile_png, sky, bg_pal.sets[font_palette],
-                                         bg_tiles, bg_lookup, font_palette, solid_ids)
+            if port == 'gba':
+                level_data = _gba_level_data(layers, tile_png, sky, bg_pal.sets[font_palette],
+                                             bg_tiles, bg_lookup, font_palette, solid_ids)
+            elif port in ('gb', 'gbc'):
+                level_data = _gb_level_data(layers, tile_png, sky, bg_pal.sets[font_palette],
+                                            bg_tiles, bg_lookup, font_palette, solid_ids, port)
+            else:
+                level_data = _nes_level_data(layers, tile_png, sky, bg_pal.sets[font_palette],
+                                             bg_tiles, bg_lookup, font_palette, solid_ids)
             map_cells = [level['cells'] for level in level_data]
     elif maps:
         layers = [tiled_layer(p, allow_flip=(port == 'nes')) for p in maps]
@@ -1219,18 +1429,19 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                     for qx in (0, 8):
                         q = split8(source_tile, qx, qy)
                         q = [[sky if c is None else quantize(c, port)[1] for c in row] for row in q]
+                        if port in ('gbc', 'ngpc', 'ngp'):
+                            _validate_bg_tile_2bpp(tile_png, tile_id, qx, qy, q, port)
                         palette = bg_pal.place({c for row in q for c in row})
                         quarters.append((add_bg(q, palette), palette))
             metatiles.append(quarters)
             meta_solid.append(1 if (tile_id - 1) in solid_ids else 0)
 
-    if (maps and (port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg') or
-                  (port in ('c64', 'wswan', 'zx') and map_overlay)) and len(metatiles) > 62):
-        # The shared map-overlay patch table stores meta IDs (1..N) in six
-        # bits with 63 reserved as "unset", so overlay maps allow 62 tiles.
+    overlay_limit = overlay_metatile_limit(port, map_overlay=map_overlay) if maps else None
+    if overlay_limit is not None and len(metatiles) > overlay_limit:
+        kind = 'compact ' if overlay_limit == OVERLAY_LIMIT_COMPACT else ''
         raise ValueError(
-            f'native {port}: {len(metatiles)} Tiled tiles exceed the 62-tile '
-            'limit of the map-overlay patch table')
+            f'native {port}: {len(metatiles)} Tiled tiles exceed the {overlay_limit}-tile '
+            f'limit of the {kind}map-overlay patch table')
 
     # Sprites: 4 tiles each (8x16 order TL, BL, TR, BR); SMS/GG add mirrored copies.
     # Identical frames share one tile block. NES sprites are four independent
@@ -1452,7 +1663,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         meta_pal += [p for _, p in quarters]
     meta_solid_values = [0] + meta_solid
 
-    no_columns = port in ('vic20', 'apple2', 'bbc', 'atari8') or (port == 'zx' and map_overlay)
+    no_columns = port in ('vic20', 'apple2', 'bbc', 'atari8', 'c64') or (port == 'zx' and map_overlay)
     unique_maps, map_image_ids = [], []
     map_columns, map_attrs = {}, {}
     if level_data is None:
@@ -1565,15 +1776,24 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         raise ValueError('native c64: more than 32 24x21 sprite patterns; '
                          'only $D000-$D7FF is available below colour RAM')
     if port == 'vic20' and len(bg_tiles) + len(sprite_tiles) > 256:
-        raise ValueError('native vic20: background and sprite characters exceed the 256-character set')
-    if port == 'wswan' and (len(bg_tiles) > 512 or len(sprite_tiles) > 512):
-        raise ValueError('native wswan: background/sprite tiles exceed their 512-tile banks')
-    if port in ('ngpc', 'ngp') and len(bg_tiles) + len(sprite_tiles) > 512:
-        raise ValueError('native ngpc: background and sprite tiles exceed the 512-tile Character RAM')
-    if port in ('gb', 'gbc', 'sms', 'gg') and (len(bg_tiles) + 1) + len(sprite_tiles) > 256:
+        total = len(bg_tiles) + len(sprite_tiles)
         raise ValueError(
-            f'native {port}: {len(bg_tiles)} background + {len(sprite_tiles)} sprite tiles '
-            'exceed the 256-tile 8-bit pattern index space')
+            f'native vic20: {len(bg_tiles)} background + {len(sprite_tiles)} sprite = '
+            f'{total} characters exceed the 256-character set (free {total - 256})')
+    if port == 'wswan' and (len(bg_tiles) > 512 or len(sprite_tiles) > 512):
+        raise ValueError(
+            f'native wswan: {len(bg_tiles)} background / {len(sprite_tiles)} sprite tiles '
+            'exceed their 512-tile banks')
+    if port in ('ngpc', 'ngp') and len(bg_tiles) + len(sprite_tiles) > 512:
+        total = len(bg_tiles) + len(sprite_tiles)
+        raise ValueError(
+            f'native ngpc: {len(bg_tiles)} background + {len(sprite_tiles)} sprite = '
+            f'{total} tiles exceed the 512-tile Character RAM (free {total - 512})')
+    if port in ('gb', 'gbc', 'sms', 'gg') and (len(bg_tiles) + 1) + len(sprite_tiles) > 256:
+        total = (len(bg_tiles) + 1) + len(sprite_tiles)
+        raise ValueError(
+            f'native {port}: {len(bg_tiles)} background + 1 blank + {len(sprite_tiles)} sprite = '
+            f'{total} tiles exceed the 256-tile 8-bit pattern index space (free {total - 256})')
     if use_compression:
         # Defined before the header so the shared decoder is only compiled for
         # ports that actually reference it (uncompressed bitmap builds such as
@@ -1595,44 +1815,110 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                 sprite_base += 1  # 8x16 OAM tiles are fetched in aligned pairs
             lines.append(f'#define MACO_SPRITE_TILE_BASE {sprite_base}')
     else:
-        lines += ['extern const uint8_t maco_nes_level_bank[];',
-                  'extern const uint8_t maco_nes_level_count;',
-                  'extern const uint8_t maco_nes_sprite_bank;',
-                  '#pragma rodata-name(push, "NESSPR")']
-        sprite_lines, _ = emit_tiles('maco_sprite_tiles', sprite_tiles, port, compress_sprites)
-        lines += sprite_lines
-        lines += ['#pragma rodata-name(pop)']
-        for number, level in enumerate(level_data):
-            lines += [f'#pragma rodata-name(push, "NESLVL_{number}")']
-            lines += c_array('uint8_t', f'maco_l{number}_tiles',
-                             b''.join(level['tiles']), '0x{:02x}')
-            lines += c_array('uint8_t', f'maco_l{number}_meta_tile', level['meta_tile'])
-            lines += c_array('uint8_t', f'maco_l{number}_meta_pal', level['meta_pal'])
-            lines += c_array('uint8_t', f'maco_l{number}_meta_solid', level['meta_solid'])
-            lines += c_array('uint8_t', f'maco_l{number}_cells', level['cells'], per_line=40)
-            level_pals = [native_palette(entries, sky) for entries in level['palettes']]
-            while len(level_pals) < 4:
-                level_pals.append(native_palette([], sky))
-            flat_pal = [c for p in level_pals for c in p]
-            lines += c_array('uint8_t', f'maco_l{number}_bg_fade',
-                             [_fade_color('nes', c, fade) for fade in range(5) for c in flat_pal],
-                             '0x{:02x}')
+        if port in ('gb', 'gbc'):
+            sprite_lines, _ = emit_tiles('maco_sprite_tiles', sprite_tiles, port, compress_sprites)
+            lines += sprite_lines
+            lines += ['#define MACO_GB_LEVEL_TILESETS 1',
+                      f'#define MACO_GB_LEVEL_COUNT {len(level_data)}']
+            for number, level in enumerate(level_data):
+                lines += c_array('uint8_t', f'maco_l{number}_tiles',
+                                 b''.join(level['tiles']), '0x{:02x}')
+                lines += c_array('uint8_t', f'maco_l{number}_meta_tile', level['meta_tile'])
+                lines += c_array('uint8_t', f'maco_l{number}_meta_pal', level['meta_pal'])
+                lines += c_array('uint8_t', f'maco_l{number}_meta_solid', level['meta_solid'])
+                lines += c_array('uint8_t', f'maco_l{number}_cells', level['cells'], per_line=40)
+                if port == 'gbc':
+                    level_pals = [native_palette(entries, sky) for entries in level['palettes']]
+                    while len(level_pals) < len(bg_palettes):
+                        level_pals.append(native_palette([], sky))
+                    flat_pal = [c for p in level_pals[:len(bg_palettes)] for c in p]
+                    lines += c_array('uint16_t', f'maco_l{number}_bg_fade',
+                                     [_fade_color('gbc', c, fade) for fade in range(9) for c in flat_pal],
+                                     '0x{:04x}')
+            lines.append('static const uint8_t *const maco_level_tiles[] = {'
+                         + ', '.join(f'maco_l{n}_tiles' for n in range(len(level_data))) + '};')
+            lines.append('static const uint16_t maco_level_tile_count[] = {'
+                         + ', '.join(str(lvl['tile_count']) for lvl in level_data) + '};')
+            lines.append('static const uint8_t *const maco_level_meta_tile[] = {'
+                         + ', '.join(f'maco_l{n}_meta_tile' for n in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_meta_pal[] = {'
+                         + ', '.join(f'maco_l{n}_meta_pal' for n in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_meta_solid[] = {'
+                         + ', '.join(f'maco_l{n}_meta_solid' for n in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_cells[] = {'
+                         + ', '.join(f'maco_l{n}_cells' for n in range(len(level_data))) + '};')
+            if port == 'gbc':
+                lines.append('static const uint16_t *const maco_level_bg_fade[] = {'
+                             + ', '.join(f'maco_l{n}_bg_fade' for n in range(len(level_data))) + '};')
+        elif port == 'gba':
+            sprite_lines, _ = emit_tiles('maco_sprite_tiles', sprite_tiles, port, compress_sprites)
+            lines += sprite_lines
+            lines += ['#define MACO_GBA_LEVEL_TILESETS 1',
+                      f'#define MACO_GBA_LEVEL_COUNT {len(level_data)}']
+            for number, level in enumerate(level_data):
+                lines += c_array('uint8_t', f'maco_l{number}_tiles',
+                                 b''.join(level['tiles']), '0x{:02x}')
+                lines += c_array('uint16_t', f'maco_l{number}_meta_tile', level['meta_tile'], '0x{:04x}')
+                lines += c_array('uint8_t', f'maco_l{number}_meta_solid', level['meta_solid'])
+                lines += c_array('uint8_t', f'maco_l{number}_cells', level['cells'], per_line=40)
+                level_pals = [native_palette(entries, sky) for entries in level['palettes']]
+                while len(level_pals) < len(bg_palettes):
+                    level_pals.append(native_palette([], sky))
+                flat_pal = [c for p in level_pals[:len(bg_palettes)] for c in p]
+                lines += c_array('uint16_t', f'maco_l{number}_bg_fade',
+                                 [_fade_color('gba', c, fade) for fade in range(9) for c in flat_pal],
+                                 '0x{:04x}')
+            lines.append('static const uint8_t *const maco_level_tiles[] = {'
+                         + ', '.join(f'maco_l{n}_tiles' for n in range(len(level_data))) + '};')
+            lines.append('static const uint16_t maco_level_tile_bytes[] = {'
+                         + ', '.join(str(lvl.get('tile_bytes', lvl['tile_count'] * 32)) for lvl in level_data) + '};')
+            lines.append('static const uint16_t *const maco_level_meta_tile[] = {'
+                         + ', '.join(f'maco_l{n}_meta_tile' for n in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_meta_solid[] = {'
+                         + ', '.join(f'maco_l{n}_meta_solid' for n in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_cells[] = {'
+                         + ', '.join(f'maco_l{n}_cells' for n in range(len(level_data))) + '};')
+            lines.append('static const uint16_t *const maco_level_bg_fade[] = {'
+                         + ', '.join(f'maco_l{n}_bg_fade' for n in range(len(level_data))) + '};')
+        else:
+            lines += ['extern const uint8_t maco_nes_level_bank[];',
+                      'extern const uint8_t maco_nes_level_count;',
+                      'extern const uint8_t maco_nes_sprite_bank;',
+                      '#pragma rodata-name(push, "NESSPR")']
+            sprite_lines, _ = emit_tiles('maco_sprite_tiles', sprite_tiles, port, compress_sprites)
+            lines += sprite_lines
             lines += ['#pragma rodata-name(pop)']
-        indexes = ', '.join(f'maco_l{number}' for number in range(len(level_data)))
-        lines.append('static const uint8_t *const maco_level_tiles[] = {'
-                     + ', '.join(f'maco_l{number}_tiles' for number in range(len(level_data))) + '};')
-        lines.append('static const uint16_t maco_level_tile_count[] = {'
-                     + ', '.join(str(level['tile_count']) for level in level_data) + '};')
-        lines.append('static const uint8_t *const maco_level_meta_tile[] = {'
-                     + ', '.join(f'maco_l{number}_meta_tile' for number in range(len(level_data))) + '};')
-        lines.append('static const uint8_t *const maco_level_meta_pal[] = {'
-                     + ', '.join(f'maco_l{number}_meta_pal' for number in range(len(level_data))) + '};')
-        lines.append('static const uint8_t *const maco_level_meta_solid[] = {'
-                     + ', '.join(f'maco_l{number}_meta_solid' for number in range(len(level_data))) + '};')
-        lines.append('static const uint8_t *const maco_level_cells[] = {'
-                     + ', '.join(f'maco_l{number}_cells' for number in range(len(level_data))) + '};')
-        lines.append('static const uint8_t *const maco_level_bg_fade[] = {'
-                     + ', '.join(f'maco_l{number}_bg_fade' for number in range(len(level_data))) + '};')
+            for number, level in enumerate(level_data):
+                lines += [f'#pragma rodata-name(push, "NESLVL_{number}")']
+                lines += c_array('uint8_t', f'maco_l{number}_tiles',
+                                 b''.join(level['tiles']), '0x{:02x}')
+                lines += c_array('uint8_t', f'maco_l{number}_meta_tile', level['meta_tile'])
+                lines += c_array('uint8_t', f'maco_l{number}_meta_pal', level['meta_pal'])
+                lines += c_array('uint8_t', f'maco_l{number}_meta_solid', level['meta_solid'])
+                lines += c_array('uint8_t', f'maco_l{number}_cells', level['cells'], per_line=40)
+                level_pals = [native_palette(entries, sky) for entries in level['palettes']]
+                while len(level_pals) < 4:
+                    level_pals.append(native_palette([], sky))
+                flat_pal = [c for p in level_pals for c in p]
+                lines += c_array('uint8_t', f'maco_l{number}_bg_fade',
+                                 [_fade_color('nes', c, fade) for fade in range(5) for c in flat_pal],
+                                 '0x{:02x}')
+                lines += ['#pragma rodata-name(pop)']
+            indexes = ', '.join(f'maco_l{number}' for number in range(len(level_data)))
+            lines.append('static const uint8_t *const maco_level_tiles[] = {'
+                         + ', '.join(f'maco_l{number}_tiles' for number in range(len(level_data))) + '};')
+            lines.append('static const uint16_t maco_level_tile_count[] = {'
+                         + ', '.join(str(level['tile_count']) for level in level_data) + '};')
+            lines.append('static const uint8_t *const maco_level_meta_tile[] = {'
+                         + ', '.join(f'maco_l{number}_meta_tile' for number in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_meta_pal[] = {'
+                         + ', '.join(f'maco_l{number}_meta_pal' for number in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_meta_solid[] = {'
+                         + ', '.join(f'maco_l{number}_meta_solid' for number in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_cells[] = {'
+                         + ', '.join(f'maco_l{number}_cells' for number in range(len(level_data))) + '};')
+            lines.append('static const uint8_t *const maco_level_bg_fade[] = {'
+                         + ', '.join(f'maco_l{number}_bg_fade' for number in range(len(level_data))) + '};')
     ctype = 'uint8_t' if port in ('sms', 'c64', 'vic20', 'atari8', 'atari5200',
                                   'zx', 'cpc', 'apple2', 'bbc', 'atari7800') else 'uint16_t'
     no_runtime_palette = port in ('apple2', 'cpc', 'bbc', 'atari7800')
@@ -1829,8 +2115,19 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             for dst in (1, 2):
                 if dst >= len(map_image_ids) or map_image_ids[dst] == map_image_ids[0]:
                     lines.append(f'#define maco_map_{dst} maco_map_0')
+                elif map_image_ids[dst] == map_image_ids[1]:
+                    lines.append(f'#define maco_map_{dst} maco_map_1')
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
-            lines.append('#define maco_unpack_rom()')
+            unpack_lines = []
+            for image_id in range(len(unique_maps)):
+                if compress_maps and image_id in map_lz:
+                    unpack_lines.append(
+                        f'    maco_lz_expand(maco_map_{image_id}_lz, maco_map_{image_id}_chunks, '
+                        f'MACO_MAP_{image_id}_CHUNKS, maco_map_{image_id});')
+            if unpack_lines:
+                lines += ['static void maco_unpack_rom(void) {', *unpack_lines, '}']
+            else:
+                lines.append('#define maco_unpack_rom()')
         if pce_banked:
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
             lines.append('#define maco_unpack_rom()')

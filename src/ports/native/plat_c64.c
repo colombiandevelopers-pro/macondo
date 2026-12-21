@@ -124,19 +124,22 @@ static void put_cell(uint8_t col, uint8_t row, uint8_t tile, uint8_t color) {
 }
 
 static void write_column(int16_t wc, uint8_t screen_col) {
-    uint8_t row;
-    uint16_t offset;
-    const uint8_t *tiles, *attrs;
+    uint8_t row, col_x, col_lo;
+    const uint8_t *map;
     if (loaded_level == 0xFF || wc < 0 || wc >= 80) {
         for (row = 0; row < LEVEL_ROWS; ++row)
             put_cell(screen_col, LEVEL_ROW0 + row, 0, color_at(MACO_FONT_PALETTE));
         return;
     }
-    offset = (uint16_t)wc * MACO_COL_ROWS;
-    tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
-    attrs = (loaded_level ? maco_colattr_1 : maco_colattr_0) + offset;
-    for (row = 0; row < LEVEL_ROWS; ++row)
-        put_cell(screen_col, LEVEL_ROW0 + row, tiles[row], color_at(attrs[row]));
+    map = maps[loaded_level & 1];
+    col_x = (uint8_t)(wc >> 1);
+    col_lo = (uint8_t)(wc & 1);
+    for (row = 0; row < LEVEL_ROWS; ++row) {
+        uint8_t wr = (uint8_t)((30 - MACO_COL_ROWS) + row);
+        uint8_t meta = map[row40[wr >> 1] + col_x];
+        uint16_t q = ((uint16_t)meta << 2) + ((wr & 1) << 1) + col_lo;
+        put_cell(screen_col, LEVEL_ROW0 + row, maco_meta_tile[q], color_at(maco_meta_pal[q]));
+    }
 }
 
 static void draw_view(int16_t first) {
@@ -681,10 +684,10 @@ static void clear_text_entry(const Text *t) {
         if (row >= LEVEL_ROW0 && loaded_level < 2 && loaded_col >= 0) {
             int16_t wc = (int16_t)loaded_col + col;
             if (wc >= 0 && wc < 80) {
-                uint16_t offset = (uint16_t)wc * MACO_COL_ROWS + (row - LEVEL_ROW0);
-                const uint8_t *tiles = loaded_level ? maco_col_1 : maco_col_0;
-                const uint8_t *attrs = loaded_level ? maco_colattr_1 : maco_colattr_0;
-                put_cell(col, row, tiles[offset], color_at(attrs[offset]));
+                uint8_t wr = (uint8_t)((30 - MACO_COL_ROWS) + (row - LEVEL_ROW0));
+                uint8_t meta = maps[loaded_level & 1][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+                uint16_t q = ((uint16_t)meta << 2) + ((wr & 1) << 1) + (uint8_t)(wc & 1);
+                put_cell(col, row, maco_meta_tile[q], color_at(maco_meta_pal[q]));
             } else {
                 put_cell(col, row, 0, color_at(MACO_FONT_PALETTE));
             }
@@ -847,6 +850,9 @@ static void upload_graphics(void) {
 
 void plat_init(void) {
     uint16_t i;
+    /* Bank out BASIC ROM ($A000-$BFFF) so native code/BSS can use the extra
+     * 8 KiB of underlying RAM while keeping I/O ($D000) and KERNAL ($E000). */
+    *(volatile uint8_t *)0x01 = (uint8_t)((*(volatile uint8_t *)0x01 & 0xF8u) | 0x06u);
     maco_unpack_rom();
     upload_graphics();
     sprite_count = sprite_mask = sprite_enable = 0;
@@ -920,8 +926,9 @@ void plat_map_dirty_all(void) {
     if (!maco_overlay_active) return;
     n = maco_overlay_patch_count();
     for (i = 0; i < n; i++) {
-        uint16_t word = maco_overlay_patch_word(i);
-        if (((word >> 10) & 0x3F) == 63) continue;
+        uint16_t word;
+        if (!maco_overlay_patch_has_tile(i)) continue;
+        word = maco_overlay_patch_word(i);
         write_overlay_cell((uint8_t)(word & 0x3F), (uint8_t)((word >> 6) & 0x0F));
     }
 }

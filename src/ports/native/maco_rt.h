@@ -151,8 +151,11 @@ uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty);
 /* Patch inspection used by platform layers that need to repaint all patched
    cells after a base-map redraw without growing their own dirty queues. */
 uint8_t maco_overlay_patch_count(void);
-/* Packed cell descriptor: bits 0-5 x, 6-9 y, 10-15 tile (63 = unset). */
+/* Packed cell descriptor: bits 0-5 x, 6-9 y, 10-15 tile (63 = unset when
+   MACO_MAP_COMPACT_PATCHES=1). Use maco_overlay_patch_has_tile() to check
+   whether a patch entry holds a tile id without sentinel collision. */
 uint16_t maco_overlay_patch_word(uint8_t index);
+uint8_t maco_overlay_patch_has_tile(uint8_t index);
 #endif
 
 #ifdef __WONDERFUL_WSWAN__

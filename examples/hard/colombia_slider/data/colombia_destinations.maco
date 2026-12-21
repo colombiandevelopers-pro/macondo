@@ -5,8 +5,6 @@
 // Destination labels live in draw_text literals inside TileCursor.ON_UPDATE
 // (all 4 targets) and dest_name string on Desktop.
 
-// Split into 4 small helpers so each function fits inside an 8 KiB MMC3
-// PRG code bank on NES.
 FUNCTION puzzle_load_seed_3a() {
     if (current_level == 0) {
         board[0] = 0;
@@ -329,2049 +327,2194 @@ FUNCTION puzzle_load_seed() {
 
 #if CS_USE_SNES_ARRAYS
 FUNCTION snes_init_maps_a() {
-    snes_lvl4[0] = 720;
-    snes_lvl4[1] = 0;
+    snes_lvl4[0] = 288;
+    snes_lvl4[1] = 5;
     snes_lvl4[2] = 0;
-    snes_lvl4[3] = 0;
-    snes_lvl4[4] = 0;
-    snes_lvl4[5] = 0;
-    snes_lvl4[6] = 10;
-    snes_lvl4[7] = 0;
-    snes_lvl4[8] = 876;
-    snes_lvl4[9] = 932;
-    snes_lvl4[10] = 932;
-    snes_lvl4[11] = 932;
-    snes_lvl4[12] = 219;
-    snes_lvl4[13] = 2019;
-    snes_lvl4[14] = 223;
-    snes_lvl4[15] = 219;
-    snes_lvl4[16] = 219;
-    snes_lvl4[17] = 532;
-    snes_lvl4[18] = 219;
-    snes_lvl4[19] = 219;
-    snes_lvl4[20] = 2019;
-    snes_lvl4[21] = 223;
-    snes_lvl4[22] = 219;
-    snes_lvl4[23] = 219;
-    snes_lvl4[24] = 532;
-    snes_lvl4[25] = 219;
-    snes_lvl4[26] = 219;
-    snes_lvl4[27] = 219;
-    snes_lvl4[28] = 223;
-    snes_lvl4[29] = 219;
-    snes_lvl4[30] = 219;
-    snes_lvl4[31] = 219;
-    snes_lvl4[32] = 720;
-    snes_lvl4[33] = 0;
-    snes_lvl4[34] = 0;
-    snes_lvl4[35] = 10;
-    snes_lvl4[36] = 0;
-    snes_lvl4[37] = 2409;
-    snes_lvl4[38] = 2409;
-    snes_lvl4[39] = 0;
-    snes_lvl4[40] = 4908;
-    snes_lvl4[41] = 2409;
-    snes_lvl4[42] = 2409;
-    snes_lvl4[43] = 4896;
-    snes_lvl4[44] = 3504;
-    snes_lvl4[45] = 2409;
-    snes_lvl4[46] = 2409;
-    snes_lvl4[47] = 3468;
-    snes_lvl4[48] = 3456;
-    snes_lvl4[49] = 4380;
-    snes_lvl4[50] = 4380;
-    snes_lvl4[51] = 48;
-    snes_lvl4[52] = 48;
-    snes_lvl4[53] = 48;
-    snes_lvl4[54] = 3504;
-    snes_lvl4[55] = 3504;
-    snes_lvl4[56] = 3504;
-    snes_lvl4[57] = 3456;
-    snes_lvl4[58] = 48;
-    snes_lvl4[59] = 48;
-    snes_lvl4[60] = 48;
-    snes_lvl4[61] = 48;
-    snes_lvl4[62] = 3504;
-    snes_lvl4[63] = 3456;
-    snes_lvl4[64] = 0;
-    snes_lvl4[65] = 10;
-    snes_lvl4[66] = 60;
-    snes_lvl4[67] = 10;
-    snes_lvl4[68] = 4320;
-    snes_lvl4[69] = 4320;
-    snes_lvl4[70] = 4320;
-    snes_lvl4[71] = 0;
-    snes_lvl4[72] = 4908;
-    snes_lvl4[73] = 924;
-    snes_lvl4[74] = 4388;
-    snes_lvl4[75] = 4908;
-    snes_lvl4[76] = 219;
-    snes_lvl4[77] = 219;
-    snes_lvl4[78] = 219;
-    snes_lvl4[79] = 219;
-    snes_lvl4[80] = 219;
-    snes_lvl4[81] = 219;
-    snes_lvl4[82] = 219;
-    snes_lvl4[83] = 219;
-    snes_lvl4[84] = 219;
-    snes_lvl4[85] = 219;
-    snes_lvl4[86] = 219;
-    snes_lvl4[87] = 219;
-    snes_lvl4[88] = 219;
-    snes_lvl4[89] = 219;
-    snes_lvl4[90] = 219;
-    snes_lvl4[91] = 219;
-    snes_lvl4[92] = 219;
-    snes_lvl4[93] = 219;
-    snes_lvl4[94] = 219;
-    snes_lvl4[95] = 219;
-    snes_lvl4[96] = 1971;
-    snes_lvl4[97] = 1971;
-    snes_lvl4[98] = 1971;
-    snes_lvl4[99] = 1971;
-    snes_lvl4[100] = 1971;
-    snes_lvl4[101] = 1971;
-    snes_lvl4[102] = 1971;
-    snes_lvl4[103] = 1971;
-    snes_lvl4[104] = 4380;
-    snes_lvl4[105] = 4380;
-    snes_lvl4[106] = 4380;
-    snes_lvl4[107] = 4380;
-    snes_lvl4[108] = 146;
-    snes_lvl4[109] = 357;
-    snes_lvl4[110] = 213;
-    snes_lvl4[111] = 4972;
-    snes_lvl4[112] = 146;
-    snes_lvl4[113] = 148;
-    snes_lvl4[114] = 146;
-    snes_lvl4[115] = 146;
-    snes_lvl4[116] = 1752;
-    snes_lvl4[117] = 1761;
-    snes_lvl4[118] = 1761;
-    snes_lvl4[119] = 1761;
-    snes_lvl4[120] = 2381;
-    snes_lvl4[121] = 2381;
-    snes_lvl4[122] = 393;
-    snes_lvl4[123] = 365;
-    snes_lvl4[124] = 2381;
-    snes_lvl4[125] = 393;
-    snes_lvl4[126] = 2381;
-    snes_lvl4[127] = 393;
-    snes_lvl4[128] = 1168;
-    snes_lvl4[129] = 1168;
-    snes_lvl4[130] = 1168;
-    snes_lvl4[131] = 1168;
-    snes_lvl4[132] = 1168;
-    snes_lvl4[133] = 1168;
-    snes_lvl4[134] = 1168;
-    snes_lvl4[135] = 1168;
-    snes_lvl4[136] = 1168;
-    snes_lvl4[137] = 1168;
-    snes_lvl4[138] = 1168;
-    snes_lvl4[139] = 1168;
-    snes_lvl4[140] = 73;
-    snes_lvl4[141] = 73;
-    snes_lvl4[142] = 73;
-    snes_lvl4[143] = 73;
-    snes_lvl4[144] = 73;
-    snes_lvl4[145] = 73;
-    snes_lvl4[146] = 73;
-    snes_lvl4[147] = 73;
-    snes_lvl4[148] = 73;
-    snes_lvl4[149] = 73;
-    snes_lvl4[150] = 73;
-    snes_lvl4[151] = 73;
-    snes_lvl4[152] = 73;
-    snes_lvl4[153] = 73;
-    snes_lvl4[154] = 73;
-    snes_lvl4[155] = 73;
-    snes_lvl4[156] = 73;
-    snes_lvl4[157] = 73;
-    snes_lvl4[158] = 73;
-    snes_lvl4[159] = 73;
+    snes_lvl4[3] = 3;
+    snes_lvl4[4] = 73;
+    snes_lvl4[5] = 73;
+    snes_lvl4[6] = 73;
+    snes_lvl4[7] = 73;
+    snes_lvl4[8] = 1094;
+    snes_lvl4[9] = 1010;
+    snes_lvl4[10] = 159;
+    snes_lvl4[11] = 1094;
+    snes_lvl4[12] = 1533;
+    snes_lvl4[13] = 1961;
+    snes_lvl4[14] = 1324;
+    snes_lvl4[15] = 1533;
+    snes_lvl4[16] = 1531;
+    snes_lvl4[17] = 2115;
+    snes_lvl4[18] = 1540;
+    snes_lvl4[19] = 1387;
+    snes_lvl4[20] = 1398;
+    snes_lvl4[21] = 2117;
+    snes_lvl4[22] = 1399;
+    snes_lvl4[23] = 1389;
+    snes_lvl4[24] = 2179;
+    snes_lvl4[25] = 2117;
+    snes_lvl4[26] = 2261;
+    snes_lvl4[27] = 1387;
+    snes_lvl4[28] = 2107;
+    snes_lvl4[29] = 2117;
+    snes_lvl4[30] = 2261;
+    snes_lvl4[31] = 1387;
+    snes_lvl4[32] = 288;
+    snes_lvl4[33] = 2309;
+    snes_lvl4[34] = 288;
+    snes_lvl4[35] = 5;
+    snes_lvl4[36] = 73;
+    snes_lvl4[37] = 2553;
+    snes_lvl4[38] = 2484;
+    snes_lvl4[39] = 73;
+    snes_lvl4[40] = 146;
+    snes_lvl4[41] = 2625;
+    snes_lvl4[42] = 2483;
+    snes_lvl4[43] = 146;
+    snes_lvl4[44] = 1094;
+    snes_lvl4[45] = 2553;
+    snes_lvl4[46] = 2484;
+    snes_lvl4[47] = 1094;
+    snes_lvl4[48] = 1752;
+    snes_lvl4[49] = 1533;
+    snes_lvl4[50] = 1533;
+    snes_lvl4[51] = 1752;
+    snes_lvl4[52] = 1534;
+    snes_lvl4[53] = 1679;
+    snes_lvl4[54] = 1607;
+    snes_lvl4[55] = 1605;
+    snes_lvl4[56] = 1606;
+    snes_lvl4[57] = 1678;
+    snes_lvl4[58] = 1606;
+    snes_lvl4[59] = 1678;
+    snes_lvl4[60] = 1607;
+    snes_lvl4[61] = 1605;
+    snes_lvl4[62] = 1607;
+    snes_lvl4[63] = 1606;
+    snes_lvl4[64] = 288;
+    snes_lvl4[65] = 5;
+    snes_lvl4[66] = 288;
+    snes_lvl4[67] = 5;
+    snes_lvl4[68] = 73;
+    snes_lvl4[69] = 73;
+    snes_lvl4[70] = 73;
+    snes_lvl4[71] = 73;
+    snes_lvl4[72] = 1094;
+    snes_lvl4[73] = 1094;
+    snes_lvl4[74] = 1094;
+    snes_lvl4[75] = 1094;
+    snes_lvl4[76] = 2677;
+    snes_lvl4[77] = 949;
+    snes_lvl4[78] = 973;
+    snes_lvl4[79] = 973;
+    snes_lvl4[80] = 2753;
+    snes_lvl4[81] = 1242;
+    snes_lvl4[82] = 1334;
+    snes_lvl4[83] = 1262;
+    snes_lvl4[84] = 2755;
+    snes_lvl4[85] = 1459;
+    snes_lvl4[86] = 1406;
+    snes_lvl4[87] = 1406;
+    snes_lvl4[88] = 1388;
+    snes_lvl4[89] = 1388;
+    snes_lvl4[90] = 1460;
+    snes_lvl4[91] = 1459;
+    snes_lvl4[92] = 1387;
+    snes_lvl4[93] = 1387;
+    snes_lvl4[94] = 1387;
+    snes_lvl4[95] = 1387;
+    snes_lvl4[96] = 438;
+    snes_lvl4[97] = 438;
+    snes_lvl4[98] = 438;
+    snes_lvl4[99] = 438;
+    snes_lvl4[100] = 511;
+    snes_lvl4[101] = 511;
+    snes_lvl4[102] = 511;
+    snes_lvl4[103] = 511;
+    snes_lvl4[104] = 3066;
+    snes_lvl4[105] = 3066;
+    snes_lvl4[106] = 656;
+    snes_lvl4[107] = 584;
+    snes_lvl4[108] = 3358;
+    snes_lvl4[109] = 3140;
+    snes_lvl4[110] = 1752;
+    snes_lvl4[111] = 1752;
+    snes_lvl4[112] = 3283;
+    snes_lvl4[113] = 3139;
+    snes_lvl4[114] = 3431;
+    snes_lvl4[115] = 3431;
+    snes_lvl4[116] = 3283;
+    snes_lvl4[117] = 3140;
+    snes_lvl4[118] = 3431;
+    snes_lvl4[119] = 3431;
+    snes_lvl4[120] = 3504;
+    snes_lvl4[121] = 3504;
+    snes_lvl4[122] = 3504;
+    snes_lvl4[123] = 3504;
+    snes_lvl4[124] = 3504;
+    snes_lvl4[125] = 3504;
+    snes_lvl4[126] = 3504;
+    snes_lvl4[127] = 3504;
+    snes_lvl4[128] = 730;
+    snes_lvl4[129] = 730;
+    snes_lvl4[130] = 802;
+    snes_lvl4[131] = 730;
+    snes_lvl4[132] = 730;
+    snes_lvl4[133] = 730;
+    snes_lvl4[134] = 730;
+    snes_lvl4[135] = 730;
+    snes_lvl4[136] = 876;
+    snes_lvl4[137] = 876;
+    snes_lvl4[138] = 876;
+    snes_lvl4[139] = 876;
+    snes_lvl4[140] = 3722;
+    snes_lvl4[141] = 3612;
+    snes_lvl4[142] = 3651;
+    snes_lvl4[143] = 915;
+    snes_lvl4[144] = 3649;
+    snes_lvl4[145] = 3579;
+    snes_lvl4[146] = 3649;
+    snes_lvl4[147] = 3579;
+    snes_lvl4[148] = 3793;
+    snes_lvl4[149] = 3865;
+    snes_lvl4[150] = 3581;
+    snes_lvl4[151] = 3580;
+    snes_lvl4[152] = 3577;
+    snes_lvl4[153] = 3865;
+    snes_lvl4[154] = 3582;
+    snes_lvl4[155] = 3577;
+    snes_lvl4[156] = 3577;
+    snes_lvl4[157] = 3869;
+    snes_lvl4[158] = 3941;
+    snes_lvl4[159] = 3577;
 }
 
 FUNCTION snes_init_maps_b() {
-    snes_lvl4[160] = 4320;
-    snes_lvl4[161] = 4896;
-    snes_lvl4[162] = 4388;
+    snes_lvl4[160] = 0;
+    snes_lvl4[161] = 364;
+    snes_lvl4[162] = 0;
     snes_lvl4[163] = 0;
-    snes_lvl4[164] = 4956;
-    snes_lvl4[165] = 4899;
-    snes_lvl4[166] = 4899;
-    snes_lvl4[167] = 60;
-    snes_lvl4[168] = 284;
-    snes_lvl4[169] = 1254;
-    snes_lvl4[170] = 1038;
-    snes_lvl4[171] = 4388;
-    snes_lvl4[172] = 1227;
-    snes_lvl4[173] = 1254;
-    snes_lvl4[174] = 1038;
-    snes_lvl4[175] = 4323;
-    snes_lvl4[176] = 2163;
-    snes_lvl4[177] = 2177;
-    snes_lvl4[178] = 1025;
-    snes_lvl4[179] = 219;
-    snes_lvl4[180] = 219;
-    snes_lvl4[181] = 233;
-    snes_lvl4[182] = 1011;
-    snes_lvl4[183] = 219;
-    snes_lvl4[184] = 219;
-    snes_lvl4[185] = 219;
-    snes_lvl4[186] = 219;
-    snes_lvl4[187] = 219;
-    snes_lvl4[188] = 219;
-    snes_lvl4[189] = 219;
-    snes_lvl4[190] = 219;
-    snes_lvl4[191] = 219;
-    snes_lvl4[192] = 4320;
-    snes_lvl4[193] = 10;
-    snes_lvl4[194] = 720;
-    snes_lvl4[195] = 60;
-    snes_lvl4[196] = 4320;
-    snes_lvl4[197] = 0;
-    snes_lvl4[198] = 4320;
-    snes_lvl4[199] = 0;
-    snes_lvl4[200] = 924;
-    snes_lvl4[201] = 1314;
-    snes_lvl4[202] = 4332;
-    snes_lvl4[203] = 4908;
-    snes_lvl4[204] = 932;
-    snes_lvl4[205] = 1298;
-    snes_lvl4[206] = 4908;
-    snes_lvl4[207] = 4908;
-    snes_lvl4[208] = 660;
-    snes_lvl4[209] = 657;
-    snes_lvl4[210] = 873;
-    snes_lvl4[211] = 932;
-    snes_lvl4[212] = 584;
-    snes_lvl4[213] = 584;
-    snes_lvl4[214] = 584;
-    snes_lvl4[215] = 584;
-    snes_lvl4[216] = 1016;
-    snes_lvl4[217] = 584;
-    snes_lvl4[218] = 590;
-    snes_lvl4[219] = 1016;
-    snes_lvl4[220] = 584;
-    snes_lvl4[221] = 1016;
-    snes_lvl4[222] = 584;
-    snes_lvl4[223] = 1016;
-    snes_lvl4[224] = 0;
+    snes_lvl4[164] = 73;
+    snes_lvl4[165] = 73;
+    snes_lvl4[166] = 73;
+    snes_lvl4[167] = 73;
+    snes_lvl4[168] = 1094;
+    snes_lvl4[169] = 1313;
+    snes_lvl4[170] = 1094;
+    snes_lvl4[171] = 1106;
+    snes_lvl4[172] = 1533;
+    snes_lvl4[173] = 4087;
+    snes_lvl4[174] = 1567;
+    snes_lvl4[175] = 1538;
+    snes_lvl4[176] = 3981;
+    snes_lvl4[177] = 4087;
+    snes_lvl4[178] = 4015;
+    snes_lvl4[179] = 1538;
+    snes_lvl4[180] = 3979;
+    snes_lvl4[181] = 4052;
+    snes_lvl4[182] = 3980;
+    snes_lvl4[183] = 1535;
+    snes_lvl4[184] = 1461;
+    snes_lvl4[185] = 4087;
+    snes_lvl4[186] = 1495;
+    snes_lvl4[187] = 1389;
+    snes_lvl4[188] = 1387;
+    snes_lvl4[189] = 4051;
+    snes_lvl4[190] = 1387;
+    snes_lvl4[191] = 1387;
+    snes_lvl4[192] = 16;
+    snes_lvl4[193] = 288;
+    snes_lvl4[194] = 5;
+    snes_lvl4[195] = 1152;
+    snes_lvl4[196] = 88;
+    snes_lvl4[197] = 73;
+    snes_lvl4[198] = 73;
+    snes_lvl4[199] = 1153;
+    snes_lvl4[200] = 165;
+    snes_lvl4[201] = 4161;
+    snes_lvl4[202] = 201;
+    snes_lvl4[203] = 1514;
+    snes_lvl4[204] = 160;
+    snes_lvl4[205] = 4234;
+    snes_lvl4[206] = 202;
+    snes_lvl4[207] = 1154;
+    snes_lvl4[208] = 4269;
+    snes_lvl4[209] = 4307;
+    snes_lvl4[210] = 4307;
+    snes_lvl4[211] = 1571;
+    snes_lvl4[212] = 1600;
+    snes_lvl4[213] = 1679;
+    snes_lvl4[214] = 1678;
+    snes_lvl4[215] = 1174;
+    snes_lvl4[216] = 1605;
+    snes_lvl4[217] = 1678;
+    snes_lvl4[218] = 1607;
+    snes_lvl4[219] = 1534;
+    snes_lvl4[220] = 1672;
+    snes_lvl4[221] = 1606;
+    snes_lvl4[222] = 1679;
+    snes_lvl4[223] = 1174;
+    snes_lvl4[224] = 216;
     snes_lvl4[225] = 0;
-    snes_lvl4[226] = 10;
+    snes_lvl4[226] = 364;
     snes_lvl4[227] = 0;
-    snes_lvl4[228] = 720;
-    snes_lvl4[229] = 0;
-    snes_lvl4[230] = 0;
-    snes_lvl4[231] = 10;
-    snes_lvl4[232] = 949;
-    snes_lvl4[233] = 949;
-    snes_lvl4[234] = 949;
-    snes_lvl4[235] = 949;
-    snes_lvl4[236] = 438;
-    snes_lvl4[237] = 438;
-    snes_lvl4[238] = 438;
-    snes_lvl4[239] = 438;
-    snes_lvl4[240] = 438;
-    snes_lvl4[241] = 438;
-    snes_lvl4[242] = 438;
-    snes_lvl4[243] = 438;
-    snes_lvl4[244] = 60;
-    snes_lvl4[245] = 3456;
-    snes_lvl4[246] = 0;
-    snes_lvl4[247] = 3504;
-    snes_lvl4[248] = 3456;
-    snes_lvl4[249] = 3456;
-    snes_lvl4[250] = 3456;
-    snes_lvl4[251] = 48;
-    snes_lvl4[252] = 3504;
-    snes_lvl4[253] = 0;
-    snes_lvl4[254] = 48;
-    snes_lvl4[255] = 3456;
-    snes_lvl4[256] = 0;
-    snes_lvl4[257] = 0;
-    snes_lvl4[258] = 10;
-    snes_lvl4[259] = 0;
-    snes_lvl4[260] = 0;
-    snes_lvl4[261] = 10;
-    snes_lvl4[262] = 0;
-    snes_lvl4[263] = 0;
-    snes_lvl4[264] = 2701;
-    snes_lvl4[265] = 3205;
-    snes_lvl4[266] = 2708;
-    snes_lvl4[267] = 2701;
-    snes_lvl4[268] = 4388;
-    snes_lvl4[269] = 3180;
-    snes_lvl4[270] = 4364;
-    snes_lvl4[271] = 932;
-    snes_lvl4[272] = 4908;
-    snes_lvl4[273] = 219;
-    snes_lvl4[274] = 228;
-    snes_lvl4[275] = 932;
-    snes_lvl4[276] = 219;
-    snes_lvl4[277] = 219;
-    snes_lvl4[278] = 219;
-    snes_lvl4[279] = 219;
-    snes_lvl4[280] = 219;
-    snes_lvl4[281] = 219;
-    snes_lvl4[282] = 219;
-    snes_lvl4[283] = 219;
-    snes_lvl4[284] = 219;
-    snes_lvl4[285] = 219;
-    snes_lvl4[286] = 219;
-    snes_lvl4[287] = 219;
-    snes_lvl4[288] = 720;
-    snes_lvl4[289] = 0;
-    snes_lvl4[290] = 0;
-    snes_lvl4[291] = 0;
-    snes_lvl4[292] = 0;
-    snes_lvl4[293] = 0;
-    snes_lvl4[294] = 10;
-    snes_lvl4[295] = 720;
-    snes_lvl4[296] = 4908;
-    snes_lvl4[297] = 4908;
-    snes_lvl4[298] = 12;
-    snes_lvl4[299] = 4908;
-    snes_lvl4[300] = 213;
-    snes_lvl4[301] = 4972;
-    snes_lvl4[302] = 4970;
-    snes_lvl4[303] = 148;
-    snes_lvl4[304] = 146;
-    snes_lvl4[305] = 213;
-    snes_lvl4[306] = 290;
-    snes_lvl4[307] = 146;
-    snes_lvl4[308] = 2400;
-    snes_lvl4[309] = 365;
-    snes_lvl4[310] = 365;
-    snes_lvl4[311] = 1761;
-    snes_lvl4[312] = 365;
-    snes_lvl4[313] = 1733;
-    snes_lvl4[314] = 365;
-    snes_lvl4[315] = 365;
-    snes_lvl4[316] = 393;
-    snes_lvl4[317] = 365;
-    snes_lvl4[318] = 384;
-    snes_lvl4[319] = 2381;
+    snes_lvl4[228] = 73;
+    snes_lvl4[229] = 73;
+    snes_lvl4[230] = 73;
+    snes_lvl4[231] = 73;
+    snes_lvl4[232] = 146;
+    snes_lvl4[233] = 146;
+    snes_lvl4[234] = 146;
+    snes_lvl4[235] = 146;
+    snes_lvl4[236] = 1752;
+    snes_lvl4[237] = 1752;
+    snes_lvl4[238] = 1752;
+    snes_lvl4[239] = 1752;
+    snes_lvl4[240] = 3869;
+    snes_lvl4[241] = 1679;
+    snes_lvl4[242] = 1606;
+    snes_lvl4[243] = 1607;
+    snes_lvl4[244] = 3870;
+    snes_lvl4[245] = 1853;
+    snes_lvl4[246] = 1607;
+    snes_lvl4[247] = 1607;
+    snes_lvl4[248] = 3942;
+    snes_lvl4[249] = 3869;
+    snes_lvl4[250] = 1681;
+    snes_lvl4[251] = 1607;
+    snes_lvl4[252] = 3941;
+    snes_lvl4[253] = 3870;
+    snes_lvl4[254] = 1853;
+    snes_lvl4[255] = 1679;
+    snes_lvl4[256] = 438;
+    snes_lvl4[257] = 438;
+    snes_lvl4[258] = 438;
+    snes_lvl4[259] = 438;
+    snes_lvl4[260] = 511;
+    snes_lvl4[261] = 295;
+    snes_lvl4[262] = 509;
+    snes_lvl4[263] = 511;
+    snes_lvl4[264] = 584;
+    snes_lvl4[265] = 2816;
+    snes_lvl4[266] = 688;
+    snes_lvl4[267] = 584;
+    snes_lvl4[268] = 584;
+    snes_lvl4[269] = 1191;
+    snes_lvl4[270] = 2896;
+    snes_lvl4[271] = 584;
+    snes_lvl4[272] = 1313;
+    snes_lvl4[273] = 1313;
+    snes_lvl4[274] = 1313;
+    snes_lvl4[275] = 1313;
+    snes_lvl4[276] = 2971;
+    snes_lvl4[277] = 1387;
+    snes_lvl4[278] = 1409;
+    snes_lvl4[279] = 1409;
+    snes_lvl4[280] = 1409;
+    snes_lvl4[281] = 1409;
+    snes_lvl4[282] = 2971;
+    snes_lvl4[283] = 1387;
+    snes_lvl4[284] = 1387;
+    snes_lvl4[285] = 2971;
+    snes_lvl4[286] = 1387;
+    snes_lvl4[287] = 2971;
+    snes_lvl4[288] = 288;
+    snes_lvl4[289] = 5;
+    snes_lvl4[290] = 288;
+    snes_lvl4[291] = 5;
+    snes_lvl4[292] = 73;
+    snes_lvl4[293] = 73;
+    snes_lvl4[294] = 73;
+    snes_lvl4[295] = 73;
+    snes_lvl4[296] = 1094;
+    snes_lvl4[297] = 4106;
+    snes_lvl4[298] = 1010;
+    snes_lvl4[299] = 159;
+    snes_lvl4[300] = 3066;
+    snes_lvl4[301] = 4197;
+    snes_lvl4[302] = 3066;
+    snes_lvl4[303] = 3066;
+    snes_lvl4[304] = 3211;
+    snes_lvl4[305] = 3499;
+    snes_lvl4[306] = 3144;
+    snes_lvl4[307] = 3140;
+    snes_lvl4[308] = 3141;
+    snes_lvl4[309] = 3504;
+    snes_lvl4[310] = 3504;
+    snes_lvl4[311] = 3283;
+    snes_lvl4[312] = 3499;
+    snes_lvl4[313] = 3504;
+    snes_lvl4[314] = 3504;
+    snes_lvl4[315] = 3144;
+    snes_lvl4[316] = 3504;
+    snes_lvl4[317] = 3504;
+    snes_lvl4[318] = 3504;
+    snes_lvl4[319] = 3504;
 }
 
 FUNCTION snes_init_maps_3x3() {
-    snes_lvl3[0] = 0;
+    snes_lvl3[0] = 288;
     snes_lvl3[1] = 0;
-    snes_lvl3[2] = 0;
-    snes_lvl3[3] = 0;
-    snes_lvl3[4] = 4320;
-    snes_lvl3[5] = 0;
-    snes_lvl3[6] = 219;
-    snes_lvl3[7] = 3589;
-    snes_lvl3[8] = 219;
-    snes_lvl3[9] = 2307;
-    snes_lvl3[10] = 247;
-    snes_lvl3[11] = 219;
-    snes_lvl3[12] = 2264;
-    snes_lvl3[13] = 219;
-    snes_lvl3[14] = 219;
-    snes_lvl3[15] = 265;
-    snes_lvl3[16] = 219;
-    snes_lvl3[17] = 219;
-    snes_lvl3[18] = 0;
-    snes_lvl3[19] = 0;
-    snes_lvl3[20] = 0;
-    snes_lvl3[21] = 4320;
-    snes_lvl3[22] = 2409;
-    snes_lvl3[23] = 4353;
-    snes_lvl3[24] = 4368;
-    snes_lvl3[25] = 2409;
-    snes_lvl3[26] = 3489;
-    snes_lvl3[27] = 0;
-    snes_lvl3[28] = 4380;
-    snes_lvl3[29] = 60;
-    snes_lvl3[30] = 48;
-    snes_lvl3[31] = 3456;
-    snes_lvl3[32] = 0;
-    snes_lvl3[33] = 0;
-    snes_lvl3[34] = 0;
-    snes_lvl3[35] = 0;
-    snes_lvl3[36] = 0;
-    snes_lvl3[37] = 4320;
-    snes_lvl3[38] = 0;
-    snes_lvl3[39] = 60;
-    snes_lvl3[40] = 60;
-    snes_lvl3[41] = 4320;
-    snes_lvl3[42] = 219;
-    snes_lvl3[43] = 219;
-    snes_lvl3[44] = 219;
-    snes_lvl3[45] = 219;
-    snes_lvl3[46] = 219;
-    snes_lvl3[47] = 219;
-    snes_lvl3[48] = 219;
-    snes_lvl3[49] = 219;
-    snes_lvl3[50] = 219;
-    snes_lvl3[51] = 219;
-    snes_lvl3[52] = 219;
-    snes_lvl3[53] = 219;
-    snes_lvl3[54] = 1971;
-    snes_lvl3[55] = 1971;
-    snes_lvl3[56] = 1971;
-    snes_lvl3[57] = 1460;
-    snes_lvl3[58] = 1460;
-    snes_lvl3[59] = 1460;
-    snes_lvl3[60] = 4637;
-    snes_lvl3[61] = 1410;
-    snes_lvl3[62] = 2535;
-    snes_lvl3[63] = 1637;
-    snes_lvl3[64] = 2459;
-    snes_lvl3[65] = 859;
-    snes_lvl3[66] = 2435;
-    snes_lvl3[67] = 2435;
-    snes_lvl3[68] = 4281;
-    snes_lvl3[69] = 2409;
-    snes_lvl3[70] = 2409;
-    snes_lvl3[71] = 2409;
-    snes_lvl3[72] = 1168;
-    snes_lvl3[73] = 1168;
-    snes_lvl3[74] = 1168;
-    snes_lvl3[75] = 1168;
-    snes_lvl3[76] = 1168;
-    snes_lvl3[77] = 1168;
-    snes_lvl3[78] = 73;
-    snes_lvl3[79] = 73;
-    snes_lvl3[80] = 73;
-    snes_lvl3[81] = 73;
-    snes_lvl3[82] = 73;
-    snes_lvl3[83] = 73;
-    snes_lvl3[84] = 73;
-    snes_lvl3[85] = 73;
-    snes_lvl3[86] = 73;
-    snes_lvl3[87] = 73;
-    snes_lvl3[88] = 73;
-    snes_lvl3[89] = 73;
-    snes_lvl3[90] = 4320;
-    snes_lvl3[91] = 4964;
+    snes_lvl3[2] = 3;
+    snes_lvl3[3] = 73;
+    snes_lvl3[4] = 73;
+    snes_lvl3[5] = 73;
+    snes_lvl3[6] = 1533;
+    snes_lvl3[7] = 2043;
+    snes_lvl3[8] = 1533;
+    snes_lvl3[9] = 1531;
+    snes_lvl3[10] = 2045;
+    snes_lvl3[11] = 1387;
+    snes_lvl3[12] = 2179;
+    snes_lvl3[13] = 2117;
+    snes_lvl3[14] = 1387;
+    snes_lvl3[15] = 2107;
+    snes_lvl3[16] = 2117;
+    snes_lvl3[17] = 1387;
+    snes_lvl3[18] = 288;
+    snes_lvl3[19] = 32;
+    snes_lvl3[20] = 5;
+    snes_lvl3[21] = 73;
+    snes_lvl3[22] = 2627;
+    snes_lvl3[23] = 73;
+    snes_lvl3[24] = 1094;
+    snes_lvl3[25] = 2627;
+    snes_lvl3[26] = 1094;
+    snes_lvl3[27] = 1752;
+    snes_lvl3[28] = 1533;
+    snes_lvl3[29] = 1752;
+    snes_lvl3[30] = 1606;
+    snes_lvl3[31] = 1607;
+    snes_lvl3[32] = 1678;
+    snes_lvl3[33] = 1607;
+    snes_lvl3[34] = 1678;
+    snes_lvl3[35] = 1606;
+    snes_lvl3[36] = 288;
+    snes_lvl3[37] = 0;
+    snes_lvl3[38] = 5;
+    snes_lvl3[39] = 73;
+    snes_lvl3[40] = 73;
+    snes_lvl3[41] = 73;
+    snes_lvl3[42] = 2677;
+    snes_lvl3[43] = 2677;
+    snes_lvl3[44] = 973;
+    snes_lvl3[45] = 2753;
+    snes_lvl3[46] = 2753;
+    snes_lvl3[47] = 1262;
+    snes_lvl3[48] = 1388;
+    snes_lvl3[49] = 1459;
+    snes_lvl3[50] = 1459;
+    snes_lvl3[51] = 1387;
+    snes_lvl3[52] = 1387;
+    snes_lvl3[53] = 1387;
+    snes_lvl3[54] = 438;
+    snes_lvl3[55] = 438;
+    snes_lvl3[56] = 438;
+    snes_lvl3[57] = 511;
+    snes_lvl3[58] = 511;
+    snes_lvl3[59] = 511;
+    snes_lvl3[60] = 3358;
+    snes_lvl3[61] = 1771;
+    snes_lvl3[62] = 1752;
+    snes_lvl3[63] = 3283;
+    snes_lvl3[64] = 3427;
+    snes_lvl3[65] = 3431;
+    snes_lvl3[66] = 3504;
+    snes_lvl3[67] = 3504;
+    snes_lvl3[68] = 3504;
+    snes_lvl3[69] = 3504;
+    snes_lvl3[70] = 3504;
+    snes_lvl3[71] = 3504;
+    snes_lvl3[72] = 730;
+    snes_lvl3[73] = 730;
+    snes_lvl3[74] = 730;
+    snes_lvl3[75] = 730;
+    snes_lvl3[76] = 730;
+    snes_lvl3[77] = 730;
+    snes_lvl3[78] = 3722;
+    snes_lvl3[79] = 3722;
+    snes_lvl3[80] = 915;
+    snes_lvl3[81] = 3649;
+    snes_lvl3[82] = 3577;
+    snes_lvl3[83] = 3579;
+    snes_lvl3[84] = 3577;
+    snes_lvl3[85] = 3941;
+    snes_lvl3[86] = 3577;
+    snes_lvl3[87] = 3577;
+    snes_lvl3[88] = 3869;
+    snes_lvl3[89] = 3577;
+    snes_lvl3[90] = 0;
+    snes_lvl3[91] = 5;
     snes_lvl3[92] = 0;
-    snes_lvl3[93] = 228;
-    snes_lvl3[94] = 219;
-    snes_lvl3[95] = 54;
-    snes_lvl3[96] = 3099;
-    snes_lvl3[97] = 262;
-    snes_lvl3[98] = 4370;
-    snes_lvl3[99] = 3243;
-    snes_lvl3[100] = 4522;
-    snes_lvl3[101] = 219;
-    snes_lvl3[102] = 219;
-    snes_lvl3[103] = 219;
-    snes_lvl3[104] = 219;
-    snes_lvl3[105] = 219;
-    snes_lvl3[106] = 219;
-    snes_lvl3[107] = 219;
-    snes_lvl3[108] = 4320;
-    snes_lvl3[109] = 0;
-    snes_lvl3[110] = 60;
-    snes_lvl3[111] = 0;
-    snes_lvl3[112] = 70;
-    snes_lvl3[113] = 4320;
-    snes_lvl3[114] = 1580;
-    snes_lvl3[115] = 887;
-    snes_lvl3[116] = 284;
-    snes_lvl3[117] = 4028;
-    snes_lvl3[118] = 5167;
-    snes_lvl3[119] = 4964;
-    snes_lvl3[120] = 4737;
-    snes_lvl3[121] = 4155;
-    snes_lvl3[122] = 3737;
-    snes_lvl3[123] = 1908;
-    snes_lvl3[124] = 2631;
-    snes_lvl3[125] = 2834;
-    snes_lvl3[126] = 0;
-    snes_lvl3[127] = 720;
+    snes_lvl3[93] = 73;
+    snes_lvl3[94] = 73;
+    snes_lvl3[95] = 73;
+    snes_lvl3[96] = 1533;
+    snes_lvl3[97] = 4016;
+    snes_lvl3[98] = 1538;
+    snes_lvl3[99] = 3981;
+    snes_lvl3[100] = 4016;
+    snes_lvl3[101] = 1538;
+    snes_lvl3[102] = 1461;
+    snes_lvl3[103] = 4016;
+    snes_lvl3[104] = 1389;
+    snes_lvl3[105] = 1387;
+    snes_lvl3[106] = 1424;
+    snes_lvl3[107] = 1387;
+    snes_lvl3[108] = 16;
+    snes_lvl3[109] = 364;
+    snes_lvl3[110] = 1152;
+    snes_lvl3[111] = 88;
+    snes_lvl3[112] = 73;
+    snes_lvl3[113] = 1153;
+    snes_lvl3[114] = 160;
+    snes_lvl3[115] = 4234;
+    snes_lvl3[116] = 1154;
+    snes_lvl3[117] = 4269;
+    snes_lvl3[118] = 4307;
+    snes_lvl3[119] = 1571;
+    snes_lvl3[120] = 1605;
+    snes_lvl3[121] = 1679;
+    snes_lvl3[122] = 1534;
+    snes_lvl3[123] = 1672;
+    snes_lvl3[124] = 1678;
+    snes_lvl3[125] = 1174;
+    snes_lvl3[126] = 216;
+    snes_lvl3[127] = 288;
     snes_lvl3[128] = 0;
-    snes_lvl3[129] = 0;
-    snes_lvl3[130] = 0;
-    snes_lvl3[131] = 0;
-    snes_lvl3[132] = 438;
-    snes_lvl3[133] = 438;
-    snes_lvl3[134] = 438;
-    snes_lvl3[135] = 2993;
-    snes_lvl3[136] = 2993;
-    snes_lvl3[137] = 2993;
-    snes_lvl3[138] = 0;
-    snes_lvl3[139] = 48;
-    snes_lvl3[140] = 12;
-    snes_lvl3[141] = 0;
-    snes_lvl3[142] = 0;
-    snes_lvl3[143] = 0;
-    snes_lvl3[144] = 0;
-    snes_lvl3[145] = 720;
-    snes_lvl3[146] = 0;
-    snes_lvl3[147] = 0;
-    snes_lvl3[148] = 60;
-    snes_lvl3[149] = 0;
-    snes_lvl3[150] = 4380;
-    snes_lvl3[151] = 2927;
-    snes_lvl3[152] = 4380;
-    snes_lvl3[153] = 284;
-    snes_lvl3[154] = 4899;
-    snes_lvl3[155] = 867;
-    snes_lvl3[156] = 219;
-    snes_lvl3[157] = 219;
-    snes_lvl3[158] = 219;
-    snes_lvl3[159] = 219;
-    snes_lvl3[160] = 219;
-    snes_lvl3[161] = 219;
-    snes_lvl3[162] = 0;
+    snes_lvl3[129] = 73;
+    snes_lvl3[130] = 73;
+    snes_lvl3[131] = 73;
+    snes_lvl3[132] = 1752;
+    snes_lvl3[133] = 1752;
+    snes_lvl3[134] = 1752;
+    snes_lvl3[135] = 3869;
+    snes_lvl3[136] = 1607;
+    snes_lvl3[137] = 1607;
+    snes_lvl3[138] = 3942;
+    snes_lvl3[139] = 1853;
+    snes_lvl3[140] = 1607;
+    snes_lvl3[141] = 3941;
+    snes_lvl3[142] = 3869;
+    snes_lvl3[143] = 1679;
+    snes_lvl3[144] = 438;
+    snes_lvl3[145] = 438;
+    snes_lvl3[146] = 438;
+    snes_lvl3[147] = 511;
+    snes_lvl3[148] = 364;
+    snes_lvl3[149] = 511;
+    snes_lvl3[150] = 584;
+    snes_lvl3[151] = 1168;
+    snes_lvl3[152] = 584;
+    snes_lvl3[153] = 1313;
+    snes_lvl3[154] = 1242;
+    snes_lvl3[155] = 1313;
+    snes_lvl3[156] = 1409;
+    snes_lvl3[157] = 1387;
+    snes_lvl3[158] = 1387;
+    snes_lvl3[159] = 1387;
+    snes_lvl3[160] = 1409;
+    snes_lvl3[161] = 2971;
+    snes_lvl3[162] = 288;
     snes_lvl3[163] = 0;
-    snes_lvl3[164] = 0;
-    snes_lvl3[165] = 4320;
-    snes_lvl3[166] = 4380;
-    snes_lvl3[167] = 4320;
-    snes_lvl3[168] = 1099;
-    snes_lvl3[169] = 1835;
-    snes_lvl3[170] = 2126;
-    snes_lvl3[171] = 3778;
-    snes_lvl3[172] = 4815;
-    snes_lvl3[173] = 855;
-    snes_lvl3[174] = 2409;
-    snes_lvl3[175] = 2381;
-    snes_lvl3[176] = 4281;
-    snes_lvl3[177] = 2409;
-    snes_lvl3[178] = 4065;
-    snes_lvl3[179] = 2409;
+    snes_lvl3[164] = 5;
+    snes_lvl3[165] = 73;
+    snes_lvl3[166] = 73;
+    snes_lvl3[167] = 73;
+    snes_lvl3[168] = 3066;
+    snes_lvl3[169] = 3082;
+    snes_lvl3[170] = 3066;
+    snes_lvl3[171] = 3211;
+    snes_lvl3[172] = 3504;
+    snes_lvl3[173] = 3140;
+    snes_lvl3[174] = 3499;
+    snes_lvl3[175] = 3504;
+    snes_lvl3[176] = 3144;
+    snes_lvl3[177] = 3504;
+    snes_lvl3[178] = 3504;
+    snes_lvl3[179] = 3504;
 }
 #endif
 
 #if CS_TIER_SPRITE && !CS_USE_SNES_ARRAYS
 FUNCTION snes_lookup_3x3() {
     tmp_pair = 0;
+    if (tmp_p == 0) {
+        tmp_pair = 288;
+    }
+    if (tmp_p == 2) {
+        tmp_pair = 3;
+    }
+    if (tmp_p == 3) {
+        tmp_pair = 73;
+    }
     if (tmp_p == 4) {
-        tmp_pair = 4320;
+        tmp_pair = 73;
+    }
+    if (tmp_p == 5) {
+        tmp_pair = 73;
     }
     if (tmp_p == 6) {
-        tmp_pair = 219;
+        tmp_pair = 1533;
     }
     if (tmp_p == 7) {
-        tmp_pair = 3589;
+        tmp_pair = 2043;
     }
     if (tmp_p == 8) {
-        tmp_pair = 219;
+        tmp_pair = 1533;
     }
     if (tmp_p == 9) {
-        tmp_pair = 2307;
+        tmp_pair = 1531;
     }
     if (tmp_p == 10) {
-        tmp_pair = 247;
+        tmp_pair = 2045;
     }
     if (tmp_p == 11) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 12) {
-        tmp_pair = 2264;
+        tmp_pair = 2179;
     }
     if (tmp_p == 13) {
-        tmp_pair = 219;
+        tmp_pair = 2117;
     }
     if (tmp_p == 14) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 15) {
-        tmp_pair = 265;
+        tmp_pair = 2107;
     }
     if (tmp_p == 16) {
-        tmp_pair = 219;
+        tmp_pair = 2117;
     }
     if (tmp_p == 17) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
+    }
+    if (tmp_p == 18) {
+        tmp_pair = 288;
+    }
+    if (tmp_p == 19) {
+        tmp_pair = 32;
+    }
+    if (tmp_p == 20) {
+        tmp_pair = 5;
     }
     if (tmp_p == 21) {
-        tmp_pair = 4320;
+        tmp_pair = 73;
     }
     if (tmp_p == 22) {
-        tmp_pair = 2409;
+        tmp_pair = 2627;
     }
     if (tmp_p == 23) {
-        tmp_pair = 4353;
+        tmp_pair = 73;
     }
     if (tmp_p == 24) {
-        tmp_pair = 4368;
+        tmp_pair = 1094;
     }
     if (tmp_p == 25) {
-        tmp_pair = 2409;
+        tmp_pair = 2627;
     }
     if (tmp_p == 26) {
-        tmp_pair = 3489;
+        tmp_pair = 1094;
+    }
+    if (tmp_p == 27) {
+        tmp_pair = 1752;
     }
     if (tmp_p == 28) {
-        tmp_pair = 4380;
+        tmp_pair = 1533;
     }
     if (tmp_p == 29) {
-        tmp_pair = 60;
+        tmp_pair = 1752;
     }
     if (tmp_p == 30) {
-        tmp_pair = 48;
+        tmp_pair = 1606;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3456;
+        tmp_pair = 1607;
     }
-    if (tmp_p == 37) {
-        tmp_pair = 4320;
+    if (tmp_p == 32) {
+        tmp_pair = 1678;
+    }
+    if (tmp_p == 33) {
+        tmp_pair = 1607;
+    }
+    if (tmp_p == 34) {
+        tmp_pair = 1678;
+    }
+    if (tmp_p == 35) {
+        tmp_pair = 1606;
+    }
+    if (tmp_p == 36) {
+        tmp_pair = 288;
+    }
+    if (tmp_p == 38) {
+        tmp_pair = 5;
     }
     if (tmp_p == 39) {
-        tmp_pair = 60;
+        tmp_pair = 73;
     }
     if (tmp_p == 40) {
-        tmp_pair = 60;
+        tmp_pair = 73;
     }
     if (tmp_p == 41) {
-        tmp_pair = 4320;
+        tmp_pair = 73;
     }
     if (tmp_p == 42) {
-        tmp_pair = 219;
+        tmp_pair = 2677;
     }
     if (tmp_p == 43) {
-        tmp_pair = 219;
+        tmp_pair = 2677;
     }
     if (tmp_p == 44) {
-        tmp_pair = 219;
+        tmp_pair = 973;
     }
     if (tmp_p == 45) {
-        tmp_pair = 219;
+        tmp_pair = 2753;
     }
     if (tmp_p == 46) {
-        tmp_pair = 219;
+        tmp_pair = 2753;
     }
     if (tmp_p == 47) {
-        tmp_pair = 219;
+        tmp_pair = 1262;
     }
     if (tmp_p == 48) {
-        tmp_pair = 219;
+        tmp_pair = 1388;
     }
     if (tmp_p == 49) {
-        tmp_pair = 219;
+        tmp_pair = 1459;
     }
     if (tmp_p == 50) {
-        tmp_pair = 219;
+        tmp_pair = 1459;
     }
     if (tmp_p == 51) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 52) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 53) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 54) {
-        tmp_pair = 1971;
+        tmp_pair = 438;
     }
     if (tmp_p == 55) {
-        tmp_pair = 1971;
+        tmp_pair = 438;
     }
     if (tmp_p == 56) {
-        tmp_pair = 1971;
+        tmp_pair = 438;
     }
     if (tmp_p == 57) {
-        tmp_pair = 1460;
+        tmp_pair = 511;
     }
     if (tmp_p == 58) {
-        tmp_pair = 1460;
+        tmp_pair = 511;
     }
     if (tmp_p == 59) {
-        tmp_pair = 1460;
+        tmp_pair = 511;
     }
     if (tmp_p == 60) {
-        tmp_pair = 4637;
+        tmp_pair = 3358;
     }
     if (tmp_p == 61) {
-        tmp_pair = 1410;
+        tmp_pair = 1771;
     }
     if (tmp_p == 62) {
-        tmp_pair = 2535;
+        tmp_pair = 1752;
     }
     if (tmp_p == 63) {
-        tmp_pair = 1637;
+        tmp_pair = 3283;
     }
     if (tmp_p == 64) {
-        tmp_pair = 2459;
+        tmp_pair = 3427;
     }
     if (tmp_p == 65) {
-        tmp_pair = 859;
+        tmp_pair = 3431;
     }
     if (tmp_p == 66) {
-        tmp_pair = 2435;
+        tmp_pair = 3504;
     }
     if (tmp_p == 67) {
-        tmp_pair = 2435;
+        tmp_pair = 3504;
     }
     if (tmp_p == 68) {
-        tmp_pair = 4281;
+        tmp_pair = 3504;
     }
     if (tmp_p == 69) {
-        tmp_pair = 2409;
+        tmp_pair = 3504;
     }
     if (tmp_p == 70) {
-        tmp_pair = 2409;
+        tmp_pair = 3504;
     }
     if (tmp_p == 71) {
-        tmp_pair = 2409;
+        tmp_pair = 3504;
     }
     if (tmp_p == 72) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 73) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 74) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 75) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 76) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 77) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 78) {
-        tmp_pair = 73;
+        tmp_pair = 3722;
     }
     if (tmp_p == 79) {
-        tmp_pair = 73;
+        tmp_pair = 3722;
     }
     if (tmp_p == 80) {
-        tmp_pair = 73;
+        tmp_pair = 915;
     }
     if (tmp_p == 81) {
-        tmp_pair = 73;
+        tmp_pair = 3649;
     }
     if (tmp_p == 82) {
-        tmp_pair = 73;
+        tmp_pair = 3577;
     }
     if (tmp_p == 83) {
-        tmp_pair = 73;
+        tmp_pair = 3579;
     }
     if (tmp_p == 84) {
-        tmp_pair = 73;
+        tmp_pair = 3577;
     }
     if (tmp_p == 85) {
-        tmp_pair = 73;
+        tmp_pair = 3941;
     }
     if (tmp_p == 86) {
-        tmp_pair = 73;
+        tmp_pair = 3577;
     }
     if (tmp_p == 87) {
-        tmp_pair = 73;
+        tmp_pair = 3577;
     }
     if (tmp_p == 88) {
-        tmp_pair = 73;
+        tmp_pair = 3869;
     }
     if (tmp_p == 89) {
-        tmp_pair = 73;
-    }
-    if (tmp_p == 90) {
-        tmp_pair = 4320;
+        tmp_pair = 3577;
     }
     if (tmp_p == 91) {
-        tmp_pair = 4964;
+        tmp_pair = 5;
     }
     if (tmp_p == 93) {
-        tmp_pair = 228;
+        tmp_pair = 73;
     }
     if (tmp_p == 94) {
-        tmp_pair = 219;
+        tmp_pair = 73;
     }
     if (tmp_p == 95) {
-        tmp_pair = 54;
+        tmp_pair = 73;
     }
     if (tmp_p == 96) {
-        tmp_pair = 3099;
+        tmp_pair = 1533;
     }
     if (tmp_p == 97) {
-        tmp_pair = 262;
+        tmp_pair = 4016;
     }
     if (tmp_p == 98) {
-        tmp_pair = 4370;
+        tmp_pair = 1538;
     }
     if (tmp_p == 99) {
-        tmp_pair = 3243;
+        tmp_pair = 3981;
     }
     if (tmp_p == 100) {
-        tmp_pair = 4522;
+        tmp_pair = 4016;
     }
     if (tmp_p == 101) {
-        tmp_pair = 219;
+        tmp_pair = 1538;
     }
     if (tmp_p == 102) {
-        tmp_pair = 219;
+        tmp_pair = 1461;
     }
     if (tmp_p == 103) {
-        tmp_pair = 219;
+        tmp_pair = 4016;
     }
     if (tmp_p == 104) {
-        tmp_pair = 219;
+        tmp_pair = 1389;
     }
     if (tmp_p == 105) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 106) {
-        tmp_pair = 219;
+        tmp_pair = 1424;
     }
     if (tmp_p == 107) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 108) {
-        tmp_pair = 4320;
+        tmp_pair = 16;
+    }
+    if (tmp_p == 109) {
+        tmp_pair = 364;
     }
     if (tmp_p == 110) {
-        tmp_pair = 60;
+        tmp_pair = 1152;
+    }
+    if (tmp_p == 111) {
+        tmp_pair = 88;
     }
     if (tmp_p == 112) {
-        tmp_pair = 70;
+        tmp_pair = 73;
     }
     if (tmp_p == 113) {
-        tmp_pair = 4320;
+        tmp_pair = 1153;
     }
     if (tmp_p == 114) {
-        tmp_pair = 1580;
+        tmp_pair = 160;
     }
     if (tmp_p == 115) {
-        tmp_pair = 887;
+        tmp_pair = 4234;
     }
     if (tmp_p == 116) {
-        tmp_pair = 284;
+        tmp_pair = 1154;
     }
     if (tmp_p == 117) {
-        tmp_pair = 4028;
+        tmp_pair = 4269;
     }
     if (tmp_p == 118) {
-        tmp_pair = 5167;
+        tmp_pair = 4307;
     }
     if (tmp_p == 119) {
-        tmp_pair = 4964;
+        tmp_pair = 1571;
     }
     if (tmp_p == 120) {
-        tmp_pair = 4737;
+        tmp_pair = 1605;
     }
     if (tmp_p == 121) {
-        tmp_pair = 4155;
+        tmp_pair = 1679;
     }
     if (tmp_p == 122) {
-        tmp_pair = 3737;
+        tmp_pair = 1534;
     }
     if (tmp_p == 123) {
-        tmp_pair = 1908;
+        tmp_pair = 1672;
     }
     if (tmp_p == 124) {
-        tmp_pair = 2631;
+        tmp_pair = 1678;
     }
     if (tmp_p == 125) {
-        tmp_pair = 2834;
+        tmp_pair = 1174;
+    }
+    if (tmp_p == 126) {
+        tmp_pair = 216;
     }
     if (tmp_p == 127) {
-        tmp_pair = 720;
+        tmp_pair = 288;
+    }
+    if (tmp_p == 129) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 130) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 131) {
+        tmp_pair = 73;
     }
     if (tmp_p == 132) {
-        tmp_pair = 438;
+        tmp_pair = 1752;
     }
     if (tmp_p == 133) {
-        tmp_pair = 438;
+        tmp_pair = 1752;
     }
     if (tmp_p == 134) {
-        tmp_pair = 438;
+        tmp_pair = 1752;
     }
     if (tmp_p == 135) {
-        tmp_pair = 2993;
+        tmp_pair = 3869;
     }
     if (tmp_p == 136) {
-        tmp_pair = 2993;
+        tmp_pair = 1607;
     }
     if (tmp_p == 137) {
-        tmp_pair = 2993;
+        tmp_pair = 1607;
+    }
+    if (tmp_p == 138) {
+        tmp_pair = 3942;
     }
     if (tmp_p == 139) {
-        tmp_pair = 48;
+        tmp_pair = 1853;
     }
     if (tmp_p == 140) {
-        tmp_pair = 12;
+        tmp_pair = 1607;
+    }
+    if (tmp_p == 141) {
+        tmp_pair = 3941;
+    }
+    if (tmp_p == 142) {
+        tmp_pair = 3869;
+    }
+    if (tmp_p == 143) {
+        tmp_pair = 1679;
+    }
+    if (tmp_p == 144) {
+        tmp_pair = 438;
     }
     if (tmp_p == 145) {
-        tmp_pair = 720;
+        tmp_pair = 438;
+    }
+    if (tmp_p == 146) {
+        tmp_pair = 438;
+    }
+    if (tmp_p == 147) {
+        tmp_pair = 511;
     }
     if (tmp_p == 148) {
-        tmp_pair = 60;
+        tmp_pair = 364;
+    }
+    if (tmp_p == 149) {
+        tmp_pair = 511;
     }
     if (tmp_p == 150) {
-        tmp_pair = 4380;
+        tmp_pair = 584;
     }
     if (tmp_p == 151) {
-        tmp_pair = 2927;
+        tmp_pair = 1168;
     }
     if (tmp_p == 152) {
-        tmp_pair = 4380;
+        tmp_pair = 584;
     }
     if (tmp_p == 153) {
-        tmp_pair = 284;
+        tmp_pair = 1313;
     }
     if (tmp_p == 154) {
-        tmp_pair = 4899;
+        tmp_pair = 1242;
     }
     if (tmp_p == 155) {
-        tmp_pair = 867;
+        tmp_pair = 1313;
     }
     if (tmp_p == 156) {
-        tmp_pair = 219;
+        tmp_pair = 1409;
     }
     if (tmp_p == 157) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 158) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 159) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 160) {
-        tmp_pair = 219;
+        tmp_pair = 1409;
     }
     if (tmp_p == 161) {
-        tmp_pair = 219;
+        tmp_pair = 2971;
+    }
+    if (tmp_p == 162) {
+        tmp_pair = 288;
+    }
+    if (tmp_p == 164) {
+        tmp_pair = 5;
     }
     if (tmp_p == 165) {
-        tmp_pair = 4320;
+        tmp_pair = 73;
     }
     if (tmp_p == 166) {
-        tmp_pair = 4380;
+        tmp_pair = 73;
     }
     if (tmp_p == 167) {
-        tmp_pair = 4320;
+        tmp_pair = 73;
     }
     if (tmp_p == 168) {
-        tmp_pair = 1099;
+        tmp_pair = 3066;
     }
     if (tmp_p == 169) {
-        tmp_pair = 1835;
+        tmp_pair = 3082;
     }
     if (tmp_p == 170) {
-        tmp_pair = 2126;
+        tmp_pair = 3066;
     }
     if (tmp_p == 171) {
-        tmp_pair = 3778;
+        tmp_pair = 3211;
     }
     if (tmp_p == 172) {
-        tmp_pair = 4815;
+        tmp_pair = 3504;
     }
     if (tmp_p == 173) {
-        tmp_pair = 855;
+        tmp_pair = 3140;
     }
     if (tmp_p == 174) {
-        tmp_pair = 2409;
+        tmp_pair = 3499;
     }
     if (tmp_p == 175) {
-        tmp_pair = 2381;
+        tmp_pair = 3504;
     }
     if (tmp_p == 176) {
-        tmp_pair = 4281;
+        tmp_pair = 3144;
     }
     if (tmp_p == 177) {
-        tmp_pair = 2409;
+        tmp_pair = 3504;
     }
     if (tmp_p == 178) {
-        tmp_pair = 4065;
+        tmp_pair = 3504;
     }
     if (tmp_p == 179) {
-        tmp_pair = 2409;
+        tmp_pair = 3504;
     }
 }
 
 FUNCTION snes_lookup_4x4() {
     tmp_pair = 0;
     if (tmp_p == 0) {
-        tmp_pair = 720;
+        tmp_pair = 288;
+    }
+    if (tmp_p == 1) {
+        tmp_pair = 5;
+    }
+    if (tmp_p == 3) {
+        tmp_pair = 3;
+    }
+    if (tmp_p == 4) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 5) {
+        tmp_pair = 73;
     }
     if (tmp_p == 6) {
-        tmp_pair = 10;
+        tmp_pair = 73;
+    }
+    if (tmp_p == 7) {
+        tmp_pair = 73;
     }
     if (tmp_p == 8) {
-        tmp_pair = 876;
+        tmp_pair = 1094;
     }
     if (tmp_p == 9) {
-        tmp_pair = 932;
+        tmp_pair = 1010;
     }
     if (tmp_p == 10) {
-        tmp_pair = 932;
+        tmp_pair = 159;
     }
     if (tmp_p == 11) {
-        tmp_pair = 932;
+        tmp_pair = 1094;
     }
     if (tmp_p == 12) {
-        tmp_pair = 219;
+        tmp_pair = 1533;
     }
     if (tmp_p == 13) {
-        tmp_pair = 2019;
+        tmp_pair = 1961;
     }
     if (tmp_p == 14) {
-        tmp_pair = 223;
+        tmp_pair = 1324;
     }
     if (tmp_p == 15) {
-        tmp_pair = 219;
+        tmp_pair = 1533;
     }
     if (tmp_p == 16) {
-        tmp_pair = 219;
+        tmp_pair = 1531;
     }
     if (tmp_p == 17) {
-        tmp_pair = 532;
+        tmp_pair = 2115;
     }
     if (tmp_p == 18) {
-        tmp_pair = 219;
+        tmp_pair = 1540;
     }
     if (tmp_p == 19) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 20) {
-        tmp_pair = 2019;
+        tmp_pair = 1398;
     }
     if (tmp_p == 21) {
-        tmp_pair = 223;
+        tmp_pair = 2117;
     }
     if (tmp_p == 22) {
-        tmp_pair = 219;
+        tmp_pair = 1399;
     }
     if (tmp_p == 23) {
-        tmp_pair = 219;
+        tmp_pair = 1389;
     }
     if (tmp_p == 24) {
-        tmp_pair = 532;
+        tmp_pair = 2179;
     }
     if (tmp_p == 25) {
-        tmp_pair = 219;
+        tmp_pair = 2117;
     }
     if (tmp_p == 26) {
-        tmp_pair = 219;
+        tmp_pair = 2261;
     }
     if (tmp_p == 27) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 28) {
-        tmp_pair = 223;
+        tmp_pair = 2107;
     }
     if (tmp_p == 29) {
-        tmp_pair = 219;
+        tmp_pair = 2117;
     }
     if (tmp_p == 30) {
-        tmp_pair = 219;
+        tmp_pair = 2261;
     }
     if (tmp_p == 31) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 32) {
-        tmp_pair = 720;
+        tmp_pair = 288;
+    }
+    if (tmp_p == 33) {
+        tmp_pair = 2309;
+    }
+    if (tmp_p == 34) {
+        tmp_pair = 288;
     }
     if (tmp_p == 35) {
-        tmp_pair = 10;
+        tmp_pair = 5;
+    }
+    if (tmp_p == 36) {
+        tmp_pair = 73;
     }
     if (tmp_p == 37) {
-        tmp_pair = 2409;
+        tmp_pair = 2553;
     }
     if (tmp_p == 38) {
-        tmp_pair = 2409;
+        tmp_pair = 2484;
+    }
+    if (tmp_p == 39) {
+        tmp_pair = 73;
     }
     if (tmp_p == 40) {
-        tmp_pair = 4908;
+        tmp_pair = 146;
     }
     if (tmp_p == 41) {
-        tmp_pair = 2409;
+        tmp_pair = 2625;
     }
     if (tmp_p == 42) {
-        tmp_pair = 2409;
+        tmp_pair = 2483;
     }
     if (tmp_p == 43) {
-        tmp_pair = 4896;
+        tmp_pair = 146;
     }
     if (tmp_p == 44) {
-        tmp_pair = 3504;
+        tmp_pair = 1094;
     }
     if (tmp_p == 45) {
-        tmp_pair = 2409;
+        tmp_pair = 2553;
     }
     if (tmp_p == 46) {
-        tmp_pair = 2409;
+        tmp_pair = 2484;
     }
     if (tmp_p == 47) {
-        tmp_pair = 3468;
+        tmp_pair = 1094;
     }
     if (tmp_p == 48) {
-        tmp_pair = 3456;
-    }
-    if (tmp_p == 49) {
-        tmp_pair = 4380;
-    }
-    if (tmp_p == 50) {
-        tmp_pair = 4380;
-    }
-    if (tmp_p == 51) {
-        tmp_pair = 48;
-    }
-    if (tmp_p == 52) {
-        tmp_pair = 48;
-    }
-    if (tmp_p == 53) {
-        tmp_pair = 48;
-    }
-    if (tmp_p == 54) {
-        tmp_pair = 3504;
-    }
-    if (tmp_p == 55) {
-        tmp_pair = 3504;
-    }
-    if (tmp_p == 56) {
-        tmp_pair = 3504;
-    }
-    if (tmp_p == 57) {
-        tmp_pair = 3456;
-    }
-    if (tmp_p == 58) {
-        tmp_pair = 48;
-    }
-    if (tmp_p == 59) {
-        tmp_pair = 48;
-    }
-    if (tmp_p == 60) {
-        tmp_pair = 48;
-    }
-    if (tmp_p == 61) {
-        tmp_pair = 48;
-    }
-    if (tmp_p == 62) {
-        tmp_pair = 3504;
-    }
-    if (tmp_p == 63) {
-        tmp_pair = 3456;
-    }
-    if (tmp_p == 65) {
-        tmp_pair = 10;
-    }
-    if (tmp_p == 66) {
-        tmp_pair = 60;
-    }
-    if (tmp_p == 67) {
-        tmp_pair = 10;
-    }
-    if (tmp_p == 68) {
-        tmp_pair = 4320;
-    }
-    if (tmp_p == 69) {
-        tmp_pair = 4320;
-    }
-    if (tmp_p == 70) {
-        tmp_pair = 4320;
-    }
-    if (tmp_p == 72) {
-        tmp_pair = 4908;
-    }
-    if (tmp_p == 73) {
-        tmp_pair = 924;
-    }
-    if (tmp_p == 74) {
-        tmp_pair = 4388;
-    }
-    if (tmp_p == 75) {
-        tmp_pair = 4908;
-    }
-    if (tmp_p == 76) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 77) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 78) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 79) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 80) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 81) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 82) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 83) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 84) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 85) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 86) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 87) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 88) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 89) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 90) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 91) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 92) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 93) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 94) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 95) {
-        tmp_pair = 219;
-    }
-    if (tmp_p == 96) {
-        tmp_pair = 1971;
-    }
-    if (tmp_p == 97) {
-        tmp_pair = 1971;
-    }
-    if (tmp_p == 98) {
-        tmp_pair = 1971;
-    }
-    if (tmp_p == 99) {
-        tmp_pair = 1971;
-    }
-    if (tmp_p == 100) {
-        tmp_pair = 1971;
-    }
-    if (tmp_p == 101) {
-        tmp_pair = 1971;
-    }
-    if (tmp_p == 102) {
-        tmp_pair = 1971;
-    }
-    if (tmp_p == 103) {
-        tmp_pair = 1971;
-    }
-    if (tmp_p == 104) {
-        tmp_pair = 4380;
-    }
-    if (tmp_p == 105) {
-        tmp_pair = 4380;
-    }
-    if (tmp_p == 106) {
-        tmp_pair = 4380;
-    }
-    if (tmp_p == 107) {
-        tmp_pair = 4380;
-    }
-    if (tmp_p == 108) {
-        tmp_pair = 146;
-    }
-    if (tmp_p == 109) {
-        tmp_pair = 357;
-    }
-    if (tmp_p == 110) {
-        tmp_pair = 213;
-    }
-    if (tmp_p == 111) {
-        tmp_pair = 4972;
-    }
-    if (tmp_p == 112) {
-        tmp_pair = 146;
-    }
-    if (tmp_p == 113) {
-        tmp_pair = 148;
-    }
-    if (tmp_p == 114) {
-        tmp_pair = 146;
-    }
-    if (tmp_p == 115) {
-        tmp_pair = 146;
-    }
-    if (tmp_p == 116) {
         tmp_pair = 1752;
     }
+    if (tmp_p == 49) {
+        tmp_pair = 1533;
+    }
+    if (tmp_p == 50) {
+        tmp_pair = 1533;
+    }
+    if (tmp_p == 51) {
+        tmp_pair = 1752;
+    }
+    if (tmp_p == 52) {
+        tmp_pair = 1534;
+    }
+    if (tmp_p == 53) {
+        tmp_pair = 1679;
+    }
+    if (tmp_p == 54) {
+        tmp_pair = 1607;
+    }
+    if (tmp_p == 55) {
+        tmp_pair = 1605;
+    }
+    if (tmp_p == 56) {
+        tmp_pair = 1606;
+    }
+    if (tmp_p == 57) {
+        tmp_pair = 1678;
+    }
+    if (tmp_p == 58) {
+        tmp_pair = 1606;
+    }
+    if (tmp_p == 59) {
+        tmp_pair = 1678;
+    }
+    if (tmp_p == 60) {
+        tmp_pair = 1607;
+    }
+    if (tmp_p == 61) {
+        tmp_pair = 1605;
+    }
+    if (tmp_p == 62) {
+        tmp_pair = 1607;
+    }
+    if (tmp_p == 63) {
+        tmp_pair = 1606;
+    }
+    if (tmp_p == 64) {
+        tmp_pair = 288;
+    }
+    if (tmp_p == 65) {
+        tmp_pair = 5;
+    }
+    if (tmp_p == 66) {
+        tmp_pair = 288;
+    }
+    if (tmp_p == 67) {
+        tmp_pair = 5;
+    }
+    if (tmp_p == 68) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 69) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 70) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 71) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 72) {
+        tmp_pair = 1094;
+    }
+    if (tmp_p == 73) {
+        tmp_pair = 1094;
+    }
+    if (tmp_p == 74) {
+        tmp_pair = 1094;
+    }
+    if (tmp_p == 75) {
+        tmp_pair = 1094;
+    }
+    if (tmp_p == 76) {
+        tmp_pair = 2677;
+    }
+    if (tmp_p == 77) {
+        tmp_pair = 949;
+    }
+    if (tmp_p == 78) {
+        tmp_pair = 973;
+    }
+    if (tmp_p == 79) {
+        tmp_pair = 973;
+    }
+    if (tmp_p == 80) {
+        tmp_pair = 2753;
+    }
+    if (tmp_p == 81) {
+        tmp_pair = 1242;
+    }
+    if (tmp_p == 82) {
+        tmp_pair = 1334;
+    }
+    if (tmp_p == 83) {
+        tmp_pair = 1262;
+    }
+    if (tmp_p == 84) {
+        tmp_pair = 2755;
+    }
+    if (tmp_p == 85) {
+        tmp_pair = 1459;
+    }
+    if (tmp_p == 86) {
+        tmp_pair = 1406;
+    }
+    if (tmp_p == 87) {
+        tmp_pair = 1406;
+    }
+    if (tmp_p == 88) {
+        tmp_pair = 1388;
+    }
+    if (tmp_p == 89) {
+        tmp_pair = 1388;
+    }
+    if (tmp_p == 90) {
+        tmp_pair = 1460;
+    }
+    if (tmp_p == 91) {
+        tmp_pair = 1459;
+    }
+    if (tmp_p == 92) {
+        tmp_pair = 1387;
+    }
+    if (tmp_p == 93) {
+        tmp_pair = 1387;
+    }
+    if (tmp_p == 94) {
+        tmp_pair = 1387;
+    }
+    if (tmp_p == 95) {
+        tmp_pair = 1387;
+    }
+    if (tmp_p == 96) {
+        tmp_pair = 438;
+    }
+    if (tmp_p == 97) {
+        tmp_pair = 438;
+    }
+    if (tmp_p == 98) {
+        tmp_pair = 438;
+    }
+    if (tmp_p == 99) {
+        tmp_pair = 438;
+    }
+    if (tmp_p == 100) {
+        tmp_pair = 511;
+    }
+    if (tmp_p == 101) {
+        tmp_pair = 511;
+    }
+    if (tmp_p == 102) {
+        tmp_pair = 511;
+    }
+    if (tmp_p == 103) {
+        tmp_pair = 511;
+    }
+    if (tmp_p == 104) {
+        tmp_pair = 3066;
+    }
+    if (tmp_p == 105) {
+        tmp_pair = 3066;
+    }
+    if (tmp_p == 106) {
+        tmp_pair = 656;
+    }
+    if (tmp_p == 107) {
+        tmp_pair = 584;
+    }
+    if (tmp_p == 108) {
+        tmp_pair = 3358;
+    }
+    if (tmp_p == 109) {
+        tmp_pair = 3140;
+    }
+    if (tmp_p == 110) {
+        tmp_pair = 1752;
+    }
+    if (tmp_p == 111) {
+        tmp_pair = 1752;
+    }
+    if (tmp_p == 112) {
+        tmp_pair = 3283;
+    }
+    if (tmp_p == 113) {
+        tmp_pair = 3139;
+    }
+    if (tmp_p == 114) {
+        tmp_pair = 3431;
+    }
+    if (tmp_p == 115) {
+        tmp_pair = 3431;
+    }
+    if (tmp_p == 116) {
+        tmp_pair = 3283;
+    }
     if (tmp_p == 117) {
-        tmp_pair = 1761;
+        tmp_pair = 3140;
     }
     if (tmp_p == 118) {
-        tmp_pair = 1761;
+        tmp_pair = 3431;
     }
     if (tmp_p == 119) {
-        tmp_pair = 1761;
+        tmp_pair = 3431;
     }
     if (tmp_p == 120) {
-        tmp_pair = 2381;
+        tmp_pair = 3504;
     }
     if (tmp_p == 121) {
-        tmp_pair = 2381;
+        tmp_pair = 3504;
     }
     if (tmp_p == 122) {
-        tmp_pair = 393;
+        tmp_pair = 3504;
     }
     if (tmp_p == 123) {
-        tmp_pair = 365;
+        tmp_pair = 3504;
     }
     if (tmp_p == 124) {
-        tmp_pair = 2381;
+        tmp_pair = 3504;
     }
     if (tmp_p == 125) {
-        tmp_pair = 393;
+        tmp_pair = 3504;
     }
     if (tmp_p == 126) {
-        tmp_pair = 2381;
+        tmp_pair = 3504;
     }
     if (tmp_p == 127) {
-        tmp_pair = 393;
+        tmp_pair = 3504;
     }
     if (tmp_p == 128) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 129) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 130) {
-        tmp_pair = 1168;
+        tmp_pair = 802;
     }
     if (tmp_p == 131) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 132) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 133) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 134) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 135) {
-        tmp_pair = 1168;
+        tmp_pair = 730;
     }
     if (tmp_p == 136) {
-        tmp_pair = 1168;
+        tmp_pair = 876;
     }
     if (tmp_p == 137) {
-        tmp_pair = 1168;
+        tmp_pair = 876;
     }
     if (tmp_p == 138) {
-        tmp_pair = 1168;
+        tmp_pair = 876;
     }
     if (tmp_p == 139) {
-        tmp_pair = 1168;
+        tmp_pair = 876;
     }
     if (tmp_p == 140) {
-        tmp_pair = 73;
+        tmp_pair = 3722;
     }
     if (tmp_p == 141) {
-        tmp_pair = 73;
+        tmp_pair = 3612;
     }
     if (tmp_p == 142) {
-        tmp_pair = 73;
+        tmp_pair = 3651;
     }
     if (tmp_p == 143) {
-        tmp_pair = 73;
+        tmp_pair = 915;
     }
     if (tmp_p == 144) {
-        tmp_pair = 73;
+        tmp_pair = 3649;
     }
     if (tmp_p == 145) {
-        tmp_pair = 73;
+        tmp_pair = 3579;
     }
     if (tmp_p == 146) {
-        tmp_pair = 73;
+        tmp_pair = 3649;
     }
     if (tmp_p == 147) {
-        tmp_pair = 73;
+        tmp_pair = 3579;
     }
     if (tmp_p == 148) {
-        tmp_pair = 73;
+        tmp_pair = 3793;
     }
     if (tmp_p == 149) {
-        tmp_pair = 73;
+        tmp_pair = 3865;
     }
     if (tmp_p == 150) {
-        tmp_pair = 73;
+        tmp_pair = 3581;
     }
     if (tmp_p == 151) {
-        tmp_pair = 73;
+        tmp_pair = 3580;
     }
     if (tmp_p == 152) {
-        tmp_pair = 73;
+        tmp_pair = 3577;
     }
     if (tmp_p == 153) {
-        tmp_pair = 73;
+        tmp_pair = 3865;
     }
     if (tmp_p == 154) {
-        tmp_pair = 73;
+        tmp_pair = 3582;
     }
     if (tmp_p == 155) {
-        tmp_pair = 73;
+        tmp_pair = 3577;
     }
     if (tmp_p == 156) {
-        tmp_pair = 73;
+        tmp_pair = 3577;
     }
     if (tmp_p == 157) {
-        tmp_pair = 73;
+        tmp_pair = 3869;
     }
     if (tmp_p == 158) {
-        tmp_pair = 73;
+        tmp_pair = 3941;
     }
     if (tmp_p == 159) {
-        tmp_pair = 73;
-    }
-    if (tmp_p == 160) {
-        tmp_pair = 4320;
+        tmp_pair = 3577;
     }
     if (tmp_p == 161) {
-        tmp_pair = 4896;
-    }
-    if (tmp_p == 162) {
-        tmp_pair = 4388;
+        tmp_pair = 364;
     }
     if (tmp_p == 164) {
-        tmp_pair = 4956;
+        tmp_pair = 73;
     }
     if (tmp_p == 165) {
-        tmp_pair = 4899;
+        tmp_pair = 73;
     }
     if (tmp_p == 166) {
-        tmp_pair = 4899;
+        tmp_pair = 73;
     }
     if (tmp_p == 167) {
-        tmp_pair = 60;
+        tmp_pair = 73;
     }
     if (tmp_p == 168) {
-        tmp_pair = 284;
+        tmp_pair = 1094;
     }
     if (tmp_p == 169) {
-        tmp_pair = 1254;
+        tmp_pair = 1313;
     }
     if (tmp_p == 170) {
-        tmp_pair = 1038;
+        tmp_pair = 1094;
     }
     if (tmp_p == 171) {
-        tmp_pair = 4388;
+        tmp_pair = 1106;
     }
     if (tmp_p == 172) {
-        tmp_pair = 1227;
+        tmp_pair = 1533;
     }
     if (tmp_p == 173) {
-        tmp_pair = 1254;
+        tmp_pair = 4087;
     }
     if (tmp_p == 174) {
-        tmp_pair = 1038;
+        tmp_pair = 1567;
     }
     if (tmp_p == 175) {
-        tmp_pair = 4323;
+        tmp_pair = 1538;
     }
     if (tmp_p == 176) {
-        tmp_pair = 2163;
+        tmp_pair = 3981;
     }
     if (tmp_p == 177) {
-        tmp_pair = 2177;
+        tmp_pair = 4087;
     }
     if (tmp_p == 178) {
-        tmp_pair = 1025;
+        tmp_pair = 4015;
     }
     if (tmp_p == 179) {
-        tmp_pair = 219;
+        tmp_pair = 1538;
     }
     if (tmp_p == 180) {
-        tmp_pair = 219;
+        tmp_pair = 3979;
     }
     if (tmp_p == 181) {
-        tmp_pair = 233;
+        tmp_pair = 4052;
     }
     if (tmp_p == 182) {
-        tmp_pair = 1011;
+        tmp_pair = 3980;
     }
     if (tmp_p == 183) {
-        tmp_pair = 219;
+        tmp_pair = 1535;
     }
     if (tmp_p == 184) {
-        tmp_pair = 219;
+        tmp_pair = 1461;
     }
     if (tmp_p == 185) {
-        tmp_pair = 219;
+        tmp_pair = 4087;
     }
     if (tmp_p == 186) {
-        tmp_pair = 219;
+        tmp_pair = 1495;
     }
     if (tmp_p == 187) {
-        tmp_pair = 219;
+        tmp_pair = 1389;
     }
     if (tmp_p == 188) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 189) {
-        tmp_pair = 219;
+        tmp_pair = 4051;
     }
     if (tmp_p == 190) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 191) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 192) {
-        tmp_pair = 4320;
+        tmp_pair = 16;
     }
     if (tmp_p == 193) {
-        tmp_pair = 10;
+        tmp_pair = 288;
     }
     if (tmp_p == 194) {
-        tmp_pair = 720;
+        tmp_pair = 5;
     }
     if (tmp_p == 195) {
-        tmp_pair = 60;
+        tmp_pair = 1152;
     }
     if (tmp_p == 196) {
-        tmp_pair = 4320;
+        tmp_pair = 88;
+    }
+    if (tmp_p == 197) {
+        tmp_pair = 73;
     }
     if (tmp_p == 198) {
-        tmp_pair = 4320;
+        tmp_pair = 73;
+    }
+    if (tmp_p == 199) {
+        tmp_pair = 1153;
     }
     if (tmp_p == 200) {
-        tmp_pair = 924;
+        tmp_pair = 165;
     }
     if (tmp_p == 201) {
-        tmp_pair = 1314;
+        tmp_pair = 4161;
     }
     if (tmp_p == 202) {
-        tmp_pair = 4332;
+        tmp_pair = 201;
     }
     if (tmp_p == 203) {
-        tmp_pair = 4908;
+        tmp_pair = 1514;
     }
     if (tmp_p == 204) {
-        tmp_pair = 932;
+        tmp_pair = 160;
     }
     if (tmp_p == 205) {
-        tmp_pair = 1298;
+        tmp_pair = 4234;
     }
     if (tmp_p == 206) {
-        tmp_pair = 4908;
+        tmp_pair = 202;
     }
     if (tmp_p == 207) {
-        tmp_pair = 4908;
+        tmp_pair = 1154;
     }
     if (tmp_p == 208) {
-        tmp_pair = 660;
+        tmp_pair = 4269;
     }
     if (tmp_p == 209) {
-        tmp_pair = 657;
+        tmp_pair = 4307;
     }
     if (tmp_p == 210) {
-        tmp_pair = 873;
+        tmp_pair = 4307;
     }
     if (tmp_p == 211) {
-        tmp_pair = 932;
+        tmp_pair = 1571;
     }
     if (tmp_p == 212) {
-        tmp_pair = 584;
+        tmp_pair = 1600;
     }
     if (tmp_p == 213) {
-        tmp_pair = 584;
+        tmp_pair = 1679;
     }
     if (tmp_p == 214) {
-        tmp_pair = 584;
+        tmp_pair = 1678;
     }
     if (tmp_p == 215) {
-        tmp_pair = 584;
+        tmp_pair = 1174;
     }
     if (tmp_p == 216) {
-        tmp_pair = 1016;
+        tmp_pair = 1605;
     }
     if (tmp_p == 217) {
-        tmp_pair = 584;
+        tmp_pair = 1678;
     }
     if (tmp_p == 218) {
-        tmp_pair = 590;
+        tmp_pair = 1607;
     }
     if (tmp_p == 219) {
-        tmp_pair = 1016;
+        tmp_pair = 1534;
     }
     if (tmp_p == 220) {
-        tmp_pair = 584;
+        tmp_pair = 1672;
     }
     if (tmp_p == 221) {
-        tmp_pair = 1016;
+        tmp_pair = 1606;
     }
     if (tmp_p == 222) {
-        tmp_pair = 584;
+        tmp_pair = 1679;
     }
     if (tmp_p == 223) {
-        tmp_pair = 1016;
+        tmp_pair = 1174;
+    }
+    if (tmp_p == 224) {
+        tmp_pair = 216;
     }
     if (tmp_p == 226) {
-        tmp_pair = 10;
+        tmp_pair = 364;
     }
     if (tmp_p == 228) {
-        tmp_pair = 720;
+        tmp_pair = 73;
+    }
+    if (tmp_p == 229) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 230) {
+        tmp_pair = 73;
     }
     if (tmp_p == 231) {
-        tmp_pair = 10;
+        tmp_pair = 73;
     }
     if (tmp_p == 232) {
-        tmp_pair = 949;
+        tmp_pair = 146;
     }
     if (tmp_p == 233) {
-        tmp_pair = 949;
+        tmp_pair = 146;
     }
     if (tmp_p == 234) {
-        tmp_pair = 949;
+        tmp_pair = 146;
     }
     if (tmp_p == 235) {
-        tmp_pair = 949;
+        tmp_pair = 146;
     }
     if (tmp_p == 236) {
-        tmp_pair = 438;
+        tmp_pair = 1752;
     }
     if (tmp_p == 237) {
-        tmp_pair = 438;
+        tmp_pair = 1752;
     }
     if (tmp_p == 238) {
-        tmp_pair = 438;
+        tmp_pair = 1752;
     }
     if (tmp_p == 239) {
-        tmp_pair = 438;
+        tmp_pair = 1752;
     }
     if (tmp_p == 240) {
-        tmp_pair = 438;
+        tmp_pair = 3869;
     }
     if (tmp_p == 241) {
-        tmp_pair = 438;
+        tmp_pair = 1679;
     }
     if (tmp_p == 242) {
-        tmp_pair = 438;
+        tmp_pair = 1606;
     }
     if (tmp_p == 243) {
-        tmp_pair = 438;
+        tmp_pair = 1607;
     }
     if (tmp_p == 244) {
-        tmp_pair = 60;
+        tmp_pair = 3870;
     }
     if (tmp_p == 245) {
-        tmp_pair = 3456;
+        tmp_pair = 1853;
+    }
+    if (tmp_p == 246) {
+        tmp_pair = 1607;
     }
     if (tmp_p == 247) {
-        tmp_pair = 3504;
+        tmp_pair = 1607;
     }
     if (tmp_p == 248) {
-        tmp_pair = 3456;
+        tmp_pair = 3942;
     }
     if (tmp_p == 249) {
-        tmp_pair = 3456;
+        tmp_pair = 3869;
     }
     if (tmp_p == 250) {
-        tmp_pair = 3456;
+        tmp_pair = 1681;
     }
     if (tmp_p == 251) {
-        tmp_pair = 48;
+        tmp_pair = 1607;
     }
     if (tmp_p == 252) {
-        tmp_pair = 3504;
+        tmp_pair = 3941;
+    }
+    if (tmp_p == 253) {
+        tmp_pair = 3870;
     }
     if (tmp_p == 254) {
-        tmp_pair = 48;
+        tmp_pair = 1853;
     }
     if (tmp_p == 255) {
-        tmp_pair = 3456;
+        tmp_pair = 1679;
+    }
+    if (tmp_p == 256) {
+        tmp_pair = 438;
+    }
+    if (tmp_p == 257) {
+        tmp_pair = 438;
     }
     if (tmp_p == 258) {
-        tmp_pair = 10;
+        tmp_pair = 438;
+    }
+    if (tmp_p == 259) {
+        tmp_pair = 438;
+    }
+    if (tmp_p == 260) {
+        tmp_pair = 511;
     }
     if (tmp_p == 261) {
-        tmp_pair = 10;
+        tmp_pair = 295;
+    }
+    if (tmp_p == 262) {
+        tmp_pair = 509;
+    }
+    if (tmp_p == 263) {
+        tmp_pair = 511;
     }
     if (tmp_p == 264) {
-        tmp_pair = 2701;
+        tmp_pair = 584;
     }
     if (tmp_p == 265) {
-        tmp_pair = 3205;
+        tmp_pair = 2816;
     }
     if (tmp_p == 266) {
-        tmp_pair = 2708;
+        tmp_pair = 688;
     }
     if (tmp_p == 267) {
-        tmp_pair = 2701;
+        tmp_pair = 584;
     }
     if (tmp_p == 268) {
-        tmp_pair = 4388;
+        tmp_pair = 584;
     }
     if (tmp_p == 269) {
-        tmp_pair = 3180;
+        tmp_pair = 1191;
     }
     if (tmp_p == 270) {
-        tmp_pair = 4364;
+        tmp_pair = 2896;
     }
     if (tmp_p == 271) {
-        tmp_pair = 932;
+        tmp_pair = 584;
     }
     if (tmp_p == 272) {
-        tmp_pair = 4908;
+        tmp_pair = 1313;
     }
     if (tmp_p == 273) {
-        tmp_pair = 219;
+        tmp_pair = 1313;
     }
     if (tmp_p == 274) {
-        tmp_pair = 228;
+        tmp_pair = 1313;
     }
     if (tmp_p == 275) {
-        tmp_pair = 932;
+        tmp_pair = 1313;
     }
     if (tmp_p == 276) {
-        tmp_pair = 219;
+        tmp_pair = 2971;
     }
     if (tmp_p == 277) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 278) {
-        tmp_pair = 219;
+        tmp_pair = 1409;
     }
     if (tmp_p == 279) {
-        tmp_pair = 219;
+        tmp_pair = 1409;
     }
     if (tmp_p == 280) {
-        tmp_pair = 219;
+        tmp_pair = 1409;
     }
     if (tmp_p == 281) {
-        tmp_pair = 219;
+        tmp_pair = 1409;
     }
     if (tmp_p == 282) {
-        tmp_pair = 219;
+        tmp_pair = 2971;
     }
     if (tmp_p == 283) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 284) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 285) {
-        tmp_pair = 219;
+        tmp_pair = 2971;
     }
     if (tmp_p == 286) {
-        tmp_pair = 219;
+        tmp_pair = 1387;
     }
     if (tmp_p == 287) {
-        tmp_pair = 219;
+        tmp_pair = 2971;
     }
     if (tmp_p == 288) {
-        tmp_pair = 720;
+        tmp_pair = 288;
+    }
+    if (tmp_p == 289) {
+        tmp_pair = 5;
+    }
+    if (tmp_p == 290) {
+        tmp_pair = 288;
+    }
+    if (tmp_p == 291) {
+        tmp_pair = 5;
+    }
+    if (tmp_p == 292) {
+        tmp_pair = 73;
+    }
+    if (tmp_p == 293) {
+        tmp_pair = 73;
     }
     if (tmp_p == 294) {
-        tmp_pair = 10;
+        tmp_pair = 73;
     }
     if (tmp_p == 295) {
-        tmp_pair = 720;
+        tmp_pair = 73;
     }
     if (tmp_p == 296) {
-        tmp_pair = 4908;
+        tmp_pair = 1094;
     }
     if (tmp_p == 297) {
-        tmp_pair = 4908;
+        tmp_pair = 4106;
     }
     if (tmp_p == 298) {
-        tmp_pair = 12;
+        tmp_pair = 1010;
     }
     if (tmp_p == 299) {
-        tmp_pair = 4908;
+        tmp_pair = 159;
     }
     if (tmp_p == 300) {
-        tmp_pair = 213;
+        tmp_pair = 3066;
     }
     if (tmp_p == 301) {
-        tmp_pair = 4972;
+        tmp_pair = 4197;
     }
     if (tmp_p == 302) {
-        tmp_pair = 4970;
+        tmp_pair = 3066;
     }
     if (tmp_p == 303) {
-        tmp_pair = 148;
+        tmp_pair = 3066;
     }
     if (tmp_p == 304) {
-        tmp_pair = 146;
+        tmp_pair = 3211;
     }
     if (tmp_p == 305) {
-        tmp_pair = 213;
+        tmp_pair = 3499;
     }
     if (tmp_p == 306) {
-        tmp_pair = 290;
+        tmp_pair = 3144;
     }
     if (tmp_p == 307) {
-        tmp_pair = 146;
+        tmp_pair = 3140;
     }
     if (tmp_p == 308) {
-        tmp_pair = 2400;
+        tmp_pair = 3141;
     }
     if (tmp_p == 309) {
-        tmp_pair = 365;
+        tmp_pair = 3504;
     }
     if (tmp_p == 310) {
-        tmp_pair = 365;
+        tmp_pair = 3504;
     }
     if (tmp_p == 311) {
-        tmp_pair = 1761;
+        tmp_pair = 3283;
     }
     if (tmp_p == 312) {
-        tmp_pair = 365;
+        tmp_pair = 3499;
     }
     if (tmp_p == 313) {
-        tmp_pair = 1733;
+        tmp_pair = 3504;
     }
     if (tmp_p == 314) {
-        tmp_pair = 365;
+        tmp_pair = 3504;
     }
     if (tmp_p == 315) {
-        tmp_pair = 365;
+        tmp_pair = 3144;
     }
     if (tmp_p == 316) {
-        tmp_pair = 393;
+        tmp_pair = 3504;
     }
     if (tmp_p == 317) {
-        tmp_pair = 365;
+        tmp_pair = 3504;
     }
     if (tmp_p == 318) {
-        tmp_pair = 384;
+        tmp_pair = 3504;
     }
     if (tmp_p == 319) {
-        tmp_pair = 2381;
+        tmp_pair = 3504;
     }
 }
 #endif
 
 #if MACONDO_GB
 FUNCTION gb_pair_l0() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 1093;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 325;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 2668;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 2821;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 364;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 373;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 337;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 373;
+        tmp_pair = 198;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 2795;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 2794;
+        tmp_pair = 1093;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 2794;
+        tmp_pair = 338;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 2794;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 3184;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 1712;
+        tmp_pair = 1940;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 3037;
+        tmp_pair = 1375;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 3184;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 3121;
+        tmp_pair = 1558;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 1882;
+        tmp_pair = 2078;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 3184;
+        tmp_pair = 1567;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 3119;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 1711;
+        tmp_pair = 1441;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 3037;
+        tmp_pair = 2080;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 3056;
+        tmp_pair = 1442;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 3121;
+        tmp_pair = 1432;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 1882;
+        tmp_pair = 2134;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 3056;
+        tmp_pair = 2080;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 3121;
+        tmp_pair = 2208;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 3057;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 3165;
+        tmp_pair = 2070;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 3119;
+        tmp_pair = 2080;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 3057;
+        tmp_pair = 2208;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3184;
+        tmp_pair = 1430;
         return;
     }
 }
 
 FUNCTION gb_pair_l1() {
-    tmp_pair = 0;
+    tmp_pair = 1626;
     if (tmp_p == 0) {
-        tmp_pair = 1093;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 3397;
+        tmp_pair = 2248;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 2629;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 337;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 4) {
-        tmp_pair = 364;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 1235;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 1235;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 2869;
-        return;
-    }
-    if (tmp_p == 8) {
-        tmp_pair = 2731;
-        return;
-    }
-    if (tmp_p == 9) {
-        tmp_pair = 3268;
-        return;
-    }
-    if (tmp_p == 10) {
-        tmp_pair = 3268;
-        return;
-    }
-    if (tmp_p == 11) {
-        tmp_pair = 2693;
-        return;
-    }
-    if (tmp_p == 12) {
-        tmp_pair = 1625;
-        return;
-    }
-    if (tmp_p == 13) {
-        tmp_pair = 307;
-        return;
-    }
-    if (tmp_p == 14) {
         tmp_pair = 260;
         return;
     }
+    if (tmp_p == 5) {
+        tmp_pair = 2468;
+        return;
+    }
+    if (tmp_p == 6) {
+        tmp_pair = 2407;
+        return;
+    }
+    if (tmp_p == 7) {
+        tmp_pair = 260;
+        return;
+    }
+    if (tmp_p == 8) {
+        tmp_pair = 325;
+        return;
+    }
+    if (tmp_p == 9) {
+        tmp_pair = 2532;
+        return;
+    }
+    if (tmp_p == 10) {
+        tmp_pair = 2406;
+        return;
+    }
+    if (tmp_p == 11) {
+        tmp_pair = 325;
+        return;
+    }
+    if (tmp_p == 12) {
+        tmp_pair = 1169;
+        return;
+    }
+    if (tmp_p == 13) {
+        tmp_pair = 2468;
+        return;
+    }
+    if (tmp_p == 14) {
+        tmp_pair = 2407;
+        return;
+    }
     if (tmp_p == 15) {
-        tmp_pair = 1643;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 1630;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 3250;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 3250;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 1945;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 1945;
+        tmp_pair = 1561;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 1945;
-        return;
-    }
-    if (tmp_p == 22) {
-        tmp_pair = 1625;
+        tmp_pair = 1690;
         return;
     }
     if (tmp_p == 23) {
@@ -2379,335 +2522,251 @@ FUNCTION gb_pair_l1() {
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 1624;
+        tmp_pair = 1625;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 1630;
+        tmp_pair = 1689;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 2008;
+        tmp_pair = 1625;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 1945;
-        return;
-    }
-    if (tmp_p == 28) {
-        tmp_pair = 2009;
+        tmp_pair = 1689;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 1944;
-        return;
-    }
-    if (tmp_p == 30) {
-        tmp_pair = 1561;
+        tmp_pair = 1624;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 1631;
+        tmp_pair = 1625;
         return;
     }
 }
 
 FUNCTION gb_pair_l2() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 2821;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 337;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 324;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 337;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 300;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 261;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 300;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 3397;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 2731;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 2756;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 298;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 2731;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 3184;
+        tmp_pair = 2576;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 3056;
+        tmp_pair = 1040;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 3121;
+        tmp_pair = 1064;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 3121;
+        tmp_pair = 1064;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 2609;
+        tmp_pair = 2644;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 3184;
+        tmp_pair = 1301;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 3112;
+        tmp_pair = 1385;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 3183;
+        tmp_pair = 1321;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 2991;
+        tmp_pair = 2646;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 3121;
+        tmp_pair = 1494;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 3182;
+        tmp_pair = 1449;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 3056;
+        tmp_pair = 1449;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 3184;
+        tmp_pair = 1431;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 3119;
+        tmp_pair = 1431;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 3057;
+        tmp_pair = 1495;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 3121;
+        tmp_pair = 1494;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 3057;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 3184;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 3184;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3119;
+        tmp_pair = 1430;
         return;
     }
 }
 
 FUNCTION gb_pair_l3() {
-    tmp_pair = 0;
+    tmp_pair = 3315;
     if (tmp_p == 0) {
-        tmp_pair = 2274;
-        return;
-    }
-    if (tmp_p == 1) {
-        tmp_pair = 2274;
-        return;
-    }
-    if (tmp_p == 2) {
-        tmp_pair = 2211;
-        return;
-    }
-    if (tmp_p == 3) {
-        tmp_pair = 2210;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 2274;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 2211;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 2274;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 2211;
-        return;
-    }
-    if (tmp_p == 8) {
-        tmp_pair = 1170;
-        return;
-    }
-    if (tmp_p == 9) {
-        tmp_pair = 1170;
-        return;
-    }
-    if (tmp_p == 10) {
-        tmp_pair = 1170;
-        return;
-    }
-    if (tmp_p == 11) {
-        tmp_pair = 1170;
-        return;
-    }
-    if (tmp_p == 12) {
-        tmp_pair = 224;
-        return;
-    }
-    if (tmp_p == 13) {
-        tmp_pair = 456;
-        return;
-    }
-    if (tmp_p == 14) {
-        tmp_pair = 776;
-        return;
-    }
-    if (tmp_p == 15) {
-        tmp_pair = 519;
-        return;
-    }
-    if (tmp_p == 16) {
-        tmp_pair = 652;
-        return;
-    }
-    if (tmp_p == 17) {
-        tmp_pair = 199;
-        return;
-    }
-    if (tmp_p == 18) {
-        tmp_pair = 2058;
-        return;
-    }
-    if (tmp_p == 19) {
-        tmp_pair = 652;
-        return;
-    }
-    if (tmp_p == 20) {
-        tmp_pair = 910;
-        return;
-    }
-    if (tmp_p == 21) {
-        tmp_pair = 948;
-        return;
-    }
-    if (tmp_p == 22) {
-        tmp_pair = 948;
-        return;
-    }
-    if (tmp_p == 23) {
-        tmp_pair = 948;
-        return;
-    }
-    if (tmp_p == 24) {
-        tmp_pair = 3337;
-        return;
-    }
-    if (tmp_p == 25) {
-        tmp_pair = 3337;
-        return;
-    }
-    if (tmp_p == 26) {
-        tmp_pair = 628;
-        return;
-    }
-    if (tmp_p == 27) {
         tmp_pair = 585;
         return;
     }
-    if (tmp_p == 28) {
-        tmp_pair = 3337;
+    if (tmp_p == 1) {
+        tmp_pair = 585;
         return;
     }
-    if (tmp_p == 29) {
-        tmp_pair = 628;
+    if (tmp_p == 2) {
+        tmp_pair = 585;
         return;
     }
-    if (tmp_p == 30) {
-        tmp_pair = 3337;
+    if (tmp_p == 3) {
+        tmp_pair = 585;
         return;
     }
-    if (tmp_p == 31) {
-        tmp_pair = 628;
+    if (tmp_p == 4) {
+        tmp_pair = 650;
+        return;
+    }
+    if (tmp_p == 5) {
+        tmp_pair = 650;
+        return;
+    }
+    if (tmp_p == 6) {
+        tmp_pair = 650;
+        return;
+    }
+    if (tmp_p == 7) {
+        tmp_pair = 650;
+        return;
+    }
+    if (tmp_p == 8) {
+        tmp_pair = 2925;
+        return;
+    }
+    if (tmp_p == 9) {
+        tmp_pair = 2925;
+        return;
+    }
+    if (tmp_p == 10) {
+        tmp_pair = 779;
+        return;
+    }
+    if (tmp_p == 11) {
+        tmp_pair = 715;
+        return;
+    }
+    if (tmp_p == 12) {
+        tmp_pair = 3185;
+        return;
+    }
+    if (tmp_p == 13) {
+        tmp_pair = 2991;
+        return;
+    }
+    if (tmp_p == 14) {
+        tmp_pair = 1755;
+        return;
+    }
+    if (tmp_p == 15) {
+        tmp_pair = 1755;
+        return;
+    }
+    if (tmp_p == 16) {
+        tmp_pair = 3118;
+        return;
+    }
+    if (tmp_p == 17) {
+        tmp_pair = 2990;
+        return;
+    }
+    if (tmp_p == 18) {
+        tmp_pair = 3250;
+        return;
+    }
+    if (tmp_p == 19) {
+        tmp_pair = 3250;
+        return;
+    }
+    if (tmp_p == 20) {
+        tmp_pair = 3118;
+        return;
+    }
+    if (tmp_p == 21) {
+        tmp_pair = 2991;
+        return;
+    }
+    if (tmp_p == 22) {
+        tmp_pair = 3250;
+        return;
+    }
+    if (tmp_p == 23) {
+        tmp_pair = 3250;
         return;
     }
 }
 
 FUNCTION gb_pair_l4() {
-    tmp_pair = 0;
-    if (tmp_p == 0) {
-        tmp_pair = 975;
-        return;
-    }
-    if (tmp_p == 1) {
-        tmp_pair = 976;
-        return;
-    }
+    tmp_pair = 845;
     if (tmp_p == 2) {
-        tmp_pair = 975;
-        return;
-    }
-    if (tmp_p == 3) {
-        tmp_pair = 975;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 975;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 975;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 975;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 975;
+        tmp_pair = 909;
         return;
     }
     if (tmp_p == 8) {
@@ -2727,743 +2786,655 @@ FUNCTION gb_pair_l4() {
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 1734;
+        tmp_pair = 3509;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 412;
+        tmp_pair = 3407;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 411;
+        tmp_pair = 3446;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 1756;
+        tmp_pair = 1014;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 411;
+        tmp_pair = 3444;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 1756;
+        tmp_pair = 3382;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 1819;
+        tmp_pair = 3444;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 1734;
+        tmp_pair = 3382;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 1756;
+        tmp_pair = 3572;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 1819;
+        tmp_pair = 3636;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 1734;
+        tmp_pair = 3384;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 412;
+        tmp_pair = 3383;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 1819;
+        tmp_pair = 3380;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 1734;
+        tmp_pair = 3636;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 1819;
+        tmp_pair = 3385;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 1819;
+        tmp_pair = 3380;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 1798;
+        tmp_pair = 3380;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 1819;
+        tmp_pair = 3640;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 411;
+        tmp_pair = 3704;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 1756;
+        tmp_pair = 3380;
         return;
     }
 }
 
 FUNCTION gb_pair_l5() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 261;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 2732;
+        tmp_pair = 519;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 298;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 2821;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 2692;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 2709;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 2709;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 324;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 1386;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 2342;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 1510;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 298;
+        tmp_pair = 1181;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 2325;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 2342;
+        tmp_pair = 3834;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 1510;
+        tmp_pair = 1594;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 277;
+        tmp_pair = 1565;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 2454;
+        tmp_pair = 3736;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 2468;
+        tmp_pair = 3834;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 1508;
+        tmp_pair = 3770;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 1366;
+        tmp_pair = 1565;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 3094;
+        tmp_pair = 3734;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 3172;
+        tmp_pair = 3799;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 1494;
+        tmp_pair = 3735;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 3094;
+        tmp_pair = 1562;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 3184;
+        tmp_pair = 1496;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 3030;
+        tmp_pair = 3834;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 1456;
+        tmp_pair = 1530;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 3121;
+        tmp_pair = 1432;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 1457;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 3184;
+        tmp_pair = 3798;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 3119;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3158;
+        tmp_pair = 1430;
         return;
     }
 }
 
 FUNCTION gb_pair_l6() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 261;
+        tmp_pair = 211;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 337;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 1132;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 324;
+        tmp_pair = 1219;
         return;
     }
     if (tmp_p == 4) {
-        tmp_pair = 300;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 1285;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 261;
+        tmp_pair = 275;
         return;
     }
     if (tmp_p == 7) {
-        tmp_pair = 3436;
+        tmp_pair = 1220;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 2756;
+        tmp_pair = 344;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 845;
+        tmp_pair = 3900;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 299;
+        tmp_pair = 380;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 2731;
+        tmp_pair = 1541;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 2794;
+        tmp_pair = 339;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 835;
+        tmp_pair = 3965;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 2731;
+        tmp_pair = 381;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 2731;
+        tmp_pair = 1221;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 747;
+        tmp_pair = 3992;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 715;
+        tmp_pair = 4030;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 2763;
+        tmp_pair = 4030;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 2794;
+        tmp_pair = 1598;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 2145;
+        tmp_pair = 1619;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 2145;
+        tmp_pair = 1690;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 2145;
+        tmp_pair = 1689;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 2145;
+        tmp_pair = 1241;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 1505;
+        tmp_pair = 1624;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 2145;
+        tmp_pair = 1689;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 2135;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 1505;
+        tmp_pair = 1561;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 2145;
+        tmp_pair = 1683;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 1505;
+        tmp_pair = 1625;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 2145;
+        tmp_pair = 1690;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 1505;
+        tmp_pair = 1241;
         return;
     }
 }
 
 FUNCTION gb_pair_l7() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 2821;
+        tmp_pair = 387;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 361;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 337;
+        tmp_pair = 519;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 364;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 1132;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 2821;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 2821;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 2833;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 3575;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 3575;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 3575;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 3575;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 260;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 260;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 260;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 260;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 260;
+        tmp_pair = 3640;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 260;
+        tmp_pair = 1690;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 260;
+        tmp_pair = 1625;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 260;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 2002;
+        tmp_pair = 3641;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 1630;
+        tmp_pair = 1848;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 1951;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 1561;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 1630;
+        tmp_pair = 3705;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 1567;
+        tmp_pair = 3640;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 1630;
+        tmp_pair = 1692;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 2008;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 1561;
+        tmp_pair = 3704;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 2014;
+        tmp_pair = 3641;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 1945;
+        tmp_pair = 1848;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 1630;
+        tmp_pair = 1690;
         return;
     }
 }
 
 FUNCTION gb_pair_l8() {
-    tmp_pair = 0;
-    if (tmp_p == 0) {
-        tmp_pair = 2501;
-        return;
-    }
-    if (tmp_p == 1) {
-        tmp_pair = 2821;
-        return;
-    }
-    if (tmp_p == 2) {
-        tmp_pair = 337;
-        return;
-    }
-    if (tmp_p == 3) {
-        tmp_pair = 359;
-        return;
-    }
+    tmp_pair = 585;
     if (tmp_p == 4) {
-        tmp_pair = 364;
+        tmp_pair = 650;
         return;
     }
     if (tmp_p == 5) {
-        tmp_pair = 2833;
+        tmp_pair = 458;
         return;
     }
     if (tmp_p == 6) {
-        tmp_pair = 359;
+        tmp_pair = 648;
         return;
     }
     if (tmp_p == 7) {
-        tmp_pair = 364;
+        tmp_pair = 650;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 2405;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 2917;
+        tmp_pair = 2699;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 2413;
+        tmp_pair = 811;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 2405;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 298;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 2923;
+        tmp_pair = 1258;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 301;
+        tmp_pair = 2771;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 2794;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 2731;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 3184;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 3115;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 2794;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 3504;
+        tmp_pair = 2838;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 3057;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 3126;
+        tmp_pair = 1452;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 3505;
+        tmp_pair = 1452;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 3121;
+        tmp_pair = 1452;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 3190;
+        tmp_pair = 1452;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 3056;
+        tmp_pair = 2838;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 3121;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 3056;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 3505;
+        tmp_pair = 2838;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 3121;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3183;
+        tmp_pair = 2838;
         return;
     }
 }
 
 FUNCTION gb_pair_l9() {
-    tmp_pair = 0;
+    tmp_pair = 3315;
     if (tmp_p == 0) {
-        tmp_pair = 1093;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 2668;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 3397;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 364;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 4) {
-        tmp_pair = 364;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 5) {
-        tmp_pair = 373;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 6) {
-        tmp_pair = 337;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 7) {
-        tmp_pair = 1132;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 2731;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 2731;
+        tmp_pair = 3845;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 1323;
+        tmp_pair = 1093;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 2731;
+        tmp_pair = 338;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 200;
+        tmp_pair = 2925;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 519;
+        tmp_pair = 3928;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 522;
+        tmp_pair = 2925;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 199;
+        tmp_pair = 2925;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 778;
+        tmp_pair = 3054;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 200;
+        tmp_pair = 3310;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 480;
+        tmp_pair = 2995;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 643;
+        tmp_pair = 2991;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 3342;
-        return;
-    }
-    if (tmp_p == 21) {
-        tmp_pair = 585;
-        return;
-    }
-    if (tmp_p == 22) {
-        tmp_pair = 585;
+        tmp_pair = 2992;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 948;
+        tmp_pair = 3118;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 585;
-        return;
-    }
-    if (tmp_p == 25) {
-        tmp_pair = 905;
-        return;
-    }
-    if (tmp_p == 26) {
-        tmp_pair = 585;
+        tmp_pair = 3310;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 585;
-        return;
-    }
-    if (tmp_p == 28) {
-        tmp_pair = 628;
-        return;
-    }
-    if (tmp_p == 29) {
-        tmp_pair = 585;
-        return;
-    }
-    if (tmp_p == 30) {
-        tmp_pair = 590;
-        return;
-    }
-    if (tmp_p == 31) {
-        tmp_pair = 3337;
+        tmp_pair = 2995;
         return;
     }
 }
@@ -3512,1321 +3483,1129 @@ FUNCTION get_level_tile() {
 
 #if CS_TIER_OVERLAY && !MACONDO_GB
 FUNCTION ngpc_pair_l0() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 772;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 260;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 2939;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 3780;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 315;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 316;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 268;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 316;
+        tmp_pair = 198;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 1560;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 1545;
+        tmp_pair = 1093;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 1545;
+        tmp_pair = 338;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 1545;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 3474;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 978;
+        tmp_pair = 1940;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 3339;
+        tmp_pair = 1375;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 3474;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 1206;
+        tmp_pair = 1558;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 719;
+        tmp_pair = 2078;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 3474;
+        tmp_pair = 1567;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 1204;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 1012;
+        tmp_pair = 1441;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 3339;
+        tmp_pair = 2080;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 3346;
+        tmp_pair = 1442;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 1206;
+        tmp_pair = 1432;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 719;
+        tmp_pair = 2134;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 3346;
+        tmp_pair = 2080;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 1206;
+        tmp_pair = 2208;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 3382;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 3467;
+        tmp_pair = 2070;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 1204;
+        tmp_pair = 2080;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 3382;
+        tmp_pair = 2208;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3474;
+        tmp_pair = 1430;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l1() {
-    tmp_pair = 0;
+    tmp_pair = 1626;
     if (tmp_p == 0) {
-        tmp_pair = 772;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 3844;
+        tmp_pair = 2248;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 2884;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 268;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 4) {
-        tmp_pair = 315;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 5) {
-        tmp_pair = 2470;
+        tmp_pair = 2468;
         return;
     }
     if (tmp_p == 6) {
-        tmp_pair = 2470;
+        tmp_pair = 2407;
         return;
     }
     if (tmp_p == 7) {
-        tmp_pair = 3836;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 600;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 3192;
+        tmp_pair = 2532;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 3192;
+        tmp_pair = 2406;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 580;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 2210;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 3633;
+        tmp_pair = 2468;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 3640;
+        tmp_pair = 2407;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 2200;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 2211;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 1820;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 1820;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 2274;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 2274;
+        tmp_pair = 1561;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 2274;
-        return;
-    }
-    if (tmp_p == 22) {
-        tmp_pair = 2210;
+        tmp_pair = 1690;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 2203;
+        tmp_pair = 1624;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 2203;
+        tmp_pair = 1625;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 2211;
+        tmp_pair = 1689;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 3739;
+        tmp_pair = 1625;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 2274;
-        return;
-    }
-    if (tmp_p == 28) {
-        tmp_pair = 3746;
+        tmp_pair = 1689;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 2267;
-        return;
-    }
-    if (tmp_p == 30) {
-        tmp_pair = 1762;
+        tmp_pair = 1624;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 2234;
+        tmp_pair = 1625;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l2() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 3780;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 268;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 293;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 268;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 2427;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 2372;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 2427;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 3844;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 600;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 1573;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 2377;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 600;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 3474;
+        tmp_pair = 2576;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 3346;
+        tmp_pair = 1040;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 1206;
+        tmp_pair = 1064;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 1206;
+        tmp_pair = 1064;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 2614;
+        tmp_pair = 2644;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 3474;
+        tmp_pair = 1301;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 1192;
+        tmp_pair = 1385;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 3508;
+        tmp_pair = 1321;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 2804;
+        tmp_pair = 2646;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 1206;
+        tmp_pair = 1494;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 3499;
+        tmp_pair = 1449;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 3346;
+        tmp_pair = 1449;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 3474;
+        tmp_pair = 1431;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 1204;
+        tmp_pair = 1431;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 3382;
+        tmp_pair = 1495;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 1206;
+        tmp_pair = 1494;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 3382;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 3474;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 3474;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 1204;
+        tmp_pair = 1430;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l3() {
-    tmp_pair = 0;
+    tmp_pair = 3315;
     if (tmp_p == 0) {
-        tmp_pair = 2053;
+        tmp_pair = 585;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 2053;
+        tmp_pair = 585;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 352;
+        tmp_pair = 585;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 325;
+        tmp_pair = 585;
         return;
     }
     if (tmp_p == 4) {
-        tmp_pair = 2053;
+        tmp_pair = 650;
         return;
     }
     if (tmp_p == 5) {
-        tmp_pair = 352;
+        tmp_pair = 650;
         return;
     }
     if (tmp_p == 6) {
-        tmp_pair = 2053;
+        tmp_pair = 650;
         return;
     }
     if (tmp_p == 7) {
-        tmp_pair = 352;
+        tmp_pair = 650;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 2990;
+        tmp_pair = 2925;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 2990;
+        tmp_pair = 2925;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 2990;
+        tmp_pair = 779;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 2990;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 239;
+        tmp_pair = 3185;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 467;
+        tmp_pair = 2991;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 1875;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 1223;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 2333;
+        tmp_pair = 3118;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 199;
+        tmp_pair = 2990;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 3044;
+        tmp_pair = 3250;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 2333;
+        tmp_pair = 3250;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 1040;
+        tmp_pair = 3118;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 1046;
+        tmp_pair = 2991;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 1046;
+        tmp_pair = 3250;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 1046;
-        return;
-    }
-    if (tmp_p == 24) {
-        tmp_pair = 1414;
-        return;
-    }
-    if (tmp_p == 25) {
-        tmp_pair = 1414;
-        return;
-    }
-    if (tmp_p == 26) {
-        tmp_pair = 406;
-        return;
-    }
-    if (tmp_p == 27) {
-        tmp_pair = 390;
-        return;
-    }
-    if (tmp_p == 28) {
-        tmp_pair = 1414;
-        return;
-    }
-    if (tmp_p == 29) {
-        tmp_pair = 406;
-        return;
-    }
-    if (tmp_p == 30) {
-        tmp_pair = 1414;
-        return;
-    }
-    if (tmp_p == 31) {
-        tmp_pair = 406;
+        tmp_pair = 3250;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l4() {
-    tmp_pair = 0;
-    if (tmp_p == 0) {
-        tmp_pair = 2749;
-        return;
-    }
-    if (tmp_p == 1) {
-        tmp_pair = 3935;
-        return;
-    }
+    tmp_pair = 845;
     if (tmp_p == 2) {
-        tmp_pair = 2730;
-        return;
-    }
-    if (tmp_p == 3) {
-        tmp_pair = 3946;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 2730;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 2730;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 3965;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 2730;
+        tmp_pair = 909;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 3946;
+        tmp_pair = 975;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 4010;
+        tmp_pair = 975;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 3946;
+        tmp_pair = 975;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 3946;
+        tmp_pair = 975;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 3226;
+        tmp_pair = 3509;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 1697;
+        tmp_pair = 3407;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 1714;
+        tmp_pair = 3446;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 3233;
+        tmp_pair = 1014;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 1714;
+        tmp_pair = 3444;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 2529;
+        tmp_pair = 3382;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 2162;
+        tmp_pair = 3444;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 2522;
+        tmp_pair = 3382;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 2529;
+        tmp_pair = 3572;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 2162;
+        tmp_pair = 3636;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 3226;
+        tmp_pair = 3384;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 1697;
+        tmp_pair = 3383;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 2162;
+        tmp_pair = 3380;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 3226;
+        tmp_pair = 3636;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 2151;
+        tmp_pair = 3385;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 2162;
+        tmp_pair = 3380;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 2138;
+        tmp_pair = 3380;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 2151;
+        tmp_pair = 3640;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 1714;
+        tmp_pair = 3704;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3233;
+        tmp_pair = 3380;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l5() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 2372;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 635;
+        tmp_pair = 519;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 2377;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 3780;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 613;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 617;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 617;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 293;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 2633;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 1310;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 862;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 2377;
+        tmp_pair = 1181;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 1321;
+        tmp_pair = 1560;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 1310;
+        tmp_pair = 3834;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 862;
+        tmp_pair = 1594;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 2409;
+        tmp_pair = 1565;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 1968;
+        tmp_pair = 3736;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 1940;
+        tmp_pair = 3834;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 852;
+        tmp_pair = 3770;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 2672;
+        tmp_pair = 1565;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 1200;
+        tmp_pair = 3734;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 3476;
+        tmp_pair = 3799;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 880;
+        tmp_pair = 3735;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 1200;
+        tmp_pair = 1562;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 3474;
+        tmp_pair = 1496;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 3376;
+        tmp_pair = 3834;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 3090;
+        tmp_pair = 1530;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 1206;
+        tmp_pair = 1432;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 3126;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 3474;
+        tmp_pair = 3798;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 1204;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3504;
+        tmp_pair = 1430;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l6() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 2372;
+        tmp_pair = 211;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 268;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 827;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 293;
+        tmp_pair = 1219;
         return;
     }
     if (tmp_p == 4) {
-        tmp_pair = 2427;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 2820;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 2372;
+        tmp_pair = 275;
         return;
     }
     if (tmp_p == 7) {
-        tmp_pair = 3899;
+        tmp_pair = 1220;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 1573;
+        tmp_pair = 344;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 1105;
+        tmp_pair = 3900;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 2392;
+        tmp_pair = 380;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 600;
+        tmp_pair = 1541;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 1545;
+        tmp_pair = 339;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 1091;
+        tmp_pair = 3965;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 600;
+        tmp_pair = 381;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 600;
+        tmp_pair = 1221;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 664;
+        tmp_pair = 3992;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 650;
+        tmp_pair = 4030;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 1546;
+        tmp_pair = 4030;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 1545;
+        tmp_pair = 1598;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 520;
+        tmp_pair = 1619;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 520;
+        tmp_pair = 1690;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 520;
+        tmp_pair = 1689;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 520;
+        tmp_pair = 1241;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 840;
+        tmp_pair = 1624;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 520;
+        tmp_pair = 1689;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 525;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 840;
+        tmp_pair = 1561;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 520;
+        tmp_pair = 1683;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 840;
+        tmp_pair = 1625;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 520;
+        tmp_pair = 1690;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 840;
+        tmp_pair = 1241;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l7() {
-    tmp_pair = 0;
+    tmp_pair = 260;
     if (tmp_p == 0) {
-        tmp_pair = 3780;
+        tmp_pair = 387;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 301;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 268;
+        tmp_pair = 519;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 315;
-        return;
-    }
-    if (tmp_p == 4) {
-        tmp_pair = 827;
-        return;
-    }
-    if (tmp_p == 5) {
-        tmp_pair = 3780;
-        return;
-    }
-    if (tmp_p == 6) {
-        tmp_pair = 3780;
-        return;
-    }
-    if (tmp_p == 7) {
-        tmp_pair = 3788;
+        tmp_pair = 195;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 910;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 910;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 910;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 910;
+        tmp_pair = 325;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 1395;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 3319;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 3541;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 3571;
+        tmp_pair = 1755;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 3319;
+        tmp_pair = 3640;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 3541;
+        tmp_pair = 1690;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 1365;
+        tmp_pair = 1625;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 1399;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 3758;
+        tmp_pair = 3641;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 2211;
+        tmp_pair = 1848;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 2298;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 1762;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 2211;
+        tmp_pair = 3705;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 1786;
+        tmp_pair = 3640;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 2211;
+        tmp_pair = 1692;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 3739;
+        tmp_pair = 1626;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 1762;
+        tmp_pair = 3704;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 3747;
+        tmp_pair = 3641;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 2274;
+        tmp_pair = 1848;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 2211;
+        tmp_pair = 1690;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l8() {
-    tmp_pair = 0;
-    if (tmp_p == 0) {
-        tmp_pair = 3396;
-        return;
-    }
-    if (tmp_p == 1) {
-        tmp_pair = 3780;
-        return;
-    }
-    if (tmp_p == 2) {
-        tmp_pair = 268;
-        return;
-    }
-    if (tmp_p == 3) {
-        tmp_pair = 309;
-        return;
-    }
+    tmp_pair = 585;
     if (tmp_p == 4) {
-        tmp_pair = 315;
+        tmp_pair = 650;
         return;
     }
     if (tmp_p == 5) {
-        tmp_pair = 3788;
+        tmp_pair = 458;
         return;
     }
     if (tmp_p == 6) {
-        tmp_pair = 309;
+        tmp_pair = 648;
         return;
     }
     if (tmp_p == 7) {
-        tmp_pair = 315;
+        tmp_pair = 650;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 1625;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 1497;
+        tmp_pair = 2699;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 1623;
+        tmp_pair = 811;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 1625;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 2377;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 1496;
+        tmp_pair = 1258;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 2391;
+        tmp_pair = 2771;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 1545;
+        tmp_pair = 715;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 600;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 3474;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 1176;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 1545;
+        tmp_pair = 1364;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 3666;
+        tmp_pair = 2838;
         return;
     }
     if (tmp_p == 21) {
-        tmp_pair = 3382;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 22) {
-        tmp_pair = 1209;
+        tmp_pair = 1452;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 3702;
+        tmp_pair = 1452;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 1206;
+        tmp_pair = 1452;
         return;
     }
     if (tmp_p == 25) {
-        tmp_pair = 3513;
+        tmp_pair = 1452;
         return;
     }
     if (tmp_p == 26) {
-        tmp_pair = 3346;
+        tmp_pair = 2838;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 1206;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 28) {
-        tmp_pair = 3346;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 29) {
-        tmp_pair = 3702;
+        tmp_pair = 2838;
         return;
     }
     if (tmp_p == 30) {
-        tmp_pair = 1206;
+        tmp_pair = 1430;
         return;
     }
     if (tmp_p == 31) {
-        tmp_pair = 3508;
+        tmp_pair = 2838;
         return;
     }
 }
 
 FUNCTION ngpc_pair_l9() {
-    tmp_pair = 0;
+    tmp_pair = 3315;
     if (tmp_p == 0) {
-        tmp_pair = 772;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 1) {
-        tmp_pair = 2939;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 2) {
-        tmp_pair = 3844;
+        tmp_pair = 451;
         return;
     }
     if (tmp_p == 3) {
-        tmp_pair = 315;
+        tmp_pair = 200;
         return;
     }
     if (tmp_p == 4) {
-        tmp_pair = 315;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 5) {
-        tmp_pair = 316;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 6) {
-        tmp_pair = 268;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 7) {
-        tmp_pair = 827;
+        tmp_pair = 260;
         return;
     }
     if (tmp_p == 8) {
-        tmp_pair = 600;
+        tmp_pair = 1169;
         return;
     }
     if (tmp_p == 9) {
-        tmp_pair = 600;
+        tmp_pair = 3845;
         return;
     }
     if (tmp_p == 10) {
-        tmp_pair = 2840;
+        tmp_pair = 1093;
         return;
     }
     if (tmp_p == 11) {
-        tmp_pair = 600;
+        tmp_pair = 338;
         return;
     }
     if (tmp_p == 12) {
-        tmp_pair = 211;
+        tmp_pair = 2925;
         return;
     }
     if (tmp_p == 13) {
-        tmp_pair = 1223;
+        tmp_pair = 3928;
         return;
     }
     if (tmp_p == 14) {
-        tmp_pair = 1252;
+        tmp_pair = 2925;
         return;
     }
     if (tmp_p == 15) {
-        tmp_pair = 199;
+        tmp_pair = 2925;
         return;
     }
     if (tmp_p == 16) {
-        tmp_pair = 1892;
+        tmp_pair = 3054;
         return;
     }
     if (tmp_p == 17) {
-        tmp_pair = 211;
+        tmp_pair = 3310;
         return;
     }
     if (tmp_p == 18) {
-        tmp_pair = 495;
+        tmp_pair = 2995;
         return;
     }
     if (tmp_p == 19) {
-        tmp_pair = 2307;
+        tmp_pair = 2991;
         return;
     }
     if (tmp_p == 20) {
-        tmp_pair = 1424;
-        return;
-    }
-    if (tmp_p == 21) {
-        tmp_pair = 390;
-        return;
-    }
-    if (tmp_p == 22) {
-        tmp_pair = 390;
+        tmp_pair = 2992;
         return;
     }
     if (tmp_p == 23) {
-        tmp_pair = 1046;
+        tmp_pair = 3118;
         return;
     }
     if (tmp_p == 24) {
-        tmp_pair = 390;
-        return;
-    }
-    if (tmp_p == 25) {
-        tmp_pair = 1030;
-        return;
-    }
-    if (tmp_p == 26) {
-        tmp_pair = 390;
+        tmp_pair = 3310;
         return;
     }
     if (tmp_p == 27) {
-        tmp_pair = 390;
-        return;
-    }
-    if (tmp_p == 28) {
-        tmp_pair = 406;
-        return;
-    }
-    if (tmp_p == 29) {
-        tmp_pair = 390;
-        return;
-    }
-    if (tmp_p == 30) {
-        tmp_pair = 400;
-        return;
-    }
-    if (tmp_p == 31) {
-        tmp_pair = 1414;
+        tmp_pair = 2995;
         return;
     }
 }
@@ -4876,34 +4655,34 @@ FUNCTION get_level_tile() {
 #if MACONDO_DESKTOP
 FUNCTION update_dest_name() {
     if (current_level == 0) {
-        dest_name = "CANO CRISTALES";
+        set_var(dest_name, "CANO CRISTALES");
     }
     if (current_level == 1) {
-        dest_name = "PIEDRA DEL PENOL";
+        set_var(dest_name, "PIEDRA DEL PENOL");
     }
     if (current_level == 2) {
-        dest_name = "VALLE DE COCORA";
+        set_var(dest_name, "VALLE DE COCORA");
     }
     if (current_level == 3) {
-        dest_name = "CARTAGENA";
+        set_var(dest_name, "CARTAGENA");
     }
     if (current_level == 4) {
-        dest_name = "TATACOA DESERT";
+        set_var(dest_name, "TATACOA DESERT");
     }
     if (current_level == 5) {
-        dest_name = "CIUDAD PERDIDA";
+        set_var(dest_name, "CIUDAD PERDIDA");
     }
     if (current_level == 6) {
-        dest_name = "LAS LAJAS";
+        set_var(dest_name, "LAS LAJAS");
     }
     if (current_level == 7) {
-        dest_name = "PUNTA GALLINAS";
+        set_var(dest_name, "PUNTA GALLINAS");
     }
     if (current_level == 8) {
-        dest_name = "NEVADO DEL RUIZ";
+        set_var(dest_name, "NEVADO DEL RUIZ");
     }
     if (current_level == 9) {
-        dest_name = "BARICHARA";
+        set_var(dest_name, "BARICHARA");
     }
 }
 #endif
