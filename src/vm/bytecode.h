@@ -304,6 +304,7 @@ typedef enum {
 #define RENDER_INFO_SPRITE_LIMIT 0
 #define RENDER_INFO_CULLED       1
 #define RENDER_INFO_MODE         2
+#define RENDER_INFO_FREE_ENTITIES 3 /* free_entities(): unused entity slots of the target */
 
 /* Empaquetado de instruccion de 32 bits: [OP:8][A:8][B:8][C:8] o [OP:8][A:8][IMM16:16] */
 #define ENCODE_ABC(op, a, b, c) (((uint32_t)(op) << 24) | ((uint32_t)(a) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(c))

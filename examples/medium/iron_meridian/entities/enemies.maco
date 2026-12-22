@@ -11,10 +11,13 @@ ENTITY Soldier {
         if (game_state != 1) {
             graph = 0;
         } else {
+            if (x < player_x - DESPAWN_BEHIND) {
+                destroy();
+            }
             v1 += 1;
             if (v1 > 110) {
                 v1 = 0;
-                if (abs(x - player_x) < 150) {
+                if (abs(x - player_x) < SOLDIER_RANGE) {
                     bullet_vx = 2;
                     bullet_vy = 0;
                     if (player_x < x) {
@@ -26,7 +29,9 @@ ENTITY Soldier {
                     if (player_y > y + 8) {
                         bullet_vy = 1;
                     }
-                    spawn(EnemyBullet, x, y - 8);
+                    shot_x = x;
+                    shot_y = y - 8;
+                    call(fire_enemy_bullet);
                     play_sound(SFX_SHOT);
                 }
             }
@@ -70,6 +75,9 @@ ENTITY Drone {
         if (game_state != 1) {
             graph = 0;
         } else {
+            if (x < player_x - DESPAWN_BEHIND) {
+                destroy();
+            }
             v1 += 1;
             x = x + v0;
             if (x < 48) {
@@ -85,7 +93,9 @@ ENTITY Drone {
             if (v1 % 80 == 0) {
                 bullet_vx = 0;
                 bullet_vy = 2;
-                spawn(EnemyBullet, x, y + 12);
+                shot_x = x;
+                shot_y = y + 12;
+                call(fire_enemy_bullet);
             }
             flip = 0;
             if (v0 < 0) {
@@ -120,11 +130,14 @@ ENTITY Turret {
         if (game_state != 1) {
             graph = 0;
         } else {
+            if (x < player_x - DESPAWN_BEHIND) {
+                destroy();
+            }
             graph = SPR_TURRET;
             v1 += 1;
             if (v1 > 120) {
                 v1 = 0;
-                if (abs(x - player_x) < 180) {
+                if (abs(x - player_x) < TURRET_RANGE) {
                     bullet_vx = 2;
                     bullet_vy = 0;
                     if (player_x < x) {
@@ -136,7 +149,9 @@ ENTITY Turret {
                     if (player_y > y + 8) {
                         bullet_vy = 2;
                     }
-                    spawn(EnemyBullet, x, y - 12);
+                    shot_x = x;
+                    shot_y = y - 12;
+                    call(fire_enemy_bullet);
                 }
             }
             if (collision(Bullet)) {
@@ -199,36 +214,60 @@ ENTITY Boss {
                             if (v1 % 160 == 0) {
                                 bullet_vx = 2;
                                 bullet_vy = 2;
-                                spawn(EnemyBullet, x, y);
+                                shot_x = x;
+                                shot_y = y;
+                                call(fire_enemy_bullet);
                                 bullet_vx = -2;
-                                spawn(EnemyBullet, x, y);
+                                shot_x = x;
+                                shot_y = y;
+                                call(fire_enemy_bullet);
                                 bullet_vy = -2;
-                                spawn(EnemyBullet, x, y);
+                                shot_x = x;
+                                shot_y = y;
+                                call(fire_enemy_bullet);
                                 bullet_vx = 2;
-                                spawn(EnemyBullet, x, y);
+                                shot_x = x;
+                                shot_y = y;
+                                call(fire_enemy_bullet);
                             } else {
                                 bullet_vx = 2;
                                 bullet_vy = 0;
-                                spawn(EnemyBullet, x, y);
+                                shot_x = x;
+                                shot_y = y;
+                                call(fire_enemy_bullet);
                                 bullet_vx = -2;
-                                spawn(EnemyBullet, x, y);
+                                shot_x = x;
+                                shot_y = y;
+                                call(fire_enemy_bullet);
                                 bullet_vx = 0;
                                 bullet_vy = 2;
-                                spawn(EnemyBullet, x, y);
+                                shot_x = x;
+                                shot_y = y;
+                                call(fire_enemy_bullet);
                                 bullet_vy = -2;
-                                spawn(EnemyBullet, x, y);
+                                shot_x = x;
+                                shot_y = y;
+                                call(fire_enemy_bullet);
                             }
                         } else {
                             bullet_vx = 2;
                             bullet_vy = 0;
-                            spawn(EnemyBullet, x, y);
+                            shot_x = x;
+                            shot_y = y;
+                            call(fire_enemy_bullet);
                             bullet_vx = -2;
-                            spawn(EnemyBullet, x, y);
+                            shot_x = x;
+                            shot_y = y;
+                            call(fire_enemy_bullet);
                             bullet_vx = 0;
                             bullet_vy = 2;
-                            spawn(EnemyBullet, x, y);
+                            shot_x = x;
+                            shot_y = y;
+                            call(fire_enemy_bullet);
                             bullet_vy = -2;
-                            spawn(EnemyBullet, x, y);
+                            shot_x = x;
+                            shot_y = y;
+                            call(fire_enemy_bullet);
                         }
                     }
                     if (collision(Bullet)) {

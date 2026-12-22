@@ -17,6 +17,182 @@
 
 static char vm_render_text[160];
 
+#if VM_HAS_PROFILE
+#include <stdio.h>
+#include <stdarg.h>
+#include <ctype.h>
+
+static const char* const vm_warn_names[VM_WARN_COUNT] = {
+    "spawn rechazado", "presupuesto de arrays", "indice de array fuera de rango",
+    "entidad fuera de la vista", "sprites por linea", "sprites por frame",
+    "funcion de cadena", "draw_background", "start_scroll", "mapa por script",
+    "guardado persistente", "set_mode", "evento cortado", "coste de CPU por frame"
+};
+
+/* Count every occurrence but print only the first one of each kind, so a
+   bullet hitting the entity cap 60 times per second does not flood the IDE. */
+static bool vm_profile_warn(MacondoVM* vm, unsigned id, const char* format, ...) {
+    VmProfile* profile = &vm->profile;
+    va_list args;
+    if (!profile->enabled || id >= VM_WARN_COUNT) return false;
+    profile->warning_count[id]++;
+    if (profile->warned & (1u << id)) return false;
+    profile->warned |= 1u << id;
+    printf("[Perfil %s] frame %lu: ", profile->name, (unsigned long)profile->frame);
+    va_start(args, format); vprintf(format, args); va_end(args);
+    printf("\n");
+    fflush(stdout);
+    return true;
+}
+
+static uint16_t vm_profile_feature_bit(const char* name, size_t length) {
+    static const struct { const char* name; uint16_t bit; } table[] = {
+        {"strings", VM_FEATURE_STRINGS}, {"background", VM_FEATURE_BACKGROUND},
+        {"scroll", VM_FEATURE_SCROLL}, {"script_map", VM_FEATURE_SCRIPT_MAP},
+        {"map_overlay", VM_FEATURE_MAP_OVERLAY}, {"save", VM_FEATURE_SAVE},
+        {"mode", VM_FEATURE_MODE}
+    };
+    size_t i;
+    for (i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+        if (strlen(table[i].name) == length && !strncmp(table[i].name, name, length)) return table[i].bit;
+    return 0; /* text, tilemap, audio... are available everywhere */
+}
+
+bool vm_profile_configure(MacondoVM* vm, const char* spec) {
+    VmProfile* profile = &vm->profile;
+    const char* p = spec;
+    memset(profile, 0, sizeof(*profile));
+    snprintf(profile->name, sizeof(profile->name), "custom");
+    profile->max_entities = MAX_ENTITIES;
+    profile->array_cells = MACONDO_ARRAY_CELLS;
+    profile->view_w = 320; profile->view_h = 240;
+    profile->hz = 60;
+    profile->features = VM_FEATURE_ALL;
+    while (p && *p) {
+        const char* end = strchr(p, ';');
+        const char* eq = strchr(p, '=');
+        size_t length = end ? (size_t)(end - p) : strlen(p);
+        if (!eq || (end && eq > end)) return false;
+        size_t key = (size_t)(eq - p);
+        const char* value = eq + 1;
+        size_t value_length = length - key - 1;
+        long number = strtol(value, NULL, 10);
+#define VM_KEY(text) (key == sizeof(text) - 1 && !strncmp(p, text, key))
+        if (VM_KEY("name")) {
+            size_t n = value_length < sizeof(profile->name) - 1 ? value_length : sizeof(profile->name) - 1;
+            memcpy(profile->name, value, n); profile->name[n] = '\0';
+        } else if (VM_KEY("entities")) {
+            if (number < 1) return false;
+            profile->max_entities = (uint16_t)(number > MAX_ENTITIES ? MAX_ENTITIES : number);
+        } else if (VM_KEY("arrays")) {
+            if (number < 0) return false;
+            profile->array_cells = (uint16_t)(number > 65535 ? 65535 : number);
+        } else if (VM_KEY("view")) {
+            char* x = NULL;
+            long w = strtol(value, &x, 10);
+            long h = (x && (*x == 'x' || *x == 'X')) ? strtol(x + 1, NULL, 10) : 0;
+            if (w < 64 || h < 32 || w > 1280 || h > 960) return false;
+            profile->view_w = (int16_t)w; profile->view_h = (int16_t)h;
+        } else if (VM_KEY("cam_y")) {
+            if (number < 0 || number > 240) return false;
+            profile->cam_y = (int16_t)number;
+        } else if (VM_KEY("hz")) {
+            if (number < 24 || number > 120) return false;
+            profile->hz = (uint8_t)number;
+        } else if (VM_KEY("spl")) {
+            profile->sprites_per_line = (uint8_t)(number < 0 ? 0 : number > 255 ? 255 : number);
+        } else if (VM_KEY("sprites")) {
+            profile->sprites_per_frame = (uint16_t)(number < 0 ? 0 : number);
+        } else if (VM_KEY("ops")) {
+            profile->ops_budget = (uint32_t)(number < 0 ? 0 : number);
+        } else if (VM_KEY("features")) {
+            const char* f = value;
+            const char* stop = value + value_length;
+            profile->features = 0;
+            while (f < stop) {
+                const char* comma = f;
+                while (comma < stop && *comma != ',') comma++;
+                profile->features |= vm_profile_feature_bit(f, (size_t)(comma - f));
+                f = comma < stop ? comma + 1 : stop;
+            }
+        } else {
+            return false;
+        }
+#undef VM_KEY
+        p = end ? end + 1 : NULL;
+    }
+    profile->enabled = true;
+    return true;
+}
+
+void vm_profile_check_program(MacondoVM* vm) {
+    VmProfile* profile = &vm->profile;
+    uint32_t required = 0;
+    uint16_t i, types = 0;
+    if (!profile->enabled) return;
+    for (i = 0; i < vm->header.variable_count && i < MAX_VARIABLES; i++) {
+        const VariableEntry* variable = &vm->header.variables[i];
+        if (variable->type == VAR_INT_ARRAY) {
+            uint32_t metadata = (uint32_t)variable->value.integer;
+            uint32_t end = (metadata & 0xffffu) + (metadata >> 16);
+            if (end > required) required = end;
+        }
+    }
+    for (i = 0; i < MAX_TYPES; i++) if (vm->header.blueprints[i].defined) types++;
+    printf("[Perfil %s] simulando destino: %u entidades, %u celdas de array, vista %dx%d, "
+           "camara y=%d, %u Hz, sprites/linea=%u\n", profile->name, profile->max_entities,
+           profile->array_cells, profile->view_w, profile->view_h, profile->cam_y, profile->hz,
+           profile->sprites_per_line);
+    printf("[Perfil %s] el juego declara %u tipos de entidad y usa %lu celdas de array\n",
+           profile->name, types, (unsigned long)required);
+    if (required > profile->array_cells)
+        vm_profile_warn(vm, VM_WARN_ARRAY_BUDGET,
+                        "los arrays necesitan %lu celdas y el destino solo tiene %u: la exportacion fallara",
+                        (unsigned long)required, profile->array_cells);
+    fflush(stdout);
+}
+
+void vm_profile_report(const MacondoVM* vm) {
+    const VmProfile* profile = &vm->profile;
+    unsigned i;
+    if (!profile->enabled) return;
+    printf("[Perfil %s] resumen tras %lu frames: pico de entidades %u/%u, spawns rechazados %lu, "
+           "pico de sprites por linea %u (limite %u), pico de sprites por frame %u (limite %u), "
+           "pico de instrucciones por frame %lu (referencia %lu)\n",
+           profile->name, (unsigned long)profile->frame, profile->peak_entities, profile->max_entities,
+           (unsigned long)profile->rejected_spawns, profile->peak_line_sprites, profile->sprites_per_line,
+           profile->peak_frame_sprites, profile->sprites_per_frame,
+           (unsigned long)profile->peak_frame_ops, (unsigned long)profile->ops_budget);
+    for (i = 0; i < VM_WARN_COUNT; i++)
+        if (profile->warning_count[i])
+            printf("[Perfil %s]   %-32s %lu veces\n", profile->name, vm_warn_names[i],
+                   (unsigned long)profile->warning_count[i]);
+    if (!profile->warned)
+        printf("[Perfil %s]   sin diferencias detectadas con el destino\n", profile->name);
+    fflush(stdout);
+}
+
+/* Features the exporter rejects: the game keeps running so the rest can be
+   tested, but the user learns now that the export will fail. */
+static void vm_profile_rejected(MacondoVM* vm, uint16_t feature, unsigned warn, const char* what) {
+    if (!vm->profile.enabled || (vm->profile.features & feature)) return;
+    vm_profile_warn(vm, warn, "%s no existe en este destino: la exportacion AOT lo rechazara "
+                    "(protegelo con #if)", what);
+}
+/* Features the console silently degrades: returns true when the VM must
+   behave like the console (for example, keep saves in RAM only). */
+static bool vm_profile_degraded(MacondoVM* vm, uint16_t feature, unsigned warn, const char* what) {
+    if (!vm->profile.enabled || (vm->profile.features & feature)) return false;
+    vm_profile_warn(vm, warn, "%s", what);
+    return true;
+}
+#define VM_PROFILE_REJECTED(vm, feature, warn, what) vm_profile_rejected((vm), (feature), (warn), (what))
+#define VM_PROFILE_DEGRADED(vm, feature, warn, what) vm_profile_degraded((vm), (feature), (warn), (what))
+#else
+#define VM_PROFILE_REJECTED(vm, feature, warn, what) ((void)0)
+#define VM_PROFILE_DEGRADED(vm, feature, warn, what) false
+#endif
+
 #ifdef MACONDO_PVS
 #pragma pack(push, 1)
 typedef struct {
@@ -316,14 +492,30 @@ void vm_init(MacondoVM* vm) {
     vm->pool_count = 0;
     vm->sprite_ready_dirty = true;
     vm->has_tiled_dirty = true;
-    vm->random_state = 0x6D2B79F5u;
+    /* Same 16-bit xorshift and seed as src/ports/native/maco_core.c, so a
+       script produces the same random sequence on desktop and on consoles. */
+    vm->random_state = 0x79F5u;
+#if VM_HAS_PROFILE
+    vm->overlay.count = 0;
+    vm->overlay.active = true;
+#endif
 }
 
 static int32_t vm_random_range(MacondoVM* vm, int32_t minimum, int32_t maximum) {
-    if (minimum > maximum) { int32_t swap = minimum; minimum = maximum; maximum = swap; }
-    vm->random_state = vm->random_state * 1664525u + 1013904223u;
-    uint32_t range = (uint32_t)(maximum - minimum) + 1u;
-    return minimum + (int32_t)(vm->random_state % range);
+    uint16_t state = (uint16_t)vm->random_state;
+    uint16_t span;
+    int16_t low = (int16_t)minimum, high = (int16_t)maximum;
+    /* Native semantics: an empty or reversed range returns the lower bound
+       argument without advancing the generator. */
+    if (high <= low) return low;
+    state ^= (uint16_t)(state << 7);
+    state ^= (uint16_t)(state >> 9);
+    state ^= (uint16_t)(state << 8);
+    vm->random_state = state;
+    span = (uint16_t)(high - low + 1);
+    if ((span & (uint16_t)(span - 1u)) == 0u)
+        return (int16_t)(low + (int16_t)(state & (uint16_t)(span - 1u)));
+    return (int16_t)(low + (int16_t)(state % span));
 }
 
 static void append_text(char* output, size_t capacity, size_t* length, const char* text) {
@@ -594,12 +786,17 @@ static int16_t vm_atan2_deg(int16_t y, int16_t x) {
     int ay = y < 0 ? -y : y;
     int index, angle;
     if (!ax && !ay) return 0;
+    /* Bit-exact copy of the native maco_atan2 (tools/native_aot.py): both
+       operands are scaled below 256 so every product fits 16 bits on 8-bit
+       CPUs. The desktop must round the same way or angles drift by a degree. */
+    while (ax > 255 || ay > 255) { ax >>= 1; ay >>= 1; }
+    if (!ax) return (int16_t)(y < 0 ? -90 : 90);
     if (ax >= ay) {
-        index = (int)(((int32_t)ay * 1000 / ax + 25) / 50);
+        index = ((ay * 100) / ax + 2) / 5;
         if (index > 20) index = 20;
         angle = vm_atan_table[index];
     } else {
-        index = (int)(((int32_t)ax * 1000 / ay + 25) / 50);
+        index = ((ax * 100) / ay + 2) / 5;
         if (index > 20) index = 20;
         angle = 90 - vm_atan_table[index];
     }
@@ -629,8 +826,13 @@ static int16_t vm_math_apply(uint8_t function, int16_t first, int16_t second, in
             return (int16_t)(whole * 100);
         }
         case MATH_ABS: return (int16_t)(first < 0 ? -first : first);
-        case MATH_LERP:
-            return (int16_t)(first + (int32_t)(second - first) * third / 100);
+        case MATH_LERP: {
+            /* Same 16-bit split as the native maco_lerp. */
+            int16_t delta = (int16_t)(second - first);
+            int16_t whole = (int16_t)(delta / 100);
+            int16_t fraction = (int16_t)(delta % 100);
+            return (int16_t)(first + (int16_t)(whole * third) + (int16_t)(fraction * third) / 100);
+        }
         default: return 0;
     }
 }
@@ -762,9 +964,12 @@ static void vm_map_generate(MacondoVM* vm, int width, int height, int seed,
     if (height < 8) height = 8;
     if (width > VM_SCRIPT_MAP_W) width = VM_SCRIPT_MAP_W;
     if (height > VM_SCRIPT_MAP_H) height = VM_SCRIPT_MAP_H;
+    /* Bit-exact copy of maco_map_generate (src/ports/native/maco_core.c):
+       the same seed must build the same cavern on desktop and consoles. */
+    uint32_t map_seed = (uint32_t)(uint16_t)seed;
     vm_map_create(vm, width, height, 0);
     for (x = 0; x < width; x++) {
-        heights[x] = 9 + (int)(vm_map_hash(x, 1, (uint32_t)seed) % 5u);
+        heights[x] = 8 + (int)(vm_map_hash(x, 1, map_seed) % 5u);
         pits[x] = 0;
     }
     for (x = 1; x + 1 < width; x++)
@@ -772,9 +977,9 @@ static void vm_map_generate(MacondoVM* vm, int width, int height, int seed,
     for (x = 0; x < 5 && x < width; x++) heights[x] = 10;
     /* Deterministic pits and floating platforms. */
     for (x = 9; x + 3 < width; ) {
-        int step = 7 + (int)(vm_map_hash(x, 2, (uint32_t)seed) % 8u);
-        if (vm_map_hash(x, 3, (uint32_t)seed) % 3u == 0u) {
-            int pit_width = 2 + (int)(vm_map_hash(x, 4, (uint32_t)seed) % 2u);
+        int step = 7 + (int)(vm_map_hash(x, 2, map_seed) % 8u);
+        if (vm_map_hash(x, 3, map_seed) % 3u == 0u) {
+            int pit_width = 2 + (int)(vm_map_hash(x, 4, map_seed) % 2u);
             for (i = 0; i < pit_width && x + i < width; i++) pits[x + i] = 1;
         }
         x += step;
@@ -789,7 +994,7 @@ static void vm_map_generate(MacondoVM* vm, int width, int height, int seed,
     }
     for (x = 6; x + 2 < width; x += 8) {
         int row = heights[x] - 4;
-        if (row < 3) row = 3;
+        if (row < 2) row = 2;
         for (i = 0; i < 3 && x + i < width; i++) {
             int index = row * width + x + i;
             vm->map_cells[index] = (uint16_t)floor_tile;
@@ -802,13 +1007,103 @@ static void vm_map_generate(MacondoVM* vm, int width, int height, int seed,
         if (pits[x]) continue;
         y = heights[x] - 1;
         if (y >= 0 && y < height)
-            vm->map_events[y * width + x] = (uint8_t)(1 + (vm_map_hash(x, 5, (uint32_t)seed) % 2u));
+            vm->map_events[y * width + x] = (uint8_t)(1 + (vm_map_hash(x, 5, map_seed) % 2u));
     }
     if (width > 6) {
         x = width - 3;
-        if (!pits[x])
+        if (!pits[x] && heights[x] > 0)
             vm->map_events[(heights[x] - 1) * width + x] = 3;
     }
+}
+#endif
+
+/* World bounds applied on every position write. The native runtime clamps on
+   write (maco_clamp_x/maco_clamp_y), so a script that moves an entity past the
+   edge and tests it in the same event must see the same value here. */
+static int16_t vm_clamp_x(MacondoVM* vm, int16_t x) {
+    /* maco_clamp_x: 640 with an active map, 320 otherwise. Desktop script maps
+       may be wider than the 40-column console grid; only then extend the edge. */
+    int16_t max_x = vm_has_tiled_assets(vm) ? 640 : 320;
+    if (vm->map_active && vm->map_width * 16 > max_x) max_x = (int16_t)(vm->map_width * 16);
+    if (x < 0) return 0;
+    return x > max_x ? max_x : x;
+}
+
+static int16_t vm_clamp_y(int16_t y) {
+    if (y < 0) return 0;
+    return y > 240 ? 240 : y;
+}
+
+/* Overlay of the active Tiled level (see VmMapOverlay). field: 0 tile,
+   1 solid, 2 event. Mirrors maco_patch_get/maco_map_set in maco_core.c. */
+#if VM_HAS_PROFILE
+static int vm_overlay_find(const MacondoVM* vm, int16_t tx, int16_t ty) {
+    uint8_t i;
+    for (i = 0; i < vm->overlay.count; i++)
+        if (vm->overlay.x[i] == (uint8_t)tx && vm->overlay.y[i] == (uint8_t)ty) return i;
+    return -1;
+}
+
+static void vm_overlay_set(MacondoVM* vm, int16_t tx, int16_t ty, int field, int16_t value) {
+    int i;
+    if (tx < 0 || ty < 0 || tx >= 40 || ty >= 15) return;
+    i = vm_overlay_find(vm, tx, ty);
+    if (i < 0) {
+        if (vm->overlay.count >= VM_OVERLAY_PATCHES) {
+            vm_profile_warn(vm, VM_WARN_SCRIPT_MAP,
+                            "mas de %d celdas editadas sobre el mapa Tiled: el destino ignora el resto",
+                            VM_OVERLAY_PATCHES);
+            return;
+        }
+        i = vm->overlay.count++;
+        vm->overlay.x[i] = (uint8_t)tx; vm->overlay.y[i] = (uint8_t)ty;
+        vm->overlay.tile[i] = 0xFF; vm->overlay.solid[i] = 0xFF; vm->overlay.event[i] = 0;
+    }
+    if (field == 0) {
+        vm->overlay.tile[i] = (uint8_t)(value & 0xFF);
+        if (vm->hooks.overlay_tile) vm->hooks.overlay_tile(tx, ty, (int16_t)(value & 0xFF));
+    } else if (field == 1) {
+        vm->overlay.solid[i] = value ? 1 : 0;
+    } else {
+        vm->overlay.event[i] = (uint8_t)(value & 0xFF);
+    }
+}
+
+static int16_t vm_overlay_get(MacondoVM* vm, int16_t tx, int16_t ty, int field) {
+    int i;
+    if (tx < 0 || ty < 0 || tx >= 40 || ty >= 15) return 0;
+    i = vm_overlay_find(vm, tx, ty);
+    if (field == 2) return i >= 0 ? vm->overlay.event[i] : 0;
+    if (vm->overlay.active && i >= 0 && vm->overlay.tile[i] != 0xFF) return vm->overlay.tile[i];
+    return vm->hooks.base_tile ? vm->hooks.base_tile(vm->platform_level, tx, ty) : 0;
+}
+
+static void vm_overlay_clear(MacondoVM* vm) {
+    vm->overlay.count = 0;
+    vm->overlay.active = true;
+    if (vm->hooks.overlay_tile) vm->hooks.overlay_tile(0, 0, -1);
+}
+
+/* plat_solid() of the overlay ports: patched solid flag first, then the level. */
+static bool vm_platform_solid(MacondoVM* vm, int16_t x, int16_t y) {
+    if (!vm->map_active && vm->overlay.active && x >= 0 && y >= 0 && x < 640 && y < 240) {
+        int i = vm_overlay_find(vm, (int16_t)(x >> 4), (int16_t)(y >> 4));
+        if (i >= 0 && vm->overlay.solid[i] != 0xFF) return vm->overlay.solid[i] != 0;
+    }
+    return hal_platform_solid(vm->platform_level, x, y);
+}
+#else
+#if VM_HAS_SCRIPT_MAPS
+static void vm_overlay_set(MacondoVM* vm, int16_t tx, int16_t ty, int field, int16_t value) {
+    (void)vm; (void)tx; (void)ty; (void)field; (void)value;
+}
+static int16_t vm_overlay_get(MacondoVM* vm, int16_t tx, int16_t ty, int field) {
+    (void)vm; (void)tx; (void)ty; (void)field; return 0;
+}
+#endif
+static void vm_overlay_clear(MacondoVM* vm) { (void)vm; }
+static bool vm_platform_solid(MacondoVM* vm, int16_t x, int16_t y) {
+    return hal_platform_solid(vm->platform_level, x, y);
 }
 #endif
 
@@ -826,8 +1121,17 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
     uint16_t generation = self ? self->generation : 0;
 
     /* Bounded work per event; long-running script computations must be split
-       across frames because execution does not resume after this limit. */
-    while (ip < vm->header.code_len && safety++ < 40000) {
+       across frames because execution does not resume after this limit.
+       Native exports have no such limit, so the profile simulation runs much
+       longer events (like the console would) and both modes report the cut. */
+    int budget = 40000;
+#if VM_HAS_PROFILE
+    if (vm->profile.enabled) budget = 4000000;
+#endif
+    while (ip < vm->header.code_len && safety++ < budget) {
+#if VM_HAS_PROFILE
+        vm->profile.frame_ops++;
+#endif
 #ifdef MACONDO_TEST_EVENT_BUDGET
         extern unsigned test_vm_event_peak;
         if ((unsigned)safety > test_vm_event_peak) test_vm_event_peak = (unsigned)safety;
@@ -856,16 +1160,8 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
             case OP_SET_PROP:
                 if (self && a < PROP_COUNT && b < NUM_REGS) {
                     self->props[a] = R[b];
-                    if (a == PROP_X) {
-                        if (self->props[a] < 0) self->props[a] = 0;
-                        int16_t max_x = vm->map_active ? (int16_t)(vm->map_width * 16) :
-                                        vm_has_tiled_assets(vm) ? 640 : 320;
-                        if (self->props[a] > max_x) self->props[a] = max_x;
-                    }
-                    if (a == PROP_Y) {
-                        if (self->props[a] < 0) self->props[a] = 0;
-                        if (self->props[a] > 240) self->props[a] = 240;
-                    }
+                    if (a == PROP_X) self->props[a] = vm_clamp_x(vm, self->props[a]);
+                    if (a == PROP_Y) self->props[a] = vm_clamp_y(self->props[a]);
                 }
                 break;
 
@@ -882,6 +1178,14 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 if (a < NUM_REGS && c < NUM_REGS) {
                     int index = vm_array_index(vm, b, R[c]);
                     R[a] = index < 0 ? 0 : vm->array_cells[index];
+#if VM_HAS_PROFILE
+                    if (index < 0 && vm->profile.enabled) {
+                        vm->profile.array_faults++;
+                        vm_profile_warn(vm, VM_WARN_ARRAY_RANGE,
+                                        "lectura de %s[%d] fuera de rango devuelve 0 (en todas las plataformas)",
+                                        b < vm->header.variable_count ? vm->header.variables[b].name : "?", R[c]);
+                    }
+#endif
                 }
 #endif
                 break;
@@ -890,6 +1194,14 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 if (b < NUM_REGS && c < NUM_REGS) {
                     int index = vm_array_index(vm, a, R[b]);
                     if (index >= 0) vm->array_cells[index] = R[c];
+#if VM_HAS_PROFILE
+                    else if (vm->profile.enabled) {
+                        vm->profile.array_faults++;
+                        vm_profile_warn(vm, VM_WARN_ARRAY_RANGE,
+                                        "escritura en %s[%d] fuera de rango se descarta (en todas las plataformas)",
+                                        a < vm->header.variable_count ? vm->header.variables[a].name : "?", R[b]);
+                    }
+#endif
                 }
 #endif
                 break;
@@ -947,6 +1259,7 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 vm->platform_level = 0;
                 vm->map_active = false;
                 vm->has_tiled_dirty = true;
+                vm_overlay_clear(vm); /* maco_clear_scene -> maco_overlay_clear */
                 vm->background_id = 0;
                 for (i = 0; i < VM_BACKGROUND_LAYERS; i++) vm->background_ids[i] = 0;
                 vm->background_count = 0;
@@ -1087,9 +1400,21 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 if (b == RENDER_INFO_SPRITE_LIMIT) vm_store_integer(vm, a, vm_sprite_limit());
                 else if (b == RENDER_INFO_CULLED) vm_store_integer(vm, a, vm->culled_sprites);
                 else if (b == RENDER_INFO_MODE) vm_store_integer(vm, a, hal_render_mode());
+                else if (b == RENDER_INFO_FREE_ENTITIES) {
+                    /* Slots spawn can still fill: MACO_MAX_ENTITIES of the
+                       simulated target, the whole pool on desktop. */
+                    int32_t limit = MAX_ENTITIES, used = 0;
+                    uint16_t k;
+#if VM_HAS_PROFILE
+                    if (vm->profile.enabled && vm->profile.max_entities < limit) limit = vm->profile.max_entities;
+#endif
+                    for (k = 0; k < vm->pool_count; k++) if (vm->pool[k].active) used++;
+                    vm_store_integer(vm, a, limit > used ? limit - used : 0);
+                }
                 break;
 
             case OP_START_SCROLL:
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_SCROLL, VM_WARN_SCROLL, "start_scroll");
                 if (c + 1 < NUM_REGS && vm_resource_ready(vm, b, a)) {
                     int16_t source = -1;
                     if (a == ASSET_SPRITE) source = b;
@@ -1109,12 +1434,14 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 break;
 
             case OP_DRAW_BACKGROUND:
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_BACKGROUND, VM_WARN_BACKGROUND, "draw_background");
                 vm->background_id = a;
                 vm->background_ids[0] = a;
                 if (vm->background_count < 1) vm->background_count = 1;
                 break;
 
             case OP_DRAW_BACKGROUND_LAYER:
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_BACKGROUND, VM_WARN_BACKGROUND, "draw_background_layer");
                 if (b < VM_BACKGROUND_LAYERS) {
                     vm->background_ids[b] = a;
                     if ((uint8_t)(b + 1) > vm->background_count)
@@ -1136,10 +1463,18 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 break;
 
             case OP_SAVE_VAR:
+                /* Consoles without persistence compile save/restore to no-ops:
+                   the value only lives in RAM until power-off. */
+                if (VM_PROFILE_DEGRADED(vm, VM_FEATURE_SAVE, VM_WARN_SAVE,
+                        "save_var no persiste en este destino (solo RAM): el record se pierde al apagar"))
+                    break;
                 vm_save_variable(vm, a);
                 break;
 
             case OP_RESTORE_VAR:
+                if (VM_PROFILE_DEGRADED(vm, VM_FEATURE_SAVE, VM_WARN_SAVE,
+                        "restore_var no lee nada en este destino (solo RAM): el record se pierde al apagar"))
+                    break;
                 vm_restore_variable(vm, a);
                 break;
 
@@ -1160,8 +1495,10 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 break;
 
             case OP_RANDOM_SEED:
-                if (a < NUM_REGS)
-                    vm->random_state ^= (uint32_t)(uint16_t)R[a] * 0x9E3779B9u;
+                if (a < NUM_REGS) {
+                    vm->random_state = (uint16_t)((uint16_t)vm->random_state ^ (uint16_t)((uint16_t)R[a] * 0x9E37u));
+                    if (!vm->random_state) vm->random_state = 1;
+                }
                 break;
 
             case OP_RANDOM_PROP:
@@ -1246,21 +1583,23 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 break;
 
             case OP_MOVE_LEFT:
-                if (self && hal_key_down((HalKey)b)) self->props[PROP_X] -= (int8_t)c;
+                if (self && hal_key_down((HalKey)b))
+                    self->props[PROP_X] = vm_clamp_x(vm, (int16_t)(self->props[PROP_X] - (int8_t)c));
                 break;
 
             case OP_MOVE_RIGHT:
-                if (self && hal_key_down((HalKey)b)) self->props[PROP_X] += (int8_t)c;
+                if (self && hal_key_down((HalKey)b))
+                    self->props[PROP_X] = vm_clamp_x(vm, (int16_t)(self->props[PROP_X] + (int8_t)c));
                 break;
 
             case OP_MOVE_BY_V0:
-                if (self) self->props[PROP_X] += self->props[PROP_V0];
+                if (self) self->props[PROP_X] = vm_clamp_x(vm, (int16_t)(self->props[PROP_X] + self->props[PROP_V0]));
                 break;
 
             case OP_SET_POSITION:
-                if (self) {
-                    self->props[PROP_X] = R[b];
-                    self->props[PROP_Y] = R[c];
+                if (self && b < NUM_REGS && c < NUM_REGS) {
+                    self->props[PROP_X] = vm_clamp_x(vm, R[b]);
+                    self->props[PROP_Y] = vm_clamp_y(R[c]);
                 }
                 break;
 
@@ -1287,6 +1626,7 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 break;
 
             case OP_STRING_SUB:
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_STRINGS, VM_WARN_STRINGS, "str_sub");
                 if (c + 1 < NUM_REGS) {
                     const char* source = vm_string_source(vm, b);
                     size_t length = strlen(source);
@@ -1299,20 +1639,24 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
             case OP_STRING_LEN: {
                 const char* text = vm_string_source(vm, b);
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_STRINGS, VM_WARN_STRINGS, "str_len");
                 vm_store_integer(vm, a, (int32_t)strlen(text));
                 break;
             }
 
             case OP_STRING_FIND:
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_STRINGS, VM_WARN_STRINGS, "str_find");
                 vm_store_integer(vm, a, vm_find_text(vm_string_source(vm, b), vm_string_source(vm, c)));
                 break;
 
             case OP_STRING_TONUM:
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_STRINGS, VM_WARN_STRINGS, "str_tonum");
                 vm_store_integer(vm, a, vm_parse_decimal(vm_string_source(vm, b)));
                 break;
 
             case OP_STRING_TOSTR: {
                 char* destination = vm_string_destination(vm, a);
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_STRINGS, VM_WARN_STRINGS, "str_tostr");
                 if (destination && c < NUM_REGS) {
                     size_t length = 0;
                     destination[0] = '\0';
@@ -1323,6 +1667,7 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
             case OP_STRING_SPLIT: {
                 const char* text = vm_string_source(vm, b);
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_STRINGS, VM_WARN_STRINGS, "str_split");
                 const char* separator = vm_string_source(vm, c);
                 char* destination = vm_string_destination(vm, a);
                 int wanted = R[1];
@@ -1344,6 +1689,7 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
             case OP_STRING_FORMAT: {
                 char* destination = vm_string_destination(vm, a);
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_STRINGS, VM_WARN_STRINGS, "str_format");
                 if (destination && c < NUM_REGS)
                     vm_format_value(destination, MAX_TEXT_LENGTH, vm_string_source(vm, b), R[c],
                                     c + 1 < NUM_REGS ? R[c + 1] : 0, (a & 0x80) != 0);
@@ -1352,9 +1698,11 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
 #if VM_HAS_SCRIPT_MAPS
             case OP_MAP_CREATE:
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_SCRIPT_MAP, VM_WARN_SCRIPT_MAP, "map_create");
                 vm_map_create(vm, R[1], R[2], R[3]);
                 break;
             case OP_MAP_GENERATE:
+                VM_PROFILE_REJECTED(vm, VM_FEATURE_SCRIPT_MAP, VM_WARN_SCRIPT_MAP, "map_generate");
                 vm_map_generate(vm, R[1], R[2], R[3], R[4], R[5]);
                 break;
             case OP_MAP_FILL:
@@ -1364,56 +1712,96 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                         vm->map_cells[cell] = (uint16_t)(R[1] & 0xffff);
                 }
                 break;
+            /* Without map_create() the edits patch the active Tiled level, as
+               the native overlay runtime of the 8-bit ports does. */
             case OP_MAP_SET: {
+                if (!vm->map_width) { vm_overlay_set(vm, R[1], R[2], 0, R[3]); break; }
                 int index = vm_map_index(vm, R[1], R[2]);
                 if (index >= 0) vm->map_cells[index] = (uint16_t)(R[3] & 0xffff);
                 break;
             }
             case OP_MAP_SET_SOLID: {
+                if (!vm->map_width) { vm_overlay_set(vm, R[1], R[2], 1, R[3]); break; }
                 int index = vm_map_index(vm, R[1], R[2]);
                 if (index >= 0) vm->map_solid[index] = R[3] ? 1 : 0;
                 break;
             }
             case OP_MAP_GET: {
+                if (b + 1 >= NUM_REGS) break;
+                if (!vm->map_width) { vm_store_integer(vm, a, vm_overlay_get(vm, R[b], R[b + 1], 0)); break; }
                 int index = vm_map_index(vm, R[b], R[b + 1]);
                 vm_store_integer(vm, a, index < 0 ? 0 : vm->map_cells[index]);
                 break;
             }
             case OP_MAP_INFO:
+                if (!vm->map_width) { vm_store_integer(vm, a, b == 0 ? 40 : 15); break; }
                 vm_store_integer(vm, a, b == 0 ? vm->map_width : vm->map_height);
                 break;
             case OP_MAP_EVENT_SET: {
+                if (!vm->map_width) { vm_overlay_set(vm, R[1], R[2], 2, R[3]); break; }
                 int index = vm_map_index(vm, R[1], R[2]);
                 if (index >= 0) vm->map_events[index] = (uint8_t)(R[3] & 0xff);
                 break;
             }
             case OP_MAP_EVENT_GET: {
+                if (b + 1 >= NUM_REGS) break;
+                if (!vm->map_width) { vm_store_integer(vm, a, vm_overlay_get(vm, R[b], R[b + 1], 2)); break; }
                 int index = vm_map_index(vm, R[b], R[b + 1]);
                 vm_store_integer(vm, a, index < 0 ? 0 : vm->map_events[index]);
                 break;
             }
             case OP_MAP_EVENT_AT: {
+                if (b + 1 >= NUM_REGS) break;
+                if (!vm->map_width) {
+                    vm_store_integer(vm, a, vm_overlay_get(vm, (int16_t)(R[b] / 16), (int16_t)(R[b + 1] / 16), 2));
+                    break;
+                }
                 int index = vm_map_index(vm, R[b] / 16, R[b + 1] / 16);
                 vm_store_integer(vm, a, index < 0 ? 0 : vm->map_events[index]);
                 break;
             }
             case OP_MAP_SOLID_AT: {
-                int index = vm_map_index(vm, R[b] / 16, R[b + 1] / 16);
-                vm_store_integer(vm, a, index < 0 ? 1 : vm->map_solid[index]);
+                if (b + 1 >= NUM_REGS) break;
+                if (vm->map_active) {
+                    int index = vm_map_index(vm, R[b] / 16, R[b + 1] / 16);
+                    vm_store_integer(vm, a, index < 0 ? 1 : vm->map_solid[index]);
+                } else {
+                    /* Native maco_map_solid_at: overlay patch, then a read-only
+                       query of the active Tiled level (platform solid table). */
+                    vm_store_integer(vm, a, vm_platform_solid(vm, R[b], R[b + 1]) ? 1 : 0);
+                }
                 break;
             }
             case OP_MAP_ENABLE:
+                if (!vm->map_width) {   /* overlay mode: show the patches */
+#if VM_HAS_PROFILE
+                    vm->overlay.active = true;
+#endif
+                    vm->tilemap_enabled = true;
+                    vm->has_tiled_dirty = true;
+                    break;
+                }
                 vm->map_active = true;
                 vm->tilemap_enabled = true;
                 vm->has_tiled_dirty = true;
                 break;
             case OP_MAP_DISABLE:
+                /* Native maco_map_disable hides the script map (or the overlay
+                   patches) but keeps the Tiled level enabled. */
+                if (!vm->map_width) {
+#if VM_HAS_PROFILE
+                    vm->overlay.active = false;
+#endif
+                    break;
+                }
                 vm->map_active = false;
-                vm->tilemap_enabled = false;
                 vm->has_tiled_dirty = true;
                 break;
             case OP_MAP_CLEAR_EVENTS: {
                 int cell;
+#if VM_HAS_PROFILE
+                for (cell = 0; cell < vm->overlay.count; cell++) vm->overlay.event[cell] = 0;
+#endif
                 for (cell = 0; cell < vm->map_width * vm->map_height; cell++)
                     vm->map_events[cell] = 0;
                 break;
@@ -1426,6 +1814,12 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
             case OP_SET_MODE:
 #if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                /* The profile fixes the console resolution; set_mode is ignored
+                   by targets without the "mode" capability. */
+                if (VM_PROFILE_DEGRADED(vm, VM_FEATURE_MODE, VM_WARN_MODE,
+                        "set_mode se ignora en este destino: la resolucion es fija"))
+                    break;
+                if (vm->profile.enabled) break; /* keep the simulated view size */
                 if (a < NUM_REGS && b < NUM_REGS) hal_set_mode(R[a], R[b]);
 #endif
                 break;
@@ -1440,13 +1834,35 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 return;
         }
     }
+#if VM_HAS_PROFILE
+    if (safety > budget) {
+        if (vm->profile.enabled) {
+            vm_profile_warn(vm, VM_WARN_EVENT_CUT,
+                            "un evento supero %d instrucciones y se corto; en consola seguiria ejecutandose "
+                            "(y tardaria muchos frames): reparte el trabajo entre frames", budget);
+        } else {
+            static bool reported;
+            if (!reported) {
+                reported = true;
+                fprintf(stderr, "[VM] Warning: an event exceeded %d instructions and was stopped; "
+                        "native console exports do not stop it, so gameplay can differ. "
+                        "Split the work across frames.\n", budget);
+            }
+        }
+    }
+#endif
 }
 
 int16_t vm_spawn(MacondoVM* vm, uint8_t type_id, int16_t x, int16_t y) {
     int i;
+    int limit = MAX_ENTITIES;
     if (type_id >= MAX_TYPES || !vm->header.blueprints[type_id].defined) return -1;
+#if VM_HAS_PROFILE
+    /* Native exports have MACO_MAX_ENTITIES slots and search them in order. */
+    if (vm->profile.enabled && vm->profile.max_entities < limit) limit = vm->profile.max_entities;
+#endif
 
-    for (i = 0; i < MAX_ENTITIES; i++) {
+    for (i = 0; i < limit; i++) {
         if (!vm->pool[i].active) {
             Entity* e = &vm->pool[i];
             uint16_t generation = (uint16_t)(e->generation + 1u);
@@ -1455,8 +1871,16 @@ int16_t vm_spawn(MacondoVM* vm, uint8_t type_id, int16_t x, int16_t y) {
             e->type_id = type_id;
             e->active = true;
             if ((uint16_t)(i + 1) > vm->pool_count) vm->pool_count = (uint16_t)(i + 1);
-            e->props[PROP_X] = x;
-            e->props[PROP_Y] = y;
+            /* Same bounds as maco_spawn: ON_CREATE already sees clamped values. */
+            e->props[PROP_X] = vm_clamp_x(vm, x);
+            e->props[PROP_Y] = vm_clamp_y(y);
+#if VM_HAS_PROFILE
+            if (vm->profile.enabled) {
+                uint16_t active = 0, k;
+                for (k = 0; k < vm->pool_count; k++) if (vm->pool[k].active) active++;
+                if (active > vm->profile.peak_entities) vm->profile.peak_entities = active;
+            }
+#endif
             if (e->props[PROP_GRAPH] == 11 && e->props[PROP_V0] == 0) {
                 e->props[PROP_V0] = 1;
             }
@@ -1469,11 +1893,33 @@ int16_t vm_spawn(MacondoVM* vm, uint8_t type_id, int16_t x, int16_t y) {
             return (e->active && e->generation == generation) ? (int16_t)i : -1;
         }
     }
+#if VM_HAS_PROFILE
+    if (vm->profile.enabled) {
+        vm->profile.rejected_spawns++;
+        vm_profile_warn(vm, VM_WARN_SPAWN_FULL,
+                        "spawn del tipo %u ignorado: las %u entidades del destino estan ocupadas "
+                        "(controladores, efectos y balas tambien cuentan)", type_id, limit);
+    }
+#endif
     return -1;
 }
 
 void vm_step_frame(MacondoVM* vm) {
     int i;
+#if VM_HAS_PROFILE
+    if (vm->profile.enabled) {
+        VmProfile* profile = &vm->profile;
+        /* Close the previous frame's cost estimate (WORLD counts as frame 1). */
+        if (profile->frame_ops > profile->peak_frame_ops) profile->peak_frame_ops = profile->frame_ops;
+        if (profile->ops_budget && profile->frame_ops > profile->ops_budget)
+            vm_profile_warn(vm, VM_WARN_CPU,
+                            "%lu instrucciones de script en un frame (referencia del destino ~%lu): "
+                            "en la consola el juego puede ir mas lento que en el escritorio",
+                            (unsigned long)profile->frame_ops, (unsigned long)profile->ops_budget);
+        profile->frame_ops = 0;
+        profile->frame++;
+    }
+#endif
     vm->frame_draw_count = 0;
 #if MACONDO_ARRAY_CELLS > 0
     vm->frame_sprite_count = 0;
@@ -1511,14 +1957,14 @@ void vm_step_frame(MacondoVM* vm) {
         if (player->props[PROP_X] > right_edge) player->props[PROP_X] = right_edge;
 
         if (hal_key_pressed(HAL_KEY_FIRE) &&
-            hal_platform_solid(vm->platform_level, player->props[PROP_X], player->props[PROP_Y] + 9))
+            vm_platform_solid(vm, player->props[PROP_X], (int16_t)(player->props[PROP_Y] + 9)))
             player->velocity_y = -10;
         if (player->velocity_y < 8) player->velocity_y++;
 
         int16_t next_y = (int16_t)(player->props[PROP_Y] + player->velocity_y);
         if (player->velocity_y >= 0 &&
-            (hal_platform_solid(vm->platform_level, player->props[PROP_X] - 4, next_y + 8) ||
-             hal_platform_solid(vm->platform_level, player->props[PROP_X] + 4, next_y + 8))) {
+            (vm_platform_solid(vm, (int16_t)(player->props[PROP_X] - 4), (int16_t)(next_y + 8)) ||
+             vm_platform_solid(vm, (int16_t)(player->props[PROP_X] + 4), (int16_t)(next_y + 8)))) {
             next_y = (int16_t)(((next_y + 8) / 16) * 16 - 8);
             player->velocity_y = 0;
         }
@@ -1530,7 +1976,13 @@ void vm_step_frame(MacondoVM* vm) {
         }
 
         if (!vm->map_active && player->props[PROP_X] >= 632) {
-            vm->platform_level = (uint8_t)((vm->platform_level + 1) % 2);
+            /* Same as the native change_level(): wrap at the number of
+               declared Tiled maps (MACO_MAP_COUNT), not at a fixed two. */
+            uint16_t k, map_count = 0;
+            for (k = 0; k < vm->header.asset_count && k < MAX_ASSETS; k++)
+                if (vm->header.assets[k].type == ASSET_TILED) map_count++;
+            vm->platform_level = (uint8_t)(vm->platform_level + 1u);
+            if (vm->platform_level >= map_count) vm->platform_level = 0;
             vm->has_tiled_dirty = true;
             player->props[PROP_X] = 32;
             player->props[PROP_Y] = 200;
@@ -1582,11 +2034,11 @@ void vm_step_frame(MacondoVM* vm) {
     for (i = 0; i < vm->pool_count; i++) {
         Entity* e = &vm->pool[i];
         if (e->active) {
-            if (e->props[PROP_X] < 0) e->props[PROP_X] = 0;
-            if (e->props[PROP_X] > (platform_mode ? 640 : 320))
-                e->props[PROP_X] = platform_mode ? 640 : 320;
-            if (e->props[PROP_Y] < 0) e->props[PROP_Y] = 0;
-            if (e->props[PROP_Y] > 240) e->props[PROP_Y] = 240;
+            /* Positions are clamped on every write (spawn, SET_PROP,
+               SET_POSITION, MOVE_*), exactly like the native runtime. A
+               per-frame clamp here used the map state from the start of the
+               frame and cut entities spawned right after set_tilemap() to the
+               320-pixel screen, which the consoles never do. */
 
             /* Platform movement/collision stays in the controller above, while
                player and enemy scripts still run for visual animation/state. Coins
@@ -1618,13 +2070,44 @@ static bool vm_has_tiled_assets(MacondoVM* vm) {
     return false;
 }
 
+/* Logical viewport: 320x240 on desktop, MACO_VIEW_W/H of the simulated target. */
+static int16_t vm_view_w(const MacondoVM* vm) {
+#if VM_HAS_PROFILE
+    if (vm->profile.enabled) return vm->profile.view_w;
+#else
+    (void)vm;
+#endif
+    return 320;
+}
+
+static int16_t vm_view_h(const MacondoVM* vm) {
+#if VM_HAS_PROFILE
+    if (vm->profile.enabled) return vm->profile.view_h;
+#else
+    (void)vm;
+#endif
+    return 240;
+}
+
+static int16_t vm_cam_y(const MacondoVM* vm) {
+#if VM_HAS_PROFILE
+    if (vm->profile.enabled) return vm->profile.cam_y;
+#else
+    (void)vm;
+#endif
+    return 0;
+}
+
 static int16_t vm_get_scroll_x(MacondoVM* vm) {
     int i;
+    int16_t view_w = vm_view_w(vm);
     for (i = 0; i < vm->pool_count; i++) {
         Entity* entity = &vm->pool[i];
         if (entity->active && entity->type_id == 0) {
-            int16_t scroll = entity->props[PROP_X] - 160;
-            int16_t maximum = vm->map_active ? (int16_t)(vm->map_width * 16 - 320) : 320;
+            int16_t scroll = (int16_t)(entity->props[PROP_X] - view_w / 2);
+            /* Same camera as the native render_frame: the 640-pixel world
+               scrolls by the target's own view width. */
+            int16_t maximum = vm->map_active ? (int16_t)(vm->map_width * 16 - view_w) : (int16_t)(640 - view_w);
             if (maximum < 0) maximum = 0;
             if (scroll < 0) scroll = 0;
             if (scroll > maximum) scroll = maximum;
@@ -1660,10 +2143,53 @@ static void vm_cache_sprite_ready(MacondoVM* vm) {
     for (i = 0; i < 32; i++) vm->sprite_ready[i] |= (uint8_t)~declared[i];
 }
 
+#if VM_HAS_PROFILE
+/* Scanline sprite budget. Sprites are 16x16 and centred on (x, y); a line is
+   counted once per sprite covering it. Hardware drops or flickers the extra
+   sprites, so the simulation only reports the overflow. */
+static uint8_t vm_profile_line_counts[480];
+static uint16_t vm_profile_frame_sprites;
+
+static void vm_profile_begin_sprites(void) {
+    memset(vm_profile_line_counts, 0, sizeof(vm_profile_line_counts));
+    vm_profile_frame_sprites = 0;
+}
+
+static void vm_profile_count_sprite(MacondoVM* vm, int16_t y) {
+    VmProfile* profile = &vm->profile;
+    int line, top = y - 8, bottom = y + 8;
+    vm_profile_frame_sprites++;
+    if (vm_profile_frame_sprites > profile->peak_frame_sprites)
+        profile->peak_frame_sprites = vm_profile_frame_sprites;
+    if (profile->sprites_per_frame && vm_profile_frame_sprites == profile->sprites_per_frame + 1u)
+        vm_profile_warn(vm, VM_WARN_SPRITES_FRAME, "%u sprites en un frame; el hardware admite %u",
+                        vm_profile_frame_sprites, profile->sprites_per_frame);
+    if (top < 0) top = 0;
+    if (bottom > profile->view_h) bottom = profile->view_h;
+    if (bottom > (int)sizeof(vm_profile_line_counts)) bottom = (int)sizeof(vm_profile_line_counts);
+    for (line = top; line < bottom; line++) {
+        uint8_t count = ++vm_profile_line_counts[line];
+        if (count > profile->peak_line_sprites) profile->peak_line_sprites = count;
+        if (profile->sprites_per_line && count == profile->sprites_per_line + 1u)
+            vm_profile_warn(vm, VM_WARN_SPRITES_LINE,
+                            "%u sprites en la linea %d; el hardware muestra %u (los demas parpadean o desaparecen)",
+                            count, line, profile->sprites_per_line);
+    }
+}
+#endif
+
 static uint16_t vm_draw_entities(MacondoVM* vm, bool has_tiled, int16_t scroll_x) {
     int i;
     uint16_t limit = hal_max_sprites();
     uint16_t submitted = 0;
+    int16_t view_w = vm_view_w(vm), view_h = vm_view_h(vm);
+#if VM_HAS_PROFILE
+    /* Native render_frame submits at most MACO_MAX_ENTITIES entity sprites. */
+    if (vm->profile.enabled) {
+        vm_profile_begin_sprites();
+        if (vm->profile.max_entities < limit) limit = vm->profile.max_entities;
+    }
+#endif
     vm_cache_sprite_ready(vm);
     vm->culled_sprites = 0;
     for (i = 0; i < vm->pool_count; i++) {
@@ -1677,17 +2203,32 @@ static uint16_t vm_draw_entities(MacondoVM* vm, bool has_tiled, int16_t scroll_x
             !(vm->sprite_ready[graph >> 3] & (1u << (graph & 7)))) continue;
         x = entity->props[PROP_X];
         y = entity->props[PROP_Y];
-        if (has_tiled) x -= scroll_x;
+        if (has_tiled) {
+            x -= scroll_x;
+            y = (int16_t)(y - vm_cam_y(vm));
+        }
         /* Camera culling: never submit sprites the viewport cannot show. */
-        if (x < -VM_CULL_MARGIN || x > VM_SCREEN_WIDTH + VM_CULL_MARGIN ||
-            y < -VM_CULL_MARGIN || y > VM_SCREEN_HEIGHT + VM_CULL_MARGIN) {
+        if (x < -VM_CULL_MARGIN || x > view_w + VM_CULL_MARGIN ||
+            y < -VM_CULL_MARGIN || y > view_h + VM_CULL_MARGIN) {
             vm->culled_sprites++;
             continue;
         }
+#if VM_HAS_PROFILE
+        if (vm->profile.enabled && !has_tiled && (x >= view_w || y >= view_h) &&
+            x < VM_SCREEN_WIDTH && y < VM_SCREEN_HEIGHT) {
+            vm_profile_warn(vm, VM_WARN_OFFSCREEN,
+                            "una entidad tipo %u en (%d,%d) se ve en la pantalla 320x240 del escritorio "
+                            "pero queda fuera de la vista %dx%d del destino; usa MACONDO_SCREEN_W/H",
+                            entity->type_id, x, y, view_w, view_h);
+        }
+#endif
         if (submitted >= limit) {
             vm->culled_sprites++;
             continue;
         }
+#if VM_HAS_PROFILE
+        if (vm->profile.enabled) vm_profile_count_sprite(vm, y);
+#endif
 #ifdef MACONDO_PVS
         /* OAM uses a top-left origin; VM actors use their sprite centre. */
         if (has_tiled && (entity->type_id < 2 || entity->type_id == 2))
@@ -1707,11 +2248,14 @@ static void vm_draw_script_sprites(MacondoVM* vm, uint16_t submitted) {
     for (i=0; i<vm->frame_sprite_count; i++) {
         VmFrameDraw* draw=&vm->frame_sprites[i];
         if (!(vm->sprite_ready[draw->id >> 3] & (1u << (draw->id & 7)))) continue;
-        if (draw->x < -VM_CULL_MARGIN || draw->x > VM_SCREEN_WIDTH + VM_CULL_MARGIN ||
-            draw->y < -VM_CULL_MARGIN || draw->y > VM_SCREEN_HEIGHT + VM_CULL_MARGIN || submitted >= limit) {
+        if (draw->x < -VM_CULL_MARGIN || draw->x > vm_view_w(vm) + VM_CULL_MARGIN ||
+            draw->y < -VM_CULL_MARGIN || draw->y > vm_view_h(vm) + VM_CULL_MARGIN || submitted >= limit) {
             vm->culled_sprites++;
             continue;
         }
+#if VM_HAS_PROFILE
+        if (vm->profile.enabled) vm_profile_count_sprite(vm, draw->y);
+#endif
         hal_draw_sprite(draw->id, draw->x, draw->y, 0);
         submitted++;
         if (vm->benchmark_started && vm->benchmark_draw_calls < 65535u) vm->benchmark_draw_calls++;

@@ -6,6 +6,9 @@ ENTITY Pickup {
         if (v0 == 1) {
             graph = SPR_PICKUP_SPREAD;
         } else {
+            if (x < player_x - DESPAWN_BEHIND) {
+                destroy();
+            }
             graph = SPR_PICKUP_LIFE;
         }
     }

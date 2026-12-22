@@ -93,19 +93,21 @@ ENTITY Player {
                 if (bullet_vy > 0) {
                     shot_y = y + 12;
                 }
-                spawn(Bullet, shot_x, shot_y);
+                // Each shot needs a free entity slot (8 on GB/NES); the
+                // spread adds its two side shots only when they fit.
+                call(fire_player_bullet);
                 if (weapon == 2) {
                     if (bullet_vx == 0) {
                         bullet_vx = 1;
-                        spawn(Bullet, shot_x, shot_y);
+                        call(fire_player_bullet);
                         bullet_vx = -1;
-                        spawn(Bullet, shot_x, shot_y);
+                        call(fire_player_bullet);
                         bullet_vx = 0;
                     } else {
                         bullet_vy = bullet_vy + 1;
-                        spawn(Bullet, shot_x, shot_y);
+                        call(fire_player_bullet);
                         bullet_vy = bullet_vy - 2;
-                        spawn(Bullet, shot_x, shot_y);
+                        call(fire_player_bullet);
                         bullet_vy = bullet_vy + 1;
                     }
                     shot_timer = SPREAD_DELAY;

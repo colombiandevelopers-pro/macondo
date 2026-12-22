@@ -4,6 +4,21 @@
 //
 // Platform macros are defined by src/compiler/platform_preprocessor.h; an
 // undefined port macro evaluates to 0 inside #if.
+//
+// Built-in family and budget macros (no include needed):
+//   MACONDO_PLATFORM_BITS          8, 16, 32 or 64 (hardware family of the target)
+//   MACONDO_8BIT ... MACONDO_64BIT 1 for the family of the target, else 0
+//   platform_8_bit ... platform_64_bit, platform_bits   lowercase aliases
+//   MACONDO_MAX_ENTITIES           simultaneous entities of the native export
+//   MACONDO_ARRAY_BUDGET           script array cells of the native export
+//   MACONDO_HAS_BACKGROUND / MACONDO_HAS_SCROLL / MACONDO_HAS_SAVE
+//   MACONDO_SCREEN_W / MACONDO_SCREEN_H / MACONDO_CAM_Y   logical view
+// At run time free_entities(variable) returns the entity slots still free.
+//
+// Entity budget tiers derived from MACONDO_MAX_ENTITIES (0 = not profiled,
+// treated as tight so unknown small ports get the conservative layout).
+#define MACO_TIGHT_ENTITIES (MACONDO_MAX_ENTITIES <= 8)
+#define MACO_MEDIUM_ENTITIES (MACONDO_MAX_ENTITIES > 8 && MACONDO_MAX_ENTITIES <= 32)
 
 // --- Nano consoles (Vectrex, Intellivision, Atari 2600) --------------------
 #define MACO_VECTREX MACONDO_VECTREX

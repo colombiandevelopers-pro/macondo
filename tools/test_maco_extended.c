@@ -42,6 +42,7 @@ uint16_t hal_max_sprites(void) { return 64; }
 void hal_scroll_start(uint8_t t,uint16_t i,int16_t x,int16_t y) { (void)t;(void)i;(void)x;(void)y; }
 void hal_scroll_stop(void) {}
 void hal_scroll_draw(void) {}
+void hal_set_mode(int16_t w,int16_t h) { (void)w;(void)h; }
 int16_t hal_play_sound_handle(uint16_t id) { (void)id; return -1; }
 int16_t hal_play_music_handle(uint16_t id) { (void)id; return -1; }
 void hal_stop_sound_handle(int16_t h) { (void)h; }

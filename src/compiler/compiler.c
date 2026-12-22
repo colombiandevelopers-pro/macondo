@@ -1431,9 +1431,10 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             }
             emit(code, &code_len, ENCODE_ABC(OP_SET_RENDER_MODE, 1, 0, 0));
         } else if (strncmp(line, "sprite_limit(", 13) == 0 || strncmp(line, "culled_sprites(", 15) == 0 ||
-                   strncmp(line, "get_render_mode(", 16) == 0) {
+                   strncmp(line, "get_render_mode(", 16) == 0 || strncmp(line, "free_entities(", 14) == 0) {
             uint8_t kind = line[0] == 's' ? RENDER_INFO_SPRITE_LIMIT :
-                           line[0] == 'c' ? RENDER_INFO_CULLED : RENDER_INFO_MODE;
+                           line[0] == 'c' ? RENDER_INFO_CULLED :
+                           line[0] == 'f' ? RENDER_INFO_FREE_ENTITIES : RENDER_INFO_MODE;
             char name[32] = {0};
             const char* open = strchr(line, '(');
             if (sscanf(open + 1, " %31[^)]", name) != 1 || !strchr(open, ')')) {

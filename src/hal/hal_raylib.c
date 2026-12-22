@@ -13,6 +13,7 @@
 #define _GNU_SOURCE
 #endif
 #include "hal_gfx.h"
+#include "hal_raylib_profile.h"
 #include "raylib.h"
 #include "rlgl.h"
 #include "raymath.h"
@@ -64,11 +65,17 @@ static int script_tileset_columns;
    JSON/TSJ/tileset resources used by the native console exports. */
 #define HAL_MAX_TILED_MAPS 8
 #define HAL_TILED_MAX_CELLS 600
+#define HAL_TILED_MAX_SOLID_IDS 1024
 typedef struct {
     bool loaded;
     bool use_script_tileset;
     Texture2D texture;
     uint16_t width, height, columns;
+    uint16_t first_gid;
+    /* Tile ids (relative to first_gid) whose Tiled property "solid" is true,
+       read exactly like tools/make_native_8bit_assets.py so desktop collision
+       uses the same solid table as the console exports. */
+    uint8_t solid_ids[HAL_TILED_MAX_SOLID_IDS / 8];
     uint16_t cells[HAL_TILED_MAX_CELLS];
 } DesktopTiledMap;
 static DesktopTiledMap tiled_maps[HAL_MAX_TILED_MAPS];
@@ -161,6 +168,9 @@ static uint16_t fade_frames_left = 0;
 
 static int16_t virtual_width = 320;
 static int16_t virtual_height = 240;
+/* Target-profile simulation (macorun --profile-spec): vertical crop of the
+   640x240 tiled world, the same MACO_CAM_Y used by the native exports. */
+static int16_t profile_camera_y = 0;
 static RenderTexture2D screen_target;
 static bool screen_target_ready = false;
 
@@ -965,6 +975,13 @@ void hal_init(int16_t width, int16_t height, const char* title) {
     render_mode = HAL_RENDER_ATLAS;
 }
 
+void hal_raylib_profile(int16_t camera_y, int fps, int window_scale) {
+    profile_camera_y = camera_y;
+    if (fps >= 24 && fps <= 120) SetTargetFPS(fps);
+    if (window_scale > 1 && IsWindowReady())
+        SetWindowSize(virtual_width * window_scale, virtual_height * window_scale);
+}
+
 void hal_set_mode(int16_t width, int16_t height) {
     if (width < 160 || height < 120 || !IsWindowReady()) return;
     if (width == virtual_width && height == virtual_height) return;
@@ -1416,6 +1433,22 @@ bool hal_platform_solid(uint8_t map_id, int16_t world_x, int16_t world_y) {
             return true;
         return script_map_solid[cell_y * script_map_width + cell_x] != 0;
     }
+    /* A loaded Tiled map uses the console rule (plat_solid in the native
+       ports): the world is 640x240, outside it is solid except above the top. */
+    if (map_id < HAL_MAX_TILED_MAPS && map_id < tiled_map_count && tiled_maps[map_id].loaded) {
+        const DesktopTiledMap* map = &tiled_maps[map_id];
+        int cell_x, cell_y;
+        uint16_t gid, id;
+        if (world_x < 0 || world_x >= 640 || world_y >= 240) return true;
+        if (world_y < 0) return false;
+        cell_x = world_x >> 4;
+        cell_y = world_y >> 4;
+        if (cell_x >= map->width || cell_y >= map->height) return false;
+        gid = map->cells[cell_y * map->width + cell_x];
+        if (!gid || gid < map->first_gid) return false;
+        id = (uint16_t)(gid - map->first_gid);
+        return id < HAL_TILED_MAX_SOLID_IDS && (map->solid_ids[id >> 3] & (1u << (id & 7))) != 0;
+    }
     /* Match the example Tiled maps used by the console targets. */
     if (world_x < 0 || world_x >= 640 || world_y >= 208) return true;
     if (world_y < 0) return false;
@@ -1482,7 +1515,8 @@ void hal_draw_tilemap(int16_t scroll_x, uint8_t map_id) {
         int last = (scroll_x + virtual_width + 15) / 16;
         if (last > script_map_width) last = script_map_width;
         for (int row = 0; row < script_map_height; row++) {
-            int sy = row * 16;
+            int sy = row * 16 - profile_camera_y;
+            if (sy <= -16) continue;
             if (sy >= virtual_height) break;
             for (int column = first; column < last; column++) {
                 uint16_t tile = script_map_cells[row * script_map_width + column];
@@ -1520,9 +1554,10 @@ void hal_draw_tilemap(int16_t scroll_x, uint8_t map_id) {
     if (last > HAL_MAP_WIDTH / 16) last = HAL_MAP_WIDTH / 16;
     for (int column = first; column < last; column++) {
         int world_x = column * 16;
-        for (int world_y = 0; world_y < HAL_MAP_HEIGHT && world_y < virtual_height; world_y += 16) {
+        for (int world_y = 0; world_y < HAL_MAP_HEIGHT && world_y - profile_camera_y < virtual_height; world_y += 16) {
+            if (world_y - profile_camera_y <= -16) continue;
             if (hal_platform_solid(map_id, (int16_t)(world_x + 2), (int16_t)(world_y + 2)))
-                draw_map_cell(world_x - scroll_x, world_y);
+                draw_map_cell(world_x - scroll_x, world_y - profile_camera_y);
         }
     }
     draw_background_bands(scroll_x);
@@ -1692,6 +1727,49 @@ static void join_relative_path(char* out, size_t capacity, const char* base_file
     if (length + strlen(relative) + 1 < capacity) strcat(out, relative);
 }
 
+/* Mark the "tiles" entries of an external tileset whose properties contain
+   {"name": "solid", ..., "value": true}. Each array element is scanned as one
+   brace-balanced object, so property objects never look like tiles. */
+static void read_tileset_solid_ids(const char* tsj, uint8_t* solid_ids) {
+    const char* p = json_find_key(tsj, "tiles");
+    if (!p) return;
+    while (*p && *p != '[') p++;
+    if (*p != '[') return;
+    p++;
+    for (;;) {
+        while (*p && *p != '{' && *p != ']') p++;
+        if (*p != '{') return;
+        const char* start = p;
+        int depth = 0;
+        bool in_string = false;
+        for (; *p; p++) {
+            if (in_string) {
+                if (*p == '\\' && p[1]) p++;
+                else if (*p == '"') in_string = false;
+            } else if (*p == '"') in_string = true;
+            else if (*p == '{') depth++;
+            else if (*p == '}' && --depth == 0) { p++; break; }
+        }
+        size_t length = (size_t)(p - start);
+        char* object = (char*)malloc(length + 1);
+        if (!object) return;
+        memcpy(object, start, length);
+        object[length] = '\0';
+        int id = -1;
+        const char* solid = strstr(object, "\"solid\"");
+        if (solid && json_read_int(object, "id", &id) && id >= 0 && id < HAL_TILED_MAX_SOLID_IDS) {
+            const char* value = strstr(solid, "\"value\"");
+            if (value) {
+                value += 7;
+                while (*value == ' ' || *value == ':' || *value == '\t' || *value == '\r' || *value == '\n') value++;
+                if (!strncmp(value, "true", 4)) solid_ids[id >> 3] |= (uint8_t)(1u << (id & 7));
+            }
+        }
+        free(object);
+        if (!*p) return;
+    }
+}
+
 static void load_tiled_map(int slot, const char* path) {
     if (slot < 0 || slot >= HAL_MAX_TILED_MAPS) return;
     DesktopTiledMap* map = &tiled_maps[slot];
@@ -1727,6 +1805,12 @@ static void load_tiled_map(int slot, const char* path) {
     map->width = (uint16_t)width;
     map->height = (uint16_t)height;
     map->columns = 0;
+    {
+        int first_gid = 1;
+        map->first_gid = (json_read_int((const char*)json, "firstgid", &first_gid) &&
+                          first_gid > 0 && first_gid < 65536) ? (uint16_t)first_gid : 1u;
+    }
+    memset(map->solid_ids, 0, sizeof(map->solid_ids));
     char tsj_rel[HAL_RESOURCE_PATH];
     char tsj_path[HAL_RESOURCE_PATH];
     char image_rel[HAL_RESOURCE_PATH];
@@ -1740,6 +1824,7 @@ static void load_tiled_map(int slot, const char* path) {
             int columns = 0;
             if (json_read_int((const char*)tsj, "columns", &columns) && columns > 0)
                 map->columns = (uint16_t)columns;
+            read_tileset_solid_ids((const char*)tsj, map->solid_ids);
             if (json_read_string((const char*)tsj, "image", image_rel, sizeof(image_rel))) {
                 join_relative_path(image_path, sizeof(image_path), tsj_path, image_rel);
                 Image img = load_sprite_image(image_path);
@@ -1776,6 +1861,36 @@ static void load_tiled_map(int slot, const char* path) {
     map->loaded = true;
 }
 
+/* Overlay patches drawn over the active Tiled level (-1 = not patched). */
+#define HAL_OVERLAY_W 40
+#define HAL_OVERLAY_H 15
+static int16_t overlay_cells[HAL_OVERLAY_W * HAL_OVERLAY_H];
+static bool overlay_any = false;
+
+int16_t hal_raylib_tiled_cell(uint8_t level, int16_t tx, int16_t ty) {
+    const DesktopTiledMap* map;
+    uint16_t gid;
+    if (level >= HAL_MAX_TILED_MAPS || level >= tiled_map_count || !tiled_maps[level].loaded) return 0;
+    map = &tiled_maps[level];
+    if (tx < 0 || ty < 0 || tx >= map->width || ty >= map->height) return 0;
+    gid = map->cells[ty * map->width + tx];
+    return (int16_t)(gid < map->first_gid ? 0 : gid - map->first_gid + 1);
+}
+
+void hal_raylib_overlay_tile(int16_t tx, int16_t ty, int16_t tile) {
+    if (tile < 0) {
+        for (int i = 0; i < HAL_OVERLAY_W * HAL_OVERLAY_H; i++) overlay_cells[i] = -1;
+        overlay_any = false;
+        return;
+    }
+    if (tx < 0 || ty < 0 || tx >= HAL_OVERLAY_W || ty >= HAL_OVERLAY_H) return;
+    if (!overlay_any) {
+        for (int i = 0; i < HAL_OVERLAY_W * HAL_OVERLAY_H; i++) overlay_cells[i] = -1;
+        overlay_any = true;
+    }
+    overlay_cells[ty * HAL_OVERLAY_W + tx] = tile;
+}
+
 static bool draw_loaded_tiled_map(int16_t scroll_x, uint8_t map_id) {
     if (map_id >= HAL_MAX_TILED_MAPS || map_id >= tiled_map_count) return false;
     DesktopTiledMap* map = &tiled_maps[map_id];
@@ -1786,11 +1901,17 @@ static bool draw_loaded_tiled_map(int16_t scroll_x, uint8_t map_id) {
     int first = scroll_x > 0 ? scroll_x / 16 : 0;
     int last = (scroll_x + virtual_width + 15) / 16;
     for (int row = 0; row < map->height; row++) {
-        int sy = row * 16;
+        int sy = row * 16 - profile_camera_y;
+        if (sy <= -16) continue;
         if (sy >= virtual_height) break;
         for (int col = first; col < last; col++) {
             if (col < 0 || col >= map->width) continue;
             uint16_t gid = map->cells[row * map->width + col];
+            if (overlay_any && col < HAL_OVERLAY_W && row < HAL_OVERLAY_H &&
+                overlay_cells[row * HAL_OVERLAY_W + col] >= 0) {
+                int16_t tile = overlay_cells[row * HAL_OVERLAY_W + col];
+                gid = tile ? (uint16_t)(tile + map->first_gid - 1) : 0;
+            }
             if (!gid) continue;
             int index = (int)gid - 1;
             int tx = index % cols, ty = index / cols;

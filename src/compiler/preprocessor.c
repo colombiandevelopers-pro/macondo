@@ -20,6 +20,14 @@ typedef struct { char name[64]; char value[MAX_LINE]; } Macro;
 static Macro macros[MAX_DEFINES];
 static int macro_count;
 static int selected_port = -1;
+/* #warning diagnostics. With --strict every warning stops the build, so a
+   project cannot silently ship a reduced build (e.g. the portable fallback
+   scene) on a console. */
+static bool strict_warnings;
+static unsigned warning_total;
+
+void preprocessor_set_strict(bool strict) { strict_warnings = strict; }
+unsigned preprocessor_warning_count(void) { return warning_total; }
 
 static bool error_at(const char* file, unsigned line, const char* format, ...) {
     va_list args;
@@ -116,6 +124,7 @@ static void source_marker(FILE* out, const char* file, unsigned line) {
 bool preprocess_file(const char* filepath, FILE* out, int depth) {
     if (depth == 0) {
         macro_count = 0; memset(macros, 0, sizeof(macros));
+        warning_total = 0;
         if (selected_port >= 0) platform_macros((uint8_t)selected_port);
     }
     if (depth > 16) return error_at(filepath, 1, "Too many nested #include directives.");
@@ -224,6 +233,22 @@ bool preprocess_file(const char* filepath, FILE* out, int depth) {
                 if (id == macro_count) macro_count++;
                 memcpy(macros[id].name, name, n); macros[id].name[n] = '\0';
                 snprintf(macros[id].value, sizeof(macros[id].value), "%s", skip_space(p));
+            } else if (word(p, "warning") || word(p, "error")) {
+                bool is_error = word(p, "error");
+                const char* text = skip_space(p + (is_error ? 5 : 7));
+                char message[MAX_LINE];
+                size_t n = strlen(text);
+                /* Accept #warning "text" and #warning text. */
+                if (n >= 2 && text[0] == '"' && text[n - 1] == '"') { text++; n -= 2; }
+                if (n >= sizeof(message)) n = sizeof(message) - 1;
+                memcpy(message, text, n); message[n] = '\0';
+                if (is_error || strict_warnings) {
+                    ok = error_at(normalized, number, "%s%s", message,
+                                  is_error ? "" : " (--strict convierte las advertencias en errores)");
+                    break;
+                }
+                fprintf(stderr, "%s:%u: warning: %s\n", normalized, number, message);
+                warning_total++;
             } else { ok = error_at(normalized, number, "Unknown preprocessor directive."); break; }
         } else if (active) {
             char expanded[MAX_LINE] = ""; size_t used = 0;

@@ -49,6 +49,7 @@ FUNCTION set_mode(width, height); // changes the display mode only when the plat
 FUNCTION get_render_mode(variable_name);
 FUNCTION sprite_limit(variable_name); // per-platform sprites per frame
 FUNCTION culled_sprites(variable_name); // sprites skipped by camera culling last frame
+FUNCTION free_entities(variable_name); // entity slots spawn can still use on this target (8 on GB/NES)
 FUNCTION start_scroll(asset_type, asset_id, speed_x, speed_y); // sprite|tiled infinite layer
 FUNCTION stop_scroll();
 

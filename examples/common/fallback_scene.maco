@@ -5,6 +5,11 @@
 // comparisons, key input, spawn and optional text.  No arrays, MATH, CALL or
 // string helpers are generated here.  Layout adapts to MACONDO_SCREEN_W/H
 // using constant coordinates so direct-ASM and Nano targets stay compatible.
+//
+// Including this file means the target does NOT run the real game.  The
+// warning makes that visible in the compiler output and in the IDE;
+// `macoc --strict` turns it into an error for release builds.
+#warning "este destino compila la escena portable (common/fallback_scene.maco), no el juego completo"
 
 #if MACONDO_SCREEN_W <= 128
 #define FB_MIN_X 12

@@ -22,6 +22,8 @@
 #include "../vm/bytecode.h"
 
 bool preprocess_for_port(const char* filepath, FILE* out, uint8_t port);
+void preprocessor_set_strict(bool strict);
+unsigned preprocessor_warning_count(void);
 bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port);
 
 #define PATH_CAP 8192
@@ -264,13 +266,15 @@ int main(int argc, char** argv) {
             }
             port_name = argv[i]; explicit_port = true;
         } else if (!strcmp(argv[i], "--preprocess")) preprocess_only = true;
+        else if (!strcmp(argv[i], "--strict")) preprocessor_set_strict(true);
         else if (!input) input = argv[i];
         else if (!output) output = argv[i];
         else { fprintf(stderr, "Error: too many arguments.\n"); return 1; }
     }
     if (!input) {
         fprintf(stderr, "Usage: %s [--port windows|linux|macos|gba|genesis|snes|ps1|dreamcast|saturn|n64|jaguar|neogeo|gb|nes|gbc|sms|gg|pce|sg1000|coleco|msx|atari8|atari5200|lynx|c64|wswan|zx|cpc|apple2|bbc|vic20|atari7800|ngpc|vectrex|intv|atari2600|msdos|portmaster|wasm|gamecube|wii|nds|3ds|switch|ps2|psp|xbox|android|pcfx|3do|ti99|astrocade|loopy|channelf|odyssey2|xbox360|pc88|fmtowns|cdi|pokemini|coco|x68000|amiga|ps3|ngage|vita|vb|playdate|gw_stm32|neogeocd|segacd|atarist|sega32x] <input.maco> [output]\n"
-                        "Without an output path, P-code is saved next to the input as <name>.pcode.\n", argv[0]); return 1;
+                        "Without an output path, P-code is saved next to the input as <name>.pcode.\n"
+                        "--strict turns #warning diagnostics (for example a portable fallback build) into errors.\n", argv[0]); return 1;
     }
     char default_output[PATH_CAP];
     if (!output) {
@@ -424,6 +428,9 @@ int main(int argc, char** argv) {
     } else ok = compile_preprocessed(tmp, pcode, port);
     fclose(tmp);
     remove(preprocessed);
+    if (ok && preprocessor_warning_count())
+        fprintf(stderr, "[Compiler] %u warning(s) for %s; use --strict to reject them.\n",
+                preprocessor_warning_count(), port_name);
     if (!ok) { if (!pcode_only) remove(temporary); return 1; }
     if (pcode_only) return 0;
 

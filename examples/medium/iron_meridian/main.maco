@@ -39,6 +39,10 @@ int bullet_vy = 0;
 int pickup_kind = 0;
 int shot_x = 0;
 int shot_y = 0;
+int spawn_index = 0;      // next garrison entry of the current sector
+int next_spawn_x = 0;     // world x of that entry (GARRISON_DONE when finished)
+int garrison_spawn = 0;   // 0 = peek the entry, 1 = spawn it
+int free_slots = 0;       // free_entities() result
 
 #if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC || MACONDO_NES || MACO_TMS
 ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";

@@ -234,7 +234,8 @@ def default_settings() -> dict:
             "font_size": 11,
             "tab_width": 4, "word_wrap": False, "restore_session": True,
             "search_globs": "*.maco;*.m8t;*.h;*.hpp;*.c;*.cpp;*.json;*.xml;*.txt;*.md;*.config;*.tmx;*.tsx;*.tmj;*.tsj",
-            "search_max_kb": 2048, "export_port": "windows", "export_run_emulator": False}
+            "search_max_kb": 2048, "export_port": "windows", "export_run_emulator": False,
+            "test_profile": "desktop"}
 
 
 def load_core_catalog(config_dir: Path) -> dict:
@@ -530,6 +531,77 @@ def build_command(settings: dict, source: Path, output: Path, port: str | None =
         raise ValueError("Engine directory not found. Update Macondo > Settings.")
     args = (["--port", port] if port else []) + [str(source.resolve()), str(output.resolve())]
     return str(compiler), args, str(root)
+
+
+DESKTOP_PROFILE = "desktop"
+PROFILE_FILE = Path("cfg") / "target_profiles.json"
+
+
+def load_target_profiles(settings: dict) -> list[dict]:
+    """Target profiles written by tools/target_profiles.py (empty if missing)."""
+    data = load_json(_engine_root(settings) / PROFILE_FILE, {})
+    profiles = data.get("profiles", []) if isinstance(data, dict) else []
+    return [p for p in profiles if isinstance(p, dict) and p.get("port") and p.get("runtime_spec")]
+
+
+def find_profile(profiles: list[dict], port: str) -> dict | None:
+    return next((p for p in profiles if p.get("port") == port), None)
+
+
+def profile_label(profile: dict) -> str:
+    return (f"{profile.get('family', '?')} · {profile.get('label', profile['port'])} "
+            f"({profile.get('view_w')}x{profile.get('view_h')}, {profile.get('entities')} entidades)")
+
+
+def profile_pcode_path(source: Path, port: str) -> Path:
+    """P-code compiled with the console's #if branches, next to the source so
+    relative assets resolve exactly as in the desktop build."""
+    return source.with_name(f"{source.stem}.{port}.pcode")
+
+
+def runtime_command(settings: dict, pcode: Path, profile: dict | None = None) -> tuple[str, list[str], str]:
+    runtime = Path(settings["runtime"])
+    if not runtime.is_file():
+        raise ValueError("Runtime not found. Configure macorun in Macondo > Settings.")
+    args = ["--profile-spec", str(profile["runtime_spec"])] if profile else []
+    return str(runtime), args + [str(pcode)], str(_engine_root(settings))
+
+
+def python_executable(settings: dict) -> str:
+    """Python used by the engine tools: maco.config, then PATH, then the IDE's own."""
+    configured = _maco_config_value(_engine_root(settings), "python")
+    if configured and Path(configured).is_file():
+        return configured
+    found = shutil.which("python3" if os.name != "nt" else "python") or shutil.which("python")
+    if found:
+        return found
+    if not getattr(sys, "frozen", False):
+        return sys.executable
+    raise ValueError("Python not found. Set 'python' in maco.config.")
+
+
+def check_command(settings: dict, source: Path, ports: list[str], strict: bool = False) -> tuple[str, list[str], str]:
+    """tools/maco_check.py: translate the script for each console without SDKs."""
+    root = _engine_root(settings)
+    script = root / "tools" / "maco_check.py"
+    if not script.is_file():
+        raise ValueError(f"Missing {script}.")
+    args = [str(script), str(source.resolve()), "--compiler", str(Path(settings["compiler"]))]
+    for port in ports:
+        args += ["--port", port]
+    if strict:
+        args.append("--strict")
+    return python_executable(settings), args, str(root)
+
+
+def parity_command(settings: dict, source: Path, port: str, frames: int = 900) -> tuple[str, list[str], str]:
+    """tools/test_profile_parity.py: desktop VM vs native AOT, frame by frame."""
+    root = _engine_root(settings)
+    script = root / "tools" / "test_profile_parity.py"
+    if not script.is_file():
+        raise ValueError(f"Missing {script}.")
+    return (python_executable(settings),
+            [str(script), "--port", port, "--frames", str(frames), str(source.resolve())], str(root))
 
 
 def export_filename(source: Path, port: str) -> str:

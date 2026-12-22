@@ -1,5 +1,9 @@
 // Player and enemy projectiles.  Velocities are copied from globals at spawn
 // time so the same pair of variables can feed every direction.
+//
+// A projectile lives only while it can be on screen (SHOT_RANGE around the
+// player).  On the 8-entity consoles this is what keeps slots free for the
+// next shot; on the desktop it has the same visible behaviour.
 
 ENTITY Bullet {
     ON_CREATE {
@@ -21,6 +25,9 @@ ENTITY Bullet {
             destroy();
         }
         if (y > 236) {
+            destroy();
+        }
+        if (abs(x - player_x) > SHOT_RANGE) {
             destroy();
         }
     }
@@ -46,6 +53,9 @@ ENTITY EnemyBullet {
             destroy();
         }
         if (y > 236) {
+            destroy();
+        }
+        if (abs(x - player_x) > SHOT_RANGE) {
             destroy();
         }
         if (collision(Player)) {

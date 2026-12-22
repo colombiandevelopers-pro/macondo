@@ -76,6 +76,91 @@ typedef struct {
 #define VM_HAS_SCRIPT_MAPS 1
 #endif
 
+/* Target profile simulation (desktop only). macorun --profile-spec makes the
+   desktop VM apply the budget of a native export (tools/target_profiles.py):
+   entity slots, array cells, logical view/camera and missing features, and
+   reports every place where the console would behave differently. */
+#if defined(MACONDO_PVS) || defined(MACONDO_SGDK) || defined(MACONDO_PS1) || \
+    defined(MACONDO_GBA) || defined(MACONDO_EXPERIMENTAL_CONSOLE)
+#define VM_HAS_PROFILE 0
+#else
+#define VM_HAS_PROFILE 1
+#endif
+
+#if VM_HAS_PROFILE
+#define VM_FEATURE_STRINGS     0x0001u
+#define VM_FEATURE_BACKGROUND  0x0002u
+#define VM_FEATURE_SCROLL      0x0004u
+#define VM_FEATURE_SCRIPT_MAP  0x0008u
+#define VM_FEATURE_MAP_OVERLAY 0x0010u
+#define VM_FEATURE_SAVE        0x0020u
+#define VM_FEATURE_MODE        0x0040u
+#define VM_FEATURE_ALL         0x007Fu
+
+/* One-shot warning identifiers (bit index in VmProfile.warned). */
+enum {
+    VM_WARN_SPAWN_FULL = 0,
+    VM_WARN_ARRAY_BUDGET,
+    VM_WARN_ARRAY_RANGE,
+    VM_WARN_OFFSCREEN,
+    VM_WARN_SPRITES_LINE,
+    VM_WARN_SPRITES_FRAME,
+    VM_WARN_STRINGS,
+    VM_WARN_BACKGROUND,
+    VM_WARN_SCROLL,
+    VM_WARN_SCRIPT_MAP,
+    VM_WARN_SAVE,
+    VM_WARN_MODE,
+    VM_WARN_EVENT_CUT,
+    VM_WARN_CPU,
+    VM_WARN_COUNT
+};
+
+typedef struct {
+    bool enabled;
+    char name[16];
+    uint16_t max_entities;      /* usable pool slots (MACO_MAX_ENTITIES) */
+    uint16_t array_cells;       /* array cell budget of the export */
+    int16_t view_w, view_h;     /* MACO_VIEW_W/H */
+    int16_t cam_y;              /* MACO_CAM_Y, applied in tiled mode */
+    uint8_t hz;
+    uint8_t sprites_per_line;   /* 0 = no limit */
+    uint16_t sprites_per_frame; /* 0 = no limit */
+    uint16_t features;          /* VM_FEATURE_* */
+    uint32_t warned;
+    uint32_t frame;
+    uint16_t peak_entities;
+    uint32_t rejected_spawns;
+    uint32_t array_faults;
+    uint16_t peak_line_sprites;
+    uint16_t peak_frame_sprites;
+    /* Script cost estimate: P-code instructions executed per frame. The AOT
+       code is faster than the VM, but the count still ranks the heavy frames;
+       ops_budget is the rough per-frame figure of the target (0 = none). */
+    uint32_t frame_ops;
+    uint32_t peak_frame_ops;
+    uint32_t ops_budget;
+    uint32_t warning_count[VM_WARN_COUNT];
+} VmProfile;
+
+/* Map edits on a preloaded Tiled level without map_create(): the same sparse
+   patch table as the native overlay runtime (maco_core.c, MACO_MAP_OVERLAY),
+   40x15 cells, at most 64 patched cells. Tiles 0xFF/solid 0xFF mean "unset". */
+#define VM_OVERLAY_PATCHES 64
+typedef struct {
+    uint8_t x[VM_OVERLAY_PATCHES], y[VM_OVERLAY_PATCHES];
+    uint8_t tile[VM_OVERLAY_PATCHES], solid[VM_OVERLAY_PATCHES], event[VM_OVERLAY_PATCHES];
+    uint8_t count;
+    bool active;
+} VmMapOverlay;
+
+/* Optional desktop HAL services (NULL in headless tests). */
+typedef struct {
+    int16_t (*base_tile)(uint8_t level, int16_t tx, int16_t ty); /* Tiled cell, 0 = empty */
+    void (*overlay_tile)(int16_t tx, int16_t ty, int16_t tile);  /* tile < 0: clear all patches */
+} VmDesktopHooks;
+#endif
+
 typedef struct {
     uint32_t code[MAX_CODE_SIZE];
     PCodeHeader header;
@@ -123,6 +208,11 @@ typedef struct {
     VmNativeLibrary native_libraries[MAX_NATIVE_LIBRARIES];
     VmNativeSymbol native_symbols[MAX_NATIVE_SYMBOLS];
 #endif
+#if VM_HAS_PROFILE
+    VmProfile profile;
+    VmMapOverlay overlay;
+    VmDesktopHooks hooks;
+#endif
 } MacondoVM;
 
 void vm_init(MacondoVM* vm);
@@ -131,6 +221,15 @@ int16_t vm_spawn(MacondoVM* vm, uint8_t type_id, int16_t x, int16_t y);
 void vm_step_frame(MacondoVM* vm);
 void vm_render_frame(MacondoVM* vm);
 void vm_set_save_path(const char* path);
+#if VM_HAS_PROFILE
+/* Parse "name=gb;entities=8;arrays=64;view=160x144;cam_y=96;hz=60;spl=10;
+   sprites=40;features=text,tilemap,..." and enable the simulation. */
+bool vm_profile_configure(MacondoVM* vm, const char* spec);
+/* Static checks after vm_load_pcode (array budget). */
+void vm_profile_check_program(MacondoVM* vm);
+/* Print the session summary (peaks, rejected spawns, warnings). */
+void vm_profile_report(const MacondoVM* vm);
+#endif
 #ifdef MACONDO_NATIVE_PLUGINS
 bool vm_load_native_libraries(MacondoVM* vm, const char* game_path);
 void vm_unload_native_libraries(MacondoVM* vm);

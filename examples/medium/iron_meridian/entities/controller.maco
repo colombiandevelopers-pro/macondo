@@ -16,6 +16,7 @@ ENTITY Controller {
         }
 
         if (game_state == 1) {
+            call(stream_garrison);
 #if VIEW_W <= 176
             draw_text("LIVES", HUD_LIVES_X, HUD_ROW1_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);

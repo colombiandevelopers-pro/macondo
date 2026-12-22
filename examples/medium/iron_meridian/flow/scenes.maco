@@ -9,6 +9,25 @@ FUNCTION reserve_platform_slots() {
     spawn(SlotItem, 0, 0);
 }
 
+// Defined after reserve_platform_slots(): entity type ids follow the first
+// reference, and Player must stay type 0 (the engine platform actor).
+// Shots need a free entity slot first (8 on GB/NES, 4096 on desktop):
+// they are skipped instead of silently failing on a full pool.
+FUNCTION fire_player_bullet() {
+    free_entities(free_slots);
+    if (free_slots > 0) {
+        spawn(Bullet, shot_x, shot_y);
+    }
+}
+
+// Enemy shots keep ENEMY_SHOT_RESERVE slots for the player's own bullets.
+FUNCTION fire_enemy_bullet() {
+    free_entities(free_slots);
+    if (free_slots > ENEMY_SHOT_RESERVE) {
+        spawn(EnemyBullet, shot_x, shot_y);
+    }
+}
+
 FUNCTION draw_backdrop() {
 #if BG_CAPABLE
     draw_background(SPR_BACKDROP);
@@ -40,31 +59,146 @@ FUNCTION start_game() {
     call(start_level);
 }
 
-FUNCTION spawn_level_entities() {
+// Sector garrison, sorted by x.  garrison_spawn == 0 only reports the x of
+// entry spawn_index in next_spawn_x; garrison_spawn == 1 also creates it.
+FUNCTION garrison_entry() {
+    next_spawn_x = GARRISON_DONE;
     if (level == 0) {
-        spawn(Soldier, 144, PLAYER_Y);
-        spawn(Soldier, 304, PLAYER_Y);
-        spawn(Soldier, 448, PLAYER_Y);
-        spawn(Drone, 192, 96);
-        spawn(Drone, 400, 88);
-        spawn(Turret, 256, PLAYER_Y);
-        spawn(Turret, 488, PLAYER_Y);
-        pickup_kind = 1;
-        spawn(Pickup, 224, 160);
-        spawn(Boss, LEVEL1_BOSS_X, 120);
+        if (spawn_index == 0) {
+            next_spawn_x = 144;
+            if (garrison_spawn == 1) {
+                spawn(Soldier, 144, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 1) {
+            next_spawn_x = 192;
+            if (garrison_spawn == 1) {
+                spawn(Drone, 192, 96);
+            }
+        }
+        if (spawn_index == 2) {
+            next_spawn_x = 224;
+            if (garrison_spawn == 1) {
+                pickup_kind = 1;
+                spawn(Pickup, 224, 160);
+            }
+        }
+        if (spawn_index == 3) {
+            next_spawn_x = 256;
+            if (garrison_spawn == 1) {
+                spawn(Turret, 256, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 4) {
+            next_spawn_x = 304;
+            if (garrison_spawn == 1) {
+                spawn(Soldier, 304, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 5) {
+            next_spawn_x = 400;
+            if (garrison_spawn == 1) {
+                spawn(Drone, 400, 88);
+            }
+        }
+        if (spawn_index == 6) {
+            next_spawn_x = 448;
+            if (garrison_spawn == 1) {
+                spawn(Soldier, 448, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 7) {
+            next_spawn_x = 488;
+            if (garrison_spawn == 1) {
+                spawn(Turret, 488, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 8) {
+            next_spawn_x = LEVEL1_BOSS_X;
+            if (garrison_spawn == 1) {
+                spawn(Boss, LEVEL1_BOSS_X, 120);
+            }
+        }
     } else {
-        spawn(Soldier, 160, PLAYER_Y);
-        spawn(Soldier, 336, PLAYER_Y);
-        spawn(Soldier, 472, PLAYER_Y);
-        spawn(Drone, 216, 88);
-        spawn(Drone, 416, 112);
-        spawn(Turret, 272, PLAYER_Y);
-        spawn(Turret, 504, PLAYER_Y);
-        pickup_kind = 1;
-        spawn(Pickup, 200, 160);
-        pickup_kind = 2;
-        spawn(Pickup, 400, 144);
-        spawn(Boss, LEVEL2_BOSS_X, 120);
+        if (spawn_index == 0) {
+            next_spawn_x = 160;
+            if (garrison_spawn == 1) {
+                spawn(Soldier, 160, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 1) {
+            next_spawn_x = 200;
+            if (garrison_spawn == 1) {
+                pickup_kind = 1;
+                spawn(Pickup, 200, 160);
+            }
+        }
+        if (spawn_index == 2) {
+            next_spawn_x = 216;
+            if (garrison_spawn == 1) {
+                spawn(Drone, 216, 88);
+            }
+        }
+        if (spawn_index == 3) {
+            next_spawn_x = 272;
+            if (garrison_spawn == 1) {
+                spawn(Turret, 272, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 4) {
+            next_spawn_x = 336;
+            if (garrison_spawn == 1) {
+                spawn(Soldier, 336, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 5) {
+            next_spawn_x = 400;
+            if (garrison_spawn == 1) {
+                pickup_kind = 2;
+                spawn(Pickup, 400, 144);
+            }
+        }
+        if (spawn_index == 6) {
+            next_spawn_x = 416;
+            if (garrison_spawn == 1) {
+                spawn(Drone, 416, 112);
+            }
+        }
+        if (spawn_index == 7) {
+            next_spawn_x = 472;
+            if (garrison_spawn == 1) {
+                spawn(Soldier, 472, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 8) {
+            next_spawn_x = 504;
+            if (garrison_spawn == 1) {
+                spawn(Turret, 504, PLAYER_Y);
+            }
+        }
+        if (spawn_index == 9) {
+            next_spawn_x = LEVEL2_BOSS_X;
+            if (garrison_spawn == 1) {
+                spawn(Boss, LEVEL2_BOSS_X, 120);
+            }
+        }
+    }
+}
+
+// One garrison entry per frame at most, when it is about to enter the view
+// and the target still has slots left after the bullet reserve.
+FUNCTION stream_garrison() {
+    garrison_spawn = 0;
+    call(garrison_entry);
+    if (next_spawn_x < GARRISON_DONE) {
+        if (next_spawn_x <= player_x + SPAWN_AHEAD) {
+            free_entities(free_slots);
+            if (free_slots > DIRECTOR_RESERVE) {
+                garrison_spawn = 1;
+                call(garrison_entry);
+                spawn_index += 1;
+            }
+        }
     }
 }
 
@@ -100,7 +234,8 @@ FUNCTION start_level() {
     level_number = level + 1;
     call(draw_backdrop);
     spawn(Player, level_start_x, PLAYER_Y);
-    call(spawn_level_entities);
+    player_x = level_start_x;
+    spawn_index = 0;   // the Controller streams the garrison in (stream_garrison)
 }
 
 FUNCTION next_level() {

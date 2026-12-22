@@ -15,16 +15,17 @@ import sys
 
 from PySide6.QtCore import QDir, QFileInfo, QProcess, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence, QTextCursor
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QDialog, QDockWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QDockWidget,
                                QFileDialog, QFileIconProvider, QFileSystemModel, QInputDialog, QLabel,
                                QMainWindow, QMenu, QMessageBox, QPlainTextEdit,
                                QTabWidget, QToolBar, QTreeView, QTreeWidgetItem)
 
 from . import __version__
-from .core import (APP_NAME, AUDIO_SUFFIXES, CONFIG_DIR, IDE_ROOT, IMAGE_SUFFIXES, PORTS, TEXT_SUFFIXES,
-                   TextFile, atomic_write, build_command, decode_text, default_settings,
-                   emulator_command, export_filename, load_core_catalog, load_retrobat_catalog,
-                   load_json, replace_matches, save_json, port_label)
+from .core import (APP_NAME, AUDIO_SUFFIXES, CONFIG_DIR, DESKTOP_PROFILE, IDE_ROOT, IMAGE_SUFFIXES, PORTS,
+                   TEXT_SUFFIXES, TextFile, atomic_write, build_command, check_command, decode_text,
+                   default_settings, emulator_command, export_filename, find_profile, load_core_catalog,
+                   load_retrobat_catalog, load_json, load_target_profiles, parity_command, profile_label,
+                   profile_pcode_path, replace_matches, runtime_command, save_json, port_label)
 from .audio import AudioPlayer
 from .editor import CodeEditor, ImageViewer
 from .export import ExportDialog
@@ -222,6 +223,14 @@ class MainWindow(QMainWindow):
         self.stop_action = self.action(menu, "Stop Build / Run", self.stop_process, "Shift+F5")
         self.stop_action.setEnabled(False)
         menu.addSeparator()
+        # Target profiles: run the game on the desktop with the limits of a
+        # console, and check it before exporting (no console SDK needed).
+        self.check_action = self.action(menu, "Check Script for Test Profile", lambda: self.check_source(), "Ctrl+F7")
+        self.check_all_action = self.action(menu, "Check Script for All Profiles", lambda: self.check_source(every=True))
+        self.parity_action = self.action(menu, "Compare Desktop vs Console (frame by frame)",
+                                         lambda: self.compare_source(), "Ctrl+Shift+F7")
+        self.export_actions += [self.check_action, self.check_all_action, self.parity_action]
+        menu.addSeparator()
         self.action(menu, "Settings…", self.open_settings)
         self.action(menu, "Open Engine Configuration", self.open_engine_config)
         self.action(menu, "Open Build Documentation", lambda: self.open_file(Path(self.settings["engine_root"]) / "BUILDING.md"))
@@ -238,6 +247,38 @@ class MainWindow(QMainWindow):
         toolbar.addSeparator()
         for action in (self.compile_action, self.run_action, self.export_action, self.stop_action):
             toolbar.addAction(action)
+        toolbar.addSeparator()
+        toolbar.addWidget(QLabel(" Test profile: "))
+        self.profile_combo = QComboBox()
+        self.profile_combo.setObjectName("test_profile")
+        self.profile_combo.setToolTip(
+            "Compile and Run (F5) uses this profile: the console's #if branches and assets,\n"
+            "its entity cap, screen size, camera and frame rate. Warnings appear in Build Output.")
+        self.populate_profiles()
+        self.profile_combo.currentIndexChanged.connect(self.profile_changed)
+        toolbar.addWidget(self.profile_combo)
+        toolbar.addAction(self.check_action)
+
+    def populate_profiles(self):
+        self.target_profiles = load_target_profiles(self.settings)
+        self.profile_combo.blockSignals(True)
+        self.profile_combo.clear()
+        self.profile_combo.addItem("Desktop (no limits)", DESKTOP_PROFILE)
+        for profile in self.target_profiles:
+            self.profile_combo.addItem(profile_label(profile), profile["port"])
+        wanted = self.settings.get("test_profile", DESKTOP_PROFILE)
+        index = self.profile_combo.findData(wanted)
+        self.profile_combo.setCurrentIndex(index if index >= 0 else 0)
+        self.profile_combo.blockSignals(False)
+
+    def profile_changed(self, _index):
+        self.settings["test_profile"] = self.profile_combo.currentData() or DESKTOP_PROFILE
+        save_json(self.config_dir / "settings.json", self.settings)
+        self.update_status()
+
+    def current_profile(self):
+        port = self.settings.get("test_profile", DESKTOP_PROFILE)
+        return None if port == DESKTOP_PROFILE else find_profile(self.target_profiles, port)
 
     def editors(self):
         return [self.tabs.widget(i) for i in range(self.tabs.count()) if isinstance(self.tabs.widget(i), CodeEditor)]
@@ -757,13 +798,54 @@ class MainWindow(QMainWindow):
             source = self.prepare_source(source)
             if source is None:
                 return
-            output = source.with_suffix(".pcode")
-            program, args, cwd = build_command(self.settings, source, output)
+            profile = self.current_profile()
+            if profile:
+                # Same #if branches, assets and P-code as the console export;
+                # macorun then applies the console limits (--profile-spec).
+                output = profile_pcode_path(source, profile["port"])
+                program, args, cwd = build_command(self.settings, source, output, profile["port"])
+            else:
+                output = source.with_suffix(".pcode")
+                program, args, cwd = build_command(self.settings, source, output)
             output.parent.mkdir(parents=True, exist_ok=True)
-            callback = (lambda: self.run_pcode(output)) if run else None
+            callback = (lambda: self.run_pcode(output, profile)) if run else None
             self.start_process(program, args, cwd, callback)
         except (OSError, ValueError) as error:
             self.error("Cannot compile", error)
+
+    def check_source(self, every=False, source=None):
+        """Translate the script for the console(s) like the exporter, without SDKs."""
+        try:
+            source = self.prepare_source(source)
+            if source is None:
+                return
+            profile = self.current_profile()
+            if every:
+                ports = [p["port"] for p in self.target_profiles]
+            elif profile:
+                ports = [profile["port"]]
+            else:
+                ports = ["8-bit", "16-bit"]  # desktop selected: check the tightest families
+            if not ports:
+                raise ValueError("No target profiles found (cfg/target_profiles.json).")
+            program, args, cwd = check_command(self.settings, source, ports)
+            self.start_process(program, args, cwd)
+        except (OSError, ValueError) as error:
+            self.error("Cannot check script", error)
+
+    def compare_source(self, source=None):
+        """Run the desktop VM and the native AOT core side by side on the same input."""
+        try:
+            source = self.prepare_source(source)
+            if source is None:
+                return
+            profile = self.current_profile()
+            if not profile:
+                raise ValueError("Select a console in 'Test profile' first.")
+            program, args, cwd = parity_command(self.settings, source, profile["port"])
+            self.start_process(program, args, cwd)
+        except (OSError, ValueError) as error:
+            self.error("Cannot compare", error)
 
     def export_dialog(self, source=None):
         """Ask for the console and destination in one modal dialog, then export."""
@@ -834,12 +916,13 @@ class MainWindow(QMainWindow):
         if not started:
             self.error("Cannot run emulator", f"The emulator could not start: {program}")
 
-    def run_pcode(self, path):
-        runtime = Path(self.settings["runtime"])
-        if not runtime.is_file():
-            self.error("Cannot run", "Runtime not found. Configure macorun in Macondo > Settings.")
+    def run_pcode(self, path, profile=None):
+        try:
+            program, args, cwd = runtime_command(self.settings, Path(path), profile)
+        except ValueError as error:
+            self.error("Cannot run", error)
             return
-        self.start_process(str(runtime), [str(path)], self.settings["engine_root"], clear=False)
+        self.start_process(program, args, cwd, clear=False)
 
     def set_process_busy(self, busy):
         for action in [self.compile_action, self.run_action] + self.export_actions:

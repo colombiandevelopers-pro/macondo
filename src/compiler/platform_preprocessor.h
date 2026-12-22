@@ -48,6 +48,59 @@ static const uint16_t platform_screen_h[] = {
     208, 240, 224, 240, 240,
     224, 224, 200, 224
 };
+/* Hardware family of each port (MACONDO_PLATFORM_BITS, MACONDO_8BIT...).
+   It is the class of limits the game must respect, which is not always the
+   CPU word size: Dreamcast is grouped with the 64-bit generation, Jaguar with
+   the 32-bit one, and NGPC with the 8-bit handhelds. Mirrored by the
+   "family" of tools/target_profiles.py (checked by test_target_profiles.py). */
+static const uint8_t platform_bits[] = {
+    64, 64, 64, 32, 16, 16, 32, 64,          /* WINDOWS LINUX MACOS GBA GENESIS SNES PS1 DREAMCAST */
+    32, 64, 32, 16, 8, 8, 8, 8, 8, 8, 8, 8,  /* SATURN N64 JAGUAR NEOGEO GB NES GBC SMS GG PCE SG1000 COLECO */
+    8, 8, 8, 8, 8, 16,                       /* MSX ATARI8 ATARI5200 LYNX C64 WSWAN */
+    8, 8, 8, 8, 8, 8, 8,                     /* ZX CPC APPLE2 BBC VIC20 ATARI7800 NGPC */
+    8, 16, 8, 32, 64, 32,                    /* VECTREX INTV ATARI2600 MSDOS PORTMASTER WASM */
+    32, 32, 32, 32, 64,                      /* GAMECUBE WII NDS 3DS SWITCH */
+    64, 32, 32, 64,                          /* PS2 PSP XBOX ANDROID */
+    32, 32, 16, 8, 32, 8, 8,                 /* PCFX 3DO TI99 ASTROCADE LOOPY CHANNELF ODYSSEY2 */
+    64, 8, 32, 16,                           /* XBOX360 PC88 FMTOWNS CDI */
+    8, 8, 16, 32, 64,                        /* POKEMINI COCO X68000 AMIGA(AGA) PS3 */
+    32, 32, 32, 32, 32,                      /* NGAGE VITA VB PLAYDATE GW_STM32 */
+    16, 16, 16, 32                           /* NEOGEOCD SEGACD ATARIST SEGA32X */
+};
+_Static_assert(sizeof(platform_bits) == sizeof(platform_names) / sizeof(platform_names[0]),
+               "platform_bits must have one entry per platform name");
+
+/* Native export budgets (MACO_MAX_ENTITIES and the array-cell limit passed to
+   the AOT translator), mirrored from tools/target_profiles.py; the test
+   tools/test_target_profiles.py keeps both tables in sync. 0 = not profiled. */
+typedef struct { uint8_t port; uint16_t entities; uint16_t array_cells; uint8_t cam_y; } PlatformBudget;
+static const PlatformBudget platform_budgets[] = {
+    {0, 4096, 4096, 0}, {1, 4096, 4096, 0}, {2, 4096, 4096, 0},
+    {3, 32, 4096, 80},   /* GBA */
+    {4, 32, 1024, 16},   /* Genesis */
+    {5, 32, 4096, 0},    /* SNES */
+    {6, 80, 4096, 0},    /* PS1 */
+    {7, 32, 4096, 0},    /* Dreamcast */
+    {8, 32, 4096, 0},    /* Saturn */
+    {9, 32, 4096, 0},    /* N64 */
+    {10, 32, 4096, 0},   /* Jaguar */
+    {11, 32, 512, 0},    /* Neo Geo */
+    {12, 8, 64, 96},     /* GB */
+    {13, 8, 64, 0},      /* NES */
+    {14, 8, 64, 96},     /* GBC */
+    {15, 8, 64, 48},     /* SMS */
+    {16, 8, 64, 96},     /* GG */
+    {17, 8, 64, 16},     /* PCE */
+    {18, 8, 64, 48},     /* SG-1000 */
+    {19, 8, 64, 48},     /* ColecoVision */
+    {20, 8, 512, 48},    /* MSX */
+    {32, 8, 64, 88},     /* NGPC */
+};
+static const PlatformBudget* platform_budget(uint8_t port) {
+    for (unsigned i = 0; i < sizeof(platform_budgets) / sizeof(platform_budgets[0]); i++)
+        if (platform_budgets[i].port == port) return &platform_budgets[i];
+    return NULL;
+}
 static int macro_index(const char* name) {
     for (int i = 0; i < macro_count; i++) if (!strcmp(macros[i].name, name)) return i;
     return -1;
@@ -102,6 +155,38 @@ static void platform_macros(uint8_t port) {
             port == 15 /* SMS */ || port == 16 /* GG */ || port == 18 /* SG-1000 */ ||
             port == 19 /* ColecoVision */ || port == 20 /* MSX */ || port == 24 /* C64 */ ||
             port == 25 /* WonderSwan */ || port == 26 /* ZX Spectrum */ || port == 32 /* NGPC */);
+    /* Hardware family: #if MACONDO_8BIT, #if platform_16_bit, or ranges such as
+       #if MACONDO_PLATFORM_BITS >= 32. Exactly one family macro is 1. */
+    {
+        unsigned bits = port < sizeof(platform_bits) ? platform_bits[port] : 64;
+        builtin("MACONDO_PLATFORM_BITS", bits);
+        builtin("MACONDO_8BIT", bits == 8);
+        builtin("MACONDO_16BIT", bits == 16);
+        builtin("MACONDO_32BIT", bits == 32);
+        builtin("MACONDO_64BIT", bits == 64);
+        builtin("platform_8_bit", bits == 8);
+        builtin("platform_16_bit", bits == 16);
+        builtin("platform_32_bit", bits == 32);
+        builtin("platform_64_bit", bits == 64);
+        builtin("platform_bits", bits);
+    }
+    /* Budget of the native export, so one script can scale itself to the
+       target: #if MACONDO_MAX_ENTITIES <= 8 ... (0 means "not profiled"). */
+    {
+        const PlatformBudget* budget = platform_budget(port);
+        builtin("MACONDO_MAX_ENTITIES", budget ? budget->entities : 0);
+        builtin("MACONDO_ARRAY_BUDGET", budget ? budget->array_cells : 0);
+        builtin("MACONDO_CAM_Y", budget ? budget->cam_y : 0);
+    }
+    /* Same rules as examples/common/platform_caps.maco (MACO_BACKGROUND,
+       MACO_SCROLL) and the "save" capability of the native exporters. */
+    builtin("MACONDO_HAS_BACKGROUND", port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 ||
+            port == 9 || (port >= 36 && port != 72));
+    builtin("MACONDO_HAS_SCROLL", port <= 2 || port == 7 || port == 8 || port == 9 || port == 11 ||
+            (port >= 36 && port != 53 && port != 54 && port != 72));
+    /* Genesis (4) and Jaguar (10) exports have no "save" capability; the
+       8-bit ports keep save_var/restore_var in RAM only. */
+    builtin("MACONDO_HAS_SAVE", port <= 3 || (port >= 5 && port <= 9) || port == 11 || port >= 36);
 }
 
 typedef struct { const char* p; bool ok; unsigned depth; } IfExpr;

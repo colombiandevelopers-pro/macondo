@@ -119,7 +119,7 @@ static const SyntaxBuiltin syntax_builtins[] = {
     {"clear_scene",0,0},{"destroy_all_entities",0,0},{"destroy_entities",1,1},{"clear_tilemap",0,0},
     {"clear_background",0,0},{"set_mode",2,2},{"stop_sound_effects",0,0},{"stop_music",0,1},{"stop_sound",1,1},
     {"pause_sound",1,1},{"pause_music",1,1},{"benchmark_metrics",3,3},{"set_render_mode",1,1},
-    {"sprite_limit",1,1},{"culled_sprites",1,1},{"get_render_mode",1,1},{"start_scroll",4,4},
+    {"sprite_limit",1,1},{"culled_sprites",1,1},{"get_render_mode",1,1},{"free_entities",1,1},{"start_scroll",4,4},
     {"stop_scroll",0,0},{"set_tilemap",1,1},{"set_font",1,1},{"draw_background",1,2},
     {"set_fade_color",3,3},{"fade_in",1,1},{"fade_out",1,1},
     {"set_text_color",1,1},{"set_position",2,2},{"draw_text",3,3},{"draw_text_score",3,3},

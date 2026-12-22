@@ -7,6 +7,7 @@
 
 #include "vm.h"
 #include "../hal/hal_gfx.h"
+#include "../hal/hal_raylib_profile.h"
 #include "raylib.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -462,10 +463,42 @@ static FILE* open_embedded_pcode(const char* executable) {
     return NULL;
 }
 
+static void print_runtime_usage(const char* program) {
+    printf("Usage: %s [--profile-spec SPEC] [--profile-scale N] [--frames N] [game.pcode]\n"
+           "  --profile-spec  simulate a native export, e.g. \"name=gb;entities=8;arrays=64;"
+           "view=160x144;cam_y=96;hz=60;spl=10;sprites=40;features=text,tilemap\"\n"
+           "                  (python tools/target_profiles.py --spec gb prints the spec of a port)\n"
+           "  --profile-scale integer window zoom of the simulated screen (default 3)\n"
+           "  --frames        quit after N frames (automated runs)\n", program);
+}
+
 int main(int argc, char** argv) {
-    const char* pcode_file = (argc > 1) ? argv[1] : NULL;
-    MacondoVM vm;
+    const char* pcode_file = NULL;
+    const char* profile_spec = NULL;
+    int profile_scale = 3;
+    long frame_limit = 0;
+    static MacondoVM vm; /* ~MBs on desktop: keep it off the stack */
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--profile-spec") && i + 1 < argc) profile_spec = argv[++i];
+        else if (!strcmp(argv[i], "--profile-scale") && i + 1 < argc) profile_scale = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frame_limit = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { print_runtime_usage(argv[0]); return 0; }
+        else if (argv[i][0] == '-' && argv[i][1] == '-') {
+            fprintf(stderr, "[Runtime] Unknown option: %s\n", argv[i]);
+            print_runtime_usage(argv[0]);
+            return 2;
+        } else if (!pcode_file) pcode_file = argv[i];
+    }
+    if (profile_scale < 1) profile_scale = 1;
+    if (profile_scale > 6) profile_scale = 6;
     vm_init(&vm);
+    if (profile_spec && !vm_profile_configure(&vm, profile_spec)) {
+        fprintf(stderr, "[Runtime] Invalid --profile-spec: %s\n", profile_spec);
+        return 2;
+    }
+    /* Map edits on a Tiled level without map_create() (8-bit overlay ports). */
+    vm.hooks.base_tile = hal_raylib_tiled_cell;
+    vm.hooks.overlay_tile = hal_raylib_overlay_tile;
 
     bool loaded = false;
     bool embedded_game = false;
@@ -515,15 +548,30 @@ int main(int argc, char** argv) {
             hal_register_asset(asset->id, asset->type, asset->path);
     }
 
-    hal_init(320, 240, "Macondo Game Engine - Portable Executable");
+    if (vm.profile.enabled) {
+        char title[96];
+        snprintf(title, sizeof(title), "Macondo - perfil %s (%dx%d, %u entidades)",
+                 vm.profile.name, vm.profile.view_w, vm.profile.view_h, vm.profile.max_entities);
+        vm_profile_check_program(&vm);
+        hal_init(vm.profile.view_w, vm.profile.view_h, title);
+        hal_raylib_profile(vm.profile.cam_y, vm.profile.hz, profile_scale);
+    } else {
+        if (vm.header.port > PCODE_PORT_MACOS)
+            printf("[Runtime] Nota: este P-code se compilo para una consola (puerto %u). Para probarlo con "
+                   "sus limites usa --profile-spec (el IDE lo hace al elegir un perfil).\n", vm.header.port);
+        hal_init(320, 240, "Macondo Game Engine - Portable Executable");
+    }
 
     /* The game owns the ESC action key (X on desktop fire layouts).  Window
        close and the desktop's Escape quit shortcut are handled by
        hal_should_close() instead of consuming HAL_KEY_ESC here. */
+    long frames = 0;
     while (!hal_should_close()) {
         vm_step_frame(&vm);
         vm_render_frame(&vm);
+        if (frame_limit > 0 && ++frames >= frame_limit) break;
     }
+    vm_profile_report(&vm);
 
     hal_shutdown();
 #ifdef MACONDO_NATIVE_PLUGINS

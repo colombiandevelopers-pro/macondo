@@ -832,8 +832,14 @@ static void change_level(uint8_t p) {
             maco_active[i] = 0;
         }
     }
+#if !defined(MACO_ENABLE_LEGACY_COINS) || MACO_ENABLE_LEGACY_COINS
+    /* vm_spawn ignores undeclared types; spawning them here created ghost
+       entities that only took slots on the console. */
     for (slot = 0; slot < 3; ++slot)
         maco_spawn(2, coin_positions[level & 1][slot][0], coin_positions[level & 1][slot][1]);
+#else
+    (void)slot;
+#endif
 }
 
 #ifdef __CC65__

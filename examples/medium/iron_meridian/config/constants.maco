@@ -92,6 +92,35 @@
 #define LEVEL1_CHECKPOINT 320
 #define LEVEL2_CHECKPOINT 320
 
+// Entity budget.  The garrison streams in as the camera approaches and
+// leaves when it falls far behind, and bullets live only inside the view, so
+// the same rules fit the 8 entity slots of GB/NES/SMS and the 4096 of the
+// desktop.  Spawns check free_entities() first: on small targets enemies,
+// player shots and enemy shots each keep a slot reserve instead of failing
+// silently (desktop: plenty of free slots, the reserves never matter).
+#define SPAWN_AHEAD (VIEW_W / 2 + 24)
+#define DESPAWN_BEHIND (VIEW_W + 32)
+#define SHOT_RANGE (VIEW_W / 2 + 16)
+#define GARRISON_DONE 30000
+#if MACO_TIGHT_ENTITIES
+#define DIRECTOR_RESERVE 2
+#define ENEMY_SHOT_RESERVE 1
+#else
+#define DIRECTOR_RESERVE 0
+#define ENEMY_SHOT_RESERVE 0
+#endif
+// Enemies open fire only when they can be on screen (desktop keeps 150 px).
+#if VIEW_W <= 176
+#define SOLDIER_RANGE 96
+#define TURRET_RANGE 104
+#elif VIEW_W <= 256
+#define SOLDIER_RANGE 136
+#define TURRET_RANGE 144
+#else
+#define SOLDIER_RANGE 150
+#define TURRET_RANGE 180
+#endif
+
 #if VIEW_W <= 176
 #define HUD_ROW1_Y 4
 #define HUD_ROW2_Y 12

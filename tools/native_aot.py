@@ -240,6 +240,9 @@ def feature_defines(translator):
         'BENCHMARK': 'BENCHMARK_METRICS' in ops,
         'RENDER_MODE': used('SET_RENDER_MODE', 'RENDER_INFO'),
         'TILEMAP': used('SET_TILEMAP', 'CLEAR_TILEMAP'),
+        # The legacy platform level change respawns type-2 "coins"; like the
+        # VM, never create an entity of a type the script does not declare.
+        'LEGACY_COINS': program is None or (len(program.blueprints) > 2 and bool(program.blueprints[2][2])),
     }
     return ''.join(f'#define MACO_ENABLE_{name} {1 if enabled else 0}\n'
                    for name, enabled in features.items())
@@ -1024,6 +1027,8 @@ class Translator:
         if name == 'RENDER_INFO':
             if self.var_kind(a, ip) == VAR_STRING:
                 return ';'
+            if b == 3:  # RENDER_INFO_FREE_ENTITIES: free_entities()
+                return f'maco_v{a} = (int16_t)(MACO_MAX_ENTITIES - maco_active_count());'
             if not self.full_features():
                 if b == 0:
                     return f'maco_v{a} = MACO_MAX_ENTITIES;'
