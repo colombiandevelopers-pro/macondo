@@ -1,0 +1,347 @@
+/* Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2 */
+
+/* Bandai Pippin native backend (PowerPC 603, bare game image).
+ *
+ * The game runs straight from the boot blocks of tools/pippin/boot.S: no
+ * Mac OS, no Toolbox calls. It only reads what the ROM keeps in low memory
+ * and drives the hardware itself.
+ *
+ * The game draws into a 320x240 RGBA5551 RAM canvas with the shared
+ * rasteriser. present() doubles every dirty rectangle into the screen the
+ * ROM set up (the main GDevice's PixMap: 640x480 on the Taos video): at
+ * 16 bpp the pixels are written as x555 directly, at 8 bpp through a
+ * 32K-entry table built from the device colour table. Frames are paced on
+ * the ROM tick count (60.15 Hz, low memory Ticks). Keys come from the ROM's
+ * key map (low memory KeyMap: arrow keys, Space/Z/X fire, Return, Esc) and
+ * the AppleJack pad from the state the boot code's ADB service routine
+ * stores (see machine.h). GPL-2.0. */
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+#include "../common/console_backend.h"
+#include "../common/console_assets.h"
+#include "../common/raster.h"
+#include "../../hal/hal_gfx.h"
+#include "game_console_font.h"
+#include "machine.h"
+
+#define CANVAS_W 320u
+#define CANVAS_H 240u
+#define MAX_DIRTY 32
+
+typedef struct { int16_t x0, y0, x1, y1; } DirtyRect;
+
+static uint16_t canvas[CANVAS_W * CANVAS_H] __attribute__((aligned(32)));
+static uint8_t clut_lut[32768];
+static DirtyRect dirty_cur[MAX_DIRTY], dirty_prev[MAX_DIRTY];
+static uint8_t cur_count, prev_count;
+static uint16_t frame_clock;
+static uint8_t *screen_base;
+static uint32_t screen_row;
+static int16_t screen_depth, screen_w, screen_h, origin_x, origin_y;
+static uint32_t last_tick;
+
+static uint16_t rd16(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
+static uint32_t rd32(const uint8_t *p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
+static void read_screen(void) {
+    uint8_t **gd = (uint8_t **)(uintptr_t)LM_U32(LM_MAIN_DEVICE);
+    if (!gd || !*gd) return;
+    uint8_t **pm = *(uint8_t ***)(*gd + GD_PMAP);
+    uint8_t *pix = *pm;
+    screen_base = (uint8_t *)(uintptr_t)rd32(pix + PM_BASEADDR);
+    screen_row = rd16(pix + PM_ROWBYTES) & 0x3FFFu;
+    screen_h = (int16_t)(rd16(pix + PM_BOUNDS + 4) - rd16(pix + PM_BOUNDS));
+    screen_w = (int16_t)(rd16(pix + PM_BOUNDS + 6) - rd16(pix + PM_BOUNDS + 2));
+    screen_depth = (int16_t)rd16(pix + PM_PIXELSIZE);
+    origin_x = screen_w > 640 ? (int16_t)((screen_w - 640) / 2) : 0;
+    origin_y = screen_h > 480 ? (int16_t)((screen_h - 480) / 2) : 0;
+    if (screen_depth == 8) {
+        /* Nearest colour-table entry for each of the 32x32x32 canvas colours,
+           searched on a 8x8x8 grid and expanded (the system CLUT is a 6x6x6
+           cube plus ramps, so the grid loses nothing visible). */
+        uint8_t **table = *(uint8_t ***)(pix + PM_TABLE);
+        const uint8_t *ct = *table;
+        unsigned entries = (unsigned)rd16(ct + 6) + 1u;
+        static uint8_t grid[512];
+        if (entries > 256) entries = 256;
+        for (unsigned c = 0; c < 512; c++) {
+            int r = (int)((c >> 6) & 7) * 255 / 7, g = (int)((c >> 3) & 7) * 255 / 7, b = (int)(c & 7) * 255 / 7;
+            unsigned best = 0, best_d = 0xFFFFFFFFu;
+            for (unsigned i = 0; i < entries; i++) {
+                const uint8_t *e = ct + 8 + i * 8;
+                int dr = r - e[2], dg = g - e[4], db = b - e[6];
+                unsigned d = (unsigned)(dr * dr + dg * dg + db * db);
+                if (d < best_d) { best_d = d; best = i; }   /* device CLUT: index = position */
+            }
+            grid[c] = (uint8_t)best;
+        }
+        for (unsigned p = 0; p < 32768u; p++) {
+            unsigned r = (p >> 10) & 31, g = (p >> 5) & 31, b = p & 31;
+            clut_lut[p] = grid[((r * 7 + 15) / 31) << 6 | ((g * 7 + 15) / 31) << 3 | ((b * 7 + 15) / 31)];
+        }
+    }
+}
+
+static void clear_screen(void) {
+    if (!screen_base) return;
+    uint8_t fill = screen_depth == 8 ? clut_lut[0] : 0;
+    unsigned bytes = (unsigned)screen_w * (unsigned)(screen_depth / 8);
+    for (int y = 0; y < screen_h; y++) memset(screen_base + (uint32_t)y * screen_row, fill, bytes);
+}
+
+/* ---- AppleJack pad -------------------------------------------------------
+ * The boot code (tools/pippin/boot.S) switches the AppleJack from mouse mode
+ * to its own protocol (ADB handler 0x46) and installs an ADB service routine
+ * that copies every report into maco_pippin_pad: the mouse byte (bit 7 =
+ * triggers) and the 16 pad buttons, active low. */
+#define AJ_BLUE 8
+#define AJ_YELLOW 9
+#define AJ_UP 10
+#define AJ_LEFT 11
+#define AJ_RIGHT 12
+#define AJ_DOWN 13
+#define AJ_RED 14
+#define AJ_GREEN 15
+#define AJ_FRONT_LEFT 0
+#define AJ_FRONT_MIDDLE 1
+#define AJ_FRONT_RIGHT 2
+
+/* Written by the boot code's ADB service routine (see machine.h). */
+PippinPad maco_pippin_pad __attribute__((aligned(4)));
+
+static uint16_t pad_buttons(void) {
+    return (uint16_t)~(((unsigned)maco_pippin_pad.buttons_hi << 8) | maco_pippin_pad.buttons_lo);
+}
+
+static int pad_triggers(void) { return (maco_pippin_pad.mouse & 0x80) ? 0 : 1; }
+
+void maco_run(void);
+
+void maco_pippin_main(const PippinBootInfo *info) {
+    (void)info;
+    read_screen();
+    maco_run();
+    /* The game owns the machine: there is nothing to return to. */
+    for (;;) { }
+}
+
+void console_video_init(void) {
+    memset(canvas, 0, sizeof(canvas));
+    cur_count = prev_count = 0;
+    frame_clock = 0;
+    if (!screen_base) read_screen();
+    clear_screen();
+    last_tick = LM_U32(LM_TICKS);
+}
+
+void console_video_shutdown(void) { }
+
+void console_video_dirty(int16_t x, int16_t y, uint16_t w, uint16_t h) {
+    int x0 = x, y0 = y, x1 = (int)x + (int)w, y1 = (int)y + (int)h;
+    unsigned i;
+    if (x1 <= 0 || y1 <= 0 || x0 >= (int)CANVAS_W || y0 >= (int)CANVAS_H) return;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (int)CANVAS_W) x1 = (int)CANVAS_W;
+    if (y1 > (int)CANVAS_H) y1 = (int)CANVAS_H;
+    for (i = 0; i < cur_count; i++) {
+        DirtyRect *r = &dirty_cur[i];
+        if (x0 <= r->x1 && x1 >= r->x0 && y0 <= r->y1 && y1 >= r->y0) {
+            if (x0 < r->x0) r->x0 = (int16_t)x0;
+            if (y0 < r->y0) r->y0 = (int16_t)y0;
+            if (x1 > r->x1) r->x1 = (int16_t)x1;
+            if (y1 > r->y1) r->y1 = (int16_t)y1;
+            return;
+        }
+    }
+    if (cur_count >= MAX_DIRTY) {
+        dirty_cur[0].x0 = 0; dirty_cur[0].y0 = 0;
+        dirty_cur[0].x1 = (int16_t)CANVAS_W; dirty_cur[0].y1 = (int16_t)CANVAS_H;
+        cur_count = 1;
+        return;
+    }
+    dirty_cur[cur_count].x0 = (int16_t)x0; dirty_cur[cur_count].y0 = (int16_t)y0;
+    dirty_cur[cur_count].x1 = (int16_t)x1; dirty_cur[cur_count].y1 = (int16_t)y1;
+    cur_count++;
+}
+
+void console_video_begin(void) {
+    unsigned i, y;
+    for (i = 0; i < prev_count; i++) {
+        DirtyRect *r = &dirty_prev[i];
+        if (r->x0 == 0 && r->y0 == 0 && r->x1 == (int16_t)CANVAS_W && r->y1 == (int16_t)CANVAS_H) {
+            memset(canvas, 0, sizeof(canvas));
+            break;
+        }
+        for (y = (unsigned)r->y0; y < (unsigned)r->y1; y++)
+            memset(canvas + y * CANVAS_W + (unsigned)r->x0, 0, (size_t)(r->x1 - r->x0) * 2u);
+    }
+    for (i = 0; i < prev_count; i++)
+        console_video_dirty(dirty_prev[i].x0, dirty_prev[i].y0,
+                            (uint16_t)(dirty_prev[i].x1 - dirty_prev[i].x0),
+                            (uint16_t)(dirty_prev[i].y1 - dirty_prev[i].y0));
+}
+
+ConsoleCanvas console_video_canvas(void) {
+    ConsoleCanvas c;
+    c.pixels = canvas; c.width = CANVAS_W; c.height = CANVAS_H; c.stride = CANVAS_W;
+    c.format = CONSOLE_RGBA5551;
+    return c;
+}
+
+void console_video_image(const ConsoleImage *image, uint16_t sx, uint16_t sy,
+                         uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip) {
+    console_video_dirty(x, y, width, height);
+    console_raster_image(console_video_canvas(), image, sx, sy, width, height, x, y, flip);
+}
+
+void console_video_text(const char *s, int16_t x, int16_t y, uint8_t color) {
+    size_t length = 0;
+    (void)color;
+    if (!s) return;
+    while (s[length]) length++;
+    console_video_dirty(x, y, (uint16_t)(length * 8u), 8);
+    while (*s && x < (int16_t)CANVAS_W) {
+        const unsigned char *glyph = console_font[(unsigned char)*s++ & 127];
+        for (int row = 0; row < 8; row++) {
+            int py = y + row;
+            uint8_t bits = glyph[row];
+            if (!bits || py < 0 || py >= (int)CANVAS_H) continue;
+            for (int bit = 0; bit < 8; bit++) {
+                int px = x + bit;
+                if (px >= 0 && px < (int)CANVAS_W && (bits & (0x80u >> bit)))
+                    canvas[(unsigned)py * CANVAS_W + (unsigned)px] = 0xFFFFu;
+            }
+        }
+        x = (int16_t)(x + 8);
+    }
+}
+
+/* Double one dirty rectangle into the screen. */
+static void blit_rect(const DirtyRect *r) {
+    unsigned x0 = (unsigned)r->x0, x1 = (unsigned)r->x1;
+    int lim_x = (screen_w - origin_x) / 2, lim_y = (screen_h - origin_y) / 2;
+    if ((int)x1 > lim_x) x1 = (unsigned)(lim_x < 0 ? 0 : lim_x);
+    for (unsigned y = (unsigned)r->y0; y < (unsigned)r->y1 && (int)y < lim_y; y++) {
+        const uint16_t *src = canvas + y * CANVAS_W;
+        uint8_t *row0 = screen_base + (uint32_t)(origin_y + 2 * (int)y) * screen_row;
+        uint8_t *row1 = row0 + screen_row;
+        if (screen_depth == 16) {
+            uint32_t *d0 = (uint32_t *)(void *)(row0 + (uint32_t)origin_x * 2u);
+            uint32_t *d1 = (uint32_t *)(void *)(row1 + (uint32_t)origin_x * 2u);
+            for (unsigned x = x0; x < x1; x++) {
+                uint32_t v = (uint32_t)(src[x] >> 1);
+                v |= v << 16;
+                d0[x] = v;
+                d1[x] = v;
+            }
+        } else if (screen_depth == 8) {
+            uint16_t *d0 = (uint16_t *)(void *)(row0 + (uint32_t)origin_x);
+            uint16_t *d1 = (uint16_t *)(void *)(row1 + (uint32_t)origin_x);
+            for (unsigned x = x0; x < x1; x++) {
+                uint16_t v = (uint16_t)(clut_lut[src[x] >> 1] * 0x0101u);
+                d0[x] = v;
+                d1[x] = v;
+            }
+        }
+    }
+}
+
+#ifdef MACO_PIPPIN_PERF_DEBUG
+static uint32_t tb_now(void) { uint32_t v; __asm__ volatile("mftb %0" : "=r"(v)); return v; }
+static uint32_t perf_frame_start, perf_work, perf_blit, perf_wait_loops;
+static void perf_text(char *p, uint32_t v) {
+    static const char hex[] = "0123456789ABCDEF";
+    for (int n = 0; n < 6; n++) p[n] = hex[(v >> (20 - 4 * n)) & 15];
+}
+#endif
+
+static void wait_tick(void) {
+    uint32_t guard = 0, now;
+    while ((now = LM_U32(LM_TICKS)) == last_tick && ++guard < 50000000u) { }
+    last_tick = now;
+#ifdef MACO_PIPPIN_PERF_DEBUG
+    perf_wait_loops = guard;
+#endif
+}
+
+void console_video_present(void) {
+    unsigned i;
+#ifdef MACO_PIPPIN_PAD_DEBUG
+    {
+        /* pad state, key map bytes 0x0F (arrows) and 0x06 (Space) */
+        static const char hex[] = "0123456789ABCDEF";
+        char line[40] = "AJ i? a? r?? b???? K?? ??";
+        uint16_t b = pad_buttons();
+        uint8_t r = maco_pippin_pad.reports, k = LM_U8(LM_KEYMAP + 0x0F), s = LM_U8(LM_KEYMAP + 0x06);
+        line[4] = hex[maco_pippin_pad.installed & 15];
+        line[7] = hex[maco_pippin_pad.address & 15];
+        line[10] = hex[r >> 4]; line[11] = hex[r & 15];
+        for (int n = 0; n < 4; n++) line[14 + n] = hex[(b >> (12 - 4 * n)) & 15];
+        line[20] = hex[k >> 4]; line[21] = hex[k & 15];
+        line[23] = hex[s >> 4]; line[24] = hex[s & 15];
+        console_video_text(line, 0, 232, 15);
+    }
+#endif
+#ifdef MACO_PIPPIN_PERF_DEBUG
+    {
+        /* time base ticks (hex): game work, blit of the previous frame,
+           wait-loop iterations of the previous frame */
+        char line[40] = "W?????? B?????? L??????";
+        perf_work = tb_now() - perf_frame_start;
+        perf_text(line + 1, perf_work);
+        perf_text(line + 9, perf_blit);
+        perf_text(line + 17, perf_wait_loops);
+        console_video_text(line, 0, 224, 15);
+    }
+#endif
+    wait_tick();
+#ifdef MACO_PIPPIN_PERF_DEBUG
+    uint32_t blit_start = tb_now();
+#endif
+    if (screen_base)
+        for (i = 0; i < cur_count; i++) blit_rect(&dirty_cur[i]);
+#ifdef MACO_PIPPIN_PERF_DEBUG
+    perf_frame_start = tb_now();
+    perf_blit = perf_frame_start - blit_start;
+#endif
+    for (i = 0; i < cur_count; i++) dirty_prev[i] = dirty_cur[i];
+    prev_count = cur_count;
+    cur_count = 0;
+    frame_clock++;
+}
+
+static int key_down(const uint8_t *map, unsigned code) { return (map[code >> 3] >> (code & 7)) & 1; }
+
+uint8_t console_input_poll(void) {
+    uint8_t map[16];
+    uint8_t keys = 0;
+    for (unsigned i = 0; i < sizeof(map); i++) map[i] = LM_U8(LM_KEYMAP + i);
+    if (key_down(map, 0x7B)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
+    if (key_down(map, 0x7C)) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
+    if (key_down(map, 0x7E)) keys |= (uint8_t)(1u << HAL_KEY_UP);
+    if (key_down(map, 0x7D)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
+    if (key_down(map, 0x31) || key_down(map, 0x06) || key_down(map, 0x07))
+        keys |= (uint8_t)(1u << HAL_KEY_FIRE);
+    if (key_down(map, 0x24) || key_down(map, 0x4C)) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
+    if (key_down(map, 0x35)) keys |= (uint8_t)(1u << HAL_KEY_ESC);
+    if (maco_pippin_pad.installed) {
+        uint16_t b = pad_buttons();
+        if (b & (1u << AJ_LEFT)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
+        if (b & (1u << AJ_RIGHT)) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
+        if (b & (1u << AJ_UP)) keys |= (uint8_t)(1u << HAL_KEY_UP);
+        if (b & (1u << AJ_DOWN)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
+        if ((b & ((1u << AJ_RED) | (1u << AJ_GREEN) | (1u << AJ_YELLOW) | (1u << AJ_BLUE))) || pad_triggers())
+            keys |= (uint8_t)(1u << HAL_KEY_FIRE);
+        if (b & ((1u << AJ_FRONT_RIGHT) | (1u << AJ_FRONT_MIDDLE))) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
+        if (b & (1u << AJ_FRONT_LEFT)) keys |= (uint8_t)(1u << HAL_KEY_ESC);
+    }
+    return keys;
+}
+
+uint16_t console_clock(void) { return frame_clock; }
+uint16_t console_clock_hz(void) { return 60; }
+void console_hal_poll(void) { }

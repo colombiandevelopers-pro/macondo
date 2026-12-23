@@ -14,8 +14,55 @@
 #define SCREEN_COLS 32
 #define SCREEN_ROWS 24
 #define LEVEL_ROWS MACO_COL_ROWS
+
+/* Machines that run this ZX runtime (selected by the Level 3 builder):
+ *   default      ZX Spectrum 48K: ULA screen at $4000, beeper, Kempston.
+ *   MACO_ZXNEXT  ZX Spectrum Next: same ULA layout; CPU at 28 MHz
+ *                (NextReg $07) and tones on the AY (Turbosound chip 0).
+ *   MACO_SAM     SAM Coupe: MODE 1 is the Spectrum layout; the z88dk
+ *                highram startup pages the screen page at $0000, so the
+ *                bitmap is at $0000 and attributes at $1800. Tones go to
+ *                the SAA1099.
+ *   MACO_X1      Sharp X1: no ULA. The renderer draws into a RAM shadow in
+ *                Spectrum format (cell-major) and flushes only dirty cells
+ *                to the three GRB planes of graphics VRAM with 16-bit
+ *                OUT (C). Horizontal coarse scroll moves the CRTC start
+ *                address instead of copying the screen; tones on the AY.
+ */
+#if defined(MACO_ZXNEXT) || defined(MACO_SAM) || defined(MACO_X1)
+#define ZX_CHIP_AUDIO 1
+#endif
+#if defined(MACO_SAM)
+#define PIXELS ((volatile uint8_t *)0x0000u)
+#define ATTRS  ((volatile uint8_t *)0x1800u)
+#elif defined(MACO_X1)
+static uint8_t x1_pix[6144];   /* cell-major: ((row * 32 + col) * 8 + y) */
+static uint8_t x1_attr[768];
+#define PIXELS ((volatile uint8_t *)x1_pix)
+#define ATTRS  ((volatile uint8_t *)x1_attr)
+#else
 #define PIXELS ((volatile uint8_t *)0x4000u)
 #define ATTRS  ((volatile uint8_t *)0x5800u)
+#endif
+
+#ifdef MACO_X1
+/* Playfield rows 1..23 are a ring rotated by x1_rot columns (hardware
+   scroll); row 0 (HUD) is fixed in the shadow. */
+static uint8_t x1_rot;
+static uint16_t x1_start;            /* CRTC start address (character units) */
+static uint8_t x1_dirty_flag[768];
+static uint16_t x1_dirty_list[768];
+static uint16_t x1_dirty_count;
+#define CELL(col, row) ((uint16_t)(((uint16_t)(row) << 5) + ((row) ? (((col) + x1_rot) & 31) : (col))))
+static void x1_mark(uint8_t col, uint8_t row) {
+    uint16_t logical = ((uint16_t)row << 5) + col;
+    if (!x1_dirty_flag[logical]) { x1_dirty_flag[logical] = 1; x1_dirty_list[x1_dirty_count++] = logical; }
+}
+#define MARK(col, row) x1_mark((uint8_t)(col), (uint8_t)(row))
+#else
+#define CELL(col, row) ((uint16_t)(((uint16_t)(row) << 5) + (col)))
+#define MARK(col, row) ((void)0)
+#endif
 
 static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
@@ -37,6 +84,31 @@ static uint8_t sprite_count, prev_sprite_count;
 
 static uint8_t zx_high, zx_value;
 
+#ifdef MACO_X1
+static uint16_t x1_port;
+/* OUT (C),A with the full 16-bit BC: the X1 decodes all address lines. */
+static void x1_out(uint16_t port, uint8_t value) {
+    x1_port = port;
+    zx_value = value;
+    __asm
+        ld bc, (_x1_port)
+        ld a, (_zx_value)
+        out (c), a
+    __endasm;
+}
+static uint8_t x1_in(uint16_t port) {
+    x1_port = port;
+    __asm
+        ld bc, (_x1_port)
+        in a, (c)
+        ld (_zx_value), a
+    __endasm;
+    return zx_value;
+}
+static uint8_t zx_in(uint8_t high) { (void)high; return 0xFF; }
+static uint8_t zx_kempston(void) { return 0; }
+static void zx_out(uint8_t value) { speaker = (uint8_t)(value & 0x10); }
+#else
 static uint8_t zx_in(uint8_t high) {
     zx_high = high;
     __asm
@@ -47,6 +119,10 @@ static uint8_t zx_in(uint8_t high) {
     return zx_value;
 }
 
+#ifdef MACO_SAM
+/* The SAM has no Kempston port; its joystick reads as keys 6..0. */
+static uint8_t zx_kempston(void) { return 0; }
+#else
 static uint8_t zx_kempston(void) {
     __asm
         xor a
@@ -55,6 +131,7 @@ static uint8_t zx_kempston(void) {
     __endasm;
     return zx_value;
 }
+#endif
 
 static void zx_out(uint8_t value) {
     speaker = (uint8_t)(value & 0x10);
@@ -64,6 +141,56 @@ static void zx_out(uint8_t value) {
         out (0xfe), a
     __endasm;
 }
+#endif
+
+#if defined(MACO_ZXNEXT) || defined(MACO_X1)
+/* AY-3-8912 / YM2149: Next uses $FFFD (select) / $BFFD (data), the X1 uses
+   $1C00 (select) / $1B00 (data). */
+static uint8_t ay_reg_sel, ay_reg_val;
+static void ay_write(uint8_t reg, uint8_t value) {
+#ifdef MACO_X1
+    x1_out(0x1C00, reg);
+    x1_out(0x1B00, value);
+#else
+    ay_reg_sel = reg; ay_reg_val = value;
+    __asm
+        ld bc, #0xfffd
+        ld a, (_ay_reg_sel)
+        out (c), a
+        ld b, #0xbf
+        ld a, (_ay_reg_val)
+        out (c), a
+    __endasm;
+#endif
+}
+#endif
+#ifdef MACO_SAM
+/* SAA1099: register select on port $1FF, data on port $FF. */
+static uint8_t saa_reg_sel, saa_reg_val, saa_octaves;
+static uint8_t sam_clut_index, sam_clut_value;
+/* CLUT entry write: OUT (248) with the entry number in B. */
+static void sam_clut(uint8_t index, uint8_t value) {
+    sam_clut_index = index; sam_clut_value = value;
+    __asm
+        ld a, (_sam_clut_index)
+        ld b, a
+        ld c, #248
+        ld a, (_sam_clut_value)
+        out (c), a
+    __endasm;
+}
+static void saa_write(uint8_t reg, uint8_t value) {
+    saa_reg_sel = reg; saa_reg_val = value;
+    __asm
+        ld bc, #0x01ff
+        ld a, (_saa_reg_sel)
+        out (c), a
+        ld b, #0x00
+        ld a, (_saa_reg_val)
+        out (c), a
+    __endasm;
+}
+#endif
 
 static uint8_t border_color(void) {
     return (uint8_t)(maco_bg_fade[fade_level * MACO_BG_FADE_STRIDE] & 7);
@@ -93,11 +220,19 @@ static uint8_t attr_inverse_cell(uint8_t old) {
     return (uint8_t)((paper << 3) | (old & 0x40));
 }
 
+#ifdef MACO_X1
+#define PIX_STRIDE 1
+static volatile uint8_t *pixel_addr(uint8_t col, uint8_t row, uint8_t y) {
+    return PIXELS + (CELL(col, row) << 3) + y;
+}
+#else
+#define PIX_STRIDE 256
 static volatile uint8_t *pixel_addr(uint8_t col, uint8_t row, uint8_t y) {
     uint16_t line = (uint16_t)row * 8u + y;
     return PIXELS + ((line & 0xC0u) << 5) + ((line & 7u) << 8) +
            ((line & 0x38u) << 2) + col;
 }
+#endif
 
 static void put_tile(uint8_t col, uint8_t row, uint8_t tile, uint8_t palette) {
     const uint8_t *src;
@@ -106,8 +241,9 @@ static void put_tile(uint8_t col, uint8_t row, uint8_t tile, uint8_t palette) {
     if (tile >= MACO_BG_TILE_COUNT || col >= SCREEN_COLS || row >= SCREEN_ROWS) return;
     src = MACO_BG_TILES + (uint16_t)tile * MACO_BG_TILE_BYTES;
     dst = pixel_addr(col, row, 0);
-    for (y = 0; y < 8; ++y) { *dst = src[y]; dst += 256; }
-    ATTRS[((uint16_t)row << 5) + col] = attr_for(palette);
+    for (y = 0; y < 8; ++y) { *dst = src[y]; dst += PIX_STRIDE; }
+    ATTRS[CELL(col, row)] = attr_for(palette);
+    MARK(col, row);
 }
 
 #if MACO_MAP_OVERLAY
@@ -175,6 +311,122 @@ static void write_column(int16_t wc, uint8_t screen_col) {
     write_column_from(wc, screen_col, 0);
 }
 
+#ifdef MACO_X1
+/* Graphics VRAM: planes at I/O $4000 (blue), $8000 (red), $C000 (green);
+   in 40-column mode byte = raster * $800 + CRTC address (11 bits). The ZX
+   view (32 columns) is centred: logical column c is CRTC column c + 4. */
+#define X1_MARGIN 4
+static uint16_t x1_ma, x1_src;
+static uint8_t x1_op, x1_hi;
+/* Write the 8 rasters of one character cell on one plane. op: 0 = clear,
+   1 = pixels, 2 = inverted pixels, 3 = solid. */
+static void x1_plane(void) __naked {
+    __asm
+        ld hl, (_x1_src)
+        ld bc, (_x1_ma)
+        ld a, (_x1_hi)
+        add a, b
+        ld b, a
+        ld e, #8
+        ld a, (_x1_op)
+        or a
+        jr z, x1p_zero
+        dec a
+        jr z, x1p_pix
+        dec a
+        jr z, x1p_inv
+    x1p_one:
+        ld a, #0xff
+        out (c), a
+        ld a, b
+        add a, #8
+        ld b, a
+        dec e
+        jr nz, x1p_one
+        ret
+    x1p_zero:
+        xor a
+        out (c), a
+        ld a, b
+        add a, #8
+        ld b, a
+        dec e
+        jr nz, x1p_zero
+        ret
+    x1p_pix:
+        ld a, (hl)
+        inc hl
+        out (c), a
+        ld a, b
+        add a, #8
+        ld b, a
+        dec e
+        jr nz, x1p_pix
+        ret
+    x1p_inv:
+        ld a, (hl)
+        inc hl
+        cpl
+        out (c), a
+        ld a, b
+        add a, #8
+        ld b, a
+        dec e
+        jr nz, x1p_inv
+        ret
+    __endasm;
+}
+static uint16_t x1_cell_ma(uint8_t col, uint8_t row) {
+    return (uint16_t)((x1_start + (uint16_t)row * 40u + X1_MARGIN + col) & 0x7FFu);
+}
+/* Attribute bits: ink 0..2 / paper 3..5 as G R B = bit 2, 1, 0 (ZX order);
+   X1 planes are blue $40xx, red $80xx, green $C0xx. */
+static void x1_write_cell(uint16_t ma, const uint8_t *pix, uint8_t attr) {
+    static const uint8_t plane_hi[3] = {0x40, 0x80, 0xC0};
+    uint8_t p;
+    x1_ma = ma;
+    x1_src = (uint16_t)pix;
+    for (p = 0; p < 3; ++p) {
+        uint8_t bit = (uint8_t)(1u << p);
+        x1_op = (uint8_t)(((attr & bit) ? 1 : 0) | ((attr & (uint8_t)(bit << 3)) ? 2 : 0));
+        x1_hi = plane_hi[p];
+        x1_plane();
+    }
+}
+static const uint8_t x1_blank[8];
+static void x1_flush(void) {
+    uint16_t i;
+    for (i = 0; i < x1_dirty_count; ++i) {
+        uint16_t logical = x1_dirty_list[i];
+        uint8_t row = (uint8_t)(logical >> 5), col = (uint8_t)(logical & 31);
+        uint16_t cell = CELL(col, row);
+        x1_dirty_flag[logical] = 0;
+        x1_write_cell(x1_cell_ma(col, row), x1_pix + (cell << 3), x1_attr[cell]);
+    }
+    x1_dirty_count = 0;
+}
+static void x1_crtc(uint8_t reg, uint8_t value) { x1_out(0x1800, reg); x1_out(0x1801, value); }
+static void x1_set_start(void) {
+    x1_crtc(12, (uint8_t)(x1_start >> 8));
+    x1_crtc(13, (uint8_t)x1_start);
+}
+static void shift_view(uint8_t left) {
+    uint8_t row, col;
+    /* Hardware coarse scroll: move the CRTC start one character. Rows 1..23
+       rotate in the shadow; row 0 (HUD) is fixed there, so it is re-sent.
+       Pending cells are flushed first so they land at their old position. */
+    x1_flush();
+    if (left) { x1_start = (x1_start + 1) & 0x7FF; x1_rot = (uint8_t)((x1_rot + 1) & 31); }
+    else { x1_start = (x1_start - 1) & 0x7FF; x1_rot = (uint8_t)((x1_rot - 1) & 31); }
+    x1_set_start();
+    /* Keep the margins blank: the column that slid into them is cleared. */
+    for (row = 0; row < SCREEN_ROWS; ++row)
+        x1_write_cell((uint16_t)((x1_start + (uint16_t)row * 40u + (left ? X1_MARGIN - 1 : X1_MARGIN + SCREEN_COLS)) & 0x7FF),
+                      x1_blank, 0);
+    if (!left) x1_write_cell(x1_start & 0x7FF, x1_blank, 0);
+    for (col = 0; col < SCREEN_COLS; ++col) MARK(col, 0);
+}
+#else
 static void shift_view(uint8_t left) {
     uint8_t row, y, col;
     for (row = 1; row < SCREEN_ROWS; ++row) {
@@ -198,6 +450,7 @@ static void shift_view(uint8_t left) {
         }
     }
 }
+#endif
 
 static void draw_view(int16_t first) {
     uint8_t col;
@@ -248,36 +501,131 @@ static void restore_cell(uint8_t col, uint8_t row) {
 #endif
 }
 
-static void erase_sprite_box(int16_t x, int16_t y) {
+/* Texts are redrawn only when they change (the HUD counter changes every
+   frame, the titles do not). A shown text whose cells a sprite covers or
+   uncovers is "damaged" and redrawn too, so text stays on top. */
+static uint8_t text_damage[12], text_dirty[12];
+static uint8_t any_damage;
+
+static uint8_t text_col(const Text *t) { return t->x < 0 ? 0 : (uint8_t)(t->x / 8); }
+static uint8_t text_row(const Text *t) { return t->y < 0 ? 0 : (uint8_t)(t->y / 8); }
+
+static uint8_t sprite_cells(int16_t x, int16_t y, uint8_t *c0, uint8_t *c1, uint8_t *r0, uint8_t *r1) {
     int16_t x0 = x - 8, y0 = y - 8;
     int16_t x1 = x + 7, y1 = y + 7;
-    uint8_t c, r, c0, c1, r0, r1;
-    if (x1 < 0 || y1 < 0 || x0 >= 256 || y0 >= 192) return;
+    if (x1 < 0 || y1 < 0 || x0 >= 256 || y0 >= 192) return 0;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
     if (x1 >= 256) x1 = 255;
     if (y1 >= 192) y1 = 191;
-    c0 = (uint8_t)(x0 >> 3); c1 = (uint8_t)(x1 >> 3);
-    r0 = (uint8_t)(y0 >> 3); r1 = (uint8_t)(y1 >> 3);
+    *c0 = (uint8_t)(x0 >> 3); *c1 = (uint8_t)(x1 >> 3);
+    *r0 = (uint8_t)(y0 >> 3); *r1 = (uint8_t)(y1 >> 3);
+    return 1;
+}
+
+static void damage_texts(int16_t x, int16_t y) {
+    uint8_t i, c0, c1, r0, r1;
+    if (!sprite_cells(x, y, &c0, &c1, &r0, &r1)) return;
+    for (i = 0; i < shown_count; ++i) {
+        uint8_t row = text_row(&shown[i]), col = text_col(&shown[i]);
+        if (row < r0 || row > r1 || !shown[i].len) continue;
+        if (col > c1 || (uint16_t)col + shown[i].len <= c0) continue;
+        text_damage[i] = 1;
+        any_damage = 1;
+    }
+}
+
+static void erase_sprite_box(int16_t x, int16_t y) {
+    uint8_t c, r, c0, c1, r0, r1;
+    if (!sprite_cells(x, y, &c0, &c1, &r0, &r1)) return;
     for (r = r0; r <= r1; ++r)
         for (c = c0; c <= c1; ++c)
             restore_cell(c, r);
+    damage_texts(x, y);
+}
+
+/* Cells a text will occupy when drawn (same rules as the drawing loop). */
+static uint8_t text_width(const Text *t) {
+    uint8_t n = 0, col = text_col(t);
+    if (t->is_int) {
+        uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
+        do { n++; v /= 10; } while (v);
+        if (t->value < 0) n++;
+        if (n < 4) n = 4;
+    } else if (t->text) {
+        const char *s = t->text;
+        while (*s++ && n < SCREEN_COLS) n++;
+    }
+    if (col >= SCREEN_COLS) return 0;
+    if (n > (uint8_t)(SCREEN_COLS - col)) n = (uint8_t)(SCREEN_COLS - col);
+    return n;
+}
+
+static uint8_t spans_overlap(const Text *a, uint8_t alen, const Text *b, uint8_t blen) {
+    uint8_t ac = text_col(a), bc = text_col(b);
+    if (!alen || !blen || text_row(a) != text_row(b)) return 0;
+    return ac < (uint16_t)bc + blen && bc < (uint16_t)ac + alen;
+}
+
+/* Restore the map under shown texts in the scrolled rows (1..23). */
+static void erase_shown_texts(void) {
+    uint8_t i;
+    for (i = 0; i < shown_count; ++i) {
+        uint8_t col = text_col(&shown[i]);
+        uint8_t row = text_row(&shown[i]);
+        uint8_t k = shown[i].len;
+        if (!row || row >= SCREEN_ROWS) continue;
+        while (k-- && col < SCREEN_COLS) restore_cell(col++, row);
+    }
 }
 
 static void draw_texts(void) {
-    uint8_t i;
+    uint8_t i, j, again;
+    uint8_t n = text_count > shown_count ? text_count : shown_count;
+    for (i = 0; i < n; ++i) {
+        uint8_t d = text_force || i >= text_count || i >= shown_count || text_damage[i];
+        if (!d) {
+            Text *a = &texts[i], *b = &shown[i];
+            d = a->text != b->text || a->value != b->value || a->x != b->x ||
+                a->y != b->y || a->is_int != b->is_int;
+        }
+        text_dirty[i] = d;
+        text_damage[i] = 0;
+    }
+    any_damage = 0;
+    /* A redrawn text restores the map under its old/new cells; texts that
+       share those cells must be redrawn as well. */
+    do {
+        again = 0;
+        for (i = 0; i < n; ++i) {
+            uint8_t old_len, new_len;
+            if (!text_dirty[i]) continue;
+            old_len = i < shown_count ? shown[i].len : 0;
+            new_len = i < text_count ? text_width(&texts[i]) : 0;
+            for (j = 0; j < n; ++j) {
+                if (text_dirty[j]) continue;   /* clean j: i < both counts */
+                if ((old_len && spans_overlap(&shown[i], old_len, &shown[j], shown[j].len)) ||
+                    (new_len && spans_overlap(&texts[i], new_len, &shown[j], shown[j].len))) {
+                    text_dirty[j] = 1;
+                    again = 1;
+                }
+            }
+        }
+    } while (again);
     for (i = 0; i < shown_count; ++i) {
-        uint8_t col = shown[i].x < 0 ? 0 : (uint8_t)(shown[i].x / 8);
-        uint8_t row = shown[i].y < 0 ? 0 : (uint8_t)(shown[i].y / 8);
-        uint8_t n = shown[i].len;
-        if (row >= SCREEN_ROWS) continue;
-        while (n-- && col < SCREEN_COLS) {
+        uint8_t col = text_col(&shown[i]);
+        uint8_t row = text_row(&shown[i]);
+        uint8_t k = shown[i].len;
+        if (!text_dirty[i] || row >= SCREEN_ROWS) continue;
+        while (k-- && col < SCREEN_COLS) {
             restore_cell(col, row);
             col++;
         }
     }
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
+        if (!text_dirty[i]) continue;   /* unchanged: shown[i] stays valid */
+        {
         uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x / 8);
         uint8_t row = t->y < 0 ? 0 : (uint8_t)(t->y / 8);
         uint8_t start_col = col;
@@ -306,6 +654,7 @@ static void draw_texts(void) {
         while (pad-- && col < SCREEN_COLS) restore_cell(col++, row);
         t->len = (uint8_t)(col - start_col);
         shown[i] = *t;
+        }
     }
     shown_count = text_count;
 }
@@ -323,6 +672,88 @@ void maco_fade(uint8_t fade_in, uint16_t frames) {
 void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { (void)r; (void)g; (void)b; }
 void maco_set_mode(int16_t width, int16_t height) { (void)width; (void)height; }
 
+#if ZX_CHIP_AUDIO
+/* Tone chips: music on channel 0, effects on channel 1, no CPU time spent
+   in busy-wait loops. The shared ZX tables hold beeper half-periods in
+   3.5 MHz T-states, i.e. f = 1750000 / period Hz. */
+static void chip_tone(uint8_t ch, uint16_t period) {
+#ifdef MACO_SAM
+    /* SAA1099: f = 15625 * 2^octave / (511 - n). */
+    uint8_t octave = 0;
+    uint16_t note = 0;
+    if (period) {
+        uint32_t f = 1750000UL / period;
+        uint32_t d;
+        if (!f) f = 1;
+        /* smallest octave whose divider 511 - n lands in 256..511 */
+        for (octave = 0; octave < 7; ++octave) {
+            d = (15625UL << octave) / f;
+            if (d >= 256) break;
+        }
+        d = (15625UL << octave) / f;
+        if (d < 256) d = 256;
+        if (d > 511) d = 511;
+        note = (uint16_t)(511 - d);
+    }
+    saa_write((uint8_t)(0x08 + ch), (uint8_t)note);
+    saa_write((uint8_t)ch, period ? 0xCC : 0x00);      /* amplitude L/R */
+    saa_octaves = ch ? (uint8_t)((saa_octaves & 0x07) | (octave << 4))
+                     : (uint8_t)((saa_octaves & 0x70) | octave);
+    saa_write(0x10, saa_octaves);
+#else
+    /* AY: P = clock / (16 f). Next AY clock 1.75 MHz -> P = period / 16;
+       X1 PSG clock 2 MHz -> P = period * 8 / 7 / 16. */
+#ifdef MACO_X1
+    uint16_t p = (uint16_t)(((uint32_t)period * 8u / 7u) >> 4);
+#else
+    uint16_t p = (uint16_t)(period >> 4);
+#endif
+    if (period && !p) p = 1;
+    ay_write((uint8_t)(ch * 2), (uint8_t)p);
+    ay_write((uint8_t)(ch * 2 + 1), (uint8_t)((p >> 8) & 0x0F));
+    ay_write((uint8_t)(8 + ch), period ? 0x0C : 0x00);
+#endif
+}
+static void chip_init(void) {
+#ifdef MACO_SAM
+    saa_write(0x1C, 0x02);   /* reset generators */
+    saa_write(0x1C, 0x01);   /* sound enable */
+    saa_write(0x14, 0x03);   /* frequency enable ch0/ch1 */
+    saa_write(0x15, 0x00);   /* no noise */
+    saa_write(0x18, 0x00); saa_write(0x19, 0x00);
+    saa_write(0x00, 0); saa_write(0x01, 0);
+#else
+    uint8_t r;
+    for (r = 0; r < 14; ++r) ay_write(r, 0);
+    ay_write(7, 0x3C);       /* tone A/B on, noise off, port A input (X1 joystick) */
+#endif
+}
+static void set_tone(uint16_t period) { tone_period = period; }
+void maco_play_music(uint8_t id) {
+    if (id != MACO_MUSIC_ID || music_on) return;
+    music_on = 1; music_pos = 0; music_left = maco_music_frames[0];
+    chip_tone(0, maco_music_period[0]);
+}
+void maco_stop_music(void) { music_on = 0; chip_tone(0, 0); }
+void maco_stop_sound_effects(void) { sfx_on = 0; chip_tone(1, 0); }
+void plat_stop_music_if(uint8_t id) { if (id == MACO_MUSIC_ID) maco_stop_music(); }
+void maco_play_sound(uint8_t id) {
+    if (id != MACO_SFX_ID) return;
+    sfx_on = 1; sfx_pos = 0; sfx_left = maco_sfx_frames[0];
+    chip_tone(1, maco_sfx_period[0]);
+}
+static void audio_tick(void) {
+    if (music_on && !--music_left) {
+        if (++music_pos == MACO_MUSIC_LEN) music_pos = 0;
+        music_left = maco_music_frames[music_pos];
+        chip_tone(0, maco_music_period[music_pos]);
+    }
+    if (sfx_on && !--sfx_left) {
+        if (++sfx_pos == MACO_SFX_LEN) { sfx_on = 0; chip_tone(1, 0); }
+        else { sfx_left = maco_sfx_frames[sfx_pos]; chip_tone(1, maco_sfx_period[sfx_pos]); }
+    }
+}
+#else
 static void set_tone(uint16_t period) {
     tone_period = period;
     if (!period) { speaker = 0; set_border(); }
@@ -351,7 +782,11 @@ static void audio_tick(void) {
         else { sfx_left = maco_sfx_frames[sfx_pos]; set_tone(maco_sfx_period[sfx_pos]); }
     }
 }
+#endif
 
+#if ZX_CHIP_AUDIO
+static void beeper_frame(void) {}
+#else
 static uint8_t beep_loops;
 
 static void beep_delay(uint16_t cycles) {
@@ -384,6 +819,45 @@ static void beeper_frame(void) {
         zx_out((uint8_t)(border_color() | speaker));
     }
 }
+#endif
+
+#ifdef MACO_X1
+static void x1_detect_sync(void);
+static void x1_init_video(void) {
+    /* The IPL leaves the CRTC in 40x25 (320x200, 8 rasters per row); only
+       the start address is reprogrammed (hardware scroll). */
+    uint16_t a;
+    x1_start = 0;
+    x1_set_start();
+    x1_out(0x1000, 0xAA); x1_out(0x1100, 0xCC); x1_out(0x1200, 0xF0);  /* identity palette */
+    x1_out(0x1300, 0x00);                 /* graphics behind text, text is blank */
+    for (a = 0; a < 0x800; ++a) { x1_out(0x3000 + a, 0x20); x1_out(0x2000 + a, 0x00); }
+    for (a = 0; a < 0x4000; ++a) { x1_out(0x4000 + a, 0); x1_out(0x8000 + a, 0); x1_out(0xC000 + a, 0); }
+    x1_start = 0; x1_rot = 0; x1_dirty_count = 0;
+    for (a = 0; a < 768; ++a) x1_dirty_flag[a] = 0;
+    x1_detect_sync();
+}
+/* 8255 port B: bit 7 = V-DISP (1 while the beam is in the display area),
+   bit 2 = CV-SYNC (1 during vertical sync). Emulators differ in which of the
+   two they implement, so plat_init samples the port and paces frames on the
+   bit that actually toggles (edge into vertical blank / sync). */
+static uint8_t x1_sync_mask, x1_sync_level;
+static void x1_detect_sync(void) {
+    uint8_t any = 0, all = 0xFF, v;
+    uint16_t n;
+    for (n = 0; n < 12000; ++n) { v = x1_in(0x1A01); any |= v; all &= v; }
+    v = (uint8_t)(any & (uint8_t)~all);
+    if (v & 0x80) { x1_sync_mask = 0x80; x1_sync_level = 0x00; }
+    else if (v & 0x04) { x1_sync_mask = 0x04; x1_sync_level = 0x04; }
+    else x1_sync_mask = 0;
+}
+static void x1_wait_vblank(void) {
+    uint16_t n;
+    if (!x1_sync_mask) return;
+    for (n = 0; n < 6000 && (x1_in(0x1A01) & x1_sync_mask) == x1_sync_level; ++n) {}
+    for (n = 0; n < 6000 && (x1_in(0x1A01) & x1_sync_mask) != x1_sync_level; ++n) {}
+}
+#endif
 
 void plat_init(void) {
     uint16_t i;
@@ -399,13 +873,56 @@ void plat_init(void) {
     music_on = sfx_on = 0;
     tone_period = 0;
     speaker = 0;
+#ifdef MACO_ZXNEXT
+    /* NextReg $07 = 3: CPU at 28 MHz (the ULA timing is unchanged). */
+    __asm
+        ld bc, #0x243b
+        ld a, #0x07
+        out (c), a
+        inc b
+        ld a, #0x03
+        out (c), a
+    __endasm;
+#endif
+#ifdef MACO_SAM
+    /* VMPR: MODE 1 (Spectrum layout) on the page z88dk mapped at $0000. */
+    __asm
+        in a, (252)
+        and #0x1f
+        out (252), a
+    __endasm;
+    {
+        /* CLUT: Spectrum colours, entries 8..15 bright. SAM colour =
+           G R B high bits (0x44/0x22/0x11) + BRIGHT (0x08). */
+        uint8_t k;
+        for (k = 0; k < 16; ++k)
+            sam_clut(k, (uint8_t)((k & 7) == 0 ? 0 :
+                                  (((k & 1) ? 0x11 : 0) | ((k & 2) ? 0x22 : 0) |
+                                   ((k & 4) ? 0x44 : 0) | ((k & 8) ? 0x08 : 0))));
+    }
+#endif
+#ifdef MACO_X1
+    x1_init_video();
+#endif
+#if ZX_CHIP_AUDIO
+    chip_init();
+#endif
     for (i = 0; i < 6144; ++i) PIXELS[i] = 0;
     {
         uint8_t bg_attr = attr_for(MACO_FONT_PALETTE);
         for (i = 0; i < 768; ++i) ATTRS[i] = bg_attr;
     }
+#ifdef MACO_X1
+    {
+        uint8_t r, c;
+        for (r = 0; r < SCREEN_ROWS; ++r)
+            for (c = 0; c < SCREEN_COLS; ++c) MARK(c, r);
+    }
+#endif
     set_border();
+#ifndef MACO_X1
     __asm ei __endasm;
+#endif
 }
 
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
@@ -456,8 +973,9 @@ static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
         if (c1 >= SCREEN_COLS) c1 = SCREEN_COLS - 1;
         for (; r0 <= r1; ++r0)
             for (q = (uint8_t)c0; q <= (uint8_t)c1; ++q) {
-                uint16_t cell = ((uint16_t)r0 << 5) + q;
+                uint16_t cell = CELL(q, r0);
                 ATTRS[cell] = attr_inverse_cell(ATTRS[cell]);
+                MARK(q, r0);
             }
         return;
     }
@@ -483,15 +1001,17 @@ static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
             b0 = (uint8_t)(bits >> sh);
             b1 = sh ? (uint8_t)(bits << (8 - sh)) : 0;
             if (b0 && c0 >= 0 && c0 < 32) {
-                uint16_t cell = ((uint16_t)row << 5) + (uint8_t)c0;
+                uint16_t cell = CELL((uint8_t)c0, row);
                 *pixel_addr((uint8_t)c0, row, (uint8_t)(py & 7)) |= b0;
                 ATTRS[cell] = attr_for_sprite(pal, ATTRS[cell]);
+                MARK(c0, row);
             }
             if (b1 && c0 + 1 >= 0 && c0 + 1 < 32) {
                 uint8_t c1 = (uint8_t)(c0 + 1);
-                uint16_t cell = ((uint16_t)row << 5) + c1;
+                uint16_t cell = CELL(c1, row);
                 *pixel_addr(c1, row, (uint8_t)(py & 7)) |= b1;
                 ATTRS[cell] = attr_for_sprite(pal, ATTRS[cell]);
+                MARK(c1, row);
             }
         }
     }
@@ -509,7 +1029,11 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (a->text != b->text || a->value != b->value || a->x != b->x ||
             a->y != b->y || a->is_int != b->is_int) text_changed = 1;
     }
+#ifdef MACO_X1
+    x1_wait_vblank();
+#else
     __asm halt __endasm;
+#endif
     if (level != loaded_level || (first != loaded_col && (first < loaded_col - 1 || first > loaded_col + 1))) {
         if (level != loaded_level) loaded_level = level;
         draw_view(tiled ? first : 0);
@@ -522,6 +1046,9 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         for (i = 0; i < prev_sprite_count; ++i)
             erase_sprite_box(prev_sprites[i].x, prev_sprites[i].y);
         prev_sprite_count = 0;
+        /* Texts inside the scrolled rows would move with the playfield and
+           leave a copy behind; erase them first (text_force redraws). */
+        erase_shown_texts();
         if (first > loaded_col) {
             shift_view(1);
             write_column_from((int16_t)(first + 31), 31, 1);
@@ -540,10 +1067,14 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     }
     for (i = 0; i < sprite_count; ++i) {
         render_sprite(sprites[i].graph, sprites[i].x, sprites[i].y, sprites[i].flip);
+        damage_texts(sprites[i].x, sprites[i].y);
         prev_sprites[i] = sprites[i];
     }
     prev_sprite_count = sprite_count;
-    if (text_changed) { draw_texts(); text_force = 0; }
+    if (text_changed || any_damage) { draw_texts(); text_force = 0; }
+#ifdef MACO_X1
+    x1_flush();
+#endif
     audio_tick();
     beeper_frame();
     if (fade_count && !--fade_count) {
@@ -568,6 +1099,32 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     if ((zx_in(0xFD) & 0x02) == 0 || (zx_in(0x7F) & 0x02) == 0) next |= 8;  /* S / M */
     if ((zx_in(0x7F) & 0x01) == 0) next |= 16 | 32 | 64;                      /* SPACE */
     if ((zx_in(0xBF) & 0x01) == 0) next |= 64;                                /* ENTER */
+#if defined(MACO_SAM) || defined(MACO_ZXNEXT)
+    {
+        /* Sinclair joystick 1 / SAM joystick: keys 6 7 8 9 0 = left right
+           down up fire on half-row $EF (bits 4..0 = 6 7 8 9 0). */
+        uint8_t j = zx_in(0xEF);
+        if (!(j & 0x10)) next |= 1;
+        if (!(j & 0x08)) next |= 2;
+        if (!(j & 0x02)) next |= 4;
+        if (!(j & 0x04)) next |= 8;
+        if (!(j & 0x01)) next |= 16 | 32 | 64;
+    }
+#endif
+#ifdef MACO_X1
+    {
+        /* PSG port A (register 14): joystick, active low. */
+        uint8_t j;
+        x1_out(0x1C00, 14);
+        j = x1_in(0x1B00);
+        if (!(j & 0x01)) next |= 4;
+        if (!(j & 0x02)) next |= 8;
+        if (!(j & 0x04)) next |= 1;
+        if (!(j & 0x08)) next |= 2;
+        if (!(j & 0x20)) next |= 16 | 64;
+        if (!(j & 0x40)) next |= 32;
+    }
+#endif
     maco_pressed = next & (uint8_t)~maco_keys;
     maco_keys = next;
 }

@@ -14,6 +14,11 @@
  *   GG       world row - 12         0-1        160x144     line 39 (vscroll 200)
  */
 #include <gbdk/platform.h>
+/* Game Boy family: GBDK targets "gb" and "duck" (Mega Duck / Cougar Boy) share the SM83 core,
+   the LCD and the portable *_REG names (GBDK remaps the Mega Duck registers). */
+#if defined(__TARGET_gb) || defined(__TARGET_duck)
+#define MACO_TARGET_GB 1
+#endif
 #include <string.h>
 #include "maco_rt.h"
 #include "maco_assets.h"
@@ -27,7 +32,7 @@
 #endif
 #include "maco_compress.h"
 
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
 #ifdef MACO_MONO_GB
 /* CGB hardware running a DMG-only cartridge ignores VRAM bank switching;
  * writing CGB attributes would overwrite the actual tile numbers. */
@@ -37,7 +42,7 @@
 #endif
 #endif
 
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
 #define NT_HUD_ROW 12
 #define NT_ROW_OFFSET 0
 #define TEXT_COLS 20
@@ -117,7 +122,7 @@ static const uint8_t *level_cells;
 #endif
 static const uint8_t *const level_maps[3] = {maco_map_0, maco_map_1, maco_map_2};
 static const uint8_t *const col_maps[3] = {maco_col_0, maco_col_1, maco_col_2};
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
 static const uint8_t *const colattr_maps[3] = {maco_colattr_0, maco_colattr_1, maco_colattr_2};
 #endif
 static const uint16_t row40[15] = {0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560};
@@ -125,14 +130,22 @@ static const uint16_t row40[15] = {0, 40, 80, 120, 160, 200, 240, 280, 320, 360,
 /* ---- audio: square tones (.m8t) ---------------------------------------- */
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 
+/* Mega Duck: NR12/NR22 (volume envelope) hold their two nybbles swapped
+   compared with the Game Boy; GBDK remaps the addresses, not the values. */
+#if defined(__TARGET_duck)
+#define GB_ENV(v) ((uint8_t)((((v) << 4) | ((v) >> 4)) & 0xFF))
+#else
+#define GB_ENV(v) (v)
+#endif
+
 static void tone(uint8_t channel, uint16_t period) {
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     if (channel == 0) {
         if (!period) { NR12_REG = 0; NR14_REG = 0x80; return; }
-        NR11_REG = 0x80; NR12_REG = 0x73; NR13_REG = (uint8_t)period; NR14_REG = 0x80 | (uint8_t)(period >> 8);
+        NR11_REG = 0x80; NR12_REG = GB_ENV(0x73); NR13_REG = (uint8_t)period; NR14_REG = 0x80 | (uint8_t)(period >> 8);
     } else {
         if (!period) { NR22_REG = 0; NR24_REG = 0x80; return; }
-        NR21_REG = 0x80; NR22_REG = 0xA1; NR23_REG = (uint8_t)period; NR24_REG = 0x80 | (uint8_t)(period >> 8);
+        NR21_REG = 0x80; NR22_REG = GB_ENV(0xA1); NR23_REG = (uint8_t)period; NR24_REG = 0x80 | (uint8_t)(period >> 8);
     }
 #else
     uint8_t ch = channel ? PSG_CH1 : PSG_CH0;
@@ -183,12 +196,12 @@ void maco_play_sound(uint8_t id) {
 
 /* ---- palettes and fades -------------------------------------------------- */
 /* Palettes for each fade level (0..8) are precomputed by the asset tool. */
-#if defined(__TARGET_gb) && defined(MACO_GB_LEVEL_TILESETS)
+#if defined(MACO_TARGET_GB) && defined(MACO_GB_LEVEL_TILESETS)
 static uint8_t loaded_tile_level = 0xFF;
 #endif
 static void apply_palettes(void) {
     MACO_ENTER_ASSETS_BANK();
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
 #ifdef MACO_MONO_GB
     {
         uint8_t i, bg = 0, spr0 = 0, spr1 = 0;
@@ -231,7 +244,7 @@ void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { (void)r; (void)g; (v
 void maco_set_mode(int16_t width, int16_t height) { (void)width; (void)height; }
 
 /* ---- name table access ---------------------------------------------------- */
-#if !defined(__TARGET_gb)
+#if !defined(MACO_TARGET_GB)
 static uint16_t nt_base;
 
 /* Direct VDP port writes; callers run with interrupts disabled so the line
@@ -265,7 +278,7 @@ static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
     {
         uint8_t t;
         MACO_ENTER_ASSETS_BANK();
-#if defined(__TARGET_gb) && defined(MACO_GB_LEVEL_TILESETS)
+#if defined(MACO_TARGET_GB) && defined(MACO_GB_LEVEL_TILESETS)
         {
             uint8_t pl = loaded_level < MACO_GB_LEVEL_COUNT ? loaded_level : 0;
             *pal = maco_level_meta_pal[pl][q];
@@ -283,29 +296,29 @@ static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
 /* Column-major tile data (MACO_COL_ROWS per world column) is precomputed by
    the asset tool, so streaming a column is a straight copy. */
 static const uint8_t blank_column[MACO_COL_ROWS];
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
 static const uint8_t blank_attrs[MACO_COL_ROWS] = {MACO_FONT_PALETTE};
 #endif
 
 static void write_column(int16_t wc) {
     uint8_t col = (uint8_t)wc & 31;
-#if !defined(__TARGET_gb)
+#if !defined(MACO_TARGET_GB)
     uint8_t i;
 #endif
     const uint8_t *tiles = blank_column;
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     const uint8_t *attrs = blank_attrs;
 #endif
     if (loaded_level != 0xFF && loaded_level < MACO_MAP_COUNT && wc >= 0 && wc < 80) {
         uint16_t offset = (uint16_t)wc * MACO_COL_ROWS;
         tiles = col_maps[loaded_level] + offset;
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
         attrs = colattr_maps[loaded_level] + offset;
 #endif
     }
     {
         MACO_ENTER_ASSETS_BANK();
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     set_bkg_tiles(col, FIRST_WORLD_ROW + NT_ROW_OFFSET, 1, LEVEL_ROWS, tiles);
     if (MACO_COLOR_GB) {
         VBK_REG = 1;
@@ -362,7 +375,7 @@ static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     meta = (uint8_t)maco_map_get(tx, ty);
     {
         MACO_ENTER_ASSETS_BANK();
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     for (r = 0; r < 2; r++) {
         uint8_t row = (uint8_t)(NT_ROW_OFFSET + ty * 2 + r);
         if (row < FIRST_WORLD_ROW + NT_ROW_OFFSET ||
@@ -425,7 +438,7 @@ void plat_map_dirty_all(void) {
 static void flush_overlay_vblank(void) {
     uint8_t i, batch;
     if (!overlay_dirty_count) return;
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     batch = overlay_dirty_count > 6 ? 6 : overlay_dirty_count;
 #else
     batch = overlay_dirty_count > 5 ? 5 : overlay_dirty_count;
@@ -442,7 +455,7 @@ static void flush_overlay_vblank(void) {
 #endif
 
 static void put_text_cell(uint8_t col, uint8_t row, uint8_t tile, uint8_t pal) {
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     set_bkg_tile_xy(col, row, tile);
     if (MACO_COLOR_GB) { VBK_REG = 1; set_bkg_tile_xy(col, row, pal); VBK_REG = 0; }
 #else
@@ -453,9 +466,21 @@ static void put_text_cell(uint8_t col, uint8_t row, uint8_t tile, uint8_t pal) {
 #endif
 }
 
+/* MACO_DUCK_PROFILE: frame counters kept in WRAM (addresses in game.map), read
+   from an emulator RAM dump. gb_prof_frames = frames drawn, gb_prof_late =
+   frames whose work did not finish within one 59.7 Hz VBlank period. */
+#ifdef MACO_DUCK_PROFILE
+volatile uint16_t gb_prof_vbl;
+uint16_t gb_prof_frames, gb_prof_late, gb_prof_last;
+const uint8_t gb_prof_magic[4] = {0x4D, 0x50, 0x52, 0x46};
+#endif
+
 /* ---- interrupts: HUD band split ----------------------------------------- */
 static void vbl_isr(void) {
-#if defined(__TARGET_gb)
+#ifdef MACO_DUCK_PROFILE
+    gb_prof_vbl++;
+#endif
+#if defined(MACO_TARGET_GB)
     SCX_REG = hud_scroll;
 #else
     __WRITE_VDP_REG_UNSAFE(VDP_RSCX, hud_scroll);
@@ -465,7 +490,7 @@ static void vbl_isr(void) {
 }
 
 static void line_isr(void) {
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     SCX_REG = level_scroll;
 #else
     __WRITE_VDP_REG_UNSAFE(VDP_RSCX, level_scroll);
@@ -483,7 +508,7 @@ static void init_sprite_table(void);
 static uint8_t rom_gfx_buffer[256];
 #endif
 
-#if defined(__TARGET_gb) && defined(MACO_GB_LEVEL_TILESETS)
+#if defined(MACO_TARGET_GB) && defined(MACO_GB_LEVEL_TILESETS)
 static void gb_load_level_tiles(uint8_t level) {
     if (level >= MACO_GB_LEVEL_COUNT || level == loaded_tile_level) return;
     MACO_ENTER_ASSETS_BANK();
@@ -495,13 +520,13 @@ static void gb_load_level_tiles(uint8_t level) {
 #endif
 
 static void upload_bkg_tiles(void) {
-#if defined(__TARGET_gb) && defined(MACO_GB_LEVEL_TILESETS)
+#if defined(MACO_TARGET_GB) && defined(MACO_GB_LEVEL_TILESETS)
     gb_load_level_tiles(0);
 #else
     MACO_ENTER_ASSETS_BANK();
 #if defined(MACO_BG_TILES_COMPRESSED)
     uint8_t i;
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     uint8_t tile = 0;
 #else
     uint16_t tile = 0;
@@ -510,7 +535,7 @@ static void upload_bkg_tiles(void) {
         const MacoRomChunk *chunk = &maco_bg_tiles_chunks[i];
         maco_lz_decompress(maco_bg_tiles_lz + chunk->offset, chunk->packed,
                            rom_gfx_buffer, chunk->out);
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
         set_bkg_data(tile, (uint8_t)(chunk->out / MACO_BG_TILE_BYTES), rom_gfx_buffer);
 #else
         set_bkg_4bpp_data(tile, (uint16_t)(chunk->out / MACO_BG_TILE_BYTES), rom_gfx_buffer);
@@ -518,7 +543,7 @@ static void upload_bkg_tiles(void) {
         tile += (uint16_t)(chunk->out / MACO_BG_TILE_BYTES);
     }
 #else
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     set_bkg_data(0, MACO_BG_TILE_COUNT, maco_bg_tiles);
 #else
     set_bkg_4bpp_data(0, MACO_BG_TILE_COUNT, maco_bg_tiles);
@@ -537,7 +562,7 @@ static void upload_sprite_tiles(void) {
         const MacoRomChunk *chunk = &maco_sprite_tiles_chunks[i];
         maco_lz_decompress(maco_sprite_tiles_lz + chunk->offset, chunk->packed,
                            rom_gfx_buffer, chunk->out);
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
         set_sprite_data(tile, (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES), rom_gfx_buffer);
 #else
         set_sprite_4bpp_data(tile, (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES), rom_gfx_buffer);
@@ -545,7 +570,7 @@ static void upload_sprite_tiles(void) {
         tile += (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES);
     }
 #else
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     set_sprite_data(SPR_TILE_BASE, MACO_SPRITE_TILE_COUNT, maco_sprite_tiles);
 #else
     set_sprite_4bpp_data(SPR_TILE_BASE, MACO_SPRITE_TILE_COUNT, maco_sprite_tiles);
@@ -570,7 +595,7 @@ void plat_init(void) {
     music_on = sfx_on = 0;
     fade_level = fade_target = 8;
     fade_count = 0;
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     if (MACO_COLOR_GB) cpu_fast();
     NR52_REG = 0x80; NR50_REG = 0x77; NR51_REG = 0x33; NR10_REG = 0;
     upload_bkg_tiles();
@@ -624,7 +649,7 @@ void plat_init(void) {
 #endif
     init_sprite_table();
     apply_palettes();
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     fill_bkg_rect(0, FIRST_WORLD_ROW + NT_ROW_OFFSET, 32, LEVEL_ROWS, 0);
     if (MACO_COLOR_GB) { VBK_REG = 1; fill_bkg_rect(0, FIRST_WORLD_ROW + NT_ROW_OFFSET, 32, LEVEL_ROWS, MACO_FONT_PALETTE); VBK_REG = 0; }
 #endif
@@ -659,7 +684,7 @@ void plat_begin_frame(void) {
 }
 
 static uint8_t spr_tile[MACO_SPRITE_ID_MAX + 1];
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
 static uint8_t spr_pal[MACO_SPRITE_ID_MAX + 1];
 #endif
 
@@ -669,7 +694,7 @@ static void init_sprite_table(void) {
     for (g = 0; g <= MACO_SPRITE_ID_MAX; ++g) {
         slot = maco_sprite_slot[g];
         spr_tile[g] = slot == 0xFF ? 0xFF : (uint8_t)(SPR_TILE_BASE + maco_sprite_base[slot]);
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
         spr_pal[g] = slot == 0xFF ? 0 : maco_sprite_pal[slot];
 #endif
     }
@@ -684,7 +709,7 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     sx = x - 8;
     if (sx <= -16 || sx >= MACO_VIEW_W || y <= -8 || y >= MACO_VIEW_H + 8) return;
     n = oam_count;
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     if (n > 38) return;
     oam_count = n + 2;
     {
@@ -760,7 +785,7 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) { queue_text(0, value, 1
 /* Screen text position -> name table cell (column relative to the camera
    outside the HUD band so the text appears where it was drawn). */
 static uint8_t nt_row(uint8_t row) {
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     return row < 2 ? (uint8_t)(NT_HUD_ROW + row) : (uint8_t)(row + 12);
 #else
     return row;
@@ -884,6 +909,14 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
     oam_used = oam_count;
     if (!has_tiled) scroll_x = 0;
     vsync();
+#ifdef MACO_DUCK_PROFILE
+    {
+        uint16_t now = gb_prof_vbl;
+        if (gb_prof_frames && (uint16_t)(now - gb_prof_last) > 1) gb_prof_late++;
+        gb_prof_last = now;
+        gb_prof_frames++;
+    }
+#endif
     /* VRAM updates run at the start of vertical blank. */
     if (level != loaded_level) {
         loaded_level = level;
@@ -898,7 +931,7 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
         else flush_overlay_vblank();
 #endif
     }
-#if defined(__TARGET_gb)
+#if defined(MACO_TARGET_GB)
     level_scroll = (uint8_t)cam_x;
 #elif defined(__TARGET_gg)
     level_scroll = (uint8_t)(48 - cam_x);

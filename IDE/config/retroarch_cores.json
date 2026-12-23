@@ -1084,6 +1084,78 @@
         }
       ]
     },
+    "pockstat": {
+      "label": "Sony PocketStation",
+      "default": "pokket_libretro.dll",
+      "cores": [
+        {
+          "file": "pokket_libretro.dll",
+          "id": "pokket",
+          "name": "Pokket",
+          "display": "Sony - PocketStation (Pokket)"
+        },
+        {
+          "file": "pokketstation_libretro.dll",
+          "id": "pokketstation",
+          "name": "Pokketstation",
+          "display": "Sony - PocketStation (Pokketstation)"
+        }
+      ]
+    },
+    "plus4": {
+      "label": "Commodore Plus/4",
+      "default": "vice_xplus4_libretro.dll",
+      "cores": [
+        {
+          "file": "vice_xplus4_libretro.dll",
+          "id": "vice_xplus4",
+          "name": "VICE xplus4",
+          "display": "Commodore - Plus/4 (VICE xplus4)"
+        }
+      ]
+    },
+    "megaduck": {
+      "label": "Mega Duck / Cougar Boy",
+      "default": "sameduck_libretro.dll",
+      "cores": [
+        {
+          "file": "sameduck_libretro.dll",
+          "id": "sameduck",
+          "name": "SameDuck",
+          "display": "Mega Duck / Cougar Boy (SameDuck)"
+        }
+      ]
+    },
+    "arduboy": {
+      "label": "Arduboy",
+      "default": "ardens_libretro.dll",
+      "cores": [
+        {
+          "file": "ardens_libretro.dll",
+          "id": "ardens",
+          "name": "Ardens",
+          "display": "Arduboy Inc - Arduboy (Ardens)"
+        },
+        {
+          "file": "arduous_libretro.dll",
+          "id": "arduous",
+          "name": "Arduous",
+          "display": "Arduboy Inc - Arduboy (Arduous)"
+        }
+      ]
+    },
+    "svision": {
+      "label": "Watara Supervision",
+      "default": "potator_libretro.dll",
+      "cores": [
+        {
+          "file": "potator_libretro.dll",
+          "id": "potator",
+          "name": "Potator",
+          "display": "Watara - Supervision (Potator)"
+        }
+      ]
+    },
     "sega32x": {
       "label": "Sega 32X",
       "default": "picodrive_libretro.dll",
@@ -1147,6 +1219,30 @@
           "id": "px68k",
           "name": "PX68k",
           "display": "Sharp - X68000 (PX68k)"
+        }
+      ]
+    },
+    "pc98": {
+      "label": "NEC PC-98",
+      "default": "np2kai_libretro.dll",
+      "cores": [
+        {
+          "file": "np2kai_libretro.dll",
+          "id": "np2kai",
+          "name": "Neko Project II Kai",
+          "display": "NEC - PC-98 (Neko Project II Kai)"
+        }
+      ]
+    },
+    "cd32": {
+      "label": "Amiga CD32",
+      "default": "puae_libretro.dll",
+      "cores": [
+        {
+          "file": "puae_libretro.dll",
+          "id": "puae",
+          "name": "PUAE",
+          "display": "Commodore - Amiga CD32 (PUAE, model CD32)"
         }
       ]
     },
@@ -1316,6 +1412,54 @@
       "label": "Casio Loopy",
       "default": "",
       "cores": []
+    },
+    "thomson": {
+      "label": "Thomson MO5",
+      "default": "theodore_libretro.dll",
+      "cores": [
+        {
+          "file": "theodore_libretro.dll",
+          "id": "theodore",
+          "name": "theodore",
+          "display": "Thomson - MO/TO (Theodore)"
+        }
+      ]
+    },
+    "uzebox": {
+      "label": "Uzebox",
+      "default": "uzem_libretro.dll",
+      "cores": [
+        {
+          "file": "uzem_libretro.dll",
+          "id": "uzem",
+          "name": "uzem",
+          "display": "Uzebox (Uzem)"
+        }
+      ]
+    },
+    "pico": {
+      "label": "Sega Pico",
+      "default": "picodrive_libretro.dll",
+      "cores": [
+        {
+          "file": "picodrive_libretro.dll",
+          "id": "picodrive",
+          "name": "picodrive",
+          "display": "Sega Pico (PicoDrive)"
+        }
+      ]
+    },
+    "c128": {
+      "label": "Commodore 128",
+      "default": "vice_x128_libretro.dll",
+      "cores": [
+        {
+          "file": "vice_x128_libretro.dll",
+          "id": "vice_x128",
+          "name": "vice_x128",
+          "display": "Commodore 128 (VICE x128)"
+        }
+      ]
     }
   }
 }

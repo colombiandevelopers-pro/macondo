@@ -17,7 +17,10 @@ static const char* const platform_names[] = {
     "XBOX360", "PC88", "FMTOWNS", "CDI",
     "POKEMINI", "COCO", "X68000", "AMIGA", "PS3",
     "NGAGE", "VITA", "VB", "PLAYDATE", "GW_STM32",
-    "NEOGEOCD", "SEGACD", "ATARIST", "SEGA32X"
+    "NEOGEOCD", "SEGACD", "ATARIST", "SEGA32X", "SVISION", "ARDUBOY", "POCKSTAT", "VMU", "MEGADUCK", "PLUS4", "ORIC", "X16", "DRAGON", "THOMSON", "UZEBOX",
+    "PICO", "C128", "MSX2", "SAMCOUPE", "X1", "ZXNEXT", "MEGA65",
+    "CD32", "ARCHIMEDES", "GP32", "PC98",
+    "SUPRACAN", "VSMILE", "GAMECOM", "PIPPIN"
 };
 /* Script-space viewport dimensions for each port (matches MACO_VIEW_W/H). */
 static const uint16_t platform_screen_w[] = {
@@ -32,7 +35,10 @@ static const uint16_t platform_screen_w[] = {
     320, 320, 320, 320,
     96, 160, 320, 320, 320,
     176, 320, 384, 400, 320,
-    320, 320, 320, 320
+    320, 320, 320, 320, 160, 128, 32, 48, 160, 320, 304, 320, 256, 320, 224,
+    320, 320, 256, 256, 256, 256, 320,
+    320, 320, 320, 320,
+    320, 320, 200, 320
 };
 static const uint16_t platform_screen_h[] = {
     240, 240, 240, 160, 224, 240, 240, 240,
@@ -46,7 +52,10 @@ static const uint16_t platform_screen_h[] = {
     240, 200, 240, 240,
     64, 192, 240, 200, 240,
     208, 240, 224, 240, 240,
-    224, 224, 200, 224
+    224, 224, 200, 224, 160, 64, 32, 32, 144, 200, 200, 240, 192, 200, 208,
+    224, 200, 192, 192, 192, 192, 200,
+    200, 256, 240, 200,
+    200, 240, 160, 240
 };
 /* Hardware family of each port (MACONDO_PLATFORM_BITS, MACONDO_8BIT...).
    It is the class of limits the game must respect, which is not always the
@@ -65,7 +74,10 @@ static const uint8_t platform_bits[] = {
     64, 8, 32, 16,                           /* XBOX360 PC88 FMTOWNS CDI */
     8, 8, 16, 32, 64,                        /* POKEMINI COCO X68000 AMIGA(AGA) PS3 */
     32, 32, 32, 32, 32,                      /* NGAGE VITA VB PLAYDATE GW_STM32 */
-    16, 16, 16, 32                           /* NEOGEOCD SEGACD ATARIST SEGA32X */
+    16, 16, 16, 32, 8, 8, 32, 8, 8, 8, 8, 8, 8, 8, 8, /* NEOGEOCD SEGACD ATARIST SEGA32X SVISION ARDUBOY POCKSTAT VMU MEGADUCK PLUS4 ORIC X16 DRAGON THOMSON UZEBOX */
+    16, 8, 8, 8, 8, 8, 8,                            /* PICO C128 MSX2 SAMCOUPE X1 ZXNEXT MEGA65 */
+    32, 32, 32, 16,                                  /* CD32 ARCHIMEDES GP32 PC98 */
+    16, 16, 8, 32                                    /* SUPRACAN VSMILE GAMECOM PIPPIN */
 };
 _Static_assert(sizeof(platform_bits) == sizeof(platform_names) / sizeof(platform_names[0]),
                "platform_bits must have one entry per platform name");
@@ -95,6 +107,9 @@ static const PlatformBudget platform_budgets[] = {
     {19, 8, 64, 48},     /* ColecoVision */
     {20, 8, 512, 48},    /* MSX */
     {32, 8, 64, 88},     /* NGPC */
+    {77, 8, 64, 96},     /* Mega Duck */
+    {84, 32, 1024, 16},  /* Sega Pico (Genesis runtime) */
+    {86, 8, 512, 48},    /* MSX2 (MSX runtime) */
 };
 static const PlatformBudget* platform_budget(uint8_t port) {
     for (unsigned i = 0; i < sizeof(platform_budgets) / sizeof(platform_budgets[0]); i++)
@@ -112,6 +127,10 @@ static void builtin(const char* name, unsigned value) {
 }
 static void platform_macros(uint8_t port) {
     char name[64];
+    /* Sega Pico (84) runs the Genesis native runtime unchanged, so its
+       capability macros (audio formats, strings, maps, save...) are the
+       Genesis ones; only its name, screen and budget entries are its own. */
+    const uint8_t own_port = port;
     for (unsigned i = 0; i < sizeof(platform_names) / sizeof(platform_names[0]); i++) {
         snprintf(name, sizeof(name), "MACONDO_PLATFORM_%s", platform_names[i]); builtin(name, i);
         snprintf(name, sizeof(name), "%s_os", platform_names[i]);
@@ -131,34 +150,44 @@ static void platform_macros(uint8_t port) {
     builtin("MACONDO_PLATFORM", port);
     builtin("current_platform", port);
     builtin("MACONDO_DESKTOP", port <= 2);
+    if (port == 84) port = 4;        /* Sega Pico -> Genesis runtime */
+    else if (port == 85) port = 24;  /* Commodore 128 -> C64 runtime */
+    else if (port == 86) port = 20;  /* MSX2 -> MSX runtime (V9938 Graphic 3) */
+    else if (port >= 87 && port <= 89) port = 26;  /* SAM Coupe, Sharp X1, ZX Next -> ZX runtime */
+    else if (port == 90) port = 24;  /* MEGA65 -> C64 runtime at 40 MHz */
+    else if (port == 91) port = 62;  /* Amiga CD32 -> Amiga native runtime */
+    else if (port == 95) port = 62;  /* Super A'Can -> Amiga 4bpp native runtime profile */
+    else if (port == 96) port = 33;  /* V.Smile -> Nano interpreter capability profile */
+    else if (port == 97) port = 33;  /* Game.com -> Nano interpreter capability profile */
+    else if (port == 98) port = 93;  /* Pippin -> GP32 320x240 RGBA5551 native runtime profile */
     /* sega32x (72) reuses the Genesis native runtime on its MD side, so it
        shares the Genesis low-resource/tone-audio profile. */
-    builtin("MACONDO_LOW_RESOURCE", port == 3 || port == 4 || port == 5 || port == 10 || (port >= 12 && port < 36) || port == 72);
-    builtin("MACONDO_PCM_AUDIO", !(port == 3 || port == 4 || port == 5 || port == 10 || (port >= 12 && port < 36) || port == 72));
+    builtin("MACONDO_LOW_RESOURCE", port == 3 || port == 4 || port == 5 || port == 10 || (port >= 12 && port < 36) || port == 72 || port == 73 || port == 74 || port == 75 || port == 76 || port == 77 || port == 78 || port == 79 || port == 80 || port == 81 || port == 82 || port == 83);
+    builtin("MACONDO_PCM_AUDIO", !(port == 3 || port == 4 || port == 5 || port == 10 || (port >= 12 && port < 36) || port == 72 || port == 77 || port == 78 || port == 79 || port == 80 || port == 81 || port == 82 || port == 83));
     /* Source formats accepted by the export pipeline, not necessarily native
        decoder formats: PS1/Dreamcast/MS-DOS/PortMaster/WASM convert MP3/OGG on the build host. */
-    builtin("MACONDO_SOUND_WAV", port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 11 || (port >= 36 && port != 72));
-    builtin("MACONDO_SOUND_OGG", port <= 2 || port == 6 || port == 7 || (port >= 36 && port != 72));
-    builtin("MACONDO_SOUND_MP3", port <= 2 || port == 6 || port == 7 || (port >= 36 && port != 72));
-    builtin("MACONDO_SOUND_M8T", port <= 5 || port == 10 || (port >= 12 && port < 36) || port == 72);
+    builtin("MACONDO_SOUND_WAV", port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 11 || (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_SOUND_OGG", port <= 2 || port == 6 || port == 7 || (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_SOUND_MP3", port <= 2 || port == 6 || port == 7 || (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_SOUND_M8T", port <= 5 || port == 10 || (port >= 12 && port < 36) || port == 72 || port == 73 || port == 74 || port == 75 || port == 76 || port == 77 || port == 78 || port == 79 || port == 80 || port == 81 || port == 82 || port == 83);
     /* Runtime capabilities, not hardware guesses: these match the AOT/VM
        feature sets wired in build_port.py and the native runtime. */
-    builtin("MACONDO_HAS_STRINGS", port <= 11 || port >= 36);
+    builtin("MACONDO_HAS_STRINGS", port <= 11 || (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_MATH", port <= 32 || port >= 36);
     builtin("MACONDO_HAS_SCRIPT_MAPS",
             port <= 2 || port == 3 /* GBA */ || port == 4 /* Genesis */ ||
             port == 6 /* PS1 */ || port == 7 /* Dreamcast */ ||
             port == 8 /* Saturn */ || port == 9 /* N64 */ ||
-            port >= 36 /* MS-DOS/PortMaster/WASM/GameCube/Wii/NDS/3DS/Switch */);
+            (port >= 36 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83) /* MS-DOS/PortMaster/WASM/GameCube/Wii/NDS/3DS/Switch */);
     builtin("MACONDO_HAS_MAP_OVERLAY",
             port == 12 /* GB */ || port == 13 /* NES */ || port == 14 /* GBC */ ||
             port == 15 /* SMS */ || port == 16 /* GG */ || port == 18 /* SG-1000 */ ||
             port == 19 /* ColecoVision */ || port == 20 /* MSX */ || port == 24 /* C64 */ ||
-            port == 25 /* WonderSwan */ || port == 26 /* ZX Spectrum */ || port == 32 /* NGPC */);
+            port == 25 /* WonderSwan */ || port == 26 /* ZX Spectrum */ || port == 32 /* NGPC */ || port == 77 /* Mega Duck */);
     /* Hardware family: #if MACONDO_8BIT, #if platform_16_bit, or ranges such as
        #if MACONDO_PLATFORM_BITS >= 32. Exactly one family macro is 1. */
     {
-        unsigned bits = port < sizeof(platform_bits) ? platform_bits[port] : 64;
+        unsigned bits = own_port < sizeof(platform_bits) ? platform_bits[own_port] : 64;
         builtin("MACONDO_PLATFORM_BITS", bits);
         builtin("MACONDO_8BIT", bits == 8);
         builtin("MACONDO_16BIT", bits == 16);
@@ -173,7 +202,7 @@ static void platform_macros(uint8_t port) {
     /* Budget of the native export, so one script can scale itself to the
        target: #if MACONDO_MAX_ENTITIES <= 8 ... (0 means "not profiled"). */
     {
-        const PlatformBudget* budget = platform_budget(port);
+        const PlatformBudget* budget = platform_budget(own_port);
         builtin("MACONDO_MAX_ENTITIES", budget ? budget->entities : 0);
         builtin("MACONDO_ARRAY_BUDGET", budget ? budget->array_cells : 0);
         builtin("MACONDO_CAM_Y", budget ? budget->cam_y : 0);
@@ -181,12 +210,12 @@ static void platform_macros(uint8_t port) {
     /* Same rules as examples/common/platform_caps.maco (MACO_BACKGROUND,
        MACO_SCROLL) and the "save" capability of the native exporters. */
     builtin("MACONDO_HAS_BACKGROUND", port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 ||
-            port == 9 || (port >= 36 && port != 72));
+            port == 9 || (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_SCROLL", port <= 2 || port == 7 || port == 8 || port == 9 || port == 11 ||
-            (port >= 36 && port != 53 && port != 54 && port != 72));
+            (port >= 36 && port != 53 && port != 54 && port != 72 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     /* Genesis (4) and Jaguar (10) exports have no "save" capability; the
        8-bit ports keep save_var/restore_var in RAM only. */
-    builtin("MACONDO_HAS_SAVE", port <= 3 || (port >= 5 && port <= 9) || port == 11 || port >= 36);
+    builtin("MACONDO_HAS_SAVE", port <= 3 || (port >= 5 && port <= 9) || port == 11 || (port >= 36 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
 }
 
 typedef struct { const char* p; bool ok; unsigned depth; } IfExpr;

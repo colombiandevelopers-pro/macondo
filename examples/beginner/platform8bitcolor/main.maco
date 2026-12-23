@@ -40,8 +40,9 @@ FUNCTION draw_sky() {
 }
 #endif
 
-#if MACONDO_GB
-// Purpose-drawn grayscale artwork with a white sky and four DMG tones.
+#if MACONDO_GB || MACONDO_MEGADUCK
+// Purpose-drawn grayscale artwork with a white sky and four DMG tones
+// (the Mega Duck / Cougar Boy has the same 4-shade LCD).
 ASSET tile TILE_SET "assets/gb/tiles8.png";
 ASSET tiled MAP_LEVEL_1 "assets/level1_baked.json";
 ASSET tiled MAP_LEVEL_2 "assets/level2_baked.json";
@@ -226,7 +227,13 @@ ENTITY Controller {
     ON_CREATE {
         v0 = 0;
         v1 = 0;
-#if MACONDO_POKEMINI
+#if MACONDO_POCKSTAT
+        spawn(DemoHero, 10, 200);
+        spawn(DemoBlob, 24, 200);
+#elif MACONDO_VMU
+        spawn(DemoHero, 12, 200);
+        spawn(DemoBlob, 36, 200);
+#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
         spawn(DemoHero, 28, 200);
         spawn(DemoBlob, 72, 200);
 #else
@@ -237,7 +244,15 @@ ENTITY Controller {
 
     ON_UPDATE {
         if (game_state == 0) {
-#if MACONDO_POKEMINI
+#if MACONDO_POCKSTAT
+            draw_text("PLATFORM", 0, 0);
+            draw_text("HI", 0, 26);
+            draw_var(high_score, 12, 26);
+#elif MACONDO_VMU
+            draw_text("PLATFORM", 8, 0);
+            draw_text("HI", 8, 26);
+            draw_var(high_score, 20, 26);
+#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
             draw_text("PLATFORM 8BIT", 8, 8);
             draw_text("PRESS START", 16, 24);
             draw_text("HI", 24, 40);
@@ -284,7 +299,17 @@ ENTITY Controller {
         }
 
         if (game_state == 1) {
-#if MACONDO_POKEMINI
+#if MACONDO_POCKSTAT
+            draw_text("S", 0, 0);
+            draw_var(score, 4, 0);
+            draw_text("H", 17, 0);
+            draw_var(high_score, 21, 0);
+#elif MACONDO_VMU
+            draw_text("S", 0, 0);
+            draw_var(score, 4, 0);
+            draw_text("HI", 24, 0);
+            draw_var(high_score, 32, 0);
+#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
             draw_text("SCORE", 2, 0);
             draw_var(score, 32, 0);
             draw_text("HI", 56, 0);
@@ -299,6 +324,11 @@ ENTITY Controller {
             draw_var(score, 96, 4);
             draw_text("HI", 120, 4);
             draw_var(high_score, 144, 4);
+#elif MACONDO_UZEBOX
+            draw_text("SCORE", 8, 8);
+            draw_var(score, 56, 8);
+            draw_text("HI", 136, 8);
+            draw_var(high_score, 160, 8);
 #else
             draw_text("SCORE", 8, 4);
             draw_var(score, 96, 4);
@@ -314,7 +344,14 @@ ENTITY Controller {
         }
 
         if (game_state == 2) {
-#if MACONDO_POKEMINI
+#if MACONDO_POCKSTAT
+            draw_text("GAME", 8, 4);
+            draw_text("OVER", 8, 10);
+            draw_text("START", 6, 22);
+#elif MACONDO_VMU
+            draw_text("GAME OVER", 6, 6);
+            draw_text("START", 14, 20);
+#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
             draw_text("GAME OVER", 20, 16);
             draw_text("PRESS START", 16, 32);
 #elif MACONDO_COCO
@@ -367,7 +404,13 @@ ENTITY Controller {
 #if P8_BG_PARALLAX
                 call(draw_sky);
 #endif
-#if MACONDO_POKEMINI
+#if MACONDO_POCKSTAT
+                spawn(DemoHero, 10, 200);
+                spawn(DemoBlob, 24, 200);
+#elif MACONDO_VMU
+                spawn(DemoHero, 12, 200);
+                spawn(DemoBlob, 36, 200);
+#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
                 spawn(DemoHero, 28, 200);
                 spawn(DemoBlob, 72, 200);
 #else
@@ -399,7 +442,21 @@ ENTITY DemoHero {
                 x -= 1;
                 flip = 1;
             }
-#if MACONDO_POKEMINI
+#if MACONDO_POCKSTAT
+            if (x > 24) {
+                v0 = -1;
+            }
+            if (x < 8) {
+                v0 = 1;
+            }
+#elif MACONDO_VMU
+            if (x > 40) {
+                v0 = -1;
+            }
+            if (x < 8) {
+                v0 = 1;
+            }
+#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
             if (x > 76) {
                 v0 = -1;
             }
@@ -444,7 +501,21 @@ ENTITY DemoBlob {
                 x -= 1;
                 flip = 1;
             }
-#if MACONDO_POKEMINI
+#if MACONDO_POCKSTAT
+            if (x > 24) {
+                v0 = -1;
+            }
+            if (x < 8) {
+                v0 = 1;
+            }
+#elif MACONDO_VMU
+            if (x > 40) {
+                v0 = -1;
+            }
+            if (x < 8) {
+                v0 = 1;
+            }
+#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
             if (x > 76) {
                 v0 = -1;
             }

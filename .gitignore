@@ -2,3 +2,4 @@
 /documentation/*
 !/documentation/*.html
 /build/
+/tools/emulators/

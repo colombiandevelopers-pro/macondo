@@ -848,8 +848,11 @@ def validate_msx_layout(text):
             'ram_limit': 0xF380 - 0xC000, 'stack_reserve': 0xFFFF - 0xF380}
 
 
-def msx(config, source, pcode, output):
-    """MSX1 cartridge: SDCC Z80, TMS9918 Graphics II and AY tones."""
+def msx(config, source, pcode, output, variant='msx', defines=()):
+    """MSX1 cartridge: SDCC Z80, TMS9918 Graphics II and AY tones.
+
+    ``variant='msx2'`` builds the same runtime for the V9938 (``MACO_MSX2``:
+    Graphic 3 with sprite mode 2) into its own export directory."""
     sdk = config.directory('gbdk', '.toolchain/gbdk', 'lib/z80/z80.lib')
     exe = '.exe' if config.host == 'windows' else ''
     cc = sdk / ('bin/sdcc' + exe)
@@ -860,9 +863,13 @@ def msx(config, source, pcode, output):
             raise BuildError(f'Missing GBDK tool: {tool}')
     from native_aot import generate, feature_defines
     from make_native_platform_assets import build as build_assets
-    build = config.root / 'build/exports/msx-native'
+    build = config.root / f'build/exports/{variant}-native'
     build.mkdir(parents=True, exist_ok=True)
-    code, program, translator = generate(pcode.read_bytes(), 'msx',
+    data = bytearray(pcode.read_bytes())
+    if variant != 'msx':
+        from native_aot import PORT_IDS
+        data[6] = PORT_IDS['msx']   # same AOT target; the script was preprocessed for MSX2
+    code, program, translator = generate(bytes(data), 'msx',
                                         {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
                                         max_array_cells=512)
     (build / 'maco_game.c').write_text(code, encoding='ascii')
@@ -887,7 +894,8 @@ def msx(config, source, pcode, output):
         for i, src in enumerate([build / 'maco_game.c', native / 'maco_core.c', native / 'plat_msx.c']):
             obj = build / f'game-{i}.rel'
             run([cc, '-mz80', '--std-sdcc99', '--opt-code-speed', '--max-allocs-per-node', '25000',
-                 '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native), '-c', src, '-o', obj], build)
+                 '-DMACONDO_LOW_RESOURCE', *(f'-D{name}' for name in defines),
+                 '-I' + str(build), '-I' + str(native), '-c', src, '-o', obj], build)
             objects.append(obj)
         ihx = build / 'game.ihx'
         run([cc, '-mz80', '--no-std-crt0', '--code-loc', '0x4010', '--data-loc', '0xc000',
@@ -915,14 +923,14 @@ def msx(config, source, pcode, output):
         os.replace(staged, output)
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(output.read_bytes(), 'msx')
-    print(f'Created native MSX ROM: {output} ({output.stat().st_size:,} bytes; '
+    print(f'Created native {variant.upper()} ROM: {output} ({output.stat().st_size:,} bytes; '
           f'{translator.array_cells} array cells / {translator.array_cells * 2:,} RAM bytes)')
     print(f'MSX: code {layout["rom_used"]:,}/32,752 bytes, '
           f'RAM {layout["ram_used"]:,}/{layout["ram_limit"]:,} bytes, '
           f'{layout["stack_reserve"]}-byte stack reserve')
 
 
-def c64(config, source, pcode, output):
+def c64(config, source, pcode, output, variant='c64', defines=()):
     """Commodore 64: AOT code, VIC-II character playfield and SID tones."""
     sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
     compiler = require_file(sdk / 'bin' / ('cc65' + ('.exe' if config.host == 'windows' else '')), 'cc65 compiler', 'cc65', config)
@@ -932,9 +940,13 @@ def c64(config, source, pcode, output):
         raise BuildError(f'Missing cc65 C64 library: {sdk / "lib/c64.lib"}')
     from native_aot import generate, feature_defines
     from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
-    build = config.root / 'build/exports/c64-native'
+    build = config.root / f'build/exports/{variant}-native'
     build.mkdir(parents=True, exist_ok=True)
-    code, program, translator = generate(pcode.read_bytes(), 'c64',
+    data = bytearray(pcode.read_bytes())
+    if variant != 'c64':
+        from native_aot import PORT_IDS
+        data[6] = PORT_IDS['c64']   # same AOT target (MEGA65 runs the C64 runtime)
+    code, program, translator = generate(bytes(data), 'c64',
                                         {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
                                         max_array_cells=64)
     (build / 'maco_game.c').write_text(code, encoding='ascii')
@@ -962,7 +974,8 @@ def c64(config, source, pcode, output):
         temp = Path(temporary)
         staged = temp / 'game.prg'
         c64_args = [linker, '-t', 'c64', '-C', config.root / 'src/ports/c64/c64-game.cfg',
-                    '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+                    '-Oirs', '-DMACONDO_LOW_RESOURCE', *(f'-D{name}' for name in defines),
+                    '-I' + str(build), '-I' + str(native),
                     '-m', build / 'game.map', '-o', staged,
                     build / 'maco_game.c', native / 'maco_core.c', native / 'plat_c64.c']
         try:
@@ -987,7 +1000,7 @@ def c64(config, source, pcode, output):
               f'{translator.array_cells} array cells')
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(output.read_bytes(), 'c64')
-    print(f'Created native C64 PRG: {output}')
+    print(f'Created native {variant.upper()} PRG: {output}')
 
 
 def atari_family(config, port, source, pcode, output):
@@ -2116,7 +2129,38 @@ def wasm(config, source, pcode, output):
     print(f'Created native WebAssembly bundle: {output}')
 
 
-def _print_export_summary(port, diag_report=None, error=None):
+def _output_bytes(output):
+    """Size of the exported artifact; directory bundles (.pdx) are summed."""
+    if output is None or not output.exists():
+        return None
+    if output.is_dir():
+        return sum(path.stat().st_size for path in output.rglob('*') if path.is_file())
+    return output.stat().st_size
+
+
+def _capacity_line(port, output):
+    """Uniform capacity report: final artifact size against the target's ROM/media limit."""
+    size = _output_bytes(output)
+    if size is None:
+        return None
+    try:
+        from check_console_rom import ROM_LIMITS
+    except ImportError:
+        ROM_LIMITS = {}
+    # Limits enforced by the native exporters themselves (validate_native_8bit_rom,
+    # the PC Engine banked image, the SG-1000/Coleco and NES MMC3 builders and
+    # build_native_genesis.py) take precedence over the generic table.
+    limits = dict(ROM_LIMITS)
+    limits.update({'gbc': 8 * 1024 * 1024, 'sms': 4 * 1024 * 1024, 'gg': 4 * 1024 * 1024,
+                   'pce': 2560 * 1024, 'sg1000': 32 * 1024, 'coleco': 32 * 1024,
+                   'nes': 512 * 1024 + 16, 'genesis': 4 * 1024 * 1024})
+    limit = limits.get(port)
+    if not limit:
+        return f'  capacity: {size:,} B output (no fixed media limit for {port})'
+    return f'  capacity: {size:,} / {limit:,} B media limit ({size * 100 / limit:.1f}%)'
+
+
+def _print_export_summary(port, diag_report=None, error=None, output=None):
     """Print a concise end-of-export summary of optimizations, conversions, or errors."""
     stream = sys.stderr if error is not None else sys.stdout
     print(f'=== Export summary ({port}) ===', file=stream)
@@ -2157,6 +2201,9 @@ def _print_export_summary(port, diag_report=None, error=None):
         print(f'  conversions ({total_ops} ops, {len(converted)} kinds): {sample}{suffix}', file=stream)
     else:
         print('  conversions: none', file=stream)
+    capacity = _capacity_line(port, output)
+    if capacity:
+        print(capacity, file=stream)
     for item in warnings:
         print(f'  warning: {item}', file=stream)
 
@@ -2187,7 +2234,17 @@ def main():
                                         'vb', 'virtualboy', 'playdate', 'pd',
                                         'gw_stm32', 'gw-stm32', 'gameandwatch',
                                         'neogeocd', 'ngcd', 'segacd', 'megacd',
-                                        'atarist', 'st', 'ste', 'sega32x', '32x'])
+                                        'atarist', 'st', 'ste', 'sega32x', '32x',
+                                        'svision', 'sv', 'supervision', 'watara', 'arduboy', 'ab', 'pockstat', 'pocketstation', 'pks', 'vmu', 'svmu', 'dcvmu',
+                                        'megaduck', 'duck', 'cougarboy', 'plus4', 'c16', 'ted',
+                                        'oric', 'atmos', 'oric1', 'x16', 'cx16', 'commanderx16',
+                                        'dragon', 'dragon32', 'dragon64', 'd32', 'thomson', 'mo5', 'to7',
+                                        'uzebox', 'uze', 'pico', 'segapico', 'c128', 'commodore128',
+                                        'msx2', 'samcoupe', 'sam', 'x1', 'sharpx1', 'zxnext', 'next',
+                                        'mega65', 'm65', 'cd32', 'amigacd32', 'archimedes', 'arc', 'riscos',
+                                        'gp32', 'pc98', 'pc-98', 'pc9801',
+                                        'supracan', 'acan', 'superacan', 'vsmile', 'gamecom', 'game.com',
+                                        'pippin', 'atmark'])
     parser.add_argument('source', type=Path)
     parser.add_argument('pcode', type=Path)
     parser.add_argument('output', type=Path)
@@ -2220,7 +2277,20 @@ def main():
                    'n-gage': 'ngage', 'psvita': 'vita', 'virtualboy': 'vb',
                    'pd': 'playdate', 'gw-stm32': 'gw_stm32', 'gameandwatch': 'gw_stm32',
                    'ngcd': 'neogeocd', 'megacd': 'segacd', 'st': 'atarist',
-                   'ste': 'atarist', '32x': 'sega32x'}
+                   'ste': 'atarist', '32x': 'sega32x',
+                   'sv': 'svision', 'supervision': 'svision', 'watara': 'svision',
+                   'ab': 'arduboy', 'pocketstation': 'pockstat', 'pks': 'pockstat', 'svmu': 'vmu', 'dcvmu': 'vmu',
+                   'duck': 'megaduck', 'cougarboy': 'megaduck',
+                   'c16': 'plus4', 'ted': 'plus4',
+                   'atmos': 'oric', 'oric1': 'oric', 'cx16': 'x16', 'commanderx16': 'x16',
+                   'dragon32': 'dragon', 'dragon64': 'dragon', 'd32': 'dragon',
+                   'mo5': 'thomson', 'to7': 'thomson', 'uze': 'uzebox',
+                   'segapico': 'pico', 'commodore128': 'c128', 'sam': 'samcoupe',
+                   'sharpx1': 'x1', 'next': 'zxnext', 'm65': 'mega65',
+                   'amigacd32': 'cd32', 'arc': 'archimedes', 'riscos': 'archimedes',
+                   'pc-98': 'pc98', 'pc9801': 'pc98',
+                   'acan': 'supracan', 'superacan': 'supracan', 'game.com': 'gamecom',
+                   'atmark': 'pippin'}
         args.port = aliases.get(args.port, args.port)
         diag_report = None
         if args.diagnose:
@@ -2234,9 +2304,9 @@ def main():
                 raise BuildError(f'Asset diagnostic failed for {args.port}; see {diag_dir / "maco_hw_caps.json"}')
         if args.port in ('windows', 'linux', 'macos'):
             desktop(config, args.port, source, pcode, output)
-        elif args.port in ('vectrex', 'intv', 'atari2600'):
+        elif args.port in ('vectrex', 'intv', 'atari2600', 'vsmile', 'gamecom'):
             from build_nano import build as build_nano
-            build_nano(pcode.read_bytes(), args.port, output)
+            build_nano(pcode.read_bytes(), args.port, output, source=source)
         elif args.port == 'msx':
             msx(config, source, pcode, output)
         elif args.port == 'c64':
@@ -2314,6 +2384,21 @@ def main():
         elif args.port in ('ngage', 'vita', 'vb', 'playdate', 'gw_stm32'):
             from build_phase2_ports import build_phase2_port
             build_phase2_port(args.port, source, pcode.read_bytes(), output, config=config)
+        elif args.port in ('svision', 'arduboy', 'pockstat', 'vmu'):
+            from build_level1_ports import build as build_level1
+            build_level1(config, args.port, source, pcode, output, run, BuildError)
+        elif args.port in ('megaduck', 'plus4', 'oric', 'x16', 'dragon', 'thomson', 'uzebox'):
+            from build_level2_ports import build as build_level2
+            build_level2(config, args.port, source, pcode, output, run, BuildError)
+        elif args.port in ('pico', 'c128', 'msx2', 'samcoupe', 'x1', 'zxnext', 'mega65'):
+            from build_level3_ports import build as build_level3
+            build_level3(config, args.port, source, pcode, output, run, BuildError)
+        elif args.port in ('cd32', 'archimedes', 'gp32', 'pc98'):
+            from build_level4_ports import build as build_level4
+            build_level4(config, args.port, source, pcode, output, run, BuildError)
+        elif args.port in ('supracan', 'pippin'):
+            from build_level5_ports import build as build_level5
+            build_level5(config, args.port, source, pcode, output, run, BuildError)
         elif args.port in ('neogeocd', 'segacd', 'atarist', 'sega32x'):
             from build_phase1_ports import build_phase1_port
             build_phase1_port(args.port, source, pcode.read_bytes(), output, config=config)
@@ -2337,7 +2422,7 @@ def main():
         print(f'Error: {error}', file=sys.stderr)
         _print_export_summary(args.port, error=error)
         return 1
-    _print_export_summary(args.port, diag_report=diag_report)
+    _print_export_summary(args.port, diag_report=diag_report, output=output)
     return 0
 
 

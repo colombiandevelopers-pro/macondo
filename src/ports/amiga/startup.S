@@ -6,6 +6,9 @@
     .section .text.start,"ax"
     .globl _start
 _start:
+#ifdef MACONDO_AMIGA_CD32_DEBUG
+    move.w #0x0F0F,0x00DFF180      /* debug: magenta = payload entered */
+#endif
     movea.l #0x0007F000,%sp
     moveq #0,%d0
     lea __bss_start,%a0
@@ -16,6 +19,9 @@ _start:
     move.b %d0,(%a0)+
     bra.s 1b
 2:
+#ifdef MACONDO_AMIGA_CD32_DEBUG
+    move.w #0x00FF,0x00DFF180      /* debug: cyan = BSS cleared */
+#endif
     jsr maco_run
 3:
     bra.s 3b

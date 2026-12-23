@@ -1,6 +1,9 @@
 # Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
-"""General native GB/NES exports using the same event translator as other consoles."""
+"""General native GB/NES exports using the same event translator as other consoles.
+
+The Mega Duck / Cougar Boy port (``megaduck``) is the Game Boy runtime built with GBDK's ``duck``
+target: it shares the ``gb`` assets, configuration and platform layer."""
 from pathlib import Path
 from native_aot import generate, feature_defines
 from make_native_8bit_assets import build, SKY_DEFAULT
@@ -10,7 +13,9 @@ def write_program(data, port, source, output):
     root = Path(__file__).resolve().parent.parent
     code, program, translator = generate(data, port, {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
                                          max_array_cells=64)
-    width, height, cam_y = (160, 144, 96) if port == 'gb' else (256, 240, 0)
+    gb_family = port in ('gb', 'megaduck')
+    asset_port = 'gb' if gb_family else port
+    width, height, cam_y = (160, 144, 96) if gb_family else (256, 240, 0)
     map_count = sum(1 for _ident, kind, _rel in program.assets if kind == 4)
     (output.parent / 'maco_config.h').write_text(
         '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
@@ -18,12 +23,12 @@ def write_program(data, port, source, output):
         f'#define MACO_VIEW_W {width}\n#define MACO_VIEW_H {height}\n#define MACO_CAM_Y {cam_y}\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         f'#define MACO_MAP_COUNT {map_count}\n'
-        f'#define MACO_MAP_OVERLAY {1 if port in ("gb", "gbc", "nes") and getattr(translator, "uses_map_overlay", False) else 0}\n' +
+        f'#define MACO_MAP_OVERLAY {1 if (gb_family or port in ("gbc", "nes")) and getattr(translator, "uses_map_overlay", False) else 0}\n' +
         ('#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n' if getattr(translator, "uses_map_overlay", False) else '') +
         ('#define MACO_DIRECT_KEYS 1\n' if port == 'nes' else '') +
-        ('#define MACO_MONO_GB 1\n' if port == 'gb' else '') + '#endif\n' + feature_defines(translator), encoding='ascii')
-    sky = (255, 255, 255) if port == 'gb' else SKY_DEFAULT
-    (output.parent / 'maco_assets.h').write_text(build(program.assets, source, port, sky, cam_y), encoding='ascii')
+        ('#define MACO_MONO_GB 1\n' if gb_family else '') + '#endif\n' + feature_defines(translator), encoding='ascii')
+    sky = (255, 255, 255) if gb_family else SKY_DEFAULT
+    (output.parent / 'maco_assets.h').write_text(build(program.assets, source, asset_port, sky, cam_y), encoding='ascii')
     # Keep the existing single-source linker setup, but include native C rather
     # than interpreting the intermediate file on the console. MMC3 builds pin
     # AOT event functions in R6; the normal NROM preprocessor ignores pragmas.
@@ -33,7 +38,7 @@ def write_program(data, port, source, output):
                 code + '\n#ifdef MACO_NES_MMC3\n#pragma code-name(pop)\n#endif\n')
     code += '\n#define MACO_USE_AUDIO 1\n'
     code += '#include "maco_core.c"\n'
-    code += '#include "' + ('plat_gbdk.c' if port == 'gb' else 'plat_nes.c') + '"\n'
+    code += '#include "' + ('plat_gbdk.c' if gb_family else 'plat_nes.c') + '"\n'
     if port == 'nes':
         code += '#ifdef MACO_NES_MMC3\n#pragma rodata-name(pop)\n#endif\n'
     output.write_text(code, encoding='ascii')

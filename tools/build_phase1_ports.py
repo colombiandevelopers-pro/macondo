@@ -375,7 +375,7 @@ def _segacd_bios_bytes(config=None) -> bytes:
         candidates.append(Path(env_bios))
     if config is not None:
         try:
-            value = config.path_value('segacd_bios', '').strip()
+            value = config.value('segacd_bios', '').strip()
         except Exception:
             value = ''
         if value:

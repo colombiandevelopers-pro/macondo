@@ -31,10 +31,12 @@ class PlatformConditionals(unittest.TestCase):
             source = ROOT / 'examples/beginner' / example / 'main.maco'
             for port in ('windows', 'ps1', 'dreamcast', 'n64', 'saturn', 'neogeo', 'gb', 'gbc', 'nes', 'gba', 'sg1000', 'coleco', 'jaguar',
                          'msx', 'atari8', 'atari5200', 'lynx', 'c64', 'wswan', 'msdos', 'portmaster', 'wasm',
-                         'gamecube', 'wii', 'nds', '3ds', 'switch'):
+                         'gamecube', 'wii', 'nds', '3ds', 'switch', 'svision', 'arduboy', 'pockstat', 'vmu', 'megaduck', 'plus4', 'oric', 'x16', 'dragon', 'thomson', 'uzebox', 'pico', 'c128',
+                         'msx2', 'samcoupe', 'x1', 'zxnext', 'mega65'):
                 assets = find_assets(source, port)
                 suffix = '.m8t' if port in ('gb', 'gbc', 'nes', 'gba', 'sg1000', 'coleco', 'jaguar',
-                                            'msx', 'atari8', 'atari5200', 'lynx', 'c64', 'wswan') else '.wav'
+                                            'msx', 'atari8', 'atari5200', 'lynx', 'c64', 'wswan', 'svision', 'arduboy', 'pockstat', 'vmu', 'megaduck', 'plus4', 'oric', 'x16', 'dragon', 'thomson', 'uzebox', 'pico', 'c128',
+                                            'msx2', 'samcoupe', 'x1', 'zxnext', 'mega65') else '.wav'
                 audio = [a for a in assets if a[0] in ('sound', 'music')]
                 self.assertEqual(len(audio), 2)
                 self.assertTrue(all(a[2].endswith(suffix) for a in audio), (example, port, audio))

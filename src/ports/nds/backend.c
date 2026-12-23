@@ -19,8 +19,8 @@
  * enabling VBlank callbacks.  libnds systemStartup() also enables the VBlank
  * IRQ; calico's IRQ path does not resume the game loop after the first VBlank,
  * so the port disables that IRQ explicitly in maco_nds_early_init().  Save
- * storage is disabled: melonDS applies the DLDI patch and fatInitDefault()
- * returns true, but libfat's calico mount then leaves the render path hung. */
+ * storage (storage.c) mounts libfat lazily and restores REG_IE afterwards for
+ * the same reason. */
 #include <nds.h>
 #include <calico/nds/arm9/sound.h>
 #include <nds/dma.h>

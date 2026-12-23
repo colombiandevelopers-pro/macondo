@@ -1,0 +1,500 @@
+Macondo changes to DingusPPC (GPLv3), for the Pippin port validation.
+Base: https://github.com/dingusdev/dingusppc commit 82aa59be4a51fd1c891925433d8afe2f6477fb49
+Apply: git clone https://github.com/dingusdev/dingusppc tools/emulators/dingusppc/src
+       git -C tools/emulators/dingusppc/src checkout 82aa59be
+       git -C tools/emulators/dingusppc/src apply ../../../pippin/dingusppc-macondo.patch
+       tools\emulators\dingusppc\build_dingusppc.bat
+
+Fix: machines/machinefactory.cpp lets the enclosing device (the machine) override a
+sub-device default for a duplicated setting, so the Pippin gets its AppleJack pad
+("AppleJack,Keyboard") instead of the ADB bus default "Mouse,Keyboard".
+Hooks (inert unless the variable is set), all marked MACONDO-HOOKS:
+  DPPC_SNAP_DIR/DPPC_SNAP_FRAMES/DPPC_EXIT_FRAME/DPPC_FRAME_LOG  snapshots, exit, frame log
+  DPPC_KEYS          scripted key holds on emulated frames
+  DPPC_AJ_KEYS=1     host keys drive the AppleJack pad
+  DPPC_WAV           sound capture (paced to the codec rate)
+  DPPC_AUDIO_LIVE=1  deterministic runs play the sound on the host in real time
+  DPPC_SCSI_TRACE, DPPC_KEY_TRACE  SCSI / keyboard / AppleJack traces
+
+diff --git a/core/hostevents_sdl.cpp b/core/hostevents_sdl.cpp
+index 44eca41..5bd8727 100644
+--- a/core/hostevents_sdl.cpp
++++ b/core/hostevents_sdl.cpp
+@@ -25,11 +25,35 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #include <devices/common/adb/adbkeyboard.h>
+ #include <loguru.hpp>
+ #include <SDL.h>
++#include <cstdlib>
+ 
+ EventManager* EventManager::event_manager;
+ 
+ static int get_sdl_event_key_code(const SDL_KeyboardEvent& event, uint32_t kbd_locale);
+ 
++/* MACONDO-HOOKS: host key -> AppleJack button (DPPC_AJ_KEYS). Arrows = pad,
++   Z/X/C/V = red/green/yellow/blue, Return/Tab/Backspace = the three front
++   buttons (start, middle, left), Q/W = left/right triggers. */
++static int macondo_applejack_button(SDL_Scancode sc)
++{
++    switch (sc) {
++    case SDL_SCANCODE_UP:        return GamepadButton::Up;
++    case SDL_SCANCODE_DOWN:      return GamepadButton::Down;
++    case SDL_SCANCODE_LEFT:      return GamepadButton::Left;
++    case SDL_SCANCODE_RIGHT:     return GamepadButton::Right;
++    case SDL_SCANCODE_Z:         return GamepadButton::Red;
++    case SDL_SCANCODE_X:         return GamepadButton::Green;
++    case SDL_SCANCODE_C:         return GamepadButton::Yellow;
++    case SDL_SCANCODE_V:         return GamepadButton::Blue;
++    case SDL_SCANCODE_RETURN:    return GamepadButton::FrontRight;
++    case SDL_SCANCODE_TAB:       return GamepadButton::FrontMiddle;
++    case SDL_SCANCODE_BACKSPACE: return GamepadButton::FrontLeft;
++    case SDL_SCANCODE_Q:         return GamepadButton::LeftTrigger;
++    case SDL_SCANCODE_W:         return GamepadButton::RightTrigger;
++    default:                     return -1;
++    }
++}
++
+ constexpr int KMOD_ALL = KMOD_LSHIFT | KMOD_RSHIFT | KMOD_LCTRL | KMOD_RCTRL | KMOD_LALT | KMOD_RALT | KMOD_LGUI | KMOD_RGUI;
+ 
+ bool g_swap_command_option = false;
+@@ -74,6 +98,27 @@ void EventManager::poll_events() {
+                 if (event.key.repeat)
+                     break;
+ 
++                /* MACONDO-HOOKS: DPPC_AJ_KEYS=1 turns host keys into AppleJack
++                   pad buttons (play without a host gamepad, scripted pad
++                   input with DPPC_KEYS). Mapped keys do not reach the ADB
++                   keyboard. */
++                {
++                    static int aj_keys = -1;
++                    if (aj_keys < 0)
++                        aj_keys = std::getenv("DPPC_AJ_KEYS") && std::getenv("DPPC_AJ_KEYS")[0] == '1';
++                    int aj = aj_keys ? macondo_applejack_button(event.key.keysym.scancode) : -1;
++                    if (aj >= 0) {
++                        GamepadEvent ge{};
++                        ge.button     = (uint8_t)aj;
++                        ge.gamepad_id = 0;
++                        ge.flags      = event.type == SDL_KEYDOWN ? GAMEPAD_EVENT_DOWN : GAMEPAD_EVENT_UP;
++                        if (std::getenv("DPPC_KEY_TRACE"))
++                            LOG_F(INFO, "MACO AJ button %d %s", aj, event.type == SDL_KEYDOWN ? "down" : "up");
++                        this->_gamepad_signal.emit(ge);
++                        break;
++                    }
++                }
++
+                 // Internal shortcuts, intentionally not sent to the host.
+                 // Control-G: mouse grab
+                 if (event.key.keysym.sym == SDLK_g && (event.key.keysym.mod & KMOD_ALL) == KMOD_LCTRL) {
+diff --git a/devices/common/adb/adbapplejack.cpp b/devices/common/adb/adbapplejack.cpp
+index 0d3a2e5..c2d3bb3 100644
+--- a/devices/common/adb/adbapplejack.cpp
++++ b/devices/common/adb/adbapplejack.cpp
+@@ -26,6 +26,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #include <devices/deviceregistry.h>
+ #include <core/hostevents.h>
+ #include <loguru.hpp>
++#include <cstdlib>
+ 
+ AdbAppleJack::AdbAppleJack(std::string name) : AdbMouse(name, AdbMouse::TRACKBALL, 2, 7, 300) {
+     EventManager::get_instance()->add_gamepad_handler(this, &AdbAppleJack::event_handler);
+@@ -68,6 +69,9 @@ bool AdbAppleJack::get_register_0() {
+ 
+         out_buf[2] = uint8_t(~this->aj_buttons_state >> 8);
+         out_buf[3] = ~this->aj_buttons_state & 0xFF;
++        /* MACONDO-HOOKS: pad trace */
++        if (std::getenv("DPPC_KEY_TRACE"))
++            LOG_F(INFO, "MACO AJ report buttons 0x%04X", this->aj_buttons_state & 0xFFFF);
+ 
+         this->host_obj->set_output_count(4);
+         this->buttons_changed = false;
+diff --git a/devices/common/adb/adbkeyboard.cpp b/devices/common/adb/adbkeyboard.cpp
+index 48a8efb..7054ad6 100644
+--- a/devices/common/adb/adbkeyboard.cpp
++++ b/devices/common/adb/adbkeyboard.cpp
+@@ -26,6 +26,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #include <devices/deviceregistry.h>
+ #include <core/hostevents.h>
+ #include <loguru.hpp>
++#include <cstdlib>
+ 
+ AdbKeyboard::AdbKeyboard(std::string name) : AdbDevice(name) {
+     EventManager::get_instance()->add_keyboard_handler(this, &AdbKeyboard::event_handler);
+@@ -34,6 +35,10 @@ AdbKeyboard::AdbKeyboard(std::string name) : AdbDevice(name) {
+ }
+ 
+ void AdbKeyboard::event_handler(const KeyboardEvent& event) {
++    /* MACONDO-HOOKS: key trace */
++    if (std::getenv("DPPC_KEY_TRACE"))
++        LOG_F(INFO, "MACO KBD key 0x%02X flags %u addr %u handler %u", event.key, event.flags,
++              this->my_addr, this->dev_handler_id);
+     this->keys_down.set(event.key, !(event.flags & KEYBOARD_EVENT_UP));
+     this->pending_events.push_back(std::make_unique<KeyboardEvent>(event));
+ 
+@@ -53,6 +58,8 @@ void AdbKeyboard::reset() {
+ }
+ 
+ bool AdbKeyboard::get_register_0() {
++    if (std::getenv("DPPC_KEY_TRACE") && !this->pending_events.empty())
++        LOG_F(INFO, "MACO KBD polled, %u pending", (unsigned)this->pending_events.size());
+     if (this->pending_events.empty()) {
+         return false;
+     }
+diff --git a/devices/common/scsi/sc53c94.cpp b/devices/common/scsi/sc53c94.cpp
+index 53c16ba..56283d6 100644
+--- a/devices/common/scsi/sc53c94.cpp
++++ b/devices/common/scsi/sc53c94.cpp
+@@ -31,6 +31,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #include <machines/machinebase.h>
+ 
+ #include <cinttypes>
++#include <cstdlib>
+ #include <cstring>
+ 
+ Sc53C94::Sc53C94(uint8_t chip_id, uint8_t my_id) : ScsiPhysDevice("SC53C94", my_id), DmaDevice()
+@@ -281,6 +282,9 @@ void Sc53C94::update_command_reg(uint8_t cmd)
+ void Sc53C94::exec_command()
+ {
+     uint8_t cmd = this->cur_cmd = this->cmd_fifo[0] & CMD_OPCODE;
++    /* MACONDO-HOOKS: SCSI controller trace */
++    if (std::getenv("DPPC_SCSI_TRACE"))
++        LOG_F(INFO, "MACO 53C94 cmd 0x%02X", this->cmd_fifo[0]);
+ 
+     this->is_dma_cmd = !!(this->cmd_fifo[0] & CMD_ISDMA);
+ 
+diff --git a/devices/common/scsi/scsicdrom.cpp b/devices/common/scsi/scsicdrom.cpp
+index a10918c..d227171 100644
+--- a/devices/common/scsi/scsicdrom.cpp
++++ b/devices/common/scsi/scsicdrom.cpp
+@@ -24,6 +24,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #include <devices/common/scsi/scsicdrom.h>
+ #include <loguru.hpp>
+ 
++#include <cstdlib>
+ #include <cstring>
+ 
+ static char my_vendor_id[]   = "SONY    ";
+@@ -51,6 +52,10 @@ ScsiCdrom::ScsiCdrom(std::string name, int my_id) : ScsiPhysDevice(name, my_id)
+ 
+ void ScsiCdrom::process_command() {
+     uint32_t lba;
++    /* MACONDO-HOOKS: SCSI command trace */
++    if (std::getenv("DPPC_SCSI_TRACE"))
++        LOG_F(INFO, "MACO CDROM cdb %02X %02X %02X %02X %02X %02X", this->cmd_buf[0], this->cmd_buf[1],
++              this->cmd_buf[2], this->cmd_buf[3], this->cmd_buf[4], this->cmd_buf[5]);
+ 
+     if (this->verify_cdb() < 0) {
+         this->switch_phase(ScsiPhase::STATUS);
+diff --git a/devices/sound/awacs.cpp b/devices/sound/awacs.cpp
+index 34a8129..5c38e73 100644
+--- a/devices/sound/awacs.cpp
++++ b/devices/sound/awacs.cpp
+@@ -35,6 +35,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #include <machines/machinebase.h>
+ 
+ #include <loguru.hpp>
++#include <cstdlib>
+ 
+ AwacsBase::AwacsBase(std::string name) {
+     supports_types(HWCompType::SND_CODEC);
+@@ -51,6 +52,10 @@ void AwacsBase::set_sample_rate(int sr_id) {
+     if (sr_id > this->max_sr_id) {
+         LOG_F(ERROR, "%s: invalid sample rate ID %d!", this->name.c_str(), sr_id);
+     } else {
++        /* MACONDO-HOOKS: sample-rate trace for the DPPC_WAV capture */
++        if (std::getenv("DPPC_WAV") && this->cur_sample_rate != this->sr_table[sr_id])
++            LOG_F(INFO, "MACO %s: sample rate id %d -> %d Hz", this->name.c_str(), sr_id,
++                  this->sr_table[sr_id]);
+         this->cur_sample_rate = this->sr_table[sr_id];
+     }
+ }
+diff --git a/devices/sound/soundserver_cubeb.cpp b/devices/sound/soundserver_cubeb.cpp
+index bcc8d32..9d22a59 100644
+--- a/devices/sound/soundserver_cubeb.cpp
++++ b/devices/sound/soundserver_cubeb.cpp
+@@ -30,9 +30,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ #include <devices/sound/soundserver.h>
+ 
+ #include <algorithm>
++#include <cstdio>
++#include <cstdlib>
+ #include <functional>
++#include <string>
+ #include <loguru.hpp>
+ #include <cubeb/cubeb.h>
++#include <SDL.h>
+ #ifdef _WIN32
+ #include <objbase.h>
+ #endif
+@@ -170,20 +174,101 @@ int SoundServer::open_out_stream(uint32_t sample_rate, DmaOutChannel *dma_ch)
+     // Set up a cyclic-timer DMA drain callback. It keeps the guest sound DMA
+     // advancing even if the host audio stream cannot be started, otherwise
+     // the guest sound driver would stall forever waiting for DMA interrupts.
+-    impl->deterministic_poll_cb = [dma_ch](uint64_t, uint64_t) {
++    /* MACONDO-HOOKS: DPPC_WAV=path keeps the drained samples (raw s16le
++       stereo) and writes the rate to path.rate. */
++    /* The guest may reprogram the codec rate (the Pippin boots at 22050 Hz
++       and the Sound Manager switches to 44100 Hz); the capture restarts on
++       every rate change so the file holds one rate. */
++    static FILE* macondo_wav = nullptr;
++    static uint32_t macondo_rate = 0;
++    if (macondo_wav && macondo_rate != sample_rate) {
++        std::fclose(macondo_wav);
++        macondo_wav = nullptr;
++    }
++    if (!macondo_wav) {
++        if (const char* wav = std::getenv("DPPC_WAV")) {
++            macondo_rate = sample_rate;
++            macondo_wav = std::fopen(wav, "wb");
++            std::string rate_path = std::string(wav) + ".rate";
++            if (FILE* r = std::fopen(rate_path.c_str(), "w")) {
++                std::fprintf(r, "%u\n", sample_rate);
++                std::fclose(r);
++            }
++        }
++    }
++    /* MACONDO-HOOKS: DPPC_AUDIO_LIVE=1 plays the deterministic drain on the
++       host through an SDL audio queue and holds the emulator back while more
++       than 200 ms are queued, so a scripted run is heard (and runs) in real
++       time. */
++    static SDL_AudioDeviceID macondo_live = 0;
++    static uint32_t macondo_live_rate = 0;
++    const char* live_env = std::getenv("DPPC_AUDIO_LIVE");
++    if (is_deterministic && live_env && live_env[0] == '1') {
++        if (macondo_live && macondo_live_rate != sample_rate) {
++            SDL_CloseAudioDevice(macondo_live);
++            macondo_live = 0;
++        }
++        if (!macondo_live) {
++            if (!SDL_WasInit(SDL_INIT_AUDIO))
++                SDL_InitSubSystem(SDL_INIT_AUDIO);
++            SDL_AudioSpec want{};
++            want.freq     = (int)sample_rate;
++            want.format   = AUDIO_S16LSB;
++            want.channels = 2;
++            want.samples  = 1024;
++            macondo_live = SDL_OpenAudioDevice(nullptr, 0, &want, nullptr, 0);
++            if (macondo_live) {
++                macondo_live_rate = sample_rate;
++                SDL_PauseAudioDevice(macondo_live, 0);
++                LOG_F(INFO, "MACO live audio at %u Hz", sample_rate);
++            } else {
++                LOG_F(ERROR, "MACO live audio: %s", SDL_GetError());
++            }
++        }
++    }
++    // MACONDO-HOOKS: with a capture or live output the drain consumes what
++    // the codec would play in 10 ms (rate * 4 bytes / 100), so the samples
++    // and the guest's DMA interrupts follow emulated time.
++    const uint32_t paced_bytes = (sample_rate * 4u / 100u) & ~3u;
++    impl->deterministic_poll_cb = [dma_ch, paced_bytes](uint64_t, uint64_t) {
+         if (!dma_ch->is_out_active()) {
+            return;
+         }
++        const bool paced = macondo_wav || macondo_live;
++        uint32_t budget = paced ? paced_bytes : 0xFFFFFFFFu;
++        uint8_t le[1024];
+         // Drain the DMA buffer, but don't do anything else.
+-        while(1) {
++        while(budget) {
+             uint8_t *chunk;
+             uint32_t chunk_size;
+-            if (DmaPullResult::MoreData == dma_ch->pull_data(1024, &chunk_size, &chunk)) {
+-                ;
++            uint32_t want = budget < 1024 ? budget : 1024;
++            if (DmaPullResult::MoreData == dma_ch->pull_data(want, &chunk_size, &chunk)) {
++                if (chunk_size > budget) chunk_size = budget;
++                if (chunk_size > sizeof(le)) chunk_size = sizeof(le);
++                if (budget != 0xFFFFFFFFu) budget -= chunk_size;
++                if (!chunk_size) break;
++                if (paced && chunk) {
++                    chunk_size &= ~1u;
++                    for (uint32_t i = 0; i < chunk_size; i += 2) {
++                        le[i]     = chunk[i + 1];
++                        le[i + 1] = chunk[i];
++                    }
++                    if (macondo_wav) {
++                        std::fwrite(le, 1, chunk_size, macondo_wav);
++                        std::fflush(macondo_wav);
++                    }
++                    if (macondo_live)
++                        SDL_QueueAudio(macondo_live, le, chunk_size);
++                }
+             } else {
+                 break;
+             }
+         }
++        if (macondo_live) {
++            // Real-time pacing: the emulator waits for the host to play it.
++            while (SDL_GetQueuedAudioSize(macondo_live) > paced_bytes * 20u)
++                SDL_Delay(1);
++        }
+     };
+ 
+     if (is_deterministic) {
+diff --git a/devices/video/display_sdl.cpp b/devices/video/display_sdl.cpp
+index 8e73d64..a34fd46 100644
+--- a/devices/video/display_sdl.cpp
++++ b/devices/video/display_sdl.cpp
+@@ -1,3 +1,4 @@
++#include <cstring>
+ /*
+ DingusPPC - The Experimental PowerPC Macintosh emulator
+ Copyright (C) 2018-26 The DingusPPC Development Team
+@@ -460,6 +461,108 @@ void Display::update_window_title()
+         SDL_SetWindowTitle(impl->display_wnd, new_window_title.c_str());
+ }
+ 
++/* MACONDO-HOOKS */
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++#include <vector>
++#include <core/timermanager.h>
++
++namespace {
++struct MacondoKey { int scancode, from, to; bool down; };
++struct MacondoHooks {
++    bool init = false;
++    std::string dir;
++    std::vector<int> snaps;
++    std::vector<MacondoKey> keys;
++    int exit_frame = -1;
++    int frame = 0;
++    std::vector<uint8_t> last;
++    int last_w = 0, last_h = 0;
++    FILE* log = nullptr;
++};
++MacondoHooks g_mac;
++
++void macondo_init() {
++    if (g_mac.init) return;
++    g_mac.init = true;
++    if (const char* d = std::getenv("DPPC_SNAP_DIR")) g_mac.dir = d;
++    if (const char* s = std::getenv("DPPC_SNAP_FRAMES")) {
++        std::string t(s); size_t p = 0;
++        while (p < t.size()) { size_t q = t.find(',', p); if (q == std::string::npos) q = t.size();
++            if (q > p) g_mac.snaps.push_back(std::atoi(t.substr(p, q - p).c_str())); p = q + 1; }
++    }
++    if (const char* e = std::getenv("DPPC_EXIT_FRAME")) g_mac.exit_frame = std::atoi(e);
++    if (const char* k = std::getenv("DPPC_KEYS")) {
++        std::string t(k); size_t p = 0;
++        while (p < t.size()) { size_t q = t.find(',', p); if (q == std::string::npos) q = t.size();
++            std::string item = t.substr(p, q - p); size_t c = item.find(':'), m = item.find('-', c);
++            if (c != std::string::npos && m != std::string::npos)
++                g_mac.keys.push_back({std::atoi(item.substr(0, c).c_str()),
++                                      std::atoi(item.substr(c + 1, m - c - 1).c_str()),
++                                      std::atoi(item.substr(m + 1).c_str()), false});
++            p = q + 1; }
++    }
++    if (const char* l = std::getenv("DPPC_FRAME_LOG")) g_mac.log = std::fopen(l, "w");
++}
++
++void macondo_write_bmp(const std::string& path) {
++    if (g_mac.last.empty()) return;
++    FILE* f = std::fopen(path.c_str(), "wb");
++    if (!f) return;
++    int w = g_mac.last_w, h = g_mac.last_h;
++    uint32_t img = (uint32_t)w * h * 4, size = 54 + img;
++    uint8_t hdr[54] = {'B', 'M'};
++    auto put32 = [&](int o, uint32_t v) { for (int i = 0; i < 4; i++) hdr[o + i] = (v >> (8 * i)) & 255; };
++    put32(2, size); put32(10, 54); put32(14, 40); put32(18, (uint32_t)w); put32(22, (uint32_t)(-h));
++    hdr[26] = 1; hdr[28] = 32; put32(34, img);
++    std::fwrite(hdr, 1, 54, f);
++    std::fwrite(g_mac.last.data(), 1, img, f);
++    std::fclose(f);
++}
++} // namespace
++
++void macondo_capture(const uint8_t* buf, int pitch, int w, int h) {
++    macondo_init();
++    if (g_mac.dir.empty()) return;
++    g_mac.last_w = w; g_mac.last_h = h;
++    g_mac.last.resize((size_t)w * h * 4);
++    for (int y = 0; y < h; y++)
++        std::memcpy(&g_mac.last[(size_t)y * w * 4], buf + (size_t)y * pitch, (size_t)w * 4);
++}
++
++void macondo_frame_tick() {
++    macondo_init();
++    g_mac.frame++;
++    for (auto& k : g_mac.keys) {
++        bool want = g_mac.frame >= k.from && g_mac.frame <= k.to;
++        if (want != k.down) {
++            SDL_Event ev{};
++            ev.type = want ? SDL_KEYDOWN : SDL_KEYUP;
++            ev.key.state = want ? SDL_PRESSED : SDL_RELEASED;
++            ev.key.keysym.scancode = (SDL_Scancode)k.scancode;
++            ev.key.keysym.sym = SDL_GetKeyFromScancode((SDL_Scancode)k.scancode);
++            SDL_PushEvent(&ev);
++            k.down = want;
++            if (g_mac.log) std::fprintf(g_mac.log, "frame %d key %d %s\n", g_mac.frame, k.scancode, want ? "down" : "up");
++        }
++    }
++    for (int s : g_mac.snaps) {
++        if (s == g_mac.frame) {
++            char name[64];
++            std::snprintf(name, sizeof(name), "/frame_%05d.bmp", s);
++            macondo_write_bmp(g_mac.dir + name);
++            if (g_mac.log) std::fprintf(g_mac.log, "frame %d snapshot %dx%d emu_ms %llu\n", s, g_mac.last_w, g_mac.last_h,
++                                        (unsigned long long)(TimerManager::get_instance()->current_time_ns() / 1000000ull));
++        }
++    }
++    if (g_mac.log) std::fflush(g_mac.log);
++    if (g_mac.exit_frame > 0 && g_mac.frame >= g_mac.exit_frame) {
++        if (g_mac.log) std::fclose(g_mac.log);
++        std::_Exit(0);
++    }
++}
++
+ void Display::blank() {
+     SDL_SetRenderDrawColor(impl->renderer, 0, 0, 0, 255);
+     SDL_RenderClear(impl->renderer);
+@@ -477,6 +580,8 @@ void Display::update(std::function<void(uint8_t *dst_buf, int dst_pitch)> conver
+ 
+     // texture update callback to get ARGB data from guest framebuffer
+     convert_fb_cb(dst_buf, dst_pitch);
++    { int tw = 0, th = 0; SDL_QueryTexture(impl->disp_texture, nullptr, nullptr, &tw, &th);
++      macondo_capture(dst_buf, dst_pitch, tw, th); }
+ 
+     // overlay cursor data if requested
+     if (cursor_ovl_cb != nullptr)
+diff --git a/devices/video/videoctrl.cpp b/devices/video/videoctrl.cpp
+index 164398c..6b3facb 100644
+--- a/devices/video/videoctrl.cpp
++++ b/devices/video/videoctrl.cpp
+@@ -63,8 +63,12 @@ void VideoCtrlBase::blank_display() {
+     this->display.blank();
+ }
+ 
++/* MACONDO-HOOKS */
++void macondo_frame_tick();
++
+ void VideoCtrlBase::update_screen()
+ {
++    macondo_frame_tick();
+     if (this->blank_on) {
+         this->display.blank();
+         return;
+diff --git a/machines/machinefactory.cpp b/machines/machinefactory.cpp
+index b3dbfb7..0968a63 100644
+--- a/machines/machinefactory.cpp
++++ b/machines/machinefactory.cpp
+@@ -324,7 +324,18 @@ void MachineFactory::register_settings(const PropMap& props) {
+     for (auto& p : props) {
+         if (gMachineSettings.count(p.first)) {
+             // This is a hack. Need to implement hierarchical paths and per device properties.
+-            LOG_F(ERROR, "Duplicate setting \"%s\".", p.first.c_str());
++            /* MACONDO-HOOKS: sub-devices register first, so a duplicate comes
++               from an enclosing device (ultimately the machine), whose
++               default is the more specific one (the Pippin's
++               "AppleJack,Keyboard" over the ADB bus's "Mouse,Keyboard").
++               A command-line value still wins. */
++            if (!get_setting_value(p.first)) {
++                gMachineSettings[p.first]->set_string(p.second->get_string());
++                LOG_F(INFO, "Setting \"%s\" taken from the enclosing device: %s", p.first.c_str(),
++                      p.second->get_string().c_str());
++            } else {
++                LOG_F(INFO, "Duplicate setting \"%s\" (command-line value kept).", p.first.c_str());
++            }
+         }
+         else {
+             auto clone = p.second->clone();

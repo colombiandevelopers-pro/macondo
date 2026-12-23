@@ -42,6 +42,24 @@ static int16_t ov_first;
 static uint8_t ov_phase;
 #endif
 
+/* MSX2 (MACO_MSX2): the V9938 runs the same tables in Graphic 3 (SCREEN 4),
+   which is Graphic II plus sprite mode 2: 8 sprites per scanline instead of
+   4, so the 16x16 entities stop flickering/disappearing on shared lines.
+   Mode 2 moves the attribute table to $1E00 with its per-line colour table
+   at $1C00 (16 bytes per sprite, cached so it is rewritten only when a
+   slot's colour or early-clock bit changes) and ends the list with Y=216. */
+#ifdef MACO_MSX2
+#define SAT_END 216
+#define MACO_SAT_HI 0x5e
+#else
+#define MACO_SAT_HI 0x5b
+#endif
+#ifdef MACO_MSX2
+static uint8_t sat_color_shown[32];
+#else
+#define SAT_END 208
+#endif
+
 static void address(uint16_t addr) { vdp_cmd = (uint8_t)addr; vdp_cmd = 0x40 | (addr >> 8); }
 static void reg(uint8_t index, uint8_t value) { vdp_cmd = value; vdp_cmd = 0x80 | index; }
 static void copy(uint16_t addr, const uint8_t *data, uint16_t size) {
@@ -86,8 +104,19 @@ void maco_fade(uint8_t in, uint16_t frames) {
     if (!frames) fade_hidden = !in;
 }
 void plat_init(void) {
+#ifdef MACO_MSX2
+    /* Graphic 3, SAT $1E00 (sprite colours $1C00), 64 KiB VRAM type,
+       sprites on, 192 lines at 60 Hz; R#11/R#14 keep everything in page 0. */
+    reg(1, 0x82); reg(0, 4); reg(8, 0x08); reg(9, 0x00); reg(11, 0); reg(14, 0);
+    reg(2, 6); reg(3, 0xff); reg(4, 3);
+    reg(5, 0x3f); reg(6, 7); reg(7, MACO_SKY_COLOR);
+    address(0x1c00);
+    for (uint16_t i = 0; i < 512; i++) vdp_data = 0;
+    for (uint8_t i = 0; i < 32; i++) sat_color_shown[i] = 0xff;
+#else
     reg(1, 0x82); reg(0, 2); reg(2, 6); reg(3, 0xff); reg(4, 3);
     reg(5, 0x36); reg(6, 7); reg(7, MACO_SKY_COLOR);
+#endif
     for (uint8_t bank = 0; bank < 3; bank++) {
         copy((uint16_t)bank * 0x800, maco_bg_tiles, sizeof(maco_bg_tiles));
         copy(0x2000 + (uint16_t)bank * 0x800, maco_bg_colors, sizeof(maco_bg_colors));
@@ -95,7 +124,11 @@ void plat_init(void) {
     copy(0x3800, maco_sprite_tiles, sizeof(maco_sprite_tiles));
     address(0x1800);
     for (uint16_t i = 0; i < 768; i++) vdp_data = 0;
-    address(0x1b00); vdp_data = 208;
+#ifdef MACO_MSX2
+    address(0x1e00); vdp_data = SAT_END;
+#else
+    address(0x1b00); vdp_data = SAT_END;
+#endif
     psg(7, 0xB8);                       /* Port A input, port B output, noise off. */
     psg(8, 0); psg(9, 0); psg(10, 0);
 #if MACO_MAP_OVERLAY
@@ -132,7 +165,9 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
     texts[text_count].value = value; texts[text_count].number = 1;
     texts[text_count].x = (uint8_t)x; texts[text_count++].y = (uint8_t)y;
 }
-/* Z80 OTIR writes are 21 cycles apart, satisfying TMS9918 timing.
+/* Z80 OTIR writes are 21 cycles apart, satisfying TMS9918 timing. The V9938
+   in Graphic 3 with sprite mode 2 needs about 29 cycles between writes
+   outside vblank, so MSX2 uses an OUTI/NOP/JR loop (32 cycles per byte).
    Precomputed row-major map data removes per-cell arithmetic. */
 static void row_copy(uint16_t addr, const uint8_t *data) __sdcccall(0) __naked {
     addr; data;
@@ -149,7 +184,14 @@ static void row_copy(uint16_t addr, const uint8_t *data) __sdcccall(0) __naked {
         ld h,7(ix)
         ld b,#32
         ld c,#0x98
+#ifdef MACO_MSX2
+090$:
+        outi
+        nop
+        jr nz,090$
+#else
         otir
+#endif
         pop ix
         ret
     __endasm;
@@ -163,12 +205,19 @@ static void sat_copy(uint8_t bytes) __sdcccall(0) __naked {
         add ix,sp
         ld a,#0
         out (#0x99),a
-        ld a,#0x5b
+        ld a,#MACO_SAT_HI
         out (#0x99),a
         ld hl,#_sat
         ld b,4(ix)
         ld c,#0x98
+#ifdef MACO_MSX2
+091$:
+        outi
+        nop
+        jr nz,091$
+#else
         otir
+#endif
         pop ix
         ret
     __endasm;
@@ -199,7 +248,14 @@ static void view_copy(const uint8_t *const *rows, uint8_t first) __sdcccall(0) _
         inc iy
         add hl,de
         ld b,#32
+#ifdef MACO_MSX2
+092$:
+        outi
+        nop
+        jr nz,092$
+#else
         otir
+#endif
         dec a
         jr nz,001$
         pop iy
@@ -324,7 +380,17 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 #if MACO_MAP_OVERLAY
     if (level != 255 && maco_overlay_active) flush_overlay();
 #endif
-    sat[sprite_count * 4] = 208;
+#ifdef MACO_MSX2
+    for (uint8_t s = 0; s < sprite_count; s++) {
+        uint8_t color = sat[s * 4 + 3];
+        if (color != sat_color_shown[s]) {
+            sat_color_shown[s] = color;
+            address(0x1c00 + (uint16_t)s * 16);
+            for (uint8_t line = 0; line < 16; line++) vdp_data = color;
+        }
+    }
+#endif
+    sat[sprite_count * 4] = SAT_END;
     sat_copy(sprite_count * 4 + 1);
     if (fade_left) {
         fade_left--;

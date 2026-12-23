@@ -177,7 +177,7 @@ void console_raster_overlay(ConsoleCanvas c, uint8_t red, uint8_t green, uint8_t
 #ifndef MACONDO_NEOGEO
 #ifndef MACONDO_JAGUAR
 #ifndef MACONDO_NATIVE_SATURN
-#ifndef MACONDO_NATIVE_FMTOWNS
+#if !defined(MACONDO_NATIVE_FMTOWNS) && !defined(MACONDO_NATIVE_GP32) && !defined(MACONDO_NATIVE_PIPPIN)
 void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
                          uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip) {
     console_raster_image(console_video_canvas(), image, sx, sy, width, height, x, y, flip);

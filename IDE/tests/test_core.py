@@ -14,7 +14,8 @@ from macondo_ide.core import (TextFile, atomic_write, build_command, compile_pat
                               emulator_command, export_filename, iter_search_files,
                               load_core_catalog, load_retrobat_catalog, read_text,
                               retrobat_choices, selected_core, selected_retrobat,
-                              replace_matches, save_json, load_json, PORTS, port_label)
+                              replace_matches, save_json, load_json, PORTS, PORT_FAMILIES,
+                              PORT_FAMILY_ORDER, port_base_label, port_family_tag, port_label)
 from macondo_ide.search import SearchWorker
 
 
@@ -37,11 +38,21 @@ class CoreTests(unittest.TestCase):
         for port, suffix in expected.items():
             self.assertEqual(PORTS[port], suffix)
             self.assertIn("experimental", port_label(port))
-        self.assertEqual(port_label("ps1"), "PS1")
-        self.assertTrue(port_label("pce").startswith("PC Engine"))
-        self.assertTrue(port_label("sg1000").startswith("SG-1000"))
-        self.assertTrue(port_label("coleco").startswith("ColecoVision"))
-        self.assertTrue(port_label("ngpc").startswith("Neo Geo Pocket Color"))
+        self.assertEqual(port_label("ps1"), "PS1 (32bit)")
+        self.assertEqual(port_label("nes"), "NES (8bit) (experimental)")
+        self.assertEqual(port_label("snes"), "SNES (16bit)")
+        self.assertEqual(port_label("atari2600"), "Atari 2600 (nano) (experimental)")
+        self.assertTrue(port_label("pce").startswith("PC Engine (8bit)"))
+        self.assertTrue(port_label("sg1000").startswith("SG-1000 (8bit)"))
+        self.assertTrue(port_label("coleco").startswith("ColecoVision (8bit)"))
+        self.assertTrue(port_label("ngpc").startswith("Neo Geo Pocket Color (8bit)"))
+
+    def test_ports_sorted_by_family_then_name(self):
+        self.assertEqual(set(PORTS), set(PORT_FAMILIES))
+        keys = [(PORT_FAMILY_ORDER[PORT_FAMILIES[p]], port_base_label(p).lower()) for p in PORTS]
+        self.assertEqual(keys, sorted(keys))
+        for port in PORTS:
+            self.assertIn(f"({port_family_tag(port)})", port_label(port))
 
     def test_msdos_export_uses_8_3_name_and_wraps_long_exe_for_dosbox_pure(self):
         self.assertEqual(export_filename(self.root / "main.maco", "msdos"), "main_dos.exe")

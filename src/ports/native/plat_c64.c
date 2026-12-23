@@ -19,6 +19,28 @@
 #include "maco_assets.h"
 #include "maco_compress.h"
 
+/* Commodore 128 (MACO_C128): the same VIC-IIe/SID/CIA hardware in 40-column
+ * mode, built with the cc65 c128 target. Differences handled here:
+ *  - the MMU maps the KERNAL/editor ROM over $C000-$FFFF (cc65 runs in
+ *    MMU_CFG_CC65 = $0E), so CPU reads of the screen at $C000 need RAM:
+ *    the column shifters switch to $3E (bank 0 RAM + I/O) while they run;
+ *  - an IRQ during $3E reads its vector from RAM, so plat_init copies the
+ *    KERNAL's MMU-independent top page ($FF05-$FFFF) into RAM bank 0;
+ *  - the 8502 port at $01 is not the C64 BASIC/KERNAL banking port;
+ *  - GRAPHM ($D8) = $FF keeps the screen editor from rewriting $D011/$D018;
+ *  - FAST mode ($D030 bit 0, 2 MHz) is enabled in the vertical border by the
+ *    raster split and dropped before the playfield, which the VIC-IIe would
+ *    otherwise blank. */
+#ifdef MACO_C128
+#define MMU_CR (*(volatile uint8_t *)0xFF00)
+#define C128_RAM_ON() (MMU_CR = 0x3E)
+#define C128_RAM_OFF() (MMU_CR = 0x0E)
+#define C128_FAST (*(volatile uint8_t *)0xD030)
+#else
+#define C128_RAM_ON() ((void)0)
+#define C128_RAM_OFF() ((void)0)
+#endif
+
 #define M_SYS_SCREEN ((volatile uint8_t *)0xC000)
 #define M_SYS_COLORS  ((volatile uint8_t *)0xD800)
 #define M_SYS_VIC   ((volatile uint8_t *)0xD000)
@@ -86,6 +108,15 @@ static void apply_sprites_irq(void) {
 static uint8_t raster_irq(void) {
     if (M_SYS_VIC[0x19] & 0x01) {
         M_SYS_VIC[0x19] = 0x01;
+#ifdef MACO_C128
+        if (raster_next == 48) {
+            /* Top border ends at line 51: back to 1 MHz so the VIC-IIe
+               fetches the HUD rows and the playfield. */
+            C128_FAST = 0;
+            M_SYS_VIC[0x12] = raster_next = 67;
+            return IRQ_HANDLED;
+        }
+#endif
         if (raster_next == 67) {
             /* First playfield character row: apply the fine-scroll phase. */
             M_SYS_VIC[0x16] = level_phase;
@@ -97,7 +128,13 @@ static uint8_t raster_irq(void) {
                 apply_sprites_irq();
                 sprite_pending = 0;
             }
+#ifdef MACO_C128
+            /* Lower/upper border: run the CPU at 2 MHz until line 48. */
+            C128_FAST = 1;
+            raster_next = 48;
+#else
             raster_next = 67;
+#endif
         }
         
         M_SYS_VIC[0x12] = raster_next;
@@ -154,6 +191,7 @@ static void draw_view(int16_t first) {
    write in raster order behind the current frame's beam (the entering column
    is written afterwards by write_column). */
 static void shift_view_left(void) {
+    C128_RAM_ON();
     __asm__(
         "    ldx #0\n"
         "c64_sl0:\n"
@@ -469,9 +507,11 @@ static void shift_view_left(void) {
         "    lda $DBE7\n"
         "    sta $DBE6"
     );
+    C128_RAM_OFF();
 }
 
 static void shift_view_right(void) {
+    C128_RAM_ON();
     __asm__(
         "    ldx #38\n"
         "lr0:\n"
@@ -658,6 +698,7 @@ static void shift_view_right(void) {
         "    dex\n"
         "    bpl lr22"
     );
+    C128_RAM_OFF();
 }
 
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
@@ -751,6 +792,9 @@ static void apply_background(void) {
 static void apply_fade(void) {
     apply_background();
     text_force = 1;
+    /* Playfield cell colours come from the faded palette too: repaint the
+       view so tiles do not stay at the colour of the first fade step. */
+    loaded_col = -1;
 }
 
 void maco_fade(uint8_t fade_in, uint16_t frames) {
@@ -852,7 +896,24 @@ void plat_init(void) {
     uint16_t i;
     /* Bank out BASIC ROM ($A000-$BFFF) so native code/BSS can use the extra
      * 8 KiB of underlying RAM while keeping I/O ($D000) and KERNAL ($E000). */
+#ifdef MACO_C128
+    {
+        /* Reads see the ROM, writes land in RAM bank 0 underneath. */
+        volatile uint8_t *top = (volatile uint8_t *)0xFF05;
+        uint8_t k = 0;
+        do { top[k] = top[k]; } while (++k != 0xFB);
+    }
+    *(volatile uint8_t *)0xD8 = 0xFF;
+    C128_FAST = 0;
+#else
     *(volatile uint8_t *)0x01 = (uint8_t)((*(volatile uint8_t *)0x01 & 0xF8u) | 0x06u);
+#ifdef MACO_MEGA65
+    /* MEGA65 in C64 mode: POKE 0,65 selects full CPU speed (40.5 MHz). The
+       port's direction bits it leaves as inputs read high, so the banking
+       above (BASIC out, KERNAL and I/O in) is unchanged. */
+    *(volatile uint8_t *)0x00 = 65;
+#endif
+#endif
     maco_unpack_rom();
     upload_graphics();
     sprite_count = sprite_mask = sprite_enable = 0;

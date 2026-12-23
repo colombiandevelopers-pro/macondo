@@ -438,6 +438,9 @@ def compile_audio(declarations, project, port, header_path, source=None):
         return _compile_pcfx_tones(declarations, project, header_path, source)
     if port == 'amiga':
         return _compile_amiga_tones(declarations, project, header_path, source)
+    if port == 'gp32':
+        return _compile_frequency_tones(declarations, project, header_path, source,
+                                        'Gp32Tone', 'gp32')
     if port == '3do':
         return _compile_3do_tones(declarations, project, header_path, source)
     if port == 'cdi':

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
 """Phase 3 (Wave 3) PoC builders and packagers.
@@ -829,7 +829,7 @@ def _amiga_bootblock_checksum(bb: bytearray) -> int:
 
 
 def _build_amiga_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
-                         config) -> bytes:
+                         config, extra_flags=(), cpu='-m68000') -> bytes:
     """Compile the native AOT game as a freestanding Amiga m68k payload."""
     import hashlib
     import json
@@ -899,8 +899,8 @@ def _build_amiga_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
     common = ROOT / 'src/ports/common'
     port_dir = ROOT / 'src/ports/amiga'
     flags = [
-        '-m68000', '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin',
-        '-fno-strict-aliasing',
+        cpu, '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin',
+        '-fno-strict-aliasing', *extra_flags,
         '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_AMIGA', '-DMACONDO_CONSOLE_SAVE',
         '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
@@ -931,7 +931,8 @@ def _build_amiga_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
                              result.stdout.decode('utf-8', 'replace'))
         objects.append(obj)
     startup = build_dir / 'amiga-startup.o'
-    result = subprocess.run([*cc_cmd, '-m68000', '-DMACONDO_NATIVE_AOT', '-c',
+    result = subprocess.run([*cc_cmd, cpu, '-DMACONDO_NATIVE_AOT',
+                             *[flag for flag in extra_flags if flag.startswith('-D')], '-c',
                              str(port_dir / 'startup.S'), '-o', str(startup)],
                             cwd=build_dir, env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE)

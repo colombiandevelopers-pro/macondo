@@ -2,9 +2,11 @@
 
 /* Nintendo DS SD-card save storage through libfat. GPL-2.0.
  *
- * Audio runs on calico's native sound driver, but libfat's DLDI init hangs
- * against the calico ARM7 image.  Keep the API intact but report "no storage"
- * until a DLDI/calico blk driver is wired up. */
+ * The card is mounted lazily on the first save/restore, and the interrupt
+ * mask is restored afterwards: mounting at boot with the mask left as libfat
+ * set it hung the render loop on calico's IRQ vector (the same stall as the
+ * VBlank IRQ described in backend.c). Verified in melonDS DS with its DLDI
+ * SD image (tools/test_console_save_persistence.py). */
 #include <nds.h>
 #include <fat.h>
 #include <stdio.h>
@@ -15,11 +17,19 @@
 #define NDS_SAVE_PATH "sd:/" MACONDO_SAVE_NAME ".SAV"
 #define NDS_SAVE_PATH_ALT "fat:/" MACONDO_SAVE_NAME ".SAV"
 
+static int fat_state; /* 0 = not tried, 1 = mounted, -1 = unavailable */
+
 static bool fat_ensure(void) {
-    /* libfat's calico mount leaves the render path hung on melonDS even though
-     * the DLDI patch is applied and fatInitDefault() returns true.  Keep the
-     * save API but report "no storage" until the calico block glue is fixed. */
-    return false;
+    if (!fat_state) {
+        /* Mount lazily, on the first save/restore.  The block-device
+         * initialisation may enable interrupts (REG_IE) that calico's IRQ
+         * vector does not resume from on this port (see backend.c: the
+         * VBlank stall); PXI is polled, so restore the previous mask. */
+        u32 enabled = REG_IE;
+        fat_state = fatInitDefault() ? 1 : -1;
+        REG_IE = enabled;
+    }
+    return fat_state > 0;
 }
 
 static FILE* open_save(const char* mode) {

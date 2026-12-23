@@ -1,18 +1,22 @@
 # Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
-"""SGDK build of the selected game through native AOT, with no fixed demo/VM."""
+"""SGDK build of the selected game through native AOT, with no fixed demo/VM.
+
+``variant`` and ``defines`` let machines that share the Mega Drive VDP (Sega
+Pico) reuse the same runtime in their own project directory.
+"""
 from pathlib import Path
 import shutil
 from native_aot import generate, feature_defines
 from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
 
 
-def build(config, source, pcode, output, run):
+def build(config, source, pcode, output, run, variant='genesis', defines=()):
     from build_port import java_environment
     sdk = config.directory('sgdk', '.toolchain/sgdk/SGDK-master', 'makefile.gen')
     env = java_environment(config)
     env['PATH'] = str(sdk / 'bin') + __import__('os').pathsep + env['PATH']
-    project = config.root / 'build/exports/genesis-native/project'
+    project = config.root / f'build/exports/{variant}-native/project'
     for sub in ('src', 'inc', 'res'):
         (project / sub).mkdir(parents=True, exist_ok=True)
     code, program, translator = generate(pcode.read_bytes(), 'genesis',
@@ -22,13 +26,14 @@ def build(config, source, pcode, output, run):
     (project / 'inc/maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n#define MACO_VIEW_H 224\n#define MACO_CAM_Y 16\n#define MACONDO_LOW_RESOURCE 1\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
-        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator), encoding='ascii')
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator)
+        + ''.join(f'#define {name} 1\n' for name in defines), encoding='ascii')
     (project / 'inc/maco_assets.h').write_text(build_assets(program.assets, source, 'genesis', SKY_DEFAULT, 16), encoding='ascii')
     (project / 'inc/stdint.h').write_text('#ifndef MACO_GENESIS_STDINT_H\n#define MACO_GENESIS_STDINT_H\n#include <types.h>\n#endif\n', encoding='ascii')
     for name in ('maco_rt.h',):
         shutil.copy2(config.root / 'src/ports/native' / name, project / 'inc' / name)
     for name, original in (('core.c', 'maco_core.c'), ('main.c', 'plat_genesis.c')):
-        (project / 'src' / name).write_text('#include "' + (config.root / 'src/ports/native' / original).as_posix() + '"\n', encoding='ascii')
+        (project / 'src' / name).write_text('#include "maco_config.h"\n#include "' + (config.root / 'src/ports/native' / original).as_posix() + '"\n', encoding='ascii')
     def make_path(path):
         s = path.as_posix()
         return '/' + s[0].lower() + s[2:] if config.host == 'windows' and len(s) > 2 and s[1] == ':' else s
@@ -51,4 +56,4 @@ def build(config, source, pcode, output, run):
         raise ValueError(f'Genesis ROM uses {size:,} bytes, exceeding the {limit:,}-byte cartridge limit')
     output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(rom, output)
-    print(f'Created native Genesis ROM: {output} ({size:,}/{limit:,} ROM bytes)')
+    print(f'Created native {"Genesis" if variant == "genesis" else variant} ROM: {output} ({size:,}/{limit:,} ROM bytes)')

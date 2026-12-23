@@ -85,6 +85,31 @@ PORTS = [
     dict(port='atari7800', core='prosystem_libretro', suffix='.a78',
          empty_system=True),
     dict(port='ngpc', core='mednafen_ngp_libretro', suffix='.ngc'),
+    dict(port='svision', core='potator_libretro', suffix='.sv'),
+    dict(port='arduboy', core='ardens_libretro', suffix='.hex'),
+    dict(port='pockstat', core='pokket_libretro', suffix='.gme'),
+    dict(port='vmu', core=None, suffix='.vms'),  # no libretro core: validated in MAME svmu
+    dict(port='megaduck', core='sameduck_libretro', suffix='.bin'),
+    dict(port='plus4', core='vice_xplus4_libretro', suffix='.prg', frames=420),
+    dict(port='oric', core=None, suffix='.tap'),  # no libretro core: validated in Oricutron
+    dict(port='x16', core=None, suffix='.prg'),  # no libretro core: validated in x16emu
+    dict(port='dragon', core=None, suffix='.cas'),  # no libretro core: validated in XRoar
+    dict(port='thomson', core=None, suffix='.k7'),  # validated in the Theodore core
+    dict(port='uzebox', core='uzem_libretro', suffix='.uze'),
+    dict(port='pico', core='picodrive_libretro', suffix='.bin'),
+    # C128 mode boots BASIC 7 and autostarts the PRG later than the C64.
+    dict(port='c128', core='vice_x128_libretro', suffix='.prg', frames=900),
+    # MSX2 boots the C-BIOS MSX2 machine (logo is longer than on MSX1).
+    dict(port='msx2', core='bluemsx_libretro', suffix='.rom', frames=420,
+         core_options=['bluemsx_msxtype=MSX2 - C-BIOS'],
+         firmware=['Machines/MSX2 - C-BIOS/cbios_main_msx2.rom']),
+    # The X1 IPL loads the D88 boot disk (IPLROM.X1 in system/xmil).
+    dict(port='x1', core='x1_libretro', suffix='.d88', frames=1500,
+         firmware=['xmil/IPLROM.X1']),
+    # No libretro cores: tools/run_level3_emulators.py (ZEsarUX, MAME, Xemu).
+    dict(port='zxnext', core=None, suffix='.nex', runner='zxnext'),
+    dict(port='samcoupe', core=None, suffix='.mgt', runner='samcoupe'),
+    dict(port='mega65', core=None, suffix='.prg', runner='mega65'),
     dict(port='ps1', core='pcsx_rearmed_libretro', suffix='.cue'),
     dict(port='dreamcast', core='flycast_libretro', suffix='.cdi',
          firmware=['dc/dc_boot.bin', 'dc/dc_flash.bin'],
@@ -155,9 +180,31 @@ def run_desktop(workdir):
     return record
 
 
+def run_external(spec, rom, workdir):
+    """Level 3 ports validated by tools/run_level3_emulators.py."""
+    stem = workdir / 'frame'
+    result = run([sys.executable, str(ROOT / 'tools/run_level3_emulators.py'), spec['runner'],
+                  str(rom), str(stem)], timeout=900)
+    text = result.stdout + result.stderr
+    if result.returncode == 2 or text.startswith('SKIP'):
+        return {'run': 'SKIP', 'log': text[-2000:]}
+    nonblack_match = re.search(r'non-black pixels (\d+)', text)
+    peak_match = re.search(r'audio peak (\d+)', text)
+    nonblack = int(nonblack_match.group(1)) if nonblack_match else 0
+    peak = int(peak_match.group(1)) if peak_match else 0
+    screenshot = 'screenshot saved' in text
+    render_ok = nonblack >= spec.get('min_nonblack', 50)
+    audio_ok = peak > 0 or screenshot   # Xemu is run with -nosound
+    return {'run': 'OK' if result.returncode == 0 and render_ok and audio_ok else 'FAIL',
+            'nonblack': nonblack, 'audio_peak': peak, 'render_ok': render_ok,
+            'audio_ok': audio_ok, 'log': text[-2000:]}
+
+
 def run_emulator(spec, rom, workdir):
     if spec.get('no_headless'):
         return {'run': 'SKIP', 'log': 'headless: ' + spec['no_headless']}
+    if spec.get('runner'):
+        return run_external(spec, rom, workdir)
     core = spec.get('core')
     if not core:
         return {'run': 'SKIP', 'log': 'no libretro core configured for this port'}
@@ -174,9 +221,10 @@ def run_emulator(spec, rom, workdir):
     if spec.get('empty_system'):
         system_dir = workdir / 'empty-system'
         system_dir.mkdir(exist_ok=True)
+    options = [a for o in spec.get('core_options', []) for a in ('--core-option', o)]
     result = run([sys.executable, str(RUNNER), str(path), str(rom), str(ppm),
                   '--frames', str(frames), '--audio-wav', str(wav),
-                  '--system-dir', str(system_dir)], timeout=900)
+                  '--system-dir', str(system_dir), *options], timeout=900)
     text = result.stdout + result.stderr
     nonblack_match = re.search(r'non-black pixels (\d+)', text)
     peak_match = re.search(r'audio peak (\d+)', text)
@@ -294,9 +342,9 @@ def run_mame_neogeo(spec, rom, workdir):
     with MAME rather than a libretro core. Audio is captured with ``-wavwrite``
     and the render is probed by reading the fix-layer and sprite RAM.
     """
-    mame = Path(os.environ.get('MACO_MAME') or (
-        'C:/Users/Incheon/Downloads/emulators/neogeo mame0289b_x64/mame.exe'
-        if os.name == 'nt' else 'mame'))
+    # neogeo_mame in maco.config (MACO_MAME overrides), else the generic mame key.
+    mame = (emulator_paths.config_path('neogeo_mame', 'MACO_MAME')
+            or emulator_paths.config_path('mame', default='mame'))
     if not mame.is_file():
         return {'run': 'SKIP', 'log': f'missing standalone MAME: {mame}'}
     build_dir = ROOT / 'build/exports/neogeo-native'

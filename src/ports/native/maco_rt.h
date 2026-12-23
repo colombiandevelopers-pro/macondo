@@ -182,11 +182,16 @@ extern uint8_t maco_background_ids[MACO_BACKGROUND_LAYERS];
 extern uint8_t maco_background_count;
 
 /* Generated tables and events. */
+/* Ports whose flash cannot be read in 8-bit units (PocketStation) define
+   MACO_TBL_CONST as nothing so these small byte tables live in RAM. */
+#ifndef MACO_TBL_CONST
+#define MACO_TBL_CONST const
+#endif
 extern uint8_t maco_res[];
-extern const uint8_t maco_asset_count, maco_asset_ids[], maco_asset_types[];
-extern const uint8_t maco_sprite_res[];
-extern const uint8_t maco_sprite_max;
-extern const uint8_t maco_map_res[];
+extern MACO_TBL_CONST uint8_t maco_asset_count, maco_asset_ids[], maco_asset_types[];
+extern MACO_TBL_CONST uint8_t maco_sprite_res[];
+extern MACO_TBL_CONST uint8_t maco_sprite_max;
+extern MACO_TBL_CONST uint8_t maco_map_res[];
 void maco_init_vars(void);
 void maco_event_world(void);
 void maco_event_create(uint8_t s);

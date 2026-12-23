@@ -53,7 +53,29 @@ PORT_IDS = {'gba': 3, 'genesis': 4, 'snes': 5, 'ps1': 6, 'dreamcast': 7, 'saturn
             'neogeocd': 69, 'ngcd': 69,
             'segacd': 70, 'megacd': 70,
             'atarist': 71, 'st': 71, 'ste': 71,
-            'sega32x': 72, '32x': 72}
+            'sega32x': 72, '32x': 72,
+            'svision': 73, 'sv': 73, 'supervision': 73, 'watara': 73,
+            'arduboy': 74, 'ab': 74,
+            'pockstat': 75, 'pocketstation': 75, 'pks': 75,
+            'vmu': 76, 'svmu': 76, 'dcvmu': 76,
+            'megaduck': 77, 'duck': 77, 'cougarboy': 77,
+            'plus4': 78, 'c16': 78, 'ted': 78,
+            'oric': 79, 'atmos': 79, 'oric1': 79,
+            'x16': 80, 'cx16': 80, 'commanderx16': 80,
+            'dragon': 81, 'dragon32': 81, 'dragon64': 81, 'd32': 81,
+            'thomson': 82, 'mo5': 82, 'to7': 82,
+            'uzebox': 83, 'uze': 83,
+            'pico': 84, 'segapico': 84,
+            'c128': 85, 'commodore128': 85,
+            'msx2': 86,
+            'samcoupe': 87, 'sam': 87,
+            'x1': 88, 'sharpx1': 88,
+            'zxnext': 89, 'next': 89,
+            'mega65': 90, 'm65': 90,
+            'cd32': 91, 'amigacd32': 91, 'archimedes': 92, 'arc': 92, 'riscos': 92,
+            'gp32': 93, 'pc98': 94, 'pc-98': 94, 'pc9801': 94,
+            'supracan': 95, 'acan': 95, 'superacan': 95, 'vsmile': 96, 'gamecom': 97, 'game.com': 97,
+            'pippin': 98, 'atmark': 98}
 
 _NAMES = ('NOP LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSED '
           'CMP_LT CMP_GT CMP_EQ JMP JMP_FALSE SPAWN DESTROY COLLISION ADD_SCORE '
@@ -177,7 +199,7 @@ _MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID'
 _ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
 SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64', 'msdos', 'portmaster', 'wasm',
                     'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android'}
-MAP_OVERLAY_PORTS = {'gb', 'gbc', 'nes', 'sms', 'gg', 'ngpc', 'ngp',
+MAP_OVERLAY_PORTS = {'gb', 'megaduck', 'gbc', 'nes', 'sms', 'gg', 'ngpc', 'ngp',
                      'msx', 'sg1000', 'coleco', 'c64', 'wswan', 'zx'}
 MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
 
@@ -292,7 +314,11 @@ class Translator:
 
     def full_features(self):
         """High-resource framebuffer and 32/64-bit console targets share the desktop builtin set."""
-        return (self.p.port >= PORT_IDS['msdos'] or
+        return ((self.p.port >= PORT_IDS['msdos']
+                 and self.p.port not in (PORT_IDS['megaduck'], PORT_IDS['plus4'],
+                                         PORT_IDS['oric'], PORT_IDS['x16'],
+                                         PORT_IDS['dragon'], PORT_IDS['thomson'],
+                                         PORT_IDS['uzebox'])) or
                 self.p.port in (PORT_IDS['dreamcast'], PORT_IDS['saturn'],
                                 PORT_IDS['n64'], PORT_IDS['neogeo']))
 
@@ -333,7 +359,11 @@ class Translator:
             elif include_assignments and name == 'COPY_VAR':
                 if a < len(self.p.variables) and self.p.variables[a][2] == VAR_STRING:
                     result.add(a)
-            elif include_assignments and name == 'RESTORE_VAR' and self.p.port >= PORT_IDS['msdos']:
+            elif (include_assignments and name == 'RESTORE_VAR' and self.p.port >= PORT_IDS['msdos']
+                  and self.p.port not in (PORT_IDS['megaduck'], PORT_IDS['plus4'],
+                                          PORT_IDS['oric'], PORT_IDS['x16'],
+                                          PORT_IDS['dragon'], PORT_IDS['thomson'],
+                                          PORT_IDS['uzebox'])):
                 if a < len(self.p.variables) and self.p.variables[a][2] == VAR_STRING:
                     result.add(a)
         return result

@@ -26,6 +26,75 @@ def rgba16(pixel):
     return ((r >> 3) << 11) | ((g >> 3) << 6) | ((b >> 3) << 1) | 1
 
 
+SUPRACAN_MAX_MAP_TILES = 511      # tiles 0x400-0x5FF (0x600+ hold the hardware sprites), tile 0 empty
+
+
+def _supracan_map_tiles(images, native_map_images, color_map):
+    """Cut each pre-rendered 640x240 map into deduplicated 8x8 4bpp VDP tiles.
+
+    Tiles use the UM6618 layout (32 bytes, 4 bytes per row, leftmost pixel in
+    the high nibble). Tile 0 is the empty (transparent) tile. A map whose
+    unique tile count does not fit in one bank gets count 0 and the backend
+    falls back to the software canvas for it.
+    """
+    # console_images is static in every translation unit that includes the
+    # header, so the backend recognises a map image by size plus an FNV-1a
+    # signature of every 16th packed byte instead of by pointer.
+    out = ['typedef struct { uint16_t image, tiles, cols, rows; uint32_t signature;'
+           ' const uint8_t *pixels; const uint16_t *cells; } SupracanMapTiles;']
+    entries = []
+    for map_index, image_index in enumerate(native_map_images):
+        item = images[image_index]
+        width, height, pixels = item['width'], item['height'], item['pixels']
+        cols, rows = width // 8, height // 8
+        stride = (width + 1) // 2
+        packed = bytearray(stride * height)
+        for y in range(height):
+            for x in range(width):
+                pixel = pixels[y * width + x]
+                color = color_map[pixel] if pixel & 1 else 0
+                packed[y * stride + (x >> 1)] |= color << (0 if x & 1 else 4)
+        signature = 2166136261
+        for i in range(0, len(packed), 16):
+            signature = ((signature ^ packed[i]) * 16777619) & 0xFFFFFFFF
+        lookup = {bytes(32): 0}
+        tiles = [bytes(32)]
+        cells = []
+        for ty in range(rows):
+            for tx in range(cols):
+                data = bytearray(32)
+                for py in range(8):
+                    row = pixels[(ty * 8 + py) * width + tx * 8:(ty * 8 + py) * width + tx * 8 + 8]
+                    for px, pixel in enumerate(row):
+                        color = color_map[pixel] if pixel & 1 else 0
+                        data[py * 4 + (px >> 1)] |= color << (0 if px & 1 else 4)
+                key = bytes(data)
+                if key not in lookup:
+                    lookup[key] = len(tiles)
+                    tiles.append(key)
+                cells.append(lookup[key])
+        if len(tiles) - 1 > SUPRACAN_MAX_MAP_TILES:
+            entries.append(f'    {{{image_index},0,{cols},{rows},0x{signature:08x}u,NULL,NULL}},')
+            continue
+        blob = b''.join(tiles)
+        out.append(f'static const uint8_t supracan_map_pixels_{map_index}[] __attribute__((aligned(4))) = {{')
+        out.extend('    ' + ','.join(str(v) for v in blob[i:i + 32]) + ','
+                   for i in range(0, len(blob), 32))
+        out.append('};')
+        out.append(f'static const uint16_t supracan_map_cells_{map_index}[] = {{')
+        out.extend('    ' + ','.join(str(v) for v in cells[i:i + 40]) + ','
+                   for i in range(0, len(cells), 40))
+        out.append('};')
+        entries.append(f'    {{{image_index},{len(tiles)},{cols},{rows},0x{signature:08x}u,'
+                       f'supracan_map_pixels_{map_index},supracan_map_cells_{map_index}}},')
+    out.append(f'#define SUPRACAN_MAP_TILESETS {len(entries)}')
+    out.append('static const SupracanMapTiles supracan_map_tiles[] = {')
+    out.extend(entries)
+    out.append('    {0,0,0,0,0,NULL,NULL}')
+    out.append('};')
+    return out
+
+
 def _write_atarist_assets(declarations, project, images, assets, maps, native_map_images,
                           script_tiles, source=None, platform='atarist'):
     """Emit compact 4bpp nibble-packed assets for the Atari ST Shifter.
@@ -81,15 +150,21 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
             return (g << 11) | (r << 6) | (b << 1)
         if platform == 'cdi':
             return (r << 10) | (g << 5) | b
+        if platform == 'supracan':
+            return (b << 10) | (g << 5) | r          # UM6618 palette RAM: xBGR555
         r3, g3, b3 = (r * 7 + 15) // 31, (g * 7 + 15) // 31, (b * 7 + 15) // 31
         return (r3 << 8) | (g3 << 4) | b3
 
     palette_st = [palette_word(p) for p in palette_rgba]
     palette_st[0] = 0
-    palette_st[15] = {'amiga': 0x0FFF, 'x68000': 0xFFFE, 'cdi': 0x7FFF}.get(platform, 0x0777)
+    palette_st[15] = {'amiga': 0x0FFF, 'x68000': 0xFFFE, 'cdi': 0x7FFF,
+                      'supracan': 0x7FFF}.get(platform, 0x0777)
     palette_name = {'amiga': 'console_amiga_palette', 'x68000': 'console_x68000_palette',
-                    'cdi': 'console_cdi_palette'}.get(
+                    'cdi': 'console_cdi_palette', 'supracan': 'console_supracan_palette'}.get(
         platform, 'console_atarist_palette')
+    # The Super A'Can VDP stores 4bpp tiles with the leftmost pixel in the
+    # high nibble; every other 4bpp port keeps it in the low nibble.
+    high_first = platform == 'supracan'
     lines = ['#pragma once', '#include "' + os.path.relpath(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
         project).replace('\\', '/') + '"']
@@ -109,7 +184,7 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
             base = y * stride
             for x, pixel in enumerate(row):
                 color = 0 if not (pixel & 1) else color_map[pixel]
-                if x & 1:
+                if bool(x & 1) != high_first:
                     packed[base + (x >> 1)] |= color << 4
                 else:
                     packed[base + (x >> 1)] |= color
@@ -127,6 +202,8 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
 
     lines.append('static const uint16_t console_native_map_image[] = {' +
                  ','.join(str(value) for value in (native_map_images or [0])) + '};')
+    if platform == 'supracan':
+        lines.extend(_supracan_map_tiles(images, native_map_images or [], color_map))
     lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
     lines.append('static const uint16_t console_script_tiles[] = {' +
                  ','.join(str(value) for value in (script_tiles or [0])) + '};')
@@ -169,7 +246,7 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
     (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
     from make_console_audio import compile_audio
     unsupported, audio_bytes = compile_audio(
-        declarations, project, platform,
+        declarations, project, 'amiga' if platform == 'supracan' else platform,
         Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
         source=source)
     payload = {'images': images, 'assets': assets, 'maps': len(maps),
@@ -1299,7 +1376,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
             native_map_images.append(len(images))
             images.append({'width': 640, 'height': 240, 'pixels': pixels})
 
-    if port in ('atarist', 'amiga', 'x68000', 'cdi'):
+    if port in ('atarist', 'amiga', 'x68000', 'cdi', 'supracan'):
         return _write_atarist_assets(declarations, project, images, assets, maps,
                                      native_map_images, script_tiles, source, platform=port)
     if port == 'pc88':

@@ -153,6 +153,7 @@ RELATIVE_CANDIDATES = {
     'wonderful': ('.toolchain/devkitPro/msys2/opt/wonderful',),
     'djgpp': ('.toolchain/djgpp/djgpp',),
     'allegro4': ('.toolchain/allegro4/DOSlegro-main',),
+    'musashi': ('.toolchain/musashi',),
     'cwsdstub': ('.toolchain/djgpp/cwsdpmi/bin/CWSDSTUB.EXE',),
     'coco_cmoc': ('.toolchain/coco/cmoc/usr/bin/cmoc.exe',
                   '.toolchain/coco/cmoc/usr/bin/cmoc'),

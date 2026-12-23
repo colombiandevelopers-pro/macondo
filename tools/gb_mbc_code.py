@@ -171,12 +171,13 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
     if not ev_bodies:
         raise RuntimeError(f'{port.upper()} banked fallback found no ev_* functions to bank')
 
-    mbc_dir = build_dir / ('mbc5' if port in ('gb', 'gbc') else 'sega_mapper')
+    mbc_dir = build_dir / ('mbc5' if port in ('gb', 'gbc') else 'duck_banked' if port == 'megaduck' else 'sega_mapper')
     mbc_dir.mkdir(parents=True, exist_ok=True)
 
     assets_c = _split_assets_to_bank1(build_dir / 'maco_assets.h', mbc_dir)
-    sdk_header = '<gb/gb.h>' if port in ('gb', 'gbc') else '<sms/sms.h>'
-    gbdk_arch = {'gb': '-msm83:gb', 'gbc': '-msm83:gb', 'sms': '-mz80:sms', 'gg': '-mz80:gg'}[port]
+    sdk_header = '<gb/gb.h>' if port in ('gb', 'gbc', 'megaduck') else '<sms/sms.h>'
+    gbdk_arch = {'gb': '-msm83:gb', 'gbc': '-msm83:gb', 'megaduck': '-msm83:duck',
+                 'sms': '-mz80:sms', 'gg': '-mz80:gg'}[port]
 
     shared_h = mbc_dir / 'gb_shared.h'
     shared_h.write_text(
@@ -247,6 +248,9 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
             '-Wm-ya4',     # 32 KiB Cartridge SRAM (4 banks of 8 KiB)
             '-Wm-yoA',     # Auto ROM bank count (power of 2)
         ]
+    elif port == 'megaduck':
+        # No cartridge header on the Mega Duck; the bank register is at 0x0001.
+        cart_flags = ['-Wm-yoA']
     else:
         cart_flags = ['-Wl-yoA']
 
@@ -260,7 +264,7 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
         *[str(o) for o in obj_files],
     ]
     _run(link_flags, cwd)
-    mapper_name = 'MBC5+RAM' if port in ('gb', 'gbc') else 'Sega Mapper'
+    mapper_name = 'MBC5+RAM' if port in ('gb', 'gbc') else 'Mega Duck banked' if port == 'megaduck' else 'Sega Mapper'
     print(f'{port.upper()}: {mapper_name} banked build (bank 0 + assets bank 1 + {len(banks)} event bank(s), {staged_rom.stat().st_size:,} bytes)',
           flush=True)
     return len(banks) + 2

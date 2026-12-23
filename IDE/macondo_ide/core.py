@@ -31,22 +31,103 @@ AUDIO_SUFFIXES = {".m8t", ".wav", ".ogg", ".mp3"}
 TEXT_SUFFIXES = {".maco", ".m8t", ".h", ".hpp", ".c", ".cpp", ".cc", ".json", ".xml", ".tmx", ".tsx", ".tmj", ".tsj", ".txt", ".md", ".config", ".ini", ".py", ".sh", ".ps1", ".toml", ".yaml", ".yml", ".csv", ".glsl", ".vert", ".frag"}
 SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", ".toolchain", "node_modules", ".macondo-backups"}
 MAX_TEXT_SIZE = 16 * 1024 * 1024
-PORTS = {"windows": ".exe", "linux": "", "macos": "",
-         "vectrex": ".vec", "intv": ".int", "atari2600": ".a26",
-         "gba": ".gba", "genesis": ".bin", "snes": ".sfc", "ps1": ".cue",
-         "dreamcast": ".cdi", "saturn": ".cue", "n64": ".z64", "jaguar": ".cof", "neogeo": ".zip", "gb": ".gb", "nes": ".nes",
-         "gbc": ".gbc", "sms": ".sms", "gg": ".gg", "pce": ".pce", "sg1000": ".sg", "coleco": ".col",
-         "msx": ".rom", "atari8": ".xex", "atari5200": ".a52", "lynx": ".lnx", "c64": ".prg", "wswan": ".ws",
-         "zx": ".tap", "cpc": ".dsk", "apple2": ".dsk", "bbc": ".ssd", "vic20": ".prg", "atari7800": ".a78",
-         "ngpc": ".ngc", "msdos": ".exe", "portmaster": ".zip", "wasm": ".html",
-         "gamecube": ".dol", "wii": ".dol", "nds": ".nds", "3ds": ".3dsx", "switch": ".nro",
-         "ps2": ".elf", "psp": ".pbp", "xbox": ".xbe", "android": ".apk",
-         "pcfx": ".cue", "3do": ".iso", "ti99": ".bin", "astrocade": ".bin",
-         "loopy": ".bin", "channelf": ".bin", "odyssey2": ".bin",
-         "xbox360": ".xex", "pc88": ".d88", "fmtowns": ".iso", "cdi": ".cue",
-         "pokemini": ".min", "coco": ".ccc", "x68000": ".xdf", "amiga": ".adf", "ps3": ".self",
-         "ngage": ".sis", "vita": ".vpk", "vb": ".vb", "playdate": ".pdx", "gw_stm32": ".bin",
-         "neogeocd": ".cue", "segacd": ".cue", "atarist": ".st", "sega32x": ".32x"}
+PORT_FAMILY_ORDER = {"nano": 0, 8: 1, 16: 2, 32: 3, 64: 4}
+# Hardware family per port, mirroring platform_bits[] in src/compiler/platform_preprocessor.h
+# and MACO_NANO in examples/common/platform_caps.maco.
+PORT_FAMILIES: dict[str, str | int] = {
+    # Nano interpreter targets
+    "atari2600": "nano", "gamecom": "nano", "intv": "nano", "vectrex": "nano", "vsmile": "nano",
+    # 8-bit family
+    "apple2": 8, "arduboy": 8, "astrocade": 8, "atari5200": 8, "atari7800": 8, "atari8": 8,
+    "bbc": 8, "c128": 8, "c64": 8, "channelf": 8, "coco": 8, "coleco": 8, "cpc": 8,
+    "dragon": 8, "gb": 8, "gbc": 8, "gg": 8, "lynx": 8, "mega65": 8, "megaduck": 8,
+    "msx": 8, "msx2": 8, "nes": 8, "ngpc": 8, "odyssey2": 8, "oric": 8, "pc88": 8,
+    "pce": 8, "plus4": 8, "pokemini": 8, "samcoupe": 8, "sg1000": 8, "sms": 8,
+    "svision": 8, "thomson": 8, "uzebox": 8, "vic20": 8, "vmu": 8, "x1": 8, "x16": 8,
+    "zx": 8, "zxnext": 8,
+    # 16-bit family
+    "atarist": 16, "cdi": 16, "genesis": 16, "neogeo": 16, "neogeocd": 16, "pc98": 16,
+    "pico": 16, "segacd": 16, "snes": 16, "supracan": 16, "ti99": 16, "wswan": 16, "x68000": 16,
+    # 32-bit family
+    "3do": 32, "3ds": 32, "amiga": 32, "archimedes": 32, "cd32": 32, "fmtowns": 32,
+    "gamecube": 32, "gba": 32, "gp32": 32, "gw_stm32": 32, "jaguar": 32, "loopy": 32,
+    "msdos": 32, "nds": 32, "ngage": 32, "pcfx": 32, "pippin": 32, "playdate": 32,
+    "pockstat": 32, "ps1": 32, "psp": 32, "saturn": 32, "sega32x": 32, "vb": 32,
+    "vita": 32, "wasm": 32, "wii": 32, "xbox": 32,
+    # 64-bit family
+    "android": 64, "dreamcast": 64, "linux": 64, "macos": 64, "n64": 64,
+    "portmaster": 64, "ps2": 64, "ps3": 64, "switch": 64, "windows": 64, "xbox360": 64,
+}
+_PORT_SUFFIXES = {"windows": ".exe", "linux": "", "macos": "",
+                  "vectrex": ".vec", "intv": ".int", "atari2600": ".a26",
+                  "gba": ".gba", "genesis": ".bin", "snes": ".sfc", "ps1": ".cue",
+                  "dreamcast": ".cdi", "saturn": ".cue", "n64": ".z64", "jaguar": ".cof", "neogeo": ".zip", "gb": ".gb", "nes": ".nes",
+                  "gbc": ".gbc", "sms": ".sms", "gg": ".gg", "pce": ".pce", "sg1000": ".sg", "coleco": ".col",
+                  "msx": ".rom", "atari8": ".xex", "atari5200": ".a52", "lynx": ".lnx", "c64": ".prg", "wswan": ".ws",
+                  "zx": ".tap", "cpc": ".dsk", "apple2": ".dsk", "bbc": ".ssd", "vic20": ".prg", "atari7800": ".a78",
+                  "ngpc": ".ngc", "msdos": ".exe", "portmaster": ".zip", "wasm": ".html",
+                  "gamecube": ".dol", "wii": ".dol", "nds": ".nds", "3ds": ".3dsx", "switch": ".nro",
+                  "ps2": ".elf", "psp": ".pbp", "xbox": ".xbe", "android": ".apk",
+                  "pcfx": ".cue", "3do": ".iso", "ti99": ".bin", "astrocade": ".bin",
+                  "loopy": ".bin", "channelf": ".bin", "odyssey2": ".bin",
+                  "xbox360": ".xex", "pc88": ".d88", "fmtowns": ".iso", "cdi": ".cue",
+                  "pokemini": ".min", "coco": ".ccc", "x68000": ".xdf", "amiga": ".adf", "ps3": ".self",
+                  "ngage": ".sis", "vita": ".vpk", "vb": ".vb", "playdate": ".pdx", "gw_stm32": ".bin",
+                  "neogeocd": ".cue", "segacd": ".cue", "atarist": ".st", "sega32x": ".32x", "svision": ".sv", "arduboy": ".hex", "pockstat": ".gme", "vmu": ".vms", "megaduck": ".bin", "plus4": ".prg", "oric": ".tap", "x16": ".prg", "dragon": ".cas", "thomson": ".k7", "uzebox": ".uze", "pico": ".bin", "c128": ".prg", "msx2": ".rom", "samcoupe": ".mgt", "x1": ".d88", "zxnext": ".nex", "mega65": ".prg", "cd32": ".iso", "pc98": ".hdm", "archimedes": ".img", "gp32": ".fxe", "supracan": ".bin", "vsmile": ".bin", "gamecom": ".bin", "pippin": ".iso"}
+PORT_DISPLAY_NAMES = {
+    "n64": "N64", "neogeo": "Neo Geo", "jaguar": "Atari Jaguar", "gbc": "Game Boy Color",
+    "sms": "Master System", "gg": "Game Gear", "pce": "PC Engine",
+    "sg1000": "SG-1000", "coleco": "ColecoVision", "atari8": "Atari 8-bit",
+    "atari5200": "Atari 5200", "lynx": "Atari Lynx", "c64": "Commodore 64",
+    "wswan": "WonderSwan", "msx": "MSX", "zx": "ZX Spectrum", "cpc": "Amstrad CPC",
+    "apple2": "Apple II", "bbc": "BBC Micro", "vic20": "Commodore VIC-20",
+    "atari7800": "Atari 7800", "ngpc": "Neo Geo Pocket Color", "msdos": "MS-DOS",
+    "portmaster": "PortMaster", "wasm": "WebAssembly",
+    "vectrex": "Vectrex", "intv": "Intellivision", "atari2600": "Atari 2600",
+    "gamecube": "GameCube", "wii": "Wii", "nds": "Nintendo DS",
+    "3ds": "Nintendo 3DS", "switch": "Switch",
+    "ps2": "PlayStation 2", "psp": "PlayStation Portable",
+    "xbox": "Xbox", "android": "Android",
+    "pcfx": "PC-FX", "3do": "3DO", "ti99": "TI-99/4A",
+    "astrocade": "Bally Astrocade", "loopy": "Casio Loopy",
+    "channelf": "Fairchild Channel F", "odyssey2": "Odyssey 2",
+    "xbox360": "Xbox 360", "pc88": "NEC PC-88",
+    "fmtowns": "FM Towns", "cdi": "Philips CD-i",
+    "pokemini": "Pokemon Mini", "coco": "TRS-80 CoCo",
+    "x68000": "Sharp X68000", "amiga": "Amiga / AGA",
+    "ps3": "PlayStation 3",
+    "ngage": "Nokia N-Gage", "vita": "PS Vita",
+    "vb": "Virtual Boy", "playdate": "Playdate",
+    "gw_stm32": "Game & Watch (STM32)",
+    "neogeocd": "Neo Geo CD", "segacd": "Sega CD",
+    "atarist": "Atari ST / STE", "sega32x": "Sega 32X", "svision": "Watara Supervision",
+    "arduboy": "Arduboy", "pockstat": "Sony PocketStation", "vmu": "Sega Dreamcast VMU",
+    "megaduck": "Mega Duck / Cougar Boy", "plus4": "Commodore Plus/4", "oric": "Oric Atmos",
+    "x16": "Commander X16", "dragon": "Dragon 32/64", "thomson": "Thomson MO5",
+    "uzebox": "Uzebox", "pico": "Sega Pico", "c128": "Commodore 128", "msx2": "MSX2",
+    "samcoupe": "SAM Coupe", "x1": "Sharp X1", "zxnext": "ZX Spectrum Next",
+    "mega65": "MEGA65", "cd32": "Amiga CD32", "pc98": "NEC PC-98",
+    "archimedes": "Acorn Archimedes", "gp32": "GamePark GP32", "supracan": "Super A'Can",
+    "vsmile": "VTech V.Smile", "gamecom": "Tiger Game.com", "pippin": "Bandai Pippin",
+}
+
+
+def port_base_label(port: str) -> str:
+    return PORT_DISPLAY_NAMES.get(
+        port, port.upper() if port in {"gb", "nes", "gba", "snes", "ps1"} else port.capitalize())
+
+
+def port_family_tag(port: str) -> str:
+    family = PORT_FAMILIES.get(port, 64)
+    return "nano" if family == "nano" else f"{family}bit"
+
+
+def _port_sort_key(port: str) -> tuple[int, str]:
+    family = PORT_FAMILIES.get(port, 64)
+    return (PORT_FAMILY_ORDER.get(family, 99), port_base_label(port).lower())
+
+
+PORTS = {port: _PORT_SUFFIXES[port] for port in sorted(_PORT_SUFFIXES, key=_port_sort_key)}
 # Cached catalogues.  retroarch_cores.py and retrobat_systems.py write these
 # files; the editor reads them at startup instead of scanning emulators.
 CORE_CATALOG_FILE = "retroarch_cores.json"
@@ -61,7 +142,7 @@ EXPERIMENTAL_PORTS = {"dreamcast", "saturn", "n64", "jaguar", "neogeo", "gb", "n
                       "xbox360", "pc88", "fmtowns", "cdi",
                       "pokemini", "coco", "x68000", "amiga", "ps3",
                       "ngage", "vita", "vb", "playdate", "gw_stm32",
-                      "neogeocd", "segacd", "atarist", "sega32x"}
+                      "neogeocd", "segacd", "atarist", "sega32x", "svision", "arduboy", "pockstat", "vmu", "megaduck", "plus4", "oric", "x16", "dragon", "thomson", "uzebox", "pico", "c128", "msx2", "samcoupe", "x1", "zxnext", "mega65", "cd32", "pc98", "archimedes", "gp32", "supracan", "vsmile", "gamecom", "pippin"}
 # Short explanations shown in the export dialog.
 PORT_NOTES = {
     "dreamcast": "Self-boot MIL-CD (.cdi); graphics/audio are files on the disc, not embedded in the ELF. .elf is diagnostic only.",
@@ -132,38 +213,38 @@ PORT_NOTES = {
     "neogeocd": "Phase 1 Native AOT (Neo Geo CD 68000); ISO9660 IPL.TXT + PRG.PRG (.cue/.bin). Validated in NeoCD with user BIOS.",
     "segacd": "Phase 1 Native AOT (Sega CD / Mega-CD 68000); freestanding Genesis VDP/PSG runtime in Word RAM + ISO9660 payload, region security program extracted at build time from local legal BIOS (.cue/.bin). Validated in Genesis Plus GX and PicoDrive.",
     "atarist": "Phase 1 Native AOT (Atari ST/STE 68000); 720 KiB .st floppy with XBIOS Floprd boot-sector payload loader, Shifter 320x200 16-colour bitplanes, IKBD input and YM2149 tones. Validated in Hatari with TOS/EmuTOS.",
+    "svision": "Level 1 Native AOT (Watara Supervision 65C02); 32 KiB .sv cartridge built with the cc65 supervision target: 160x160 2-bit LCD with XPOS byte scrolling, deduplicated 2bpp tiles, masked software sprites, 5x7 text, two square channels. Validated in Potator and MAME svision.",
+    "arduboy": "Level 1 Native AOT (Arduboy ATmega32u4); Intel HEX built with avr-gcc in .toolchain/avr-gcc: 128x64 SSD1306 1-bit with ordered-dither tiles in OLED page layout, masked sprites, pixel scrolling, flash-resident assets and one Timer3 piezo channel. Validated in Ardens.",
+    "plus4": "Level 2 Native AOT (Commodore Plus/4, TED 7501/8501, 64 KiB); .prg built with the cc65 plus4 target: 40x25 hires characters with per-cell colours from the 121-colour TED palette, precomputed map columns, software sprites in characters, 2 TED tone channels. Validated in the VICE xplus4 libretro core.",
+    "oric": "Level 2 Native AOT (Oric Atmos, 6502 at 1 MHz, 48 KiB); autorun .tap built with the cc65 atmos target: 240x200 HIRES with serial attributes (paper + per-scanline ink in columns 0-1, 38 six-pixel tile columns), precomputed map columns redrawn only where the tile changes, OR-drawn software sprites, AY-3-8912 tones through the VIA, keyboard matrix input. Validated in Oricutron.",
+    "x16": "Level 2 Native AOT (Commander X16, 65C02 at 8 MHz, VERA); .prg built with the cc65 cx16 target: 4bpp tile layer 0 holding the whole 80x30 map with pixel-smooth hardware scroll, layer 1 text, 16x16 4bpp hardware sprites, 12-bit palettes with pre-faded tables, VERA PSG tones, KERNAL joystick_get input. Validated in x16emu r49.",
+    "dragon": "Level 2 Native AOT (Dragon 32/64, Motorola 6809 at 0.89 MHz, 32 KiB); .cas cassette image (Dragon tape blocks, CLOADM:EXEC autorun) built with CMOC/LWTOOLS: PMODE 4 256x192 1bpp with luminance-dithered tiles, precomputed map columns redrawn only where the tile changes, pixel-exact masked software sprites (MUL shifts), 6-bit DAC tones during the frame wait, keyboard matrix input. Validated in XRoar.",
+    "thomson": "Level 2 Native AOT (Thomson MO5, Motorola 6809 at 1 MHz, 48 KiB); built with CMOC/LWTOOLS: 320x200 forme/colour video RAM (two colours per 8x1 cell), tiles and sprites quantised to the 16-colour palette, pixel-exact software sprites, 1-bit buzzer tones, keyboard input. Validated in the Theodore libretro core.",
+    "uzebox": "Level 2 Native AOT (Uzebox, ATmega644 at 28.636 MHz, 4 KiB RAM, 64 KiB flash); .uze image built with avr-gcc and Macondo's own video/sound kernel (not the official Uzebox kernel): 28x26 tiles of 8x8 at 1 byte per pixel (224x208), software sprites in 32 RAM tiles, coarse 8-pixel scrolling, two square-wave channels at the 15.7 kHz line rate, SNES pad. Validated in the Uzem libretro core.",
+    "megaduck": "Level 2 Native AOT (Mega Duck / Cougar Boy, Sharp SM83); .bin cartridge built with GBDK-2020 (-msm83:duck) from the Game Boy runtime: 160x144 4-shade LCD, hardware tile scroll, 8x16 sprites, 2 square channels. Validated in the SameDuck libretro core.",
+    "vmu": "Level 1 direct P-code to LC86K assembly (Sega Dreamcast VMU, Sanyo LC86K 8-bit); .vms game file assembled by tools/lc86k_asm.py: 48x32 1-bit LCD composed in 8-line bands, 8x8 tiles with pixel scrolling, masked 16x16 sprites, 3x5 font and a Timer 1 PWM square-wave channel. Validated in MAME (svmu). No libretro core.",
+    "pockstat": "Level 1 Native AOT (Sony PocketStation ARM7TDMI); .gme memory-card image built with devkitARM: 32x32 1-bit LCD with ordered-dither tiles in scanline-word layout, masked sprites, pixel scrolling, flash-resident assets read with 16/32-bit loads and one Timer 1 DAC square-wave channel. Validated in MAME (pockstat) and the Pokket libretro core.",
+    "pico": "Level 3 Native AOT (Sega Pico, 68000 + Mega Drive VDP, no Z80/YM2612); .bin cartridge with the \"SEGA PICO\" header built from the Genesis SGDK runtime: 320x224 tiles and hardware scroll, 16x16 sprites, SN76489 PSG music/effects, input from the Pico I/O port $800003 (red button = A, pen button = B/Start). Validated in the PicoDrive libretro core.",
+    "c128": "Level 3 Native AOT (Commodore 128 in C128 mode, 8502, 40-column VIC-IIe); .prg loading at $1C01 built with the cc65 c128 target from the C64 runtime: hires character playfield with per-cell colours and pixel scroll, 8 hardware sprites, SID tones, joystick port 2. The CPU runs at 2 MHz (FAST) in the vertical border. Validated in the VICE x128 libretro core.",
+    "msx2": "Level 3 Native AOT (MSX2, V9938); 32 KiB .rom from the MSX runtime in Graphic 3 (SCREEN 4) with sprite mode 2: 8 sprites per line, per-line sprite colours, pixel-exact 8-phase scroll, AY tones. Validated in blueMSX with the MSX2 C-BIOS machine.",
+    "samcoupe": "Level 3 Native AOT (SAM Coupe, Z80B 6 MHz); bootable .mgt (z88dk +sam, SAMDOS) from the ZX runtime in MODE 1 (Spectrum layout), SAA1099 tones, keyboard/joystick on keys 6-0. Validated in MAME (samcoupe) with the user's ROM 3.0; also runs in SimCoupe.",
+    "x1": "Level 3 Native AOT (Sharp X1, Z80A 4 MHz); IPL-bootable .d88 (z88dk +x1) from the ZX runtime with an X1 backend: RAM shadow flushed by dirty cells to the three GRB graphics planes through 16-bit OUT (C), CRTC start-address hardware scroll, PSG tones, PSG joystick. Validated in the X Millennium (x1) libretro core.",
+    "zxnext": "Level 3 Native AOT (ZX Spectrum Next); .nex (z88dk +zxn) from the ZX runtime with the CPU at 28 MHz (NextReg $07), AY tones, Kempston/Sinclair/QAOP input. Validated in ZEsarUX (TBBlue).",
+    "mega65": "Level 3 Native AOT (MEGA65 in C64 mode); .prg from the C64 runtime with the CPU at 40.5 MHz (POKE 0,65): VIC-II character playfield, hardware sprites, SID tones. Validated in Xemu (xmega65) with the user's MEGA65.ROM.",
+    "archimedes": "Level 4 Native AOT (Acorn Archimedes, RISC OS 3); Norcroft ARM C (3DO devkit) absolute program on a 720 KiB DOS disc (*LOAD ADFS::0.$.GAME 8000 then *GO 8000): mode 9 320x256 16 colours with two screen banks, OS_Byte key scan, Sound_Control tones. Validate with tools/run_archimedes_mame.py (MAME aa440, RISC OS 3.11).",
+    "gp32": "Level 4 Native AOT (GamePark GP32, ARM920T); devkitARM .fxe for the Free Launcher plus an open boot ROM (<name>.bootrom.bin) for MAME: 320x240 RGBA5551 canvas rotated to the portrait LCD, GPIO buttons, 16 kHz PWM-IRQ square-wave tones on IIS. Validate with tools/run_gp32_mame.py.",
+    "pc98": "Level 4 Native AOT (NEC PC-9801/9821); bootable 2HD .hdm whose IPL reads the game with INT 1Bh and enters flat 32-bit mode: 640x400 16-colour analog GVRAM (4 planes, pixel-doubled), keyboard 8251, SSG tones on the OPN/OPNA. Needs a 386+; full speed with a 486-class clock (np2kai_clk_mult >= 16).",
+    "cd32": "Level 4 Native AOT (Amiga CD32); bootable ISO9660 with an AmigaDOS loader and the Amiga runtime built for the 68EC020: 320x200 16-colour bitplanes + copper, CD32 pad, Paula tones. The boot trademark is unpacked from your kick40060.CD32.ext at build time.",
+    "supracan": "Level 5 Native AOT (Funtech Super A'Can, 68000); flat cartridge .bin: level map on a hardware VDP scroll layer (deduplicated tiles), 16x16 sprites as VDP hardware sprites, text/HUD on a tile-order overlay layer uploaded by DMA, UM6619 PCM square tones. Validate with tools/emulators/supracan/acanemu.exe (MAME's driver is preliminary and needs umc6650.bin).",
+    "vsmile": "Level 5 Nano (VTech V.Smile, Sunplus u'nSP); cartridge .bin with the Nano P-code interpreter written in u'nSP assembly: hardware sprites from the game's 16x16 sprite assets, 8x8 text tile layer, joystick over the UART, .m8t effects on SPU channel 0 and looping .m8t music on channel 1. Games outside the Nano subset build the portable fallback scene. Validate with tools/run_vsmile_mame.py (MAME vsmile + your vsmile.zip).",
+    "gamecom": "Level 5 Nano (Tiger Game.com, Sharp SM8521); 32 KiB cartridge .bin with the Nano P-code interpreter in SM8500 assembly (tools/nanoasm/asm_sm8500.py): 200x160 4-shade LCD drawn with the LCD DMA (8x8 font, clipped 16x16 sprites from the game's assets, two VRAM pages), keypad input, .m8t effects on SG0 and looping .m8t music on SG1. The build writes the header check the kernel requires, so the console starts the game at power-on. Validate with tools/run_gamecom_mame.py (MAME gamecom + your gamecom.zip).",
+    "pippin": "Level 5 Native AOT (Bandai Pippin, PowerPC 603); HFS CD .iso booted by Macondo's own 68k boot blocks (tools/pippin/boot.S), which load and relocate the bare PowerPC game image (devkitPPC + tools/pippin/elfimage.py) and enter it through the ROM's Mixed Mode; no Mac OS files are needed: 320x240 canvas doubled to the 640x480 Taos screen the ROM sets up (16 or 8 bpp), AppleJack pad switched to its native protocol and read through an ADB service routine, keyboard from the ROM key map, .m8t tones mixed into 22050 Hz stereo and streamed to the AWACS codec by DBDMA. Validate with tools/run_pippin_dingus.py (DingusPPC built in tools/emulators/dingusppc + your Kinka 1.3 ROM; --pad plays the AppleJack from the keyboard, --live-audio plays the sound in real time).",
     "sega32x": "Phase 1 Native AOT (Sega 32X); Genesis/MD 68k runtime with sprites, Tiled scroll, HUD text and audio wrapped in a 32X ROM (.32x). Validated in PicoDrive and BlastEm.",
 }
 
 
 def port_label(port: str) -> str:
-    label = {"n64": "N64", "neogeo": "Neo Geo", "jaguar": "Atari Jaguar", "gbc": "Game Boy Color",
-             "sms": "Master System", "gg": "Game Gear", "pce": "PC Engine",
-             "sg1000": "SG-1000", "coleco": "ColecoVision", "atari8": "Atari 8-bit",
-             "atari5200": "Atari 5200", "lynx": "Atari Lynx", "c64": "Commodore 64",
-             "wswan": "WonderSwan", "msx": "MSX", "zx": "ZX Spectrum", "cpc": "Amstrad CPC",
-             "apple2": "Apple II", "bbc": "BBC Micro", "vic20": "Commodore VIC-20",
-             "atari7800": "Atari 7800", "ngpc": "Neo Geo Pocket Color", "msdos": "MS-DOS",
-             "portmaster": "PortMaster", "wasm": "WebAssembly",
-             "vectrex": "Vectrex", "intv": "Intellivision", "atari2600": "Atari 2600",
-             "gamecube": "GameCube", "wii": "Wii", "nds": "Nintendo DS",
-             "3ds": "Nintendo 3DS", "switch": "Switch",
-             "ps2": "PlayStation 2", "psp": "PlayStation Portable",
-             "xbox": "Xbox", "android": "Android",
-             "pcfx": "PC-FX", "3do": "3DO", "ti99": "TI-99/4A",
-             "astrocade": "Bally Astrocade", "loopy": "Casio Loopy",
-             "channelf": "Fairchild Channel F", "odyssey2": "Odyssey 2",
-             "xbox360": "Xbox 360", "pc88": "NEC PC-88",
-             "fmtowns": "FM Towns", "cdi": "Philips CD-i",
-             "pokemini": "Pokemon Mini", "coco": "TRS-80 CoCo",
-             "x68000": "Sharp X68000", "amiga": "Amiga / AGA",
-             "ps3": "PlayStation 3",
-             "ngage": "Nokia N-Gage", "vita": "PS Vita",
-             "vb": "Virtual Boy", "playdate": "Playdate",
-             "gw_stm32": "Game & Watch (STM32)",
-             "neogeocd": "Neo Geo CD", "segacd": "Sega CD",
-             "atarist": "Atari ST / STE", "sega32x": "Sega 32X"}.get(
-        port, port.upper() if port in {"gb", "nes", "gba", "snes", "ps1"} else port.capitalize())
+    label = f"{port_base_label(port)} ({port_family_tag(port)})"
     return label + (" (experimental)" if port in EXPERIMENTAL_PORTS else "")
 
 
@@ -424,6 +505,39 @@ def custom_emulator_entry(settings: dict, port: str) -> dict | None:
         for emulator in candidates:
             if emulator.is_file():
                 return {"display": "GWemu (Game & Watch STM32)", "command": str(emulator), "args": []}
+    if port == "oric":
+        candidates = []
+        value = _maco_config_value(root, "oricutron")
+        if value:
+            candidates.append(Path(value))
+        retrobat = str(settings.get("retrobat") or default_retrobat()).strip()
+        if retrobat:
+            candidates.append(Path(retrobat) / "emulators" / "oricutron" / "Oricutron.exe")
+        candidates.append(Path("C:/retrobat/emulators/oricutron/Oricutron.exe"))
+        for oricutron in candidates:
+            if oricutron.is_file():
+                return {"display": "Oricutron (Oric Atmos)", "command": str(oricutron),
+                        "args": ["-m", "atmos", "--turbotape", "on", "-t"]}
+    if port == "dragon":
+        emulator = _maco_config_value(root, "xroar")
+        rompath = _maco_config_value(root, "dragon_rompath")
+        if emulator and Path(emulator).is_file():
+            # XRoar splits -rompath on ":", so a drive letter breaks it. Run from the
+            # drive root and pass the drive-less path (/RetroArch-Win64/system).
+            drive, tail = os.path.splitdrive(rompath.replace("\\", "/")) if rompath else ("", "")
+            args = ["-rompath", tail] if tail else []
+            entry = {"display": "XRoar (Dragon 32)", "command": emulator,
+                     "args": ["-machine", "dragon32", *args, "-run"]}
+            if drive:
+                entry["cwd"] = drive + "/"
+            return entry
+    if port == "x16":
+        emulator = _maco_config_value(root, "x16emu")
+        rom = _maco_config_value(root, "x16_rom")
+        if emulator and Path(emulator).is_file():
+            args = ["-rom", rom] if rom and Path(rom).is_file() else []
+            return {"display": "x16emu (Commander X16)", "command": emulator,
+                    "args": [*args, "-run", "-prg"]}
     if port == "wasm":
         command = "cmd" if os.name == "nt" else ("open" if sys.platform == "darwin" else "xdg-open")
         located = shutil.which(command)
@@ -1158,6 +1272,8 @@ def emulator_command(settings: dict, port: str, rom: Path, catalog: dict | None 
             return _gw_stm32_command(entry, rom)
         cmd_path = Path(entry["command"])
         cwd = str(cmd_path.parent) if cmd_path.is_file() else str(rom.resolve().parent)
+        if entry.get("cwd"):
+            cwd = str(entry["cwd"])
         return entry["command"], [*entry["args"], str(rom.resolve())], cwd
     if backend == "retrobat":
         dolphin_command = _dolphin_homebrew_command(

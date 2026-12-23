@@ -1,14 +1,11 @@
 // Re-launch the same game with the same save device: the number increments.
+// It stays at 1 on ports without persistent storage (see
+// documentation/ESTRATEGIA_PENDIENTES.md for the per-port save device).
 int stored=0;
 WORLD {
     restore_var(stored);
     stored += 1;
     save_var(stored);
-    #if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_GBA
-    draw_text("PERSISTENT SAVE", 8, 24);
-#else
-    // These ports keep saves in RAM, not in battery/EEPROM storage.
-    draw_text("SAVE TEST (RAM)", 8, 24);
-#endif
+    draw_text("SAVE COUNTER", 8, 24);
     draw_var(stored, 8, 48);
 }

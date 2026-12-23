@@ -28,8 +28,42 @@ string hud_line = "BOOT";
 #endif
 
 // ---- Resolution-adapted UX geometry ----
+// Sony PocketStation 32x32 monochrome LCD (4-pixel text advance).
+#if MACONDO_POCKSTAT
+#define PLAY_MIN_X  8
+#define PLAY_MAX_X  24
+#define PLAY_MIN_Y  12
+#define PLAY_MAX_Y  20
+#define START_PX    10
+#define START_PY    14
+#define START_OX    22
+#define START_OY    18
+#define HUD_X       0
+#define HUD_Y0      0
+#define HUD_Y1      26
+#define HUD_TICK_X  12
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  12
+#define HUD_HITS_Y  26
+// Sega Dreamcast VMU 48x32 monochrome LCD (4-pixel text advance).
+#elif MACONDO_VMU
+#define PLAY_MIN_X  8
+#define PLAY_MAX_X  40
+#define PLAY_MIN_Y  12
+#define PLAY_MAX_Y  20
+#define START_PX    12
+#define START_PY    14
+#define START_OX    34
+#define START_OY    18
+#define HUD_X       0
+#define HUD_Y0      0
+#define HUD_Y1      26
+#define HUD_TICK_X  28
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  28
+#define HUD_HITS_Y  26
 // Pokemon Mini 96x64 monochrome LCD (6-pixel text advance).
-#if MACONDO_POKEMINI
+#elif MACONDO_POKEMINI
 #define PLAY_MIN_X  12
 #define PLAY_MAX_X  84
 #define PLAY_MIN_Y  26
@@ -117,6 +151,23 @@ string hud_line = "BOOT";
 #define HUD_TICK_Y  0
 #define HUD_HITS_X  104
 #define HUD_HITS_Y  8
+// Tier 3a: Tiger Game.com 200x160
+#elif MACONDO_SCREEN_W <= 200
+#define PLAY_MIN_X  16
+#define PLAY_MAX_X  184
+#define PLAY_MIN_Y  32
+#define PLAY_MAX_Y  144
+#define START_PX    70
+#define START_PY    76
+#define START_OX    130
+#define START_OY    104
+#define HUD_X       8
+#define HUD_Y0      0
+#define HUD_Y1      12
+#define HUD_TICK_X  152
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  152
+#define HUD_HITS_Y  12
 // Tier 3: Mid handheld (WonderSwan 224x144, GBA 240x160)
 #elif MACONDO_SCREEN_W <= 240
 #define PLAY_MIN_X  18
@@ -367,7 +418,17 @@ ENTITY Controller {
 #endif
 
         // ---- Resolution-adapted HUD ----
-#if MACONDO_INTV
+#if MACONDO_POCKSTAT
+        draw_text("TB", HUD_X, HUD_Y0);
+        draw_text("OK", HUD_X, HUD_Y1);
+        draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
+        draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
+#elif MACONDO_VMU
+        draw_text("TEST", HUD_X, HUD_Y0);
+        draw_text("OK", HUD_X, HUD_Y1);
+        draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
+        draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
+#elif MACONDO_INTV
         draw_text("MACO INTV TEST", HUD_X, HUD_Y0);
         draw_text("GFX+AUD OK", HUD_X, HUD_Y1);
         draw_var(tick, HUD_TICK_X, HUD_TICK_Y);

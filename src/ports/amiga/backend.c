@@ -105,6 +105,9 @@ static void convert_screen(void) {
 }
 
 void console_video_init(void) {
+#ifdef MACONDO_AMIGA_CD32_DEBUG
+    CUSTOM_REG(0x180) = 0x000Fu; /* debug: blue = payload reached video init */
+#endif
     INTENA = 0x7FFFu;
     INTREQ = 0x7FFFu;
     DMACON = 0x7FFFu;
@@ -135,6 +138,14 @@ void console_video_init(void) {
     p = copper_write(p, 0x0094, 0x00D0); /* DDFSTOP */
     p = copper_write(p, 0x0108, 0x0000); /* BPL1MOD */
     p = copper_write(p, 0x010A, 0x0000); /* BPL2MOD */
+#ifdef MACONDO_AMIGA_CD32
+    /* CD32 (AGA): Kickstart 3.1 leaves AGA fetch/palette modes programmed;
+     * force the OCS-compatible values so the 4-bitplane lowres screen and the
+     * 12-bit COLORxx writes behave exactly like on the A500 port. */
+    p = copper_write(p, 0x01FC, 0x0000); /* FMODE: 16-bit fetch */
+    p = copper_write(p, 0x0106, 0x0C00); /* BPLCON3: bank 0, lowres sprites */
+    p = copper_write(p, 0x010C, 0x0011); /* BPLCON4: no XOR, sprite banks */
+#endif
     for (unsigned plane = 0; plane < 4; plane++) {
         uint32_t address = (uint32_t)(uintptr_t)&screen_planes[plane][0];
         p = copper_write(p, (uint16_t)(0x00E0u + plane * 4u), (uint16_t)(address >> 16));
@@ -151,6 +162,9 @@ void console_video_init(void) {
     uint32_t list = (uint32_t)(uintptr_t)copper;
     COP1LCH = (uint16_t)(list >> 16);
     COP1LCL = (uint16_t)(list & 0xFFFEu);
+#ifdef MACONDO_AMIGA_CD32_DEBUG
+    CUSTOM_REG(0x180) = 0x0FF0u; /* debug: yellow = copper list ready */
+#endif
     /* Master DMA + bitplane DMA + copper DMA. */
     DMACON = 0x8380u;
 }
@@ -320,7 +334,35 @@ void console_video_present(void) {
     frame_clock++;
 }
 
+#ifdef MACONDO_AMIGA_CD32
+#define POTGO   CUSTOM_REG(0x034)
+#define CIA_DDRA (*(volatile uint8_t *)0x00BFE201u)
+/* CD32 pad on port 1: the fire line (CIA-A PRA bit 7) becomes the shift
+ * clock and the pin-9 pot line (POTINP bit 14) returns one button per clock,
+ * active low, in the order Blue, Red, Yellow, Green, Forward, Reverse, Play.
+ * Returns the seven buttons in bits 6..0 (bit 6 = Blue, bit 0 = Play). */
+static uint8_t cd32_pad_buttons(void) {
+    uint8_t buttons = 0;
+    POTGO = 0x6F00u;
+    CIA_DDRA |= 0x80u;
+    CIA_PRA &= (uint8_t)~0x80u;
+    for (int bit = 6; bit >= 0; bit--) {
+        (void)CIA_PRA; (void)CIA_PRA;          /* ~1.4 us settle time */
+        uint16_t pot = POTGOR;
+        CIA_PRA |= 0x80u;
+        CIA_PRA &= (uint8_t)~0x80u;
+        if (!(pot & 0x4000u)) buttons |= (uint8_t)(1u << bit);
+    }
+    CIA_DDRA &= (uint8_t)~0x80u;
+    POTGO = 0xFF00u;
+    return buttons;
+}
+#endif
+
 uint8_t console_input_poll(void) {
+#ifdef MACONDO_AMIGA_CD32
+    uint8_t pad = cd32_pad_buttons();
+#endif
     uint16_t joy = JOY1DAT;
     uint8_t pra = CIA_PRA;
     uint16_t potgor = POTGOR;
@@ -332,6 +374,15 @@ uint8_t console_input_poll(void) {
     if (!(pra & 0x80u)) keys |= (uint8_t)(1u << HAL_KEY_FIRE); /* B / first fire */
     if (!(potgor & 0x4000u)) keys |= (uint8_t)(1u << HAL_KEY_ENTER); /* A / START (2nd fire) */
     if (!(pra & 0x40u)) keys |= (uint8_t)(1u << HAL_KEY_ESC); /* L2 / mouse left */
+#ifdef MACONDO_AMIGA_CD32
+    /* While the pad is being clocked the fire/pot lines are not plain
+     * buttons, so the pad bits are authoritative for buttons on CD32. */
+    keys &= (uint8_t)~((1u << HAL_KEY_FIRE) | (1u << HAL_KEY_ENTER) | (1u << HAL_KEY_ESC));
+    if (pad & 0x20u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);  /* Red    (RetroPad B) */
+    if (pad & 0x10u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);  /* Yellow (RetroPad Y) */
+    if (pad & 0x01u) keys |= (uint8_t)(1u << HAL_KEY_ENTER); /* Play   (RetroPad START) */
+    if (pad & 0x40u) keys |= (uint8_t)(1u << HAL_KEY_ESC);   /* Blue   (RetroPad A) */
+#endif
     return keys;
 }
 

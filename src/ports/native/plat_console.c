@@ -12,7 +12,7 @@
 #include "audio.h"
 #include "save.h"
 #include "game_console_assets.h"
-#ifdef MACONDO_NATIVE_FMTOWNS
+#if defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_NATIVE_PIPPIN)
 void console_video_dirty(int16_t x, int16_t y, uint16_t w, uint16_t h);
 #endif
 #include "../../hal/hal_gfx.h"
@@ -259,6 +259,9 @@ void plat_map_dirty_all(void) {
 
 void plat_init(void) {
     unsigned i;
+#ifdef MACONDO_AMIGA_CD32_DEBUG
+    *(volatile uint16_t *)0x00DFF180u = 0x0FFFu; /* debug: white = plat_init */
+#endif
     render_mode = 0;
     font_id = 0;
     scroll_active = 0;
@@ -444,7 +447,7 @@ static void draw_map(int16_t scroll) {
             memcpy(canvas.pixels + row * canvas.stride,
                    script_map_pixels[maco_platform_level] + row * 640 + scroll,
                    320 * sizeof(uint16_t));
-#ifdef MACONDO_NATIVE_FMTOWNS
+#if defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_NATIVE_PIPPIN)
         console_video_dirty(0, 0, 320, 240);
 #endif
         return;
@@ -538,7 +541,7 @@ static void draw_map(int16_t scroll) {
     if (!canvas.pixels) return;
     for (unsigned row = 0; row < 240; row++)
         memcpy(canvas.pixels + row * canvas.stride, image->pixels + row * 640 + scroll, 320 * sizeof(uint16_t));
-#ifdef MACONDO_NATIVE_FMTOWNS
+#if defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_NATIVE_PIPPIN)
     console_video_dirty(0, 0, 320, 240);
 #endif
 #endif
@@ -574,7 +577,7 @@ static void overlay(void) {
     console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);
     return;
 #endif
-#ifdef MACONDO_NATIVE_FMTOWNS
+#if defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_NATIVE_PIPPIN)
     console_video_dirty(0, 0, 320, 240);
 #endif
     /* A bounded-cost ordered dissolve avoids reading/blending every pixel in
@@ -595,7 +598,7 @@ static void overlay(void) {
                                 ((fade_r >> 3) << 5) | (fade_b >> 3));
 #elif MACONDO_TARGET_PORT == 7 || MACONDO_TARGET_PORT == 36 || MACONDO_TARGET_PORT == 37 || MACONDO_TARGET_PORT == 38 || \
       MACONDO_TARGET_PORT == 39 || MACONDO_TARGET_PORT == 40 || MACONDO_TARGET_PORT == 42 || MACONDO_TARGET_PORT == 43 || \
-      MACONDO_TARGET_PORT >= 46
+      (MACONDO_TARGET_PORT >= 46 && MACONDO_TARGET_PORT != 93)
     uint16_t color = ((fade_r >> 3) << 11) | ((fade_g >> 2) << 5) | (fade_b >> 3);
 #elif MACONDO_TARGET_PORT == 41 || MACONDO_TARGET_PORT == 44 || MACONDO_TARGET_PORT == 45
     uint16_t color = 0x8000 | (fade_r >> 3) | ((fade_g >> 3) << 5) | ((fade_b >> 3) << 10);

@@ -50,6 +50,20 @@
 #define FB_MSG_Y 40
 #define FB_SCORE_X 72
 #define FB_SCORE_Y 12
+#elif MACONDO_SCREEN_W <= 200
+// Tiger Game.com 200x160
+#define FB_MIN_X 16
+#define FB_MAX_X 184
+#define FB_MIN_Y 16
+#define FB_MAX_Y 144
+#define FB_START_X 100
+#define FB_START_Y 84
+#define FB_TITLE_X 72
+#define FB_TITLE_Y 24
+#define FB_MSG_X 60
+#define FB_MSG_Y 48
+#define FB_SCORE_X 96
+#define FB_SCORE_Y 8
 #elif MACONDO_SCREEN_W <= 240
 #define FB_MIN_X 16
 #define FB_MAX_X 208

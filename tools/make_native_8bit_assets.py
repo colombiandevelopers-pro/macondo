@@ -15,6 +15,7 @@ Colour model
 """
 import itertools
 import json
+import math
 import re
 import sys
 from collections import Counter
@@ -43,6 +44,11 @@ class NesCodeBankingRequired(ValueError):
 
 WHITE, BLACK = (255, 255, 255), (16, 16, 16)
 SKY_DEFAULT = (88, 176, 248)
+# Watara Supervision LCD shades, indexed by the 2-bit value stored in VRAM.
+SVISION_GRAYS = (255, 170, 85, 0)
+# Ports whose "palette" is a fixed set of shades (no palette RAM): the pixel
+# value written to video memory is the quantised shade itself.
+SHADE_PORTS = ('svision', 'arduboy', 'pockstat')
 FONT_FIRST, FONT_COUNT = 32, 64            # ASCII 32..95; lower case folds to upper
 
 FONT = {
@@ -124,6 +130,12 @@ CPC_PALETTE = ((0, 0, 0), (0, 0, 255), (0, 255, 0), (255, 255, 255))
 APPLE2_PALETTE = ((0, 0, 0), (255, 255, 255))
 BBC_PALETTE = ((0, 0, 0), (0, 0, 255), (0, 255, 255), (255, 255, 255))
 ATARI7800_PALETTE = ((0, 0, 0), (0, 0, 255), (0, 255, 0), (255, 255, 255))
+# Oric ULA serial attributes: ink 0..7 / paper 16..23, fixed RGB primaries.
+ORIC_PALETTE = ((0, 0, 0), (255, 0, 0), (0, 255, 0), (255, 255, 0),
+                (0, 0, 255), (255, 0, 255), (0, 255, 255), (255, 255, 255))
+# Oric HIRES cells are 6 pixels wide: an 8-pixel source cell keeps these
+# columns (nearest sampling, columns 2 and 6 are dropped).
+ORIC_COLUMNS = (0, 1, 3, 4, 5, 7)
 
 
 def _atari_palette():
@@ -154,12 +166,55 @@ def _atari_palette():
 ATARI_PALETTE = _atari_palette()
 
 
+def _ted_palette():
+    """Approximate the 121-colour palette of the Plus/4 / C16 TED chip.
+
+    The native colour byte is ``luminance << 4 | hue`` (16 hues x 8
+    luminances; hue 0 is black at every luminance, so 121 colours are
+    distinct). Luminance steps follow the TED's eight voltage levels; the hue
+    phases use the VIC-II phase wheel for the colours both chips share and
+    the in-between phases for the TED-only hues. YUV is converted to RGB with
+    the PAL matrix.
+    """
+    luma = (0.10, 0.17, 0.22, 0.28, 0.38, 0.54, 0.68, 0.92)
+    # hue: (phase in degrees, saturation); None = grey ramp (hue 1).
+    hues = {1: None, 2: (112.5, 0.16), 3: (292.5, 0.16), 4: (45.0, 0.16), 5: (225.0, 0.16),
+            6: (0.0, 0.16), 7: (180.0, 0.16), 8: (135.0, 0.16), 9: (157.5, 0.14),
+            10: (202.5, 0.16), 11: (78.75, 0.16), 12: (258.75, 0.16), 13: (326.25, 0.16),
+            14: (22.5, 0.16), 15: (236.0, 0.16)}
+    colors = []
+    for lum in range(8):
+        for hue in range(16):
+            if hue == 0:
+                colors.append((0, 0, 0))
+                continue
+            y = luma[lum]
+            u = v = 0.0
+            if hues[hue] is not None:
+                angle, sat = hues[hue]
+                u = sat * math.cos(math.radians(angle))
+                v = sat * math.sin(math.radians(angle))
+            rgb = (y + 1.140 * v, y - 0.395 * u - 0.581 * v, y + 2.032 * u)
+            color = [max(0, min(255, round(255 * c))) for c in rgb]
+            # Clipping can map two bright hues to the same RGB; keep all 121
+            # entries distinct so every TED colour stays reachable.
+            while tuple(color) in colors:
+                color = [c - 1 if c > 0 else c for c in color] if any(color) else [1, 1, 1]
+            colors.append(tuple(color))
+    return tuple(colors)
+
+
+TED_PALETTE = _ted_palette()
+
+
 def palette_rgb(port, color):
     """Return the approximate RGB value for a native palette index."""
     if port == 'c64':
         return C64_PALETTE[color & 15]
     if port == 'vic20':
         return VIC20_PALETTE[color & 7]
+    if port == 'plus4':
+        return TED_PALETTE[color & 0x7F]
     if port == 'zx':
         return ZX_PALETTE[color & 15]
     if port == 'cpc':
@@ -170,9 +225,12 @@ def palette_rgb(port, color):
         return BBC_PALETTE[color & 3]
     if port == 'atari7800':
         return ATARI7800_PALETTE[color & 3]
+    if port == 'oric':
+        return ORIC_PALETTE[color & 7]
     if port in ('atari8', 'atari5200'):
         return ATARI_PALETTE[color & 255]
-    if port in ('lynx', 'wswan'):
+    if port in ('lynx', 'wswan', 'x16'):
+        # 0x0RGB; VERA stores the same value as a little-endian word (GB, 0R).
         return (((color >> 8) & 15) * 17, ((color >> 4) & 15) * 17, (color & 15) * 17)
     if port in ('ngpc', 'ngp'):
         # Neo Geo Pocket Color: 0x0BGR, red in the low nibble.
@@ -407,6 +465,10 @@ def quantize(color, port):
     if port == 'vic20':
         index = _nearest_palette((r, g, b), VIC20_PALETTE)
         return index, VIC20_PALETTE[index]
+    if port == 'plus4':
+        # Nearest of the 121 TED colours; the index is the TED colour byte.
+        index = _nearest_palette((r, g, b), TED_PALETTE)
+        return index, TED_PALETTE[index]
     if port == 'zx':
         index = _nearest_palette((r, g, b), ZX_PALETTE)
         return index, ZX_PALETTE[index]
@@ -422,15 +484,24 @@ def quantize(color, port):
     if port == 'atari7800':
         index = _nearest_palette((r, g, b), ATARI7800_PALETTE)
         return index, ATARI7800_PALETTE[index]
+    if port == 'oric':
+        index = _nearest_palette((r, g, b), ORIC_PALETTE)
+        return index, ORIC_PALETTE[index]
     if port in ('atari8', 'atari5200'):
         index = _nearest_palette((r, g, b), ATARI_PALETTE)
         return index, ATARI_PALETTE[index]
-    if port in ('lynx', 'wswan'):
+    if port in ('lynx', 'wswan', 'x16'):
         q = [round(c * 15 / 255) for c in (r, g, b)]
         return (q[0] << 8) | (q[1] << 4) | q[2], tuple(v * 17 for v in q)
     if port in ('ngpc', 'ngp'):
         q = [round(c * 15 / 255) for c in (r, g, b)]
         return q[0] | (q[1] << 4) | (q[2] << 8), tuple(v * 17 for v in q)
+    if port in SHADE_PORTS:
+        # Watara Supervision LCD: four fixed shades, 0 = lightest .. 3 = darkest.
+        light = (r * 299 + g * 587 + b * 114) // 1000
+        shade = max(0, min(3, (255 - light + 42) // 85))
+        gray = SVISION_GRAYS[shade]
+        return shade, (gray, gray, gray)
     q = [round(c * 7 / 255) for c in (r, g, b)]             # pce: GRB 3-3-3
     return (q[1] << 6) | (q[0] << 3) | q[2], tuple(v * 255 // 7 for v in q)
 
@@ -442,12 +513,26 @@ def _fade_color(port, color, level):
         return _quantize_nes(tuple((component * level + 2) // 4 for component in rgb))[0]
     if port == 'genesis':
         return sum(((((color >> shift) & 7) * level) >> 3) << shift for shift in (1, 5, 9))
+    if port == 'plus4':
+        # TED colours fade along their own luminance ramp (same hue, lower
+        # luminance) instead of jumping to the nearest RGB colour.
+        hue, lum = color & 15, (color >> 4) & 7
+        if level >= 8 or hue == 0:
+            return color if level else 0
+        if level == 0:
+            return 0
+        scaled = (lum + 1) * level // 8 - 1
+        return 0 if scaled < 0 else (scaled << 4) | hue
     if port in ('c64', 'vic20', 'atari8', 'atari5200', 'atari7800',
-                'zx', 'cpc', 'apple2', 'bbc'):
+                'zx', 'cpc', 'apple2', 'bbc', 'oric'):
         rgb = palette_rgb(port, color)
         faded = tuple((component * level) // 8 for component in rgb)
         return quantize(faded, port)[0]
-    if port in ('lynx', 'wswan', 'ngpc', 'ngp'):
+    if port in SHADE_PORTS:
+        # Shades fade towards the darkest value (the LCD has no palette RAM,
+        # so the runtime applies this mapping to the bytes it draws).
+        return 3 - (((3 - (color & 3)) * level + 4) >> 3)
+    if port in ('lynx', 'wswan', 'ngpc', 'ngp', 'x16'):
         return sum(((((color >> shift) & 15) * level) >> 3) << shift for shift in (0, 4, 8))
     if port in ('gbc', 'gba'):
         parts, shift, mask = 3, 5, 31
@@ -542,6 +627,52 @@ class Palettes:
             return best + 1
 
 
+class ShadePalettes(Palettes):
+    """Fixed-shade "palette" for LCDs without palette RAM (Supervision).
+
+    The pixel value written to VRAM is the shade itself, so tiles are encoded
+    straight from the quantised grey and no colour table is ever uploaded.
+    Colour 0 / transparency maps to the (quantised) sky shade.
+    """
+
+    def __init__(self, port, sky):
+        super().__init__(4, 1, sky, port)
+        self.sky_shade = quantize(sky, port)[0] if sky else 0
+        self.sets = [[(g, g, g) for i, g in enumerate(SVISION_GRAYS)
+                      if i != self.sky_shade]]
+
+    def place(self, colors):
+        return 0
+
+    def index(self, palette, color):
+        if self.port in ('arduboy', 'pockstat'):
+            # 4 = background: the OLED stays dark behind sprites and text.
+            if color is None or color == self.zero:
+                return 4
+            return SVISION_GRAYS.index(color[0])
+        if color is None:
+            return self.sky_shade
+        return SVISION_GRAYS.index(color[0])
+
+
+class OricPalettes(Palettes):
+    """Oric HIRES: one bit per pixel, the colour is a scanline attribute.
+
+    Every opaque / non-sky pixel is ink (index 1); colours never merge into
+    palettes, so no conversion is reported for them.
+    """
+
+    def __init__(self, sky, port='oric'):
+        super().__init__(2, 1, sky, port)
+        self.sets = [[WHITE]]
+
+    def place(self, colors):
+        return 0
+
+    def index(self, palette, color):
+        return 0 if color is None or color == self.zero else 1
+
+
 def encode_tile(port, grid, sprite=False):
     """Encode an 8x8 grid of colour indices in the console's tile format."""
     data = bytearray()
@@ -557,9 +688,93 @@ def encode_tile(port, grid, sprite=False):
         return bytes(low + high) if port == 'nes' else bytes(data)
     if port == 'gba':
         return bytes(row[x] | (row[x + 1] << 4) for row in grid for x in range(0, 8, 2))
+    if port in ('oric', 'oric_font'):
+        # Oric HIRES pixel byte: bit 6 set (pixel data, not an attribute),
+        # bits 5..0 = six pixels with bit 5 leftmost. Map cells keep
+        # ORIC_COLUMNS of the 8-pixel source; font glyphs (5 pixels in
+        # columns 1..5) keep columns 0..5 unchanged.
+        columns = ORIC_COLUMNS if port == 'oric' else range(6)
+        return bytes(0x40 | sum((1 if row[x] else 0) << (5 - i) for i, x in enumerate(columns))
+                     for row in grid)
+    if port == 'x16':
+        # VERA 4bpp tile: two pixels per byte, the left pixel in the high nibble.
+        return bytes(((row[x] & 15) << 4) | (row[x + 1] & 15) for row in grid for x in range(0, 8, 2))
     if port in ('lynx',):
         # 4bpp, two pixels per byte, high nibble is the left pixel.
         return bytes((row[x] << 4) | row[x + 1] for row in grid for x in range(0, 8, 2))
+    if port == 'arduboy':
+        # SSD1306 page format: one byte per pixel column, bit 0 = top row. The
+        # four shades (4 = background/sky) become 1-bit ordered-dither densities
+        # 0/25/50/100 %, so a tile is eight bytes. Sprites interleave
+        # (pixels, opaque-mask) per column: sixteen bytes.
+        def lit(value, x, y):
+            if value is None or value == 4:
+                return 0
+            light = 3 - (value & 3)
+            return 1 if light >= 3 or light > ((0, 2), (3, 1))[y & 1][x & 1] else 0
+        out = bytearray()
+        for x in range(8):
+            pixels = mask = 0
+            for y in range(8):
+                value = grid[y][x]
+                if lit(value, x, y):
+                    pixels |= 1 << y
+                if sprite and value is not None:
+                    mask |= 1 << y
+            out.append(pixels)
+            if sprite:
+                out.append(mask)
+        return bytes(out)
+    if port == 'pockstat':
+        # PocketStation LCD_VRAM: one 32-bit word per scanline, bit 0 = leftmost
+        # pixel, 1 = black. A tile is eight bytes (one byte per scanline) that
+        # the runtime ORs into the row word with a single shift. The four shades
+        # (4 = background/sky = paper white) become 2x2 ordered-dither densities
+        # of black: 0 / 50 / 75 / 100 %. Sprites interleave (pixels, opaque-mask)
+        # per scanline so one halfword read fetches both.
+        def black(value, x, y):
+            if value is None or value == 4:
+                return 0
+            return 1 if (0, 2, 3, 4)[value & 3] > ((0, 2), (3, 1))[y & 1][x & 1] else 0
+        out = bytearray()
+        for y in range(8):
+            pixels = mask = 0
+            for x in range(8):
+                value = grid[y][x]
+                if black(value, x, y):
+                    pixels |= 1 << x
+                if sprite and value is not None:
+                    mask |= 1 << x
+            out.append(pixels)
+            if sprite:
+                out.append(mask)
+        return bytes(out)
+    if port == 'svision':
+        # LCD 2bpp, four pixels per byte, the LEFT pixel in the LOW bit pair.
+        if sprite:
+            # 16 bytes of shades followed by 16 bytes of "keep" masks: a set
+            # bit pair keeps the background (transparent), a clear pair
+            # replaces it, so drawing is ``dst = (dst & keep) | shade``.
+            shade, keep = bytearray(), bytearray()
+            for row in grid:
+                for x in range(0, 8, 4):
+                    s = k = 0
+                    for i in range(4):
+                        value = row[x + i]
+                        if value is None:
+                            k |= 3 << (i * 2)
+                        else:
+                            s |= (value & 3) << (i * 2)
+                    shade.append(s)
+                    keep.append(k)
+            # Interleave per row (shade0, shade1, keep0, keep1) so the 6502 blitter
+            # walks a single pointer four bytes per scanline.
+            rows = bytearray()
+            for r in range(8):
+                rows += bytes((shade[2 * r], shade[2 * r + 1], keep[2 * r], keep[2 * r + 1]))
+            return bytes(rows)
+        return bytes(sum((row[x + i] & 3) << (i * 2) for i in range(4))
+                     for row in grid for x in range(0, 8, 4))
     if port == 'wswan':
         # WonderSwan 4bpp: eight rows of four bitplanes, MSB leftmost.
         for row in grid:
@@ -578,7 +793,7 @@ def encode_tile(port, grid, sprite=False):
                 word |= (value & 3) << (14 - x * 2)
             data += bytes((word & 0xFF, word >> 8))
         return bytes(data)
-    if port in ('c64', 'vic20', 'zx', 'apple2'):
+    if port in ('c64', 'vic20', 'plus4', 'zx', 'apple2'):
         # One-bit-per-pixel characters; bit 7 is the leftmost pixel.
         return bytes(sum((1 if value else 0) << (7 - x) for x, value in enumerate(row))
                      for row in grid)
@@ -670,12 +885,19 @@ def parse_tones(path, port):
             # VIC-I voice 2 (alto, divider 64): f = 1022727 / (64 * (127 - n)).
             # Stored as 1..127; plat_vic20.c sets bit 7 (0x80) to enable voice.
             period = max(1, min(126, 127 - round(15980 / freq)))
+        elif port == 'plus4':
+            # TED tone register (10 bits): f = 110840 / (1024 - reg) on PAL
+            # (clock 1,773,447 Hz / 16). 0 stays reserved for silence.
+            period = max(1, min(1022, round(1024 - 110840 / freq)))
         elif port == 'zx':
             # 48K beeper: the platform toggles every ``period`` T-states.
             period = max(1, min(65535, round(3500000 / (2 * freq))))
-        elif port == 'cpc':
-            # AY-3-8912 on the CPC runs from a 1 MHz clock.
+        elif port in ('cpc', 'oric'):
+            # AY-3-8912 on the CPC and the Oric runs from a 1 MHz clock.
             period = max(1, min(4095, round(1000000 / (16 * freq))))
+        elif port == 'x16':
+            # VERA PSG: f = 48828.125 Hz * word / 2^17 (16-bit frequency word).
+            period = max(1, min(65535, round(freq * 131072 / 48828.125)))
         elif port == 'apple2':
             period = max(1, min(65535, round(1000000 / (2 * freq))))
         elif port == 'bbc':
@@ -690,6 +912,19 @@ def parse_tones(path, port):
             # MIKEY audio: 8-bit counter, prescaler in the channel control
             # register (see plat_lynx.c). 16 us prescaler -> counter = 1 MHz / (16*freq).
             period = max(1, min(255, round(1000000 / (16 * freq))))
+        elif port == 'arduboy':
+            # Timer3 CTC toggling OC3A with the /8 prescaler:
+            # f = 16 MHz / (2 * 8 * period), see plat_arduboy.c.
+            period = max(1, min(65535, round(1000000 / freq)))
+        elif port == 'pockstat':
+            # Timer 1 at CPU/4 = 1,998,848 Hz (CLK_MODE 7, divider 2) toggles the
+            # DAC every ``period`` ticks: f = 1998848 / (2 * period), see
+            # plat_pockstat.c.
+            period = max(1, min(65535, round(999424 / freq)))
+        elif port == 'svision':
+            # Square channel: f = 125000 / counter; the hardware register
+            # holds counter - 1 (11 bits), see plat_svision.c.
+            period = max(1, min(2048, round(125000 / freq)))
         elif port == 'wswan':
             # The WonderSwan platform converts the stored Hz value with
             # WS_SOUND_WAVE_HZ_TO_FREQ at setup time.
@@ -1154,6 +1389,64 @@ def _nes_level_data(layers, tile_png, sky, font_palette_colors, font_tiles, font
     return levels
 
 
+def _oric_tables(bg_tiles, unique_maps, map_image_ids, tile_png, sky, cam_y, sprites):
+    """Oric colour plan and plane-major tile data (plat_oric.c / oric_fast.s).
+
+    Colour clash plan: HIRES attributes are serial and per scanline, so every
+    screen line starts with two attribute bytes: column 0 = paper (the sky
+    colour), column 1 = ink. All pixels of a line share that ink. For each
+    playfield line the ink is the most frequent non-paper Oric colour of the
+    map pixels on that world line (counted over all 640 world pixels); lines
+    without map pixels use the most frequent sprite colour, the HUD lines use
+    white (black on a white paper).
+    """
+    paper = quantize(sky, 'oric')[0]
+    text_ink = 0 if paper == 7 else 7
+    sprite_counts = Counter(quantize(c, 'oric')[0] for _ident, image in sprites
+                            for row in image for c in row if c is not None)
+    free = [c for c, _n in sprite_counts.most_common() if c != paper]
+    free_ink = free[0] if free else text_ink
+    image = read_pixels(tile_png) if tile_png else None
+    columns = len(image[0]) // 16 if image else 1
+    lines = [f'#define MACO_ORIC_PAPER {paper}', f'#define MACO_ORIC_TEXT_INK {text_ink}',
+             f'#define MACO_ORIC_FREE_INK {free_ink}', f'#define MACO_ORIC_INK_LINES {240 - cam_y}']
+    for image_id, cells in enumerate(unique_maps):
+        inks = []
+        for wy in range(cam_y, 240):
+            counts = Counter()
+            for mx in range(40):
+                cell = cells[(wy >> 4) * 40 + mx] if (wy >> 4) * 40 + mx < len(cells) else 0
+                tile_id = cell & 0xFF
+                if not tile_id or image is None:
+                    continue
+                tx, ty = (tile_id - 1) % columns, (tile_id - 1) // columns
+                ry = 15 - (wy & 15) if cell & 0x200 else wy & 15
+                if ty * 16 + 16 > len(image):
+                    continue
+                for c in image[ty * 16 + ry][tx * 16:tx * 16 + 16]:
+                    if c is not None:
+                        q = quantize(c, 'oric')[0]
+                        if q != paper:
+                            counts[q] += 1
+            inks.append(counts.most_common(1)[0][0] if counts else free_ink)
+        lines += c_array('uint8_t', f'maco_oric_ink_{image_id}', inks, per_line=24)
+    for dst in (1, 2):
+        if dst >= len(map_image_ids) or map_image_ids[dst] == map_image_ids[0]:
+            lines.append(f'#define maco_oric_ink_{dst} maco_oric_ink_0')
+        elif map_image_ids[dst] == map_image_ids[1]:
+            lines.append(f'#define maco_oric_ink_{dst} maco_oric_ink_1')
+    lines += c_array('uint8_t', 'maco_oric_fade', [_fade_color('oric', c, level) for level in range(9) for c in range(8)])
+    # Plane-major tiles: byte k of tile t at k * 256 + t, so the 6502 reads
+    # each tile line with one absolute,X load (oric_fast.s).
+    planes = bytearray(b'\x40' * 2048)
+    for t, data in enumerate(bg_tiles):
+        for k in range(8):
+            planes[k * 256 + t] = data[k]
+    planes_lines = c_array('uint8_t', 'maco_oric_planes', planes, '0x{:02x}')
+    planes_lines[0] = 'const uint8_t maco_oric_planes[2048] = {   /* not static: used by oric_fast.s */'
+    return lines + planes_lines
+
+
 def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, bank_output=None,
           map_overlay=False):
     """Return the C header text for ``port``.
@@ -1216,30 +1509,44 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         raise ValueError(f'native {port}: at most three Tiled maps are supported')
 
     monochrome = port in ('gb', 'apple2')
-    cell_hires = port in ('c64', 'vic20', 'zx', 'apple2')
+    # Oric: one-bit cells like the other hires ports; the ink comes from a
+    # per-scanline attribute instead of a per-cell colour (see the Oric block).
+    cell_hires = port in ('c64', 'vic20', 'plus4', 'zx', 'apple2', 'oric')
     cell_four = port in ('atari8', 'atari5200')
     cell_flat = port in ('cpc', 'bbc', 'atari7800')
     if port in ('gb', 'nes'):
         sky = quantize(sky, port)[1]
     if port == 'apple2':
         sky = quantize(BLACK, port)[1]
-    if port in ('c64', 'cpc', 'bbc', 'atari7800', 'zx', 'vic20', 'ngpc', 'ngp'):
+    if port in ('c64', 'cpc', 'bbc', 'atari7800', 'zx', 'vic20', 'plus4', 'ngpc', 'ngp', 'svision', 'arduboy', 'pockstat',
+                'oric', 'x16'):
         sky = quantize(sky, port)[1]
-    per_tile = port in ('gb', 'gbc', 'nes', 'c64', 'zx', 'ngpc', 'ngp')
+    per_tile = port in ('gb', 'gbc', 'nes', 'c64', 'plus4', 'zx', 'ngpc', 'ngp', 'x16')
     # The new char-cell ports dedicate the first two rows to a static HUD, so
     # their camera already starts on a cell boundary.
-    first_row = cam_y // 8 + (0 if port in ('c64', 'vic20', 'atari8', 'atari5200', 'lynx', 'wswan',
-                                            'zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'ngpc', 'ngp') else 2)
-    bg_limit = (16 if port in ('c64', 'vic20', 'ngpc', 'ngp') else 8 if port == 'zx' else
+    first_row = cam_y // 8 + (0 if port in ('c64', 'vic20', 'plus4', 'atari8', 'atari5200', 'lynx', 'wswan',
+                                            'zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'ngpc', 'ngp', 'svision', 'arduboy', 'pockstat',
+                                            'oric', 'x16') else 2)
+    # Plus/4: every hires cell picks its ink from the 121 TED colours, so the
+    # one-colour "palettes" are only limited by the size of the fade tables.
+    bg_limit = (64 if port == 'plus4' else 16 if port in ('c64', 'vic20', 'ngpc', 'ngp') else 8 if port == 'zx' else
                 1 if port in ('gb', 'apple2', 'cpc', 'bbc', 'atari7800') else
                 4 if port == 'nes' else 8 if per_tile else 1)
-    spr_limit = (16 if port in ('c64', 'vic20', 'ngpc', 'ngp') else 8 if port == 'zx' else
+    spr_limit = (64 if port == 'plus4' else 16 if port in ('c64', 'vic20', 'ngpc', 'ngp') else 8 if port == 'zx' else
                  2 if port == 'gb' else 1 if port in ('apple2', 'cpc', 'bbc', 'atari7800') else
                  4 if port == 'nes' else 8 if per_tile else 1)
-    palette_size = (2 if port in ('c64', 'vic20', 'zx', 'apple2') else
+    # X16: VERA 4bpp tiles pick one of 16 palette offsets (15 colours + 0).
+    palette_size = (2 if port in ('c64', 'vic20', 'plus4', 'zx', 'apple2', 'oric') else
+                    16 if port == 'x16' else
                     4 if (cell_four or cell_flat or per_tile) else 16)
-    bg_pal = Palettes(palette_size, bg_limit, sky, port)
-    if cell_four or cell_flat:
+    bg_pal = (ShadePalettes(port, sky) if port in SHADE_PORTS
+              else OricPalettes(sky, port) if port == 'oric'
+              else Palettes(palette_size, bg_limit, sky, port))
+    if port in SHADE_PORTS:
+        spr_pal = ShadePalettes(port, None)
+    elif port == 'oric':
+        spr_pal = OricPalettes(None, port)
+    elif cell_four or cell_flat:
         # These bitmap modes expose one four-colour global palette. Sharing it
         # between the playfield and sprites avoids a mid-frame palette change.
         spr_pal = bg_pal
@@ -1262,13 +1569,15 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
 
     blank = [[None] * 8 for _ in range(8)]
     add_bg(blank, font_palette)
-    font_colors = ({0: None, 1: white, 2: white} if cell_hires
+    font_colors = ({0: None, 1: white, 2: None} if port == 'oric'      # 6-pixel cells: no shadow
+                   else {0: None, 1: white, 2: white} if cell_hires
                    else {0: None, 1: white, 2: black})
     font_tile_map = []
     dedup_font = port == 'bbc'
     for code in range(FONT_FIRST, FONT_FIRST + FONT_COUNT):
         grid = [[font_colors[v] for v in row] for row in glyph(code)]
-        data = encode_tile(port, [[bg_pal.index(font_palette, c) for c in row] for row in grid])
+        data = encode_tile('oric_font' if port == 'oric' else port,
+                           [[bg_pal.index(font_palette, c) for c in row] for row in grid])
         key = (data, font_palette if per_tile else 0)
         if dedup_font:
             index = bg_lookup.get(key)
@@ -1397,7 +1706,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                 source_tile = [[None] * 16 for _ in range(16)]
             else:
                 source_tile = [r[tx * 16:tx * 16 + 16] for r in image[ty * 16:ty * 16 + 16]]
-            if cell_four or port == 'lynx':
+            if cell_four or port in ('lynx', 'svision', 'arduboy', 'pockstat'):
                 full = [[sky if c is None else quantize(c, port)[1] for c in row] for row in source_tile]
                 full, palette = _place_nes_palette(bg_pal, full, sky)
                 quarters = []
@@ -1516,8 +1825,29 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             base, palette = bases[0], color
             c64_flip_base.append(bases[1])
             c64_color.append(color)
-        elif port == 'vic20':
-            # VIC-20 has no hardware sprites; four hires characters are the
+        elif port == 'oric':
+            # Oric HIRES software sprite: 16x16 resampled to 12x16 (two 6-pixel
+            # bytes per line, ORIC_COLUMNS per 8-pixel half), then the same 16
+            # lines mirrored: 64 bytes per frame. The platform ORs them into the
+            # bitmap, so only opaque pixels matter (the line ink colours them).
+            columns = [c for half in (0, 8) for c in (half + x for x in ORIC_COLUMNS)]
+            normal, mirrored = bytearray(), bytearray()
+            for row in image:
+                bits = [0 if row[x] is None else 1 for x in columns]
+                for source, out in ((bits, normal), (bits[::-1], mirrored)):
+                    out.append(0x40 | sum(b << (5 - i) for i, b in enumerate(source[:6])))
+                    out.append(0x40 | sum(b << (5 - i) for i, b in enumerate(source[6:])))
+            data = bytes(normal + mirrored)
+            shared = frame_lookup.get(data)
+            if shared is None:
+                base = len(sprite_tiles)
+                sprite_tiles.append(data)
+                frame_lookup[data] = (base, 0)
+            else:
+                base = shared[0]
+            palette = 0
+        elif port in ('vic20', 'plus4'):
+            # VIC-20 and TED have no hardware sprites; four hires characters are the
             # smallest unit that still lets each 8x8 quadrant keep its own
             # foreground colour from the cell colour table.
             tiles, palettes = [], []
@@ -1575,7 +1905,12 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             sprite_quadrant_pal.extend(attrs)
             nes_frames.append((ident, tile_data, palettes))
         else:
-            if port in ('atari8', 'atari5200', 'atari7800', 'lynx'):
+            if port in SHADE_PORTS:
+                # Hardware shades plus a per-pixel keep mask; no palette slot.
+                palette = 0
+                grid = [[None if c is None else SVISION_GRAYS.index(c[0]) for c in row]
+                        for row in q]
+            elif port in ('atari8', 'atari5200', 'atari7800', 'lynx'):
                 colors, palette = _place_nes_palette(
                     spr_pal, q, sky if port in ('atari8', 'atari5200', 'atari7800') else None)
                 grid = [[spr_pal.index(palette, c) for c in row] for row in colors]
@@ -1599,11 +1934,17 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                          for qy in (0, 8) for qx in (0, 8)]
             elif port == 'pce':
                 tiles = [encode_pce_sprite(grid)]
+            elif port == 'x16':
+                # VERA 16x16 4bpp sprite: 16 lines of 8 bytes, left pixel in the
+                # high nibble (one 128-byte frame; flips are done by VERA).
+                tiles = [bytes(((grid[y][x] & 15) << 4) | (grid[y][x + 1] & 15)
+                               for y in range(16) for x in range(0, 16, 2))]
             else:
                 variants = [grid]
-                if port in ('sms', 'gg'):
+                if port in ('sms', 'gg', 'pockstat'):
                     variants.append([list(reversed(row)) for row in grid])
-                tiles = [encode_tile(port, [row[qx:qx + 8] for row in g[qy:qy + 8]])
+                tiles = [encode_tile(port, [row[qx:qx + 8] for row in g[qy:qy + 8]],
+                                     sprite=(port in SHADE_PORTS))
                          for g in variants for qx in (0, 8) for qy in (0, 8)]
             key = (port, palette, tuple(tiles))
             shared = frame_lookup.get(key)
@@ -1643,7 +1984,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     # Palettes in native colour format.
     def native_palette(entries, zero):
         colors = [quantize(zero, port)[0] if zero else 0] + [quantize(c, port)[0] for c in entries]
-        return colors + [0] * ((4 if per_tile else 16) - len(colors))
+        return colors + [0] * ((4 if per_tile and port != 'x16' else 16) - len(colors))
 
     bg_palettes = [native_palette(s, sky) for s in bg_pal.sets]
     if port == 'nes':
@@ -1663,7 +2004,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         meta_pal += [p for _, p in quarters]
     meta_solid_values = [0] + meta_solid
 
-    no_columns = port in ('vic20', 'apple2', 'bbc', 'atari8', 'c64') or (port == 'zx' and map_overlay)
+    # X16 uploads the whole map into a VERA tile layer from the metatile tables.
+    no_columns = port in ('vic20', 'apple2', 'bbc', 'atari8', 'c64', 'x16') or (port == 'zx' and map_overlay)
     unique_maps, map_image_ids = [], []
     map_columns, map_attrs = {}, {}
     if level_data is None:
@@ -1764,8 +2106,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         lines += ['#define MACO_BG_TILE_BYTES 16',
                   f'#define MACO_NES_LEVEL_COUNT {len(level_data)}']
     lines.append(f'#ifndef MACO_MAP_COUNT\n#define MACO_MAP_COUNT {len(map_cells)}\n#endif')
-    if level_data is None and len(bg_tiles) > (256 if port in ('gbc', 'nes', 'c64', 'vic20', 'atari8', 'atari5200', 'lynx',
-                                                               'zx', 'cpc', 'apple2', 'bbc', 'atari7800') else 448):
+    if level_data is None and len(bg_tiles) > (256 if port in ('gbc', 'nes', 'c64', 'vic20', 'plus4', 'oric', 'atari8', 'atari5200', 'lynx',
+                                                               'zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'svision', 'arduboy', 'pockstat') else 448):
         if port == 'nes':
             raise NesCodeBankingRequired(
                 f'{len(bg_tiles)} background tiles exceed one NROM pattern table')
@@ -1775,10 +2117,16 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     if port == 'c64' and len(sprite_tiles) > 32:
         raise ValueError('native c64: more than 32 24x21 sprite patterns; '
                          'only $D000-$D7FF is available below colour RAM')
+    if port == 'plus4' and len(bg_tiles) + 32 > 256:
+        # plat_plus4.c composites sprites into 32 RAM characters after the
+        # background set; the sprite patterns themselves stay in main RAM.
+        raise ValueError(
+            f'native plus4: {len(bg_tiles)} background characters + 32 sprite characters '
+            f'exceed the 256-character set (free {len(bg_tiles) + 32 - 256})')
     if port == 'vic20' and len(bg_tiles) + len(sprite_tiles) > 256:
         total = len(bg_tiles) + len(sprite_tiles)
         raise ValueError(
-            f'native vic20: {len(bg_tiles)} background + {len(sprite_tiles)} sprite = '
+            f'native {port}: {len(bg_tiles)} background + {len(sprite_tiles)} sprite = '
             f'{total} characters exceed the 256-character set (free {total - 256})')
     if port == 'wswan' and (len(bg_tiles) > 512 or len(sprite_tiles) > 512):
         raise ValueError(
@@ -1805,7 +2153,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         if not pce_banked:
             bg_lines, _ = emit_tiles('maco_bg_tiles', bg_tiles, port, compress_bg)
             sprite_lines, _ = emit_tiles('maco_sprite_tiles', sprite_tiles, port, compress_sprites)
-            lines += bg_lines
+            if port != 'oric':              # Oric: plane-major copy below (maco_oric_planes)
+                lines += bg_lines
             lines += sprite_lines
         if port == 'nes':
             lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
@@ -1919,12 +2268,14 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                          + ', '.join(f'maco_l{number}_cells' for number in range(len(level_data))) + '};')
             lines.append('static const uint8_t *const maco_level_bg_fade[] = {'
                          + ', '.join(f'maco_l{number}_bg_fade' for number in range(len(level_data))) + '};')
-    ctype = 'uint8_t' if port in ('sms', 'c64', 'vic20', 'atari8', 'atari5200',
-                                  'zx', 'cpc', 'apple2', 'bbc', 'atari7800') else 'uint16_t'
-    no_runtime_palette = port in ('apple2', 'cpc', 'bbc', 'atari7800')
+    ctype = 'uint8_t' if port in ('sms', 'c64', 'vic20', 'plus4', 'atari8', 'atari5200',
+                                  'zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'oric') else 'uint16_t'
+    # Oric: per-scanline ink/paper attributes come from the Oric block below.
+    no_runtime_palette = port in ('apple2', 'cpc', 'bbc', 'atari7800', 'oric')
     if port == 'bbc':
         lines += c_array('uint8_t', 'maco_font_tile', font_tile_map)
-    if port != 'nes' and not no_runtime_palette:
+    if port not in ('nes', 'plus4', 'x16') and not no_runtime_palette:
+        # plus4 and x16 read only the pre-faded tables below.
         lines += c_array(ctype, 'maco_bg_palette', [c for p in bg_palettes for c in p], '0x{:04x}')
         lines += c_array(ctype, 'maco_spr_palette', [c for p in spr_palettes for c in p], '0x{:04x}')
     # Pre-faded palettes (levels 0..8) avoid multiplications at run time.
@@ -1954,7 +2305,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                      'maco_sprite_base', [b for _, b, _ in sprite_info])
     if port == 'c64':
         lines += c_array('uint8_t', 'maco_sprite_flip_base', c64_flip_base)
-    if port == 'vic20':
+    if port in ('vic20', 'plus4'):
         lines.append('#define MACO_SPRITE_QUARTER_PALETTES 1')
         lines += c_array('uint8_t', 'maco_sprite_qpal', sprite_quarter_pal)
     if port == 'nes':
@@ -1962,7 +2313,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             lines.append('#define MACO_SPRITE_QUADRANT_TILES 1')
             lines += c_array('uint8_t', 'maco_sprite_quadrant_tile', sprite_quadrant_tile)
         lines += c_array('uint8_t', 'maco_sprite_quadrant_pal', sprite_quadrant_pal)
-    elif port not in ('apple2', 'cpc', 'bbc', 'atari7800'):
+    elif port not in ('apple2', 'cpc', 'bbc', 'atari7800', 'plus4', 'oric'):
         lines += c_array('uint8_t', 'maco_sprite_pal', [p for _, _, p in sprite_info])
     lines.append(f'#define MACO_SPRITE_ID_MAX {top}')
     if level_data is None:
@@ -1977,10 +2328,11 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                              [tile | (pal << 8) for tile, pal in zip(meta_tile, meta_pal)],
                              '0x{:04x}')
         else:
-            if port not in ('cpc', 'atari7800') and not (port == 'zx' and not map_overlay):
+            # plus4 and oric draw only from the precomputed columns (maco_col_*/maco_colattr_*).
+            if port not in ('cpc', 'atari7800', 'plus4', 'oric') and not (port == 'zx' and not map_overlay):
                 lines += c_array('uint8_t' if port in ('gbc', 'c64', 'vic20', 'atari8', 'atari5200', 'bbc', 'zx') else 'uint16_t',
                                  'maco_meta_tile', meta_tile)
-            if port not in ('cpc', 'apple2', 'bbc', 'atari7800', 'vic20') and not (port == 'zx' and not map_overlay):
+            if port not in ('cpc', 'apple2', 'bbc', 'atari7800', 'vic20', 'plus4', 'oric') and not (port == 'zx' and not map_overlay):
                 lines += c_array('uint8_t', 'maco_meta_pal', meta_pal)
         lines += c_array('uint8_t', 'maco_meta_solid', meta_solid_values)
         if port == 'nes':
@@ -2071,6 +2423,11 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                     else:
                         lines += c_array('uint8_t', f'maco_colattr_{image_id}', attrs, per_line=30 - first_row)
             def alias_map_image(dst, src):
+                if dst == src:
+                    # The image already has its own tables; a self-alias
+                    # (#define MACO_COL_1_CHUNKS MACO_COL_1_CHUNKS) would
+                    # redefine the macro and z88dk's zcpp rejects that.
+                    return
                 lines.append(f'#define maco_map_{dst} maco_map_{src}')
                 lines.append(f'#define maco_col_{dst} maco_col_{src}')
                 if compress_cols:
@@ -2176,6 +2533,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         pce_blob_array('maco_pce_map', [map_desc[image][0] for image in actual_maps])
         pce_blob_array('maco_pce_col', [col_desc[image][0] for image in actual_maps])
         lines.append(f'#define MACO_PCE_MAP_COUNT {len(actual_maps)}')
+    if port == 'oric':
+        lines += _oric_tables(bg_tiles, unique_maps, map_image_ids, tile_png, sky, cam_y, sprites)
     text = '\n'.join(lines) + '\n'
     if port == 'wswan':
         # The segmented V30 memory model keeps const objects in near .rodata by
@@ -2183,6 +2542,19 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         # platform layer uses far pointers for the same tables.
         text = re.sub(r'static const (uint8_t|uint16_t) (\w+)\[',
                       r'static const \1 __far \2[', text)
+    if port == 'pockstat':
+        # Flash/BIOS cannot be read in 8-bit units on the PocketStation (LDRB
+        # returns a garbage byte), so the platform layer reads these tables
+        # with aligned 16/32-bit loads; keep every table word aligned.
+        text = re.sub(r'(static const (?:uint8_t|uint16_t) \w+\[[^\]]*\])( = \{)',
+                      r'\1 MACO_ALIGN4\2', text)
+        text = text.replace('#define MACO_FONT_BASE 1',
+                            '#define MACO_ALIGN4 __attribute__((aligned(4)))\n#define MACO_FONT_BASE 1', 1)
+    if port == 'arduboy':
+        # ATmega32u4 has 2.5 KB of RAM: keep every asset table in flash
+        # (GCC named address space __flash, read with LPM by the compiler).
+        text = re.sub(r'static const (uint8_t|uint16_t) (\w+)\[',
+                      r'static const __flash \1 \2[', text)
     global LAST_PALETTE_CONVERSIONS
     LAST_PALETTE_CONVERSIONS = (
         list(asset_conversions)

@@ -127,13 +127,15 @@ the DS core; melonDS DS also keeps `firmware.bin`, `dldi_sd_card.bin` and
 > Validated: title/gameplay render, START starts the game, and the captured
 > audio stream contains non-silent samples.
 >
-> **Saves remain disabled.** melonDS finds and patches the calico `.dldi`
-> stub with its own `melonDLDI` driver, and `fatInitDefault()` returns true.
-> However, after libfat mounts the card the game hangs in the render path
-> (libfat's calico block/thread glue interaction with the polled PXI).  The
-> port therefore keeps `storage.c` reporting "no storage" instead of blocking
-> boot.  Wiring a stripped-down calico block backend (or fixing libfat's
-> calico glue) is the remaining work.  The small `-h 0x200` header is still
+> **Saves work on the DLDI SD card.** melonDS patches the calico `.dldi`
+> stub with its own `melonDLDI` driver and `fatInitDefault()` succeeds.
+> Mounting at boot used to hang the render loop: the mount left interrupts
+> enabled in `REG_IE` that calico's IRQ vector does not resume from on this
+> port (the same stall as the VBlank IRQ). `storage.c` now mounts lazily on
+> the first `save_var`/`restore_var` and restores `REG_IE` afterwards; the
+> game writes `sd:/MCxxxxxxxx.SAV` with the shared MCS3 codec.
+> `tools/test_console_save_persistence.py` checks two boots (1, then 2) in
+> melonDS DS and restores the SD image afterwards. The small `-h 0x200` header is still
 > required: with `-h 0x4000` melonDS tries to decrypt the secure area, fails,
 > and never loads the ARM9 binary.
 >

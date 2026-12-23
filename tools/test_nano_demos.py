@@ -86,6 +86,21 @@ class Demos(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertEqual(output.stat().st_size, 0x1000)
 
+    def test_gamecom_and_vsmile_build_cartridges(self):
+        with tempfile.TemporaryDirectory(prefix='maco-nano-') as temporary:
+            source = ROOT / 'examples' / 'other' / 'nano_catch' / 'main.maco'
+            for port, size in (('gamecom', 0x8000), ('vsmile', 0x20000)):
+                with self.subTest(port=port):
+                    output = Path(temporary) / f'catch_{port}.bin'
+                    result = subprocess.run(
+                        [str(COMPILER), '--port', port, str(source), str(output)],
+                        cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    data = output.read_bytes()
+                    self.assertEqual(len(data), size)
+                    if port == 'gamecom':
+                        self.assertEqual(data[5:14], b'TigerDMGC')
+
     def test_vector_rocks_builds_for_atari2600(self):
         with tempfile.TemporaryDirectory(prefix='maco-nano-') as temporary:
             source = ROOT / 'examples' / 'other' / 'vector_rocks' / 'main.maco'

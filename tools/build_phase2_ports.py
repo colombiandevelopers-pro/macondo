@@ -809,6 +809,7 @@ def _build_playdate_pdx(output_path: Path, build_dir: Path, source_path: Path,
     port_dir = ROOT / 'src/ports/playdate'
     sources = [
         build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
+        common / 'save.c',
         port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
         port_dir / 'plat_playdate.c',
     ]

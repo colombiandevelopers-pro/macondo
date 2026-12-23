@@ -496,5 +496,84 @@ class Phase2EmulatorTests(unittest.TestCase):
             self.assertGreater(result['audio']['active_ms'], 800)
             self.assertTrue((tmp_dir / 'battery.wav').is_file())
 
+
+SAVE_SMOKE = ROOT / 'examples/test/console_save_smoke/main.maco'
+
+
+def _saved_ints(path: Path) -> list[int]:
+    """Integer values of an MCS3 packet written by src/ports/common/save.c."""
+    import struct
+    data = path.read_bytes()
+    if data[:4] != b'MCS3':
+        return []
+    length = struct.unpack_from('<H', data, 8)[0]
+    values, pos = [], 12
+    while pos + 6 <= length:
+        _key, kind, size = struct.unpack_from('<IBB', data, pos)
+        if size == 4:
+            values.append(struct.unpack_from('<i', data, pos + 6)[0])
+        pos += 6 + size
+    return values
+
+
+def _save_file(source: Path, folder: Path, suffix: str) -> Path:
+    """Same MACONDO_SAVE_NAME as build_phase2_ports: MC + SHA-256 of the source path."""
+    import hashlib
+    namespace = source.resolve().relative_to(ROOT).as_posix()
+    save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+    return folder / f'MC{save_id:08X}{suffix}'
+
+
+class SavePersistence(unittest.TestCase):
+    """console_save_smoke increments a saved counter: 1 on the first boot, 2 on the next."""
+
+    @unittest.skipUnless(COMPILER.is_file(), 'compiler not built')
+    def test_vita_save_persists_in_ux0_data(self):
+        if not emulator_paths.available('vita3k'):
+            self.skipTest('vita3k_libretro core not installed')
+        firmware = emulator_paths.system_dir() / 'vita3k'
+        if not (firmware / 'os0').is_dir():
+            self.skipTest('User-supplied PS Vita firmware not installed in RetroArch system/vita3k')
+        if _vitasdk_root() is None:
+            self.skipTest('VitaSDK not installed (.toolchain/vitasdk)')
+        with tempfile.TemporaryDirectory(prefix='maco-emu-vita-save-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            vpk = build_phase2_port('vita', SAVE_SMOKE, _compile_pcode('vita', tmp_dir, SAVE_SMOKE),
+                                    tmp_dir / 'save.vpk')
+            save = _save_file(SAVE_SMOKE, firmware / 'ux0/data', '.SAV')
+            save.unlink(missing_ok=True)
+            try:
+                for expected in (1, 2):
+                    _run_vita_probe(vpk, 120, ppm_path=tmp_dir / f'save{expected}.ppm')
+                    self.assertTrue(save.is_file(), f'{save} was not written')
+                    self.assertEqual(_saved_ints(save), [expected])
+            finally:
+                save.unlink(missing_ok=True)
+
+    @unittest.skipUnless(COMPILER.is_file(), 'compiler not built')
+    def test_playdate_save_persists_in_data_folder(self):
+        if sys.platform != 'win32':
+            self.skipTest('Playdate Simulator automation requires Windows')
+        sdk = run_playdate_pdx.find_playdate_sdk()
+        if sdk is None or run_playdate_pdx.find_playdate_simulator(sdk) is None:
+            self.skipTest('Playdate SDK/Simulator not installed')
+        if run_playdate_pdx.find_playdate_host_cc() is None:
+            self.skipTest('host C compiler for pdex.dll not available')
+        with tempfile.TemporaryDirectory(prefix='maco-emu-pd-save-', dir=ROOT / 'build') as tmp:
+            tmp_dir = Path(tmp)
+            pdx = build_phase2_port('playdate', SAVE_SMOKE,
+                                    _compile_pcode('playdate', tmp_dir, SAVE_SMOKE),
+                                    tmp_dir / 'save.pdx')
+            save = _save_file(SAVE_SMOKE, sdk / 'Disk/Data/org.macondo.playdate', '.sav')
+            save.unlink(missing_ok=True)
+            try:
+                for expected in (1, 2):
+                    run_playdate_pdx.run_pdx(pdx, duration_ms=2000, audio=False)
+                    self.assertTrue(save.is_file(), f'{save} was not written')
+                    self.assertEqual(_saved_ints(save), [expected])
+            finally:
+                save.unlink(missing_ok=True)
+
+
 if __name__ == '__main__':
     unittest.main()

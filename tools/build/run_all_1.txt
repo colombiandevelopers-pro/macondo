@@ -1,0 +1,11 @@
+﻿python.exe : .
+En D:\proyectos\macondo\macondo\build\run_all_1.ps1: 14 Carácter: 1
++ & $py -m unittest test_platform_conditionals.PlatformConditionals.tes ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+----------------------------------------------------------------------
+Ran 1 test in 3.669s
+
+OK

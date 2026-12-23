@@ -84,10 +84,25 @@ void plat_init(void) {
     VDP_loadTileData((const u32 *)maco_sprite_tiles, SPR_BASE, MACO_SPRITE_TILE_COUNT, CPU);
     PAL_setColors(0, maco_bg_palette, 16, CPU); PAL_setColors(16, maco_spr_palette, 16, CPU);
     memset(shown, 0, sizeof(shown)); keys = previous = pressed = sprite_count = shown_sprites = 0;
+#ifdef MACO_PICO
+    music_on = sfx_on = 0; PSG_reset();
+#else
     music_on = sfx_on = 0; PSG_reset(); JOY_init();
+#endif
 }
 void plat_begin_frame(void) {
+#ifdef MACO_PICO
+    /* Sega Pico: no MD I/O ports. $800003 holds the pad, active low:
+       bit0 up, bit1 down, bit2 left, bit3 right, bit4 red button,
+       bit7 pen button. The red button acts as A, the pen as B and Start. */
+    uint8_t p = (uint8_t)~*(volatile uint8_t *)0x800003;
+    uint16_t b = 0;
+    if (p & 0x01) b |= BUTTON_UP; if (p & 0x02) b |= BUTTON_DOWN;
+    if (p & 0x04) b |= BUTTON_LEFT; if (p & 0x08) b |= BUTTON_RIGHT;
+    if (p & 0x10) b |= BUTTON_A; if (p & 0x80) b |= BUTTON_B | BUTTON_START;
+#else
     uint16_t b = JOY_readJoypad(JOY_1);
+#endif
     previous = keys; keys = 0;
     if (b & BUTTON_LEFT) keys |= 1; if (b & BUTTON_RIGHT) keys |= 2;
     if (b & BUTTON_UP) keys |= 4; if (b & BUTTON_DOWN) keys |= 8;

@@ -122,6 +122,32 @@ static bool parse_port(const char* name, uint8_t* port) {
     else if (!strcmp(name, "segacd") || !strcmp(name, "megacd")) *port = PCODE_PORT_SEGACD;
     else if (!strcmp(name, "atarist") || !strcmp(name, "st") || !strcmp(name, "ste")) *port = PCODE_PORT_ATARIST;
     else if (!strcmp(name, "sega32x") || !strcmp(name, "32x")) *port = PCODE_PORT_SEGA32X;
+    else if (!strcmp(name, "svision") || !strcmp(name, "sv") || !strcmp(name, "supervision") || !strcmp(name, "watara")) *port = PCODE_PORT_SVISION;
+    else if (!strcmp(name, "arduboy") || !strcmp(name, "ab")) *port = PCODE_PORT_ARDUBOY;
+    else if (!strcmp(name, "pockstat") || !strcmp(name, "pocketstation") || !strcmp(name, "pks")) *port = PCODE_PORT_POCKSTAT;
+    else if (!strcmp(name, "vmu") || !strcmp(name, "svmu") || !strcmp(name, "dcvmu")) *port = PCODE_PORT_VMU;
+    else if (!strcmp(name, "megaduck") || !strcmp(name, "duck") || !strcmp(name, "cougarboy")) *port = PCODE_PORT_MEGADUCK;
+    else if (!strcmp(name, "plus4") || !strcmp(name, "c16") || !strcmp(name, "ted")) *port = PCODE_PORT_PLUS4;
+    else if (!strcmp(name, "oric") || !strcmp(name, "atmos") || !strcmp(name, "oric1")) *port = PCODE_PORT_ORIC;
+    else if (!strcmp(name, "x16") || !strcmp(name, "cx16") || !strcmp(name, "commanderx16")) *port = PCODE_PORT_X16;
+    else if (!strcmp(name, "dragon") || !strcmp(name, "dragon32") || !strcmp(name, "dragon64") || !strcmp(name, "d32")) *port = PCODE_PORT_DRAGON;
+    else if (!strcmp(name, "thomson") || !strcmp(name, "mo5") || !strcmp(name, "to7")) *port = PCODE_PORT_THOMSON;
+    else if (!strcmp(name, "uzebox") || !strcmp(name, "uze")) *port = PCODE_PORT_UZEBOX;
+    else if (!strcmp(name, "pico") || !strcmp(name, "segapico")) *port = PCODE_PORT_PICO;
+    else if (!strcmp(name, "c128") || !strcmp(name, "commodore128")) *port = PCODE_PORT_C128;
+    else if (!strcmp(name, "msx2")) *port = PCODE_PORT_MSX2;
+    else if (!strcmp(name, "samcoupe") || !strcmp(name, "sam")) *port = PCODE_PORT_SAMCOUPE;
+    else if (!strcmp(name, "x1") || !strcmp(name, "sharpx1")) *port = PCODE_PORT_X1;
+    else if (!strcmp(name, "zxnext") || !strcmp(name, "next")) *port = PCODE_PORT_ZXNEXT;
+    else if (!strcmp(name, "mega65") || !strcmp(name, "m65")) *port = PCODE_PORT_MEGA65;
+    else if (!strcmp(name, "cd32") || !strcmp(name, "amigacd32")) *port = PCODE_PORT_CD32;
+    else if (!strcmp(name, "archimedes") || !strcmp(name, "arc") || !strcmp(name, "riscos")) *port = PCODE_PORT_ARCHIMEDES;
+    else if (!strcmp(name, "gp32")) *port = PCODE_PORT_GP32;
+    else if (!strcmp(name, "pc98") || !strcmp(name, "pc-98") || !strcmp(name, "pc9801")) *port = PCODE_PORT_PC98;
+    else if (!strcmp(name, "supracan") || !strcmp(name, "acan") || !strcmp(name, "superacan")) *port = PCODE_PORT_SUPRACAN;
+    else if (!strcmp(name, "vsmile") || !strcmp(name, "v.smile")) *port = PCODE_PORT_VSMILE;
+    else if (!strcmp(name, "gamecom") || !strcmp(name, "game.com")) *port = PCODE_PORT_GAMECOM;
+    else if (!strcmp(name, "pippin") || !strcmp(name, "atmark")) *port = PCODE_PORT_PIPPIN;
     else return false;
     return true;
 }
@@ -262,7 +288,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--port")) {
             if (++i >= argc || !parse_port(argv[i], &port)) {
-                fprintf(stderr, "Error: --port must be windows, linux, macos, gba, genesis, snes, ps1, dreamcast, saturn, n64, jaguar, neogeo, gb, nes, gbc, sms, gg, pce, sg1000, coleco, msx, atari8, atari5200, lynx, c64, wswan, zx, cpc, apple2, bbc, vic20, atari7800, ngpc, vectrex, intv, atari2600, msdos, portmaster, wasm, gamecube, wii, nds, 3ds, switch, ps2, psp, xbox, android, pcfx, 3do, ti99, astrocade, loopy, channelf, odyssey2, xbox360, pc88, fmtowns, cdi, pokemini, coco, x68000, amiga, ps3, ngage, vita, vb, playdate, gw_stm32, neogeocd, segacd, atarist, or sega32x.\n"); return 1;
+                fprintf(stderr, "Error: --port must be windows, linux, macos, gba, genesis, snes, ps1, dreamcast, saturn, n64, jaguar, neogeo, gb, nes, gbc, sms, gg, pce, sg1000, coleco, msx, atari8, atari5200, lynx, c64, wswan, zx, cpc, apple2, bbc, vic20, atari7800, ngpc, vectrex, intv, atari2600, msdos, portmaster, wasm, gamecube, wii, nds, 3ds, switch, ps2, psp, xbox, android, pcfx, 3do, ti99, astrocade, loopy, channelf, odyssey2, xbox360, pc88, fmtowns, cdi, pokemini, coco, x68000, amiga, ps3, ngage, vita, vb, playdate, gw_stm32, neogeocd, segacd, atarist, sega32x, svision, arduboy, pockstat, vmu, megaduck, plus4, oric, x16, dragon, thomson, uzebox, pico, c128, msx2, samcoupe, x1, zxnext, mega65, cd32, archimedes, gp32, pc98, supracan, vsmile, gamecom, or pippin.\n"); return 1;
             }
             port_name = argv[i]; explicit_port = true;
         } else if (!strcmp(argv[i], "--preprocess")) preprocess_only = true;
@@ -272,7 +298,7 @@ int main(int argc, char** argv) {
         else { fprintf(stderr, "Error: too many arguments.\n"); return 1; }
     }
     if (!input) {
-        fprintf(stderr, "Usage: %s [--port windows|linux|macos|gba|genesis|snes|ps1|dreamcast|saturn|n64|jaguar|neogeo|gb|nes|gbc|sms|gg|pce|sg1000|coleco|msx|atari8|atari5200|lynx|c64|wswan|zx|cpc|apple2|bbc|vic20|atari7800|ngpc|vectrex|intv|atari2600|msdos|portmaster|wasm|gamecube|wii|nds|3ds|switch|ps2|psp|xbox|android|pcfx|3do|ti99|astrocade|loopy|channelf|odyssey2|xbox360|pc88|fmtowns|cdi|pokemini|coco|x68000|amiga|ps3|ngage|vita|vb|playdate|gw_stm32|neogeocd|segacd|atarist|sega32x] <input.maco> [output]\n"
+        fprintf(stderr, "Usage: %s [--port windows|linux|macos|gba|genesis|snes|ps1|dreamcast|saturn|n64|jaguar|neogeo|gb|nes|gbc|sms|gg|pce|sg1000|coleco|msx|atari8|atari5200|lynx|c64|wswan|zx|cpc|apple2|bbc|vic20|atari7800|ngpc|vectrex|intv|atari2600|msdos|portmaster|wasm|gamecube|wii|nds|3ds|switch|ps2|psp|xbox|android|pcfx|3do|ti99|astrocade|loopy|channelf|odyssey2|xbox360|pc88|fmtowns|cdi|pokemini|coco|x68000|amiga|ps3|ngage|vita|vb|playdate|gw_stm32|neogeocd|segacd|atarist|sega32x|svision|arduboy|pockstat|vmu|megaduck|plus4|oric|x16|dragon|thomson|uzebox|pico|c128|msx2|samcoupe|x1|zxnext|mega65|cd32|archimedes|gp32|pc98|supracan|vsmile|gamecom|pippin] <input.maco> [output]\n"
                         "Without an output path, P-code is saved next to the input as <name>.pcode.\n"
                         "--strict turns #warning diagnostics (for example a portable fallback build) into errors.\n", argv[0]); return 1;
     }
@@ -350,7 +376,33 @@ int main(int argc, char** argv) {
                         (port == PCODE_PORT_NEOGEOCD && !ends_with(output, ".cue")) ||
                         (port == PCODE_PORT_SEGACD && !ends_with(output, ".cue")) ||
                         (port == PCODE_PORT_ATARIST && !ends_with(output, ".st")) ||
-                        (port == PCODE_PORT_SEGA32X && !ends_with(output, ".32x")))) {
+                        (port == PCODE_PORT_SEGA32X && !ends_with(output, ".32x")) ||
+                        (port == PCODE_PORT_SVISION && !ends_with(output, ".sv")) ||
+                        (port == PCODE_PORT_ARDUBOY && !ends_with(output, ".hex")) ||
+                        (port == PCODE_PORT_POCKSTAT && !ends_with(output, ".gme")) ||
+                        (port == PCODE_PORT_VMU && !ends_with(output, ".vms")) ||
+                        (port == PCODE_PORT_MEGADUCK && !ends_with(output, ".bin")) ||
+                        (port == PCODE_PORT_PLUS4 && !ends_with(output, ".prg")) ||
+                        (port == PCODE_PORT_ORIC && !ends_with(output, ".tap")) ||
+                        (port == PCODE_PORT_X16 && !ends_with(output, ".prg")) ||
+                        (port == PCODE_PORT_DRAGON && !ends_with(output, ".cas")) ||
+                        (port == PCODE_PORT_THOMSON && !ends_with(output, ".k7")) ||
+                        (port == PCODE_PORT_UZEBOX && !ends_with(output, ".uze")) ||
+                        (port == PCODE_PORT_PICO && !ends_with(output, ".bin")) ||
+                        (port == PCODE_PORT_C128 && !ends_with(output, ".prg")) ||
+                        (port == PCODE_PORT_MSX2 && !ends_with(output, ".rom")) ||
+                        (port == PCODE_PORT_SAMCOUPE && !ends_with(output, ".mgt")) ||
+                        (port == PCODE_PORT_X1 && !ends_with(output, ".d88")) ||
+                        (port == PCODE_PORT_ZXNEXT && !ends_with(output, ".nex")) ||
+                        (port == PCODE_PORT_MEGA65 && !ends_with(output, ".prg")) ||
+                        (port == PCODE_PORT_CD32 && !ends_with(output, ".iso")) ||
+                        (port == PCODE_PORT_ARCHIMEDES && !ends_with(output, ".img")) ||
+                        (port == PCODE_PORT_GP32 && !ends_with(output, ".fxe")) ||
+                        (port == PCODE_PORT_PC98 && !ends_with(output, ".hdm")) ||
+                        (port == PCODE_PORT_SUPRACAN && !ends_with(output, ".bin")) ||
+                        (port == PCODE_PORT_VSMILE && !ends_with(output, ".bin")) ||
+                        (port == PCODE_PORT_GAMECOM && !ends_with(output, ".bin")) ||
+                        (port == PCODE_PORT_PIPPIN && !ends_with(output, ".iso")))) {
         const char* extension = port == PCODE_PORT_SNES ? ".sfc" : port == PCODE_PORT_PS1 ? ".cue" : port == PCODE_PORT_GB ? ".gb" :
                                 port == PCODE_PORT_NES ? ".nes" : port == PCODE_PORT_GBC ? ".gbc" : port == PCODE_PORT_SMS ? ".sms" :
                                 port == PCODE_PORT_GG ? ".gg" : port == PCODE_PORT_SG1000 ? ".sg" :
@@ -390,7 +442,33 @@ int main(int argc, char** argv) {
                                 port == PCODE_PORT_NEOGEOCD ? ".cue" :
                                 port == PCODE_PORT_SEGACD ? ".cue" :
                                 port == PCODE_PORT_ATARIST ? ".st" :
-                                port == PCODE_PORT_SEGA32X ? ".32x" : ".pce";
+                                port == PCODE_PORT_SEGA32X ? ".32x" :
+                                port == PCODE_PORT_SVISION ? ".sv" :
+                                port == PCODE_PORT_ARDUBOY ? ".hex" :
+                                port == PCODE_PORT_POCKSTAT ? ".gme" :
+                                port == PCODE_PORT_VMU ? ".vms" :
+                                port == PCODE_PORT_MEGADUCK ? ".bin" :
+                                port == PCODE_PORT_PLUS4 ? ".prg" :
+                                port == PCODE_PORT_ORIC ? ".tap" :
+                                port == PCODE_PORT_X16 ? ".prg" :
+                                port == PCODE_PORT_DRAGON ? ".cas" :
+                                port == PCODE_PORT_THOMSON ? ".k7" :
+                                port == PCODE_PORT_UZEBOX ? ".uze" :
+                                port == PCODE_PORT_PICO ? ".bin" :
+                                port == PCODE_PORT_C128 ? ".prg" :
+                                port == PCODE_PORT_MSX2 ? ".rom" :
+                                port == PCODE_PORT_SAMCOUPE ? ".mgt" :
+                                port == PCODE_PORT_X1 ? ".d88" :
+                                port == PCODE_PORT_ZXNEXT ? ".nex" :
+                                port == PCODE_PORT_MEGA65 ? ".prg" :
+                                port == PCODE_PORT_CD32 ? ".iso" :
+                                port == PCODE_PORT_ARCHIMEDES ? ".img" :
+                                port == PCODE_PORT_GP32 ? ".fxe" :
+                                port == PCODE_PORT_PC98 ? ".hdm" :
+                                port == PCODE_PORT_SUPRACAN ? ".bin" :
+                                port == PCODE_PORT_VSMILE ? ".bin" :
+                                port == PCODE_PORT_GAMECOM ? ".bin" :
+                                port == PCODE_PORT_PIPPIN ? ".iso" : ".pce";
         fprintf(stderr, "Error: %s output must be %s or .pcode.\n", port_name, extension); return 1;
     }
     char temporary[PATH_CAP]; const char* pcode = output;

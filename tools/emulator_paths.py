@@ -43,6 +43,24 @@ def _resolve(value: str) -> Path:
     return path if path.is_absolute() else ROOT / path
 
 
+def config_path(key: str, env: str | None = None, default: str | Path | None = None) -> Path | None:
+    """Resolve a path key: ``env`` variable first, then ``maco.config``
+    (host section, then ``[common]``), then ``default``. Relative values are
+    resolved against the repository root."""
+    value = (os.environ.get(env, '') if env else '').strip() or _config_value(key)
+    if value:
+        return _resolve(value)
+    return Path(default) if default else None
+
+
+def config_paths(key: str, env: str | None = None, default=()) -> list[Path]:
+    """Like :func:`config_path` for a ``;``-separated list of paths."""
+    value = (os.environ.get(env, '') if env else '').strip() or _config_value(key)
+    if value:
+        return [_resolve(part.strip()) for part in value.split(';') if part.strip()]
+    return [Path(p) for p in default]
+
+
 def retroarch() -> Path:
     """Return the configured RetroArch executable (it may not exist yet)."""
     if os.environ.get('MACONDO_RETROARCH'):

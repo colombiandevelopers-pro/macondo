@@ -198,7 +198,8 @@ def parse_press(specs):
 
 
 def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=(),
-        ram_dump=None, audio_wav=None, frame_delay_ms=0, wait_first_frame=False):
+        ram_dump=None, audio_wav=None, frame_delay_ms=0, wait_first_frame=False,
+        save_ram_dump=None, save_ram_load=None):
     presses = parse_press(presses)
     core_path = str(Path(core_path).resolve())
     rom_path = str(Path(rom_path).resolve())
@@ -452,6 +453,17 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
     if not lib.retro_load_game(ctypes.byref(info)):
         lib.retro_deinit()
         raise RuntimeError('libretro core rejected the ROM or requires a missing system file')
+    if save_ram_load:
+        lib.retro_get_memory_data.restype = ctypes.c_void_p
+        lib.retro_get_memory_data.argtypes = [ctypes.c_uint]
+        lib.retro_get_memory_size.restype = ctypes.c_size_t
+        lib.retro_get_memory_size.argtypes = [ctypes.c_uint]
+        pointer = lib.retro_get_memory_data(0)  # RETRO_MEMORY_SAVE_RAM
+        size = lib.retro_get_memory_size(0)
+        data = Path(save_ram_load).read_bytes()[:size]
+        if pointer and data:
+            ctypes.memmove(pointer, data, len(data))
+        print(f'{save_ram_load}: loaded {len(data)} of {size} bytes of save RAM', file=sys.stderr)
     if hw_state['enabled']:
         hw_state['ctx'].make_current()
         if hw_state['reset']:
@@ -503,6 +515,16 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
         data = ctypes.string_at(pointer, size) if pointer and size else b''
         Path(ram_dump).write_bytes(data)
         print(f'{ram_dump}: dumped {len(data)} bytes of system RAM', file=sys.stderr)
+    if save_ram_dump:
+        lib.retro_get_memory_data.restype = ctypes.c_void_p
+        lib.retro_get_memory_data.argtypes = [ctypes.c_uint]
+        lib.retro_get_memory_size.restype = ctypes.c_size_t
+        lib.retro_get_memory_size.argtypes = [ctypes.c_uint]
+        pointer = lib.retro_get_memory_data(0)  # RETRO_MEMORY_SAVE_RAM
+        size = lib.retro_get_memory_size(0)
+        data = ctypes.string_at(pointer, size) if pointer and size else b''
+        Path(save_ram_dump).write_bytes(data)
+        print(f'{save_ram_dump}: dumped {len(data)} bytes of save RAM', file=sys.stderr)
     is_rpcs3 = 'rpcs3' in Path(core_path).name.lower()
     if not is_rpcs3:
         lib.retro_unload_game()
@@ -549,16 +571,26 @@ def main():
     parser.add_argument('--verbose', action='store_true')
     parser.add_argument('--ram-dump', default=None, metavar='PATH',
                         help='write the last 2 KiB of system RAM to PATH')
+    parser.add_argument('--save-ram-dump', default=None, metavar='PATH',
+                        help='write the core save RAM (RETRO_MEMORY_SAVE_RAM) to PATH')
+    parser.add_argument('--save-ram-load', default=None, metavar='PATH',
+                        help='copy PATH into the core save RAM right after loading the game')
     parser.add_argument('--audio-wav', default=None, metavar='PATH',
                         help='write captured stereo audio to a WAV file')
     parser.add_argument('--frame-delay-ms', type=int, default=0,
                         help='sleep between retro_run calls (async cores such as rpcs3)')
     parser.add_argument('--wait-first-frame', action='store_true',
                         help='wait for the core to produce its first frame before starting frame 0')
+    parser.add_argument('--core-option', action='append', default=[], metavar='KEY=VALUE',
+                        help='override a core variable (e.g. bluemsx_msxtype=MSX2 - C-BIOS)')
     args = parser.parse_args()
+    for item in args.core_option:
+        key, _, value = item.partition('=')
+        CORE_VALUES[key.strip()] = value.strip()
     w, h, nonblack, peak = run(args.core, args.rom, args.frames, args.output, args.system_dir,
                                args.verbose, args.press, args.ram_dump, args.audio_wav,
-                               args.frame_delay_ms, args.wait_first_frame)
+                               args.frame_delay_ms, args.wait_first_frame, args.save_ram_dump,
+                               args.save_ram_load)
     print(f'{args.output}: {w}x{h}, non-black pixels {nonblack}')
     if args.audio_wav:
         print(f'{args.audio_wav}: audio peak {peak}')

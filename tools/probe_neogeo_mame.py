@@ -3,7 +3,11 @@
 """Headless MAME palette/input probe for the native Neo Geo cartridge."""
 import re
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import emulator_paths  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -48,7 +52,11 @@ emu.register_frame_done(function()
  end
 end)
 '''.replace('STATE', hex(state)))
-    exe = Path(r'C:/Users/Incheon/Downloads/emulators/neogeo mame0289b_x64/mame.exe')
+    # neogeo_mame in maco.config (MACO_MAME overrides); its roms/ folder holds neogeo.zip.
+    exe = emulator_paths.config_path('neogeo_mame', 'MACO_MAME')
+    if exe is None or not exe.is_file():
+        print(f'Neo Geo MAME not found: {exe}; set neogeo_mame in maco.config')
+        return 1
     command = [str(exe), 'neogeo', '-cart1', 'neogeo:platform8bit_neogeo', '-rompath',
                str(exe.parent/'roms')+';'+str(folder/'roms'), '-hashpath',str(folder/'hash'),
                '-cfg_directory',str(folder/'cfg'),'-nvram_directory',str(folder/'nvram'),
