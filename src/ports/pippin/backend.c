@@ -39,7 +39,16 @@ static uint16_t frame_clock;
 static uint8_t *screen_base;
 static uint32_t screen_row;
 static int16_t screen_depth, screen_w, screen_h, origin_x, origin_y;
-static uint32_t last_tick;
+static uint32_t last_tick, last_tb;
+
+/* Bandai Pippin uses a 66 MHz bus; the PPC 603 timebase runs at bus/4 = 16.5 MHz. */
+#define PIPPIN_FRAME_TB (16500000u / 60u)
+
+static uint32_t tb_now(void) {
+    uint32_t v;
+    __asm__ volatile("mftb %0" : "=r"(v));
+    return v;
+}
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
 static uint32_t rd32(const uint8_t *p) {
@@ -135,6 +144,7 @@ void console_video_init(void) {
     if (!screen_base) read_screen();
     clear_screen();
     last_tick = LM_U32(LM_TICKS);
+    last_tb = tb_now();
 }
 
 void console_video_shutdown(void) { }
@@ -251,7 +261,6 @@ static void blit_rect(const DirtyRect *r) {
 }
 
 #ifdef MACO_PIPPIN_PERF_DEBUG
-static uint32_t tb_now(void) { uint32_t v; __asm__ volatile("mftb %0" : "=r"(v)); return v; }
 static uint32_t perf_frame_start, perf_work, perf_blit, perf_wait_loops;
 static void perf_text(char *p, uint32_t v) {
     static const char hex[] = "0123456789ABCDEF";
@@ -263,6 +272,10 @@ static void wait_tick(void) {
     uint32_t guard = 0, now;
     while ((now = LM_U32(LM_TICKS)) == last_tick && ++guard < 50000000u) { }
     last_tick = now;
+    /* Cap frame rate to 60 fps using the PPC 603 timebase even if LM_TICKS
+       advances faster than 60 Hz under emulation. */
+    while ((uint32_t)(tb_now() - last_tb) < PIPPIN_FRAME_TB && ++guard < 50000000u) { }
+    last_tb = tb_now();
 #ifdef MACO_PIPPIN_PERF_DEBUG
     perf_wait_loops = guard;
 #endif

@@ -94,14 +94,23 @@ int floor_hp[3];
 
 ENTITY Controller {
     ON_CREATE {
+#if MACONDO_LOOPY
+        // Center the 256px view on the playfield (x = 64..319).
+        x = 192;
+#else
         x = 0;
+#endif
         y = 0;
         graph = 0;
     }
 
     ON_UPDATE {
-        // Lock camera to world X = 0 (overrides the legacy platformer player drift)
+        // Lock camera to world X = 0 (or 64 on 256px Loopy; overrides platformer drift)
+#if MACONDO_LOOPY
+        x = 192;
+#else
         x = 0;
+#endif
         y = 0;
         graph = 0;
 

@@ -400,7 +400,7 @@ def _build_gw_stm32_bin(output_bin: Path, build_dir: Path, source_path: Path,
     ]
     flags = [
         '-mcpu=cortex-m7', '-mthumb', '-mfloat-abi=soft',
-        '-O2', '-std=gnu11', '-ffreestanding', '-fno-builtin',
+        '-Os', '-std=gnu11', '-ffreestanding', '-fno-builtin',
         '-fno-strict-aliasing', '-fno-common',
         '-ffunction-sections', '-fdata-sections',
         '-fno-tree-loop-distribute-patterns',

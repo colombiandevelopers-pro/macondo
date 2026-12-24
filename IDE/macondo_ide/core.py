@@ -1370,8 +1370,11 @@ def _pippin_emulator_command(settings: dict, entry: dict,
     work.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(pippin_rom, work / "pippin.rom")
     shutil.copyfile(rom, work / "disc.iso")
+    # --deterministic activates the DPPC_AUDIO_LIVE=1 real-time audio drain
+    # (throttled to 1x speed via SDL audio queue); interactive mode keeps input.
     args = [*entry.get("args", []), "-w", str(work), "-m", "pippin",
-            "-b", "pippin.rom", "-r", "--cdr_img2", "disc.iso"]
+            "-b", "pippin.rom", "-r", "--deterministic",
+            "--deterministic-mode=interactive", "--cdr_img2", "disc.iso"]
     return str(executable), args, str(work)
 
 

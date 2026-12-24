@@ -151,15 +151,16 @@ static void gw_ltdc_init(void)
 {
     /* Clear the buffer before enabling the panel. */
     memset(canvas, 0, GW_SCREEN_W * GW_SCREEN_H * sizeof(uint16_t));
-    /* 392x255 total, active 380x247, sync 9x1, back porch 60x7. */
-    LTDC_SSCR = (9u - 1u) | ((1u - 1u) << 16);
-    LTDC_BPCR = (60u - 1u) | ((7u - 1u) << 16);
-    LTDC_AWCR = (380u - 1u) | ((247u - 1u) << 16);
+    /* 392x255 total, active 380x247, sync 9x1, back porch 60x7.
+       STM32H7 LTDC registers place horizontal in bits [27:16] and vertical in [10:0]. */
+    LTDC_SSCR = ((9u - 1u) << 16) | (1u - 1u);
+    LTDC_BPCR = ((60u - 1u) << 16) | (7u - 1u);
+    LTDC_AWCR = ((380u - 1u) << 16) | (247u - 1u);
     LTDC_TWCR = ((392u - 1u) << 16) | (255u - 1u);
     LTDC_GCR = 1u; /* LTDCEN */
     /* Layer 1: 320x240 RGB565 window at the active origin. */
-    LTDC_L1WHPCR = (60u - 1u) | (((60u - 1u) + GW_SCREEN_W) << 16);
-    LTDC_L1WVPCR = (7u - 1u) | (((7u - 1u) + GW_SCREEN_H) << 16);
+    LTDC_L1WHPCR = 60u | ((60u + GW_SCREEN_W - 1u) << 16);
+    LTDC_L1WVPCR = 7u | ((7u + GW_SCREEN_H - 1u) << 16);
     LTDC_L1CKCR = 0u;
     LTDC_L1PFCR = LTDC_PF_RGB565;
     LTDC_L1CACR = 255u;

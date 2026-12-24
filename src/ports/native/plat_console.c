@@ -517,6 +517,53 @@ static void draw_map(int16_t scroll) {
         }
     }
     return;
+#elif defined(MACONDO_NATIVE_FMTOWNS)
+    if (maco_platform_level < CONSOLE_MAP_COUNT) {
+        static uint16_t fmtowns_map_cache[640u * 240u];
+        static uint8_t fmtowns_cached_level = 0xFFu;
+        ConsoleCanvas canvas = console_video_canvas();
+        const ConsoleMap *map = &console_maps[maco_platform_level];
+        int max_scroll = (int)map->width * 16 - (int)MACO_VIEW_W;
+        unsigned y, x;
+        if (max_scroll < 0) max_scroll = 0;
+        if (scroll < 0) scroll = 0;
+        if (scroll > max_scroll) scroll = max_scroll;
+        if (canvas.pixels) {
+            if (fmtowns_cached_level != maco_platform_level) {
+                const uint16_t sky = (uint16_t)(0x8000u | (22u << 10) | (11u << 5) | 31u);
+                ConsoleCanvas cache_canvas;
+                cache_canvas.pixels = fmtowns_map_cache;
+                cache_canvas.width = 640u;
+                cache_canvas.height = 240u;
+                cache_canvas.stride = 640u;
+                cache_canvas.format = canvas.format;
+                for (y = 0; y < 640u * 240u; y++) fmtowns_map_cache[y] = sky;
+                for (y = 0; y < map->height; y++) {
+                    for (x = 0; x < map->width; x++) {
+                        uint32_t value = map->cells[y * map->width + x];
+                        unsigned ident = value & 0x00FFFFFFu;
+                        const ConsoleImage *tile;
+                        uint8_t flip = 0;
+                        if (!ident || ident > CONSOLE_IMAGE_COUNT) continue;
+                        tile = &console_images[ident - 1];
+                        if (!tile->pixels || tile->width < 16 || tile->height < 16) continue;
+                        if (value & 0x80000000u) flip |= 1;
+                        if (value & 0x40000000u) flip |= 2;
+                        console_raster_image(cache_canvas, tile, 0, 0, 16, 16,
+                                             (int16_t)(x * 16), (int16_t)(y * 16), flip);
+                    }
+                }
+                fmtowns_cached_level = (uint8_t)maco_platform_level;
+            }
+            for (y = 0; y < MACO_VIEW_H; y++) {
+                memcpy(canvas.pixels + y * canvas.stride,
+                       fmtowns_map_cache + y * 640u + (unsigned)scroll,
+                       MACO_VIEW_W * sizeof(uint16_t));
+            }
+            console_video_dirty(0, 0, 320, 240);
+        }
+    }
+    return;
 #elif defined(MACONDO_NATIVE_TI99)
     console_video_map_level(maco_platform_level, scroll);
 #else

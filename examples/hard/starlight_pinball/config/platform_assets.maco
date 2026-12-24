@@ -110,7 +110,7 @@
 #define MAP_C                73
 #endif
 #define SFX_BUMPER           80
-#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+#if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_GW_STM32
 // Native runtimes with one tone-effect channel; share the bumper click.
 #define SFX_FLIPPER          80
 #define SFX_PLUNGER          80
@@ -283,11 +283,13 @@
 
 #if !MACONDO_SOUND_M8T
 ASSET sound SFX_BUMPER  "assets/audio/bumper.wav";
+#if !MACONDO_GW_STM32
 ASSET sound SFX_FLIPPER "assets/audio/flipper.wav";
 ASSET sound SFX_PLUNGER "assets/audio/plunger.wav";
 ASSET sound SFX_TARGET  "assets/audio/plunger2.wav";
 ASSET sound SFX_BONUS   "assets/audio/bonus.wav";
 ASSET sound SFX_LOSE    "assets/audio/stage_clear.wav";
+#endif
 ASSET music MUSIC_THEME "assets/audio/theme.wav";
 #else
 ASSET sound SFX_BUMPER  "assets/audio/bumper.m8t";

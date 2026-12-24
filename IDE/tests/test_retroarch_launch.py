@@ -196,7 +196,9 @@ class RetroArchLaunchTests(unittest.TestCase):
             self.assertEqual(program, str(exe))
             self.assertEqual(Path(cwd), work)
             self.assertEqual(args, ["-w", str(work), "-m", "pippin",
-                                    "-b", "pippin.rom", "-r", "--cdr_img2", "disc.iso"])
+                                    "-b", "pippin.rom", "-r", "--deterministic",
+                                    "--deterministic-mode=interactive",
+                                    "--cdr_img2", "disc.iso"])
             self.assertEqual((work / "pippin.rom").read_bytes(), b"KINKA-ROM")
             self.assertEqual((work / "disc.iso").read_bytes(), b"ISO-IMAGE")
 
