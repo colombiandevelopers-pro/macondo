@@ -62,43 +62,32 @@ op_arith_store:
   mvo@ r0, r2
   b run_next
 
-op_addi:
+imm_sext:
   mvi V_C, r0
   andi #0x80, r0
-  beq addi_pos
+  beq imm_pos
   mvii #0xff00, r0
   mvi V_C, r1
   addr r1, r0
-  b addi_have
-addi_pos:
+  b imm_have
+imm_pos:
   mvi V_C, r0
-addi_have:
+imm_have:
   mvo r0, V_T1
   mvi V_B, r1
   mvii #V_R0, r2
   addr r1, r2
   mvi@ r2, r0
   mvi V_T1, r1
+  jr r5
+
+op_addi:
+  jsr r5, imm_sext
   addr r1, r0
   b op_arith_store
 
 op_subi:
-  mvi V_C, r0
-  andi #0x80, r0
-  beq subi_pos
-  mvii #0xff00, r0
-  mvi V_C, r1
-  addr r1, r0
-  b subi_have
-subi_pos:
-  mvi V_C, r0
-subi_have:
-  mvo r0, V_T1
-  mvi V_B, r1
-  mvii #V_R0, r2
-  addr r1, r2
-  mvi@ r2, r0
-  mvi V_T1, r1
+  jsr r5, imm_sext
   subr r1, r0
   b op_arith_store
 
@@ -126,45 +115,29 @@ op_setprop:
   mvo@ r0, r1
   b run_next
 
-op_keydown:
+key_mask:
   mvi V_B, r1
   mvii #1, r0
-keyd_shift:
+key_shift:
   andr r1, r1
-  beq keyd_mask
+  beq key_shift_done
   sll r0, 1
   decr r1
-  b keyd_shift
-keyd_mask:
-  mvi V_KEYS, r1
-  andr r1, r0
-  beq keyd_zero
+  b key_shift
+key_shift_done:
+  andr r2, r0
+  beq key_zero
   mvii #1, r0
-  b keyd_store
-keyd_zero:
-  mvii #0, r0
-keyd_store:
+key_zero:
   b op_arith_store
 
+op_keydown:
+  mvi V_KEYS, r2
+  b key_mask
+
 op_keypress:
-  mvi V_B, r1
-  mvii #1, r0
-keyp_shift:
-  andr r1, r1
-  beq keyp_mask
-  sll r0, 1
-  decr r1
-  b keyp_shift
-keyp_mask:
-  mvi V_PRESS, r1
-  andr r1, r0
-  beq keyp_zero
-  mvii #1, r0
-  b keyp_store
-keyp_zero:
-  mvii #0, r0
-keyp_store:
-  b op_arith_store
+  mvi V_PRESS, r2
+  b key_mask
 
 ; --- compares ---
 cmp_true:

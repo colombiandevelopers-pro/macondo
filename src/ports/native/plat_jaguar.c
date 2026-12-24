@@ -7,7 +7,6 @@
 #include "audio.h"
 #include "maco_assets.h"
 
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
 static uint8_t keys, pressed, sprite_count, text_count;
 #define JAGUAR_SPRITE_CAP (MACO_MAX_ENTITIES < 128 ? 128 : MACO_MAX_ENTITIES)
 static struct { uint8_t graph, flip; int16_t x, y; } sprites[JAGUAR_SPRITE_CAP];
@@ -67,9 +66,9 @@ static JaguarMapBlock *jaguar_map_block(uint8_t map, uint8_t block) {
     }
     if (!entry) entry = victim;
     if (!entry->valid || entry->map != map || entry->block != block) {
-        const uint8_t *source = map ? maco_level_blocks_1[block] : maco_level_blocks_0[block];
-        uint16_t size = map ? maco_level_block_sizes_1[block] : maco_level_block_sizes_0[block];
-        uint8_t rle = map ? maco_level_block_rle_1[block] : maco_level_block_rle_0[block];
+        const uint8_t *source = maco_level_blocks_table[map][block];
+        uint16_t size = maco_level_block_sizes_table[map][block];
+        uint8_t rle = maco_level_block_rle_table[map][block];
         jaguar_decode_map_block(entry->pixels, source, size, rle);
         entry->map = map;
         entry->block = block;
@@ -87,7 +86,8 @@ static void jaguar_draw_map(uint8_t level, int16_t scroll_x) {
     int scroll = scroll_x;
     if (scroll < 0) scroll = 0;
     if (scroll > 320) scroll = 320;
-    uint8_t map = level ? MACO_LEVEL_MAP_1 : MACO_LEVEL_MAP_0;
+    uint8_t safe_level = level < MACO_MAP_COUNT ? level : 0;
+    uint8_t map = maco_level_map_ids[safe_level];
     int first_column = scroll / 64;
     int last_column = (scroll + 319) / 64;
     for (int row = 0; row < JAGUAR_MAP_BLOCK_ROWS; row++) {
@@ -161,7 +161,8 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][(y >> 4) * 40 + (x >> 4)]];
+    uint8_t safe_level = level < MACO_MAP_COUNT ? level : 0;
+    return maco_meta_solid[maco_maps[safe_level][(y >> 4) * 40 + (x >> 4)]];
 }
 void plat_begin_frame(void) { sprite_count = text_count = 0; }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
@@ -181,7 +182,7 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
 }
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     console_video_begin();
-    if (tiled) jaguar_draw_map(maco_platform_level & 1, scroll_x);
+    if (tiled) jaguar_draw_map(maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0, scroll_x);
     for (unsigned i = 0; i < sprite_count; i++)
         console_video_image(&maco_sprites[maco_sprite_slot[sprites[i].graph]][sprites[i].flip & 1],
                             0, 0, 16, 16, sprites[i].x, sprites[i].y, 0);

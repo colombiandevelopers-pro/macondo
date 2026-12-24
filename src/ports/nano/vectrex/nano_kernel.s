@@ -286,6 +286,8 @@ qloop:
         jsr     nano_draw_shape
         bra     qnext
 qvar:
+        ldd     nano_t1
+        pshs    d
         ldx     #nano_vars
         ldd     nano_t0
         lslb
@@ -293,6 +295,8 @@ qvar:
         leax    d,x
         ldd     ,x
         jsr     nano_itoa
+        puls    d
+        std     nano_t1
         jsr     nano_text_at
         bra     qnext
 qtext:
@@ -342,6 +346,10 @@ nano_text_at:
         jsr     Reset0Ref
         lda     #$7F
         sta     <VIA_t1_cnt_lo
+        lda     #-6
+        sta     Vec_Text_Height
+        lda     #42
+        sta     Vec_Text_Width
         jsr     Intensity_5F
         puls    d
         puls    x
@@ -351,8 +359,8 @@ nano_text_at:
 
 ; Game coordinates -> Vectrex beam offsets. A = y offset, B = x offset.
 nano_to_vec:
-        ldd     #160
-        subd    nano_t1
+        ldd     nano_t1
+        subd    #160
         asra
         rorb
         stb     nano_t3
@@ -406,7 +414,7 @@ shape_diamond:
 shape_square:
         lda     #12
         ldb     #12
-        jsr     Draw_Line_d
+        jsr     Moveto_d
         lda     #0
         ldb     #-24
         jsr     Draw_Line_d
@@ -457,6 +465,8 @@ hud_text:
         jsr     nano_text_at
         bra     hud_next
 hud_var:
+        ldd     nano_t1
+        pshs    d
         ldx     #nano_vars
         ldb     nano_aa
         clra
@@ -465,6 +475,8 @@ hud_var:
         leax    d,x
         ldd     ,x
         jsr     nano_itoa
+        puls    d
+        std     nano_t1
         jsr     nano_text_at
 hud_next:
         inc     nano_frame
@@ -522,6 +534,8 @@ itoa_next:
         leay    2,y
         bra     itoa_digit
 itoa_finish:
+        lda     #' '
+        sta     ,x+
         lda     #$80
         sta     ,x
         ldx     #nano_strbuf

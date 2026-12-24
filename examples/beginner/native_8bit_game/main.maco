@@ -53,7 +53,7 @@
 #define NB_ENEMY_X3 145
 #endif
 int hits=0;
-#if MACONDO_LOW_RESOURCE || MACONDO_N64 || MACONDO_SATURN || MACONDO_NEOGEO
+#if MACONDO_LOW_RESOURCE || MACONDO_N64 || MACONDO_SATURN || MACONDO_NEOGEO || MACONDO_SUPRACAN
 ASSET sprite SPR_PLAYER "assets/16/player.bmp";
 ASSET sprite SPR_ENEMY "assets/16/enemy.bmp";
 ASSET sprite SPR_STARS "assets/16/stars.bmp";

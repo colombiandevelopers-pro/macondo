@@ -73,7 +73,7 @@ def build(assets, source, port, map_overlay=False):
             raise ValueError(f'native {port}: unsupported asset type {kind}: {path}')
     if not sprites:
         sprites = [(0, [[None] * 16 for _ in range(16)])]
-    if len(maps) > 2 or (maps and tileset is None):
+    if (tms and len(maps) > 2) or (maps and tileset is None):
         raise ValueError(f'native {port}: needs sprites and at most two maps with a tileset')
     cells = [m[0] for m in maps]
     solid = maps[0][1] if maps else set()
@@ -86,12 +86,31 @@ def build(assets, source, port, map_overlay=False):
              f'#define MACO_MAP_COUNT {len(maps)}', f'#define MACO_META_COUNT {count}',
              f'#define MACO_SPRITE_ID_MAX {max(i for i, _ in sprites)}',
              f'#define MACO_SKY_COLOR {nearest(SKY_DEFAULT) if tms else rgb(SKY_DEFAULT)}']
-    if len(cells) > 1 and cells[1] != cells[0]:
-        lines += c_array('uint8_t', 'maco_map_0', cells[0])
-        lines += c_array('uint8_t', 'maco_map_1', cells[1])
+    if tms:
+        if len(cells) > 1 and cells[1] != cells[0]:
+            lines += c_array('uint8_t', 'maco_map_0', cells[0])
+            lines += c_array('uint8_t', 'maco_map_1', cells[1])
+        else:
+            lines += c_array('uint8_t', 'maco_map_0', cells[0] if cells else [0] * 600)
+            lines.append('#define maco_map_1 maco_map_0')
     else:
-        lines += c_array('uint8_t', 'maco_map_0', cells[0] if cells else [0] * 600)
-        lines.append('#define maco_map_1 maco_map_0')
+        map_names = []
+        unique_maps = []
+        for idx, grid in enumerate(cells if cells else [[0] * 600]):
+            existing = next((i for i, prev in enumerate(unique_maps) if prev[1] == grid), None)
+            if existing is not None:
+                name = unique_maps[existing][0]
+                if idx == 1:
+                    lines.append(f'#define maco_map_1 {name}')
+                map_names.append(name)
+            else:
+                name = f'maco_map_{idx}'
+                lines += c_array('uint8_t', name, grid)
+                unique_maps.append((name, grid))
+                map_names.append(name)
+        if len(map_names) == 1:
+            lines.append('#define maco_map_1 maco_map_0')
+        lines.append(f'static const uint8_t *const maco_maps[{len(map_names)}] = {{ {", ".join(map_names)} }};')
     lines += c_array('uint8_t', 'maco_meta_solid', [0] + [int(i in solid) for i in range(count)])
     tiles = [[[SKY_DEFAULT] * 16 for _ in range(16)]]
     if tileset:
@@ -226,6 +245,13 @@ def build(assets, source, port, map_overlay=False):
                   f'#define MACO_LEVEL_STORAGE_BYTES {stored_level_bytes}u',
                   '#define MACO_LEVEL_BLOCKS_PER_MAP 40',
                   '#define MACO_LEVEL_BLOCK_PIXELS 4096']
+        lines += c_array('uint8_t', 'maco_level_map_ids', level_image_ids)
+        lines.append(f'static const uint8_t *const *const maco_level_blocks_table[{len(level_images)}] = {{ ' +
+                     ', '.join(f'maco_level_blocks_{i}' for i in range(len(level_images))) + ' };')
+        lines.append(f'static const uint16_t *const maco_level_block_sizes_table[{len(level_images)}] = {{ ' +
+                     ', '.join(f'maco_level_block_sizes_{i}' for i in range(len(level_images))) + ' };')
+        lines.append(f'static const uint8_t *const maco_level_block_rle_table[{len(level_images)}] = {{ ' +
+                     ', '.join(f'maco_level_block_rle_{i}' for i in range(len(level_images))) + ' };')
         for n, tile in enumerate(tiles):
             lines += c_array('uint16_t', f'maco_tile_pixels_{n}', [rgb(c) for row in tile for c in row])
         lines += ['static const ConsoleImage maco_tiles[] = {']

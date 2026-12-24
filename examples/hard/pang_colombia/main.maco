@@ -123,7 +123,7 @@ WORLD {
 #if PC_HAS_OVERLAY
     set_tilemap(MAP_ARENA);
     call(render_arena_gb);
-#elif PC_COMPACT || !MACO_BACKGROUND
+#elif PC_COMPACT || !PC_FULL_BG
     set_tilemap(MAP_ARENA);
 #else
     call(select_level_bg);

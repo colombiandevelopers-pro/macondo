@@ -912,6 +912,16 @@ class MainWindow(QMainWindow):
             return
         self.output_dock.show()
         self.output.appendPlainText(f"\nLaunching emulator:\n> {subprocess.list2cmdline([program] + args)}\n")
+        if port == "pippin" and "dingusppc" in Path(program).stem.lower():
+            env = os.environ.copy()
+            env.setdefault("DPPC_AJ_KEYS", "1")
+            env.setdefault("DPPC_AUDIO_LIVE", "1")
+            try:
+                subprocess.Popen([program, *args], cwd=cwd, env=env)
+                return
+            except OSError as error:
+                self.error("Cannot run emulator", error)
+                return
         started, _pid = QProcess.startDetached(program, args, cwd)
         if not started:
             self.error("Cannot run emulator", f"The emulator could not start: {program}")

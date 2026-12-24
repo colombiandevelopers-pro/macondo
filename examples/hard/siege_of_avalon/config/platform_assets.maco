@@ -101,6 +101,17 @@
 #define SPR_CROSSBOW        12
 #define SPR_TEMPLAR         13
 #define SPR_MAGE            14
+#if MACONDO_C64 || MACO_SMS_GG
+#define SPR_TEMPLAR_DMG     13
+#define SPR_ELF_SCOUT_0     16
+#define SPR_ELF_SCOUT_1     16
+#define SPR_ELF_LANCER_0    18
+#define SPR_ELF_LANCER_1    18
+#define SPR_WITCH_0         20
+#define SPR_WITCH_1         20
+#define SPR_OGRE_0          22
+#define SPR_OGRE_1          22
+#else
 #define SPR_TEMPLAR_DMG     15
 #define SPR_ELF_SCOUT_0     16
 #define SPR_ELF_SCOUT_1     17
@@ -110,6 +121,7 @@
 #define SPR_WITCH_1         21
 #define SPR_OGRE_0          22
 #define SPR_OGRE_1          23
+#endif
 #define SPR_BOLT            24
 #define SPR_FIREBALL        25
 #define SPR_GOLD            26
@@ -135,7 +147,7 @@
 #define SFX_SELECT          49
 
 // Platform budgets and rendering helpers
-#define SOA_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32))
+#define SOA_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32) || MACONDO_PLUS4)
 #define SOA_HAS_OVERLAY (MACO_MAP_OVERLAY || MACONDO_GBA)
 #if MACONDO_SNES
     // SNES: unscaled 1:1 Tiled background (cell = 16 screen px). Sprites and
@@ -255,15 +267,25 @@ ASSET sprite SPR_SQUIRE          "assets/shared/squire.png";
 ASSET sprite SPR_CROSSBOW        "assets/shared/crossbow.png";
 ASSET sprite SPR_TEMPLAR         "assets/shared/templar.png";
 ASSET sprite SPR_MAGE            "assets/shared/mage.png";
+#if !MACONDO_C64 && !MACO_SMS_GG
 ASSET sprite SPR_TEMPLAR_DMG     "assets/shared/templar_dmg.png";
+#endif
 ASSET sprite SPR_ELF_SCOUT_0     "assets/shared/elf_scout_0.png";
+#if !MACONDO_C64 && !MACO_SMS_GG
 ASSET sprite SPR_ELF_SCOUT_1     "assets/shared/elf_scout_1.png";
+#endif
 ASSET sprite SPR_ELF_LANCER_0    "assets/shared/elf_lancer_0.png";
+#if !MACONDO_C64 && !MACO_SMS_GG
 ASSET sprite SPR_ELF_LANCER_1    "assets/shared/elf_lancer_1.png";
+#endif
 ASSET sprite SPR_WITCH_0         "assets/shared/witch_0.png";
+#if !MACONDO_C64 && !MACO_SMS_GG
 ASSET sprite SPR_WITCH_1         "assets/shared/witch_1.png";
+#endif
 ASSET sprite SPR_OGRE_0          "assets/shared/ogre_0.png";
+#if !MACONDO_C64 && !MACO_SMS_GG
 ASSET sprite SPR_OGRE_1          "assets/shared/ogre_1.png";
+#endif
 ASSET sprite SPR_BOLT            "assets/shared/bolt.png";
 ASSET sprite SPR_FIREBALL        "assets/shared/fireball.png";
 ASSET sprite SPR_GOLD            "assets/shared/gold.png";

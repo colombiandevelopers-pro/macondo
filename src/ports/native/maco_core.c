@@ -627,7 +627,7 @@ int16_t maco_map_solid_at(int16_t px, int16_t py) {
 }
 #endif
 
-#ifdef MACO_NES_MMC3
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_GAMECODE_SPILL)
 #pragma code-name(push, "GAMECODE")
 #endif
 #ifdef __CC65__
@@ -810,7 +810,7 @@ void maco_random_seed(int16_t value) {
     if (!random_state) random_state = 1;
 }
 #endif
-#ifdef MACO_NES_MMC3
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_GAMECODE_SPILL)
 #pragma code-name(pop)
 #endif
 

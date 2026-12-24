@@ -458,6 +458,53 @@ def _maco_config_value(root: Path, key: str) -> str:
     return ""
 
 
+def _maco_config_paths(root: Path, key: str, env_key: str = "") -> list[Path]:
+    """Read a ';'-separated list of paths from env or maco.config."""
+    raw = os.environ.get(env_key, "").strip() if env_key else ""
+    if not raw:
+        path = root / "maco.config"
+        if path.is_file():
+            parser = configparser.ConfigParser(interpolation=None)
+            try:
+                with path.open(encoding="utf-8-sig") as stream:
+                    parser.read_file(stream)
+            except (OSError, configparser.Error):
+                return []
+            host = "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
+            for section in (host, "common"):
+                if parser.has_section(section):
+                    value = parser.get(section, key, fallback="").strip()
+                    if value:
+                        raw = value
+                        break
+    results = []
+    for part in raw.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        resolved = Path(os.path.expanduser(part))
+        results.append(resolved if resolved.is_absolute() else (root / resolved).resolve())
+    return results
+
+
+def _mame_executable(root: Path) -> Path | None:
+    value = os.environ.get("MACO_MAME", "").strip() or _maco_config_value(root, "mame")
+    if value:
+        path = Path(value).expanduser()
+        if path.is_file():
+            return path
+    located = shutil.which("mame")
+    return Path(located) if located else None
+
+
+def _mame_rompath(root: Path, config_key: str, env_key: str, zip_name: str) -> str:
+    dirs = _maco_config_paths(root, config_key, env_key)
+    matched = [str(d) for d in dirs if (d / zip_name).is_file()]
+    if matched:
+        return ";".join(matched)
+    return ";".join(str(d) for d in dirs)
+
+
 def custom_emulator_entry(settings: dict, port: str) -> dict | None:
     """Return a configured or auto-detected standalone emulator."""
     entry = (settings.get("custom_emulator_map") or {}).get(port)
@@ -538,6 +585,72 @@ def custom_emulator_entry(settings: dict, port: str) -> dict | None:
             args = ["-rom", rom] if rom and Path(rom).is_file() else []
             return {"display": "x16emu (Commander X16)", "command": emulator,
                     "args": [*args, "-run", "-prg"]}
+    if port == "pippin":
+        candidates = []
+        value = _maco_config_value(root, "dingusppc")
+        if value:
+            candidates.append(Path(value))
+        exe_name = "dingusppc.exe" if os.name == "nt" else "dingusppc"
+        candidates.append(root / "tools" / "emulators" / "dingusppc" / "bin" / exe_name)
+        if base:
+            candidates.append(Path(base) / "dingusppc" / "bin" / exe_name)
+            candidates.append(Path(base) / "dingusppc" / exe_name)
+        for exe in candidates:
+            if exe.is_file():
+                return {"display": "DingusPPC (Bandai Pippin)", "command": str(exe), "args": []}
+    if port == "supracan":
+        candidates = []
+        value = _maco_config_value(root, "acanemu")
+        if value:
+            candidates.append(Path(value))
+        exe_name = "acanemu.exe" if os.name == "nt" else "acanemu"
+        candidates.append(root / "tools" / "emulators" / "supracan" / exe_name)
+        if base:
+            candidates.append(Path(base) / "supracan" / exe_name)
+        for exe in candidates:
+            if exe.is_file():
+                return {"display": "acanemu (Super A'Can)", "command": str(exe), "args": []}
+    if port == "mega65":
+        emulator = _maco_config_value(root, "xmega65")
+        rom = _maco_config_value(root, "mega65_rom")
+        if emulator and Path(emulator).is_file():
+            args = ["-rom", rom] if rom and Path(rom).is_file() else []
+            return {"display": "Xemu xmega65 (MEGA65)", "command": emulator,
+                    "args": [*args, "-fastboot", "-prg"]}
+    if port == "zxnext":
+        emulator = _maco_config_value(root, "zesarux")
+        if emulator and Path(emulator).is_file():
+            return {"display": "ZEsarUX (ZX Spectrum Next)", "command": emulator,
+                    "args": ["--noconfigfile", "--machine", "TBBlue",
+                             "--tbblue-fast-boot-mode", "--nowelcomemessage", "--snap"]}
+    if port == "samcoupe":
+        emulator = _maco_config_value(root, "simcoupe")
+        if emulator and Path(emulator).is_file():
+            return {"display": "SimCoupe (SAM Coupe)", "command": emulator, "args": []}
+    if port in ("gamecom", "vsmile", "vmu", "archimedes"):
+        mame = _mame_executable(root)
+        if mame is not None:
+            specs = {
+                "gamecom": ("MAME (Tiger Game.com)", "gamecom", "gamecom_rompath",
+                            "MACO_GAMECOM_ROMPATH", "gamecom.zip", ["-cart1"]),
+                "vsmile": ("MAME (VTech V.Smile)", "vsmile", "vsmile_rompath",
+                           "MACO_VSMILE_ROMPATH", "vsmile.zip", ["-cart"]),
+                "vmu": ("MAME (Dreamcast VMU)", "svmu", "vmu_rompath",
+                        "MACO_MAME_ROMPATH", "svmu.zip", ["-bios", "dev1004", "-quik"]),
+                "archimedes": ("MAME (Acorn Archimedes)", "aa440", "archimedes_rompath",
+                               "MACO_MAME_ROMPATH", "aa310.zip", ["-bios", "311", "-flop1"]),
+            }
+            display, driver, key, env_key, zip_name, media_args = specs[port]
+            rompath = _mame_rompath(root, key, env_key, zip_name)
+            args = [driver, "-skip_gameinfo"]
+            if rompath:
+                args += ["-rompath", rompath]
+            args += media_args
+            return {"display": display, "command": str(mame), "args": args}
+    if port == "gp32":
+        mame = _mame_executable(root)
+        if mame is not None:
+            return {"display": "MAME (GamePark GP32)", "command": str(mame), "args": []}
     if port == "wasm":
         command = "cmd" if os.name == "nt" else ("open" if sys.platform == "darwin" else "xdg-open")
         located = shutil.which(command)
@@ -1221,6 +1334,90 @@ def _ngage_emulator_command(entry: dict, rom: Path) -> tuple[str, list[str], str
     return str(executable), args, str(env_dir)
 
 
+def _pippin_emulator_command(settings: dict, entry: dict,
+                             rom: Path) -> tuple[str, list[str], str]:
+    """Stage the Pippin Kinka ROM and exported CD ISO for DingusPPC.
+
+    DingusPPC splits option values at ':', so both the ROM and the ISO are
+    copied into the work directory and passed by relative filename.  The
+    Pippin CD-ROM drive sits on the MESH bus (--cdr_img2); on Curio the ROM
+    never detects the disc.
+    """
+    executable = Path(entry["command"]).expanduser()
+    if not executable.is_file():
+        located = shutil.which(entry["command"])
+        if located:
+            executable = Path(located)
+    if not executable.is_file():
+        raise ValueError("DingusPPC executable not found. Build it with "
+                         "tools/emulators/dingusppc/build_dingusppc.bat or set "
+                         "it in Macondo > Settings.")
+    rom = Path(rom).expanduser()
+    if not rom.is_file():
+        raise ValueError(f"The exported file does not exist: {rom}")
+    if rom.suffix.lower() != ".iso":
+        raise ValueError("DingusPPC needs the exported Bandai Pippin .iso disc image.")
+    root = _engine_root(settings)
+    pippin_rom_raw = (os.environ.get("MACO_PIPPIN_ROM")
+                      or _maco_config_value(root, "pippin_rom"))
+    pippin_rom = Path(pippin_rom_raw).expanduser() if pippin_rom_raw else None
+    if pippin_rom is None or not pippin_rom.is_file():
+        raise ValueError("Pippin ROM (Kinka 1.3) not found. Set pippin_rom in "
+                         "maco.config or MACO_PIPPIN_ROM.")
+    work_raw = (os.environ.get("MACO_PIPPIN_WORK")
+                or _maco_config_value(root, "pippin_work"))
+    work = Path(work_raw).expanduser() if work_raw else (root / "build" / "pippin-dingus-run")
+    work.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(pippin_rom, work / "pippin.rom")
+    shutil.copyfile(rom, work / "disc.iso")
+    args = [*entry.get("args", []), "-w", str(work), "-m", "pippin",
+            "-b", "pippin.rom", "-r", "--cdr_img2", "disc.iso"]
+    return str(executable), args, str(work)
+
+
+def _gp32_emulator_command(settings: dict, entry: dict,
+                           rom: Path) -> tuple[str, list[str], str]:
+    """Package the exported GP32 open boot ROM with the user's CPLD dump for MAME."""
+    executable = Path(entry["command"]).expanduser()
+    if not executable.is_file():
+        located = shutil.which(entry["command"])
+        if located:
+            executable = Path(located)
+    if not executable.is_file():
+        raise ValueError("MAME executable not found. Set mame in maco.config.")
+    rom = Path(rom).expanduser()
+    bootrom = rom
+    if not rom.name.lower().endswith(".bootrom.bin"):
+        candidate = rom.with_suffix(".bootrom.bin")
+        if candidate.is_file():
+            bootrom = candidate
+    if not bootrom.is_file():
+        raise ValueError(f"GP32 boot ROM image not found: {bootrom}. "
+                         "Re-export the GP32 project to generate the .bootrom.bin companion.")
+    root = _engine_root(settings)
+    user_zip_raw = os.environ.get("MACO_GP32_BIOS_ZIP", "").strip() or _maco_config_value(root, "gp32_bios_zip")
+    user_zip = Path(user_zip_raw).expanduser() if user_zip_raw else None
+    if user_zip is None or not user_zip.is_file():
+        raise ValueError("GP32 BIOS zip (gp32.zip, for the CPLD dump) not found. "
+                         "Set gp32_bios_zip in maco.config or MACO_GP32_BIOS_ZIP.")
+    tag = hashlib.sha1(str(bootrom.resolve()).lower().encode("utf-8", "replace")).hexdigest()[:10]
+    env_dir = Path(tempfile.gettempdir()) / f"macondo-gp32-mame-{tag}"
+    rom_dir = env_dir / "roms"
+    for d in (rom_dir, env_dir / "cfg", env_dir / "nvram"):
+        d.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(user_zip) as src, zipfile.ZipFile(rom_dir / "gp32.zip", "w") as dst:
+        for name in src.namelist():
+            if name.endswith(".jed"):
+                dst.writestr(name, src.read(name))
+        dst.writestr("gp32157e.bin", bootrom.read_bytes())
+    args = [*entry.get("args", []), "gp32", "-bios", "157e",
+            "-rompath", str(rom_dir),
+            "-cfg_directory", str(env_dir / "cfg"),
+            "-nvram_directory", str(env_dir / "nvram"),
+            "-skip_gameinfo"]
+    return str(executable), args, str(env_dir)
+
+
 def _retrobat_command(settings: dict, port: str, rom: Path,
                       catalog: dict | None = None) -> tuple[str, list[str], str]:
     """Build a RetroBat emulatorLauncher command for one exported ROM."""
@@ -1270,6 +1467,10 @@ def emulator_command(settings: dict, port: str, rom: Path, catalog: dict | None 
             return _ngage_emulator_command(entry, rom)
         if port == "gw_stm32" and "gwemu" in Path(entry["command"]).stem.lower():
             return _gw_stm32_command(entry, rom)
+        if port == "pippin" and "dingusppc" in Path(entry["command"]).stem.lower():
+            return _pippin_emulator_command(settings, entry, rom)
+        if port == "gp32" and "mame" in Path(entry["command"]).stem.lower():
+            return _gp32_emulator_command(settings, entry, rom)
         cmd_path = Path(entry["command"])
         cwd = str(cmd_path.parent) if cmd_path.is_file() else str(rom.resolve().parent)
         if entry.get("cwd"):

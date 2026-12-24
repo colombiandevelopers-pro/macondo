@@ -370,9 +370,9 @@ qadd_done:
 op_drawtext:
         lda     #1
         sta     nano_t0
+        clr     nano_t1
         lda     nano_aa
-        sta     nano_t1
-        clr     nano_t1+1
+        sta     nano_t1+1
         ldb     nano_bb
         clra
         lslb
@@ -395,9 +395,9 @@ op_drawtext:
 op_drawvar:
         lda     #2
         sta     nano_t0
+        clr     nano_t1
         lda     nano_aa
-        sta     nano_t1
-        clr     nano_t1+1
+        sta     nano_t1+1
         ldb     nano_bb
         clra
         lslb

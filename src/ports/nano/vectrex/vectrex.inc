@@ -10,6 +10,8 @@ Vec_Buttons      equ $C811
 Vec_Joy_1_X      equ $C81B
 Vec_Joy_1_Y      equ $C81C
 Vec_Misc_Count   equ $C823
+Vec_Text_Height  equ $C82A
+Vec_Text_Width   equ $C82B
 Vec_Random_Seed  equ $C87D
 Vec_Default_Stk  equ $CBEA
 

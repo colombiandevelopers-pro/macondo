@@ -1,5 +1,5 @@
 #include "../../common/platform_caps.maco"
-#if MACO_FULL_ARRAYS
+#if MACO_FULL_ARRAYS && !MACONDO_SATURN
 // Modular Macondo chess game. See README.md for rule and port limitations.
 #include "constants.maco"
 #include "modules/state.maco"

@@ -161,7 +161,7 @@
 
 // Ports with a free bitmap background layer draw a painted backdrop; the rest
 // rely on the Tiled keep scenery and the dark base palette.
-#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || MACONDO_SNES || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47)
+#if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SNES || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47)
 #define BG_CAPABLE 1
 #else
 #define BG_CAPABLE 0

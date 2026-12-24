@@ -536,8 +536,49 @@ def build_code_banked(config, source, pcode, staged, build_directory):
              for event in events], segment='CODE'), encoding='ascii')
         _run([assembler, '-t', 'nes', '-o', folder / 'thunks.o', thunks], config.root, env,
              'NES code banking: compact thunk assembly failed')
-        _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
-              *objects], config.root, env, 'NES code banking: compact link failed')
+        try:
+            _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
+                  *objects], config.root, env, 'NES code banking: compact link failed')
+        except ValueError as compact_error:
+            compact_message = str(compact_error)
+            if 'GAME' not in compact_message and 'R6 bank 0' not in compact_message:
+                raise
+            print('NES code banking: GAME overflow with -Ors; retrying with maco_core helpers in FIXED.', flush=True)
+            spill_args = [*compact_args, '-DMACO_NES_GAMECODE_SPILL']
+            _run([*spill_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
+                 'NES code banking: spill C compilation failed')
+            _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
+                 config.root, env, 'NES code banking: spill assembly failed')
+            final_sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
+            all_segments = {name: final_sizes.get(name, 0) for name in all_segments}
+            banks, placement = _pack(all_segments)
+            if level_tilesets:
+                required = len(banks) + 2
+            else:
+                gfx_bank = len(banks) + 1
+                map_bank = len(banks) + 2
+                required = 1 + len(banks) + 2 + 2
+            total_banks = 8
+            while total_banks < required:
+                total_banks *= 2
+            if total_banks > MAX_BANKS:
+                raise ValueError('NES code banking: spill PRG exceeds 512 KiB') from compact_error
+            (folder / 'maco_config.h').write_text(
+                _config_header(translator, gfx_bank or 1, map_bank or 2, map_count, level_tilesets),
+                encoding='ascii')
+            _run([*spill_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
+                 'NES code banking: spill final C compilation failed')
+            _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
+                 config.root, env, 'NES code banking: spill final assembly failed')
+            final_sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
+            _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank)
+            thunks.write_text(emit_event_thunks(
+                [EventThunk(f'maco_thunk_{event}', f'ev_{event}', placement[f'E_{event}'][0])
+                 for event in events], segment='CODE'), encoding='ascii')
+            _run([assembler, '-t', 'nes', '-o', folder / 'thunks.o', thunks], config.root, env,
+                 'NES code banking: spill thunk assembly failed')
+            _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
+                  *objects], config.root, env, 'NES code banking: spill link failed')
     image = image_path.read_bytes()
     map_text = map_path.read_text(encoding='ascii', errors='replace')
     layout = _validate(image, map_text, total_banks, placement, final_sizes, gfx_bank,

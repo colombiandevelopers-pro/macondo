@@ -68,23 +68,39 @@
 #define SPR_PLAYER_WALK 11
 #define SPR_PLAYER_PUNCH 12
 #define SPR_PLAYER_KICK 13
+#if MACO_SMS_GG
+#define SPR_PLAYER_UPPERCUT 12
+#else
 #define SPR_PLAYER_UPPERCUT 14
+#endif
 #define SPR_PLAYER_HURT 15
 
 #define SPR_WILLIAMS_IDLE 16
 #define SPR_WILLIAMS_WALK 17
 #define SPR_WILLIAMS_PUNCH 18
+#if MACO_SMS_GG
+#define SPR_WILLIAMS_HURT 16
+#else
 #define SPR_WILLIAMS_HURT 19
+#endif
 
 #define SPR_LINDA_IDLE 20
 #define SPR_LINDA_WALK 21
 #define SPR_LINDA_WHIP 22
+#if MACO_SMS_GG
+#define SPR_LINDA_HURT 20
+#else
 #define SPR_LINDA_HURT 23
+#endif
 
 #define SPR_ABOBO_IDLE 24
 #define SPR_ABOBO_WALK 25
 #define SPR_ABOBO_CHARGE 26
+#if MACO_SMS_GG
+#define SPR_ABOBO_HURT 24
+#else
 #define SPR_ABOBO_HURT 27
+#endif
 
 #define SPR_WPN_BAT 28
 #define SPR_WPN_KNIFE 29
@@ -187,20 +203,28 @@ ASSET sprite SPR_PLAYER_IDLE "assets/ngpc/player_idle.png";
 ASSET sprite SPR_PLAYER_WALK "assets/ngpc/player_walk.png";
 ASSET sprite SPR_PLAYER_PUNCH "assets/ngpc/player_punch.png";
 ASSET sprite SPR_PLAYER_KICK "assets/ngpc/player_kick.png";
+#if !MACO_SMS_GG
 ASSET sprite SPR_PLAYER_UPPERCUT "assets/ngpc/player_uppercut.png";
+#endif
 ASSET sprite SPR_PLAYER_HURT "assets/ngpc/player_hurt.png";
 ASSET sprite SPR_WILLIAMS_IDLE "assets/ngpc/williams_idle.png";
 ASSET sprite SPR_WILLIAMS_WALK "assets/ngpc/williams_walk.png";
 ASSET sprite SPR_WILLIAMS_PUNCH "assets/ngpc/williams_punch.png";
+#if !MACO_SMS_GG
 ASSET sprite SPR_WILLIAMS_HURT "assets/ngpc/williams_hurt.png";
+#endif
 ASSET sprite SPR_LINDA_IDLE "assets/ngpc/linda_idle.png";
 ASSET sprite SPR_LINDA_WALK "assets/ngpc/linda_walk.png";
 ASSET sprite SPR_LINDA_WHIP "assets/ngpc/linda_whip.png";
+#if !MACO_SMS_GG
 ASSET sprite SPR_LINDA_HURT "assets/ngpc/linda_hurt.png";
+#endif
 ASSET sprite SPR_ABOBO_IDLE "assets/ngpc/abobo_idle.png";
 ASSET sprite SPR_ABOBO_WALK "assets/ngpc/abobo_walk.png";
 ASSET sprite SPR_ABOBO_CHARGE "assets/ngpc/abobo_charge.png";
+#if !MACO_SMS_GG
 ASSET sprite SPR_ABOBO_HURT "assets/ngpc/abobo_hurt.png";
+#endif
 ASSET sprite SPR_WPN_BAT "assets/ngpc/weapon_bat.png";
 ASSET sprite SPR_WPN_KNIFE "assets/ngpc/weapon_knife.png";
 ASSET sprite SPR_FX_HIT "assets/ngpc/fx_hit.png";

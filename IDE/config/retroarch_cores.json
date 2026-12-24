@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "generated": "2026-12-17T12:12:29+00:00",
+  "generated": "2026-12-24T05:08:28+00:00",
   "retroarch": "C:\\RetroArch-Win64\\retroarch.exe",
   "cores_dir": "C:\\RetroArch-Win64\\cores",
   "info_dir": "C:\\RetroArch-Win64\\info",
   "ports": {
     "vectrex": {
-      "label": "Vectrex",
+      "label": "Vectrex (nano)",
       "default": "vecx_libretro.dll",
       "cores": [
         {
@@ -18,7 +18,7 @@
       ]
     },
     "intv": {
-      "label": "Intellivision",
+      "label": "Intellivision (nano)",
       "default": "freeintv_libretro.dll",
       "cores": [
         {
@@ -30,7 +30,7 @@
       ]
     },
     "atari2600": {
-      "label": "Atari 2600",
+      "label": "Atari 2600 (nano)",
       "default": "stella_libretro.dll",
       "cores": [
         {
@@ -60,7 +60,7 @@
       ]
     },
     "gba": {
-      "label": "GBA",
+      "label": "GBA (32bit)",
       "default": "mgba_libretro.dll",
       "cores": [
         {
@@ -90,7 +90,7 @@
       ]
     },
     "genesis": {
-      "label": "Genesis",
+      "label": "Genesis (16bit)",
       "default": "genesis_plus_gx_libretro.dll",
       "cores": [
         {
@@ -126,7 +126,7 @@
       ]
     },
     "snes": {
-      "label": "SNES",
+      "label": "SNES (16bit)",
       "default": "snes9x_libretro.dll",
       "cores": [
         {
@@ -216,7 +216,7 @@
       ]
     },
     "ps1": {
-      "label": "PS1",
+      "label": "PS1 (32bit)",
       "default": "mednafen_psx_libretro.dll",
       "cores": [
         {
@@ -246,7 +246,7 @@
       ]
     },
     "dreamcast": {
-      "label": "Dreamcast",
+      "label": "Dreamcast (64bit)",
       "default": "flycast_libretro.dll",
       "cores": [
         {
@@ -264,7 +264,7 @@
       ]
     },
     "saturn": {
-      "label": "Saturn",
+      "label": "Saturn (32bit)",
       "default": "mednafen_saturn_libretro.dll",
       "cores": [
         {
@@ -294,7 +294,7 @@
       ]
     },
     "n64": {
-      "label": "N64",
+      "label": "N64 (64bit)",
       "default": "parallel_n64_libretro.dll",
       "cores": [
         {
@@ -318,7 +318,7 @@
       ]
     },
     "jaguar": {
-      "label": "Atari Jaguar",
+      "label": "Atari Jaguar (32bit)",
       "default": "virtualjaguar_libretro.dll",
       "cores": [
         {
@@ -330,7 +330,7 @@
       ]
     },
     "neogeo": {
-      "label": "Neo Geo",
+      "label": "Neo Geo (16bit)",
       "default": "geolith_libretro.dll",
       "cores": [
         {
@@ -354,7 +354,7 @@
       ]
     },
     "gb": {
-      "label": "GB",
+      "label": "GB (8bit)",
       "default": "gambatte_libretro.dll",
       "cores": [
         {
@@ -396,7 +396,7 @@
       ]
     },
     "nes": {
-      "label": "NES",
+      "label": "NES (8bit)",
       "default": "mesen_libretro.dll",
       "cores": [
         {
@@ -438,7 +438,7 @@
       ]
     },
     "gbc": {
-      "label": "Game Boy Color",
+      "label": "Game Boy Color (8bit)",
       "default": "gambatte_libretro.dll",
       "cores": [
         {
@@ -480,7 +480,7 @@
       ]
     },
     "sms": {
-      "label": "Master System",
+      "label": "Master System (8bit)",
       "default": "genesis_plus_gx_libretro.dll",
       "cores": [
         {
@@ -522,7 +522,7 @@
       ]
     },
     "gg": {
-      "label": "Game Gear",
+      "label": "Game Gear (8bit)",
       "default": "genesis_plus_gx_libretro.dll",
       "cores": [
         {
@@ -564,7 +564,7 @@
       ]
     },
     "pce": {
-      "label": "PC Engine",
+      "label": "PC Engine (8bit)",
       "default": "mednafen_pce_libretro.dll",
       "cores": [
         {
@@ -594,7 +594,7 @@
       ]
     },
     "sg1000": {
-      "label": "SG-1000",
+      "label": "SG-1000 (8bit)",
       "default": "genesis_plus_gx_libretro.dll",
       "cores": [
         {
@@ -642,7 +642,7 @@
       ]
     },
     "coleco": {
-      "label": "ColecoVision",
+      "label": "ColecoVision (8bit)",
       "default": "gearcoleco_libretro.dll",
       "cores": [
         {
@@ -660,7 +660,7 @@
       ]
     },
     "msx": {
-      "label": "MSX",
+      "label": "MSX (8bit)",
       "default": "bluemsx_libretro.dll",
       "cores": [
         {
@@ -678,7 +678,7 @@
       ]
     },
     "atari8": {
-      "label": "Atari 8-bit",
+      "label": "Atari 8-bit (8bit)",
       "default": "atari800_libretro.dll",
       "cores": [
         {
@@ -690,7 +690,7 @@
       ]
     },
     "atari5200": {
-      "label": "Atari 5200",
+      "label": "Atari 5200 (8bit)",
       "default": "atari800_libretro.dll",
       "cores": [
         {
@@ -708,7 +708,7 @@
       ]
     },
     "lynx": {
-      "label": "Atari Lynx",
+      "label": "Atari Lynx (8bit)",
       "default": "mednafen_lynx_libretro.dll",
       "cores": [
         {
@@ -738,7 +738,7 @@
       ]
     },
     "c64": {
-      "label": "Commodore 64",
+      "label": "Commodore 64 (8bit)",
       "default": "vice_x64sc_libretro.dll",
       "cores": [
         {
@@ -756,7 +756,7 @@
       ]
     },
     "wswan": {
-      "label": "WonderSwan",
+      "label": "WonderSwan (16bit)",
       "default": "mednafen_wswan_libretro.dll",
       "cores": [
         {
@@ -768,7 +768,7 @@
       ]
     },
     "zx": {
-      "label": "ZX Spectrum",
+      "label": "ZX Spectrum (8bit)",
       "default": "fuse_libretro.dll",
       "cores": [
         {
@@ -780,7 +780,7 @@
       ]
     },
     "cpc": {
-      "label": "Amstrad CPC",
+      "label": "Amstrad CPC (8bit)",
       "default": "cap32_libretro.dll",
       "cores": [
         {
@@ -798,7 +798,7 @@
       ]
     },
     "apple2": {
-      "label": "Apple II",
+      "label": "Apple II (8bit)",
       "default": "applewin_libretro.dll",
       "cores": [
         {
@@ -810,7 +810,7 @@
       ]
     },
     "bbc": {
-      "label": "BBC Micro",
+      "label": "BBC Micro (8bit)",
       "default": "b2_libretro.dll",
       "cores": [
         {
@@ -822,7 +822,7 @@
       ]
     },
     "vic20": {
-      "label": "Commodore VIC-20",
+      "label": "Commodore VIC-20 (8bit)",
       "default": "vice_xvic_libretro.dll",
       "cores": [
         {
@@ -834,7 +834,7 @@
       ]
     },
     "atari7800": {
-      "label": "Atari 7800",
+      "label": "Atari 7800 (8bit)",
       "default": "prosystem_libretro.dll",
       "cores": [
         {
@@ -846,7 +846,7 @@
       ]
     },
     "ngpc": {
-      "label": "Neo Geo Pocket Color",
+      "label": "Neo Geo Pocket Color (8bit)",
       "default": "mednafen_ngp_libretro.dll",
       "cores": [
         {
@@ -864,7 +864,7 @@
       ]
     },
     "msdos": {
-      "label": "MS-DOS",
+      "label": "MS-DOS (32bit)",
       "default": "dosbox_pure_libretro.dll",
       "cores": [
         {
@@ -894,7 +894,7 @@
       ]
     },
     "gamecube": {
-      "label": "GameCube",
+      "label": "GameCube (32bit)",
       "default": "dolphin_libretro.dll",
       "cores": [
         {
@@ -906,7 +906,7 @@
       ]
     },
     "wii": {
-      "label": "Wii",
+      "label": "Wii (32bit)",
       "default": "dolphin_libretro.dll",
       "cores": [
         {
@@ -918,7 +918,7 @@
       ]
     },
     "nds": {
-      "label": "Nintendo DS",
+      "label": "Nintendo DS (32bit)",
       "default": "melonds_libretro.dll",
       "cores": [
         {
@@ -954,7 +954,7 @@
       ]
     },
     "3ds": {
-      "label": "Nintendo 3DS",
+      "label": "Nintendo 3DS (32bit)",
       "default": "citra_libretro.dll",
       "cores": [
         {
@@ -978,12 +978,12 @@
       ]
     },
     "switch": {
-      "label": "Switch",
+      "label": "Switch (64bit)",
       "default": "",
       "cores": []
     },
     "ps2": {
-      "label": "PlayStation 2",
+      "label": "PlayStation 2 (64bit)",
       "default": "pcee2_libretro.dll",
       "cores": [
         {
@@ -1001,7 +1001,7 @@
       ]
     },
     "psp": {
-      "label": "PlayStation Portable",
+      "label": "PlayStation Portable (32bit)",
       "default": "ppsspp_libretro.dll",
       "cores": [
         {
@@ -1013,7 +1013,7 @@
       ]
     },
     "neogeocd": {
-      "label": "Neo Geo CD",
+      "label": "Neo Geo CD (16bit)",
       "default": "neocd_libretro.dll",
       "cores": [
         {
@@ -1025,7 +1025,7 @@
       ]
     },
     "segacd": {
-      "label": "Sega CD",
+      "label": "Sega CD (16bit)",
       "default": "genesis_plus_gx_libretro.dll",
       "cores": [
         {
@@ -1061,7 +1061,7 @@
       ]
     },
     "atarist": {
-      "label": "Atari ST / STE",
+      "label": "Atari ST / STE (16bit)",
       "default": "hatari_libretro.dll",
       "cores": [
         {
@@ -1084,80 +1084,8 @@
         }
       ]
     },
-    "pockstat": {
-      "label": "Sony PocketStation",
-      "default": "pokket_libretro.dll",
-      "cores": [
-        {
-          "file": "pokket_libretro.dll",
-          "id": "pokket",
-          "name": "Pokket",
-          "display": "Sony - PocketStation (Pokket)"
-        },
-        {
-          "file": "pokketstation_libretro.dll",
-          "id": "pokketstation",
-          "name": "Pokketstation",
-          "display": "Sony - PocketStation (Pokketstation)"
-        }
-      ]
-    },
-    "plus4": {
-      "label": "Commodore Plus/4",
-      "default": "vice_xplus4_libretro.dll",
-      "cores": [
-        {
-          "file": "vice_xplus4_libretro.dll",
-          "id": "vice_xplus4",
-          "name": "VICE xplus4",
-          "display": "Commodore - Plus/4 (VICE xplus4)"
-        }
-      ]
-    },
-    "megaduck": {
-      "label": "Mega Duck / Cougar Boy",
-      "default": "sameduck_libretro.dll",
-      "cores": [
-        {
-          "file": "sameduck_libretro.dll",
-          "id": "sameduck",
-          "name": "SameDuck",
-          "display": "Mega Duck / Cougar Boy (SameDuck)"
-        }
-      ]
-    },
-    "arduboy": {
-      "label": "Arduboy",
-      "default": "ardens_libretro.dll",
-      "cores": [
-        {
-          "file": "ardens_libretro.dll",
-          "id": "ardens",
-          "name": "Ardens",
-          "display": "Arduboy Inc - Arduboy (Ardens)"
-        },
-        {
-          "file": "arduous_libretro.dll",
-          "id": "arduous",
-          "name": "Arduous",
-          "display": "Arduboy Inc - Arduboy (Arduous)"
-        }
-      ]
-    },
-    "svision": {
-      "label": "Watara Supervision",
-      "default": "potator_libretro.dll",
-      "cores": [
-        {
-          "file": "potator_libretro.dll",
-          "id": "potator",
-          "name": "Potator",
-          "display": "Watara - Supervision (Potator)"
-        }
-      ]
-    },
     "sega32x": {
-      "label": "Sega 32X",
+      "label": "Sega 32X (32bit)",
       "default": "picodrive_libretro.dll",
       "cores": [
         {
@@ -1175,7 +1103,7 @@
       ]
     },
     "vb": {
-      "label": "Virtual Boy",
+      "label": "Virtual Boy (32bit)",
       "default": "mednafen_vb_libretro.dll",
       "cores": [
         {
@@ -1187,7 +1115,7 @@
       ]
     },
     "vita": {
-      "label": "PS Vita",
+      "label": "PS Vita (32bit)",
       "default": "vita3k_libretro.dll",
       "cores": [
         {
@@ -1199,7 +1127,7 @@
       ]
     },
     "pokemini": {
-      "label": "Pokemon Mini",
+      "label": "Pokemon Mini (8bit)",
       "default": "pokemini_libretro.dll",
       "cores": [
         {
@@ -1211,7 +1139,7 @@
       ]
     },
     "x68000": {
-      "label": "Sharp X68000",
+      "label": "Sharp X68000 (16bit)",
       "default": "px68k_libretro.dll",
       "cores": [
         {
@@ -1222,32 +1150,8 @@
         }
       ]
     },
-    "pc98": {
-      "label": "NEC PC-98",
-      "default": "np2kai_libretro.dll",
-      "cores": [
-        {
-          "file": "np2kai_libretro.dll",
-          "id": "np2kai",
-          "name": "Neko Project II Kai",
-          "display": "NEC - PC-98 (Neko Project II Kai)"
-        }
-      ]
-    },
-    "cd32": {
-      "label": "Amiga CD32",
-      "default": "puae_libretro.dll",
-      "cores": [
-        {
-          "file": "puae_libretro.dll",
-          "id": "puae",
-          "name": "PUAE",
-          "display": "Commodore - Amiga CD32 (PUAE, model CD32)"
-        }
-      ]
-    },
     "amiga": {
-      "label": "Amiga / AGA",
+      "label": "Amiga / AGA (32bit)",
       "default": "puae_libretro.dll",
       "cores": [
         {
@@ -1271,7 +1175,7 @@
       ]
     },
     "ps3": {
-      "label": "PlayStation 3",
+      "label": "PlayStation 3 (64bit)",
       "default": "rpcs3_libretro.dll",
       "cores": [
         {
@@ -1283,7 +1187,7 @@
       ]
     },
     "pc88": {
-      "label": "NEC PC-88",
+      "label": "NEC PC-88 (8bit)",
       "default": "quasi88_libretro.dll",
       "cores": [
         {
@@ -1295,7 +1199,7 @@
       ]
     },
     "cdi": {
-      "label": "Philips CD-i",
+      "label": "Philips CD-i (16bit)",
       "default": "same_cdi_libretro.dll",
       "cores": [
         {
@@ -1307,7 +1211,7 @@
       ]
     },
     "pcfx": {
-      "label": "PC-FX",
+      "label": "PC-FX (32bit)",
       "default": "mednafen_pcfx_libretro.dll",
       "cores": [
         {
@@ -1319,7 +1223,7 @@
       ]
     },
     "3do": {
-      "label": "3DO",
+      "label": "3DO (32bit)",
       "default": "opera_libretro.dll",
       "cores": [
         {
@@ -1331,7 +1235,7 @@
       ]
     },
     "channelf": {
-      "label": "Fairchild Channel F",
+      "label": "Fairchild Channel F (8bit)",
       "default": "freechaf_libretro.dll",
       "cores": [
         {
@@ -1343,7 +1247,7 @@
       ]
     },
     "odyssey2": {
-      "label": "Odyssey 2",
+      "label": "Odyssey 2 (8bit)",
       "default": "o2em_libretro.dll",
       "cores": [
         {
@@ -1355,7 +1259,7 @@
       ]
     },
     "xbox360": {
-      "label": "Xbox 360",
+      "label": "Xbox 360 (64bit)",
       "default": "xenia_edge_libretro.dll",
       "cores": [
         {
@@ -1367,7 +1271,7 @@
       ]
     },
     "fmtowns": {
-      "label": "FM Towns",
+      "label": "FM Towns (32bit)",
       "default": "geartowns_libretro.dll",
       "cores": [
         {
@@ -1379,42 +1283,96 @@
       ]
     },
     "ngage": {
-      "label": "Nokia N-Gage",
+      "label": "Nokia N-Gage (32bit)",
       "default": "",
       "cores": []
     },
     "playdate": {
-      "label": "Playdate",
+      "label": "Playdate (32bit)",
       "default": "",
       "cores": []
     },
     "gw_stm32": {
-      "label": "Game & Watch (STM32)",
+      "label": "Game & Watch (STM32) (32bit)",
       "default": "",
       "cores": []
     },
     "coco": {
-      "label": "TRS-80 CoCo",
+      "label": "TRS-80 CoCo (8bit)",
       "default": "",
       "cores": []
     },
     "ti99": {
-      "label": "TI-99/4A",
+      "label": "TI-99/4A (16bit)",
       "default": "",
       "cores": []
     },
     "astrocade": {
-      "label": "Bally Astrocade",
+      "label": "Bally Astrocade (8bit)",
       "default": "",
       "cores": []
     },
     "loopy": {
-      "label": "Casio Loopy",
+      "label": "Casio Loopy (32bit)",
       "default": "",
       "cores": []
     },
+    "arduboy": {
+      "label": "Arduboy (8bit)",
+      "default": "ardens_libretro.dll",
+      "cores": [
+        {
+          "file": "ardens_libretro.dll",
+          "id": "ardens",
+          "name": "Ardens",
+          "display": "Arduboy (Ardens)"
+        },
+        {
+          "file": "arduous_libretro.dll",
+          "id": "arduous",
+          "name": "Arduous",
+          "display": "Arduboy (Arduous)"
+        }
+      ]
+    },
+    "c128": {
+      "label": "Commodore 128 (8bit)",
+      "default": "vice_x128_libretro.dll",
+      "cores": [
+        {
+          "file": "vice_x128_libretro.dll",
+          "id": "vice_x128",
+          "name": "VICE x128",
+          "display": "Commodore - C128 (VICE x128)"
+        }
+      ]
+    },
+    "plus4": {
+      "label": "Commodore Plus/4 (8bit)",
+      "default": "vice_xplus4_libretro.dll",
+      "cores": [
+        {
+          "file": "vice_xplus4_libretro.dll",
+          "id": "vice_xplus4",
+          "name": "VICE xplus4",
+          "display": "Commodore - PLUS/4 (VICE xplus4)"
+        }
+      ]
+    },
+    "megaduck": {
+      "label": "Mega Duck / Cougar Boy (8bit)",
+      "default": "sameduck_libretro.dll",
+      "cores": [
+        {
+          "file": "sameduck_libretro.dll",
+          "id": "sameduck",
+          "name": "SameDuck",
+          "display": "Mega Duck / Cougar Boy (SameDuck)"
+        }
+      ]
+    },
     "thomson": {
-      "label": "Thomson MO5",
+      "label": "Thomson MO5 (8bit)",
       "default": "theodore_libretro.dll",
       "cores": [
         {
@@ -1426,7 +1384,7 @@
       ]
     },
     "uzebox": {
-      "label": "Uzebox",
+      "label": "Uzebox (8bit)",
       "default": "uzem_libretro.dll",
       "cores": [
         {
@@ -1437,27 +1395,135 @@
         }
       ]
     },
+    "svision": {
+      "label": "Watara Supervision (8bit)",
+      "default": "potator_libretro.dll",
+      "cores": [
+        {
+          "file": "potator_libretro.dll",
+          "id": "potator",
+          "name": "Potator",
+          "display": "Watara - Supervision (Potator)"
+        }
+      ]
+    },
+    "pc98": {
+      "label": "NEC PC-98 (16bit)",
+      "default": "np2kai_libretro.dll",
+      "cores": [
+        {
+          "file": "np2kai_libretro.dll",
+          "id": "np2kai",
+          "name": "Neko Project II Kai",
+          "display": "NEC - PC-98 (Neko Project II Kai)"
+        },
+        {
+          "file": "nekop2_libretro.dll",
+          "id": "nekop2",
+          "name": "Neko Project II",
+          "display": "NEC - PC-98 (Neko Project II)"
+        }
+      ]
+    },
     "pico": {
-      "label": "Sega Pico",
+      "label": "Sega Pico (16bit)",
       "default": "picodrive_libretro.dll",
       "cores": [
         {
           "file": "picodrive_libretro.dll",
           "id": "picodrive",
-          "name": "picodrive",
-          "display": "Sega Pico (PicoDrive)"
+          "name": "PicoDrive",
+          "display": "Sega - MS/GG/MD/CD/32X (PicoDrive)"
+        },
+        {
+          "file": "clownmdemu_libretro.dll",
+          "id": "clownmdemu",
+          "name": "ClownMDEmu",
+          "display": "Sega - MD/CD (ClownMDEmu)"
+        },
+        {
+          "file": "genesis_plus_gx_wide_libretro.dll",
+          "id": "genesis_plus_gx_wide",
+          "name": "Genesis Plus GX Wide",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX Wide)"
+        },
+        {
+          "file": "genesis_plus_gx_libretro.dll",
+          "id": "genesis_plus_gx",
+          "name": "Genesis Plus GX",
+          "display": "Sega - MS/GG/MD/CD (Genesis Plus GX)"
+        },
+        {
+          "file": "blastem_libretro.dll",
+          "id": "blastem",
+          "name": "BlastEm",
+          "display": "Sega - MS/GG/MD/CD/32X (BlastEm)"
         }
       ]
     },
-    "c128": {
-      "label": "Commodore 128",
-      "default": "vice_x128_libretro.dll",
+    "cd32": {
+      "label": "Amiga CD32 (32bit)",
+      "default": "puae_libretro.dll",
       "cores": [
         {
-          "file": "vice_x128_libretro.dll",
-          "id": "vice_x128",
-          "name": "vice_x128",
-          "display": "Commodore 128 (VICE x128)"
+          "file": "puae_libretro.dll",
+          "id": "puae",
+          "name": "PUAE",
+          "display": "Commodore - Amiga (PUAE)"
+        },
+        {
+          "file": "puae2021_libretro.dll",
+          "id": "puae2021",
+          "name": "PUAE 2021",
+          "display": "Commodore - Amiga (PUAE 2021)"
+        },
+        {
+          "file": "amiberry_libretro.dll",
+          "id": "amiberry",
+          "name": "Amiberry",
+          "display": "Commodore - Amiga (Amiberry)"
+        }
+      ]
+    },
+    "pockstat": {
+      "label": "Sony PocketStation (32bit)",
+      "default": "pokket_libretro.dll",
+      "cores": [
+        {
+          "file": "pokket_libretro.dll",
+          "id": "pokket",
+          "name": "Pokket",
+          "display": "Sony - PocketStation (Pokket)"
+        }
+      ]
+    },
+    "msx2": {
+      "label": "MSX2 (8bit)",
+      "default": "bluemsx_libretro.dll",
+      "cores": [
+        {
+          "file": "bluemsx_libretro.dll",
+          "id": "bluemsx",
+          "name": "blueMSX",
+          "display": "MSX/SVI/ColecoVision/SG-1000 (blueMSX)"
+        },
+        {
+          "file": "fmsx_libretro.dll",
+          "id": "fmsx",
+          "name": "fMSX",
+          "display": "Microsoft - MSX (fMSX)"
+        }
+      ]
+    },
+    "x1": {
+      "label": "Sharp X1 (8bit)",
+      "default": "x1_libretro.dll",
+      "cores": [
+        {
+          "file": "x1_libretro.dll",
+          "id": "x1",
+          "name": "x1",
+          "display": "Sharp X1 (X Millennium)"
         }
       ]
     }

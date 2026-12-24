@@ -104,7 +104,11 @@
 #define TILE_PINBALL         70
 #define MAP_A                71
 #define MAP_B                72
+#if MACONDO_SUPRACAN || MACONDO_NES
+#define MAP_C                72
+#else
 #define MAP_C                73
+#endif
 #define SFX_BUMPER           80
 #if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 // Native runtimes with one tone-effect channel; share the bumper click.
@@ -258,7 +262,9 @@
     ASSET tile   TILE_PINBALL       "assets/ngpc/pinball_tiles.png";
     ASSET tiled  MAP_A              "assets/maps/table_a_ngpc.json";
     ASSET tiled  MAP_B              "assets/maps/table_b_ngpc.json";
+#if !MACONDO_SUPRACAN && !MACONDO_NES
     ASSET tiled  MAP_C              "assets/maps/table_c_ngpc.json";
+#endif
     ASSET sprite SPR_BALL           "assets/ngpc/ball.png";
     ASSET sprite SPR_FLIPPER_L_DOWN "assets/ngpc/flipper_l_down.png";
     ASSET sprite SPR_FLIPPER_L_UP   "assets/ngpc/flipper_l_up.png";

@@ -69,6 +69,7 @@ title:
 .define V_T3     0x0338
 .define V_T4     0x0339
 .define V_T5     0x033a
+.define V_VBL    0x033b
 
 main:
   ; Stop the EXEC interrupt wrapper before it can redraw its title state.
@@ -146,12 +147,27 @@ world_run:
   mvo r0, V_PC
   jsr r4, run
 no_world:
+  ; Hook the EXEC's RAM interrupt vector ($0100/$0101) so every frame runs
+  ; right at the start of STIC vertical blank (full BACKTAB access, no dropped
+  ; rows or mid-frame tearing).
+  mvii #vbl_isr, r0
+  movr r0, r1
+  andi #0x00ff, r1
+  mvo r1, 0x0100
+  swap r0
+  andi #0x00ff, r0
+  mvo r0, 0x0101
+  mvii #0, r0
+  mvo r0, V_VBL
+  eis
 frame_loop:
+  mvii #0, r0
+  mvo r0, V_VBL
+wait_vbl:
+  mvi V_VBL, r0
+  andr r0, r0
+  beq wait_vbl
   jsr r4, read_keys
-  ; Polled STIC handshake: $0020 only latches during vertical blank, so
-  ; the delay loop below keeps writing it and one write per frame lands.
-  mvii #1, r0
-  mvo r0, 0x0020
   ; Colour-stack mode with a black background and a black border.
   mvii #0, r0
   mvo r0, 0x0021
@@ -184,14 +200,13 @@ no_auto:
   jsr r4, sound
   mvii #0, r0
   mvo r0, V_PRESS
-  ; Roughly one frame of delay, repeating the display handshake.
-  mvii #1, r1
-  mvii #0x0300, r0
-delay:
-  mvo r1, 0x0020
-  decr r0
-  bneq delay
   b frame_loop
+
+vbl_isr:
+  mvii #1, r0
+  mvo r0, 0x0020
+  mvo r0, V_VBL
+  jr r5
 
 ; ---- render every active entity as a GROM card ----
 ; graph 1 -> 'O', 2 -> 'X', 3 -> 'S' (white).  The playfield is cleared

@@ -29,7 +29,11 @@
 #if MACONDO_GB || MACONDO_GBC || MACONDO_NES || MACONDO_NGPC || MACONDO_GG || MACONDO_SMS || MACO_TMS || MACONDO_C64
 ASSET sprite SPR_PLAYER_IDLE "assets/gb/player_idle.bmp";
 ASSET sprite SPR_PLAYER_RUN1 "assets/gb/player_run1.bmp";
+#if MACONDO_C64 || MACO_SMS_GG
+ASSET sprite SPR_PLAYER_RUN2 "assets/gb/player_run1.bmp";
+#else
 ASSET sprite SPR_PLAYER_RUN2 "assets/gb/player_run2.bmp";
+#endif
 ASSET sprite SPR_PLAYER_BALL "assets/gb/player_ball.bmp";
 ASSET sprite SPR_PLAYER_CROUCH "assets/gb/player_crouch.bmp";
 ASSET sprite SPR_AIM_MARKER "assets/gb/aim_marker.bmp";
@@ -39,6 +43,17 @@ ASSET sprite SPR_BULLET_LASER_H "assets/gb/bullet_laser_h.bmp";
 ASSET sprite SPR_BULLET_LASER_V "assets/gb/bullet_laser_v.bmp";
 ASSET sprite SPR_BULLET_ENEMY "assets/gb/bullet_enemy.bmp";
 ASSET sprite SPR_RUNNER1 "assets/gb/runner1.bmp";
+#if MACONDO_C64 || MACO_SMS_GG
+ASSET sprite SPR_RUNNER2 "assets/gb/runner1.bmp";
+ASSET sprite SPR_TURRET_0 "assets/gb/turret_0.bmp";
+ASSET sprite 24 "assets/gb/turret_0.bmp";
+ASSET sprite 25 "assets/gb/turret_0.bmp";
+ASSET sprite 26 "assets/gb/turret_0.bmp";
+ASSET sprite 27 "assets/gb/turret_0.bmp";
+ASSET sprite 28 "assets/gb/turret_0.bmp";
+ASSET sprite 29 "assets/gb/turret_0.bmp";
+ASSET sprite 30 "assets/gb/turret_0.bmp";
+#else
 ASSET sprite SPR_RUNNER2 "assets/gb/runner2.bmp";
 ASSET sprite SPR_TURRET_0 "assets/gb/turret_0.bmp";
 ASSET sprite 24 "assets/gb/turret_1.bmp";
@@ -48,10 +63,15 @@ ASSET sprite 27 "assets/gb/turret_4.bmp";
 ASSET sprite 28 "assets/gb/turret_5.bmp";
 ASSET sprite 29 "assets/gb/turret_6.bmp";
 ASSET sprite 30 "assets/gb/turret_7.bmp";
+#endif
 ASSET sprite SPR_PICKUP_S "assets/gb/pickup_s.bmp";
 ASSET sprite SPR_PICKUP_L "assets/gb/pickup_l.bmp";
 ASSET sprite SPR_EXPLOSION1 "assets/gb/explosion1.bmp";
+#if MACONDO_C64 || MACO_SMS_GG
+ASSET sprite SPR_EXPLOSION2 "assets/gb/explosion1.bmp";
+#else
 ASSET sprite SPR_EXPLOSION2 "assets/gb/explosion2.bmp";
+#endif
 ASSET sprite SPR_MUZZLE "assets/gb/muzzle.bmp";
 #else
 ASSET sprite SPR_PLAYER_IDLE "assets/player_idle.bmp";

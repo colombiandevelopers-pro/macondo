@@ -29,9 +29,9 @@ int high_score = 0;
 int game_initialized = 0;
 int current_level = 0;
 
-// Three independent cloud bands on ports with a free bitmap layer. The layer
-// index selects the scroll fraction: 2 = far (slow), 1 = middle, 0 = near.
-#define P8_BG_PARALLAX (MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47) || MACONDO_DESKTOP)
+// Three independent cloud bands on ports with a free bitmap layer and enough
+// RAM for the extra sky strips (Saturn's 1 MiB work RAM uses the baked maps).
+#define P8_BG_PARALLAX (MACONDO_DREAMCAST || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47) || MACONDO_DESKTOP)
 #if P8_BG_PARALLAX
 FUNCTION draw_sky() {
     draw_background(SPR_SKY_FAR, 2);

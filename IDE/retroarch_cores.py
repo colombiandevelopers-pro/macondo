@@ -120,6 +120,20 @@ PORT_SYSTEMS = {
     "ti99": ("ti_99_4a",),
     "astrocade": ("bally_astrocade",),
     "loopy": ("casio_loopy",),
+    # Level 1-4 ports with libretro cores (kept in sync with retroarch_cores.json).
+    "arduboy": ("arduboy",),
+    "c128": ("commodore_c128",),
+    "plus4": ("commodore_plus4",),
+    "megaduck": ("mega_duck",),
+    "thomson": ("thomson_moto",),
+    "uzebox": ("uzebox",),
+    "svision": ("supervision",),
+    "pc98": ("pc_98",),
+    "pico": ("mega_drive",),
+    "cd32": ("commodore_amiga",),
+    "pockstat": ("pocketstation",),
+    "msx2": ("msx",),
+    "x1": ("sharp_x1",),
 }
 
 # Extra cores whose systemid only names the vendor family but that accept this
@@ -128,6 +142,7 @@ PORT_CORE_OVERRIDES = {
     "coleco": ("bluemsx",),
     "sg1000": ("bluemsx",),
     "msx": ("bluemsx", "fmsx"),
+    "msx2": ("bluemsx", "fmsx"),
     # fbneo reports the generic FB Alpha systemid, but the CPS-1/2/3 variants
     # cannot open Macondo's Neo Geo build.  Prefer Geolith (.neo) which boots
     # arbitrary homebrew cartridges directly without a hardcoded ROM database.
@@ -169,6 +184,7 @@ PREFERRED = {
     "sg1000": ("genesis_plus_gx", "gearsystem", "bluemsx", "smsplus"),
     "coleco": ("gearcoleco", "bluemsx", "jollycv"),
     "msx": ("bluemsx", "fmsx"),
+    "msx2": ("bluemsx", "fmsx"),
     "atari8": ("atari800",),
     "atari5200": ("atari800", "a5200"),
     "lynx": ("mednafen_lynx", "handy", "gearlynx", "holani"),
@@ -209,6 +225,19 @@ PREFERRED = {
     "odyssey2": ("o2em",),
     "xbox360": ("xenia_edge",),
     "fmtowns": ("geartowns",),
+    "arduboy": ("ardens",),
+    "c128": ("vice_x128",),
+    "plus4": ("vice_xplus4",),
+    "megaduck": ("sameduck",),
+    "thomson": ("theodore",),
+    "uzebox": ("uzem",),
+    "svision": ("potator",),
+    "pc98": ("np2kai",),
+    "pico": ("picodrive",),
+    "cd32": ("puae", "puae2021"),
+    "pockstat": ("pokket",),
+    "msx2": ("bluemsx", "fmsx"),
+    "x1": ("x1",),
 }
 
 

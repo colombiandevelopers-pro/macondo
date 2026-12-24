@@ -8,7 +8,7 @@ int high_score=0;
 int shot_active=0;
 string pilot_name="STAR PILOT";
 
-#if MACONDO_LOW_RESOURCE || MACONDO_N64 || MACONDO_SATURN || MACONDO_NEOGEO
+#if MACONDO_LOW_RESOURCE || MACONDO_N64 || MACONDO_SATURN || MACONDO_NEOGEO || MACONDO_SUPRACAN
 ASSET sprite SPR_SHIP "assets/16/ship.bmp";
 ASSET sprite SPR_LASER "assets/16/laser.bmp";
 ASSET sprite SPR_ENEMY "assets/16/enemy.bmp";

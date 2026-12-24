@@ -55,8 +55,8 @@
 // Sega 32X wraps Genesis native AOT and Channel F / Odyssey 2 use direct ASM.
 #define MACO_SCROLL (MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_NEOGEO || (MACONDO_PLATFORM >= 36 && !MACO_DIRECT_ASM && !MACONDO_SEGA32X))
 
-// Native AOT draw_background support (desktop VM + SNES/PS1/16-bit/phase except Sega 32X).
-#define MACO_BACKGROUND (MACONDO_DESKTOP || MACONDO_SNES || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && !MACONDO_SEGA32X))
+// Native AOT draw_background support (desktop VM + SNES/PS1/16-bit/phase except Sega 32X / Plus/4 / Pico / Super A'Can).
+#define MACO_BACKGROUND (MACONDO_DESKTOP || MACONDO_SNES || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && !MACONDO_SEGA32X && !MACONDO_PLUS4 && !MACONDO_PICO && !MACONDO_SUPRACAN))
 
 // Ports whose runtime supports scripted map generation (map_create/map_fill/map_generate).
 #define MACO_SCRIPT_MAP (MACONDO_GBA || MACONDO_GENESIS || MACONDO_PICO || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47))

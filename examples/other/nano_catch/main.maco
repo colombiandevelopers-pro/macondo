@@ -36,10 +36,18 @@ ENTITY Catcher {
             draw_text("INTELLIVISION", 100, 58);
 #elif MACONDO_ATARI2600
             draw_text("ATARI 2600", 120, 58);
+#elif MACONDO_GAMECOM
+            draw_text("GAME.COM", 126, 58);
+#elif MACONDO_VSMILE
+            draw_text("V.SMILE", 132, 58);
 #else
             draw_text("MACONDO", 132, 58);
 #endif
 #if MACONDO_INTV
+            draw_text("MOVE LEFT RIGHT", 66, 92);
+            draw_text("CATCH THE DOTS", 76, 112);
+            draw_text("FIRE TO START", 76, 168);
+#elif MACONDO_GAMECOM
             draw_text("MOVE LEFT RIGHT", 66, 92);
             draw_text("CATCH THE DOTS", 76, 112);
             draw_text("FIRE TO START", 76, 168);
@@ -67,7 +75,7 @@ ENTITY Catcher {
                 }
                 play_sound(1);
                 v1 = random(20, 300);
-                spawn(Dot, 160, 16);
+                spawn(Dot, v1, 16);
             }
         }
 
@@ -103,7 +111,7 @@ ENTITY Dot {
                 }
                 if (lives > 0) {
                     v1 = random(20, 300);
-                    spawn(Dot, 160, 16);
+                    spawn(Dot, v1, 16);
                 }
                 destroy();
             }

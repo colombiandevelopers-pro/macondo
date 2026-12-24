@@ -174,6 +174,45 @@ void maco_pause_sound_handle(int16_t handle) { hal_pause_sound_handle(handle); }
 void maco_stop_music_handle(int16_t handle) { hal_stop_music_handle(handle); music_id = 0; }
 void maco_pause_music_handle(int16_t handle) { hal_pause_music_handle(handle); }
 
+#ifdef MACONDO_NATIVE_SATURN
+/* Uncached Low Work RAM (0x20200000..0x202FFFFF) is separate from High Work RAM
+ * where Yaul links code/rodata/bss. backend.c uses 0x20200000..0x202257FF for
+ * bg_cache; 0x20240000..0x2028AFFF holds the active 640x240 BGR1555 map. */
+#define SATURN_MAP_CACHE_ADDR ((uint16_t *)0x20240000u)
+static uint8_t saturn_cached_map_level = 0xFFu;
+static void saturn_assemble_map(uint8_t level) {
+    const ConsoleMap *map = &console_maps[level];
+    uint16_t *cache = SATURN_MAP_CACHE_ADDR;
+    const uint16_t sky = (uint16_t)(0x8000u | (31u << 10) | (22u << 5) | 11u);
+    ConsoleCanvas cache_canvas;
+    unsigned y, x;
+    cache_canvas.pixels = cache;
+    cache_canvas.width = 640u;
+    cache_canvas.height = 240u;
+    cache_canvas.stride = 640u;
+    cache_canvas.format = CONSOLE_BGR555;
+    for (y = 0; y < 640u * 240u; y += 2u) {
+        *(uint32_t *)(cache + y) = ((uint32_t)sky << 16) | sky;
+    }
+    for (y = 0; y < map->height; y++) {
+        for (x = 0; x < map->width; x++) {
+            uint32_t value = map->cells[y * map->width + x];
+            unsigned ident = value & 0x00FFFFFFu;
+            const ConsoleImage *tile;
+            uint8_t flip = 0;
+            if (!ident || ident > CONSOLE_IMAGE_COUNT) continue;
+            tile = &console_images[ident - 1];
+            if (!tile->pixels || tile->width < 16 || tile->height < 16) continue;
+            if (value & 0x80000000u) flip |= 1;
+            if (value & 0x40000000u) flip |= 2;
+            console_raster_image(cache_canvas, tile, 0, 0, 16, 16,
+                                 (int16_t)(x * 16), (int16_t)(y * 16), flip);
+        }
+    }
+    saturn_cached_map_level = level;
+}
+#endif
+
 #if MACO_SCRIPT_MAP
 #define MACO_SCRIPT_MAP_PIXELS (640u * 240u)
 static uint16_t* script_map_pixels[CONSOLE_MAP_COUNT ? CONSOLE_MAP_COUNT : 1];
@@ -191,6 +230,14 @@ static const ConsoleImage* map_image_for_level(uint8_t level) {
 }
 
 static void script_map_init(uint8_t level) {
+#ifdef MACONDO_NATIVE_SATURN
+    if (level >= CONSOLE_MAP_COUNT) return;
+    if (script_map_ready[level] && saturn_cached_map_level == level) return;
+    if (saturn_cached_map_level != level) saturn_assemble_map(level);
+    script_map_pixels[level] = SATURN_MAP_CACHE_ADDR;
+    script_clear_color = SATURN_MAP_CACHE_ADDR[0];
+    script_map_ready[level] = 1;
+#else
     const ConsoleImage* image;
     if (level >= CONSOLE_MAP_COUNT || script_map_ready[level]) return;
     image = map_image_for_level(level);
@@ -200,6 +247,7 @@ static void script_map_init(uint8_t level) {
     memcpy(script_map_pixels[level], image->pixels, MACO_SCRIPT_MAP_PIXELS * sizeof(uint16_t));
     script_clear_color = image->pixels[0];
     script_map_ready[level] = 1;
+#endif
 }
 
 static uint16_t script_tile_pixel(uint16_t pixel) {
@@ -211,7 +259,7 @@ static uint16_t script_tile_pixel(uint16_t pixel) {
     MACONDO_TARGET_PORT == 43 || MACONDO_TARGET_PORT >= 46
     unsigned r = pixel >> 11, g = (pixel >> 6) & 31, b = (pixel >> 1) & 31;
     return (uint16_t)((r << 11) | (g << 6) | ((g << 1) & 32) | b);
-#elif MACONDO_TARGET_PORT == 41 || MACONDO_TARGET_PORT == 44 || MACONDO_TARGET_PORT == 45
+#elif MACONDO_TARGET_PORT == 8 || MACONDO_TARGET_PORT == 41 || MACONDO_TARGET_PORT == 44 || MACONDO_TARGET_PORT == 45
     unsigned r = pixel >> 11, g = (pixel >> 6) & 31, b = (pixel >> 1) & 31;
     return (uint16_t)(0x8000u | (b << 10) | (g << 5) | r);
 #else
@@ -431,6 +479,40 @@ static void draw_map(int16_t scroll) {
                 const uint16_t *src = cache + y * 640u + (unsigned)scroll;
                 uint16_t *dst = canvas.pixels + y * canvas.stride;
                 for (x = 0; x < MACO_VIEW_W; x++) dst[x] = src[x];
+            }
+        }
+    }
+    return;
+#elif defined(MACONDO_NATIVE_SATURN)
+    if (maco_platform_level < CONSOLE_MAP_COUNT) {
+        ConsoleCanvas canvas = console_video_canvas();
+        const ConsoleMap *map = &console_maps[maco_platform_level];
+        uint16_t *cache = SATURN_MAP_CACHE_ADDR;
+        int max_scroll = (int)map->width * 16 - (int)MACO_VIEW_W;
+        unsigned y, x;
+        if (max_scroll < 0) max_scroll = 0;
+        if (scroll < 0) scroll = 0;
+        if (scroll > max_scroll) scroll = max_scroll;
+        if (canvas.pixels) {
+#if MACO_SCRIPT_MAP
+            if (maco_script_map_active && script_map_ready[maco_platform_level] &&
+                saturn_cached_map_level == maco_platform_level) {
+                cache = script_map_pixels[maco_platform_level];
+            } else
+#endif
+            if (saturn_cached_map_level != maco_platform_level) {
+                saturn_assemble_map((uint8_t)maco_platform_level);
+            }
+            for (y = 0; y < MACO_VIEW_H; y++) {
+                const uint32_t *src = (const uint32_t *)(cache + y * 640u + ((unsigned)scroll & ~1u));
+                uint32_t *dst = (uint32_t *)(canvas.pixels + y * canvas.stride);
+                if (((unsigned)scroll & 1u) == 0u) {
+                    for (x = 0; x < MACO_VIEW_W / 2u; x++) dst[x] = src[x];
+                } else {
+                    const uint16_t *src16 = cache + y * 640u + (unsigned)scroll;
+                    uint16_t *dst16 = canvas.pixels + y * canvas.stride;
+                    for (x = 0; x < MACO_VIEW_W; x++) dst16[x] = src16[x];
+                }
             }
         }
     }

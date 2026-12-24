@@ -553,6 +553,8 @@ bool hal_platform_solid(uint8_t map_id, int16_t x, int16_t y) {
 void hal_draw_tilemap(int16_t scroll_x, uint8_t map_id) {
 #if PS1_MAP_COUNT > 0
     if (map_id >= PS1_MAP_COUNT || !map_owned[map_id]) return;
+    /* Fill transparent sky tiles behind the map with the shared engine sky color. */
+    draw_rect(PS1_OT_LENGTH - 1, 0, 0, PS1_WIDTH, PS1_HEIGHT, 88, 176, 248);
     const Ps1Map* map = &ps1_maps[map_id];
     int first = scroll_x > 0 ? scroll_x / 16 : 0;
     int last = (scroll_x + PS1_WIDTH + 15) / 16;

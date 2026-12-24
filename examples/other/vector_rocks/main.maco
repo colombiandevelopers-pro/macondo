@@ -20,6 +20,10 @@ ENTITY Ship {
             draw_text("INTELLIVISION", 100, 58);
 #elif MACONDO_ATARI2600
             draw_text("ATARI 2600", 120, 58);
+#elif MACONDO_GAMECOM
+            draw_text("GAME.COM", 126, 58);
+#elif MACONDO_VSMILE
+            draw_text("V.SMILE", 132, 58);
 #else
             draw_text("MACONDO", 132, 58);
 #endif
@@ -79,6 +83,9 @@ ENTITY Ship {
                 score = 0;
                 lives = 3;
                 destroy_entities(Rock);
+#if !MACONDO_ATARI2600
+                destroy_entities(Bullet);
+#endif
                 x = 160;
                 y = 210;
                 spawn(Rock, 160, 24);
@@ -115,16 +122,18 @@ ENTITY Rock {
     }
 
     ON_UPDATE {
-        y = y + v0;
-        if (y > 236) {
-            lives -= 1;
-            if (lives <= 0) {
-                state = 2;
+        if (state == 1) {
+            y = y + v0;
+            if (y > 236) {
+                lives -= 1;
+                if (lives <= 0) {
+                    state = 2;
+                }
+                if (lives > 0) {
+                    spawn(Rock, 160, 24);
+                }
+                destroy();
             }
-            if (lives > 0) {
-                spawn(Rock, 160, 24);
-            }
-            destroy();
         }
     }
 }

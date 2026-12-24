@@ -171,6 +171,104 @@ class RetroArchLaunchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 core.emulator_command(settings, "ngage", sis, {}, {})
 
+    def test_pippin_custom_emulator_stages_rom_and_iso_for_dingusppc(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            exe = root / "tools" / "emulators" / "dingusppc" / "bin" / "dingusppc.exe"
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b"MZ")
+            kinka = root / "Bandai Pippin Kinka ROM 1.3"
+            kinka.write_bytes(b"KINKA-ROM")
+            work = root / "pippin-work"
+            iso = root / "game-pippin.iso"
+            iso.write_bytes(b"ISO-IMAGE")
+            (root / "maco.config").write_text(
+                f"[windows]\npippin_rom = {kinka.as_posix()}\n"
+                f"pippin_work = {work.as_posix()}\n",
+                encoding="utf-8")
+            settings = {"engine_root": str(root)}
+            entry = core.custom_emulator_entry(settings, "pippin")
+            self.assertIsNotNone(entry)
+            self.assertEqual(Path(entry["command"]), exe)
+            self.assertEqual(core.emulator_backend(settings, "pippin", {}, {}), "custom")
+            with mock.patch.dict("os.environ", {"MACO_PIPPIN_ROM": "", "MACO_PIPPIN_WORK": ""}):
+                program, args, cwd = core.emulator_command(settings, "pippin", iso, {}, {})
+            self.assertEqual(program, str(exe))
+            self.assertEqual(Path(cwd), work)
+            self.assertEqual(args, ["-w", str(work), "-m", "pippin",
+                                    "-b", "pippin.rom", "-r", "--cdr_img2", "disc.iso"])
+            self.assertEqual((work / "pippin.rom").read_bytes(), b"KINKA-ROM")
+            self.assertEqual((work / "disc.iso").read_bytes(), b"ISO-IMAGE")
+
+    def test_extra_standalone_and_mame_emulators_are_auto_detected(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            acan = root / "tools" / "emulators" / "supracan" / "acanemu.exe"
+            mame = root / "mame" / "mame.exe"
+            xmega65 = root / "xemu" / "xmega65.exe"
+            mega65_rom = root / "xemu" / "mega65.rom"
+            zesarux = root / "zesarux" / "zesarux.exe"
+            simcoupe = root / "simcoupe" / "SimCoupe.exe"
+            bios_dir = root / "bios"
+            bios_dir.mkdir(parents=True)
+            for path in (acan, mame, xmega65, mega65_rom, zesarux, simcoupe):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"MZ")
+            for zname in ("gamecom.zip", "vsmile.zip", "svmu.zip", "aa310.zip"):
+                (bios_dir / zname).write_bytes(b"PK")
+            gp32_zip = bios_dir / "gp32.zip"
+            with zipfile.ZipFile(gp32_zip, "w") as zf:
+                zf.writestr("cpld.jed", b"JED")
+                zf.writestr("orig.bin", b"ORIG")
+            (root / "maco.config").write_text(
+                f"[windows]\n"
+                f"mame = {mame.as_posix()}\n"
+                f"xmega65 = {xmega65.as_posix()}\n"
+                f"mega65_rom = {mega65_rom.as_posix()}\n"
+                f"zesarux = {zesarux.as_posix()}\n"
+                f"simcoupe = {simcoupe.as_posix()}\n"
+                f"gamecom_rompath = {bios_dir.as_posix()}\n"
+                f"vsmile_rompath = {bios_dir.as_posix()}\n"
+                f"vmu_rompath = {bios_dir.as_posix()}\n"
+                f"archimedes_rompath = {bios_dir.as_posix()}\n"
+                f"gp32_bios_zip = {gp32_zip.as_posix()}\n",
+                encoding="utf-8")
+            settings = {"engine_root": str(root)}
+            expected = {
+                "supracan": acan,
+                "mega65": xmega65,
+                "zxnext": zesarux,
+                "samcoupe": simcoupe,
+                "gamecom": mame,
+                "vsmile": mame,
+                "vmu": mame,
+                "archimedes": mame,
+                "gp32": mame,
+            }
+            for port, exe in expected.items():
+                entry = core.custom_emulator_entry(settings, port)
+                self.assertIsNotNone(entry, port)
+                self.assertEqual(Path(entry["command"]), exe, port)
+                self.assertEqual(core.emulator_backend(settings, port, {}, {}), "custom", port)
+
+            # Verify GP32 packages CPLD .jed + .bootrom.bin into a temp gp32.zip.
+            fxe = root / "game.fxe"
+            bootrom = root / "game.bootrom.bin"
+            fxe.write_bytes(b"FXE")
+            bootrom.write_bytes(b"BOOTROM")
+            with mock.patch.object(core.tempfile, "gettempdir", return_value=str(root)):
+                with mock.patch.dict("os.environ", {"MACO_MAME": "", "MACO_GP32_BIOS_ZIP": ""}):
+                    program, args, cwd = core.emulator_command(settings, "gp32", fxe, {}, {})
+            self.assertEqual(program, str(mame))
+            self.assertIn("gp32", args)
+            self.assertIn("-bios", args)
+            packaged = Path(cwd) / "roms" / "gp32.zip"
+            self.assertTrue(packaged.is_file())
+            with zipfile.ZipFile(packaged) as zf:
+                self.assertEqual(set(zf.namelist()), {"cpld.jed", "gp32157e.bin"})
+                self.assertEqual(zf.read("gp32157e.bin"), b"BOOTROM")
+
     def test_append_config_precedes_core_and_disables_focus_pause(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

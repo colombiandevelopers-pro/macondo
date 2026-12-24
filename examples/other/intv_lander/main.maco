@@ -20,6 +20,10 @@ ENTITY Lander {
             draw_text("INTELLIVISION", 100, 56);
 #elif MACONDO_ATARI2600
             draw_text("ATARI 2600", 120, 56);
+#elif MACONDO_GAMECOM
+            draw_text("GAME.COM", 126, 56);
+#elif MACONDO_VSMILE
+            draw_text("V.SMILE", 132, 56);
 #else
             draw_text("MACONDO", 132, 56);
 #endif
@@ -28,6 +32,11 @@ ENTITY Lander {
             draw_text("LAND ON SQUARE", 72, 116);
             draw_text("SOFTLY OR CRASH", 80, 136);
             draw_text("FIRE TO START", 76, 180);
+#elif MACONDO_GAMECOM
+            draw_text("HOLD FIRE THRUST", 64, 96);
+            draw_text("LAND ON SQUARE", 72, 116);
+            draw_text("SOFTLY OR CRASH", 68, 136);
+            draw_text("FIRE TO START", 76, 172);
 #else
             draw_text("HOLD FIRE TO THRUST", 74, 96);
             draw_text("LAND ON THE SQUARE", 72, 116);
@@ -54,6 +63,9 @@ ENTITY Lander {
                 v0 = -6;
             }
             y = y + v0;
+            if (y < 8) {
+                y = 8;
+            }
             if (y > 200) {
                 state = 3;
                 if (x > 110) {

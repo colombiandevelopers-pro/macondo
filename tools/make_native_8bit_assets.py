@@ -1514,6 +1514,31 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     cell_hires = port in ('c64', 'vic20', 'plus4', 'zx', 'apple2', 'oric')
     cell_four = port in ('atari8', 'atari5200')
     cell_flat = port in ('cpc', 'bbc', 'atari7800')
+    if port == 'nes' and maps and tile_png and sky == SKY_DEFAULT:
+        _first_cells, _ = tiled_layer(maps[0], allow_flip=True)
+        _sheet = read_pixels(tile_png)
+        _sh, _sw = len(_sheet), len(_sheet[0]) if _sheet else 0
+        _cols = max(1, _sw // 16)
+        _counts = Counter()
+        _none_count = 0
+        for _cell in _first_cells[:160]:
+            _idx = (_cell & 0xFF) - 1
+            if _idx < 0:
+                _none_count += 64
+                continue
+            _tx, _ty = (_idx % _cols) * 16, (_idx // _cols) * 16
+            if _ty + 16 <= _sh and _tx + 16 <= _sw:
+                for _y in range(_ty, _ty + 16, 2):
+                    for _x in range(_tx, _tx + 16, 2):
+                        _px = _sheet[_y][_x]
+                        if _px is not None:
+                            _counts[quantize(_px, 'nes')[1]] += 1
+                        else:
+                            _none_count += 1
+        if _counts:
+            _top_col, _top_cnt = _counts.most_common(1)[0]
+            if _top_cnt > _none_count:
+                sky = _top_col
     if port in ('gb', 'nes'):
         sky = quantize(sky, port)[1]
     if port == 'apple2':
@@ -1659,7 +1684,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             ordered = []
             for index, palette in enumerate(planned):
                 if index == 0:
-                    ordered.append([black, white] + [c for c in palette if c not in (black, white)])
+                    if sky == black:
+                        ordered.append([white] + [c for c in palette if c not in (black, white)])
+                    else:
+                        ordered.append([black, white] + [c for c in palette if c not in (black, white)])
                 else:
                     ordered.append(list(palette))
             bg_pal.sets[:] = ordered

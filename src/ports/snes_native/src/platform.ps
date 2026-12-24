@@ -53,7 +53,7 @@ sbc #__tccs_{WLA_FILENAME}_font_row_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -91,7 +91,7 @@ brl __local_0
 +
 ; gtst finished; t 783
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -132,7 +132,7 @@ brl __local_1
 ; VT_jmp r 1608 t 0 ji 1 inv 1 vtop->c.i 1445
 ; gtst finished; t 1445
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -164,7 +164,7 @@ rep #$20
 __local_1:
 ; gsym_addr t 1445 a 2432 ind 2432
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -202,7 +202,7 @@ brl __local_2
 +
 ; gtst finished; t 2962
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -243,7 +243,7 @@ brl __local_3
 ; VT_jmp r 3795 t 0 ji 1 inv 1 vtop->c.i 3630
 ; gtst finished; t 3630
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -268,7 +268,7 @@ sec
 sbc.b tcc__r0
 sta.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x2c303078
+; type 292 reg 0x2f0 extra 0x202c3030
 ; ld182 #tccs_{WLA_FILENAME}_font_letters + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_font_letters
@@ -283,7 +283,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -299,7 +299,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x5101 extra 0x30307830
+; type 17 reg 0x5101 extra 0x2c303078
 ; ld1 [tcc__r1,0],tcc__r0
 lda.w #0
 sep #$20
@@ -312,7 +312,7 @@ jmp.w __local_4
 __local_3:
 ; gsym_addr t 3630 a 5391 ind 5391
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -350,7 +350,7 @@ brl __local_5
 +
 ; gtst finished; t 5921
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -391,7 +391,7 @@ brl __local_6
 ; VT_jmp r 6754 t 0 ji 1 inv 1 vtop->c.i 6589
 ; gtst finished; t 6589
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -416,7 +416,7 @@ sec
 sbc.b tcc__r0
 sta.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30783020
+; type 292 reg 0x2f0 extra 0x30307830
 ; ld70 #tccs_{WLA_FILENAME}_font_digits + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_font_digits
@@ -431,7 +431,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -447,7 +447,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x5101 extra 0x30307830
+; type 17 reg 0x5101 extra 0x2c303078
 ; ld1 [tcc__r1,0],tcc__r0
 lda.w #0
 sep #$20
@@ -460,7 +460,7 @@ jmp.w __local_7
 __local_6:
 ; gsym_addr t 6589 a 8351 ind 8351
 ; load 0
-; type 17 reg 0x1f2 extra 0x7830202c
+; type 17 reg 0x1f2 extra 0x30783020
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -504,7 +504,7 @@ brl __local_10
 __local_9:
 ; gsym_addr t 8659 a 9223 ind 9223
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -538,7 +538,7 @@ brl __local_11
 +
 ; gtst finished; t 9727
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -571,7 +571,7 @@ brl __local_12
 +
 ; gtst finished; t 10366
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -604,7 +604,7 @@ brl __local_13
 +
 ; gtst finished; t 10988
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -709,7 +709,7 @@ brl __local_20
 __local_19:
 ; gsym_addr t 12671 a 13251 ind 13251
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -807,7 +807,7 @@ brl __local_26
 __local_25:
 ; gsym_addr t 14623 a 15204 ind 15204
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -841,7 +841,7 @@ brl __local_27
 +
 ; gtst finished; t 15715
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -946,7 +946,7 @@ brl __local_34
 __local_33:
 ; gsym_addr t 17426 a 18007 ind 18007
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1048,7 +1048,7 @@ brl __local_40
 __local_39:
 ; gsym_addr t 19403 a 19984 ind 19984
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1146,7 +1146,7 @@ brl __local_46
 __local_45:
 ; gsym_addr t 21353 a 21934 ind 21934
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1185,7 +1185,7 @@ jmp.w __local_48
 __local_47:
 ; gsym_addr t 22445 a 22716 ind 22716
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1219,7 +1219,7 @@ brl __local_49
 +
 ; gtst finished; t 23227
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1265,7 +1265,7 @@ jmp.w __local_52
 __local_51:
 ; gsym_addr t 24137 a 24348 ind 24348
 ; load 0
-; type 0 reg 0xf0 extra 0x50dff050
+; type 0 reg 0xf0 extra 0x13bff310
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -1275,7 +1275,7 @@ jmp.w __local_53
 __local_52:
 ; gsym_addr t 24274 a 24544 ind 24544
 ; load 0
-; type 0 reg 0xf0 extra 0x50dff050
+; type 0 reg 0xf0 extra 0x13bff310
 ; ld2 #4,tcc__r0
 lda.w #4
 sta.b tcc__r0
@@ -1336,7 +1336,7 @@ brl __local_57
 __local_56:
 ; gsym_addr t 25179 a 25760 ind 25760
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1374,7 +1374,7 @@ brl __local_58
 +
 ; gtst finished; t 26295
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1429,7 +1429,7 @@ jmp.w __local_60
 __local_59:
 ; gsym_addr t 27099 a 27369 ind 27369
 ; load 0
-; type 0 reg 0x1 extra 0x50dfea70
+; type 0 reg 0x1 extra 0x13bfed30
 ; mov tcc__r1, tcc__r0
 lda.b tcc__r1
 sta.b tcc__r0
@@ -1480,7 +1480,7 @@ brl __local_63
 __local_62:
 ; gsym_addr t 27814 a 28395 ind 28395
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1519,7 +1519,7 @@ jmp.w __local_65
 __local_64:
 ; gsym_addr t 28906 a 29177 ind 29177
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1558,7 +1558,7 @@ jmp.w __local_67
 __local_66:
 ; gsym_addr t 29688 a 29959 ind 29959
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1597,7 +1597,7 @@ jmp.w __local_69
 __local_68:
 ; gsym_addr t 30470 a 30741 ind 30741
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1636,7 +1636,7 @@ jmp.w __local_71
 __local_70:
 ; gsym_addr t 31252 a 31523 ind 31523
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1670,7 +1670,7 @@ brl __local_72
 +
 ; gtst finished; t 32034
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -1792,7 +1792,7 @@ jmp.w __local_81
 ; gsym_addr t 34573 a 27732 ind 34617
 __local_63:
 ; load 0
-; type 17 reg 0xf0 extra 0x30307830
+; type 17 reg 0xf0 extra 0x2c303078
 ; ld1 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -1850,7 +1850,7 @@ clc
 adc #8
 tas
 ; load 0
-; type 16 reg 0xf0 extra 0x2c303078
+; type 16 reg 0xf0 extra 0x202c3030
 ; ld2 #33,tcc__r0
 lda.w #33
 sta.b tcc__r0
@@ -1929,7 +1929,7 @@ sta -3 + __tccs_{WLA_FILENAME}_build_font_locals + 1,s
 rep #$20
 __local_88:
 ; load 0
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x30202c30
 ; ld1 [sp,-3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -1971,7 +1971,7 @@ jmp.w __local_87
 ; gsym_addr t 38227 a 0 ind 38267
 __local_89:
 ; load 0
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x30202c30
 ; ld1 [sp,-3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -2010,7 +2010,7 @@ and.w #255
 sta.b tcc__r0
 ; ldpush before load type 0x11 reg 0x51f2
 ; load 1
-; type 17 reg 0x51f2 extra 0x7830202c
+; type 17 reg 0x51f2 extra 0x30307830
 ; ld1 [sp,-3],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -2051,7 +2051,7 @@ lda.b tcc__r0
 sta -4 + __tccs_{WLA_FILENAME}_build_font_locals + 1,s
 rep #$20
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dfee8c
+; type 16 reg 0x1f2 extra 0x13bff14c
 ; ld2 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -2 + __tccs_{WLA_FILENAME}_build_font_locals + 1,s
@@ -2065,7 +2065,7 @@ asl a
 asl a
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x30202c30
 ; ld1 [sp,-3],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -2084,7 +2084,7 @@ lda.b tcc__r0
 adc.b tcc__r1
 sta.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30202c30
+; type 292 reg 0x2f0 extra 0x7830202c
 ; ld2048 #tccs_{WLA_FILENAME}_font_tiles + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_font_tiles
@@ -2099,7 +2099,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x5101 extra 0x2c303078
+; type 17 reg 0x5101 extra 0x30202c30
 ; ld1 [tcc__r1,0],tcc__r0
 lda.w #0
 sep #$20
@@ -2107,7 +2107,7 @@ lda.b [tcc__r1]
 rep #$20
 sta.b tcc__r0
 ; load 2
-; type 17 reg 0x51f2 extra 0x30202c30
+; type 17 reg 0x51f2 extra 0x30783020
 ; ld1 [sp,-4],tcc__r2
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -2129,7 +2129,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dfee8c
+; type 16 reg 0x1f2 extra 0x13bff14c
 ; ld2 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -2 + __tccs_{WLA_FILENAME}_build_font_locals + 1,s
@@ -2143,7 +2143,7 @@ asl a
 asl a
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x30202c30
 ; ld1 [sp,-3],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -2170,7 +2170,7 @@ sta.b tcc__r0
 ; length xxy 2 vtop->type 0x10
 inc.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30202c30
+; type 292 reg 0x2f0 extra 0x7830202c
 ; ld2048 #tccs_{WLA_FILENAME}_font_tiles + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_font_tiles
@@ -2185,7 +2185,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x51f2 extra 0x30202c30
+; type 17 reg 0x51f2 extra 0x30783020
 ; ld1 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -2205,7 +2205,7 @@ lda.b tcc__r0
 and.w #255
 sta.b tcc__r0
 ; load 2
-; type 17 reg 0x5101 extra 0x2c303078
+; type 17 reg 0x5101 extra 0x30202c30
 ; ld1 [tcc__r1,0],tcc__r2
 lda.w #0
 sep #$20
@@ -2246,7 +2246,7 @@ sta -3 + __tccs_{WLA_FILENAME}_build_font_locals + 1,s
 rep #$20
 __local_92:
 ; load 0
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x30202c30
 ; ld1 [sp,-3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -2288,7 +2288,7 @@ jmp.w __local_91
 ; gsym_addr t 45390 a 0 ind 45430
 __local_93:
 ; load 0
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x30202c30
 ; ld1 [sp,-3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -2313,7 +2313,7 @@ jmp.w __local_92
 __local_91:
 ; gsym_addr t 45390 a 46087 ind 46087
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dfee8c
+; type 16 reg 0x1f2 extra 0x13bff14c
 ; ld2 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -2 + __tccs_{WLA_FILENAME}_build_font_locals + 1,s
@@ -2327,7 +2327,7 @@ asl a
 asl a
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x30202c30
 ; ld1 [sp,-3],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -2350,7 +2350,7 @@ sta.b tcc__r0
 ; length xxy 2 vtop->type 0x10
 inc.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30202c30
+; type 292 reg 0x2f0 extra 0x7830202c
 ; ld2048 #tccs_{WLA_FILENAME}_font_tiles + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_font_tiles
@@ -2365,7 +2365,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dfee8c
+; type 16 reg 0x1f2 extra 0x13bff14c
 ; ld2 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -2 + __tccs_{WLA_FILENAME}_build_font_locals + 1,s
@@ -2379,7 +2379,7 @@ asl a
 asl a
 sta.b tcc__r0
 ; load 2
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x30202c30
 ; ld1 [sp,-3],tcc__r2
 ; stack adjust: fc + disp - loc - 256 -253
 lda.w #0
@@ -2398,7 +2398,7 @@ lda.b tcc__r0
 adc.b tcc__r2
 sta.b tcc__r0
 ; load 2
-; type 292 reg 0x2f0 extra 0x30202c30
+; type 292 reg 0x2f0 extra 0x7830202c
 ; ld2048 #tccs_{WLA_FILENAME}_font_tiles + 0, tcc__r2 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_font_tiles
@@ -2413,7 +2413,7 @@ lda.b tcc__r2
 adc.b tcc__r0
 sta.b tcc__r2
 ; load 0
-; type 17 reg 0x5102 extra 0x2c303078
+; type 17 reg 0x5102 extra 0x30202c30
 ; ld1 [tcc__r2,0],tcc__r0
 lda.w #0
 sep #$20
@@ -2435,7 +2435,7 @@ lda.b tcc__r0
 and.w #255
 sta.b tcc__r0
 ; load 2
-; type 17 reg 0x5101 extra 0x2c303078
+; type 17 reg 0x5101 extra 0x30202c30
 ; ld1 [tcc__r1,0],tcc__r2
 lda.w #0
 sep #$20
@@ -2529,7 +2529,7 @@ __local_96:
 ; gsym_addr t 50877 a 51088 ind 51088
 ; gtst inv 1 t 0 v 240 r 51126 ind 51126
 ; load 0
-; type 17 reg 0x53f0 extra 0x30307830
+; type 17 reg 0x53f0 extra 0x202c3030
 ; ld1 [tccs_{WLA_FILENAME}_text_dirty + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -2590,7 +2590,7 @@ and.w #255
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x210d
 ; load 9
-; type 4 reg 0x50f0 extra 0x3c65544a
+; type 4 reg 0x50f0 extra 0xad5d55d1
 ; ld4 #8461,tcc__r9
 lda.w #8461
 sta.b tcc__r9
@@ -2621,7 +2621,7 @@ and.w #255
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x210d
 ; load 9
-; type 4 reg 0x50f0 extra 0x3c65544a
+; type 4 reg 0x50f0 extra 0xad5d55d1
 ; ld4 #8461,tcc__r9
 lda.w #8461
 sta.b tcc__r9
@@ -2634,7 +2634,7 @@ sta.b [tcc__r9]
 rep #$20
 ; gtst inv 1 t 0 v 240 r 53346 ind 53346
 ; load 0
-; type 17 reg 0x53f0 extra 0x30202c30
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_blanked + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -2719,7 +2719,7 @@ sbc #__tccs_{WLA_FILENAME}_load_level_map_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x1f2 extra 0x2c303078
+; type 17 reg 0x1f2 extra 0x30202c30
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda.w #0
@@ -2758,7 +2758,7 @@ jmp.w __local_102
 __local_101:
 ; gsym_addr t 55774 a 56047 ind 56047
 ; load 0
-; type 17 reg 0x1f2 extra 0x2c303078
+; type 17 reg 0x1f2 extra 0x30202c30
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda.w #0
@@ -2859,7 +2859,7 @@ lda.w #128
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2100
 ; load 9
-; type 4 reg 0x50f0 extra 0x516
+; type 4 reg 0x50f0 extra 0x517
 ; ld4 #8448,tcc__r9
 lda.w #8448
 sta.b tcc__r9
@@ -2894,7 +2894,7 @@ clc
 adc #8
 tas
 ; load 0
-; type 273 reg 0x1f2 extra 0x30307830
+; type 273 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda.w #0
@@ -2928,7 +2928,7 @@ and.w #255
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2100
 ; load 9
-; type 4 reg 0x50f0 extra 0x516
+; type 4 reg 0x50f0 extra 0x517
 ; ld4 #8448,tcc__r9
 lda.w #8448
 sta.b tcc__r9
@@ -2987,7 +2987,7 @@ sta -1 + __tccs_{WLA_FILENAME}_find_background_locals + 1,s
 rep #$20
 __local_109:
 ; load 0
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x7830202c
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -3029,7 +3029,7 @@ jmp.w __local_108
 ; gsym_addr t 62006 a 0 ind 62047
 __local_112:
 ; load 0
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x7830202c
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -3054,7 +3054,7 @@ jmp.w __local_109
 __local_108:
 ; gsym_addr t 62006 a 62715 ind 62715
 ; load 0
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x7830202c
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -3086,7 +3086,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x1f2 extra 0x2c303078
+; type 17 reg 0x1f2 extra 0x202c3030
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -3125,7 +3125,7 @@ brl __local_110
 +
 ; gtst finished; t 64052
 ; load 0
-; type 17 reg 0x51f2 extra 0x202c3030
+; type 17 reg 0x51f2 extra 0x7830202c
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -3157,7 +3157,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 4 reg 0x1 extra 0x30202c30
+; type 4 reg 0x1 extra 0x7830202c
 ; mov tcc__r1, tcc__r0
 lda.b tcc__r1
 sta.b tcc__r0
@@ -3176,7 +3176,7 @@ __local_107:
 ; gsym_addr t 0 a 62081 ind 65319
 ; ERROR no jump found to patch
 ; load 0
-; type 4 reg 0xf0 extra 0x30202c30
+; type 4 reg 0xf0 extra 0x7830202c
 ; ld4 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -3211,7 +3211,7 @@ tas
 .endif
 ; gtst inv 1 t 0 v 242 r 66135 ind 66135
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x30307830
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda.w #0
@@ -3242,7 +3242,7 @@ __local_114:
 ; gtst finished; t 66794
 ; gtst inv 1 t 0 v 240 r 66932 ind 66932
 ; load 0
-; type 17 reg 0x53f0 extra 0x7830202c
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_background_enabled + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -3293,7 +3293,7 @@ jmp.w __local_117
 __local_115:
 ; gsym_addr t 66794 a 67973 ind 67973
 ; load 0
-; type 17 reg 0x1f2 extra 0x30783020
+; type 17 reg 0x1f2 extra 0x30307830
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda.w #0
@@ -3302,7 +3302,7 @@ lda 3 + __tccs_{WLA_FILENAME}_show_background_locals + 1,s
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x53f0 extra 0x202c3030
+; type 17 reg 0x53f0 extra 0x7830202c
 ; ld1 [tccs_{WLA_FILENAME}_background_shown + 0], tcc__r1
 lda.w #0
 sep #$20
@@ -3336,7 +3336,7 @@ brl __local_118
 ; gtst finished; t 68696
 ; ldpush before load type 0x11 reg 0x1f2
 ; load 0
-; type 17 reg 0x1f2 extra 0x2c303078
+; type 17 reg 0x1f2 extra 0x30202c30
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda.w #0
@@ -3365,7 +3365,7 @@ lda.b tcc__r0h
 sta -2 + __tccs_{WLA_FILENAME}_show_background_locals + 1,s
 ; gtst inv 1 t 0 v 242 r 69567 ind 69567
 ; load 0
-; type 4 reg 0x1f2 extra 0x202c3030
+; type 4 reg 0x1f2 extra 0x30202c30
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __tccs_{WLA_FILENAME}_show_background_locals + 1,s
@@ -3417,7 +3417,7 @@ lda.w #128
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2100
 ; load 9
-; type 4 reg 0x50f0 extra 0x3c655a0a
+; type 4 reg 0x50f0 extra 0xad5d5311
 ; ld4 #8448,tcc__r9
 lda.w #8448
 sta.b tcc__r9
@@ -3429,7 +3429,7 @@ lda.b tcc__r0
 sta.b [tcc__r9]
 rep #$20
 ; load 0
-; type 4 reg 0x1f2 extra 0x202c3030
+; type 4 reg 0x1f2 extra 0x30202c30
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __tccs_{WLA_FILENAME}_show_background_locals + 1,s
@@ -3444,7 +3444,7 @@ lda.b tcc__r0
 adc.w #4
 sta.b tcc__r0
 ; load 1
-; type 4 reg 0x1f2 extra 0x202c3030
+; type 4 reg 0x1f2 extra 0x30202c30
 ; ld4 [sp,-4],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __tccs_{WLA_FILENAME}_show_background_locals + 1,s
@@ -3488,7 +3488,7 @@ clc
 adc #8
 tas
 ; load 0
-; type 4 reg 0x1f2 extra 0x202c3030
+; type 4 reg 0x1f2 extra 0x30202c30
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __tccs_{WLA_FILENAME}_show_background_locals + 1,s
@@ -3528,7 +3528,7 @@ clc
 adc #8
 tas
 ; load 0
-; type 4 reg 0x1f2 extra 0x202c3030
+; type 4 reg 0x1f2 extra 0x30202c30
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __tccs_{WLA_FILENAME}_show_background_locals + 1,s
@@ -3587,7 +3587,7 @@ and.w #255
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2100
 ; load 9
-; type 4 reg 0x50f0 extra 0x3c655a0a
+; type 4 reg 0x50f0 extra 0xad5d5311
 ; ld4 #8448,tcc__r9
 lda.w #8448
 sta.b tcc__r9
@@ -3610,7 +3610,7 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_blanked + 0
 rep #$20
 ; load 0
-; type 273 reg 0x1f2 extra 0x202c3030
+; type 273 reg 0x1f2 extra 0x7830202c
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda.w #0
@@ -3628,7 +3628,7 @@ __local_118:
 ; gsym_addr t 68696 a 75303 ind 75303
 ; gtst inv 1 t 0 v 240 r 75341 ind 75341
 ; load 0
-; type 17 reg 0x53f0 extra 0x7830202c
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_background_enabled + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -3770,7 +3770,7 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_text_count + 0
 rep #$20
 ; load 0
-; type 272 reg 0xf0 extra 0x7830202c
+; type 272 reg 0xf0 extra 0x30307830
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -3816,7 +3816,7 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_level_enabled + 0
 rep #$20
 ; load 0
-; type 272 reg 0xf0 extra 0x2020200a
+; type 272 reg 0xf0 extra 0x202c3030
 ; ld2 #3840,tcc__r0
 lda.w #3840
 sta.b tcc__r0
@@ -3829,7 +3829,7 @@ sta.l tccs_{WLA_FILENAME}_fade_target + 0
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_fade_pos + 0
 ; load 0
-; type 272 reg 0xf0 extra 0x202c3030
+; type 272 reg 0xf0 extra 0x30202c30
 ; ld2 #1,tcc__r0
 lda.w #1
 sta.b tcc__r0
@@ -3838,7 +3838,7 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_fade_step + 0
 ; load 0
-; type 256 reg 0xf0 extra 0x30202c30
+; type 256 reg 0xf0 extra 0x7830202c
 ; ld2 #-1,tcc__r0
 lda.w #65535
 sta.b tcc__r0
@@ -3887,7 +3887,7 @@ sta -1 + __plat_init_locals + 1,s
 rep #$20
 __local_126:
 ; load 0
-; type 17 reg 0x51f2 extra 0x30307830
+; type 17 reg 0x51f2 extra 0x202c3030
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -3929,7 +3929,7 @@ jmp.w __local_125
 ; gsym_addr t 81917 a 0 ind 81958
 __local_127:
 ; load 0
-; type 17 reg 0x51f2 extra 0x30307830
+; type 17 reg 0x51f2 extra 0x202c3030
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -3954,7 +3954,7 @@ jmp.w __local_126
 __local_125:
 ; gsym_addr t 81917 a 82574 ind 82574
 ; load 0
-; type 17 reg 0x51f2 extra 0x30307830
+; type 17 reg 0x51f2 extra 0x202c3030
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -3997,7 +3997,7 @@ sta.b tcc__r0
 ; shl tcc__r0, #1
 asl.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30202c30
+; type 292 reg 0x2f0 extra 0x30783020
 ; ld512 #tccs_{WLA_FILENAME}_sprite_tile + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_sprite_tile
@@ -4012,7 +4012,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x51f2 extra 0x30307830
+; type 17 reg 0x51f2 extra 0x202c3030
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -4045,7 +4045,7 @@ sta.b tcc__r2
 inc.b tcc__r2
 inc.b tcc__r2
 ; load 0
-; type 16 reg 0x102 extra 0x202c3030
+; type 16 reg 0x102 extra 0x30202c30
 ; ld2 [tcc__r2,0],tcc__r0
 lda.b [tcc__r2]
 sta.b tcc__r0
@@ -4327,7 +4327,7 @@ sta -1 + __plat_init_locals + 1,s
 rep #$20
 __local_130:
 ; load 0
-; type 17 reg 0x51f2 extra 0x30307830
+; type 17 reg 0x51f2 extra 0x202c3030
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -4369,7 +4369,7 @@ jmp.w __local_129
 ; gsym_addr t 89709 a 0 ind 89750
 __local_131:
 ; load 0
-; type 17 reg 0x51f2 extra 0x30307830
+; type 17 reg 0x51f2 extra 0x202c3030
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -4394,7 +4394,7 @@ jmp.w __local_130
 __local_129:
 ; gsym_addr t 89709 a 90366 ind 90366
 ; load 0
-; type 17 reg 0x51f2 extra 0x30307830
+; type 17 reg 0x51f2 extra 0x202c3030
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -4443,7 +4443,7 @@ clc
 adc #12
 tas
 ; load 0
-; type 17 reg 0x51f2 extra 0x30307830
+; type 17 reg 0x51f2 extra 0x202c3030
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -4687,7 +4687,7 @@ __local_134:
 ; gsym_addr t 94809 a 95148 ind 95148
 ; gtst finished; t 95073
 ; load 0
-; type 17 reg 0xf0 extra 0x30202c30
+; type 17 reg 0xf0 extra 0x7830202c
 ; ld1 #1,tcc__r0
 lda.w #1
 sta.b tcc__r0
@@ -4732,7 +4732,7 @@ brl __local_137
 +
 ; gtst finished; t 95853
 ; load 0
-; type 17 reg 0xf0 extra 0x30202c30
+; type 17 reg 0xf0 extra 0x7830202c
 ; ld1 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -4742,7 +4742,7 @@ jmp.w __local_138
 __local_137:
 ; gsym_addr t 95853 a 96219 ind 96219
 ; load 0
-; type 17 reg 0x1f2 extra 0x30307830
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -4794,7 +4794,7 @@ rep #$20
 __local_139:
 ; gsym_addr t 96736 a 97181 ind 97181
 ; load 0
-; type 17 reg 0x1f2 extra 0x30307830
+; type 17 reg 0x1f2 extra 0x2c303078
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -4888,7 +4888,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x5101 extra 0x30202c30
+; type 17 reg 0x5101 extra 0x7830202c
 ; ld1 [tcc__r1,0],tcc__r0
 lda.w #0
 sep #$20
@@ -4958,7 +4958,7 @@ sbc #__plat_draw_sprite_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x1f2 extra 0x2c30202c
+; type 17 reg 0x1f2 extra 0x30202c30
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -249
 lda.w #0
@@ -4970,7 +4970,7 @@ sta.b tcc__r0
 ; shl tcc__r0, #1
 asl.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30202c30
+; type 292 reg 0x2f0 extra 0x30783020
 ; ld512 #tccs_{WLA_FILENAME}_sprite_tile + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_sprite_tile
@@ -5026,7 +5026,7 @@ brl __local_141
 +
 ; gtst finished; t 101673
 ; load 0
-; type 17 reg 0x53f0 extra 0x30202c30
+; type 17 reg 0x53f0 extra 0x7830202c
 ; ld1 [tccs_{WLA_FILENAME}_current_oam + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -5317,7 +5317,7 @@ brl __local_150
 +
 ; gtst finished; t 107885
 ; load 0
-; type 0 reg 0x1f2 extra 0x50dfef20
+; type 0 reg 0x1f2 extra 0x13bff1e0
 ; ld2 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -4 + __plat_draw_sprite_locals + 1,s
@@ -5352,7 +5352,7 @@ brl __local_151
 +
 ; gtst finished; t 108542
 ; load 0
-; type 0 reg 0x1f2 extra 0x50dfef20
+; type 0 reg 0x1f2 extra 0x13bff1e0
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -6 + __plat_draw_sprite_locals + 1,s
@@ -5386,7 +5386,7 @@ brl __local_152
 +
 ; gtst finished; t 109171
 ; load 0
-; type 0 reg 0x1f2 extra 0x50dfef20
+; type 0 reg 0x1f2 extra 0x13bff1e0
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -6 + __plat_draw_sprite_locals + 1,s
@@ -5434,7 +5434,7 @@ jmp.w __local_155
 __local_154:
 ; gsym_addr t 110083 a 110316 ind 110316
 ; load 0
-; type 17 reg 0x53f0 extra 0x30202c30
+; type 17 reg 0x53f0 extra 0x7830202c
 ; ld1 [tccs_{WLA_FILENAME}_current_oam + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -5513,7 +5513,7 @@ clc
 adc #12
 tas
 ; load 0
-; type 17 reg 0x53f0 extra 0x30202c30
+; type 17 reg 0x53f0 extra 0x7830202c
 ; ld1 [tccs_{WLA_FILENAME}_current_oam + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -5698,7 +5698,7 @@ __local_159:
 lda.b tcc__r0
 sta -2 + __tccs_{WLA_FILENAME}_text_column_locals + 1,s
 ; load 0
-; type 0 reg 0x1f2 extra 0x50dff060
+; type 0 reg 0x1f2 extra 0x13bff320
 ; ld2 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -2 + __tccs_{WLA_FILENAME}_text_column_locals + 1,s
@@ -5754,7 +5754,7 @@ brl __local_160
 +
 ; gtst finished; t 116996
 ; load 0
-; type 17 reg 0xf0 extra 0x2c30202c
+; type 17 reg 0xf0 extra 0x30202c30
 ; ld1 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -6006,7 +6006,7 @@ jmp.w __local_169
 __local_168:
 ; gsym_addr t 121762 a 122437 ind 122437
 ; load 0
-; type 0 reg 0x101 extra 0x50dfe850
+; type 0 reg 0x101 extra 0x13bfeb10
 ; ld2 [tcc__r1,0],tcc__r0
 lda.b [tcc__r1]
 sta.b tcc__r0
@@ -6018,7 +6018,7 @@ __local_169:
 lda.b tcc__r0
 sta -2 + __tccs_{WLA_FILENAME}_text_row_locals + 1,s
 ; load 0
-; type 0 reg 0x1f2 extra 0x50dff060
+; type 0 reg 0x1f2 extra 0x13bff320
 ; ld2 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -2 + __tccs_{WLA_FILENAME}_text_row_locals + 1,s
@@ -6074,7 +6074,7 @@ brl __local_170
 +
 ; gtst finished; t 123737
 ; load 0
-; type 17 reg 0xf0 extra 0x2c30202c
+; type 17 reg 0xf0 extra 0x30202c30
 ; ld1 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -6184,7 +6184,7 @@ sbc #__maco_draw_text_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x53f0 extra 0xa0d2c30
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_text_count + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -6206,62 +6206,62 @@ bpl +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 0 t 0 v 5 r 126505 ind 126505
-; gsym_addr t 0 a 126546 ind 126546
+; gtst inv 0 t 0 v 5 r 126506 ind 126506
+; gsym_addr t 0 a 126547 ind 126547
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 0 v 243 r 126669 ind 126669
-; cmp op 0x95 inv 0 v 243 r 126669
+; gtst inv 0 t 0 v 243 r 126670 ind 126670
+; cmp op 0x95 inv 0 v 243 r 126670
 ; cmp ne
 beq +
-; gsym_addr t 0 a 126762 ind 126762
+; gsym_addr t 0 a 126763 ind 126763
 ; ERROR no jump found to patch
 brl __local_176
 +
-; gtst finished; t 126669
-; gtst inv 1 t 0 v 242 r 126873 ind 126873
+; gtst finished; t 126670
+; gtst inv 1 t 0 v 242 r 126874 ind 126874
 ; load 0
-; type 4 reg 0x1f2 extra 0xd3b7d39
+; type 4 reg 0x1f2 extra 0x46783020
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda 3 + __maco_draw_text_locals + 1,s
 sta.b tcc__r0
 lda 5 + __maco_draw_text_locals + 1,s
 sta.b tcc__r0h
-; gsym_addr t 0 a 127129 ind 127129
+; gsym_addr t 0 a 127131 ind 127131
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
 ora.b tcc__r0h
-; gtst inv 1 t 0 v 243 r 127267 ind 127267
-; cmp op 0x95 inv 1 v 243 r 127267
+; gtst inv 1 t 0 v 243 r 127269 ind 127269
+; cmp op 0x95 inv 1 v 243 r 127269
 ; cmp ne
 bne +
-; gsym_addr t 0 a 127360 ind 127360
+; gsym_addr t 0 a 127362 ind 127362
 ; ERROR no jump found to patch
 brl __local_177
 +
-; gtst finished; t 127267
-; gtst inv 0 t 126669 v 244 r 127471 ind 127471
-; VT_jmp r 127471 t 126669 ji 0 inv 0 vtop->c.i 127267
-; gtst finished; t 127267
-; gtst inv 1 t 0 v 244 r 127600 ind 127600
-; VT_jmp r 127600 t 0 ji 0 inv 1 vtop->c.i 127267
-; gjmp_addr 0 at 127693
+; gtst finished; t 127269
+; gtst inv 0 t 126670 v 244 r 127473 ind 127473
+; VT_jmp r 127473 t 126670 ji 0 inv 0 vtop->c.i 127269
+; gtst finished; t 127269
+; gtst inv 1 t 0 v 244 r 127602 ind 127602
+; VT_jmp r 127602 t 0 ji 0 inv 1 vtop->c.i 127269
+; gjmp_addr 0 at 127695
 jmp.w __local_178
-; gsym_addr t 127693 a 0 ind 127735
+; gsym_addr t 127695 a 0 ind 127737
 __local_176:
 __local_177:
-; gsym_addr t 127267 a 127771 ind 127771
-; gtst finished; t 127693
-; gjmp_addr 0 at 127838
+; gsym_addr t 127269 a 127773 ind 127773
+; gtst finished; t 127695
+; gjmp_addr 0 at 127840
 jmp.w __local_179
-; gsym_addr t 127838 a 0 ind 127880
+; gsym_addr t 127840 a 0 ind 127882
 __local_178:
-; gsym_addr t 127693 a 127916 ind 127916
+; gsym_addr t 127695 a 127918 ind 127918
 ; load 0
-; type 17 reg 0x53f0 extra 0xa0d2c30
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_text_count + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -6296,7 +6296,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r1
 ; load 0
-; type 292 reg 0x2f0 extra 0x30783020
+; type 292 reg 0x2f0 extra 0x2c303078
 ; ld192 #tccs_{WLA_FILENAME}_texts + 0, tcc__r0 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_texts
@@ -6318,7 +6318,7 @@ sta -4 + __maco_draw_text_locals + 1,s
 lda.b tcc__r0h
 sta -2 + __maco_draw_text_locals + 1,s
 ; load 0
-; type 4 reg 0x1f2 extra 0x46783020
+; type 4 reg 0x1f2 extra 0x2c344378
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __maco_draw_text_locals + 1,s
@@ -6326,7 +6326,7 @@ sta.b tcc__r0
 lda -2 + __maco_draw_text_locals + 1,s
 sta.b tcc__r0h
 ; load 1
-; type 4 reg 0x1f2 extra 0x7830202c
+; type 4 reg 0x1f2 extra 0x30307830
 ; ld4 [sp,3],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -247
 lda 3 + __maco_draw_text_locals + 1,s
@@ -6343,7 +6343,7 @@ iny
 iny
 sta.b [tcc__r0],y
 ; load 0
-; type 4 reg 0x1f2 extra 0x46783020
+; type 4 reg 0x1f2 extra 0x2c344378
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __maco_draw_text_locals + 1,s
@@ -6369,7 +6369,7 @@ lda.b tcc__r1
 sta.b [tcc__r0]
 rep #$20
 ; load 0
-; type 4 reg 0x1f2 extra 0x46783020
+; type 4 reg 0x1f2 extra 0x2c344378
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __maco_draw_text_locals + 1,s
@@ -6384,7 +6384,7 @@ lda.b tcc__r0
 adc.w #4
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0xf0 extra 0x30307830
+; type 0 reg 0xf0 extra 0x2c303078
 ; ld2 #0,tcc__r1
 lda.w #0
 sta.b tcc__r1
@@ -6393,7 +6393,7 @@ sta.b tcc__r1
 lda.b tcc__r1
 sta.b [tcc__r0]
 ; load 0
-; type 4 reg 0x1f2 extra 0x46783020
+; type 4 reg 0x1f2 extra 0x2c344378
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __maco_draw_text_locals + 1,s
@@ -6409,7 +6409,7 @@ adc.w #6
 sta.b tcc__r0
 ; ldpush before load type 0x0 reg 0x1f2
 ; load 1
-; type 0 reg 0x1f2 extra 0x202c3020
+; type 0 reg 0x1f2 extra 0x2c30202c
 ; ld2 [sp,7],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -243
 lda 7 + __maco_draw_text_locals + 1,s
@@ -6429,7 +6429,7 @@ jsr.l tccs_{WLA_FILENAME}_text_column
 ; add sp, #2
 pla
 ; load 1
-; type 4 reg 0x1f2 extra 0x620
+; type 4 reg 0x1f2 extra 0x621
 ; ld4 [sp,-8],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -8 + __maco_draw_text_locals + 1,s
@@ -6443,7 +6443,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 4 reg 0x1f2 extra 0x46783020
+; type 4 reg 0x1f2 extra 0x2c344378
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -4 + __maco_draw_text_locals + 1,s
@@ -6459,7 +6459,7 @@ adc.w #7
 sta.b tcc__r0
 ; ldpush before load type 0x0 reg 0x1f2
 ; load 1
-; type 0 reg 0x1f2 extra 0x202c3020
+; type 0 reg 0x1f2 extra 0x2c30202c
 ; ld2 [sp,9],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -237
 lda 9 + __maco_draw_text_locals + 1,s
@@ -6479,7 +6479,7 @@ jsr.l tccs_{WLA_FILENAME}_text_row
 ; add sp, #2
 pla
 ; load 1
-; type 4 reg 0x1f2 extra 0x620
+; type 4 reg 0x1f2 extra 0x621
 ; ld4 [sp,-12],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __maco_draw_text_locals + 1,s
@@ -6493,7 +6493,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 __local_179:
-; gsym_addr t 127838 a 133573 ind 133573
+; gsym_addr t 127840 a 133576 ind 133576
 ; add sp, #__maco_draw_text_locals
 .ifgr __maco_draw_text_locals 0
 tsa
@@ -6516,7 +6516,7 @@ sbc #__maco_draw_int_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x53f0 extra 0xa0d2c30
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_text_count + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -6538,27 +6538,27 @@ bpl +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 134257 ind 134257
-; gsym_addr t 0 a 134298 ind 134298
+; gtst inv 1 t 0 v 5 r 134261 ind 134261
+; gsym_addr t 0 a 134302 ind 134302
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 134421 ind 134421
-; cmp op 0x95 inv 1 v 243 r 134421
+; gtst inv 1 t 0 v 243 r 134425 ind 134425
+; cmp op 0x95 inv 1 v 243 r 134425
 ; cmp ne
 bne +
-; gsym_addr t 0 a 134514 ind 134514
+; gsym_addr t 0 a 134518 ind 134518
 ; ERROR no jump found to patch
 brl __local_180
 +
-; gtst finished; t 134421
-; gjmp_addr 0 at 134625
+; gtst finished; t 134425
+; gjmp_addr 0 at 134629
 jmp.w __local_181
-; gsym_addr t 134625 a 0 ind 134667
+; gsym_addr t 134629 a 0 ind 134671
 __local_180:
-; gsym_addr t 134421 a 134703 ind 134703
+; gsym_addr t 134425 a 134707 ind 134707
 ; load 0
-; type 17 reg 0x53f0 extra 0xa0d2c30
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_text_count + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -6593,7 +6593,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r1
 ; load 0
-; type 292 reg 0x2f0 extra 0x30783020
+; type 292 reg 0x2f0 extra 0x2c303078
 ; ld192 #tccs_{WLA_FILENAME}_texts + 0, tcc__r0 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_texts
@@ -6615,7 +6615,7 @@ sta -4 + __maco_draw_int_locals + 1,s
 lda.b tcc__r0h
 sta -2 + __maco_draw_int_locals + 1,s
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __maco_draw_int_locals + 1,s
@@ -6623,7 +6623,7 @@ sta.b tcc__r0
 lda -2 + __maco_draw_int_locals + 1,s
 sta.b tcc__r0h
 ; load 1
-; type 4 reg 0xf0 extra 0x7830202c
+; type 4 reg 0xf0 extra 0x30307830
 ; ld4 #0,tcc__r1
 lda.w #0
 sta.b tcc__r1
@@ -6639,7 +6639,7 @@ iny
 iny
 sta.b [tcc__r0],y
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __maco_draw_int_locals + 1,s
@@ -6665,7 +6665,7 @@ lda.b tcc__r1
 sta.b [tcc__r0]
 rep #$20
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __maco_draw_int_locals + 1,s
@@ -6680,7 +6680,7 @@ lda.b tcc__r0
 adc.w #4
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0x1f2 extra 0x30307830
+; type 0 reg 0x1f2 extra 0x2c303078
 ; ld2 [sp,3],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -247
 lda 3 + __maco_draw_int_locals + 1,s
@@ -6690,7 +6690,7 @@ sta.b tcc__r1
 lda.b tcc__r1
 sta.b [tcc__r0]
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -4 + __maco_draw_int_locals + 1,s
@@ -6706,7 +6706,7 @@ adc.w #6
 sta.b tcc__r0
 ; ldpush before load type 0x0 reg 0x1f2
 ; load 1
-; type 0 reg 0x1f2 extra 0x202c3020
+; type 0 reg 0x1f2 extra 0x2c30202c
 ; ld2 [sp,5],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -245
 lda 5 + __maco_draw_int_locals + 1,s
@@ -6726,7 +6726,7 @@ jsr.l tccs_{WLA_FILENAME}_text_column
 ; add sp, #2
 pla
 ; load 1
-; type 4 reg 0x1f2 extra 0x620
+; type 4 reg 0x1f2 extra 0x621
 ; ld4 [sp,-8],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -8 + __maco_draw_int_locals + 1,s
@@ -6740,7 +6740,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,-4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -4 + __maco_draw_int_locals + 1,s
@@ -6756,7 +6756,7 @@ adc.w #7
 sta.b tcc__r0
 ; ldpush before load type 0x0 reg 0x1f2
 ; load 1
-; type 0 reg 0x1f2 extra 0x202c3020
+; type 0 reg 0x1f2 extra 0x2c30202c
 ; ld2 [sp,7],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -239
 lda 7 + __maco_draw_int_locals + 1,s
@@ -6776,7 +6776,7 @@ jsr.l tccs_{WLA_FILENAME}_text_row
 ; add sp, #2
 pla
 ; load 1
-; type 4 reg 0x1f2 extra 0x620
+; type 4 reg 0x1f2 extra 0x621
 ; ld4 [sp,-12],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __maco_draw_int_locals + 1,s
@@ -6790,7 +6790,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 __local_181:
-; gsym_addr t 134625 a 140308 ind 140308
+; gsym_addr t 134629 a 140313 ind 140313
 ; add sp, #__maco_draw_int_locals
 .ifgr __maco_draw_int_locals 0
 tsa
@@ -6813,7 +6813,7 @@ sbc #__tccs_{WLA_FILENAME}_write_text_locals
 tas
 .endif
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -6838,7 +6838,7 @@ sta -12 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 lda.b tcc__r1h
 sta -10 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -237
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -6853,7 +6853,7 @@ lda.b tcc__r0
 adc.w #7
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x5100 extra 0x202c3030
+; type 17 reg 0x5100 extra 0x7830202c
 ; ld1 [tcc__r0,0],tcc__r1
 lda.w #0
 sep #$20
@@ -6871,7 +6871,7 @@ bne -
 +
 sta.b tcc__r1
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -237
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -6886,7 +6886,7 @@ lda.b tcc__r0
 adc.w #6
 sta.b tcc__r0
 ; load 2
-; type 17 reg 0x5100 extra 0x2c303078
+; type 17 reg 0x5100 extra 0x202c3030
 ; ld1 [tcc__r0,0],tcc__r2
 lda.w #0
 sep #$20
@@ -6906,7 +6906,7 @@ sta.b tcc__r1
 lda.b tcc__r1
 sta -14 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -236
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -6948,7 +6948,7 @@ lda.b tcc__r0
 sta -16 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 rep #$20
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -235
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -6962,30 +6962,30 @@ clc
 lda.b tcc__r0
 adc.w #8
 sta.b tcc__r0
-; gtst inv 1 t 0 v 0 r 144340 ind 144340
+; gtst inv 1 t 0 v 0 r 144345 ind 144345
 ; load 1
-; type 17 reg 0x5100 extra 0x7830202c
+; type 17 reg 0x5100 extra 0x30783020
 ; ld1 [tcc__r0,0],tcc__r1
 lda.w #0
 sep #$20
 lda.b [tcc__r0]
 rep #$20
 sta.b tcc__r1
-; gsym_addr t 0 a 144511 ind 144511
+; gsym_addr t 0 a 144516 ind 144516
 ; ERROR no jump found to patch
 ; tcc__r1 to compare reg
 lda.b tcc__r1 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 144634 ind 144634
-; cmp op 0x95 inv 1 v 243 r 144634
+; gtst inv 1 t 0 v 243 r 144639 ind 144639
+; cmp op 0x95 inv 1 v 243 r 144639
 ; cmp ne
 bne +
-; gsym_addr t 0 a 144727 ind 144727
+; gsym_addr t 0 a 144732 ind 144732
 ; ERROR no jump found to patch
 brl __local_182
 +
-; gtst finished; t 144634
+; gtst finished; t 144639
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -233
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7019,22 +7019,22 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 145471 ind 145471
-; gsym_addr t 0 a 145512 ind 145512
+; gtst inv 1 t 0 v 5 r 145476 ind 145476
+; gsym_addr t 0 a 145517 ind 145517
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 145635 ind 145635
-; cmp op 0x95 inv 1 v 243 r 145635
+; gtst inv 1 t 0 v 243 r 145640 ind 145640
+; cmp op 0x95 inv 1 v 243 r 145640
 ; cmp ne
 bne +
-; gsym_addr t 0 a 145728 ind 145728
+; gsym_addr t 0 a 145733 ind 145733
 ; ERROR no jump found to patch
 brl __local_183
 +
-; gtst finished; t 145635
+; gtst finished; t 145640
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -233
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7049,12 +7049,12 @@ lda.b tcc__r0
 adc.w #4
 sta.b tcc__r0
 ; load 1
-; type 0 reg 0xf0 extra 0x238e3
+; type 0 reg 0xf0 extra 0x238e8
 ; ld2 #0,tcc__r1
 lda.w #0
 sta.b tcc__r1
 ; load 2
-; type 0 reg 0x100 extra 0x238e3
+; type 0 reg 0x100 extra 0x238e8
 ; ld2 [tcc__r0,0],tcc__r2
 lda.b [tcc__r0]
 sta.b tcc__r2
@@ -7065,13 +7065,13 @@ sec
 lda.b tcc__r1
 sbc.b tcc__r2
 sta.b tcc__r1
-; gjmp_addr 0 at 146584
+; gjmp_addr 0 at 146589
 jmp.w __local_184
-; gsym_addr t 146584 a 0 ind 146626
+; gsym_addr t 146589 a 0 ind 146631
 __local_183:
-; gsym_addr t 145635 a 146662 ind 146662
+; gsym_addr t 145640 a 146667 ind 146667
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -233
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7090,13 +7090,13 @@ sta.b tcc__r0
 ; ld2 [tcc__r0,0],tcc__r1
 lda.b [tcc__r0]
 sta.b tcc__r1
-; gjmp_addr 0 at 147202
+; gjmp_addr 0 at 147207
 jmp.w __local_185
-; gsym_addr t 147202 a 0 ind 147244
+; gsym_addr t 147207 a 0 ind 147249
 __local_184:
-; gsym_addr t 146584 a 147280 ind 147280
+; gsym_addr t 146589 a 147285 ind 147285
 __local_185:
-; gsym_addr t 147202 a 147321 ind 147321
+; gsym_addr t 147207 a 147326 ind 147326
 ; store r 0x1 fr 0x1f2 ft 0x10 fc 0xffffffee
 ; st2 tcc__r1, [sp,-18]
 ; stack adjust: fc + disp - loc - 256 -254
@@ -7115,7 +7115,7 @@ lda.b tcc__r0
 sta -19 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 rep #$20
 ; load 0
-; type 36 reg 0xf2 extra 0x32783020
+; type 36 reg 0xf2 extra 0x2c344678
 ; ld8 #(sp) + -8,tcc__r0 (fr 0xf2 ft 0x24 fc 0xfffffff8)
 stz.b tcc__r0h
 tsa
@@ -7142,7 +7142,7 @@ sta.b [tcc__r0]
 rep #$20
 __local_186:
 ; load 0
-; type 17 reg 0x51f2 extra 0x2c433678
+; type 17 reg 0x51f2 extra 0x63616d20
 ; ld1 [sp,-19],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -7169,7 +7169,7 @@ lda.b tcc__r0
 and.w #255
 sta.b tcc__r0
 ; load 1
-; type 36 reg 0xf2 extra 0x32783020
+; type 36 reg 0xf2 extra 0x2c344678
 ; ld8 #(sp) + -8,tcc__r1 (fr 0xf2 ft 0x24 fc 0xfffffff8)
 stz.b tcc__r1h
 tsa
@@ -7184,7 +7184,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dfee8c
+; type 16 reg 0x1f2 extra 0x13bff14c
 ; ld2 [sp,-18],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -253
 lda -18 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7226,7 +7226,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dfece0
+; type 16 reg 0x1f2 extra 0x13bfefa0
 ; ld2 [sp,-18],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -253
 lda -18 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7243,33 +7243,33 @@ sta.b tcc__r0
 ; stack adjust: fc + disp - loc - 256 -253
 lda.b tcc__r0
 sta -18 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
-; gsym_addr t 0 a 150673 ind 150673
+; gsym_addr t 0 a 150678 ind 150678
 ; ERROR no jump found to patch
-; gtst inv 0 t 0 v 242 r 150740 ind 150740
+; gtst inv 0 t 0 v 242 r 150745 ind 150745
 ; load 0
-; type 16 reg 0x1f2 extra 0x38783020
+; type 16 reg 0x1f2 extra 0x2c433678
 ; ld2 [sp,-18],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -253
 lda -18 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 sta.b tcc__r0
-; gsym_addr t 0 a 150965 ind 150965
+; gsym_addr t 0 a 150970 ind 150970
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 0 t 0 v 243 r 151088 ind 151088
-; cmp op 0x95 inv 0 v 243 r 151088
+; gtst inv 0 t 0 v 243 r 151093 ind 151093
+; cmp op 0x95 inv 0 v 243 r 151093
 ; cmp ne
 beq +
-; gsym_addr t 0 a 151181 ind 151181
+; gsym_addr t 0 a 151186 ind 151186
 ; ERROR no jump found to patch
 brl __local_186
 +
-; gtst finished; t 151088
-; gsym_addr t 151088 a 148376 ind 151292
-; gsym_addr t 0 a 151333 ind 151333
+; gtst finished; t 151093
+; gsym_addr t 151093 a 148381 ind 151297
+; gsym_addr t 0 a 151338 ind 151338
 ; ERROR no jump found to patch
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c383478
+; type 4 reg 0x1f2 extra 0x30202c43
 ; ld4 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -232
 lda 3 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7303,22 +7303,22 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 152033 ind 152033
-; gsym_addr t 0 a 152074 ind 152074
+; gtst inv 1 t 0 v 5 r 152038 ind 152038
+; gsym_addr t 0 a 152079 ind 152079
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 152197 ind 152197
-; cmp op 0x95 inv 1 v 243 r 152197
+; gtst inv 1 t 0 v 243 r 152202 ind 152202
+; cmp op 0x95 inv 1 v 243 r 152202
 ; cmp ne
 bne +
-; gsym_addr t 0 a 152290 ind 152290
+; gsym_addr t 0 a 152295 ind 152295
 ; ERROR no jump found to patch
 brl __local_187
 +
-; gtst finished; t 152197
+; gtst finished; t 152202
 ; load 0
-; type 17 reg 0x51f2 extra 0x2c433678
+; type 17 reg 0x51f2 extra 0x63616d20
 ; ld1 [sp,-19],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -7345,7 +7345,7 @@ lda.b tcc__r0
 and.w #255
 sta.b tcc__r0
 ; load 1
-; type 36 reg 0xf2 extra 0x32783020
+; type 36 reg 0xf2 extra 0x2c344678
 ; ld8 #(sp) + -8,tcc__r1 (fr 0xf2 ft 0x24 fc 0xfffffff8)
 stz.b tcc__r1h
 tsa
@@ -7371,9 +7371,9 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 __local_187:
-; gsym_addr t 152197 a 153670 ind 153670
+; gsym_addr t 152202 a 153675 ind 153675
 ; load 0
-; type 17 reg 0x51f2 extra 0x2c433678
+; type 17 reg 0x51f2 extra 0x63616d20
 ; ld1 [sp,-19],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -7382,7 +7382,7 @@ lda -19 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 36 reg 0xf2 extra 0x32783020
+; type 36 reg 0xf2 extra 0x2c344678
 ; ld8 #(sp) + -8,tcc__r1 (fr 0xf2 ft 0x24 fc 0xfffffff8)
 stz.b tcc__r1h
 tsa
@@ -7404,19 +7404,19 @@ sta -12 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 lda.b tcc__r1h
 sta -10 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 __local_182:
-; gsym_addr t 144634 a 154532 ind 154532
+; gsym_addr t 144639 a 154537 ind 154537
 __local_195:
 ; load 0
-; type 4 reg 0x1f2 extra 0x30202c46
+; type 4 reg 0x1f2 extra 0x46783020
 ; ld4 [sp,-12],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda -12 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 sta.b tcc__r0
 lda -10 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 sta.b tcc__r0h
-; gtst inv 1 t 0 v 0 r 154825 ind 154825
+; gtst inv 1 t 0 v 0 r 154830 ind 154830
 ; load 1
-; type 1 reg 0x1100 extra 0x2c344678
+; type 1 reg 0x1100 extra 0x30202c46
 ; ld1 [tcc__r0,0],tcc__r1
 lda.w #0
 sep #$20
@@ -7428,21 +7428,21 @@ bpl +
 ora.w #$ff00
 +
 sta.b tcc__r1
-; gsym_addr t 0 a 155024 ind 155024
+; gsym_addr t 0 a 155029 ind 155029
 ; ERROR no jump found to patch
 ; tcc__r1 to compare reg
 lda.b tcc__r1 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 155147 ind 155147
-; cmp op 0x95 inv 1 v 243 r 155147
+; gtst inv 1 t 0 v 243 r 155152 ind 155152
+; cmp op 0x95 inv 1 v 243 r 155152
 ; cmp ne
 bne +
-; gsym_addr t 0 a 155240 ind 155240
+; gsym_addr t 0 a 155245 ind 155245
 ; ERROR no jump found to patch
 brl __local_188
 +
-; gtst finished; t 155147
+; gtst finished; t 155152
 ; load 0
-; type 17 reg 0x51f2 extra 0x2c463878
+; type 17 reg 0x51f2 extra 0x30202c46
 ; ld1 [sp,-15],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -7465,24 +7465,24 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 155147 v 5 r 155697 ind 155697
-; gsym_addr t 155147 a 155743 ind 155743
+; gtst inv 1 t 155152 v 5 r 155702 ind 155702
+; gsym_addr t 155152 a 155748 ind 155748
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 155147 v 243 r 155840 ind 155840
-; cmp op 0x95 inv 1 v 243 r 155840
+; gtst inv 1 t 155152 v 243 r 155845 ind 155845
+; cmp op 0x95 inv 1 v 243 r 155845
 ; cmp ne
 bne +
 __local_188:
-; gsym_addr t 155147 a 155938 ind 155938
+; gsym_addr t 155152 a 155943 ind 155943
 brl __local_189
 +
-; gtst finished; t 155840
-; gtst inv 1 t 0 v 245 r 156023 ind 156023
-; VT_jmp r 156023 t 0 ji 1 inv 1 vtop->c.i 155840
-; gtst finished; t 155840
+; gtst finished; t 155845
+; gtst inv 1 t 0 v 245 r 156028 ind 156028
+; VT_jmp r 156028 t 0 ji 1 inv 1 vtop->c.i 155845
+; gtst finished; t 155845
 ; load 0
-; type 4 reg 0x1f2 extra 0x30202c46
+; type 4 reg 0x1f2 extra 0x46783020
 ; ld4 [sp,-12],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -246
 lda -12 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7508,7 +7508,7 @@ sta -12 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 lda.b tcc__r0h
 sta -10 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 ; load 0
-; type 1 reg 0x1101 extra 0x2c344678
+; type 1 reg 0x1101 extra 0x30202c46
 ; ld1 [tcc__r1,0],tcc__r0
 lda.w #0
 sep #$20
@@ -7535,7 +7535,7 @@ lda.b tcc__r0
 sta -20 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 rep #$20
 ; load 0
-; type 16 reg 0x1f2 extra 0x46783020
+; type 16 reg 0x1f2 extra 0x2c463878
 ; ld2 [sp,-14],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -248
 lda -14 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7560,7 +7560,7 @@ sta -14 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 ; shl tcc__r1, #1
 asl.b tcc__r1
 ; load 0
-; type 292 reg 0x2f0 extra 0x30307830
+; type 292 reg 0x2f0 extra 0x2c303078
 ; ld1792 #tccs_{WLA_FILENAME}_text_map + 0, tcc__r0 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_text_map
@@ -7575,7 +7575,7 @@ lda.b tcc__r0
 adc.b tcc__r1
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x51f2 extra 0x38783020
+; type 17 reg 0x51f2 extra 0x2c433678
 ; ld1 [sp,-20],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -7607,22 +7607,22 @@ lda.b tcc__r0
 sta -24 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 lda.b tcc__r0h
 sta -22 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
-; gtst inv 1 t 0 v 5 r 159143 ind 159143
-; gsym_addr t 0 a 159184 ind 159184
+; gtst inv 1 t 0 v 5 r 159148 ind 159148
+; gsym_addr t 0 a 159189 ind 159189
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 159307 ind 159307
-; cmp op 0x95 inv 1 v 243 r 159307
+; gtst inv 1 t 0 v 243 r 159312 ind 159312
+; cmp op 0x95 inv 1 v 243 r 159312
 ; cmp ne
 bne +
-; gsym_addr t 0 a 159400 ind 159400
+; gsym_addr t 0 a 159405 ind 159405
 ; ERROR no jump found to patch
 brl __local_190
 +
-; gtst finished; t 159307
+; gtst finished; t 159312
 ; load 0
-; type 17 reg 0x51f2 extra 0x38783020
+; type 17 reg 0x51f2 extra 0x2c433678
 ; ld1 [sp,-20],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -7645,45 +7645,45 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 159307 v 5 r 159859 ind 159859
-; gsym_addr t 159307 a 159905 ind 159905
+; gtst inv 1 t 159312 v 5 r 159864 ind 159864
+; gsym_addr t 159312 a 159910 ind 159910
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 159307 v 243 r 160002 ind 160002
-; cmp op 0x95 inv 1 v 243 r 160002
+; gtst inv 1 t 159312 v 243 r 160007 ind 160007
+; cmp op 0x95 inv 1 v 243 r 160007
 ; cmp ne
 bne +
 __local_190:
-; gsym_addr t 159307 a 160100 ind 160100
+; gsym_addr t 159312 a 160105 ind 160105
 brl __local_191
 +
-; gtst finished; t 160002
+; gtst finished; t 160007
 ; load 0
 ; type 0 reg 0xf5 extra 0x0
-; jmpr(i) v 0xf5 r 0x0 fc 0x27102
+; jmpr(i) v 0xf5 r 0x0 fc 0x27107
 lda #1
 bra +
 __local_191:
-; gsym_addr t 160002 a 160269 ind 160269
+; gsym_addr t 160007 a 160274 ind 160274
 lda #0
 +
 sta.b tcc__r0
-; gtst inv 1 t 0 v 0 r 160333 ind 160333
-; gsym_addr t 0 a 160374 ind 160374
+; gtst inv 1 t 0 v 0 r 160338 ind 160338
+; gsym_addr t 0 a 160379 ind 160379
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 160497 ind 160497
-; cmp op 0x95 inv 1 v 243 r 160497
+; gtst inv 1 t 0 v 243 r 160502 ind 160502
+; cmp op 0x95 inv 1 v 243 r 160502
 ; cmp ne
 bne +
-; gsym_addr t 0 a 160590 ind 160590
+; gsym_addr t 0 a 160595 ind 160595
 ; ERROR no jump found to patch
 brl __local_192
 +
-; gtst finished; t 160497
+; gtst finished; t 160502
 ; load 0
-; type 17 reg 0x51f2 extra 0x38783020
+; type 17 reg 0x51f2 extra 0x2c433678
 ; ld1 [sp,-20],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -7698,25 +7698,25 @@ sta.b tcc__r0
 lda.b tcc__r0
 ora.w #8192
 sta.b tcc__r0
-; gjmp_addr 0 at 161078
+; gjmp_addr 0 at 161083
 jmp.w __local_193
-; gsym_addr t 161078 a 0 ind 161120
+; gsym_addr t 161083 a 0 ind 161125
 __local_192:
-; gsym_addr t 160497 a 161156 ind 161156
+; gsym_addr t 160502 a 161161 ind 161161
 ; load 0
-; type 16 reg 0xf0 extra 0x50dfe820
+; type 16 reg 0xf0 extra 0x13bfeae0
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
-; gjmp_addr 0 at 161282
+; gjmp_addr 0 at 161287
 jmp.w __local_194
-; gsym_addr t 161282 a 0 ind 161324
+; gsym_addr t 161287 a 0 ind 161329
 __local_193:
-; gsym_addr t 161078 a 161360 ind 161360
+; gsym_addr t 161083 a 161365 ind 161365
 __local_194:
-; gsym_addr t 161282 a 161401 ind 161401
+; gsym_addr t 161287 a 161406 ind 161406
 ; load 1
-; type 4 reg 0x1f2 extra 0x5fa
+; type 4 reg 0x1f2 extra 0x5fb
 ; ld4 [sp,-24],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -24 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
@@ -7728,7 +7728,7 @@ sta.b tcc__r1h
 lda.b tcc__r0
 sta.b [tcc__r1]
 ; load 0
-; type 17 reg 0x51f2 extra 0x2c463878
+; type 17 reg 0x51f2 extra 0x30202c46
 ; ld1 [sp,-15],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -245
 lda.w #0
@@ -7748,7 +7748,7 @@ lda.b tcc__r0
 sta -15 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 rep #$20
 ; load 0
-; type 17 reg 0x51f2 extra 0x30202c46
+; type 17 reg 0x51f2 extra 0x38783020
 ; ld1 [sp,-16],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -246
 lda.w #0
@@ -7767,15 +7767,15 @@ sep #$20
 lda.b tcc__r0
 sta -16 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 rep #$20
-; gjmp_addr 154573 at 162883
+; gjmp_addr 154578 at 162888
 jmp.w __local_195
-; gsym_addr t 162883 a 154573 ind 162930
+; gsym_addr t 162888 a 154578 ind 162935
 __local_189:
-; gsym_addr t 155840 a 162971 ind 162971
-; gsym_addr t 0 a 154573 ind 163012
+; gsym_addr t 155845 a 162976 ind 162976
+; gsym_addr t 0 a 154578 ind 163017
 ; ERROR no jump found to patch
 ; load 0
-; type 17 reg 0x51f2 extra 0x2c344378
+; type 17 reg 0x51f2 extra 0x30202c43
 ; ld1 [sp,-16],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -246
 lda.w #0
@@ -7783,11 +7783,11 @@ sep #$20
 lda -16 + __tccs_{WLA_FILENAME}_write_text_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gjmp_addr 0 at 163289
+; gjmp_addr 0 at 163294
 jmp.w __local_196
-; gsym_addr t 163289 a 0 ind 163331
+; gsym_addr t 163294 a 0 ind 163336
 __local_196:
-; gsym_addr t 163289 a 163367 ind 163367
+; gsym_addr t 163294 a 163372 ind 163372
 ; add sp, #__tccs_{WLA_FILENAME}_write_text_locals
 .ifgr __tccs_{WLA_FILENAME}_write_text_locals 0
 tsa
@@ -7810,7 +7810,7 @@ sbc #__tccs_{WLA_FILENAME}_commit_text_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x53f0 extra 0xa0d2c30
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_text_count + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -7818,7 +7818,7 @@ lda.l tccs_{WLA_FILENAME}_text_count + 0
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x53f0 extra 0x30783020
+; type 17 reg 0x53f0 extra 0x30307830
 ; ld1 [tccs_{WLA_FILENAME}_shown_count + 0], tcc__r1
 lda.w #0
 sep #$20
@@ -7856,9 +7856,9 @@ lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 __local_200:
-; gtst inv 1 t 0 v 242 r 164853 ind 164853
+; gtst inv 1 t 0 v 242 r 164859 ind 164859
 ; load 0
-; type 17 reg 0x51f2 extra 0x2c344678
+; type 17 reg 0x51f2 extra 0x30202c46
 ; ld1 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda.w #0
@@ -7866,21 +7866,21 @@ sep #$20
 lda -2 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 165105 ind 165105
+; gsym_addr t 0 a 165111 ind 165111
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 165228 ind 165228
-; cmp op 0x95 inv 1 v 243 r 165228
+; gtst inv 1 t 0 v 243 r 165234 ind 165234
+; cmp op 0x95 inv 1 v 243 r 165234
 ; cmp ne
 bne +
-; gsym_addr t 0 a 165321 ind 165321
+; gsym_addr t 0 a 165327 ind 165327
 ; ERROR no jump found to patch
 brl __local_197
 +
-; gtst finished; t 165228
+; gtst finished; t 165234
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -7889,7 +7889,7 @@ lda -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x53f0 extra 0xa0d2c30
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_text_count + 0], tcc__r1
 lda.w #0
 sep #$20
@@ -7911,28 +7911,28 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 165228 v 5 r 165965 ind 165965
-; gsym_addr t 165228 a 166011 ind 166011
+; gtst inv 1 t 165234 v 5 r 165972 ind 165972
+; gsym_addr t 165234 a 166018 ind 166018
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 165228 v 243 r 166108 ind 166108
-; cmp op 0x95 inv 1 v 243 r 166108
+; gtst inv 1 t 165234 v 243 r 166115 ind 166115
+; cmp op 0x95 inv 1 v 243 r 166115
 ; cmp ne
 bne +
 __local_197:
-; gsym_addr t 165228 a 166206 ind 166206
+; gsym_addr t 165234 a 166213 ind 166213
 brl __local_198
 +
-; gtst finished; t 166108
-; gtst inv 1 t 0 v 245 r 166291 ind 166291
-; VT_jmp r 166291 t 0 ji 1 inv 1 vtop->c.i 166108
-; gtst finished; t 166108
-; gjmp_addr 0 at 166410
+; gtst finished; t 166115
+; gtst inv 1 t 0 v 245 r 166298 ind 166298
+; VT_jmp r 166298 t 0 ji 1 inv 1 vtop->c.i 166115
+; gtst finished; t 166115
+; gjmp_addr 0 at 166417
 jmp.w __local_199
-; gsym_addr t 166410 a 0 ind 166452
+; gsym_addr t 166417 a 0 ind 166459
 __local_207:
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -7951,13 +7951,13 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
-; gjmp_addr 164853 at 167031
+; gjmp_addr 164859 at 167038
 jmp.w __local_200
-; gsym_addr t 167031 a 164853 ind 167078
+; gsym_addr t 167038 a 164859 ind 167085
 __local_199:
-; gsym_addr t 166410 a 167119 ind 167119
+; gsym_addr t 166417 a 167126 ind 167126
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -247
 lda.w #0
@@ -7976,7 +7976,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30783020
+; type 292 reg 0x2f0 extra 0x2c303078
 ; ld192 #tccs_{WLA_FILENAME}_texts + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_texts
@@ -7998,7 +7998,7 @@ sta -8 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 lda.b tcc__r1h
 sta -6 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8017,7 +8017,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x202c3030
+; type 292 reg 0x2f0 extra 0xa0d2c30
 ; ld192 #tccs_{WLA_FILENAME}_shown + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_shown
@@ -8039,7 +8039,7 @@ sta -12 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 lda.b tcc__r1h
 sta -10 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c463878
+; type 4 reg 0x1f2 extra 0x30202c46
 ; ld4 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -8 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8047,7 +8047,7 @@ sta.b tcc__r0
 lda -6 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 sta.b tcc__r0h
 ; load 1
-; type 4 reg 0x1f2 extra 0x2c433678
+; type 4 reg 0x1f2 extra 0x63616d20
 ; ld4 [sp,-12],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8075,22 +8075,22 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 0 t 0 v 5 r 170020 ind 170020
-; gsym_addr t 0 a 170061 ind 170061
+; gtst inv 0 t 0 v 5 r 170026 ind 170026
+; gsym_addr t 0 a 170067 ind 170067
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 0 v 243 r 170184 ind 170184
-; cmp op 0x95 inv 0 v 243 r 170184
+; gtst inv 0 t 0 v 243 r 170190 ind 170190
+; cmp op 0x95 inv 0 v 243 r 170190
 ; cmp ne
 beq +
-; gsym_addr t 0 a 170277 ind 170277
+; gsym_addr t 0 a 170283 ind 170283
 ; ERROR no jump found to patch
 brl __local_201
 +
-; gtst finished; t 170184
+; gtst finished; t 170190
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c463878
+; type 4 reg 0x1f2 extra 0x30202c46
 ; ld4 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -8 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8105,7 +8105,7 @@ lda.b tcc__r0
 adc.w #4
 sta.b tcc__r0
 ; load 1
-; type 4 reg 0x1f2 extra 0x2c433678
+; type 4 reg 0x1f2 extra 0x63616d20
 ; ld4 [sp,-12],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8140,21 +8140,21 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 0 t 170184 v 5 r 171526 ind 171526
-; gsym_addr t 170184 a 171572 ind 171572
+; gtst inv 0 t 170190 v 5 r 171532 ind 171532
+; gsym_addr t 170190 a 171578 ind 171578
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 170184 v 243 r 171669 ind 171669
-; cmp op 0x95 inv 0 v 243 r 171669
+; gtst inv 0 t 170190 v 243 r 171675 ind 171675
+; cmp op 0x95 inv 0 v 243 r 171675
 ; cmp ne
 beq +
 __local_201:
-; gsym_addr t 170184 a 171767 ind 171767
+; gsym_addr t 170190 a 171773 ind 171773
 brl __local_202
 +
-; gtst finished; t 171669
+; gtst finished; t 171675
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c463878
+; type 4 reg 0x1f2 extra 0x30202c46
 ; ld4 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -8 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8169,7 +8169,7 @@ lda.b tcc__r0
 adc.w #6
 sta.b tcc__r0
 ; load 1
-; type 4 reg 0x1f2 extra 0x2c433678
+; type 4 reg 0x1f2 extra 0x63616d20
 ; ld4 [sp,-12],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8182,76 +8182,6 @@ sta.b tcc__r1h
 clc
 lda.b tcc__r1
 adc.w #6
-sta.b tcc__r1
-; load 2
-; type 17 reg 0x5100 extra 0x2c303078
-; ld1 [tcc__r0,0],tcc__r2
-lda.w #0
-sep #$20
-lda.b [tcc__r0]
-rep #$20
-sta.b tcc__r2
-; load 0
-; type 17 reg 0x5101 extra 0x2c303078
-; ld1 [tcc__r1,0],tcc__r0
-lda.w #0
-sep #$20
-lda.b [tcc__r1]
-rep #$20
-sta.b tcc__r0
-; gen_opi len 2 op 0x95
-; cmpr(n)eq tcc__r2, tcc__r0
-ldx #1
-lda.b tcc__r2
-sec
-sbc.b tcc__r0
-tay
-bne +
-dex
-+
-stx.b tcc__r5
-; gtst inv 0 t 171669 v 5 r 173061 ind 173061
-; gsym_addr t 171669 a 173107 ind 173107
-; tcc__r5 to compare reg
-lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 171669 v 243 r 173204 ind 173204
-; cmp op 0x95 inv 0 v 243 r 173204
-; cmp ne
-beq +
-__local_202:
-; gsym_addr t 171669 a 173302 ind 173302
-brl __local_203
-+
-; gtst finished; t 173204
-; load 0
-; type 4 reg 0x1f2 extra 0x2c463878
-; ld4 [sp,-8],tcc__r0
-; stack adjust: fc + disp - loc - 256 -250
-lda -8 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
-sta.b tcc__r0
-lda -6 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
-sta.b tcc__r0h
-; gen_opi len 2 op +
-; adc tcc__r240 (0xf0), tcc__r0 (0x0) (fr type 0x4 c -8 r type 0x0)
-; length xxy 4 vtop->type 0x4
-clc
-lda.b tcc__r0
-adc.w #7
-sta.b tcc__r0
-; load 1
-; type 4 reg 0x1f2 extra 0x2c433678
-; ld4 [sp,-12],tcc__r1
-; stack adjust: fc + disp - loc - 256 -254
-lda -12 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
-sta.b tcc__r1
-lda -10 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
-sta.b tcc__r1h
-; gen_opi len 2 op +
-; adc tcc__r240 (0xf0), tcc__r1 (0x1) (fr type 0x4 c -12 r type 0x11)
-; length xxy 4 vtop->type 0x4
-clc
-lda.b tcc__r1
-adc.w #7
 sta.b tcc__r1
 ; load 2
 ; type 17 reg 0x5100 extra 0x202c3030
@@ -8280,21 +8210,21 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 0 t 173204 v 5 r 174596 ind 174596
-; gsym_addr t 173204 a 174642 ind 174642
+; gtst inv 0 t 171675 v 5 r 173067 ind 173067
+; gsym_addr t 171675 a 173113 ind 173113
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 173204 v 243 r 174739 ind 174739
-; cmp op 0x95 inv 0 v 243 r 174739
+; gtst inv 0 t 171675 v 243 r 173210 ind 173210
+; cmp op 0x95 inv 0 v 243 r 173210
 ; cmp ne
 beq +
-__local_203:
-; gsym_addr t 173204 a 174837 ind 174837
-brl __local_204
+__local_202:
+; gsym_addr t 171675 a 173308 ind 173308
+brl __local_203
 +
-; gtst finished; t 174739
+; gtst finished; t 173210
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c463878
+; type 4 reg 0x1f2 extra 0x30202c46
 ; ld4 [sp,-8],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda -8 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8306,10 +8236,10 @@ sta.b tcc__r0h
 ; length xxy 4 vtop->type 0x4
 clc
 lda.b tcc__r0
-adc.w #8
+adc.w #7
 sta.b tcc__r0
 ; load 1
-; type 4 reg 0x1f2 extra 0x2c433678
+; type 4 reg 0x1f2 extra 0x63616d20
 ; ld4 [sp,-12],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -12 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8321,7 +8251,7 @@ sta.b tcc__r1h
 ; length xxy 4 vtop->type 0x4
 clc
 lda.b tcc__r1
-adc.w #8
+adc.w #7
 sta.b tcc__r1
 ; load 2
 ; type 17 reg 0x5100 extra 0x7830202c
@@ -8350,27 +8280,97 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 0 t 174739 v 5 r 176131 ind 176131
-; gsym_addr t 174739 a 176177 ind 176177
+; gtst inv 0 t 173210 v 5 r 174602 ind 174602
+; gsym_addr t 173210 a 174648 ind 174648
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 174739 v 243 r 176274 ind 176274
-; cmp op 0x95 inv 0 v 243 r 176274
+; gtst inv 0 t 173210 v 243 r 174745 ind 174745
+; cmp op 0x95 inv 0 v 243 r 174745
+; cmp ne
+beq +
+__local_203:
+; gsym_addr t 173210 a 174843 ind 174843
+brl __local_204
++
+; gtst finished; t 174745
+; load 0
+; type 4 reg 0x1f2 extra 0x30202c46
+; ld4 [sp,-8],tcc__r0
+; stack adjust: fc + disp - loc - 256 -250
+lda -8 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
+sta.b tcc__r0
+lda -6 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
+sta.b tcc__r0h
+; gen_opi len 2 op +
+; adc tcc__r240 (0xf0), tcc__r0 (0x0) (fr type 0x4 c -8 r type 0x0)
+; length xxy 4 vtop->type 0x4
+clc
+lda.b tcc__r0
+adc.w #8
+sta.b tcc__r0
+; load 1
+; type 4 reg 0x1f2 extra 0x63616d20
+; ld4 [sp,-12],tcc__r1
+; stack adjust: fc + disp - loc - 256 -254
+lda -12 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
+sta.b tcc__r1
+lda -10 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
+sta.b tcc__r1h
+; gen_opi len 2 op +
+; adc tcc__r240 (0xf0), tcc__r1 (0x1) (fr type 0x4 c -12 r type 0x11)
+; length xxy 4 vtop->type 0x4
+clc
+lda.b tcc__r1
+adc.w #8
+sta.b tcc__r1
+; load 2
+; type 17 reg 0x5100 extra 0x30783020
+; ld1 [tcc__r0,0],tcc__r2
+lda.w #0
+sep #$20
+lda.b [tcc__r0]
+rep #$20
+sta.b tcc__r2
+; load 0
+; type 17 reg 0x5101 extra 0x30783020
+; ld1 [tcc__r1,0],tcc__r0
+lda.w #0
+sep #$20
+lda.b [tcc__r1]
+rep #$20
+sta.b tcc__r0
+; gen_opi len 2 op 0x95
+; cmpr(n)eq tcc__r2, tcc__r0
+ldx #1
+lda.b tcc__r2
+sec
+sbc.b tcc__r0
+tay
+bne +
+dex
++
+stx.b tcc__r5
+; gtst inv 0 t 174745 v 5 r 176137 ind 176137
+; gsym_addr t 174745 a 176183 ind 176183
+; tcc__r5 to compare reg
+lda.b tcc__r5 ; DON'T OPTIMIZE
+; gtst inv 0 t 174745 v 243 r 176280 ind 176280
+; cmp op 0x95 inv 0 v 243 r 176280
 ; cmp ne
 beq +
 __local_204:
-; gsym_addr t 174739 a 176372 ind 176372
+; gsym_addr t 174745 a 176378 ind 176378
 brl __local_205
 +
-; gtst finished; t 176274
-; gtst inv 1 t 0 v 244 r 176457 ind 176457
-; VT_jmp r 176457 t 0 ji 0 inv 1 vtop->c.i 176274
-; gjmp_addr 0 at 176550
+; gtst finished; t 176280
+; gtst inv 1 t 0 v 244 r 176463 ind 176463
+; VT_jmp r 176463 t 0 ji 0 inv 1 vtop->c.i 176280
+; gjmp_addr 0 at 176556
 jmp.w __local_206
-; gsym_addr t 176550 a 0 ind 176592
+; gsym_addr t 176556 a 0 ind 176598
 __local_205:
-; gsym_addr t 176274 a 176628 ind 176628
-; gtst finished; t 176550
+; gsym_addr t 176280 a 176634 ind 176634
+; gtst finished; t 176556
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
 ; ld1 #0,tcc__r0
@@ -8384,17 +8384,17 @@ lda.b tcc__r0
 sta -2 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 __local_206:
-; gsym_addr t 176550 a 176973 ind 176973
-; gjmp_addr 166488 at 177014
+; gsym_addr t 176556 a 176979 ind 176979
+; gjmp_addr 166495 at 177020
 jmp.w __local_207
-; gsym_addr t 177014 a 166488 ind 177061
+; gsym_addr t 177020 a 166495 ind 177067
 __local_198:
-; gsym_addr t 166108 a 177102 ind 177102
-; gsym_addr t 0 a 166488 ind 177143
+; gsym_addr t 166115 a 177108 ind 177108
+; gsym_addr t 0 a 166495 ind 177149
 ; ERROR no jump found to patch
-; gtst inv 1 t 0 v 242 r 177210 ind 177210
+; gtst inv 1 t 0 v 242 r 177216 ind 177216
 ; load 0
-; type 17 reg 0x51f2 extra 0x2c344678
+; type 17 reg 0x51f2 extra 0x30202c46
 ; ld1 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -244
 lda.w #0
@@ -8402,24 +8402,24 @@ sep #$20
 lda -2 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 177462 ind 177462
+; gsym_addr t 0 a 177468 ind 177468
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 177585 ind 177585
-; cmp op 0x95 inv 1 v 243 r 177585
+; gtst inv 1 t 0 v 243 r 177591 ind 177591
+; cmp op 0x95 inv 1 v 243 r 177591
 ; cmp ne
 bne +
-; gsym_addr t 0 a 177678 ind 177678
+; gsym_addr t 0 a 177684 ind 177684
 ; ERROR no jump found to patch
 brl __local_208
 +
-; gtst finished; t 177585
-; gjmp_addr 0 at 177789
+; gtst finished; t 177591
+; gjmp_addr 0 at 177795
 jmp.w __local_209
-; gsym_addr t 177789 a 0 ind 177831
+; gsym_addr t 177795 a 0 ind 177837
 __local_208:
-; gsym_addr t 177585 a 177867 ind 177867
+; gsym_addr t 177591 a 177873 ind 177873
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
 ; ld1 #0,tcc__r0
@@ -8434,7 +8434,7 @@ sta -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 __local_212:
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8443,7 +8443,7 @@ lda -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x53f0 extra 0x30783020
+; type 17 reg 0x53f0 extra 0x30307830
 ; ld1 [tccs_{WLA_FILENAME}_shown_count + 0], tcc__r1
 lda.w #0
 sep #$20
@@ -8465,26 +8465,26 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 178722 ind 178722
-; gsym_addr t 0 a 178763 ind 178763
+; gtst inv 1 t 0 v 5 r 178728 ind 178728
+; gsym_addr t 0 a 178769 ind 178769
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 178886 ind 178886
-; cmp op 0x95 inv 1 v 243 r 178886
+; gtst inv 1 t 0 v 243 r 178892 ind 178892
+; cmp op 0x95 inv 1 v 243 r 178892
 ; cmp ne
 bne +
-; gsym_addr t 0 a 178979 ind 178979
+; gsym_addr t 0 a 178985 ind 178985
 ; ERROR no jump found to patch
 brl __local_210
 +
-; gtst finished; t 178886
-; gjmp_addr 0 at 179090
+; gtst finished; t 178892
+; gjmp_addr 0 at 179096
 jmp.w __local_211
-; gsym_addr t 179090 a 0 ind 179132
+; gsym_addr t 179096 a 0 ind 179138
 __local_213:
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8503,13 +8503,13 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
-; gjmp_addr 178186 at 179711
+; gjmp_addr 178192 at 179717
 jmp.w __local_212
-; gsym_addr t 179711 a 178186 ind 179758
+; gsym_addr t 179717 a 178192 ind 179764
 __local_211:
-; gsym_addr t 179090 a 179799 ind 179799
+; gsym_addr t 179096 a 179805 ind 179805
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8528,7 +8528,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x202c3030
+; type 292 reg 0x2f0 extra 0xa0d2c30
 ; ld192 #tccs_{WLA_FILENAME}_shown + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_shown
@@ -8550,7 +8550,7 @@ lda.b tcc__r1
 adc.w #7
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x5101 extra 0x202c3030
+; type 17 reg 0x5101 extra 0x7830202c
 ; ld1 [tcc__r1,0],tcc__r0
 lda.w #0
 sep #$20
@@ -8568,7 +8568,7 @@ bne -
 +
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8587,7 +8587,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r1
 ; load 2
-; type 292 reg 0x2f0 extra 0x202c3030
+; type 292 reg 0x2f0 extra 0xa0d2c30
 ; ld192 #tccs_{WLA_FILENAME}_shown + 0, tcc__r2 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_shown
@@ -8609,7 +8609,7 @@ lda.b tcc__r2
 adc.w #6
 sta.b tcc__r2
 ; load 1
-; type 17 reg 0x5102 extra 0x2c303078
+; type 17 reg 0x5102 extra 0x202c3030
 ; ld1 [tcc__r2,0],tcc__r1
 lda.w #0
 sep #$20
@@ -8638,7 +8638,7 @@ sta.b tcc__r0
 ; shl tcc__r0, #1
 asl.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30307830
+; type 292 reg 0x2f0 extra 0x2c303078
 ; ld1792 #tccs_{WLA_FILENAME}_text_map + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_text_map
@@ -8653,7 +8653,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8672,7 +8672,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r0
 ; load 2
-; type 292 reg 0x2f0 extra 0x202c3030
+; type 292 reg 0x2f0 extra 0xa0d2c30
 ; ld192 #tccs_{WLA_FILENAME}_shown + 0, tcc__r2 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_shown
@@ -8694,7 +8694,7 @@ lda.b tcc__r2
 adc.w #9
 sta.b tcc__r2
 ; load 0
-; type 17 reg 0x5102 extra 0x30783020
+; type 17 reg 0x5102 extra 0x30307830
 ; ld1 [tcc__r2,0],tcc__r0
 lda.w #0
 sep #$20
@@ -8720,12 +8720,12 @@ tsa
 clc
 adc #8
 tas
-; gjmp_addr 179168 at 184452
+; gjmp_addr 179174 at 184455
 jmp.w __local_213
-; gsym_addr t 184452 a 179168 ind 184499
+; gsym_addr t 184455 a 179174 ind 184502
 __local_210:
-; gsym_addr t 178886 a 184540 ind 184540
-; gsym_addr t 0 a 179168 ind 184581
+; gsym_addr t 178892 a 184543 ind 184543
+; gsym_addr t 0 a 179174 ind 184584
 ; ERROR no jump found to patch
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
@@ -8741,7 +8741,7 @@ sta -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 __local_216:
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8750,7 +8750,7 @@ lda -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x53f0 extra 0xa0d2c30
+; type 17 reg 0x53f0 extra 0x30783020
 ; ld1 [tccs_{WLA_FILENAME}_text_count + 0], tcc__r1
 lda.w #0
 sep #$20
@@ -8772,26 +8772,26 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 185459 ind 185459
-; gsym_addr t 0 a 185500 ind 185500
+; gtst inv 1 t 0 v 5 r 185463 ind 185463
+; gsym_addr t 0 a 185504 ind 185504
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 185623 ind 185623
-; cmp op 0x95 inv 1 v 243 r 185623
+; gtst inv 1 t 0 v 243 r 185627 ind 185627
+; cmp op 0x95 inv 1 v 243 r 185627
 ; cmp ne
 bne +
-; gsym_addr t 0 a 185716 ind 185716
+; gsym_addr t 0 a 185720 ind 185720
 ; ERROR no jump found to patch
 brl __local_214
 +
-; gtst finished; t 185623
-; gjmp_addr 0 at 185827
+; gtst finished; t 185627
+; gjmp_addr 0 at 185831
 jmp.w __local_215
-; gsym_addr t 185827 a 0 ind 185869
+; gsym_addr t 185831 a 0 ind 185873
 __local_217:
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8810,13 +8810,13 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
 rep #$20
-; gjmp_addr 184926 at 186448
+; gjmp_addr 184929 at 186452
 jmp.w __local_216
-; gsym_addr t 186448 a 184926 ind 186495
+; gsym_addr t 186452 a 184929 ind 186499
 __local_215:
-; gsym_addr t 185827 a 186536 ind 186536
+; gsym_addr t 185831 a 186540 ind 186540
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8835,7 +8835,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x30783020
+; type 292 reg 0x2f0 extra 0x2c303078
 ; ld192 #tccs_{WLA_FILENAME}_texts + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_texts
@@ -8857,7 +8857,7 @@ lda.b tcc__r1
 adc.w #9
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -243
 lda.w #0
@@ -8876,7 +8876,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r0
 ; load 2
-; type 292 reg 0x2f0 extra 0x30783020
+; type 292 reg 0x2f0 extra 0x2c303078
 ; ld192 #tccs_{WLA_FILENAME}_texts + 0, tcc__r2 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_texts
@@ -8910,7 +8910,7 @@ clc
 adc #4
 tas
 ; load 1
-; type 4 reg 0x1f2 extra 0x5fc
+; type 4 reg 0x1f2 extra 0x5fd
 ; ld4 [sp,-16],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda -16 + __tccs_{WLA_FILENAME}_commit_text_locals + 1,s
@@ -8924,7 +8924,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -8943,7 +8943,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r0
 ; load 1
-; type 292 reg 0x2f0 extra 0x202c3030
+; type 292 reg 0x2f0 extra 0xa0d2c30
 ; ld192 #tccs_{WLA_FILENAME}_shown + 0, tcc__r1 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_shown
@@ -8958,7 +8958,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x51f2 extra 0x32783020
+; type 17 reg 0x51f2 extra 0x2c344678
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -8977,7 +8977,7 @@ clc
 adc.b tcc__r10
 sta.b tcc__r0
 ; load 2
-; type 292 reg 0x2f0 extra 0x30783020
+; type 292 reg 0x2f0 extra 0x2c303078
 ; ld192 #tccs_{WLA_FILENAME}_texts + 0, tcc__r2 (type 0x124)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_texts
@@ -9016,15 +9016,15 @@ tsa
 clc
 adc #10
 tas
-; gjmp_addr 185905 at 191200
+; gjmp_addr 185909 at 191203
 jmp.w __local_217
-; gsym_addr t 191200 a 185905 ind 191247
+; gsym_addr t 191203 a 185909 ind 191250
 __local_214:
-; gsym_addr t 185623 a 191288 ind 191288
-; gsym_addr t 0 a 185905 ind 191329
+; gsym_addr t 185627 a 191291 ind 191291
+; gsym_addr t 0 a 185909 ind 191332
 ; ERROR no jump found to patch
 ; load 0
-; type 17 reg 0x53f0 extra 0x30783020
+; type 17 reg 0x53f0 extra 0x30307830
 ; ld1 [tccs_{WLA_FILENAME}_text_count + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -9049,7 +9049,7 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_text_dirty + 0
 rep #$20
 __local_209:
-; gsym_addr t 177789 a 191983 ind 191983
+; gsym_addr t 177795 a 191986 ind 191986
 ; add sp, #__tccs_{WLA_FILENAME}_commit_text_locals
 .ifgr __tccs_{WLA_FILENAME}_commit_text_locals 0
 tsa
@@ -9072,7 +9072,7 @@ sbc #__plat_end_frame_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x53f0 extra 0x30202c46
+; type 17 reg 0x53f0 extra 0x38783020
 ; ld1 [tccs_{WLA_FILENAME}_current_oam + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -9088,7 +9088,7 @@ sta -1 + __plat_end_frame_locals + 1,s
 rep #$20
 __local_220:
 ; load 0
-; type 17 reg 0x51f2 extra 0x30202c46
+; type 17 reg 0x51f2 extra 0x38783020
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -9097,7 +9097,7 @@ lda -1 + __plat_end_frame_locals + 1,s
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x53f0 extra 0x202c3030
+; type 17 reg 0x53f0 extra 0x30202c30
 ; ld1 [tccs_{WLA_FILENAME}_oam_used + 0], tcc__r1
 lda.w #0
 sep #$20
@@ -9119,26 +9119,26 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 193288 ind 193288
-; gsym_addr t 0 a 193329 ind 193329
+; gtst inv 1 t 0 v 5 r 193291 ind 193291
+; gsym_addr t 0 a 193332 ind 193332
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 193452 ind 193452
-; cmp op 0x95 inv 1 v 243 r 193452
+; gtst inv 1 t 0 v 243 r 193455 ind 193455
+; cmp op 0x95 inv 1 v 243 r 193455
 ; cmp ne
 bne +
-; gsym_addr t 0 a 193545 ind 193545
+; gsym_addr t 0 a 193548 ind 193548
 ; ERROR no jump found to patch
 brl __local_218
 +
-; gtst finished; t 193452
-; gjmp_addr 0 at 193656
+; gtst finished; t 193455
+; gjmp_addr 0 at 193659
 jmp.w __local_219
-; gsym_addr t 193656 a 0 ind 193698
+; gsym_addr t 193659 a 0 ind 193701
 __local_221:
 ; load 0
-; type 17 reg 0x51f2 extra 0x30202c46
+; type 17 reg 0x51f2 extra 0x38783020
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -9157,13 +9157,13 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __plat_end_frame_locals + 1,s
 rep #$20
-; gjmp_addr 192775 at 194243
+; gjmp_addr 192778 at 194246
 jmp.w __local_220
-; gsym_addr t 194243 a 192775 ind 194290
+; gsym_addr t 194246 a 192778 ind 194293
 __local_219:
-; gsym_addr t 193656 a 194331 ind 194331
+; gsym_addr t 193659 a 194334 ind 194334
 ; load 0
-; type 17 reg 0x51f2 extra 0x30202c46
+; type 17 reg 0x51f2 extra 0x38783020
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -9189,15 +9189,15 @@ tsa
 clc
 adc #6
 tas
-; gjmp_addr 193734 at 194840
+; gjmp_addr 193737 at 194843
 jmp.w __local_221
-; gsym_addr t 194840 a 193734 ind 194887
+; gsym_addr t 194843 a 193737 ind 194890
 __local_218:
-; gsym_addr t 193452 a 194928 ind 194928
-; gsym_addr t 0 a 193734 ind 194969
+; gsym_addr t 193455 a 194931 ind 194931
+; gsym_addr t 0 a 193737 ind 194972
 ; ERROR no jump found to patch
 ; load 0
-; type 17 reg 0x53f0 extra 0x202c3030
+; type 17 reg 0x53f0 extra 0x30202c30
 ; ld1 [tccs_{WLA_FILENAME}_current_oam + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -9221,9 +9221,9 @@ sep #$20
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_current_oam + 0
 rep #$20
-; gtst inv 1 t 0 v 242 r 195621 ind 195621
+; gtst inv 1 t 0 v 242 r 195624 ind 195624
 ; load 0
-; type 17 reg 0x1f2 extra 0x46783020
+; type 17 reg 0x1f2 extra 0x2c463878
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda.w #0
@@ -9231,21 +9231,21 @@ sep #$20
 lda 3 + __plat_end_frame_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 195853 ind 195853
+; gsym_addr t 0 a 195856 ind 195856
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 195976 ind 195976
-; cmp op 0x95 inv 1 v 243 r 195976
+; gtst inv 1 t 0 v 243 r 195979 ind 195979
+; cmp op 0x95 inv 1 v 243 r 195979
 ; cmp ne
 bne +
-; gsym_addr t 0 a 196069 ind 196069
+; gsym_addr t 0 a 196072 ind 196072
 ; ERROR no jump found to patch
 brl __local_222
 +
-; gtst finished; t 195976
+; gtst finished; t 195979
 ; load 0
-; type 17 reg 0x53f0 extra 0x30307830
+; type 17 reg 0x53f0 extra 0x2c303078
 ; ld1 [tccs_{WLA_FILENAME}_level_loaded + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -9253,7 +9253,7 @@ lda.l tccs_{WLA_FILENAME}_level_loaded + 0
 rep #$20
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x53f0 extra 0xaa2a72b0
+; type 17 reg 0x53f0 extra 0x85548290
 ; ld1 [maco_platform_level + 0], tcc__r1
 lda.w #0
 sep #$20
@@ -9271,23 +9271,23 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 196646 ind 196646
-; gsym_addr t 0 a 196687 ind 196687
+; gtst inv 1 t 0 v 5 r 196649 ind 196649
+; gsym_addr t 0 a 196690 ind 196690
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 196810 ind 196810
-; cmp op 0x95 inv 1 v 243 r 196810
+; gtst inv 1 t 0 v 243 r 196813 ind 196813
+; cmp op 0x95 inv 1 v 243 r 196813
 ; cmp ne
 bne +
-; gsym_addr t 0 a 196903 ind 196903
+; gsym_addr t 0 a 196906 ind 196906
 ; ERROR no jump found to patch
 brl __local_223
 +
-; gtst finished; t 196810
+; gtst finished; t 196813
 ; ldpush before load type 0x11 reg 0x53f0
 ; load 0
-; type 17 reg 0x53f0 extra 0x202c3030
+; type 17 reg 0x53f0 extra 0x30202c30
 ; ld1 [maco_platform_level + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -9307,37 +9307,37 @@ clc
 adc #1
 tas
 __local_223:
-; gsym_addr t 196810 a 197377 ind 197377
-; gtst inv 1 t 0 v 240 r 197418 ind 197418
+; gsym_addr t 196813 a 197380 ind 197380
+; gtst inv 1 t 0 v 240 r 197421 ind 197421
 ; load 0
-; type 17 reg 0x53f0 extra 0x2c303078
+; type 17 reg 0x53f0 extra 0x202c3030
 ; ld1 [tccs_{WLA_FILENAME}_level_enabled + 0], tcc__r0
 lda.w #0
 sep #$20
 lda.l tccs_{WLA_FILENAME}_level_enabled + 0
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 197648 ind 197648
+; gsym_addr t 0 a 197651 ind 197651
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 197771 ind 197771
-; cmp op 0x95 inv 1 v 243 r 197771
+; gtst inv 1 t 0 v 243 r 197774 ind 197774
+; cmp op 0x95 inv 1 v 243 r 197774
 ; cmp ne
 bne +
-; gsym_addr t 0 a 197864 ind 197864
+; gsym_addr t 0 a 197867 ind 197867
 ; ERROR no jump found to patch
 brl __local_224
 +
-; gtst finished; t 197771
-; gtst inv 1 t 0 v 244 r 197975 ind 197975
-; VT_jmp r 197975 t 0 ji 0 inv 1 vtop->c.i 197771
-; gjmp_addr 0 at 198068
+; gtst finished; t 197774
+; gtst inv 1 t 0 v 244 r 197978 ind 197978
+; VT_jmp r 197978 t 0 ji 0 inv 1 vtop->c.i 197774
+; gjmp_addr 0 at 198071
 jmp.w __local_225
-; gsym_addr t 198068 a 0 ind 198110
+; gsym_addr t 198071 a 0 ind 198113
 __local_224:
-; gsym_addr t 197771 a 198146 ind 198146
-; gtst finished; t 198068
+; gsym_addr t 197774 a 198149 ind 198149
+; gtst finished; t 198071
 ; push1 imm r 0xf0
 sep #$20
 lda #0
@@ -9362,7 +9362,7 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_level_enabled + 0
 rep #$20
 __local_225:
-; gsym_addr t 198068 a 198573 ind 198573
+; gsym_addr t 198071 a 198576 ind 198576
 ; load 0
 ; type 0 reg 0x1f2 extra 0x0
 ; ld2 [sp,4],tcc__r0
@@ -9395,7 +9395,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 272 reg 0x101 extra 0x7830202c
+; type 272 reg 0x101 extra 0x30307830
 ; ld2 [tcc__r1,0],tcc__r0
 lda.b [tcc__r1]
 sta.b tcc__r0
@@ -9403,33 +9403,33 @@ sta.b tcc__r0
 ; st2 tcc__r0, [tccs_{WLA_FILENAME}_scroll_hw,0]
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_scroll_hw + 0
-; gjmp_addr 0 at 199626
+; gjmp_addr 0 at 199629
 jmp.w __local_226
-; gsym_addr t 199626 a 0 ind 199668
+; gsym_addr t 199629 a 0 ind 199671
 __local_222:
-; gsym_addr t 195976 a 199704 ind 199704
-; gtst inv 1 t 0 v 240 r 199745 ind 199745
+; gsym_addr t 195979 a 199707 ind 199707
+; gtst inv 1 t 0 v 240 r 199748 ind 199748
 ; load 0
-; type 17 reg 0x53f0 extra 0x2c303078
+; type 17 reg 0x53f0 extra 0x202c3030
 ; ld1 [tccs_{WLA_FILENAME}_level_enabled + 0], tcc__r0
 lda.w #0
 sep #$20
 lda.l tccs_{WLA_FILENAME}_level_enabled + 0
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 199975 ind 199975
+; gsym_addr t 0 a 199978 ind 199978
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 200098 ind 200098
-; cmp op 0x95 inv 1 v 243 r 200098
+; gtst inv 1 t 0 v 243 r 200101 ind 200101
+; cmp op 0x95 inv 1 v 243 r 200101
 ; cmp ne
 bne +
-; gsym_addr t 0 a 200191 ind 200191
+; gsym_addr t 0 a 200194 ind 200194
 ; ERROR no jump found to patch
 brl __local_227
 +
-; gtst finished; t 200098
+; gtst finished; t 200101
 ; push1 imm r 0xf0
 sep #$20
 lda #0
@@ -9454,42 +9454,42 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_level_enabled + 0
 rep #$20
 __local_227:
-; gsym_addr t 200098 a 200663 ind 200663
+; gsym_addr t 200101 a 200666 ind 200666
 __local_226:
-; gsym_addr t 199626 a 200704 ind 200704
+; gsym_addr t 199629 a 200707 ind 200707
 ; call r 0x2f0
 jsr.l maco_background_ready
-; gtst inv 1 t 0 v 0 r 200788 ind 200788
-; gsym_addr t 0 a 200829 ind 200829
+; gtst inv 1 t 0 v 0 r 200791 ind 200791
+; gsym_addr t 0 a 200832 ind 200832
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 200952 ind 200952
-; cmp op 0x95 inv 1 v 243 r 200952
+; gtst inv 1 t 0 v 243 r 200955 ind 200955
+; cmp op 0x95 inv 1 v 243 r 200955
 ; cmp ne
 bne +
-; gsym_addr t 0 a 201045 ind 201045
+; gsym_addr t 0 a 201048 ind 201048
 ; ERROR no jump found to patch
 brl __local_228
 +
-; gtst finished; t 200952
-; gjmp_addr 0 at 201156
+; gtst finished; t 200955
+; gjmp_addr 0 at 201159
 jmp.w __local_229
-; gsym_addr t 201156 a 0 ind 201198
+; gsym_addr t 201159 a 0 ind 201201
 __local_228:
-; gsym_addr t 200952 a 201234 ind 201234
+; gsym_addr t 200955 a 201237 ind 201237
 ; load 0
 ; type 0 reg 0xf0 extra 0x8
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
-; gjmp_addr 0 at 201352
+; gjmp_addr 0 at 201355
 jmp.w __local_230
-; gsym_addr t 201352 a 0 ind 201394
+; gsym_addr t 201355 a 0 ind 201397
 __local_229:
-; gsym_addr t 201156 a 201430 ind 201430
+; gsym_addr t 201159 a 201433 ind 201433
 ; load 0
-; type 17 reg 0x53f0 extra 0xaa29ff50
+; type 17 reg 0x53f0 extra 0x85540f20
 ; ld1 [maco_background_id + 0], tcc__r0
 lda.w #0
 sep #$20
@@ -9497,7 +9497,7 @@ lda.l maco_background_id + 0
 rep #$20
 sta.b tcc__r0
 __local_230:
-; gsym_addr t 201352 a 201628 ind 201628
+; gsym_addr t 201355 a 201631 ind 201631
 ; gen_opi len 2 op &
 ; and tcc__r240 (0xf0), tcc__r0 (0x0) (fr type 0x0 c 0 r type 0x106)
 ; length xxy 2 vtop->type 0x0
@@ -9541,20 +9541,20 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 202503 ind 202503
-; gsym_addr t 0 a 202544 ind 202544
+; gtst inv 1 t 0 v 5 r 202506 ind 202506
+; gsym_addr t 0 a 202547 ind 202547
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 202667 ind 202667
-; cmp op 0x95 inv 1 v 243 r 202667
+; gtst inv 1 t 0 v 243 r 202670 ind 202670
+; cmp op 0x95 inv 1 v 243 r 202670
 ; cmp ne
 bne +
-; gsym_addr t 0 a 202760 ind 202760
+; gsym_addr t 0 a 202763 ind 202763
 ; ERROR no jump found to patch
 brl __local_231
 +
-; gtst finished; t 202667
+; gtst finished; t 202670
 ; load 0
 ; type 16 reg 0x3f0 extra 0x0
 ; ld2 [tccs_{WLA_FILENAME}_fade_pos + 0], tcc__r0
@@ -9576,20 +9576,20 @@ bcc ++
 + dex
 ++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 203284 ind 203284
-; gsym_addr t 0 a 203325 ind 203325
+; gtst inv 1 t 0 v 5 r 203287 ind 203287
+; gsym_addr t 0 a 203328 ind 203328
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 203448 ind 203448
-; cmp op 0x95 inv 1 v 243 r 203448
+; gtst inv 1 t 0 v 243 r 203451 ind 203451
+; cmp op 0x95 inv 1 v 243 r 203451
 ; cmp ne
 bne +
-; gsym_addr t 0 a 203541 ind 203541
+; gsym_addr t 0 a 203544 ind 203544
 ; ERROR no jump found to patch
 brl __local_232
 +
-; gtst finished; t 203448
+; gtst finished; t 203451
 ; load 0
 ; type 16 reg 0x3f0 extra 0x0
 ; ld2 [tccs_{WLA_FILENAME}_fade_target + 0], tcc__r0
@@ -9624,27 +9624,27 @@ bcs ++
 + dex
 ++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 204380 ind 204380
-; gsym_addr t 0 a 204421 ind 204421
+; gtst inv 1 t 0 v 5 r 204383 ind 204383
+; gsym_addr t 0 a 204424 ind 204424
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 204544 ind 204544
-; cmp op 0x95 inv 1 v 243 r 204544
+; gtst inv 1 t 0 v 243 r 204547 ind 204547
+; cmp op 0x95 inv 1 v 243 r 204547
 ; cmp ne
 bne +
-; gsym_addr t 0 a 204637 ind 204637
+; gsym_addr t 0 a 204640 ind 204640
 ; ERROR no jump found to patch
 brl __local_233
 +
-; gtst finished; t 204544
+; gtst finished; t 204547
 ; load 0
-; type 16 reg 0x3f0 extra 0x31f00
+; type 16 reg 0x3f0 extra 0x31f03
 ; ld2 [tccs_{WLA_FILENAME}_fade_pos + 0], tcc__r0
 lda.l tccs_{WLA_FILENAME}_fade_pos + 0
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x3f0 extra 0x31f00
+; type 16 reg 0x3f0 extra 0x31f03
 ; ld2 [tccs_{WLA_FILENAME}_fade_step + 0], tcc__r1
 lda.l tccs_{WLA_FILENAME}_fade_step + 0
 sta.b tcc__r1
@@ -9655,32 +9655,32 @@ clc
 lda.b tcc__r0
 adc.b tcc__r1
 sta.b tcc__r0
-; gjmp_addr 0 at 205207
+; gjmp_addr 0 at 205210
 jmp.w __local_234
-; gsym_addr t 205207 a 0 ind 205249
+; gsym_addr t 205210 a 0 ind 205252
 __local_233:
-; gsym_addr t 204544 a 205285 ind 205285
+; gsym_addr t 204547 a 205288 ind 205288
 ; load 0
-; type 16 reg 0x3f0 extra 0x50dfe880
+; type 16 reg 0x3f0 extra 0x13bfeb40
 ; ld2 [tccs_{WLA_FILENAME}_fade_target + 0], tcc__r0
 lda.l tccs_{WLA_FILENAME}_fade_target + 0
 sta.b tcc__r0
-; gjmp_addr 0 at 205481
+; gjmp_addr 0 at 205484
 jmp.w __local_235
-; gsym_addr t 205481 a 0 ind 205523
+; gsym_addr t 205484 a 0 ind 205526
 __local_234:
-; gsym_addr t 205207 a 205559 ind 205559
+; gsym_addr t 205210 a 205562 ind 205562
 __local_235:
-; gsym_addr t 205481 a 205600 ind 205600
+; gsym_addr t 205484 a 205603 ind 205603
 ; store r 0x0 fr 0x3f0 ft 0x110 fc 0x0
 ; st2 tcc__r0, [tccs_{WLA_FILENAME}_fade_pos,0]
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_fade_pos + 0
-; gjmp_addr 0 at 205781
+; gjmp_addr 0 at 205784
 jmp.w __local_236
-; gsym_addr t 205781 a 0 ind 205823
+; gsym_addr t 205784 a 0 ind 205826
 __local_232:
-; gsym_addr t 203448 a 205859 ind 205859
+; gsym_addr t 203451 a 205862 ind 205862
 ; load 0
 ; type 16 reg 0x3f0 extra 0x0
 ; ld2 [tccs_{WLA_FILENAME}_fade_pos + 0], tcc__r0
@@ -9715,27 +9715,27 @@ bcs ++
 + dex
 ++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 206628 ind 206628
-; gsym_addr t 0 a 206669 ind 206669
+; gtst inv 1 t 0 v 5 r 206631 ind 206631
+; gsym_addr t 0 a 206672 ind 206672
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 206792 ind 206792
-; cmp op 0x95 inv 1 v 243 r 206792
+; gtst inv 1 t 0 v 243 r 206795 ind 206795
+; cmp op 0x95 inv 1 v 243 r 206795
 ; cmp ne
 bne +
-; gsym_addr t 0 a 206885 ind 206885
+; gsym_addr t 0 a 206888 ind 206888
 ; ERROR no jump found to patch
 brl __local_237
 +
-; gtst finished; t 206792
+; gtst finished; t 206795
 ; load 0
-; type 16 reg 0x3f0 extra 0x327c8
+; type 16 reg 0x3f0 extra 0x327cb
 ; ld2 [tccs_{WLA_FILENAME}_fade_pos + 0], tcc__r0
 lda.l tccs_{WLA_FILENAME}_fade_pos + 0
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x3f0 extra 0x327c8
+; type 16 reg 0x3f0 extra 0x327cb
 ; ld2 [tccs_{WLA_FILENAME}_fade_step + 0], tcc__r1
 lda.l tccs_{WLA_FILENAME}_fade_step + 0
 sta.b tcc__r1
@@ -9746,34 +9746,34 @@ sec
 lda.b tcc__r0
 sbc.b tcc__r1
 sta.b tcc__r0
-; gjmp_addr 0 at 207455
+; gjmp_addr 0 at 207458
 jmp.w __local_238
-; gsym_addr t 207455 a 0 ind 207497
+; gsym_addr t 207458 a 0 ind 207500
 __local_237:
-; gsym_addr t 206792 a 207533 ind 207533
+; gsym_addr t 206795 a 207536 ind 207536
 ; load 0
 ; type 16 reg 0x3f0 extra 0xfffffffe
 ; ld2 [tccs_{WLA_FILENAME}_fade_target + 0], tcc__r0
 lda.l tccs_{WLA_FILENAME}_fade_target + 0
 sta.b tcc__r0
-; gjmp_addr 0 at 207729
+; gjmp_addr 0 at 207732
 jmp.w __local_239
-; gsym_addr t 207729 a 0 ind 207771
+; gsym_addr t 207732 a 0 ind 207774
 __local_238:
-; gsym_addr t 207455 a 207807 ind 207807
+; gsym_addr t 207458 a 207810 ind 207810
 __local_239:
-; gsym_addr t 207729 a 207848 ind 207848
+; gsym_addr t 207732 a 207851 ind 207851
 ; store r 0x0 fr 0x3f0 ft 0x110 fc 0x0
 ; st2 tcc__r0, [tccs_{WLA_FILENAME}_fade_pos,0]
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_fade_pos + 0
 __local_236:
-; gsym_addr t 205781 a 208029 ind 208029
+; gsym_addr t 205784 a 208032 ind 208032
 __local_231:
-; gsym_addr t 202667 a 208070 ind 208070
+; gsym_addr t 202670 a 208073 ind 208073
 ; call r 0x2f0
 jsr.l WaitForVBlank
-; gsym_addr t 0 a 208146 ind 208146
+; gsym_addr t 0 a 208149 ind 208149
 ; ERROR no jump found to patch
 ; add sp, #__plat_end_frame_locals
 .ifgr __plat_end_frame_locals 0
@@ -9808,7 +9808,7 @@ tsa
 clc
 adc #1
 tas
-; gsym_addr t 0 a 208696 ind 208696
+; gsym_addr t 0 a 208699 ind 208699
 ; ERROR no jump found to patch
 ; add sp, #__plat_clear_scene_locals
 .ifgr __plat_clear_scene_locals 0
@@ -9832,7 +9832,7 @@ sbc #__tccs_{WLA_FILENAME}_key_mask_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x1f2 extra 0x2c433678
+; type 17 reg 0x1f2 extra 0x63616d20
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -9840,14 +9840,14 @@ sep #$20
 lda 3 + __tccs_{WLA_FILENAME}_key_mask_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gjmp_addr 0 at 209390
+; gjmp_addr 0 at 209393
 jmp.w __local_240
-; gsym_addr t 209390 a 0 ind 209432
-; gjmp_addr 0 at 209468
+; gsym_addr t 209393 a 0 ind 209435
+; gjmp_addr 0 at 209471
 jmp.w __local_241
-; gsym_addr t 209468 a 0 ind 209510
+; gsym_addr t 209471 a 0 ind 209513
 __local_240:
-; gsym_addr t 209390 a 209546 ind 209546
+; gsym_addr t 209393 a 209549 ind 209549
 ; gen_opi len 2 op 0x94
 ; cmpr(n)eq tcc__r0, #0
 ldx #1
@@ -9859,35 +9859,35 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 209697 ind 209697
-; gsym_addr t 0 a 209738 ind 209738
+; gtst inv 1 t 0 v 5 r 209700 ind 209700
+; gsym_addr t 0 a 209741 ind 209741
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 209861 ind 209861
-; cmp op 0x95 inv 1 v 243 r 209861
+; gtst inv 1 t 0 v 243 r 209864 ind 209864
+; cmp op 0x95 inv 1 v 243 r 209864
 ; cmp ne
 bne +
-; gsym_addr t 0 a 209954 ind 209954
+; gsym_addr t 0 a 209957 ind 209957
 ; ERROR no jump found to patch
 brl __local_242
 +
-; gtst finished; t 209861
+; gtst finished; t 209864
 __local_241:
-; gsym_addr t 209468 a 210065 ind 210065
+; gsym_addr t 209471 a 210068 ind 210068
 ; load 0
-; type 16 reg 0xf0 extra 0x2c463878
+; type 16 reg 0xf0 extra 0x30202c46
 ; ld2 #512,tcc__r0
 lda.w #512
 sta.b tcc__r0
-; gjmp_addr 0 at 210195
+; gjmp_addr 0 at 210198
 jmp.w __local_243
-; gsym_addr t 210195 a 0 ind 210237
-; gjmp_addr 0 at 210273
+; gsym_addr t 210198 a 0 ind 210240
+; gjmp_addr 0 at 210276
 jmp.w __local_244
-; gsym_addr t 210273 a 0 ind 210315
+; gsym_addr t 210276 a 0 ind 210318
 __local_242:
-; gsym_addr t 209861 a 210351 ind 210351
+; gsym_addr t 209864 a 210354 ind 210354
 ; gen_opi len 2 op 0x94
 ; cmpr(n)eq tcc__r0, #1
 ldx #1
@@ -9899,35 +9899,35 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 210502 ind 210502
-; gsym_addr t 0 a 210543 ind 210543
+; gtst inv 1 t 0 v 5 r 210505 ind 210505
+; gsym_addr t 0 a 210546 ind 210546
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 210666 ind 210666
-; cmp op 0x95 inv 1 v 243 r 210666
+; gtst inv 1 t 0 v 243 r 210669 ind 210669
+; cmp op 0x95 inv 1 v 243 r 210669
 ; cmp ne
 bne +
-; gsym_addr t 0 a 210759 ind 210759
+; gsym_addr t 0 a 210762 ind 210762
 ; ERROR no jump found to patch
 brl __local_245
 +
-; gtst finished; t 210666
+; gtst finished; t 210669
 __local_244:
-; gsym_addr t 210273 a 210870 ind 210870
+; gsym_addr t 210276 a 210873 ind 210873
 ; load 0
-; type 16 reg 0xf0 extra 0x2c463878
+; type 16 reg 0xf0 extra 0x30202c46
 ; ld2 #256,tcc__r0
 lda.w #256
 sta.b tcc__r0
-; gjmp_addr 210195 at 211000
+; gjmp_addr 210198 at 211003
 jmp.w __local_246
-; gsym_addr t 211000 a 210195 ind 211047
-; gjmp_addr 0 at 211088
+; gsym_addr t 211003 a 210198 ind 211050
+; gjmp_addr 0 at 211091
 jmp.w __local_247
-; gsym_addr t 211088 a 0 ind 211130
+; gsym_addr t 211091 a 0 ind 211133
 __local_245:
-; gsym_addr t 210666 a 211166 ind 211166
+; gsym_addr t 210669 a 211169 ind 211169
 ; gen_opi len 2 op 0x94
 ; cmpr(n)eq tcc__r0, #2
 ldx #1
@@ -9939,35 +9939,35 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 211317 ind 211317
-; gsym_addr t 0 a 211358 ind 211358
+; gtst inv 1 t 0 v 5 r 211320 ind 211320
+; gsym_addr t 0 a 211361 ind 211361
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 211481 ind 211481
-; cmp op 0x95 inv 1 v 243 r 211481
+; gtst inv 1 t 0 v 243 r 211484 ind 211484
+; cmp op 0x95 inv 1 v 243 r 211484
 ; cmp ne
 bne +
-; gsym_addr t 0 a 211574 ind 211574
+; gsym_addr t 0 a 211577 ind 211577
 ; ERROR no jump found to patch
 brl __local_248
 +
-; gtst finished; t 211481
+; gtst finished; t 211484
 __local_247:
-; gsym_addr t 211088 a 211685 ind 211685
+; gsym_addr t 211091 a 211688 ind 211688
 ; load 0
-; type 16 reg 0xf0 extra 0x2c463878
+; type 16 reg 0xf0 extra 0x30202c46
 ; ld2 #2048,tcc__r0
 lda.w #2048
 sta.b tcc__r0
-; gjmp_addr 211000 at 211817
+; gjmp_addr 211003 at 211820
 jmp.w __local_249
-; gsym_addr t 211817 a 211000 ind 211864
-; gjmp_addr 0 at 211905
+; gsym_addr t 211820 a 211003 ind 211867
+; gjmp_addr 0 at 211908
 jmp.w __local_250
-; gsym_addr t 211905 a 0 ind 211947
+; gsym_addr t 211908 a 0 ind 211950
 __local_248:
-; gsym_addr t 211481 a 211983 ind 211983
+; gsym_addr t 211484 a 211986 ind 211986
 ; gen_opi len 2 op 0x94
 ; cmpr(n)eq tcc__r0, #3
 ldx #1
@@ -9979,35 +9979,35 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 212134 ind 212134
-; gsym_addr t 0 a 212175 ind 212175
+; gtst inv 1 t 0 v 5 r 212137 ind 212137
+; gsym_addr t 0 a 212178 ind 212178
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 212298 ind 212298
-; cmp op 0x95 inv 1 v 243 r 212298
+; gtst inv 1 t 0 v 243 r 212301 ind 212301
+; cmp op 0x95 inv 1 v 243 r 212301
 ; cmp ne
 bne +
-; gsym_addr t 0 a 212391 ind 212391
+; gsym_addr t 0 a 212394 ind 212394
 ; ERROR no jump found to patch
 brl __local_251
 +
-; gtst finished; t 212298
+; gtst finished; t 212301
 __local_250:
-; gsym_addr t 211905 a 212502 ind 212502
+; gsym_addr t 211908 a 212505 ind 212505
 ; load 0
-; type 16 reg 0xf0 extra 0x2c463878
+; type 16 reg 0xf0 extra 0x30202c46
 ; ld2 #1024,tcc__r0
 lda.w #1024
 sta.b tcc__r0
-; gjmp_addr 211817 at 212634
+; gjmp_addr 211820 at 212637
 jmp.w __local_252
-; gsym_addr t 212634 a 211817 ind 212681
-; gjmp_addr 0 at 212722
+; gsym_addr t 212637 a 211820 ind 212684
+; gjmp_addr 0 at 212725
 jmp.w __local_253
-; gsym_addr t 212722 a 0 ind 212764
+; gsym_addr t 212725 a 0 ind 212767
 __local_251:
-; gsym_addr t 212298 a 212800 ind 212800
+; gsym_addr t 212301 a 212803 ind 212803
 ; gen_opi len 2 op 0x94
 ; cmpr(n)eq tcc__r0, #4
 ldx #1
@@ -10019,35 +10019,35 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 212951 ind 212951
-; gsym_addr t 0 a 212992 ind 212992
+; gtst inv 1 t 0 v 5 r 212954 ind 212954
+; gsym_addr t 0 a 212995 ind 212995
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 213115 ind 213115
-; cmp op 0x95 inv 1 v 243 r 213115
+; gtst inv 1 t 0 v 243 r 213118 ind 213118
+; cmp op 0x95 inv 1 v 243 r 213118
 ; cmp ne
 bne +
-; gsym_addr t 0 a 213208 ind 213208
+; gsym_addr t 0 a 213211 ind 213211
 ; ERROR no jump found to patch
 brl __local_254
 +
-; gtst finished; t 213115
+; gtst finished; t 213118
 __local_253:
-; gsym_addr t 212722 a 213319 ind 213319
+; gsym_addr t 212725 a 213322 ind 213322
 ; load 0
-; type 16 reg 0xf0 extra 0x2c463878
+; type 16 reg 0xf0 extra 0x30202c46
 ; ld2 #128,tcc__r0
 lda.w #128
 sta.b tcc__r0
-; gjmp_addr 212634 at 213449
+; gjmp_addr 212637 at 213452
 jmp.w __local_255
-; gsym_addr t 213449 a 212634 ind 213496
-; gjmp_addr 0 at 213537
+; gsym_addr t 213452 a 212637 ind 213499
+; gjmp_addr 0 at 213540
 jmp.w __local_256
-; gsym_addr t 213537 a 0 ind 213579
+; gsym_addr t 213540 a 0 ind 213582
 __local_254:
-; gsym_addr t 213115 a 213615 ind 213615
+; gsym_addr t 213118 a 213618 ind 213618
 ; gen_opi len 2 op 0x94
 ; cmpr(n)eq tcc__r0, #5
 ldx #1
@@ -10059,35 +10059,35 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 213766 ind 213766
-; gsym_addr t 0 a 213807 ind 213807
+; gtst inv 1 t 0 v 5 r 213769 ind 213769
+; gsym_addr t 0 a 213810 ind 213810
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 213930 ind 213930
-; cmp op 0x95 inv 1 v 243 r 213930
+; gtst inv 1 t 0 v 243 r 213933 ind 213933
+; cmp op 0x95 inv 1 v 243 r 213933
 ; cmp ne
 bne +
-; gsym_addr t 0 a 214023 ind 214023
+; gsym_addr t 0 a 214026 ind 214026
 ; ERROR no jump found to patch
 brl __local_257
 +
-; gtst finished; t 213930
+; gtst finished; t 213933
 __local_256:
-; gsym_addr t 213537 a 214134 ind 214134
+; gsym_addr t 213540 a 214137 ind 214137
 ; load 0
-; type 16 reg 0xf0 extra 0x2c463878
+; type 16 reg 0xf0 extra 0x30202c46
 ; ld2 #32768,tcc__r0
 lda.w #32768
 sta.b tcc__r0
-; gjmp_addr 213449 at 214268
+; gjmp_addr 213452 at 214271
 jmp.w __local_258
-; gsym_addr t 214268 a 213449 ind 214315
-; gjmp_addr 0 at 214356
+; gsym_addr t 214271 a 213452 ind 214318
+; gjmp_addr 0 at 214359
 jmp.w __local_259
-; gsym_addr t 214356 a 0 ind 214398
+; gsym_addr t 214359 a 0 ind 214401
 __local_257:
-; gsym_addr t 213930 a 214434 ind 214434
+; gsym_addr t 213933 a 214437 ind 214437
 ; gen_opi len 2 op 0x94
 ; cmpr(n)eq tcc__r0, #6
 ldx #1
@@ -10099,41 +10099,41 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 214585 ind 214585
-; gsym_addr t 0 a 214626 ind 214626
+; gtst inv 1 t 0 v 5 r 214588 ind 214588
+; gsym_addr t 0 a 214629 ind 214629
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 214749 ind 214749
-; cmp op 0x95 inv 1 v 243 r 214749
+; gtst inv 1 t 0 v 243 r 214752 ind 214752
+; cmp op 0x95 inv 1 v 243 r 214752
 ; cmp ne
 bne +
-; gsym_addr t 0 a 214842 ind 214842
+; gsym_addr t 0 a 214845 ind 214845
 ; ERROR no jump found to patch
 brl __local_260
 +
-; gtst finished; t 214749
+; gtst finished; t 214752
 __local_259:
-; gsym_addr t 214356 a 214953 ind 214953
+; gsym_addr t 214359 a 214956 ind 214956
 ; load 0
-; type 16 reg 0xf0 extra 0x2c463878
+; type 16 reg 0xf0 extra 0x30202c46
 ; ld2 #4096,tcc__r0
 lda.w #4096
 sta.b tcc__r0
-; gjmp_addr 214268 at 215085
+; gjmp_addr 214271 at 215088
 jmp.w __local_261
-; gsym_addr t 215085 a 214268 ind 215132
+; gsym_addr t 215088 a 214271 ind 215135
 __local_260:
 ; load 0
-; type 16 reg 0xf0 extra 0x2c463878
+; type 16 reg 0xf0 extra 0x30202c46
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
-; gjmp_addr 215085 at 215258
+; gjmp_addr 215088 at 215261
 jmp.w __local_262
-; gsym_addr t 215258 a 215085 ind 215305
-; gsym_addr t 214749 a 215173 ind 215346
-; gsym_addr t 0 a 215387 ind 215387
+; gsym_addr t 215261 a 215088 ind 215308
+; gsym_addr t 214752 a 215176 ind 215349
+; gsym_addr t 0 a 215390 ind 215390
 ; ERROR no jump found to patch
 __local_243:
 __local_246:
@@ -10143,7 +10143,7 @@ __local_255:
 __local_258:
 __local_261:
 __local_262:
-; gsym_addr t 215258 a 215454 ind 215454
+; gsym_addr t 215261 a 215457 ind 215457
 ; add sp, #__tccs_{WLA_FILENAME}_key_mask_locals
 .ifgr __tccs_{WLA_FILENAME}_key_mask_locals 0
 tsa
@@ -10167,7 +10167,7 @@ tas
 .endif
 ; ldpush before load type 0x11 reg 0x1f2
 ; load 0
-; type 17 reg 0x1f2 extra 0x46783020
+; type 17 reg 0x1f2 extra 0x2c463878
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -10218,15 +10218,15 @@ lda.b tcc__r5
 and.w #255
 sta.b tcc__r5
 ; load 0
-; type 17 reg 0x5 extra 0x2c433678
+; type 17 reg 0x5 extra 0x63616d20
 ; mov tcc__r5, tcc__r0
 lda.b tcc__r5
 sta.b tcc__r0
-; gjmp_addr 0 at 216886
+; gjmp_addr 0 at 216889
 jmp.w __local_263
-; gsym_addr t 216886 a 0 ind 216928
+; gsym_addr t 216889 a 0 ind 216931
 __local_263:
-; gsym_addr t 216886 a 216964 ind 216964
+; gsym_addr t 216889 a 216967 ind 216967
 ; add sp, #__maco_key_down_locals
 .ifgr __maco_key_down_locals 0
 tsa
@@ -10250,7 +10250,7 @@ tas
 .endif
 ; ldpush before load type 0x11 reg 0x1f2
 ; load 0
-; type 17 reg 0x1f2 extra 0x46783020
+; type 17 reg 0x1f2 extra 0x2c463878
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -10305,11 +10305,11 @@ sta.b tcc__r5
 ; mov tcc__r5, tcc__r0
 lda.b tcc__r5
 sta.b tcc__r0
-; gjmp_addr 0 at 218373
+; gjmp_addr 0 at 218376
 jmp.w __local_264
-; gsym_addr t 218373 a 0 ind 218415
+; gsym_addr t 218376 a 0 ind 218418
 __local_264:
-; gsym_addr t 218373 a 218451 ind 218451
+; gsym_addr t 218376 a 218454 ind 218454
 ; add sp, #__maco_key_pressed_locals
 .ifgr __maco_key_pressed_locals 0
 tsa
@@ -10368,23 +10368,23 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 219548 ind 219548
-; gsym_addr t 0 a 219589 ind 219589
+; gtst inv 1 t 0 v 5 r 219551 ind 219551
+; gsym_addr t 0 a 219592 ind 219592
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 219712 ind 219712
-; cmp op 0x95 inv 1 v 243 r 219712
+; gtst inv 1 t 0 v 243 r 219715 ind 219715
+; cmp op 0x95 inv 1 v 243 r 219715
 ; cmp ne
 bne +
-; gsym_addr t 0 a 219805 ind 219805
+; gsym_addr t 0 a 219808 ind 219808
 ; ERROR no jump found to patch
 brl __local_265
 +
-; gtst finished; t 219712
-; gjmp_addr 0 at 219916
+; gtst finished; t 219715
+; gjmp_addr 0 at 219919
 jmp.w __local_266
-; gsym_addr t 219916 a 0 ind 219958
+; gsym_addr t 219919 a 0 ind 219961
 __local_271:
 ; load 0
 ; type 17 reg 0x51f2 extra 0x0
@@ -10406,11 +10406,11 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_audio_index_locals + 1,s
 rep #$20
-; gjmp_addr 219212 at 220530
+; gjmp_addr 219215 at 220533
 jmp.w __local_267
-; gsym_addr t 220530 a 219212 ind 220577
+; gsym_addr t 220533 a 219215 ind 220580
 __local_266:
-; gsym_addr t 219916 a 220618 ind 220618
+; gsym_addr t 219919 a 220621 ind 220621
 ; load 0
 ; type 17 reg 0x51f2 extra 0x0
 ; ld1 [sp,-1],tcc__r0
@@ -10470,20 +10470,20 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 221804 ind 221804
-; gsym_addr t 0 a 221845 ind 221845
+; gtst inv 1 t 0 v 5 r 221807 ind 221807
+; gsym_addr t 0 a 221848 ind 221848
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 221968 ind 221968
-; cmp op 0x95 inv 1 v 243 r 221968
+; gtst inv 1 t 0 v 243 r 221971 ind 221971
+; cmp op 0x95 inv 1 v 243 r 221971
 ; cmp ne
 bne +
-; gsym_addr t 0 a 222061 ind 222061
+; gsym_addr t 0 a 222064 ind 222064
 ; ERROR no jump found to patch
 brl __local_268
 +
-; gtst finished; t 221968
+; gtst finished; t 221971
 ; load 0
 ; type 17 reg 0x51f2 extra 0x0
 ; ld1 [sp,-1],tcc__r0
@@ -10553,22 +10553,22 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 221968 v 5 r 223503 ind 223503
-; gsym_addr t 221968 a 223549 ind 223549
+; gtst inv 1 t 221971 v 5 r 223506 ind 223506
+; gsym_addr t 221971 a 223552 ind 223552
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 221968 v 243 r 223646 ind 223646
-; cmp op 0x95 inv 1 v 243 r 223646
+; gtst inv 1 t 221971 v 243 r 223649 ind 223649
+; cmp op 0x95 inv 1 v 243 r 223649
 ; cmp ne
 bne +
 __local_268:
-; gsym_addr t 221968 a 223744 ind 223744
+; gsym_addr t 221971 a 223747 ind 223747
 brl __local_269
 +
-; gtst finished; t 223646
-; gtst inv 1 t 0 v 245 r 223829 ind 223829
-; VT_jmp r 223829 t 0 ji 1 inv 1 vtop->c.i 223646
-; gtst finished; t 223646
+; gtst finished; t 223649
+; gtst inv 1 t 0 v 245 r 223832 ind 223832
+; VT_jmp r 223832 t 0 ji 1 inv 1 vtop->c.i 223649
+; gtst finished; t 223649
 ; load 0
 ; type 17 reg 0x51f2 extra 0x0
 ; ld1 [sp,-1],tcc__r0
@@ -10578,29 +10578,29 @@ sep #$20
 lda -1 + __tccs_{WLA_FILENAME}_audio_index_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gjmp_addr 0 at 224150
+; gjmp_addr 0 at 224153
 jmp.w __local_270
-; gsym_addr t 224150 a 0 ind 224192
+; gsym_addr t 224153 a 0 ind 224195
 __local_269:
-; gsym_addr t 223646 a 224228 ind 224228
-; gjmp_addr 219994 at 224269
+; gsym_addr t 223649 a 224231 ind 224231
+; gjmp_addr 219997 at 224272
 jmp.w __local_271
-; gsym_addr t 224269 a 219994 ind 224316
+; gsym_addr t 224272 a 219997 ind 224319
 __local_265:
-; gsym_addr t 219712 a 224357 ind 224357
-; gsym_addr t 0 a 219994 ind 224398
+; gsym_addr t 219715 a 224360 ind 224360
+; gsym_addr t 0 a 219997 ind 224401
 ; ERROR no jump found to patch
 ; load 0
 ; type 0 reg 0xf0 extra 0x0
 ; ld2 #-1,tcc__r0
 lda.w #65535
 sta.b tcc__r0
-; gjmp_addr 224150 at 224547
+; gjmp_addr 224153 at 224550
 jmp.w __local_272
-; gsym_addr t 224547 a 224150 ind 224594
+; gsym_addr t 224550 a 224153 ind 224597
 __local_270:
 __local_272:
-; gsym_addr t 224547 a 224635 ind 224635
+; gsym_addr t 224550 a 224638 ind 224638
 ; add sp, #__tccs_{WLA_FILENAME}_audio_index_locals
 .ifgr __tccs_{WLA_FILENAME}_audio_index_locals 0
 tsa
@@ -10637,7 +10637,7 @@ and.w #255
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2142
 ; load 9
-; type 4 reg 0x50f0 extra 0x0
+; type 4 reg 0x50f0 extra 0x85360000
 ; ld4 #8514,tcc__r9
 lda.w #8514
 sta.b tcc__r9
@@ -10669,7 +10669,7 @@ and.w #255
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2143
 ; load 9
-; type 4 reg 0x50f0 extra 0x0
+; type 4 reg 0x50f0 extra 0x85360000
 ; ld4 #8515,tcc__r9
 lda.w #8515
 sta.b tcc__r9
@@ -10687,7 +10687,7 @@ lda.w #1
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2141
 ; load 9
-; type 4 reg 0x50f0 extra 0x0
+; type 4 reg 0x50f0 extra 0x85360000
 ; ld4 #8513,tcc__r9
 lda.w #8513
 sta.b tcc__r9
@@ -10698,9 +10698,9 @@ sep #$20
 lda.b tcc__r0
 sta.b [tcc__r9]
 rep #$20
-; gtst inv 1 t 0 v 242 r 226676 ind 226676
+; gtst inv 1 t 0 v 242 r 226700 ind 226700
 ; load 0
-; type 17 reg 0x1f2 extra 0x69203537
+; type 17 reg 0x1f2 extra 0x20353978
 ; ld1 [sp,5],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -248
 lda.w #0
@@ -10708,19 +10708,19 @@ sep #$20
 lda 5 + __tccs_{WLA_FILENAME}_ipl_block_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 226923 ind 226923
+; gsym_addr t 0 a 226947 ind 226947
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 227046 ind 227046
-; cmp op 0x95 inv 1 v 243 r 227046
+; gtst inv 1 t 0 v 243 r 227070 ind 227070
+; cmp op 0x95 inv 1 v 243 r 227070
 ; cmp ne
 bne +
-; gsym_addr t 0 a 227139 ind 227139
+; gsym_addr t 0 a 227163 ind 227163
 ; ERROR no jump found to patch
 brl __local_273
 +
-; gtst finished; t 227046
+; gtst finished; t 227070
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
 ; ld1 #204,tcc__r0
@@ -10733,11 +10733,11 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_ipl_block_locals + 1,s
 rep #$20
-; gjmp_addr 0 at 227530
+; gjmp_addr 0 at 227554
 jmp.w __local_274
-; gsym_addr t 227530 a 0 ind 227572
+; gsym_addr t 227554 a 0 ind 227596
 __local_273:
-; gsym_addr t 227046 a 227608 ind 227608
+; gsym_addr t 227070 a 227632 ind 227632
 ; load 0
 ; type 17 reg 0x53f0 extra 0x0
 ; ld1 [spc_ipl_index + 0], tcc__r0
@@ -10765,9 +10765,9 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_ipl_block_locals + 1,s
 rep #$20
-; gtst inv 1 t 0 v 242 r 228298 ind 228298
+; gtst inv 1 t 0 v 242 r 228322 ind 228322
 ; load 0
-; type 17 reg 0x51f2 extra 0x20353978
+; type 17 reg 0x51f2 extra 0x4954504f
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -10775,27 +10775,27 @@ sep #$20
 lda -1 + __tccs_{WLA_FILENAME}_ipl_block_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 228548 ind 228548
+; gsym_addr t 0 a 228572 ind 228572
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 228671 ind 228671
-; cmp op 0x95 inv 1 v 243 r 228671
+; gtst inv 1 t 0 v 243 r 228695 ind 228695
+; cmp op 0x95 inv 1 v 243 r 228695
 ; cmp ne
 bne +
-; gsym_addr t 0 a 228764 ind 228764
+; gsym_addr t 0 a 228788 ind 228788
 ; ERROR no jump found to patch
 brl __local_275
 +
-; gtst finished; t 228671
-; gtst inv 1 t 0 v 244 r 228875 ind 228875
-; VT_jmp r 228875 t 0 ji 0 inv 1 vtop->c.i 228671
-; gjmp_addr 0 at 228968
+; gtst finished; t 228695
+; gtst inv 1 t 0 v 244 r 228899 ind 228899
+; VT_jmp r 228899 t 0 ji 0 inv 1 vtop->c.i 228695
+; gjmp_addr 0 at 228992
 jmp.w __local_276
-; gsym_addr t 228968 a 0 ind 229010
+; gsym_addr t 228992 a 0 ind 229034
 __local_275:
-; gsym_addr t 228671 a 229046 ind 229046
-; gtst finished; t 228968
+; gsym_addr t 228695 a 229070 ind 229070
+; gtst finished; t 228992
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
 ; ld1 #1,tcc__r0
@@ -10809,11 +10809,11 @@ lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_ipl_block_locals + 1,s
 rep #$20
 __local_276:
-; gsym_addr t 228968 a 229389 ind 229389
+; gsym_addr t 228992 a 229413 ind 229413
 __local_274:
-; gsym_addr t 227530 a 229430 ind 229430
+; gsym_addr t 227554 a 229454 ind 229454
 ; load 0
-; type 4113 reg 0x51f2 extra 0x646c0a36
+; type 4113 reg 0x51f2 extra 0xa303224
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -10836,7 +10836,7 @@ sta.b [tcc__r9]
 rep #$20
 __local_278:
 ; load 0
-; type 4113 reg 0x51f0 extra 0xa303224
+; type 4113 reg 0x51f0 extra 0x24232070
 ; deref constant ptr ld [8512],tcc__r0
 sep #$20
 lda.l 8512
@@ -10844,7 +10844,7 @@ rep #$20
 and.w #$00FF
 sta.b tcc__r0
 ; load 1
-; type 17 reg 0x51f2 extra 0x20353978
+; type 17 reg 0x51f2 extra 0x4954504f
 ; ld1 [sp,-1],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -254
 lda.w #0
@@ -10863,26 +10863,26 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 230381 ind 230381
-; gsym_addr t 0 a 230422 ind 230422
+; gtst inv 1 t 0 v 5 r 230405 ind 230405
+; gsym_addr t 0 a 230446 ind 230446
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 230545 ind 230545
-; cmp op 0x95 inv 1 v 243 r 230545
+; gtst inv 1 t 0 v 243 r 230569 ind 230569
+; cmp op 0x95 inv 1 v 243 r 230569
 ; cmp ne
 bne +
-; gsym_addr t 0 a 230638 ind 230638
+; gsym_addr t 0 a 230662 ind 230662
 ; ERROR no jump found to patch
 brl __local_277
 +
-; gtst finished; t 230545
-; gjmp_addr 229909 at 230749
+; gtst finished; t 230569
+; gjmp_addr 229932 at 230773
 jmp.w __local_278
-; gsym_addr t 230749 a 229909 ind 230796
+; gsym_addr t 230773 a 229932 ind 230820
 __local_277:
-; gsym_addr t 230545 a 230837 ind 230837
-; gsym_addr t 0 a 229909 ind 230878
+; gsym_addr t 230569 a 230861 ind 230861
+; gsym_addr t 0 a 229932 ind 230902
 ; ERROR no jump found to patch
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
@@ -10895,7 +10895,7 @@ sep #$20
 lda.b tcc__r0
 sta.l spc_ipl_index + 0
 rep #$20
-; gsym_addr t 0 a 231151 ind 231151
+; gsym_addr t 0 a 231175 ind 231175
 ; ERROR no jump found to patch
 ; add sp, #__tccs_{WLA_FILENAME}_ipl_block_locals
 .ifgr __tccs_{WLA_FILENAME}_ipl_block_locals 0
@@ -10928,21 +10928,21 @@ sta.b tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.b tcc__r0
 sta -16 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
-; gtst inv 1 t 0 v 240 r 231959 ind 231959
+; gtst inv 1 t 0 v 240 r 231983 ind 231983
 ; uncond jump: go! (vtop->c.i 0, inv 1)
 lda.w #0
-; gjmp_addr 0 at 232051
+; gjmp_addr 0 at 232075
 jmp.w __local_279
-; gsym_addr t 232051 a 0 ind 232093
-; gtst finished; t 232051
-; gjmp_addr 0 at 232155
+; gsym_addr t 232075 a 0 ind 232117
+; gtst finished; t 232075
+; gjmp_addr 0 at 232179
 jmp.w __local_280
-; gsym_addr t 232155 a 0 ind 232197
+; gsym_addr t 232179 a 0 ind 232221
 __local_279:
-; gsym_addr t 232051 a 232233 ind 232233
+; gsym_addr t 232075 a 232257 ind 232257
 __local_284:
 ; load 0
-; type 4113 reg 0x51f0 extra 0x646c0a36
+; type 4113 reg 0x51f0 extra 0xa303224
 ; deref constant ptr ld [8512],tcc__r0
 sep #$20
 lda.l 8512
@@ -10960,22 +10960,22 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 0 t 0 v 5 r 232532 ind 232532
-; gsym_addr t 0 a 232573 ind 232573
+; gtst inv 0 t 0 v 5 r 232555 ind 232555
+; gsym_addr t 0 a 232596 ind 232596
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 0 v 243 r 232696 ind 232696
-; cmp op 0x95 inv 0 v 243 r 232696
+; gtst inv 0 t 0 v 243 r 232719 ind 232719
+; cmp op 0x95 inv 0 v 243 r 232719
 ; cmp ne
 beq +
-; gsym_addr t 0 a 232789 ind 232789
+; gsym_addr t 0 a 232812 ind 232812
 ; ERROR no jump found to patch
 brl __local_281
 +
-; gtst finished; t 232696
+; gtst finished; t 232719
 ; load 0
-; type 4113 reg 0x51f0 extra 0xa303224
+; type 4113 reg 0x51f0 extra 0x24232070
 ; deref constant ptr ld [8513],tcc__r0
 sep #$20
 lda.l 8513
@@ -10993,33 +10993,33 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 0 t 232696 v 5 r 233157 ind 233157
-; gsym_addr t 232696 a 233203 ind 233203
+; gtst inv 0 t 232719 v 5 r 233181 ind 233181
+; gsym_addr t 232719 a 233227 ind 233227
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 232696 v 243 r 233300 ind 233300
-; cmp op 0x95 inv 0 v 243 r 233300
+; gtst inv 0 t 232719 v 243 r 233324 ind 233324
+; cmp op 0x95 inv 0 v 243 r 233324
 ; cmp ne
 beq +
 __local_281:
-; gsym_addr t 232696 a 233398 ind 233398
+; gsym_addr t 232719 a 233422 ind 233422
 brl __local_282
 +
-; gtst finished; t 233300
-; gtst inv 1 t 0 v 244 r 233483 ind 233483
-; VT_jmp r 233483 t 0 ji 0 inv 1 vtop->c.i 233300
-; gjmp_addr 0 at 233576
+; gtst finished; t 233324
+; gtst inv 1 t 0 v 244 r 233507 ind 233507
+; VT_jmp r 233507 t 0 ji 0 inv 1 vtop->c.i 233324
+; gjmp_addr 0 at 233600
 jmp.w __local_283
-; gsym_addr t 233576 a 0 ind 233618
+; gsym_addr t 233600 a 0 ind 233642
 __local_282:
-; gsym_addr t 233300 a 233654 ind 233654
-; gtst finished; t 233576
-; gjmp_addr 232274 at 233721
+; gsym_addr t 233324 a 233678 ind 233678
+; gtst finished; t 233600
+; gjmp_addr 232298 at 233745
 jmp.w __local_284
-; gsym_addr t 233721 a 232274 ind 233768
+; gsym_addr t 233745 a 232298 ind 233792
 __local_283:
-; gsym_addr t 233576 a 233809 ind 233809
-; gsym_addr t 0 a 232274 ind 233850
+; gsym_addr t 233600 a 233833 ind 233833
+; gsym_addr t 0 a 232298 ind 233874
 ; ERROR no jump found to patch
 ; push1 imm r 0xf0
 sep #$20
@@ -11061,7 +11061,7 @@ sta -1 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
 rep #$20
 __local_287:
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11084,26 +11084,26 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 234916 ind 234916
-; gsym_addr t 0 a 234957 ind 234957
+; gtst inv 1 t 0 v 5 r 234940 ind 234940
+; gsym_addr t 0 a 234981 ind 234981
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 235080 ind 235080
-; cmp op 0x95 inv 1 v 243 r 235080
+; gtst inv 1 t 0 v 243 r 235104 ind 235104
+; cmp op 0x95 inv 1 v 243 r 235104
 ; cmp ne
 bne +
-; gsym_addr t 0 a 235173 ind 235173
+; gsym_addr t 0 a 235197 ind 235197
 ; ERROR no jump found to patch
 brl __local_285
 +
-; gtst finished; t 235080
-; gjmp_addr 0 at 235284
+; gtst finished; t 235104
+; gjmp_addr 0 at 235308
 jmp.w __local_286
-; gsym_addr t 235284 a 0 ind 235326
+; gsym_addr t 235308 a 0 ind 235350
 __local_288:
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11122,13 +11122,13 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
 rep #$20
-; gjmp_addr 234574 at 235903
+; gjmp_addr 234598 at 235927
 jmp.w __local_287
-; gsym_addr t 235903 a 234574 ind 235950
+; gsym_addr t 235927 a 234598 ind 235974
 __local_286:
-; gsym_addr t 235284 a 235991 ind 235991
+; gsym_addr t 235308 a 236015 ind 236015
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11141,7 +11141,7 @@ sta.b tcc__r0
 asl.b tcc__r0
 asl.b tcc__r0
 ; load 1
-; type 36 reg 0xf2 extra 0x35323320
+; type 36 reg 0xf2 extra 0x7467203b
 ; ld12 #(sp) + -13,tcc__r1 (fr 0xf2 ft 0x24 fc 0xfffffff3)
 stz.b tcc__r1h
 tsa
@@ -11175,7 +11175,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11192,7 +11192,7 @@ asl.b tcc__r0
 ; length xxy 2 vtop->type 0x0
 inc.b tcc__r0
 ; load 1
-; type 36 reg 0xf2 extra 0x35323320
+; type 36 reg 0xf2 extra 0x7467203b
 ; ld12 #(sp) + -13,tcc__r1 (fr 0xf2 ft 0x24 fc 0xfffffff3)
 stz.b tcc__r1h
 tsa
@@ -11207,7 +11207,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dff04c
+; type 16 reg 0x1f2 extra 0x13bff30c
 ; ld2 [sp,-16],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -16 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
@@ -11232,7 +11232,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11250,7 +11250,7 @@ asl.b tcc__r0
 inc.b tcc__r0
 inc.b tcc__r0
 ; load 1
-; type 36 reg 0xf2 extra 0x35323320
+; type 36 reg 0xf2 extra 0x7467203b
 ; ld12 #(sp) + -13,tcc__r1 (fr 0xf2 ft 0x24 fc 0xfffffff3)
 stz.b tcc__r1h
 tsa
@@ -11284,7 +11284,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11304,7 +11304,7 @@ lda.b tcc__r0
 adc.w #3
 sta.b tcc__r0
 ; load 1
-; type 36 reg 0xf2 extra 0x35323320
+; type 36 reg 0xf2 extra 0x7467203b
 ; ld12 #(sp) + -13,tcc__r1 (fr 0xf2 ft 0x24 fc 0xfffffff3)
 stz.b tcc__r1h
 tsa
@@ -11319,7 +11319,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dff04c
+; type 16 reg 0x1f2 extra 0x13bff30c
 ; ld2 [sp,-16],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -16 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
@@ -11344,7 +11344,7 @@ lda.b tcc__r0
 sta.b [tcc__r1]
 rep #$20
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11383,13 +11383,13 @@ sta.b tcc__r1
 inc.b tcc__r1
 inc.b tcc__r1
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dfeea0
+; type 16 reg 0x1f2 extra 0x13bff160
 ; ld2 [sp,-16],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -16 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
 sta.b tcc__r0
 ; load 2
-; type 16 reg 0x101 extra 0x50dfeea0
+; type 16 reg 0x101 extra 0x13bff160
 ; ld2 [tcc__r1,0],tcc__r2
 lda.b [tcc__r1]
 sta.b tcc__r2
@@ -11405,12 +11405,12 @@ sta.b tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.b tcc__r0
 sta -16 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
-; gjmp_addr 235362 at 242585
+; gjmp_addr 235386 at 242609
 jmp.w __local_288
-; gsym_addr t 242585 a 235362 ind 242632
+; gsym_addr t 242609 a 235386 ind 242656
 __local_285:
-; gsym_addr t 235080 a 242673 ind 242673
-; gsym_addr t 0 a 235362 ind 242714
+; gsym_addr t 235104 a 242697 ind 242697
+; gsym_addr t 0 a 235386 ind 242738
 ; ERROR no jump found to patch
 ; push1 imm r 0xf0
 sep #$20
@@ -11430,7 +11430,7 @@ tas
 pea.w 8
 ; ldpush before load type 0x4 reg 0x50f2
 ; load 0
-; type 4 reg 0x50f2 extra 0x735f7365
+; type 4 reg 0x50f2 extra 0x0
 ; ld4 #(sp) + -13,tcc__r0 (fr 0x50f2 ft 0x4 fc 0xfffffff3)
 stz.b tcc__r0h
 tsa
@@ -11475,7 +11475,7 @@ sta -1 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
 rep #$20
 __local_291:
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11498,26 +11498,26 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 244119 ind 244119
-; gsym_addr t 0 a 244160 ind 244160
+; gtst inv 1 t 0 v 5 r 244136 ind 244136
+; gsym_addr t 0 a 244177 ind 244177
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 244283 ind 244283
-; cmp op 0x95 inv 1 v 243 r 244283
+; gtst inv 1 t 0 v 243 r 244300 ind 244300
+; cmp op 0x95 inv 1 v 243 r 244300
 ; cmp ne
 bne +
-; gsym_addr t 0 a 244376 ind 244376
+; gsym_addr t 0 a 244393 ind 244393
 ; ERROR no jump found to patch
 brl __local_289
 +
-; gtst finished; t 244283
-; gjmp_addr 0 at 244487
+; gtst finished; t 244300
+; gjmp_addr 0 at 244504
 jmp.w __local_290
-; gsym_addr t 244487 a 0 ind 244529
+; gsym_addr t 244504 a 0 ind 244546
 __local_292:
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11536,13 +11536,13 @@ sep #$20
 lda.b tcc__r0
 sta -1 + __tccs_{WLA_FILENAME}_spc_upload_locals + 1,s
 rep #$20
-; gjmp_addr 243777 at 245106
+; gjmp_addr 243794 at 245123
 jmp.w __local_291
-; gsym_addr t 245106 a 243777 ind 245153
+; gsym_addr t 245123 a 243794 ind 245170
 __local_290:
-; gsym_addr t 244487 a 245194 ind 245194
+; gsym_addr t 244504 a 245211 ind 245211
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11583,7 +11583,7 @@ lda.b tcc__r1
 adc.w #8
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x51f2 extra 0x69203537
+; type 17 reg 0x51f2 extra 0x20353978
 ; ld1 [sp,-1],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -239
 lda.w #0
@@ -11631,7 +11631,7 @@ sta.b tcc__r0
 pei (tcc__r0)
 ; ldpush before load type 0x4 reg 0x101
 ; load 0
-; type 4 reg 0x101 extra 0x735f7365
+; type 4 reg 0x101 extra 0x0
 ; ld4 [tcc__r1,0],tcc__r0
 ldy #0
 lda.b [tcc__r1],y
@@ -11650,12 +11650,12 @@ tsa
 clc
 adc #6
 tas
-; gjmp_addr 244565 at 247520
+; gjmp_addr 244582 at 247530
 jmp.w __local_292
-; gsym_addr t 247520 a 244565 ind 247567
+; gsym_addr t 247530 a 244582 ind 247577
 __local_289:
-; gsym_addr t 244283 a 247608 ind 247608
-; gsym_addr t 0 a 244565 ind 247649
+; gsym_addr t 244300 a 247618 ind 247618
+; gsym_addr t 0 a 244582 ind 247659
 ; ERROR no jump found to patch
 ; load 0
 ; type 4113 reg 0xf0 extra 0x0
@@ -11737,7 +11737,7 @@ sep #$20
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_spc_seq + 0
 rep #$20
-; gtst inv 1 t 0 v 240 r 249256 ind 249256
+; gtst inv 1 t 0 v 240 r 249266 ind 249266
 ; load 0
 ; type 17 reg 0x53f0 extra 0x0
 ; ld1 [tccs_{WLA_FILENAME}_spc_seq + 0], tcc__r0
@@ -11746,27 +11746,27 @@ sep #$20
 lda.l tccs_{WLA_FILENAME}_spc_seq + 0
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 249467 ind 249467
+; gsym_addr t 0 a 249477 ind 249477
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 249590 ind 249590
-; cmp op 0x95 inv 1 v 243 r 249590
+; gtst inv 1 t 0 v 243 r 249600 ind 249600
+; cmp op 0x95 inv 1 v 243 r 249600
 ; cmp ne
 bne +
-; gsym_addr t 0 a 249683 ind 249683
+; gsym_addr t 0 a 249693 ind 249693
 ; ERROR no jump found to patch
 brl __local_293
 +
-; gtst finished; t 249590
-; gtst inv 1 t 0 v 244 r 249794 ind 249794
-; VT_jmp r 249794 t 0 ji 0 inv 1 vtop->c.i 249590
-; gjmp_addr 0 at 249887
+; gtst finished; t 249600
+; gtst inv 1 t 0 v 244 r 249804 ind 249804
+; VT_jmp r 249804 t 0 ji 0 inv 1 vtop->c.i 249600
+; gjmp_addr 0 at 249897
 jmp.w __local_294
-; gsym_addr t 249887 a 0 ind 249929
+; gsym_addr t 249897 a 0 ind 249939
 __local_293:
-; gsym_addr t 249590 a 249965 ind 249965
-; gtst finished; t 249887
+; gsym_addr t 249600 a 249975 ind 249975
+; gtst finished; t 249897
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
 ; ld1 #1,tcc__r0
@@ -11779,9 +11779,9 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_spc_seq + 0
 rep #$20
 __local_294:
-; gsym_addr t 249887 a 250267 ind 250267
+; gsym_addr t 249897 a 250277 ind 250277
 ; load 0
-; type 4113 reg 0x53f0 extra 0x4f525245
+; type 4113 reg 0x53f0 extra 0x33343220
 ; ld1 [tccs_{WLA_FILENAME}_spc_seq + 0], tcc__r0
 sep #$20
 lda.l tccs_{WLA_FILENAME}_spc_seq + 0
@@ -11790,7 +11790,7 @@ and.w #$00FF
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2140
 ; load 9
-; type 4 reg 0x50f0 extra 0x50dfeec0
+; type 4 reg 0x50f0 extra 0x13bff180
 ; ld4 #8512,tcc__r9
 lda.w #8512
 sta.b tcc__r9
@@ -11803,7 +11803,7 @@ sta.b [tcc__r9]
 rep #$20
 __local_296:
 ; load 0
-; type 4113 reg 0x51f0 extra 0x33343220
+; type 4113 reg 0x51f0 extra 0x203b0a45
 ; deref constant ptr ld [8512],tcc__r0
 sep #$20
 lda.l 8512
@@ -11829,26 +11829,26 @@ bne +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 251158 ind 251158
-; gsym_addr t 0 a 251199 ind 251199
+; gtst inv 1 t 0 v 5 r 251168 ind 251168
+; gsym_addr t 0 a 251209 ind 251209
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 251322 ind 251322
-; cmp op 0x95 inv 1 v 243 r 251322
+; gtst inv 1 t 0 v 243 r 251332 ind 251332
+; cmp op 0x95 inv 1 v 243 r 251332
 ; cmp ne
 bne +
-; gsym_addr t 0 a 251415 ind 251415
+; gsym_addr t 0 a 251425 ind 251425
 ; ERROR no jump found to patch
 brl __local_295
 +
-; gtst finished; t 251322
-; gjmp_addr 250724 at 251526
+; gtst finished; t 251332
+; gjmp_addr 250734 at 251536
 jmp.w __local_296
-; gsym_addr t 251526 a 250724 ind 251573
+; gsym_addr t 251536 a 250734 ind 251583
 __local_295:
-; gsym_addr t 251322 a 251614 ind 251614
-; gsym_addr t 0 a 250724 ind 251655
+; gsym_addr t 251332 a 251624 ind 251624
+; gsym_addr t 0 a 250734 ind 251665
 ; ERROR no jump found to patch
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
@@ -11862,7 +11862,7 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_audio_ready + 0
 rep #$20
 __local_280:
-; gsym_addr t 232155 a 251965 ind 251965
+; gsym_addr t 232179 a 251975 ind 251975
 ; add sp, #__tccs_{WLA_FILENAME}_spc_upload_locals
 .ifgr __tccs_{WLA_FILENAME}_spc_upload_locals 0
 tsa
@@ -11884,43 +11884,43 @@ sec
 sbc #__tccs_{WLA_FILENAME}_spc_command_locals
 tas
 .endif
-; gtst inv 1 t 0 v 240 r 252490 ind 252490
+; gtst inv 1 t 0 v 240 r 252500 ind 252500
 ; load 0
-; type 17 reg 0x53f0 extra 0x30783020
+; type 17 reg 0x53f0 extra 0x30307830
 ; ld1 [tccs_{WLA_FILENAME}_audio_ready + 0], tcc__r0
 lda.w #0
 sep #$20
 lda.l tccs_{WLA_FILENAME}_audio_ready + 0
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 252716 ind 252716
+; gsym_addr t 0 a 252726 ind 252726
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 252839 ind 252839
-; cmp op 0x95 inv 1 v 243 r 252839
+; gtst inv 1 t 0 v 243 r 252849 ind 252849
+; cmp op 0x95 inv 1 v 243 r 252849
 ; cmp ne
 bne +
-; gsym_addr t 0 a 252932 ind 252932
+; gsym_addr t 0 a 252942 ind 252942
 ; ERROR no jump found to patch
 brl __local_297
 +
-; gtst finished; t 252839
-; gtst inv 1 t 0 v 244 r 253043 ind 253043
-; VT_jmp r 253043 t 0 ji 0 inv 1 vtop->c.i 252839
-; gjmp_addr 0 at 253136
+; gtst finished; t 252849
+; gtst inv 1 t 0 v 244 r 253053 ind 253053
+; VT_jmp r 253053 t 0 ji 0 inv 1 vtop->c.i 252849
+; gjmp_addr 0 at 253146
 jmp.w __local_298
-; gsym_addr t 253136 a 0 ind 253178
+; gsym_addr t 253146 a 0 ind 253188
 __local_297:
-; gsym_addr t 252839 a 253214 ind 253214
-; gtst finished; t 253136
-; gjmp_addr 0 at 253281
+; gsym_addr t 252849 a 253224 ind 253224
+; gtst finished; t 253146
+; gjmp_addr 0 at 253291
 jmp.w __local_299
-; gsym_addr t 253281 a 0 ind 253323
+; gsym_addr t 253291 a 0 ind 253333
 __local_298:
-; gsym_addr t 253136 a 253359 ind 253359
+; gsym_addr t 253146 a 253369 ind 253369
 ; load 0
-; type 4113 reg 0x1f2 extra 0x646c0a36
+; type 4113 reg 0x1f2 extra 0xa303224
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -11930,7 +11930,7 @@ rep #$20
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2141
 ; load 9
-; type 4 reg 0x50f0 extra 0x50dfeec0
+; type 4 reg 0x50f0 extra 0x13bff180
 ; ld4 #8513,tcc__r9
 lda.w #8513
 sta.b tcc__r9
@@ -11942,13 +11942,13 @@ lda.b tcc__r0
 sta.b [tcc__r9]
 rep #$20
 ; load 0
-; type 4113 reg 0xf0 extra 0xa303224
+; type 4113 reg 0xf0 extra 0x24232070
 ; ld1 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2142
 ; load 9
-; type 4 reg 0x50f0 extra 0x50dfeec0
+; type 4 reg 0x50f0 extra 0x13bff180
 ; ld4 #8514,tcc__r9
 lda.w #8514
 sta.b tcc__r9
@@ -11960,13 +11960,13 @@ lda.b tcc__r0
 sta.b [tcc__r9]
 rep #$20
 ; load 0
-; type 4113 reg 0xf0 extra 0x24232070
+; type 4113 reg 0xf0 extra 0x63742c5d
 ; ld1 #4,tcc__r0
 lda.w #4
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2143
 ; load 9
-; type 4 reg 0x50f0 extra 0x50dfeec0
+; type 4 reg 0x50f0 extra 0x13bff180
 ; ld4 #8515,tcc__r9
 lda.w #8515
 sta.b tcc__r9
@@ -11995,7 +11995,7 @@ sep #$20
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_spc_seq + 0
 rep #$20
-; gtst inv 1 t 0 v 240 r 254945 ind 254945
+; gtst inv 1 t 0 v 240 r 254955 ind 254955
 ; load 0
 ; type 17 reg 0x53f0 extra 0x0
 ; ld1 [tccs_{WLA_FILENAME}_spc_seq + 0], tcc__r0
@@ -12004,27 +12004,27 @@ sep #$20
 lda.l tccs_{WLA_FILENAME}_spc_seq + 0
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 255156 ind 255156
+; gsym_addr t 0 a 255166 ind 255166
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 255279 ind 255279
-; cmp op 0x95 inv 1 v 243 r 255279
+; gtst inv 1 t 0 v 243 r 255289 ind 255289
+; cmp op 0x95 inv 1 v 243 r 255289
 ; cmp ne
 bne +
-; gsym_addr t 0 a 255372 ind 255372
+; gsym_addr t 0 a 255382 ind 255382
 ; ERROR no jump found to patch
 brl __local_300
 +
-; gtst finished; t 255279
-; gtst inv 1 t 0 v 244 r 255483 ind 255483
-; VT_jmp r 255483 t 0 ji 0 inv 1 vtop->c.i 255279
-; gjmp_addr 0 at 255576
+; gtst finished; t 255289
+; gtst inv 1 t 0 v 244 r 255493 ind 255493
+; VT_jmp r 255493 t 0 ji 0 inv 1 vtop->c.i 255289
+; gjmp_addr 0 at 255586
 jmp.w __local_301
-; gsym_addr t 255576 a 0 ind 255618
+; gsym_addr t 255586 a 0 ind 255628
 __local_300:
-; gsym_addr t 255279 a 255654 ind 255654
-; gtst finished; t 255576
+; gsym_addr t 255289 a 255664 ind 255664
+; gtst finished; t 255586
 ; load 0
 ; type 17 reg 0xf0 extra 0x0
 ; ld1 #1,tcc__r0
@@ -12037,9 +12037,9 @@ lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_spc_seq + 0
 rep #$20
 __local_301:
-; gsym_addr t 255576 a 255956 ind 255956
+; gsym_addr t 255586 a 255966 ind 255966
 ; load 0
-; type 4113 reg 0x53f0 extra 0x63742c5d
+; type 4113 reg 0x53f0 extra 0x30323320
 ; ld1 [tccs_{WLA_FILENAME}_spc_seq + 0], tcc__r0
 sep #$20
 lda.l tccs_{WLA_FILENAME}_spc_seq + 0
@@ -12048,7 +12048,7 @@ and.w #$00FF
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2140
 ; load 9
-; type 4 reg 0x50f0 extra 0x50dfeec0
+; type 4 reg 0x50f0 extra 0x13bff180
 ; ld4 #8512,tcc__r9
 lda.w #8512
 sta.b tcc__r9
@@ -12060,7 +12060,7 @@ lda.b tcc__r0
 sta.b [tcc__r9]
 rep #$20
 __local_299:
-; gsym_addr t 253281 a 256413 ind 256413
+; gsym_addr t 253291 a 256423 ind 256423
 ; add sp, #__tccs_{WLA_FILENAME}_spc_command_locals
 .ifgr __tccs_{WLA_FILENAME}_spc_command_locals 0
 tsa
@@ -12132,22 +12132,22 @@ bpl +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 257716 ind 257716
-; gsym_addr t 0 a 257757 ind 257757
+; gtst inv 1 t 0 v 5 r 257726 ind 257726
+; gsym_addr t 0 a 257767 ind 257767
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 257880 ind 257880
-; cmp op 0x95 inv 1 v 243 r 257880
+; gtst inv 1 t 0 v 243 r 257890 ind 257890
+; cmp op 0x95 inv 1 v 243 r 257890
 ; cmp ne
 bne +
-; gsym_addr t 0 a 257973 ind 257973
+; gsym_addr t 0 a 257983 ind 257983
 ; ERROR no jump found to patch
 brl __local_302
 +
-; gtst finished; t 257880
+; gtst finished; t 257890
 ; load 0
-; type 0 reg 0x1f2 extra 0x50dfe810
+; type 0 reg 0x1f2 extra 0x13bfead0
 ; ld2 [sp,-2],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda -2 + __maco_play_sound_locals + 1,s
@@ -12180,8 +12180,8 @@ clc
 adc #1
 tas
 __local_302:
-; gsym_addr t 257880 a 258778 ind 258778
-; gsym_addr t 0 a 258819 ind 258819
+; gsym_addr t 257890 a 258788 ind 258788
+; gsym_addr t 0 a 258829 ind 258829
 ; ERROR no jump found to patch
 ; add sp, #__maco_play_sound_locals
 .ifgr __maco_play_sound_locals 0
@@ -12254,22 +12254,22 @@ bmi +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 0 t 0 v 5 r 260100 ind 260100
-; gsym_addr t 0 a 260141 ind 260141
+; gtst inv 0 t 0 v 5 r 260110 ind 260110
+; gsym_addr t 0 a 260151 ind 260151
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 0 v 243 r 260264 ind 260264
-; cmp op 0x95 inv 0 v 243 r 260264
+; gtst inv 0 t 0 v 243 r 260274 ind 260274
+; cmp op 0x95 inv 0 v 243 r 260274
 ; cmp ne
 beq +
-; gsym_addr t 0 a 260357 ind 260357
+; gsym_addr t 0 a 260367 ind 260367
 ; ERROR no jump found to patch
 brl __local_303
 +
-; gtst finished; t 260264
+; gtst finished; t 260274
 ; load 0
-; type 17 reg 0x1f2 extra 0x63742c5d
+; type 17 reg 0x1f2 extra 0x30323320
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -249
 lda.w #0
@@ -12293,32 +12293,32 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 0 t 260264 v 5 r 260932 ind 260932
-; gsym_addr t 260264 a 260978 ind 260978
+; gtst inv 0 t 260274 v 5 r 260942 ind 260942
+; gsym_addr t 260274 a 260988 ind 260988
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 260264 v 243 r 261075 ind 261075
-; cmp op 0x95 inv 0 v 243 r 261075
+; gtst inv 0 t 260274 v 243 r 261085 ind 261085
+; cmp op 0x95 inv 0 v 243 r 261085
 ; cmp ne
 beq +
 __local_303:
-; gsym_addr t 260264 a 261173 ind 261173
+; gsym_addr t 260274 a 261183 ind 261183
 brl __local_304
 +
-; gtst finished; t 261075
-; gtst inv 1 t 0 v 244 r 261258 ind 261258
-; VT_jmp r 261258 t 0 ji 0 inv 1 vtop->c.i 261075
-; gjmp_addr 0 at 261351
+; gtst finished; t 261085
+; gtst inv 1 t 0 v 244 r 261268 ind 261268
+; VT_jmp r 261268 t 0 ji 0 inv 1 vtop->c.i 261085
+; gjmp_addr 0 at 261361
 jmp.w __local_305
-; gsym_addr t 261351 a 0 ind 261393
+; gsym_addr t 261361 a 0 ind 261403
 __local_304:
-; gsym_addr t 261075 a 261429 ind 261429
-; gtst finished; t 261351
-; gjmp_addr 0 at 261496
+; gsym_addr t 261085 a 261439 ind 261439
+; gtst finished; t 261361
+; gjmp_addr 0 at 261506
 jmp.w __local_306
-; gsym_addr t 261496 a 0 ind 261538
+; gsym_addr t 261506 a 0 ind 261548
 __local_305:
-; gsym_addr t 261351 a 261574 ind 261574
+; gsym_addr t 261361 a 261584 ind 261584
 ; load 0
 ; type 0 reg 0x1f2 extra 0x0
 ; ld2 [sp,-2],tcc__r0
@@ -12346,7 +12346,7 @@ clc
 adc #1
 tas
 ; load 0
-; type 17 reg 0x1f2 extra 0x63742c5d
+; type 17 reg 0x1f2 extra 0x30323320
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -249
 lda.w #0
@@ -12359,7 +12359,7 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_music_playing + 0
 __local_306:
-; gsym_addr t 261496 a 262476 ind 262476
+; gsym_addr t 261506 a 262486 ind 262486
 ; add sp, #__maco_play_music_locals
 .ifgr __maco_play_music_locals 0
 tsa
@@ -12401,20 +12401,20 @@ bpl +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 263145 ind 263145
-; gsym_addr t 0 a 263186 ind 263186
+; gtst inv 1 t 0 v 5 r 263155 ind 263155
+; gsym_addr t 0 a 263196 ind 263196
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 263309 ind 263309
-; cmp op 0x95 inv 1 v 243 r 263309
+; gtst inv 1 t 0 v 243 r 263319 ind 263319
+; cmp op 0x95 inv 1 v 243 r 263319
 ; cmp ne
 bne +
-; gsym_addr t 0 a 263402 ind 263402
+; gsym_addr t 0 a 263412 ind 263412
 ; ERROR no jump found to patch
 brl __local_307
 +
-; gtst finished; t 263309
+; gtst finished; t 263319
 ; push1 imm r 0xf0
 sep #$20
 lda #127
@@ -12428,9 +12428,9 @@ clc
 adc #1
 tas
 __local_307:
-; gsym_addr t 263309 a 263648 ind 263648
+; gsym_addr t 263319 a 263658 ind 263658
 ; load 0
-; type 256 reg 0xf0 extra 0x30202c30
+; type 256 reg 0xf0 extra 0x7830202c
 ; ld2 #-1,tcc__r0
 lda.w #65535
 sta.b tcc__r0
@@ -12438,7 +12438,7 @@ sta.b tcc__r0
 ; st2 tcc__r0, [tccs_{WLA_FILENAME}_music_playing,0]
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_music_playing + 0
-; gsym_addr t 0 a 263930 ind 263930
+; gsym_addr t 0 a 263940 ind 263940
 ; ERROR no jump found to patch
 ; add sp, #__maco_stop_music_locals
 .ifgr __maco_stop_music_locals 0
@@ -12461,28 +12461,28 @@ sec
 sbc #__maco_stop_sound_effects_locals
 tas
 .endif
-; gtst inv 1 t 0 v 240 r 264388 ind 264388
+; gtst inv 1 t 0 v 240 r 264398 ind 264398
 ; load 0
-; type 17 reg 0x53f0 extra 0x30783020
+; type 17 reg 0x53f0 extra 0x30307830
 ; ld1 [tccs_{WLA_FILENAME}_audio_ready + 0], tcc__r0
 lda.w #0
 sep #$20
 lda.l tccs_{WLA_FILENAME}_audio_ready + 0
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 264614 ind 264614
+; gsym_addr t 0 a 264624 ind 264624
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 264737 ind 264737
-; cmp op 0x95 inv 1 v 243 r 264737
+; gtst inv 1 t 0 v 243 r 264747 ind 264747
+; cmp op 0x95 inv 1 v 243 r 264747
 ; cmp ne
 bne +
-; gsym_addr t 0 a 264830 ind 264830
+; gsym_addr t 0 a 264840 ind 264840
 ; ERROR no jump found to patch
 brl __local_308
 +
-; gtst finished; t 264737
+; gtst finished; t 264747
 ; push1 imm r 0xf0
 sep #$20
 lda #255
@@ -12496,8 +12496,8 @@ clc
 adc #1
 tas
 __local_308:
-; gsym_addr t 264737 a 265076 ind 265076
-; gsym_addr t 0 a 265117 ind 265117
+; gsym_addr t 264747 a 265086 ind 265086
+; gsym_addr t 0 a 265127 ind 265127
 ; ERROR no jump found to patch
 ; add sp, #__maco_stop_sound_effects_locals
 .ifgr __maco_stop_sound_effects_locals 0
@@ -12521,7 +12521,7 @@ sbc #__plat_stop_music_if_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x1f2 extra 0x203b0a45
+; type 17 reg 0x1f2 extra 0x206f7420
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -12545,25 +12545,25 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 266036 ind 266036
-; gsym_addr t 0 a 266077 ind 266077
+; gtst inv 1 t 0 v 5 r 266046 ind 266046
+; gsym_addr t 0 a 266087 ind 266087
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 266200 ind 266200
-; cmp op 0x95 inv 1 v 243 r 266200
+; gtst inv 1 t 0 v 243 r 266210 ind 266210
+; cmp op 0x95 inv 1 v 243 r 266210
 ; cmp ne
 bne +
-; gsym_addr t 0 a 266293 ind 266293
+; gsym_addr t 0 a 266303 ind 266303
 ; ERROR no jump found to patch
 brl __local_309
 +
-; gtst finished; t 266200
+; gtst finished; t 266210
 ; call r 0x2f0
 jsr.l maco_stop_music
 __local_309:
-; gsym_addr t 266200 a 266441 ind 266441
-; gsym_addr t 0 a 266482 ind 266482
+; gsym_addr t 266210 a 266451 ind 266451
+; gsym_addr t 0 a 266492 ind 266492
 ; ERROR no jump found to patch
 ; add sp, #__plat_stop_music_if_locals
 .ifgr __plat_stop_music_if_locals 0
@@ -12701,7 +12701,7 @@ lda.w #0
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x1011 fc 0x2121
 ; load 9
-; type 4 reg 0x50f0 extra 0xfe48e220
+; type 4 reg 0x50f0 extra 0x8c98e220
 ; ld4 #8481,tcc__r9
 lda.w #8481
 sta.b tcc__r9
@@ -12727,7 +12727,7 @@ and.w #255
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x11 fc 0x2122
 ; load 9
-; type 4 reg 0x50f0 extra 0xfe48e220
+; type 4 reg 0x50f0 extra 0x8c98e220
 ; ld4 #8482,tcc__r9
 lda.w #8482
 sta.b tcc__r9
@@ -12752,7 +12752,7 @@ and #$00ff
 sta.b tcc__r0
 ; store r 0x0 fr 0x51f0 ft 0x11 fc 0x2122
 ; load 9
-; type 4 reg 0x50f0 extra 0xfe48e220
+; type 4 reg 0x50f0 extra 0x8c98e220
 ; ld4 #8482,tcc__r9
 lda.w #8482
 sta.b tcc__r9
@@ -12763,7 +12763,7 @@ sep #$20
 lda.b tcc__r0
 sta.b [tcc__r9]
 rep #$20
-; gsym_addr t 0 a 270297 ind 270297
+; gsym_addr t 0 a 270307 ind 270307
 ; ERROR no jump found to patch
 ; add sp, #__maco_set_fade_color_locals
 .ifgr __maco_set_fade_color_locals 0
@@ -12786,36 +12786,36 @@ sec
 sbc #__maco_fade_locals
 tas
 .endif
-; gtst inv 1 t 0 v 242 r 270683 ind 270683
+; gtst inv 1 t 0 v 242 r 270693 ind 270693
 ; load 0
-; type 16 reg 0x1f2 extra 0x3b0a3938
+; type 16 reg 0x1f2 extra 0x72646461
 ; ld2 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda 4 + __maco_fade_locals + 1,s
 sta.b tcc__r0
-; gsym_addr t 0 a 270883 ind 270883
+; gsym_addr t 0 a 270893 ind 270893
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 271006 ind 271006
-; cmp op 0x95 inv 1 v 243 r 271006
+; gtst inv 1 t 0 v 243 r 271016 ind 271016
+; cmp op 0x95 inv 1 v 243 r 271016
 ; cmp ne
 bne +
-; gsym_addr t 0 a 271099 ind 271099
+; gsym_addr t 0 a 271109 ind 271109
 ; ERROR no jump found to patch
 brl __local_310
 +
-; gtst finished; t 271006
-; gtst inv 1 t 0 v 244 r 271210 ind 271210
-; VT_jmp r 271210 t 0 ji 0 inv 1 vtop->c.i 271006
-; gjmp_addr 0 at 271303
+; gtst finished; t 271016
+; gtst inv 1 t 0 v 244 r 271220 ind 271220
+; VT_jmp r 271220 t 0 ji 0 inv 1 vtop->c.i 271016
+; gjmp_addr 0 at 271313
 jmp.w __local_311
-; gsym_addr t 271303 a 0 ind 271345
+; gsym_addr t 271313 a 0 ind 271355
 __local_310:
-; gsym_addr t 271006 a 271381 ind 271381
-; gtst finished; t 271303
+; gsym_addr t 271016 a 271391 ind 271391
+; gtst finished; t 271313
 ; load 0
-; type 17 reg 0x1f2 extra 0x66317830
+; type 17 reg 0x1f2 extra 0x3b0a3938
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -12823,42 +12823,42 @@ sep #$20
 lda 3 + __maco_fade_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gtst inv 1 t 0 v 0 r 271632 ind 271632
-; gsym_addr t 0 a 271673 ind 271673
+; gtst inv 1 t 0 v 0 r 271642 ind 271642
+; gsym_addr t 0 a 271683 ind 271683
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 271796 ind 271796
-; cmp op 0x95 inv 1 v 243 r 271796
+; gtst inv 1 t 0 v 243 r 271806 ind 271806
+; cmp op 0x95 inv 1 v 243 r 271806
 ; cmp ne
 bne +
-; gsym_addr t 0 a 271889 ind 271889
+; gsym_addr t 0 a 271899 ind 271899
 ; ERROR no jump found to patch
 brl __local_312
 +
-; gtst finished; t 271796
-; gjmp_addr 0 at 272000
+; gtst finished; t 271806
+; gjmp_addr 0 at 272010
 jmp.w __local_313
-; gsym_addr t 272000 a 0 ind 272042
+; gsym_addr t 272010 a 0 ind 272052
 __local_312:
-; gsym_addr t 271796 a 272078 ind 272078
+; gsym_addr t 271806 a 272088 ind 272088
 ; load 0
 ; type 16 reg 0xf0 extra 0x0
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
-; gjmp_addr 0 at 272197
+; gjmp_addr 0 at 272207
 jmp.w __local_314
-; gsym_addr t 272197 a 0 ind 272239
+; gsym_addr t 272207 a 0 ind 272249
 __local_313:
-; gsym_addr t 272000 a 272275 ind 272275
+; gsym_addr t 272010 a 272285 ind 272285
 ; load 0
 ; type 16 reg 0xf0 extra 0x0
 ; ld2 #3840,tcc__r0
 lda.w #3840
 sta.b tcc__r0
 __local_314:
-; gsym_addr t 272197 a 272400 ind 272400
+; gsym_addr t 272207 a 272410 ind 272410
 ; store r 0x0 fr 0x3f0 ft 0x110 fc 0x0
 ; st2 tcc__r0, [tccs_{WLA_FILENAME}_fade_target,0]
 lda.b tcc__r0
@@ -12867,14 +12867,14 @@ sta.l tccs_{WLA_FILENAME}_fade_target + 0
 ; st2 tcc__r0, [tccs_{WLA_FILENAME}_fade_pos,0]
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_fade_pos + 0
-; gjmp_addr 0 at 272727
+; gjmp_addr 0 at 272737
 jmp.w __local_315
-; gsym_addr t 272727 a 0 ind 272769
+; gsym_addr t 272737 a 0 ind 272779
 __local_311:
-; gsym_addr t 271303 a 272805 ind 272805
-; gtst inv 1 t 0 v 242 r 272846 ind 272846
+; gsym_addr t 271313 a 272815 ind 272815
+; gtst inv 1 t 0 v 242 r 272856 ind 272856
 ; load 0
-; type 17 reg 0x1f2 extra 0x66317830
+; type 17 reg 0x1f2 extra 0x3b0a3938
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -12882,21 +12882,21 @@ sep #$20
 lda 3 + __maco_fade_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gsym_addr t 0 a 273073 ind 273073
+; gsym_addr t 0 a 273083 ind 273083
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 273196 ind 273196
-; cmp op 0x95 inv 1 v 243 r 273196
+; gtst inv 1 t 0 v 243 r 273206 ind 273206
+; cmp op 0x95 inv 1 v 243 r 273206
 ; cmp ne
 bne +
-; gsym_addr t 0 a 273289 ind 273289
+; gsym_addr t 0 a 273299 ind 273299
 ; ERROR no jump found to patch
 brl __local_316
 +
-; gtst finished; t 273196
+; gtst finished; t 273206
 ; load 0
-; type 272 reg 0xf0 extra 0x30783020
+; type 272 reg 0xf0 extra 0x2020200a
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -12905,9 +12905,9 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_fade_pos + 0
 __local_316:
-; gsym_addr t 273196 a 273626 ind 273626
+; gsym_addr t 273206 a 273636 ind 273636
 ; load 0
-; type 17 reg 0x1f2 extra 0x66317830
+; type 17 reg 0x1f2 extra 0x3b0a3938
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -12915,42 +12915,42 @@ sep #$20
 lda 3 + __maco_fade_locals + 1,s
 rep #$20
 sta.b tcc__r0
-; gtst inv 1 t 0 v 0 r 273851 ind 273851
-; gsym_addr t 0 a 273892 ind 273892
+; gtst inv 1 t 0 v 0 r 273861 ind 273861
+; gsym_addr t 0 a 273902 ind 273902
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 274015 ind 274015
-; cmp op 0x95 inv 1 v 243 r 274015
+; gtst inv 1 t 0 v 243 r 274025 ind 274025
+; cmp op 0x95 inv 1 v 243 r 274025
 ; cmp ne
 bne +
-; gsym_addr t 0 a 274108 ind 274108
+; gsym_addr t 0 a 274118 ind 274118
 ; ERROR no jump found to patch
 brl __local_317
 +
-; gtst finished; t 274015
-; gjmp_addr 0 at 274219
+; gtst finished; t 274025
+; gjmp_addr 0 at 274229
 jmp.w __local_318
-; gsym_addr t 274219 a 0 ind 274261
+; gsym_addr t 274229 a 0 ind 274271
 __local_317:
-; gsym_addr t 274015 a 274297 ind 274297
+; gsym_addr t 274025 a 274307 ind 274307
 ; load 0
 ; type 16 reg 0xf0 extra 0x0
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
-; gjmp_addr 0 at 274416
+; gjmp_addr 0 at 274426
 jmp.w __local_319
-; gsym_addr t 274416 a 0 ind 274458
+; gsym_addr t 274426 a 0 ind 274468
 __local_318:
-; gsym_addr t 274219 a 274494 ind 274494
+; gsym_addr t 274229 a 274504 ind 274504
 ; load 0
 ; type 16 reg 0xf0 extra 0x0
 ; ld2 #3840,tcc__r0
 lda.w #3840
 sta.b tcc__r0
 __local_319:
-; gsym_addr t 274416 a 274619 ind 274619
+; gsym_addr t 274426 a 274629 ind 274629
 ; store r 0x0 fr 0x3f0 ft 0x110 fc 0x0
 ; st2 tcc__r0, [tccs_{WLA_FILENAME}_fade_target,0]
 lda.b tcc__r0
@@ -12977,35 +12977,35 @@ sta.b tcc__r0
 ; st2 tcc__r0, [tccs_{WLA_FILENAME}_fade_step,0]
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_fade_step + 0
-; gtst inv 1 t 0 v 240 r 275300 ind 275300
+; gtst inv 1 t 0 v 240 r 275310 ind 275310
 ; load 0
-; type 272 reg 0x3f0 extra 0x202c3030
+; type 272 reg 0x3f0 extra 0x30202c30
 ; ld2 [tccs_{WLA_FILENAME}_fade_step + 0], tcc__r0
 lda.l tccs_{WLA_FILENAME}_fade_step + 0
 sta.b tcc__r0
-; gsym_addr t 0 a 275495 ind 275495
+; gsym_addr t 0 a 275505 ind 275505
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 275618 ind 275618
-; cmp op 0x95 inv 1 v 243 r 275618
+; gtst inv 1 t 0 v 243 r 275628 ind 275628
+; cmp op 0x95 inv 1 v 243 r 275628
 ; cmp ne
 bne +
-; gsym_addr t 0 a 275711 ind 275711
+; gsym_addr t 0 a 275721 ind 275721
 ; ERROR no jump found to patch
 brl __local_320
 +
-; gtst finished; t 275618
-; gtst inv 1 t 0 v 244 r 275822 ind 275822
-; VT_jmp r 275822 t 0 ji 0 inv 1 vtop->c.i 275618
-; gjmp_addr 0 at 275915
+; gtst finished; t 275628
+; gtst inv 1 t 0 v 244 r 275832 ind 275832
+; VT_jmp r 275832 t 0 ji 0 inv 1 vtop->c.i 275628
+; gjmp_addr 0 at 275925
 jmp.w __local_321
-; gsym_addr t 275915 a 0 ind 275957
+; gsym_addr t 275925 a 0 ind 275967
 __local_320:
-; gsym_addr t 275618 a 275993 ind 275993
-; gtst finished; t 275915
+; gsym_addr t 275628 a 276003 ind 276003
+; gtst finished; t 275925
 ; load 0
-; type 272 reg 0xf0 extra 0x202c3030
+; type 272 reg 0xf0 extra 0x30202c30
 ; ld2 #1,tcc__r0
 lda.w #1
 sta.b tcc__r0
@@ -13014,9 +13014,9 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta.l tccs_{WLA_FILENAME}_fade_step + 0
 __local_321:
-; gsym_addr t 275915 a 276288 ind 276288
+; gsym_addr t 275925 a 276298 ind 276298
 __local_315:
-; gsym_addr t 272727 a 276329 ind 276329
+; gsym_addr t 272737 a 276339 ind 276339
 ; add sp, #__maco_fade_locals
 .ifgr __maco_fade_locals 0
 tsa
@@ -13063,7 +13063,7 @@ sta.b tcc__r0
 lda.b tcc__r0
 sta -6 + __tccs_{WLA_FILENAME}_save_checksum_locals + 1,s
 ; load 0
-; type 16 reg 0xf0 extra 0x30373430
+; type 16 reg 0xf0 extra 0x72206572
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
@@ -13090,23 +13090,23 @@ bcc ++
 + dex
 ++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 278103 ind 278103
-; gsym_addr t 0 a 278144 ind 278144
+; gtst inv 1 t 0 v 5 r 278113 ind 278113
+; gsym_addr t 0 a 278154 ind 278154
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 278267 ind 278267
-; cmp op 0x95 inv 1 v 243 r 278267
+; gtst inv 1 t 0 v 243 r 278277 ind 278277
+; cmp op 0x95 inv 1 v 243 r 278277
 ; cmp ne
 bne +
-; gsym_addr t 0 a 278360 ind 278360
+; gsym_addr t 0 a 278370 ind 278370
 ; ERROR no jump found to patch
 brl __local_322
 +
-; gtst finished; t 278267
-; gjmp_addr 0 at 278471
+; gtst finished; t 278277
+; gjmp_addr 0 at 278481
 jmp.w __local_323
-; gsym_addr t 278471 a 0 ind 278513
+; gsym_addr t 278481 a 0 ind 278523
 __local_325:
 ; load 0
 ; type 16 reg 0x1f2 extra 0x10
@@ -13123,13 +13123,13 @@ inc.b tcc__r0
 ; stack adjust: fc + disp - loc - 256 -254
 lda.b tcc__r0
 sta -8 + __tccs_{WLA_FILENAME}_save_checksum_locals + 1,s
-; gjmp_addr 277809 at 279045
+; gjmp_addr 277819 at 279055
 jmp.w __local_324
-; gsym_addr t 279045 a 277809 ind 279092
+; gsym_addr t 279055 a 277819 ind 279102
 __local_323:
-; gsym_addr t 278471 a 279133 ind 279133
+; gsym_addr t 278481 a 279143 ind 279143
 ; load 0
-; type 16 reg 0x1f2 extra 0x50dff04c
+; type 16 reg 0x1f2 extra 0x13bff30c
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -6 + __tccs_{WLA_FILENAME}_save_checksum_locals + 1,s
@@ -13145,7 +13145,7 @@ bne -
 +
 sta.b tcc__r0
 ; load 1
-; type 16 reg 0x1f2 extra 0x50dff04c
+; type 16 reg 0x1f2 extra 0x13bff30c
 ; ld2 [sp,-6],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -252
 lda -6 + __tccs_{WLA_FILENAME}_save_checksum_locals + 1,s
@@ -13168,7 +13168,7 @@ lda.b tcc__r0
 ora.b tcc__r1
 sta.b tcc__r0
 ; load 1
-; type 4 reg 0x1f2 extra 0x33207420
+; type 4 reg 0x1f2 extra 0x6d6a0a37
 ; ld4 [sp,-4],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -250
 lda -4 + __tccs_{WLA_FILENAME}_save_checksum_locals + 1,s
@@ -13189,7 +13189,7 @@ lda.b tcc__r1
 adc.b tcc__r2
 sta.b tcc__r1
 ; load 2
-; type 17 reg 0x5101 extra 0x38373033
+; type 17 reg 0x5101 extra 0x33207420
 ; ld1 [tcc__r1,0],tcc__r2
 lda.w #0
 sep #$20
@@ -13208,24 +13208,24 @@ sta.b tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda.b tcc__r0
 sta -6 + __tccs_{WLA_FILENAME}_save_checksum_locals + 1,s
-; gjmp_addr 278549 at 280978
+; gjmp_addr 278559 at 280988
 jmp.w __local_325
-; gsym_addr t 280978 a 278549 ind 281025
+; gsym_addr t 280988 a 278559 ind 281035
 __local_322:
-; gsym_addr t 278267 a 281066 ind 281066
-; gsym_addr t 0 a 278549 ind 281107
+; gsym_addr t 278277 a 281076 ind 281076
+; gsym_addr t 0 a 278559 ind 281117
 ; ERROR no jump found to patch
 ; load 0
-; type 16 reg 0x1f2 extra 0x72706d63
+; type 16 reg 0x1f2 extra 0x6f6c5f77
 ; ld2 [sp,-6],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -252
 lda -6 + __tccs_{WLA_FILENAME}_save_checksum_locals + 1,s
 sta.b tcc__r0
-; gjmp_addr 0 at 281357
+; gjmp_addr 0 at 281367
 jmp.w __local_326
-; gsym_addr t 281357 a 0 ind 281399
+; gsym_addr t 281367 a 0 ind 281409
 __local_326:
-; gsym_addr t 281357 a 281435 ind 281435
+; gsym_addr t 281367 a 281445 ind 281445
 ; add sp, #__tccs_{WLA_FILENAME}_save_checksum_locals
 .ifgr __tccs_{WLA_FILENAME}_save_checksum_locals 0
 tsa
@@ -13274,28 +13274,28 @@ tsa
 clc
 adc #10
 tas
-; gtst inv 1 t 0 v 0 r 282462 ind 282462
-; gsym_addr t 0 a 282503 ind 282503
+; gtst inv 1 t 0 v 0 r 282472 ind 282472
+; gsym_addr t 0 a 282513 ind 282513
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 282626 ind 282626
-; cmp op 0x95 inv 1 v 243 r 282626
+; gtst inv 1 t 0 v 243 r 282636 ind 282636
+; cmp op 0x95 inv 1 v 243 r 282636
 ; cmp ne
 bne +
-; gsym_addr t 0 a 282719 ind 282719
+; gsym_addr t 0 a 282729 ind 282729
 ; ERROR no jump found to patch
 brl __local_327
 +
-; gtst finished; t 282626
-; gtst inv 1 t 0 v 244 r 282830 ind 282830
-; VT_jmp r 282830 t 0 ji 0 inv 1 vtop->c.i 282626
-; gjmp_addr 0 at 282923
+; gtst finished; t 282636
+; gtst inv 1 t 0 v 244 r 282840 ind 282840
+; VT_jmp r 282840 t 0 ji 0 inv 1 vtop->c.i 282636
+; gjmp_addr 0 at 282933
 jmp.w __local_328
-; gsym_addr t 282923 a 0 ind 282965
+; gsym_addr t 282933 a 0 ind 282975
 __local_327:
-; gsym_addr t 282626 a 283001 ind 283001
-; gtst finished; t 282923
+; gsym_addr t 282636 a 283011 ind 283011
+; gtst finished; t 282933
 ; call r 0x2f0
 jsr.l tccs_{WLA_FILENAME}_save_checksum
 ; load 1
@@ -13314,32 +13314,32 @@ beq +
 dex
 +
 stx.b tcc__r5
-; gtst inv 1 t 282923 v 5 r 283398 ind 283398
-; gsym_addr t 282923 a 283444 ind 283444
+; gtst inv 1 t 282933 v 5 r 283408 ind 283408
+; gsym_addr t 282933 a 283454 ind 283454
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 282923 v 243 r 283541 ind 283541
-; cmp op 0x95 inv 1 v 243 r 283541
+; gtst inv 1 t 282933 v 243 r 283551 ind 283551
+; cmp op 0x95 inv 1 v 243 r 283551
 ; cmp ne
 bne +
 __local_328:
-; gsym_addr t 282923 a 283639 ind 283639
+; gsym_addr t 282933 a 283649 ind 283649
 brl __local_329
 +
-; gtst finished; t 283541
-; gtst inv 1 t 0 v 245 r 283724 ind 283724
-; VT_jmp r 283724 t 0 ji 1 inv 1 vtop->c.i 283541
-; gtst finished; t 283541
+; gtst finished; t 283551
+; gtst inv 1 t 0 v 245 r 283734 ind 283734
+; VT_jmp r 283734 t 0 ji 1 inv 1 vtop->c.i 283551
+; gtst finished; t 283551
 ; load 0
-; type 17 reg 0xf0 extra 0x20363532
+; type 17 reg 0xf0 extra 0x30336332
 ; ld1 #1,tcc__r0
 lda.w #1
 sta.b tcc__r0
-; gjmp_addr 0 at 283928
+; gjmp_addr 0 at 283938
 jmp.w __local_330
-; gsym_addr t 283928 a 0 ind 283970
+; gsym_addr t 283938 a 0 ind 283980
 __local_329:
-; gsym_addr t 283541 a 284006 ind 284006
+; gsym_addr t 283551 a 284016 ind 284016
 ; push2 imm r 0xf0
 pea.w 142
 ; push2 imm r 0xf0
@@ -13370,16 +13370,16 @@ clc
 adc #10
 tas
 ; load 0
-; type 17 reg 0xf0 extra 0x20363532
+; type 17 reg 0xf0 extra 0x30336332
 ; ld1 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
-; gjmp_addr 283928 at 284654
+; gjmp_addr 283938 at 284664
 jmp.w __local_331
-; gsym_addr t 284654 a 283928 ind 284701
+; gsym_addr t 284664 a 283938 ind 284711
 __local_330:
 __local_331:
-; gsym_addr t 284654 a 284742 ind 284742
+; gsym_addr t 284664 a 284752 ind 284752
 ; add sp, #__tccs_{WLA_FILENAME}_load_save_locals
 .ifgr __tccs_{WLA_FILENAME}_load_save_locals 0
 tsa
@@ -13402,7 +13402,7 @@ sbc #__maco_save_var_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x1f2 extra 0x39343330
+; type 17 reg 0x1f2 extra 0x725f5f63
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -13425,29 +13425,29 @@ bpl +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 1 t 0 v 5 r 285480 ind 285480
-; gsym_addr t 0 a 285521 ind 285521
+; gtst inv 1 t 0 v 5 r 285490 ind 285490
+; gsym_addr t 0 a 285531 ind 285531
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 285644 ind 285644
-; cmp op 0x95 inv 1 v 243 r 285644
+; gtst inv 1 t 0 v 243 r 285654 ind 285654
+; cmp op 0x95 inv 1 v 243 r 285654
 ; cmp ne
 bne +
-; gsym_addr t 0 a 285737 ind 285737
+; gsym_addr t 0 a 285747 ind 285747
 ; ERROR no jump found to patch
 brl __local_332
 +
-; gtst finished; t 285644
-; gjmp_addr 0 at 285848
+; gtst finished; t 285654
+; gjmp_addr 0 at 285858
 jmp.w __local_333
-; gsym_addr t 285848 a 0 ind 285890
+; gsym_addr t 285858 a 0 ind 285900
 __local_332:
-; gsym_addr t 285644 a 285926 ind 285926
+; gsym_addr t 285654 a 285936 ind 285936
 ; call r 0x2f0
 jsr.l tccs_{WLA_FILENAME}_load_save
 ; load 0
-; type 17 reg 0x1f2 extra 0x39343330
+; type 17 reg 0x1f2 extra 0x725f5f63
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -13459,7 +13459,7 @@ sta.b tcc__r0
 ; shl tcc__r0, #1
 asl.b tcc__r0
 ; load 1
-; type 36 reg 0x2f0 extra 0x30207420
+; type 36 reg 0x2f0 extra 0x725f5f63
 ; ld128 #tccs_{WLA_FILENAME}_save_record + 12, tcc__r1 (type 0x24)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_save_record
@@ -13474,7 +13474,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 4 reg 0x1f2 extra 0x2c30725f
+; type 4 reg 0x1f2 extra 0x7065720a
 ; ld4 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda 4 + __maco_save_var_locals + 1,s
@@ -13482,7 +13482,7 @@ sta.b tcc__r0
 lda 6 + __maco_save_var_locals + 1,s
 sta.b tcc__r0h
 ; load 2
-; type 0 reg 0x100 extra 0x706d6320
+; type 0 reg 0x100 extra 0x30207420
 ; ld2 [tcc__r0,0],tcc__r2
 lda.b [tcc__r0]
 sta.b tcc__r2
@@ -13491,7 +13491,7 @@ sta.b tcc__r2
 lda.b tcc__r2
 sta.b [tcc__r1]
 ; load 0
-; type 17 reg 0x1f2 extra 0x39343330
+; type 17 reg 0x1f2 extra 0x725f5f63
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -13510,7 +13510,7 @@ cmp #$8000
 ror a
 sta.b tcc__r0
 ; load 1
-; type 36 reg 0x2f0 extra 0x6e756f66
+; type 36 reg 0x2f0 extra 0x706d6320
 ; ld8 #tccs_{WLA_FILENAME}_save_record + 4, tcc__r1 (type 0x24)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_save_record
@@ -13525,7 +13525,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x1f2 extra 0x39343330
+; type 17 reg 0x1f2 extra 0x725f5f63
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -13564,7 +13564,7 @@ lda.b tcc__r2
 and.w #255
 sta.b tcc__r2
 ; load 0
-; type 17 reg 0x5101 extra 0x72646461
+; type 17 reg 0x5101 extra 0x6e756f66
 ; ld1 [tcc__r1,0],tcc__r0
 lda.w #0
 sep #$20
@@ -13603,7 +13603,7 @@ clc
 adc #6
 tas
 __local_333:
-; gsym_addr t 285848 a 289362 ind 289362
+; gsym_addr t 285858 a 289372 ind 289372
 ; add sp, #__maco_save_var_locals
 .ifgr __maco_save_var_locals 0
 tsa
@@ -13626,7 +13626,7 @@ sbc #__maco_restore_var_locals
 tas
 .endif
 ; load 0
-; type 17 reg 0x1f2 extra 0x70735b20
+; type 17 reg 0x1f2 extra 0x69203935
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -13649,55 +13649,55 @@ bpl +++
 dex
 +++
 stx.b tcc__r5
-; gtst inv 0 t 0 v 5 r 290073 ind 290073
-; gsym_addr t 0 a 290114 ind 290114
+; gtst inv 0 t 0 v 5 r 290083 ind 290083
+; gsym_addr t 0 a 290124 ind 290124
 ; ERROR no jump found to patch
 ; tcc__r5 to compare reg
 lda.b tcc__r5 ; DON'T OPTIMIZE
-; gtst inv 0 t 0 v 243 r 290237 ind 290237
-; cmp op 0x95 inv 0 v 243 r 290237
+; gtst inv 0 t 0 v 243 r 290247 ind 290247
+; cmp op 0x95 inv 0 v 243 r 290247
 ; cmp ne
 beq +
-; gsym_addr t 0 a 290330 ind 290330
+; gsym_addr t 0 a 290340 ind 290340
 ; ERROR no jump found to patch
 brl __local_334
 +
-; gtst finished; t 290237
+; gtst finished; t 290247
 ; call r 0x2f0
 jsr.l tccs_{WLA_FILENAME}_load_save
-; gtst inv 1 t 0 v 0 r 290492 ind 290492
-; gsym_addr t 0 a 290533 ind 290533
+; gtst inv 1 t 0 v 0 r 290502 ind 290502
+; gsym_addr t 0 a 290543 ind 290543
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 290656 ind 290656
-; cmp op 0x95 inv 1 v 243 r 290656
+; gtst inv 1 t 0 v 243 r 290666 ind 290666
+; cmp op 0x95 inv 1 v 243 r 290666
 ; cmp ne
 bne +
-; gsym_addr t 0 a 290749 ind 290749
+; gsym_addr t 0 a 290759 ind 290759
 ; ERROR no jump found to patch
 brl __local_335
 +
-; gtst finished; t 290656
-; gtst inv 0 t 290237 v 244 r 290860 ind 290860
-; VT_jmp r 290860 t 290237 ji 0 inv 0 vtop->c.i 290656
-; gtst finished; t 290656
-; gtst inv 1 t 0 v 244 r 290989 ind 290989
-; VT_jmp r 290989 t 0 ji 0 inv 1 vtop->c.i 290656
-; gjmp_addr 0 at 291082
+; gtst finished; t 290666
+; gtst inv 0 t 290247 v 244 r 290870 ind 290870
+; VT_jmp r 290870 t 290247 ji 0 inv 0 vtop->c.i 290666
+; gtst finished; t 290666
+; gtst inv 1 t 0 v 244 r 290999 ind 290999
+; VT_jmp r 290999 t 0 ji 0 inv 1 vtop->c.i 290666
+; gjmp_addr 0 at 291092
 jmp.w __local_336
-; gsym_addr t 291082 a 0 ind 291124
+; gsym_addr t 291092 a 0 ind 291134
 __local_334:
 __local_335:
-; gsym_addr t 290656 a 291160 ind 291160
-; gtst finished; t 291082
-; gjmp_addr 0 at 291227
+; gsym_addr t 290666 a 291170 ind 291170
+; gtst finished; t 291092
+; gjmp_addr 0 at 291237
 jmp.w __local_337
-; gsym_addr t 291227 a 0 ind 291269
+; gsym_addr t 291237 a 0 ind 291279
 __local_336:
-; gsym_addr t 291082 a 291305 ind 291305
+; gsym_addr t 291092 a 291315 ind 291315
 ; load 0
-; type 17 reg 0x1f2 extra 0x70735b20
+; type 17 reg 0x1f2 extra 0x69203935
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -13716,7 +13716,7 @@ cmp #$8000
 ror a
 sta.b tcc__r0
 ; load 1
-; type 36 reg 0x2f0 extra 0x6e756f66
+; type 36 reg 0x2f0 extra 0x706d6320
 ; ld8 #tccs_{WLA_FILENAME}_save_record + 4, tcc__r1 (type 0x24)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_save_record
@@ -13731,7 +13731,7 @@ lda.b tcc__r1
 adc.b tcc__r0
 sta.b tcc__r1
 ; load 0
-; type 17 reg 0x1f2 extra 0x70735b20
+; type 17 reg 0x1f2 extra 0x69203935
 ; ld1 [sp,3],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -13763,7 +13763,7 @@ bne -
 +
 sta.b tcc__r2
 ; load 0
-; type 17 reg 0x5101 extra 0x72646461
+; type 17 reg 0x5101 extra 0x6e756f66
 ; ld1 [tcc__r1,0],tcc__r0
 lda.w #0
 sep #$20
@@ -13777,22 +13777,22 @@ sta.b tcc__r0
 lda.b tcc__r0
 and.b tcc__r2
 sta.b tcc__r0
-; gtst inv 1 t 0 v 0 r 292925 ind 292925
-; gsym_addr t 0 a 292966 ind 292966
+; gtst inv 1 t 0 v 0 r 292935 ind 292935
+; gsym_addr t 0 a 292976 ind 292976
 ; ERROR no jump found to patch
 ; tcc__r0 to compare reg
 lda.b tcc__r0 ; DON'T OPTIMIZE
-; gtst inv 1 t 0 v 243 r 293089 ind 293089
-; cmp op 0x95 inv 1 v 243 r 293089
+; gtst inv 1 t 0 v 243 r 293099 ind 293099
+; cmp op 0x95 inv 1 v 243 r 293099
 ; cmp ne
 bne +
-; gsym_addr t 0 a 293182 ind 293182
+; gsym_addr t 0 a 293192 ind 293192
 ; ERROR no jump found to patch
 brl __local_338
 +
-; gtst finished; t 293089
+; gtst finished; t 293099
 ; load 0
-; type 4 reg 0x1f2 extra 0x69203935
+; type 4 reg 0x1f2 extra 0x37365f6c
 ; ld4 [sp,4],tcc__r0
 ; stack adjust: fc + disp - loc - 256 -250
 lda 4 + __maco_restore_var_locals + 1,s
@@ -13800,7 +13800,7 @@ sta.b tcc__r0
 lda 6 + __maco_restore_var_locals + 1,s
 sta.b tcc__r0h
 ; load 1
-; type 17 reg 0x1f2 extra 0x70735b20
+; type 17 reg 0x1f2 extra 0x69203935
 ; ld1 [sp,3],tcc__r1
 ; stack adjust: fc + disp - loc - 256 -251
 lda.w #0
@@ -13812,7 +13812,7 @@ sta.b tcc__r1
 ; shl tcc__r1, #1
 asl.b tcc__r1
 ; load 2
-; type 36 reg 0x2f0 extra 0x30207420
+; type 36 reg 0x2f0 extra 0x725f5f63
 ; ld128 #tccs_{WLA_FILENAME}_save_record + 12, tcc__r2 (type 0x24)
 ; FISHY! length <> PTR_SIZE! (may be an array)
 lda.w #:tccs_{WLA_FILENAME}_save_record
@@ -13827,7 +13827,7 @@ lda.b tcc__r2
 adc.b tcc__r1
 sta.b tcc__r2
 ; load 1
-; type 0 reg 0x102 extra 0x39343330
+; type 0 reg 0x102 extra 0x725f5f63
 ; ld2 [tcc__r2,0],tcc__r1
 lda.b [tcc__r2]
 sta.b tcc__r1
@@ -13836,9 +13836,9 @@ sta.b tcc__r1
 lda.b tcc__r1
 sta.b [tcc__r0]
 __local_338:
-; gsym_addr t 293089 a 294389 ind 294389
+; gsym_addr t 293099 a 294399 ind 294399
 __local_337:
-; gsym_addr t 291227 a 294430 ind 294430
+; gsym_addr t 291237 a 294440 ind 294440
 ; add sp, #__maco_restore_var_locals
 .ifgr __maco_restore_var_locals 0
 tsa
@@ -13863,15 +13863,15 @@ tas
 ; call r 0x2f0
 jsr.l maco_run
 ; load 0
-; type 0 reg 0xf0 extra 0xa302320
+; type 0 reg 0xf0 extra 0x70735b20
 ; ld2 #0,tcc__r0
 lda.w #0
 sta.b tcc__r0
-; gjmp_addr 0 at 294864
+; gjmp_addr 0 at 294875
 jmp.w __local_339
-; gsym_addr t 294864 a 0 ind 294906
+; gsym_addr t 294875 a 0 ind 294917
 __local_339:
-; gsym_addr t 294864 a 294942 ind 294942
+; gsym_addr t 294875 a 294953 ind 294953
 ; add sp, #__main_locals
 .ifgr __main_locals 0
 tsa

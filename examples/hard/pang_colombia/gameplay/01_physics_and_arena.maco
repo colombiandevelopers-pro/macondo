@@ -354,7 +354,7 @@ FUNCTION start_stage() {
     cat_shoot_cd = 0;
     cat_on_ground = 1;
 
-    #if !PC_COMPACT && MACO_BACKGROUND
+    #if !PC_COMPACT && PC_FULL_BG
     call(select_level_bg);
 #endif
     call(load_level_objects);

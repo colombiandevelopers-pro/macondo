@@ -64,6 +64,23 @@
 #define SPR_BUB_POP         15
 #define SPR_AIM_DOT         16
 #define SPR_CAT_IDLE_0      17
+#if MACO_SMS_GG
+#define SPR_CAT_IDLE_1      17
+#define SPR_CAT_CRANK_0     19
+#define SPR_CAT_CRANK_1     19
+#define SPR_CAT_SHOOT       21
+#define SPR_CAT_CHEER_0     22
+#define SPR_CAT_CHEER_1     22
+#define SPR_CAT_PANIC_0     24
+#define SPR_CAT_PANIC_1     24
+#define SPR_CAT_DEFEAT      17
+#define SPR_CAT_VICTORY     22
+#define SPR_LAUNCHER_L2     29
+#define SPR_LAUNCHER_L1     29
+#define SPR_LAUNCHER_C      30
+#define SPR_LAUNCHER_R1     31
+#define SPR_LAUNCHER_R2     31
+#else
 #define SPR_CAT_IDLE_1      18
 #define SPR_CAT_CRANK_0     19
 #define SPR_CAT_CRANK_1     20
@@ -79,6 +96,7 @@
 #define SPR_LAUNCHER_C      30
 #define SPR_LAUNCHER_R1     31
 #define SPR_LAUNCHER_R2     32
+#endif
 #define SPR_CEIL            33
 #define SPR_ARENA_BG        34
 
@@ -87,7 +105,7 @@
 #define MAP_ARENA           36
 
 // Audio asset IDs (.m8t chiptune cues for tone ports, PCM WAV for PCM-only ports)
-#define BPN_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32))
+#define BPN_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32) || MACONDO_PLUS4)
 #define BPN_HAS_OVERLAY (MACO_MAP_OVERLAY)
 #define BPN_SINGLE_SFX  (MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX)
 #if BPN_SINGLE_SFX
@@ -292,21 +310,31 @@
     ASSET sprite SPR_BUB_POP      "assets/ngpc/bubble_pop.png";
     ASSET sprite SPR_AIM_DOT      "assets/ngpc/aim_dot.png";
     ASSET sprite SPR_CAT_IDLE_0   "assets/ngpc/cat_idle_0.png";
+#if !MACO_SMS_GG
     ASSET sprite SPR_CAT_IDLE_1   "assets/ngpc/cat_idle_1.png";
+#endif
     ASSET sprite SPR_CAT_CRANK_0  "assets/ngpc/cat_crank_0.png";
+#if !MACO_SMS_GG
     ASSET sprite SPR_CAT_CRANK_1  "assets/ngpc/cat_crank_1.png";
+#endif
     ASSET sprite SPR_CAT_SHOOT    "assets/ngpc/cat_shoot.png";
     ASSET sprite SPR_CAT_CHEER_0  "assets/ngpc/cat_cheer_0.png";
+#if !MACO_SMS_GG
     ASSET sprite SPR_CAT_CHEER_1  "assets/ngpc/cat_cheer_1.png";
+#endif
     ASSET sprite SPR_CAT_PANIC_0  "assets/ngpc/cat_panic_0.png";
+#if !MACO_SMS_GG
     ASSET sprite SPR_CAT_PANIC_1  "assets/ngpc/cat_panic_1.png";
     ASSET sprite SPR_CAT_DEFEAT   "assets/ngpc/cat_defeat.png";
     ASSET sprite SPR_CAT_VICTORY  "assets/ngpc/cat_victory.png";
     ASSET sprite SPR_LAUNCHER_L2  "assets/ngpc/launcher_l2.png";
+#endif
     ASSET sprite SPR_LAUNCHER_L1  "assets/ngpc/launcher_l1.png";
     ASSET sprite SPR_LAUNCHER_C   "assets/ngpc/launcher_center.png";
     ASSET sprite SPR_LAUNCHER_R1  "assets/ngpc/launcher_r1.png";
+#if !MACO_SMS_GG
     ASSET sprite SPR_LAUNCHER_R2  "assets/ngpc/launcher_r2.png";
+#endif
 #elif MACONDO_GBA
     // GBA: 16-colour NGPC-style 4bpp art + 240x160 arena map (rows 6..14 visible).
     // Board bubbles, ceiling beam and guide dot are dynamic sprites.

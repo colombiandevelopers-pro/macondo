@@ -271,7 +271,7 @@ def _emit_intv_data(program, output: Path):
         lines.append(f'  .dw 0x{(op << 8) | a:04X}, 0x{(b << 8) | c:04X}')
     for table, index in (('nano_bp_create', 0), ('nano_bp_update', 1)):
         values = []
-        for create, update, defined in program.blueprints:
+        for create, update, defined in program.blueprints[:NENT['intv']]:
             values.append((create if index == 0 else update) if defined else 0xFFFF)
         lines.append(f'{table}:')
         lines.append('  .dw ' + ','.join('0xFFFF' if v == 0xFFFF else str(v) for v in values))

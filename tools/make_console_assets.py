@@ -1349,17 +1349,20 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
 
     native_map_images = []
     if native_maps:
-        max_native_maps = 3 if port == 'n64' else 2
+        max_native_maps = 3 if port in (
+            'n64', 'dreamcast', 'saturn', 'gamecube', 'wii', 'nds', '3ds', 'switch',
+            'ps2', 'psp', 'xbox', 'android', 'msdos', 'portmaster', 'wasm',
+        ) else 2
         if len(maps) > max_native_maps:
             raise ValueError(f'Native {port} ports support at most {max_native_maps} maps')
         sky = rgba16((88, 176, 248, 255))
         for m in maps:
             if (m['width'], m['height'], m['tw'], m['th'], m['layers']) != (40, 15, 16, 16, 1):
                 raise ValueError('Native platform maps must be 40x15 cells of 16px with one layer')
-            if port == 'gw_stm32':
-                # The STM32H7B0 port keeps tiles and cell maps compact and
-                # renders the 320x240 viewport at runtime instead of linking
-                # two 640x240 pre-rendered bitmaps into the firmware bank.
+            if port in ('gw_stm32', 'saturn'):
+                # Keep tiles and cell maps compact and assemble the 640x240
+                # bitmap once per level at runtime (AXI SRAM on GW_STM32,
+                # uncached Low Work RAM on Saturn).
                 continue
             pixels = [sky] * (640 * 240)
             for cell, value in enumerate(m['cells']):
