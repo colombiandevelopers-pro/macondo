@@ -54,11 +54,19 @@
 #define VIEW_HALF 80
 #define CAM_Y 88
 #define MAX_SCROLL 480
+#elif MACONDO_WSWAN
+#define VIEW_W 224
+#define VIEW_HALF 112
+#define CAM_Y 96
+#define MAX_SCROLL 416
 #else
-#define VIEW_W 320
-#define VIEW_HALF 160
-#define CAM_Y 0
-#define MAX_SCROLL 320
+// Match each exporter's MACO_VIEW_W / MACO_CAM_Y so map scroll and actor
+// screen coordinates agree on every port (GBA, Genesis, PCE, SMS/GG, GBC,
+// SG-1000, ColecoVision, MSX, WonderSwan and the 320x240 framebuffer ports).
+#define VIEW_W MACONDO_SCREEN_W
+#define VIEW_HALF (VIEW_W / 2)
+#define CAM_Y MACONDO_CAM_Y
+#define MAX_SCROLL (640 - VIEW_W)
 #endif
 
 // ---- text layout: a 20-column grid, CW text units per character ----------
@@ -91,6 +99,14 @@
 #define TY_HUD 0
 #define TY_MSG 48
 #define TY_MSG2 64
+#define TY_MSG3 88
+#elif MACONDO_WSWAN
+// WonderSwan text is addressed directly in 8 px cells (28 columns visible).
+#define CW 8
+#define TX0 24
+#define TY_HUD 8
+#define TY_MSG 48
+#define TY_MSG2 68
 #define TY_MSG3 88
 #else
 #define CW 10

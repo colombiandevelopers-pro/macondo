@@ -21,7 +21,7 @@ from pathlib import Path
 from xbox_iso import XisoError, create_xiso
 
 PORTS = {
-    'ps2': {'id': 44, 'macro': 'PS2', 'suffix': '.elf', 'title': 'PlayStation 2'},
+    'ps2': {'id': 44, 'macro': 'PS2', 'suffix': '.iso', 'title': 'PlayStation 2'},
     'psp': {'id': 45, 'macro': 'PSP', 'suffix': '.pbp', 'title': 'PlayStation Portable'},
     'xbox': {'id': 46, 'macro': 'XBOX', 'suffix': '.xbe', 'title': 'Xbox'},
     'android': {'id': 47, 'macro': 'ANDROID', 'suffix': '.apk', 'title': 'Android'},
@@ -50,7 +50,7 @@ def _sources(config, port, build):
     native = config.root / 'src/ports/native'
     common = config.root / 'src/ports/common'
     port_src = config.root / 'src/ports' / port
-    return [
+    sources = [
         build / 'maco_game.c',
         native / 'maco_core.c',
         native / 'plat_console.c',
@@ -58,10 +58,14 @@ def _sources(config, port, build):
         common / 'text.c',
         common / 'raster.c',
         common / 'audio.c',
+        common / 'video.c',
         common / 'save.c',
         port_src / 'storage.c',
         port_src / 'main_native.c',
     ]
+    if port == 'ps2':
+        sources.append(port_src / 'disc.c')
+    return sources
 
 
 def _flags(config, port, build, extra=()):
@@ -75,6 +79,7 @@ def _flags(config, port, build, extra=()):
         *extra,
         '-DMACONDO_NATIVE_AOT', f'-DMACONDO_NATIVE_{info["macro"]}',
         '-DMACONDO_CONSOLE_PCM', '-DMACONDO_CONSOLE_SAVE',
+        '-DMACONDO_HAS_VIDEO',
         '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         f'-DMACONDO_TARGET_PORT={info["id"]}',
         '-I' + str(build), '-I' + str(native), '-I' + str(common),
@@ -98,10 +103,11 @@ def _compile_objects(config, run, compiler, flags, sources, build, env=None):
     objects = []
     for index, source in enumerate(sources):
         obj = build / f'native-{index}.o'
+        src_flags = [*flags, '-O3'] if source.name == 'video.c' else flags
         if env is None:
-            run([str(compiler), *flags, '-c', str(source), '-o', str(obj)], config.root)
+            run([str(compiler), *src_flags, '-c', str(source), '-o', str(obj)], config.root)
         else:
-            command = [str(compiler), *flags, '-c', str(source), '-o', str(obj)]
+            command = [str(compiler), *src_flags, '-c', str(source), '-o', str(obj)]
             print('+ ' + ' '.join(str(arg) for arg in command), flush=True)
             result = subprocess.run(command, cwd=config.root, env=env,
                                     capture_output=True, text=True, errors='replace')
@@ -128,10 +134,53 @@ def _write_irx_header(irx: Path, header: Path) -> None:
     header.write_text('\n'.join(lines), encoding='ascii')
 
 
+def _write_ps2_iso(config, elf: Path, output: Path, error):
+    """Create the bootable CD/DVD ISO9660 image with external PS2 resources."""
+    xorriso = Path(config.path_value('xorrisofs',
+                    '.toolchain/console-ports/yaul-win64/msys2/usr/bin/xorrisofs.exe'))
+    if not xorriso.is_file():
+        candidate = Path(str(xorriso) + '.exe')
+        if candidate.is_file():
+            xorriso = candidate
+    if not xorriso.is_file():
+        raise error(f'Missing xorrisofs for PS2 disc image: {xorriso}. Configure xorrisofs in maco.config.')
+    assets = elf.parent / 'disc' / 'ASSETS'
+    if not (assets / 'GRAPHICS.BIN').is_file() or not (assets / 'AUDIO.BIN').is_file():
+        raise error(f'Missing PS2 disc resources in {assets} (expected GRAPHICS.BIN and AUDIO.BIN).')
+    iso = output.with_suffix('.iso')
+    staging = elf.parent / 'iso-stage'
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+    try:
+        (staging / 'SYSTEM.CNF').write_bytes(
+            b'BOOT2 = cdrom0:\\BOOT.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n')
+        shutil.copy2(elf, staging / 'BOOT.ELF')
+        shutil.copytree(assets, staging / 'ASSETS')
+        staged_iso = staging / 'MACONDO.ISO'
+        command = [str(xorriso), '--norock', '-iso-level', '1', '-pad', '-V', 'MACONDO',
+                   '-graft-points', '-o', str(staged_iso), 'SYSTEM.CNF', 'BOOT.ELF',
+                   'ASSETS/=ASSETS/']
+        result = subprocess.run(command, cwd=staging, capture_output=True, text=True,
+                                errors='replace')
+        if result.returncode or not staged_iso.is_file():
+            raise error('PS2 ISO creation failed:\n' + (result.stderr or result.stdout))
+        with staged_iso.open('rb') as fp:
+            fp.seek(16 * 2048)
+            pvd = fp.read(6)
+        if len(pvd) < 6 or pvd[1:6] != b'CD001':
+            raise error(f'PS2 ISO validation failed (missing ISO9660 CD001 signature): {staged_iso}')
+        _publish(config, staged_iso, iso, '.iso', error)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    print(f'Created PS2 disc image with external resources: {iso}')
+    return iso
+
+
 def build_ps2(config, source, pcode, output, run, error, prepare):
     info = PORTS['ps2']
-    if output.suffix.lower() != '.elf':
-        raise error('ps2: output must be .elf or .pcode.')
+    if output.suffix.lower() != '.iso':
+        raise error('ps2: output must be .iso or .pcode.')
     exe = _exe(config)
     root = config.directory('ps2dev', '.toolchain/ps2dev', 'ee/bin')
     sdk = root / 'ps2sdk'
@@ -139,16 +188,23 @@ def build_ps2(config, source, pcode, output, run, error, prepare):
     cc = root / 'ee' / 'bin' / f'mips64r5900el-ps2-elf-gcc{exe}'
     _require(cc, 'EE compiler', 'ps2dev', error)
     _require(sdk / 'ee' / 'lib' / 'libkernel.a', 'PS2SDK EE libraries', 'ps2dev', error)
+    _require(sdk / 'ee' / 'lib' / 'libcdvd.a', 'PS2SDK libcdvd', 'ps2dev', error)
     _require(gskit / 'lib' / 'libgskit.a', 'gsKit', 'ps2dev', error)
     irx = sdk / 'iop' / 'irx' / 'audsrv.irx'
     _require(irx, 'audsrv IOP module', 'ps2dev', error)
 
     build = config.root / 'build/exports/ps2-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, raw_title = prepare(config, 'ps2', source, pcode, build)
     _write_irx_header(irx, build / 'maco_audsrv_irx.h')
+    if resources.get('asset_storage') != 'disc':
+        raise error('ps2: expected external disc assets (asset_storage=disc).')
 
     flags = _flags(config, 'ps2', build, [
         '-D_EE', '-G0',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS',
         '-I' + str(sdk / 'ee' / 'include'),
         '-I' + str(sdk / 'common' / 'include'),
         '-I' + str(gskit / 'include'),
@@ -170,17 +226,19 @@ def build_ps2(config, source, pcode, output, run, error, prepare):
         *map(str, objects),
         '-L' + str(sdk / 'ee' / 'lib'), '-L' + str(gskit / 'lib'),
         '-Wl,--start-group', '-lgskit', '-lgskit_toolkit', '-ldmakit',
-        '-laudsrv', '-lpad', '-lpatches', '-lm', '-lc', '-lkernel',
+        '-laudsrv', '-lcdvd', '-lpad', '-lpatches', '-lm', '-lc', '-lkernel',
         '-Wl,--end-group',
     ], config.root, env)
 
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(elf.read_bytes(), 'ps2')
-    _publish(config, elf, output, info['suffix'], error)
-    print(f'PlayStation 2: {elf.stat().st_size:,} ELF bytes, '
-          f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
+    iso = _write_ps2_iso(config, elf, output, error)
+    print(f'PlayStation 2: {iso.stat().st_size:,} ISO bytes, {elf.stat().st_size:,} BOOT.ELF bytes, '
+          f'{resources["graphics_bytes"]:,} external gfx bytes, '
+          f'{resources["audio_bytes"]:,} external audio bytes, '
+          f'{resources.get("video_bytes", 0):,} external video bytes, '
           f'{translator.array_cells} array cells')
-    print(f'Created native PlayStation 2 ELF: {output}')
+    print(f'Created native PlayStation 2 CD/DVD image: {iso}')
 
 
 def build_psp(config, source, pcode, output, run, error, prepare):
@@ -318,6 +376,7 @@ def build_xbox(config, source, pcode, output, run, error, prepare):
     sources = _sources(config, 'xbox', build)
     cflags = [flag.replace('\\', '/') for flag in _flags(config, 'xbox', build)
               if not flag.startswith('-std=')]
+    cflags = ['-O3' if flag == '-O2' else flag for flag in cflags] + ['-fno-math-errno']
     title = re.sub(r'[^ -~]', '_', (raw_title or 'Macondo'))[:40] or 'Macondo'
     relative_sources = ['$(CURDIR)/' + os.path.relpath(p, project).replace('\\', '/') for p in sources]
     makefile = [

@@ -45,16 +45,6 @@ start:
         mov DSPDATA, #$7F
         mov DSPADDR, #$1C
         mov DSPDATA, #$7F
-        mov DSPADDR, #$2C       ; echo volume off
-        mov DSPDATA, #$00
-        mov DSPADDR, #$3C
-        mov DSPDATA, #$00
-        mov DSPADDR, #$4D       ; no echo, noise or pitch modulation
-        mov DSPDATA, #$00
-        mov DSPADDR, #$3D
-        mov DSPDATA, #$00
-        mov DSPADDR, #$2D
-        mov DSPDATA, #$00
         mov DSPADDR, #$5C       ; key off nothing
         mov DSPDATA, #$00
         mov a, PORT0            ; the last IPL kick value is the first sequence
@@ -82,6 +72,10 @@ wait:
         and a, #$7F
         cmp a, #$7F
         beq keyoff
+        cmp a, #$7E             ; $7E: set echo/reverb (port2 = depth 0..127)
+        beq setecho
+        cmp a, #$7D             ; $7D: set stereo pan (port2 = vol L, port3 = vol R)
+        beq setpan
         mov y, a                ; sample number
         mov DSPADDR, #$5C       ; release a previous key off
         mov DSPDATA, #$00
@@ -121,10 +115,43 @@ keyoff:
         mov DSPADDR, #$5C
         mov a, VMASK
         mov DSPDATA, a
+        bra done
+
+setpan:
+        mov a, VBASE            ; VOL L / VOL R for selected voice
+        mov DSPADDR, a
+        mov a, PORT2
+        mov DSPDATA, a
+        mov a, VBASE
+        inc a
+        mov DSPADDR, a
+        mov a, PORT3
+        mov DSPDATA, a
+        bra done
+
+setecho:
+        mov a, PORT2            ; reverb depth 0..127
+        mov DSPADDR, #$2C       ; EVOLL
+        mov DSPDATA, a
+        mov DSPADDR, #$3C       ; EVOLR
+        mov DSPDATA, a
+        mov DSPADDR, #$0D       ; EFB feedback
+        mov DSPDATA, #$40
+        mov DSPADDR, #$6D       ; ESA echo buffer at $F000
+        mov DSPDATA, #$F0
+        mov DSPADDR, #$7D       ; EDL delay = 1
+        mov DSPDATA, #$01
+        mov DSPADDR, #$4D       ; EON voices 0 & 1
+        mov DSPDATA, #$03
+        mov DSPADDR, #$6C       ; FLG: echo write on when depth != 0
+        mov DSPDATA, #$00
+        cmp a, #$00
+        bne done
+        mov DSPDATA, #$20
 
 done:
         mov a, LAST
         mov PORT0, a
-        bra wait
+        jmp !wait
 
 .ENDS

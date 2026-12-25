@@ -13,10 +13,13 @@ import zlib
 from pathlib import Path
 
 from native_aot import (ASSET_FONT, ASSET_MUSIC, ASSET_SOUND, ASSET_SPRITE,
-                        ASSET_TILE, ASSET_TILED, OP_NAMES, parse_pcode)
+                        ASSET_TILE, ASSET_TILED, ASSET_VIDEO, OP_NAMES, parse_pcode)
 
 ASSET_NATIVE_LIBRARY, ASSET_NATIVE_SYMBOL = 7, 8
 from pack_rom_resources import find_assets, resolve, tiled_files
+from video_to_macondo import (MACOVIDEO_EXTENSION, VIDEO_EXTENSIONS,
+                              encode_mvid_from_macovideo,
+                              prepare_mpeg1_for_port, read_macovideo)
 
 
 ARCHIVE_MAGIC = b"MCRES003"
@@ -63,6 +66,9 @@ def referenced_asset_keys(program):
             used.add((b, ASSET_SOUND))
         elif name == 'PLAY_MUSIC_HANDLE':
             used.add((b, ASSET_MUSIC))
+        elif name in ('PLAY_VIDEO', 'PAUSE_VIDEO', 'STOP_VIDEO'):
+            if a or name != 'STOP_VIDEO':
+                used.add((a, ASSET_VIDEO))
         elif name == 'SET_FONT':
             used.add((a, ASSET_FONT))
 
@@ -99,13 +105,30 @@ def archive_entries(source, port=None):
     program = desktop_program(source, port)
     used_assets = referenced_asset_keys(program)
     kind_ids = {'sprite': ASSET_SPRITE, 'sound': ASSET_SOUND, 'tile': ASSET_TILE,
-                'tiled': ASSET_TILED, 'font': ASSET_FONT, 'music': ASSET_MUSIC}
+                'tiled': ASSET_TILED, 'font': ASSET_FONT, 'music': ASSET_MUSIC,
+                'video': ASSET_VIDEO}
 
     for kind, asset_id, declared_path in find_assets(source, port):
         asset_type = kind_ids.get(kind)
         if asset_type is not None and (asset_id, asset_type) not in used_assets:
             continue
         resource = resolve(source, declared_path).resolve()
+        if kind == 'video' or (kind == 'sprite' and resource.suffix.lower() in (VIDEO_EXTENSIONS | {MACOVIDEO_EXTENSION})):
+            suffix = resource.suffix.lower()
+            if suffix == '.mvid':
+                data = resource.read_bytes()
+            elif suffix == MACOVIDEO_EXTENSION:
+                intermediate = read_macovideo(resource)
+                data, _meta = encode_mvid_from_macovideo(intermediate, port)
+            else:
+                # Preserve source resolution up to the desktop cap (1080p);
+                # compatible MPEG-PS streams are passed straight through.
+                data, _meta = prepare_mpeg1_for_port(resource, port)
+            key = (declared_path, declared_path)
+            if key not in seen:
+                seen.add(key)
+                entries.append((declared_path, declared_path, data))
+            continue
         files = tiled_files(resource) if kind == "tiled" else [resource]
         for index, path in enumerate(files):
             path = path.resolve()

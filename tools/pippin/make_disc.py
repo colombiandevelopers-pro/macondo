@@ -25,7 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hfs_write import File, Folder, build_volume  # noqa: E402
 
-PARAMS = 992
+PARAMS = 976
 PARAM_MAGIC = b'MBT1'
 GAME_FILE = 'Macondo'
 
@@ -35,7 +35,7 @@ class DiscError(ValueError):
 
 
 def build_disc(boot_blocks: bytes, image: bytes, relocs, mem_size: int,
-               volume_name: str = 'Macondo') -> bytes:
+               volume_name: str = 'Macondo', extra_files=None) -> bytes:
     """image: the initialised part of the game image (linked at 0);
     relocs: offsets of the words that hold image addresses;
     mem_size: image size including bss."""
@@ -52,6 +52,11 @@ def build_disc(boot_blocks: bytes, image: bytes, relocs, mem_size: int,
     payload = init + struct.pack(f'>{len(relocs)}I', *relocs)
     root = Folder(volume_name)
     game = root.add(File(GAME_FILE, payload, b'', b'MACG', b'MACO'))
+    video_node = None
+    for fname, fdata in (extra_files or ()):
+        node = root.add(File(fname, fdata, b'', b'MVID', b'MACO'))
+        if video_node is None and fname.upper().startswith('V') and fname.upper().endswith('.BIN'):
+            video_node = node
     layout = {}
     disc = bytearray(build_volume(volume_name, root, bytes(boot_blocks), layout=layout))
     offset, length, _rsrc, _rsrc_len = layout[id(game)]
@@ -60,8 +65,11 @@ def build_disc(boot_blocks: bytes, image: bytes, relocs, mem_size: int,
     read = (length + 511) & ~511
     if offset + read > len(disc):
         raise DiscError('game file read would run past the end of the CD')
-    struct.pack_into('>4sIIIIII', disc, PARAMS, PARAM_MAGIC, offset, read, len(init),
-                     mem_size, len(init), len(relocs))
+    voff, vlen = 0, 0
+    if video_node is not None:
+        voff, vlen, _vr, _vrl = layout[id(video_node)]
+    struct.pack_into('>4sIIIIIIII', disc, PARAMS, PARAM_MAGIC, offset, read, len(init),
+                     mem_size, len(init), len(relocs), voff, vlen)
     return bytes(disc)
 
 

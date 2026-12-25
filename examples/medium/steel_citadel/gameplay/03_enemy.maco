@@ -24,7 +24,7 @@ ENTITY Enemy {
             v0 = v0 + 192;
         }
         v1 = (50 << 8) + 80;
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
         flip = ((qrow << 4) + qcol) << 2;
 #else
         flip = ((qrow << 3) + qcol) << 2;
@@ -81,11 +81,11 @@ ENTITY Enemy {
                     }
                     tmp3 = (v0 >> 12) & 3;
                     // Target cell anchor (current cell = last cell reached).
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
                     tmp4 = flip >> 2;
                     qrow = tmp4 >> 4;
                     qcol = tmp4 & 15;
-#if USE_TERRAIN_ENTITIES
+#if MACONDO_SNES
                     qx = (qcol << 4) + (qcol << 2);
                     qy = (qrow << 4) + qrow;
 #else
@@ -344,7 +344,7 @@ ENTITY Enemy {
                     }
                 }
                 graph = SPR_E_BASIC_UP + (((v0 >> 12) & 3) << 2) + ((v0 >> 10) & 3);
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
                 gm3 = flip >> 2;
                 qrow = gm3 >> 4;
                 qcol = gm3 & 15;

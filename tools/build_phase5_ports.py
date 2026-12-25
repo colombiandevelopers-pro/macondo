@@ -267,7 +267,7 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
     objcopy = str(toolchain / 'bin' / f'llvm-objcopy{suffix}')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'pcfx', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -318,6 +318,7 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
             port_dir / 'backend.c',
             port_dir / 'audio.c',
             port_dir / 'storage.c',
+            common / 'video.c',
             common / 'freestanding' / 'memory.c',
         ]
         flags = [
@@ -326,6 +327,9 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
             '-ffunction-sections', '-fdata-sections', '-fomit-frame-pointer',
             '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
             '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PCFX', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
+            '-DVIDEO_STATIC_MAX_W=176u', '-DVIDEO_STATIC_MAX_H=144u',
+            '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
             '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
             '-DMACONDO_TARGET_PORT=48',
             '-I' + str(build_dir), '-I' + str(port_dir),
@@ -336,7 +340,8 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
         for index, source in enumerate(sources):
             asm = build_dir / f'pcfx-{index}.s'
             obj = build_dir / f'pcfx-{index}.o'
-            result = subprocess.run([clang, *flags, '-S', str(source), '-o', str(asm)],
+            src_flags = [*flags, '-O3'] if source.name == 'video.c' else flags
+            result = subprocess.run([clang, *src_flags, '-S', str(source), '-o', str(asm)],
                                     cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if result.returncode:
                 raise ValueError('PC-FX compile failed:\n' +
@@ -387,7 +392,20 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
         struct.pack_into('<IHH', sec1, 0x70, 0, 0x0100, 1)
         sec1[0x78:0x80] = b'20261217'
 
-        disc = bytearray(boot_sector) + sec1 + payload
+        video_blob = b''
+        cd_dir = build_dir / 'cd'
+        if cd_dir.is_dir():
+            vfiles = sorted(cd_dir.glob('V*.BIN'))
+            if vfiles:
+                video_blob = vfiles[0].read_bytes()
+        if video_blob:
+            video_lba = 2 + payload_sectors
+            sec1[0x80:0x84] = b'MVD1'
+            struct.pack_into('<II', sec1, 0x84, video_lba, len(video_blob))
+            vpad = (-len(video_blob)) % 2048
+            video_blob = video_blob + (b'\x00' * vpad)
+
+        disc = bytearray(boot_sector) + sec1 + payload + video_blob
         while len(disc) < 300 * 2048:
             disc += b'\x00' * 2048
         bin_path = output_cue.with_suffix('.bin')
@@ -530,7 +548,7 @@ def _build_3do_native(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         config = Config(ROOT / 'maco.config')
     source_path = Path(source_path).resolve()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, '3do', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -582,6 +600,9 @@ def _build_3do_native(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         '-fpu', 'none', '-arch', '3',
         '-apcs', '3/32/nofp/swst/wide/softfp',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_3DO', '-DMACONDO_CONSOLE_SAVE',
+        '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
+        '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
+        '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
         '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=49',
         '-I' + str(build_dir), '-I' + str(port_dir),
@@ -596,6 +617,7 @@ def _build_3do_native(build_dir: Path, source_path: Path, pcode_bytes: bytes,
     sources = [
         build_dir / 'game_aot.c', native / 'maco_core.c', plat_c90,
         port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
+        common / 'video.c',
         port_dir / 'plat_3do.c',
     ]
     objects = []
@@ -654,6 +676,10 @@ def _build_3do_native(build_dir: Path, source_path: Path, pcode_bytes: bytes,
     for name in ('AppStartup', 'BannerScreen'):
         shutil.copy2(devkit / 'takeme' / name, takeme / name)
     shutil.copy2(launchme, takeme / 'LaunchMe')
+    cd_dir = build_dir / 'cd'
+    if cd_dir.is_dir():
+        for vf in sorted(cd_dir.glob('V*.BIN')):
+            shutil.copy2(vf, takeme / vf.name)
     iso = build_dir / 'game.iso'
     result = subprocess.run(
         [packer, 'pack', str(takeme), '-o', str(iso)],

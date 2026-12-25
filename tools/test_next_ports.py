@@ -78,12 +78,20 @@ class NextPortTests(unittest.TestCase):
                 self.assertGreater(resources['graphics_bytes'], 0, port)
                 self.assertGreater(resources['audio_bytes'], 0, port)
                 self.assertFalse(resources['unsupported_audio'], port)
+                self.assertEqual(resources['asset_storage'], 'disc' if port == 'ps2' else 'rom', port)
             header = (build / 'ps2' / 'game_console_assets.h').read_text(encoding='utf-8')
+            audio_header = (build / 'ps2' / 'game_console_audio.h').read_text(encoding='utf-8')
             self.assertIn('src/ports/common/console_assets.h', header)
+            self.assertIn('console_disc_graphics_init', header)
+            self.assertNotIn('pixels_0[]', header)
+            self.assertIn('console_disc_audio_init', audio_header)
+            self.assertNotIn('pcm_0[]', audio_header)
+            self.assertTrue((build / 'ps2' / 'disc' / 'ASSETS' / 'GRAPHICS.BIN').is_file())
+            self.assertTrue((build / 'ps2' / 'disc' / 'ASSETS' / 'AUDIO.BIN').is_file())
 
     def test_ide_lists_the_new_ports(self):
         from macondo_ide.core import EXPERIMENTAL_PORTS, PORTS as IDE_PORTS, PORT_NOTES, port_label
-        expected = {'ps2': '.elf', 'psp': '.pbp', 'xbox': '.xbe', 'android': '.apk'}
+        expected = {'ps2': '.iso', 'psp': '.pbp', 'xbox': '.xbe', 'android': '.apk'}
         for port, suffix in expected.items():
             self.assertEqual(IDE_PORTS[port], suffix)
             self.assertIn(port, EXPERIMENTAL_PORTS)
@@ -103,7 +111,7 @@ class NextPortTests(unittest.TestCase):
         self.assertEqual(report['tool'], str(path))
 
     def test_compiler_rejects_wrong_output_extensions(self):
-        for port, extension in (('ps2', '.elf'), ('psp', '.pbp'), ('xbox', '.xbe'), ('android', '.apk')):
+        for port, extension in (('ps2', '.iso'), ('psp', '.pbp'), ('xbox', '.xbe'), ('android', '.apk')):
             with tempfile.TemporaryDirectory(prefix='maco-next-ext-', dir=ROOT / 'build') as temp:
                 output = Path(temp) / ('game' + ('.bin' if extension != '.apk' else '.zip'))
                 result = subprocess.run([str(COMPILER), '--port', port, str(SOURCE), str(output)],

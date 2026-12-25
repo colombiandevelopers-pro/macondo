@@ -7,9 +7,9 @@
 //
 // Native targets: Game Boy/GBC, Neo Geo Pocket Color, Master System, Game
 // Gear, SG-1000, ColecoVision, MSX1, WonderSwan Color, ZX Spectrum, NES,
-// Super Nintendo and desktop P-code.  SNES, NES and desktop use the 13x13
-// packed board; the other consoles keep the compact 8x8 board and their whole
-// gameplay pool within 8 active entities.
+// Super Nintendo, PlayStation Vita and desktop P-code.  SNES, NES, Vita and
+// desktop use the 13x13 packed board; the other consoles keep the compact 8x8
+// board and their whole gameplay pool within 8 active entities.
 
 #include "config/platform_assets.maco"
 #if MACONDO_DESKTOP
@@ -19,8 +19,8 @@
 // ---------------------------------------------------------------------------
 // Global variables (all script state is global; 8/16-bit AOT has no locals)
 // ---------------------------------------------------------------------------
-// Destructible logical board.  SNES/desktop keep the 64-cell array so the
-// unused tail can hold the SNES destructible-cell list; NES uses the packed
+// Destructible logical board.  SNES/desktop/Vita keep the 64-cell array so
+// the unused tail can hold the destructible-cell list; NES uses the packed
 // 13x13 board (43 words) without needing that tail, saving RAM on the 2 KiB
 // console.  GB/NGPC keep one terrain value per cell in all 64 entries.
 #if MACONDO_NES

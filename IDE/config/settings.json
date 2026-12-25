@@ -6,7 +6,7 @@
   "retroarch_core_map": {
     "ps1": "swanstation_libretro.dll",
     "dreamcast": "parallel_dc_libretro.dll",
-    "saturn": "yabasanshiro_libretro.dll",
+    "saturn": "mednafen_saturn_libretro.dll",
     "neogeo": "geolith_libretro.dll",
     "wii": "dolphin_libretro.dll",
     "nds": "noods_libretro.dll",
@@ -46,7 +46,7 @@
   "restore_session": true,
   "search_globs": "*.maco;*.h;*.hpp;*.c;*.cpp;*.json;*.xml;*.txt;*.md;*.config;*.tmx;*.tsx;*.tmj;*.tsj",
   "search_max_kb": 2048,
-  "export_port": "snes",
+  "export_port": "sega32x",
   "export_run_emulator": true,
   "test_profile": "desktop"
 }

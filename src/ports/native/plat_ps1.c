@@ -86,3 +86,19 @@ void maco_stop_music(void) { hal_stop_music(); }
 void maco_stop_sound_effects(void) { hal_stop_sound_effects(); }
 uint8_t maco_key_down(uint8_t key) { return key < 7 && hal_key_down((HalKey)key); }
 uint8_t maco_key_pressed(uint8_t key) { return key < 7 && hal_key_pressed((HalKey)key); }
+
+void maco_ps1_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t flip,
+                             int16_t sx, int16_t sy, int16_t angle, uint8_t alpha) {
+    hal_draw_sprite_ex(id, x, y, flip, sx, sy, angle, alpha);
+}
+void maco_ps1_set_blend(uint8_t mode, uint8_t alpha) { hal_set_blend(mode, alpha); }
+void maco_ps1_set_reverb(uint8_t depth) { hal_set_reverb(depth); }
+void maco_ps1_set_audio_pan(int16_t handle, int16_t pan) { hal_set_audio_pan(handle, pan); }
+#if defined(MACO_ENABLE_VIDEO) && MACO_ENABLE_VIDEO
+extern void hal_ps1_play_video(uint8_t id, uint8_t loop);
+extern void hal_ps1_pause_video(uint8_t id);
+extern void hal_ps1_stop_video(uint8_t id);
+void maco_play_video(uint8_t id, uint8_t loop) { hal_ps1_play_video(id, loop); }
+void maco_pause_video(uint8_t id) { hal_ps1_pause_video(id); }
+void maco_stop_video(uint8_t id) { hal_ps1_stop_video(id); }
+#endif

@@ -350,7 +350,7 @@ int main(int argc, char** argv) {
                         (port == PCODE_PORT_NDS && !ends_with(output, ".nds")) ||
                         (port == PCODE_PORT_3DS && !ends_with(output, ".3dsx")) ||
                         (port == PCODE_PORT_SWITCH && !ends_with(output, ".nro")) ||
-                        (port == PCODE_PORT_PS2 && !ends_with(output, ".elf")) ||
+                        (port == PCODE_PORT_PS2 && !ends_with(output, ".iso")) ||
                         (port == PCODE_PORT_PSP && !ends_with(output, ".pbp")) ||
                         (port == PCODE_PORT_XBOX && !ends_with(output, ".xbe")) ||
                         (port == PCODE_PORT_ANDROID && !ends_with(output, ".apk")) ||
@@ -418,7 +418,7 @@ int main(int argc, char** argv) {
                                 port == PCODE_PORT_PORTMASTER ? ".zip" : port == PCODE_PORT_WASM ? ".html" :
                                 port == PCODE_PORT_GAMECUBE || port == PCODE_PORT_WII ? ".dol" :
                                 port == PCODE_PORT_NDS ? ".nds" : port == PCODE_PORT_3DS ? ".3dsx" :
-                                port == PCODE_PORT_SWITCH ? ".nro" : port == PCODE_PORT_PS2 ? ".elf" :
+                                port == PCODE_PORT_SWITCH ? ".nro" : port == PCODE_PORT_PS2 ? ".iso" :
                                 port == PCODE_PORT_PSP ? ".pbp" : port == PCODE_PORT_XBOX ? ".xbe" :
                                 port == PCODE_PORT_ANDROID ? ".apk" :
                                 port == PCODE_PORT_PCFX ? ".cue" : port == PCODE_PORT_3DO ? ".iso" :

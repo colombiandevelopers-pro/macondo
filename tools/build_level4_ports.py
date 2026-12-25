@@ -336,6 +336,8 @@ def _write_common_headers(build_dir: Path, source_path: Path, pcode_bytes: bytes
     from console_font import write_header
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
             'background', 'script_map', 'mode'}
+    if aot_port == 'gp32':
+        caps.add('video')
     code, program, translator = generate(pcode_bytes, aot_port, caps, 32,
                                          max_array_cells=max_cells)
     if translator.uses_script_map:
@@ -673,18 +675,21 @@ def build_gp32(config, source: Path, pcode: Path, output: Path, run, BuildError)
         flags = [*cpu, '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing',
                  '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_GP32', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
+                 '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
                  '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
                  '-DMACONDO_TARGET_PORT=93',
                  '-I' + str(build_dir), '-I' + str(port_dir), '-I' + str(common / 'freestanding'),
                  '-I' + str(native), '-I' + str(common)]
         sources = [port_dir / 'start.S', build_dir / 'game_aot.c', native / 'maco_core.c',
                    native / 'plat_console.c', port_dir / 'backend.c', port_dir / 'audio.c',
-                   port_dir / 'storage.c', common / 'raster.c', common / 'save.c',
+                   port_dir / 'storage.c', common / 'raster.c', common / 'video.c', common / 'save.c',
                    common / 'freestanding/memory.c']
         objects = []
         for index, src in enumerate(sources):
             obj = build_dir / f'gp32-{index}.o'
-            _run([gcc, *flags, '-c', src, '-o', obj], build_dir, env, f'GP32 compile {src.name}')
+            src_flags = [*flags, '-O3'] if src.name == 'video.c' else flags
+            _run([gcc, *src_flags, '-c', src, '-o', obj], build_dir, env, f'GP32 compile {src.name}')
             objects.append(obj)
         elf = build_dir / 'game.elf'
         _run([gcc, *cpu, '-nostdlib', '-Wl,--gc-sections,-Map=' + str(build_dir / 'gp32.map'),
@@ -706,16 +711,16 @@ def build_gp32(config, source: Path, pcode: Path, output: Path, run, BuildError)
             raise ValueError('GP32 LZSS self-check failed')
         struct.pack_into('<II', boot, 0xF8, len(gxb), len(packed))
         rom = bytes(boot) + packed
-        if len(rom) > GP32_ROM_SIZE:
-            raise ValueError(f'GP32 boot image is {len(rom)} bytes packed; the 512 KiB boot ROM '
-                             f'limit applies to emulator validation (the .fxe is still written)')
-        rom += b'\xFF' * (GP32_ROM_SIZE - len(rom))
         title = source.parent.name
         output.write_bytes(_fxe(gxb, title))
         (build_root / 'game.gxb').write_bytes(gxb)
-        (build_root / 'gp32_open_boot.bin').write_bytes(rom)
         (build_root / 'gp32.map').write_bytes((build_dir / 'gp32.map').read_bytes())
-        (output.with_suffix('.bootrom.bin')).write_bytes(rom)
+        if len(rom) > GP32_ROM_SIZE:
+            print(f'[GP32] Note: packed boot ROM is {len(rom)} bytes (> {GP32_ROM_SIZE}); wrote FXE without .bootrom.bin')
+        else:
+            rom += b'\xFF' * (GP32_ROM_SIZE - len(rom))
+            (build_root / 'gp32_open_boot.bin').write_bytes(rom)
+            (output.with_suffix('.bootrom.bin')).write_bytes(rom)
     print(f'[GP32] GXB {len(gxb)} bytes, FXE {len(gxb) + FXE_HEADER_SIZE} bytes, '
           f'boot ROM payload {len(packed)} bytes packed ({100 * len(packed) // max(1, len(gxb))}%)')
     return output

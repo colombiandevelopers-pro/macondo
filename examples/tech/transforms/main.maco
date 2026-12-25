@@ -1,0 +1,132 @@
+// Tech demo: Extended sprite transformations (scale, rotation, flip, alpha).
+// Uses draw_sprite_ex when supported by the target platform, and falls back
+// gracefully on targets without hardware sprite transforms.
+
+#define SPR_SPINNER 1
+#define SPR_ORB 2
+#define SPR_GEM 3
+#define BG_RING 4
+
+#if MACONDO_HAS_BACKGROUND
+ASSET sprite BG_RING "assets/ring_field.bmp";
+#endif
+ASSET sprite SPR_SPINNER "assets/spinner.bmp";
+ASSET sprite SPR_ORB "assets/orb.bmp";
+ASSET sprite SPR_GEM "assets/gem.bmp";
+
+int angle = 0;
+int scale = 100;
+int scale_dir = 2;
+int alpha = 255;
+int flip = 0;
+int min_x = 0;
+int max_x = 0;
+int spread = 0;
+int bob = 0;
+
+ENTITY Spinner {
+    ON_CREATE {
+        spread = MACONDO_SCREEN_W / 5;
+        min_x = 24;
+        max_x = MACONDO_SCREEN_W - 24;
+        x = MACONDO_SCREEN_W / 2;
+        y = MACONDO_SCREEN_H * 5 / 9;
+#if !MACONDO_HAS_SPRITE_EX
+        graph = SPR_SPINNER;
+#endif
+    }
+
+    ON_UPDATE {
+        angle += 3;
+        if (angle >= 360) {
+            angle = 0;
+        }
+
+        scale += scale_dir;
+        if (scale >= 220) {
+            scale_dir = -2;
+        }
+        if (scale <= 60) {
+            scale_dir = 2;
+        }
+
+#if MACONDO_HAS_MATH
+        bob = sin(angle) * 10 / 1000;
+#endif
+
+        if (key_pressed(BUTTON_A)) {
+            flip = flip + 1;
+            if (flip > 3) {
+                flip = 0;
+            }
+        }
+        if (key_pressed(BUTTON_START)) {
+            x = MACONDO_SCREEN_W / 2;
+            y = MACONDO_SCREEN_H * 5 / 9;
+            flip = 0;
+            alpha = 255;
+            scale = 100;
+            scale_dir = 2;
+            angle = 0;
+        }
+        if (key_down(BUTTON_LEFT) && x > min_x) {
+            x -= 2;
+        }
+        if (key_down(BUTTON_RIGHT) && x < max_x) {
+            x += 2;
+        }
+        if (key_down(BUTTON_UP) && alpha < 255) {
+            alpha += 3;
+            if (alpha > 255) {
+                alpha = 255;
+            }
+        }
+        if (key_down(BUTTON_DOWN) && alpha > 40) {
+            alpha -= 3;
+            if (alpha < 40) {
+                alpha = 40;
+            }
+        }
+
+#if MACONDO_HAS_SPRITE_EX
+        // Hardware-assisted rotated, scaled, flipped and translucent sprites
+        draw_sprite_ex(SPR_SPINNER, x, y, flip, scale, scale, angle, alpha);
+        draw_sprite_ex(SPR_ORB, x - spread, y + bob, flip, 100, scale, 360 - angle, 200);
+        draw_sprite_ex(SPR_GEM, x + spread, y - bob, flip, scale, 100, angle, alpha);
+#endif
+
+#if MACONDO_SCREEN_W < 240
+        draw_text("TECH: TRANSFORMS", 8, 8);
+        draw_text("A:FL L/R:MV U/D:A", 8, 22);
+#else
+        draw_text("TECH: SPRITE TRANSFORMS", 8, 8);
+        draw_text("A:FLIP L/R:MV U/D:ALP ST:RST", 8, 22);
+#endif
+        draw_text("ANGLE:", 8, 42);
+        draw_var(angle, 64, 42);
+        draw_text("SCALE:", 8, 56);
+        draw_var(scale, 64, 56);
+        draw_text("ALPHA:", 8, 70);
+        draw_var(alpha, 64, 70);
+        draw_text("FLIP:", 8, 84);
+        if (flip == 0) {
+            draw_text("NONE", 64, 84);
+        }
+        if (flip == 1) {
+            draw_text("H", 64, 84);
+        }
+        if (flip == 2) {
+            draw_text("V", 64, 84);
+        }
+        if (flip == 3) {
+            draw_text("HV", 64, 84);
+        }
+    }
+}
+
+WORLD {
+#if MACONDO_HAS_BACKGROUND
+    draw_background(BG_RING);
+#endif
+    spawn(Spinner, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H * 5 / 9);
+}

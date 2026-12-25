@@ -16,6 +16,13 @@
 #include "maco_rt.h"
 #include "maco_assets.h"
 
+/* The fixed 32 KiB HuCard window (ROM) is tight for large games. Bank 4 is
+   permanently mapped at MPR2 ($4000-$5FFF) by the startup constructor, so
+   platform code can live in the ROM2 area next to RODATA. */
+#ifdef __CC65__
+#pragma code-name(push, "ROM2CODE")
+#endif
+
 #define VDC_SEL (*(volatile uint8_t *)0x0200)
 #define VDC_LO (*(volatile uint8_t *)0x0202)
 #define VDC_HI (*(volatile uint8_t *)0x0203)
@@ -457,7 +464,26 @@ uint8_t maco_key_pressed(uint8_t key) { return (pressed_keys & key_mask(key)) !=
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 
+/* Hardware capability hooks (PC Engine: HuC6270 VDC scroll & PSG stereo pan). */
+void maco_pce_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    (void)layer;
+    vdc_set(7, (uint16_t)sx);
+    vdc_set(8, (uint16_t)sy);
+}
+void maco_pce_set_audio_pan(int16_t handle, int16_t pan) {
+    int16_t p = pan < -100 ? -100 : pan > 100 ? 100 : pan;
+    uint8_t l = (uint8_t)((100 - p) * 15 / 200);
+    uint8_t r = (uint8_t)((100 + p) * 15 / 200);
+    (void)handle;
+    PSG_CH = 0;
+    PSG_PAN = (uint8_t)((l << 4) | r);
+}
+
 int main(void) {
     maco_run();
     return 0;
 }
+
+#ifdef __CC65__
+#pragma code-name(pop)
+#endif

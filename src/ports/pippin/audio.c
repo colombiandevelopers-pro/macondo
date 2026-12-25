@@ -16,6 +16,9 @@
 #include <stdbool.h>
 #include "../common/console_backend.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 #include "../../vm/bytecode.h"
 #include "game_console_audio.h"
 #include "machine.h"
@@ -62,6 +65,9 @@ static void synth(unsigned seg) {
         out[2 * i] = (int16_t)s;                 /* big-endian samples, left */
         out[2 * i + 1] = (int16_t)s;             /* right */
     }
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_audio_mix(out, SEG_FRAMES, SAMPLE_RATE);
+#endif
     cache_flush_range(out, sizeof(ring[0]));
 }
 

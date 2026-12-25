@@ -2349,8 +2349,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     no_runtime_palette = port in ('apple2', 'cpc', 'bbc', 'atari7800', 'oric')
     if port == 'bbc':
         lines += c_array('uint8_t', 'maco_font_tile', font_tile_map)
-    if port not in ('nes', 'plus4', 'x16') and not no_runtime_palette:
-        # plus4 and x16 read only the pre-faded tables below.
+    if port not in ('nes', 'plus4', 'x16', 'pce') and not no_runtime_palette:
+        # plus4, x16 and pce read only the pre-faded tables below.
         lines += c_array(ctype, 'maco_bg_palette', [c for p in bg_palettes for c in p], '0x{:04x}')
         lines += c_array(ctype, 'maco_spr_palette', [c for p in spr_palettes for c in p], '0x{:04x}')
     # Pre-faded palettes (levels 0..8) avoid multiplications at run time.
@@ -2415,11 +2415,12 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             lines += c_array('uint8_t' if max(meta_tile, default=0) < 256 else 'uint16_t',
                              'maco_meta_tile', meta_tile)
         else:
-            # plus4 and oric draw only from the precomputed columns (maco_col_*/maco_colattr_*).
-            if port not in ('cpc', 'atari7800', 'plus4', 'oric') and not (port == 'zx' and not map_overlay):
+            # plus4, oric and banked PCE draw only from the precomputed columns
+            # (maco_col_*/maco_colattr_*); PCE never uses metatile palettes.
+            if port not in ('cpc', 'atari7800', 'plus4', 'oric') and not (port == 'zx' and not map_overlay) and not pce_banked:
                 lines += c_array('uint8_t' if port in ('gbc', 'c64', 'vic20', 'atari8', 'atari5200', 'bbc', 'zx') else 'uint16_t',
                                  'maco_meta_tile', meta_tile)
-            if port not in ('cpc', 'apple2', 'bbc', 'atari7800', 'vic20', 'plus4', 'oric') and not (port == 'zx' and not map_overlay):
+            if port not in ('cpc', 'apple2', 'bbc', 'atari7800', 'vic20', 'plus4', 'oric', 'pce') and not (port == 'zx' and not map_overlay):
                 lines += c_array('uint8_t', 'maco_meta_pal', meta_pal)
         lines += c_array('uint8_t', 'maco_meta_solid', meta_solid_values)
         if port == 'nes':

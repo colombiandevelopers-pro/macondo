@@ -205,7 +205,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 #ifdef MACO_MSX_ASCII8
     return maco_meta_solid[msx_map_cell(level, row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4))];
 #else
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 #endif
 }
 void plat_begin_frame(void) { sprite_count = text_count = 0; }

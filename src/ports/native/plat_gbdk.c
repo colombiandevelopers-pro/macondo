@@ -1016,6 +1016,35 @@ uint8_t maco_key_pressed(uint8_t key) { return (pressed_keys & key_mask(key)) !=
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 
+#if defined(MACO_TARGET_GB)
+/* Hardware capability hooks (Game Boy / GBC: window plane & NR51 stereo pan). */
+void maco_gbdk_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    if (layer == 0) {
+        move_bkg((uint8_t)sx, (uint8_t)sy);
+    } else if (layer == 1) {
+        move_win((uint8_t)(sx + 7), (uint8_t)sy);
+    }
+}
+void maco_gbdk_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    if (x2 > x1 && y2 > y1) {
+        uint8_t wx = (uint8_t)(x1 < 0 ? 7 : (x1 > 160 ? 167 : x1 + 7));
+        uint8_t wy = (uint8_t)(y1 < 0 ? 0 : (y1 > 144 ? 144 : y1));
+        move_win(wx, wy);
+        SHOW_WIN;
+    } else {
+        HIDE_WIN;
+    }
+}
+void maco_gbdk_set_audio_pan(int16_t handle, int16_t pan) {
+    uint8_t left = 0x30u;  /* CH1+CH2 left */
+    uint8_t right = 0x03u; /* CH1+CH2 right */
+    (void)handle;
+    if (pan < -33) right = 0;
+    else if (pan > 33) left = 0;
+    NR51_REG = (uint8_t)(left | right);
+}
+#endif
+
 void main(void) {
     maco_run();
 }

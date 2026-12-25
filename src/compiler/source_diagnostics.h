@@ -124,13 +124,16 @@ static const SyntaxBuiltin syntax_builtins[] = {
     {"set_fade_color",3,3},{"fade_in",1,1},{"fade_out",1,1},
     {"set_text_color",1,1},{"set_position",2,2},{"draw_text",3,3},{"draw_text_score",3,3},
     {"draw_string",3,3},
-    {"play_sound",1,1},{"play_music",1,1},{"spawn",3,3},{"destroy",0,0},{"add_score",1,1},
+    {"play_sound",1,1},{"play_music",1,1},{"play_video",1,2},{"pause_video",1,1},{"stop_video",1,1},{"spawn",3,3},{"destroy",0,0},{"add_score",1,1},
     {"len",2,2},{"find",3,3},{"tonum",2,2},{"tostr",2,2},{"sub",4,4},{"slice",4,4},
     {"split",4,4},{"format",3,4},
     {"map_create",3,3},{"map_generate",5,5},{"map_fill",1,1},{"map_set",3,3},
     {"map_set_solid",3,3},{"map_get",3,3},{"map_width",1,1},{"map_height",1,1},
     {"map_event_set",3,3},{"map_event_get",3,3},{"map_event_at",3,3},
-    {"map_solid_at",3,3},{"map_enable",0,0},{"map_disable",0,0},{"map_clear_events",0,0}
+    {"map_solid_at",3,3},{"map_enable",0,0},{"map_disable",0,0},{"map_clear_events",0,0},
+    {"set_video_mode",1,1},{"set_layer_scroll",3,3},{"set_layer_affine",6,6},
+    {"set_hdma_effect",3,3},{"draw_sprite_ex",8,8},{"set_blend",2,2},
+    {"set_mosaic",1,1},{"set_window",4,4},{"set_reverb",1,1},{"set_audio_pan",2,2}
 };
 static bool syntax_builtin_name(const char* name, size_t length) {
     size_t i;
@@ -313,7 +316,8 @@ static bool syntax_line(const char* raw) {
         char kind[24]; int used = 0;
         if (sscanf(p + 5, " %23s%n", kind, &used) != 1) return compiler_error("Expected an ASSET type.\n");
         if (strcmp(kind, "sprite") && strcmp(kind, "sound") && strcmp(kind, "music") &&
-            strcmp(kind, "font") && strcmp(kind, "tile") && strcmp(kind, "tiled")) return compiler_error("Unknown ASSET type: %s\n", kind);
+            strcmp(kind, "video") && strcmp(kind, "font") && strcmp(kind, "tile") &&
+            strcmp(kind, "tiled")) return compiler_error("Unknown ASSET type: %s\n", kind);
         const char* id_text = syntax_space(p + 5 + used); char* end;
         long id = strtol(id_text, &end, 10);
         if (end == id_text || id < 0 || id > 255) return compiler_error("ASSET ID must be an integer from 0 to 255.\n");

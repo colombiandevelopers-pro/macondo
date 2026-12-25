@@ -29,6 +29,8 @@
     .equ    P_MEMSIZE, 16           | image size including bss
     .equ    P_RELOCS, 20            | relocation table offset in the file
     .equ    P_NRELOCS, 24           | relocation count
+    .equ    P_VOFF, 28              | optional video file byte offset on the CD
+    .equ    P_VLEN, 32              | optional video file byte length on the CD
     | low-memory globals
     .equ    BootDrive, 0x210
     .equ    DrvQHead, 0x30A
@@ -38,12 +40,12 @@
     | work area (on the stack)
     .equ    W_IOPB, 0               | IOParam, 50 bytes
     .equ    W_DESC, 0               | routine descriptor (after the read)
-    .equ    W_INFO, 32              | boot info block handed to the game
-    .equ    W_ADBDB, 52             | ADBDataBlock, 10 bytes
-    .equ    W_ADBBUF, 64            | ADB data buffer: length, 2 bytes
-    .equ    W_ADBOP, 68             | ADBOpBlock / ADBSetInfoBlock, 12 bytes
-    .equ    W_FLAG, 80              | ADBOp completion flag
-    .equ    W_SIZE, 96
+    .equ    W_INFO, 32              | boot info block handed to the game (28 bytes)
+    .equ    W_ADBDB, 64             | ADBDataBlock, 10 bytes
+    .equ    W_ADBBUF, 76            | ADB data buffer: length, 2 bytes
+    .equ    W_ADBOP, 80             | ADBOpBlock / ADBSetInfoBlock, 12 bytes
+    .equ    W_FLAG, 92              | ADBOp completion flag
+    .equ    W_SIZE, 112
 
     .text
     .org 0
@@ -146,6 +148,8 @@ start:
     move.w  d6,(a0)+                | boot drive
     move.w  d4,(a0)+                | CD driver refnum
     move.l  P_OFFSET(a6),(a0)+      | image offset on the CD
+    move.l  P_VOFF(a6),(a0)+        | video file offset on the CD
+    move.l  P_VLEN(a6),(a0)+        | video file length on the CD
     | routine descriptor: one PowerPC routine, C calling convention,
     | one 4-byte stack parameter (procInfo 0xC1)
     movea.l a5,a0
@@ -257,7 +261,7 @@ fatal:
 colours:
     .word   0x7C00, 0x03E0, 0x001F, 0x7FE0, 0x7C1F
 
-    .org 992
+    .org 976
 params:
-    .long   0, 0, 0, 0, 0, 0, 0, 0
+    .long   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
     .org 1024

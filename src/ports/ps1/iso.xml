@@ -16,6 +16,7 @@
             <file name="TEXTURES.DAT" type="data" source="${MACONDO_GENERATED_DIR}/ps1_textures.dat" />
             <file name="MAPS.DAT" type="data" source="${MACONDO_GENERATED_DIR}/ps1_maps.dat" />
             <file name="AUDIO.DAT" type="data" source="${MACONDO_GENERATED_DIR}/ps1_audio.dat" />
+            <file name="VIDEO.DAT" type="data" source="${MACONDO_GENERATED_DIR}/ps1_videos.dat" />
             <dummy sectors="256" />
         </directory_tree>
     </track>

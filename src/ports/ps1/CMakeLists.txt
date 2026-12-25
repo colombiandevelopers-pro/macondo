@@ -26,4 +26,5 @@ target_link_options(macondo_ps1 PRIVATE -Wl,--gc-sections)
 psn00bsdk_add_cd_image(macondo_disc macondo_ps1 iso.xml DEPENDS macondo_ps1 system.cnf
     "${MACONDO_GENERATED_DIR}/ps1_textures.dat"
     "${MACONDO_GENERATED_DIR}/ps1_maps.dat"
-    "${MACONDO_GENERATED_DIR}/ps1_audio.dat")
+    "${MACONDO_GENERATED_DIR}/ps1_audio.dat"
+    "${MACONDO_GENERATED_DIR}/ps1_videos.dat")

@@ -1943,4 +1943,18 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
 #pragma code-name(pop)
 #endif
+/* Hardware capability hooks (NES PPU: scroll & PPUMASK color emphasis). */
+void maco_nes_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    (void)layer;
+    scroll((uint16_t)sx, (uint16_t)sy);
+}
+void maco_nes_set_blend(uint8_t mode, uint8_t alpha) {
+    uint8_t mask = 0x1Eu; /* standard BG + SPR visible */
+    (void)alpha;
+    if (mode == 2) mask |= 0x20u;      /* red tint (additive/warm) */
+    else if (mode == 3) mask |= 0x80u; /* blue tint (subtractive/cool) */
+    else if (mode == 4) mask |= 0xE0u; /* shadow / dim all emphasis bits */
+    (*(volatile uint8_t *)0x2001) = mask;
+}
+
 void main(void) { maco_run(); }

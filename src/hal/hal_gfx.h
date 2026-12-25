@@ -142,6 +142,28 @@ void hal_pause_music_handle(int16_t handle);
 uint16_t hal_benchmark_clock(void);
 uint16_t hal_benchmark_clock_hz(void);
 
+/* Optional hardware-capability graphics and audio controls.
+ * Ports that do not implement a feature provide safe no-op fallbacks. */
+void hal_set_video_mode(int16_t mode);
+void hal_set_layer_scroll(uint8_t layer, int16_t scroll_x, int16_t scroll_y);
+void hal_set_layer_affine(uint8_t layer, int16_t scale_x, int16_t scale_y,
+                          int16_t angle, int16_t pivot_x, int16_t pivot_y);
+void hal_set_hdma_effect(uint8_t effect_type, int16_t param1, int16_t param2);
+void hal_draw_sprite_ex(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip,
+                        int16_t scale_x, int16_t scale_y, int16_t angle, uint8_t alpha);
+void hal_set_blend(uint8_t mode, uint8_t alpha);
+void hal_set_mosaic(uint8_t level);
+void hal_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2);
+void hal_set_reverb(uint8_t depth);
+void hal_set_audio_pan(int16_t handle, int16_t pan);
+/* Video asset playback (ASSET video): the active clip is drawn automatically
+   each frame by hal_begin_frame(); hal_play_video() is a no-op while the same
+   video is already active, hal_pause_video() toggles pause/resume.
+   loop=1 repeats continuously, loop=0 plays once and stops at the end. */
+void hal_play_video(uint16_t video_id, uint8_t loop);
+void hal_pause_video(uint16_t video_id);
+void hal_stop_video(uint16_t video_id);
+
 /* Input */
 bool hal_key_down(HalKey key);
 bool hal_key_pressed(HalKey key);

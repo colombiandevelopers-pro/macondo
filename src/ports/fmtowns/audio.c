@@ -3,12 +3,22 @@
  * The builder packs every PCM asset as 8-bit sign-magnitude samples into one
  * 64 KiB wave RAM image; playback uses channels 0-5 for effects and channel 7
  * for music (looping at the asset start; one-shots park on their end marker). */
+#include <string.h>
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#include "../common/console_backend.h"
+#endif
 #include "../../vm/bytecode.h"
 #include "game_console_audio.h"
 
 #define SFX_CHANNELS 6u
 #define MUSIC_CHANNEL 7u
+#define VIDEO_CHANNEL 6u
+#define VIDEO_RING_BASE 0x8000u
+#define VIDEO_RING_LEN  32767u /* 0x8000..0xFFFE, 0xFFFF holds 0xFF loop marker */
+#define VIDEO_RATE      16000u
+#define VIDEO_STEP      0x0625u /* (16000 * 2048 * 384 + 4e6) / 8e6 */
 
 static uint8_t loaded[CONSOLE_PCM_COUNT + 1];
 static uint8_t playing_mask;
@@ -18,10 +28,87 @@ static uint8_t voice_asset[8];
 static uint8_t voice_active[8];
 static uint16_t generation;
 static bool ready;
-
 static inline void out8(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0,%1" : : "a"(value), "Nd"(port) : "memory");
 }
+
+static inline uint16_t in16(uint16_t port) {
+    uint16_t value;
+    __asm__ volatile("inw %1,%0" : "=a"(value) : "Nd"(port) : "memory");
+    return value;
+}
+
+#ifdef MACONDO_HAS_VIDEO
+static uint8_t vid_stream_on;
+static uint16_t vid_last_us;
+static uint32_t vid_play_frac;
+static uint32_t vid_play_total;
+static uint32_t vid_wr_total;
+static int16_t vid_mix[512 * 2];
+
+static uint8_t fmt_pcm_to_sm(int16_t s) {
+    int v = s >> 6;
+    if (v >= 0) return (uint8_t)(0x80u | (unsigned)(v > 126 ? 126 : v));
+    v = -v;
+    return (uint8_t)(v > 127 ? 127 : v);
+}
+
+void fmt_audio_tick(void) {
+    uint16_t now_us, du;
+    uint32_t adv;
+    if (!vid_stream_on) return;
+    now_us = in16(0x0026);
+    du = (uint16_t)(now_us - vid_last_us);
+    vid_last_us = now_us;
+    /* FM Towns 0x0026 ticks at 1 MHz (1 us); 16000 Hz = 16 samples per 1000 us. */
+    vid_play_frac += (uint32_t)du * 16u;
+    adv = vid_play_frac / 1000u;
+    vid_play_frac %= 1000u;
+    vid_play_total += adv;
+}
+
+static void fmt_write_ring(uint32_t pos, uint32_t count) {
+    volatile uint8_t* window = (volatile uint8_t*)0xC2200000u;
+    uint8_t cur_bank = 0xFFu;
+    while (count > 0u) {
+        uint32_t chunk = count < 512u ? count : 512u;
+        uint32_t i = 0u;
+        memset(vid_mix, 0, chunk * 2u * sizeof(int16_t));
+        macondo_video_audio_mix(vid_mix, chunk, VIDEO_RATE);
+        fmt_audio_tick();
+        while (i < chunk) {
+            uint32_t addr = VIDEO_RING_BASE + pos;
+            uint8_t bank = (uint8_t)(addr >> 12);
+            uint32_t off = addr & 0x0FFFu;
+            uint32_t run = 4096u - off;
+            uint32_t left_ring = VIDEO_RING_LEN - pos;
+            uint32_t left_chunk = chunk - i;
+            uint32_t k;
+            if (run > left_ring) run = left_ring;
+            if (run > left_chunk) run = left_chunk;
+            if (bank != cur_bank) {
+                out8(0x04F7, (uint8_t)(0x80u | bank));
+                cur_bank = bank;
+            }
+            for (k = 0u; k < run; k++) {
+                window[off + k] = fmt_pcm_to_sm(vid_mix[(i + k) * 2u]);
+            }
+            i += run;
+            pos += run;
+            if (pos >= VIDEO_RING_LEN) pos = 0u;
+        }
+        fmt_audio_tick();
+        count -= chunk;
+    }
+}
+
+static void fmt_video_audio_stop(void) {
+    if (!vid_stream_on) return;
+    vid_stream_on = 0u;
+    playing_mask = (uint8_t)(playing_mask & ~(1u << VIDEO_CHANNEL));
+    out8(0x04F8, (uint8_t)~playing_mask);
+}
+#endif
 
 static int find_asset(uint16_t id, uint8_t type) {
     unsigned i;
@@ -77,6 +164,9 @@ bool console_audio_platform_init(void) {
 }
 
 void console_audio_platform_shutdown(void) {
+#ifdef MACONDO_HAS_VIDEO
+    fmt_video_audio_stop();
+#endif
     out8(0x04F8, 0xFF);
     out8(0x04F7, 0x00);
     out8(0x04D5, 0x00);
@@ -84,7 +174,55 @@ void console_audio_platform_shutdown(void) {
     ready = false;
 }
 
-void console_audio_platform_pump(void) { }
+void console_audio_platform_pump(void) {
+#ifdef MACONDO_HAS_VIDEO
+    volatile uint8_t* window = (volatile uint8_t*)0xC2200000u;
+    uint32_t behind;
+    if (!ready) return;
+    if (!macondo_video_is_active()) {
+        fmt_video_audio_stop();
+        return;
+    }
+    if (!vid_stream_on) {
+        /* Place 0xFF loop marker at 0xFFFF and prefill the 32 KiB ring. */
+        out8(0x04F7, 0x8Fu);
+        window[0x0FFFu] = 0xFFu;
+        fmt_write_ring(0u, VIDEO_RING_LEN);
+        vid_wr_total = 0u;
+        vid_play_total = 0u;
+        vid_play_frac = 0u;
+        vid_last_us = in16(0x0026);
+        playing_mask = (uint8_t)(playing_mask & ~(1u << VIDEO_CHANNEL));
+        out8(0x04F8, (uint8_t)~playing_mask);
+        out8(0x04F7, (uint8_t)(0xC0u | VIDEO_CHANNEL));
+        out8(0x04F0, 0xFFu);
+        out8(0x04F1, 0xFFu);
+        out8(0x04F2, (uint8_t)(VIDEO_STEP & 0xFFu));
+        out8(0x04F3, (uint8_t)(VIDEO_STEP >> 8));
+        out8(0x04F4, (uint8_t)(VIDEO_RING_BASE & 0xFFu));
+        out8(0x04F5, (uint8_t)(VIDEO_RING_BASE >> 8));
+        out8(0x04F6, (uint8_t)(VIDEO_RING_BASE >> 8));
+        playing_mask = (uint8_t)(playing_mask | (1u << VIDEO_CHANNEL));
+        out8(0x04F8, (uint8_t)~playing_mask);
+        vid_stream_on = 1u;
+        return;
+    }
+    fmt_audio_tick();
+    /* Refill samples already played (monotonic diff prevents modulo-ring wrap loss). */
+    behind = vid_play_total - vid_wr_total;
+    if (behind >= 256u) {
+        if (behind > VIDEO_RING_LEN) {
+            /* Fell more than one full ring behind: re-sync cleanly without stalling. */
+            vid_wr_total = vid_play_total - VIDEO_RING_LEN;
+            behind = VIDEO_RING_LEN;
+        }
+        if (behind > 8192u) behind = 8192u;
+        fmt_write_ring(vid_wr_total % VIDEO_RING_LEN, behind);
+        vid_wr_total += behind;
+    }
+    fmt_audio_tick();
+#endif
+}
 
 void console_audio_initialize(void) {
     unsigned i;
@@ -96,7 +234,7 @@ void console_audio_shutdown(void) {
     if (ready) console_audio_platform_shutdown();
 }
 
-void console_audio_update(void) { }
+void console_audio_update(void) { console_audio_platform_pump(); }
 
 bool console_audio_load(uint16_t id, uint8_t type) {
     int index = find_asset(id, type);

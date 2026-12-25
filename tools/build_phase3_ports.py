@@ -134,7 +134,7 @@ def _build_pokemini_native(output_min: Path, config=None,
     tools_root = toolchain['root'].resolve()
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     with tempfile.TemporaryDirectory(prefix='.maco-pokemini-', dir=output_min.parent) as temporary:
         build_dir = Path(temporary)
         code, program, translator = generate(pcode_bytes, 'pokemini', caps, 8,
@@ -442,7 +442,7 @@ def build_coco_ccc(output_ccc: Path, config=None, source_path: Path | None = Non
     lib = toolchain['lib'].resolve()
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     with tempfile.TemporaryDirectory(prefix='.maco-coco-', dir=output_ccc.parent) as temporary:
         build_dir = Path(temporary)
         code, program, translator = generate(pcode_bytes, 'coco', caps, 16,
@@ -664,7 +664,7 @@ def _build_x68000_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
         config = Config(ROOT / 'maco.config')
     source_path = Path(source_path).resolve()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'x68000', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -842,7 +842,7 @@ def _build_amiga_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
 
     source_path = Path(source_path).resolve()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'amiga', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -1071,7 +1071,7 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
             raise ValueError(f'Missing {label} in PS3DK: {tool}')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'ps3', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -1129,20 +1129,21 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
             '-ffunction-sections', '-fdata-sections', '-fno-strict-aliasing',
             '-Wall', '-Wextra',
             '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PS3', '-DMACONDO_CONSOLE_SAVE',
-            '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_DISABLE_PERSISTENCE',
+            '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_HAS_VIDEO', '-DMACONDO_DISABLE_PERSISTENCE',
             '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=63',
             *includes,
         ]
         sources = [
             build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
-            common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'save.c',
+            common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'video.c', common / 'save.c',
             port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
             port_dir / 'plat_ps3.c',
         ]
         objects = []
         for index, source in enumerate(sources):
             obj = build_dir / f'ps3-{index}.o'
-            result = subprocess.run([str(cc), *flags, '-c', str(source), '-o', str(obj)],
+            src_flags = [*flags, '-O3', '-fno-math-errno'] if source.name in ('video.c', 'backend.c') else flags
+            result = subprocess.run([str(cc), *src_flags, '-c', str(source), '-o', str(obj)],
                                     cwd=build_dir, env=env, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE)
             if result.returncode:

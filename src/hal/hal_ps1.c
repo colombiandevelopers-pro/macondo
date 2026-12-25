@@ -7,10 +7,13 @@
 #include <psxspu.h>
 #include <psxetc.h>
 #include <psxcd.h>
+#include <psxgte.h>
+#include <psxpress.h>
 #include <stdlib.h>
 #include <string.h>
 #include "game_ps1_audio.h"
 #include "game_ps1_graphics.h"
+#include "game_ps1_video.h"
 #include "ps1_input.h"
 
 #define PS1_WIDTH 320
@@ -62,14 +65,14 @@ static uint8_t map_ids[PS1_MAP_COUNT ? PS1_MAP_COUNT : 1];
 static uint16_t registered_map_count;
 static uint32_t* map_cells[PS1_MAP_COUNT ? PS1_MAP_COUNT : 1];
 static uint32_t* map_backup[PS1_MAP_COUNT ? PS1_MAP_COUNT : 1];
-static CdlFILE disc_files[3];
-static bool disc_found[3], disc_ready;
-static const char* const disc_names[3] = {"\\TEXTURES.DAT", "\\MAPS.DAT", "\\AUDIO.DAT"};
+static CdlFILE disc_files[4];
+static bool disc_found[4], disc_ready;
+static const char* const disc_names[4] = {"\\TEXTURES.DAT", "\\MAPS.DAT", "\\AUDIO.DAT", "\\VIDEO.DAT"};
 
 /* Entries are sector-aligned by the build tools; the temporary buffer is
    released as soon as the GPU/SPU transfer finishes (maps live until unload). */
 static void* read_disc_blob(unsigned archive, uint32_t offset, uint32_t size) {
-    if (!disc_ready || archive >= 3 || !size || (offset & 2047u)) return NULL;
+    if (!disc_ready || archive >= 4 || !size || (offset & 2047u)) return NULL;
     if (!disc_found[archive]) {
         if (!CdSearchFile(&disc_files[archive], disc_names[archive])) return NULL;
         disc_found[archive] = true;
@@ -168,7 +171,424 @@ void hal_init(int16_t width, int16_t height, const char* title) {
     audio_ready = true;
 }
 
+#define PS1_VIDEO_SPU_VOICE 23
+#if MACONDO_PS1_VIDEO_COUNT > 0
+#define PS1_SPU_RAM_LIMIT 0x7C000u
+#define PS1_VIDEO_PMDC_MAGIC 0x43444D50u
+#define PS1_VIDEO_MDEC_WORDS 16384u
+#else
+#define PS1_SPU_RAM_LIMIT 0x80000u
+#endif
+
+static struct {
+    bool active;
+    bool paused;
+    bool loop;
+    bool hw_ready;
+    bool audio_started;
+    bool has_frame;
+    uint16_t id;
+    int index;
+    uint32_t frame_idx;
+    uint32_t table_sectors;
+    uint32_t frame_sector_offset;
+    uint32_t max_frame_sectors;
+    uint32_t cd_buf_sector;
+    uint32_t cd_buf_count;
+    uint32_t decoded_gen;
+    uint32_t buf_gen[2];
+    uint32_t last_vsync;
+    uint16_t tick;
+    uint16_t* sector_table;
+    uint8_t* cd_buf;
+    uint8_t* read_buf;
+    uint32_t* mdec_data;
+    uint32_t* slice_buf;
+    uint32_t last_mdec_bytes;
+} ps1_vid;
+
+#if MACONDO_PS1_VIDEO_COUNT > 0
+static int ps1_video_find(uint16_t id) {
+    for (int i = 0; i < MACONDO_PS1_VIDEO_COUNT; i++)
+        if (macondo_ps1_videos[i].id == id) return i;
+    return -1;
+}
+
+#define PS1_VIDEO_CD_PREFETCH_SECTORS 32u
+
+static bool ps1_video_read_raw(uint32_t start_sector, uint32_t count, void* dst) {
+    if (!disc_ready || !count || !dst) return false;
+    if (!disc_found[3]) {
+        if (!CdSearchFile(&disc_files[3], disc_names[3])) return false;
+        disc_found[3] = true;
+    }
+    CdlLOC position;
+    CdIntToPos(CdPosToInt(&disc_files[3].pos) + (int)start_sector, &position);
+    if (CdControl(CdlSetloc, &position, NULL) <= 0) return false;
+    if (!CdRead((int)count, (uint32_t*)dst, CdlModeSpeed)) return false;
+    return CdReadSync(0, NULL) >= 0;
+}
+
+static bool ps1_video_read_sectors(uint32_t start_sector, uint32_t count, void* dst) {
+    uint8_t* out = (uint8_t*)dst;
+    uint32_t file_sectors = 0;
+    if (!disc_ready || !count || !dst) return false;
+    if (!ps1_vid.cd_buf) return ps1_video_read_raw(start_sector, count, dst);
+    if (!disc_found[3]) {
+        if (!CdSearchFile(&disc_files[3], disc_names[3])) return false;
+        disc_found[3] = true;
+    }
+    file_sectors = ((uint32_t)disc_files[3].size + 2047u) / 2048u;
+    while (count > 0u) {
+        if (ps1_vid.cd_buf_count > 0u &&
+            start_sector >= ps1_vid.cd_buf_sector &&
+            start_sector < ps1_vid.cd_buf_sector + ps1_vid.cd_buf_count) {
+            uint32_t off = start_sector - ps1_vid.cd_buf_sector;
+            uint32_t avail = ps1_vid.cd_buf_count - off;
+            uint32_t take = count < avail ? count : avail;
+            memcpy(out, ps1_vid.cd_buf + off * 2048u, take * 2048u);
+            out += take * 2048u;
+            start_sector += take;
+            count -= take;
+            continue;
+        }
+        uint32_t fetch = PS1_VIDEO_CD_PREFETCH_SECTORS;
+        if (file_sectors && start_sector < file_sectors && start_sector + fetch > file_sectors)
+            fetch = file_sectors - start_sector;
+        if (fetch < count) fetch = count;
+        if (fetch > PS1_VIDEO_CD_PREFETCH_SECTORS) {
+            if (!ps1_video_read_raw(start_sector, count, out)) return false;
+            return true;
+        }
+        if (!ps1_video_read_raw(start_sector, fetch, ps1_vid.cd_buf)) {
+            ps1_vid.cd_buf_count = 0u;
+            return false;
+        }
+        ps1_vid.cd_buf_sector = start_sector;
+        ps1_vid.cd_buf_count = fetch;
+    }
+    return true;
+}
+
+static void ps1_video_stop_voice(void) {
+    if (audio_ready) {
+        SpuSetKey(0, 1u << PS1_VIDEO_SPU_VOICE);
+        SPU_CH_VOL_L(PS1_VIDEO_SPU_VOICE) = 0;
+        SPU_CH_VOL_R(PS1_VIDEO_SPU_VOICE) = 0;
+    }
+    ps1_vid.audio_started = false;
+}
+
+static void ps1_video_start_voice(const MacondoPs1Video* vid) {
+    if (!audio_ready || !vid->audio_bytes_per_frame) return;
+    /* Do not issue KEY_OFF and KEY_ON back-to-back: the SPU samples both
+       once per 44.1 kHz tick (~22.7 us), so an immediate KEY_OFF suppresses
+       KEY_ON. Callers stop/wait before re-keying an already running voice. */
+    SPU_CTRL |= 0xC000u;
+    SPU_CH_FREQ(PS1_VIDEO_SPU_VOICE) = vid->audio_pitch;
+    SPU_CH_ADDR(PS1_VIDEO_SPU_VOICE) = getSPUAddr(PS1_SPU_RAM_LIMIT);
+    SPU_CH_LOOP_ADDR(PS1_VIDEO_SPU_VOICE) = getSPUAddr(PS1_SPU_RAM_LIMIT);
+    SPU_CH_VOL_L(PS1_VIDEO_SPU_VOICE) = 0x3fff;
+    SPU_CH_VOL_R(PS1_VIDEO_SPU_VOICE) = 0x3fff;
+    SPU_CH_ADSR1(PS1_VIDEO_SPU_VOICE) = 0x00ff;
+    SPU_CH_ADSR2(PS1_VIDEO_SPU_VOICE) = 0x0000;
+    SpuSetKey(1, 1u << PS1_VIDEO_SPU_VOICE);
+    ps1_vid.audio_started = true;
+}
+
+static void ps1_video_stop_voice(void);
+void hal_ps1_stop_video(uint8_t id);
+
+static bool ps1_video_decode_next_frame(void) {
+    const MacondoPs1Video* vid = &macondo_ps1_videos[ps1_vid.index];
+    uint32_t sectors;
+    uint32_t magic, bs_size, audio_size;
+    VLC_Context vlc;
+    int rc;
+
+    if (ps1_vid.frame_idx >= vid->frame_count) {
+        if (!ps1_vid.loop) {
+            hal_ps1_stop_video(0);
+            return false;
+        }
+        ps1_vid.frame_idx = 0;
+        ps1_vid.frame_sector_offset = ps1_vid.table_sectors;
+    }
+    sectors = ps1_vid.sector_table[ps1_vid.frame_idx];
+    if (!sectors || sectors > ps1_vid.max_frame_sectors) return false;
+    if (!ps1_video_read_sectors(vid->start_sector + ps1_vid.frame_sector_offset, sectors, ps1_vid.read_buf))
+        return false;
+
+    memcpy(&magic, ps1_vid.read_buf + 0, 4);
+    memcpy(&bs_size, ps1_vid.read_buf + 4, 4);
+    memcpy(&audio_size, ps1_vid.read_buf + 8, 4);
+    if (magic != PS1_VIDEO_PMDC_MAGIC || 16u + bs_size + audio_size > sectors * 2048u || bs_size < 8u)
+        return false;
+
+    rc = DecDCTvlcStart(&vlc, ps1_vid.mdec_data, PS1_VIDEO_MDEC_WORDS,
+                        (const uint32_t*)(ps1_vid.read_buf + 16));
+    if (rc != 0) return false;
+
+    if (audio_ready && audio_size && audio_size == vid->audio_bytes_per_frame && vid->audio_ring_slots) {
+        uint32_t slot = ps1_vid.frame_idx % vid->audio_ring_slots;
+        uint32_t spu_addr = PS1_SPU_RAM_LIMIT + slot * audio_size;
+        if (spu_addr + audio_size <= 0x80000u) {
+            SpuSetTransferStartAddr(spu_addr);
+            SpuWrite((const uint32_t*)(ps1_vid.read_buf + 16u + bs_size), audio_size);
+            while (DMA_CHCR(DMA_SPU) & 0x01000000u) {}
+            for (volatile int delay = 0; delay < 2048; delay++) {}
+            SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
+            if (!ps1_vid.audio_started && ps1_vid.frame_idx >= 3u)
+                ps1_video_start_voice(vid);
+        }
+    }
+
+    /* Pad output up to a 32-word (128-byte) DMA chunk with 0xFE00 EOB markers
+       so the MDEC never stalls waiting for trailing words on the final slice. */
+    {
+        uint32_t words = ps1_vid.mdec_data[0] & 0xFFFFu;
+        uint32_t padded = (words + 31u) & ~31u;
+        if (padded >= PS1_VIDEO_MDEC_WORDS) padded = PS1_VIDEO_MDEC_WORDS - 1u;
+        for (uint32_t i = words + 1u; i <= padded; i++)
+            ps1_vid.mdec_data[i] = 0xFE00FE00u;
+        ps1_vid.mdec_data[0] = (ps1_vid.mdec_data[0] & 0xFFFF0000u) | padded;
+    }
+    ps1_vid.frame_sector_offset += sectors;
+    ps1_vid.frame_idx++;
+    ps1_vid.decoded_gen++;
+    ps1_vid.has_frame = true;
+    return true;
+}
+
+static void ps1_video_upload_frame(void) {
+    const MacondoPs1Video* vid = &macondo_ps1_videos[ps1_vid.index];
+    int x_off = (PS1_WIDTH - (int)vid->width) / 2;
+    int y_off = (PS1_HEIGHT - (int)vid->height) / 2;
+    int fb_y = (int)frame_buffers[active_buffer].draw.clip.y;
+    int other_y = (int)frame_buffers[active_buffer ^ 1].draw.clip.y;
+    int x;
+    RECT slice;
+
+    if (x_off < 0) x_off = 0;
+    if (y_off < 0) y_off = 0;
+
+    /* Draw black border tiles behind HUD text (z = OT_LENGTH - 1) so margins stay clean. */
+    if (y_off > 0) {
+        draw_rect(PS1_OT_LENGTH - 1, 0, 0, PS1_WIDTH, y_off, 0, 0, 0);
+        draw_rect(PS1_OT_LENGTH - 1, 0, y_off + vid->height, PS1_WIDTH, PS1_HEIGHT - (y_off + vid->height), 0, 0, 0);
+    }
+    if (x_off > 0) {
+        draw_rect(PS1_OT_LENGTH - 1, 0, y_off, x_off, vid->height, 0, 0, 0);
+        draw_rect(PS1_OT_LENGTH - 1, x_off + vid->width, y_off, PS1_WIDTH - (x_off + vid->width), vid->height, 0, 0, 0);
+    }
+    if (!ps1_vid.has_frame || ps1_vid.buf_gen[active_buffer] == ps1_vid.decoded_gen)
+        return;
+
+    /* Reuse the already-decoded VRAM frame via fast GPU VRAM-to-VRAM copy on
+       non-decode vblanks instead of re-running MDEC + 20 LoadImage DMAs. */
+    if (ps1_vid.buf_gen[active_buffer ^ 1] == ps1_vid.decoded_gen) {
+        RECT src = {(int16_t)x_off, (int16_t)(other_y + y_off),
+                    (int16_t)vid->width, (int16_t)vid->height};
+        DrawSync(0);
+        MoveImage(&src, (int16_t)x_off, (int16_t)(fb_y + y_off));
+        DrawSync(0);
+        ps1_vid.buf_gen[active_buffer] = ps1_vid.decoded_gen;
+        return;
+    }
+
+    DrawSync(0);
+    if (DecDCTinSync(0) != 0 || DecDCToutSync(0) != 0) DecDCTReset(0);
+    DecDCTin(ps1_vid.mdec_data, DECDCT_MODE_16BPP);
+
+    slice.y = (int16_t)(fb_y + y_off);
+    slice.w = 16;
+    slice.h = (int16_t)vid->height;
+    for (x = 0; x < (int)vid->width; x += 16) {
+        slice.x = (int16_t)(x_off + x);
+        DecDCTout(ps1_vid.slice_buf, (size_t)(16 * (int)vid->height / 2));
+        if (DecDCToutSync(0) != 0) { DecDCTReset(0); break; }
+        LoadImage(&slice, ps1_vid.slice_buf);
+        DrawSync(0);
+    }
+    ps1_vid.buf_gen[active_buffer] = ps1_vid.decoded_gen;
+}
+
+static void ps1_video_tick_and_draw(void) {
+    const MacondoPs1Video* vid;
+    uint16_t hz;
+    uint32_t now_vsync, elapsed;
+    int decoded = 0;
+    if (!ps1_vid.active) return;
+    vid = &macondo_ps1_videos[ps1_vid.index];
+    now_vsync = (uint32_t)VSync(-1);
+    if (!ps1_vid.paused) {
+        hz = hal_benchmark_clock_hz();
+        if (!ps1_vid.has_frame) {
+            ps1_video_decode_next_frame();
+            ps1_vid.tick = 0;
+            ps1_vid.last_vsync = now_vsync;
+        } else {
+            elapsed = now_vsync - ps1_vid.last_vsync;
+            ps1_vid.last_vsync = now_vsync;
+            if (elapsed == 0u) elapsed = 1u;
+            if (elapsed > 8u) elapsed = 8u;
+            ps1_vid.tick = (uint16_t)(ps1_vid.tick + vid->fps * elapsed);
+            while (ps1_vid.tick >= hz && decoded < 2) {
+                ps1_vid.tick -= hz;
+                if (!ps1_video_decode_next_frame() || !ps1_vid.active) return;
+                decoded++;
+            }
+            if (ps1_vid.tick >= hz) ps1_vid.tick = (uint16_t)(hz - 1u);
+        }
+    } else {
+        ps1_vid.last_vsync = now_vsync;
+    }
+    ps1_video_upload_frame();
+}
+#endif
+
+void hal_ps1_stop_video(uint8_t id) {
+#if MACONDO_PS1_VIDEO_COUNT > 0
+    if (!ps1_vid.active) return;
+    if (id && ps1_vid.id != id) return;
+    ps1_video_stop_voice();
+    DrawSync(0);
+    DecDCTinSync(0);
+    DecDCToutSync(0);
+    free(ps1_vid.sector_table);
+    free(ps1_vid.cd_buf);
+    free(ps1_vid.read_buf);
+    free(ps1_vid.mdec_data);
+    free(ps1_vid.slice_buf);
+    ps1_vid.sector_table = NULL;
+    ps1_vid.cd_buf = NULL;
+    ps1_vid.read_buf = NULL;
+    ps1_vid.mdec_data = NULL;
+    ps1_vid.slice_buf = NULL;
+    ps1_vid.cd_buf_sector = 0;
+    ps1_vid.cd_buf_count = 0;
+    ps1_vid.active = false;
+    ps1_vid.paused = false;
+    ps1_vid.has_frame = false;
+    ps1_vid.decoded_gen = 0;
+    ps1_vid.buf_gen[0] = 0;
+    ps1_vid.buf_gen[1] = 0;
+    frame_buffers[0].draw.isbg = 1;
+    frame_buffers[1].draw.isbg = 1;
+#else
+    (void)id;
+#endif
+}
+
+void hal_ps1_pause_video(uint8_t id) {
+#if MACONDO_PS1_VIDEO_COUNT > 0
+    if (!ps1_vid.active) return;
+    if (id && ps1_vid.id != id) return;
+    ps1_vid.paused = !ps1_vid.paused;
+    ps1_vid.buf_gen[0] = 0;
+    ps1_vid.buf_gen[1] = 0;
+    if (ps1_vid.paused) {
+        if (audio_ready) SpuSetKey(0, 1u << PS1_VIDEO_SPU_VOICE);
+    } else if (ps1_vid.audio_started) {
+        if (audio_ready) SpuSetKey(1, 1u << PS1_VIDEO_SPU_VOICE);
+    }
+#else
+    (void)id;
+#endif
+}
+
+void hal_ps1_play_video(uint8_t id, uint8_t loop) {
+#if MACONDO_PS1_VIDEO_COUNT > 0
+    int idx = ps1_video_find(id);
+    const MacondoPs1Video* vid;
+    uint32_t table_sectors;
+    uint32_t max_sec = 0;
+    uint32_t i;
+    if (idx < 0 || !disc_ready) return;
+    if (ps1_vid.active && ps1_vid.id == id) {
+        ps1_vid.loop = loop != 0;
+        if (ps1_vid.paused) hal_ps1_pause_video(id);
+        return;
+    }
+    if (ps1_vid.active) hal_ps1_stop_video(0);
+    vid = &macondo_ps1_videos[idx];
+    if (!vid->width || !vid->height || !vid->frame_count || vid->height > PS1_HEIGHT) return;
+
+    if (!ps1_vid.hw_ready) {
+        InitGeom();
+        DecDCTReset(0);
+        DecDCTvlcCopyTableV3((VLC_TableV3*)0x1f800000);
+        ps1_vid.hw_ready = true;
+    }
+
+    table_sectors = (vid->frame_count * 2u + 2047u) / 2048u;
+    ps1_vid.sector_table = (uint16_t*)malloc(table_sectors * 2048u);
+    if (!ps1_vid.sector_table) return;
+    if (!ps1_video_read_sectors(vid->start_sector, table_sectors, ps1_vid.sector_table)) {
+        free(ps1_vid.sector_table);
+        ps1_vid.sector_table = NULL;
+        return;
+    }
+    for (i = 0; i < vid->frame_count; i++)
+        if (ps1_vid.sector_table[i] > max_sec) max_sec = ps1_vid.sector_table[i];
+    if (!max_sec || max_sec > 32u) {
+        free(ps1_vid.sector_table);
+        ps1_vid.sector_table = NULL;
+        return;
+    }
+
+    ps1_vid.cd_buf = (uint8_t*)malloc(PS1_VIDEO_CD_PREFETCH_SECTORS * 2048u);
+    ps1_vid.read_buf = (uint8_t*)malloc(max_sec * 2048u);
+    ps1_vid.mdec_data = (uint32_t*)malloc(PS1_VIDEO_MDEC_WORDS * sizeof(uint32_t));
+    ps1_vid.slice_buf = (uint32_t*)malloc((size_t)(16 * (int)vid->height / 2) * sizeof(uint32_t));
+    if (!ps1_vid.cd_buf || !ps1_vid.read_buf || !ps1_vid.mdec_data || !ps1_vid.slice_buf) {
+        ps1_vid.active = true;
+        hal_ps1_stop_video(0);
+        return;
+    }
+
+    ps1_vid.active = true;
+    ps1_vid.paused = false;
+    ps1_vid.loop = loop != 0;
+    ps1_vid.audio_started = false;
+    ps1_vid.has_frame = false;
+    ps1_vid.id = id;
+    ps1_vid.index = idx;
+    ps1_vid.frame_idx = 0;
+    ps1_vid.table_sectors = table_sectors;
+    ps1_vid.frame_sector_offset = table_sectors;
+    ps1_vid.max_frame_sectors = max_sec;
+    ps1_vid.cd_buf_sector = 0;
+    ps1_vid.cd_buf_count = 0;
+    ps1_vid.decoded_gen = 0;
+    ps1_vid.buf_gen[0] = 0;
+    ps1_vid.buf_gen[1] = 0;
+    ps1_vid.last_vsync = (uint32_t)VSync(-1);
+    ps1_vid.tick = 0;
+    frame_buffers[0].draw.isbg = 0;
+    frame_buffers[1].draw.isbg = 0;
+    /* Clear the entire SPU audio ring so an overrun never plays stale garbage/end flags. */
+    if (audio_ready && vid->audio_bytes_per_frame && vid->audio_ring_slots) {
+        uint32_t ring_bytes = vid->audio_bytes_per_frame * vid->audio_ring_slots;
+        if (PS1_SPU_RAM_LIMIT + ring_bytes <= 0x80000u && ring_bytes <= PS1_VIDEO_CD_PREFETCH_SECTORS * 2048u) {
+            memset(ps1_vid.cd_buf, 0, ring_bytes);
+            SpuSetTransferStartAddr(PS1_SPU_RAM_LIMIT);
+            SpuWrite((const uint32_t*)ps1_vid.cd_buf, ring_bytes);
+            while (DMA_CHCR(DMA_SPU) & 0x01000000u) {}
+            for (volatile int delay = 0; delay < 2048; delay++) {}
+            SpuIsTransferCompleted(SPU_TRANSFER_WAIT);
+        }
+    }
+    /* Pre-buffer opening frames so SPU slots 0..7 hold valid ADPCM before key-on. */
+    for (i = 0; i < 8u && ps1_vid.active; i++)
+        if (!ps1_video_decode_next_frame()) break;
+#else
+    (void)id;
+#endif
+}
+
 void hal_shutdown(void) {
+    hal_ps1_stop_video(0);
     if (audio_ready) SpuSetKey(0, 0x00ffffff);
     for (unsigned i = 0; i < PS1_MAP_COUNT; i++) {
         free(map_cells[i]);
@@ -681,6 +1101,11 @@ void hal_end_frame(void) {
     Ps1FrameBuffer* draw = &frame_buffers[active_buffer];
     Ps1FrameBuffer* display = &frame_buffers[active_buffer ^ 1];
     PutDispEnv(&display->display);
+#if MACONDO_PS1_VIDEO_COUNT > 0
+    /* Decode and upload MDEC slices into the back buffer after VSync flip so
+       DrawOTagEnv always composites the HUD cleanly on top without tearing. */
+    ps1_video_tick_and_draw();
+#endif
     DrawOTagEnv(&draw->ordering_table[PS1_OT_LENGTH - 1], &draw->draw);
     active_buffer ^= 1;
     next_packet = display->packets;
@@ -743,8 +1168,8 @@ static bool load_audio(uint16_t id, uint8_t type) {
                     overlap = true;
                 }
             }
-        } while (overlap && address + asset->size <= 0x80000u);
-        if (address + asset->size > 0x80000u) return false;
+        } while (overlap && address + asset->size <= PS1_SPU_RAM_LIMIT);
+        if (address + asset->size > PS1_SPU_RAM_LIMIT) return false;
         void* samples = read_disc_blob(2, asset->offset, asset->size);
         if (!samples) return false;
         SpuSetTransferStartAddr(address);
@@ -794,7 +1219,11 @@ int16_t hal_play_sound_handle(uint16_t id) {
     sound_frames_left[channel] = macondo_ps1_audio[index].frames;
     sound_owner[channel] = (uint16_t)(index + 1);
     audio_handles[channel] = allocate_audio_handle();
+#if MACONDO_PS1_VIDEO_COUNT > 0
+    if (++next_sound_channel >= PS1_VIDEO_SPU_VOICE) next_sound_channel = 1;
+#else
     if (++next_sound_channel == 24) next_sound_channel = 1;
+#endif
     return audio_handles[channel];
 }
 void hal_play_sound(uint16_t id) { (void)hal_play_sound_handle(id); }
@@ -814,8 +1243,9 @@ void hal_pause_sound_handle(int16_t handle) { (void)handle; }
 void hal_pause_music_handle(int16_t handle) { (void)handle; }
 void hal_stop_sound_effects(void) {
     if (audio_ready) {
-        SpuSetKey(0, 0x00fffffe);
-        for (int channel = 1; channel < 24; channel++) {
+        uint32_t mask = ps1_vid.active ? (0x00fffffeu & ~(1u << PS1_VIDEO_SPU_VOICE)) : 0x00fffffeu;
+        SpuSetKey(0, mask);
+        for (int channel = 1; channel < (ps1_vid.active ? PS1_VIDEO_SPU_VOICE : 24); channel++) {
             SPU_CH_VOL_L(channel) = 0;
             SPU_CH_VOL_R(channel) = 0;
         }
@@ -926,6 +1356,9 @@ bool hal_load_resource(uint16_t id, uint8_t type, const char* path) {
             return true;
         }
     }
+#if MACONDO_PS1_VIDEO_COUNT > 0
+    if (type == 9) return ps1_video_find(id) >= 0;
+#endif
     return false;
 }
 
@@ -968,6 +1401,109 @@ void hal_unload_resource(uint16_t id, uint8_t type) {
             font_owned[i] = false;
             release_image(ps1_fonts[i].sprite);
             return;
+        }
+    }
+}
+
+/* ---- Optional hardware-capability controls (PS1 GPU + SPU) ------------- */
+static uint8_t ps1_blend_mode, ps1_blend_alpha = 255;
+
+void hal_set_video_mode(int16_t mode) { (void)mode; }
+void hal_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) { (void)layer; (void)sx; (void)sy; }
+void hal_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
+                          int16_t angle, int16_t px, int16_t py) {
+    (void)layer; (void)sx; (void)sy; (void)angle; (void)px; (void)py;
+}
+void hal_set_hdma_effect(uint8_t effect_type, int16_t p1, int16_t p2) {
+    (void)effect_type; (void)p1; (void)p2;
+}
+void hal_set_mosaic(uint8_t level) { (void)level; }
+void hal_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    (void)x1; (void)y1; (void)x2; (void)y2;
+}
+
+void hal_set_blend(uint8_t mode, uint8_t alpha) {
+    ps1_blend_mode = mode;
+    ps1_blend_alpha = alpha;
+}
+
+void hal_set_reverb(uint8_t depth) {
+    if (!audio_ready) return;
+    if (!depth) {
+        SPU_CTRL &= ~0x0080; /* disable reverb master enable */
+        return;
+    }
+    int16_t vol = (int16_t)((uint32_t)depth * 0x7FFFu / 255u);
+    SPU_REVERB_VOL_L = vol;
+    SPU_REVERB_VOL_R = vol;
+    SPU_REVERB_ON1 = 0xFFFFu; /* enable reverb on SPU voices 0..15 */
+    SPU_REVERB_ON2 = 0x00FFu; /* enable reverb on SPU voices 16..23 */
+    SPU_CTRL |= 0x0080;
+}
+
+void hal_set_audio_pan(int16_t handle, int16_t pan) {
+    if (!audio_ready) return;
+    int16_t p = pan < -100 ? -100 : pan > 100 ? 100 : pan;
+    int16_t vl = (int16_t)((100 - p) * 0x3FFFu / 200);
+    int16_t vr = (int16_t)((100 + p) * 0x3FFFu / 200);
+    for (unsigned ch = 0; ch < 24; ch++) {
+        if (handle == 0 || audio_handles[ch] == handle) {
+            SPU_CH_VOL_L(ch) = vl;
+            SPU_CH_VOL_R(ch) = vr;
+        }
+    }
+}
+
+void hal_draw_sprite_ex(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip,
+                        int16_t scale_x, int16_t scale_y, int16_t angle, uint8_t alpha) {
+    static const int16_t sin_q[91] = {
+        0,4,9,13,18,22,27,31,36,40,44,49,53,58,62,66,71,75,79,83,88,92,96,100,104,
+        108,112,116,120,124,128,132,136,139,143,147,150,154,158,161,165,168,171,175,
+        178,181,184,187,190,193,196,199,202,204,207,210,212,215,217,219,222,224,226,
+        228,230,232,234,236,237,239,241,242,243,245,246,247,248,249,250,251,252,253,
+        254,254,255,255,255,256,256,256,256
+    };
+    if (scale_x == 100 && scale_y == 100 && angle == 0 && ps1_blend_mode == 0 && alpha == 255) {
+        hal_draw_sprite(sprite_id, x, y, flip);
+        return;
+    }
+    int16_t a = angle % 360;
+    int16_t s, c;
+    if (a < 0) a += 360;
+    if (a < 90) { s = sin_q[a]; c = sin_q[90 - a]; }
+    else if (a < 180) { s = sin_q[180 - a]; c = -sin_q[a - 90]; }
+    else if (a < 270) { s = -sin_q[a - 180]; c = -sin_q[270 - a]; }
+    else { s = -sin_q[360 - a]; c = sin_q[a - 270]; }
+
+    int32_t hw = (8 * (scale_x ? scale_x : 100)) / 100;
+    int32_t hh = (8 * (scale_y ? scale_y : 100)) / 100;
+    if (flip & 1) hw = -hw;
+    if (flip & 2) hh = -hh;
+    int16_t cx0 = (int16_t)(((-hw * c) - (-hh * s)) >> 8);
+    int16_t cy0 = (int16_t)(((-hw * s) + (-hh * c)) >> 8);
+    int16_t cx1 = (int16_t)((( hw * c) - (-hh * s)) >> 8);
+    int16_t cy1 = (int16_t)((( hw * s) + (-hh * c)) >> 8);
+    int16_t cx2 = (int16_t)(((-hw * c) - ( hh * s)) >> 8);
+    int16_t cy2 = (int16_t)(((-hw * s) + ( hh * c)) >> 8);
+    int16_t cx3 = (int16_t)((( hw * c) - ( hh * s)) >> 8);
+    int16_t cy3 = (int16_t)((( hw * s) + ( hh * c)) >> 8);
+
+    POLY_F4* poly = (POLY_F4*)allocate_primitive(8, sizeof(POLY_F4));
+    if (!poly) return;
+    setPolyF4(poly);
+    setXY4(poly,
+           x + cx0, y + cy0,
+           x + cx1, y + cy1,
+           x + cx2, y + cy2,
+           x + cx3, y + cy3);
+    uint8_t shade = (uint8_t)((alpha < ps1_blend_alpha) ? alpha : ps1_blend_alpha);
+    setRGB0(poly, shade, (uint8_t)(shade >> 1), (uint8_t)((sprite_id * 67u) & 255));
+    if (ps1_blend_mode || alpha < 255) {
+        setSemiTrans(poly, 1);
+        DR_TPAGE* tp = (DR_TPAGE*)allocate_primitive(8, sizeof(DR_TPAGE));
+        if (tp) {
+            uint16_t abr = ps1_blend_mode == 2 ? 1 : (ps1_blend_mode == 3 ? 2 : 0);
+            setDrawTPage(tp, 0, 1, getTPage(0, abr, 0, 0));
         }
     }
 }

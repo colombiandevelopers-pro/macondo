@@ -90,7 +90,7 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
             raise ValueError(f'Missing {label} in VitaSDK: {tool}')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'vita', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -133,7 +133,7 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
     port_dir = ROOT / 'src/ports/vita'
     sources = [
         build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
-        common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'save.c',
+        common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'video.c', common / 'save.c',
         port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
         port_dir / 'plat_vita.c',
     ]
@@ -144,7 +144,7 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
         '-O2', '-std=gnu11', '-ffunction-sections', '-fdata-sections',
         '-fno-strict-aliasing', '-Wall', '-Wextra',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_VITA', '-DMACONDO_CONSOLE_SAVE',
-        '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_DISABLE_PERSISTENCE',
+        '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_HAS_VIDEO', '-DMACONDO_DISABLE_PERSISTENCE',
         '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=65',
         '-I' + str(build_dir), '-I' + str(port_dir),
         '-I' + str(native), '-I' + str(common),
@@ -152,7 +152,8 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
     objects = []
     for index, source in enumerate(sources):
         obj = build_dir / f'vita-{index}.o'
-        result = subprocess.run([str(gcc), *flags, '-c', str(source), '-o', str(obj)],
+        src_flags = [*flags, '-O3', '-marm', '-mfpu=neon', '-fno-math-errno'] if source.name in ('video.c', 'backend.c') else flags
+        result = subprocess.run([str(gcc), *src_flags, '-c', str(source), '-o', str(obj)],
                                 cwd=build_dir, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE)
         if result.returncode:
@@ -227,7 +228,7 @@ def _build_ngage_sis(output_sis: Path, build_dir: Path, source_path: Path,
         raise ValueError(f'Missing devkitARM ARM compiler: {gcc}')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'ngage', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -269,7 +270,7 @@ def _build_ngage_sis(output_sis: Path, build_dir: Path, source_path: Path,
     port_dir = ROOT / 'src/ports/ngage'
     sources = [
         build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
-        common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'save.c',
+        common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'video.c', common / 'save.c',
         common / 'freestanding' / 'memory.c',
         port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
         port_dir / 'plat_ngage.c',
@@ -282,6 +283,8 @@ def _build_ngage_sis(output_sis: Path, build_dir: Path, source_path: Path,
         '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
         '-fomit-frame-pointer', '-Wall', '-Wextra',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_NGAGE',
+        '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
+        '-DVIDEO_STATIC_MAX_W=176u', '-DVIDEO_STATIC_MAX_H=144u',
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE',
         '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=64',
         '-I' + str(build_dir), '-I' + str(port_dir),
@@ -291,7 +294,8 @@ def _build_ngage_sis(output_sis: Path, build_dir: Path, source_path: Path,
     objects = []
     for index, source in enumerate(sources):
         obj = build_dir / f'ngage-{index}.o'
-        result = subprocess.run([str(gcc), *flags, '-c', str(source), '-o', str(obj)],
+        src_flags = [*flags, '-O3'] if source.name == 'video.c' else flags
+        result = subprocess.run([str(gcc), *src_flags, '-c', str(source), '-o', str(obj)],
                                 cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if result.returncode:
             raise ValueError('N-Gage compile failed for ' + source.name + ':\n' +
@@ -351,7 +355,7 @@ def _build_gw_stm32_bin(output_bin: Path, build_dir: Path, source_path: Path,
             raise ValueError(f'Missing devkitARM {label}: {tool}')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'gw_stm32', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -580,7 +584,7 @@ def _build_vb_native_rom(output_vb: Path, build_dir: Path, source_path: Path,
 
     source_path = Path(source_path).resolve()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'vb', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -771,7 +775,7 @@ def _build_playdate_pdx(output_path: Path, build_dir: Path, source_path: Path,
             'host gcc (playdate_host_cc / .toolchain/mingw/mingw64/bin/gcc.exe)')
     source_path = Path(source_path).resolve()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'playdate', caps, 64,
                                          max_array_cells=1024)
     if translator.uses_script_map:

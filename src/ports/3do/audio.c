@@ -7,14 +7,27 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <string.h>
 #include "../common/console_backend.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#include "mem.h"
+#endif
 #include "../../vm/bytecode.h"
 #include "game_console_audio.h"
 
 #include "audio.h"
 #include "types.h"
 #include "tags.h"
+
+#ifdef MACONDO_HAS_VIDEO
+#define VID_STREAM_FRAMES 2048
+#define VID_STREAM_RATE   16000
+#define VID_STREAM_BYTES  (VID_STREAM_FRAMES * 2)
+/* varmono16.dsp: 0x8000 = 44100 Hz; 16000 Hz = (16000 * 32768) / 44100. */
+#define VID_STREAM_DSP_RATE ((VID_STREAM_RATE * 32768) / 44100)
+#endif
 
 static uint8_t loaded[CONSOLE_TONE_COUNT + 1];
 static int16_t music_index = -1, sfx_index = -1;
@@ -26,6 +39,33 @@ static Item mixer_ins = -1;
 static Item music_ins = -1, sfx_ins = -1;
 static Item music_freq = -1, music_amp = -1;
 static Item sfx_freq = -1, sfx_amp = -1;
+#ifdef MACONDO_HAS_VIDEO
+static Item vid_ins = -1;
+static Item vid_g2l = -1, vid_g2r = -1;
+static Item vid_smp[2] = { -1, -1 };
+static Item vid_att[2] = { -1, -1 };
+static Item vid_cue[2] = { -1, -1 };
+static int32 vid_sig[2] = { 0, 0 };
+static int16 *vid_buf[2] = { NULL, NULL };
+static int16 vid_mix[VID_STREAM_FRAMES * 2];
+static uint8_t vid_started = 0;
+
+static void vid_fill_buf(int slot) {
+    int i;
+    if (!vid_buf[slot]) return;
+    memset(vid_mix, 0, sizeof(vid_mix));
+    macondo_video_audio_mix(vid_mix, VID_STREAM_FRAMES, VID_STREAM_RATE);
+    for (i = 0; i < VID_STREAM_FRAMES; i++) {
+        vid_buf[slot][i] = vid_mix[i * 2];
+    }
+}
+
+static void vid_stream_stop(void) {
+    if (!vid_started) return;
+    if (vid_ins >= 0) ReleaseInstrument(vid_ins, NULL);
+    vid_started = 0;
+}
+#endif
 
 static void osc_write(Item freq_knob, Item amp_knob, uint16_t hz, uint8_t volume) {
     if (!ready) return;
@@ -41,7 +81,8 @@ bool console_audio_platform_init(void) {
     int i;
     if (ready) return true;
     if (OpenAudioFolio() < 0) return false;
-    mixer_ins = LoadInstrument("mixer2x2.dsp", 0, 100);
+    mixer_ins = LoadInstrument("mixer4x2.dsp", 0, 100);
+    if (mixer_ins < 0) mixer_ins = LoadInstrument("mixer2x2.dsp", 0, 100);
     music_ins = LoadInstrument("square.dsp", 0, 100);
     sfx_ins = LoadInstrument("square.dsp", 0, 100);
     if (mixer_ins < 0 || music_ins < 0 || sfx_ins < 0) goto fail;
@@ -62,6 +103,36 @@ bool console_audio_platform_init(void) {
     }
     if (ConnectInstruments(music_ins, "Output", mixer_ins, "Input0") < 0) goto fail;
     if (ConnectInstruments(sfx_ins, "Output", mixer_ins, "Input1") < 0) goto fail;
+#ifdef MACONDO_HAS_VIDEO
+    vid_ins = LoadInstrument("varmono16.dsp", 0, 100);
+    if (vid_ins >= 0) {
+        if (ConnectInstruments(vid_ins, "Output", mixer_ins, "Input2") >= 0) {
+            vid_g2l = GrabKnob(mixer_ins, "LeftGain2");
+            vid_g2r = GrabKnob(mixer_ins, "RightGain2");
+            for (i = 0; i < 2; i++) {
+                vid_buf[i] = (int16 *)AllocMem(VID_STREAM_BYTES, MEMTYPE_AUDIO);
+                if (!vid_buf[i]) break;
+                memset(vid_buf[i], 0, VID_STREAM_BYTES);
+                vid_smp[i] = CreateSampleVA(AF_TAG_ADDRESS, vid_buf[i],
+                                            AF_TAG_WIDTH, 2,
+                                            AF_TAG_CHANNELS, 1,
+                                            AF_TAG_FRAMES, VID_STREAM_FRAMES,
+                                            TAG_END);
+                vid_cue[i] = CreateCue(NULL);
+                if (vid_smp[i] >= 0 && vid_cue[i] >= 0) {
+                    vid_att[i] = AttachSample(vid_ins, vid_smp[i], 0);
+                    vid_sig[i] = GetCueSignal(vid_cue[i]);
+                }
+            }
+            if (vid_att[0] >= 0 && vid_att[1] >= 0) {
+                LinkAttachments(vid_att[0], vid_att[1]);
+                LinkAttachments(vid_att[1], vid_att[0]);
+                MonitorAttachment(vid_att[0], vid_cue[0], CUE_AT_END);
+                MonitorAttachment(vid_att[1], vid_cue[1], CUE_AT_END);
+            }
+        }
+    }
+#endif
     TweakKnob(music_amp, 0);
     TweakKnob(sfx_amp, 0);
     StartInstrument(mixer_ins, NULL);
@@ -85,6 +156,9 @@ fail:
 
 void console_audio_platform_shutdown(void) {
     if (!ready) return;
+#ifdef MACONDO_HAS_VIDEO
+    vid_stream_stop();
+#endif
     osc_write(music_freq, music_amp, 0, 0);
     osc_write(sfx_freq, sfx_amp, 0, 0);
     StopInstrument(music_ins, NULL);
@@ -183,6 +257,35 @@ void console_audio_platform_pump(void) {
             }
         }
     }
+#ifdef MACONDO_HAS_VIDEO
+    if (vid_ins >= 0 && vid_att[0] >= 0 && vid_att[1] >= 0) {
+        if (!macondo_video_is_active()) {
+            vid_stream_stop();
+        } else if (!vid_started) {
+            TagArg tags[3];
+            vid_fill_buf(0);
+            vid_fill_buf(1);
+            tags[0].ta_Tag = AF_TAG_AMPLITUDE;
+            tags[0].ta_Arg = (void *)0x7FFF;
+            tags[1].ta_Tag = AF_TAG_RATE;
+            tags[1].ta_Arg = (void *)VID_STREAM_DSP_RATE;
+            tags[2].ta_Tag = TAG_END;
+            tags[2].ta_Arg = NULL;
+            StartInstrument(vid_ins, tags);
+            StartAttachment(vid_att[0], NULL);
+            if (vid_g2l >= 0) TweakKnob(vid_g2l, 0x7000);
+            if (vid_g2r >= 0) TweakKnob(vid_g2r, 0x7000);
+            vid_started = 1;
+        } else {
+            int32 hit = GetCurrentSignals() & (vid_sig[0] | vid_sig[1]);
+            if (hit) {
+                WaitSignal(hit);
+                if (hit & vid_sig[0]) vid_fill_buf(0);
+                if (hit & vid_sig[1]) vid_fill_buf(1);
+            }
+        }
+    }
+#endif
 }
 
 void console_audio_update(void) {

@@ -148,7 +148,8 @@ void console_video_init(void) {
      * the value gsKit_texture_upload() will store for TEX0.TBW. */
     texture.TBW = (PS2_W + 63) / 64;
     texture.Clut = GS_CLUT_NONE;
-    texture.Filter = GS_FILTER_NEAREST;
+    /* Hardware GS bilinear filtering smooths the 320x240 canvas across 640x512. */
+    texture.Filter = GS_FILTER_LINEAR;
     texture.Mem = (u32 *)frame_pixels;
     /* The texture has to live in GS VRAM; without this the upload would go to
      * address 0 and overwrite the framebuffer. */
@@ -170,19 +171,17 @@ void console_video_begin(void) {
 }
 
 void console_video_present(void) {
-    int x, y;
     if (!video_ready) return;
     /* The inline transfer DMAs straight from main RAM, so write back the
      * software canvas first. */
     FlushCache(0);
     gsKit_texture_send_inline(gs, (u32 *)frame_pixels, PS2_W, PS2_H,
                               texture.Vram, texture.PSM, texture.TBW, GS_CLUT_NONE);
-    x = (gs->Width - PS2_W) / 2;
-    y = (gs->Height - PS2_H) / 2;
     gsKit_clear(gs, GS_SETREG_RGBAQ(0, 0, 0, 0x80, 0));
+    /* Scale the 320x240 canvas across the full GS display (matches Dreamcast). */
     gsKit_prim_sprite_texture(gs, &texture,
-                              x, y, 0, 0,
-                              x + PS2_W, y + PS2_H, PS2_W, PS2_H,
+                              0, 0, 0, 0,
+                              gs->Width, gs->Height, PS2_W, PS2_H,
                               1, GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0));
     gsKit_queue_exec(gs);
     gsKit_sync_flip(gs);

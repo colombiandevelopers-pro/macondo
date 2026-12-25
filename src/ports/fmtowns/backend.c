@@ -219,8 +219,14 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
 
 static void clear_rect_vram(const DirtyRect* r) {
     unsigned y;
+#ifdef MACONDO_HAS_VIDEO
+    extern void fmt_audio_tick(void);
+#endif
     for (y = (unsigned)r->y0; y < (unsigned)r->y1; y++) {
         unsigned x0 = (unsigned)r->x0, x1 = (unsigned)r->x1;
+#ifdef MACONDO_HAS_VIDEO
+        if ((y & 15u) == 0u) fmt_audio_tick();
+#endif
         if (((x0 | x1) & 1u) == 0u) {
             uint32_t* dst32 = (uint32_t*)(uintptr_t)(FMTOWNS_VRAM + y * CANVAS_W + x0);
             zero_dwords(dst32, (x1 - x0) >> 1);
@@ -234,9 +240,15 @@ static void clear_rect_vram(const DirtyRect* r) {
 
 static void flush_rect(const DirtyRect* r) {
     unsigned y;
+#ifdef MACONDO_HAS_VIDEO
+    extern void fmt_audio_tick(void);
+#endif
     for (y = (unsigned)r->y0; y < (unsigned)r->y1; y++) {
         unsigned x0 = (unsigned)r->x0, x1 = (unsigned)r->x1;
         const uint16_t* src = canvas + y * CANVAS_W + x0;
+#ifdef MACONDO_HAS_VIDEO
+        if ((y & 15u) == 0u) fmt_audio_tick();
+#endif
         if (((x0 | x1) & 1u) == 0u) {
             copy_dwords((void*)(uintptr_t)(FMTOWNS_VRAM + y * CANVAS_W + x0), src, (x1 - x0) >> 1);
         } else {
@@ -249,8 +261,14 @@ static void flush_rect(const DirtyRect* r) {
 
 static void wait_for_vsync(void) {
     /* FDA0 bit 0 is VSYNC active high.  Wait for its end and then its start. */
+#ifdef MACONDO_HAS_VIDEO
+    extern void fmt_audio_tick(void);
+    while (in8(0xFDA0) & 1u) { fmt_audio_tick(); }
+    while (!(in8(0xFDA0) & 1u)) { fmt_audio_tick(); }
+#else
     while (in8(0xFDA0) & 1u) { }
     while (!(in8(0xFDA0) & 1u)) { }
+#endif
 }
 
 void console_video_present(void) {
@@ -294,3 +312,189 @@ uint8_t console_input_poll(void) {
 uint16_t console_clock(void) { return vblank_count; }
 uint16_t console_clock_hz(void) { return 60; }
 void console_hal_poll(void) { }
+
+#ifdef MACONDO_HAS_VIDEO
+/* Bare-metal FM Towns CD-ROM PIO streaming reader (same 0x04C0-0x04C6 Mode 1
+ * protocol as boot.asm) with runtime ISO9660 lookup and dual 16-sector cache. */
+#define FMT_CD_SECTORS 8u
+#define FMT_CD_SLOTS   4u
+#define FMT_CD_BYTES   (FMT_CD_SECTORS * 2048u)
+
+static uint8_t fmt_cd_buf[FMT_CD_SLOTS][FMT_CD_BYTES];
+static uint32_t fmt_cd_base[FMT_CD_SLOTS] = { 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu };
+static uint32_t fmt_cd_valid[FMT_CD_SLOTS];
+static uint32_t fmt_cd_use[FMT_CD_SLOTS];
+static uint32_t fmt_cd_clock;
+static uint32_t fmt_video_lba;
+static uint32_t fmt_video_size;
+static char fmt_video_name[16];
+
+static uint8_t fmt_bcd(uint32_t v) {
+    return (uint8_t)(((v / 10u) << 4) | (v % 10u));
+}
+
+static void fmt_lba_msf(uint32_t lba, uint8_t msf[3]) {
+    uint32_t frames = lba + 150u;
+    msf[0] = fmt_bcd(frames / (60u * 75u));
+    msf[1] = fmt_bcd((frames / 75u) % 60u);
+    msf[2] = fmt_bcd(frames % 75u);
+}
+
+static uint32_t fmt_rd32le(const uint8_t* p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int fmt_cd_read_sectors(uint32_t lba, uint32_t count, uint8_t* dst) {
+    uint8_t msf0[3], msf1[3];
+    uint32_t s, i;
+    unsigned guard;
+    if (!count || !dst) return 0;
+    fmt_lba_msf(lba, msf0);
+    fmt_lba_msf(lba + count - 1u, msf1);
+
+    for (guard = 0; guard < 2000000u && !(in8(0x04C0) & 1u); guard++) { }
+    if (!(in8(0x04C0) & 1u)) return 0;
+
+    out8(0x04C4, msf0[0]);
+    out8(0x04C4, msf0[1]);
+    out8(0x04C4, msf0[2]);
+    out8(0x04C4, msf1[0]);
+    out8(0x04C4, msf1[1]);
+    out8(0x04C4, msf1[2]);
+    out8(0x04C4, 0x00u);
+    out8(0x04C4, 0x00u);
+    out8(0x04C2, 0x22u);
+
+    for (s = 0; s < count; s++) {
+        uint8_t st0 = 0u;
+        unsigned pkt;
+        for (pkt = 0; pkt < 64u; pkt++) {
+            extern void fmt_audio_tick(void);
+            for (guard = 0; guard < 4000000u && !(in8(0x04C0) & 2u); guard++) {
+                if (!(guard & 0x3FFu)) fmt_audio_tick();
+            }
+            if (!(in8(0x04C0) & 2u)) return 0;
+            st0 = in8(0x04C2);
+            (void)in8(0x04C2);
+            (void)in8(0x04C2);
+            (void)in8(0x04C2);
+            out8(0x04C0, 0x80u);
+            if (st0 == 0x22u) break;
+        }
+        if (st0 != 0x22u) return 0;
+        out8(0x04C6, 0x08u);
+        for (i = 0; i < 2048u; i++) {
+            dst[s * 2048u + i] = in8(0x04C4);
+        }
+        {
+            extern void fmt_audio_tick(void);
+            fmt_audio_tick();
+        }
+    }
+    return 1;
+}
+
+static char fmt_upper(char c) {
+    return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
+}
+
+static int fmt_find_iso_file(const char* name) {
+    uint32_t root_lba, root_size, sec, pos, i;
+    uint8_t* pvd = fmt_cd_buf[0];
+    if (!name || !name[0]) return 0;
+    if (fmt_video_lba && fmt_video_size && strcmp(fmt_video_name, name) == 0) return 1;
+    fmt_video_lba = 0u;
+    fmt_video_size = 0u;
+    fmt_cd_base[0] = fmt_cd_base[1] = fmt_cd_base[2] = fmt_cd_base[3] = 0xFFFFFFFFu;
+    fmt_cd_valid[0] = fmt_cd_valid[1] = fmt_cd_valid[2] = fmt_cd_valid[3] = 0u;
+    fmt_cd_use[0] = fmt_cd_use[1] = fmt_cd_use[2] = fmt_cd_use[3] = 0u;
+    for (i = 0; i < 15u && name[i]; i++) fmt_video_name[i] = name[i];
+    fmt_video_name[i] = '\0';
+
+    if (!fmt_cd_read_sectors(16u, 1u, pvd)) return 0;
+    if (pvd[1] != 'C' || pvd[2] != 'D' || pvd[3] != '0' || pvd[4] != '0' || pvd[5] != '1')
+        return 0;
+    root_lba = fmt_rd32le(pvd + 156u + 2u);
+    root_size = fmt_rd32le(pvd + 156u + 10u);
+    for (sec = 0; sec * 2048u < root_size && sec < 4u; sec++) {
+        uint8_t* dir = fmt_cd_buf[1];
+        if (!fmt_cd_read_sectors(root_lba + sec, 1u, dir)) return 0;
+        pos = 0u;
+        while (pos < 2048u) {
+            uint8_t len = dir[pos];
+            uint8_t nlen;
+            unsigned k;
+            int match = 1;
+            if (!len) break;
+            nlen = dir[pos + 32u];
+            k = 0u;
+            while (k < nlen && dir[pos + 33u + k] != ';') {
+                if (!name[k] || fmt_upper((char)dir[pos + 33u + k]) != fmt_upper(name[k])) {
+                    match = 0;
+                    break;
+                }
+                k++;
+            }
+            if (match && name[k] == '\0' && (k == nlen || dir[pos + 33u + k] == ';')) {
+                fmt_video_lba = fmt_rd32le(dir + pos + 2u);
+                fmt_video_size = fmt_rd32le(dir + pos + 10u);
+                return fmt_video_lba && fmt_video_size;
+            }
+            pos += len;
+        }
+    }
+    return 0;
+}
+
+int macondo_fmtowns_read_range(const char* name, unsigned offset, void* buffer, unsigned size) {
+    uint8_t* dst = (uint8_t*)buffer;
+    uint32_t total_lbas;
+    if (!dst || !fmt_find_iso_file(name)) return 0;
+    if (offset > fmt_video_size || size > fmt_video_size - offset) return 0;
+    total_lbas = fmt_video_lba + ((fmt_video_size + 2047u) / 2048u);
+    while (size > 0u) {
+        uint32_t lba = fmt_video_lba + (offset / 2048u);
+        int slot = -1;
+        int k;
+        uint32_t inner, take;
+        for (k = 0; k < (int)FMT_CD_SLOTS; k++) {
+            if (fmt_cd_base[k] != 0xFFFFFFFFu &&
+                lba >= fmt_cd_base[k] &&
+                lba < fmt_cd_base[k] + (fmt_cd_valid[k] / 2048u)) {
+                slot = k;
+                fmt_cd_use[k] = ++fmt_cd_clock;
+                break;
+            }
+        }
+        if (slot < 0) {
+            uint32_t aligned = lba & ~(FMT_CD_SECTORS - 1u);
+            uint32_t oldest = 0xFFFFFFFFu, rem, want;
+            int pick = 0;
+            if (aligned < fmt_video_lba) aligned = fmt_video_lba;
+            for (k = 0; k < (int)FMT_CD_SLOTS; k++) {
+                if (fmt_cd_base[k] == 0xFFFFFFFFu) { pick = k; break; }
+                if (fmt_cd_use[k] < oldest) { oldest = fmt_cd_use[k]; pick = k; }
+            }
+            slot = pick;
+            rem = total_lbas > aligned ? total_lbas - aligned : 0u;
+            want = rem < FMT_CD_SECTORS ? rem : FMT_CD_SECTORS;
+            if (!want || !fmt_cd_read_sectors(aligned, want, fmt_cd_buf[slot])) {
+                fmt_cd_base[slot] = 0xFFFFFFFFu;
+                fmt_cd_valid[slot] = 0u;
+                return 0;
+            }
+            fmt_cd_base[slot] = aligned;
+            fmt_cd_valid[slot] = want * 2048u;
+            fmt_cd_use[slot] = ++fmt_cd_clock;
+        }
+        inner = (fmt_video_lba * 2048u + offset) - fmt_cd_base[slot] * 2048u;
+        take = fmt_cd_valid[slot] - inner;
+        if (take > size) take = size;
+        memcpy(dst, fmt_cd_buf[slot] + inner, take);
+        dst += take;
+        offset += take;
+        size -= take;
+    }
+    return 1;
+}
+#endif

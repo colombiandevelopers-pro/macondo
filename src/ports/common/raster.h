@@ -9,6 +9,9 @@
 #define CONSOLE_BGR555 2
 #define CONSOLE_RBG556 3
 #define CONSOLE_GRB555 4
+#define CONSOLE_XRGB8888 5
+#define CONSOLE_ABGR8888 6
+#define CONSOLE_RGB555 7
 typedef struct {
     uint16_t* pixels;
     uint16_t width, height, stride;
@@ -18,4 +21,5 @@ ConsoleCanvas console_video_canvas(void);
 void console_raster_image(ConsoleCanvas canvas, const ConsoleImage* image, uint16_t sx, uint16_t sy,
                           uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip);
 void console_raster_overlay(ConsoleCanvas canvas, uint8_t r, uint8_t g, uint8_t b, uint8_t alpha);
+void console_raster_clear(ConsoleCanvas canvas, uint8_t r, uint8_t g, uint8_t b);
 #endif

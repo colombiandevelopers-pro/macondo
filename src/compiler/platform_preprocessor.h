@@ -229,6 +229,58 @@ static void platform_macros(uint8_t port) {
     builtin("BUTTON_Y",      9);
     builtin("BUTTON_L",      10);
     builtin("BUTTON_R",      11);
+
+    /* Hardware capability flags for optional advanced graphics/audio builtins.
+       Scripts guard calls with #if MACONDO_HAS_* so the same source runs cleanly
+       on consoles that do not expose a given hardware feature. */
+    builtin("MACONDO_HAS_VIDEO_MODES",
+            port <= 10 || (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_AFFINE_BG",
+            port <= 3 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 71 ||
+            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_HDMA_EFFECTS",
+            port <= 9 || port == 11 || port == 13 || port == 17 ||
+            (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_SPRITE_EX",
+            port <= 3 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 11 || port == 23 ||
+            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_BLEND",
+            port <= 9 ||
+            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_MOSAIC",
+            port <= 3 || port == 5 ||
+            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_WINDOW",
+            port <= 5 || port == 12 || port == 14 || port == 25 || port == 32 ||
+            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_REVERB",
+            port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 || port == 49 ||
+            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_AUDIO_PAN",
+            port <= 3 || (port >= 5 && port <= 9) || port == 12 || port == 14 || port == 17 || port == 25 || port == 32 ||
+            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+
+    /* Symbolic constants for common hardware video modes, blending and effects. */
+    builtin("VIDEO_MODE_TILE",        0);
+    builtin("VIDEO_MODE_PARALLAX",    1);
+    builtin("VIDEO_MODE_AFFINE",      2);
+    builtin("VIDEO_MODE_HIRES",       3);
+    builtin("VIDEO_MODE_BITMAP",      4);
+    builtin("VIDEO_MODE_256C",        5);
+    builtin("VIDEO_MODE_OFFSET_TILE", 6);
+    builtin("VIDEO_MODE_MODE7",       7);
+
+    builtin("BLEND_NONE",             0);
+    builtin("BLEND_ALPHA",            1);
+    builtin("BLEND_ADD",              2);
+    builtin("BLEND_SUB",              3);
+    builtin("BLEND_SHADOW",           4);
+
+    builtin("FX_NONE",                0);
+    builtin("FX_RASTER_WAVE",         1);
+    builtin("FX_MODE7_ROAD",          2);
+    builtin("FX_SKY_GRADIENT",        3);
+    builtin("FX_SPLIT_SCROLL",        4);
 }
 
 typedef struct { const char* p; bool ok; unsigned depth; } IfExpr;

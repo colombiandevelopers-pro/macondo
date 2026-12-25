@@ -10,6 +10,9 @@
 #include "../common/console_backend.h"
 #include "../common/raster.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 
 #define NX_AUDIO_RATE 48000
 #define NX_AUDIO_FRAMES 1024
@@ -93,6 +96,9 @@ void console_video_init(void) {
     padInitializeDefault(&pad);
     staging = (uint16_t*)memalign(0x1000, 320 * 240 * sizeof(uint16_t));
     if (staging) memset(staging, 0, 320 * 240 * sizeof(uint16_t));
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_set_direct(1);
+#endif
 }
 
 void console_video_shutdown(void) {
@@ -111,6 +117,65 @@ void console_video_present(void) {
         u32 stride = 0;
         void* base = framebufferBegin(&framebuffer, &stride);
         if (base) {
+#ifdef MACONDO_HAS_VIDEO
+            const uint16_t* vp = NULL;
+            uint16_t vw = 0, vh = 0;
+            uint8_t vfmt = 0;
+            if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+                vfmt == CONSOLE_RGB565 && vw && vh) {
+                const unsigned left = (1280u - 320u * 3u) / 2u;
+                if (vw <= 1280u && vh <= 720u) {
+                    const unsigned vx0 = (1280u - vw) / 2u;
+                    const unsigned vy0 = (720u - vh) / 2u;
+                    for (unsigned y = 0; y < 720u; y++) {
+                        uint16_t* dst = (uint16_t*)((u8*)base + y * stride);
+                        if (y < vy0 || y >= vy0 + vh) {
+                            memset(dst, 0, 1280u * sizeof(uint16_t));
+                        } else {
+                            if (vx0) memset(dst, 0, vx0 * sizeof(uint16_t));
+                            memcpy(dst + vx0, vp + (size_t)(y - vy0) * vw, (size_t)vw * sizeof(uint16_t));
+                            if (vx0 + vw < 1280u)
+                                memset(dst + vx0 + vw, 0, (1280u - vx0 - vw) * sizeof(uint16_t));
+                        }
+                    }
+                } else {
+                    unsigned dw = 1280u, dh = ((unsigned)vh * 1280u) / vw;
+                    if (dh > 720u) { dh = 720u; dw = ((unsigned)vw * 720u) / vh; }
+                    if (!dw) dw = 1u;
+                    if (!dh) dh = 1u;
+                    const unsigned vx0 = (1280u - dw) / 2u;
+                    const unsigned vy0 = (720u - dh) / 2u;
+                    for (unsigned y = 0; y < 720u; y++) {
+                        uint16_t* dst = (uint16_t*)((u8*)base + y * stride);
+                        if (y < vy0 || y >= vy0 + dh) {
+                            memset(dst, 0, 1280u * sizeof(uint16_t));
+                        } else {
+                            const uint16_t* src = vp + (size_t)(((y - vy0) * vh) / dh) * vw;
+                            if (vx0) memset(dst, 0, vx0 * sizeof(uint16_t));
+                            for (unsigned x = 0; x < dw; x++)
+                                dst[vx0 + x] = src[(x * vw) / dw];
+                            if (vx0 + dw < 1280u)
+                                memset(dst + vx0 + dw, 0, (1280u - vx0 - dw) * sizeof(uint16_t));
+                        }
+                    }
+                }
+                for (unsigned sy = 0; sy < 240u; sy++) {
+                    const uint16_t* srow = staging + sy * 320u;
+                    for (unsigned sx = 0; sx < 320u; sx++) {
+                        uint16_t p = srow[sx];
+                        if (!p) continue;
+                        unsigned ox = left + sx * 3u;
+                        unsigned oy = sy * 3u;
+                        for (unsigned dy = 0; dy < 3u; dy++) {
+                            uint16_t* drow = (uint16_t*)((u8*)base + (oy + dy) * stride) + ox;
+                            drow[0] = p; drow[1] = p; drow[2] = p;
+                        }
+                    }
+                }
+                framebufferEnd(&framebuffer);
+                return;
+            }
+#endif
             /* 320x240 is 4:3, so it scales to 960x720 and is pillarboxed
              * inside the 1280x720 window instead of being stretched. */
             const unsigned content_width = 320u * 3u;

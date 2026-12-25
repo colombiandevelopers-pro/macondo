@@ -8,6 +8,8 @@
 #include "maco_assets.h"
 
 static OBJ_ATTR objects[128];
+static OBJ_AFFINE *const gba_aff = (OBJ_AFFINE *)objects;
+static uint8_t gba_aff_next;
 static uint8_t object_count, oam_used, keys, pressed, previous;
 static uint8_t pal_dirty = 1, hud_dirty = 1, hud_had_text;
 static uint8_t loaded_level = 255;
@@ -148,6 +150,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 void plat_begin_frame(void) {
     for (unsigned i = 0; i < object_count; ++i) objects[i].attr0 = ATTR0_HIDE;
     object_count = 0;
+    gba_aff_next = 0;
     if (hud_had_text) {
         memset(hud, 0, sizeof(hud));
         hud_had_text = 0;
@@ -306,6 +309,110 @@ void maco_restore_var(uint8_t id, int16_t *value) {
     for (unsigned i = 0; i < 4; ++i) if (ram[i] != ((MACO_SAVE_ID >> (i * 8)) & 255)) return;
     if (ram[6 + id * 3] == 0xA5) *value = ram[4 + id * 3] | ((uint16_t)ram[5 + id * 3] << 8);
 }
+/* Hardware capability hooks (GBA PPU: mode, scroll, blend, mosaic, window). */
+void maco_gba_set_video_mode(int16_t mode) {
+    uint16_t hw = DCNT_MODE0;
+    if (mode == 2) hw = DCNT_MODE2;       /* AFFINE */
+    else if (mode == 4) hw = DCNT_MODE3;  /* BITMAP 15bpp */
+    else if (mode == 5) hw = DCNT_MODE4;  /* 256-color bitmap */
+    REG_DISPCNT = (uint16_t)((REG_DISPCNT & ~7u) | hw);
+}
+void maco_gba_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    switch (layer) {
+        case 0: REG_BG0HOFS = (uint16_t)sx; REG_BG0VOFS = (uint16_t)sy; break;
+        case 1: REG_BG1HOFS = (uint16_t)sx; REG_BG1VOFS = (uint16_t)sy; break;
+        case 2: REG_BG2HOFS = (uint16_t)sx; REG_BG2VOFS = (uint16_t)sy; break;
+        case 3: REG_BG3HOFS = (uint16_t)sx; REG_BG3VOFS = (uint16_t)sy; break;
+        default: break;
+    }
+}
+void maco_gba_set_blend(uint8_t mode, uint8_t alpha) {
+    uint16_t eva = (uint16_t)(alpha >> 4);
+    uint16_t evb = (uint16_t)(16u - eva);
+    if (mode == 0) {
+        REG_BLDCNT = 0;
+    } else if (mode == 1) {
+        REG_BLDCNT = BLD_BUILD(BLD_OBJ | BLD_BG0, BLD_BG0 | BLD_BG1 | BLD_BACKDROP, 1);
+        REG_BLDALPHA = BLDA_BUILD(eva, evb);
+    } else if (mode == 2) {
+        REG_BLDCNT = BLD_BUILD(BLD_OBJ | BLD_BG0, 0, 2);
+        REG_BLDY = BLDY_BUILD(eva);
+    } else {
+        REG_BLDCNT = BLD_BUILD(BLD_OBJ | BLD_BG0, 0, 3);
+        REG_BLDY = BLDY_BUILD(eva);
+    }
+}
+void maco_gba_set_mosaic(uint8_t level) {
+    uint16_t m = level > 15 ? 15 : level;
+    REG_MOSAIC = (uint16_t)(m | (m << 4) | (m << 8) | (m << 12));
+    if (m) {
+        REG_BG0CNT |= BG_MOSAIC;
+        REG_BG1CNT |= BG_MOSAIC;
+    } else {
+        REG_BG0CNT &= (uint16_t)~BG_MOSAIC;
+        REG_BG1CNT &= (uint16_t)~BG_MOSAIC;
+    }
+}
+void maco_gba_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    if (x2 > x1 && y2 > y1) {
+        uint16_t lx = (uint16_t)(x1 < 0 ? 0 : x1 > 240 ? 240 : x1);
+        uint16_t rx = (uint16_t)(x2 < 0 ? 0 : x2 > 240 ? 240 : x2);
+        uint16_t ty = (uint16_t)(y1 < 0 ? 0 : y1 > 160 ? 160 : y1);
+        uint16_t by = (uint16_t)(y2 < 0 ? 0 : y2 > 160 ? 160 : y2);
+        REG_WIN0H = (uint16_t)((lx << 8) | rx);
+        REG_WIN0V = (uint16_t)((ty << 8) | by);
+        REG_WININ = WIN_BUILD(WIN_BG0 | WIN_BG1 | WIN_OBJ | WIN_BLD, 0);
+        REG_WINOUT = WIN_BUILD(0, 0);
+        REG_DISPCNT |= DCNT_WIN0;
+    } else {
+        REG_DISPCNT &= (uint16_t)~DCNT_WIN0;
+    }
+}
+
+void maco_gba_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t flip,
+                             int16_t sx, int16_t sy, int16_t angle, uint8_t alpha) {
+    static const int16_t sin_q[91] = {
+        0,4,9,13,18,22,27,31,36,40,44,49,53,58,62,66,71,75,79,83,88,92,96,100,104,
+        108,112,116,120,124,128,132,136,139,143,147,150,154,158,161,165,168,171,175,
+        178,181,184,187,190,193,196,199,202,204,207,210,212,215,217,219,222,224,226,
+        228,230,232,234,236,237,239,241,242,243,245,246,247,248,249,250,251,252,253,
+        254,254,255,255,255,256,256,256,256
+    };
+    (void)alpha;
+    if (id > MACO_SPRITE_ID_MAX || maco_sprite_slot[id] == 255 || object_count == 128) return;
+    if (sx == 100 && sy == 100 && angle == 0) {
+        plat_draw_sprite((uint8_t)id, x, y, flip);
+        return;
+    }
+    uint8_t aff_id = gba_aff_next;
+    if (aff_id >= 32) {
+        plat_draw_sprite((uint8_t)id, x, y, flip);
+        return;
+    }
+    gba_aff_next = (uint8_t)(aff_id + 1);
+    int16_t a = angle % 360;
+    int16_t s, c;
+    if (a < 0) a += 360;
+    if (a < 90) { s = sin_q[a]; c = sin_q[90 - a]; }
+    else if (a < 180) { s = sin_q[180 - a]; c = -sin_q[a - 90]; }
+    else if (a < 270) { s = -sin_q[a - 180]; c = -sin_q[270 - a]; }
+    else { s = -sin_q[360 - a]; c = sin_q[a - 270]; }
+    int32_t inv_x = sx > 0 ? (25600 / sx) : 256;
+    int32_t inv_y = sy > 0 ? (25600 / sy) : 256;
+    if (flip & 1) inv_x = -inv_x;
+    if (flip & 2) inv_y = -inv_y;
+    gba_aff[aff_id].pa = (int16_t)((c * inv_x) >> 8);
+    gba_aff[aff_id].pb = (int16_t)((s * inv_x) >> 8);
+    gba_aff[aff_id].pc = (int16_t)((-s * inv_y) >> 8);
+    gba_aff[aff_id].pd = (int16_t)((c * inv_y) >> 8);
+    int16_t dx = (int16_t)(x - 16);
+    int16_t dy = (int16_t)(y - 16);
+    OBJ_ATTR *o = &objects[object_count++];
+    o->attr0 = (uint16_t)((dy & 255) | ATTR0_SQUARE | ATTR0_AFF_DBL);
+    o->attr1 = (uint16_t)((dx & 511) | ATTR1_SIZE_16 | ATTR1_AFF_ID(aff_id));
+    o->attr2 = (uint16_t)(maco_sprite_base[maco_sprite_slot[id]] | ATTR2_PRIO(1));
+}
+
 /* Mesen and hardware identify the save type from this standard marker. */
 const char maco_sram_type[] __attribute__((used)) = "SRAM_V113";
 int main(void) { maco_run(); return 0; }

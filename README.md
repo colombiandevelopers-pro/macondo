@@ -65,7 +65,7 @@ Entity counts are the AOT profiles used by the repository; the exporter prints t
 | Sega Genesis / Mega Drive | `genesis` | `.bin` | 8 | Native | 320×224, hardware `.m8t`, RAM saves |
 | Super Nintendo | `snes` | `.sfc` | 32 | Native | Static Tiled level, BG text, WAV/M8T to BRR, RAM saves |
 | PlayStation | `ps1` | `.cue` / `.bin` | 80 | Native | CD streaming, VRAM/SPU limits, ADPCM audio, synchronous CD reads |
-| PlayStation 2 | `ps2` | `.elf` | 64 | Experimental | gsKit 320×240, audsrv PCM (embedded IRX driver in the ELF), libpad, memory-card saves |
+| PlayStation 2 | `ps2` | `.iso` | 64 | Experimental | Bootable CD/DVD ISO9660 with external `ASSETS/` (`GRAPHICS.BIN`, `AUDIO.BIN`, `VIDEO_*.BIN`), gsKit 320×240, audsrv PCM (embedded IRX driver in `BOOT.ELF`), libpad, memory-card saves |
 | PlayStation Portable | `psp` | `.pbp` | 64 | Experimental | GU 320×240 centred on 480×272, sceAudio PCM, controller input, Memory Stick saves |
 | Xbox | `xbox` | `.xbe` + `.iso` | 64 | Experimental | nxdk/SDL2, 640×480 output, queued PCM, controller input, `E:\UDATA` saves; xemu boots the companion `.iso` |
 | Android | `android`, `apk` | `.apk` | 64 | Experimental | NativeActivity, EGL/GLES2, OpenSL ES, key/gamepad/touch input, arm64-v8a debug APK, app-private saves |
@@ -182,7 +182,7 @@ The compiler accepts `--port` before or after the paths:
 ./macoc --port nds game/main.maco game-nds.nds
 ./macoc --port 3ds game/main.maco game-3ds.3dsx
 ./macoc --port switch game/main.maco game-switch.nro
-./macoc --port ps2 game/main.maco game-ps2.elf
+./macoc --port ps2 game/main.maco game-ps2.iso
 ./macoc --port psp game/main.maco game-psp.pbp
 ./macoc --port xbox game/main.maco game-xbox.xbe
 ./macoc --port android game/main.maco game-android.apk
@@ -200,7 +200,7 @@ The compiler accepts `--port` before or after the paths:
 ./macoc --port atari7800 game/main.maco game-7800.a78
 ```
 
-Only desktop targets (`windows`, `linux`, `macos`) generate `.pcode` (for `macorun`); without `--port`, the compiler produces P-code for the current host. Console and non-desktop exports always target their native format (no P-code in the exported image): `.gba` (GBA), `.bin` (Genesis), `.sfc` (SNES), `.cue`/`.bin` (PS1), `.cdi`/`.elf` (Dreamcast), `.cue`/`.iso` (Saturn), `.z64`/`.elf` (N64), `.cof` (Jaguar), `.zip` + XML (Neo Geo), `.ngc` (NGPC), etc. High-resource ports use the extensions `.exe` (MS-DOS), `.zip` (PortMaster), `.html` (WebAssembly), `.dol` (GameCube/Wii), `.nds`, `.3dsx`, `.nro`, `.elf` (PS2), `.pbp` (PSP), `.xbe` plus `.iso` companion (Xbox) and `.apk` (Android). Aliases accepted by `--port` include `dos`, `web`/`emscripten`, `gc`/`ngc` (GameCube; use `ngpc` for Neo Geo Pocket Color), `ds`, `3dsx`, `nx`, `apk`, `ngp`, `intellivision`, `vcs`, `pc-fx`, `opera`, `ti-99`/`ti994a`, `bally`, `casio-loopy`, `channel-f`/`ves`, `videopac`/`o2`, `360`/`xenon`, `pc-88`, `fm-towns`/`towns`, `cd-i`, `pm`, `trs80`, `x68k`, `aga`, `n-gage`, `psvita`, `virtualboy`, `pd`, `gw-stm32`/`gameandwatch`, `ngcd`, `megacd`, `st`/`ste`, `32x`, `sv`/`supervision`/`watara`, `ab`, `pocketstation`/`pks`, `svmu`/`dcvmu`, `duck`/`cougarboy`, `c16`/`ted`, `atmos`/`oric1`, `cx16`/`commanderx16`, `dragon32`/`dragon64`/`d32`, `mo5`/`to7`, `uze`, `segapico`, `commodore128`, `sam`, `sharpx1`, `next`, `m65`, `amigacd32`, `arc`/`riscos`, `pc-98`/`pc9801`, `acan`/`superacan`, `v.smile`, `game.com` and `atmark`.
+Only desktop targets (`windows`, `linux`, `macos`) generate `.pcode` (for `macorun`); without `--port`, the compiler produces P-code for the current host. Console and non-desktop exports always target their native format (no P-code in the exported image): `.gba` (GBA), `.bin` (Genesis), `.sfc` (SNES), `.cue`/`.bin` (PS1), `.cdi`/`.elf` (Dreamcast), `.cue`/`.iso` (Saturn), `.z64`/`.elf` (N64), `.cof` (Jaguar), `.zip` + XML (Neo Geo), `.ngc` (NGPC), etc. High-resource ports use the extensions `.exe` (MS-DOS), `.zip` (PortMaster), `.html` (WebAssembly), `.dol` (GameCube/Wii), `.nds`, `.3dsx`, `.nro`, `.iso` (PS2 CD/DVD), `.pbp` (PSP), `.xbe` plus `.iso` companion (Xbox) and `.apk` (Android). Aliases accepted by `--port` include `dos`, `web`/`emscripten`, `gc`/`ngc` (GameCube; use `ngpc` for Neo Geo Pocket Color), `ds`, `3dsx`, `nx`, `apk`, `ngp`, `intellivision`, `vcs`, `pc-fx`, `opera`, `ti-99`/`ti994a`, `bally`, `casio-loopy`, `channel-f`/`ves`, `videopac`/`o2`, `360`/`xenon`, `pc-88`, `fm-towns`/`towns`, `cd-i`, `pm`, `trs80`, `x68k`, `aga`, `n-gage`, `psvita`, `virtualboy`, `pd`, `gw-stm32`/`gameandwatch`, `ngcd`, `megacd`, `st`/`ste`, `32x`, `sv`/`supervision`/`watara`, `ab`, `pocketstation`/`pks`, `svmu`/`dcvmu`, `duck`/`cougarboy`, `c16`/`ted`, `atmos`/`oric1`, `cx16`/`commanderx16`, `dragon32`/`dragon64`/`d32`, `mo5`/`to7`, `uze`, `segapico`, `commodore128`, `sam`, `sharpx1`, `next`, `m65`, `amigacd32`, `arc`/`riscos`, `pc-98`/`pc9801`, `acan`/`superacan`, `v.smile`, `game.com` and `atmark`.
 
 `--preprocess` writes the target-expanded source instead of P-code:
 
@@ -427,7 +427,7 @@ with FFmpeg and embedded as PCM. See
 [DEVKIT_PORTS.md](src/ports/DEVKIT_PORTS.md) for GameCube, Wii, NDS, 3DS and
 Switch (note: NDS saves are currently disabled, values stay in RAM) and
 [NEXT_PORTS.md](documentation/NEXT_PORTS.md) for PS2, PSP, Xbox and Android
-(PS2 embeds its `audsrv.irx` audio driver in the ELF; Xbox also writes a
+(PS2 exports a CD/DVD `.iso` with external `ASSETS/` and embeds only its `audsrv.irx` audio driver in `BOOT.ELF`; Xbox also writes a
 companion `.iso` for xemu; Android builds an arm64-v8a APK).
 
 ## New experimental console ports

@@ -32,7 +32,9 @@
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -114,6 +116,7 @@ typedef struct {
     bool loaded;
     bool has_image;
     bool atlas_member;
+    bool video;
 } SpriteSlot;
 
 typedef struct {
@@ -937,9 +940,12 @@ static bool ensure_sprite_texture(SpriteSlot* slot) {
     return slot->tex.id != 0;
 }
 
+static void release_video_slot(int id);
+
 static void release_sprite(int id) {
     SpriteSlot* slot = &sprite_table[id];
     bool was_present = slot->loaded || slot->atlas_member;
+    if (slot->video) release_video_slot(id);
     release_sprite_texture(slot);
     if (slot->has_image) UnloadImage(slot->image);
     if (was_present) atlas_dirty = true;
@@ -949,7 +955,750 @@ static void release_sprite(int id) {
     slot->loaded = false;
     slot->has_image = false;
     slot->atlas_member = false;
+    slot->video = false;
     if (scroll_layer.active && scroll_layer.type == 1 && scroll_layer.id == id) scroll_layer.active = false;
+}
+
+/* ---- Desktop video decoder (streaming MPEG-1/MP2 via pl_mpeg + MVID) --- */
+#define PLM_BUFFER_DEFAULT_SIZE (64 * 1024)
+#ifdef __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#define PL_MPEG_IMPLEMENTATION
+#include "../ports/common/pl_mpeg.h"
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
+
+#define DESKTOP_AUDIO_RING_SIZE 32768u
+#define DESKTOP_AUDIO_RING_MASK (DESKTOP_AUDIO_RING_SIZE - 1u)
+#define DESKTOP_STREAM_CHUNK 2048u
+
+typedef struct {
+    bool loaded;
+    bool is_mpeg;
+    plm_t* plm;
+    uint8_t* mpeg_mem;
+    AudioStream audio_stream;
+    bool has_stream;
+    int16_t audio_ring[DESKTOP_AUDIO_RING_SIZE];
+    uint32_t ring_read, ring_write;
+    int16_t stream_scratch[DESKTOP_STREAM_CHUNK];
+    uint8_t* blob;
+    uint32_t size;
+    uint16_t width, height, fps, palette_count, base_palette_count, frame_count, audio_rate;
+    uint8_t audio_bits;
+    uint32_t audio_bytes;
+    const uint8_t* audio;
+    uint16_t palette[256];
+    uint16_t base_palette[256];
+    uint8_t* frame_a;
+    uint8_t* frame_b;
+    uint8_t* prev;
+    uint8_t* scratch;
+    int decoded_frame;
+    int displayed_frame;
+    unsigned char* rgba;
+    Texture2D texture;
+    Music music;
+    unsigned char* music_wav;
+    bool has_music;
+    bool playing;
+    bool paused;
+    bool loop;
+    double elapsed;
+} DesktopVideo;
+static DesktopVideo video_table[MAX_TEXTURES];
+static int active_video_id;
+
+static bool video_path_suffix(const char* path, const char* suffix) {
+    size_t a = strlen(path), b = strlen(suffix);
+    if (a < b) return false;
+    for (size_t i = 0; i < b; i++)
+        if (tolower((unsigned char)path[a - b + i]) != tolower((unsigned char)suffix[i])) return false;
+    return true;
+}
+static bool is_video_path(const char* path) {
+    return video_path_suffix(path, ".mvid") || video_path_suffix(path, ".macovideo") ||
+           video_path_suffix(path, ".mp4") || video_path_suffix(path, ".m4v") ||
+           video_path_suffix(path, ".mov") || video_path_suffix(path, ".mpg") ||
+           video_path_suffix(path, ".mpeg") || video_path_suffix(path, ".avi") ||
+           video_path_suffix(path, ".mkv") || video_path_suffix(path, ".webm") ||
+           video_path_suffix(path, ".ogv");
+}
+static uint16_t video_rd16(const uint8_t* p) { return (uint16_t)(p[0] | ((uint16_t)p[1] << 8)); }
+static uint32_t video_rd32(const uint8_t* p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static bool video_file_stat(const char* path, uint64_t* out_size, uint64_t* out_mtime) {
+    if (!path || !*path) return false;
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA info;
+    if (!GetFileAttributesExA(path, GetFileExInfoStandard, &info)) return false;
+    if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) return false;
+    if (out_size) *out_size = ((uint64_t)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+    if (out_mtime) *out_mtime = ((uint64_t)info.ftLastWriteTime.dwHighDateTime << 32) |
+                                info.ftLastWriteTime.dwLowDateTime;
+    return true;
+#else
+    struct stat st;
+    if (stat(path, &st) != 0 || S_ISDIR(st.st_mode)) return false;
+    if (out_size) *out_size = (uint64_t)st.st_size;
+    if (out_mtime) *out_mtime = (uint64_t)st.st_mtime;
+    return true;
+#endif
+}
+
+static bool video_file_is_mpeg_ps(const char* path) {
+    uint8_t magic[4] = {0, 0, 0, 0};
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    size_t got = fread(magic, 1, 4, f);
+    fclose(f);
+    return got == 4 && magic[0] == 0x00 && magic[1] == 0x00 && magic[2] == 0x01 && magic[3] == 0xBA;
+}
+
+static uint64_t video_hash_key(const char* path, uint64_t size, uint64_t mtime) {
+    uint64_t h = 14695981039346656037ULL;
+    for (const unsigned char* p = (const unsigned char*)path; *p; p++) {
+        h ^= (uint64_t)*p;
+        h *= 1099511628211ULL;
+    }
+    for (int i = 0; i < 8; i++) {
+        h ^= (size >> (i * 8)) & 0xFFu;
+        h *= 1099511628211ULL;
+    }
+    for (int i = 0; i < 8; i++) {
+        h ^= (mtime >> (i * 8)) & 0xFFu;
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+static bool video_resolve_and_transcode(const char* src_path, char* out_path, size_t out_cap) {
+    uint64_t size = 0, mtime = 0;
+    if (!video_file_stat(src_path, &size, &mtime) || size == 0) return false;
+    uint64_t hash = video_hash_key(src_path, size, mtime);
+    char cache_dir[HAL_RESOURCE_PATH + 32];
+    char tmp_path[HAL_RESOURCE_PATH + 40];
+#ifdef _WIN32
+    char temp_root[HAL_RESOURCE_PATH];
+    DWORD tlen = GetTempPathA((DWORD)sizeof(temp_root), temp_root);
+    if (tlen == 0 || tlen >= sizeof(temp_root)) return false;
+    snprintf(cache_dir, sizeof(cache_dir), "%smacondo_video_cache", temp_root);
+    CreateDirectoryA(cache_dir, NULL);
+    int plen = snprintf(out_path, out_cap, "%s\\%016llx.mpg", cache_dir, (unsigned long long)hash);
+#else
+    const char* temp_root = getenv("TMPDIR");
+    if (!temp_root || !*temp_root) temp_root = "/tmp";
+    snprintf(cache_dir, sizeof(cache_dir), "%s/macondo_video_cache", temp_root);
+    mkdir(cache_dir, 0755);
+    int plen = snprintf(out_path, out_cap, "%s/%016llx.mpg", cache_dir, (unsigned long long)hash);
+#endif
+    if (plen < 0 || (size_t)plen >= out_cap) return false;
+    uint64_t cached_size = 0;
+    if (video_file_stat(out_path, &cached_size, NULL) && cached_size > 0) return true;
+    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", out_path);
+
+    const char* vf =
+        "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease,"
+        "pad='ceil(iw/16)*16':'ceil(ih/16)*16':(ow-iw)/2:(oh-ih)/2:black,fps=24";
+    printf("[HAL] Converting video to MPEG-1 cache: %s\n", src_path);
+    fflush(stdout);
+#ifdef _WIN32
+    char ffmpeg_path[HAL_RESOURCE_PATH] = "";
+    const char* env_ff = getenv("MACONDO_FFMPEG");
+    if (env_ff && *env_ff && video_file_stat(env_ff, NULL, NULL)) {
+        snprintf(ffmpeg_path, sizeof(ffmpeg_path), "%s", env_ff);
+    } else if (video_file_stat(".toolchain\\common\\ffmpeg\\windows-x64\\ffmpeg.exe", NULL, NULL)) {
+        snprintf(ffmpeg_path, sizeof(ffmpeg_path), ".toolchain\\common\\ffmpeg\\windows-x64\\ffmpeg.exe");
+    } else {
+        char exe_dir[HAL_RESOURCE_PATH];
+        DWORD elen = GetModuleFileNameA(NULL, exe_dir, (DWORD)sizeof(exe_dir));
+        if (elen > 0 && elen < sizeof(exe_dir)) {
+            char* slash = strrchr(exe_dir, '\\');
+            if (slash) *slash = '\0';
+            char probe[HAL_RESOURCE_PATH];
+            int n = snprintf(probe, sizeof(probe), "%s\\.toolchain\\common\\ffmpeg\\windows-x64\\ffmpeg.exe", exe_dir);
+            if (n > 0 && (size_t)n < sizeof(probe) && video_file_stat(probe, NULL, NULL))
+                snprintf(ffmpeg_path, sizeof(ffmpeg_path), "%s", probe);
+        }
+    }
+    if (!*ffmpeg_path) snprintf(ffmpeg_path, sizeof(ffmpeg_path), "ffmpeg.exe");
+
+    char cmd[2048];
+    int clen = snprintf(
+        cmd, sizeof(cmd),
+        "\"%s\" -nostdin -hide_banner -loglevel error -y -i \"%s\" -vf \"%s\" "
+        "-c:v mpeg1video -b:v 2000k -maxrate 2800k -bufsize 4000k -g 24 -bf 0 "
+        "-pix_fmt yuv420p -c:a mp2 -ac 1 -ar 48000 -b:a 128k -f mpeg \"%s\"",
+        ffmpeg_path, src_path, vf, tmp_path);
+    if (clen < 0 || (size_t)clen >= sizeof(cmd)) return false;
+
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof(si));
+    memset(&pi, 0, sizeof(pi));
+    si.cb = sizeof(si);
+    if (!CreateProcessA(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+        printf("[HAL] Warning: FFmpeg not found (%s); cannot decode %s\n", ffmpeg_path, src_path);
+        return false;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exit_code = 1;
+    GetExitCodeProcess(pi.hProcess, &exit_code);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    if (exit_code != 0 || !video_file_stat(tmp_path, &cached_size, NULL) || cached_size == 0) {
+        DeleteFileA(tmp_path);
+        printf("[HAL] Warning: FFmpeg failed (exit %lu) converting %s\n",
+               (unsigned long)exit_code, src_path);
+        return false;
+    }
+    if (!MoveFileExA(tmp_path, out_path, MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileA(tmp_path);
+        return false;
+    }
+    return true;
+#else
+    const char* env_ff = getenv("MACONDO_FFMPEG");
+    const char* ff = (env_ff && *env_ff) ? env_ff : "ffmpeg";
+    pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        char* const argv[] = {
+            (char*)ff, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", (char*)src_path, "-vf", (char*)vf,
+            "-c:v", "mpeg1video", "-b:v", "2000k", "-maxrate", "2800k", "-bufsize", "4000k",
+            "-g", "24", "-bf", "0", "-pix_fmt", "yuv420p",
+            "-c:a", "mp2", "-ac", "1", "-ar", "48000", "-b:a", "128k",
+            "-f", "mpeg", tmp_path, NULL
+        };
+        execvp(ff, argv);
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0 ||
+        !video_file_stat(tmp_path, &cached_size, NULL) || cached_size == 0) {
+        unlink(tmp_path);
+        printf("[HAL] Warning: FFmpeg failed converting %s\n", src_path);
+        return false;
+    }
+    if (rename(tmp_path, out_path) != 0) {
+        unlink(tmp_path);
+        return false;
+    }
+    return true;
+#endif
+}
+
+static void release_video_slot(int id) {
+    DesktopVideo* video = &video_table[id];
+    if (active_video_id == id) active_video_id = 0;
+    if (video->has_stream) { StopAudioStream(video->audio_stream); UnloadAudioStream(video->audio_stream); }
+    if (video->plm) plm_destroy(video->plm);
+    free(video->mpeg_mem);
+    if (video->has_music) { StopMusicStream(video->music); UnloadMusicStream(video->music); }
+    free(video->music_wav);
+    if (video->texture.id) UnloadTexture(video->texture);
+    free(video->blob); free(video->frame_a); free(video->frame_b); free(video->rgba);
+    memset(video, 0, sizeof(*video));
+    video->decoded_frame = -1;
+    video->displayed_frame = -1;
+}
+
+static void desktop_mpeg_video_cb(plm_t* plm, plm_frame_t* frame, void* user) {
+    DesktopVideo* video = (DesktopVideo*)user;
+    (void)plm;
+    if (!video || !frame || !video->rgba || !video->texture.id) return;
+    /* Use RGB24 (opaque): plm_frame_to_rgba() leaves the alpha byte untouched,
+       which left desktop frames fully transparent (black) over the clear color. */
+    plm_frame_to_rgb(frame, video->rgba, (int)video->width * 3);
+    UpdateTexture(video->texture, video->rgba);
+}
+
+static void desktop_mpeg_audio_cb(plm_t* plm, plm_samples_t* samples, void* user) {
+    DesktopVideo* video = (DesktopVideo*)user;
+    (void)plm;
+    if (!video || !samples) return;
+    for (unsigned i = 0; i < samples->count; i++) {
+        uint32_t next = (video->ring_write + 1u) & DESKTOP_AUDIO_RING_MASK;
+        if (next == video->ring_read) break;
+        float s = (samples->interleaved[i * 2u] + samples->interleaved[i * 2u + 1u]) * 0.5f;
+        int v = (int)(s * 32767.0f);
+        if (v > 32767) v = 32767;
+        else if (v < -32768) v = -32768;
+        video->audio_ring[video->ring_write] = (int16_t)v;
+        video->ring_write = next;
+    }
+}
+
+static bool init_desktop_mpeg(int id, plm_t* plm, uint8_t* mem_owner) {
+    DesktopVideo* video = &video_table[id];
+    int w = plm_get_width(plm);
+    int h = plm_get_height(plm);
+    if (w <= 0 || h <= 0 || w > 1920 || h > 1080) {
+        plm_destroy(plm);
+        free(mem_owner);
+        return false;
+    }
+    video->rgba = (unsigned char*)malloc((size_t)w * h * 3u);
+    if (!video->rgba) { plm_destroy(plm); free(mem_owner); return false; }
+    memset(video->rgba, 0, (size_t)w * h * 3u);
+    Image image;
+    memset(&image, 0, sizeof(image));
+    image.data = video->rgba;
+    image.width = w; image.height = h;
+    image.mipmaps = 1; image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8;
+    video->texture = LoadTextureFromImage(image);
+    SetTextureFilter(video->texture, TEXTURE_FILTER_BILINEAR);
+    if (!video->texture.id) { free(video->rgba); video->rgba = NULL; plm_destroy(plm); free(mem_owner); return false; }
+    video->plm = plm;
+    video->mpeg_mem = mem_owner;
+    video->is_mpeg = true;
+    video->width = (uint16_t)w;
+    video->height = (uint16_t)h;
+    video->fps = (uint16_t)(plm_get_framerate(plm) + 0.5);
+    video->audio_rate = (uint16_t)plm_get_samplerate(plm);
+    video->loop = false;
+    plm_set_loop(plm, FALSE);
+    plm_set_video_enabled(plm, TRUE);
+    plm_set_video_decode_callback(plm, desktop_mpeg_video_cb, video);
+    if (audio_ready && video->audio_rate > 0) {
+        SetAudioStreamBufferSizeDefault(DESKTOP_STREAM_CHUNK);
+        video->audio_stream = LoadAudioStream(video->audio_rate, 16, 1);
+        if (IsAudioStreamValid(video->audio_stream)) {
+            video->has_stream = true;
+            plm_set_audio_enabled(plm, TRUE);
+            plm_set_audio_lead_time(plm, 0.25);
+            plm_set_audio_decode_callback(plm, desktop_mpeg_audio_cb, video);
+        } else {
+            plm_set_audio_enabled(plm, FALSE);
+        }
+    } else {
+        plm_set_audio_enabled(plm, FALSE);
+    }
+    video->loaded = true;
+    video->decoded_frame = -1;
+    video->displayed_frame = -1;
+    video->playing = false;
+    video->paused = false;
+    video->elapsed = 0.0;
+    return true;
+}
+
+static void pump_desktop_mpeg_audio(DesktopVideo* video) {
+    if (!video->has_stream || !audio_ready || video->paused) return;
+    while (IsAudioStreamProcessed(video->audio_stream)) {
+        for (uint32_t i = 0; i < DESKTOP_STREAM_CHUNK; i++) {
+            if (video->ring_read != video->ring_write) {
+                video->stream_scratch[i] = video->audio_ring[video->ring_read];
+                video->ring_read = (video->ring_read + 1u) & DESKTOP_AUDIO_RING_MASK;
+            } else {
+                video->stream_scratch[i] = 0;
+            }
+        }
+        UpdateAudioStream(video->audio_stream, video->stream_scratch, (int)DESKTOP_STREAM_CHUNK);
+    }
+}
+
+static const int8_t desktop_ima_index_table[16] = {
+    -1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8
+};
+static const int16_t desktop_ima_step_table[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+    50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
+    253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
+    1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327,
+    3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442,
+    11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
+    32767
+};
+
+static int video_decode_single(DesktopVideo* video, int index, uint8_t* out, const uint8_t* previous) {
+    uint32_t table_offset = 24u + 2u * video->base_palette_count + (uint32_t)index * 8u;
+    uint32_t offset = video_rd32(video->blob + table_offset);
+    uint32_t length = video_rd32(video->blob + table_offset + 4u);
+    uint32_t pixels = (uint32_t)video->width * video->height, written = 0, input;
+    uint8_t flag;
+    if (!length || offset >= video->size || length > video->size - offset) return 0;
+    flag = video->blob[offset++]; length--; input = offset;
+    /* MVID v2 repeat-previous-frame (0x02). */
+    if ((flag & 0x03u) == 0x02u) {
+        if (previous) memcpy(out, previous, pixels);
+        else memset(out, 0, pixels);
+        return 1;
+    }
+    /* MVID v2 per-keyframe palette update (0x04). */
+    if (flag & 0x04u) {
+        uint16_t count;
+        if (length < 2u) return 0;
+        count = video_rd16(video->blob + input);
+        input += 2u; length -= 2u;
+        if (count > 256u || (uint32_t)count * 2u > length) return 0;
+        for (uint16_t i = 0; i < count; i++)
+            video->palette[i] = video_rd16(video->blob + input + i * 2u);
+        video->palette_count = count;
+        input += (uint32_t)count * 2u;
+        length -= (uint32_t)count * 2u;
+    }
+    while (written < pixels && input < offset + length) {
+        uint8_t control = video->blob[input++];
+        if (control & 0x80u) {
+            uint32_t count = (control & 0x7Fu) + 1u; uint8_t value;
+            if (input >= offset + length) return 0;
+            value = video->blob[input++];
+            if (count > pixels - written) count = pixels - written;
+            memset(out + written, value, count); written += count;
+        } else {
+            uint32_t count = (uint32_t)control + 1u;
+            if (count > offset + length - input) return 0;
+            if (count > pixels - written) count = pixels - written;
+            memcpy(out + written, video->blob + input, count); input += count; written += count;
+        }
+    }
+    if (written != pixels) return 0;
+    if ((flag & 1u) && previous)
+        for (uint32_t i = 0; i < pixels; i++) out[i] ^= previous[i];
+    return 1;
+}
+
+static void video_decode_until(DesktopVideo* video, int target) {
+    if (video->decoded_frame < 0 || target < video->decoded_frame) {
+        video->decoded_frame = -1;
+        memcpy(video->palette, video->base_palette, sizeof(video->palette));
+        video->palette_count = video->base_palette_count;
+        if (!video_decode_single(video, 0, video->frame_a, NULL)) return;
+        video->decoded_frame = 0; video->prev = video->frame_a; video->scratch = video->frame_b;
+    }
+    while (video->decoded_frame < target) {
+        uint8_t* temporary;
+        if (!video_decode_single(video, video->decoded_frame + 1, video->scratch, video->prev)) return;
+        temporary = video->prev; video->prev = video->scratch; video->scratch = temporary;
+        video->decoded_frame++;
+    }
+}
+
+static bool load_video_slot(int id, const char* declared_path) {
+    DesktopVideo* video = &video_table[id];
+    PackedResource* entry;
+    if (video->loaded) release_video_slot(id);
+    entry = find_packed_resource(declared_path);
+    unsigned char* data = NULL;
+    uint32_t size = 0;
+    if (entry) {
+        PackedResource* packed = acquire_packed_resource(declared_path);
+        if (!packed) return false;
+        if (packed->size >= 4 && packed->data[0] == 0x00 && packed->data[1] == 0x00 &&
+            packed->data[2] == 0x01 && packed->data[3] == 0xBA) {
+            uint8_t* copy = (uint8_t*)malloc(packed->size);
+            size_t len = packed->size;
+            if (copy) memcpy(copy, packed->data, len);
+            release_packed_resource(packed);
+            if (!copy) return false;
+            plm_t* plm = plm_create_with_memory(copy, len, 0);
+            if (!plm) { free(copy); return false; }
+            return init_desktop_mpeg(id, plm, copy);
+        }
+        video->blob = (uint8_t*)malloc(packed->size ? packed->size : 1);
+        if (video->blob) memcpy(video->blob, packed->data, packed->size);
+        size = (uint32_t)packed->size;
+        release_packed_resource(packed);
+    } else {
+        char resolved[HAL_RESOURCE_PATH], sibling[HAL_RESOURCE_PATH];
+        if (video_path_suffix(declared_path, ".mpg") || video_path_suffix(declared_path, ".mpeg")) {
+            const char* file = loose_resource_path(declared_path, resolved, sizeof(resolved));
+            plm_t* plm = plm_create_with_filename(file);
+            if (plm) return init_desktop_mpeg(id, plm, NULL);
+        } else {
+            const char* dot = strrchr(declared_path, '.');
+            size_t stem = dot ? (size_t)(dot - declared_path) : strlen(declared_path);
+            if (stem + 5 < sizeof(sibling)) {
+                memcpy(sibling, declared_path, stem);
+                strcpy(sibling + stem, ".mpg");
+                plm_t* plm = plm_create_with_filename(loose_resource_path(sibling, resolved, sizeof(resolved)));
+                if (plm) return init_desktop_mpeg(id, plm, NULL);
+            }
+            const char* src_file = loose_resource_path(declared_path, resolved, sizeof(resolved));
+            if (video_file_stat(src_file, NULL, NULL) && !video_path_suffix(declared_path, ".mvid")) {
+                if (video_file_is_mpeg_ps(src_file)) {
+                    plm_t* plm = plm_create_with_filename(src_file);
+                    if (plm) return init_desktop_mpeg(id, plm, NULL);
+                } else {
+                    char cached_mpg[HAL_RESOURCE_PATH];
+                    if (video_resolve_and_transcode(src_file, cached_mpg, sizeof(cached_mpg))) {
+                        plm_t* plm = plm_create_with_filename(cached_mpg);
+                        if (plm) return init_desktop_mpeg(id, plm, NULL);
+                    }
+                }
+            }
+        }
+        if (video_path_suffix(declared_path, ".mvid")) {
+            snprintf(sibling, sizeof(sibling), "%s", declared_path);
+        } else {
+            const char* dot = strrchr(declared_path, '.');
+            size_t stem = dot ? (size_t)(dot - declared_path) : strlen(declared_path);
+            if (stem + 6 >= sizeof(sibling)) return false;
+            memcpy(sibling, declared_path, stem);
+            strcpy(sibling + stem, ".mvid");
+        }
+        int length = 0;
+        data = LoadFileData(loose_resource_path(sibling, resolved, sizeof(resolved)), &length);
+        if (!data || length <= 0) { if (data) UnloadFileData(data); return false; }
+        video->blob = (uint8_t*)malloc((size_t)length);
+        if (video->blob) memcpy(video->blob, data, (size_t)length);
+        size = (uint32_t)length;
+        UnloadFileData(data);
+    }
+    if (!video->blob || size < 24 || memcmp(video->blob, "MVID", 4) != 0) { release_video_slot(id); return false; }
+    video->size = size;
+    uint8_t mvid_ver = video->blob[4];
+    uint8_t mvid_flags = video->blob[5];
+    video->width = video_rd16(video->blob + 6);
+    video->height = video_rd16(video->blob + 8);
+    video->fps = video_rd16(video->blob + 10);
+    video->palette_count = video_rd16(video->blob + 12);
+    video->base_palette_count = video->palette_count;
+    video->frame_count = video_rd16(video->blob + 14);
+    video->audio_rate = video_rd16(video->blob + 16);
+    video->audio_bits = video->blob[18];
+    video->audio_bytes = video_rd32(video->blob + 20);
+    bool is_adpcm = (mvid_ver >= 2 && (mvid_flags & 1u)) || video->audio_bits == 4;
+    if (!video->width || !video->height || !video->fps || !video->frame_count ||
+        video->palette_count > 256 || video->width > 1920 || video->height > 1080) {
+        release_video_slot(id); return false;
+    }
+    uint32_t table_offset = 24u + 2u * video->palette_count;
+    if (table_offset + 8u * video->frame_count + video->audio_bytes > size) {
+        release_video_slot(id); return false;
+    }
+    for (unsigned i = 0; i < video->base_palette_count; i++) {
+        video->palette[i] = video_rd16(video->blob + 24u + i * 2u);
+        video->base_palette[i] = video->palette[i];
+    }
+    video->audio = video->audio_bytes ? video->blob + table_offset + 8u * video->frame_count : NULL;
+    video->frame_a = (uint8_t*)malloc((size_t)video->width * video->height);
+    video->frame_b = (uint8_t*)malloc((size_t)video->width * video->height);
+    video->rgba = (unsigned char*)malloc((size_t)video->width * video->height * 4u);
+    if (!video->frame_a || !video->frame_b || !video->rgba) { release_video_slot(id); return false; }
+    Image image;
+    memset(&image, 0, sizeof(image));
+    image.data = video->rgba;
+    image.width = video->width; image.height = video->height;
+    image.mipmaps = 1; image.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
+    video->texture = LoadTextureFromImage(image);
+    SetTextureFilter(video->texture, TEXTURE_FILTER_POINT);
+    if (!video->texture.id) { release_video_slot(id); return false; }
+    if (video->audio_bytes && video->audio_rate) {
+        uint32_t samples = is_adpcm
+            ? (video->audio_bytes / 132u) * 256u
+            : video->audio_bytes / (video->audio_bits == 16 ? 2u : 1u);
+        uint32_t wav_len = 44u + samples * 2u;
+        unsigned char* wav = (unsigned char*)malloc(wav_len);
+        if (wav) {
+            memcpy(wav, "RIFF", 4); uint32_t riff_len = wav_len - 8u; memcpy(wav + 4, &riff_len, 4);
+            memcpy(wav + 8, "WAVEfmt ", 8);
+            uint32_t fmt_size = 16u; memcpy(wav + 16, &fmt_size, 4);
+            uint16_t audio_fmt = 1, channels = 1; uint32_t rate = video->audio_rate;
+            uint16_t block_align = 2, bits = 16; uint32_t byte_rate = rate * 2u;
+            memcpy(wav + 20, &audio_fmt, 2); memcpy(wav + 22, &channels, 2);
+            memcpy(wav + 24, &rate, 4); memcpy(wav + 28, &byte_rate, 4);
+            memcpy(wav + 32, &block_align, 2); memcpy(wav + 34, &bits, 2);
+            memcpy(wav + 36, "data", 4); uint32_t data_len = samples * 2u; memcpy(wav + 40, &data_len, 4);
+            if (is_adpcm) {
+                uint32_t blocks = video->audio_bytes / 132u;
+                for (uint32_t b = 0; b < blocks; b++) {
+                    const uint8_t* raw = video->audio + b * 132u;
+                    int32_t predictor = (int16_t)(raw[0] | ((uint16_t)raw[1] << 8));
+                    int step_idx = raw[2] > 88 ? 88 : raw[2];
+                    for (uint32_t i = 0; i < 256u; i++) {
+                        uint8_t byte = raw[4u + (i >> 1)];
+                        uint8_t code = (i & 1u) ? (uint8_t)(byte >> 4) : (uint8_t)(byte & 0x0Fu);
+                        int step = desktop_ima_step_table[step_idx];
+                        int delta = step >> 3;
+                        if (code & 4u) delta += step;
+                        if (code & 2u) delta += step >> 1;
+                        if (code & 1u) delta += step >> 2;
+                        predictor += (code & 8u) ? -delta : delta;
+                        if (predictor > 32767) predictor = 32767;
+                        else if (predictor < -32768) predictor = -32768;
+                        step_idx += desktop_ima_index_table[code];
+                        if (step_idx < 0) step_idx = 0;
+                        else if (step_idx > 88) step_idx = 88;
+                        int16_t s = (int16_t)predictor;
+                        memcpy(wav + 44 + (b * 256u + i) * 2u, &s, 2);
+                    }
+                }
+            } else {
+                for (uint32_t i = 0; i < samples; i++) {
+                    int16_t sample = video->audio_bits == 16
+                        ? (int16_t)(video->audio[i * 2] | ((uint16_t)video->audio[i * 2 + 1] << 8))
+                        : (int16_t)((int8_t)video->audio[i] << 8);
+                    memcpy(wav + 44 + i * 2, &sample, 2);
+                }
+            }
+            video->music = LoadMusicStreamFromMemory(".wav", wav, (int)wav_len);
+            if (video->music.ctxData) {
+                /* Raylib's dr_wav memory reader retains this pointer until UnloadMusicStream. */
+                video->music_wav = wav;
+                video->music.looping = true;
+                video->has_music = true;
+            } else {
+                free(wav);
+            }
+        }
+    }
+    video->loaded = true;
+    video->decoded_frame = -1;
+    video->displayed_frame = -1;
+    video->playing = false;
+    video->paused = false;
+    video->elapsed = 0.0;
+    return true;
+}
+
+static void stop_video_playback(DesktopVideo* video) {
+    if (!video->loaded) return;
+    if (video->is_mpeg && video->plm) {
+        if (video->has_stream) StopAudioStream(video->audio_stream);
+        plm_rewind(video->plm);
+        video->ring_read = video->ring_write = 0;
+    }
+    if (video->has_music) StopMusicStream(video->music);
+    video->playing = false;
+    video->paused = false;
+    video->elapsed = 0.0;
+    video->decoded_frame = -1;
+    video->displayed_frame = -1;
+}
+
+static void start_video_playback(int id, uint8_t loop) {
+    DesktopVideo* video = &video_table[id];
+    if (!video->loaded) return;
+    video->loop = loop != 0;
+    if (video->is_mpeg && video->plm) {
+        plm_set_loop(video->plm, video->loop ? TRUE : FALSE);
+        plm_rewind(video->plm);
+        video->ring_read = video->ring_write = 0;
+        if (video->has_stream) PlayAudioStream(video->audio_stream);
+        plm_decode(video->plm, 1.0 / 30.0);
+        pump_desktop_mpeg_audio(video);
+    }
+    if (video->has_music) {
+        video->music.looping = video->loop;
+        SeekMusicStream(video->music, 0.0f);
+        PlayMusicStream(video->music);
+    }
+    video->playing = true;
+    video->paused = false;
+    video->elapsed = 0.0;
+    video->decoded_frame = -1;
+    video->displayed_frame = -1;
+}
+
+static bool update_video_texture(DesktopVideo* video, int id) {
+    unsigned frame;
+    if (!video->loaded || !video->playing) return false;
+    if (video->is_mpeg) return true;
+    frame = (unsigned)((long long)(video->elapsed * video->fps));
+    if (video->loop) {
+        frame %= video->frame_count;
+    } else if (frame >= video->frame_count) {
+        stop_video_playback(video);
+        if (active_video_id == id) active_video_id = 0;
+        return false;
+    }
+    if (video->displayed_frame != (int)frame) {
+        video_decode_until(video, (int)frame);
+        if (video->decoded_frame < 0) return false;
+        for (uint32_t i = 0; i < (uint32_t)video->width * video->height; i++) {
+            uint16_t p = video->palette[video->prev[i] % video->palette_count];
+            unsigned r = (p >> 11) & 31u, g = (p >> 6) & 31u, b = (p >> 1) & 31u;
+            video->rgba[i * 4] = (unsigned char)((r << 3) | (r >> 2));
+            video->rgba[i * 4 + 1] = (unsigned char)((g << 3) | (g >> 2));
+            video->rgba[i * 4 + 2] = (unsigned char)((b << 3) | (b >> 2));
+            video->rgba[i * 4 + 3] = 255;
+        }
+        UpdateTexture(video->texture, video->rgba);
+        video->displayed_frame = (int)frame;
+    }
+    return true;
+}
+
+static bool has_active_video(void) {
+    return active_video_id > 0 && active_video_id < MAX_TEXTURES &&
+           video_table[active_video_id].loaded && video_table[active_video_id].playing;
+}
+
+static void draw_video_layer(int id) {
+    DesktopVideo* video = &video_table[id];
+    if (!update_video_texture(video, id)) return;
+    DrawTexturePro(video->texture,
+                   (Rectangle){0, 0, (float)video->width, (float)video->height},
+                   (Rectangle){0, 0, (float)virtual_width, (float)virtual_height},
+                   (Vector2){0, 0}, 0.0f, WHITE);
+}
+
+static void draw_video_fitted(int id, float dst_w, float dst_h) {
+    DesktopVideo* video = &video_table[id];
+    if (!update_video_texture(video, id)) return;
+    if (!video->width || !video->height || dst_w <= 0.0f || dst_h <= 0.0f) return;
+    float vw = (float)video->width, vh = (float)video->height;
+    float scale = dst_w / vw < dst_h / vh ? dst_w / vw : dst_h / vh;
+    float rw = vw * scale, rh = vh * scale;
+    DrawTexturePro(video->texture,
+                   (Rectangle){0, 0, vw, vh},
+                   (Rectangle){(dst_w - rw) * 0.5f, (dst_h - rh) * 0.5f, rw, rh},
+                   (Vector2){0, 0}, 0.0f, WHITE);
+}
+
+void hal_play_video(uint16_t video_id, uint8_t loop) {
+    if (video_id == 0 || video_id >= MAX_TEXTURES || !video_table[video_id].loaded) {
+        printf("[HAL] Warning: video %u is not loaded\n", (unsigned)video_id);
+        return;
+    }
+    if (active_video_id == (int)video_id) {
+        DesktopVideo* cur = &video_table[video_id];
+        cur->loop = loop != 0;
+        if (cur->is_mpeg && cur->plm) plm_set_loop(cur->plm, cur->loop ? TRUE : FALSE);
+        if (cur->has_music) cur->music.looping = cur->loop;
+        return; /* play_video may run every frame */
+    }
+    if (active_video_id > 0 && active_video_id < MAX_TEXTURES &&
+        video_table[active_video_id].loaded)
+        stop_video_playback(&video_table[active_video_id]);
+    active_video_id = (int)video_id;
+    start_video_playback((int)video_id, loop);
+}
+
+void hal_pause_video(uint16_t video_id) {
+    DesktopVideo* video;
+    int target = video_id ? (int)video_id : active_video_id;
+    if (target <= 0 || target >= MAX_TEXTURES || target != active_video_id) return;
+    video = &video_table[target];
+    if (!video->loaded || !video->playing) return;
+    video->paused = !video->paused;
+    if (video->has_stream) {
+        if (video->paused) PauseAudioStream(video->audio_stream);
+        else ResumeAudioStream(video->audio_stream);
+    }
+    if (video->has_music) {
+        if (video->paused) PauseMusicStream(video->music);
+        else ResumeMusicStream(video->music);
+    }
+}
+
+void hal_stop_video(uint16_t video_id) {
+    if (active_video_id <= 0 || active_video_id >= MAX_TEXTURES) return;
+    if (video_id && (int)video_id != active_video_id) return;
+    stop_video_playback(&video_table[active_video_id]);
+    active_video_id = 0;
 }
 
 static void load_controls_from_config(void);
@@ -1001,6 +1750,8 @@ void hal_set_mode(int16_t width, int16_t height) {
 }
 
 void hal_shutdown(void) {
+    for (int i = 0; i < MAX_TEXTURES; i++) if (video_table[i].loaded) release_video_slot(i);
+    active_video_id = 0;
     hal_unload_all_sprites();
     hal_unload_all_sounds();
     hal_unload_all_music();
@@ -1045,6 +1796,19 @@ bool hal_load_sprite(uint16_t sprite_id, const char* filepath) {
         strlen(filepath) >= HAL_RESOURCE_PATH) return false;
 
     release_sprite(sprite_id);
+    if (is_video_path(filepath)) {
+        if (!load_video_slot(sprite_id, filepath)) {
+            printf("[HAL] Warning: Could not load video '%s'\n", filepath);
+            return false;
+        }
+        sprite_table[sprite_id].tex = (Texture2D){0};
+        strcpy(sprite_table[sprite_id].path, filepath);
+        sprite_table[sprite_id].loaded = true;
+        sprite_table[sprite_id].video = true;
+        sprite_table[sprite_id].width = video_table[sprite_id].width;
+        sprite_table[sprite_id].height = video_table[sprite_id].height;
+        return true;
+    }
     Image img = load_sprite_image(filepath);
     if (img.data == NULL) {
         printf("[HAL] Warning: Could not load sprite '%s'\n", filepath);
@@ -1292,6 +2056,17 @@ void hal_draw_background_layer(uint16_t sprite_id, uint8_t layer) {
     if (layer) return;  /* Extra layers are always parallax strips. */
     background_sprite_id = sprite_id;
     SpriteSlot* slot = &sprite_table[sprite_id];
+    if (slot->video) {
+        if (active_video_id != sprite_id) {
+            if (active_video_id > 0 && active_video_id < MAX_TEXTURES &&
+                video_table[active_video_id].loaded)
+                stop_video_playback(&video_table[active_video_id]);
+            active_video_id = sprite_id;
+            start_video_playback((int)sprite_id, 1);
+        }
+        draw_video_layer((int)sprite_id);
+        return;
+    }
     /* Short strips are parallax bands: hal_draw_tilemap places them at a
      * distance-dependent speed. Stretching one over the whole frame would
      * duplicate it. */
@@ -1356,11 +2131,38 @@ void hal_begin_frame(void) {
                 UpdateMusicStream(music_table[i].music);
         }
     }
+    if (active_video_id > 0 && active_video_id < MAX_TEXTURES) {
+        DesktopVideo* video = &video_table[active_video_id];
+        if (video->loaded && video->playing) {
+            if (!video->paused) {
+                double dt = (double)GetFrameTime();
+                if (dt > 0.1) dt = 0.1;
+                video->elapsed += dt;
+                if (video->is_mpeg && video->plm) {
+                    plm_decode(video->plm, dt);
+                    pump_desktop_mpeg_audio(video);
+                    if (!video->loop && plm_has_ended(video->plm)) {
+                        stop_video_playback(video);
+                        active_video_id = 0;
+                    }
+                }
+                if (audio_ready && video->has_music) UpdateMusicStream(video->music);
+            }
+        }
+    }
     if (atlas_dirty && render_mode != HAL_RENDER_IMMEDIATE) rebuild_atlas();
     instance_count = 0;
-    if (screen_target_ready) BeginTextureMode(screen_target);
-    else BeginDrawing();
-    ClearBackground((Color){12, 14, 24, 255});
+    if (screen_target_ready) {
+        BeginTextureMode(screen_target);
+        /* Keep the virtual HUD/sprite layer transparent while a video is active
+           so the video renders directly at full window/fullscreen resolution. */
+        ClearBackground(has_active_video() ? BLANK : (Color){12, 14, 24, 255});
+    } else {
+        BeginDrawing();
+        ClearBackground(has_active_video() ? BLACK : (Color){12, 14, 24, 255});
+        if (has_active_video())
+            draw_video_fitted(active_video_id, (float)GetScreenWidth(), (float)GetScreenHeight());
+    }
 }
 
 void hal_draw_sprite(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip) {
@@ -1408,27 +2210,157 @@ void hal_draw_text(const char* text, int16_t x, int16_t y, uint8_t color_id) {
     }
 }
 
+/* Optional hardware-capability state for desktop preview. */
+static int16_t hw_video_mode;
+static int16_t hw_layer_sx[4], hw_layer_sy[4];
+static int16_t hw_affine_sx[4] = {100, 100, 100, 100};
+static int16_t hw_affine_sy[4] = {100, 100, 100, 100};
+static int16_t hw_affine_angle[4], hw_affine_px[4], hw_affine_py[4];
+static uint8_t hw_hdma_type;
+static int16_t hw_hdma_p1, hw_hdma_p2;
+static uint8_t hw_blend_mode, hw_blend_alpha = 255;
+static uint8_t hw_mosaic_level;
+static int16_t hw_win_x1, hw_win_y1, hw_win_x2, hw_win_y2;
+static uint8_t hw_reverb_depth;
+
+void hal_set_video_mode(int16_t mode) { hw_video_mode = mode; }
+void hal_set_layer_scroll(uint8_t layer, int16_t scroll_x, int16_t scroll_y) {
+    if (layer < 4) { hw_layer_sx[layer] = scroll_x; hw_layer_sy[layer] = scroll_y; }
+}
+void hal_set_layer_affine(uint8_t layer, int16_t scale_x, int16_t scale_y,
+                          int16_t angle, int16_t pivot_x, int16_t pivot_y) {
+    if (layer < 4) {
+        hw_affine_sx[layer] = scale_x ? scale_x : 100;
+        hw_affine_sy[layer] = scale_y ? scale_y : 100;
+        hw_affine_angle[layer] = angle;
+        hw_affine_px[layer] = pivot_x;
+        hw_affine_py[layer] = pivot_y;
+    }
+}
+void hal_set_hdma_effect(uint8_t effect_type, int16_t param1, int16_t param2) {
+    hw_hdma_type = effect_type;
+    hw_hdma_p1 = param1;
+    hw_hdma_p2 = param2;
+}
+void hal_set_blend(uint8_t mode, uint8_t alpha) {
+    hw_blend_mode = mode;
+    hw_blend_alpha = alpha;
+}
+void hal_set_mosaic(uint8_t level) {
+    hw_mosaic_level = level > 15 ? 15 : level;
+}
+void hal_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    hw_win_x1 = x1; hw_win_y1 = y1; hw_win_x2 = x2; hw_win_y2 = y2;
+}
+void hal_set_reverb(uint8_t depth) { hw_reverb_depth = depth; }
+void hal_set_audio_pan(int16_t handle, int16_t pan) {
+    (void)handle; (void)pan;
+}
+
+void hal_draw_sprite_ex(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip,
+                        int16_t scale_x, int16_t scale_y, int16_t angle, uint8_t alpha) {
+    flush_instances();
+    float sx = (scale_x == 0 ? 100 : scale_x) / 100.0f;
+    float sy = (scale_y == 0 ? 100 : scale_y) / 100.0f;
+    Color tint = {255, 255, 255, alpha};
+    if (hw_blend_mode == 1 && hw_blend_alpha < alpha) tint.a = hw_blend_alpha;
+    if (hw_blend_mode == 4) { tint.r = 128; tint.g = 128; tint.b = 128; }
+
+    bool custom_blend = (hw_blend_mode == 2 || hw_blend_mode == 3);
+    if (hw_blend_mode == 2) BeginBlendMode(BLEND_ADDITIVE);
+    else if (hw_blend_mode == 3) BeginBlendMode(BLEND_SUBTRACT_COLORS);
+
+    if (sprite_id == 0 || sprite_id >= MAX_TEXTURES || !sprite_table[sprite_id].loaded) {
+        Color c = get_retro_color(sprite_id);
+        c.a = tint.a;
+        float w = 16.0f * (sx < 0 ? -sx : sx);
+        float h = 16.0f * (sy < 0 ? -sy : sy);
+        DrawRectanglePro((Rectangle){(float)x, (float)y, w, h},
+                         (Vector2){w * 0.5f, h * 0.5f}, (float)angle, c);
+    } else {
+        SpriteSlot* slot = &sprite_table[sprite_id];
+        if (ensure_sprite_texture(slot)) {
+            float w = (float)slot->width;
+            float h = (float)slot->height;
+            float dw = w * (sx < 0 ? -sx : sx);
+            float dh = h * (sy < 0 ? -sy : sy);
+            Rectangle src = {0.0f, 0.0f, (flip & 1) ? -w : w, (flip & 2) ? -h : h};
+            Rectangle dst = {(float)x, (float)y, dw, dh};
+            DrawTexturePro(slot->tex, src, dst, (Vector2){dw * 0.5f, dh * 0.5f},
+                           (float)angle, tint);
+        }
+    }
+    if (custom_blend) EndBlendMode();
+}
+
 void hal_end_frame(void) {
     flush_instances();
-    if (fade_alpha > 0.0f) {
+    /* Preview hardware window mask when enabled (non-empty rect). */
+    if (hw_win_x2 > hw_win_x1 && hw_win_y2 > hw_win_y1) {
+        Color mask = {0, 0, 0, 210};
+        if (hw_win_y1 > 0) DrawRectangle(0, 0, virtual_width, hw_win_y1, mask);
+        if (hw_win_y2 < virtual_height) DrawRectangle(0, hw_win_y2, virtual_width, virtual_height - hw_win_y2, mask);
+        if (hw_win_x1 > 0) DrawRectangle(0, hw_win_y1, hw_win_x1, hw_win_y2 - hw_win_y1, mask);
+        if (hw_win_x2 < virtual_width) DrawRectangle(hw_win_x2, hw_win_y1, virtual_width - hw_win_x2, hw_win_y2 - hw_win_y1, mask);
+    }
+    bool video_active = has_active_video();
+    if (fade_alpha > 0.0f && !video_active) {
         Color overlay = fade_color;
         overlay.a = (unsigned char)(fade_alpha < 255.0f ? fade_alpha : 255.0f);
         DrawRectangle(0, 0, virtual_width, virtual_height, overlay);
     }
-    if (!screen_target_ready) { EndDrawing(); return; }
+    if (!screen_target_ready) {
+        if (fade_alpha > 0.0f && video_active) {
+            Color overlay = fade_color;
+            overlay.a = (unsigned char)(fade_alpha < 255.0f ? fade_alpha : 255.0f);
+            DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), overlay);
+        }
+        EndDrawing();
+        return;
+    }
     EndTextureMode();
 
     BeginDrawing();
     ClearBackground(BLACK);
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+    if (video_active)
+        draw_video_fitted(active_video_id, sw, sh);
     float scale = sw / virtual_width < sh / virtual_height ? sw / virtual_width : sh / virtual_height;
     /* Prefer integer scaling for crisp pixels when the window is big enough. */
     if (scale >= 1.0f) scale = (float)(int)scale;
     float dw = virtual_width * scale, dh = virtual_height * scale;
+    if (hw_mosaic_level > 0) {
+        float block = (float)(hw_mosaic_level + 1);
+        float mw = virtual_width / block, mh = virtual_height / block;
+        if (mw < 1.0f) mw = 1.0f;
+        if (mh < 1.0f) mh = 1.0f;
+        for (int y = 0; y < (int)mh; y++) {
+            for (int x = 0; x < (int)mw; x++) {
+                float sx0 = x * block, sy0 = y * block;
+                DrawTexturePro(screen_target.texture,
+                               (Rectangle){sx0, (float)virtual_height - sy0 - block, 1.0f, -1.0f},
+                               (Rectangle){(sw - dw) * 0.5f + sx0 * scale, (sh - dh) * 0.5f + sy0 * scale,
+                                           block * scale, block * scale},
+                               (Vector2){0, 0}, 0.0f, WHITE);
+            }
+        }
+        if (fade_alpha > 0.0f && video_active) {
+            Color overlay = fade_color;
+            overlay.a = (unsigned char)(fade_alpha < 255.0f ? fade_alpha : 255.0f);
+            DrawRectangle(0, 0, (int)sw, (int)sh, overlay);
+        }
+        EndDrawing();
+        return;
+    }
     DrawTexturePro(screen_target.texture,
                    (Rectangle){0, 0, (float)virtual_width, -(float)virtual_height},
                    (Rectangle){(sw - dw) * 0.5f, (sh - dh) * 0.5f, dw, dh},
                    (Vector2){0, 0}, 0.0f, WHITE);
+    if (fade_alpha > 0.0f && video_active) {
+        Color overlay = fade_color;
+        overlay.a = (unsigned char)(fade_alpha < 255.0f ? fade_alpha : 255.0f);
+        DrawRectangle(0, 0, (int)sw, (int)sh, overlay);
+    }
     EndDrawing();
 }
 
@@ -1964,6 +2896,9 @@ bool hal_load_resource(uint16_t id, uint8_t type, const char* path) {
         case 2: return id < MAX_SOUNDS && (sound_table[id].loaded || hal_load_sound(id, path));
         case 5: return load_font_resource(id, path);
         case 6: return id < MAX_MUSIC && (music_table[id].loaded || hal_load_music(id, path));
+        case 9:
+            if (id == 0 || id >= MAX_TEXTURES || !path) return false;
+            return video_table[id].loaded || load_video_slot(id, path);
         case 3: {
             if (script_tileset_ready) return true;
             Image image = load_sprite_image(path);
@@ -1999,6 +2934,8 @@ void hal_unload_resource(uint16_t id, uint8_t type) {
         sound_table[id].handle = 0;
     } else if (type == 6 && id < MAX_MUSIC && music_table[id].loaded) {
         release_music_slot(&music_table[id]);
+    } else if (type == 9 && id < MAX_TEXTURES && video_table[id].loaded) {
+        release_video_slot(id);
     } else if (type == 5 && id < MAX_TEXTURES && font_table[id].loaded) {
         UnloadFont(font_table[id].font); font_table[id].loaded = false;
         if (active_font_id == id) active_font_id = 0;

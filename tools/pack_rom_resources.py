@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ASSET_TYPES = {"sprite": 1, "sound": 2, "tile": 3, "tiled": 4}
+ASSET_TYPES = {"sprite": 1, "sound": 2, "tile": 3, "tiled": 4, "video": 9}
 
 
 def find_assets(game_file, port=None):

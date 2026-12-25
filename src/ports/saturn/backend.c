@@ -14,7 +14,9 @@ static unsigned sound_half;
 static int16_t mix_buffer[8192];
 static void sound_service(void) {
     if (!sound_ready) return;
-    unsigned playing_half = ((SOUND_REG(0x408) >> 7) & 15) & 1;
+    /* SCSP CA (bits 10:7) counts in 4096-sample units, so bit 7 flips every
+     * 4096 samples (half of our 8192-sample looping ring buffer). */
+    unsigned playing_half = (SOUND_REG(0x408) >> 7) & 1u;
     if (playing_half == sound_half) return;
     unsigned refill_half = sound_half;
     sound_half = playing_half;
@@ -32,22 +34,19 @@ bool console_audio_platform_init(void) {
     for (unsigned slot = 0; slot < 32; slot++) SOUND_REG(slot*32) = 0x1000;
     volatile int16_t* destination = (volatile int16_t*)0x25a10000;
     for (unsigned i = 0; i < 8192; i++) destination[i] = 0;
-    SOUND_REG(0) = 0x21; /* 16-bit forward loop, SA=0x10000 */
-    SOUND_REG(2) = 0;
-    SOUND_REG(4) = 0;      /* start address (sample 0) */
-    SOUND_REG(6) = 0;      /* loop start */
-    SOUND_REG(8) = 8191;   /* loop end */
-    SOUND_REG(10) = 0;
-    SOUND_REG(12) = 0x100; /* attack rate */
-    SOUND_REG(14) = 0;     /* decay 1 */
-    SOUND_REG(16) = 0;     /* decay 2 */
-    SOUND_REG(18) = 0x1f;  /* sustain level */
-    SOUND_REG(20) = 0;     /* release rate */
-    SOUND_REG(22) = 0xe000; /* direct output, center pan, full level */
-    /* Pitch is a global slot register, not an envelope register. The old write
-       to 0x10 loaded a decay value and left the slot at pitch zero (silent). */
-    SOUND_REG(0x100) = 0x79ce; /* OCT=-1, FNS=462: approximately 32 kHz */
-    SOUND_REG(0x408) = 0; /* monitor slot zero */
+    SOUND_REG(0) = 0x21;    /* 16-bit forward loop, SA=0x10000 */
+    SOUND_REG(2) = 0;       /* SA low */
+    SOUND_REG(4) = 0;       /* LSA: loop start (sample 0) */
+    SOUND_REG(6) = 8191;    /* LEA: loop end (sample 8191) */
+    SOUND_REG(8) = 0x001f;  /* AR=31 (instant attack), D1R=0, D2R=0 */
+    SOUND_REG(10) = 0;      /* DL=0, RR=0 */
+    SOUND_REG(12) = 0x0100; /* SDIR=1 (direct output), TL=0 (full volume) */
+    SOUND_REG(14) = 0;      /* MDL/MDXSL/MDYSL=0 */
+    SOUND_REG(16) = 0x79ce; /* OCT=-1, FNS=462: approximately 32 kHz */
+    SOUND_REG(18) = 0;      /* LFO off */
+    SOUND_REG(20) = 0;      /* ISEL/IMXL=0 */
+    SOUND_REG(22) = 0xe000; /* DISDL=7 (max), DIPAN=0 (center) */
+    SOUND_REG(0x408) = 0;   /* monitor slot zero */
     sound_half = 0;
     sound_ready = true;
     SOUND_REG(0) = 0x1821;
@@ -259,3 +258,174 @@ uint8_t console_input_poll(void) {
 }
 uint16_t console_clock(void) { return vblanks; }
 uint16_t console_clock_hz(void) { return vdp2_tvmd_tv_standard_get() == VDP2_TVMD_TV_STANDARD_PAL ? 50 : 60; }
+
+/* Two 16 KiB (8-sector) read-ahead CD caches in uncached Low Work RAM
+ * (past bg_cache at 0x20200000..0x20225800) so sequential video reads and
+ * audio window reads do not thrash/re-seek each other on the CD drive.
+ * Called strictly from the main thread (never from VBlank sound_service ISR). */
+#include <string.h>
+#define SAT_CD_CACHE_SECTORS 16u
+#define SAT_CD_CACHE_BYTES   (SAT_CD_CACHE_SECTORS * CDFS_SECTOR_SIZE)
+static bool sat_cd_ready;
+static char sat_cd_name[16];
+static fad_t sat_cd_fad;
+static uint32_t sat_cd_size;
+typedef struct {
+    uint32_t base_lba;
+    uint32_t valid_bytes;
+    uint8_t* data;
+} SatCdCache;
+/* Placed at 0x2028C000 / 0x20294000 in uncached Low Work RAM (past
+ * bg_cache at 0x20200000..0x202257FF and map cache 0x20240000..0x2028AFFF). */
+static SatCdCache sat_cd_caches[2] = {
+    { 0xFFFFFFFFu, 0u, (uint8_t*)0x2028C000u },
+    { 0xFFFFFFFFu, 0u, (uint8_t*)0x20294000u },
+};
+
+#define SAT_CD_HIRQ 0x0008UL
+#define SAT_CD_CSCT 0x0004u
+#define SAT_CD_PEND 0x0010u
+/* Wait on HIRQ CSCT/PEND instead of spamming sector_number_get (0x5100),
+ * which starves Mednafen Saturn's SH-1 CD-Block CPU during seeks. */
+static int sat_cd_read_sectors(fad_t fad, uint8_t* dst, uint32_t bytes) {
+    uint32_t sectors = (bytes + CDFS_SECTOR_SIZE - 1u) / CDFS_SECTOR_SIZE;
+    int ret;
+    if ((ret = cd_block_cmd_selector_reset(0, 0)) != 0) return ret;
+    if ((ret = cd_block_cmd_cd_dev_connection_set(0)) != 0) return ret;
+    if ((ret = cd_block_cmd_disk_play(0, fad, (int32_t)sectors)) != 0) return ret;
+    uint32_t missing = bytes;
+    uint32_t spins = 0;
+    while (missing > 0) {
+        uint16_t hirq = MEMORY_READ(16, CD_BLOCK(SAT_CD_HIRQ));
+        if (!(hirq & (SAT_CD_CSCT | SAT_CD_PEND))) {
+            if (++spins > 0x200000u) return -1;
+            continue;
+        }
+        MEMORY_WRITE_AND(16, CD_BLOCK(SAT_CD_HIRQ), ~SAT_CD_CSCT);
+        uint32_t ready = cd_block_cmd_sector_number_get(0);
+        if (ready == 0) {
+            if (++spins > 0x200000u) return -1;
+            continue;
+        }
+        spins = 0;
+        uint32_t chunk = ready * CDFS_SECTOR_SIZE;
+        if (chunk > missing) chunk = missing;
+        if ((ret = cd_block_transfer_data(0, 0, dst, chunk)) != 0) return ret;
+        dst += chunk;
+        missing -= chunk;
+    }
+    return 0;
+}
+
+static uint32_t sat_rd32_le(const uint8_t* p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static bool sat_cd_open(const char* name) {
+    if (!name || !*name) return false;
+    if (sat_cd_ready && strcmp(sat_cd_name, name) == 0) return true;
+    static bool cdfs_started;
+    if (!cdfs_started) {
+        cd_block_init();
+        (void)cd_block_cmd_sector_length_set(SECTOR_LENGTH_2048);
+        cdfs_init();
+        cdfs_started = true;
+    }
+    sat_cd_ready = false;
+    sat_cd_caches[0].base_lba = sat_cd_caches[1].base_lba = 0xFFFFFFFFu;
+    sat_cd_caches[0].valid_bytes = sat_cd_caches[1].valid_bytes = 0u;
+    /* Read ISO9660 PVD + root directory directly via cd_block_sector_read
+     * (avoids Yaul cdfs_filelist_root_read assertions/hangs in YabaSanshiro). */
+    static uint8_t sec[CDFS_SECTOR_SIZE] __attribute__((aligned(4)));
+    if (cd_block_sector_read(LBA2FAD(16), sec) != 0) return false;
+    if (sec[0] != 1 || memcmp(sec + 1, "CD001", 5) != 0) return false;
+    uint32_t dir_lba = sat_rd32_le(sec + 156 + 2);
+    uint32_t dir_bytes = sat_rd32_le(sec + 156 + 10);
+    uint32_t dir_sectors = (dir_bytes + CDFS_SECTOR_SIZE - 1u) / CDFS_SECTOR_SIZE;
+    if (!dir_sectors || dir_sectors > 16u) return false;
+    for (uint32_t ds = 0; ds < dir_sectors; ds++) {
+        if (cd_block_sector_read(LBA2FAD(dir_lba + ds), sec) != 0) return false;
+        uint32_t pos = 0;
+        while (pos < CDFS_SECTOR_SIZE) {
+            uint8_t rec_len = sec[pos];
+            if (!rec_len) break;
+            if (pos + rec_len > CDFS_SECTOR_SIZE || rec_len < 34) break;
+            uint8_t flags = sec[pos + 25];
+            uint8_t id_len = sec[pos + 32];
+            if (!(flags & 2u) && id_len > 0 && pos + 33 + id_len <= CDFS_SECTOR_SIZE) {
+                char fname[32];
+                uint8_t copy = id_len < 31 ? id_len : 31;
+                memcpy(fname, sec + pos + 33, copy);
+                fname[copy] = '\0';
+                /* Strip ISO9660 version suffix ";1". */
+                char *semi = strchr(fname, ';');
+                if (semi) *semi = '\0';
+                size_t flen = strlen(fname);
+                if (flen > 0 && fname[flen - 1] == '.') fname[flen - 1] = '\0';
+                if (strcmp(fname, name) == 0) {
+                    size_t len = strlen(name);
+                    if (len >= sizeof(sat_cd_name)) len = sizeof(sat_cd_name) - 1;
+                    memcpy(sat_cd_name, name, len);
+                    sat_cd_name[len] = '\0';
+                    sat_cd_fad = LBA2FAD(sat_rd32_le(sec + pos + 2));
+                    sat_cd_size = sat_rd32_le(sec + pos + 10);
+                    sat_cd_ready = true;
+                    return true;
+                }
+            }
+            pos += rec_len;
+        }
+    }
+    return false;
+}
+
+unsigned macondo_saturn_file_size(const char* name) {
+    return sat_cd_open(name) ? sat_cd_size : 0u;
+}
+
+int macondo_saturn_read_range(const char* name, unsigned offset, void* buffer, unsigned size) {
+    uint8_t* dst = (uint8_t*)buffer;
+    if (!dst || !sat_cd_open(name)) return 0;
+    if (offset > sat_cd_size || size > sat_cd_size - offset) return 0;
+    /* Route audio region (< ~1 MiB) and video region (>= ~1 MiB) into separate
+     * 16 KiB read-ahead caches so alternating reads never evict each other. */
+    uint32_t total_sectors = (sat_cd_size + CDFS_SECTOR_SIZE - 1u) / CDFS_SECTOR_SIZE;
+    while (size > 0) {
+        uint32_t lba = offset / CDFS_SECTOR_SIZE;
+        SatCdCache* cache = NULL;
+        for (unsigned k = 0; k < 2u; k++) {
+            uint32_t end = sat_cd_caches[k].base_lba + (sat_cd_caches[k].valid_bytes / CDFS_SECTOR_SIZE);
+            if (sat_cd_caches[k].base_lba != 0xFFFFFFFFu && lba >= sat_cd_caches[k].base_lba && lba < end) {
+                cache = &sat_cd_caches[k];
+                break;
+            }
+        }
+        if (!cache) {
+            /* Align refills to SAT_CD_CACHE_SECTORS so backwards keyframe scans
+             * stay inside the cached block instead of missing on every frame. */
+            uint32_t aligned = lba & ~(SAT_CD_CACHE_SECTORS - 1u);
+            /* Evict whichever cache is farthest from aligned (keeps audio & video separate). */
+            uint32_t d0 = (sat_cd_caches[0].base_lba == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > sat_cd_caches[0].base_lba ? aligned - sat_cd_caches[0].base_lba : sat_cd_caches[0].base_lba - aligned);
+            uint32_t d1 = (sat_cd_caches[1].base_lba == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > sat_cd_caches[1].base_lba ? aligned - sat_cd_caches[1].base_lba : sat_cd_caches[1].base_lba - aligned);
+            cache = (d0 >= d1) ? &sat_cd_caches[0] : &sat_cd_caches[1];
+            uint32_t rem = total_sectors - aligned;
+            uint32_t want = rem < SAT_CD_CACHE_SECTORS ? rem : SAT_CD_CACHE_SECTORS;
+            uint32_t bytes = want * CDFS_SECTOR_SIZE;
+            if (sat_cd_read_sectors(sat_cd_fad + aligned, cache->data, bytes) != 0)
+                return 0;
+            cache->base_lba = aligned;
+            cache->valid_bytes = bytes;
+        }
+        uint32_t inner = offset - cache->base_lba * CDFS_SECTOR_SIZE;
+        uint32_t take = cache->valid_bytes - inner;
+        if (take > size) take = size;
+        memcpy(dst, cache->data + inner, take);
+        dst += take;
+        offset += take;
+        size -= take;
+    }
+    return 1;
+}

@@ -55,7 +55,8 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
     char buffer[7]; uint8_t n = 6; uint16_t magnitude;
     buffer[n] = 0; magnitude = value < 0 ? (uint16_t)(-(int32_t)value) : (uint16_t)value;
     do { buffer[--n] = '0' + magnitude % 10; magnitude /= 10; } while (magnitude);
-    if (value < 0) buffer[--n] = '-'; maco_draw_text(buffer + n, x, y);
+    if (value < 0) buffer[--n] = '-';
+    maco_draw_text(buffer + n, x, y);
 }
 void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { (void)r; (void)g; (void)b; }
 void maco_set_mode(int16_t width, int16_t height) { (void)width; (void)height; }
@@ -76,7 +77,8 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (level >= MACO_MAP_COUNT) level = 0;
     cells = maco_maps[level];
     w = gen_map_w(level);
-    if (x < 0 || x >= (int16_t)(w << 4) || y >= 240) return 1; if (y < 0) return 0;
+    if (x < 0 || x >= (int16_t)(w << 4) || y >= 240) return 1;
+    if (y < 0) return 0;
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active) {
         int cell = ((uint16_t)y >> 4) * 40 + ((uint16_t)x >> 4);
@@ -109,16 +111,23 @@ void plat_begin_frame(void) {
        bit7 pen button. The red button acts as A, the pen as B and Start. */
     uint8_t p = (uint8_t)~*(volatile uint8_t *)0x800003;
     uint16_t b = 0;
-    if (p & 0x01) b |= BUTTON_UP; if (p & 0x02) b |= BUTTON_DOWN;
-    if (p & 0x04) b |= BUTTON_LEFT; if (p & 0x08) b |= BUTTON_RIGHT;
-    if (p & 0x10) b |= BUTTON_A; if (p & 0x80) b |= BUTTON_B | BUTTON_START;
+    if (p & 0x01) b |= BUTTON_UP;
+    if (p & 0x02) b |= BUTTON_DOWN;
+    if (p & 0x04) b |= BUTTON_LEFT;
+    if (p & 0x08) b |= BUTTON_RIGHT;
+    if (p & 0x10) b |= BUTTON_A;
+    if (p & 0x80) b |= BUTTON_B | BUTTON_START;
 #else
     uint16_t b = JOY_readJoypad(JOY_1);
 #endif
     previous = keys; keys = 0;
-    if (b & BUTTON_LEFT) keys |= 1; if (b & BUTTON_RIGHT) keys |= 2;
-    if (b & BUTTON_UP) keys |= 4; if (b & BUTTON_DOWN) keys |= 8;
-    if (b & BUTTON_A) keys |= 16; if (b & (BUTTON_B | BUTTON_C)) keys |= 32; if (b & BUTTON_START) keys |= 64;
+    if (b & BUTTON_LEFT) keys |= 1;
+    if (b & BUTTON_RIGHT) keys |= 2;
+    if (b & BUTTON_UP) keys |= 4;
+    if (b & BUTTON_DOWN) keys |= 8;
+    if (b & BUTTON_A) keys |= 16;
+    if (b & (BUTTON_B | BUTTON_C)) keys |= 32;
+    if (b & BUTTON_START) keys |= 64;
     pressed = keys & ~previous; sprite_count = 0; memset(texts, 0, sizeof(texts));
 }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
@@ -215,4 +224,58 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
     }
     audio_tick(); SYS_doVBlankProcess();
 }
+/* Hardware capability hooks (Genesis VDP: scroll, window, shadow/highlight) */
+void maco_gen_set_video_mode(int16_t mode) {
+    if (mode == 3) VDP_setScreenWidth320();
+    else VDP_setScreenWidth320();
+}
+void maco_gen_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    if (layer == 0) {
+        VDP_setHorizontalScroll(BG_A, -sx);
+        VDP_setVerticalScroll(BG_A, sy);
+    } else if (layer == 1) {
+        VDP_setHorizontalScroll(BG_B, -sx);
+        VDP_setVerticalScroll(BG_B, sy);
+    }
+}
+void maco_gen_set_blend(uint8_t mode, uint8_t alpha) {
+    (void)alpha;
+    VDP_setHilightShadow(mode == 4 ? TRUE : FALSE);
+}
+void maco_gen_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    if (x2 > x1 && y2 > y1) {
+        VDP_setWindowHPos(FALSE, (uint16_t)(x1 >> 3));
+        VDP_setWindowVPos(FALSE, (uint16_t)(y1 >> 3));
+    } else {
+        VDP_setWindowHPos(FALSE, 0);
+        VDP_setWindowVPos(FALSE, 0);
+    }
+}
+
+static int16_t gen_hscroll_line[224];
+
+void maco_gen_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
+    static const int8_t wave[8] = {0, 2, 4, 2, 0, -2, -4, -2};
+    if (type == 0) {
+        VDP_setScrollingMode(HSCROLL_PLANE, VSCROLL_PLANE);
+        return;
+    }
+    VDP_setScrollingMode(HSCROLL_LINE, VSCROLL_PLANE);
+    if (type == 1) {
+        /* FX_RASTER_WAVE: sine-like per-scanline horizontal scroll */
+        int16_t amp = p2 > 0 ? p2 : 1;
+        for (uint16_t y = 0; y < 224; y++) {
+            gen_hscroll_line[y] = (int16_t)(-(p1 + (wave[((y >> 3) + (uint16_t)(p1 >> 2)) & 7] * amp) / 4));
+        }
+        VDP_setHorizontalScrollLine(BG_A, 0, gen_hscroll_line, 224, CPU);
+    } else if (type == 4) {
+        /* FX_SPLIT_SCROLL: fixed top HUD band, scrolled playfield below */
+        uint16_t split = (uint16_t)(p2 > 0 && p2 < 200 ? p2 : 32);
+        for (uint16_t y = 0; y < 224; y++) {
+            gen_hscroll_line[y] = y < split ? 0 : (int16_t)(-p1);
+        }
+        VDP_setHorizontalScrollLine(BG_A, 0, gen_hscroll_line, 224, CPU);
+    }
+}
+
 int main(bool hardReset) { (void)hardReset; maco_run(); return 0; }

@@ -14,6 +14,9 @@
 #include "../common/console_backend.h"
 #include "../common/console_assets.h"
 #include "../common/raster.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 #include "../../hal/hal_gfx.h"
 #include "maco_rt.h"
 #include "game_console_font.h"
@@ -36,6 +39,11 @@
 #define PAD_DATA    (*(volatile uint16_t *)0x80000040u)
 
 static uint8_t fb[FB_BYTES];
+#ifdef MACONDO_HAS_VIDEO
+#define PCFX_VID_W 160u
+#define PCFX_VID_H 120u
+static uint16_t pcfx_vid_buf[PCFX_VID_W * PCFX_VID_H];
+#endif
 static uint16_t frame_clock;
 /* Two 256x256 8-bit bitmaps in KRAM page 0: CG address 0 and 32 (units of
  * 1024 halfwords).  The frame is uploaded into the hidden one and BG0 is
@@ -57,6 +65,200 @@ static inline void king_w32(unsigned reg, uint32_t value) {
 static inline void king_select(unsigned reg) {
     *(volatile uint16_t *)0x80000600u = (uint16_t)reg;
 }
+
+static inline uint16_t king_r16(unsigned reg) {
+    *(volatile uint16_t *)0x80000600u = (uint16_t)reg;
+    return KING_DATA16;
+}
+
+#ifdef MACONDO_HAS_VIDEO
+/* HuC6272 (KING) SCSI CD-ROM PIO streaming reader with dual 16-sector cache. */
+#define KING_SCSI_DATA   0x00u
+#define KING_SCSI_ICR    0x01u
+#define KING_SCSI_MODE   0x02u
+#define KING_SCSI_TCR    0x03u
+#define KING_SCSI_STATUS 0x04u
+#define KING_SCSI_BUSST  0x05u
+#define KING_SCSI_INDATA 0x06u
+#define KING_SCSI_DMA    0x07u
+
+#define KICR_BUS  0x01u
+#define KICR_ATN  0x02u
+#define KICR_SEL  0x04u
+#define KICR_ACK  0x10u
+#define KICR_RST  0x80u
+
+#define KST_SEL   0x02u
+#define KST_IO    0x04u
+#define KST_CD    0x08u
+#define KST_MSG   0x10u
+#define KST_REQ   0x20u
+#define KST_BSY   0x40u
+#define KST_RST   0x80u
+
+#define PCFX_CD_SECTORS 16u
+#define PCFX_CD_BYTES   (PCFX_CD_SECTORS * 2048u)
+
+static uint8_t pcfx_cd_buf[2][PCFX_CD_BYTES];
+static uint32_t pcfx_cd_base[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu };
+static uint32_t pcfx_cd_valid[2];
+static uint8_t pcfx_disc_probed;
+static uint32_t pcfx_video_lba;
+static uint32_t pcfx_video_size;
+
+static uint32_t pcfx_rd32le(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int pcfx_scsi_wait_req(uint16_t *st_out) {
+    for (unsigned guard = 0; guard < 500000u; guard++) {
+        uint16_t st = king_r16(KING_SCSI_STATUS);
+        if (st & KST_REQ) { *st_out = st; return 1; }
+        if (!(st & KST_BSY)) { *st_out = st; return 0; }
+    }
+    *st_out = king_r16(KING_SCSI_STATUS);
+    return -1;
+}
+
+static int pcfx_scsi_read_sectors(uint32_t lba, uint32_t count, uint8_t *dst) {
+    uint8_t cdb[10];
+    uint32_t bytes = count * 2048u;
+    uint32_t got = 0;
+    unsigned cmd_idx = 0;
+    uint8_t scsi_status = 0xFFu;
+    uint16_t st;
+    if (!count || !dst) return 0;
+    cdb[0] = 0x28u; /* READ (10) */
+    cdb[1] = 0x00u;
+    cdb[2] = (uint8_t)(lba >> 24);
+    cdb[3] = (uint8_t)(lba >> 16);
+    cdb[4] = (uint8_t)(lba >> 8);
+    cdb[5] = (uint8_t)lba;
+    cdb[6] = 0x00u;
+    cdb[7] = (uint8_t)(count >> 8);
+    cdb[8] = (uint8_t)count;
+    cdb[9] = 0x00u;
+
+    /* Wait for bus free (or clear stale handshake). */
+    king_w16(KING_SCSI_MODE, 0x00u);
+    king_w16(KING_SCSI_ICR, 0x00u);
+    king_w16(KING_SCSI_TCR, 0x00u);
+    for (unsigned guard = 0; guard < 200000u; guard++) {
+        if (!(king_r16(KING_SCSI_STATUS) & KST_BSY)) break;
+    }
+
+    /* Select target 0 (PC-FX CD-ROM drive). */
+    king_w16(KING_SCSI_DATA, 0x01u);
+    king_w16(KING_SCSI_ICR, KICR_BUS | KICR_SEL);
+    st = 0;
+    for (unsigned guard = 0; guard < 200000u; guard++) {
+        st = king_r16(KING_SCSI_STATUS);
+        if (st & KST_BSY) break;
+    }
+    king_w16(KING_SCSI_ICR, 0x00u);
+    if (!(st & KST_BSY)) return 0;
+
+    for (unsigned steps = 0; steps < bytes + 64u; steps++) {
+        int r = pcfx_scsi_wait_req(&st);
+        if (r == 0) break; /* bus free -> transaction complete */
+        if (r < 0) {
+            king_w16(KING_SCSI_ICR, 0x00u);
+            return 0;
+        }
+        unsigned phase = (st >> 2) & 7u; /* bits 4..2 = MSG, C/D, I/O */
+        king_w16(KING_SCSI_TCR, (uint16_t)phase);
+        if (phase == 2u) { /* COMMAND */
+            uint8_t outb = cmd_idx < 10u ? cdb[cmd_idx++] : 0u;
+            king_w16(KING_SCSI_DATA, outb);
+            king_w16(KING_SCSI_ICR, KICR_BUS);
+            king_w16(KING_SCSI_ICR, KICR_BUS | KICR_ACK);
+            for (unsigned g = 0; g < 50000u && (king_r16(KING_SCSI_STATUS) & KST_REQ); g++) { }
+            king_w16(KING_SCSI_ICR, 0x00u);
+        } else if (phase == 1u) { /* DATA IN */
+            uint8_t b = (uint8_t)king_r16(KING_SCSI_DATA);
+            if (got < bytes) dst[got++] = b;
+            king_w16(KING_SCSI_ICR, KICR_ACK);
+            for (unsigned g = 0; g < 50000u && (king_r16(KING_SCSI_STATUS) & KST_REQ); g++) { }
+            king_w16(KING_SCSI_ICR, 0x00u);
+        } else if (phase == 3u) { /* STATUS */
+            scsi_status = (uint8_t)king_r16(KING_SCSI_DATA);
+            king_w16(KING_SCSI_ICR, KICR_ACK);
+            for (unsigned g = 0; g < 50000u && (king_r16(KING_SCSI_STATUS) & KST_REQ); g++) { }
+            king_w16(KING_SCSI_ICR, 0x00u);
+        } else if (phase == 7u) { /* MESSAGE IN */
+            (void)king_r16(KING_SCSI_DATA);
+            king_w16(KING_SCSI_ICR, KICR_ACK);
+            for (unsigned g = 0; g < 50000u && (king_r16(KING_SCSI_STATUS) & KST_REQ); g++) { }
+            king_w16(KING_SCSI_ICR, 0x00u);
+        } else {
+            king_w16(KING_SCSI_DATA, 0u);
+            king_w16(KING_SCSI_ICR, KICR_BUS | KICR_ACK);
+            for (unsigned g = 0; g < 50000u && (king_r16(KING_SCSI_STATUS) & KST_REQ); g++) { }
+            king_w16(KING_SCSI_ICR, 0x00u);
+        }
+    }
+    return scsi_status == 0u && got == bytes;
+}
+
+static void pcfx_probe_video(void) {
+    if (pcfx_disc_probed) return;
+    pcfx_disc_probed = 1u;
+    if (!pcfx_scsi_read_sectors(1u, 1u, pcfx_cd_buf[0])) return;
+    if (pcfx_cd_buf[0][0x80] == 'M' && pcfx_cd_buf[0][0x81] == 'V' &&
+        pcfx_cd_buf[0][0x82] == 'D' && pcfx_cd_buf[0][0x83] == '1') {
+        pcfx_video_lba = pcfx_rd32le(pcfx_cd_buf[0] + 0x84u);
+        pcfx_video_size = pcfx_rd32le(pcfx_cd_buf[0] + 0x88u);
+    }
+}
+
+int macondo_pcfx_read_range(const char *name, unsigned offset, void *buffer, unsigned size) {
+    uint8_t *dst = (uint8_t *)buffer;
+    (void)name;
+    if (!dst) return 0;
+    pcfx_probe_video();
+    if (!pcfx_video_lba || !pcfx_video_size) return 0;
+    if (offset > pcfx_video_size || size > pcfx_video_size - offset) return 0;
+    uint32_t total_lbas = pcfx_video_lba + ((pcfx_video_size + 2047u) / 2048u);
+    while (size > 0u) {
+        uint32_t lba = pcfx_video_lba + (offset / 2048u);
+        int slot = -1;
+        for (int k = 0; k < 2; k++) {
+            if (pcfx_cd_base[k] != 0xFFFFFFFFu &&
+                lba >= pcfx_cd_base[k] &&
+                lba < pcfx_cd_base[k] + (pcfx_cd_valid[k] / 2048u)) {
+                slot = k;
+                break;
+            }
+        }
+        if (slot < 0) {
+            uint32_t aligned = lba & ~(PCFX_CD_SECTORS - 1u);
+            if (aligned < pcfx_video_lba) aligned = pcfx_video_lba;
+            uint32_t d0 = (pcfx_cd_base[0] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > pcfx_cd_base[0] ? aligned - pcfx_cd_base[0] : pcfx_cd_base[0] - aligned);
+            uint32_t d1 = (pcfx_cd_base[1] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > pcfx_cd_base[1] ? aligned - pcfx_cd_base[1] : pcfx_cd_base[1] - aligned);
+            slot = (d0 >= d1) ? 0 : 1;
+            uint32_t rem = total_lbas > aligned ? total_lbas - aligned : 0u;
+            uint32_t want = rem < PCFX_CD_SECTORS ? rem : PCFX_CD_SECTORS;
+            if (!want || !pcfx_scsi_read_sectors(aligned, want, pcfx_cd_buf[slot])) {
+                pcfx_cd_base[slot] = 0xFFFFFFFFu;
+                pcfx_cd_valid[slot] = 0u;
+                return 0;
+            }
+            pcfx_cd_base[slot] = aligned;
+            pcfx_cd_valid[slot] = want * 2048u;
+        }
+        uint32_t inner = (pcfx_video_lba * 2048u + offset) - pcfx_cd_base[slot] * 2048u;
+        uint32_t take = pcfx_cd_valid[slot] - inner;
+        if (take > size) take = size;
+        for (uint32_t i = 0; i < take; i++) dst[i] = pcfx_cd_buf[slot][inner + i];
+        dst += take;
+        offset += take;
+        size -= take;
+    }
+    return 1;
+}
+#endif
 
 static inline void vce_w16(unsigned reg, uint16_t value) {
     VCE_INDEX = (uint16_t)reg;
@@ -103,6 +305,17 @@ static void upload_framebuffer(uint8_t buffer) {
         *dst = (uint16_t)((p0 << 8) | p1);
     }
 }
+
+void pcfx_kram_write_halfwords(uint32_t kram_hw_addr, const uint16_t *src, unsigned count) {
+    king_w32(0x0D, kram_hw_addr | (1u << 18));
+    king_select(0x0E);
+    volatile uint16_t *dst = &KING_DATA16;
+    for (unsigned i = 0; i < count; i++) *dst = src[i];
+}
+
+void pcfx_king_write16(unsigned reg, uint16_t value) { king_w16(reg, value); }
+void pcfx_king_write32(unsigned reg, uint32_t value) { king_w32(reg, value); }
+uint16_t pcfx_king_read16(unsigned reg) { return king_r16(reg); }
 
 static void video_hw_init(void) {
     /* Stop display while setting up and clear leftover BIOS VCE state. */
@@ -256,7 +469,46 @@ void console_video_overlay(uint8_t red, uint8_t green, uint8_t blue, uint8_t alp
     (void)red; (void)green; (void)blue; (void)alpha;
 }
 
+static uint8_t vid_hud_uploaded;
+
 void console_video_present(void) {
+#ifdef MACONDO_HAS_VIDEO
+    if (macondo_video_is_active()) {
+        unsigned x0 = (PCFX_W - PCFX_VID_W) / 2u;
+        unsigned y0 = (PCFX_H - PCFX_VID_H) / 2u;
+        for (unsigned y = 0; y < PCFX_VID_H; y++) {
+            const uint16_t *src = pcfx_vid_buf + y * PCFX_VID_W;
+            uint8_t *dst = fb + (y0 + y) * PCFX_W + x0;
+            for (unsigned x = 0; x < PCFX_VID_W; x++) {
+                uint16_t p = src[x];
+                dst[x] = p ? rgb555_to_index(p) : 0;
+            }
+        }
+        /* Upload full frame only twice to seed both KRAM buffers with HUD,
+         * then upload only the 120 video rows for ~2x faster streaming. */
+        uint8_t hidden = (uint8_t)(shown_buffer ^ 1u);
+        if (vid_hud_uploaded < 2u) {
+            upload_framebuffer(hidden);
+            vid_hud_uploaded++;
+        } else {
+            uint32_t base = (uint32_t)hidden * KRAM_BUFFER_CG * 1024u + (y0 * (PCFX_W / 2u));
+            king_w32(0x0D, base | (1u << 18));
+            king_select(0x0E);
+            volatile uint16_t *dst = &KING_DATA16;
+            const uint8_t *rowp = fb + y0 * PCFX_W;
+            for (unsigned i = 0; i < (PCFX_VID_H * PCFX_W) / 2u; i++) {
+                unsigned p0 = rowp[i * 2u];
+                unsigned p1 = rowp[i * 2u + 1u];
+                *dst = (uint16_t)((p0 << 8) | p1);
+            }
+        }
+        wait_vblank();
+        show_buffer(hidden);
+        frame_clock++;
+        return;
+    }
+    vid_hud_uploaded = 0u;
+#endif
     uint8_t hidden = (uint8_t)(shown_buffer ^ 1u);
     upload_framebuffer(hidden);
     wait_vblank();
@@ -300,8 +552,13 @@ uint16_t console_clock(void) { return frame_clock; }
 uint16_t console_clock_hz(void) { return 60u; }
 
 ConsoleCanvas console_video_canvas(void) {
+#ifdef MACONDO_HAS_VIDEO
+    ConsoleCanvas canvas = {pcfx_vid_buf, PCFX_VID_W, PCFX_VID_H, PCFX_VID_W, CONSOLE_RGBA5551};
+    return canvas;
+#else
     ConsoleCanvas canvas = {0, 0, 0, 0, 0};
     return canvas;
+#endif
 }
 
 int main(void) {

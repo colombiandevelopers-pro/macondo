@@ -66,10 +66,12 @@ void maco_array_store(uint16_t base, uint16_t length, int16_t offset, int16_t va
 }
 
 static const int16_t enemy_positions[2][2] = {{190, 420}, {160, 430}};
+#if !defined(MACO_ENABLE_LEGACY_COINS) || MACO_ENABLE_LEGACY_COINS
 static const int16_t coin_positions[2][3][2] = {
     {{112, 200}, {300, 136}, {520, 200}},
     {{96, 200}, {256, 120}, {500, 136}}
 };
+#endif
 
 static uint8_t has_tiled(void) {
     uint8_t res_index;
@@ -739,6 +741,7 @@ void maco_clear_scene(uint8_t s) {
     maco_overlay_clear();
 #endif
     maco_clear_background();
+    maco_stop_video(0);
     plat_clear_scene();
 }
 #endif
@@ -800,6 +803,7 @@ void maco_resource_unloaded(uint8_t id, uint8_t type) {
             if (maco_background_ids[i] == id) maco_background_ids[i] = 0;
     }
     if (type == 6) plat_stop_music_if(id);
+    if (type == 9) maco_stop_video(id);
 }
 #endif
 
@@ -947,9 +951,13 @@ uint16_t maco_sprite_limit(void) {
 static void render_frame(void) {
     uint8_t i, tiled = has_tiled(), res, submitted;
 #if !defined(MACONDO_NATIVE_CDI)
-    uint8_t act, typ;
+    uint8_t act;
+#ifdef MACO_TILED_SPRITE_Y_OFFSET
+    uint8_t typ;
+    const uint8_t *pt = maco_type;
+#endif
     int16_t p0v, p1v, p2v, flipv;
-    const uint8_t *pa = maco_active, *pt = maco_type;
+    const uint8_t *pa = maco_active;
     const int16_t *pf = maco_p3;
     const int16_t *p0 = maco_p0, *p1 = maco_p1, *p2 = maco_p2;
 #endif
@@ -971,8 +979,11 @@ static void render_frame(void) {
     }
 #ifdef MACONDO_NATIVE_POKEMINI
     (void)i; (void)res; (void)submitted; (void)x; (void)y; (void)g;
-    (void)act; (void)typ; (void)flipv; (void)p0v; (void)p1v; (void)p2v;
-    (void)pa; (void)pt; (void)pf; (void)p0; (void)p1; (void)p2;
+    (void)act; (void)flipv; (void)p0v; (void)p1v; (void)p2v;
+    (void)pa; (void)pf; (void)p0; (void)p1; (void)p2;
+#ifdef MACO_TILED_SPRITE_Y_OFFSET
+    (void)typ; (void)pt;
+#endif
     pm_queue_sprites(scroll_x, (int16_t)tiled);
 #elif defined(MACONDO_NATIVE_CDI)
     /* The CD-i xcc 68K compiler miscompiles the parallel pointer walk below
@@ -1000,7 +1011,10 @@ static void render_frame(void) {
     }
 #else
     for (i = 0; i < maco_pool_count; ++i) {
-        act = *pa++; typ = *pt++; flipv = *pf++;
+        act = *pa++; flipv = *pf++;
+#ifdef MACO_TILED_SPRITE_Y_OFFSET
+        typ = *pt++;
+#endif
         p0v = *p0++; p1v = *p1++; p2v = *p2++;
         if (!act) continue;
         g = p2v;

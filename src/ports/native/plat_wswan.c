@@ -127,7 +127,10 @@ static void clear_text_entry(const Text *t) {
 static void draw_texts(void) {
     uint8_t i;
     static const uint16_t p10[4] = {10000, 1000, 100, 10};
-    for (i = text_count; i < shown_count; ++i) clear_text_entry(&shown[i]);
+    /* Restore every previous text cell before drawing the new list: the text
+       queues can shift indices between frames (intro cards -> HUD), and
+       clearing an old entry by index after drawing new ones erased the score. */
+    for (i = 0; i < shown_count; ++i) clear_text_entry(&shown[i]);
     for (i = 0; i < text_count; ++i) {
         Text *t = &texts[i];
         uint8_t col = t->x < 0 ? 0 : (uint8_t)(t->x >> 3);
@@ -137,13 +140,6 @@ static void draw_texts(void) {
         const char __far *s = t->text;
         uint8_t pad = 0;
         if (row >= CELL_H) { t->length = 0; shown[i] = *t; continue; }
-        if (!text_force && i < shown_count &&
-            t->text == shown[i].text && t->value == shown[i].value &&
-            t->x == shown[i].x && t->y == shown[i].y && t->is_int == shown[i].is_int) {
-            t->length = shown[i].length;
-            continue;
-        }
-        if (i < shown_count && shown[i].length) clear_text_entry(&shown[i]);
         if (t->is_int) {
             uint16_t v = (uint16_t)(t->value < 0 ? -t->value : t->value);
             uint8_t n = 0, k, started = 0;
@@ -427,6 +423,35 @@ uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (maco_pressed & (1u <<
 #endif
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+
+/* Hardware capability hooks (WonderSwan: dual-layer scroll, window, stereo pan). */
+void maco_ws_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    if (layer == 0) {
+        outportb(WS_SCR1_SCRL_X_PORT, (uint8_t)sx);
+        outportb(WS_SCR1_SCRL_Y_PORT, (uint8_t)sy);
+    } else if (layer == 1) {
+        outportb(WS_SCR2_SCRL_X_PORT, (uint8_t)sx);
+        outportb(WS_SCR2_SCRL_Y_PORT, (uint8_t)sy);
+    }
+}
+void maco_ws_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    if (x2 > x1 && y2 > y1) {
+        outportb(WS_SCR2_WIN_X1_PORT, (uint8_t)(x1 < 0 ? 0 : x1 > 224 ? 224 : x1));
+        outportb(WS_SCR2_WIN_Y1_PORT, (uint8_t)(y1 < 0 ? 0 : y1 > 144 ? 144 : y1));
+        outportb(WS_SCR2_WIN_X2_PORT, (uint8_t)(x2 < 0 ? 0 : x2 > 224 ? 224 : x2));
+        outportb(WS_SCR2_WIN_Y2_PORT, (uint8_t)(y2 < 0 ? 0 : y2 > 144 ? 144 : y2));
+        outportw(WS_DISPLAY_CTRL_PORT, inportw(WS_DISPLAY_CTRL_PORT) | WS_DISPLAY_CTRL_SCR2_WIN_INSIDE);
+    } else {
+        outportw(WS_DISPLAY_CTRL_PORT, inportw(WS_DISPLAY_CTRL_PORT) & ~WS_DISPLAY_CTRL_SCR2_WIN_INSIDE);
+    }
+}
+void maco_ws_set_audio_pan(int16_t handle, int16_t pan) {
+    int16_t p = pan < -100 ? -100 : pan > 100 ? 100 : pan;
+    uint8_t l = (uint8_t)((100 - p) * 15 / 200);
+    uint8_t r = (uint8_t)((100 + p) * 15 / 200);
+    (void)handle;
+    outportb(WS_SOUND_VOL_CH1_PORT, (uint8_t)((l << 4) | r));
+}
 
 void main(void) { maco_run(); }
 

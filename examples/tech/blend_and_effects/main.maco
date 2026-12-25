@@ -1,0 +1,178 @@
+// Tech demo: Hardware blending / color math, mosaic transitions, and window
+// clipping / spotlight masks. Guarded with #if MACONDO_HAS_* flags and scaled
+// to MACONDO_SCREEN_W / MACONDO_SCREEN_H so it runs cleanly on handhelds too.
+
+#define SPR_FLAME 1
+#define SPR_BUBBLE 2
+#define SPR_CRYSTAL 3
+#define BG_TESTCARD 4
+
+#if MACONDO_HAS_BACKGROUND
+ASSET sprite BG_TESTCARD "assets/test_card.bmp";
+#endif
+ASSET sprite SPR_FLAME "assets/flame.bmp";
+ASSET sprite SPR_BUBBLE "assets/bubble.bmp";
+ASSET sprite SPR_CRYSTAL "assets/crystal.bmp";
+
+int blend_mode = 1; // BLEND_ALPHA (matches WORLD initial set_blend)
+int blend_alpha = 180;
+int draw_alpha = 180;
+int mosaic = 0;
+int window_on = 0;
+int phase = 0;
+int bob = 0;
+int cx = 0;
+int cy = 0;
+int spread = 0;
+
+ENTITY EffectsDemo {
+    ON_CREATE {
+        cx = MACONDO_SCREEN_W / 2;
+        cy = MACONDO_SCREEN_H * 5 / 8;
+        spread = MACONDO_SCREEN_W / 7;
+        x = cx;
+        y = cy;
+#if !MACONDO_HAS_SPRITE_EX
+        graph = SPR_FLAME;
+#endif
+    }
+
+    ON_UPDATE {
+        phase += 4;
+        if (phase >= 360) {
+            phase = 0;
+        }
+#if MACONDO_HAS_MATH
+        bob = sin(phase) * 8 / 1000;
+#endif
+
+        // Cycle blend mode (NONE, ALPHA, ADD, SUB, SHADOW)
+        if (key_pressed(BUTTON_A)) {
+            blend_mode += 1;
+            if (blend_mode > BLEND_SHADOW) {
+                blend_mode = BLEND_NONE;
+            }
+#if MACONDO_HAS_BLEND
+            set_blend(blend_mode, blend_alpha);
+#endif
+        }
+
+        // Adjust blend alpha with UP / DOWN
+        if (key_down(BUTTON_UP) && blend_alpha < 255) {
+            blend_alpha += 3;
+            if (blend_alpha > 255) {
+                blend_alpha = 255;
+            }
+#if MACONDO_HAS_BLEND
+            set_blend(blend_mode, blend_alpha);
+#endif
+        }
+        if (key_down(BUTTON_DOWN) && blend_alpha > 40) {
+            blend_alpha -= 3;
+            if (blend_alpha < 40) {
+                blend_alpha = 40;
+            }
+#if MACONDO_HAS_BLEND
+            set_blend(blend_mode, blend_alpha);
+#endif
+        }
+
+        // Adjust mosaic block size with LEFT / RIGHT
+        if (key_pressed(BUTTON_RIGHT) && mosaic < 12) {
+            mosaic += 1;
+#if MACONDO_HAS_MOSAIC
+            set_mosaic(mosaic);
+#endif
+        }
+        if (key_pressed(BUTTON_LEFT) && mosaic > 0) {
+            mosaic -= 1;
+#if MACONDO_HAS_MOSAIC
+            set_mosaic(mosaic);
+#endif
+        }
+
+        // Toggle spotlight / clip window with B button
+        if (key_pressed(BUTTON_B)) {
+            if (window_on == 0) {
+                window_on = 1;
+#if MACONDO_HAS_WINDOW
+                set_window(MACONDO_SCREEN_W / 5, MACONDO_SCREEN_H / 5, MACONDO_SCREEN_W * 4 / 5, MACONDO_SCREEN_H * 4 / 5);
+#endif
+            } else {
+                window_on = 0;
+#if MACONDO_HAS_WINDOW
+                set_window(0, 0, 0, 0);
+#endif
+            }
+        }
+
+        // Reset all effects with START
+        if (key_pressed(BUTTON_START)) {
+            blend_mode = BLEND_ALPHA;
+            blend_alpha = 180;
+            mosaic = 0;
+            window_on = 0;
+#if MACONDO_HAS_BLEND
+            set_blend(blend_mode, blend_alpha);
+#endif
+#if MACONDO_HAS_MOSAIC
+            set_mosaic(0);
+#endif
+#if MACONDO_HAS_WINDOW
+            set_window(0, 0, 0, 0);
+#endif
+        }
+
+        if (blend_mode == BLEND_NONE) {
+            draw_alpha = 255;
+        } else {
+            draw_alpha = blend_alpha;
+        }
+
+#if MACONDO_HAS_SPRITE_EX
+        draw_sprite_ex(SPR_FLAME, cx - spread, cy + bob, 0, 160, 160, 0, draw_alpha);
+        draw_sprite_ex(SPR_BUBBLE, cx, cy - bob, 0, 160, 160, 0, draw_alpha);
+        draw_sprite_ex(SPR_CRYSTAL, cx + spread, cy + bob, 0, 160, 160, 0, draw_alpha);
+#endif
+
+#if MACONDO_SCREEN_W < 240
+        draw_text("TECH: EFFECTS", 8, 8);
+        draw_text("A:BL B:WN L/R:MZ", 8, 22);
+#else
+        draw_text("TECH: BLEND AND EFFECTS", 8, 8);
+        draw_text("A:BLEND B:WIN U/D:A L/R:MOS", 8, 22);
+#endif
+        draw_text("BLEND:", 8, 42);
+        if (blend_mode == BLEND_NONE) {
+            draw_text("NONE", 64, 42);
+        }
+        if (blend_mode == BLEND_ALPHA) {
+            draw_text("ALPHA", 64, 42);
+        }
+        if (blend_mode == BLEND_ADD) {
+            draw_text("ADD", 64, 42);
+        }
+        if (blend_mode == BLEND_SUB) {
+            draw_text("SUB", 64, 42);
+        }
+        if (blend_mode == BLEND_SHADOW) {
+            draw_text("SHADOW", 64, 42);
+        }
+        draw_text("ALPHA:", 8, 56);
+        draw_var(draw_alpha, 64, 56);
+        draw_text("MOSAIC:", 8, 70);
+        draw_var(mosaic, 64, 70);
+        draw_text("WIN:", 8, 84);
+        draw_var(window_on, 64, 84);
+    }
+}
+
+WORLD {
+#if MACONDO_HAS_BACKGROUND
+    draw_background(BG_TESTCARD);
+#endif
+#if MACONDO_HAS_BLEND
+    set_blend(BLEND_ALPHA, 180);
+#endif
+    spawn(EffectsDemo, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H * 5 / 8);
+}

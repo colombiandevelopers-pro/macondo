@@ -154,6 +154,26 @@ void console_raster_image(ConsoleCanvas c, const ConsoleImage* image, uint16_t s
         }
     }
 }
+void console_raster_clear(ConsoleCanvas c, uint8_t red, uint8_t green, uint8_t blue) {
+    if (!c.pixels) return;
+    if (c.format != CONSOLE_RGBA5551 && c.format != CONSOLE_RGB565 &&
+        c.format != CONSOLE_BGR555 && c.format != CONSOLE_RBG556 &&
+        c.format != CONSOLE_GRB555) return;
+    uint16_t canonical = (uint16_t)(((red >> 3) << 11) | ((green >> 3) << 6) |
+                                    ((blue >> 3) << 1) | 1u);
+    uint16_t color = encode(canonical, c.format);
+    uint32_t pair = color ? ((uint32_t)color | ((uint32_t)color << 16)) : 0u;
+    for (unsigned y = 0; y < c.height; y++) {
+        RASTER_AUDIO_PUMP(y);
+        uint16_t *row = c.pixels + y * c.stride;
+        unsigned x = 0;
+        if (!(((uintptr_t)row) & 3u)) {
+            uint32_t *row32 = (uint32_t *)(void *)row;
+            for (; x + 2 <= c.width; x += 2) *row32++ = pair;
+        }
+        for (; x < c.width; x++) row[x] = color;
+    }
+}
 void console_raster_overlay(ConsoleCanvas c, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) {
     if (!alpha || !c.pixels) return;
     /* Division per pixel makes the 68000 unusably slow. Build 96 entries once

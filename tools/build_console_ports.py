@@ -58,6 +58,7 @@ def prepare(config, port, source, pcode, project, native=False):
     originals = {'main.c': 'src/ports/common/main.c', 'hal.c': 'src/ports/common/hal_console.c',
                  'backend.c': f'src/ports/{port}/backend.c',
                  'raster.c': 'src/ports/common/raster.c', 'audio.c': 'src/ports/common/audio.c',
+                 'video.c': 'src/ports/common/video.c',
                  'save.c': 'src/ports/common/save.c', 'storage.c': f'src/ports/{port}/storage.c'}
     array_cells = 0
     array_budget = 0
@@ -69,6 +70,7 @@ def prepare(config, port, source, pcode, project, native=False):
         if port in ('dreamcast', 'n64', 'saturn'):
             caps.add('background')
             caps.add('script_map')
+            caps.add('video')
         entities = 32
         array_budget = 512 if port == 'neogeo' else 4096
         code, _, translator = generate(data, port, caps, entities,
@@ -78,13 +80,33 @@ def prepare(config, port, source, pcode, project, native=False):
         (project / 'maco_config.h').write_text(
             f'#pragma once\n#define MACO_MAX_ENTITIES {entities}\n#define MACONDO_ARRAY_CELLS {array_cells}\n'
             '#define MACO_USE_STRINGS 1\n'
-            f'#define MACO_SCRIPT_MAP {1 if port in ("dreamcast", "saturn", "n64") and translator.uses_script_map else 0}\n' + feature_defines(translator),
+            f'#define MACO_SCRIPT_MAP {1 if port in ("dreamcast", "saturn", "n64") and translator.uses_script_map else 0}\n'
+            '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+            '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+            '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+            '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+            '#define MACO_HAS_HW_SPRITE_EX 1\n'
+            '#define MACO_HAS_HW_BLEND 1\n'
+            '#define MACO_HAS_HW_MOSAIC 1\n'
+            '#define MACO_HAS_HW_WINDOW 1\n'
+            '#define MACO_HAS_HW_REVERB 1\n'
+            '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+            '#define maco_set_video_mode maco_console_set_video_mode\n'
+            '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+            '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+            '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+            '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+            '#define maco_set_blend maco_console_set_blend\n'
+            '#define maco_set_mosaic maco_console_set_mosaic\n'
+            '#define maco_set_window maco_console_set_window\n'
+            '#define maco_set_reverb maco_console_set_reverb\n'
+            '#define maco_set_audio_pan maco_console_set_audio_pan\n' + feature_defines(translator),
             encoding='ascii')
         originals = {'main.c': ('src/ports/dreamcast/main_native.c' if port == 'dreamcast' else 'src/ports/native/plat_console.c'),
                      'core.c': 'src/ports/native/maco_core.c',
                      'plat.c': ('src/ports/native/plat_console.c' if port == 'dreamcast' else 'src/ports/native/plat_console.c'),
                      'backend.c': f'src/ports/{port}/backend.c', 'raster.c': 'src/ports/common/raster.c',
-                     'audio.c': 'src/ports/common/audio.c',
+                     'audio.c': 'src/ports/common/audio.c', 'video.c': 'src/ports/common/video.c',
                      'save.c': 'src/ports/common/save.c', 'storage.c': f'src/ports/{port}/storage.c'}
     if port=='neogeo':
         originals['audio.c']='src/ports/neogeo/audio.c'
@@ -114,18 +136,20 @@ def prepare(config, port, source, pcode, project, native=False):
         makefile = project / 'Makefile'
         text = makefile.read_text()
         text = text.replace('KOS_CFLAGS += -O2 -std=gnu99 -I.',
-                            'KOS_CFLAGS += -O2 -std=gnu99 -I. -I' +
+                            'KOS_CFLAGS += -O2 -std=gnu99 -I. -DMACONDO_HAS_VIDEO -I' +
                             (config.root / 'src/ports/native').as_posix() + ' -I' +
                             (config.root / 'src/ports/common').as_posix())
+        text = text.replace('OBJECTS := main.o core.o game.o plat.o backend.o raster.o audio.o save.o storage.o',
+                            'OBJECTS := main.o core.o game.o plat.o backend.o raster.o audio.o video.o save.o storage.o')
         makefile.write_text(text, encoding='utf-8')
     if native and port == 'saturn':
-        (project / 'Makefile').write_text('# Generated Saturn native-AOT Makefile\n# VM/P-code sources are not linked.\ninclude $(YAUL_INSTALL_ROOT)/share/build.pre.mk\nSH_PROGRAM:= macondo\nSH_BUILD_DIR:= build\nSH_SRCS:= src/main.c src/core.c src/game.c src/backend.c src/raster.c src/audio.c src/save.c src/storage.c\nSH_CFLAGS+= -O2 -std=gnu99 -ffunction-sections -fdata-sections -I. -DMACONDO_NATIVE_AOT -DMACONDO_NATIVE_SATURN -DMACONDO_DISABLE_FILE_PCODE -DMACONDO_TARGET_PORT=8\nIP_TITLE:= Macondo Native\nIP_VERSION:= V1.000\nIP_RELEASE_DATE:= 20261204\nIP_AREAS:= JTUBKAEL\nIP_PERIPHERALS:= JAMKST\nIP_MASTER_STACK_ADDR:= 0x06004000\nIP_SLAVE_STACK_ADDR:= 0x06001E00\nIP_1ST_READ_ADDR:= 0x06004000\nIP_1ST_READ_SIZE:= 0\ninclude $(YAUL_INSTALL_ROOT)/share/build.post.iso-cue.mk\n', encoding='utf-8')
+        (project / 'Makefile').write_text('# Generated Saturn native-AOT Makefile\n# VM/P-code sources are not linked.\ninclude $(YAUL_INSTALL_ROOT)/share/build.pre.mk\nSH_PROGRAM:= macondo\nSH_BUILD_DIR:= build\nSH_SRCS:= src/main.c src/core.c src/game.c src/backend.c src/raster.c src/audio.c src/video.c src/save.c src/storage.c\nSH_CFLAGS+= -O3 -std=gnu99 -ffunction-sections -fdata-sections -I. -DMACONDO_NATIVE_AOT -DMACONDO_NATIVE_SATURN -DMACONDO_CONSOLE_PCM -DMACONDO_CONSOLE_SAVE -DMACONDO_HAS_VIDEO -DMACONDO_DISABLE_FILE_PCODE -DMACONDO_TARGET_PORT=8\nIP_TITLE:= Macondo Native\nIP_VERSION:= V1.000\nIP_RELEASE_DATE:= 20261204\nIP_AREAS:= JTUBKAEL\nIP_PERIPHERALS:= JAMKST\nIP_MASTER_STACK_ADDR:= 0x06004000\nIP_SLAVE_STACK_ADDR:= 0x06001E00\nIP_1ST_READ_ADDR:= 0x06004000\nIP_1ST_READ_SIZE:= 0\ninclude $(YAUL_INSTALL_ROOT)/share/build.post.iso-cue.mk\n', encoding='utf-8')
         text = (project / 'Makefile').read_text()
         text = text.replace('src/main.c src/hal.c src/backend.c src/vm.c src/pcode_memory.c src/raster.c src/audio.c src/save.c src/storage.c',
-                            'src/main.c src/core.c src/game.c src/backend.c src/raster.c src/audio.c src/save.c src/storage.c')
+                            'src/main.c src/core.c src/game.c src/backend.c src/raster.c src/audio.c src/video.c src/save.c src/storage.c')
         text = text.replace('IP_TITLE:= Macondo VM', 'IP_TITLE:= Macondo Native')
-        text = text.replace('SH_CFLAGS+= -O2', 'SH_CFLAGS+= -DMACONDO_NATIVE_AOT -DMACONDO_NATIVE_SATURN -I' +
-                            (config.root / 'src/ports/native').as_posix() + ' -I' + (config.root / 'src/ports/common').as_posix() + '\nSH_CFLAGS+= -O2')
+        text = text.replace('SH_CFLAGS+= -O3', 'SH_CFLAGS+= -DMACONDO_NATIVE_AOT -DMACONDO_NATIVE_SATURN -DMACONDO_HAS_VIDEO -I' +
+                            (config.root / 'src/ports/native').as_posix() + ' -I' + (config.root / 'src/ports/common').as_posix() + '\nSH_CFLAGS+= -O3')
         (project / 'Makefile').write_text(text, encoding='utf-8')
     variables = {'PYTHON': Path(sys.executable), 'ENGINE_ROOT': config.root, 'MACO_CONFIG': config.path,
                  'GAME_SOURCE': source, 'PROJECT_ROOT': project}
@@ -140,7 +164,8 @@ def prepare(config, port, source, pcode, project, native=False):
     if resources['unsupported_audio']:
         print(f'Warning: {port} audio conversion is unavailable; {len(resources["unsupported_audio"])} audio assets will report not loaded.')
     manifest = {'port': port, 'stage': 'native AOT' if native else 'VM with disc resources' if port == 'dreamcast' else 'native VM with ROM graphics', 'source': str(source),
-                'asset_storage': 'disc' if port == 'dreamcast' else 'rom',
+                'asset_storage': resources.get('asset_storage', 'disc' if port == 'dreamcast' else 'rom'),
+                'video_bytes': resources.get('video_bytes', 0), 'video_count': resources.get('video_count', 0),
                 'runtime': 'native-aot' if native else 'vm', 'vm': not native,
                 'engine_root': str(config.root), 'pcode_bytes': 0 if native else len(data), 'entities': entities if native else 128,
                 'assets': True, 'audio': True, 'persistence': True, 'save_id': f'{save_id:08x}',
@@ -158,6 +183,8 @@ def definitions(port):
             '-DMACONDO_DISABLE_FILE_PCODE', f'-DMACONDO_TARGET_PORT={PORTS[port]["id"]}']
     if port in ('dreamcast', 'n64', 'saturn', 'jaguar'):
         args.append('-DMACONDO_CONSOLE_PCM')
+    if port in ('dreamcast', 'n64', 'saturn'):
+        args.append('-DMACONDO_HAS_VIDEO')
     if port == 'neogeo':
         args.append('-DMACONDO_NEOGEO')
     if port == 'jaguar':
@@ -170,7 +197,9 @@ def source_names(project):
     if manifest.get('runtime') != 'native-aot':
         return ('main', 'hal', 'backend', 'vm', 'pcode_memory', 'raster', 'audio', 'save', 'storage')
     if manifest.get('port') == 'dreamcast':
-        return ('main', 'core', 'game', 'plat', 'backend', 'raster', 'audio', 'save', 'storage')
+        return ('main', 'core', 'game', 'plat', 'backend', 'raster', 'audio', 'video', 'save', 'storage')
+    if manifest.get('port') in ('dreamcast', 'saturn', 'n64'):
+        return ('main', 'core', 'game', 'backend', 'raster', 'audio', 'video', 'save', 'storage')
     return ('main', 'core', 'game', 'backend', 'raster', 'audio', 'save', 'storage')
 
 
@@ -236,6 +265,33 @@ def build_n64(config, project, output, run):
         # The bridge is the first .boot contribution, before the SDK _start.
         struct.pack_into('>I', image, 8, 0x80000400)
         struct.pack_into('>I', image, 16, raw.stat().st_size)
+        # Append cartridge-ROM video archive ("MVAR") after raw payload so large
+        # full-length MVID v2 streams never consume N64 RDRAM.
+        vid_files = sorted(project.glob('video_*.bin'))
+        if vid_files:
+            table_off = (0x1000 + raw.stat().st_size + 255) & ~255
+            if len(image) < table_off:
+                image.extend(b'\x00' * (table_off - len(image)))
+            elif len(image) > table_off:
+                # Never truncate existing image bytes; align past current end.
+                table_off = (len(image) + 255) & ~255
+                image.extend(b'\x00' * (table_off - len(image)))
+            header_size = 8 + 16 * len(vid_files)
+            payload_off = (table_off + header_size + 15) & ~15
+            table = bytearray(struct.pack('>4sI', b'MVAR', len(vid_files)))
+            blobs = bytearray(b'\x00' * (payload_off - (table_off + header_size)))
+            cursor = payload_off
+            for vf in vid_files:
+                vid_id = int(vf.stem.split('_', 1)[1])
+                vdata = vf.read_bytes()
+                table.extend(struct.pack('>IIII', vid_id, cursor, len(vdata), 0))
+                blobs.extend(vdata)
+                pad = (-len(vdata)) % 16
+                if pad:
+                    blobs.extend(b'\x00' * pad)
+                cursor += len(vdata) + pad
+            image.extend(table)
+            image.extend(blobs)
         rom.write_bytes(image)
     else:
         raise ValueError('N64 normal exports must use native AOT; VM ROM generation is disabled.')

@@ -182,7 +182,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             f'{_xsdk_docker_image()!r} for Xbox 360 builds')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'xbox360', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:
@@ -229,7 +229,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
         port_dir = ROOT / 'src/ports/xbox360'
         sources = [
             build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
-            common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'save.c',
+            common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'video.c', common / 'save.c',
             port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
             port_dir / 'plat_xbox360.c',
         ]
@@ -249,7 +249,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             '-mcpu=cell', '-fno-pic', '-O2', '-std=gnu17', '-Wall', '-Wextra',
             '-fno-strict-aliasing',
             '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_XBOX360', '-DMACONDO_CONSOLE_SAVE',
-            '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_DISABLE_PERSISTENCE',
+            '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_HAS_VIDEO', '-DMACONDO_DISABLE_PERSISTENCE',
             '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=55',
             *['-I' + mapped(path) for path in include_dirs],
         ]
@@ -280,24 +280,32 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             gcc_inc_dir = gcc_lib_dir / 'include'
             llvm_flags = [
                 '--target=powerpc-unknown-elf', '-mcpu=970', '-m32', '-mbig-endian',
-                '-fno-pic', '-O2', '-fno-optimize-sibling-calls',
+                '-fno-pic', '-fno-optimize-sibling-calls',
                 '-fno-vectorize', '-fno-slp-vectorize',
                 '-std=gnu17', '-Wall', '-Wextra', '-fno-strict-aliasing',
                 '-ffreestanding', '-nostdinc',
                 '-isystem', str(gcc_inc_dir),
                 '-isystem', str(xsdk_inc_dir),
                 '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_XBOX360', '-DMACONDO_CONSOLE_SAVE',
-                '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_DISABLE_PERSISTENCE',
+                '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_HAS_VIDEO', '-DMACONDO_DISABLE_PERSISTENCE',
                 '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=55',
                 '-include', str(compat_h),
                 *['-I' + str(path) for path in include_dirs],
             ]
+            # Keep backend.c and runtime sources at -O2 (clang -O0 on backend.c
+            # passes a null front buffer to VdSwap in Xenia), while compiling
+            # common/video.c and common/raster.c at -O0 to avoid LLVM PPC mcrf
+            # emissions (unimplemented in Xenia) and the pl_mpeg -O1+ crash.
             llvm_objs = []
             for index, source in enumerate(sources):
                 obj = build_dir / f'x360-{index}.o'
                 llvm_objs.append(str(obj))
+                opt_flag = (
+                    '-O0' if source.parent == common and source.name in ('video.c', 'raster.c')
+                    else '-O2'
+                )
                 result = subprocess.run(
-                    [str(clang), *llvm_flags, '-c', str(source), '-o', str(obj)],
+                    [str(clang), *llvm_flags, opt_flag, '-c', str(source), '-o', str(obj)],
                     cwd=build_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 if result.returncode:
                     raise ValueError(
@@ -410,7 +418,7 @@ def build_pc88_d88(output_d88: Path, source_path: Path | None = None,
     env['PATH'] = str(z88dk_dir / 'bin') + os.pathsep + env.get('PATH', '')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     with tempfile.TemporaryDirectory(prefix='.maco-pc88-', dir=output_d88.parent) as temporary:
         build_dir = Path(temporary)
         program = parse_pcode(pcode_bytes)
@@ -570,7 +578,7 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
     env['PATH'] = str(djgpp_dir / 'bin') + os.pathsep + env.get('PATH', '')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     with tempfile.TemporaryDirectory(prefix='.maco-fmtowns-', dir=output_iso.parent) as temporary:
         build_dir = Path(temporary)
         program = parse_pcode(pcode_bytes)
@@ -613,6 +621,9 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
                  '-fno-pic', '-fno-pie', '-fno-asynchronous-unwind-tables',
                  '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_FMTOWNS', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
+                 '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
+                 '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
                  '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
                  '-DMACONDO_TARGET_PORT=57',
                  '-I' + str(common / 'freestanding'), '-I' + str(build_dir),
@@ -626,15 +637,21 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
             port_dir / 'audio.c',
             port_dir / 'storage.c',
             common / 'raster.c',
+            common / 'video.c',
             common / 'save.c',
             common / 'freestanding/memory.c',
         ]
         objects = []
         for index, source in enumerate(sources):
             obj = build_dir / f'fmt-{index}.o'
-            subprocess.run([str(gcc), *flags, '-c', str(source), '-o', str(obj)],
-                           cwd=build_dir, env=env, check=True,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            src_flags = [*flags, '-O3'] if source.name in ('video.c', 'audio.c', 'backend.c') else flags
+            c_res = subprocess.run([str(gcc), *src_flags, '-c', str(source), '-o', str(obj)],
+                                   cwd=build_dir, env=env,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if c_res.returncode:
+                raise ValueError(f'FM Towns compile failed for {source.name}:\n' +
+                                 c_res.stderr.decode('utf-8', 'replace') +
+                                 c_res.stdout.decode('utf-8', 'replace'))
             objects.append(obj)
         elf = build_dir / 'payload.elf'
         link_result = subprocess.run([str(ld), '-T', str(port_dir / 'link.ld'), '-o', str(elf), *map(str, objects)],
@@ -655,8 +672,14 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
             raise ValueError(f'FM Towns payload is too large ({len(payload)} bytes)')
 
         iso = build_dir / 'game.iso'
+        iso_files = ['PAYLOAD.BIN']
+        cd_dir = build_dir / 'cd'
+        if cd_dir.is_dir():
+            for vf in sorted(cd_dir.glob('V*.BIN')):
+                shutil.copy2(vf, build_dir / vf.name)
+                iso_files.append(vf.name)
         subprocess.run([str(xorriso), '--norock', '-iso-level', '1', '-pad', '-N',
-                        '-V', 'MACONDO', '-o', str(iso), 'PAYLOAD.BIN'],
+                        '-V', 'MACONDO', '-o', str(iso), *iso_files],
                        cwd=build_dir, env=env, check=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         payload_lba, payload_size = _iso9660_find_file(iso, 'PAYLOAD.BIN')
@@ -767,7 +790,7 @@ def _build_cdi_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
                          'or MACONDO_CDI_MASTER')
     source_path = Path(source_path).resolve()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'cdi', caps, 32,
                                          max_array_cells=1024)
     if translator.uses_script_map:

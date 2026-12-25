@@ -1,0 +1,253 @@
+// Combined hardware showcase: exercises every optional Macondo graphics and
+// audio capability together in one portable script.
+// Every call is guarded with #if MACONDO_HAS_* so the exact same source builds
+// cleanly on desktop and on consoles with partial or no hardware support.
+
+#define SPR_SHIP 1
+#define SPR_DRONE 2
+#define SPR_STAR 3
+#define BG_CIRCUIT 4
+#define SFX_CHIME 1
+#define MUSIC_THEME 1
+
+#if MACONDO_SNES
+ASSET sprite BG_CIRCUIT "assets/circuit_snes.bmp";
+#elif MACONDO_HAS_BACKGROUND
+ASSET sprite BG_CIRCUIT "assets/circuit.bmp";
+#endif
+ASSET sprite SPR_SHIP "assets/ship.bmp";
+ASSET sprite SPR_DRONE "assets/drone.bmp";
+ASSET sprite SPR_STAR "assets/star.bmp";
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_CHIME "assets/chime.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#else
+ASSET sound SFX_CHIME "assets/chime.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+int mode = 7;          // VIDEO_MODE_MODE7
+int fx = 2;            // FX_MODE7_ROAD
+int blend_mode = 1;    // BLEND_ALPHA
+int mosaic = 0;
+int window_on = 0;
+int scroll_x = 0;
+int angle = 0;
+int scale = 110;
+int reverb = 64;
+int pan = 0;
+int sound_handle = 0; // 0 targets all voices; portable where play_sound handles are unsupported
+int chime_timer = 0;
+int cx = 0;
+int cy = 0;
+int min_x = 0;
+int max_x = 0;
+int max_dx = 1;
+int dx = 0;
+int dy = 0;
+
+ENTITY Showcase {
+    ON_CREATE {
+        cx = MACONDO_SCREEN_W / 2;
+        cy = MACONDO_SCREEN_H * 8 / 15;
+        min_x = 24;
+        max_x = MACONDO_SCREEN_W - 24;
+        max_dx = cx - min_x;
+        if (max_dx < 1) {
+            max_dx = 1;
+        }
+        x = cx;
+        y = cy;
+#if !MACONDO_HAS_SPRITE_EX
+        graph = SPR_SHIP;
+#endif
+#if MACONDO_HAS_VIDEO_MODES
+        set_video_mode(mode);
+#endif
+#if MACONDO_HAS_HDMA_EFFECTS
+        set_hdma_effect(fx, 0, 12);
+#endif
+#if MACONDO_HAS_BLEND
+        set_blend(blend_mode, 192);
+#endif
+#if MACONDO_HAS_REVERB
+        set_reverb(reverb);
+#endif
+    }
+
+    ON_UPDATE {
+        scroll_x += 2;
+        angle += 2;
+        if (angle >= 360) {
+            angle = 0;
+        }
+
+        // Cycle HDMA scanline effect with A
+        if (key_pressed(BUTTON_A)) {
+            fx += 1;
+            if (fx > FX_SPLIT_SCROLL) {
+                fx = FX_NONE;
+            }
+#if MACONDO_HAS_HDMA_EFFECTS
+            if (fx == FX_NONE) {
+                set_hdma_effect(FX_NONE, 0, 0);
+            } else {
+                set_hdma_effect(fx, scroll_x, 12);
+            }
+#endif
+        }
+
+        // Cycle blend mode independently with B
+        if (key_pressed(BUTTON_B)) {
+            blend_mode += 1;
+            if (blend_mode > BLEND_SHADOW) {
+                blend_mode = BLEND_NONE;
+            }
+#if MACONDO_HAS_BLEND
+            set_blend(blend_mode, 192);
+#endif
+        }
+
+        // Toggle spotlight window with START
+        if (key_pressed(BUTTON_START)) {
+            if (window_on == 0) {
+                window_on = 1;
+            } else {
+                window_on = 0;
+            }
+#if MACONDO_HAS_WINDOW
+            if (window_on == 1) {
+                set_window(MACONDO_SCREEN_W / 6, MACONDO_SCREEN_H / 7, MACONDO_SCREEN_W * 5 / 6, MACONDO_SCREEN_H * 6 / 7);
+            } else {
+                set_window(0, 0, 0, 0);
+            }
+#endif
+        }
+
+        // Cycle hardware mosaic level with SELECT
+        if (key_pressed(BUTTON_SELECT)) {
+            mosaic += 1;
+            if (mosaic > 4) {
+                mosaic = 0;
+            }
+#if MACONDO_HAS_MOSAIC
+            set_mosaic(mosaic);
+#endif
+        }
+
+        // Move player + stereo pan left/right
+        if (key_down(BUTTON_LEFT) && x > min_x) {
+            x -= 2;
+            pan = (x - cx) * 100 / max_dx;
+#if MACONDO_HAS_AUDIO_PAN
+            set_audio_pan(sound_handle, pan);
+#endif
+        }
+        if (key_down(BUTTON_RIGHT) && x < max_x) {
+            x += 2;
+            pan = (x - cx) * 100 / max_dx;
+#if MACONDO_HAS_AUDIO_PAN
+            set_audio_pan(sound_handle, pan);
+#endif
+        }
+
+        // Adjust affine zoom + reverb depth up/down
+        if (key_down(BUTTON_UP) && scale < 220) {
+            scale += 2;
+            if (reverb < 250) {
+                reverb += 4;
+            }
+#if MACONDO_HAS_REVERB
+            set_reverb(reverb);
+#endif
+        }
+        if (key_down(BUTTON_DOWN) && scale > 50) {
+            scale -= 2;
+            if (reverb > 0) {
+                reverb -= 4;
+            }
+#if MACONDO_HAS_REVERB
+            set_reverb(reverb);
+#endif
+        }
+
+#if MACONDO_HAS_VIDEO_MODES
+        set_layer_scroll(0, scroll_x, 0);
+        set_layer_scroll(1, scroll_x / 2, 0);
+        set_layer_scroll(2, scroll_x / 4, 0);
+#endif
+#if MACONDO_HAS_AFFINE_BG
+        set_layer_affine(0, scale, scale, angle, cx, MACONDO_SCREEN_H / 2);
+#endif
+#if MACONDO_HAS_MOSAIC
+        set_mosaic(mosaic);
+#endif
+#if MACONDO_HAS_HDMA_EFFECTS
+        if (fx != FX_NONE) {
+            set_hdma_effect(fx, scroll_x, 12);
+        }
+#endif
+
+        // A small chime and two orbiting drones make the audio/pan and affine
+        // controls easy to verify without extra input.
+        chime_timer += 1;
+        if (chime_timer >= 90) {
+            chime_timer = 0;
+            play_sound(SFX_CHIME);
+#if MACONDO_HAS_AUDIO_PAN
+            set_audio_pan(sound_handle, pan);
+#endif
+        }
+#if MACONDO_HAS_MATH
+        dx = cos(angle) * 34 / 1000;
+        dy = sin(angle) * 24 / 1000;
+#else
+        if (angle < 180) {
+            dx = 28 - angle * 56 / 180;
+            dy = 16;
+        } else {
+            dx = -28 + (angle - 180) * 56 / 180;
+            dy = -16;
+        }
+#endif
+#if MACONDO_HAS_SPRITE_EX
+        draw_sprite_ex(SPR_SHIP, x, y, 0, scale, scale, angle, 220);
+        draw_sprite_ex(SPR_DRONE, x + dx, y + dy, 0, 85, 85, angle, 255);
+        draw_sprite_ex(SPR_DRONE, x - dx, y - dy, 0, 85, 85, 360 - angle, 255);
+        draw_sprite_ex(SPR_STAR, MACONDO_SCREEN_W - 44, MACONDO_SCREEN_H / 3, 0, 130, 130, 360 - angle, 255);
+#endif
+
+#if MACONDO_SCREEN_W < 240
+        draw_text("TECH: SHOWCASE", 8, 8);
+        draw_text("A:FX B:BL ST:WIN", 8, 22);
+#else
+        draw_text("TECH: COMBINED SHOWCASE", 8, 8);
+        draw_text("A:FX B:BLEND ST:WIN ARROWS", 8, 22);
+#endif
+        draw_text("FX:", 8, 42);
+        draw_var(fx, 48, 42);
+        draw_text("BL:", 8, 56);
+        draw_var(blend_mode, 48, 56);
+        draw_text("WIN:", 8, 70);
+        draw_var(window_on, 48, 70);
+        draw_text("PAN:", 8, 84);
+        draw_var(pan, 48, 84);
+        draw_text("REV:", 8, 98);
+        draw_var(reverb, 48, 98);
+    }
+}
+
+WORLD {
+#if MACONDO_HAS_BACKGROUND
+    draw_background(BG_CIRCUIT);
+#endif
+    play_music(MUSIC_THEME);
+#if MACONDO_HAS_REVERB
+    set_reverb(reverb);
+#endif
+    play_sound(SFX_CHIME);
+#if MACONDO_HAS_AUDIO_PAN
+    set_audio_pan(sound_handle, pan);
+#endif
+    spawn(Showcase, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H * 8 / 15);
+}

@@ -14,6 +14,11 @@
 #include "../common/console_backend.h"
 #include "../common/raster.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include <malloc.h>
+#include <stdlib.h>
+#include "../common/video.h"
+#endif
 
 PSP_MODULE_INFO("Macondo", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -37,6 +42,9 @@ typedef struct {
 } PspVertex;
 
 static uint16_t frame_pixels[PSP_TEX_W * PSP_TEX_H] __attribute__((aligned(64)));
+#ifdef MACONDO_HAS_VIDEO
+static uint16_t *video_tex;
+#endif
 static unsigned int __attribute__((aligned(16))) gu_list[262144];
 static bool video_ready;
 static bool audio_ready;
@@ -115,12 +123,19 @@ void console_video_init(void) {
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
     memset(frame_pixels, 0, sizeof(frame_pixels));
     video_ready = true;
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_set_direct(1);
+#endif
 }
 
 void console_video_shutdown(void) {
     if (!video_ready) return;
     sceGuDisplay(GU_FALSE);
     sceGuTerm();
+#ifdef MACONDO_HAS_VIDEO
+    free(video_tex);
+    video_tex = NULL;
+#endif
     video_ready = false;
 }
 
@@ -142,13 +157,66 @@ void console_video_present(void) {
     /* PSP 16-bit formats keep red in the low bits (BGR order), so GU_PSM_5551
      * matches the A1B5G5R5 pixels produced for CONSOLE_BGR555. */
     sceGuTexMode(GU_PSM_5551, 0, 0, 0);
+    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    bool hud_overlay = false;
+#ifdef MACONDO_HAS_VIDEO
+    {
+        const uint16_t *vp = NULL;
+        uint16_t vw = 0, vh = 0;
+        uint8_t vfmt = 0;
+        if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+            vfmt == CONSOLE_BGR555 && vw && vh) {
+            if (!video_tex)
+                video_tex = (uint16_t *)memalign(64, 512u * 512u * sizeof(uint16_t));
+            if (video_tex) {
+                uint16_t cw = vw <= 512u ? vw : 512u;
+                uint16_t ch = vh <= 512u ? vh : 512u;
+                unsigned y;
+                for (y = 0; y < ch; y++)
+                    memcpy(video_tex + y * 512u, vp + (size_t)y * vw, (size_t)cw * sizeof(uint16_t));
+                sceKernelDcacheWritebackRange(video_tex, 512u * ch * sizeof(uint16_t));
+                int dx, dy, dw, dh;
+                if (cw <= PSP_SCREEN_W && ch <= PSP_SCREEN_H) {
+                    dw = cw; dh = ch;
+                    dx = (PSP_SCREEN_W - dw) / 2;
+                    dy = (PSP_SCREEN_H - dh) / 2;
+                    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+                } else {
+                    dw = PSP_SCREEN_W;
+                    dh = (int)(((unsigned)ch * PSP_SCREEN_W) / cw);
+                    if (dh > PSP_SCREEN_H) {
+                        dh = PSP_SCREEN_H;
+                        dw = (int)(((unsigned)cw * PSP_SCREEN_H) / ch);
+                    }
+                    dx = (PSP_SCREEN_W - dw) / 2;
+                    dy = (PSP_SCREEN_H - dh) / 2;
+                    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+                }
+                PspVertex *vtx = (PspVertex *)sceGuGetMemory(2 * sizeof(PspVertex));
+                sceGuTexImage(0, 512, 512, 512, video_tex);
+                sceGuTexFlush();
+                vtx[0].u = 0; vtx[0].v = 0; vtx[0].color = 0xffffffffu;
+                vtx[0].x = (short)dx; vtx[0].y = (short)dy; vtx[0].z = 0;
+                vtx[1].u = cw; vtx[1].v = ch; vtx[1].color = 0xffffffffu;
+                vtx[1].x = (short)(dx + dw); vtx[1].y = (short)(dy + dh); vtx[1].z = 0;
+                sceGuDrawArray(GU_SPRITES,
+                               GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D,
+                               2, NULL, vtx);
+                hud_overlay = true;
+            }
+        }
+    }
+#endif
     sceGuTexImage(0, PSP_TEX_W, PSP_TEX_H, PSP_TEX_W, frame_pixels);
     /* The canvas is rewritten every frame, so invalidate the GE texture cache
      * after rebinding the buffer.  Without this the following draw can sample
      * the first uploaded frame forever. */
     sceGuTexFlush();
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
     sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+    if (hud_overlay) {
+        sceGuEnable(GU_ALPHA_TEST);
+        sceGuAlphaFunc(GU_GREATER, 0, 0xff);
+    }
     vertices[0].u = 0;
     vertices[0].v = 0;
     vertices[0].color = 0xffffffffu;
@@ -164,6 +232,7 @@ void console_video_present(void) {
     sceGuDrawArray(GU_SPRITES,
                    GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D,
                    2, NULL, vertices);
+    if (hud_overlay) sceGuDisable(GU_ALPHA_TEST);
     sceGuFinish();
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();

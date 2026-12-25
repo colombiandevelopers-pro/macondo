@@ -12,7 +12,7 @@ ENTITY Player {
         graph = SPR_PLAYER_UP;
         v0 = 0;
         v1 = 0;
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
         // Cell (row 12, column 4) encoded as ((row << 4) | column) << 2.
         flip = 784;
 #else
@@ -49,7 +49,7 @@ ENTITY Player {
             // On ice the tank keeps sliding in player_dir after the D-pad is
             // released, until it leaves the ice cell or a wall stops it.
             if (tmp1 == 0) {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
                 gm3 = flip >> 2;
                 qrow = gm3 >> 4;
                 qcol = gm3 & 15;
@@ -66,7 +66,7 @@ ENTITY Player {
             }
             if (tmp1 == 1) {
                 // Request a one-axis corner snap only when the axis changes.
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
                 tmp2 = 0;
                 if (player_dir >= 2) {
                     tmp2 = 1;
@@ -100,7 +100,7 @@ ENTITY Player {
                 }
             }
             // Forest hides tanks visually (the forest tile remains underneath).
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
             gm3 = flip >> 2;
             qrow = gm3 >> 4;
             qcol = gm3 & 15;
@@ -173,7 +173,7 @@ ENTITY Player {
                         player_x = x;
                         player_y = y;
                         player_dir = DIR_UP;
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
                         flip = 784;
                         mv_axis = 0;
 #else

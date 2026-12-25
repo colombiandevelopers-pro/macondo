@@ -1,0 +1,160 @@
+// Tech demo: Advanced hardware audio controls (echo/reverb and stereo pan).
+// Guarded with #if MACONDO_HAS_REVERB and #if MACONDO_HAS_AUDIO_PAN so the
+// script builds safely on mono or PSG-only targets. Bundled tones let you
+// hear the reverb tail, pan a ping left/right and trigger a brighter chime.
+
+#define SFX_PING 1
+#define SFX_CHIME 2
+#define MUSIC_ECHO 3
+#define BG_STUDIO 4
+#define SPR_SPEAKER 5
+
+#if MACONDO_LOW_RESOURCE
+ASSET sound SFX_PING "assets/ping.m8t";
+ASSET sound SFX_CHIME "assets/chime.m8t";
+ASSET music MUSIC_ECHO "assets/echo_theme.m8t";
+#else
+ASSET sound SFX_PING "assets/ping.wav";
+ASSET sound SFX_CHIME "assets/chime.wav";
+ASSET music MUSIC_ECHO "assets/echo_theme.wav";
+#endif
+#if MACONDO_HAS_BACKGROUND
+ASSET sprite BG_STUDIO "assets/studio.bmp";
+#endif
+ASSET sprite SPR_SPEAKER "assets/speaker.bmp";
+
+int reverb = 0;
+int pan = 0;
+int sound_handle = 0; // 0 targets all voices; portable where play_sound handles are unsupported
+int ping_timer = 0;
+int pulse = 0;
+int base_y = 0;
+
+ENTITY AudioRig {
+    ON_CREATE {
+        base_y = MACONDO_SCREEN_H - 26;
+        x = MACONDO_SCREEN_W / 2;
+        y = base_y;
+        graph = SPR_SPEAKER;
+    }
+
+    ON_UPDATE {
+        // Move stereo pan left/right (-100..100)
+        if (key_down(BUTTON_LEFT) && pan > -100) {
+            pan -= 4;
+            if (pan < -100) {
+                pan = -100;
+            }
+#if MACONDO_HAS_AUDIO_PAN
+            set_audio_pan(sound_handle, pan);
+#endif
+        }
+        if (key_down(BUTTON_RIGHT) && pan < 100) {
+            pan += 4;
+            if (pan > 100) {
+                pan = 100;
+            }
+#if MACONDO_HAS_AUDIO_PAN
+            set_audio_pan(sound_handle, pan);
+#endif
+        }
+
+        // Adjust hardware reverb/echo depth (0..255)
+        if (key_down(BUTTON_UP) && reverb < 255) {
+            reverb += 5;
+            if (reverb > 255) {
+                reverb = 255;
+            }
+#if MACONDO_HAS_REVERB
+            set_reverb(reverb);
+#endif
+        }
+        if (key_down(BUTTON_DOWN) && reverb > 0) {
+            reverb -= 5;
+            if (reverb < 0) {
+                reverb = 0;
+            }
+#if MACONDO_HAS_REVERB
+            set_reverb(reverb);
+#endif
+        }
+
+        // A plays a brighter chime with the current pan/reverb settings.
+        if (key_pressed(BUTTON_A)) {
+            play_sound(SFX_CHIME);
+            pulse = 12;
+#if MACONDO_HAS_AUDIO_PAN
+            set_audio_pan(sound_handle, pan);
+#endif
+        }
+
+        // B resets reverb and stereo pan back to center/dry.
+        if (key_pressed(BUTTON_B)) {
+            reverb = 0;
+            pan = 0;
+#if MACONDO_HAS_REVERB
+            set_reverb(reverb);
+#endif
+#if MACONDO_HAS_AUDIO_PAN
+            set_audio_pan(sound_handle, pan);
+#endif
+        }
+
+        // Re-trigger the short ping periodically so pan changes are audible
+        // even without pressing any button (also helps automated captures).
+        ping_timer += 1;
+        if (ping_timer >= 48) {
+            ping_timer = 0;
+            play_sound(SFX_PING);
+            pulse = 8;
+#if MACONDO_HAS_AUDIO_PAN
+            set_audio_pan(sound_handle, pan);
+#endif
+        }
+
+        // The speaker slides with the stereo image and bounces on each tone.
+        if (pulse > 0) {
+            pulse -= 1;
+        }
+        x = MACONDO_SCREEN_W / 2 + pan * (MACONDO_SCREEN_W / 5) / 100;
+        y = base_y - pulse / 2;
+
+#if MACONDO_SCREEN_W < 240
+        draw_text("TECH: AUDIO", 8, 8);
+        draw_text("A:SFX B:RST", 8, 22);
+#else
+        draw_text("TECH: ADVANCED AUDIO", 8, 8);
+        draw_text("A:CHIME B:RST U/D:REV L/R:PAN", 8, 22);
+#endif
+        draw_text("REVERB:", 8, 44);
+        draw_var(reverb, 72, 44);
+        draw_text("PAN:", 8, 60);
+        draw_var(pan, 72, 60);
+        if (pan < -20) {
+            draw_text("L", 112, 60);
+        }
+        if (pan > 20) {
+            draw_text("R", 112, 60);
+        }
+        if (pan >= -20) {
+            if (pan <= 20) {
+                draw_text("C", 112, 60);
+            }
+        }
+    }
+}
+
+WORLD {
+#if MACONDO_HAS_REVERB
+    set_reverb(reverb);
+#endif
+#if MACONDO_HAS_BACKGROUND
+    draw_background(BG_STUDIO);
+#endif
+    play_music(MUSIC_ECHO);
+    play_sound(SFX_PING);
+#if MACONDO_HAS_AUDIO_PAN
+    set_audio_pan(sound_handle, pan);
+#endif
+    spawn(AudioRig, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H - 26);
+}

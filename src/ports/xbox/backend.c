@@ -14,6 +14,9 @@
 #include "../common/console_backend.h"
 #include "../common/raster.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 
 #define XBOX_W 320
 #define XBOX_H 240
@@ -23,6 +26,10 @@
 #define XBOX_AUDIO_FRAMES 1024
 
 static uint16_t frame_pixels[XBOX_W * XBOX_H];
+#ifdef MACONDO_HAS_VIDEO
+static uint16_t *video_composite;
+static SDL_Texture *video_texture;
+#endif
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
@@ -68,8 +75,11 @@ bool console_audio_platform_init(void) {
     want.callback = NULL;
     audio_device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (!audio_device) return false;
-    SDL_PauseAudioDevice(audio_device, 0);
     audio_ready = true;
+    /* Pre-fill silence/mixed audio before unpausing so nxdk XAudio's
+     * 2-buffer AC97 loop does not latch analogDrained on startup. */
+    console_audio_platform_pump();
+    SDL_PauseAudioDevice(audio_device, 0);
     return true;
 }
 
@@ -81,7 +91,7 @@ void console_audio_platform_shutdown(void) {
 }
 
 void console_audio_platform_pump(void) {
-    const Uint32 target = (Uint32)(XBOX_AUDIO_FRAMES * 2 * sizeof(int16_t) * 3);
+    const Uint32 target = (Uint32)(XBOX_AUDIO_FRAMES * 2 * sizeof(int16_t) * 6);
     if (!audio_ready || !audio_device) return;
     while (SDL_GetQueuedAudioSize(audio_device) < target) {
         console_audio_mix(audio_buffer, XBOX_AUDIO_FRAMES, XBOX_AUDIO_RATE);
@@ -145,12 +155,21 @@ void console_video_init(void) {
     memset(frame_pixels, 0, sizeof(frame_pixels));
     last_frame_ms = SDL_GetTicks();
     video_ready = true;
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_set_direct(1);
+#endif
 }
 
 void console_video_shutdown(void) {
     video_ready = false;
     if (controller) SDL_GameControllerClose(controller);
     if (joystick) SDL_JoystickClose(joystick);
+#ifdef MACONDO_HAS_VIDEO
+    if (video_texture) SDL_DestroyTexture(video_texture);
+    video_texture = NULL;
+    free(video_composite);
+    video_composite = NULL;
+#endif
     if (texture) SDL_DestroyTexture(texture);
     if (renderer) SDL_DestroyRenderer(renderer);
     if (window) SDL_DestroyWindow(window);
@@ -169,6 +188,77 @@ void console_video_begin(void) {
 void console_video_present(void) {
     uint32_t now;
     if (video_ready && texture && renderer) {
+#ifdef MACONDO_HAS_VIDEO
+        const uint16_t *vp = NULL;
+        uint16_t vw = 0, vh = 0;
+        uint8_t vfmt = 0;
+        if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+            vfmt == CONSOLE_RGB565 && vw && vh) {
+            if (!video_composite)
+                video_composite = (uint16_t *)malloc(640u * 480u * sizeof(uint16_t));
+            if (!video_texture)
+                video_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
+                                                  SDL_TEXTUREACCESS_STREAMING, 640, 480);
+            if (video_composite && video_texture) {
+                if (vw <= 640u && vh <= 480u) {
+                    unsigned vx0 = (640u - vw) / 2u;
+                    unsigned vy0 = (480u - vh) / 2u;
+                    for (unsigned y = 0; y < 480u; y++) {
+                        uint16_t *dst = video_composite + y * 640u;
+                        if (y < vy0 || y >= vy0 + vh) {
+                            memset(dst, 0, 640u * sizeof(uint16_t));
+                        } else {
+                            if (vx0) memset(dst, 0, vx0 * sizeof(uint16_t));
+                            memcpy(dst + vx0, vp + (size_t)(y - vy0) * vw, (size_t)vw * sizeof(uint16_t));
+                            if (vx0 + vw < 640u)
+                                memset(dst + vx0 + vw, 0, (640u - vx0 - vw) * sizeof(uint16_t));
+                        }
+                    }
+                } else {
+                    unsigned dw = 640u, dh = ((unsigned)vh * 640u) / vw;
+                    if (dh > 480u) { dh = 480u; dw = ((unsigned)vw * 480u) / vh; }
+                    if (!dw) dw = 1u;
+                    if (!dh) dh = 1u;
+                    unsigned vx0 = (640u - dw) / 2u;
+                    unsigned vy0 = (480u - dh) / 2u;
+                    for (unsigned y = 0; y < 480u; y++) {
+                        uint16_t *dst = video_composite + y * 640u;
+                        if (y < vy0 || y >= vy0 + dh) {
+                            memset(dst, 0, 640u * sizeof(uint16_t));
+                        } else {
+                            const uint16_t *src = vp + (size_t)(((y - vy0) * vh) / dh) * vw;
+                            if (vx0) memset(dst, 0, vx0 * sizeof(uint16_t));
+                            for (unsigned x = 0; x < dw; x++)
+                                dst[vx0 + x] = src[(x * vw) / dw];
+                            if (vx0 + dw < 640u)
+                                memset(dst + vx0 + dw, 0, (640u - vx0 - dw) * sizeof(uint16_t));
+                        }
+                    }
+                }
+                for (unsigned sy = 0; sy < XBOX_H; sy++) {
+                    const uint16_t *srow = frame_pixels + sy * XBOX_W;
+                    for (unsigned sx = 0; sx < XBOX_W; sx++) {
+                        uint16_t p = srow[sx];
+                        if (!p) continue;
+                        uint16_t *drow = video_composite + (sy * 2u) * 640u + sx * 2u;
+                        drow[0] = p; drow[1] = p;
+                        drow[640u] = p; drow[641u] = p;
+                    }
+                }
+                SDL_UpdateTexture(video_texture, NULL, video_composite, 640 * sizeof(uint16_t));
+                SDL_RenderClear(renderer);
+                SDL_RenderCopy(renderer, video_texture, NULL, NULL);
+                SDL_RenderPresent(renderer);
+                now = SDL_GetTicks();
+                if ((uint32_t)(now - last_frame_ms) < 16u) {
+                    SDL_Delay(16u - (uint32_t)(now - last_frame_ms));
+                    now = SDL_GetTicks();
+                }
+                last_frame_ms = now;
+                return;
+            }
+        }
+#endif
         SDL_UpdateTexture(texture, NULL, frame_pixels, XBOX_W * sizeof(uint16_t));
         SDL_RenderClear(renderer);
         SDL_RenderCopy(renderer, texture, NULL, NULL);

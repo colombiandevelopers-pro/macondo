@@ -26,6 +26,13 @@ def write_program(data, port, source, output):
         f'#define MACO_MAP_OVERLAY {1 if (gb_family or port in ("gbc", "nes")) and getattr(translator, "uses_map_overlay", False) else 0}\n' +
         ('#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n' if getattr(translator, "uses_map_overlay", False) else '') +
         ('#define MACO_DIRECT_KEYS 1\n' if port == 'nes' else '') +
+        ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_BLEND 1\n'
+         '#define maco_set_layer_scroll maco_nes_set_layer_scroll\n'
+         '#define maco_set_blend maco_nes_set_blend\n' if port == 'nes' else '') +
+        ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+         '#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n'
+         '#define maco_set_window maco_gbdk_set_window\n'
+         '#define maco_set_audio_pan maco_gbdk_set_audio_pan\n' if gb_family else '') +
         ('#define MACO_MONO_GB 1\n' if gb_family else '') + '#endif\n' + feature_defines(translator), encoding='ascii')
     sky = (255, 255, 255) if gb_family else SKY_DEFAULT
     (output.parent / 'maco_assets.h').write_text(build(program.assets, source, asset_port, sky, cam_y), encoding='ascii')

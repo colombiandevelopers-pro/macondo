@@ -15,7 +15,7 @@ compiler: src/compiler/main_compiler.c src/compiler/preprocessor.c src/compiler/
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o macoc
 
 runtime: src/vm/main_runtime.c src/vm/vm.c src/vm/native_plugin.c src/vm/native_plugin.h src/hal/hal_raylib.c src/hal/m8t_wave.h
-	$(CC) $(CFLAGS) -DMACONDO_NATIVE_PLUGINS $(filter %.c,$^) -o macorun $(RAYLIB_LIBS)
+	$(CC) $(CFLAGS) -DMACONDO_NATIVE_PLUGINS -DMACONDO_HAS_VIDEO $(filter %.c,$^) -o macorun $(RAYLIB_LIBS)
 
 game: compiler
 	./macoc --port macos examples/platform/platform_game.maco game.pcode

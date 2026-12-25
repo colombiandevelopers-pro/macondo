@@ -51,6 +51,7 @@ def _sources(config, port, build):
         common / 'text.c',
         common / 'raster.c',
         common / 'audio.c',
+        common / 'video.c',
         common / 'save.c',
         port_src / 'storage.c',
     ]
@@ -64,6 +65,8 @@ def _common_flags(config, port, build, extra):
         '-O2', '-std=gnu99', '-Wall', '-Wextra', '-ffunction-sections', '-fdata-sections',
         *extra,
         '-DMACONDO_NATIVE_AOT', f'-DMACONDO_NATIVE_{info["macro"]}', '-DMACONDO_CONSOLE_PCM',
+        *(['-DMACONDO_HAS_VIDEO'] if port in ('gamecube', 'wii', 'nds', '3ds', 'switch') else []),
+        *(['-DMACONDO_NO_PL_MPEG'] if port == 'nds' else []),
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         f'-DMACONDO_TARGET_PORT={info["id"]}',
         '-I' + str(build), '-I' + str(native), '-I' + str(common),
@@ -74,7 +77,8 @@ def _compile(config, run, compiler, flags, sources, build):
     objects = []
     for index, source in enumerate(sources):
         obj = build / f'native-{index}.o'
-        run([str(compiler), *flags, '-c', str(source), '-o', str(obj)], config.root)
+        src_flags = [*flags, '-O3', '-fno-math-errno'] if source.name == 'video.c' else flags
+        run([str(compiler), *src_flags, '-c', str(source), '-o', str(obj)], config.root)
         objects.append(obj)
     return objects
 

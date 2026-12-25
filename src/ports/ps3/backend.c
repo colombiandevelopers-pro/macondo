@@ -22,6 +22,9 @@
 #include "../common/console_backend.h"
 #include "../common/console_assets.h"
 #include "../common/raster.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 #include "../../hal/hal_gfx.h"
 
 #define PS3_W 320u
@@ -45,6 +48,23 @@ static uint32_t depth_offset;
 static uint32_t depth_pitch;
 static uint32_t source_offset;
 static uint32_t *source_pixels;
+#ifdef MACONDO_HAS_VIDEO
+static uint32_t video_source_offset;
+static uint32_t *video_source_pixels;
+static uint32_t *video_ram_pixels;
+static uint16_t video_buf_w;
+static uint16_t video_buf_h;
+static uint16_t prev_video_canvas[PS3_PIXELS] __attribute__((aligned(64)));
+static uint32_t last_video_gen;
+static uint16_t last_video_w;
+static uint16_t last_video_h;
+static uint8_t prev_hud_valid;
+static uint8_t video_clear_pending;
+static uint16_t hud_map_x[PS3_W];
+static uint16_t hud_map_y[PS3_H];
+static uint16_t hud_map_w;
+static uint16_t hud_map_h;
+#endif
 static uint32_t label_seq = 1;
 static int current_buffer;
 static bool first_flip;
@@ -159,6 +179,12 @@ void console_video_init(void)
     if (ioPadInit(7) == 0)
         pad_ready = true;
     (void)ps3_video_setup();
+#ifdef MACONDO_HAS_VIDEO
+    if (video_ok) {
+        macondo_video_set_direct(1);
+        macondo_video_set_output_format(CONSOLE_XRGB8888);
+    }
+#endif
 }
 
 void console_video_shutdown(void)
@@ -206,6 +232,178 @@ void console_video_present(void)
         frame_clock++;
         return;
     }
+    factor = display_height / PS3_H;
+    if (factor < 1u)
+        factor = 1u;
+    out_w = PS3_W * factor;
+    out_h = PS3_H * factor;
+    if (out_w > display_width || out_h > display_height) {
+        factor = 1u;
+        out_w = PS3_W;
+        out_h = PS3_H;
+    }
+    out_x = (int)(display_width - out_w) / 2;
+    out_y = (int)(display_height - out_h) / 2;
+#ifdef MACONDO_HAS_VIDEO
+    {
+        const uint32_t *vp = NULL;
+        uint16_t vw = 0, vh = 0;
+        uint8_t vfmt = 0;
+        if (macondo_video_get_frame32(&vp, &vw, &vh, &vfmt) &&
+            vfmt == CONSOLE_XRGB8888 && vw && vh &&
+            display_width && display_height) {
+            uint32_t gen = macondo_video_get_frame_gen();
+            bool res_changed = (vw != last_video_w || vh != last_video_h);
+            bool video_dirty = (gen != last_video_gen || res_changed);
+            bool hud_changed = (!prev_hud_valid ||
+                                memcmp(canvas, prev_video_canvas, sizeof(canvas)) != 0);
+            /* Size RSX staging buffers to actual video dimensions (vw x vh)
+             * instead of full 1280x720 and let RSX hardware scale to display. */
+            if (!video_source_pixels || vw > video_buf_w || vh > video_buf_h) {
+                uint32_t *buf = (uint32_t *)rsxMemalign(64, (size_t)vw * vh * 4u);
+                uint32_t off = 0;
+                if (buf && rsxAddressToOffset(buf, &off) == 0) {
+                    video_source_pixels = buf;
+                    video_source_offset = off;
+                    video_buf_w = vw;
+                    video_buf_h = vh;
+                    free(video_ram_pixels);
+                    video_ram_pixels = (uint32_t *)memalign(64, (size_t)vw * vh * 4u);
+                    res_changed = true;
+                    video_dirty = true;
+                }
+            }
+            if (video_source_pixels && video_ram_pixels) {
+                unsigned x, y;
+                unsigned dw, dh, vx0, vy0;
+                if (res_changed) {
+                    video_clear_pending = 2u;
+                    if (hud_map_w != vw || hud_map_h != vh) {
+                        for (x = 0; x < PS3_W; ++x)
+                            hud_map_x[x] = (uint16_t)((x * vw) / PS3_W);
+                        for (y = 0; y < PS3_H; ++y)
+                            hud_map_y[y] = (uint16_t)((y * vh) / PS3_H);
+                        hud_map_w = vw;
+                        hud_map_h = vh;
+                    }
+                }
+                dw = display_width;
+                dh = ((unsigned)vh * display_width) / vw;
+                if (dh > display_height) {
+                    dh = display_height;
+                    dw = ((unsigned)vw * display_height) / vh;
+                }
+                if (!dw) dw = 1u;
+                if (!dh) dh = 1u;
+                vx0 = (display_width - dw) / 2u;
+                vy0 = (display_height - dh) / 2u;
+                if (first_flip) {
+                    gcmResetFlipStatus();
+                } else {
+                    while (gcmGetFlipStatus() != 0)
+                        usleep(200);
+                    gcmResetFlipStatus();
+                }
+                if (video_dirty) {
+                    /* Direct 32-bit YUV->XRGB8888 output from video.c: copy
+                     * straight into RAM cache and RSX staging with zero CPU scale. */
+                    size_t bytes = (size_t)vw * vh * 4u;
+                    memcpy(video_ram_pixels, vp, bytes);
+                    memcpy(video_source_pixels, vp, bytes);
+                    last_video_gen = gen;
+                    last_video_w = vw;
+                    last_video_h = vh;
+                }
+                if (video_dirty || hud_changed) {
+                    if (!video_dirty && prev_hud_valid) {
+                        for (y = 0; y < PS3_H; ++y) {
+                            const uint64_t *prow = (const uint64_t *)(prev_video_canvas + y * PS3_W);
+                            unsigned dy = hud_map_y[y];
+                            uint32_t *drow = video_source_pixels + (size_t)dy * vw;
+                            const uint32_t *rrow = video_ram_pixels + (size_t)dy * vw;
+                            for (x = 0; x < PS3_W; x += 4u) {
+                                unsigned k;
+                                if (!prow[x >> 2]) continue;
+                                for (k = 0; k < 4u; ++k) {
+                                    if (!(prev_video_canvas[y * PS3_W + x + k] & 1u)) continue;
+                                    unsigned dx = hud_map_x[x + k];
+                                    drow[dx] = rrow[dx];
+                                }
+                            }
+                        }
+                    }
+                    for (y = 0; y < PS3_H; ++y) {
+                        const uint64_t *crow = (const uint64_t *)(canvas + y * PS3_W);
+                        unsigned dy = hud_map_y[y];
+                        uint32_t *drow = video_source_pixels + (size_t)dy * vw;
+                        for (x = 0; x < PS3_W; x += 4u) {
+                            unsigned k;
+                            if (!crow[x >> 2]) continue;
+                            for (k = 0; k < 4u; ++k) {
+                                uint16_t p = canvas[y * PS3_W + x + k];
+                                uint32_t r, g, b;
+                                if (!(p & 1u)) continue;
+                                r = expand5((p >> 11) & 31u);
+                                g = expand5((p >> 6) & 31u);
+                                b = expand5((p >> 1) & 31u);
+                                drow[hud_map_x[x + k]] = 0xff000000u | (r << 16) | (g << 8) | b;
+                            }
+                        }
+                    }
+                    memcpy(prev_video_canvas, canvas, sizeof(canvas));
+                    prev_hud_valid = 1;
+                }
+                set_render_target(current_buffer);
+                if (video_clear_pending) {
+                    rsxSetClearColor(gcm_ctx, 0x00000000u);
+                    rsxSetClearDepthStencil(gcm_ctx, 0xffffu);
+                    rsxClearSurface(gcm_ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
+                    video_clear_pending--;
+                }
+                memset(&scale, 0, sizeof(scale));
+                scale.conversion = GCM_TRANSFER_CONVERSION_TRUNCATE;
+                scale.format = GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8;
+                scale.operation = GCM_TRANSFER_OPERATION_SRCCOPY;
+                scale.clipX = 0;
+                scale.clipY = 0;
+                scale.clipW = (u16)display_width;
+                scale.clipH = (u16)display_height;
+                scale.outX = (s16)vx0;
+                scale.outY = (s16)vy0;
+                scale.outW = (u16)dw;
+                scale.outH = (u16)dh;
+                scale.ratioX = rsxGetFixedSint32((float)vw / (float)dw);
+                scale.ratioY = rsxGetFixedSint32((float)vh / (float)dh);
+                scale.inW = (u16)vw;
+                scale.inH = (u16)vh;
+                scale.pitch = (u16)(vw * 4u);
+                scale.origin = GCM_TRANSFER_ORIGIN_CORNER;
+                scale.interp = GCM_TRANSFER_INTERPOLATOR_LINEAR;
+                scale.offset = video_source_offset;
+                scale.inX = 0;
+                scale.inY = 0;
+                memset(&surface, 0, sizeof(surface));
+                surface.format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8;
+                surface.pitch = (u16)color_pitch;
+                surface.offset = display_offset[current_buffer];
+                rsxSetTransferScaleMode(gcm_ctx, GCM_TRANSFER_LOCAL_TO_LOCAL, GCM_TRANSFER_SURFACE);
+                rsxSetTransferScaleSurface(gcm_ctx, &scale, &surface);
+                (void)gcmSetFlip(gcm_ctx, (u8)current_buffer);
+                rsxFlushBuffer(gcm_ctx);
+                current_buffer ^= 1;
+                first_flip = false;
+                frame_clock++;
+                return;
+            }
+        } else {
+            last_video_gen = 0;
+            last_video_w = 0;
+            last_video_h = 0;
+            prev_hud_valid = 0;
+            video_clear_pending = 0;
+        }
+    }
+#endif
     for (i = 0; i < PS3_PIXELS; ++i) {
         uint16_t p = canvas[i];
         if (p & 1u) {
@@ -230,19 +428,6 @@ void console_video_present(void)
     rsxSetClearColor(gcm_ctx, 0x00000000u);
     rsxSetClearDepthStencil(gcm_ctx, 0xffffu);
     rsxClearSurface(gcm_ctx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
-
-    factor = display_height / PS3_H;
-    if (factor < 1u)
-        factor = 1u;
-    out_w = PS3_W * factor;
-    out_h = PS3_H * factor;
-    if (out_w > display_width || out_h > display_height) {
-        factor = 1u;
-        out_w = PS3_W;
-        out_h = PS3_H;
-    }
-    out_x = (int)(display_width - out_w) / 2;
-    out_y = (int)(display_height - out_h) / 2;
 
     memset(&scale, 0, sizeof(scale));
     scale.conversion = GCM_TRANSFER_CONVERSION_TRUNCATE;

@@ -50,9 +50,11 @@ def build(config, port, source, pcode, output, run, error):
     code, program, translator = generate(pcode.read_bytes(), port, caps, entities,
                                         max_array_cells=array_budget)
     (folder / 'maco_game.c').write_text(code, encoding='ascii')
+    map_count = sum(1 for _ident, kind, _rel in program.assets if kind == 4)
     (folder / 'maco_config.h').write_text(
         f'#pragma once\n#define MACO_MAX_ENTITIES {entities}\n#define MACO_VIEW_W {width}\n'
         f'#define MACO_VIEW_H {height}\n#define MACO_CAM_Y {cam_y}\n'
+        f'#define MACO_MAP_COUNT {map_count}\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
         ('#define MACO_USE_STRINGS 1\n' if port == 'jaguar' else '') +
         ('#define MACO_COLECO 1\n' if port == 'coleco' else '') +

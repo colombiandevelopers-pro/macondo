@@ -9,6 +9,66 @@ import struct
 from make_ps1_graphics_header import read_png, raster_font
 from make_platform_animations import read_bmp
 from pack_rom_resources import resolve
+from video_to_macondo import (MACOVIDEO_EXTENSION, MPEG_EXTENSIONS,
+                              PROFILES as VIDEO_PROFILES, VIDEO_EXTENSIONS,
+                              decode_to_macovideo, encode_mvid_from_macovideo,
+                              port_profile, prepare_mpeg1_for_port,
+                              read_macovideo)
+
+MPEG_VIDEO_PORTS = ('dreamcast', 'ps2', 'psp', 'xbox', 'gamecube', 'wii', '3ds',
+                    'switch', 'android', 'xbox360', 'ps3', 'vita',
+                    'portmaster', 'wasm', 'msdos')
+_INCBIN_VIDEO_PORTS = ('psp', 'gamecube', 'wii', 'nds', '3ds', 'switch',
+                       'android', 'xbox360', 'ps3', 'vita',
+                       'portmaster', 'ngage', 'pcfx', 'gp32', 'pippin')
+VIDEO_SUFFIXES = VIDEO_EXTENSIONS | {MACOVIDEO_EXTENSION, '.mvid'}
+
+
+def _write_video_header(project, entries, port=None):
+    lines = ['#pragma once', '#include <stdint.h>',
+             '#include "' + _include_path(
+                 Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
+                 project) + '"', '']
+    for entry in entries:
+        if entry['external']:
+            continue
+        data = entry['data']
+        if port in (*_INCBIN_VIDEO_PORTS, 'msdos') and len(data) > 131072:
+            bin_path = (Path(project) / f'video_{entry["id"]}.bin').resolve()
+            bin_path.write_bytes(data)
+            inc = bin_path.as_posix().replace('"', '\\"')
+            sym = f'_console_video_data_{entry["id"]}' if port == 'msdos' else f'console_video_data_{entry["id"]}'
+            sec = '.data' if port == 'msdos' else '.rodata'
+            end_sec = '.text' if port == 'msdos' else '.previous'
+            lines += [
+                f'extern const uint8_t console_video_data_{entry["id"]}[];',
+                '__asm__(',
+                f'    ".section {sec}\\n"',
+                '    ".balign 16\\n"',
+                f'    "{sym}:\\n"',
+                f'    ".incbin \\"{inc}\\"\\n"',
+                f'    "{end_sec}\\n"',
+                ');',
+                '',
+            ]
+            continue
+        lines.append(f'static const uint8_t console_video_data_{entry["id"]}[] = {{')
+        lines.extend('    ' + ','.join(f'0x{value:02x}' for value in data[i:i + 16]) + ','
+                     for i in range(0, len(data), 16))
+        lines += ['};', '']
+    lines.append(f'#define CONSOLE_VIDEO_COUNT {len(entries)}')
+    if not entries:
+        lines += ['static const ConsoleVideo console_videos[1] = {{0,0,0,0,0,0}};', '']
+    else:
+        lines.append('static const ConsoleVideo console_videos[] = {')
+        for entry in entries:
+            data = 'NULL' if entry['external'] else f'console_video_data_{entry["id"]}'
+            path = 'NULL' if not entry['path'] else json.dumps(entry['path'])
+            lines.append(f'    {{{entry["id"]},{1 if entry["external"] else 0},0,'
+                         f'{entry["size"]}u,{data},{path}}},')
+        lines += ['};', '']
+    (project / 'game_console_videos.h').write_text('\n'.join(lines), encoding='ascii')
+    return len(entries)
 
 
 def _include_path(target, project):
@@ -1236,6 +1296,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
         path = data[offset+2:offset+130].split(b'\0')[0].decode('utf-8')
         declarations.append((ident, kind, resolve(source, path)))
     images, assets, maps = [], [], []
+    video_declarations = []
     script_tiles = None
     cache = {}
 
@@ -1259,6 +1320,19 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
     for ident, kind, path in declarations:
         if not path.is_file():
             raise ValueError(f'Missing console asset: {path}')
+        if kind == 9 or (kind == 1 and path.suffix.lower() in VIDEO_SUFFIXES):
+            if port not in VIDEO_PROFILES:
+                raise ValueError(f'{port} does not support video assets: {path}')
+            if kind == 9:
+                video_declarations.append((ident, path))
+                continue
+            # Legacy ASSET sprite pointing to a video keeps a transparent
+            # placeholder for normal sprite-table lookup; ASSET video does not
+            # reserve an image slot at all.
+            assets.append({'id': ident, 'type': kind, 'image': image([[(0, 0, 0, 0)]]),
+                           'advances': None})
+            video_declarations.append((ident, path))
+            continue
         if kind in (1, 3):
             rows = load_image(path)
             # Systems with a bitmap/software sprite layer accept full-width
@@ -1457,16 +1531,108 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
              else 8*1024*1024)
     if memory > limit:
         raise ValueError(f'{port} graphics exceed the {limit}-byte asset budget.')
+    # Dreamcast and PS2 always externalize graphics, audio and video assets
+    # into disc/ASSETS/ on the CD/DVD image instead of embedding them in the ELF.
+    disc = port in ('dreamcast', 'ps2')
+    if disc:
+        disc_assets = project / 'disc/ASSETS'
+        if disc_assets.exists():
+            import shutil
+            shutil.rmtree(disc_assets)
+        disc_assets.mkdir(parents=True, exist_ok=True)
+    video_entries = []
+    video_bytes = 0
+    if port in ('saturn', 'pippin', 'fmtowns', 'pcfx', '3do'):
+        sat_cd = project / 'cd'
+        sat_cd.mkdir(parents=True, exist_ok=True)
+        for stale in sat_cd.glob('V*.BIN'):
+            stale.unlink()
+    if port in ('n64', 'wasm', 'msdos', 'nds'):
+        for stale in project.glob('video_*.bin'):
+            stale.unlink()
+    for ident, path in video_declarations:
+        suffix = path.suffix.lower()
+        if port in MPEG_VIDEO_PORTS:
+            if suffix == '.mvid':
+                blob_bytes = path.read_bytes()
+                meta = {'format': 'mvid', 'port': port, 'bytes': len(blob_bytes)}
+            elif suffix == MACOVIDEO_EXTENSION:
+                intermediate = read_macovideo(path)
+                blob_bytes, meta = encode_mvid_from_macovideo(intermediate, port)
+            else:
+                # Passes compatible MPEG-PS <= console max resolution straight through;
+                # preserves source resolution on non-MPEG sources when it fits.
+                blob_bytes, meta = prepare_mpeg1_for_port(path, port)
+        else:
+            if suffix == '.mvid':
+                blob_bytes = path.read_bytes()
+                meta = {'format': 'mvid', 'port': port, 'bytes': len(blob_bytes)}
+            elif suffix == MACOVIDEO_EXTENSION:
+                intermediate = read_macovideo(path)
+                blob_bytes, meta = encode_mvid_from_macovideo(intermediate, port)
+            else:
+                prof = port_profile(port)
+                intermediate = decode_to_macovideo(
+                    path,
+                    width=int(prof['width']),
+                    height=int(prof['height']),
+                    fps=int(prof['fps']),
+                    audio_rate=int(prof.get('audio_rate') or 16000),
+                    max_seconds=prof.get('max_seconds'),
+                )
+                blob_bytes, meta = encode_mvid_from_macovideo(intermediate, port, prof)
+        video_bytes += len(blob_bytes)
+        if disc:
+            resources = project / 'disc/ASSETS'
+            resources.mkdir(parents=True, exist_ok=True)
+            filename = f'VIDEO_{ident}.BIN'
+            (resources / filename).write_bytes(blob_bytes)
+            if port == 'dreamcast':
+                video_path = f'/cd/ASSETS/{filename}'
+            else:
+                video_path = '\\ASSETS\\' + filename + ';1'
+            video_entries.append({'id': ident, 'external': 1, 'path': video_path,
+                                  'size': len(blob_bytes), 'data': None, 'meta': meta})
+        elif port in ('saturn', 'pippin', 'fmtowns', 'pcfx', '3do'):
+            sat_cd = project / 'cd'
+            sat_cd.mkdir(parents=True, exist_ok=True)
+            filename = f'V{ident}.BIN'
+            (sat_cd / filename).write_bytes(blob_bytes)
+            video_entries.append({'id': ident, 'external': 1, 'path': filename,
+                                  'size': len(blob_bytes), 'data': None, 'meta': meta})
+        elif port == 'n64':
+            # Store large MVID v2 streams in cartridge ROM (appended by build_n64)
+            # instead of .rodata so they never overflow N64 RDRAM.
+            filename = f'video_{ident}.bin'
+            (project / filename).write_bytes(blob_bytes)
+            video_entries.append({'id': ident, 'external': 1, 'path': f'V{ident}.BIN',
+                                  'size': len(blob_bytes), 'data': None, 'meta': meta})
+        elif port == 'wasm':
+            # Stream MPEG-1 from Emscripten's embedded MEMFS instead of .incbin
+            # inline assembly (not supported by LLVM wasm32 backend).
+            filename = f'video_{ident}.bin'
+            (project / filename).write_bytes(blob_bytes)
+            video_entries.append({'id': ident, 'external': 1, 'path': f'/{filename}',
+                                  'size': len(blob_bytes), 'data': None, 'meta': meta})
+        else:
+            video_entries.append({'id': ident, 'external': 0, 'path': None,
+                                  'size': len(blob_bytes), 'data': blob_bytes, 'meta': meta})
     lines = ['#pragma once', '#include "' + _include_path(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
         project) + '"']
-    disc = port == 'dreamcast'
     blob = bytearray()
     offsets = {}
     if disc:
-        lines += ['#include <stdio.h>', '#include <stdlib.h>', 'static unsigned char *console_disc_graphics;']
+        lines += ['#include <stdio.h>', '#include <stdlib.h>',
+                  '#ifdef MACONDO_NATIVE_PS2',
+                  '#include <malloc.h>',
+                  'extern int macondo_disc_read_file(const char *path, void *buffer, unsigned size);',
+                  '#endif',
+                  'static unsigned char *console_disc_graphics;']
     def array(name, values, ctype, aligned=False):
-        if disc:
+        # This tiny metadata table is read directly by plat_console.c even on
+        # external-resource ports; keep it as a normal C array.
+        if disc and name != 'console_native_map_image':
             blob.extend(bytes((-len(blob)) % 8))
             offsets[name] = len(blob)
             fmt = {'uint8_t': 'B', 'uint16_t': 'H', 'uint32_t': 'I'}[ctype]
@@ -1478,7 +1644,15 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
         lines.append('};')
     for i, item in enumerate(images):
         if disc:
-            array(f'pixels_{i}', item['pixels'], 'uint16_t')
+            # Regular sprites/backgrounds go through console_raster_image(), which
+            # expects canonical RGBA5551 (alpha in bit 0). Only pre-rendered
+            # native_map_images are memcpy'd straight into the PS2 BGR555 canvas.
+            if port == 'ps2' and i in native_map_images:
+                values = [0x8000 | ((p >> 11) & 31) | (((p >> 6) & 31) << 5) |
+                          (((p >> 1) & 31) << 10) for p in item['pixels']]
+                array(f'pixels_{i}', values, 'uint16_t')
+            else:
+                array(f'pixels_{i}', item['pixels'], 'uint16_t')
             continue
         lines.append('#ifdef MACONDO_JAGUAR')
         # Reserve native green's least significant bit as an opaque marker;
@@ -1552,7 +1726,21 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
         resources = project / 'disc/ASSETS'
         resources.mkdir(parents=True, exist_ok=True)
         (resources / 'GRAPHICS.BIN').write_bytes(blob)
-        lines += ['static int console_disc_graphics_init(void) {',
+        lines += ['#ifdef MACONDO_NATIVE_PS2',
+                  'static int console_disc_graphics_init(void) {',
+                  f'    size_t size = {len(blob)}u;',
+                  '    if (size == 0) return 1;',
+                  '    size_t padded = (size + 2047u) & ~2047u;',
+                  '    console_disc_graphics = (unsigned char *)memalign(64, padded ? padded : 2048u);',
+                  '    if (!console_disc_graphics) return 0;',
+                  '    if (!macondo_disc_read_file("\\\\ASSETS\\\\GRAPHICS.BIN;1", console_disc_graphics, (unsigned)size)) { free(console_disc_graphics); console_disc_graphics = NULL; return 0; }']
+        lines += [f'    console_images[{i}].pixels = (const uint16_t *)(console_disc_graphics + {offsets[f"pixels_{i}"]}u);' for i in range(len(images))]
+        lines += [f'    console_assets[{i}].advances = console_disc_graphics + {offsets[f"advances_{i}"]}u;' for i, a in enumerate(assets) if a['advances']]
+        for i in range(len(maps)):
+            lines += [f'    console_maps[{i}].cells = (const uint32_t *)(console_disc_graphics + {offsets[f"cells_{i}"]}u);',
+                      f'    console_maps[{i}].solid = console_disc_graphics + {offsets[f"solid_{i}"]}u;']
+        lines += ['    return 1;', '}', '#else',
+                  'static int console_disc_graphics_init(void) {',
                   '    FILE *file = fopen("/cd/ASSETS/GRAPHICS.BIN", "rb");',
                   '    if (!file) return 0;',
                   f'    console_disc_graphics = malloc({max(1, len(blob))}u);',
@@ -1563,14 +1751,17 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
         for i in range(len(maps)):
             lines += [f'    console_maps[{i}].cells = (const uint32_t *)(console_disc_graphics + {offsets[f"cells_{i}"]}u);',
                       f'    console_maps[{i}].solid = console_disc_graphics + {offsets[f"solid_{i}"]}u;']
-        lines += ['    return 1;', '}']
+        lines += ['    return 1;', '}', '#endif']
     (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
+    _write_video_header(project, video_entries, port=port)
     from make_console_audio import compile_audio
     unsupported, audio_bytes = compile_audio(declarations, project, port,
                                              Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
-                                             source)
+                                             source, disc=disc)
     payload = {'images': images, 'assets': assets, 'maps': len(maps), 'unsupported_audio': unsupported,
-               'graphics_bytes': memory, 'audio_bytes': audio_bytes}
+               'graphics_bytes': memory, 'audio_bytes': audio_bytes,
+               'video_bytes': video_bytes, 'video_count': len(video_entries),
+               'asset_storage': 'disc' if disc else 'rom'}
     (project / 'console_assets.json').write_text(json.dumps(payload, separators=(',', ':')), encoding='utf-8')
     return payload
 

@@ -12,6 +12,9 @@
 #include <stdbool.h>
 #include "../common/console_backend.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 #include "../../vm/bytecode.h"
 #include "game_console_audio.h"
 
@@ -51,6 +54,15 @@ void gp32_irq(void) {
             s += (phase[i] & 0x80000000u) ? AMPLITUDE : -AMPLITUDE;
         }
     }
+#ifdef MACONDO_HAS_VIDEO
+    {
+        int16_t lr[2] = {0, 0};
+        macondo_video_audio_mix(lr, 1u, SAMPLE_RATE);
+        s += lr[0];
+        if (s > 32767) s = 32767;
+        else if (s < -32768) s = -32768;
+    }
+#endif
     IISFIFO = ((uint32_t)(uint16_t)s << 16) | (uint16_t)s;
     SRCPND = INT_TIMER0;
     INTPND = INT_TIMER0;

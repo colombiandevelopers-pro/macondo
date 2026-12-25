@@ -12,6 +12,9 @@
 #include "audio.h"
 #include "save.h"
 #include "game_console_assets.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "video.h"
+#endif
 #if defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_NATIVE_PIPPIN)
 void console_video_dirty(int16_t x, int16_t y, uint16_t w, uint16_t h);
 #endif
@@ -37,7 +40,7 @@ static uint8_t scroll_active, scroll_type, scroll_id;
 static int16_t scroll_x, scroll_y, scroll_speed_x, scroll_speed_y;
 static uint8_t benchmark_started;
 static uint16_t benchmark_start, benchmark_frames, benchmark_fps;
-#ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
+#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_DISC_EXTERNAL_ASSETS)
 static uint8_t graphics_ready;
 #endif
 #ifdef MACONDO_NATIVE_COCO
@@ -342,8 +345,8 @@ void plat_init(void) {
                 sprite_image_pm[console_assets[i].id] = (uint8_t)console_assets[i].image;
 #endif
         }
-#ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
-    /* Native Dreamcast assets live in GRAPHICS.BIN, not linked ROM arrays. */
+#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_DISC_EXTERNAL_ASSETS)
+    /* External disc assets live in GRAPHICS.BIN, not linked ROM arrays. */
     graphics_ready = console_disc_graphics_init();
 #endif
     console_video_init(); console_audio_initialize();
@@ -355,6 +358,29 @@ void maco_play_music(uint8_t id) {
 }
 void maco_stop_music(void) { hal_stop_music(); music_id = 0; }
 void maco_stop_sound_effects(void) { hal_stop_sound_effects(); }
+#if defined(MACO_ENABLE_VIDEO) && MACO_ENABLE_VIDEO
+void maco_play_video(uint8_t id, uint8_t loop) {
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_play(id, loop);
+#else
+    (void)id; (void)loop;
+#endif
+}
+void maco_pause_video(uint8_t id) {
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_pause(id);
+#else
+    (void)id;
+#endif
+}
+void maco_stop_video(uint8_t id) {
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_stop(id);
+#else
+    (void)id;
+#endif
+}
+#endif
 void plat_stop_music_if(uint8_t id) { if (id == music_id) maco_stop_music(); }
 void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { fade_r = r; fade_g = g; fade_b = b; }
 void maco_set_mode(int16_t width, int16_t height) {
@@ -369,7 +395,7 @@ void maco_fade(uint8_t in, uint16_t frames) {
     if (!frames) fade_alpha = fade_target;
 }
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
-#ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
+#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_DISC_EXTERNAL_ASSETS)
     if (!graphics_ready) return 0;
 #endif
     if (level >= CONSOLE_MAP_COUNT) return 0;
@@ -879,10 +905,13 @@ static void overlay(void) {
 #endif
 }
 static const ConsoleImage* background_image_layer(uint8_t layer) {
-#ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
+#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_DISC_EXTERNAL_ASSETS)
     if (!graphics_ready) return NULL;
 #endif
     uint8_t id = layer < MACO_BACKGROUND_LAYERS ? maco_background_ids[layer] : 0;
+#ifdef MACONDO_HAS_VIDEO
+    if (macondo_video_owns(id)) return NULL;
+#endif
     if (!maco_background_ready_layer(layer) || SPRITE_IMAGE_MISSING(id)) return NULL;
     return &console_images[SPRITE_IMAGE_LOOKUP(id)];
 }
@@ -1017,7 +1046,13 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 #else
     console_video_begin();
 #endif
-#ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
+    /* Transparent tiles show the script's backdrop color (set_fade_color),
+     * matching the SNES/PS1 and 8-bit backends. */
+#if !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_3DO)
+    if (fade_r || fade_g || fade_b)
+        console_raster_clear(console_video_canvas(), fade_r, fade_g, fade_b);
+#endif
+#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_DISC_EXTERNAL_ASSETS)
     if (!graphics_ready) console_video_text("DISC GRAPHICS ERROR", 0, 0, 15);
 #endif
 #if !defined(MACONDO_NATIVE_TI99) || MACO_ENABLE_BACKGROUND
@@ -1038,6 +1073,16 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 #ifdef MACONDO_NATIVE_POKEMINI
     }
 #endif
+#endif
+#ifdef MACONDO_HAS_VIDEO
+    {
+        ConsoleCanvas video_canvas = console_video_canvas();
+        macondo_video_update(video_canvas, maco_background_id);
+#if defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_NATIVE_PIPPIN)
+        if (macondo_video_is_active() && video_canvas.width && video_canvas.height)
+            console_video_dirty(0, 0, video_canvas.width, video_canvas.height);
+#endif
+    }
 #endif
 #if !defined(MACONDO_NATIVE_TI99) || MACO_ENABLE_SCROLL
     if (scroll_active) draw_scroll();
@@ -1130,7 +1175,13 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     next = console_input_poll();
     pressed = next & ~keys; keys = next;
 }
-void plat_clear_scene(void) { scroll_active = 0; hal_stop_sound_effects(); }
+void plat_clear_scene(void) {
+    scroll_active = 0;
+    hal_stop_sound_effects();
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_stop(0);
+#endif
+}
 #if defined(MACONDO_NATIVE_SATURN) || defined(MACONDO_NEOGEO) || defined(MACONDO_TARGET_N64) || defined(N64) || \
     (MACONDO_TARGET_PORT >= 39 && MACONDO_TARGET_PORT <= 43)
 int main(void) { maco_run(); return 0; }
@@ -1185,4 +1236,54 @@ void maco_restore_string(uint8_t id, char* value) {
     fill_save_name(entry.name, id);
     if (console_restore_variable(&entry)) maco_str_copy(value, entry.value.string);
 }
+#endif
+
+#if !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_TI99)
+/* Shared hardware-capability state for 32/64-bit and modern console ports
+ * (N64, Dreamcast, Saturn, Neo Geo, Jaguar, PS2, PSP, Xbox, GC, Wii, Switch,
+ * 3DS, NDS, MS-DOS, PortMaster, WASM, Android). Backends can query or extend
+ * these hooks when enabling native GPU/VDP/RDP/PVR2 rendering paths. */
+static int16_t hw_console_mode;
+static int16_t hw_console_sx[4], hw_console_sy[4];
+static int16_t hw_console_aff_sx[4], hw_console_aff_sy[4];
+static int16_t hw_console_aff_ang[4], hw_console_aff_px[4], hw_console_aff_py[4];
+static uint8_t hw_console_hdma_type;
+static int16_t hw_console_hdma_p1, hw_console_hdma_p2;
+static uint8_t hw_console_blend_mode, hw_console_blend_alpha = 255;
+static uint8_t hw_console_mosaic;
+static int16_t hw_console_win_x1, hw_console_win_y1, hw_console_win_x2, hw_console_win_y2;
+static uint8_t hw_console_reverb;
+
+void maco_console_set_video_mode(int16_t mode) { hw_console_mode = mode; }
+void maco_console_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    if (layer < 4) { hw_console_sx[layer] = sx; hw_console_sy[layer] = sy; }
+}
+void maco_console_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
+                                   int16_t angle, int16_t px, int16_t py) {
+    if (layer < 4) {
+        hw_console_aff_sx[layer] = sx; hw_console_aff_sy[layer] = sy;
+        hw_console_aff_ang[layer] = angle;
+        hw_console_aff_px[layer] = px; hw_console_aff_py[layer] = py;
+    }
+}
+void maco_console_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
+    hw_console_hdma_type = type; hw_console_hdma_p1 = p1; hw_console_hdma_p2 = p2;
+}
+void maco_console_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t flip,
+                                 int16_t sx, int16_t sy, int16_t angle, uint8_t alpha) {
+    (void)sx; (void)sy; (void)angle; (void)alpha;
+    plat_draw_sprite((uint8_t)id, x, y, flip);
+}
+void maco_console_set_blend(uint8_t mode, uint8_t alpha) {
+    hw_console_blend_mode = mode; hw_console_blend_alpha = alpha;
+}
+void maco_console_set_mosaic(uint8_t level) {
+    hw_console_mosaic = level > 15 ? 15 : level;
+}
+void maco_console_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    hw_console_win_x1 = x1; hw_console_win_y1 = y1;
+    hw_console_win_x2 = x2; hw_console_win_y2 = y2;
+}
+void maco_console_set_reverb(uint8_t depth) { hw_console_reverb = depth; }
+void maco_console_set_audio_pan(int16_t handle, int16_t pan) { (void)handle; (void)pan; }
 #endif

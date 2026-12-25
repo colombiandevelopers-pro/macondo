@@ -18,6 +18,9 @@ FUNCTION stop_sound(playback_id);
 FUNCTION pause_sound(playback_id);
 FUNCTION stop_music(playback_id); // stop_music() also stops all music
 FUNCTION pause_music(playback_id);
+FUNCTION play_video(video_id); // starts ASSET video ID; plays frame 0 and synchronized PCM
+FUNCTION pause_video(video_id); // toggles pause/resume for the active video
+FUNCTION stop_video(video_id); // stops the active video (use 0 to stop any video)
 FUNCTION stop_sound_effects();
 FUNCTION spawn(entity_name, x, y);
 FUNCTION destroy();
@@ -96,3 +99,16 @@ FUNCTION map_solid_at(pixel_x, pixel_y, int_variable);
 FUNCTION map_enable();
 FUNCTION map_disable();
 FUNCTION map_clear_events();
+
+// Optional hardware-capability graphics and audio services.
+// Guard with #if MACONDO_HAS_* when targeting consoles that omit a feature.
+FUNCTION set_video_mode(mode); // VIDEO_MODE_* (TILE, PARALLAX, AFFINE, HIRES, BITMAP, 256C, OFFSET_TILE, MODE7)
+FUNCTION set_layer_scroll(layer, scroll_x, scroll_y); // per-layer scroll offset (layer 0..3)
+FUNCTION set_layer_affine(layer, scale_x, scale_y, angle, pivot_x, pivot_y); // scale in percent (100=1.0x), angle in degrees
+FUNCTION set_hdma_effect(effect_type, param1, param2); // FX_* (NONE, RASTER_WAVE, MODE7_ROAD, SKY_GRADIENT, SPLIT_SCROLL)
+FUNCTION draw_sprite_ex(sprite_id, x, y, flip, scale_x, scale_y, angle, alpha); // scale 100=1.0x, angle deg, alpha 0..255
+FUNCTION set_blend(mode, alpha); // BLEND_* (NONE, ALPHA, ADD, SUB, SHADOW), alpha 0..255
+FUNCTION set_mosaic(level); // hardware mosaic block size (0=off, 1..15)
+FUNCTION set_window(x1, y1, x2, y2); // clip/spotlight rectangle (0,0,0,0 disables)
+FUNCTION set_reverb(depth); // hardware echo/reverb depth (0=off, 1..255)
+FUNCTION set_audio_pan(handle, pan); // stereo pan (-100 left .. 0 center .. 100 right)

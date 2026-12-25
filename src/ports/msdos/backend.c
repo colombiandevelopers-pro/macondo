@@ -7,9 +7,12 @@
 #include "../common/console_backend.h"
 #include "../common/raster.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 
 #define DOS_AUDIO_RATE   22050
-#define DOS_AUDIO_FRAMES 1024
+#define DOS_AUDIO_FRAMES 2048
 
 enum {
     DOS_VIDEO_NONE = 0,

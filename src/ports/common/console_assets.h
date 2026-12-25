@@ -41,6 +41,15 @@ typedef struct {
     const uint32_t* cells; /* image index+1 in low 24 bits; Tiled flags high */
     const uint8_t* solid;
 } ConsoleMap;
+/* Lite compressed video resource generated from a .macovideo intermediate. */
+typedef struct {
+    uint8_t id;
+    uint8_t external;      /* load from CD/DVD path instead of data */
+    uint16_t reserved;
+    uint32_t size;
+    const uint8_t* data;
+    const char* path;
+} ConsoleVideo;
 /* Source rectangles allow fonts and tiles to share native textures. */
 void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
                          uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip);

@@ -15,6 +15,9 @@
 #include "../common/console_backend.h"
 #include "../common/raster.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 
 /* GX tiled textures use a power-of-two tile-grid stride, so the 320x240
  * image occupies the top-left corner of a power-of-two RGB565 texture and
@@ -45,6 +48,16 @@ static void* fifo;
 static GXTexObj texture;
 static uint16_t* staging;
 static uint16_t* texture_pixels;
+#ifdef MACONDO_HAS_VIDEO
+#define GX_VID_TEX_WIDTH 1024u
+#define GX_VID_TEX_HEIGHT 512u
+#define GX_VID_PAD_BEGIN ((640u / 4u) * 16u)
+#define GX_VID_PAD_END ((GX_VID_TEX_WIDTH / 4u) * 16u)
+static uint16_t* video_composite;
+static uint16_t* video_tex_pixels;
+static GXTexObj video_texture;
+static bool video_tex_ready;
+#endif
 
 static void audio_callback(void* buffer, u32 length) {
     /* AESND reports the stereo PCM16 byte count; the mixer wants frames. */
@@ -163,6 +176,12 @@ void console_video_init(void) {
     GX_InitTexObj(&texture, texture_pixels, GX_TEX_WIDTH, GX_TEX_HEIGHT,
                   GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GX_InitTexObjFilterMode(&texture, GX_NEAR, GX_NEAR);
+#ifdef MACONDO_HAS_VIDEO
+    video_composite = NULL;
+    video_tex_pixels = NULL;
+    video_tex_ready = false;
+    macondo_video_set_direct(1);
+#endif
 }
 
 void console_video_shutdown(void) {
@@ -170,6 +189,13 @@ void console_video_shutdown(void) {
     free(texture_pixels);
     staging = NULL;
     texture_pixels = NULL;
+#ifdef MACONDO_HAS_VIDEO
+    free(video_composite);
+    free(video_tex_pixels);
+    video_composite = NULL;
+    video_tex_pixels = NULL;
+    video_tex_ready = false;
+#endif
     VIDEO_SetBlack(TRUE);
     VIDEO_Flush();
 }
@@ -183,6 +209,124 @@ void console_video_present(void) {
     const float t_max = 240.0f / (float)GX_TEX_HEIGHT;
 
     if (!staging || !texture_pixels) return;
+#ifdef MACONDO_HAS_VIDEO
+    {
+        const uint16_t* vp = NULL;
+        uint16_t vw = 0, vh = 0;
+        uint8_t vfmt = 0;
+        if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+            vfmt == CONSOLE_RGB565 && vw && vh) {
+            if (!video_tex_ready) {
+                video_composite = (uint16_t*)memalign(32, 640u * 480u * sizeof(uint16_t));
+                video_tex_pixels = (uint16_t*)memalign(
+                    32, GX_VID_TEX_WIDTH * GX_VID_TEX_HEIGHT * sizeof(uint16_t));
+                if (video_composite && video_tex_pixels) {
+                    memset(video_composite, 0, 640u * 480u * sizeof(uint16_t));
+                    memset(video_tex_pixels, 0,
+                           GX_VID_TEX_WIDTH * GX_VID_TEX_HEIGHT * sizeof(uint16_t));
+                    DCFlushRange(video_tex_pixels,
+                                 GX_VID_TEX_WIDTH * GX_VID_TEX_HEIGHT * sizeof(uint16_t));
+                    GX_InitTexObj(&video_texture, video_tex_pixels,
+                                  GX_VID_TEX_WIDTH, GX_VID_TEX_HEIGHT,
+                                  GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+                    GX_InitTexObjFilterMode(&video_texture, GX_NEAR, GX_NEAR);
+                    video_tex_ready = true;
+                }
+            }
+            if (video_tex_ready) {
+                unsigned x, y;
+                const float vs_max = 640.0f / (float)GX_VID_TEX_WIDTH;
+                const float vt_max = 480.0f / (float)GX_VID_TEX_HEIGHT;
+                if (vw <= 640u && vh <= 480u) {
+                    unsigned vx0 = (640u - vw) / 2u;
+                    unsigned vy0 = (480u - vh) / 2u;
+                    for (y = 0; y < 480u; y++) {
+                        uint16_t* dst = video_composite + y * 640u;
+                        if (y < vy0 || y >= vy0 + vh) {
+                            memset(dst, 0, 640u * sizeof(uint16_t));
+                        } else {
+                            if (vx0) memset(dst, 0, vx0 * sizeof(uint16_t));
+                            memcpy(dst + vx0, vp + (size_t)(y - vy0) * vw, (size_t)vw * sizeof(uint16_t));
+                            if (vx0 + vw < 640u)
+                                memset(dst + vx0 + vw, 0, (640u - vx0 - vw) * sizeof(uint16_t));
+                        }
+                    }
+                } else {
+                    unsigned dw = 640u, dh = ((unsigned)vh * 640u) / vw;
+                    unsigned vx0, vy0;
+                    if (dh > 480u) { dh = 480u; dw = ((unsigned)vw * 480u) / vh; }
+                    if (!dw) dw = 1u;
+                    if (!dh) dh = 1u;
+                    vx0 = (640u - dw) / 2u;
+                    vy0 = (480u - dh) / 2u;
+                    for (y = 0; y < 480u; y++) {
+                        uint16_t* dst = video_composite + y * 640u;
+                        if (y < vy0 || y >= vy0 + dh) {
+                            memset(dst, 0, 640u * sizeof(uint16_t));
+                        } else {
+                            const uint16_t* src = vp + (size_t)(((y - vy0) * vh) / dh) * vw;
+                            if (vx0) memset(dst, 0, vx0 * sizeof(uint16_t));
+                            for (x = 0; x < dw; x++)
+                                dst[vx0 + x] = src[(x * vw) / dw];
+                            if (vx0 + dw < 640u)
+                                memset(dst + vx0 + dw, 0, (640u - vx0 - dw) * sizeof(uint16_t));
+                        }
+                    }
+                }
+                for (y = 0; y < 240u; y++) {
+                    const uint16_t* srow = staging + y * 320u;
+                    for (x = 0; x < 320u; x++) {
+                        uint16_t p = srow[x];
+                        uint16_t* drow;
+                        if (!p) continue;
+                        drow = video_composite + (y * 2u) * 640u + x * 2u;
+                        drow[0] = p; drow[1] = p;
+                        drow[640u] = p; drow[641u] = p;
+                    }
+                }
+                for (y = 0; y < 480u; y += 4) {
+                    const uint16_t* source = video_composite + y * 640u;
+                    uint16_t* destination = video_tex_pixels +
+                        ((y >> 2) * (GX_VID_TEX_WIDTH >> 2)) * 16u;
+                    for (x = 0; x < 640u; x += 4) {
+                        memcpy(destination, source + x, 8);
+                        memcpy(destination + 4, source + 640u + x, 8);
+                        memcpy(destination + 8, source + 1280u + x, 8);
+                        memcpy(destination + 12, source + 1920u + x, 8);
+                        destination += 16;
+                    }
+                }
+                for (y = 0; y < GX_VID_TEX_HEIGHT / 4u; y++) {
+                    uint16_t* pad = video_tex_pixels + (y * (GX_VID_TEX_WIDTH / 4u)) * 16u;
+                    for (x = GX_VID_PAD_BEGIN; x < GX_VID_PAD_END; x++)
+                        pad[x] ^= 1u;
+                }
+                DCFlushRange(video_tex_pixels,
+                             GX_VID_TEX_WIDTH * GX_VID_TEX_HEIGHT * sizeof(uint16_t));
+                GX_InvalidateTexAll();
+                GX_LoadTexObj(&video_texture, GX_TEXMAP0);
+                GX_SetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+                GX_SetColorUpdate(GX_TRUE);
+                GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+                GX_Position2f32(-1.0f, -1.0f); GX_TexCoord2f32(0.0f, vt_max);
+                GX_Position2f32(1.0f, -1.0f);  GX_TexCoord2f32(vs_max, vt_max);
+                GX_Position2f32(1.0f, 1.0f);   GX_TexCoord2f32(vs_max, 0.0f);
+                GX_Position2f32(-1.0f, 1.0f);  GX_TexCoord2f32(0.0f, 0.0f);
+                GX_End();
+                GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+                GX_SetColorUpdate(GX_TRUE);
+                GX_DrawDone();
+                GX_CopyDisp(framebuffer[framebuffer_index], GX_TRUE);
+                GX_Flush();
+                VIDEO_SetNextFramebuffer(framebuffer[framebuffer_index]);
+                VIDEO_Flush();
+                VIDEO_WaitVSync();
+                framebuffer_index ^= 1;
+                return;
+            }
+        }
+    }
+#endif
     upload_texture();
     GX_InvalidateTexAll();
     GX_LoadTexObj(&texture, GX_TEXMAP0);

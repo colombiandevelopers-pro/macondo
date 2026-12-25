@@ -273,6 +273,15 @@ void maco_play_sound(uint8_t id);
 void maco_play_music(uint8_t id);
 void maco_stop_music(void);
 void maco_stop_sound_effects(void);
+#if defined(MACO_ENABLE_VIDEO) && MACO_ENABLE_VIDEO
+void maco_play_video(uint8_t id, uint8_t loop);
+void maco_pause_video(uint8_t id);
+void maco_stop_video(uint8_t id);
+#else
+#define maco_play_video(id, loop) ((void)(id), (void)(loop))
+#define maco_pause_video(id) ((void)(id))
+#define maco_stop_video(id) ((void)(id))
+#endif
 void maco_set_fade_color(int16_t r, int16_t g, int16_t b);
 void maco_set_mode(int16_t width, int16_t height);
 void maco_fade(uint8_t fade_in, uint16_t frames);
@@ -318,6 +327,66 @@ extern int16_t maco_array_cells[MACONDO_ARRAY_CELLS];
 #define maco_array_store(base, length, offset, value) \
     do { if ((uint16_t)(offset) < (uint16_t)(length)) \
         maco_array_cells[(uint16_t)(base) + (uint16_t)(offset)] = (int16_t)(value); } while (0)
+#endif
+
+/* Optional hardware-capability graphics and audio controls.
+ * Ports that implement a feature define MACO_HAS_HW_<NAME> before including
+ * this header and get the matching extern prototype. All other ports collapse
+ * these calls to safe no-ops with zero ROM/RAM overhead. */
+#ifndef MACO_HAS_HW_VIDEO_MODE
+#define maco_set_video_mode(mode) ((void)(mode))
+#else
+void maco_set_video_mode(int16_t mode);
+#endif
+#ifndef MACO_HAS_HW_LAYER_SCROLL
+#define maco_set_layer_scroll(layer, sx, sy) ((void)(layer), (void)(sx), (void)(sy))
+#else
+void maco_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy);
+#endif
+#ifndef MACO_HAS_HW_LAYER_AFFINE
+#define maco_set_layer_affine(layer, sx, sy, angle, px, py) \
+    ((void)(layer), (void)(sx), (void)(sy), (void)(angle), (void)(px), (void)(py))
+#else
+void maco_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
+                           int16_t angle, int16_t px, int16_t py);
+#endif
+#ifndef MACO_HAS_HW_HDMA_EFFECT
+#define maco_set_hdma_effect(type, p1, p2) ((void)(type), (void)(p1), (void)(p2))
+#else
+void maco_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2);
+#endif
+#ifndef MACO_HAS_HW_SPRITE_EX
+#define maco_draw_sprite_ex(id, x, y, flip, sx, sy, angle, alpha) \
+    do { (void)(sx); (void)(sy); (void)(angle); (void)(alpha); \
+         maco_draw_sprite((uint8_t)(id), (x), (y), (uint8_t)(flip)); } while (0)
+#else
+void maco_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t flip,
+                         int16_t sx, int16_t sy, int16_t angle, uint8_t alpha);
+#endif
+#ifndef MACO_HAS_HW_BLEND
+#define maco_set_blend(mode, alpha) ((void)(mode), (void)(alpha))
+#else
+void maco_set_blend(uint8_t mode, uint8_t alpha);
+#endif
+#ifndef MACO_HAS_HW_MOSAIC
+#define maco_set_mosaic(level) ((void)(level))
+#else
+void maco_set_mosaic(uint8_t level);
+#endif
+#ifndef MACO_HAS_HW_WINDOW
+#define maco_set_window(x1, y1, x2, y2) ((void)(x1), (void)(y1), (void)(x2), (void)(y2))
+#else
+void maco_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2);
+#endif
+#ifndef MACO_HAS_HW_REVERB
+#define maco_set_reverb(depth) ((void)(depth))
+#else
+void maco_set_reverb(uint8_t depth);
+#endif
+#ifndef MACO_HAS_HW_AUDIO_PAN
+#define maco_set_audio_pan(handle, pan) ((void)(handle), (void)(pan))
+#else
+void maco_set_audio_pan(int16_t handle, int16_t pan);
 #endif
 
 #endif

@@ -164,6 +164,18 @@ def gba(config, source, pcode, output):
         f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
         f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}\n'
         + ('#define MACO_MAP_PATCHES 64\n' if translator.uses_map_overlay else '')
+        + '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        + '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        + '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        + '#define MACO_HAS_HW_BLEND 1\n'
+        + '#define MACO_HAS_HW_MOSAIC 1\n'
+        + '#define MACO_HAS_HW_WINDOW 1\n'
+        + '#define maco_set_video_mode maco_gba_set_video_mode\n'
+        + '#define maco_set_layer_scroll maco_gba_set_layer_scroll\n'
+        + '#define maco_draw_sprite_ex maco_gba_draw_sprite_ex\n'
+        + '#define maco_set_blend maco_gba_set_blend\n'
+        + '#define maco_set_mosaic maco_gba_set_mosaic\n'
+        + '#define maco_set_window maco_gba_set_window\n'
         + feature_defines(translator), encoding='ascii')
     (build / 'maco_assets.h').write_text(
         build_assets(program.assets, source, 'gba', SKY_DEFAULT, 80,
@@ -262,7 +274,25 @@ def snes(config, source, pcode, output):
         (build / 'maco_config.h').write_text(
             '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_TILED_SPRITE_Y_OFFSET 8\n' + snes_view +
             f'#define MACO_MAP_COUNT {snes_map_count}\n'
-            f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n' + feature_defines(translator), encoding='ascii')
+            f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
+            '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+            '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+            '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+            '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+            '#define MACO_HAS_HW_BLEND 1\n'
+            '#define MACO_HAS_HW_MOSAIC 1\n'
+            '#define MACO_HAS_HW_WINDOW 1\n'
+            '#define MACO_HAS_HW_REVERB 1\n'
+            '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+            '#define maco_set_video_mode maco_snes_set_video_mode\n'
+            '#define maco_set_layer_scroll maco_snes_set_layer_scroll\n'
+            '#define maco_set_layer_affine maco_snes_set_layer_affine\n'
+            '#define maco_set_hdma_effect maco_snes_set_hdma_effect\n'
+            '#define maco_set_blend maco_snes_set_blend\n'
+            '#define maco_set_mosaic maco_snes_set_mosaic\n'
+            '#define maco_set_window maco_snes_set_window\n'
+            '#define maco_set_reverb maco_snes_set_reverb\n'
+            '#define maco_set_audio_pan maco_snes_set_audio_pan\n' + feature_defines(translator), encoding='ascii')
         port = config.root / 'src/ports/snes_native'
         # Assemble the SPC700 sound driver and embed it as a C array.
         spc_dir = build / 'spc'
@@ -327,15 +357,24 @@ def ps1(config, source, pcode, output):
     py(config, 'make_ps1_save_header.py', source, build / 'game_ps1_save.h', env=env)
     py(config, 'make_ps1_graphics_header.py', source, build / 'game_ps1_graphics.h', env=env)
     py(config, 'make_ps1_audio_header.py', source, build / 'game_ps1_audio.h', env=env)
+    py(config, 'ps1_mdec.py', source, build / 'game_ps1_video.h', env=env)
     from native_aot import generate, feature_defines
     code, _, translator = generate(pcode.read_bytes(), 'ps1',
-                                   {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'background', 'strings', 'script_map'}, 80,
+                                   {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'background', 'strings', 'script_map', 'video'}, 80,
                                    max_array_cells=4096)
     (build / 'maco_game.c').write_text(code, encoding='ascii')
     (build / 'maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 80\n#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
-        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator), encoding='ascii')
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define MACO_HAS_HW_BLEND 1\n'
+        '#define MACO_HAS_HW_REVERB 1\n'
+        '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_draw_sprite_ex maco_ps1_draw_sprite_ex\n'
+        '#define maco_set_blend maco_ps1_set_blend\n'
+        '#define maco_set_reverb maco_ps1_set_reverb\n'
+        '#define maco_set_audio_pan maco_ps1_set_audio_pan\n' + feature_defines(translator), encoding='ascii')
     run([cmake, '-S', config.root / 'src/ports/ps1', '-B', build, '-G', 'Ninja', '-Wno-dev',
          '-DCMAKE_MAKE_PROGRAM=' + ninja, '-DCMAKE_TOOLCHAIN_FILE=' + str(sdk / 'lib/libpsn00b/cmake/sdk.cmake'),
          '-DPSN00BSDK_TC=' + str(sdk), '-DPSN00BSDK_LIBS=' + str(sdk), '-DMACONDO_GENERATED_DIR=' + str(build)], config.root, env)
@@ -751,7 +790,14 @@ def native_console(config, port, source, pcode, output):
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         f'#define MACO_MAP_COUNT {map_count}\n'
         f'#define MACO_MAP_OVERLAY {1 if port in ("gbc", "sms", "gg") and translator.uses_map_overlay else 0}\n'
-        + ('#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n' if port in ("gbc", "sms", "gg") and translator.uses_map_overlay else '') +
+        + ('#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n' if port in ("gbc", "sms", "gg") and translator.uses_map_overlay else '')
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+           '#define maco_set_layer_scroll maco_pce_set_layer_scroll\n'
+           '#define maco_set_audio_pan maco_pce_set_audio_pan\n' if port == 'pce' else '')
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+           '#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n'
+           '#define maco_set_window maco_gbdk_set_window\n'
+           '#define maco_set_audio_pan maco_gbdk_set_audio_pan\n' if port == 'gbc' else '') +
         '#endif\n' + feature_defines(translator), encoding='ascii')
     bank_file = build / 'pce_banks.bin' if port == 'pce' else None
     (build / 'maco_assets.h').write_text(
@@ -902,9 +948,11 @@ def msx(config, source, pcode, output, variant='msx', defines=()):
                                         {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
                                         max_array_cells=512)
     (build / 'maco_game.c').write_text(code, encoding='ascii')
+    map_count = sum(1 for _ident, kind, _rel in program.assets if kind == 4)
     (build / 'maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 8\n#define MACO_VIEW_W 256\n'
-        '#define MACO_VIEW_H 192\n#define MACO_CAM_Y 48\n#define MACO_MAP_COUNT 2\n'
+        '#define MACO_VIEW_H 192\n#define MACO_CAM_Y 48\n'
+        f'#define MACO_MAP_COUNT {map_count}\n'
         '#define MACO_DIRECT_KEYS 1\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
         (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
@@ -1850,7 +1898,7 @@ def msdos(config, source, pcode, output):
     build = config.root / 'build/exports/msdos-native'
     build.mkdir(parents=True, exist_ok=True)
     pcode_bytes = pcode.read_bytes()
-    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'background', 'script_map', 'mode'}
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'background', 'script_map', 'mode', 'video'}
     entities = 64
     code, program, translator = generate(pcode_bytes, 'msdos', caps, entities, max_array_cells=4096)
     (build / 'maco_game.c').write_text(code, encoding='ascii')
@@ -1888,6 +1936,7 @@ def msdos(config, source, pcode, output):
         '-O2', '-march=i386', '-mtune=i586', '-std=gnu99', '-fgnu89-inline',
         '-Wall', '-Wextra', '-ffunction-sections', '-fdata-sections',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_MSDOS', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_HAS_VIDEO',
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=36',
         '-I' + str(build), '-I' + str(native), '-I' + str(common), '-I' + str(allegro / 'include'),
@@ -1900,6 +1949,7 @@ def msdos(config, source, pcode, output):
         msdos_src / 'backend.c',
         common / 'raster.c',
         common / 'audio.c',
+        common / 'video.c',
         common / 'save.c',
         msdos_src / 'storage.c',
     ]
@@ -1909,7 +1959,8 @@ def msdos(config, source, pcode, output):
         objects = []
         for index, src in enumerate(sources):
             obj = build / f'msdos-{index}.o'
-            run([cc, *flags, '-c', src, '-o', obj], config.root, env)
+            src_flags = [*flags, '-O3', '-fno-math-errno'] if src.name == 'video.c' else flags
+            run([cc, *src_flags, '-c', src, '-o', obj], config.root, env)
             objects.append(obj)
         run([cc, '-s', '-Wl,--gc-sections,-Map=' + str(build / 'game.map'),
              '-o', staged, *objects, '-L' + str(allegro / 'lib'), '-lalleg', '-lm'], config.root, env)
@@ -1939,7 +1990,10 @@ def _prepare_native_framebuffer_build(config, port, source, pcode, build_dir, en
 
     build_dir.mkdir(parents=True, exist_ok=True)
     pcode_bytes = pcode.read_bytes()
-    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'background', 'script_map', 'mode'}
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'background', 'script_map', 'mode', 'video'}
+    if port in ('dreamcast', 'saturn', 'n64', 'ps2', 'psp', 'xbox', 'android',
+                'gamecube', 'wii', 'nds', '3ds', 'switch', 'portmaster', 'wasm'):
+        caps.add('video')
     code, _, translator = generate(pcode_bytes, port, caps, entities, max_array_cells=4096)
     (build_dir / 'maco_game.c').write_text(code, encoding='ascii')
     try:
@@ -2016,6 +2070,7 @@ def portmaster(config, source, pcode, output):
         '-O2', '-std=gnu99', '-Wall', '-Wextra',
         '-ffunction-sections', '-fdata-sections',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PORTMASTER', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_HAS_VIDEO',
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=37',
         '-I' + str(build), '-I' + str(native), '-I' + str(common),
@@ -2031,6 +2086,7 @@ def portmaster(config, source, pcode, output):
         pm_src / 'backend.c',
         common / 'raster.c',
         common / 'audio.c',
+        common / 'video.c',
         common / 'save.c',
         pm_src / 'storage.c',
     ]
@@ -2041,7 +2097,8 @@ def portmaster(config, source, pcode, output):
         objects = []
         for index, src in enumerate(sources):
             obj = build / f'pm-{index}.o'
-            run([zig, *flags, '-c', src, '-o', obj], config.root, env)
+            src_flags = [*flags, '-O3', '-fno-math-errno'] if src.name in ('video.c', 'backend.c') else flags
+            run([zig, *src_flags, '-c', src, '-o', obj], config.root, env)
             objects.append(obj)
         run([
             zig, 'cc', '-target', 'aarch64-linux-gnu.2.31',
@@ -2184,6 +2241,7 @@ def wasm(config, source, pcode, output):
         '-ffunction-sections', '-fdata-sections',
         '-sUSE_SDL=2',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_WASM', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_HAS_VIDEO',
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=38',
         '-I' + str(build), '-I' + str(native), '-I' + str(common),
@@ -2196,6 +2254,7 @@ def wasm(config, source, pcode, output):
         wasm_src / 'backend.c',
         common / 'raster.c',
         common / 'audio.c',
+        common / 'video.c',
         common / 'save.c',
         wasm_src / 'storage.c',
     ]
@@ -2206,10 +2265,15 @@ def wasm(config, source, pcode, output):
         objects = []
         for index, src in enumerate(sources):
             obj = build / f'wasm-{index}.o'
-            run([emcc, *flags, '-c', src, '-o', obj], config.root, env)
+            src_flags = [*flags, '-O3', '-fno-math-errno'] if src.name in ('video.c', 'backend.c') else flags
+            run([emcc, *src_flags, '-c', src, '-o', obj], config.root, env)
             objects.append(obj)
+        embed_flags = []
+        for bin_file in sorted(build.glob('video_*.bin')):
+            embed_flags += ['--embed-file', f'{bin_file}@/{bin_file.name}']
         run([
-            emcc, '-O2', '-sUSE_SDL=2', '-sALLOW_MEMORY_GROWTH=1', '-sSINGLE_FILE=1',
+            emcc, '-O2', '-sUSE_SDL=2', '-sINITIAL_MEMORY=67108864', '-sALLOW_MEMORY_GROWTH=1', '-sSINGLE_FILE=1',
+            *embed_flags,
             '-Wl,--gc-sections',
             '--shell-file', str(wasm_src / 'shell.html'),
             '-o', staged, *objects,

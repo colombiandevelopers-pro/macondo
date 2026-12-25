@@ -94,10 +94,13 @@ _NAMES = ('NOP LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSE
           'STRING_SPLIT STRING_FORMAT DRAW_STRING '
           'MAP_CREATE MAP_GENERATE MAP_FILL MAP_SET MAP_SET_SOLID MAP_GET MAP_INFO '
           'MAP_EVENT_SET MAP_EVENT_GET MAP_EVENT_AT MAP_SOLID_AT MAP_ENABLE MAP_DISABLE '
-          'MAP_CLEAR_EVENTS').split()
+          'MAP_CLEAR_EVENTS '
+          'SET_VIDEO_MODE SET_LAYER_SCROLL SET_LAYER_AFFINE SET_HDMA_EFFECT '
+          'DRAW_SPRITE_EX SET_BLEND SET_MOSAIC SET_WINDOW SET_REVERB SET_AUDIO_PAN '
+          'PLAY_VIDEO PAUSE_VIDEO STOP_VIDEO').split()
 OP_NAMES = dict(enumerate(_NAMES))
 
-ASSET_SPRITE, ASSET_SOUND, ASSET_TILE, ASSET_TILED, ASSET_FONT, ASSET_MUSIC = 1, 2, 3, 4, 5, 6
+ASSET_SPRITE, ASSET_SOUND, ASSET_TILE, ASSET_TILED, ASSET_FONT, ASSET_MUSIC, ASSET_VIDEO = 1, 2, 3, 4, 5, 6, 9
 VAR_INT, VAR_LONG, VAR_FLOAT, VAR_DOUBLE, VAR_STRING, VAR_INT_ARRAY = 1, 2, 3, 4, 5, 6
 
 
@@ -182,6 +185,8 @@ _REG_USE = {
     'MATH': 'ac', 'DRAW_STRING': 'bc',
     'STRING_SUB': 'c', 'STRING_TOSTR': 'c', 'STRING_FORMAT': 'c',
     'SET_RENDER_MODE': 'a', 'START_SCROLL': 'c',
+    'SET_VIDEO_MODE': 'a', 'SET_LAYER_SCROLL': 'abc', 'SET_HDMA_EFFECT': 'abc',
+    'SET_BLEND': 'ab', 'SET_MOSAIC': 'a', 'SET_REVERB': 'a', 'SET_AUDIO_PAN': 'ab',
 }
 
 
@@ -262,6 +267,7 @@ def feature_defines(translator):
         'BENCHMARK': 'BENCHMARK_METRICS' in ops,
         'RENDER_MODE': used('SET_RENDER_MODE', 'RENDER_INFO'),
         'TILEMAP': used('SET_TILEMAP', 'CLEAR_TILEMAP'),
+        'VIDEO': used('PLAY_VIDEO', 'PAUSE_VIDEO', 'STOP_VIDEO'),
         # The legacy platform level change respawns type-2 "coins"; like the
         # VM, never create an entity of a type the script does not declare.
         'LEGACY_COINS': program is None or (len(program.blueprints) > 2 and bool(program.blueprints[2][2])),
@@ -475,8 +481,6 @@ class Translator:
     def translate_event(self, event, begin, end):
         p = self.p
         lines = [f'static void ev_{event}(uint8_t s) {{']
-        if event == 'world':
-            lines.append('    (void)s;')
         targets = set()
         decoded = []
         for ip in range(begin, end):
@@ -527,7 +531,7 @@ class Translator:
         used = sorted({int(n) for text in rendered if text for n in re.findall(r'\br(\d+)\b', text)})
         if used:
             lines.append('    int16_t ' + ', '.join(f'r{n}' for n in used) + ';')
-        if self.function_context:
+        if self.function_context or event == 'world':
             lines.append('    (void)s;')
         lines += body
         lines.append('}')
@@ -1044,6 +1048,17 @@ class Translator:
             return 'maco_stop_music();' if 'audio' in self.caps else ';'
         if name == 'STOP_SOUND_EFFECTS':
             return 'maco_stop_sound_effects();' if 'audio' in self.caps else ';'
+        if name in ('PLAY_VIDEO', 'PAUSE_VIDEO', 'STOP_VIDEO'):
+            self.require('video', name, ip)
+            if name == 'STOP_VIDEO' and a == 0:
+                return 'maco_stop_video(0);'
+            if self.res_index(a, ASSET_VIDEO) is None:
+                raise ValueError(f'native AOT: undeclared video asset id {a} at {ip}')
+            if name == 'PLAY_VIDEO':
+                return self.when_ready(a, ASSET_VIDEO, f'maco_play_video({a}, {1 if b else 0});')
+            function = {'PAUSE_VIDEO': 'maco_pause_video',
+                        'STOP_VIDEO': 'maco_stop_video'}[name]
+            return self.when_ready(a, ASSET_VIDEO, f'{function}({a});')
         if name == 'BENCHMARK_METRICS':
             if (self.var_kind(a, ip) == VAR_STRING or self.var_kind(b, ip) == VAR_STRING or
                     self.var_kind(c, ip) == VAR_STRING):
@@ -1207,6 +1222,26 @@ class Translator:
         if name == 'MAP_CLEAR_EVENTS':
             self.require_map(name, ip)
             return 'maco_map_clear_events();'
+        if name == 'SET_VIDEO_MODE':
+            return f'maco_set_video_mode(r{a});'
+        if name == 'SET_LAYER_SCROLL':
+            return f'maco_set_layer_scroll(r{a}, r{b}, r{c});'
+        if name == 'SET_LAYER_AFFINE':
+            return 'maco_set_layer_affine(r1, r2, r3, r4, r5, r6);'
+        if name == 'SET_HDMA_EFFECT':
+            return f'maco_set_hdma_effect(r{a}, r{b}, r{c});'
+        if name == 'DRAW_SPRITE_EX':
+            return 'maco_draw_sprite_ex(r1, r2, r3, r4, r5, r6, r7, r8);'
+        if name == 'SET_BLEND':
+            return f'maco_set_blend(r{a}, r{b});'
+        if name == 'SET_MOSAIC':
+            return f'maco_set_mosaic(r{a});'
+        if name == 'SET_WINDOW':
+            return 'maco_set_window(r1, r2, r3, r4);'
+        if name == 'SET_REVERB':
+            return f'maco_set_reverb(r{a});'
+        if name == 'SET_AUDIO_PAN':
+            return f'maco_set_audio_pan(r{a}, r{b});'
         raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
 
 

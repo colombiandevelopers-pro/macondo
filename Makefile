@@ -14,7 +14,7 @@ macoc: src/compiler/main_compiler.c src/compiler/preprocessor.c src/compiler/com
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o macoc
 
 macorun: src/vm/main_runtime.c src/vm/vm.c src/vm/native_plugin.c src/vm/native_plugin.h src/hal/hal_raylib.c src/hal/m8t_wave.h
-	$(CC) $(CFLAGS) -DMACONDO_NATIVE_PLUGINS $(filter %.c,$^) -o macorun $(RAYLIB_LIBS)
+	$(CC) $(CFLAGS) -DMACONDO_NATIVE_PLUGINS -DMACONDO_HAS_VIDEO $(filter %.c,$^) -o macorun $(RAYLIB_LIBS)
 
 game: macoc
 	./macoc --port linux examples/platform/platform_game.maco game.pcode
@@ -87,7 +87,7 @@ wasm: macoc
 	./macoc --port wasm examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.html
 
 ps2: macoc
-	./macoc --port ps2 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.elf
+	./macoc --port ps2 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.iso
 
 psp: macoc
 	./macoc --port psp examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.pbp

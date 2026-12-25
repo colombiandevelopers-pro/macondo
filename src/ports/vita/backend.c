@@ -13,11 +13,15 @@
 #include <string.h>
 #include <psp2/display.h>
 #include <psp2/ctrl.h>
+#include <psp2/power.h>
 #include <psp2/kernel/sysmem.h>
 #include "maco_config.h"
 #include "../common/console_backend.h"
 #include "../common/console_assets.h"
 #include "../common/raster.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 #include "../../hal/hal_gfx.h"
 
 #define VITA_CANVAS_W 320u
@@ -31,30 +35,51 @@
 #define VITA_FB_BYTES (VITA_SCREEN_W * VITA_SCREEN_H * 4u)
 
 static uint16_t canvas[VITA_CANVAS_PIXELS] __attribute__((aligned(64)));
-static uint32_t *framebuffer;
+static uint32_t *framebuffer[2];
+static uint8_t cur_fb;
 static SceUID framebuffer_block = -1;
 static uint32_t fallback_framebuffer[VITA_SCREEN_W * VITA_SCREEN_H] __attribute__((aligned(64)));
 static uint16_t frame_clock;
 static bool video_ok;
+static bool was_video_frame;
 static bool pad_ready;
 static uint32_t scanline[VITA_CANVAS_W * VITA_SCALE];
+#ifdef MACONDO_HAS_VIDEO
+static uint32_t video_ram_pixels[VITA_SCREEN_W * VITA_SCREEN_H] __attribute__((aligned(64)));
+static uint16_t prev_video_canvas[VITA_CANVAS_PIXELS] __attribute__((aligned(64)));
+static uint32_t last_video_gen;
+static uint16_t last_video_w;
+static uint16_t last_video_h;
+static uint8_t prev_hud_valid;
+static uint8_t video_fb_dirty[2];
+static uint16_t video_x_lut[VITA_SCREEN_W];
+static uint16_t video_x_lut_dw;
+static uint16_t video_x_lut_vw;
+#endif
 
 static void vita_video_setup(void)
 {
     unsigned i;
 
     framebuffer_block = sceKernelAllocMemBlock(
-        "macondo_fb", SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW, VITA_FB_BYTES, NULL);
+        "macondo_fb", SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW, VITA_FB_BYTES * 2u, NULL);
     if (framebuffer_block >= 0) {
         void *base = NULL;
-        if (sceKernelGetMemBlockBase(framebuffer_block, &base) >= 0 && base)
-            framebuffer = (uint32_t *)base;
+        if (sceKernelGetMemBlockBase(framebuffer_block, &base) >= 0 && base) {
+            framebuffer[0] = (uint32_t *)base;
+            framebuffer[1] = (uint32_t *)((uint8_t *)base + VITA_FB_BYTES);
+        }
     }
-    if (!framebuffer)
-        framebuffer = fallback_framebuffer;
-    /* Borders are initialized once; presents only rewrite the 2x viewport. */
-    for (i = 0; i < VITA_SCREEN_W * VITA_SCREEN_H; ++i)
-        framebuffer[i] = 0xFF000000u;
+    if (!framebuffer[0]) {
+        framebuffer[0] = fallback_framebuffer;
+        framebuffer[1] = fallback_framebuffer;
+    }
+    /* Borders are initialized once; presents only rewrite the active viewport. */
+    for (i = 0; i < VITA_SCREEN_W * VITA_SCREEN_H; ++i) {
+        framebuffer[0][i] = 0xFF000000u;
+        framebuffer[1][i] = 0xFF000000u;
+    }
+    cur_fb = 0;
     video_ok = true;
 }
 
@@ -64,9 +89,20 @@ void console_video_init(void)
     memset(scanline, 0, sizeof(scanline));
     frame_clock = 0;
     video_ok = false;
-    framebuffer = NULL;
+    framebuffer[0] = NULL;
+    framebuffer[1] = NULL;
+    cur_fb = 0;
     pad_ready = (sceCtrlSetSamplingMode(SCE_CTRL_MODE_DIGITAL) >= 0);
+    was_video_frame = false;
+    /* Raise Vita clocks from default 333 MHz for smooth software MPEG-1 decode. */
+    (void)scePowerSetArmClockFrequency(444);
+    (void)scePowerSetBusClockFrequency(222);
+    (void)scePowerSetGpuClockFrequency(222);
     vita_video_setup();
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_set_direct(1);
+    macondo_video_set_output_format(CONSOLE_ABGR8888);
+#endif
 }
 
 void console_video_shutdown(void)
@@ -77,7 +113,8 @@ void console_video_shutdown(void)
     if (framebuffer_block >= 0) {
         sceKernelFreeMemBlock(framebuffer_block);
         framebuffer_block = -1;
-        framebuffer = NULL;
+        framebuffer[0] = NULL;
+        framebuffer[1] = NULL;
     }
 }
 
@@ -110,18 +147,165 @@ static inline uint32_t expand6(unsigned v)
 void console_video_present(void)
 {
     SceDisplayFrameBuf param;
+    uint32_t *fb;
     unsigned x, y;
 
-    if (!video_ok || !framebuffer) {
+    if (!video_ok || !framebuffer[0]) {
         frame_clock++;
         return;
     }
+    fb = framebuffer[cur_fb];
+#ifdef MACONDO_HAS_VIDEO
+    {
+        const uint32_t *vp = NULL;
+        uint16_t vw = 0, vh = 0;
+        uint8_t vfmt = 0;
+        if (macondo_video_get_frame32(&vp, &vw, &vh, &vfmt) &&
+            vfmt == CONSOLE_ABGR8888 && vw && vh) {
+            uint32_t gen = macondo_video_get_frame_gen();
+            bool res_changed = (!was_video_frame || vw != last_video_w || vh != last_video_h);
+            bool video_dirty = (gen != last_video_gen || res_changed);
+            bool hud_changed = (!prev_hud_valid ||
+                                memcmp(canvas, prev_video_canvas, sizeof(canvas)) != 0);
+            unsigned dw, dh, vx0, vy0;
+            bool fit_2x = (vw * 2u <= VITA_SCREEN_W && vh * 2u <= VITA_SCREEN_H);
+            bool fit_1to1 = (!fit_2x && vw <= VITA_SCREEN_W && vh <= VITA_SCREEN_H);
+            if (fit_2x) {
+                dw = vw * 2u;
+                dh = vh * 2u;
+            } else if (fit_1to1) {
+                dw = vw;
+                dh = vh;
+            } else {
+                dw = VITA_SCREEN_W;
+                dh = ((unsigned)vh * VITA_SCREEN_W) / vw;
+                if (dh > VITA_SCREEN_H) {
+                    dh = VITA_SCREEN_H;
+                    dw = ((unsigned)vw * VITA_SCREEN_H) / vh;
+                }
+                if (!dw) dw = 1u;
+                if (!dh) dh = 1u;
+            }
+            vx0 = (VITA_SCREEN_W - dw) / 2u;
+            vy0 = (VITA_SCREEN_H - dh) / 2u;
+            if (video_dirty) {
+                if (res_changed) {
+                    unsigned i;
+                    for (i = 0; i < VITA_SCREEN_W * VITA_SCREEN_H; ++i) {
+                        video_ram_pixels[i] = 0xFF000000u;
+                        framebuffer[0][i] = 0xFF000000u;
+                        framebuffer[1][i] = 0xFF000000u;
+                    }
+                    if (!fit_2x && !fit_1to1 && (video_x_lut_dw != dw || video_x_lut_vw != vw)) {
+                        for (x = 0; x < dw; ++x)
+                            video_x_lut[x] = (uint16_t)((x * vw) / dw);
+                        video_x_lut_dw = (uint16_t)dw;
+                        video_x_lut_vw = vw;
+                    }
+                }
+                if (fit_2x) {
+                    /* Exact integer 2x upscale from direct 32-bit ABGR8888 output. */
+                    for (y = 0; y < vh; ++y) {
+                        const uint32_t *src = vp + (size_t)y * vw;
+                        uint32_t *ram0 = video_ram_pixels + (size_t)(vy0 + y * 2u) * VITA_SCREEN_W + vx0;
+                        uint32_t *ram1 = ram0 + VITA_SCREEN_W;
+                        for (x = 0; x < vw; ++x) {
+                            uint32_t px = src[x];
+                            ram0[x * 2u] = px;
+                            ram0[x * 2u + 1u] = px;
+                        }
+                        memcpy(ram1, ram0, (size_t)dw * 4u);
+                    }
+                } else if (fit_1to1) {
+                    for (y = 0; y < dh; ++y) {
+                        const uint32_t *src = vp + (size_t)y * vw;
+                        uint32_t *ram = video_ram_pixels + (size_t)(vy0 + y) * VITA_SCREEN_W + vx0;
+                        memcpy(ram, src, (size_t)dw * 4u);
+                    }
+                } else {
+                    for (y = 0; y < dh; ++y) {
+                        const uint32_t *src = vp + (size_t)((y * vh) / dh) * vw;
+                        uint32_t *ram = video_ram_pixels + (size_t)(vy0 + y) * VITA_SCREEN_W + vx0;
+                        for (x = 0; x < dw; ++x)
+                            ram[x] = src[video_x_lut[x]];
+                    }
+                }
+                last_video_gen = gen;
+                last_video_w = vw;
+                last_video_h = vh;
+                video_fb_dirty[0] = 1;
+                video_fb_dirty[1] = 1;
+            }
+            if (video_dirty || hud_changed) {
+                video_fb_dirty[0] = 1;
+                video_fb_dirty[1] = 1;
+                memcpy(prev_video_canvas, canvas, sizeof(canvas));
+                prev_hud_valid = 1;
+            }
+            if (video_fb_dirty[cur_fb]) {
+                for (y = 0; y < dh; ++y) {
+                    size_t off = (size_t)(vy0 + y) * VITA_SCREEN_W + vx0;
+                    memcpy(fb + off, video_ram_pixels + off, (size_t)dw * 4u);
+                }
+                for (y = 0; y < VITA_CANVAS_H; ++y) {
+                    const uint64_t *crow = (const uint64_t *)(canvas + y * VITA_CANVAS_W);
+                    for (x = 0; x < VITA_CANVAS_W; x += 4u) {
+                        unsigned k;
+                        if (!crow[x >> 2]) continue;
+                        for (k = 0; k < 4u; ++k) {
+                            uint16_t p = canvas[y * VITA_CANVAS_W + x + k];
+                            uint32_t r, g, b, argb;
+                            uint32_t *row;
+                            if (!p) continue;
+                            r = expand5((p >> 11) & 31u);
+                            g = expand6((p >> 5) & 63u);
+                            b = expand5(p & 31u);
+                            argb = 0xFF000000u | (b << 16) | (g << 8) | r;
+                            row = fb + (size_t)(VITA_YOFF + y * VITA_SCALE) * VITA_SCREEN_W +
+                                  VITA_XOFF + (x + k) * VITA_SCALE;
+                            row[0] = argb;
+                            row[1] = argb;
+                            row[VITA_SCREEN_W] = argb;
+                            row[VITA_SCREEN_W + 1] = argb;
+                        }
+                    }
+                }
+                video_fb_dirty[cur_fb] = 0;
+            }
+            was_video_frame = true;
+            memset(&param, 0, sizeof(param));
+            param.size = sizeof(param);
+            param.base = fb;
+            param.pitch = VITA_SCREEN_W;
+            param.pixelformat = SCE_DISPLAY_PIXELFORMAT_A8B8G8R8;
+            param.width = VITA_SCREEN_W;
+            param.height = VITA_SCREEN_H;
+            sceDisplaySetFrameBuf(&param, SCE_DISPLAY_SETBUF_NEXTFRAME);
+            cur_fb ^= 1u;
+            frame_clock++;
+            return;
+        }
+    }
+    if (was_video_frame) {
+        unsigned i;
+        for (i = 0; i < VITA_SCREEN_W * VITA_SCREEN_H; ++i) {
+            framebuffer[0][i] = 0xFF000000u;
+            framebuffer[1][i] = 0xFF000000u;
+        }
+        was_video_frame = false;
+        last_video_gen = 0;
+        last_video_w = 0;
+        last_video_h = 0;
+        prev_hud_valid = 0;
+        video_fb_dirty[0] = video_fb_dirty[1] = 0;
+    }
+#endif
     /* Convert one source row and duplicate it horizontally/vertically for the
        nearest-neighbour 640x480 centred viewport on the 960x544 screen. */
     for (y = 0; y < VITA_CANVAS_H; ++y) {
         const uint16_t *src = canvas + y * VITA_CANVAS_W;
         uint32_t *dst = scanline;
-        uint32_t *row = framebuffer + (VITA_YOFF + y * VITA_SCALE) * VITA_SCREEN_W + VITA_XOFF;
+        uint32_t *row = fb + (VITA_YOFF + y * VITA_SCALE) * VITA_SCREEN_W + VITA_XOFF;
         for (x = 0; x < VITA_CANVAS_W; ++x) {
             uint16_t p = src[x];
             uint32_t r = expand5((p >> 11) & 31u);
@@ -136,13 +320,14 @@ void console_video_present(void)
     }
     memset(&param, 0, sizeof(param));
     param.size = sizeof(param);
-    param.base = framebuffer;
+    param.base = fb;
     param.pitch = VITA_SCREEN_W;
     param.pixelformat = SCE_DISPLAY_PIXELFORMAT_A8B8G8R8;
     param.width = VITA_SCREEN_W;
     param.height = VITA_SCREEN_H;
     sceDisplaySetFrameBuf(&param, SCE_DISPLAY_SETBUF_NEXTFRAME);
     sceDisplayWaitVblankStart();
+    cur_fb ^= 1u;
     frame_clock++;
 }
 

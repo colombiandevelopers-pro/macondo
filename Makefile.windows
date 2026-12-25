@@ -18,7 +18,7 @@ compiler: src/compiler/main_compiler.c src/compiler/preprocessor.c src/compiler/
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o macoc.exe
 
 runtime: src/vm/main_runtime.c src/vm/vm.c src/vm/native_plugin.c src/vm/native_plugin.h src/hal/hal_raylib.c src/hal/m8t_wave.h
-	$(CC) $(CFLAGS) -DMACONDO_NATIVE_PLUGINS $(RAYLIB_INCLUDE) $(filter %.c,$^) -o macorun.exe $(RAYLIB_LIB)
+	$(CC) $(CFLAGS) -DMACONDO_NATIVE_PLUGINS -DMACONDO_HAS_VIDEO $(RAYLIB_INCLUDE) $(filter %.c,$^) -o macorun.exe $(RAYLIB_LIB)
 	"$(PYTHON)" -c "import shutil; shutil.copyfile(r'$(RAYLIB_DIR)/lib/raylib.dll', 'raylib.dll')"
 
 game: compiler
@@ -79,7 +79,7 @@ sg1000: compiler
 	./macoc.exe --port sg1000 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.sg
 
 ps2: compiler
-	./macoc.exe --port ps2 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.elf
+	./macoc.exe --port ps2 examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.iso
 
 psp: compiler
 	./macoc.exe --port psp examples/beginner/platform8bitcolor/main.maco build/exports/platform8bit.pbp

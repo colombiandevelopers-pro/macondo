@@ -17,6 +17,9 @@
 #include "../common/console_backend.h"
 #include "../common/raster.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 
 #define ANDROID_W 320
 #define ANDROID_H 240
@@ -26,13 +29,20 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "Macondo", __VA_ARGS__)
 
 static uint16_t frame_pixels[ANDROID_W * ANDROID_H];
+static uint16_t prev_hud_pixels[ANDROID_W * ANDROID_H];
+static bool hud_tex_valid;
 static bool egl_ready;
 static EGLDisplay display = EGL_NO_DISPLAY;
 static EGLSurface surface = EGL_NO_SURFACE;
 static EGLContext context = EGL_NO_CONTEXT;
 static GLuint texture;
+#ifdef MACONDO_HAS_VIDEO
+static GLuint video_texture;
+static uint16_t video_tex_w, video_tex_h;
+static uint32_t last_video_gen;
+#endif
 static GLuint program;
-static GLint attr_pos = -1, attr_uv = -1, unif_tex = -1;
+static GLint attr_pos = -1, attr_uv = -1, unif_tex = -1, unif_colorkey = -1;
 
 static SLObjectItf engine_object;
 static SLEngineItf engine;
@@ -72,8 +82,12 @@ static bool init_gles(void) {
         "attribute vec2 a_pos; attribute vec2 a_uv; varying vec2 v_uv;\n"
         "void main(void) { v_uv = a_uv; gl_Position = vec4(a_pos, 0.0, 1.0); }\n";
     static const char *fs =
-        "precision mediump float; varying vec2 v_uv; uniform sampler2D u_tex;\n"
-        "void main(void) { gl_FragColor = texture2D(u_tex, v_uv); }\n";
+        "precision mediump float; varying vec2 v_uv; uniform sampler2D u_tex; uniform float u_colorkey;\n"
+        "void main(void) {\n"
+        "  vec4 c = texture2D(u_tex, v_uv);\n"
+        "  if (u_colorkey > 0.5 && (c.r + c.g + c.b) < 0.004) discard;\n"
+        "  gl_FragColor = c;\n"
+        "}\n";
     GLuint v = shader(GL_VERTEX_SHADER, vs);
     GLuint f = shader(GL_FRAGMENT_SHADER, fs);
     if (!v || !f) return false;
@@ -89,6 +103,7 @@ static bool init_gles(void) {
     attr_pos = glGetAttribLocation(program, "a_pos");
     attr_uv = glGetAttribLocation(program, "a_uv");
     unif_tex = glGetUniformLocation(program, "u_tex");
+    unif_colorkey = glGetUniformLocation(program, "u_colorkey");
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -134,6 +149,13 @@ static void shutdown_egl(void) {
     display = EGL_NO_DISPLAY;
     surface = EGL_NO_SURFACE;
     context = EGL_NO_CONTEXT;
+#ifdef MACONDO_HAS_VIDEO
+    video_texture = 0;
+    video_tex_w = 0;
+    video_tex_h = 0;
+    last_video_gen = 0;
+#endif
+    hud_tex_valid = false;
     egl_ready = false;
 }
 
@@ -205,6 +227,9 @@ void android_storage_init(struct android_app *state) {
 
 void console_video_init(void) {
     if (!egl_ready) init_egl();
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_set_direct(1);
+#endif
 }
 
 void console_video_shutdown(void) {
@@ -217,30 +242,82 @@ void console_video_begin(void) {
 
 void console_video_present(void) {
     if (!egl_ready) return;
-    glViewport(0, 0, 1, 1);
     EGLint width = 0, height = 0;
     eglQuerySurface(display, surface, EGL_WIDTH, &width);
     eglQuerySurface(display, surface, EGL_HEIGHT, &height);
+    if (width <= 0 || height <= 0) return;
+    static const GLfloat positions[] = {-1.0f, 1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f, -1.0f};
+    static const GLfloat uvs[] = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f};
+    glViewport(0, 0, width, height);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glUseProgram(program);
+    glActiveTexture(GL_TEXTURE0);
+    glUniform1i(unif_tex, 0);
+    glEnableVertexAttribArray((GLuint)attr_pos);
+    glEnableVertexAttribArray((GLuint)attr_uv);
+    glVertexAttribPointer((GLuint)attr_pos, 2, GL_FLOAT, GL_FALSE, 0, positions);
+    glVertexAttribPointer((GLuint)attr_uv, 2, GL_FLOAT, GL_FALSE, 0, uvs);
+    bool hud_overlay = false;
+#ifdef MACONDO_HAS_VIDEO
+    const uint16_t *vp = NULL;
+    uint16_t vw = 0, vh = 0;
+    uint8_t vfmt = 0;
+    if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+        vfmt == CONSOLE_RGB565 && vw && vh) {
+        uint32_t gen = macondo_video_get_frame_gen();
+        if (!video_texture) {
+            glGenTextures(1, &video_texture);
+            glBindTexture(GL_TEXTURE_2D, video_texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            video_tex_w = 0;
+            video_tex_h = 0;
+            last_video_gen = 0;
+        } else {
+            glBindTexture(GL_TEXTURE_2D, video_texture);
+        }
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+        if (video_tex_w != vw || video_tex_h != vh) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, vw, vh, 0,
+                         GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vp);
+            video_tex_w = vw;
+            video_tex_h = vh;
+            last_video_gen = gen;
+        } else if (gen != last_video_gen) {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, vw, vh,
+                            GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vp);
+            last_video_gen = gen;
+        }
+        int vvp_w = width, vvp_h = (int)(((int64_t)width * vh) / vw);
+        if (vvp_h > height) {
+            vvp_h = height;
+            vvp_w = (int)(((int64_t)height * vw) / vh);
+        }
+        glViewport((width - vvp_w) / 2, (height - vvp_h) / 2, vvp_w, vvp_h);
+        glUniform1f(unif_colorkey, 0.0f);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        hud_overlay = true;
+    } else {
+        last_video_gen = 0;
+    }
+#endif
     int vp_w = width, vp_h = (width * ANDROID_H) / ANDROID_W;
     if (vp_h > height) {
         vp_h = height;
         vp_w = (height * ANDROID_W) / ANDROID_H;
     }
     glViewport((width - vp_w) / 2, (height - vp_h) / 2, vp_w, vp_h);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glUseProgram(program);
-    glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ANDROID_W, ANDROID_H,
-                    GL_RGB, GL_UNSIGNED_SHORT_5_6_5, frame_pixels);
-    glUniform1i(unif_tex, 0);
-    static const GLfloat positions[] = {-1.0f, 1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f, -1.0f};
-    static const GLfloat uvs[] = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f};
-    glEnableVertexAttribArray((GLuint)attr_pos);
-    glEnableVertexAttribArray((GLuint)attr_uv);
-    glVertexAttribPointer((GLuint)attr_pos, 2, GL_FLOAT, GL_FALSE, 0, positions);
-    glVertexAttribPointer((GLuint)attr_uv, 2, GL_FLOAT, GL_FALSE, 0, uvs);
+    if (!hud_tex_valid || memcmp(frame_pixels, prev_hud_pixels, sizeof(frame_pixels)) != 0) {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ANDROID_W, ANDROID_H,
+                        GL_RGB, GL_UNSIGNED_SHORT_5_6_5, frame_pixels);
+        memcpy(prev_hud_pixels, frame_pixels, sizeof(frame_pixels));
+        hud_tex_valid = true;
+    }
+    glUniform1f(unif_colorkey, hud_overlay ? 1.0f : 0.0f);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     eglSwapBuffers(display, surface);
 }

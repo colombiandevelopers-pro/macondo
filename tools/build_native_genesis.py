@@ -26,7 +26,17 @@ def build(config, source, pcode, output, run, variant='genesis', defines=()):
     (project / 'inc/maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n#define MACO_VIEW_H 224\n#define MACO_CAM_Y 16\n#define MACONDO_LOW_RESOURCE 1\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
-        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator)
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+        '#define MACO_HAS_HW_BLEND 1\n'
+        '#define MACO_HAS_HW_WINDOW 1\n'
+        '#define maco_set_video_mode maco_gen_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_gen_set_layer_scroll\n'
+        '#define maco_set_hdma_effect maco_gen_set_hdma_effect\n'
+        '#define maco_set_blend maco_gen_set_blend\n'
+        '#define maco_set_window maco_gen_set_window\n' + feature_defines(translator)
         + ''.join(f'#define {name} 1\n' for name in defines), encoding='ascii')
     (project / 'inc/maco_assets.h').write_text(build_assets(program.assets, source, 'genesis', SKY_DEFAULT, 16), encoding='ascii')
     (project / 'inc/stdint.h').write_text('#ifndef MACO_GENESIS_STDINT_H\n#define MACO_GENESIS_STDINT_H\n#include <types.h>\n#endif\n', encoding='ascii')

@@ -17,6 +17,8 @@ typedef struct {
     uint16_t boot_drive;
     uint16_t cd_refnum;         /* ROM CD driver reference number */
     uint32_t disc_offset;       /* image byte offset on the CD */
+    uint32_t video_offset;      /* V*.BIN byte offset on the CD (0 if none) */
+    uint32_t video_size;        /* V*.BIN byte size on the CD (0 if none) */
 } __attribute__((packed)) PippinBootInfo;
 
 #define PIPPIN_BOOT_MAGIC 0x4D424931u
@@ -52,7 +54,9 @@ extern PippinPad maco_pippin_pad;
  * little-endian. */
 #define GC_BASE             0xF3000000u
 #define GC_AUDIO_OUT_DMA    (GC_BASE + 0x8800u)   /* DBDMA channel 8 */
+#define GC_MESH_DMA         (GC_BASE + 0x8A00u)   /* DBDMA channel 10 */
 #define GC_AWACS            (GC_BASE + 0x14000u)
+#define GC_MESH             (GC_BASE + 0x18000u)  /* internal SCSI (CD-ROM ID 3) */
 #define AWACS_SOUND_CTRL    0x00u
 #define DBDMA_CONTROL       0x00u
 #define DBDMA_STATUS        0x04u
@@ -82,6 +86,12 @@ static inline uint32_t mmio_read_le32(uint32_t addr) {
 static inline void cache_flush_range(const void *p, uint32_t bytes) {
     uintptr_t a = (uintptr_t)p & ~(uintptr_t)31, end = (uintptr_t)p + bytes;
     for (; a < end; a += 32) __asm__ volatile("dcbst 0,%0" : : "r"(a) : "memory");
+    __asm__ volatile("sync" : : : "memory");
+}
+
+static inline void cache_inv_range(const void *p, uint32_t bytes) {
+    uintptr_t a = (uintptr_t)p & ~(uintptr_t)31, end = (uintptr_t)p + bytes;
+    for (; a < end; a += 32) __asm__ volatile("dcbf 0,%0" : : "r"(a) : "memory");
     __asm__ volatile("sync" : : : "memory");
 }
 

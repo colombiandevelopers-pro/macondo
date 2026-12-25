@@ -62,11 +62,33 @@
   <div class="bar">
     <span id="status">Loading...</span>
     <span>Arrows / WASD: Move &middot; Space / Z: Action &middot; Enter: Start</span>
+    <button id="audio-unlock" type="button" hidden>Enable Audio</button>
     <button id="fullscreen" type="button">Fullscreen</button>
   </div>
   <script>
     var statusEl = document.getElementById('status');
     var canvasEl = document.getElementById('canvas');
+    var audioBtn = document.getElementById('audio-unlock');
+    function getAudioCtx() {
+      var sdl = (typeof Module !== 'undefined' && Module.SDL2) ? Module.SDL2 : null;
+      return sdl && sdl.audioContext ? sdl.audioContext : null;
+    }
+    function updateAudioBtn() {
+      var ctx = getAudioCtx();
+      if (!ctx || ctx.state === 'running') {
+        audioBtn.hidden = true;
+      } else {
+        audioBtn.hidden = false;
+      }
+    }
+    function unlockAudio() {
+      var ctx = getAudioCtx();
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().then(updateAudioBtn).catch(function() {});
+      } else {
+        updateAudioBtn();
+      }
+    }
     var Module = {
       canvas: canvasEl,
       setStatus: function(text) {
@@ -75,11 +97,20 @@
       onRuntimeInitialized: function() {
         statusEl.textContent = 'Running';
         canvasEl.focus();
+        setInterval(updateAudioBtn, 500);
       }
     };
+    audioBtn.addEventListener('click', function() {
+      unlockAudio();
+      canvasEl.focus();
+    });
     document.getElementById('fullscreen').addEventListener('click', function() {
+      unlockAudio();
       if (canvasEl.requestFullscreen) canvasEl.requestFullscreen();
       canvasEl.focus();
+    });
+    ['pointerdown', 'keydown', 'touchstart', 'click'].forEach(function(evt) {
+      window.addEventListener(evt, unlockAudio, { passive: true });
     });
     window.addEventListener('keydown', function(e) {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) !== -1) {

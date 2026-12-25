@@ -103,6 +103,8 @@ static AssetEntry sound_table[MAX_SOUNDS];
 static uint8_t sound_count = 0;
 static AssetEntry music_table[MAX_SOUNDS];
 static uint8_t music_count = 0;
+static AssetEntry video_table[MAX_SOUNDS];
+static uint8_t video_count = 0;
 
 static uint16_t add_text(PCodeHeader* header, const char* text) {
     uint16_t i;
@@ -127,6 +129,13 @@ static bool is_declared_sound(uint8_t id) {
 static bool is_declared_music(uint8_t id) {
     for (uint8_t i = 0; i < music_count; i++) {
         if (music_table[i].id == id && music_table[i].type == ASSET_MUSIC) return true;
+    }
+    return compiler_failure();
+}
+
+static bool is_declared_video(uint8_t id) {
+    for (uint8_t i = 0; i < video_count; i++) {
+        if (video_table[i].id == id && video_table[i].type == ASSET_VIDEO) return true;
     }
     return compiler_failure();
 }
@@ -158,6 +167,7 @@ static uint8_t parse_asset_type(const char* kind) {
     if (!strcmp(kind, "sprite")) return ASSET_SPRITE;
     if (!strcmp(kind, "sound")) return ASSET_SOUND;
     if (!strcmp(kind, "music")) return ASSET_MUSIC;
+    if (!strcmp(kind, "video")) return ASSET_VIDEO;
     if (!strcmp(kind, "font")) return ASSET_FONT;
     if (!strcmp(kind, "tile")) return ASSET_TILE;
     if (!strcmp(kind, "tiled")) return ASSET_TILED;
@@ -624,6 +634,84 @@ static bool compile_string_statement(const char* line, PCodeHeader* header,
         return true;
     }
     return compiler_error("unknown string function: %s\n", line);
+}
+
+static bool compile_hw_statement(const char* line, uint32_t* code, uint16_t* len) {
+    char args[8][EXTENDED_ARG_SIZE];
+    int count = split_top_arguments(line, args, 8);
+    if (strncmp(line, "set_video_mode(", 15) == 0) {
+        if (count != 1 || !compile_int_expr(args[0], 1, code, len))
+            return compiler_error("set_video_mode(mode)\n");
+        emit(code, len, ENCODE_ABC(OP_SET_VIDEO_MODE, 1, 0, 0));
+        return true;
+    }
+    if (strncmp(line, "set_layer_scroll(", 17) == 0) {
+        if (count != 3 || !compile_int_expr(args[0], 1, code, len) ||
+            !compile_int_expr(args[1], 2, code, len) ||
+            !compile_int_expr(args[2], 3, code, len))
+            return compiler_error("set_layer_scroll(layer, scroll_x, scroll_y)\n");
+        emit(code, len, ENCODE_ABC(OP_SET_LAYER_SCROLL, 1, 2, 3));
+        return true;
+    }
+    if (strncmp(line, "set_layer_affine(", 17) == 0) {
+        if (count != 6)
+            return compiler_error("set_layer_affine(layer, scale_x, scale_y, angle, pivot_x, pivot_y)\n");
+        for (int i = 0; i < 6; i++)
+            if (!compile_int_expr(args[i], 1 + i, code, len)) return false;
+        emit(code, len, ENCODE_ABC(OP_SET_LAYER_AFFINE, 1, 2, 3));
+        return true;
+    }
+    if (strncmp(line, "set_hdma_effect(", 16) == 0) {
+        if (count != 3 || !compile_int_expr(args[0], 1, code, len) ||
+            !compile_int_expr(args[1], 2, code, len) ||
+            !compile_int_expr(args[2], 3, code, len))
+            return compiler_error("set_hdma_effect(effect_type, param1, param2)\n");
+        emit(code, len, ENCODE_ABC(OP_SET_HDMA_EFFECT, 1, 2, 3));
+        return true;
+    }
+    if (strncmp(line, "draw_sprite_ex(", 15) == 0) {
+        if (count != 8)
+            return compiler_error("draw_sprite_ex(sprite_id, x, y, flip, scale_x, scale_y, angle, alpha)\n");
+        for (int i = 0; i < 8; i++)
+            if (!compile_int_expr(args[i], 1 + i, code, len)) return false;
+        emit(code, len, ENCODE_ABC(OP_DRAW_SPRITE_EX, 1, 2, 3));
+        return true;
+    }
+    if (strncmp(line, "set_blend(", 10) == 0) {
+        if (count != 2 || !compile_int_expr(args[0], 1, code, len) ||
+            !compile_int_expr(args[1], 2, code, len))
+            return compiler_error("set_blend(mode, alpha)\n");
+        emit(code, len, ENCODE_ABC(OP_SET_BLEND, 1, 2, 0));
+        return true;
+    }
+    if (strncmp(line, "set_mosaic(", 11) == 0) {
+        if (count != 1 || !compile_int_expr(args[0], 1, code, len))
+            return compiler_error("set_mosaic(level)\n");
+        emit(code, len, ENCODE_ABC(OP_SET_MOSAIC, 1, 0, 0));
+        return true;
+    }
+    if (strncmp(line, "set_window(", 11) == 0) {
+        if (count != 4)
+            return compiler_error("set_window(x1, y1, x2, y2)\n");
+        for (int i = 0; i < 4; i++)
+            if (!compile_int_expr(args[i], 1 + i, code, len)) return false;
+        emit(code, len, ENCODE_ABC(OP_SET_WINDOW, 1, 2, 3));
+        return true;
+    }
+    if (strncmp(line, "set_reverb(", 11) == 0) {
+        if (count != 1 || !compile_int_expr(args[0], 1, code, len))
+            return compiler_error("set_reverb(depth)\n");
+        emit(code, len, ENCODE_ABC(OP_SET_REVERB, 1, 0, 0));
+        return true;
+    }
+    if (strncmp(line, "set_audio_pan(", 14) == 0) {
+        if (count != 2 || !compile_int_expr(args[0], 1, code, len) ||
+            !compile_int_expr(args[1], 2, code, len))
+            return compiler_error("set_audio_pan(handle, pan)\n");
+        emit(code, len, ENCODE_ABC(OP_SET_AUDIO_PAN, 1, 2, 0));
+        return true;
+    }
+    return compiler_error("unknown hardware capability function: %s\n", line);
 }
 
 static bool compile_map_statement(const char* line, uint8_t port, uint32_t* code, uint16_t* len) {
@@ -1097,6 +1185,8 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                             asset->type = ASSET_TILED;
                         } else if (strcmp(type_name, "music") == 0) {
                             asset->type = ASSET_MUSIC;
+                        } else if (strcmp(type_name, "video") == 0) {
+                            asset->type = ASSET_VIDEO;
                         } else if (strcmp(type_name, "font") == 0) {
                             asset->type = ASSET_FONT;
                         } else {
@@ -1114,6 +1204,9 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                         }
                         if (asset->type == ASSET_MUSIC && music_count < MAX_SOUNDS) {
                             music_table[music_count++] = *asset;
+                        }
+                        if (asset->type == ASSET_VIDEO && video_count < MAX_SOUNDS) {
+                            video_table[video_count++] = *asset;
                         }
                     }
                 }
@@ -1285,6 +1378,17 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                 return compiler_failure();
             }
             if (!compile_string_statement(line, &header, code, &code_len)) return compiler_failure();
+        } else if (strncmp(line, "set_video_mode(", 15) == 0 ||
+                   strncmp(line, "set_layer_scroll(", 17) == 0 ||
+                   strncmp(line, "set_layer_affine(", 17) == 0 ||
+                   strncmp(line, "set_hdma_effect(", 16) == 0 ||
+                   strncmp(line, "draw_sprite_ex(", 15) == 0 ||
+                   strncmp(line, "set_blend(", 10) == 0 ||
+                   strncmp(line, "set_mosaic(", 11) == 0 ||
+                   strncmp(line, "set_window(", 11) == 0 ||
+                   strncmp(line, "set_reverb(", 11) == 0 ||
+                   strncmp(line, "set_audio_pan(", 14) == 0) {
+            if (!compile_hw_statement(line, code, &code_len)) return compiler_failure();
         } else if (strncmp(line, "map_", 4) == 0 && strchr(line, '(')) {
             bool solid_query = strncmp(line, "map_solid_at(", 13) == 0;
             if (!map_port(port) && !(solid_query && solid_query_port(port))) {
@@ -1585,6 +1689,25 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                 return compiler_failure();
             }
             emit(code, &code_len, ENCODE_ABC(OP_PLAY_MUSIC, (uint8_t)music_id, 0, 0));
+        } else if (strncmp(line, "play_video(", 11) == 0 ||
+                   strncmp(line, "pause_video(", 12) == 0 ||
+                   strncmp(line, "stop_video(", 11) == 0) {
+            const char* call = line;
+            const char* args = strchr(line, '(') + 1;
+            int video_id = atoi(args);
+            int loop_flag = 0;
+            uint8_t video_op = strncmp(call, "play_video(", 11) == 0 ? OP_PLAY_VIDEO :
+                              strncmp(call, "pause_video(", 12) == 0 ? OP_PAUSE_VIDEO : OP_STOP_VIDEO;
+            if (video_op == OP_PLAY_VIDEO) {
+                const char* comma = strchr(args, ',');
+                if (comma) loop_flag = atoi(comma + 1) ? 1 : 0;
+            }
+            if ((video_op != OP_STOP_VIDEO || video_id != 0) &&
+                (video_id < 1 || video_id > 63 || !is_declared_video((uint8_t)video_id))) {
+                compiler_error("video playback requires ASSET video %d \"path\"; (ID 1..63)\n", video_id);
+                return compiler_failure();
+            }
+            emit(code, &code_len, ENCODE_ABC(video_op, (uint8_t)video_id, (uint8_t)loop_flag, 0));
         } else if (strncmp(line, "spawn(", 6) == 0) {
             char ename[64];
             char argx[64], argy[64];

@@ -96,6 +96,7 @@
 #define ASSET_MUSIC  6
 #define ASSET_NATIVE_LIBRARY 7 /* desktop-only external shared library */
 #define ASSET_NATIVE_SYMBOL 8  /* library index and exported symbol name */
+#define ASSET_VIDEO  9         /* MVID video with synchronized PCM audio */
 #define MAX_NATIVE_LIBRARIES 16
 #define MAX_NATIVE_SYMBOLS 64
 
@@ -312,7 +313,22 @@ typedef enum {
     OP_MAP_SOLID_AT,    /* integer var A = solid flag at world pixel R[B], R[B+1] */
     OP_MAP_ENABLE,      /* make the script map active and drawable */
     OP_MAP_DISABLE,     /* hide the script map without clearing its data */
-    OP_MAP_CLEAR_EVENTS /* remove every script map event */
+    OP_MAP_CLEAR_EVENTS,/* remove every script map event */
+    /* Optional hardware-capability graphics and audio services (appended). */
+    OP_SET_VIDEO_MODE,   /* R[A]=VIDEO_MODE_* */
+    OP_SET_LAYER_SCROLL, /* R[A]=layer, R[B]=scroll_x, R[C]=scroll_y */
+    OP_SET_LAYER_AFFINE, /* R[1]=layer, R[2]=sx, R[3]=sy, R[4]=angle, R[5]=px, R[6]=py */
+    OP_SET_HDMA_EFFECT,  /* R[A]=FX_*, R[B]=param1, R[C]=param2 */
+    OP_DRAW_SPRITE_EX,   /* R[1]=id, R[2]=x, R[3]=y, R[4]=flip, R[5]=sx, R[6]=sy, R[7]=angle, R[8]=alpha */
+    OP_SET_BLEND,        /* R[A]=BLEND_*, R[B]=alpha */
+    OP_SET_MOSAIC,       /* R[A]=level (0..15) */
+    OP_SET_WINDOW,       /* R[1]=x1, R[2]=y1, R[3]=x2, R[4]=y2 */
+    OP_SET_REVERB,       /* R[A]=depth (0..255) */
+    OP_SET_AUDIO_PAN,    /* R[A]=handle, R[B]=pan (-100..100) */
+    /* Appended video playback controls. A=declared video asset id, B=loop (0=once, 1=loop). */
+    OP_PLAY_VIDEO,       /* start selected video from frame 0 (no-op if active); B=loop */
+    OP_PAUSE_VIDEO,      /* toggle pause/resume of selected active video */
+    OP_STOP_VIDEO        /* stop selected video (id 0 stops any active video) */
 } OpCode;
 
 /* OP_MATH function selectors. Angles are degrees; trig results use x1000. */

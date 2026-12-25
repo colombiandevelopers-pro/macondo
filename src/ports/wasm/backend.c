@@ -11,23 +11,46 @@
 #include "../common/console_backend.h"
 #include "../common/raster.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 #include "game_console_font.h"
 #include "game_console_save.h"
 
 #define WASM_WIDTH        320
 #define WASM_HEIGHT       240
-#define WASM_AUDIO_RATE   22050
-#define WASM_AUDIO_FRAMES 512
+#define WASM_AUDIO_RATE   48000
+#define WASM_AUDIO_FRAMES 2048
 #define WASM_MAX_PADS     4
 
 static uint16_t frame_pixels[WASM_WIDTH * WASM_HEIGHT];
+static uint16_t prev_hud_pixels[WASM_WIDTH * WASM_HEIGHT];
+static bool hud_tex_valid = false;
 static SDL_Window *window = NULL;
 static SDL_Renderer *renderer = NULL;
 static SDL_Texture *texture = NULL;
+#ifdef MACONDO_HAS_VIDEO
+static SDL_Texture *video_texture = NULL;
+static SDL_Texture *hud_texture = NULL;
+static uint32_t hud_argb[WASM_WIDTH * WASM_HEIGHT];
+static uint16_t video_tex_w = 0, video_tex_h = 0;
+static uint32_t last_video_gen = 0;
+#endif
 
 static SDL_AudioDeviceID audio_dev = 0;
 static int16_t mix_buffer[WASM_AUDIO_FRAMES * 2];
 static bool audio_ready = false;
+static unsigned actual_audio_rate = WASM_AUDIO_RATE;
+
+static void wasm_unlock_audio(void) {
+    EM_ASM({
+        if (typeof Module !== 'undefined' && Module.SDL2 && Module.SDL2.audioContext) {
+            if (Module.SDL2.audioContext.state === 'suspended') {
+                Module.SDL2.audioContext.resume().catch(function() {});
+            }
+        }
+    });
+}
 
 static SDL_GameController *controllers[WASM_MAX_PADS];
 static SDL_Joystick *joysticks[WASM_MAX_PADS];
@@ -65,9 +88,11 @@ bool console_audio_platform_init(void) {
     want.channels = 2;
     want.samples = WASM_AUDIO_FRAMES;
     want.callback = NULL;
-    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
     if (!audio_dev) return false;
+    actual_audio_rate = have.freq > 0 ? (unsigned)have.freq : WASM_AUDIO_RATE;
     SDL_PauseAudioDevice(audio_dev, 0);
+    wasm_unlock_audio();
     audio_ready = true;
     return true;
 }
@@ -83,9 +108,9 @@ void console_audio_platform_shutdown(void) {
 
 void console_audio_platform_pump(void) {
     if (!audio_ready || !audio_dev) return;
-    const Uint32 target_bytes = (Uint32)(WASM_AUDIO_FRAMES * 2 * sizeof(int16_t) * 2);
+    const Uint32 target_bytes = (Uint32)(WASM_AUDIO_FRAMES * 2 * sizeof(int16_t) * 4);
     while (SDL_GetQueuedAudioSize(audio_dev) < target_bytes) {
-        console_audio_mix(mix_buffer, WASM_AUDIO_FRAMES, WASM_AUDIO_RATE);
+        console_audio_mix(mix_buffer, WASM_AUDIO_FRAMES, actual_audio_rate);
         if (SDL_QueueAudio(audio_dev, mix_buffer, sizeof(mix_buffer)) != 0) {
             break;
         }
@@ -129,6 +154,13 @@ void console_video_init(void) {
         exit(1);
     }
     memset(frame_pixels, 0, sizeof(frame_pixels));
+    hud_tex_valid = false;
+#ifdef MACONDO_HAS_VIDEO
+    video_tex_w = 0;
+    video_tex_h = 0;
+    last_video_gen = 0;
+    macondo_video_set_direct(1);
+#endif
 }
 
 void console_video_shutdown(void) {
@@ -142,6 +174,16 @@ void console_video_shutdown(void) {
             joysticks[i] = NULL;
         }
     }
+#ifdef MACONDO_HAS_VIDEO
+    if (video_texture) {
+        SDL_DestroyTexture(video_texture);
+        video_texture = NULL;
+    }
+    if (hud_texture) {
+        SDL_DestroyTexture(hud_texture);
+        hud_texture = NULL;
+    }
+#endif
     if (texture) {
         SDL_DestroyTexture(texture);
         texture = NULL;
@@ -192,6 +234,84 @@ void console_video_text(const char *text, int16_t x, int16_t y, uint8_t color) {
 void console_video_present(void) {
     console_audio_platform_pump();
     if (!renderer || !texture) return;
+#ifdef MACONDO_HAS_VIDEO
+    const uint16_t *vp = NULL;
+    uint16_t vw = 0, vh = 0;
+    uint8_t vfmt = 0;
+    if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+        vfmt == CONSOLE_RGB565 && vw && vh) {
+        uint32_t gen = macondo_video_get_frame_gen();
+        int out_w = 0, out_h = 0;
+        SDL_RenderSetLogicalSize(renderer, 0, 0);
+        SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
+        if (out_w <= 0) out_w = WASM_WIDTH;
+        if (out_h <= 0) out_h = WASM_HEIGHT;
+        if (!video_texture || video_tex_w != vw || video_tex_h != vh) {
+            if (video_texture) SDL_DestroyTexture(video_texture);
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+            video_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
+                                              SDL_TEXTUREACCESS_STREAMING, vw, vh);
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+            video_tex_w = vw;
+            video_tex_h = vh;
+            last_video_gen = 0;
+        }
+        if (video_texture && gen != last_video_gen) {
+            SDL_UpdateTexture(video_texture, NULL, vp, (int)vw * 2);
+            last_video_gen = gen;
+        }
+        if (!hud_texture) {
+            hud_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                                            SDL_TEXTUREACCESS_STREAMING,
+                                            WASM_WIDTH, WASM_HEIGHT);
+            if (hud_texture) SDL_SetTextureBlendMode(hud_texture, SDL_BLENDMODE_BLEND);
+        }
+        if (hud_texture &&
+            (!hud_tex_valid || memcmp(frame_pixels, prev_hud_pixels, sizeof(frame_pixels)) != 0)) {
+            for (int i = 0; i < WASM_WIDTH * WASM_HEIGHT; i++) {
+                uint16_t p = frame_pixels[i];
+                if (!p) {
+                    hud_argb[i] = 0;
+                } else {
+                    uint32_t r = ((p >> 11) & 31u);
+                    uint32_t g = ((p >> 5) & 63u);
+                    uint32_t b = (p & 31u);
+                    r = (r << 3) | (r >> 2);
+                    g = (g << 2) | (g >> 4);
+                    b = (b << 3) | (b >> 2);
+                    hud_argb[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
+                }
+            }
+            SDL_UpdateTexture(hud_texture, NULL, hud_argb, WASM_WIDTH * 4);
+            memcpy(prev_hud_pixels, frame_pixels, sizeof(frame_pixels));
+            hud_tex_valid = true;
+        }
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderClear(renderer);
+        if (video_texture) {
+            int dw = out_w, dh = (int)(((int64_t)out_w * vh) / vw);
+            if (dh > out_h) {
+                dh = out_h;
+                dw = (int)(((int64_t)out_h * vw) / vh);
+            }
+            SDL_Rect dst = {(out_w - dw) / 2, (out_h - dh) / 2, dw, dh};
+            SDL_RenderCopy(renderer, video_texture, NULL, &dst);
+        }
+        if (hud_texture) {
+            int hw = out_w, hh = (out_w * WASM_HEIGHT) / WASM_WIDTH;
+            if (hh > out_h) {
+                hh = out_h;
+                hw = (out_h * WASM_WIDTH) / WASM_HEIGHT;
+            }
+            SDL_Rect hdst = {(out_w - hw) / 2, (out_h - hh) / 2, hw, hh};
+            SDL_RenderCopy(renderer, hud_texture, NULL, &hdst);
+        }
+        SDL_RenderPresent(renderer);
+        return;
+    }
+    last_video_gen = 0;
+    SDL_RenderSetLogicalSize(renderer, WASM_WIDTH, WASM_HEIGHT);
+#endif
     SDL_UpdateTexture(texture, NULL, frame_pixels, WASM_WIDTH * (int)sizeof(uint16_t));
     SDL_RenderClear(renderer);
     SDL_RenderCopy(renderer, texture, NULL, NULL);
@@ -203,6 +323,8 @@ uint8_t console_input_poll(void) {
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_CONTROLLERDEVICEADDED || ev.type == SDL_CONTROLLERDEVICEREMOVED) {
             refresh_pads();
+        } else if (ev.type == SDL_KEYDOWN || ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_CONTROLLERBUTTONDOWN) {
+            wasm_unlock_audio();
         }
     }
 

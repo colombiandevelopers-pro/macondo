@@ -12,6 +12,9 @@
 #include "../common/console_backend.h"
 #include "../common/raster.h"
 #include "../common/audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 #include "game_console_font.h"
 #include "game_console_save.h"
 
@@ -22,16 +25,27 @@
 #define PM_MAX_PADS     4
 
 static uint16_t frame_pixels[PM_WIDTH * PM_HEIGHT];
+static uint16_t prev_hud_pixels[PM_WIDTH * PM_HEIGHT];
+static bool hud_tex_valid = false;
 static SDL_Window *window = NULL;
 static SDL_GLContext gl_ctx = NULL;
 static SDL_Renderer *renderer = NULL;
 static SDL_Texture *sw_texture = NULL;
+#ifdef MACONDO_HAS_VIDEO
+static SDL_Texture *sw_video_texture = NULL;
+static SDL_Texture *sw_hud_texture = NULL;
+static uint32_t hud_argb[PM_WIDTH * PM_HEIGHT];
+static GLuint video_gl_tex = 0;
+static uint16_t video_tex_w = 0, video_tex_h = 0;
+static uint32_t last_video_gen = 0;
+#endif
 
 static GLuint gl_program = 0;
 static GLuint gl_tex = 0;
 static GLint attr_pos = -1;
 static GLint attr_uv = -1;
 static GLint unif_tex = -1;
+static GLint unif_colorkey = -1;
 
 static SDL_AudioDeviceID audio_dev = 0;
 static int16_t mix_buffer[PM_AUDIO_FRAMES * 2];
@@ -73,8 +87,11 @@ static bool init_gles2(void) {
         "precision mediump float;\n"
         "varying vec2 v_uv;\n"
         "uniform sampler2D u_tex;\n"
+        "uniform float u_colorkey;\n"
         "void main() {\n"
-        "    gl_FragColor = texture2D(u_tex, v_uv);\n"
+        "    vec4 c = texture2D(u_tex, v_uv);\n"
+        "    if (u_colorkey > 0.5 && (c.r + c.g + c.b) < 0.004) discard;\n"
+        "    gl_FragColor = c;\n"
         "}\n";
 
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vs_src);
@@ -102,6 +119,7 @@ static bool init_gles2(void) {
     attr_pos = glGetAttribLocation(gl_program, "a_pos");
     attr_uv = glGetAttribLocation(gl_program, "a_uv");
     unif_tex = glGetUniformLocation(gl_program, "u_tex");
+    unif_colorkey = glGetUniformLocation(gl_program, "u_colorkey");
 
     glGenTextures(1, &gl_tex);
     glBindTexture(GL_TEXTURE_2D, gl_tex);
@@ -256,6 +274,13 @@ void console_video_init(void) {
 
     SDL_ShowCursor(SDL_DISABLE);
     memset(frame_pixels, 0, sizeof(frame_pixels));
+    hud_tex_valid = false;
+#ifdef MACONDO_HAS_VIDEO
+    last_video_gen = 0;
+    video_tex_w = 0;
+    video_tex_h = 0;
+    macondo_video_set_direct(1);
+#endif
     last_frame_ms = SDL_GetTicks();
 }
 
@@ -270,6 +295,16 @@ void console_video_shutdown(void) {
             joysticks[i] = NULL;
         }
     }
+#ifdef MACONDO_HAS_VIDEO
+    if (sw_video_texture) {
+        SDL_DestroyTexture(sw_video_texture);
+        sw_video_texture = NULL;
+    }
+    if (sw_hud_texture) {
+        SDL_DestroyTexture(sw_hud_texture);
+        sw_hud_texture = NULL;
+    }
+#endif
     if (sw_texture) {
         SDL_DestroyTexture(sw_texture);
         sw_texture = NULL;
@@ -279,6 +314,10 @@ void console_video_shutdown(void) {
         renderer = NULL;
     }
     if (gl_ctx) {
+#ifdef MACONDO_HAS_VIDEO
+        if (video_gl_tex) glDeleteTextures(1, &video_gl_tex);
+        video_gl_tex = 0;
+#endif
         if (gl_tex) glDeleteTextures(1, &gl_tex);
         if (gl_program) glDeleteProgram(gl_program);
         gl_tex = 0;
@@ -349,6 +388,62 @@ void console_video_present(void) {
         if (draw_w <= 0) draw_w = PM_WIDTH;
         if (draw_h <= 0) draw_h = PM_HEIGHT;
 
+        glViewport(0, 0, draw_w, draw_h);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glUseProgram(gl_program);
+        glActiveTexture(GL_TEXTURE0);
+        glUniform1i(unif_tex, 0);
+        glEnableVertexAttribArray((GLuint)attr_pos);
+        glVertexAttribPointer((GLuint)attr_pos, 2, GL_FLOAT, GL_FALSE, 0, pos);
+        glEnableVertexAttribArray((GLuint)attr_uv);
+        glVertexAttribPointer((GLuint)attr_uv, 2, GL_FLOAT, GL_FALSE, 0, uv);
+        bool hud_overlay = false;
+#ifdef MACONDO_HAS_VIDEO
+        const uint16_t *vp = NULL;
+        uint16_t vw = 0, vh = 0;
+        uint8_t vfmt = 0;
+        if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+            vfmt == CONSOLE_RGB565 && vw && vh) {
+            uint32_t gen = macondo_video_get_frame_gen();
+            if (!video_gl_tex) {
+                glGenTextures(1, &video_gl_tex);
+                glBindTexture(GL_TEXTURE_2D, video_gl_tex);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                video_tex_w = 0;
+                video_tex_h = 0;
+                last_video_gen = 0;
+            } else {
+                glBindTexture(GL_TEXTURE_2D, video_gl_tex);
+            }
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+            if (video_tex_w != vw || video_tex_h != vh) {
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, vw, vh, 0,
+                             GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vp);
+                video_tex_w = vw;
+                video_tex_h = vh;
+                last_video_gen = gen;
+            } else if (gen != last_video_gen) {
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, vw, vh,
+                                GL_RGB, GL_UNSIGNED_SHORT_5_6_5, vp);
+                last_video_gen = gen;
+            }
+            int vvp_w = draw_w, vvp_h = (int)(((int64_t)draw_w * vh) / vw);
+            if (vvp_h > draw_h) {
+                vvp_h = draw_h;
+                vvp_w = (int)(((int64_t)draw_h * vw) / vh);
+            }
+            glViewport((draw_w - vvp_w) / 2, (draw_h - vvp_h) / 2, vvp_w, vvp_h);
+            glUniform1f(unif_colorkey, 0.0f);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            hud_overlay = true;
+        } else {
+            last_video_gen = 0;
+        }
+#endif
         int vp_w = draw_w;
         int vp_h = (draw_w * PM_HEIGHT) / PM_WIDTH;
         if (vp_h > draw_h) {
@@ -358,32 +453,106 @@ void console_video_present(void) {
         int vp_x = (draw_w - vp_w) / 2;
         int vp_y = (draw_h - vp_h) / 2;
 
-        glViewport(0, 0, draw_w, draw_h);
-        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-
         glViewport(vp_x, vp_y, vp_w, vp_h);
-        glUseProgram(gl_program);
-        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, gl_tex);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, PM_WIDTH, PM_HEIGHT,
-                        GL_RGB, GL_UNSIGNED_SHORT_5_6_5, frame_pixels);
-        glUniform1i(unif_tex, 0);
-
-        glEnableVertexAttribArray((GLuint)attr_pos);
-        glVertexAttribPointer((GLuint)attr_pos, 2, GL_FLOAT, GL_FALSE, 0, pos);
-        glEnableVertexAttribArray((GLuint)attr_uv);
-        glVertexAttribPointer((GLuint)attr_uv, 2, GL_FLOAT, GL_FALSE, 0, uv);
+        if (!hud_tex_valid || memcmp(frame_pixels, prev_hud_pixels, sizeof(frame_pixels)) != 0) {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, PM_WIDTH, PM_HEIGHT,
+                            GL_RGB, GL_UNSIGNED_SHORT_5_6_5, frame_pixels);
+            memcpy(prev_hud_pixels, frame_pixels, sizeof(frame_pixels));
+            hud_tex_valid = true;
+        }
+        glUniform1f(unif_colorkey, hud_overlay ? 1.0f : 0.0f);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
         glDisableVertexAttribArray((GLuint)attr_pos);
         glDisableVertexAttribArray((GLuint)attr_uv);
 
         SDL_GL_SwapWindow(window);
     } else if (renderer && sw_texture) {
+#ifdef MACONDO_HAS_VIDEO
+        const uint16_t *vp = NULL;
+        uint16_t vw = 0, vh = 0;
+        uint8_t vfmt = 0;
+        if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+            vfmt == CONSOLE_RGB565 && vw && vh) {
+            uint32_t gen = macondo_video_get_frame_gen();
+            int out_w = 0, out_h = 0;
+            SDL_RenderSetLogicalSize(renderer, 0, 0);
+            SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
+            if (out_w <= 0) out_w = PM_WIDTH;
+            if (out_h <= 0) out_h = PM_HEIGHT;
+            if (!sw_video_texture || video_tex_w != vw || video_tex_h != vh) {
+                if (sw_video_texture) SDL_DestroyTexture(sw_video_texture);
+                sw_video_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565,
+                                                     SDL_TEXTUREACCESS_STREAMING, vw, vh);
+                video_tex_w = vw;
+                video_tex_h = vh;
+                last_video_gen = 0;
+            }
+            if (sw_video_texture && gen != last_video_gen) {
+                SDL_UpdateTexture(sw_video_texture, NULL, vp, (int)vw * 2);
+                last_video_gen = gen;
+            }
+            if (!sw_hud_texture) {
+                sw_hud_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                                                   SDL_TEXTUREACCESS_STREAMING,
+                                                   PM_WIDTH, PM_HEIGHT);
+                if (sw_hud_texture) SDL_SetTextureBlendMode(sw_hud_texture, SDL_BLENDMODE_BLEND);
+            }
+            if (sw_hud_texture &&
+                (!hud_tex_valid || memcmp(frame_pixels, prev_hud_pixels, sizeof(frame_pixels)) != 0)) {
+                for (int i = 0; i < PM_WIDTH * PM_HEIGHT; i++) {
+                    uint16_t p = frame_pixels[i];
+                    if (!p) {
+                        hud_argb[i] = 0;
+                    } else {
+                        uint32_t r = ((p >> 11) & 31u);
+                        uint32_t g = ((p >> 5) & 63u);
+                        uint32_t b = (p & 31u);
+                        r = (r << 3) | (r >> 2);
+                        g = (g << 2) | (g >> 4);
+                        b = (b << 3) | (b >> 2);
+                        hud_argb[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
+                    }
+                }
+                SDL_UpdateTexture(sw_hud_texture, NULL, hud_argb, PM_WIDTH * 4);
+                memcpy(prev_hud_pixels, frame_pixels, sizeof(frame_pixels));
+                hud_tex_valid = true;
+            }
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+            if (sw_video_texture) {
+                int dw = out_w, dh = (int)(((int64_t)out_w * vh) / vw);
+                if (dh > out_h) {
+                    dh = out_h;
+                    dw = (int)(((int64_t)out_h * vw) / vh);
+                }
+                SDL_Rect dst = {(out_w - dw) / 2, (out_h - dh) / 2, dw, dh};
+                SDL_RenderCopy(renderer, sw_video_texture, NULL, &dst);
+            }
+            if (sw_hud_texture) {
+                int hw = out_w, hh = (out_w * PM_HEIGHT) / PM_WIDTH;
+                if (hh > out_h) {
+                    hh = out_h;
+                    hw = (out_h * PM_WIDTH) / PM_HEIGHT;
+                }
+                SDL_Rect hdst = {(out_w - hw) / 2, (out_h - hh) / 2, hw, hh};
+                SDL_RenderCopy(renderer, sw_hud_texture, NULL, &hdst);
+            }
+            SDL_RenderPresent(renderer);
+        } else {
+            last_video_gen = 0;
+            SDL_RenderSetLogicalSize(renderer, PM_WIDTH, PM_HEIGHT);
+            SDL_UpdateTexture(sw_texture, NULL, frame_pixels, PM_WIDTH * (int)sizeof(uint16_t));
+            SDL_RenderClear(renderer);
+            SDL_RenderCopy(renderer, sw_texture, NULL, NULL);
+            SDL_RenderPresent(renderer);
+        }
+#else
         SDL_UpdateTexture(sw_texture, NULL, frame_pixels, PM_WIDTH * (int)sizeof(uint16_t));
         SDL_RenderClear(renderer);
         SDL_RenderCopy(renderer, sw_texture, NULL, NULL);
         SDL_RenderPresent(renderer);
+#endif
     }
 
     /* Cap at ~60 Hz when running on a driver without VSync throttling. */

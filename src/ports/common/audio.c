@@ -4,6 +4,9 @@
 #include "audio.h"
 #include "../../vm/bytecode.h"
 #include "game_console_audio.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "video.h"
+#endif
 #define VOICES 8
 typedef struct {
     const ConsolePcm* volatile sample;
@@ -24,9 +27,9 @@ void console_audio_initialize(void) {
     for (unsigned i = 0; i < VOICES; i++) voices[i].active = false;
     for (unsigned i = 0; i < sizeof(loaded); i++) loaded[i] = 0;
     generation = 0;
-#if MACONDO_TARGET_PORT == 7
+#if MACONDO_TARGET_PORT == 7 || defined(MACONDO_DISC_EXTERNAL_ASSETS)
     if (!console_disc_audio_init()) {
-        fprintf(stderr, "Cannot load /cd/ASSETS/AUDIO.BIN\n");
+        fprintf(stderr, "Cannot load external AUDIO.BIN\n");
         exit(1);
     }
 #endif
@@ -42,7 +45,7 @@ void console_audio_shutdown(void) {
     if (ready) console_audio_platform_shutdown();
 #endif
     ready = false;
-#if MACONDO_TARGET_PORT == 7
+#if MACONDO_TARGET_PORT == 7 || defined(MACONDO_DISC_EXTERNAL_ASSETS)
     free(console_disc_audio);
     console_disc_audio = NULL;
 #endif
@@ -105,6 +108,9 @@ void console_audio_mix(int16_t* stereo, unsigned frames, unsigned rate) {
     }
     if (!count) {
         for (unsigned frame = 0; frame < frames * 2; frame++) stereo[frame] = 0;
+#ifdef MACONDO_HAS_VIDEO
+        macondo_video_audio_mix(stereo, frames, rate);
+#endif
         return;
     }
     for (unsigned frame = 0; frame < frames; frame++) {
@@ -124,6 +130,9 @@ void console_audio_mix(int16_t* stereo, unsigned frames, unsigned rate) {
         if (mixed < -32768) mixed = -32768;
         stereo[frame * 2] = stereo[frame * 2 + 1] = (int16_t)mixed;
     }
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_audio_mix(stereo, frames, rate);
+#endif
     for (unsigned i = 0; i < count; i++) {
         if (!loop[i] && positions[i] >= counts[i]) {
             active[i]->active = false;

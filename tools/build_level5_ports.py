@@ -40,7 +40,7 @@ def _write_headers(build_dir: Path, source_path: Path, pcode_bytes: bytes, aot_p
     from make_console_assets import compile_assets
     from console_font import write_header
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode'}
+            'background', 'script_map', 'mode', 'video'}
     code, _program, translator = generate(pcode_bytes, aot_port, caps, 32,
                                           max_array_cells=max_cells)
     if translator.uses_script_map:
@@ -213,13 +213,16 @@ def build_pippin(config, source: Path, pcode: Path, output: Path, run, BuildErro
     port_dir = ROOT / 'src/ports/pippin'
     with tempfile.TemporaryDirectory(prefix='maco-pippin-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        _write_headers(build_dir, source, bytes(data), 'gp32', 'gp32', 240, 0)
+        _write_headers(build_dir, source, bytes(data), 'gp32', 'pippin', 240, 0)
         native, common = ROOT / 'src/ports/native', ROOT / 'src/ports/common'
         cpu = ['-mcpu=603', '-mbig-endian', '-mhard-float', '-fPIC', '-msdata=none', '-G0',
                '-Wa,-mregnames']
         flags = [*cpu, '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing',
                  '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PIPPIN', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
+                 '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
+                 '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
                  '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
                  '-DMACONDO_TARGET_PORT=98',
                  '-I' + str(build_dir), '-I' + str(port_dir), '-I' + str(common / 'freestanding'),
@@ -229,12 +232,13 @@ def build_pippin(config, source: Path, pcode: Path, output: Path, run, BuildErro
         flags += ['-D' + d for d in os.environ.get('MACO_PIPPIN_DEFINES', '').split(',') if d.strip()]
         sources = [port_dir / 'start.S', build_dir / 'game_aot.c', native / 'maco_core.c',
                    native / 'plat_console.c', port_dir / 'backend.c', port_dir / 'audio.c',
-                   port_dir / 'storage.c', common / 'raster.c', common / 'save.c',
+                   port_dir / 'storage.c', common / 'raster.c', common / 'video.c', common / 'save.c',
                    common / 'freestanding/memory.c']
         objects = []
         for index, src in enumerate(sources):
             obj = build_dir / f'pippin-{index}.o'
-            _run([cc, *flags, '-c', src, '-o', obj], build_dir, env, f'Pippin compile {src.name}')
+            src_flags = [*flags, '-O3'] if src.name == 'video.c' else flags
+            _run([cc, *src_flags, '-c', src, '-o', obj], build_dir, env, f'Pippin compile {src.name}')
             objects.append(obj)
         elf_path = build_dir / 'macondo.elf'
         _run([cc, *cpu, '-nostdlib', '-Wl,--gc-sections,--emit-relocs,-Map=' + str(build_dir / 'pippin.map'),
@@ -243,7 +247,13 @@ def build_pippin(config, source: Path, pcode: Path, output: Path, run, BuildErro
         image, mem_size = build_image(elf)
         relocs = collect_relocs(elf)
         boot = _pippin_boot_blocks(config, build_dir)
-        disc = build_disc(boot, image, relocs, mem_size, volume_name='Macondo')
+        extra_files = []
+        cd_dir = build_dir / 'cd'
+        if cd_dir.is_dir():
+            for vf in sorted(cd_dir.glob('V*.BIN')):
+                extra_files.append((vf.name, vf.read_bytes()))
+        disc = build_disc(boot, image, relocs, mem_size, volume_name='Macondo',
+                          extra_files=extra_files)
         (build_root / 'macondo.img').write_bytes(image)
         (build_root / 'boot.bin').write_bytes(boot)
         (build_root / 'macondo.elf').write_bytes(elf_path.read_bytes())

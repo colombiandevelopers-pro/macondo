@@ -696,4 +696,28 @@ uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (maco_pressed & (1u <<
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 
+/* Hardware capability hooks (NGPC: dual-layer SCR1/SCR2 scroll & K2GE window). */
+void maco_ngpc_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy)
+{
+    if (layer == 0) {
+        HW_SCR1_OFS_X = (uint8_t)sx;
+        HW_SCR1_OFS_Y = (uint8_t)sy;
+    } else if (layer == 1) {
+        HW_SCR2_OFS_X = (uint8_t)sx;
+        HW_SCR2_OFS_Y = (uint8_t)sy;
+    }
+}
+void maco_ngpc_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2)
+{
+    if (x2 > x1 && y2 > y1) {
+        uint8_t wx = (uint8_t)(x1 < 0 ? 0 : x1 > 160 ? 160 : x1);
+        uint8_t wy = (uint8_t)(y1 < 0 ? 0 : y1 > 152 ? 152 : y1);
+        uint8_t ww = (uint8_t)((x2 - x1) > 160 ? 160 : (x2 - x1));
+        uint8_t wh = (uint8_t)((y2 - y1) > 152 ? 152 : (y2 - y1));
+        HW_WIN_X = wx; HW_WIN_Y = wy; HW_WIN_W = ww; HW_WIN_H = wh;
+    } else {
+        HW_WIN_X = 0; HW_WIN_Y = 0; HW_WIN_W = 160; HW_WIN_H = 152;
+    }
+}
+
 void main(void) { maco_run(); }

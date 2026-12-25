@@ -127,10 +127,187 @@ static uint16_t pad_buttons(void) {
 
 static int pad_triggers(void) { return (maco_pippin_pad.mouse & 0x80) ? 0 : 1; }
 
+static uint32_t pippin_video_offset;
+static uint32_t pippin_video_size;
+
+/* MESH SCSI controller (Grand Central + 0x18000, stride 16 bytes, CD-ROM ID 3). */
+#define MESH_XFER0    0x0u
+#define MESH_XFER1    0x1u
+#define MESH_FIFO     0x2u
+#define MESH_SEQ      0x3u
+#define MESH_FIFOCNT  0x6u
+#define MESH_EXC      0x7u
+#define MESH_INTMASK  0x9u
+#define MESH_INT      0xAu
+#define MESH_SRCID    0xBu
+#define MESH_DSTID    0xCu
+#define MESH_CHIPID   0xEu
+
+#define MESH_CMD_ARB     0x1u
+#define MESH_CMD_SEL     0x2u
+#define MESH_CMD_CMD     0x3u
+#define MESH_CMD_STATUS  0x4u
+#define MESH_CMD_DATAIN  0x6u
+#define MESH_CMD_MSGIN   0x8u
+#define MESH_CMD_BUSFREE 0x9u
+#define MESH_CMD_RESET   0xEu
+#define MESH_CMD_FLUSH   0xFu
+
+#define MESH_INT_DONE    0x1u
+#define MESH_INT_EXC     0x2u
+#define MESH_INT_ERR     0x4u
+
+#define PIPPIN_CD_SECTORS 16u
+#define PIPPIN_CD_BYTES   (PIPPIN_CD_SECTORS * 2048u)
+
+static uint8_t pippin_cd_buf[2][PIPPIN_CD_BYTES] __attribute__((aligned(32)));
+static uint32_t pippin_cd_base[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu };
+static uint32_t pippin_cd_valid[2];
+static uint8_t pippin_cd_id = 3u;
+
+static inline uint8_t mesh_rd(unsigned reg) {
+    uint8_t v = *(volatile uint8_t *)(uintptr_t)(GC_MESH + (reg << 4));
+    __asm__ volatile("eieio" : : : "memory");
+    return v;
+}
+
+static inline void mesh_wr(unsigned reg, uint8_t val) {
+    *(volatile uint8_t *)(uintptr_t)(GC_MESH + (reg << 4)) = val;
+    __asm__ volatile("eieio" : : : "memory");
+}
+
+static int mesh_wait(void) {
+    for (unsigned guard = 0; guard < 2000000u; guard++) {
+        uint8_t st = mesh_rd(MESH_INT);
+        if (st & (MESH_INT_DONE | MESH_INT_EXC | MESH_INT_ERR)) {
+            mesh_wr(MESH_INT, 7u);
+            return (st & (MESH_INT_EXC | MESH_INT_ERR)) ? -1 : 0;
+        }
+    }
+    mesh_wr(MESH_INT, 7u);
+    return -1;
+}
+
+static int mesh_read_sectors(uint32_t lba, uint32_t count, uint8_t *dst) {
+    uint32_t bytes = count * 2048u;
+    if (!count || bytes > 65535u) return 0;
+    mesh_wr(MESH_INTMASK, 0u);
+    mesh_wr(MESH_INT, 7u);
+    mesh_wr(MESH_SEQ, MESH_CMD_FLUSH);
+    mesh_wr(MESH_SRCID, 7u);
+    mesh_wr(MESH_DSTID, pippin_cd_id);
+    mesh_wr(MESH_SEQ, MESH_CMD_ARB);
+    if (mesh_wait() != 0) return 0;
+    mesh_wr(MESH_SEQ, MESH_CMD_SEL);
+    if (mesh_wait() != 0) {
+        mesh_wr(MESH_SEQ, MESH_CMD_BUSFREE);
+        (void)mesh_wait();
+        return 0;
+    }
+    /* SCSI READ (10) */
+    mesh_wr(MESH_XFER0, 10u);
+    mesh_wr(MESH_XFER1, 0u);
+    mesh_wr(MESH_SEQ, MESH_CMD_CMD);
+    mesh_wr(MESH_FIFO, 0x28u);
+    mesh_wr(MESH_FIFO, 0x00u);
+    mesh_wr(MESH_FIFO, (uint8_t)(lba >> 24));
+    mesh_wr(MESH_FIFO, (uint8_t)(lba >> 16));
+    mesh_wr(MESH_FIFO, (uint8_t)(lba >> 8));
+    mesh_wr(MESH_FIFO, (uint8_t)lba);
+    mesh_wr(MESH_FIFO, 0x00u);
+    mesh_wr(MESH_FIFO, (uint8_t)(count >> 8));
+    mesh_wr(MESH_FIFO, (uint8_t)count);
+    mesh_wr(MESH_FIFO, 0x00u);
+    if (mesh_wait() != 0) {
+        mesh_wr(MESH_SEQ, MESH_CMD_BUSFREE);
+        (void)mesh_wait();
+        return 0;
+    }
+    /* Data-In (PIO) */
+    mesh_wr(MESH_XFER0, (uint8_t)(bytes & 0xFFu));
+    mesh_wr(MESH_XFER1, (uint8_t)(bytes >> 8));
+    mesh_wr(MESH_SEQ, MESH_CMD_DATAIN);
+    for (uint32_t i = 0; i < bytes; i++) {
+        unsigned guard = 0;
+        while (!mesh_rd(MESH_FIFOCNT) && ++guard < 200000u) { }
+        dst[i] = mesh_rd(MESH_FIFO);
+    }
+    /* Wait for XFER_END completion interrupt before STATUS phase. */
+    (void)mesh_wait();
+    /* Status + Message-In + Bus Free */
+    mesh_wr(MESH_INT, 7u);
+    mesh_wr(MESH_XFER0, 1u);
+    mesh_wr(MESH_XFER1, 0u);
+    mesh_wr(MESH_SEQ, MESH_CMD_STATUS);
+    (void)mesh_wait();
+    uint8_t scsi_status = mesh_rd(MESH_FIFO);
+    mesh_wr(MESH_XFER0, 1u);
+    mesh_wr(MESH_XFER1, 0u);
+    mesh_wr(MESH_SEQ, MESH_CMD_MSGIN);
+    (void)mesh_wait();
+    (void)mesh_rd(MESH_FIFO);
+    mesh_wr(MESH_SEQ, MESH_CMD_BUSFREE);
+    (void)mesh_wait();
+    return scsi_status == 0u;
+}
+
+int macondo_pippin_read_range(const char *name, unsigned offset, void *buffer, unsigned size) {
+    uint8_t *dst = (uint8_t *)buffer;
+    (void)name;
+    if (!dst || !pippin_video_size || !pippin_video_offset) return 0;
+    if (offset > pippin_video_size || size > pippin_video_size - offset) return 0;
+    uint32_t base_byte = pippin_video_offset + offset;
+    uint32_t end_byte = pippin_video_offset + pippin_video_size;
+    uint32_t total_lbas = (end_byte + 2047u) / 2048u;
+    while (size > 0) {
+        uint32_t abs_off = base_byte;
+        uint32_t lba = abs_off / 2048u;
+        int slot = -1;
+        for (int k = 0; k < 2; k++) {
+            if (pippin_cd_base[k] != 0xFFFFFFFFu &&
+                lba >= pippin_cd_base[k] &&
+                lba < pippin_cd_base[k] + (pippin_cd_valid[k] / 2048u)) {
+                slot = k;
+                break;
+            }
+        }
+        if (slot < 0) {
+            uint32_t aligned = lba & ~(PIPPIN_CD_SECTORS - 1u);
+            uint32_t d0 = (pippin_cd_base[0] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > pippin_cd_base[0] ? aligned - pippin_cd_base[0] : pippin_cd_base[0] - aligned);
+            uint32_t d1 = (pippin_cd_base[1] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > pippin_cd_base[1] ? aligned - pippin_cd_base[1] : pippin_cd_base[1] - aligned);
+            slot = (d0 >= d1) ? 0 : 1;
+            uint32_t rem = total_lbas > aligned ? total_lbas - aligned : 0u;
+            uint32_t want = rem < PIPPIN_CD_SECTORS ? rem : PIPPIN_CD_SECTORS;
+            if (!want || !mesh_read_sectors(aligned, want, pippin_cd_buf[slot])) {
+                pippin_cd_base[slot] = 0xFFFFFFFFu;
+                pippin_cd_valid[slot] = 0;
+                return 0;
+            }
+            pippin_cd_base[slot] = aligned;
+            pippin_cd_valid[slot] = want * 2048u;
+        }
+        uint32_t inner = abs_off - pippin_cd_base[slot] * 2048u;
+        uint32_t take = pippin_cd_valid[slot] - inner;
+        if (take > size) take = size;
+        memcpy(dst, pippin_cd_buf[slot] + inner, take);
+        dst += take;
+        base_byte += take;
+        size -= take;
+    }
+    return 1;
+}
+
 void maco_run(void);
 
 void maco_pippin_main(const PippinBootInfo *info) {
-    (void)info;
+    if (info && info->magic == PIPPIN_BOOT_MAGIC) {
+        pippin_video_offset = info->video_offset;
+        pippin_video_size = info->video_size;
+    }
+    pippin_cd_base[0] = pippin_cd_base[1] = 0xFFFFFFFFu;
+    pippin_cd_valid[0] = pippin_cd_valid[1] = 0;
     read_screen();
     maco_run();
     /* The game owns the machine: there is nothing to return to. */

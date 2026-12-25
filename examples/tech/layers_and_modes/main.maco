@@ -1,0 +1,190 @@
+// Tech demo: Hardware video modes, multi-layer scroll, affine / Mode 7
+// transforms, and HDMA / raster scanline effects.
+// Every optional feature is guarded with #if MACONDO_HAS_* so the script
+// compiles cleanly on every Macondo target, including 8-bit consoles.
+
+#define BG_WORLD 1
+#define SPR_ORBITER 2
+
+#if MACONDO_SNES
+ASSET sprite BG_WORLD "assets/mode7_world_snes.bmp";
+#elif MACONDO_HAS_BACKGROUND
+ASSET sprite BG_WORLD "assets/mode7_world.bmp";
+#endif
+ASSET sprite SPR_ORBITER "assets/orbiter.bmp";
+
+int mode = 1; // VIDEO_MODE_PARALLAX (matches WORLD initial set_video_mode)
+int fx = 0;   // FX_NONE
+int scroll_x = 0;
+int angle = 0;
+int scale = 100;
+int cx = 0;
+int cy = 0;
+int rx = 0;
+int ry = 0;
+
+ENTITY Controller {
+    ON_CREATE {
+        cx = MACONDO_SCREEN_W / 2;
+        cy = MACONDO_SCREEN_H / 2;
+        rx = MACONDO_SCREEN_W / 4;
+        ry = MACONDO_SCREEN_H / 6;
+        x = cx;
+        y = cy;
+#if !MACONDO_HAS_SPRITE_EX
+        graph = SPR_ORBITER;
+#endif
+    }
+
+    ON_UPDATE {
+        scroll_x += 2;
+        angle += 2;
+        if (angle >= 360) {
+            angle = 0;
+        }
+
+        // Cycle video mode with A button
+        if (key_pressed(BUTTON_A)) {
+            mode += 1;
+            if (mode > VIDEO_MODE_MODE7) {
+                mode = VIDEO_MODE_TILE;
+            }
+#if MACONDO_HAS_VIDEO_MODES
+            set_video_mode(mode);
+#endif
+        }
+
+        // Cycle HDMA / raster effect with B button
+        if (key_pressed(BUTTON_B)) {
+            fx += 1;
+            if (fx > FX_SPLIT_SCROLL) {
+                fx = FX_NONE;
+            }
+#if MACONDO_HAS_HDMA_EFFECTS
+            set_hdma_effect(fx, scroll_x, 12);
+#endif
+        }
+
+        // Reset defaults with START
+        if (key_pressed(BUTTON_START)) {
+            mode = VIDEO_MODE_PARALLAX;
+            fx = FX_NONE;
+            scroll_x = 0;
+            scale = 100;
+            angle = 0;
+#if MACONDO_HAS_VIDEO_MODES
+            set_video_mode(mode);
+#endif
+#if MACONDO_HAS_HDMA_EFFECTS
+            set_hdma_effect(FX_NONE, 0, 0);
+#endif
+        }
+
+        // Adjust affine zoom with UP / DOWN
+        if (key_down(BUTTON_UP) && scale < 250) {
+            scale += 2;
+        }
+        if (key_down(BUTTON_DOWN) && scale > 40) {
+            scale -= 2;
+        }
+
+#if MACONDO_HAS_VIDEO_MODES
+        // Parallax scroll speeds across four independent layers
+        set_layer_scroll(0, scroll_x, 0);
+        set_layer_scroll(1, scroll_x / 2, 0);
+        set_layer_scroll(2, scroll_x / 4, 0);
+        set_layer_scroll(3, 0, 0);
+#endif
+
+#if MACONDO_HAS_AFFINE_BG
+        // Update Mode 7 / affine transformation matrix parameters
+        set_layer_affine(0, scale, scale, angle, cx, cy);
+#endif
+
+#if MACONDO_HAS_HDMA_EFFECTS
+        // Keep active raster/HDMA effect animated with scroll_x
+        if (fx != FX_NONE) {
+            set_hdma_effect(fx, scroll_x, 12);
+        }
+#endif
+
+        // An orbiting probe keeps the rotation/affine demo readable.
+#if MACONDO_HAS_MATH
+        x = cx + cos(angle) * rx / 1000;
+        y = cy + MACONDO_SCREEN_H / 16 + sin(angle) * ry / 1000;
+#else
+        if (angle < 180) {
+            x = cx - rx + angle * rx / 90;
+        } else {
+            x = cx + rx - (angle - 180) * rx / 90;
+        }
+        y = cy + MACONDO_SCREEN_H / 16;
+#endif
+#if MACONDO_HAS_SPRITE_EX
+        draw_sprite_ex(SPR_ORBITER, x, y, 0, 100, 100, angle, 255);
+#endif
+
+#if MACONDO_SCREEN_W < 240
+        draw_text("TECH: MODES", 8, 8);
+        draw_text("A:MD B:FX U/D:ZM", 8, 22);
+#else
+        draw_text("TECH: LAYERS AND MODES", 8, 8);
+        draw_text("A:MODE B:FX U/D:ZOOM ST:RST", 8, 22);
+#endif
+        draw_text("MODE:", 8, 42);
+        if (mode == VIDEO_MODE_TILE) {
+            draw_text("TILE", 64, 42);
+        }
+        if (mode == VIDEO_MODE_PARALLAX) {
+            draw_text("PARALLAX", 64, 42);
+        }
+        if (mode == VIDEO_MODE_AFFINE) {
+            draw_text("AFFINE", 64, 42);
+        }
+        if (mode == VIDEO_MODE_HIRES) {
+            draw_text("HIRES", 64, 42);
+        }
+        if (mode == VIDEO_MODE_BITMAP) {
+            draw_text("BITMAP", 64, 42);
+        }
+        if (mode == VIDEO_MODE_256C) {
+            draw_text("256C", 64, 42);
+        }
+        if (mode == VIDEO_MODE_OFFSET_TILE) {
+            draw_text("OFFSET", 64, 42);
+        }
+        if (mode == VIDEO_MODE_MODE7) {
+            draw_text("MODE7", 64, 42);
+        }
+        draw_text("FX:", 8, 56);
+        if (fx == FX_NONE) {
+            draw_text("NONE", 64, 56);
+        }
+        if (fx == FX_RASTER_WAVE) {
+            draw_text("WAVE", 64, 56);
+        }
+        if (fx == FX_MODE7_ROAD) {
+            draw_text("ROAD", 64, 56);
+        }
+        if (fx == FX_SKY_GRADIENT) {
+            draw_text("SKY", 64, 56);
+        }
+        if (fx == FX_SPLIT_SCROLL) {
+            draw_text("SPLIT", 64, 56);
+        }
+        draw_text("SCALE:", 8, 70);
+        draw_var(scale, 64, 70);
+        draw_text("ANGLE:", 8, 84);
+        draw_var(angle, 64, 84);
+    }
+}
+
+WORLD {
+#if MACONDO_HAS_BACKGROUND
+    draw_background(BG_WORLD);
+#endif
+#if MACONDO_HAS_VIDEO_MODES
+    set_video_mode(VIDEO_MODE_PARALLAX);
+#endif
+    spawn(Controller, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H / 2);
+}

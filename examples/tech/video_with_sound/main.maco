@@ -1,0 +1,161 @@
+// Tech demo: Video with sound (ASSET video + play_video/pause_video/stop_video).
+// References the original full-resolution source video; each exporter decides
+// the target resolution and codec (full-res MPEG-1/MP2 on desktop/720p targets,
+// downscaled MPEG-1/MP2 on SD targets, hardware MDEC on PS1, streaming MVID v2
+// on Saturn/N64, and animated sprite + tone fallback elsewhere).
+
+#if MACONDO_WINDOWS || MACONDO_LINUX || MACONDO_MACOS || MACONDO_DREAMCAST || MACONDO_PS2 || MACONDO_PS1 || MACONDO_PSP || MACONDO_XBOX || MACONDO_XBOX360 || MACONDO_PS3 || MACONDO_VITA || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_SATURN || MACONDO_N64 || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_ANDROID || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_MSDOS || MACONDO_NGAGE || MACONDO_PCFX || MACONDO_GP32 || MACONDO_PIPPIN || MACONDO_FMTOWNS || MACONDO_3DO
+#define VIDEO_MODE 1
+#else
+#define VIDEO_MODE 0
+#endif
+
+#if VIDEO_MODE
+#define VID_MAIN 10
+ASSET video VID_MAIN "OVERGROWN - Blender Feature Film (Teaser).mp4";
+// 0 = stopped, 1 = playing, 2 = paused
+int video_state = 0;
+
+// Input handling lives in an entity's ON_UPDATE because WORLD executes only
+// once at startup.
+ENTITY VideoPlayer {
+    ON_CREATE {
+        x = MACONDO_SCREEN_W / 2;
+        y = MACONDO_SCREEN_H / 2;
+    }
+
+    ON_UPDATE {
+        // BUTTON_A (SPACE / Cross): pause/resume, or start if stopped.
+        if (key_pressed(BUTTON_A)) {
+            if (video_state == 0) {
+                play_video(VID_MAIN, 1);
+                video_state = 1;
+            } else {
+                pause_video(VID_MAIN);
+                if (video_state == 1) {
+                    video_state = 2;
+                } else {
+                    video_state = 1;
+                }
+            }
+        }
+
+        // BUTTON_START (ENTER / Start): stop if active, or replay if stopped.
+        if (key_pressed(BUTTON_START)) {
+            if (video_state == 0) {
+                play_video(VID_MAIN, 1);
+                video_state = 1;
+            } else {
+                stop_video(VID_MAIN);
+                video_state = 0;
+            }
+        }
+
+        draw_text("TECH: VIDEO + SOUND", 8, 8);
+#if MACONDO_SCREEN_W < 240
+        draw_text("A:PAUSE ST:STOP", 8, 22);
+#else
+        draw_text("A/SPC: PAUSE  START: STOP/PLAY", 8, 22);
+#endif
+        draw_text("STATE:", 8, 38);
+        if (video_state == 1) {
+            draw_text("PLAYING", 64, 38);
+        }
+        if (video_state == 2) {
+            draw_text("PAUSED", 64, 38);
+        }
+        if (video_state == 0) {
+            draw_text("STOPPED", 64, 38);
+        }
+    }
+}
+#else
+#define FB_00 1
+#define FB_01 2
+#define FB_02 3
+#define FB_03 4
+#define FB_04 5
+#define FB_05 6
+#define VID_MUSIC 1
+ASSET sprite FB_00 "assets/fallback_00.bmp";
+ASSET sprite FB_01 "assets/fallback_01.bmp";
+ASSET sprite FB_02 "assets/fallback_02.bmp";
+ASSET sprite FB_03 "assets/fallback_03.bmp";
+ASSET sprite FB_04 "assets/fallback_04.bmp";
+ASSET sprite FB_05 "assets/fallback_05.bmp";
+#if MACONDO_LOW_RESOURCE
+ASSET music VID_MUSIC "assets/theme.m8t";
+#else
+ASSET music VID_MUSIC "assets/theme.wav";
+#endif
+
+int fb_timer = 0;
+int fb_frame = 0;
+int fb_paused = 0;
+
+ENTITY VideoFallback {
+    ON_CREATE {
+        x = MACONDO_SCREEN_W / 2;
+        y = MACONDO_SCREEN_H / 2;
+        graph = FB_00;
+    }
+
+    ON_UPDATE {
+        if (key_pressed(BUTTON_A)) {
+            if (fb_paused == 0) {
+                fb_paused = 1;
+            } else {
+                fb_paused = 0;
+            }
+        }
+        if (fb_paused == 0) {
+            fb_timer += 1;
+            if (fb_timer >= 10) {
+                fb_timer = 0;
+                fb_frame += 1;
+                if (fb_frame >= 6) {
+                    fb_frame = 0;
+                }
+                if (fb_frame == 0) {
+                    graph = FB_00;
+                }
+                if (fb_frame == 1) {
+                    graph = FB_01;
+                }
+                if (fb_frame == 2) {
+                    graph = FB_02;
+                }
+                if (fb_frame == 3) {
+                    graph = FB_03;
+                }
+                if (fb_frame == 4) {
+                    graph = FB_04;
+                }
+                if (fb_frame == 5) {
+                    graph = FB_05;
+                }
+            }
+        }
+#if MACONDO_SCREEN_W < 240
+        draw_text("TECH: VIDEO DEMO", 8, 8);
+        draw_text("A:PAUSE FALLBK", 8, 22);
+#else
+        draw_text("TECH: VIDEO + SOUND", 8, 8);
+        draw_text("SPRITE FALLBACK  A: PAUSE", 8, 22);
+#endif
+        draw_text("FRAME:", 8, 38);
+        draw_var(fb_frame, 64, 38);
+    }
+}
+#endif
+
+WORLD {
+#if VIDEO_MODE
+    play_video(VID_MAIN, 1);
+    video_state = 1;
+    spawn(VideoPlayer, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H / 2);
+#else
+    play_music(VID_MUSIC);
+    spawn(VideoFallback, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H / 2);
+#endif
+}

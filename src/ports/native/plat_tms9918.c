@@ -40,8 +40,13 @@ static uint8_t loaded_level = 255, sprite_count, text_count;
 static uint8_t loaded_phase = 255;
 static int16_t loaded_col = -1;
 static uint8_t sat[16 * 4];
-#define MAX_TEXTS 10
-typedef struct { const char *text; int16_t value; uint8_t x, y, number; } Text;
+/* Each 5-byte entry (union + x/y + numeric flag) keeps the queue within the
+ * TMS9918 1 KiB RAM budget; 8 entries cover the HUD and all title cards. */
+#define MAX_TEXTS 8
+typedef struct {
+    union { const char *text; int16_t value; } u;
+    uint8_t x, y, number;
+} Text;
 static Text texts[MAX_TEXTS], shown[MAX_TEXTS];
 static uint8_t shown_count;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
@@ -144,7 +149,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (y < 0) return 0;
     {
         TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
-        res = maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+        res = maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
         TMS_EXIT_BANK();
     }
     return res;
@@ -171,12 +176,12 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 }
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
     if (!text || text_count == MAX_TEXTS || x < 0 || y < 0 || x >= 256 || y >= 192) return;
-    texts[text_count].text = text; texts[text_count].number = 0;
+    texts[text_count].u.text = text; texts[text_count].number = 0;
     texts[text_count].x = (uint8_t)x; texts[text_count++].y = (uint8_t)y;
 }
 void maco_draw_int(int16_t value, int16_t x, int16_t y) {
     if (text_count == MAX_TEXTS || x < 0 || y < 0 || x >= 256 || y >= 192) return;
-    texts[text_count].value = value; texts[text_count].number = 1;
+    texts[text_count].u.value = value; texts[text_count].number = 1;
     texts[text_count].x = (uint8_t)x; texts[text_count++].y = (uint8_t)y;
 }
 /* Z80 OTIR writes are 21 cycles apart, satisfying TMS9918 timing.
@@ -338,7 +343,8 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t text_changed = text_count != shown_count;
     for (uint8_t i = 0; i < text_count && !text_changed; i++) {
         Text *a = &texts[i], *b = &shown[i];
-        if (a->text != b->text || a->value != b->value || a->x != b->x || a->y != b->y || a->number != b->number) text_changed = 1;
+        if (a->x != b->x || a->y != b->y || a->number != b->number ||
+            (a->number ? a->u.value != b->u.value : a->u.text != b->u.text)) text_changed = 1;
     }
     uint8_t level_changed = first != loaded_col || phase != loaded_phase || level != loaded_level;
 #if MACO_MAP_OVERLAY
@@ -353,7 +359,10 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 #endif
     }
     if (text_changed && !level_changed) {
-        if (level == 255) draw_level(255, first, phase);
+        /* Text can be drawn over any row (title/intro cards in the middle of
+           the screen), so restore the full playfield and HUD rows before
+           writing the new text list. */
+        draw_level(level, first, phase);
         clear_hud_rows();
     }
     if (level_changed || text_changed) {
@@ -361,12 +370,12 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
             uint8_t col = texts[i].x >> 3;
             uint8_t row = texts[i].y >> 3;
             if (row >= 24) { shown[i] = texts[i]; continue; }
-            char buf[7]; const char *str = texts[i].text;
+            char buf[7]; const char *str = texts[i].u.text;
             if (texts[i].number) {
-                uint16_t v = texts[i].value < 0 ? -(uint16_t)texts[i].value : texts[i].value;
+                uint16_t v = texts[i].u.value < 0 ? -(uint16_t)texts[i].u.value : texts[i].u.value;
                 uint8_t n = 6; buf[n] = 0;
                 do { buf[--n] = '0' + v % 10; v /= 10; } while (v);
-                if (texts[i].value < 0) buf[--n] = '-';
+                if (texts[i].u.value < 0) buf[--n] = '-';
                 str = buf + n;
             }
             address(0x1800 + (uint16_t)row * 32 + col);

@@ -83,7 +83,8 @@ def build(assets, source, port, map_overlay=False):
     if tms and map_overlay and tileset:
         count = max(count, (len(tileset[0]) // 16) * (len(tileset) // 16))
     lines = ['/* Generated native assets. */', '#include <stdint.h>',
-             f'#define MACO_MAP_COUNT {len(maps)}', f'#define MACO_META_COUNT {count}',
+             '#ifndef MACO_MAP_COUNT', f'#define MACO_MAP_COUNT {len(maps)}', '#endif',
+             f'#define MACO_META_COUNT {count}',
              f'#define MACO_SPRITE_ID_MAX {max(i for i, _ in sprites)}',
              f'#define MACO_SKY_COLOR {nearest(SKY_DEFAULT) if tms else rgb(SKY_DEFAULT)}']
     if tms:

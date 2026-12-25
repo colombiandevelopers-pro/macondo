@@ -1291,6 +1291,9 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 vm->scroll_active = false;
                 vm->scroll_type = 0;
                 hal_clear_background();
+#ifdef MACONDO_HAS_VIDEO
+                hal_stop_video(0);
+#endif
                 hal_stop_sound_effects();
                 break;
 
@@ -1394,6 +1397,24 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
             case OP_PLAY_MUSIC:
                 if (vm_resource_ready(vm, a, ASSET_MUSIC)) hal_play_music(a);
+                break;
+
+            case OP_PLAY_VIDEO:
+#ifdef MACONDO_HAS_VIDEO
+                if (vm_resource_ready(vm, a, ASSET_VIDEO)) hal_play_video(a, b);
+#endif
+                break;
+
+            case OP_PAUSE_VIDEO:
+#ifdef MACONDO_HAS_VIDEO
+                if (vm_resource_ready(vm, a, ASSET_VIDEO)) hal_pause_video(a);
+#endif
+                break;
+
+            case OP_STOP_VIDEO:
+#ifdef MACONDO_HAS_VIDEO
+                hal_stop_video(a);
+#endif
                 break;
 
             case OP_PLAY_SOUND_HANDLE:
@@ -1841,6 +1862,59 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                     break;
                 if (vm->profile.enabled) break; /* keep the simulated view size */
                 if (a < NUM_REGS && b < NUM_REGS) hal_set_mode(R[a], R[b]);
+#endif
+                break;
+
+            case OP_SET_VIDEO_MODE:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_video_mode((int16_t)R[a]);
+#endif
+                break;
+            case OP_SET_LAYER_SCROLL:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_layer_scroll((uint8_t)R[a], (int16_t)R[b], (int16_t)R[c]);
+#endif
+                break;
+            case OP_SET_LAYER_AFFINE:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_layer_affine((uint8_t)R[1], (int16_t)R[2], (int16_t)R[3],
+                                     (int16_t)R[4], (int16_t)R[5], (int16_t)R[6]);
+#endif
+                break;
+            case OP_SET_HDMA_EFFECT:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_hdma_effect((uint8_t)R[a], (int16_t)R[b], (int16_t)R[c]);
+#endif
+                break;
+            case OP_DRAW_SPRITE_EX:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_draw_sprite_ex((uint16_t)R[1], (int16_t)R[2], (int16_t)R[3], (uint8_t)R[4],
+                                   (int16_t)R[5], (int16_t)R[6], (int16_t)R[7], (uint8_t)R[8]);
+#endif
+                break;
+            case OP_SET_BLEND:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_blend((uint8_t)R[a], (uint8_t)R[b]);
+#endif
+                break;
+            case OP_SET_MOSAIC:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_mosaic((uint8_t)R[a]);
+#endif
+                break;
+            case OP_SET_WINDOW:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_window((int16_t)R[1], (int16_t)R[2], (int16_t)R[3], (int16_t)R[4]);
+#endif
+                break;
+            case OP_SET_REVERB:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_reverb((uint8_t)R[a]);
+#endif
+                break;
+            case OP_SET_AUDIO_PAN:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_set_audio_pan((int16_t)R[a], (int16_t)R[b]);
 #endif
                 break;
 

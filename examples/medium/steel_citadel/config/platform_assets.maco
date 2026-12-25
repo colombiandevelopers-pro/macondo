@@ -1,7 +1,9 @@
 // STEEL CITADEL — platform constants, resources and hardware budgets.
 // Every sprite is 16x16.  Sprite IDs 10..39 are shared across targets;
-// IDs 40..45 are the SNES-only terrain overlay sprites (spawned as lightweight
+// IDs 40..45 are the terrain overlay sprites (spawned as lightweight
 // Terrain entities only for cells that differ from the static map layout).
+// SNES and PlayStation Vita draw a static Tiled map plus those overlays; the
+// 8-bit overlay platforms and desktop patch the map with map_set.
 
 // ---------------------------------------------------------------------------
 // Logical terrain, directions and global game states
@@ -108,10 +110,10 @@
 #endif
 
 // ---------------------------------------------------------------------------
-// Entity and bullet pools: 8 entities on GB/NGPC/NES, 12 on SNES.
+// Entity and bullet pools: 8 entities on GB/NGPC/NES, 12 on SNES/Vita.
 //   1 Base + 1 Player + MAX_ENEMIES + MAX_BULLETS + 1 PowerUp
 // ---------------------------------------------------------------------------
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_VITA
 #define MAX_ENEMIES 5
 #define MAX_BULLETS 4
 #define POOL_LIMIT 12
@@ -962,6 +964,123 @@ ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_sms.json";
 
 ASSET sound SFX_SHOOT "assets/snes/shot.m8t";
 ASSET music MUSIC_THEME "assets/snes/theme.m8t";
+
+// ---------------------------------------------------------------------------
+// PlayStation Vita (320x240 native canvas, 13x13 packed board, static Tiled
+// map plus Terrain overlays, centered 16x16 sprites and SNES assets)
+// ---------------------------------------------------------------------------
+#elif MACONDO_VITA
+#define VIEW_W 320
+#define VIEW_H 240
+#define GRID_W 13
+#define GRID_H 13
+#define PLAY_X 0
+#define PLAY_Y 0
+#define MAP_X0 0
+#define MAP_Y0 0
+#define CELL_W 16
+#define CELL_H 16
+#define ACTOR_ORIGIN_X 8
+#define ACTOR_ORIGIN_Y 8
+#define MIN_X 8
+#define MAX_X 200
+#define MIN_Y 8
+#define MAX_Y 200
+#define BASE_X 104
+#define BASE_Y 200
+#define PLAYER_SPAWN_X 72
+#define PLAYER_SPAWN_Y 200
+
+#define TEXT_TITLE_X 112
+#define TEXT_TITLE_Y 56
+#define TEXT_SUB_X 104
+#define TEXT_SUB_Y 88
+#define TEXT_HI_LABEL_X 128
+#define TEXT_HI_VAL_X 152
+#define TEXT_HI_Y 96
+#define TEXT_PROMPT_X 80
+#define TEXT_PROMPT_Y 152
+#define TEXT_SELECT_X 112
+#define TEXT_SELECT_Y 64
+#define TEXT_STAGE_X 120
+#define TEXT_STAGE_Y 104
+#define TEXT_SINGLE_X 168
+#define TEXT_MSG_OVER_X 120
+#define TEXT_MSG_VIC_X 128
+#define TEXT_MSG_CLEAR_X 112
+#define TEXT_PROMPT2_X 112
+#define TEXT_SCORE_LABEL_X 136
+#define TEXT_SCORE_VAL_X 144
+#define TEXT_MSG_Y 80
+#define TEXT_MSG2_Y 112
+#define TEXT_HINT_Y 176
+#define TEXT_SELECT_PROMPT_Y 160
+
+#define PANEL_TITLE_X 208
+#define PANEL_TITLE_Y 0
+#define PANEL_X 208
+#define PANEL_VX 208
+#define PANEL_Y1 18
+#define PANEL_Y2 50
+#define PANEL_Y3 82
+#define PANEL_Y4 114
+#define PANEL_Y5 146
+#define PANEL_Y6 178
+
+#define SFX_SHOOT 1
+#define SFX_HIT 2
+#define SFX_EXPLODE 3
+#define SFX_POWER 4
+#define SFX_START 5
+#define SFX_CLEAR 6
+
+ASSET sprite SPR_PLAYER_UP "assets/snes/player_up.bmp";
+ASSET sprite SPR_PLAYER_DOWN "assets/snes/player_down.bmp";
+ASSET sprite SPR_PLAYER_LEFT "assets/snes/player_left.bmp";
+ASSET sprite SPR_PLAYER_RIGHT "assets/snes/player_right.bmp";
+ASSET sprite SPR_E_BASIC_UP "assets/snes/enemy_basic_up.bmp";
+ASSET sprite SPR_E_BASIC_DOWN "assets/snes/enemy_basic_down.bmp";
+ASSET sprite SPR_E_BASIC_LEFT "assets/snes/enemy_basic_left.bmp";
+ASSET sprite SPR_E_BASIC_RIGHT "assets/snes/enemy_basic_right.bmp";
+ASSET sprite SPR_E_FAST_UP "assets/snes/enemy_fast_up.bmp";
+ASSET sprite SPR_E_FAST_DOWN "assets/snes/enemy_fast_down.bmp";
+ASSET sprite SPR_E_FAST_LEFT "assets/snes/enemy_fast_left.bmp";
+ASSET sprite SPR_E_FAST_RIGHT "assets/snes/enemy_fast_right.bmp";
+ASSET sprite SPR_E_POWER_UP "assets/snes/enemy_power_up.bmp";
+ASSET sprite SPR_E_POWER_DOWN "assets/snes/enemy_power_down.bmp";
+ASSET sprite SPR_E_POWER_LEFT "assets/snes/enemy_power_left.bmp";
+ASSET sprite SPR_E_POWER_RIGHT "assets/snes/enemy_power_right.bmp";
+ASSET sprite SPR_E_ARMOR_UP "assets/snes/enemy_armor_up.bmp";
+ASSET sprite SPR_E_ARMOR_DOWN "assets/snes/enemy_armor_down.bmp";
+ASSET sprite SPR_E_ARMOR_LEFT "assets/snes/enemy_armor_left.bmp";
+ASSET sprite SPR_E_ARMOR_RIGHT "assets/snes/enemy_armor_right.bmp";
+ASSET sprite SPR_BULLET_P "assets/snes/bullet_player.bmp";
+ASSET sprite SPR_BULLET_E "assets/snes/bullet_enemy.bmp";
+ASSET sprite SPR_BASE "assets/snes/base_eagle.bmp";
+ASSET sprite SPR_PU_STAR "assets/snes/pu_star.bmp";
+ASSET sprite SPR_PU_GRENADE "assets/snes/pu_grenade.bmp";
+ASSET sprite SPR_PU_CLOCK "assets/snes/pu_clock.bmp";
+ASSET sprite SPR_PU_SHOVEL "assets/snes/pu_shovel.bmp";
+ASSET sprite SPR_PU_SHIELD "assets/snes/pu_shield.bmp";
+ASSET sprite SPR_PU_LIFE "assets/snes/pu_life.bmp";
+ASSET sprite SPR_T_BRICK "assets/snes/terrain_brick.bmp";
+ASSET sprite SPR_T_STEEL "assets/snes/terrain_steel.bmp";
+ASSET sprite SPR_T_WATER "assets/snes/terrain_water.bmp";
+ASSET sprite SPR_T_FOREST "assets/snes/terrain_forest.bmp";
+ASSET sprite SPR_T_ICE "assets/snes/terrain_ice.bmp";
+ASSET sprite SPR_T_FLOOR "assets/snes/terrain_floor.bmp";
+
+ASSET tile TILE_ID "assets/snes/tiles.png";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_snes.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_snes.json";
+
+ASSET sound SFX_SHOOT "assets/shot.wav";
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_EXPLODE "assets/explode.wav";
+ASSET sound SFX_POWER "assets/power.wav";
+ASSET sound SFX_START "assets/start.wav";
+ASSET sound SFX_CLEAR "assets/clear.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
 
 // Desktop P-code target and generic fallback: 256x224 unscaled layout using
 // the SNES tile sheet and sprites.  Desktop draws the board with the Tiled

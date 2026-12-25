@@ -2,12 +2,13 @@
 
 /* Native Xbox 360 (Xenon PowerPC) backend using xsdk. GPL-2.0.
  *
- * The game draws into the shared 320x240 RGB565 software canvas. On real
- * hardware xsdk_present presents a 1280x720 tiled B8G8R8A8 buffer through the
- * display controller; when the display controller is unavailable (Xenia Edge
- * stops at the LUT autofill), the runtime uses the kernel's VdSwap path on a
- * native 320x240 CPU-filled tiled front buffer, which Xenia's PM4_XE_SWAP
- * consumes. Input uses XamInputGetState and audio lives in audio.c. */
+ * The game draws into the shared 320x240 RGB565 software canvas while high-res
+ * MPEG-1 video frames are composed 1:1 into a 1280x720 tiled B8G8R8A8 front
+ * buffer. On real hardware xsdk_present presents through the display
+ * controller; when the display controller is unavailable (Xenia stops at the
+ * LUT autofill), the runtime uses the kernel's VdSwap path on a 1280x720
+ * CPU-filled tiled front buffer so video remains native HD instead of being
+ * downscaled to 320x240. Input uses XamInputGetState and audio lives in audio.c. */
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -23,6 +24,9 @@
 #include "../common/console_backend.h"
 #include "../common/console_assets.h"
 #include "../common/raster.h"
+#ifdef MACONDO_HAS_VIDEO
+#include "../common/video.h"
+#endif
 #include "../../hal/hal_gfx.h"
 
 #define X360_CANVAS_W 320u
@@ -45,7 +49,6 @@ extern bool xsdk_gpu_swap(volatile const uint32_t *front_buffer, uint32_t width,
                           uint32_t height, MacoGpuSurface *shown);
 
 static uint16_t canvas[X360_CANVAS_PIXELS];
-static uint32_t native_frame[X360_CANVAS_PIXELS];
 static uint32_t display_frame[X360_DISPLAY_W * X360_DISPLAY_H];
 static volatile uint32_t *fallback_pixels[2];
 static XsdkTexture fallback_textures[2];
@@ -54,6 +57,7 @@ static uint16_t frame_clock;
 static bool gpu_ready;
 static bool video_ok;
 static bool display_path;
+static bool was_video_frame;
 static uint32_t present_width, present_height;
 
 static inline uint32_t rgb565_to_word(uint16_t pixel)
@@ -114,15 +118,22 @@ void console_video_init(void)
         display_path = true;
         for (i = 0; i < X360_DISPLAY_W * X360_DISPLAY_H; ++i)
             display_frame[i] = 0x000000FFu;
+        was_video_frame = false;
+#ifdef MACONDO_HAS_VIDEO
+        macondo_video_set_direct(1);
+#endif
         video_ok = true;
         return;
     }
 
-    xsdk_log_write("macondo: xsdk_present_open failed: 0x%08X; using VdSwap fallback",
+    xsdk_log_write("macondo: xsdk_present_open failed: 0x%08X; using 1280x720 VdSwap fallback",
                    (unsigned)status);
+    for (i = 0; i < X360_DISPLAY_W * X360_DISPLAY_H; ++i)
+        display_frame[i] = 0x000000FFu;
+    was_video_frame = false;
     for (i = 0; i < 2u; ++i) {
         status = xsdk_texture_init(&fallback_textures[i], XSDK_FORMAT_B8G8R8A8,
-                                   X360_CANVAS_W, X360_CANVAS_H, 1, true);
+                                   X360_DISPLAY_W, X360_DISPLAY_H, 1, true);
         if (!NT_SUCCESS(status)) {
             xsdk_log_write("macondo: fallback texture_init failed: 0x%08X", (unsigned)status);
             video_shutdown_partial();
@@ -136,6 +147,9 @@ void console_video_init(void)
         }
         xsdk_texture_attach(&fallback_textures[i], fallback_pixels[i]);
     }
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_set_direct(1);
+#endif
     video_ok = true;
 }
 
@@ -160,40 +174,110 @@ ConsoleCanvas console_video_canvas(void)
     return c;
 }
 
-static void present_native_fallback(void)
+static void compose_display_frame(void)
 {
     unsigned x, y;
-    for (y = 0; y < X360_CANVAS_H; ++y) {
-        const uint16_t *src = canvas + y * X360_CANVAS_W;
-        uint32_t *dst = native_frame + y * X360_CANVAS_W;
-        for (x = 0; x < X360_CANVAS_W; ++x)
-            dst[x] = rgb565_to_word(src[x]);
+    bool drew_video = false;
+#ifdef MACONDO_HAS_VIDEO
+    const uint16_t *vp = NULL;
+    uint16_t vw = 0, vh = 0;
+    uint8_t vfmt = 0;
+    if (macondo_video_get_frame(&vp, &vw, &vh, &vfmt) &&
+        vfmt == CONSOLE_RGB565 && vw && vh) {
+        drew_video = true;
+        if (vw <= X360_DISPLAY_W && vh <= X360_DISPLAY_H) {
+            unsigned vx0 = (X360_DISPLAY_W - vw) / 2u;
+            unsigned vy0 = (X360_DISPLAY_H - vh) / 2u;
+            for (y = 0; y < X360_DISPLAY_H; ++y) {
+                uint32_t *dst = display_frame + (size_t)y * X360_DISPLAY_W;
+                if (y < vy0 || y >= vy0 + vh) {
+                    for (x = 0; x < X360_DISPLAY_W; ++x) dst[x] = 0x000000FFu;
+                } else {
+                    const uint16_t *src = vp + (size_t)(y - vy0) * vw;
+                    for (x = 0; x < vx0; ++x) dst[x] = 0x000000FFu;
+                    for (x = 0; x < vw; ++x) dst[vx0 + x] = rgb565_to_word(src[x]);
+                    for (x = vx0 + vw; x < X360_DISPLAY_W; ++x) dst[x] = 0x000000FFu;
+                }
+            }
+        } else {
+            unsigned dw = X360_DISPLAY_W;
+            unsigned dh = ((unsigned)vh * X360_DISPLAY_W) / vw;
+            unsigned vx0, vy0;
+            if (dh > X360_DISPLAY_H) {
+                dh = X360_DISPLAY_H;
+                dw = ((unsigned)vw * X360_DISPLAY_H) / vh;
+            }
+            if (!dw) dw = 1u;
+            if (!dh) dh = 1u;
+            vx0 = (X360_DISPLAY_W - dw) / 2u;
+            vy0 = (X360_DISPLAY_H - dh) / 2u;
+            for (y = 0; y < X360_DISPLAY_H; ++y) {
+                uint32_t *dst = display_frame + (size_t)y * X360_DISPLAY_W;
+                if (y < vy0 || y >= vy0 + dh) {
+                    for (x = 0; x < X360_DISPLAY_W; ++x) dst[x] = 0x000000FFu;
+                } else {
+                    const uint16_t *src = vp + (size_t)(((y - vy0) * vh) / dh) * vw;
+                    for (x = 0; x < vx0; ++x) dst[x] = 0x000000FFu;
+                    for (x = 0; x < dw; ++x) dst[vx0 + x] = rgb565_to_word(src[(x * vw) / dw]);
+                    for (x = vx0 + dw; x < X360_DISPLAY_W; ++x) dst[x] = 0x000000FFu;
+                }
+            }
+        }
+        for (y = 0; y < X360_CANVAS_H; ++y) {
+            const uint16_t *srow = canvas + y * X360_CANVAS_W;
+            for (x = 0; x < X360_CANVAS_W; ++x) {
+                uint16_t p = srow[x];
+                uint32_t word;
+                uint32_t *out;
+                if (!p) continue;
+                word = rgb565_to_word(p);
+                out = display_frame + (size_t)(y * X360_SCALE) * X360_DISPLAY_W +
+                      X360_XOFF + x * X360_SCALE;
+                out[0] = word; out[1] = word; out[2] = word;
+                out[X360_DISPLAY_W + 0] = word; out[X360_DISPLAY_W + 1] = word; out[X360_DISPLAY_W + 2] = word;
+                out[2u * X360_DISPLAY_W + 0] = word; out[2u * X360_DISPLAY_W + 1] = word; out[2u * X360_DISPLAY_W + 2] = word;
+            }
+        }
+        was_video_frame = true;
     }
+#endif
+    if (!drew_video) {
+        if (was_video_frame) {
+            for (unsigned i = 0; i < X360_DISPLAY_W * X360_DISPLAY_H; ++i)
+                display_frame[i] = 0x000000FFu;
+            was_video_frame = false;
+        }
+        for (y = 0; y < X360_CANVAS_H; ++y) {
+            const uint16_t *src = canvas + y * X360_CANVAS_W;
+            uint32_t *out = display_frame + (size_t)(y * X360_SCALE) * X360_DISPLAY_W + X360_XOFF;
+            for (x = 0; x < X360_CANVAS_W; ++x) {
+                uint32_t word = rgb565_to_word(src[x]);
+                out[x * X360_SCALE + 0] = word;
+                out[x * X360_SCALE + 1] = word;
+                out[x * X360_SCALE + 2] = word;
+            }
+            memcpy(out + X360_DISPLAY_W, out, X360_CANVAS_W * X360_SCALE * 4u);
+            memcpy(out + 2u * X360_DISPLAY_W, out, X360_CANVAS_W * X360_SCALE * 4u);
+        }
+    }
+}
+
+static void present_native_fallback(void)
+{
+    compose_display_frame();
     const uint32_t index = fallback_index & 1u;
     fallback_index++;
-    xsdk_texture_upload(&fallback_textures[index], 0, native_frame, X360_CANVAS_W * 4u);
+    xsdk_texture_upload(&fallback_textures[index], 0, display_frame, X360_DISPLAY_W * 4u);
     MacoGpuSurface shown;
     memset(&shown, 0, sizeof(shown));
-    (void)xsdk_gpu_swap(fallback_pixels[index], X360_CANVAS_W, X360_CANVAS_H, &shown);
+    (void)xsdk_gpu_swap(fallback_pixels[index], X360_DISPLAY_W, X360_DISPLAY_H, &shown);
     const uint32_t fence = xsdk_gpu_fence();
     (void)xsdk_gpu_wait(fence, 1000u);
 }
 
 static void present_display_frame(uint32_t address)
 {
-    unsigned x, y;
-    for (y = 0; y < X360_CANVAS_H; ++y) {
-        const uint16_t *src = canvas + y * X360_CANVAS_W;
-        uint32_t *out = display_frame + (size_t)(y * X360_SCALE) * X360_DISPLAY_W + X360_XOFF;
-        for (x = 0; x < X360_CANVAS_W; ++x) {
-            uint32_t word = rgb565_to_word(src[x]);
-            out[x * X360_SCALE + 0] = word;
-            out[x * X360_SCALE + 1] = word;
-            out[x * X360_SCALE + 2] = word;
-        }
-        memcpy(out + X360_DISPLAY_W, out, X360_CANVAS_W * X360_SCALE * 4u);
-        memcpy(out + 2u * X360_DISPLAY_W, out, X360_CANVAS_W * X360_SCALE * 4u);
-    }
+    compose_display_frame();
     XsdkTexture frame;
     NTSTATUS status = xsdk_texture_init(&frame, XSDK_FORMAT_B8G8R8A8,
                                         X360_DISPLAY_W, X360_DISPLAY_H, 1, true);

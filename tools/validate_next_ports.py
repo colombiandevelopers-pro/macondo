@@ -24,7 +24,7 @@ SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
 OUT = ROOT / 'build/exports/next-validation'
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 PORTS = {
-    'ps2': ('.elf', b'\x7fELF'),
+    'ps2': ('.iso', None),
     'psp': ('.pbp', b'\x00PBP'),
     'xbox': ('.xbe', b'XBEH'),
     'android': ('.apk', b'PK\x03\x04'),
@@ -86,9 +86,18 @@ def main():
                 entry['error'] = (result.stderr or result.stdout).strip().splitlines()[-1:]
                 if entry['status'] == 'failed':
                     failures += 1
-            elif not artifact.is_file() or not artifact.read_bytes().startswith(magic):
+            elif not artifact.is_file():
                 entry['status'] = 'failed'
-                entry['error'] = 'artifact missing or has the wrong magic'
+                entry['error'] = 'artifact missing'
+                failures += 1
+            elif magic is not None and not artifact.read_bytes().startswith(magic):
+                entry['status'] = 'failed'
+                entry['error'] = 'artifact has the wrong magic'
+                failures += 1
+            elif port == 'ps2' and (artifact.stat().st_size < 16 * 2048 + 6 or
+                                    artifact.read_bytes()[16 * 2048 + 1:16 * 2048 + 6] != b'CD001'):
+                entry['status'] = 'failed'
+                entry['error'] = 'PS2 ISO missing ISO9660 CD001 signature'
                 failures += 1
             else:
                 entry['artifact'] = True

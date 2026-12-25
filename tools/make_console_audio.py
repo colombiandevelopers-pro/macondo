@@ -431,14 +431,14 @@ def _compile_x68000_tones(declarations, project, header_path, source=None):
     return [], total_bytes
 
 
-def compile_audio(declarations, project, port, header_path, source=None):
+def compile_audio(declarations, project, port, header_path, source=None, disc=None):
     if port == 'vb':
         return _compile_vb_tones(declarations, project, header_path, source)
     if port == 'pcfx':
         return _compile_pcfx_tones(declarations, project, header_path, source)
     if port == 'amiga':
         return _compile_amiga_tones(declarations, project, header_path, source)
-    if port == 'gp32':
+    if port in ('gp32', 'pippin'):
         return _compile_frequency_tones(declarations, project, header_path, source,
                                         'Gp32Tone', 'gp32')
     if port == '3do':
@@ -553,7 +553,8 @@ def compile_audio(declarations, project, port, header_path, source=None):
     if sum(len(asset['samples'])*2 for asset in assets) > 1024*1024:
         raise ValueError('Console PCM assets exceed 1 MiB.')
     lines = ['#pragma once', '#include "' + header_include + '"']
-    if port == 'dreamcast':
+    external_audio = bool(disc) if disc is not None else (port == 'dreamcast')
+    if external_audio:
         blob = bytearray()
         offsets = []
         for asset in assets:
@@ -563,10 +564,25 @@ def compile_audio(declarations, project, port, header_path, source=None):
         resources.mkdir(parents=True, exist_ok=True)
         (resources / 'AUDIO.BIN').write_bytes(blob)
         lines += ['#include <stdio.h>', '#include <stdlib.h>',
+                  '#ifdef MACONDO_NATIVE_PS2',
+                  '#include <malloc.h>',
+                  'extern int macondo_disc_read_file(const char *path, void *buffer, unsigned size);',
+                  '#endif',
                   'static unsigned char *console_disc_audio;',
                   f'#define CONSOLE_PCM_COUNT {len(assets)}', 'static ConsolePcm console_pcm[] = {']
         lines.extend(f'    {{{a["id"]},{a["type"]},{a["rate"]},{len(a["samples"])},NULL}},' for a in assets)
         lines += ['    {0,0,0,0,NULL}', '};',
+                  '#ifdef MACONDO_NATIVE_PS2',
+                  'static int console_disc_audio_init(void) {',
+                  f'    size_t size = {len(blob)}u;',
+                  '    if (size == 0) return 1;',
+                  '    size_t padded = (size + 2047u) & ~2047u;',
+                  '    console_disc_audio = (unsigned char *)memalign(64, padded ? padded : 2048u);',
+                  '    if (!console_disc_audio) return 0;',
+                  '    if (!macondo_disc_read_file("\\\\ASSETS\\\\AUDIO.BIN;1", console_disc_audio, (unsigned)size)) { free(console_disc_audio); console_disc_audio = NULL; return 0; }']
+        lines += [f'    console_pcm[{i}].samples = (const int16_t *)(console_disc_audio + {offset}u);' for i, offset in enumerate(offsets)]
+        lines += ['    return 1;', '}',
+                  '#else',
                   'static int console_disc_audio_init(void) {',
                   '    FILE *file = fopen("/cd/ASSETS/AUDIO.BIN", "rb");',
                   '    if (!file) return 0;',
@@ -574,7 +590,7 @@ def compile_audio(declarations, project, port, header_path, source=None):
                   f'    if (!console_disc_audio || fread(console_disc_audio, 1, {len(blob)}u, file) != {len(blob)}u) {{ fclose(file); free(console_disc_audio); console_disc_audio = NULL; return 0; }}',
                   '    fclose(file);']
         lines += [f'    console_pcm[{i}].samples = (const int16_t *)(console_disc_audio + {offset}u);' for i, offset in enumerate(offsets)]
-        lines += ['    return 1;', '}', '']
+        lines += ['    return 1;', '}', '#endif', '']
         (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='utf-8')
         return unsupported, len(blob)
     for index, asset in enumerate(assets):

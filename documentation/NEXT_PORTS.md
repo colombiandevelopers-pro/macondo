@@ -8,7 +8,7 @@ P-code interpreter or VM source is linked.
 
 | Port | `--port` | Output | Video | Audio | Input | Save |
 | --- | --- | --- | --- | --- | --- | --- |
-| PlayStation 2 | `ps2` | `.elf` | gsKit CT16 texture | audsrv PCM (embedded IRX) | libpad | memory card |
+| PlayStation 2 | `ps2` | `.iso` | gsKit CT16 texture | audsrv PCM (embedded IRX) | libpad | memory card |
 | PlayStation Portable | `psp` | `.pbp` | GU 5551 texture | `sceAudio` PCM | `sceCtrl` | Memory Stick |
 | Xbox | `xbox` | `.xbe` + `.iso` | nxdk SDL2 streaming texture | SDL2 queued PCM | SDL2 controller | `E:\UDATA` |
 | Android | `android` | `.apk` | NativeActivity EGL/GLES2 | OpenSL ES | key/gamepad/touch | app-private file |
@@ -52,7 +52,7 @@ Add the configuration keys printed by the script to `[common]` in
 ## Build
 
 ```powershell
-.\macoc.exe --port ps2 examples\beginner\platform8bitcolor\main.maco build\platform.elf
+.\macoc.exe --port ps2 examples\beginner\platform8bitcolor\main.maco build\platform.iso
 .\macoc.exe --port psp examples\beginner\platform8bitcolor\main.maco build\platform.pbp
 .\macoc.exe --port xbox examples\beginner\platform8bitcolor\main.maco build\platform.xbe
 .\macoc.exe --port android examples\beginner\platform8bitcolor\main.maco build\platform.apk
@@ -64,15 +64,18 @@ P-code only needs `macoc` and never an SDK:
 .\macoc.exe --port ps2 examples\beginner\platform8bitcolor\main.maco build\platform.pcode
 ```
 
-PS2 `.elf` images can be launched with ps2link, standalone PCSX2 or a
-homebrew-aware RetroArch core. Use **PCEE2** (`pcee2_libretro.dll`) for PS2 ELF
-homebrew in RetroArch: LRPS2 (`pcsx2_libretro.dll`) can load the same ELF but
+PS2 `.iso` images are bootable CD-ROM/DVD ISO9660 discs containing `SYSTEM.CNF`,
+`BOOT.ELF`, and external game resources under `ASSETS/` (`GRAPHICS.BIN`,
+`AUDIO.BIN`, and any `VIDEO_<id>.BIN` streams loaded via `libcdvd`, never
+embedded inside `BOOT.ELF`). They can be launched with standalone PCSX2 or a
+homebrew-aware RetroArch core. Use **PCEE2** (`pcee2_libretro.dll`) for PS2
+homebrew in RetroArch: LRPS2 (`pcsx2_libretro.dll`) can load the same content but
 presents black frames (the PS2SDK `draw/cube` sample is black too), whereas
 PCEE2 uses the modern PCSX2 Vulkan output path and renders both
 `platform8bitcolor` and `sprite_showcase`. PCEE2 also expects the matching
 PCSX2 `resources` directory in `system/pcsx2/resources` (the info file requires
 it); the IDE defaults to PCEE2 and its RetroBat mapping uses standalone PCSX2.
-The `.elf` is self-contained: `audsrv.irx` is embedded in the ELF, copied to
+`BOOT.ELF` embeds only the `audsrv.irx` IOP audio driver (not game assets), copied to
 IOP RAM and started with `SifExecModuleBuffer()` after `sbv_patch_enable_lmb()`
 enables `LOADFILE_F_MOD_BUF_LOAD` in `rom0:LOADFILE`. Audio works on real
 hardware, ps2link, standalone PCSX2 and PCEE2 without a companion file,
@@ -181,7 +184,7 @@ For PS2, use PCEE2 with the official RetroArch core info (`pcee2_libretro.dll`):
 
 ```powershell
 python tools\run_libretro_frame.py C:\RetroArch-Win64\cores\pcee2_libretro.dll `
-  build\platform.elf build\platform.ppm --system-dir C:\RetroArch-Win64\system --frames 300
+  build\platform.iso build\platform.ppm --system-dir C:\RetroArch-Win64\system --frames 300
 ```
 
 The probe selects `pcsx2_renderer = "Software (SW)"` and should report

@@ -16,12 +16,13 @@
 #include "../common/raster.h"
 #include "../../hal/hal_gfx.h"
 #include "maco_rt.h"
-#include "game_console_assets.h"
 #include "game_console_font.h"
 
 #include "displayutils.h"
 #include "graphics.h"
 #include "io.h"
+#include "filefunctions.h"
+#include "filesystem.h"
 #include "controlpad.h"
 #include "event.h"
 
@@ -256,10 +257,139 @@ uint16_t console_clock_hz(void) {
 
 ConsoleCanvas console_video_canvas(void) {
     ConsoleCanvas c;
+#ifdef MACONDO_HAS_VIDEO
+    c.pixels = canvas.pix;
+    c.width = (uint16_t)DO_W;
+    c.height = (uint16_t)DO_H;
+    c.stride = (uint16_t)DO_W;
+    c.format = CONSOLE_RGB555;
+#else
     c.pixels = NULL;
     c.width = 0;
     c.height = 0;
     c.stride = 0;
     c.format = CONSOLE_RGBA5551;
+#endif
     return c;
 }
+
+#ifdef MACONDO_HAS_VIDEO
+#define DO_CD_SECTORS 16u
+#define DO_CD_BYTES   (DO_CD_SECTORS * 2048u)
+
+static Item do_vfile = -1;
+static Item do_vioreq = -1;
+static uint32_t do_vsize;
+static uint32_t do_vbs;
+static char do_vname[32];
+static uint8_t do_cd_buf[2][DO_CD_BYTES];
+static uint32_t do_cd_base[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu };
+static uint32_t do_cd_valid[2];
+
+static Err do_file_io(Item req, uint8_t cmd, s32 offset, void *recv, s32 recv_len) {
+    IOInfo info;
+    memset(&info, 0, sizeof(info));
+    info.ioi_Command = cmd;
+    info.ioi_Offset = offset;
+    info.ioi_Recv.iob_Buffer = recv;
+    info.ioi_Recv.iob_Len = recv_len;
+    return DoIO(req, &info);
+}
+
+static int do_open_video(const char *name) {
+    char path[64];
+    FileStatus st;
+    unsigned i;
+    if (!name || !name[0]) return 0;
+    if (do_vfile >= 0 && do_vioreq >= 0 && strcmp(do_vname, name) == 0) return 1;
+    if (do_vioreq >= 0) { DeleteIOReq(do_vioreq); do_vioreq = -1; }
+    if (do_vfile >= 0) { CloseDiskFile(do_vfile); do_vfile = -1; }
+    do_cd_base[0] = do_cd_base[1] = 0xFFFFFFFFu;
+    do_cd_valid[0] = do_cd_valid[1] = 0u;
+    do_vsize = 0u;
+    do_vbs = 0u;
+    for (i = 0; i < 31u && name[i]; i++) do_vname[i] = name[i];
+    do_vname[i] = '\0';
+
+    /* Try /CD-ROM/<name>, then $boot/<name>, then <name>. */
+    strcpy(path, "/CD-ROM/");
+    strncat(path, name, sizeof(path) - 9u);
+    do_vfile = OpenDiskFile(path);
+    if (do_vfile < 0) {
+        strcpy(path, "$boot/");
+        strncat(path, name, sizeof(path) - 7u);
+        do_vfile = OpenDiskFile(path);
+    }
+    if (do_vfile < 0) do_vfile = OpenDiskFile((char *)name);
+    if (do_vfile < 0) return 0;
+
+    do_vioreq = CreateIOReq(NULL, 0, do_vfile, 0);
+    if (do_vioreq < 0) {
+        CloseDiskFile(do_vfile);
+        do_vfile = -1;
+        return 0;
+    }
+    memset(&st, 0, sizeof(st));
+    if (do_file_io(do_vioreq, CMD_STATUS, 0, &st, (s32)sizeof(st)) < 0 ||
+        !st.fs.ds_DeviceBlockSize || st.fs.ds_DeviceBlockSize > 2048u) {
+        DeleteIOReq(do_vioreq);
+        CloseDiskFile(do_vfile);
+        do_vioreq = -1;
+        do_vfile = -1;
+        return 0;
+    }
+    do_vbs = st.fs.ds_DeviceBlockSize;
+    do_vsize = (uint32_t)st.fs_ByteCount;
+    return 1;
+}
+
+int macondo_3do_read_range(const char *name, unsigned offset, void *buffer, unsigned size) {
+    uint8_t *dst = (uint8_t *)buffer;
+    uint32_t total_blocks, sec_per_chunk;
+    if (!dst || !do_open_video(name)) return 0;
+    if (offset > do_vsize || size > do_vsize - offset) return 0;
+    sec_per_chunk = DO_CD_BYTES / do_vbs;
+    total_blocks = (do_vsize + do_vbs - 1u) / do_vbs;
+    while (size > 0u) {
+        uint32_t blk = offset / do_vbs;
+        int slot = -1;
+        int k;
+        uint32_t inner, take;
+        for (k = 0; k < 2; k++) {
+            if (do_cd_base[k] != 0xFFFFFFFFu &&
+                blk >= do_cd_base[k] &&
+                blk < do_cd_base[k] + (do_cd_valid[k] / do_vbs)) {
+                slot = k;
+                break;
+            }
+        }
+        if (slot < 0) {
+            uint32_t aligned = blk - (blk % sec_per_chunk);
+            uint32_t d0 = (do_cd_base[0] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > do_cd_base[0] ? aligned - do_cd_base[0] : do_cd_base[0] - aligned);
+            uint32_t d1 = (do_cd_base[1] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > do_cd_base[1] ? aligned - do_cd_base[1] : do_cd_base[1] - aligned);
+            uint32_t rem, want;
+            slot = (d0 >= d1) ? 0 : 1;
+            rem = total_blocks > aligned ? total_blocks - aligned : 0u;
+            want = rem < sec_per_chunk ? rem : sec_per_chunk;
+            if (!want || do_file_io(do_vioreq, CMD_READ, (s32)aligned,
+                                    do_cd_buf[slot], (s32)(want * do_vbs)) < 0) {
+                do_cd_base[slot] = 0xFFFFFFFFu;
+                do_cd_valid[slot] = 0u;
+                return 0;
+            }
+            do_cd_base[slot] = aligned;
+            do_cd_valid[slot] = want * do_vbs;
+        }
+        inner = offset - do_cd_base[slot] * do_vbs;
+        take = do_cd_valid[slot] - inner;
+        if (take > size) take = size;
+        memcpy(dst, do_cd_buf[slot] + inner, take);
+        dst += take;
+        offset += take;
+        size -= take;
+    }
+    return 1;
+}
+#endif

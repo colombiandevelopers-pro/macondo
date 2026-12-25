@@ -113,6 +113,8 @@ static void build_font(void) {
     }
 }
 
+static void maco_snes_apply_hw(void);
+static void snes_hw_init(void);
 static void vblank(void) {
     if (!vblank_flag) return;
     if (text_dirty) {
@@ -127,6 +129,7 @@ static void vblank(void) {
 #endif
     REG_BG1HOFS = (u8)scroll_hw;
     REG_BG1HOFS = (u8)(scroll_hw >> 8);
+    maco_snes_apply_hw();
     if (!blanked) REG_INIDISP = (u8)(fade_pos >> 8);
 }
 
@@ -214,6 +217,7 @@ static void show_background(u8 id) {
 
 void plat_init(void) {
     u8 i;
+    snes_hw_init();
     consoleInit();
     setScreenOff();
     blanked = 1;
@@ -605,6 +609,275 @@ void maco_save_var(uint8_t id, int16_t *value) {
 void maco_restore_var(uint8_t id, int16_t *value) {
     if (id >= 64 || !load_save()) return;
     if (save_record.present[id >> 3] & (1u << (id & 7))) *value = save_record.values[id];
+}
+
+/* ---- hardware capability hooks (SNES PPU registers) ------------------ */
+static u8 snes_hw_mode = 1;
+static int16_t snes_bg_sx[4], snes_bg_sy[4];
+static u8 snes_hw_mosaic;
+static u8 snes_hw_blend_mode, snes_hw_blend_alpha = 255;
+static u8 snes_hw_win_on, snes_hw_win_x1, snes_hw_win_x2;
+static int16_t snes_m7_a = 256, snes_m7_b, snes_m7_c, snes_m7_d = 256;
+static int16_t snes_m7_x = 128, snes_m7_y = 112;
+static u8 snes_hw_dirty;
+
+void maco_snes_apply_hw(void) {
+    if (!snes_hw_dirty) return;
+    snes_hw_dirty = 0;
+    /* PPU Mode 0..7 selection */
+    REG_BGMODE = (u8)((snes_hw_mode & 7) | (snes_hw_mode == 1 ? 0x08 : 0x00));
+    /* Mosaic block size on BG1/BG2/BG3 */
+    REG_MOSAIC = (u8)((snes_hw_mosaic << 4) | 0x07);
+    /* Color math (additive / subtractive / half-blend / shadow) */
+    if (snes_hw_blend_mode == 0) {
+        REG_CGWSEL = 0x00;
+        REG_CGADSUB = 0x00;
+    } else if (snes_hw_blend_mode == 2) {
+        REG_CGWSEL = 0x02;
+        REG_CGADSUB = 0x3F; /* add all main layers */
+    } else if (snes_hw_blend_mode == 3) {
+        REG_CGWSEL = 0x02;
+        REG_CGADSUB = 0xBF; /* subtract all main layers */
+    } else {
+        REG_CGWSEL = 0x02;
+        REG_CGADSUB = (u8)(snes_hw_blend_alpha < 180 ? 0x7F : 0x3F);
+    }
+    /* Hardware Window 1 horizontal mask */
+    if (snes_hw_win_on) {
+        REG_WH0 = snes_hw_win_x1;
+        REG_WH1 = snes_hw_win_x2;
+        REG_W12SEL = 0x22;
+        REG_TMW = 0x07;
+    } else {
+        REG_W12SEL = 0x00;
+        REG_TMW = 0x00;
+    }
+    /* Layer 1..3 scroll offsets */
+    REG_BG1VOFS = (u8)snes_bg_sy[0];
+    REG_BG1VOFS = (u8)(snes_bg_sy[0] >> 8);
+    REG_BG2HOFS = (u8)snes_bg_sx[1];
+    REG_BG2HOFS = (u8)(snes_bg_sx[1] >> 8);
+    REG_BG2VOFS = (u8)snes_bg_sy[1];
+    REG_BG2VOFS = (u8)(snes_bg_sy[1] >> 8);
+    REG_BG3HOFS = (u8)snes_bg_sx[2];
+    REG_BG3HOFS = (u8)(snes_bg_sx[2] >> 8);
+    REG_BG3VOFS = (u8)snes_bg_sy[2];
+    REG_BG3VOFS = (u8)(snes_bg_sy[2] >> 8);
+    /* Mode 7 affine matrix (8.8 fixed point) */
+    if (snes_hw_mode == 7) {
+        (*(vuint8 *)0x211B) = (u8)snes_m7_a;
+        (*(vuint8 *)0x211B) = (u8)(snes_m7_a >> 8);
+        (*(vuint8 *)0x211C) = (u8)snes_m7_b;
+        (*(vuint8 *)0x211C) = (u8)(snes_m7_b >> 8);
+        (*(vuint8 *)0x211D) = (u8)snes_m7_c;
+        (*(vuint8 *)0x211D) = (u8)(snes_m7_c >> 8);
+        (*(vuint8 *)0x211E) = (u8)snes_m7_d;
+        (*(vuint8 *)0x211E) = (u8)(snes_m7_d >> 8);
+        (*(vuint8 *)0x211F) = (u8)snes_m7_x;
+        (*(vuint8 *)0x211F) = (u8)(snes_m7_x >> 8);
+        (*(vuint8 *)0x2120) = (u8)snes_m7_y;
+        (*(vuint8 *)0x2120) = (u8)(snes_m7_y >> 8);
+    }
+}
+
+void maco_snes_set_video_mode(int16_t mode) {
+    /* Map common VIDEO_MODE_* to native SNES PPU BGMODE 0..7 */
+    switch (mode) {
+        case 0: snes_hw_mode = 1; break; /* TILE -> Mode 1 */
+        case 1: snes_hw_mode = 0; break; /* PARALLAX -> Mode 0 (4x 2bpp) */
+        case 2: snes_hw_mode = 7; break; /* AFFINE -> Mode 7 */
+        case 3: snes_hw_mode = 5; break; /* HIRES -> Mode 5 (512px) */
+        case 5: snes_hw_mode = 3; break; /* 256C -> Mode 3 (8bpp BG1) */
+        case 6: snes_hw_mode = 2; break; /* OFFSET_TILE -> Mode 2 */
+        case 7: snes_hw_mode = 7; break; /* MODE7 -> Mode 7 */
+        default: snes_hw_mode = 1; break;
+    }
+    snes_hw_dirty = 1;
+}
+
+void maco_snes_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    if (layer >= 4) return;
+    snes_bg_sx[layer] = sx;
+    snes_bg_sy[layer] = sy;
+    snes_hw_dirty = 1;
+}
+
+void maco_snes_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
+                                int16_t angle, int16_t px, int16_t py) {
+    static const int16_t sin_q[91] = {
+        0,4,9,13,18,22,27,31,36,40,44,49,53,58,62,66,71,75,79,83,88,92,96,100,104,
+        108,112,116,120,124,128,132,136,139,143,147,150,154,158,161,165,168,171,175,
+        178,181,184,187,190,193,196,199,202,204,207,210,212,215,217,219,222,224,226,
+        228,230,232,234,236,237,239,241,242,243,245,246,247,248,249,250,251,252,253,
+        254,254,255,255,255,256,256,256,256
+    };
+    int16_t a = angle % 360;
+    int16_t s, c;
+    int32_t inv_sx, inv_sy;
+    (void)layer;
+    if (a < 0) a += 360;
+    if (a < 90) { s = sin_q[a]; c = sin_q[90 - a]; }
+    else if (a < 180) { s = sin_q[180 - a]; c = -sin_q[a - 90]; }
+    else if (a < 270) { s = -sin_q[a - 180]; c = -sin_q[270 - a]; }
+    else { s = -sin_q[360 - a]; c = sin_q[a - 270]; }
+    inv_sx = sx > 0 ? (25600L / sx) : 256L;
+    inv_sy = sy > 0 ? (25600L / sy) : 256L;
+    snes_m7_a = (int16_t)((c * inv_sx) >> 8);
+    snes_m7_b = (int16_t)((s * inv_sx) >> 8);
+    snes_m7_c = (int16_t)((-s * inv_sy) >> 8);
+    snes_m7_d = (int16_t)((c * inv_sy) >> 8);
+    snes_m7_x = px;
+    snes_m7_y = py;
+    snes_hw_dirty = 1;
+}
+
+static u8 snes_hdma_type;
+static int16_t snes_hdma_p1, snes_hdma_p2;
+static u8 snes_hdma_table[64];
+
+static void snes_hdma_update(void) {
+    u8 i;
+    if (snes_hdma_type == 0) {
+        REG_HDMAEN &= (u8)~0x40;
+        return;
+    }
+    if (snes_hdma_type == 1) {
+        /* FX_RASTER_WAVE: 16 horizontal bands modulating BG1HOFS ($210D) */
+        static const int8_t wave[8] = {0, 3, 5, 3, 0, -3, -5, -3};
+        u8 off = 0;
+        int16_t amp = snes_hdma_p2 > 0 ? snes_hdma_p2 : 1;
+        for (i = 0; i < 14; i++) {
+            int16_t val = (int16_t)(snes_hdma_p1 + (wave[(i + (u8)(snes_hdma_p1 >> 2)) & 7] * amp) / 4);
+            snes_hdma_table[off++] = 16;
+            snes_hdma_table[off++] = (u8)(val & 0xFF);
+            snes_hdma_table[off++] = (u8)((val >> 8) & 0xFF);
+        }
+        snes_hdma_table[off] = 0;
+        (*(vuint8 *)0x4360) = 0x02; /* 2 bytes, write twice to 1 register */
+        (*(vuint8 *)0x4361) = 0x0D; /* BG1HOFS ($210D) */
+    } else if (snes_hdma_type == 2) {
+        /* FX_MODE7_ROAD: perspective scale bands on M7A ($211B) */
+        static const u16 scale_bands[8] = {0x0400, 0x0320, 0x0260, 0x01C0, 0x0150, 0x0100, 0x00C0, 0x0090};
+        u8 off = 0;
+        snes_hdma_table[off++] = 64; /* sky band above horizon */
+        snes_hdma_table[off++] = 0x00;
+        snes_hdma_table[off++] = 0x01;
+        for (i = 0; i < 8; i++) {
+            u16 sc = scale_bands[i];
+            snes_hdma_table[off++] = 20;
+            snes_hdma_table[off++] = (u8)(sc & 0xFF);
+            snes_hdma_table[off++] = (u8)((sc >> 8) & 0xFF);
+        }
+        snes_hdma_table[off] = 0;
+        (*(vuint8 *)0x4360) = 0x02; /* 2 bytes, write twice to 1 register */
+        (*(vuint8 *)0x4361) = 0x1B; /* M7A ($211B) */
+    } else if (snes_hdma_type == 3) {
+        /* FX_SKY_GRADIENT: 4 horizontal color bands on COLDATA ($2132) via HDMA ch 6 */
+        u8 base = (u8)((snes_hdma_p1 & 15) + 4);
+        snes_hdma_table[0] = 56;  snes_hdma_table[1] = (u8)(0xE0 | (base > 31 ? 31 : base));
+        snes_hdma_table[2] = 56;  snes_hdma_table[3] = (u8)(0xE0 | ((base + 6) > 31 ? 31 : (base + 6)));
+        snes_hdma_table[4] = 56;  snes_hdma_table[5] = (u8)(0xE0 | ((base + 12) > 31 ? 31 : (base + 12)));
+        snes_hdma_table[6] = 56;  snes_hdma_table[7] = (u8)(0xE0 | ((base + 18) > 31 ? 31 : (base + 18)));
+        snes_hdma_table[8] = 0;
+        (*(vuint8 *)0x4360) = 0x00; /* 1 byte, 1 reg write */
+        (*(vuint8 *)0x4361) = 0x32; /* COLDATA ($2132) */
+    } else if (snes_hdma_type == 4) {
+        /* FX_SPLIT_SCROLL: fixed top HUD band, scrolled playfield below */
+        u8 split = (u8)(snes_hdma_p2 > 0 && snes_hdma_p2 < 200 ? snes_hdma_p2 : 32);
+        snes_hdma_table[0] = split;
+        snes_hdma_table[1] = 0;
+        snes_hdma_table[2] = 0;
+        snes_hdma_table[3] = (u8)(224 - split);
+        snes_hdma_table[4] = (u8)(snes_hdma_p1 & 0xFF);
+        snes_hdma_table[5] = (u8)((snes_hdma_p1 >> 8) & 0xFF);
+        snes_hdma_table[6] = 0;
+        (*(vuint8 *)0x4360) = 0x02; /* 2 bytes, write twice to 1 register */
+        (*(vuint8 *)0x4361) = 0x0D; /* BG1HOFS ($210D) */
+    } else {
+        REG_HDMAEN &= (u8)~0x40;
+        return;
+    }
+    (*(vuint8 *)0x4362) = (u8)((u32)snes_hdma_table & 0xFF);
+    (*(vuint8 *)0x4363) = (u8)(((u32)snes_hdma_table >> 8) & 0xFF);
+    (*(vuint8 *)0x4364) = (u8)(((u32)snes_hdma_table >> 16) & 0xFF);
+    REG_HDMAEN |= 0x40;
+}
+
+void maco_snes_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
+    snes_hdma_type = type;
+    snes_hdma_p1 = p1;
+    snes_hdma_p2 = p2;
+    snes_hdma_update();
+    snes_hw_dirty = 1;
+}
+
+void maco_snes_set_blend(uint8_t mode, uint8_t alpha) {
+    snes_hw_blend_mode = mode;
+    snes_hw_blend_alpha = alpha;
+    snes_hw_dirty = 1;
+}
+
+void maco_snes_set_mosaic(uint8_t level) {
+    snes_hw_mosaic = level > 15 ? 15 : level;
+    snes_hw_dirty = 1;
+}
+
+void maco_snes_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    (void)y1; (void)y2;
+    if (x2 > x1) {
+        snes_hw_win_on = 1;
+        snes_hw_win_x1 = (u8)(x1 < 0 ? 0 : x1 > 255 ? 255 : x1);
+        snes_hw_win_x2 = (u8)(x2 < 0 ? 0 : x2 > 255 ? 255 : x2);
+    } else {
+        snes_hw_win_on = 0;
+    }
+    snes_hw_dirty = 1;
+}
+
+/* Uninitialized statics live in SNES WRAM, which the PVSnesLib startup does
+ * not clear (snes9x/real WRAM powers up with arbitrary values).  Seed every
+ * hardware-capability field explicitly before the first vblank applies them. */
+static void snes_hw_init(void) {
+    u8 i;
+    snes_hw_mode = 1;
+    for (i = 0; i < 4; i++) { snes_bg_sx[i] = 0; snes_bg_sy[i] = 0; }
+    snes_hw_mosaic = 0;
+    snes_hw_blend_mode = 0;
+    snes_hw_blend_alpha = 255;
+    snes_hw_win_on = 0;
+    snes_hw_win_x1 = 0;
+    snes_hw_win_x2 = 0;
+    snes_m7_a = 256; snes_m7_b = 0; snes_m7_c = 0; snes_m7_d = 256;
+    snes_m7_x = 128; snes_m7_y = 112;
+    snes_hdma_type = 0;
+    snes_hdma_p1 = 0;
+    snes_hdma_p2 = 0;
+    snes_hw_dirty = 0;
+}
+
+void maco_snes_set_reverb(uint8_t depth) {
+    u8 d = (u8)(depth >> 1); /* scale 0..255 -> 0..127 */
+    if (!audio_ready) return;
+    APU1 = 0x7E;
+    APU2 = d;
+    APU3 = 0;
+    spc_seq++;
+    if (!spc_seq) spc_seq = 1;
+    APU0 = spc_seq;
+}
+
+void maco_snes_set_audio_pan(int16_t handle, int16_t pan) {
+    int16_t p = pan < -100 ? -100 : pan > 100 ? 100 : pan;
+    u8 vl = (u8)((100 - p) * 127 / 200);
+    u8 vr = (u8)((100 + p) * 127 / 200);
+    (void)handle;
+    if (!audio_ready) return;
+    APU1 = 0x7D;
+    APU2 = vl;
+    APU3 = vr;
+    spc_seq++;
+    if (!spc_seq) spc_seq = 1;
+    APU0 = spc_seq;
 }
 
 int main(void) {

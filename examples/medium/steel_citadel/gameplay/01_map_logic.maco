@@ -23,7 +23,7 @@ FUNCTION reserve_pool_types() {
 // 3 bits are stored per int cell, so a 13x13 board uses only 43 of the 64
 // declared grid cells.  Game Boy and NGPC keep one cell per array element.
 FUNCTION grid_get() {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
     gm1 = grid[ti >> 2];
     tj = ti & 3;
     tj = tj + (tj << 1);
@@ -34,7 +34,7 @@ FUNCTION grid_get() {
 }
 
 FUNCTION grid_put() {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
     gm1 = grid[ti >> 2];
     tj = ti & 3;
     tj = tj + (tj << 1);
@@ -51,7 +51,7 @@ FUNCTION grid_put() {
 // they are top-left virtual coordinates.  GB/NGPC world x is 1:1, and the
 // arena starts at map tile column MAP_X0 and row MAP_Y0.
 FUNCTION point_to_cell() {
-#if USE_TERRAIN_ENTITIES
+#if MACONDO_SNES
     // SNES 13x13 arena virtual bounds: x 0..259, y 0..220.
     if (qx < 0) {
         qcol = -1;
@@ -147,8 +147,8 @@ FUNCTION point_to_cell() {
             }
         }
     }
-#elif MACONDO_DESKTOP || MACONDO_NES
-    // Desktop/NES arena bounds: x 0..207, y 0..207 (16x16 cells).
+#elif MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
+    // Desktop/NES/Vita arena bounds: x 0..207, y 0..207 (16x16 cells).
     if (qx < 0) {
         qcol = -1;
     } else {
@@ -282,7 +282,7 @@ FUNCTION refresh_all_cells() {
 // and 4 on row 7, surrounded by six brick cells that the shovel can turn into
 // temporary steel.
 FUNCTION build_level_grid() {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
     if (level_num == 1) {
         grid[0] = 0;
         grid[1] = 0;
@@ -438,7 +438,7 @@ FUNCTION build_level_grid() {
 // wall_mode 1 = temporary steel, 0 = restored brick.  Updates the six cells
 // around the eagle and mirrors them into the 8-bit map overlay immediately.
 FUNCTION set_base_wall_mode() {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
     if (wall_mode == 1) {
         tmp1 = TERRAIN_STEEL;
     } else {
@@ -505,7 +505,7 @@ FUNCTION set_base_wall_mode() {
 // their perpendicular axis snapped to the lane centre and test the leading
 // sprite edge against the next grid cell, so they never overlap a solid cell.
 FUNCTION tank_move() {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
     tmp3 = flip >> 2;
     qrow = tmp3 >> 4;
     qcol = tmp3 & 15;
@@ -517,7 +517,7 @@ FUNCTION tank_move() {
 
     if (mv_snap == 1) {
         tmp3 = 0;
-#if USE_TERRAIN_ENTITIES
+#if MACONDO_SNES
         tmp1 = (qcol << 4) + (qcol << 2);
         tmp2 = (qrow << 4) + qrow;
         // SNES anchors are top-left corners, so qcol/qrow name the cell
@@ -537,7 +537,7 @@ FUNCTION tank_move() {
             }
         }
         flip = ((qrow << 4) + qcol) << 2;
-#elif MACONDO_DESKTOP || MACONDO_NES
+#elif MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
         tmp1 = 8 + (qcol << 4);
         tmp2 = 8 + (qrow << 4);
 #else
@@ -608,7 +608,7 @@ FUNCTION tank_move() {
         tmp3 = 1;
     }
     if (tmp3 == 0) {
-#if USE_TERRAIN_ENTITIES
+#if MACONDO_SNES
         // --- 13x13 movement on SNES (anchor is top-left, 20x17 virtual) ---
         if (mv_dir == DIR_RIGHT) {
             tmp4 = 20 + (qcol << 4) + (qcol << 2);
@@ -688,8 +688,8 @@ FUNCTION tank_move() {
                 }
             }
         }
-#elif MACONDO_DESKTOP || MACONDO_NES
-        // --- Desktop/NES 13x13 movement (centered sprites, 16x16 cells) ---
+#elif MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
+        // --- Desktop/NES/Vita 13x13 movement (centered sprites, 16x16 cells) ---
         if (mv_dir == DIR_RIGHT) {
             tmp4 = 16 + (qcol << 4);
             if (tmp1 + 7 >= tmp4) {
@@ -913,7 +913,7 @@ FUNCTION spawn_shot() {
 // Sixteen classic random drop positions: the two open edge lanes (columns 0
 // and 7) on all eight rows.  Those cells stay walkable in both stages.
 FUNCTION choose_powerup_cell() {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
     v0 = random(0, 12);
     v1 = random(0, 1);
     qrow = v0;
@@ -950,7 +950,7 @@ FUNCTION try_spawn_enemy() {
             if (pool_full == 0) {
                 tj = spawn_slot;
                 qcol = 0;
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
                 if (tj == 1) {
                     qcol = 3;
                 }
@@ -986,7 +986,7 @@ FUNCTION try_spawn_enemy() {
                         tmp1 = 1;
                     }
                 }
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
                 ti = qcol;
                 call(grid_get);
 #else
@@ -1066,7 +1066,7 @@ FUNCTION trigger_gameover() {
 }
 
 FUNCTION reset_timers() {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
     mv_axis = 0;
 #endif
     freeze_timer = 0;
@@ -1205,8 +1205,13 @@ FUNCTION rebuild_terrain_entities() {
             ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
             call(grid_get);
             if (qtile != initial_terrain) {
+#if MACONDO_SNES
                 qx = (qcol << 4) + (qcol << 2);
                 qy = (qrow << 4) + qrow;
+#else
+                qx = 8 + (qcol << 4);
+                qy = 8 + (qrow << 4);
+#endif
                 if (qtile == TERRAIN_EMPTY) {
                     spawn_terrain_graph = SPR_T_FLOOR;
                 } else {
@@ -1314,7 +1319,7 @@ ENTITY Base {
                             save_var(high_score);
                         }
                     }
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
                     draw_var(level_num, PANEL_VX, PANEL_Y1);
                     draw_var(score, PANEL_VX, PANEL_Y2);
                     draw_var(high_score, PANEL_VX, PANEL_Y3);
