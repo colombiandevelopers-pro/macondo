@@ -8,7 +8,7 @@ ASSET sound 2 "assets/sounds/laser.wav";
 #endif
 ENTITY Input {
     ON_UPDATE {
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             play_sound(2);
         }
     }

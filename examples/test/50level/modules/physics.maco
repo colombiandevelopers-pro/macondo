@@ -1,0 +1,168 @@
+// Tile collision for every actor: AABB resolved X first, then Y, against the
+// Tiled map (map_solid_at).  Positions are 1/32 px; one tile is 512 units.
+
+// Leaf probe.  Input qtx, qty (tile coords).  Output qkind (0 air, 1 solid).
+// Rows 0..2 only hold the invisible spawn markers, so they are never solid.
+// On wide maps qtx is relative to org_t.
+FUNCTION probe_tile() {
+    qkind = 0;
+#if SW_WIDE
+    qi = qtx + org_t;
+    if ((qi < 0) | (qi >= lvl_cols)) {
+        qkind = 1;
+        return;
+    }
+#else
+    if (qtx < 0) {
+        qkind = 1;
+        return;
+    }
+    if (qtx > 39) {
+        qkind = 1;
+        return;
+    }
+#endif
+    if (qty < 3) {
+        return;
+    }
+    if (qty > 14) {
+        return;
+    }
+#if SW_WIDE
+    map_solid_at((qi << 4) + 8, (qty << 4) + 8, qkind);
+#else
+    map_solid_at((qtx << 4) + 8, (qty << 4) + 8, qkind);
+#endif
+#if !SW_OVERLAY
+    // Static-map ports (SNES): broken bricks are kept in the block records.
+    if (qkind != 0) {
+        if (block_count != 0) {
+            qkey = (qty << HK_SH) | qtx | HK_BROKEN;
+            qi = 0;
+            while (qi < block_count) {
+                if (blocks[qi] == qkey) {
+                    qkind = 0;
+                    qi = 99;
+                }
+                qi += 1;
+            }
+        }
+    }
+#endif
+}
+
+// Marker code of the absolute column qtx (rows 0..2 as bits 0..2).  Output qkey.
+FUNCTION column_code() {
+    qkey = 0;
+    map_solid_at((qtx << 4) + 8, 8, qkind);
+    if (qkind != 0) {
+        qkey = 1;
+    }
+    map_solid_at((qtx << 4) + 8, 24, qkind);
+    if (qkind != 0) {
+        qkey += 2;
+    }
+    map_solid_at((qtx << 4) + 8, 40, qkind);
+    if (qkind != 0) {
+        qkey += 4;
+    }
+}
+
+// Horizontal move.  Input ax (centre X), ay (feet Y), ahw, ah, avx.
+// Output ax, hit_x.  Uses tmp_a, tmp_b.
+FUNCTION actor_move_x() {
+    hit_x = 0;
+    if (avx == 0) {
+        return;
+    }
+    ax = ax + avx;
+    tmp_a = ay - ah;
+    if (tmp_a < 0) {
+        tmp_a = 0;
+    }
+    tmp_a = tmp_a >> TILE_SH;
+    tmp_b = (ay - 1) >> TILE_SH;
+    if (avx > 0) {
+        qtx = (ax + ahw - 1) >> TILE_SH;
+    } else {
+        qtx = -1;
+        if (ax >= ahw) {
+            qtx = (ax - ahw) >> TILE_SH;
+        }
+    }
+    qty = tmp_a;
+    while (qty <= tmp_b) {
+        call(probe_tile);
+        if (qkind != 0) {
+            hit_x = 1;
+            qty = 99;
+        }
+        qty += 1;
+    }
+    if (hit_x != 0) {
+        if (avx > 0) {
+            ax = (qtx << TILE_SH) - ahw;
+        } else {
+            ax = ((qtx + 1) << TILE_SH) + ahw;
+        }
+    }
+}
+
+// Vertical move.  Input ax, ay, ahw, ah, avy.  Output ay, avy, hit_y
+// (1 landed, -1 ceiling) and hit_key = (row << HK_SH) | absolute column of the
+// ceiling tile
+// (the column under the actor's centre has priority, as in SMB1).
+FUNCTION actor_move_y() {
+    hit_y = 0;
+    hit_key = 0;
+    if (avy == 0) {
+        return;
+    }
+    ay = ay + avy;
+    tmp_a = 0;
+    if (ax >= ahw) {
+        tmp_a = (ax - ahw) >> TILE_SH;
+    }
+    tmp_b = (ax + ahw - 1) >> TILE_SH;
+    if (avy > 0) {
+        qty = ay >> TILE_SH;
+        qtx = tmp_a;
+        while (qtx <= tmp_b) {
+            call(probe_tile);
+            if (qkind != 0) {
+                hit_y = 1;
+                qtx = 99;
+            }
+            qtx += 1;
+        }
+        if (hit_y != 0) {
+            ay = qty << TILE_SH;
+            avy = 0;
+        }
+    } else {
+        if (ay < ah + 1536) {
+            return;
+        }
+        qty = (ay - ah) >> TILE_SH;
+        qtx = ax >> TILE_SH;
+        call(probe_tile);
+        if (qkind == 0) {
+            qtx = tmp_a;
+            call(probe_tile);
+        }
+        if (qkind == 0) {
+            qtx = tmp_b;
+            call(probe_tile);
+        }
+        if (qkind != 0) {
+            hit_y = -1;
+#if SW_WIDE
+            hit_key = (qty << HK_SH) | (qtx + org_t);
+#else
+            hit_key = (qty << 6) | qtx;
+#endif
+            ay = ((qty + 1) << TILE_SH) + ah;
+            avy = 0;
+        }
+    }
+}

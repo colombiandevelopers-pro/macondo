@@ -28,7 +28,7 @@ extern void bbc_init_video(void);
 extern void bbc_wait_vsync(void);
 extern void __fastcall__ bbc_oswrch(uint8_t c);
 
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
+#define maps maco_level_maps
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
 uint8_t maco_keys, maco_pressed;
 static uint8_t loaded_level = 255;
@@ -70,7 +70,7 @@ static void put_tile(uint8_t col, uint8_t row, uint8_t tile) {
 #define WORLD_ROW0 (MACO_CAM_Y / 8)
 
 static uint8_t map_meta(uint8_t level, uint16_t index) {
-    const uint8_t *m = maps[level & 1];
+    const uint8_t *m = maps[level < MACO_MAP_COUNT ? level : 0];
     uint8_t b = m[index >> 1];
     return (uint8_t)((index & 1u) ? (b >> 4) : (b & 15u));
 }

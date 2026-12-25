@@ -79,8 +79,13 @@ extern void atari_draw_sprite_fast(void);
 #define DL_LINE(y) ((uint8_t *)(MACO_DL_ADDR + 3u + (uint16_t)(y) * 3u))
 #endif
 
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
+#define maps maco_level_maps
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
+static uint8_t compact_tile(uint8_t level, int16_t wc, uint8_t row) {
+    uint8_t wr = (uint8_t)((30 - MACO_COL_ROWS) + row);
+    uint8_t meta = maps[level < MACO_MAP_COUNT ? level : 0][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    return maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1)];
+}
 uint8_t maco_keys, maco_pressed;
 static uint8_t loaded_level = 255;
 static int16_t loaded_col = -1;
@@ -161,10 +166,9 @@ static void write_column(int16_t wc, uint8_t screen_col) {
         while (row < MACO_COL_ROWS) { put_tile(screen_col, row, 0, 0); ++row; }
         return;
     }
-    offset = (uint16_t)wc * MACO_COL_ROWS;
-    tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
     row = 0;
-    while (row < MACO_COL_ROWS) { put_tile(screen_col, row, tiles[row], 0); ++row; }
+    while (row < MACO_COL_ROWS) { put_tile(screen_col, row, compact_tile(loaded_level, wc, row), 0); ++row; }
+    (void)tiles; (void)offset;
 }
 
 static void draw_view(int16_t first) {
@@ -321,8 +325,7 @@ static void restore_tile(uint8_t col, uint8_t row) {
     if (loaded_level != 0xFF) {
         int16_t wc = loaded_col + col;
         if (wc >= 0 && wc < 80) {
-            const uint8_t *tiles = (loaded_level ? maco_col_1 : maco_col_0) + (uint16_t)wc * MACO_COL_ROWS;
-            put_tile(col, row, tiles[row], 0);
+            put_tile(col, row, compact_tile(loaded_level, wc, row), 0);
             return;
         }
     }

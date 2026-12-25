@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 TILED_ASSET_TYPE = 4
-MAX_MAPS = 3
+MAX_MAPS = 100
 EXPECTED_WIDTH = 40
 EXPECTED_HEIGHT = 15
 
@@ -62,11 +62,9 @@ def main():
             continue
     ordered_maps = sorted(maps.values(), key=lambda path: path.name)
     if len(ordered_maps) > MAX_MAPS:
-        raise ValueError(f"SNES port supports one or two Tiled maps, found {len(ordered_maps)}")
+        raise ValueError(f"SNES port supports at most {MAX_MAPS} Tiled maps, found {len(ordered_maps)}")
 
     rows = [convert_map(path) for path in ordered_maps] or [[0] * (EXPECTED_WIDTH * EXPECTED_HEIGHT)]
-    while len(rows) < MAX_MAPS:
-        rows.append(rows[0][:])
 
     lines = [
         "#pragma once",

@@ -58,7 +58,7 @@ ENTITY Controller {
     draw_sprite(SPR_STAR, star_x, star_y);
 
     // UP: immediate -> atlas -> instanced (desktop; consoles keep native path).
-    if (key_pressed(UP)) {
+    if (key_pressed(BUTTON_UP)) {
         mode += 1;
         if (mode > 2) {
             mode = 0;
@@ -67,7 +67,7 @@ ENTITY Controller {
     }
 
     // DOWN: background -> Tiled map -> infinite Tiled scroll -> infinite bitmap.
-    if (key_pressed(DOWN)) {
+    if (key_pressed(BUTTON_DOWN)) {
         layer += 1;
         if (layer > 3) {
             layer = 0;
@@ -93,7 +93,7 @@ ENTITY Controller {
     }
 
     // ENTER: clear every entity except this controller and rebuild the scene.
-    if (key_pressed(ENTER)) {
+    if (key_pressed(BUTTON_START)) {
         clear_scene();
         stop_scroll();
         draw_background(SPR_BG);

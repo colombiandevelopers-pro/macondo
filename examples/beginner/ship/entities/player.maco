@@ -4,10 +4,10 @@ ENTITY Player {
     }
 
     ON_UPDATE {
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             x -= 3;
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             x += 3;
         }
         if (x < 16) {
@@ -16,7 +16,7 @@ ENTITY Player {
         if (x > ENEMY_MAX_X) {
             x = ENEMY_MAX_X;
         }
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             if (shot_active == 0) {
                 shot_active = 1;
                 spawn(Laser, x, y-12);

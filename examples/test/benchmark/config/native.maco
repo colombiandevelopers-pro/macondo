@@ -74,14 +74,14 @@ ENTITY Controller {
     ON_UPDATE {
         draw_text("NATIVE BENCH", 8, 8);
         draw_var(level, 224, 8);
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             if (level < 7) {
                 spawn(CoinActor, 48, 48);
                 level += 1;
             }
             play_sound(SFX_BENCH);
         }
-        if (key_pressed(ENTER)) {
+        if (key_pressed(BUTTON_START)) {
             call(reset_benchmark);
         }
     }

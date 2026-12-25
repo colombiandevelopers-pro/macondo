@@ -116,10 +116,10 @@ ENTITY Portable {
     }
 
     ON_UPDATE {
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             x -= 4;
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             x += 4;
         }
         if (x < FB_MIN_X) {
@@ -134,15 +134,15 @@ ENTITY Portable {
             draw_text("MACONDO", FB_TITLE_X, FB_TITLE_Y);
             draw_text("PRESS FIRE", FB_MSG_X, FB_MSG_Y);
 #endif
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 fb_state = 1;
                 fb_score = 0;
             }
         } else {
-            if (key_down(UP)) {
+            if (key_down(BUTTON_UP)) {
                 y -= 3;
             }
-            if (key_down(DOWN)) {
+            if (key_down(BUTTON_DOWN)) {
                 y += 3;
             }
             if (y < FB_MIN_Y) {
@@ -151,7 +151,7 @@ ENTITY Portable {
             if (y > FB_MAX_Y) {
                 y = FB_MAX_Y;
             }
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 fb_score += 1;
             }
 #if !MACO_ATARI2600

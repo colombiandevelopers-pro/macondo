@@ -1,7 +1,7 @@
 ENTITY Menu {
     ON_UPDATE {
         old_screen = screen;
-        if (key_pressed(ENTER)) {
+        if (key_pressed(BUTTON_START)) {
             if (old_screen == 0) {
                 seed_random(v1);
                 screen = 2;
@@ -96,25 +96,25 @@ ENTITY Menu {
         }
         if (old_screen == 0) {
             v1 += 1;
-            if (key_pressed(UP)) {
+            if (key_pressed(BUTTON_UP)) {
                 mode = mode - 1;
                 if (mode < 0) {
                     mode = 3;
                 }
             }
-            if (key_pressed(DOWN)) {
+            if (key_pressed(BUTTON_DOWN)) {
                 mode += 1;
                 if (mode > 3) {
                     mode = 0;
                 }
             }
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 color += 1;
                 if (color > 1) {
                     color = 0;
                 }
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 depth += 1;
                 if (depth > 4) {
                     depth = 1;
@@ -122,19 +122,19 @@ ENTITY Menu {
             }
         }
         if (old_screen == 1) {
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 profile = profile - 1;
                 if (profile < 0) {
                     profile = 9;
                 }
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 profile += 1;
                 if (profile > 9) {
                     profile = 0;
                 }
             }
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 emotion += 1;
                 if (emotion > 2) {
                     emotion = 0;
@@ -142,7 +142,7 @@ ENTITY Menu {
             }
         }
         if ((old_screen == 3) & (status_scan[0] == 0) & (ai_state[0] == 0)) {
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 cursor_x -= 1;
                 if (cursor_x < 0) {
                     cursor_x = 0;
@@ -151,7 +151,7 @@ ENTITY Menu {
                     selection = 1;
                 }
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 cursor_x += 1;
                 if (cursor_x > 7) {
                     cursor_x = 7;
@@ -160,7 +160,7 @@ ENTITY Menu {
                     selection = 1;
                 }
             }
-            if (key_pressed(UP)) {
+            if (key_pressed(BUTTON_UP)) {
                 cursor_y -= 1;
                 if (cursor_y < 0) {
                     cursor_y = 0;
@@ -169,7 +169,7 @@ ENTITY Menu {
                     selection = 1;
                 }
             }
-            if (key_pressed(DOWN)) {
+            if (key_pressed(BUTTON_DOWN)) {
                 cursor_y += 1;
                 if (cursor_y > 7) {
                     cursor_y = 7;
@@ -178,7 +178,7 @@ ENTITY Menu {
                     selection = 1;
                 }
             }
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 view_graph = selection;
                 call(cursor_square);
                 if (view_graph == 0) {

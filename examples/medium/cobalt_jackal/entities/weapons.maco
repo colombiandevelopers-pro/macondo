@@ -224,7 +224,7 @@ FUNCTION proj_spawn() {
 // Player fire: hold ESC/B (fire) to shoot with the current modular weapon.
 // ---------------------------------------------------------------------------
 FUNCTION weapon_try_fire() {
-    if (key_down(ESC)) {
+    if (key_down(BUTTON_B)) {
         if (fire_cd <= 0) {
             // Shared muzzle point along the current aim vector.
             s5 = player_aim;

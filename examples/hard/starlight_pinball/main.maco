@@ -241,17 +241,17 @@ ENTITY Controller {
             draw_text("BEST", 40, 128);
             draw_var(high_score, 80, 128);
 #endif
-            if (key_pressed(UP)) {
+            if (key_pressed(BUTTON_UP)) {
                 game_mode = 0;
             }
-            if (key_pressed(DOWN)) {
+            if (key_pressed(BUTTON_DOWN)) {
                 game_mode = 1;
             }
             tmp_a = 0;
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_a = 1;
             }
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_a = 1;
             }
             if (tmp_a == 1) {
@@ -476,10 +476,10 @@ ENTITY Controller {
                     draw_var(high_score, 80, 78);
 #endif
                     tmp_a = 0;
-                    if (key_pressed(ENTER)) {
+                    if (key_pressed(BUTTON_START)) {
                         tmp_a = 1;
                     }
-                    if (key_pressed(FIRE)) {
+                    if (key_pressed(BUTTON_A)) {
                         tmp_a = 1;
                     }
                     if (tmp_a == 1) {

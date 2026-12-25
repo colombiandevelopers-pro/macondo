@@ -253,25 +253,25 @@ FUNCTION push_input_buffer() {
         tmp1 -= 1;
     }
     tmp2 = 0;
-    if (key_down(UP)) {
+    if (key_down(BUTTON_UP)) {
         tmp2 = tmp2 | 1;
     }
-    if (key_down(DOWN)) {
+    if (key_down(BUTTON_DOWN)) {
         tmp2 = tmp2 | 2;
     }
-    if (key_down(LEFT)) {
+    if (key_down(BUTTON_LEFT)) {
         tmp2 = tmp2 | 4;
     }
-    if (key_down(RIGHT)) {
+    if (key_down(BUTTON_RIGHT)) {
         tmp2 = tmp2 | 8;
     }
-    if (key_down(FIRE)) {
+    if (key_down(BUTTON_A)) {
         tmp2 = tmp2 | 16;
     }
-    if (key_down(ESC)) {
+    if (key_down(BUTTON_B)) {
         tmp2 = tmp2 | 32;
     }
-    if (key_down(ENTER)) {
+    if (key_down(BUTTON_START)) {
         tmp2 = tmp2 | 64;
     }
     p1_input_buf[0] = tmp2;
@@ -294,7 +294,7 @@ FUNCTION detect_special_cmd() {
         tmp2 = 8;
     }
 
-    if (key_pressed(FIRE)) {
+    if (key_pressed(BUTTON_A)) {
         // Scan newest -> oldest: find a recent forward press, then an older down.
         tmp3 = 0;
         tmp4 = 0;
@@ -316,12 +316,12 @@ FUNCTION detect_special_cmd() {
         if (tmp5 != 0) {
             cmd_detected = CMD_PROJ;
         } else {
-            if (key_down(DOWN)) {
+            if (key_down(BUTTON_DOWN)) {
                 cmd_detected = CMD_UPPERCUT;
             }
         }
     } else {
-        if (key_pressed(ESC)) {
+        if (key_pressed(BUTTON_B)) {
             // Scan newest -> oldest: recent forward press, then an older back.
             tmp3 = 0;
             tmp4 = 0;

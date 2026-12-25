@@ -149,10 +149,10 @@ ENTITY CatGunner {
             draw_var(high_score, tmp_x, tmp_y);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {
@@ -233,13 +233,13 @@ ENTITY CatGunner {
                         cat_anim_state = CAT_PANIC;
                     } else {
                         tmp_n = 0;
-                        if (key_down(LEFT)) {
+                        if (key_down(BUTTON_LEFT)) {
                             tmp_n = 1;
                         }
-                        if (key_down(RIGHT)) {
+                        if (key_down(BUTTON_RIGHT)) {
                             tmp_n = 1;
                         }
-                        if (key_down(UP)) {
+                        if (key_down(BUTTON_UP)) {
                             tmp_n = 1;
                         }
                         if (tmp_n == 1) {
@@ -314,10 +314,10 @@ ENTITY CatGunner {
             draw_text("PRESS A", tmp_x, tmp_y);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {
@@ -359,10 +359,10 @@ ENTITY CatGunner {
             draw_text("PRESS A", tmp_x, tmp_y);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {
@@ -534,19 +534,19 @@ ENTITY BubbleLauncher {
         }
 
         // Aim: LEFT / RIGHT rotate, UP re-centers the cannon
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             aim_angle -= AIM_STEP;
             if (aim_angle < AIM_MIN) {
                 aim_angle = AIM_MIN;
             }
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             aim_angle += AIM_STEP;
             if (aim_angle > AIM_MAX) {
                 aim_angle = AIM_MAX;
             }
         }
-        if (key_down(UP)) {
+        if (key_down(BUTTON_UP)) {
             aim_angle = 0;
         }
 
@@ -592,7 +592,7 @@ ENTITY BubbleLauncher {
                 hurry_secs = 0;
             }
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
             if (shot_timer >= SHOT_TIMEOUT) {

@@ -83,11 +83,11 @@ ENTITY Player {
             if (grapple_active == 1) {
                 tmp1 = PSTATE_GRAPPLE;
                 tmp2 = 0;
-                if (key_pressed(FIRE)) {
+                if (key_pressed(BUTTON_A)) {
                     grapple_knee_req = 2;
                     play_sound(SFX_HIT);
                 }
-                if (key_pressed(ESC)) {
+                if (key_pressed(BUTTON_B)) {
                     grapple_throw_req = 1;
                     play_sound(SFX_KICK);
                 }
@@ -121,7 +121,7 @@ ENTITY Player {
                             if (tmp2 > 0) {
                                 tmp2 -= 1;
                             }
-                            if (key_pressed(FIRE)) {
+                            if (key_pressed(BUTTON_A)) {
                                 v0 = v0 | 16384;
                             }
                             if (tmp2 == 0) {
@@ -153,7 +153,7 @@ ENTITY Player {
                                 if (tmp2 > 0) {
                                     tmp2 -= 1;
                                 }
-                                if (key_pressed(FIRE)) {
+                                if (key_pressed(BUTTON_A)) {
                                     v0 = v0 | 16384;
                                 }
                                 if (tmp2 == 0) {
@@ -217,31 +217,31 @@ ENTITY Player {
 
                 // Free movement and ground attacks
                 if (tmp1 == PSTATE_IDLE) {
-                    if (key_down(LEFT)) {
+                    if (key_down(BUTTON_LEFT)) {
                         x -= 2;
                         player_dir = 1;
                         flip = 1;
                         tmp1 = PSTATE_WALK;
                     }
-                    if (key_down(RIGHT)) {
+                    if (key_down(BUTTON_RIGHT)) {
                         x += 2;
                         player_dir = 0;
                         flip = 0;
                         tmp1 = PSTATE_WALK;
                     }
                     if (player_z == 0) {
-                        if (key_down(UP)) {
+                        if (key_down(BUTTON_UP)) {
                             player_ground_y -= 1;
                             tmp1 = PSTATE_WALK;
                         }
-                        if (key_down(DOWN)) {
+                        if (key_down(BUTTON_DOWN)) {
                             player_ground_y += 1;
                             tmp1 = PSTATE_WALK;
                         }
 
                         // Jump: FIRE + ESC pressed together
-                        if (key_pressed(FIRE)) {
-                            if (key_down(ESC)) {
+                        if (key_pressed(BUTTON_A)) {
+                            if (key_down(BUTTON_B)) {
                                 tmp3 = 6;
                                 player_z = 1;
                                 tmp1 = PSTATE_JUMP;
@@ -249,8 +249,8 @@ ENTITY Player {
                             }
                         }
                         if (player_z == 0) {
-                            if (key_pressed(ESC)) {
-                                if (key_down(FIRE)) {
+                            if (key_pressed(BUTTON_B)) {
+                                if (key_down(BUTTON_A)) {
                                     tmp3 = 6;
                                     player_z = 1;
                                     tmp1 = PSTATE_JUMP;
@@ -260,7 +260,7 @@ ENTITY Player {
                         }
 
                         if (player_z == 0) {
-                            if (key_pressed(FIRE)) {
+                            if (key_pressed(BUTTON_A)) {
                                 tmp4 = 0;
                                 if (player_weapon == WPN_KNIFE) {
                                     if (weapons_alive < MAX_WEAPONS) {
@@ -313,7 +313,7 @@ ENTITY Player {
                                     }
                                 }
                             } else {
-                                if (key_pressed(ESC)) {
+                                if (key_pressed(BUTTON_B)) {
                                     tmp1 = PSTATE_KICK;
                                     if (tech_level >= 3) {
                                         tmp2 = 15;
@@ -342,21 +342,21 @@ ENTITY Player {
                     }
                 } else {
                     if (tmp1 == PSTATE_JUMP) {
-                        if (key_down(LEFT)) {
+                        if (key_down(BUTTON_LEFT)) {
                             x -= 2;
                             player_dir = 1;
                             flip = 1;
                         }
-                        if (key_down(RIGHT)) {
+                        if (key_down(BUTTON_RIGHT)) {
                             x += 2;
                             player_dir = 0;
                             flip = 0;
                         }
                         tmp4 = 0;
-                        if (key_pressed(FIRE)) {
+                        if (key_pressed(BUTTON_A)) {
                             tmp4 = 1;
                         }
-                        if (key_pressed(ESC)) {
+                        if (key_pressed(BUTTON_B)) {
                             tmp4 = 1;
                         }
                         if (tmp4 == 1) {
@@ -384,10 +384,10 @@ ENTITY Player {
                         }
                     } else {
                         if (tmp1 == PSTATE_JUMPKICK) {
-                            if (key_down(LEFT)) {
+                            if (key_down(BUTTON_LEFT)) {
                                 x -= 2;
                             }
-                            if (key_down(RIGHT)) {
+                            if (key_down(BUTTON_RIGHT)) {
                                 x += 2;
                             }
                         }

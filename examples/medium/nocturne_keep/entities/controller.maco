@@ -22,7 +22,7 @@ ENTITY Controller {
             if (frame % 64 < 40) {
                 draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(start_game);
             }
         } else {
@@ -181,7 +181,7 @@ ENTITY Controller {
             draw_text("SCORE", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
             draw_var(score, (TEXT_W - 11 * TEXT_CELL_W) / 2 + 6 * TEXT_CELL_W, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
             draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
         }
@@ -195,7 +195,7 @@ ENTITY Controller {
             if (frame % 64 < 40) {
                 draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
         }

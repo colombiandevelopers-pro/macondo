@@ -198,27 +198,27 @@ FUNCTION update_player() {
     //    The GB/NES-family and SNES ports map A and B to separate actions.
     tmp_a = 0;
 #if MACONDO_GBA || MACONDO_GB || MACONDO_SNES || MACONDO_NGPC || MACONDO_NES
-    if (key_down(ESC)) {
+    if (key_down(BUTTON_B)) {
         tmp_a = 1;
     }
 #else
-    if (key_down(ENTER)) {
+    if (key_down(BUTTON_START)) {
         tmp_a = 1;
     }
-    if (key_down(UP)) {
+    if (key_down(BUTTON_UP)) {
         tmp_a = 1;
     }
 #endif
     tmp_b = 0;
 #if MACONDO_GBA || MACONDO_GB || MACONDO_SNES || MACONDO_NGPC || MACONDO_NES
-    if (key_pressed(ESC)) {
+    if (key_pressed(BUTTON_B)) {
         tmp_b = 1;
     }
 #else
-    if (key_pressed(ENTER)) {
+    if (key_pressed(BUTTON_START)) {
         tmp_b = 1;
     }
-    if (key_pressed(UP)) {
+    if (key_pressed(BUTTON_UP)) {
         tmp_b = 1;
     }
 #endif
@@ -238,7 +238,7 @@ FUNCTION update_player() {
         }
     }
 
-    if (key_down(LEFT)) {
+    if (key_down(BUTTON_LEFT)) {
         pl_face = 1;
         if ((pl_on_ground != 0) & (pl_vx > 0)) {
             pl_vx = pl_vx - SKID_DECEL;
@@ -261,7 +261,7 @@ FUNCTION update_player() {
             }
         }
     } else {
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             pl_face = 0;
             if ((pl_on_ground != 0) & (pl_vx < 0)) {
                 pl_vx = pl_vx + SKID_DECEL;
@@ -304,7 +304,7 @@ FUNCTION update_player() {
         }
     }
 
-    if (key_pressed(FIRE)) {
+    if (key_pressed(BUTTON_A)) {
         if (pl_on_ground != 0) {
             pl_vy = JUMP_V;
             pl_on_ground = 0;
@@ -313,7 +313,7 @@ FUNCTION update_player() {
     }
 
     if (pl_vy < 0) {
-        if (key_down(FIRE)) {
+        if (key_down(BUTTON_A)) {
             pl_vy = pl_vy + GRAV_HOLD;
         } else {
             pl_vy = pl_vy + GRAV_FALL;

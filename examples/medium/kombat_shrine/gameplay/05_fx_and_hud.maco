@@ -99,7 +99,7 @@ ENTITY MatchDirector {
             if ((frame & 31) < 20) {
                 draw_text("PRESS ENTER", TXT_PROMPT_X, TXT_PROMPT_Y);
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 game_state = STATE_SELECT;
                 play_sound(SFX_FIGHT);
             }
@@ -111,11 +111,11 @@ ENTITY MatchDirector {
         // -------------------------------------------------------------------
         if (game_state == STATE_SELECT) {
             draw_text("SELECT FIGHTER", TXT_TITLE_X, TXT_TITLE_Y - 12);
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 p1_id = (p1_id + 3) & 3;
                 play_sound(SFX_PUNCH);
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 p1_id = (p1_id + 1) & 3;
                 play_sound(SFX_PUNCH);
             }
@@ -150,10 +150,10 @@ ENTITY MatchDirector {
             }
 
             tmp1 = 0;
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp1 = 1;
             }
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp1 = 1;
             }
             if (tmp1 != 0) {
@@ -354,7 +354,7 @@ ENTITY MatchDirector {
         if ((frame & 31) < 20) {
             draw_text("PRESS ENTER", TXT_PROMPT_X, TXT_PROMPT_Y);
         }
-        if (key_pressed(ENTER)) {
+        if (key_pressed(BUTTON_START)) {
             fade_out(10);
             call(clear_combat_entities);
             clear_scene();

@@ -258,18 +258,18 @@ ENTITY Player {
     }
     ON_UPDATE {
         // Optional interactive control while preserving deterministic motion.
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             v0 = -2;
             flip = 1;
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             v0 = 2;
             flip = 0;
         }
-        if (key_down(UP)) {
+        if (key_down(BUTTON_UP)) {
             v1 = -1;
         }
-        if (key_down(DOWN)) {
+        if (key_down(BUTTON_DOWN)) {
             v1 = 1;
         }
         x = x + v0;
@@ -391,7 +391,7 @@ ENTITY Controller {
         if (tick == 96) {
             anim = 0;
         }
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             play_sound(SFX_PING);
         }
         if (tick == 30) {
@@ -405,7 +405,7 @@ ENTITY Controller {
             tick = 0;
         }
 #else
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             play_sound(1);
         }
         if (tick == 25) {

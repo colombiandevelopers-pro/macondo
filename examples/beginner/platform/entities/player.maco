@@ -7,7 +7,7 @@ ENTITY Player {
 
     ON_UPDATE
     graph = SPR_PLAYER_WALK1;
-    if (key_down(LEFT)) {
+    if (key_down(BUTTON_LEFT)) {
         flip = 1;
         v1 += 1;
         if (v1 > 11) {
@@ -18,7 +18,7 @@ ENTITY Player {
             graph = SPR_PLAYER_WALK2;
         }
     }
-    if (key_down(RIGHT)) {
+    if (key_down(BUTTON_RIGHT)) {
         flip = 0;
         v1 += 1;
         if (v1 > 11) {

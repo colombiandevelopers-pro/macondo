@@ -11,7 +11,6 @@
 static uint8_t keys, previous, pressed, sprite_count, shown_sprites;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t loaded_level = 255, loaded_tiled;
-static const uint8_t *const maco_maps[3] = {maco_map_0, maco_map_1, maco_map_2};
 #if MACO_SCRIPT_MAP
 static uint8_t script_drawn;
 void plat_map_dirty(uint8_t tx, uint8_t ty) {

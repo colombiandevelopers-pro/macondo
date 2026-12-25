@@ -32,10 +32,10 @@ ENTITY PlayerCursor {
             draw_text("ARROWS:MOVE A:TAP B:GOLD", 48, 94);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {
@@ -82,23 +82,23 @@ ENTITY PlayerCursor {
             draw_text("!", 80, 44 + cur_row * 18);
             draw_text("ARROWS:A:PLAY", 96, 98);
 #endif
-            if (key_pressed(UP)) {
+            if (key_pressed(BUTTON_UP)) {
                 if (cur_row > 0) {
                     cur_row -= 1;
                     play_sound(SFX_SELECT);
                 }
             }
-            if (key_pressed(DOWN)) {
+            if (key_pressed(BUTTON_DOWN)) {
                 if (cur_row < TOTAL_STAGES - 1) {
                     cur_row += 1;
                     play_sound(SFX_SELECT);
                 }
             }
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {
@@ -164,13 +164,13 @@ ENTITY PlayerCursor {
             }
             if (move_cd == 0) {
                 tmp_ok = 0;
-                if (key_down(LEFT)) {
+                if (key_down(BUTTON_LEFT)) {
                     if (cur_col > 0) {
                         cur_col -= 1;
                         tmp_ok = 1;
                     }
                 }
-                if (key_down(RIGHT)) {
+                if (key_down(BUTTON_RIGHT)) {
                     if (cur_row == 0) {
                         if (cur_col < CARD_SHOVEL) {
                             cur_col += 1;
@@ -183,7 +183,7 @@ ENTITY PlayerCursor {
                         }
                     }
                 }
-                if (key_down(UP)) {
+                if (key_down(BUTTON_UP)) {
                     if (cur_row > 0) {
                         cur_row -= 1;
                         if (cur_row == 0) {
@@ -194,7 +194,7 @@ ENTITY PlayerCursor {
                         tmp_ok = 1;
                     }
                 }
-                if (key_down(DOWN)) {
+                if (key_down(BUTTON_DOWN)) {
                     if (cur_row == 0) {
                         cur_row = 1;
                         tmp_ok = 1;
@@ -211,7 +211,7 @@ ENTITY PlayerCursor {
             }
 
             // Tap action: collect sun under hand first, else card/cell tap
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 if (sun_under_cursor == 1) {
                     collect_one_flag = 1;
                 } else {
@@ -219,7 +219,7 @@ ENTITY PlayerCursor {
                 }
             }
             sun_under_cursor = 0;
-            if (key_pressed(ESC)) {
+            if (key_pressed(BUTTON_B)) {
                 collect_all_flag = 1;
             }
 
@@ -434,10 +434,10 @@ ENTITY PlayerCursor {
             draw_text("PRESS A/SPACE", 120, 78);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {
@@ -463,10 +463,10 @@ ENTITY PlayerCursor {
             draw_text("PRESS A/SPACE", 120, 82);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {

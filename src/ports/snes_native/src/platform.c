@@ -54,6 +54,11 @@ static u16 fade_step;
 static u8 blanked;
 static u8 audio_ready;
 static void spc_upload(void);
+#if MACONDO_SNES_FULL_WIDTH
+static u8 ring_lo;
+static int16_t pending_col = -1;
+static void write_column(u8 level, u8 col);
+#endif
 static int16_t music_playing = -1;
 
 static const u8 font_letters[26][7] = {
@@ -114,17 +119,49 @@ static void vblank(void) {
         dmaCopyVram((u8 *)text_map, VRAM_TEXT_MAP, sizeof(text_map));
         text_dirty = 0;
     }
+#if MACONDO_SNES_FULL_WIDTH
+    if (pending_col >= 0 && level_loaded < MACONDO_SNES_LEVEL_MAP_COUNT) {
+        write_column(level_loaded, (u8)pending_col);
+        pending_col = -1;
+    }
+#endif
     REG_BG1HOFS = (u8)scroll_hw;
     REG_BG1HOFS = (u8)(scroll_hw >> 8);
     if (!blanked) REG_INIDISP = (u8)(fade_pos >> 8);
 }
 
+#if MACONDO_SNES_FULL_WIDTH
+/* Full-width 1:1 levels: the map is 80 columns x 28 rows (column-major) and
+ * the 64-column BG1 map is used as a ring; ring_lo is the first world column
+ * currently held in VRAM (slot = column & 63). */
+static void write_column(u8 level, u8 col) {
+    const u16 *src = macondo_snes_level_maps[level] + (u16)col * 28;
+    u8 slot = col & 63, row;
+    u16 address = VRAM_LEVEL_MAP + (slot >= 32 ? 0x400 : 0) + (slot & 31);
+    REG_VMAIN = 0x81;
+    REG_VMADDLH = address;
+    for (row = 0; row < 28; row++) REG_VMDATALH = src[row];
+    REG_VMAIN = 0x80;
+}
+#endif
+
 static void load_level_map(u8 level) {
-    const u16 *map = level == 0 ? macondo_snes_level_map_0 :
-                     level == 1 ? macondo_snes_level_map_1 : macondo_snes_level_map_2;
+    const u16 *map;
+    if (level >= MACONDO_SNES_LEVEL_MAP_COUNT) level = 0;
+    map = macondo_snes_level_maps[level];
     blanked = 1;
     REG_INIDISP = 0x80;
+#if MACONDO_SNES_FULL_WIDTH
+    {
+        u8 col;
+        (void)map;
+        pending_col = -1;
+        for (col = 0; col < 64; col++) write_column(level, col);
+        ring_lo = 0;
+    }
+#else
     dmaCopyVram((u8 *)map, VRAM_LEVEL_MAP, 4096);
+#endif
     level_loaded = level;
     REG_INIDISP = (u8)(fade_pos >> 8);
     blanked = 0;
@@ -183,7 +220,12 @@ void plat_init(void) {
     dmaCopyCGram((u8 *)text_palette, 0, sizeof(text_palette));
     dmaCopyVram((u8 *)macondo_snes_level_tiles, VRAM_LEVEL_GFX, MACONDO_SNES_LEVEL_TILE_BYTES);
     dmaCopyCGram((u8 *)macondo_snes_level_palette, MACONDO_SNES_LEVEL_PALETTE * 16, 32);
+#if MACONDO_SNES_FULL_WIDTH
+    load_level_map(0);
+    blanked = 1;
+#else
     dmaCopyVram((u8 *)macondo_snes_level_map_0, VRAM_LEVEL_MAP, 4096);
+#endif
     level_loaded = 0;
 
     setMode(BG_MODE1, BG3_MODE1_PRIORITY_HIGH);
@@ -311,7 +353,24 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
     if (has_tiled) {
         if (level_loaded != maco_platform_level) load_level_map(maco_platform_level);
         if (!level_enabled) { bgSetEnable(0); level_enabled = 1; }
+#if MACONDO_SNES_FULL_WIDTH
+        scroll_hw = (u16)scroll_x;
+        if (pending_col < 0) {
+            /* Keep the 33 visible columns inside the 64-column ring. */
+            u8 first = (u8)(scroll_hw >> 3);
+            u8 last = (u8)((scroll_hw + 263) >> 3);
+            if (last > 79) last = 79;
+            if (last > (u8)(ring_lo + 63)) {
+                pending_col = ring_lo + 64;
+                ring_lo++;
+            } else if (first < ring_lo) {
+                ring_lo--;
+                pending_col = ring_lo;
+            }
+        }
+#else
         scroll_hw = (u16)macondo_snes_x_scale[scroll_x + 32];
+#endif
     } else if (level_enabled) {
         bgSetDisable(0);
         level_enabled = 0;

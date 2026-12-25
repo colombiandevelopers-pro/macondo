@@ -1,0 +1,89 @@
+// Global state.  8-bit exports allow 64 variables (arrays count as one) and
+// 64 array cells, so the actors live in strided arrays.
+
+int game_state = 0;
+int level = 1;
+int score = 0;             // shown with a trailing "0" (SMB scores are x10)
+int coins = 0;
+int lives = 3;
+int time_left = 400;
+int frame_counter = 0;
+int anim = 0;
+int camera_x = 0;
+int state_timer = 0;
+
+// Player: pl_x = centre X, pl_y = feet Y (FP 32).
+int pl_x = 1280;
+int pl_y = 6656;
+int pl_vx = 0;
+int pl_vy = 0;
+int pl_power = 0;
+int pl_invuln = 0;
+int pl_face = 0;
+int pl_on_ground = 1;
+int pl_jump = 0;           // 0 normal jump gravity, 1 running-jump gravity
+int run_timer = 0;
+int stomp_chain = 0;
+
+// Block bump animation, coin popup and changed-block records.
+int bump_cell = 0;
+int bump_timer = 0;
+int bump_kind = 0;
+int coin_cell = 0;
+int coin_t = 0;
+int block_count = 0;
+
+// Emerging power-up: 0 none, 1 Royal Milk, 2 Solar Gem; +8 while rising.
+int pu_state = 0;
+int pu_x = 0;
+int pu_y = 0;
+int pu_vx = 0;
+int pu_vy = 0;
+
+int scan_col = 0;
+int boss_hp = 0;
+
+#if SW_WIDE
+// Wide desktop maps: tile column of the coordinate origin (see rebase_world
+// in level.maco).  The other wide values share one array (64-variable limit):
+// wv[0] map columns, wv[1..3] pole / door / right limit relative to org_t,
+// wv[4] camera limit (see the macros in config/constants.maco).
+int org_t = 0;
+int wv[5];
+#endif
+
+// Generic AABB actor registers.
+int ax = 0;
+int ay = 0;
+int ahw = 0;
+int ah = 0;
+int avx = 0;
+int avy = 0;
+int hit_x = 0;
+int hit_y = 0;
+int hit_key = 0;
+
+// Tile probe registers.
+int qtx = 0;
+int qty = 0;
+int qkind = 0;
+int qkey = 0;
+int qi = 0;
+int paused = 0;
+int world_n = 1;
+int stage_n = 1;
+
+// Scratch.
+int tmp_i = 0;
+int tmp_j = 0;
+int tmp_a = 0;
+int tmp_b = 0;
+int tmp_c = 0;
+int tmp_d = 0;
+int tmp_e = 0;
+
+// ---- arrays (64 cells) ------------------------------------------------------
+int en[25];                // 5 enemies x (x, y, vx, vy, state)
+int fb[8];                 // 2 fireballs x (x, y, vx, vy); x < 0 = free
+int db[16];                // 4 debris x (x, y, vx, vy); y < 0 = free
+int blocks[12];            // (row << 6) | col | kind << 10 ; kind 1 used, 2 broken

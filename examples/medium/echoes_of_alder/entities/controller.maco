@@ -10,7 +10,7 @@ ENTITY Controller {
             draw_text("ECHOES OF ALDER", (VIEW_W - 15 * 8) / 2, HUD_TITLE_Y);
             draw_text("ARROWS MOVE  Z SWORD", (VIEW_W - 20 * 8) / 2, HUD_SUBTITLE_Y);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 hearts = HEARTS_MAX;
                 keys = 0;
                 has_sword = 0;
@@ -71,7 +71,7 @@ ENTITY Controller {
                 dialog_timer -= 1;
 #if !MACONDO_NES
                 if (dialog_timer < 84) {
-                    if (key_pressed(FIRE)) {
+                    if (key_pressed(BUTTON_A)) {
                         dialog_timer = 0;
                     }
                 }
@@ -117,7 +117,7 @@ ENTITY Controller {
             draw_text("SCORE", (VIEW_W - 11 * 8) / 2, ENDING_Y + 20);
             draw_var(score, (VIEW_W - 11 * 8) / 2 + 48, ENDING_Y + 20);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
         }
@@ -125,7 +125,7 @@ ENTITY Controller {
         if (game_state == 4) {
             draw_text("YOU FELL", (VIEW_W - 8 * 8) / 2, GAMEOVER_Y);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 hearts = HEARTS_MAX;
                 hero_invuln = 0;
                 attack_timer = 0;

@@ -41,8 +41,13 @@ uint8_t sv_shl[3][256], sv_shr[3][256];     /* sub-byte sprite alignment */
 uint8_t sv_fade_lut[256];
 static const uint8_t lo_fill[3] = {0x03, 0x0F, 0x3F};
 static const uint8_t hi_fill[3] = {0xFC, 0xF0, 0xC0};
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
+#define maps maco_level_maps
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
+static uint8_t compact_tile(uint8_t level, int16_t wc, uint8_t row) {
+    uint8_t wr = (uint8_t)((30 - MACO_COL_ROWS) + row);
+    uint8_t meta = maps[level < MACO_MAP_COUNT ? level : 0][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    return maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1)];
+}
 
 static uint8_t loaded_level = 255;
 static int16_t col0;
@@ -84,10 +89,6 @@ static void put_tile(uint8_t bcol, uint8_t row, uint8_t tile) {
     }
 }
 
-static const uint8_t *level_columns(void) {
-    return loaded_level ? maco_col_1 : maco_col_0;
-}
-
 static void write_column(int16_t wc, uint8_t bcol) {
     uint8_t row;
     const uint8_t *tiles;
@@ -95,13 +96,13 @@ static void write_column(int16_t wc, uint8_t bcol) {
         for (row = 0; row < LEVEL_ROWS; ++row) put_tile(bcol, row, 0);
         return;
     }
-    tiles = level_columns() + (uint16_t)wc * MACO_COL_ROWS;
-    for (row = 0; row < LEVEL_ROWS; ++row) put_tile(bcol, row, tiles[row]);
+    (void)tiles;
+    for (row = 0; row < LEVEL_ROWS; ++row) put_tile(bcol, row, compact_tile(loaded_level, wc, row));
 }
 
 /* Per buffer column: pointer to its column of tile indexes (0 = blank). Built
  * once per repaint so restoring a tile costs no multiplication. */
-static const uint8_t *colptr[BUF_COLS];
+static uint8_t colptr[BUF_COLS];      /* 1: buffer column shows level cells */
 
 #ifdef MACO_SV_PROFILE
 static uint16_t prof_redraws;
@@ -114,17 +115,14 @@ static void draw_view(void) {
 #endif
     for (col = 0; col < BUF_COLS; ++col) {
         wc = col0 + col;
-        colptr[col] = (loaded_level != 0xFF && wc >= 0 && wc < 80)
-                          ? level_columns() + (uint16_t)wc * MACO_COL_ROWS : 0;
+        colptr[col] = (loaded_level != 0xFF && wc >= 0 && wc < 80) ? 1 : 0;
         write_column(wc, col);
     }
 }
 
 static void restore_tile(uint8_t bcol, uint8_t row) {
-    const uint8_t *p;
     if (bcol >= BUF_COLS || row >= LEVEL_ROWS) return;
-    p = colptr[bcol];
-    put_tile(bcol, row, p ? p[row] : 0);
+    put_tile(bcol, row, colptr[bcol] ? compact_tile(loaded_level, col0 + bcol, row) : 0);
 }
 
 /* Restore every tile touched by a 16x16 sprite centred at screen (x, y). */
@@ -491,7 +489,7 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }

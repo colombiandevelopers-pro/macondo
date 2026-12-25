@@ -37,7 +37,7 @@ ENTITY Controller {
         benchmark_metrics(fps, entities, sprites);
         culled_sprites(culled);
         get_render_mode(mode);
-        if (key_down(FIRE)) {
+        if (key_down(BUTTON_A)) {
             if (entities < limit) {
                 level += 1;
                 spawn(CoinActor, 30, 95);
@@ -50,11 +50,11 @@ ENTITY Controller {
                 spawn(EnemyActor, 300, 155);
             }
         }
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             play_sound(SFX_BENCH);
         }
         // UP: 0 off -> 1 finite Tiled map -> 2 infinite Tiled scroll -> 3 infinite bitmap scroll
-        if (key_pressed(UP)) {
+        if (key_pressed(BUTTON_UP)) {
             layer += 1;
             if (layer > 3) {
                 layer = 0;
@@ -74,23 +74,23 @@ ENTITY Controller {
                 start_scroll(sprite, SPR_BG, 1, 1);
             }
         }
-        if (key_pressed(DOWN)) {
+        if (key_pressed(BUTTON_DOWN)) {
             layer = 0;
             stop_scroll();
             clear_tilemap();
         }
         // LEFT: immediate -> atlas -> instanced (desktop only; consoles stay native)
-        if (key_pressed(LEFT)) {
+        if (key_pressed(BUTTON_LEFT)) {
             mode += 1;
             if (mode > 2) {
                 mode = 0;
             }
             set_render_mode(mode);
         }
-        if (key_pressed(RIGHT)) {
+        if (key_pressed(BUTTON_RIGHT)) {
             play_sound(SFX_BENCH);
         }
-        if (key_pressed(ENTER)) {
+        if (key_pressed(BUTTON_START)) {
             clear_scene();
             draw_background(SPR_BG);
             level = 0;

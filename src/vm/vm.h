@@ -145,11 +145,14 @@ typedef struct {
 
 /* Map edits on a preloaded Tiled level without map_create(): the same sparse
    patch table as the native overlay runtime (maco_core.c, MACO_MAP_OVERLAY),
-   40x15 cells, at most 64 patched cells. Tiles 0xFF/solid 0xFF mean "unset". */
+   40x15 cells, at most 64 patched cells. Tiles 0xFF/solid 0xFF mean "unset".
+   Without a target profile the desktop accepts wider Tiled levels (up to 255
+   columns) and up to VM_OVERLAY_CAPACITY patches. */
 #define VM_OVERLAY_PATCHES 64
+#define VM_OVERLAY_CAPACITY 255
 typedef struct {
-    uint8_t x[VM_OVERLAY_PATCHES], y[VM_OVERLAY_PATCHES];
-    uint8_t tile[VM_OVERLAY_PATCHES], solid[VM_OVERLAY_PATCHES], event[VM_OVERLAY_PATCHES];
+    uint8_t x[VM_OVERLAY_CAPACITY], y[VM_OVERLAY_CAPACITY];
+    uint8_t tile[VM_OVERLAY_CAPACITY], solid[VM_OVERLAY_CAPACITY], event[VM_OVERLAY_CAPACITY];
     uint8_t count;
     bool active;
 } VmMapOverlay;
@@ -158,6 +161,7 @@ typedef struct {
 typedef struct {
     int16_t (*base_tile)(uint8_t level, int16_t tx, int16_t ty); /* Tiled cell, 0 = empty */
     void (*overlay_tile)(int16_t tx, int16_t ty, int16_t tile);  /* tile < 0: clear all patches */
+    int16_t (*map_width_px)(uint8_t level);                      /* Tiled level width, 0 = unknown */
 } VmDesktopHooks;
 #endif
 

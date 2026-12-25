@@ -67,9 +67,9 @@ uint8_t p4_mirror[256];
 #define mirror p4_mirror
 static uint16_t col_offset[80];         /* world column * 23 */
 
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
-static const uint8_t *const col_tiles[2] = {maco_col_0, maco_col_1};
-static const uint8_t *const col_attrs[2] = {maco_colattr_0, maco_colattr_1};
+#define maps maco_level_maps
+static uint8_t col_buf[LEVEL_ROWS];
+static uint8_t attr_buf[LEVEL_ROWS];
 static const uint16_t row40[25] = {
     0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560,
     600, 640, 680, 720, 760, 800, 840, 880, 920, 960
@@ -149,9 +149,11 @@ static void put_cell(uint8_t col, uint8_t row, uint8_t tile, uint8_t color) {
 /* Restore one playfield cell from the precomputed columns. */
 static void write_cell(uint8_t col, uint8_t row) {
     int16_t wc = loaded_col + col;
-    if (loaded_level < 2 && row >= LEVEL_ROW0 && wc >= 0 && wc < 80) {
-        uint16_t at = col_offset[(uint8_t)wc] + (uint8_t)(row - LEVEL_ROW0);
-        put_cell(col, row, col_tiles[loaded_level][at], cur_bg[col_attrs[loaded_level][at]]);
+    if (loaded_level < MACO_MAP_COUNT && row >= LEVEL_ROW0 && wc >= 0 && wc < 80) {
+        uint8_t wr = (uint8_t)((30 - LEVEL_ROWS) + (row - LEVEL_ROW0));
+        uint8_t meta = maps[loaded_level][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+        uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1));
+        put_cell(col, row, maco_meta_tile[q], cur_bg[MACO_FONT_PALETTE]);
     } else {
         put_cell(col, row, 0, cur_bg[MACO_FONT_PALETTE]);
     }
@@ -161,15 +163,22 @@ static void write_column(int16_t wc, uint8_t screen_col) {
     uint8_t row;
     volatile uint8_t *s = M_SCREEN + 80 + screen_col;
     volatile uint8_t *a = M_ATTR + 80 + screen_col;
-    if (loaded_level >= 2 || wc < 0 || wc >= 80) {
+    if (loaded_level >= MACO_MAP_COUNT || wc < 0 || wc >= 80) {
         uint8_t blank = cur_bg[MACO_FONT_PALETTE];
         for (row = 0; row < LEVEL_ROWS; ++row) { *s = 0; *a = blank; s += 40; a += 40; }
         return;
     }
     {
-        uint16_t at = col_offset[(uint8_t)wc];
-        p4_col_tiles = col_tiles[loaded_level] + at;
-        p4_col_attrs = col_attrs[loaded_level] + at;
+        const uint8_t *cells = maps[loaded_level];
+        uint8_t wx = (uint8_t)(wc >> 1), odd = (uint8_t)(wc & 1), r;
+        for (r = 0; r < LEVEL_ROWS; ++r) {
+            uint8_t wr = (uint8_t)((30 - LEVEL_ROWS) + r);
+            uint8_t meta = cells[row40[wr >> 1] + wx];
+            col_buf[r] = maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | odd];
+            attr_buf[r] = MACO_FONT_PALETTE;
+        }
+        p4_col_tiles = col_buf;
+        p4_col_attrs = attr_buf;
         p4_col_x = screen_col;
         p4_write_column();
     }
@@ -412,7 +421,7 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) {

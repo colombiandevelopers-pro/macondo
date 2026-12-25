@@ -894,13 +894,13 @@ class Translator:
             need_self()
             return f'maco_p0[s] = maco_clamp_x(r{b}); maco_p1[s] = maco_clamp_y(r{c});'
         if name in ('KEY_DOWN', 'KEY_PRESSED'):
-            if b >= 7: return f'r{a} = 0;'
+            if b >= 12: return f'r{a} = 0;'
             fn = 'maco_key_down' if name == 'KEY_DOWN' else 'maco_key_pressed'
             return f'r{a} = {fn}({b});'
         if name in ('MOVE_LEFT', 'MOVE_RIGHT'):
             need_self()
             sym = '-' if name == 'MOVE_LEFT' else '+'
-            return f'if (maco_key_down({b})) maco_p0[s] = maco_clamp_x(maco_p0[s] {sym} {small});' if b < 7 else ';'
+            return f'if (maco_key_down({b})) maco_p0[s] = maco_clamp_x(maco_p0[s] {sym} {small});' if b < 12 else ';'
         if name == 'MOVE_BY_V0':
             need_self()
             return 'maco_p0[s] = maco_clamp_x(maco_p0[s] + maco_p4[s]);'

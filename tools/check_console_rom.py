@@ -3,7 +3,9 @@
 """Preflight and validate ROM sizes for supported console cartridge targets."""
 
 import argparse
+import errno
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -137,7 +139,12 @@ def finalize(args):
         return 2
     destination = Path(args.output)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    os.replace(args.file, destination)
+    try:
+        os.replace(args.file, destination)
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+        shutil.move(str(args.file), str(destination))
     print(f"ROM {args.port} published: {destination}")
     return 0
 

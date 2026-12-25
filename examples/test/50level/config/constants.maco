@@ -1,0 +1,309 @@
+// Sir Whiskers: Paw Quest - asset IDs, screen geometry and SMB1 physics.
+// Positions and speeds use 1/32 pixel fixed point (FP = 32, tile = 512).
+
+#define TOTAL_LEVELS 50
+#define PERF_MODE 0
+
+// ---- assets ---------------------------------------------------------------
+#define MUSIC_MEADOW 50
+#define SFX_PAW 51
+#define TILE_MASTER 52
+// Sprite IDs: config/sprite_ids.maco (included by main.maco).
+
+// Tiled GIDs (see tools/generate_assets.py MASTER_TILES order).
+#define GID_AIR 0
+#define GID_BRICK 2
+#define GID_QBLOCK 3
+#define GID_USED 4
+
+// Column marker codes (rows 0..2, see tools/generate_levels.py).
+#define CODE_GOOMBA 1
+#define CODE_KOOPA 2
+#define CODE_BEETLE 3
+#define CODE_QCOIN 4
+#define CODE_QPOWER 5
+#define CODE_OWL 6
+#define CODE_BOSS 7
+
+// ---- screen / camera --------------------------------------------------------
+// The single Runtime entity is the engine camera actor (type 0): the engine
+// scrolls to x - MACO_VIEW_W / 2, so x = camera_x + VIEW_HALF.
+#if MACONDO_NES
+#define VIEW_W 256
+#define VIEW_HALF 128
+#define CAM_Y 0
+#define MAX_SCROLL 384
+#elif MACONDO_SNES
+// Full-width 1:1 levels (all maps set snes_unscaled): native 256x224 view.
+#define VIEW_W 256
+#define VIEW_HALF 128
+#define CAM_Y 0
+#define MAX_SCROLL 384
+#elif MACONDO_GB || MACONDO_MEGADUCK
+#define VIEW_W 160
+#define VIEW_HALF 80
+#define CAM_Y 96
+#define MAX_SCROLL 480
+#elif MACONDO_NGPC
+#define VIEW_W 160
+#define VIEW_HALF 80
+#define CAM_Y 88
+#define MAX_SCROLL 480
+#else
+#define VIEW_W 320
+#define VIEW_HALF 160
+#define CAM_Y 0
+#define MAX_SCROLL 320
+#endif
+
+// ---- text layout: a 20-column grid, CW text units per character ----------
+// NES uses native 8 px columns, GB/SNES the 320x240 virtual text grid
+// (16 / 10 units per column) and NGPC native 8 px columns.
+#if MACONDO_NES || MACONDO_SNES
+#define CW 8
+#define TX0 32
+#define TY_HUD 8
+#define TY_MSG 88
+#define TY_MSG2 112
+#define TY_MSG3 136
+#elif MACONDO_GB || MACONDO_MEGADUCK
+#define CW 16
+#define TX0 0
+#define TY_HUD 0
+#define TY_MSG 64
+#define TY_MSG2 96
+#define TY_MSG3 128
+#elif MACONDO_NGPC
+#define CW 8
+#define TX0 0
+#define TY_HUD 0
+#define TY_MSG 48
+#define TY_MSG2 64
+#define TY_MSG3 88
+#else
+#define CW 10
+#define TX0 60
+#define TY_HUD 12
+#define TY_MSG 84
+#define TY_MSG2 108
+#define TY_MSG3 132
+#endif
+#define TX_SCORE (TX0 + CW)
+#define TX_COINX (TX0 + CW * 8)
+#define TX_COINS (TX0 + CW * 9)
+#define TX_WORLD (TX0 + CW * 12)
+#define TX_DASH (TX0 + CW * 13)
+#define TX_STAGE (TX0 + CW * 14)
+#define TX_TIME (TX0 + CW * 17)
+#define TX_COL4 (TX0 + CW * 4)
+#define TX_COL5 (TX0 + CW * 5)
+#define TX_COL10 (TX0 + CW * 10)
+#define TX_COL11 (TX0 + CW * 11)
+#define TX_COL12 (TX0 + CW * 12)
+
+// ---- level width --------------------------------------------------------------
+// Console exports play 40-column (640 px) maps.  The desktop plays maps of
+// 180-250 columns x 15 rows (levels_wide/, SMB1 length: 11-16 screens,
+// horizontal scroll only; lvl_cols is set by set_level_cols).  Script values are 16-bit
+// and positions use 1/32 px, so a coordinate only reaches 1023 px: on wide
+// maps actor positions are relative to the tile column org_t, which moves
+// 16 columns forward whenever the camera passes 256 px (rebase_world).
+#define SW_WIDE MACONDO_DESKTOP
+#if SW_WIDE
+// Cells of wv[] (config/state.maco).
+#define lvl_cols wv[0]
+#define pole_x wv[1]
+#define door_x wv[2]
+#define right_lim wv[3]
+#define max_scroll wv[4]
+#define LEVEL_COLS lvl_cols
+#else
+#define LEVEL_COLS 40
+#endif
+#define POLE_COL (LEVEL_COLS - 8)
+#define DOOR_COL (LEVEL_COLS - 4)
+
+// Tile keys (hit_key, bump_cell, coin_cell, blocks[]): (row << HK_SH) | column,
+// plus HK_USED / HK_BROKEN in the block records.  Columns are absolute.
+#if SW_WIDE
+#define HK_SH 8
+#define HK_MASK 255
+#define HK_USED 4096
+#define HK_BROKEN 8192
+#else
+#define HK_SH 6
+#define HK_MASK 63
+#define HK_USED 1024
+#define HK_BROKEN 2048
+#endif
+
+// Ports that edit the Tiled map in place (map_set): broken bricks become air
+// and used ? blocks change tile.  The desktop VM has the same overlay.  The
+// others (SNES) cover changed blocks with sprites.
+#define SW_OVERLAY (MACO_MAP_OVERLAY || MACONDO_DESKTOP)
+
+// ---- world / physics (FP = 32) ----------------------------------------------
+#define TILE_SH 9
+#define START_X 1280
+#define START_Y 6656
+#if SW_WIDE
+// Relative to org_t, recomputed by wide_bounds().
+#define RIGHT_LIMIT right_lim
+#define POLE_X pole_x
+#define DOOR_X door_x
+#else
+#define RIGHT_LIMIT 19712
+#define POLE_X 16640
+#define DOOR_X 18688
+#endif
+// Largest camera_x (pixels, relative to org_t on wide maps).
+#if SW_WIDE
+#define CAM_MAX max_scroll
+#else
+#define CAM_MAX MAX_SCROLL
+#endif
+#define PIT_Y 7936
+
+#define PLAYER_HW 192
+#define PLAYER_H_SMALL 480
+#define PLAYER_H_BIG 992
+#define ENEMY_HW 224
+#define ENEMY_H 448
+#define FIRE_HW 128
+#define FIRE_H 256
+
+// SMB1 at 60 logic ticks/s: walk 1.56 px/f, run 2.56 px/f, jump 4 (5) px/f.
+// The NES export runs the game logic at ~30 ticks/s, so its constants are
+// scaled per tick (speeds x2, accelerations x4) to keep SMB1 timing.
+#if MACONDO_NES
+#define MAX_WALK 100
+#define MAX_RUN 164
+#define ACC_WALK 4
+#define ACC_RUN 8
+#define FRICTION 8
+#define SKID_DECEL 12
+#define RUN_KEEP 5
+#define JUMP_V -256
+#define JUMP_V_RUN -320
+#define RUN_JUMP_SPEED 148
+#define GRAV_HOLD 16
+#define GRAV_HOLD_RUN 20
+#define GRAV_FALL 56
+#define GRAV_FALL_RUN 72
+#define MAX_FALL 256
+#define STOMP_BOUNCE -256
+#define ENEMY_WALK 32
+#define ENEMY_GRAV 48
+#define SHELL_SPEED 192
+#define OWL_HOP -224
+#define FIRE_SPEED 256
+#define FIRE_GRAV 40
+#define FIRE_BOUNCE -160
+#define FIRE_VY0 128
+#define DEBRIS_GRAV 48
+#define POLE_SLIDE 128
+#define FLAG_STEP 4
+#define WALK_AUTO 80
+#define MILK_SPEED 64
+#define RISE_STEP 64
+#define RISE_FRAMES 8
+#define DEATH_HOP -256
+#define DEATH_GRAV 32
+#define DEATH_FREEZE 15
+#define DEATH_END 75
+#define KO_HOP -192
+#define BOSS_HOP -240
+#define BOSS_SPEED 16
+#define FLAT_TICKS 10
+#define INVULN_FRAMES 60
+#else
+#define MAX_WALK 50
+#define MAX_RUN 82
+#define ACC_WALK 1
+#define ACC_RUN 2
+#define FRICTION 2
+#define SKID_DECEL 3
+#define RUN_KEEP 10
+#define JUMP_V -128
+#define JUMP_V_RUN -160
+#define RUN_JUMP_SPEED 74
+#define GRAV_HOLD 4
+#define GRAV_HOLD_RUN 5
+#define GRAV_FALL 14
+#define GRAV_FALL_RUN 18
+#define MAX_FALL 128
+#define STOMP_BOUNCE -128
+#define ENEMY_WALK 16
+#define ENEMY_GRAV 12
+#define SHELL_SPEED 96
+#define OWL_HOP -112
+#define FIRE_SPEED 128
+#define FIRE_GRAV 10
+#define FIRE_BOUNCE -80
+#define FIRE_VY0 64
+#define DEBRIS_GRAV 12
+#define POLE_SLIDE 64
+#define FLAG_STEP 2
+#define WALK_AUTO 40
+#define MILK_SPEED 32
+#define RISE_STEP 32
+#define RISE_FRAMES 16
+#define DEATH_HOP -128
+#define DEATH_GRAV 8
+#define DEATH_FREEZE 30
+#define DEATH_END 150
+#define KO_HOP -96
+#define BOSS_HOP -120
+#define BOSS_SPEED 8
+#define FLAT_TICKS 20
+#define INVULN_FRAMES 120
+#endif
+
+#define POWER_SMALL 0
+#define POWER_BIG 1
+#define POWER_FIRE 2
+
+// Array layout: 5 enemies x 5 fields, 2 fireballs x 4 fields,
+// 4 debris x 4 fields, 12 changed-block records (64 cells total).
+#define ENEMY_COUNT 5
+#define E_X 0
+#define E_Y 1
+#define E_VX 2
+#define E_VY 3
+#define E_ST 4
+#define FIRE_COUNT 2
+#define BLOCK_MAX 12
+
+// Enemy kinds (est bits 0..2) and states (bits 3..5); bit 6 grounded;
+// bits 7..11 timer.
+#define K_GOOMBA 1
+#define K_KOOPA 2
+#define K_BEETLE 3
+#define K_OWL 6
+#define K_BOSS 7
+#define S_WALK 8
+#define S_SHELL 16
+#define S_SLIDE 24
+#define S_FLAT 32
+#define S_DEAD 40
+#define S_MASK 56
+#define GROUNDED 64
+
+// Game states.
+#define GS_TITLE 0
+#define GS_INTRO 1
+#define GS_PLAY 2
+#define GS_DYING 3
+#define GS_CLEAR 4
+#define GS_OVER 5
+#define GS_WIN 6
+
+#define START_LIVES 3
+#define START_TIME 400
+#if MACONDO_NES
+#define TICK_FRAMES 12
+#define INTRO_FRAMES 75
+#else
+#define TICK_FRAMES 24
+#define INTRO_FRAMES 150
+#endif

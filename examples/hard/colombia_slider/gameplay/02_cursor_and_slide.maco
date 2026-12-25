@@ -76,10 +76,10 @@ ENTITY TileCursor {
                 }
             }
             tmp_btn = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_btn = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_btn = 1;
             }
             if (tmp_btn == 1) {
@@ -244,7 +244,7 @@ ENTITY TileCursor {
             draw_text("X:3X3/4X4", 230, 156);
             draw_text("SPC:JUGAR", 230, 172);
 #endif
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 current_level -= 1;
                 if (current_level < 0) {
                     current_level = TOTAL_LEVELS - 1;
@@ -257,7 +257,7 @@ ENTITY TileCursor {
 #endif
                 board_dirty = 1;
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 current_level += 1;
                 if (current_level >= TOTAL_LEVELS) {
                     current_level = 0;
@@ -270,7 +270,7 @@ ENTITY TileCursor {
 #endif
                 board_dirty = 1;
             }
-            if (key_pressed(UP)) {
+            if (key_pressed(BUTTON_UP)) {
                 if (slide_step == 0) {
                     slide_step = 1;
                 } else {
@@ -280,7 +280,7 @@ ENTITY TileCursor {
                 play_sound(SFX_SLIDE);
 #endif
             }
-            if (key_pressed(ESC)) {
+            if (key_pressed(BUTTON_B)) {
                 if (grid_mode == 3) {
                     grid_mode = 4;
                 } else {
@@ -291,10 +291,10 @@ ENTITY TileCursor {
 #endif
             }
             tmp_btn = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_btn = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_btn = 1;
             }
             if (tmp_btn == 1) {
@@ -313,7 +313,7 @@ ENTITY TileCursor {
         if (game_state == STATE_PLAYING) {
             // Hold B (ESC) for clean full reference photo preview!
             tmp_v = show_hint;
-            if (key_down(ESC)) {
+            if (key_down(BUTTON_B)) {
                 show_hint = 1;
             } else {
                 show_hint = 0;
@@ -329,25 +329,25 @@ ENTITY TileCursor {
                     }
                     if (move_cd == 0) {
                         tmp_ok = 0;
-                        if (key_down(LEFT)) {
+                        if (key_down(BUTTON_LEFT)) {
                             if (cursor_col > 0) {
                                 cursor_col -= 1;
                                 tmp_ok = 1;
                             }
                         }
-                        if (key_down(RIGHT)) {
+                        if (key_down(BUTTON_RIGHT)) {
                             if (cursor_col < grid_mode - 1) {
                                 cursor_col += 1;
                                 tmp_ok = 1;
                             }
                         }
-                        if (key_down(UP)) {
+                        if (key_down(BUTTON_UP)) {
                             if (cursor_row > 0) {
                                 cursor_row -= 1;
                                 tmp_ok = 1;
                             }
                         }
-                        if (key_down(DOWN)) {
+                        if (key_down(BUTTON_DOWN)) {
                             if (cursor_row < grid_mode - 1) {
                                 cursor_row += 1;
                                 tmp_ok = 1;
@@ -357,10 +357,10 @@ ENTITY TileCursor {
                             move_cd = 9;
                         }
                     }
-                    if (key_pressed(FIRE)) {
+                    if (key_pressed(BUTTON_A)) {
                         call(puzzle_try_slide);
                     }
-                    if (key_pressed(ENTER)) {
+                    if (key_pressed(BUTTON_START)) {
                         // Start/Enter returns to Destination Selector
                         game_state = STATE_SELECT;
                         board_dirty = 1;
@@ -544,10 +544,10 @@ ENTITY TileCursor {
             draw_text("A:SIG.", 234, 148);
 #endif
             tmp_btn = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_btn = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_btn = 1;
             }
             if (state_timer <= 0) {
@@ -601,7 +601,7 @@ ENTITY TileCursor {
             draw_text("L/R:FOTO", 230, 144);
             draw_text("A:MENU", 230, 164);
 #endif
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 current_level -= 1;
                 if (current_level < 0) {
                     current_level = TOTAL_LEVELS - 1;
@@ -611,7 +611,7 @@ ENTITY TileCursor {
 #endif
                 board_dirty = 1;
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 current_level += 1;
                 if (current_level >= TOTAL_LEVELS) {
                     current_level = 0;
@@ -622,10 +622,10 @@ ENTITY TileCursor {
                 board_dirty = 1;
             }
             tmp_btn = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_btn = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_btn = 1;
             }
             if (tmp_btn == 1) {

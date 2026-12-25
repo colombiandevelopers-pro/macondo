@@ -55,8 +55,8 @@ def main():
         if asset.get('type') in (3, 4) and path.suffix.lower() in ('.png', '.bmp') and tile_png is None:
             tile_png = path
     ordered = sorted(maps.values(), key=lambda p: p.name)
-    if len(ordered) > 3 or (ordered and tile_png is None):
-        raise ValueError('SNES native level needs one to three Tiled maps and a PNG/BMP tileset')
+    if len(ordered) > 100 or (ordered and tile_png is None):
+        raise ValueError('SNES native level needs 1 to 100 Tiled maps and a PNG/BMP tileset')
     # The whole tileset is used: each Tiled cell draws its own tile (gid).
     image = read_pixels(tile_png) if tile_png else [[None] * 16 for _ in range(16)]
     columns = max(1, len(image[0]) // 16)
@@ -82,7 +82,47 @@ def main():
     tiles = [bytes(32)]
     lookup = {tiles[0]: 0}
     level_maps = []
-    for map_path in ordered:
+
+    def is_unscaled(path):
+        doc = json.loads(path.read_text(encoding='utf-8'))
+        return any(prop.get('name') == 'snes_unscaled' and prop.get('value') is True
+                   for prop in doc.get('properties', []))
+
+    # When every map asks for 1:1 rendering, the whole 640 px level is kept
+    # as 80 columns x 28 rows (column-major) and platform.c streams the
+    # columns into the 64-column BG ring while scrolling; sprites, text and
+    # the camera then use native 256x224 coordinates (identity scale tables).
+    full_width = bool(ordered) and all(is_unscaled(p) for p in ordered)
+    if full_width:
+        for map_path in ordered:
+            cells, _ = tiled_layer(map_path)
+            entries = []
+            for tx in range(80):
+                for ty in range(28):
+                    pixels = []
+                    for py in range(8):
+                        sy = ty * 8 + py
+                        row = []
+                        for px in range(8):
+                            sx = tx * 8 + px
+                            cell_x, cell_y = sx >> 4, sy >> 4
+                            value = 0
+                            if cell_y < 15 and cells[cell_y * 40 + cell_x]:
+                                value = tile_pixel(cells[cell_y * 40 + cell_x], sx & 15, sy & 15)
+                            row.append(value)
+                        pixels.append(row)
+                    encoded = encode_tile(pixels)
+                    index = lookup.get(encoded)
+                    if index is None:
+                        index = len(tiles)
+                        tiles.append(encoded)
+                        lookup[encoded] = index
+                    entries.append(index | (LEVEL_PALETTE << 10))
+            level_maps.append(entries)
+        ordered_scaled = []
+    else:
+        ordered_scaled = ordered
+    for map_path in ordered_scaled:
         cells, _ = tiled_layer(map_path)
         doc = json.loads(map_path.read_text(encoding='utf-8'))
         unscaled = any(prop.get('name') == 'snes_unscaled' and
@@ -118,6 +158,7 @@ def main():
         raise ValueError(f'SNES native level needs {len(tiles)} unique tiles; at most {MAX_TILES} fit in VRAM')
     if not level_maps:
         level_maps = [[0] * (64 * 32)]
+    map_words = 80 * 28 if full_width else 2048
     tile_bytes = b''.join(tiles)
 
     data = [f'const uint8_t macondo_snes_level_tiles[{len(tile_bytes)}] = {{']
@@ -125,14 +166,21 @@ def main():
         data.append('    ' + ', '.join(f'0x{b:02X}' for b in tile_bytes[offset:offset + 16]) + ',')
     data.append('};')
     for index, entries in enumerate(level_maps):
-        data.append(f'const uint16_t macondo_snes_level_map_{index}[2048] = {{')
-        for offset in range(0, 2048, 16):
+        data.append(f'const uint16_t macondo_snes_level_map_{index}[{map_words}] = {{')
+        for offset in range(0, map_words, 16):
             data.append('    ' + ', '.join(f'0x{v:04X}' for v in entries[offset:offset + 16]) + ',')
         data.append('};')
+    data.append(f'const uint16_t *const macondo_snes_level_maps[{len(level_maps)}] = {{')
+    data.append('    ' + ', '.join(f'macondo_snes_level_map_{i}' for i in range(len(level_maps))) + ',')
+    data.append('};')
     data.append('const uint16_t macondo_snes_level_palette[16] = {' + ', '.join(f'0x{v:04X}' for v in palette) + '};')
     # Virtual-to-screen coordinate tables avoid software division at runtime.
-    xs = [int(v * 4 / 5) for v in range(-32, 353)]
-    ys = [int(v * 14 / 15) for v in range(-32, 273)]
+    if full_width:
+        xs = list(range(-32, 353))
+        ys = list(range(-32, 273))
+    else:
+        xs = [int(v * 4 / 5) for v in range(-32, 353)]
+        ys = [int(v * 14 / 15) for v in range(-32, 273)]
     for name, values in (('x', xs), ('y', ys)):
         data.append(f'const int16_t macondo_snes_{name}_scale[{len(values)}] = {{')
         for offset in range(0, len(values), 16):
@@ -141,12 +189,13 @@ def main():
     header = ['#pragma once', '#include <stdint.h>',
               f'#define MACONDO_SNES_LEVEL_TILE_BYTES {len(tile_bytes)}',
               f'#define MACONDO_SNES_LEVEL_PALETTE {LEVEL_PALETTE}',
-              f'extern const uint8_t macondo_snes_level_tiles[{len(tile_bytes)}];',
-              'extern const uint16_t macondo_snes_level_map_0[2048];',
-              ('extern const uint16_t macondo_snes_level_map_1[2048];' if len(level_maps) > 1
-               else '#define macondo_snes_level_map_1 macondo_snes_level_map_0'),
-              ('extern const uint16_t macondo_snes_level_map_2[2048];' if len(level_maps) > 2
-               else f'#define macondo_snes_level_map_2 macondo_snes_level_map_{1 if len(level_maps) > 1 else 0}'),
+              f'#define MACONDO_SNES_LEVEL_MAP_COUNT {len(level_maps)}',
+              f'#define MACONDO_SNES_FULL_WIDTH {1 if full_width else 0}',
+              f'extern const uint8_t macondo_snes_level_tiles[{len(tile_bytes)}];']
+    for index in range(len(level_maps)):
+        header.append(f'extern const uint16_t macondo_snes_level_map_{index}[{map_words}];')
+    header += [
+              f'extern const uint16_t *const macondo_snes_level_maps[{len(level_maps)}];',
               'extern const uint16_t macondo_snes_level_palette[16];',
               'extern const int16_t macondo_snes_x_scale[385];',
               'extern const int16_t macondo_snes_y_scale[305];', '']

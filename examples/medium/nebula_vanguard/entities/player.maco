@@ -61,10 +61,10 @@ ENTITY Player {
                     tmp0 = PLAY_LEFT + 8;
                     tmp1 = PLAY_RIGHT - 8;
                 }
-                if (key_down(LEFT)) {
+                if (key_down(BUTTON_LEFT)) {
                     x -= PLAYER_SPEED;
                 }
-                if (key_down(RIGHT)) {
+                if (key_down(BUTTON_RIGHT)) {
                     x += PLAYER_SPEED;
                 }
                 if (x < tmp0) {
@@ -101,10 +101,10 @@ ENTITY Player {
                 // Fire only during active combat (game_state == 2)
                 if (game_state == 2) {
                     v1 = 0;
-                    if (key_pressed(FIRE)) {
+                    if (key_pressed(BUTTON_A)) {
                         v1 = 1;
                     }
-                    if (key_down(FIRE)) {
+                    if (key_down(BUTTON_A)) {
                         if (shot_cd == 0) {
                             v1 = 1;
                         }

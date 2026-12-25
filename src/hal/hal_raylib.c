@@ -63,8 +63,11 @@ static int script_tileset_columns;
 
 /* Static Tiled maps (ASSET tiled) rendered on the desktop with the same
    JSON/TSJ/tileset resources used by the native console exports. */
-#define HAL_MAX_TILED_MAPS 8
-#define HAL_TILED_MAX_CELLS 600
+/* Console exports use 40x15 maps; the desktop also accepts wider Tiled levels
+   (up to 255 columns) for desktop-only content. */
+#define HAL_MAX_TILED_MAPS 64
+#define HAL_TILED_MAX_COLUMNS 255
+#define HAL_TILED_MAX_CELLS (HAL_TILED_MAX_COLUMNS * 15)
 #define HAL_TILED_MAX_SOLID_IDS 1024
 typedef struct {
     bool loaded;
@@ -949,6 +952,8 @@ static void release_sprite(int id) {
     if (scroll_layer.active && scroll_layer.type == 1 && scroll_layer.id == id) scroll_layer.active = false;
 }
 
+static void load_controls_from_config(void);
+
 void hal_init(int16_t width, int16_t height, const char* title) {
     cleanup_orphan_music_temp_files();
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
@@ -973,6 +978,7 @@ void hal_init(int16_t width, int16_t height, const char* title) {
     active_font_id = 0;
     init_instancing();
     render_mode = HAL_RENDER_ATLAS;
+    load_controls_from_config();
 }
 
 void hal_raylib_profile(int16_t camera_y, int fps, int window_scale) {
@@ -1434,12 +1440,14 @@ bool hal_platform_solid(uint8_t map_id, int16_t world_x, int16_t world_y) {
         return script_map_solid[cell_y * script_map_width + cell_x] != 0;
     }
     /* A loaded Tiled map uses the console rule (plat_solid in the native
-       ports): the world is 640x240, outside it is solid except above the top. */
+       ports): the world is 640x240 (or as wide as a wider desktop map),
+       outside it is solid except above the top. */
     if (map_id < HAL_MAX_TILED_MAPS && map_id < tiled_map_count && tiled_maps[map_id].loaded) {
         const DesktopTiledMap* map = &tiled_maps[map_id];
         int cell_x, cell_y;
         uint16_t gid, id;
-        if (world_x < 0 || world_x >= 640 || world_y >= 240) return true;
+        int width_px = map->width > 40 ? map->width * 16 : 640;
+        if (world_x < 0 || world_x >= width_px || world_y >= 240) return true;
         if (world_y < 0) return false;
         cell_x = world_x >> 4;
         cell_y = world_y >> 4;
@@ -1862,10 +1870,15 @@ static void load_tiled_map(int slot, const char* path) {
 }
 
 /* Overlay patches drawn over the active Tiled level (-1 = not patched). */
-#define HAL_OVERLAY_W 40
+#define HAL_OVERLAY_W HAL_TILED_MAX_COLUMNS
 #define HAL_OVERLAY_H 15
 static int16_t overlay_cells[HAL_OVERLAY_W * HAL_OVERLAY_H];
 static bool overlay_any = false;
+
+int16_t hal_raylib_tiled_width(uint8_t level) {
+    if (level >= HAL_MAX_TILED_MAPS || level >= tiled_map_count || !tiled_maps[level].loaded) return 0;
+    return (int16_t)(tiled_maps[level].width * 16);
+}
 
 int16_t hal_raylib_tiled_cell(uint8_t level, int16_t tx, int16_t ty) {
     const DesktopTiledMap* map;
@@ -2004,31 +2017,196 @@ void hal_set_text_color(uint8_t color_id) {
     hal_text_color = color_id;
 }
 
+/* Customizable desktop keyboard bindings (loaded from [controls] in maco.config). */
+#define HAL_MAX_KEY_BINDINGS 4
+static int button_keys[HAL_KEY_COUNT][HAL_MAX_KEY_BINDINGS];
+static int button_key_count[HAL_KEY_COUNT];
+static bool button_keys_initialized = false;
+
+static void reset_default_controls(void) {
+    memset(button_keys, 0, sizeof(button_keys));
+    memset(button_key_count, 0, sizeof(button_key_count));
+    button_keys[HAL_KEY_LEFT][0]   = KEY_LEFT;         button_keys[HAL_KEY_LEFT][1]   = KEY_A;        button_key_count[HAL_KEY_LEFT]   = 2;
+    button_keys[HAL_KEY_RIGHT][0]  = KEY_RIGHT;        button_keys[HAL_KEY_RIGHT][1]  = KEY_D;        button_key_count[HAL_KEY_RIGHT]  = 2;
+    button_keys[HAL_KEY_UP][0]     = KEY_UP;           button_keys[HAL_KEY_UP][1]     = KEY_W;        button_key_count[HAL_KEY_UP]     = 2;
+    button_keys[HAL_KEY_DOWN][0]   = KEY_DOWN;         button_keys[HAL_KEY_DOWN][1]   = KEY_S;        button_key_count[HAL_KEY_DOWN]   = 2;
+    button_keys[HAL_KEY_FIRE][0]   = KEY_SPACE;        button_keys[HAL_KEY_FIRE][1]   = KEY_Z;        button_key_count[HAL_KEY_FIRE]   = 2;
+    button_keys[HAL_KEY_ESC][0]    = KEY_X;                                                           button_key_count[HAL_KEY_ESC]    = 1;
+    button_keys[HAL_KEY_ENTER][0]  = KEY_ENTER;        button_keys[HAL_KEY_ENTER][1]  = KEY_KP_ENTER; button_key_count[HAL_KEY_ENTER]  = 2;
+    button_keys[HAL_KEY_SELECT][0] = KEY_RIGHT_SHIFT;  button_keys[HAL_KEY_SELECT][1] = KEY_TAB;      button_key_count[HAL_KEY_SELECT] = 2;
+    button_keys[HAL_KEY_X][0]      = KEY_C;                                                           button_key_count[HAL_KEY_X]      = 1;
+    button_keys[HAL_KEY_Y][0]      = KEY_V;                                                           button_key_count[HAL_KEY_Y]      = 1;
+    button_keys[HAL_KEY_L][0]      = KEY_Q;                                                           button_key_count[HAL_KEY_L]      = 1;
+    button_keys[HAL_KEY_R][0]      = KEY_E;                                                           button_key_count[HAL_KEY_R]      = 1;
+    button_keys_initialized = true;
+}
+
+static bool str_eq_ci(const char* a, const char* b) {
+    while (*a && *b) {
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b)) return false;
+        a++; b++;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+static char* trim_ws(char* s) {
+    while (*s && isspace((unsigned char)*s)) s++;
+    size_t len = strlen(s);
+    while (len > 0 && isspace((unsigned char)s[len - 1])) s[--len] = '\0';
+    return s;
+}
+
+static int parse_raylib_key_name(const char* raw) {
+    if (!raw || !*raw) return 0;
+    if (raw[1] == '\0') {
+        unsigned char c = (unsigned char)tolower((unsigned char)raw[0]);
+        if (c >= 'a' && c <= 'z') return KEY_A + (int)(c - 'a');
+        if (c >= '0' && c <= '9') return KEY_ZERO + (int)(c - '0');
+    }
+    if (str_eq_ci(raw, "left")) return KEY_LEFT;
+    if (str_eq_ci(raw, "right")) return KEY_RIGHT;
+    if (str_eq_ci(raw, "up")) return KEY_UP;
+    if (str_eq_ci(raw, "down")) return KEY_DOWN;
+    if (str_eq_ci(raw, "space")) return KEY_SPACE;
+    if (str_eq_ci(raw, "enter") || str_eq_ci(raw, "return")) return KEY_ENTER;
+    if (str_eq_ci(raw, "kp_enter") || str_eq_ci(raw, "numpad_enter")) return KEY_KP_ENTER;
+    if (str_eq_ci(raw, "esc") || str_eq_ci(raw, "escape")) return KEY_ESCAPE;
+    if (str_eq_ci(raw, "tab")) return KEY_TAB;
+    if (str_eq_ci(raw, "backspace")) return KEY_BACKSPACE;
+    if (str_eq_ci(raw, "shift") || str_eq_ci(raw, "lshift") || str_eq_ci(raw, "left_shift")) return KEY_LEFT_SHIFT;
+    if (str_eq_ci(raw, "rshift") || str_eq_ci(raw, "right_shift")) return KEY_RIGHT_SHIFT;
+    if (str_eq_ci(raw, "ctrl") || str_eq_ci(raw, "lctrl") || str_eq_ci(raw, "left_ctrl")) return KEY_LEFT_CONTROL;
+    if (str_eq_ci(raw, "rctrl") || str_eq_ci(raw, "right_ctrl")) return KEY_RIGHT_CONTROL;
+    if (str_eq_ci(raw, "alt") || str_eq_ci(raw, "lalt") || str_eq_ci(raw, "left_alt")) return KEY_LEFT_ALT;
+    if (str_eq_ci(raw, "ralt") || str_eq_ci(raw, "right_alt")) return KEY_RIGHT_ALT;
+    if ((raw[0] == 'f' || raw[0] == 'F') && isdigit((unsigned char)raw[1])) {
+        int n = atoi(raw + 1);
+        if (n >= 1 && n <= 12) return KEY_F1 + (n - 1);
+    }
+    char* end = NULL;
+    long code = strtol(raw, &end, 10);
+    if (end && end != raw && *end == '\0' && code > 0 && code < 400) return (int)code;
+    return 0;
+}
+
+static int parse_control_button(const char* name) {
+    if (str_eq_ci(name, "BUTTON_LEFT")   || str_eq_ci(name, "LEFT"))   return HAL_KEY_LEFT;
+    if (str_eq_ci(name, "BUTTON_RIGHT")  || str_eq_ci(name, "RIGHT"))  return HAL_KEY_RIGHT;
+    if (str_eq_ci(name, "BUTTON_UP")     || str_eq_ci(name, "UP"))     return HAL_KEY_UP;
+    if (str_eq_ci(name, "BUTTON_DOWN")   || str_eq_ci(name, "DOWN"))   return HAL_KEY_DOWN;
+    if (str_eq_ci(name, "BUTTON_A")      || str_eq_ci(name, "BUTTON_FIRE")  || str_eq_ci(name, "FIRE"))  return HAL_KEY_FIRE;
+    if (str_eq_ci(name, "BUTTON_B")      || str_eq_ci(name, "BUTTON_ESC")   || str_eq_ci(name, "ESC"))   return HAL_KEY_ESC;
+    if (str_eq_ci(name, "BUTTON_START")  || str_eq_ci(name, "BUTTON_ENTER") || str_eq_ci(name, "ENTER")) return HAL_KEY_ENTER;
+    if (str_eq_ci(name, "BUTTON_SELECT") || str_eq_ci(name, "SELECT")) return HAL_KEY_SELECT;
+    if (str_eq_ci(name, "BUTTON_X")) return HAL_KEY_X;
+    if (str_eq_ci(name, "BUTTON_Y")) return HAL_KEY_Y;
+    if (str_eq_ci(name, "BUTTON_L")) return HAL_KEY_L;
+    if (str_eq_ci(name, "BUTTON_R")) return HAL_KEY_R;
+    return -1;
+}
+
+static FILE* open_controls_config(void) {
+    FILE* f = fopen("maco.config", "rb");
+    if (f) return f;
+    char candidate[HAL_RESOURCE_PATH];
+    if (resource_base[0]) {
+        if (snprintf(candidate, sizeof(candidate), "%smaco.config", resource_base) < (int)sizeof(candidate)) {
+            f = fopen(candidate, "rb");
+            if (f) return f;
+        }
+    }
+#ifdef _WIN32
+    char exe[MAX_PATH];
+    DWORD len = GetModuleFileNameA(NULL, exe, MAX_PATH);
+    if (len > 0 && len < MAX_PATH) {
+        char* slash = strrchr(exe, '\\');
+        if (!slash) slash = strrchr(exe, '/');
+        if (slash) {
+            slash[1] = '\0';
+            if (snprintf(candidate, sizeof(candidate), "%smaco.config", exe) < (int)sizeof(candidate)) {
+                f = fopen(candidate, "rb");
+                if (f) return f;
+            }
+        }
+    }
+#else
+    char exe[HAL_RESOURCE_PATH];
+    ssize_t len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (len > 0) {
+        exe[len] = '\0';
+        char* slash = strrchr(exe, '/');
+        if (slash) {
+            slash[1] = '\0';
+            if (snprintf(candidate, sizeof(candidate), "%smaco.config", exe) < (int)sizeof(candidate)) {
+                f = fopen(candidate, "rb");
+                if (f) return f;
+            }
+        }
+    }
+#endif
+    return NULL;
+}
+
+static void load_controls_from_config(void) {
+    reset_default_controls();
+    FILE* f = open_controls_config();
+    if (!f) return;
+    char line[512];
+    bool in_controls = false;
+    while (fgets(line, sizeof(line), f)) {
+        char* s = trim_ws(line);
+        if (!*s || *s == '#' || *s == ';') continue;
+        if (*s == '[') {
+            char* end = strchr(s, ']');
+            if (!end) continue;
+            *end = '\0';
+            in_controls = str_eq_ci(trim_ws(s + 1), "controls");
+            continue;
+        }
+        if (!in_controls) continue;
+        char* eq = strchr(s, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        int btn = parse_control_button(trim_ws(s));
+        if (btn < 0 || btn >= HAL_KEY_COUNT) continue;
+        int parsed[HAL_MAX_KEY_BINDINGS];
+        int count = 0;
+        char* val = trim_ws(eq + 1);
+        while (*val && count < HAL_MAX_KEY_BINDINGS) {
+            char* comma = strchr(val, ',');
+            if (comma) *comma = '\0';
+            int code = parse_raylib_key_name(trim_ws(val));
+            if (code > 0) parsed[count++] = code;
+            if (!comma) break;
+            val = comma + 1;
+        }
+        if (count > 0) {
+            for (int i = 0; i < count; i++) button_keys[btn][i] = parsed[i];
+            button_key_count[btn] = count;
+        }
+    }
+    fclose(f);
+}
+
 /* Alt+Enter toggles fullscreen and must not reach the game as ENTER. */
 static bool alt_held(void) { return IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT); }
 
 bool hal_key_down(HalKey key) {
-    switch (key) {
-        case HAL_KEY_LEFT:  return IsKeyDown(KEY_LEFT)  || IsKeyDown(KEY_A);
-        case HAL_KEY_RIGHT: return IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D);
-        case HAL_KEY_UP:    return IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W);
-        case HAL_KEY_DOWN:  return IsKeyDown(KEY_DOWN)  || IsKeyDown(KEY_S);
-        case HAL_KEY_FIRE:  return IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_Z);
-        case HAL_KEY_ESC:   return IsKeyDown(KEY_X);
-        case HAL_KEY_ENTER: return !alt_held() && (IsKeyDown(KEY_ENTER) || IsKeyDown(KEY_KP_ENTER));
-        default: return false;
+    if (key < 0 || key >= HAL_KEY_COUNT) return false;
+    if (!button_keys_initialized) load_controls_from_config();
+    if (key == HAL_KEY_ENTER && alt_held()) return false;
+    for (int i = 0; i < button_key_count[key]; i++) {
+        if (IsKeyDown(button_keys[key][i])) return true;
     }
+    return false;
 }
 
 bool hal_key_pressed(HalKey key) {
-    switch (key) {
-        case HAL_KEY_LEFT:  return IsKeyPressed(KEY_LEFT)  || IsKeyPressed(KEY_A);
-        case HAL_KEY_RIGHT: return IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D);
-        case HAL_KEY_UP:    return IsKeyPressed(KEY_UP)    || IsKeyPressed(KEY_W);
-        case HAL_KEY_DOWN:  return IsKeyPressed(KEY_DOWN)  || IsKeyPressed(KEY_S);
-        case HAL_KEY_FIRE:  return IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_Z);
-        case HAL_KEY_ESC:   return IsKeyPressed(KEY_X);
-        case HAL_KEY_ENTER: return !alt_held() && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER));
-        default: return false;
+    if (key < 0 || key >= HAL_KEY_COUNT) return false;
+    if (!button_keys_initialized) load_controls_from_config();
+    if (key == HAL_KEY_ENTER && alt_held()) return false;
+    for (int i = 0; i < button_key_count[key]; i++) {
+        if (IsKeyPressed(button_keys[key][i])) return true;
     }
+    return false;
 }

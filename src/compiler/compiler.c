@@ -165,13 +165,23 @@ static uint8_t parse_asset_type(const char* kind) {
 }
 
 static int parse_key(const char* name) {
-    if (strcmp(name, "LEFT") == 0) return 0;
-    if (strcmp(name, "RIGHT") == 0) return 1;
-    if (strcmp(name, "UP") == 0) return 2;
-    if (strcmp(name, "DOWN") == 0) return 3;
-    if (strcmp(name, "FIRE") == 0 || strcmp(name, "SPACE") == 0) return 4;
-    if (strcmp(name, "ESC") == 0) return 5;
-    if (strcmp(name, "ENTER") == 0) return 6;
+    char key[32];
+    size_t i = 0;
+    while (*name && isspace((unsigned char)*name)) name++;
+    while (*name && i + 1 < sizeof(key) && !isspace((unsigned char)*name)) key[i++] = *name++;
+    key[i] = '\0';
+    if (strcmp(key, "LEFT") == 0 || strcmp(key, "BUTTON_LEFT") == 0 || strcmp(key, "0") == 0) return 0;
+    if (strcmp(key, "RIGHT") == 0 || strcmp(key, "BUTTON_RIGHT") == 0 || strcmp(key, "1") == 0) return 1;
+    if (strcmp(key, "UP") == 0 || strcmp(key, "BUTTON_UP") == 0 || strcmp(key, "2") == 0) return 2;
+    if (strcmp(key, "DOWN") == 0 || strcmp(key, "BUTTON_DOWN") == 0 || strcmp(key, "3") == 0) return 3;
+    if (strcmp(key, "FIRE") == 0 || strcmp(key, "SPACE") == 0 || strcmp(key, "BUTTON_A") == 0 || strcmp(key, "4") == 0) return 4;
+    if (strcmp(key, "ESC") == 0 || strcmp(key, "BUTTON_B") == 0 || strcmp(key, "5") == 0) return 5;
+    if (strcmp(key, "ENTER") == 0 || strcmp(key, "BUTTON_START") == 0 || strcmp(key, "6") == 0) return 6;
+    if (strcmp(key, "SELECT") == 0 || strcmp(key, "BUTTON_SELECT") == 0 || strcmp(key, "7") == 0) return 7;
+    if (strcmp(key, "BUTTON_X") == 0 || strcmp(key, "8") == 0) return 8;
+    if (strcmp(key, "BUTTON_Y") == 0 || strcmp(key, "9") == 0) return 9;
+    if (strcmp(key, "BUTTON_L") == 0 || strcmp(key, "10") == 0) return 10;
+    if (strcmp(key, "BUTTON_R") == 0 || strcmp(key, "11") == 0) return 11;
     return 0;
 }
 

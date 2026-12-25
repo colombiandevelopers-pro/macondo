@@ -119,7 +119,7 @@ ENTITY Node {
             }
             if (collision(Player)) {
                 near_node = v0 + 1;
-                if (key_pressed(UP)) {
+                if (key_pressed(BUTTON_UP)) {
                     selected_level = v0;
                     node_request = 1;
                     play_sound(SFX_COIN);

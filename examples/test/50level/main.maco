@@ -1,0 +1,406 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM
+// ============================================================================
+// SIR WHISKERS: PAW QUEST
+// Original 8-bit platformer that plays like Super Mario Bros. (1985):
+// SMB1 movement physics, stomps, kickable shells, ? blocks, breakable bricks,
+// power-ups, fireballs, pits, flagpole and castle, 5 worlds x 10 stages
+// played in order 1-1, 1-2 ... 5-10.  One .maco for NES, SNES, GB and NGPC.
+//
+// Architecture (same as examples/medium/brickbound): a single Runtime entity
+// is the engine's camera actor (type 0); every actor lives in arrays and is
+// drawn with draw_sprite.  Enemies and ? block contents come from invisible
+// marker tiles in rows 0..2 of each Tiled map (see tools/generate_levels.py).
+// ============================================================================
+#include "config/constants.maco"
+#include "config/state.maco"
+
+#include "config/sprite_ids.maco"
+#include "config/assets.maco"
+
+// ---- 50 stages: world W stage S is level (W - 1) * 10 + S ----------------
+// Ports that prerender every map as a 640x240 bitmap, or that have a flat
+// 64 KiB address space, cannot hold 50 maps.  SW_LITE_MAPS keeps the 50
+// stages and their order, but worlds 2-5 replay the ten world-1 layouts.
+#define SW_LITE_BITMAP (MACONDO_MSDOS || MACONDO_N64 || MACONDO_NEOGEO || MACONDO_NEOGEOCD || MACONDO_CD32 || MACONDO_GP32 || MACONDO_ARCHIMEDES || MACONDO_PC98 || MACONDO_SUPRACAN)
+#define SW_LITE_FLAT (MACONDO_CPC || MACONDO_ZX || MACONDO_ATARI8 || MACONDO_ATARI5200 || MACONDO_LYNX || MACONDO_ATARI7800 || MACONDO_PLUS4 || MACONDO_ORIC || MACONDO_SVISION || MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65)
+#define SW_LITE_ROM (MACONDO_PCE || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_MSX2 || MACONDO_BBC || MACONDO_VIC20 || MACONDO_APPLE2 || MACONDO_X16 || MACONDO_DRAGON || MACONDO_THOMSON)
+#define SW_LITE_MAPS (SW_LITE_BITMAP || SW_LITE_FLAT || SW_LITE_ROM)
+#define MAP_LEVEL_01 101
+#define MAP_LEVEL_02 102
+#define MAP_LEVEL_03 103
+#define MAP_LEVEL_04 104
+#define MAP_LEVEL_05 105
+#define MAP_LEVEL_06 106
+#define MAP_LEVEL_07 107
+#define MAP_LEVEL_08 108
+#define MAP_LEVEL_09 109
+#define MAP_LEVEL_10 110
+#if SW_LITE_MAPS
+#define MAP_LEVEL_11 101
+#define MAP_LEVEL_12 102
+#define MAP_LEVEL_13 103
+#define MAP_LEVEL_14 104
+#define MAP_LEVEL_15 105
+#define MAP_LEVEL_16 106
+#define MAP_LEVEL_17 107
+#define MAP_LEVEL_18 108
+#define MAP_LEVEL_19 109
+#define MAP_LEVEL_20 110
+#define MAP_LEVEL_21 101
+#define MAP_LEVEL_22 102
+#define MAP_LEVEL_23 103
+#define MAP_LEVEL_24 104
+#define MAP_LEVEL_25 105
+#define MAP_LEVEL_26 106
+#define MAP_LEVEL_27 107
+#define MAP_LEVEL_28 108
+#define MAP_LEVEL_29 109
+#define MAP_LEVEL_30 110
+#define MAP_LEVEL_31 101
+#define MAP_LEVEL_32 102
+#define MAP_LEVEL_33 103
+#define MAP_LEVEL_34 104
+#define MAP_LEVEL_35 105
+#define MAP_LEVEL_36 106
+#define MAP_LEVEL_37 107
+#define MAP_LEVEL_38 108
+#define MAP_LEVEL_39 109
+#define MAP_LEVEL_40 110
+#define MAP_LEVEL_41 101
+#define MAP_LEVEL_42 102
+#define MAP_LEVEL_43 103
+#define MAP_LEVEL_44 104
+#define MAP_LEVEL_45 105
+#define MAP_LEVEL_46 106
+#define MAP_LEVEL_47 107
+#define MAP_LEVEL_48 108
+#define MAP_LEVEL_49 109
+#define MAP_LEVEL_50 110
+#else
+#define MAP_LEVEL_11 111
+#define MAP_LEVEL_12 112
+#define MAP_LEVEL_13 113
+#define MAP_LEVEL_14 114
+#define MAP_LEVEL_15 115
+#define MAP_LEVEL_16 116
+#define MAP_LEVEL_17 117
+#define MAP_LEVEL_18 118
+#define MAP_LEVEL_19 119
+#define MAP_LEVEL_20 120
+#define MAP_LEVEL_21 121
+#define MAP_LEVEL_22 122
+#define MAP_LEVEL_23 123
+#define MAP_LEVEL_24 124
+#define MAP_LEVEL_25 125
+#define MAP_LEVEL_26 126
+#define MAP_LEVEL_27 127
+#define MAP_LEVEL_28 128
+#define MAP_LEVEL_29 129
+#define MAP_LEVEL_30 130
+#define MAP_LEVEL_31 131
+#define MAP_LEVEL_32 132
+#define MAP_LEVEL_33 133
+#define MAP_LEVEL_34 134
+#define MAP_LEVEL_35 135
+#define MAP_LEVEL_36 136
+#define MAP_LEVEL_37 137
+#define MAP_LEVEL_38 138
+#define MAP_LEVEL_39 139
+#define MAP_LEVEL_40 140
+#define MAP_LEVEL_41 141
+#define MAP_LEVEL_42 142
+#define MAP_LEVEL_43 143
+#define MAP_LEVEL_44 144
+#define MAP_LEVEL_45 145
+#define MAP_LEVEL_46 146
+#define MAP_LEVEL_47 147
+#define MAP_LEVEL_48 148
+#define MAP_LEVEL_49 149
+#define MAP_LEVEL_50 150
+#endif
+#if SW_WIDE
+// Desktop: SMB1-length maps (180-250 columns, tools/generate_levels.py).
+ASSET tiled MAP_LEVEL_01 "levels_wide/world1/level_01.json";
+ASSET tiled MAP_LEVEL_02 "levels_wide/world1/level_02.json";
+ASSET tiled MAP_LEVEL_03 "levels_wide/world1/level_03.json";
+ASSET tiled MAP_LEVEL_04 "levels_wide/world1/level_04.json";
+ASSET tiled MAP_LEVEL_05 "levels_wide/world1/level_05.json";
+ASSET tiled MAP_LEVEL_06 "levels_wide/world1/level_06.json";
+ASSET tiled MAP_LEVEL_07 "levels_wide/world1/level_07.json";
+ASSET tiled MAP_LEVEL_08 "levels_wide/world1/level_08.json";
+ASSET tiled MAP_LEVEL_09 "levels_wide/world1/level_09.json";
+ASSET tiled MAP_LEVEL_10 "levels_wide/world1/level_10.json";
+ASSET tiled MAP_LEVEL_11 "levels_wide/world2/level_11.json";
+ASSET tiled MAP_LEVEL_12 "levels_wide/world2/level_12.json";
+ASSET tiled MAP_LEVEL_13 "levels_wide/world2/level_13.json";
+ASSET tiled MAP_LEVEL_14 "levels_wide/world2/level_14.json";
+ASSET tiled MAP_LEVEL_15 "levels_wide/world2/level_15.json";
+ASSET tiled MAP_LEVEL_16 "levels_wide/world2/level_16.json";
+ASSET tiled MAP_LEVEL_17 "levels_wide/world2/level_17.json";
+ASSET tiled MAP_LEVEL_18 "levels_wide/world2/level_18.json";
+ASSET tiled MAP_LEVEL_19 "levels_wide/world2/level_19.json";
+ASSET tiled MAP_LEVEL_20 "levels_wide/world2/level_20.json";
+ASSET tiled MAP_LEVEL_21 "levels_wide/world3/level_21.json";
+ASSET tiled MAP_LEVEL_22 "levels_wide/world3/level_22.json";
+ASSET tiled MAP_LEVEL_23 "levels_wide/world3/level_23.json";
+ASSET tiled MAP_LEVEL_24 "levels_wide/world3/level_24.json";
+ASSET tiled MAP_LEVEL_25 "levels_wide/world3/level_25.json";
+ASSET tiled MAP_LEVEL_26 "levels_wide/world3/level_26.json";
+ASSET tiled MAP_LEVEL_27 "levels_wide/world3/level_27.json";
+ASSET tiled MAP_LEVEL_28 "levels_wide/world3/level_28.json";
+ASSET tiled MAP_LEVEL_29 "levels_wide/world3/level_29.json";
+ASSET tiled MAP_LEVEL_30 "levels_wide/world3/level_30.json";
+ASSET tiled MAP_LEVEL_31 "levels_wide/world4/level_31.json";
+ASSET tiled MAP_LEVEL_32 "levels_wide/world4/level_32.json";
+ASSET tiled MAP_LEVEL_33 "levels_wide/world4/level_33.json";
+ASSET tiled MAP_LEVEL_34 "levels_wide/world4/level_34.json";
+ASSET tiled MAP_LEVEL_35 "levels_wide/world4/level_35.json";
+ASSET tiled MAP_LEVEL_36 "levels_wide/world4/level_36.json";
+ASSET tiled MAP_LEVEL_37 "levels_wide/world4/level_37.json";
+ASSET tiled MAP_LEVEL_38 "levels_wide/world4/level_38.json";
+ASSET tiled MAP_LEVEL_39 "levels_wide/world4/level_39.json";
+ASSET tiled MAP_LEVEL_40 "levels_wide/world4/level_40.json";
+ASSET tiled MAP_LEVEL_41 "levels_wide/world5/level_41.json";
+ASSET tiled MAP_LEVEL_42 "levels_wide/world5/level_42.json";
+ASSET tiled MAP_LEVEL_43 "levels_wide/world5/level_43.json";
+ASSET tiled MAP_LEVEL_44 "levels_wide/world5/level_44.json";
+ASSET tiled MAP_LEVEL_45 "levels_wide/world5/level_45.json";
+ASSET tiled MAP_LEVEL_46 "levels_wide/world5/level_46.json";
+ASSET tiled MAP_LEVEL_47 "levels_wide/world5/level_47.json";
+ASSET tiled MAP_LEVEL_48 "levels_wide/world5/level_48.json";
+ASSET tiled MAP_LEVEL_49 "levels_wide/world5/level_49.json";
+ASSET tiled MAP_LEVEL_50 "levels_wide/world5/level_50.json";
+#else
+ASSET tiled MAP_LEVEL_01 "levels/world1/level_01.json";
+ASSET tiled MAP_LEVEL_02 "levels/world1/level_02.json";
+ASSET tiled MAP_LEVEL_03 "levels/world1/level_03.json";
+ASSET tiled MAP_LEVEL_04 "levels/world1/level_04.json";
+ASSET tiled MAP_LEVEL_05 "levels/world1/level_05.json";
+ASSET tiled MAP_LEVEL_06 "levels/world1/level_06.json";
+ASSET tiled MAP_LEVEL_07 "levels/world1/level_07.json";
+ASSET tiled MAP_LEVEL_08 "levels/world1/level_08.json";
+ASSET tiled MAP_LEVEL_09 "levels/world1/level_09.json";
+ASSET tiled MAP_LEVEL_10 "levels/world1/level_10.json";
+#if !SW_LITE_MAPS
+ASSET tiled MAP_LEVEL_11 "levels/world2/level_11.json";
+ASSET tiled MAP_LEVEL_12 "levels/world2/level_12.json";
+ASSET tiled MAP_LEVEL_13 "levels/world2/level_13.json";
+ASSET tiled MAP_LEVEL_14 "levels/world2/level_14.json";
+ASSET tiled MAP_LEVEL_15 "levels/world2/level_15.json";
+ASSET tiled MAP_LEVEL_16 "levels/world2/level_16.json";
+ASSET tiled MAP_LEVEL_17 "levels/world2/level_17.json";
+ASSET tiled MAP_LEVEL_18 "levels/world2/level_18.json";
+ASSET tiled MAP_LEVEL_19 "levels/world2/level_19.json";
+ASSET tiled MAP_LEVEL_20 "levels/world2/level_20.json";
+ASSET tiled MAP_LEVEL_21 "levels/world3/level_21.json";
+ASSET tiled MAP_LEVEL_22 "levels/world3/level_22.json";
+ASSET tiled MAP_LEVEL_23 "levels/world3/level_23.json";
+ASSET tiled MAP_LEVEL_24 "levels/world3/level_24.json";
+ASSET tiled MAP_LEVEL_25 "levels/world3/level_25.json";
+ASSET tiled MAP_LEVEL_26 "levels/world3/level_26.json";
+ASSET tiled MAP_LEVEL_27 "levels/world3/level_27.json";
+ASSET tiled MAP_LEVEL_28 "levels/world3/level_28.json";
+ASSET tiled MAP_LEVEL_29 "levels/world3/level_29.json";
+ASSET tiled MAP_LEVEL_30 "levels/world3/level_30.json";
+ASSET tiled MAP_LEVEL_31 "levels/world4/level_31.json";
+ASSET tiled MAP_LEVEL_32 "levels/world4/level_32.json";
+ASSET tiled MAP_LEVEL_33 "levels/world4/level_33.json";
+ASSET tiled MAP_LEVEL_34 "levels/world4/level_34.json";
+ASSET tiled MAP_LEVEL_35 "levels/world4/level_35.json";
+ASSET tiled MAP_LEVEL_36 "levels/world4/level_36.json";
+ASSET tiled MAP_LEVEL_37 "levels/world4/level_37.json";
+ASSET tiled MAP_LEVEL_38 "levels/world4/level_38.json";
+ASSET tiled MAP_LEVEL_39 "levels/world4/level_39.json";
+ASSET tiled MAP_LEVEL_40 "levels/world4/level_40.json";
+ASSET tiled MAP_LEVEL_41 "levels/world5/level_41.json";
+ASSET tiled MAP_LEVEL_42 "levels/world5/level_42.json";
+ASSET tiled MAP_LEVEL_43 "levels/world5/level_43.json";
+ASSET tiled MAP_LEVEL_44 "levels/world5/level_44.json";
+ASSET tiled MAP_LEVEL_45 "levels/world5/level_45.json";
+ASSET tiled MAP_LEVEL_46 "levels/world5/level_46.json";
+ASSET tiled MAP_LEVEL_47 "levels/world5/level_47.json";
+ASSET tiled MAP_LEVEL_48 "levels/world5/level_48.json";
+ASSET tiled MAP_LEVEL_49 "levels/world5/level_49.json";
+ASSET tiled MAP_LEVEL_50 "levels/world5/level_50.json";
+#endif
+#endif
+
+#if MACONDO_LOW_RESOURCE
+// Tone audio for the small native ports (NES, SNES, GB, NGPC, ...).
+ASSET music MUSIC_MEADOW "assets/audio/music_meadow.m8t";
+ASSET sound SFX_PAW "assets/audio/sfx_paw.m8t";
+#else
+ASSET music MUSIC_MEADOW "assets/audio/music_meadow.wav";
+ASSET sound SFX_PAW "assets/audio/sfx_paw.wav";
+#endif
+
+#include "config/levels_data.maco"
+#include "modules/physics.maco"
+#include "modules/level.maco"
+#include "modules/player.maco"
+#include "modules/enemies.maco"
+#include "modules/items.maco"
+#include "modules/render.maco"
+
+FUNCTION new_game() {
+    score = 0;
+    coins = 0;
+    lives = START_LIVES;
+    level = 1;
+    pl_power = POWER_SMALL;
+    game_state = GS_INTRO;
+    state_timer = 0;
+}
+
+ENTITY Runtime {
+    ON_CREATE {
+        graph = 0;
+        x = VIEW_HALF;
+        y = 200;
+    }
+
+    ON_UPDATE {
+        anim += 1;
+        if (game_state == GS_TITLE) {
+            draw_text("SIR WHISKERS", TX_COL4, TY_MSG);
+            draw_text("PAW QUEST", TX_COL5, TY_MSG2);
+            draw_text("PRESS START", TX_COL4, TY_MSG3);
+            if (key_pressed(ENTER)) {
+                call(new_game);
+                clear_tilemap();
+            }
+        }
+        if (game_state == GS_INTRO) {
+            // "WORLD 1-2" card with the remaining lives, as in SMB1.
+            state_timer += 1;
+            call(set_world_stage);
+            draw_text("WORLD", TX_COL4, TY_MSG);
+            draw_var(world_n, TX_COL10, TY_MSG);
+            draw_text("-", TX_COL11, TY_MSG);
+            draw_var(stage_n, TX_COL12, TY_MSG);
+            draw_text("x", TX_COL10, TY_MSG2);
+            draw_var(lives, TX_COL11, TY_MSG2);
+            if (state_timer >= INTRO_FRAMES) {
+                call(start_level);
+                game_state = GS_PLAY;
+                play_music(MUSIC_MEADOW);
+            }
+        }
+        if (game_state == GS_PLAY) {
+            if (key_pressed(ENTER)) {
+                paused = 1 - paused;
+            }
+            if (paused == 0) {
+                frame_counter += 1;
+                if (frame_counter >= TICK_FRAMES) {
+                    frame_counter = 0;
+                    if (time_left > 0) {
+                        time_left -= 1;
+                    }
+                    if (time_left == 0) {
+                        call(kill_player);
+                    }
+                }
+                if (pl_invuln > 0) {
+                    pl_invuln -= 1;
+                }
+                if (bump_timer > 0) {
+                    bump_timer -= 1;
+                    if (bump_timer == 0) {
+                        call(finish_bump);
+                    }
+                }
+                if (coin_t > 0) {
+                    coin_t -= 1;
+                }
+                call(update_player);
+                if (game_state == GS_PLAY) {
+#if PERF_MODE != 3
+                    call(update_enemies);
+#endif
+                    call(update_powerup);
+                    call(update_fireballs);
+                    call(update_debris);
+                    call(scan_spawns);
+                }
+#if SW_WIDE
+                call(rebase_world);
+#endif
+            }
+        }
+        if (game_state == GS_DYING) {
+            call(update_dying);
+        }
+        if (game_state == GS_CLEAR) {
+            call(update_clear);
+#if SW_WIDE
+            call(rebase_world);
+#endif
+        }
+        if ((game_state == GS_PLAY) | (game_state == GS_DYING) | (game_state == GS_CLEAR)) {
+#if PERF_MODE != 2
+            call(render_scene);
+#endif
+#if PERF_MODE != 1
+            // HUD: score (x10), coins, world-stage, time.
+            draw_var(score, TX_SCORE, TY_HUD);
+            tmp_a = TX_SCORE + CW;
+            if (score > 9) {
+                tmp_a = TX_SCORE + CW * 2;
+            }
+            if (score > 99) {
+                tmp_a = TX_SCORE + CW * 3;
+            }
+            if (score > 999) {
+                tmp_a = TX_SCORE + CW * 4;
+            }
+            if (score > 9999) {
+                tmp_a = TX_SCORE + CW * 5;
+            }
+            draw_text("0", tmp_a, TY_HUD);
+            draw_text("x", TX_COINX, TY_HUD);
+            draw_var(coins, TX_COINS, TY_HUD);
+            draw_var(world_n, TX_WORLD, TY_HUD);
+            draw_text("-", TX_DASH, TY_HUD);
+            draw_var(stage_n, TX_STAGE, TY_HUD);
+            draw_var(time_left, TX_TIME, TY_HUD);
+#else
+            draw_var(time_left, TX_TIME, TY_HUD);
+#endif
+        }
+        if (game_state == GS_OVER) {
+            draw_text("GAME OVER", TX_COL5, TY_MSG);
+            draw_text("PRESS START", TX_COL4, TY_MSG2);
+            if (key_pressed(ENTER)) {
+                game_state = GS_TITLE;
+                level = 1;
+                call(apply_level_map);
+            }
+        }
+        if (game_state == GS_WIN) {
+            draw_text("KINGDOM SAVED", TX_COL4, TY_MSG2);
+            draw_text("PRESS START", TX_COL4, TY_MSG3);
+            if (key_pressed(ENTER)) {
+                game_state = GS_TITLE;
+                level = 1;
+                call(apply_level_map);
+            }
+        }
+#if SW_WIDE
+        x = camera_x + (org_t << 4) + VIEW_HALF;
+#else
+        x = camera_x + VIEW_HALF;
+#endif
+        y = 200;
+    }
+}
+
+WORLD {
+    set_fade_color(92, 148, 252);
+    set_tilemap(MAP_LEVEL_01);
+    spawn(Runtime, 0, 0);
+}
+#else
+#include "../../common/fallback_scene.maco"
+#endif

@@ -42,7 +42,7 @@ graph = SPR_FLIPPER_L_DOWN;
 ON_UPDATE {
 if (game_state == STATE_PLAYING) {
 tmp_a = 0;
-if (key_down(LEFT)) {
+if (key_down(BUTTON_LEFT)) {
 tmp_a = 1;
 }
 if (tmp_a == 1) {
@@ -78,13 +78,13 @@ graph = SPR_FLIPPER_R_DOWN;
 ON_UPDATE {
 if (game_state == STATE_PLAYING) {
 tmp_a = 0;
-if (key_down(RIGHT)) {
+if (key_down(BUTTON_RIGHT)) {
 tmp_a = 1;
 }
-if (key_down(FIRE)) {
+if (key_down(BUTTON_A)) {
 tmp_a = 1;
 }
-if (key_down(ESC)) {
+if (key_down(BUTTON_B)) {
 tmp_a = 1;
 }
 if (tmp_a == 1) {
@@ -157,10 +157,10 @@ if (game_state == STATE_PLAYING) {
 if (scene == SCENE_B) {
 if (ball_in_lane != 0) {
 tmp_a = 0;
-if (key_down(FIRE)) {
+if (key_down(BUTTON_A)) {
 tmp_a = 1;
 }
-if (key_down(DOWN)) {
+if (key_down(BUTTON_DOWN)) {
 tmp_a = 1;
 }
 if (tmp_a == 1) {
@@ -336,10 +336,10 @@ ON_UPDATE {
 if (game_state == STATE_PLAYING) {
 if (scene == SCENE_C) {
 graph = SPR_BONUS_PLAYER;
-if (key_down(LEFT)) {
+if (key_down(BUTTON_LEFT)) {
 player_x -= C_PLAYER_SPEED;
 }
-if (key_down(RIGHT)) {
+if (key_down(BUTTON_RIGHT)) {
 player_x += C_PLAYER_SPEED;
 }
 if (player_x < C_PLAYER_XMIN) {

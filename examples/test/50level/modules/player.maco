@@ -1,0 +1,399 @@
+// Sir Whiskers: SMB1 movement (walk/run acceleration, skid, air momentum,
+// variable jump with run-dependent height), power-ups, fireballs, damage,
+// pits, flagpole and the castle door.  A = jump (FIRE), B = run/fire (ESC).
+
+FUNCTION kill_player() {
+    if (game_state != GS_PLAY) {
+        return;
+    }
+    game_state = GS_DYING;
+    state_timer = 0;
+    pl_power = POWER_SMALL;
+    pl_vx = 0;
+    pl_vy = 0;
+    stop_music();
+    play_sound(SFX_PAW);
+}
+
+FUNCTION damage_player() {
+    if (pl_invuln > 0) {
+        return;
+    }
+    if (pl_power != POWER_SMALL) {
+        pl_power = POWER_SMALL;
+        pl_invuln = INVULN_FRAMES;
+        play_sound(SFX_PAW);
+    } else {
+        call(kill_player);
+    }
+}
+
+FUNCTION spawn_fireball() {
+    tmp_i = 0;
+    while (tmp_i < 8) {
+        if (fb[tmp_i] < 0) {
+            fb[tmp_i] = pl_x + 256;
+            fb[tmp_i + 2] = FIRE_SPEED;
+            if (pl_face != 0) {
+                fb[tmp_i] = pl_x - 256;
+                fb[tmp_i + 2] = -FIRE_SPEED;
+            }
+            fb[tmp_i + 1] = pl_y - 640;
+            fb[tmp_i + 3] = FIRE_VY0;
+            play_sound(SFX_PAW);
+            return;
+        }
+        tmp_i += 4;
+    }
+}
+
+// Stomp score chain: 100, 200, 400, 500, 800, 1000, 2000 ... then 1-UP.
+FUNCTION stomp_score() {
+    stomp_chain += 1;
+    if (stomp_chain == 1) {
+        score += 10;
+    }
+    if (stomp_chain == 2) {
+        score += 20;
+    }
+    if (stomp_chain == 3) {
+        score += 40;
+    }
+    if (stomp_chain == 4) {
+        score += 50;
+    }
+    if (stomp_chain == 5) {
+        score += 80;
+    }
+    if (stomp_chain == 6) {
+        score += 100;
+    }
+    if (stomp_chain == 7) {
+        score += 200;
+    }
+    if (stomp_chain >= 8) {
+        lives += 1;
+    }
+}
+
+// Start the end-of-level sequence.  qkey = 1 for castles (no pole).
+FUNCTION start_clear() {
+    game_state = GS_CLEAR;
+    state_timer = 0;
+    run_timer = 0;
+    pu_state = 0;
+    pu_y = 72;
+    stop_music();
+    play_sound(SFX_PAW);
+    if (qkey != 0) {
+        run_timer = 2;
+        return;
+    }
+    // Flag bonus by grab height (feet Y in pixels).
+    tmp_a = pl_y >> 5;
+    if (tmp_a < 96) {
+        score += 500;
+    } else {
+        if (tmp_a < 128) {
+            score += 200;
+        } else {
+            if (tmp_a < 160) {
+                score += 80;
+            } else {
+                if (tmp_a < 184) {
+                    score += 40;
+                } else {
+                    score += 10;
+                }
+            }
+        }
+    }
+    pl_x = POLE_X - 224;
+    pl_vx = 0;
+    pl_vy = 0;
+    pl_face = 0;
+}
+
+FUNCTION update_player() {
+    // ---- buttons ----
+    tmp_a = 0;
+    if (key_down(ESC)) {
+        tmp_a = 1;
+        run_timer = RUN_KEEP;
+    } else {
+        if (run_timer > 0) {
+            run_timer -= 1;
+        }
+    }
+    tmp_c = MAX_WALK;
+    tmp_d = ACC_WALK;
+    if (run_timer > 0) {
+        tmp_c = MAX_RUN;
+        tmp_d = ACC_RUN;
+    }
+
+    // ---- horizontal: acceleration, skid, friction (no friction in the air) ----
+    if (key_down(LEFT)) {
+        if (pl_on_ground != 0) {
+            pl_face = 1;
+        }
+        if ((pl_on_ground != 0) & (pl_vx > 0)) {
+            pl_vx = pl_vx - SKID_DECEL;
+            if (pl_vx < 0) {
+                pl_vx = 0;
+            }
+        } else {
+            if (pl_vx > -tmp_c) {
+                pl_vx = pl_vx - tmp_d;
+                if (pl_vx < -tmp_c) {
+                    pl_vx = -tmp_c;
+                }
+            } else {
+                if (pl_on_ground != 0) {
+                    pl_vx = pl_vx + 1;
+                }
+            }
+        }
+    } else {
+        if (key_down(RIGHT)) {
+            if (pl_on_ground != 0) {
+                pl_face = 0;
+            }
+            if ((pl_on_ground != 0) & (pl_vx < 0)) {
+                pl_vx = pl_vx + SKID_DECEL;
+                if (pl_vx > 0) {
+                    pl_vx = 0;
+                }
+            } else {
+                if (pl_vx < tmp_c) {
+                    pl_vx = pl_vx + tmp_d;
+                    if (pl_vx > tmp_c) {
+                        pl_vx = tmp_c;
+                    }
+                } else {
+                    if (pl_on_ground != 0) {
+                        pl_vx = pl_vx - 1;
+                    }
+                }
+            }
+        } else {
+            if (pl_on_ground != 0) {
+                if (pl_vx > FRICTION) {
+                    pl_vx = pl_vx - FRICTION;
+                } else {
+                    if (pl_vx < -FRICTION) {
+                        pl_vx = pl_vx + FRICTION;
+                    } else {
+                        pl_vx = 0;
+                    }
+                }
+            }
+        }
+    }
+
+    if (key_pressed(ESC)) {
+        if (pl_power == POWER_FIRE) {
+            call(spawn_fireball);
+        }
+    }
+
+    // ---- jump: higher from a full run, short hop when A is released ----
+    if (key_pressed(FIRE)) {
+        if (pl_on_ground != 0) {
+            pl_jump = 0;
+            pl_vy = JUMP_V;
+            if ((pl_vx >= RUN_JUMP_SPEED) | (pl_vx <= -RUN_JUMP_SPEED)) {
+                pl_jump = 1;
+                pl_vy = JUMP_V_RUN;
+            }
+            pl_on_ground = 0;
+            play_sound(SFX_PAW);
+        }
+    }
+    tmp_b = GRAV_FALL;
+    if (pl_jump != 0) {
+        tmp_b = GRAV_FALL_RUN;
+    }
+    if (pl_vy < 0) {
+        if (key_down(FIRE)) {
+            tmp_b = GRAV_HOLD;
+            if (pl_jump != 0) {
+                tmp_b = GRAV_HOLD_RUN;
+            }
+        }
+    }
+    pl_vy = pl_vy + tmp_b;
+    if (pl_vy > MAX_FALL) {
+        pl_vy = MAX_FALL;
+    }
+
+    // ---- collisions ----
+    ahw = PLAYER_HW;
+    ah = PLAYER_H_SMALL;
+    if (pl_power != POWER_SMALL) {
+        ah = PLAYER_H_BIG;
+    }
+    ax = pl_x;
+    ay = pl_y;
+    avx = pl_vx;
+    call(actor_move_x);
+    pl_x = ax;
+    if (hit_x != 0) {
+        pl_vx = 0;
+    }
+    avy = pl_vy;
+    call(actor_move_y);
+    pl_y = ay;
+    pl_vy = avy;
+    pl_on_ground = 0;
+    if (hit_y == 1) {
+        pl_on_ground = 1;
+        stomp_chain = 0;
+    }
+    if (hit_y == -1) {
+        call(bump_block);
+    }
+
+    // ---- camera: scrolls right only, the cat cannot leave the left edge ----
+    tmp_a = (pl_x >> 5) - VIEW_HALF;
+    if (tmp_a > camera_x) {
+        camera_x = tmp_a;
+        if (camera_x > CAM_MAX) {
+            camera_x = CAM_MAX;
+        }
+    }
+    tmp_a = (camera_x + 8) << 5;
+    if (pl_x < tmp_a) {
+        pl_x = tmp_a;
+        if (pl_vx < 0) {
+            pl_vx = 0;
+        }
+    }
+    if (pl_x > RIGHT_LIMIT) {
+        pl_x = RIGHT_LIMIT;
+        pl_vx = 0;
+    }
+
+    // ---- goal ----
+    call(stage_is_castle);
+    if (qkey == 0) {
+        if (pl_x >= POLE_X - 256) {
+            call(start_clear);
+            return;
+        }
+    } else {
+        if (pl_x >= DOOR_X) {
+            call(start_clear);
+            return;
+        }
+    }
+
+    // ---- falling into a pit ----
+    if (pl_y > PIT_Y) {
+        call(kill_player);
+    }
+}
+
+// Flag slide, walk to the castle, time bonus, next stage.
+FUNCTION update_clear() {
+    state_timer += 1;
+    if (run_timer == 0) {
+        // Slide down the pole together with the flag.
+        tmp_a = 0;
+        if (pl_y < 6144) {
+            pl_y = pl_y + POLE_SLIDE;
+            if (pl_y > 6144) {
+                pl_y = 6144;
+            }
+            tmp_a = 1;
+        }
+        if (pu_y < 176) {
+            pu_y += FLAG_STEP;
+            tmp_a = 1;
+        }
+        if (tmp_a == 0) {
+            run_timer = 1;
+            pl_x = POLE_X + 256;
+            state_timer = 0;
+        }
+        return;
+    }
+    if (run_timer == 1) {
+        // Walk into the castle.
+        pl_face = 0;
+        pl_vx = WALK_AUTO;
+        pl_vy = pl_vy + GRAV_FALL;
+        if (pl_vy > MAX_FALL) {
+            pl_vy = MAX_FALL;
+        }
+        ahw = PLAYER_HW;
+        ah = PLAYER_H_SMALL;
+        ax = pl_x + pl_vx;
+        ay = pl_y;
+        avy = pl_vy;
+        call(actor_move_y);
+        pl_x = ax;
+        pl_y = ay;
+        pl_vy = avy;
+        tmp_a = (pl_x >> 5) - VIEW_HALF;
+        if (tmp_a > camera_x) {
+            camera_x = tmp_a;
+            if (camera_x > CAM_MAX) {
+                camera_x = CAM_MAX;
+            }
+        }
+        if (pl_x >= DOOR_X) {
+            run_timer = 2;
+            state_timer = 0;
+        }
+        return;
+    }
+    if (run_timer == 2) {
+        // Remaining time becomes points (50 each).
+        if (time_left > 4) {
+            time_left -= 4;
+            score += 20;
+        } else {
+            if (time_left > 0) {
+                score += time_left * 5;
+                time_left = 0;
+            } else {
+                run_timer = 3;
+                state_timer = 0;
+            }
+        }
+        return;
+    }
+    if (state_timer > 60) {
+        level += 1;
+        state_timer = 0;
+        clear_tilemap();
+        if (level > TOTAL_LEVELS) {
+            game_state = GS_WIN;
+        } else {
+            game_state = GS_INTRO;
+        }
+    }
+}
+
+// Lose a life: Sir Whiskers hops up and falls off the screen.
+FUNCTION update_dying() {
+    state_timer += 1;
+    if (state_timer == DEATH_FREEZE) {
+        pl_vy = DEATH_HOP;
+    }
+    if (state_timer > DEATH_FREEZE) {
+        pl_vy = pl_vy + DEATH_GRAV;
+        pl_y = pl_y + pl_vy;
+    }
+    if (state_timer > DEATH_END) {
+        lives -= 1;
+        state_timer = 0;
+        clear_tilemap();
+        if (lives <= 0) {
+            game_state = GS_OVER;
+        } else {
+            game_state = GS_INTRO;
+        }
+    }
+}

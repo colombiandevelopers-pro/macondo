@@ -122,21 +122,21 @@ ENTITY Game {
         if (screen == 0) {
             // ---------------- MAIN MENU ----------------
             // Three vertical rows: 0 = game mode, 1 = difficulty, 2 = start.
-            if (key_pressed(UP)) {
+            if (key_pressed(BUTTON_UP)) {
                 if (menu_cur == 0) {
                     menu_cur = 2;
                 } else {
                     menu_cur -= 1;
                 }
             }
-            if (key_pressed(DOWN)) {
+            if (key_pressed(BUTTON_DOWN)) {
                 if (menu_cur == 2) {
                     menu_cur = 0;
                 } else {
                     menu_cur += 1;
                 }
             }
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 if (menu_cur == 0) {
                     mode = 0;
                 }
@@ -148,7 +148,7 @@ ENTITY Game {
                     }
                 }
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 if (menu_cur == 0) {
                     mode = 1;
                 }
@@ -162,10 +162,10 @@ ENTITY Game {
             }
             // Note: Macondo only parses the first key_pressed() in an if(), so
             // FIRE and ENTER are checked separately instead of with bitwise OR.
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 call(menu_activate);
             } else {
-                if (key_pressed(ENTER)) {
+                if (key_pressed(BUTTON_START)) {
                     call(menu_activate);
                 }
             }
@@ -173,29 +173,29 @@ ENTITY Game {
             // ---------------- GAME ----------------
             if (game_state == 0) {
                 // Player (White) turn.
-                if (key_pressed(LEFT)) {
+                if (key_pressed(BUTTON_LEFT)) {
                     if (cur_x > 0) {
                         cur_x -= 1;
                     }
                 }
-                if (key_pressed(RIGHT)) {
+                if (key_pressed(BUTTON_RIGHT)) {
                     if (cur_x < 7) {
                         cur_x += 1;
                     }
                 }
-                if (key_pressed(UP)) {
+                if (key_pressed(BUTTON_UP)) {
                     if (cur_y > 0) {
                         cur_y -= 1;
                     }
                 }
-                if (key_pressed(DOWN)) {
+                if (key_pressed(BUTTON_DOWN)) {
                     if (cur_y < 7) {
                         cur_y += 1;
                     }
                 }
                 // Single-button consoles map FIRE to FIRE+ENTER, so FIRE must
                 // take priority here; ENTER alone cancels on multi-button pads.
-                if (key_pressed(FIRE)) {
+                if (key_pressed(BUTTON_A)) {
                     arg_sq = (cur_y << 3) + cur_x;
                     call(get_piece);
                     if (arg_piece > 0) {
@@ -215,7 +215,7 @@ ENTITY Game {
                         }
                     }
                 } else {
-                    if (key_pressed(ENTER)) {
+                    if (key_pressed(BUTTON_START)) {
                         screen = 0;
                         call(search_cancel);
                         clear_tilemap();
@@ -223,7 +223,7 @@ ENTITY Game {
                         clear_background();
 #endif
                     } else {
-                        if (key_pressed(ESC)) {
+                        if (key_pressed(BUTTON_B)) {
                             screen = 0;
                             call(search_cancel);
                             clear_tilemap();
@@ -236,7 +236,7 @@ ENTITY Game {
             } else {
                 if (game_state == 1) {
                     // CPU turn: advance the resumable search, then commit.
-                    if (key_pressed(ENTER)) {
+                    if (key_pressed(BUTTON_START)) {
                         screen = 0;
                         call(search_cancel);
                         clear_tilemap();
@@ -275,14 +275,14 @@ ENTITY Game {
                     }
                 } else {
                     // Game over: FIRE or ENTER returns to the menu.
-                    if (key_pressed(FIRE)) {
+                    if (key_pressed(BUTTON_A)) {
                         screen = 0;
                         clear_tilemap();
 #if MACONDO_DESKTOP
                         clear_background();
 #endif
                     } else {
-                        if (key_pressed(ENTER)) {
+                        if (key_pressed(BUTTON_START)) {
                             screen = 0;
                             clear_tilemap();
 #if MACONDO_DESKTOP

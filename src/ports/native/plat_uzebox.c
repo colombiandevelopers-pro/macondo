@@ -58,8 +58,7 @@ volatile uint8_t uze_prof_busy_lines;      /* most vblank lines composition + ga
 
 uint8_t maco_keys, maco_pressed;
 
-static const __flash uint8_t *const __flash maps[2] = {maco_map_0, maco_map_1};
-static const __flash uint8_t *const __flash level_col[2] = {maco_col_0, maco_col_1};
+#define maps maco_level_maps
 static const __flash uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
 /* Fade: lines whose phase (line & 7) has a rank below the level are shown. */
 static const __flash uint8_t fade_masks[9] = {0x00, 0x80, 0x88, 0xA8, 0xAA, 0xEA, 0xEE, 0xFE, 0xFF};
@@ -88,9 +87,15 @@ static void rebuild_view(uint8_t map, uint8_t col) {
         return;
     }
     for (c = 0; c < COLS; ++c) {
-        const __flash uint8_t *src = level_col[map & 1] + (uint16_t)(col + c) * ROWS;
+        uint8_t wc = (uint8_t)(col + c);
+        uint8_t wx = wc >> 1, odd = wc & 1;
+        const __flash uint8_t *cells = maps[map < MACO_MAP_COUNT ? map : 0];
         uint8_t *dst = uze_vram + c;
-        for (r = 0; r < ROWS; ++r, dst += COLS) *dst = *src++;
+        for (r = 0; r < ROWS; ++r, dst += COLS) {
+            uint8_t wr = (uint8_t)((30 - ROWS) + r);
+            uint8_t meta = cells[row40[wr >> 1] + wx];
+            *dst = maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | odd];
+        }
     }
 }
 
@@ -323,7 +328,7 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }

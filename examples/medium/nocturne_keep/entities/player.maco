@@ -15,18 +15,18 @@ ENTITY Player {
         if (game_state != 1) {
             graph = 0;
         } else {
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 flip = 1;
                 player_facing = 1;
             }
-            if (key_down(RIGHT)) {
+            if (key_down(BUTTON_RIGHT)) {
                 flip = 0;
                 player_facing = 0;
             }
 
             // Walk cycle.
             graph = SPR_HERO_IDLE;
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 v0 += 1;
                 if (v0 > 11) {
                     v0 = 0;
@@ -36,7 +36,7 @@ ENTITY Player {
                     graph = SPR_HERO_WALK2;
                 }
             } else {
-                if (key_down(RIGHT)) {
+                if (key_down(BUTTON_RIGHT)) {
                     v0 += 1;
                     if (v0 > 11) {
                         v0 = 0;
@@ -51,7 +51,7 @@ ENTITY Player {
             }
 
             // FIRE jumps through the engine; pose and sound are handled here.
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 play_sound(SFX_JUMP);
                 v1 = 14;
             }
@@ -65,13 +65,13 @@ ENTITY Player {
                 graph = SPR_HERO_ATTACK;
             }
             // UP: whip.  DOWN: selected relic subweapon.
-            if (key_pressed(UP)) {
+            if (key_pressed(BUTTON_UP)) {
                 if (attack_timer == 0) {
                     call(fire_whip);
                     graph = SPR_HERO_ATTACK;
                 }
             }
-            if (key_pressed(DOWN)) {
+            if (key_pressed(BUTTON_DOWN)) {
                 call(fire_shot);
             }
 

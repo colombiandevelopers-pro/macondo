@@ -20,6 +20,9 @@
 
 #define CELL_W 20
 #define CELL_H MACO_COL_ROWS
+#ifndef OVERLAY_FIRST_ROW
+#define OVERLAY_FIRST_ROW (MACO_CAM_Y / 8)
+#endif
 #define OFFSCREEN_Y 200
 #define RING_COLS 32
 
@@ -134,17 +137,7 @@ static const uint8_t z80_driver[] = {
 
 static const uint8_t *map_image(uint8_t level)
 {
-    return level == 1 ? maco_map_1 : level == 2 ? maco_map_2 : maco_map_0;
-}
-
-static const uint8_t *column_image(uint8_t level)
-{
-    return level == 1 ? maco_col_1 : level == 2 ? maco_col_2 : maco_col_0;
-}
-
-static const uint8_t *column_palette(uint8_t level)
-{
-    return level == 1 ? maco_colattr_1 : level == 2 ? maco_colattr_2 : maco_colattr_0;
+    return maco_ngpc_map(level);
 }
 
 uint8_t maco_keys, maco_pressed;
@@ -240,11 +233,20 @@ static void write_column(int16_t wc, uint8_t screen_col)
         return;
     }
 #endif
-    offset = (uint16_t)wc * CELL_H;
-    tiles = (const uint16_t *)column_image(loaded_level) + offset;
-    pals = column_palette(loaded_level) + offset;
-    for (row = 0; row < CELL_H; ++row)
-        put_cell(screen_col, row, tiles[row], pals[row]);
+    {
+        const uint8_t *cells = map_image(loaded_level);
+        uint8_t wx = (uint8_t)(wc >> 1);
+        uint8_t odd = (uint8_t)(wc & 1);
+        for (row = 0; row < CELL_H; ++row) {
+            uint8_t wr = (uint8_t)(row + OVERLAY_FIRST_ROW);
+            uint8_t meta = cells[(uint16_t)(wr >> 1) * 40u + wx];
+            uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | odd);
+            put_cell(screen_col, row, maco_meta_tile[q], maco_meta_pal[q]);
+        }
+    }
+    (void)offset;
+    (void)tiles;
+    (void)pals;
 }
 
 static void fill_ring(int16_t first)
@@ -518,7 +520,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y)
     const uint8_t *map;
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    if (level >= 2) return 0;
+    if (level >= MACO_MAP_COUNT) return 0;
     map = map_image(level);
     return maco_meta_solid[map[(uint16_t)(y >> 4) * 40u + (uint16_t)(x >> 4)]];
 }

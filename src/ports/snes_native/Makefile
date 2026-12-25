@@ -35,6 +35,7 @@ src/background_assets.asm: src/background_assets.ps $(GENERATED_DIR)/game_snes_b
 src/level_assets.asm: src/level_assets.ps $(GENERATED_DIR)/game_snes_level_data.inc
 	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
 	$(CTF) $(GENERATED_DIR)/game_snes_level_data.inc $(@:.asm=.asp) $@
+	python3 $(abspath ../../../tools/split_snes_rodata.py) $@ || python $(abspath ../../../tools/split_snes_rodata.py) $@
 	@rm -f $(@:.asm=.asp)
 
 src/sprite_assets.asm: src/sprite_assets.ps $(GENERATED_DIR)/game_snes_gfx.h

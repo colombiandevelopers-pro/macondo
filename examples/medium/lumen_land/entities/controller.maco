@@ -18,7 +18,7 @@ ENTITY Controller {
             draw_text("HI", HUD_HI_X, HUD_HI_Y);
             draw_var(high_score, HUD_HI_VALUE_X, HUD_HI_Y);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 lives = START_LIVES;
                 coins = 0;
                 coin_next_life = 10;
@@ -128,7 +128,7 @@ ENTITY Controller {
             save_var(high_score);
             draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 lives = START_LIVES;
                 world_spawn_x = WORLD_SPAWN_X;
                 call(start_world);
@@ -141,7 +141,7 @@ ENTITY Controller {
             draw_text("THE ISLES SHINE", (VIEW_W - 15 * 8) / 2, 112);
             draw_var(score, (VIEW_W - 5 * 8) / 2, 128);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y + 12);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
         }

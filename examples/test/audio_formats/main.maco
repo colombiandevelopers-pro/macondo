@@ -40,10 +40,10 @@ ENTITY AudioTest {
             format = 1;
             tick = 0;
         }
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             play_sound(1);
         }
-        if (key_pressed(ENTER)) {
+        if (key_pressed(BUTTON_START)) {
             play_sound(2);
         }
         draw_text("AUTO OGG / MP3 EVERY 2 SECONDS", 8, 24);
@@ -54,7 +54,7 @@ ENTITY AudioTest {
             play_sound(1);
             tick = 0;
         }
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             play_sound(1);
         }
 #if MACONDO_SOUND_WAV

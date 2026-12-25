@@ -28,8 +28,8 @@ ENTITY Controller {
         // Input & Swap Resolution (runs before render so cursor & selection reflect this frame's input)
         if (game_state == STATE_PLAY) {
             s0 = 0;
-            if (key_down(FIRE)) {
-                if (key_pressed(FIRE)) {
+            if (key_down(BUTTON_A)) {
+                if (key_pressed(BUTTON_A)) {
                     if (selected == sel) {
                         selected = -1;
                     } else {
@@ -45,22 +45,22 @@ ENTITY Controller {
                 }
             }
             if (s1 == 1) {
-                if (key_pressed(LEFT)) {
+                if (key_pressed(BUTTON_LEFT)) {
                     if (sel % BOARD_COLS > 0) {
                         s0 = -1;
                     }
                 }
-                if (key_pressed(RIGHT)) {
+                if (key_pressed(BUTTON_RIGHT)) {
                     if (sel % BOARD_COLS < BOARD_COLS - 1) {
                         s0 = 1;
                     }
                 }
-                if (key_pressed(UP)) {
+                if (key_pressed(BUTTON_UP)) {
                     if (sel >= BOARD_COLS) {
                         s0 = -BOARD_COLS;
                     }
                 }
-                if (key_pressed(DOWN)) {
+                if (key_pressed(BUTTON_DOWN)) {
                     if (sel < BOARD_CELLS - BOARD_COLS) {
                         s0 = BOARD_COLS;
                     }
@@ -78,22 +78,22 @@ ENTITY Controller {
                     play_sound(SFX_SWAP);
                 }
             } else {
-                if (key_pressed(LEFT)) {
+                if (key_pressed(BUTTON_LEFT)) {
                     if (sel % BOARD_COLS > 0) {
                         sel -= 1;
                     }
                 }
-                if (key_pressed(RIGHT)) {
+                if (key_pressed(BUTTON_RIGHT)) {
                     if (sel % BOARD_COLS < BOARD_COLS - 1) {
                         sel += 1;
                     }
                 }
-                if (key_pressed(UP)) {
+                if (key_pressed(BUTTON_UP)) {
                     if (sel >= BOARD_COLS) {
                         sel -= BOARD_COLS;
                     }
                 }
-                if (key_pressed(DOWN)) {
+                if (key_pressed(BUTTON_DOWN)) {
                     if (sel < BOARD_CELLS - BOARD_COLS) {
                         sel += BOARD_COLS;
                     }
@@ -568,7 +568,7 @@ ENTITY Controller {
             draw_text("ARROWS MOVE  FIRE SWAP", (VIEW_W - 22 * 8) / 2, HUD_PROMPT_Y + 24);
 #endif
 #endif
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 level = 0;
                 seed_random(frame + 1);
                 op_req = 2;
@@ -595,7 +595,7 @@ ENTITY Controller {
         if (game_state == STATE_OVER) {
             draw_text("OUT OF MOVES", (VIEW_W - 12 * 8) / 2, HUD_MSG_Y);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 op_req = 1;
             }
         }
@@ -604,7 +604,7 @@ ENTITY Controller {
             draw_text("SWEET VICTORY!", (VIEW_W - 14 * 8) / 2, HUD_MSG_Y);
             draw_var(score, (VIEW_W - 5 * 8) / 2, HUD_MSG_Y + 24);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 op_req = 1;
             }
         }

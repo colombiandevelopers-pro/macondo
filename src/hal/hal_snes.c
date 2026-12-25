@@ -565,6 +565,11 @@ static u16 key_mask(HalKey key) {
         case HAL_KEY_FIRE: return KEY_A;
         case HAL_KEY_ESC: return KEY_B;
         case HAL_KEY_ENTER: return KEY_START;
+        case HAL_KEY_SELECT: return KEY_SELECT;
+        case HAL_KEY_X: return KEY_X;
+        case HAL_KEY_Y: return KEY_Y;
+        case HAL_KEY_L: return KEY_L;
+        case HAL_KEY_R: return KEY_R;
         default: return 0;
     }
 }

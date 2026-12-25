@@ -1,7 +1,7 @@
 // Every active scene has had the opportunity to spawn its entities.
 reset_scene = 0;
 // Destroy visuals before releasing the Chipmunk space and its body indices.
-if (key_pressed(FIRE)) {
+if (key_pressed(BUTTON_A)) {
     destroy_entities(PhysicsBody);
     destroy_entities(JointDot);
     destroy_entities(SensorGraphic);

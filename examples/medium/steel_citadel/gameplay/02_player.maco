@@ -30,19 +30,19 @@ ENTITY Player {
             // Four-way input.  The last held direction wins if two keys are
             // pressed together.
             tmp1 = 0;
-            if (key_down(UP)) {
+            if (key_down(BUTTON_UP)) {
                 player_dir = DIR_UP;
                 tmp1 = 1;
             }
-            if (key_down(DOWN)) {
+            if (key_down(BUTTON_DOWN)) {
                 player_dir = DIR_DOWN;
                 tmp1 = 1;
             }
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 player_dir = DIR_LEFT;
                 tmp1 = 1;
             }
-            if (key_down(RIGHT)) {
+            if (key_down(BUTTON_RIGHT)) {
                 player_dir = DIR_RIGHT;
                 tmp1 = 1;
             }
@@ -120,7 +120,7 @@ ENTITY Player {
             if (v1 > 0) {
                 v1 -= 1;
             }
-            if (key_down(FIRE)) {
+            if (key_down(BUTTON_A)) {
                 if (v1 == 0) {
                     tmp4 = 1;
                     if (player_tier >= 3) {

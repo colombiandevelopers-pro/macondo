@@ -44,7 +44,7 @@ int enemy_kind = 0;
 int coin_kind = 0;
 int player_active = 0;
 
-#if MACONDO_GB || MACO_TMS
+#if MACONDO_GB || MACONDO_MEGADUCK || MACO_TMS
 ASSET sprite SPR_HERO_IDLE "assets/gb/hero_idle.bmp";
 ASSET sprite SPR_HERO_WALK1 "assets/gb/hero_walk1.bmp";
 ASSET sprite SPR_HERO_WALK2 "assets/gb/hero_walk2.bmp";
@@ -89,14 +89,14 @@ ASSET sprite SPR_SKY_NEAR "assets/sky_near.png";
 ASSET sprite SPR_SKY_BLUE "assets/sky_blue.png";
 #endif
 
-#if MACONDO_GB || MACO_TMS
+#if MACONDO_GB || MACONDO_MEGADUCK || MACO_TMS
 ASSET tile TILE_LAND "assets/gb/land_tiles.png";
 #else
 ASSET tile TILE_LAND "assets/land_tiles.png";
 #endif
 
 #if !MACONDO_DESKTOP
-#if MACONDO_GB || MACO_TMS
+#if MACONDO_GB || MACONDO_MEGADUCK || MACO_TMS
 ASSET tiled MAP_WORLD "assets/maps/world_gb.json";
 ASSET tiled MAP_LEVEL "assets/maps/level_gb.json";
 #elif BG_CAPABLE

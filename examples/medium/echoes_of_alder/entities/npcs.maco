@@ -18,7 +18,7 @@ ENTITY Npc {
         if (world_active == 1) {
             if (dialog_timer == 0) {
                 if (collision(Player)) {
-                    if (key_pressed(FIRE)) {
+                    if (key_pressed(BUTTON_A)) {
                         dialog_timer = DIALOG_FRAMES;
                         play_sound(SFX_TALK);
                         if (v0 == 0) {

@@ -120,11 +120,7 @@ static const uint8_t *level_cells;
 #ifndef MACO_MAP_COUNT
 #define MACO_MAP_COUNT 2
 #endif
-static const uint8_t *const level_maps[3] = {maco_map_0, maco_map_1, maco_map_2};
-static const uint8_t *const col_maps[3] = {maco_col_0, maco_col_1, maco_col_2};
-#if defined(MACO_TARGET_GB)
-static const uint8_t *const colattr_maps[3] = {maco_colattr_0, maco_colattr_1, maco_colattr_2};
-#endif
+
 static const uint16_t row40[15] = {0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560};
 
 /* ---- audio: square tones (.m8t) ---------------------------------------- */
@@ -309,12 +305,22 @@ static void write_column(int16_t wc) {
 #if defined(MACO_TARGET_GB)
     const uint8_t *attrs = blank_attrs;
 #endif
+    uint8_t col_buf[MACO_COL_ROWS];
     if (loaded_level != 0xFF && loaded_level < MACO_MAP_COUNT && wc >= 0 && wc < 80) {
-        uint16_t offset = (uint16_t)wc * MACO_COL_ROWS;
-        tiles = col_maps[loaded_level] + offset;
-#if defined(MACO_TARGET_GB)
-        attrs = colattr_maps[loaded_level] + offset;
-#endif
+        uint8_t _prev_mb = _current_bank;
+        uint8_t wx = (uint8_t)(wc >> 1);
+        uint8_t odd = (uint8_t)(wc & 1);
+        uint8_t r;
+        const uint8_t *cells = level_maps[loaded_level];
+        SWITCH_ROM(maco_gb_map_banks[loaded_level]);
+        for (r = 0; r < MACO_COL_ROWS; ++r) {
+            uint8_t wr = (uint8_t)(r + FIRST_WORLD_ROW);
+            uint8_t meta = cells[row40[wr >> 1] + wx];
+            uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | odd);
+            col_buf[r] = (uint8_t)maco_meta_tile[q];
+        }
+        SWITCH_ROM(_prev_mb);
+        tiles = col_buf;
     }
     {
         MACO_ENTER_ASSETS_BANK();
@@ -668,10 +674,14 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 #endif
     {
         uint8_t solid;
-        MACO_ENTER_ASSETS_BANK();
-        cells = level_maps[level < MACO_MAP_COUNT ? level : 0];
-        solid = maco_meta_solid[cells[row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
-        MACO_EXIT_ASSETS_BANK();
+        uint8_t lvl = level < MACO_MAP_COUNT ? level : 0;
+        uint8_t _prev_mb = _current_bank;
+        uint8_t meta;
+        cells = level_maps[lvl];
+        SWITCH_ROM(maco_gb_map_banks[lvl]);
+        meta = cells[row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)];
+        SWITCH_ROM(_prev_mb);
+        solid = maco_meta_solid[meta];
         return solid;
     }
 }

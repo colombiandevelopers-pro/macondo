@@ -10,7 +10,7 @@ ENTITY Controller {
             draw_text("HI", (VIEW_W - 2 * 8) / 2, HUD_HINT_Y);
             draw_var(high_score, (VIEW_W - 2 * 8) / 2 + 24, HUD_HINT_Y);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(start_game);
             }
         }
@@ -73,7 +73,7 @@ ENTITY Controller {
             save_var(high_score);
             draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
         }
@@ -84,7 +84,7 @@ ENTITY Controller {
             draw_text("SCORE", (VIEW_W - 12 * 8) / 2, 108);
             draw_var(score, (VIEW_W - 12 * 8) / 2 + 48, 108);
             draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
         }

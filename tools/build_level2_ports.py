@@ -79,8 +79,15 @@ def build_megaduck(config, source, pcode, output, run, BuildError):
     banked = False
     with tempfile.TemporaryDirectory(prefix='.maco-megaduck-', dir=output.parent) as temporary:
         staged = Path(temporary) / 'game.duck'
-        run([lcc, *flags, '-S', '-o', build / 'game.asm', generated], config.root)
+        assets_h = build / 'maco_assets.h'
+        compact_maps = assets_h.is_file() and 'MACO_GB_COMPACT_MAPS' in assets_h.read_text(
+            encoding='ascii', errors='replace')
         try:
+            if compact_maps:
+                # Compact multi-level maps live in their own ROM banks (level_maps[] and
+                # maco_gb_map_banks[] are only emitted by the banked build), as on GB.
+                raise BuildError('compact multi-level maps need banked ROM')
+            run([lcc, *flags, '-S', '-o', build / 'game.asm', generated], config.root)
             run([lcc, *flags, '-Wl-m', '-o', staged, generated], config.root)
         except BuildError:
             # Same fallback as the Game Boy port; duck carts switch banks by

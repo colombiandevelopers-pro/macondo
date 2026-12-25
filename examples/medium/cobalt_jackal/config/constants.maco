@@ -52,7 +52,7 @@
 // ---------------------------------------------------------------------------
 // Target viewport and fixed vertical camera offset
 // ---------------------------------------------------------------------------
-#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG
 #define VIEW_W 160
 #define VIEW_H 144
 #define CAM_Y 96
@@ -188,7 +188,7 @@
 #if MACONDO_NGPC
 #define MAX_DRAWN_BULLETS 3
 #define RUNNER_LIMIT 1
-#elif MACONDO_GB || MACONDO_GBC || MACONDO_GG || MACONDO_SMS || MACONDO_PCE
+#elif MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG || MACONDO_SMS || MACONDO_PCE
 #define MAX_DRAWN_BULLETS 8
 #define RUNNER_LIMIT 2
 #else

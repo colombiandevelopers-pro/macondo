@@ -52,7 +52,7 @@
 #define LEVEL_ROW0 2
 #define LEVEL_ROWS (CELL_H - LEVEL_ROW0)
 
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
+#define maps maco_level_maps
 static const uint16_t row40[25] = {
     0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560,
     600, 640, 680, 720, 760, 800, 840, 880, 920, 960
@@ -998,7 +998,7 @@ void plat_map_dirty_all(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) {

@@ -847,18 +847,26 @@ static void change_level(uint8_t p) {
 #endif
 static void platform_physics(uint8_t p) {
     uint8_t i, level = maco_platform_level;
-    int16_t next_y, x, vy, v;
+    int16_t next_y, next_x, x, y, vy, v;
     x = maco_p0[p];
-    if (maco_key_down(0)) x -= MACO_PLAYER_SPEED;
-    if (maco_key_down(1)) x += MACO_PLAYER_SPEED;
-    if (x < 8) x = 8;
-    if (x > 632) x = 632;
+    y = maco_p1[p];
+    next_x = x;
+    if (maco_key_down(0)) next_x -= MACO_PLAYER_SPEED;
+    if (maco_key_down(1)) next_x += MACO_PLAYER_SPEED;
+    if (next_x < 8) next_x = 8;
+    if (next_x > 632) next_x = 632;
+    if (next_x > x && plat_solid(level, next_x + 6, y)) next_x = x;
+    if (next_x < x && plat_solid(level, next_x - 6, y)) next_x = x;
+    x = next_x;
     maco_p0[p] = x;
     vy = maco_vy[p];
-    if (maco_key_pressed(4) && plat_solid(level, x, maco_p1[p] + 9)) vy = -10;
+    if (maco_key_pressed(4) && (plat_solid(level, x - 4, y + 9) || plat_solid(level, x + 4, y + 9))) vy = -10;
     if (vy < 8) vy++;
-    next_y = maco_p1[p] + vy;
-    if (vy >= 0 && (plat_solid(level, x - 4, next_y + 8) || plat_solid(level, x + 4, next_y + 8))) {
+    next_y = y + vy;
+    if (vy < 0 && (plat_solid(level, x - 4, next_y - 8) || plat_solid(level, x + 4, next_y - 8))) {
+        next_y = (int16_t)(((next_y - 8) & ~15) + 24);
+        vy = 0;
+    } else if (vy >= 0 && (plat_solid(level, x - 4, next_y + 8) || plat_solid(level, x + 4, next_y + 8))) {
         next_y = (int16_t)(((next_y + 8) & ~15) - 8);
         vy = 0;
     }

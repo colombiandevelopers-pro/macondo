@@ -54,15 +54,15 @@ FUNCTION p_can_stand() {
 // 1. Input -> facing, horizontal velocity (instant), stance
 // ---------------------------------------------------------------------------
 FUNCTION p_begin_state() {
-    if (key_down(LEFT)) {
+    if (key_down(BUTTON_LEFT)) {
         player_facing = FACE_LEFT;
     }
-    if (key_down(RIGHT)) {
+    if (key_down(BUTTON_RIGHT)) {
         player_facing = FACE_RIGHT;
     }
 
     if (player_grounded == 1) {
-        if (key_down(DOWN)) {
+        if (key_down(BUTTON_DOWN)) {
             // Crouch: stop horizontal motion, halve the vertical hitbox.
             player_state = PSTATE_CROUCH;
             player_vx = 0;
@@ -78,10 +78,10 @@ FUNCTION p_begin_state() {
             if (player_state != PSTATE_CROUCH) {
                 // Instant acceleration: velocity is directly key-driven.
                 player_vx = 0;
-                if (key_down(LEFT)) {
+                if (key_down(BUTTON_LEFT)) {
                     player_vx = -PLAYER_SPEED;
                 }
-                if (key_down(RIGHT)) {
+                if (key_down(BUTTON_RIGHT)) {
                     player_vx = PLAYER_SPEED;
                 }
                 if (player_vx != 0) {
@@ -94,10 +94,10 @@ FUNCTION p_begin_state() {
     } else {
         // Air control keeps the same instant horizontal speed.
         player_vx = 0;
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             player_vx = -PLAYER_SPEED;
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             player_vx = PLAYER_SPEED;
         }
         if (player_state != PSTATE_JUMP) {
@@ -122,31 +122,31 @@ FUNCTION p_update_aim() {
         player_aim = AIM_RIGHT;
     }
     if (player_state != PSTATE_CROUCH) {
-        if (key_down(ESC)) {
-            if (key_down(UP)) {
+        if (key_down(BUTTON_B)) {
+            if (key_down(BUTTON_UP)) {
                 player_aim = AIM_UP;
-                if (key_down(LEFT)) {
+                if (key_down(BUTTON_LEFT)) {
                     player_aim = AIM_UP_LEFT;
                 }
-                if (key_down(RIGHT)) {
+                if (key_down(BUTTON_RIGHT)) {
                     player_aim = AIM_UP_RIGHT;
                 }
             } else {
-                if (key_down(DOWN)) {
+                if (key_down(BUTTON_DOWN)) {
                     if (player_grounded == 0) {
                         player_aim = AIM_DOWN;
-                        if (key_down(LEFT)) {
+                        if (key_down(BUTTON_LEFT)) {
                             player_aim = AIM_DOWN_LEFT;
                         }
-                        if (key_down(RIGHT)) {
+                        if (key_down(BUTTON_RIGHT)) {
                             player_aim = AIM_DOWN_RIGHT;
                         }
                     }
                 } else {
-                    if (key_down(LEFT)) {
+                    if (key_down(BUTTON_LEFT)) {
                         player_aim = AIM_LEFT;
                     }
-                    if (key_down(RIGHT)) {
+                    if (key_down(BUTTON_RIGHT)) {
                         player_aim = AIM_RIGHT;
                     }
                 }
@@ -160,7 +160,7 @@ FUNCTION p_update_aim() {
 // ---------------------------------------------------------------------------
 FUNCTION p_settle_state() {
     if (player_grounded == 1) {
-        if (key_down(DOWN)) {
+        if (key_down(BUTTON_DOWN)) {
             player_state = PSTATE_CROUCH;
             player_vx = 0;
         } else {
@@ -340,47 +340,6 @@ FUNCTION player_render_layer() {
         }
     }
 #endif
-#if VIEW_W <= 256
-    // Compact HUD (GB / NGPC / GBA / SMS / PCE / GG): LV 3   PT 000000   WP R
-    draw_text("LV", 4, 2);
-    draw_var(lives, 20, 2);
-    draw_text("PT", 48, 2);
-    draw_var(score, 64, 2);
-    draw_text("WP", 112, 2);
-    if (weapon == WEAPON_RIFLE) {
-        draw_text("R", 128, 2);
-    }
-    if (weapon == WEAPON_SPREAD) {
-        draw_text("S", 128, 2);
-    }
-    if (weapon == WEAPON_LASER) {
-        draw_text("L", 128, 2);
-    }
-#else
-    // Wide HUD (SNES / Genesis / desktop, 320 px): LIVES 3   SCORE 000000   WEAPON R
-    draw_text("LIVES", 8, 4);
-    draw_var(lives, 56, 4);
-    draw_text("SCORE", 96, 4);
-    draw_var(score, 144, 4);
-    draw_text("WEAPON", 208, 4);
-    if (weapon == WEAPON_RIFLE) {
-        draw_text("R", 264, 4);
-    }
-    if (weapon == WEAPON_SPREAD) {
-        draw_text("S", 264, 4);
-    }
-    if (weapon == WEAPON_LASER) {
-        draw_text("L", 264, 4);
-    }
-#endif
-    if (game_state == GAME_OVER) {
-        draw_text("GAME OVER", (VIEW_W - 80) / 2, (VIEW_H / 2) - 16);
-        draw_text("PRESS FIRE", (VIEW_W - 80) / 2, (VIEW_H / 2) + 8);
-    }
-    if (game_state == GAME_CLEAR) {
-        draw_text("MISSION CLEAR", (VIEW_W - 104) / 2, (VIEW_H / 2) - 16);
-        draw_text("PRESS FIRE", (VIEW_W - 80) / 2, (VIEW_H / 2) + 8);
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -391,7 +350,7 @@ FUNCTION p_tick() {
 
     // 2. Jump (variable height) and Down+Jump drop through one-way platforms.
     if (player_grounded == 1) {
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             if (player_state == PSTATE_CROUCH) {
                 if (player_onway == 1) {
                     // Push the feet 2 px below the platform top; the one-way
@@ -421,7 +380,7 @@ FUNCTION p_tick() {
     // for PLAYER_JUMP_HOLD frames (tap ~28 px, hold ~56 px).
     s15 = PLAYER_GRAVITY;
     if (player_vy < 0) {
-        if (key_down(FIRE)) {
+        if (key_down(BUTTON_A)) {
             if (player_jump_hold < PLAYER_JUMP_HOLD) {
                 s15 = 0;
                 player_jump_hold += 1;

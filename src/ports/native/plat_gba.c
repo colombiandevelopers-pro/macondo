@@ -24,8 +24,6 @@ static void gba_load_level_tiles(uint8_t level) {
     loaded_tile_level = level;
     pal_dirty = 1;
 }
-#else
-static const uint8_t *const maps[3] = {maco_map_0, maco_map_1, maco_map_2};
 #endif
 #if MACO_SCRIPT_MAP || MACO_MAP_OVERLAY
 static uint8_t map_dirty[10];
@@ -48,7 +46,7 @@ uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
 #ifdef MACO_GBA_LEVEL_TILESETS
     return maco_level_cells[maco_platform_level < MACO_GBA_LEVEL_COUNT ? maco_platform_level : 0][ty * 40 + tx];
 #else
-    return maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][ty * 40 + tx];
+    return maco_maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][ty * 40 + tx];
 #endif
 }
 #endif
@@ -135,7 +133,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     return maco_level_meta_solid[level][maco_level_cells[level][(y >> 4) * 40 + (x >> 4)]];
 #else
     if (level >= MACO_MAP_COUNT) level = 0;
-    return maco_meta_solid[maps[level][(y >> 4) * 40 + (x >> 4)]];
+    return maco_meta_solid[maco_maps[level][(y >> 4) * 40 + (x >> 4)]];
 #endif
 }
 void plat_begin_frame(void) {
@@ -194,7 +192,7 @@ static void column(int wc, uint8_t level) {
 #ifdef MACO_GBA_LEVEL_TILESETS
                 meta = maco_level_cells[level < MACO_GBA_LEVEL_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
 #else
-                meta = maps[level < MACO_MAP_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
+                meta = maco_maps[level < MACO_MAP_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
 #endif
 #endif
 #ifdef MACO_GBA_LEVEL_TILESETS

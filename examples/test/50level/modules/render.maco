@@ -1,0 +1,251 @@
+// Every actor is drawn with draw_sprite in screen coordinates
+// (world - camera_x, world - CAM_Y); the engine scrolls the Tiled map.
+
+FUNCTION draw_player() {
+    if (pl_invuln > 0) {
+        if ((pl_invuln & 4) != 0) {
+            return;
+        }
+    }
+    tmp_a = (pl_x >> 5) - camera_x;
+    tmp_b = (pl_y >> 5) - CAM_Y;
+    if (game_state == GS_DYING) {
+        draw_sprite(SPR_CAT_DEAD, tmp_a, tmp_b - 8);
+        return;
+    }
+    // Walk frame toggles faster at higher speed.
+    tmp_c = 0;
+    if (pl_vx != 0) {
+        tmp_d = 8;
+        if ((pl_vx > 60) | (pl_vx < -60)) {
+            tmp_d = 4;
+        }
+        if ((anim & tmp_d) != 0) {
+            tmp_c = 1;
+        }
+    }
+    if (pl_on_ground == 0) {
+        tmp_c = 2;
+    }
+    if (pl_power == POWER_SMALL) {
+        if (pl_face == 0) {
+            if (tmp_c == 0) {
+                draw_sprite(SPR_CAT_IDLE_R, tmp_a, tmp_b - 8);
+            }
+            if (tmp_c == 1) {
+                draw_sprite(SPR_CAT_WALK_R, tmp_a, tmp_b - 8);
+            }
+            if (tmp_c == 2) {
+                draw_sprite(SPR_CAT_JUMP_R, tmp_a, tmp_b - 8);
+            }
+        } else {
+            if (tmp_c == 0) {
+                draw_sprite(SPR_CAT_IDLE_L, tmp_a, tmp_b - 8);
+            }
+            if (tmp_c == 1) {
+                draw_sprite(SPR_CAT_WALK_L, tmp_a, tmp_b - 8);
+            }
+            if (tmp_c == 2) {
+                draw_sprite(SPR_CAT_JUMP_L, tmp_a, tmp_b - 8);
+            }
+        }
+        return;
+    }
+    if (pl_power == POWER_BIG) {
+        if (pl_face == 0) {
+            draw_sprite(SPR_BIG_TOP_R, tmp_a, tmp_b - 24);
+            if (tmp_c == 0) {
+                draw_sprite(SPR_BIG_BOT_R, tmp_a, tmp_b - 8);
+            } else {
+                draw_sprite(SPR_BIG_BOTW_R, tmp_a, tmp_b - 8);
+            }
+        } else {
+            draw_sprite(SPR_BIG_TOP_L, tmp_a, tmp_b - 24);
+            if (tmp_c == 0) {
+                draw_sprite(SPR_BIG_BOT_L, tmp_a, tmp_b - 8);
+            } else {
+                draw_sprite(SPR_BIG_BOTW_L, tmp_a, tmp_b - 8);
+            }
+        }
+        return;
+    }
+    if (pl_face == 0) {
+        draw_sprite(SPR_FIRE_TOP_R, tmp_a, tmp_b - 24);
+        if (tmp_c == 0) {
+            draw_sprite(SPR_FIRE_BOT_R, tmp_a, tmp_b - 8);
+        } else {
+            draw_sprite(SPR_FIRE_BOTW_R, tmp_a, tmp_b - 8);
+        }
+    } else {
+        draw_sprite(SPR_FIRE_TOP_L, tmp_a, tmp_b - 24);
+        if (tmp_c == 0) {
+            draw_sprite(SPR_FIRE_BOT_L, tmp_a, tmp_b - 8);
+        } else {
+            draw_sprite(SPR_FIRE_BOTW_L, tmp_a, tmp_b - 8);
+        }
+    }
+}
+
+FUNCTION draw_enemies() {
+    tmp_d = 0;
+    while (tmp_d < 25) {
+        tmp_c = en[tmp_d + E_ST];
+        if (tmp_c != 0) {
+            tmp_a = (en[tmp_d + E_X] >> 5) - camera_x;
+            tmp_b = (en[tmp_d + E_Y] >> 5) - CAM_Y - 8;
+            if ((tmp_a > -16) & (tmp_a < VIEW_W + 16)) {
+                tmp_e = tmp_c & 7;
+                tmp_j = tmp_c & S_MASK;
+                if (tmp_e == K_GOOMBA) {
+                    if (tmp_j == S_FLAT) {
+                        draw_sprite(SPR_MOUSE_FLAT, tmp_a, tmp_b);
+                    } else {
+                        if ((anim & 8) != 0) {
+                            draw_sprite(SPR_MOUSE_A, tmp_a, tmp_b);
+                        } else {
+                            draw_sprite(SPR_MOUSE_B, tmp_a, tmp_b);
+                        }
+                    }
+                }
+                if ((tmp_e == K_KOOPA) | (tmp_e == K_BEETLE)) {
+                    if (tmp_j == S_WALK) {
+                        if (tmp_e == K_KOOPA) {
+                            if (en[tmp_d + E_VX] < 0) {
+                                draw_sprite(SPR_ARMADILLO_L, tmp_a, tmp_b);
+                            } else {
+                                draw_sprite(SPR_ARMADILLO_R, tmp_a, tmp_b);
+                            }
+                        } else {
+                            if (en[tmp_d + E_VX] < 0) {
+                                draw_sprite(SPR_BEETLE_L, tmp_a, tmp_b);
+                            } else {
+                                draw_sprite(SPR_BEETLE_R, tmp_a, tmp_b);
+                            }
+                        }
+                    } else {
+                        if (tmp_e == K_KOOPA) {
+                            draw_sprite(SPR_SHELL, tmp_a, tmp_b);
+                        } else {
+                            draw_sprite(SPR_BEETLE_L, tmp_a, tmp_b);
+                        }
+                    }
+                }
+                if (tmp_e == K_OWL) {
+                    if ((anim & 8) != 0) {
+                        draw_sprite(SPR_OWL_A, tmp_a, tmp_b);
+                    } else {
+                        draw_sprite(SPR_OWL_B, tmp_a, tmp_b);
+                    }
+                }
+                if (tmp_e == K_BOSS) {
+                    draw_sprite(SPR_BOSS_TOP, tmp_a, tmp_b - 16);
+                    draw_sprite(SPR_BOSS_BOT, tmp_a, tmp_b);
+                }
+            }
+        }
+        tmp_d += 5;
+    }
+}
+
+FUNCTION draw_items() {
+    if (pu_state != 0) {
+        tmp_a = (pu_x >> 5) - camera_x;
+        tmp_b = (pu_y >> 5) - CAM_Y - 8;
+        if ((pu_state & 7) == 1) {
+            draw_sprite(SPR_MILK, tmp_a, tmp_b);
+        } else {
+            draw_sprite(SPR_GEM, tmp_a, tmp_b);
+        }
+    }
+    if (coin_t > 0) {
+        tmp_a = ((coin_cell & HK_MASK) << 4) + 8 - camera_x;
+#if SW_WIDE
+        tmp_a = tmp_a - (org_t << 4);
+#endif
+        tmp_b = ((coin_cell >> HK_SH) << 4) - 8 - CAM_Y - ((18 - coin_t) << 1);
+        draw_sprite(SPR_COIN, tmp_a, tmp_b);
+    }
+    if (bump_timer > 0) {
+        tmp_a = ((bump_cell & HK_MASK) << 4) + 8 - camera_x;
+#if SW_WIDE
+        tmp_a = tmp_a - (org_t << 4);
+#endif
+        tmp_b = ((bump_cell >> HK_SH) << 4) + 8 - CAM_Y;
+#if !SW_OVERLAY
+        draw_sprite(SPR_BLANK, tmp_a, tmp_b);
+#endif
+        tmp_c = bump_timer;
+        if (tmp_c > 4) {
+            tmp_c = 8 - tmp_c;
+        }
+        if (bump_kind == 1) {
+            draw_sprite(SPR_USED, tmp_a, tmp_b - tmp_c);
+        } else {
+            draw_sprite(SPR_BRICK, tmp_a, tmp_b - tmp_c);
+        }
+    }
+    tmp_i = 0;
+    while (tmp_i < 8) {
+        if (fb[tmp_i] >= 0) {
+            draw_sprite(SPR_ORB, (fb[tmp_i] >> 5) - camera_x, (fb[tmp_i + 1] >> 5) - CAM_Y - 4);
+        }
+        tmp_i += 4;
+    }
+    tmp_i = 0;
+    while (tmp_i < 16) {
+        if (db[tmp_i + 1] >= 0) {
+            draw_sprite(SPR_DEBRIS, (db[tmp_i] >> 5) - camera_x, (db[tmp_i + 1] >> 5) - CAM_Y);
+        }
+        tmp_i += 4;
+    }
+#if !SW_OVERLAY
+    // Static maps (SNES): cover used ? blocks and broken bricks with sprites.
+    tmp_i = 0;
+    while (tmp_i < block_count) {
+        tmp_c = blocks[tmp_i];
+        if (tmp_c != bump_cell + HK_USED) {
+            tmp_a = ((tmp_c & HK_MASK) << 4) + 8 - camera_x;
+            if ((tmp_a > -16) & (tmp_a < VIEW_W + 16)) {
+                tmp_b = (((tmp_c >> HK_SH) & 15) << 4) + 8 - CAM_Y;
+                if (tmp_c >= HK_BROKEN) {
+                    draw_sprite(SPR_BLANK, tmp_a, tmp_b);
+                } else {
+                    draw_sprite(SPR_USED, tmp_a, tmp_b);
+                }
+            }
+        }
+        tmp_i += 1;
+    }
+#endif
+}
+
+FUNCTION draw_flag() {
+    call(stage_is_castle);
+    if (qkey != 0) {
+        return;
+    }
+    tmp_b = 72;
+    if (game_state == GS_CLEAR) {
+        tmp_b = pu_y;
+    }
+#if SW_WIDE
+    tmp_a = ((POLE_COL - org_t) << 4) - camera_x;
+#else
+    tmp_a = 512 - camera_x;
+#endif
+    if (tmp_a > -16) {
+        draw_sprite(SPR_FLAG, tmp_a, tmp_b - CAM_Y);
+    }
+}
+
+FUNCTION render_scene() {
+    call(draw_flag);
+    call(draw_enemies);
+    call(draw_items);
+    if (game_state == GS_CLEAR) {
+        if (run_timer >= 2) {
+            return;
+        }
+    }
+    call(draw_player);
+}

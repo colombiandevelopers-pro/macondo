@@ -73,10 +73,15 @@ static const uint8_t dl_z1[16 * 12] = {
 };
 static uint8_t dll[DLL_BYTES];
 
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
+#define maps maco_level_maps
 static const uint16_t row40[16] = {
     0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560, 600
 };
+static uint8_t compact_tile(uint8_t level, int16_t wc, uint8_t row) {
+    uint8_t wr = (uint8_t)((30 - MACO_COL_ROWS) + row);
+    uint8_t meta = maps[level < MACO_MAP_COUNT ? level : 0][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    return maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1)];
+}
 static const uint8_t pix_shift[4] = {6, 4, 2, 0};
 static const uint8_t pix_mask[4] = {0x3Fu, 0xCFu, 0xF3u, 0xFCu};
 static const uint8_t palette_native[4] = {0x00, 0x9E, 0xCE, 0x0E};
@@ -154,9 +159,8 @@ static void write_column_from(int16_t wc, uint8_t screen_col, uint8_t first_row)
         for (row = first_row; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, 0);
         return;
     }
-    offset = (uint16_t)wc * MACO_COL_ROWS;
-    tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
-    for (row = first_row; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, tiles[row]);
+    for (row = first_row; row < LEVEL_ROWS; ++row) put_tile(screen_col, row, compact_tile(loaded_level, wc, row));
+    (void)offset; (void)tiles;
 }
 
 static void write_column(int16_t wc, uint8_t screen_col) {
@@ -201,8 +205,7 @@ static void restore_tile(uint8_t col, uint8_t row) {
     if (loaded_level != 0xFF && row < LEVEL_ROWS) {
         int16_t wc = loaded_col + col;
         if (wc >= 0 && wc < 80) {
-            const uint8_t *tiles = (loaded_level ? maco_col_1 : maco_col_0) + (uint16_t)wc * MACO_COL_ROWS;
-            put_tile(col, row, tiles[row]);
+            put_tile(col, row, compact_tile(loaded_level, wc, row));
             return;
         }
     }
@@ -367,7 +370,7 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }

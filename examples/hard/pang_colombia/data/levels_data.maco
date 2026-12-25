@@ -85,7 +85,7 @@ FUNCTION select_level_bg() {
         return;
     }
     draw_background(BG_REG_ANDES);
-#elif !PC_COMPACT && MACO_BACKGROUND
+#elif !PC_COMPACT && PC_FULL_BG
     if (current_level == 0) {
         draw_background(BG_COL_01);
         return;

@@ -1154,7 +1154,7 @@ FUNCTION show_title() {
 }
 
 FUNCTION wait_title_input() {
-    if (key_pressed(ENTER)) {
+    if (key_pressed(BUTTON_START)) {
         call(show_title);
     }
 }
@@ -1251,7 +1251,7 @@ ENTITY Base {
             draw_text("HI", TEXT_HI_LABEL_X, TEXT_HI_Y);
             draw_var(high_score, TEXT_HI_VAL_X, TEXT_HI_Y);
             draw_text("PRESS ENTER TO START", TEXT_PROMPT_X, TEXT_PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 game_state = STATE_SELECT;
                 select_stage = 1;
                 play_sound(SFX_START);
@@ -1259,17 +1259,17 @@ ENTITY Base {
         } else {
             if (game_state == STATE_SELECT) {
                 graph = 0;
-                if (key_pressed(LEFT)) {
+                if (key_pressed(BUTTON_LEFT)) {
                     select_stage = 1;
                 }
-                if (key_pressed(RIGHT)) {
+                if (key_pressed(BUTTON_RIGHT)) {
                     select_stage = 2;
                 }
                 draw_text("SELECT STAGE", TEXT_SELECT_X, TEXT_SELECT_Y);
                 draw_text("STAGE", TEXT_STAGE_X, TEXT_STAGE_Y);
                 draw_var(select_stage, TEXT_SINGLE_X, TEXT_STAGE_Y + 16);
                 draw_text("PRESS ENTER", TEXT_PROMPT2_X, TEXT_SELECT_PROMPT_Y);
-                if (key_pressed(ENTER)) {
+                if (key_pressed(BUTTON_START)) {
                     call(start_game);
                 }
             } else {

@@ -15,17 +15,17 @@ ENTITY Player {
         if (game_state != 1) {
             graph = 0;
         } else {
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 flip = 1;
                 player_facing = 1;
             }
-            if (key_down(RIGHT)) {
+            if (key_down(BUTTON_RIGHT)) {
                 flip = 0;
                 player_facing = 0;
             }
 
             graph = SPR_HERO_IDLE;
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 v0 += 1;
                 if (v0 > 11) {
                     v0 = 0;
@@ -35,7 +35,7 @@ ENTITY Player {
                     graph = SPR_HERO_WALK2;
                 }
             } else {
-                if (key_down(RIGHT)) {
+                if (key_down(BUTTON_RIGHT)) {
                     v0 += 1;
                     if (v0 > 11) {
                         v0 = 0;
@@ -63,17 +63,17 @@ ENTITY Player {
                 if (player_facing == 1) {
                     bullet_vx = -2;
                 }
-                if (key_down(UP)) {
+                if (key_down(BUTTON_UP)) {
                     bullet_vx = 0;
                     bullet_vy = -2;
-                    if (key_down(LEFT)) {
+                    if (key_down(BUTTON_LEFT)) {
                         bullet_vx = -2;
                     }
-                    if (key_down(RIGHT)) {
+                    if (key_down(BUTTON_RIGHT)) {
                         bullet_vx = 2;
                     }
                 }
-                if (key_down(DOWN)) {
+                if (key_down(BUTTON_DOWN)) {
                     if (y < 190) {
                         bullet_vx = 0;
                         bullet_vy = 2;

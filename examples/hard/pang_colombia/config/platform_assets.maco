@@ -2,6 +2,7 @@
 // Compiles natively (AOT) for all 8/16/32/64-bit ports (!MACO_NANO && !MACO_DIRECT_ASM).
 #define PC_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32) || MACONDO_PLUS4)
 #define PC_HAS_OVERLAY (MACO_MAP_OVERLAY || MACONDO_GBA)
+#define PC_FULL_BG     ((MACO_BACKGROUND && !MACONDO_SATURN) || MACONDO_SNES)
 
 #define TOTAL_LEVELS        10
 #define STAGE_TIME_START    99
@@ -279,7 +280,6 @@
     ASSET sprite SPR_SHIELD_AURA "assets/snes/shield_aura.png";
 #else
 // Saturn's 1 MiB work RAM cannot hold ten 320x240 uncompressed backdrop images.
-#define PC_FULL_BG (MACO_BACKGROUND && !MACONDO_SATURN)
 #if PC_FULL_BG
     // Desktop / 32/64-bit ports with free bitmap background layer
     ASSET sprite BG_COL_01      "assets/desktop/bg_01_cano_cristales.png";

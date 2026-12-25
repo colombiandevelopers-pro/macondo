@@ -138,7 +138,7 @@ def generate(data, port, source):
                 raise ValueError(f'native 8-bit: invalid property at {ip}')
             if (name == 'LOAD_VAR' and b >= var_count) or (name == 'STORE_VAR' and a >= var_count):
                 raise ValueError(f'native 8-bit: invalid variable at {ip}')
-            if name in ('KEY_DOWN', 'KEY_PRESSED', 'MOVE_LEFT', 'MOVE_RIGHT') and b >= 7:
+            if name in ('KEY_DOWN', 'KEY_PRESSED', 'MOVE_LEFT', 'MOVE_RIGHT') and b >= 8:
                 raise ValueError(f'native 8-bit: invalid key at {ip}')
             if name in ('SPAWN', 'COLLISION') and (a >= 16 if name == 'SPAWN' else b >= 16):
                 raise ValueError(f'native 8-bit: invalid entity at {ip}')
@@ -209,8 +209,8 @@ def generate(data, port, source):
               '        dx = self->p[0] - e->p[0]; dy = self->p[1] - e->p[1];',
               '        if (dx > -14 && dx < 14 && dy > -14 && dy < 14) return 1;',
               '    }', '    return 0;', '}']
-    keys = (['J_LEFT', 'J_RIGHT', 'J_UP', 'J_DOWN', 'J_A', 'J_B', 'J_START'] if port == 'gb'
-            else ['PAD_LEFT', 'PAD_RIGHT', 'PAD_UP', 'PAD_DOWN', 'PAD_A', 'PAD_B', 'PAD_START'])
+    keys = (['J_LEFT', 'J_RIGHT', 'J_UP', 'J_DOWN', 'J_A', 'J_B', 'J_START', 'J_SELECT'] if port == 'gb'
+            else ['PAD_LEFT', 'PAD_RIGHT', 'PAD_UP', 'PAD_DOWN', 'PAD_A', 'PAD_B', 'PAD_START', 'PAD_SELECT'])
     for event, commands, targets in events:
         lines.append(f'static void event_{event}(Entity *self) {{')
         if event == 'world':
@@ -232,8 +232,8 @@ def generate(data, port, source):
                 'SUBI': f'r{a} = (int16_t)((uint16_t)r{b} - (uint16_t)({small}));',
                 'GET_PROP': f'r{a} = self->p[{b}];',
                 'SET_PROP': f'self->p[{a}] = r{b};' + (f' if (self->p[{a}] < 0) self->p[{a}] = 0; if (self->p[{a}] > {max_coord}) self->p[{a}] = {max_coord};' if a in (0, 1) and not safe_constant else ''),
-                'KEY_DOWN': f'r{a} = !!(buttons & {keys[b]});' if b < 7 else '',
-                'KEY_PRESSED': f'r{a} = !!(pressed_buttons & {keys[b]});' if b < 7 else '',
+                'KEY_DOWN': f'r{a} = !!(buttons & {keys[b]});' if b < 8 else '',
+                'KEY_PRESSED': f'r{a} = !!(pressed_buttons & {keys[b]});' if b < 8 else '',
                 'CMP_LT': f'r{a} = r{b} < r{c};', 'CMP_GT': f'r{a} = r{b} > r{c};',
                 'CMP_EQ': f'r{a} = r{b} == r{c};', 'JMP': f'goto L{imm};',
                 'JMP_FALSE': f'if (!r{a}) goto L{imm};',
@@ -241,8 +241,8 @@ def generate(data, port, source):
                 'PLAY_SOUND': 'maco_sfx_start();', 'PLAY_MUSIC': 'maco_music_start();',
                 'COLLISION': f'r{a} = collision(self, {b});',
                 'LOAD_VAR': f'r{a} = v{b};', 'STORE_VAR': f'v{a} = r{b};',
-                'MOVE_LEFT': f'if (buttons & {keys[b]}) self->p[0] -= {small};' if b < 7 else '',
-                'MOVE_RIGHT': f'if (buttons & {keys[b]}) self->p[0] += {small};' if b < 7 else '',
+                'MOVE_LEFT': f'if (buttons & {keys[b]}) self->p[0] -= {small};' if b < 8 else '',
+                'MOVE_RIGHT': f'if (buttons & {keys[b]}) self->p[0] += {small};' if b < 8 else '',
                 'MOVE_BY_V0': 'self->p[0] += self->p[4];', 'RET': 'return;',
                 'START_SCROLL': f'scroll_tile = {ids.get(b, 0)}; scroll_speed = (uint8_t)r{c};',
             }[name]

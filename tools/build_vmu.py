@@ -631,7 +631,7 @@ class Compiler:
                 return
             self.branch_false(name, a, b, c, target)
         elif name in ('KEY_DOWN', 'KEY_PRESSED'):
-            if b >= 7:
+            if b >= 8:
                 self.emit(f'br      {target}')
                 return
             self.emit(f'bn      {"keys" if name == "KEY_DOWN" else "pressed"},{b},{target}')
@@ -655,7 +655,7 @@ class Compiler:
             self.env[a] = ('c', 1)
             self.stored.discard(a)
             return
-        if name in ('KEY_DOWN', 'KEY_PRESSED') and b >= 7:
+        if name in ('KEY_DOWN', 'KEY_PRESSED') and b >= 8:
             self.env[a] = ('c', 0)
             self.stored.discard(a)
             return

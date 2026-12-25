@@ -9,7 +9,7 @@ ENTITY Controller {
             draw_text("GALACTIC DEFENDER", 76, 80);
             draw_text("PRESS ENTER TO START", 68, 128);
             draw_var(high_score, 105, 165);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 clear_scene();
 #if !SHIP_NATIVE
                 draw_background(SPR_BACKGROUND);
@@ -60,7 +60,7 @@ ENTITY Controller {
                 fade_in(30);
             }
             if (v1 == 0) {
-                if (key_pressed(ENTER)) {
+                if (key_pressed(BUTTON_START)) {
                     game_state = 3;
                     v0 = 0;
                     v1 = 30;

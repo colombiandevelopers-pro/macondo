@@ -11,6 +11,13 @@ from make_platform_animations import read_bmp
 from pack_rom_resources import resolve
 
 
+def _include_path(target, project):
+    try:
+        return os.path.relpath(target, project).replace('\\', '/')
+    except ValueError:
+        return Path(target).resolve().as_posix()
+
+
 def load_image(path):
     if path.suffix.lower() == '.png':
         return read_png(path)
@@ -165,9 +172,9 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
     # The Super A'Can VDP stores 4bpp tiles with the leftmost pixel in the
     # high nibble; every other 4bpp port keeps it in the low nibble.
     high_first = platform == 'supracan'
-    lines = ['#pragma once', '#include "' + os.path.relpath(
+    lines = ['#pragma once', '#include "' + _include_path(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
-        project).replace('\\', '/') + '"']
+        project) + '"']
     lines.append(f'static const uint16_t {palette_name}[16] = {{')
     lines.append('    ' + ','.join(str(value) for value in palette_st) + '};')
 
@@ -418,9 +425,9 @@ def _write_pc88_assets(declarations, project, images, assets, maps, native_map_i
     defs.append('')
     (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
 
-    lines = ['#pragma once', '#include "' + os.path.relpath(
+    lines = ['#pragma once', '#include "' + _include_path(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
-        project).replace('\\', '/') + '"']
+        project) + '"']
     lines.append(f'#define CONSOLE_PC88_SKY_COLOR {sky}')
     lines.append('extern const uint8_t pc88_rev8[256];')
     lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
@@ -634,9 +641,9 @@ def _write_astrocade_assets(declarations, project, images, assets, maps, native_
     defs.append('')
     (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
 
-    lines = ['#pragma once', '#include "' + os.path.relpath(
+    lines = ['#pragma once', '#include "' + _include_path(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
-        project).replace('\\', '/') + '"']
+        project) + '"']
     lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
     lines.append('extern const ConsoleImage console_images[];')
     lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
@@ -780,9 +787,9 @@ def _write_loopy_assets(declarations, project, images, assets, maps, native_map_
     defs.append('')
     (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
 
-    lines = ['#pragma once', '#include "' + os.path.relpath(
+    lines = ['#pragma once', '#include "' + _include_path(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
-        project).replace('\\', '/') + '"']
+        project) + '"']
     lines.append('extern const uint16_t console_loopy_palette[256];')
     lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
     lines.append('extern const ConsoleImage console_images[];')
@@ -984,9 +991,9 @@ def _write_coco_assets(declarations, project, images, assets, maps, native_map_i
     defs.append('')
     (project / 'game_console_assets.c').write_text('\n'.join(defs), encoding='utf-8')
 
-    lines = ['#pragma once', '#include "' + os.path.relpath(
+    lines = ['#pragma once', '#include "' + _include_path(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
-        project).replace('\\', '/') + '"']
+        project) + '"']
     lines.append('extern const uint8_t console_coco_palette[16];')
     lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
     lines.append('extern const ConsoleImage console_images[];')
@@ -1187,9 +1194,9 @@ def _write_pokemini_assets(declarations, project, images, assets, maps, native_m
     header = ['/* Generated Pokemon Mini native asset declarations. */',
               '#ifndef MACO_POKEMINI_ASSETS_H',
               '#define MACO_POKEMINI_ASSETS_H',
-              '#include "' + os.path.relpath(
+              '#include "' + _include_path(
                   Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
-                  project).replace('\\', '/') + '"',
+                  project) + '"',
               '#include <stdint.h>',
               'extern const uint8_t console_pokemini_blocks[];',
               '#define POKEMINI_BLOCK_COUNT 1',
@@ -1349,23 +1356,12 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
 
     native_map_images = []
     if native_maps:
-        # Cap pre-rendered native maps by storage tier (CD-ROM/DVD-ROM/large
-        # carts can hold many maps; smaller carts and flash keep tight caps).
-        if port in (
-            'n64', 'dreamcast', 'saturn', 'gamecube', 'wii', 'nds', '3ds', 'switch',
-            'ps2', 'psp', 'xbox', 'android', 'msdos', 'portmaster', 'wasm',
-            'fmtowns', 'pippin', 'gp32',
-        ):
-            max_native_maps = 16
-        elif port in ('loopy',):
-            max_native_maps = 4
-        elif port in ('gw_stm32',):
-            max_native_maps = 3
-        else:
-            max_native_maps = 2
+        # Support up to 100 maps reusing the shared tileset graphics.
+        max_native_maps = 100
         if len(maps) > max_native_maps:
             raise ValueError(f'Native {port} ports support at most {max_native_maps} maps')
         sky = rgba16((88, 176, 248, 255))
+        rendered_map_lookup = {}
         for m in maps:
             if (m['width'], m['height'], m['tw'], m['th'], m['layers']) != (40, 15, 16, 16, 1):
                 raise ValueError('Native platform maps must be 40x15 cells of 16px with one layer')
@@ -1373,6 +1369,11 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
                 # Keep tiles and cell maps compact and assemble the 640x240
                 # bitmap once per level at runtime (AXI SRAM on GW_STM32,
                 # uncached Low Work RAM on Saturn, BSS cache on FM Towns).
+                continue
+            cell_key = tuple(m['cells'])
+            cached_index = rendered_map_lookup.get(cell_key)
+            if cached_index is not None:
+                native_map_images.append(cached_index)
                 continue
             pixels = [sky] * (640 * 240)
             for cell, value in enumerate(m['cells']):
@@ -1386,7 +1387,9 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
                         color = tile['pixels'][sy * 16 + sx]
                         if color & 1:
                             pixels[(ty + y) * 640 + tx + x] = color
-            native_map_images.append(len(images))
+            new_index = len(images)
+            rendered_map_lookup[cell_key] = new_index
+            native_map_images.append(new_index)
             images.append({'width': 640, 'height': 240, 'pixels': pixels})
 
     if port in ('atarist', 'amiga', 'x68000', 'cdi', 'supracan'):
@@ -1434,12 +1437,20 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
     memory = (sum(len(item['pixels']) * 2 for item in images) +
               sum(len(mapping) * 2 for mapping in (native_tile_maps or [])) +
               sum(len(m['cells']) * 4 + len(m['solid']) for m in maps))
-    limit = 1024*1024 if port in ('jaguar', 'saturn') else 8*1024*1024
+    large_storage_ports = (
+        'n64', 'dreamcast', 'saturn', 'gamecube', 'wii', 'nds', '3ds', 'switch',
+        'ps2', 'ps3', 'psp', 'vita', 'xbox', 'xbox360', 'android', 'msdos',
+        'portmaster', 'wasm', 'fmtowns', 'pippin', 'gp32', 'pcfx', '3do',
+        'cd32', 'cdi', 'segacd', 'neogeocd',
+    )
+    limit = (1024*1024 if port in ('jaguar', 'saturn')
+             else 64*1024*1024 if (port in large_storage_ports and len(maps) > 16)
+             else 8*1024*1024)
     if memory > limit:
         raise ValueError(f'{port} graphics exceed the {limit}-byte asset budget.')
-    lines = ['#pragma once', '#include "' + os.path.relpath(
+    lines = ['#pragma once', '#include "' + _include_path(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
-        project).replace('\\', '/') + '"']
+        project) + '"']
     disc = port == 'dreamcast'
     blob = bytearray()
     offsets = {}

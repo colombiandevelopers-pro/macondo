@@ -3,16 +3,16 @@
 left = 0;
 right = 0;
 impulse = 0;
-if (key_down(LEFT)) {
+if (key_down(BUTTON_LEFT)) {
     left = 1;
 }
-if (key_down(RIGHT)) {
+if (key_down(BUTTON_RIGHT)) {
     right = 1;
 }
-if (key_pressed(UP)) {
+if (key_pressed(BUTTON_UP)) {
     impulse = 1;
 }
-if (key_pressed(DOWN)) {
+if (key_pressed(BUTTON_DOWN)) {
     reset_scene = 1;
 }
 

@@ -39,7 +39,7 @@ ENTITY Controller {
             if ((frame / 24) % 2 == 0) {
                 draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(start_game);
             }
             return;
@@ -181,7 +181,7 @@ ENTITY Controller {
                                 draw_text("RATIO", (TEXT_W - 14 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 28);
                                 draw_var(tmp0, TEXT_W / 2 + 2 * TEXT_CELL_W, HUD_MESSAGE_Y + 28);
                                 draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
-                                if (key_pressed(ENTER)) {
+                                if (key_pressed(BUTTON_START)) {
                                     call(show_title);
                                 }
                             }

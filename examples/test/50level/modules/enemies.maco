@@ -1,0 +1,227 @@
+// Mouse (goomba), Armadillo (koopa + kickable shell), Beetle (fireproof
+// shell), Owl (hopping flier) and the Mecha-Rat King (boss).
+// en[b + E_ST]: bits 0..2 kind, 3..5 state, bit 6 grounded, bits 7..11 timer.
+
+FUNCTION enemy_physics() {
+    // Input tmp_d = slot base, tmp_c = state word.  Moves and lands the enemy.
+    ax = en[tmp_d + E_X];
+    ay = en[tmp_d + E_Y];
+    ahw = ENEMY_HW;
+    ah = ENEMY_H;
+    avx = en[tmp_d + E_VX];
+    tmp_e = tmp_c & 7;
+    if ((tmp_c & S_MASK) == S_SHELL) {
+        avx = 0;
+    }
+    if (tmp_e == K_BOSS) {
+        // Patrol two tiles around the spawn column, hop every 64 frames.
+#if SW_WIDE
+        tmp_j = (((boss_hp >> 4) - org_t) << TILE_SH) + 256;
+#else
+        tmp_j = ((boss_hp >> 4) << TILE_SH) + 256;
+#endif
+        if (ax < tmp_j - 1536) {
+            avx = BOSS_SPEED;
+        }
+        if (ax > tmp_j + 1024) {
+            avx = -BOSS_SPEED;
+        }
+        en[tmp_d + E_VX] = avx;
+        if (((anim & 63) == 0) & ((tmp_c & GROUNDED) != 0)) {
+            en[tmp_d + E_VY] = BOSS_HOP;
+        }
+    }
+    tmp_j = ax;
+    if (avx != 0) {
+        call(actor_move_x);
+        en[tmp_d + E_X] = ax;
+        if (hit_x != 0) {
+            en[tmp_d + E_VX] = -avx;
+        }
+    }
+    if ((tmp_e == K_OWL) & ((tmp_c & GROUNDED) != 0)) {
+        en[tmp_d + E_VY] = OWL_HOP;
+    }
+    // A grounded walker only needs a new floor probe after its edges move
+    // into another tile column (saves map lookups on 8-bit CPUs).
+    if (((tmp_c & GROUNDED) != 0) & (en[tmp_d + E_VY] == 0)) {
+        if ((((ax - ENEMY_HW) >> TILE_SH) == ((tmp_j - ENEMY_HW) >> TILE_SH)) & (((ax + ENEMY_HW - 1) >> TILE_SH) == ((tmp_j + ENEMY_HW - 1) >> TILE_SH))) {
+            if (ax < (camera_x - 48) << 5) {
+                en[tmp_d + E_ST] = 0;
+            }
+            return;
+        }
+    }
+    avy = en[tmp_d + E_VY] + ENEMY_GRAV;
+    if (avy > MAX_FALL) {
+        avy = MAX_FALL;
+    }
+    call(actor_move_y);
+    en[tmp_d + E_Y] = ay;
+    en[tmp_d + E_VY] = avy;
+    tmp_c = en[tmp_d + E_ST];
+    if ((tmp_c & GROUNDED) != 0) {
+        tmp_c = tmp_c - GROUNDED;
+    }
+    if (hit_y == 1) {
+        tmp_c = tmp_c | GROUNDED;
+    }
+    en[tmp_d + E_ST] = tmp_c;
+    if (ay > PIT_Y) {
+        en[tmp_d + E_ST] = 0;
+    }
+    if (ax < (camera_x - 48) << 5) {
+        en[tmp_d + E_ST] = 0;
+    }
+}
+
+// Contact between the player and enemy slot tmp_d.
+FUNCTION enemy_touch() {
+    tmp_c = en[tmp_d + E_ST];
+    tmp_e = tmp_c & 7;
+    tmp_b = tmp_c & S_MASK;
+    ax = en[tmp_d + E_X];
+    ay = en[tmp_d + E_Y];
+    tmp_a = ax - pl_x;
+    if ((tmp_a <= -416) | (tmp_a >= 416)) {
+        return;
+    }
+    tmp_a = pl_y - PLAYER_H_SMALL;
+    if (pl_power != POWER_SMALL) {
+        tmp_a = pl_y - PLAYER_H_BIG;
+    }
+    if (tmp_e == K_BOSS) {
+        if ((tmp_a < ay) & (pl_y > ay - 960)) {
+            call(damage_player);
+        }
+        return;
+    }
+    if ((tmp_a >= ay) | (pl_y <= ay - ENEMY_H)) {
+        return;
+    }
+    // Stomp: falling and the cat's feet are above the enemy's middle.
+    if ((pl_vy > 0) & (pl_y < ay - 192)) {
+        pl_y = ay - ENEMY_H;
+        pl_vy = STOMP_BOUNCE;
+        play_sound(SFX_PAW);
+        call(stomp_score);
+        if (tmp_b == S_WALK) {
+            if (tmp_e == K_GOOMBA) {
+                en[tmp_d + E_ST] = K_GOOMBA | S_FLAT;
+                return;
+            }
+            if ((tmp_e == K_KOOPA) | (tmp_e == K_BEETLE)) {
+                en[tmp_d + E_ST] = tmp_e | S_SHELL;
+                en[tmp_d + E_VX] = 0;
+                return;
+            }
+            en[tmp_d + E_ST] = tmp_e | S_DEAD;
+            en[tmp_d + E_VY] = 0;
+            return;
+        }
+        if (tmp_b == S_SHELL) {
+            en[tmp_d + E_ST] = tmp_e | S_SLIDE | 1024;
+            en[tmp_d + E_VX] = SHELL_SPEED;
+            if (pl_x > ax) {
+                en[tmp_d + E_VX] = -SHELL_SPEED;
+            }
+            return;
+        }
+        en[tmp_d + E_ST] = tmp_e | S_SHELL;
+        en[tmp_d + E_VX] = 0;
+        return;
+    }
+    if (tmp_b == S_SHELL) {
+        // Kick an idle shell from the side.
+        en[tmp_d + E_ST] = tmp_e | S_SLIDE | 1024;
+        en[tmp_d + E_VX] = SHELL_SPEED;
+        if (pl_x > ax) {
+            en[tmp_d + E_VX] = -SHELL_SPEED;
+        }
+        score += 40;
+        play_sound(SFX_PAW);
+        return;
+    }
+    if ((tmp_b == S_SLIDE) & ((tmp_c >> 7) != 0)) {
+        return;
+    }
+    call(damage_player);
+}
+
+FUNCTION update_enemies() {
+    tmp_d = 0;
+    while (tmp_d < 25) {
+        tmp_c = en[tmp_d + E_ST];
+        if (tmp_c != 0) {
+            tmp_b = tmp_c & S_MASK;
+            if (tmp_b == S_FLAT) {
+                tmp_c += 128;
+                en[tmp_d + E_ST] = tmp_c;
+                if ((tmp_c >> 7) > FLAT_TICKS) {
+                    en[tmp_d + E_ST] = 0;
+                }
+            } else {
+                if (tmp_b == S_DEAD) {
+                    en[tmp_d + E_VY] = en[tmp_d + E_VY] + DEATH_GRAV;
+                    en[tmp_d + E_Y] = en[tmp_d + E_Y] + en[tmp_d + E_VY];
+                    if (en[tmp_d + E_Y] > PIT_Y) {
+                        en[tmp_d + E_ST] = 0;
+                    }
+                } else {
+                    if ((tmp_b == S_SLIDE) & ((tmp_c >> 7) != 0)) {
+                        en[tmp_d + E_ST] = tmp_c - 128;
+                    }
+                    call(enemy_physics);
+                    if (en[tmp_d + E_ST] != 0) {
+                        call(enemy_touch);
+                    }
+                }
+            }
+        }
+        tmp_d += 5;
+    }
+
+    // Enemy vs enemy: sliding shells knock others out, walkers turn around.
+    tmp_d = 0;
+    while (tmp_d < 20) {
+        tmp_a = en[tmp_d + E_ST] & S_MASK;
+        if ((tmp_a == S_WALK) | (tmp_a == S_SLIDE) | (tmp_a == S_SHELL)) {
+            tmp_i = tmp_d + 5;
+            while (tmp_i < 25) {
+                tmp_b = en[tmp_i + E_ST] & S_MASK;
+                if ((tmp_b == S_WALK) | (tmp_b == S_SLIDE) | (tmp_b == S_SHELL)) {
+                    tmp_c = en[tmp_d + E_X] - en[tmp_i + E_X];
+                    if ((tmp_c > -448) & (tmp_c < 448)) {
+                        tmp_e = en[tmp_d + E_Y] - en[tmp_i + E_Y];
+                        if ((tmp_e > -448) & (tmp_e < 448)) {
+                            if ((tmp_a == S_SLIDE) & ((en[tmp_i + E_ST] & 7) != K_BOSS)) {
+                                en[tmp_i + E_ST] = (en[tmp_i + E_ST] & 7) | S_DEAD;
+                                en[tmp_i + E_VY] = KO_HOP;
+                                score += 10;
+                            } else {
+                                if ((tmp_b == S_SLIDE) & ((en[tmp_d + E_ST] & 7) != K_BOSS)) {
+                                    en[tmp_d + E_ST] = (en[tmp_d + E_ST] & 7) | S_DEAD;
+                                    en[tmp_d + E_VY] = KO_HOP;
+                                    score += 10;
+                                    tmp_a = S_DEAD;
+                                } else {
+                                    if ((tmp_a == S_WALK) & (tmp_b == S_WALK)) {
+                                        if (tmp_c < 0) {
+                                            en[tmp_d + E_VX] = -ENEMY_WALK;
+                                            en[tmp_i + E_VX] = ENEMY_WALK;
+                                        } else {
+                                            en[tmp_d + E_VX] = ENEMY_WALK;
+                                            en[tmp_i + E_VX] = -ENEMY_WALK;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                tmp_i += 5;
+            }
+        }
+        tmp_d += 5;
+    }
+}

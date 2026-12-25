@@ -17,7 +17,7 @@ __sfr __at(0xA0) psg_addr;
 __sfr __at(0xA1) psg_data;
 __sfr __at(0xA2) psg_read;
 
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
+#define maps maco_maps
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
 uint8_t maco_keys, maco_pressed;
 #define keys maco_keys
@@ -275,8 +275,7 @@ static void clear_hud_rows(void) {
 #if MACO_MAP_OVERLAY
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     if (tx >= 40 || ty >= 15) return 0;
-    return maco_platform_level ? maco_map_1[(uint16_t)ty * 40 + tx]
-                               : maco_map_0[(uint16_t)ty * 40 + tx];
+    return maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][(uint16_t)ty * 40 + tx];
 }
 static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     uint8_t meta, r, c;

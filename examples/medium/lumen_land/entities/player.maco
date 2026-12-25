@@ -34,7 +34,7 @@ ENTITY Player {
             }
 
             graph = SPR_HERO_IDLE;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 if (was_grounded == 1) {
                     play_sound(SFX_JUMP);
                     v0 = 14;
@@ -47,12 +47,12 @@ ENTITY Player {
                     }
                 }
             }
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 flip = 1;
                 graph = SPR_HERO_WALK1;
                 v1 += 1;
             }
-            if (key_down(RIGHT)) {
+            if (key_down(BUTTON_RIGHT)) {
                 flip = 0;
                 graph = SPR_HERO_WALK1;
                 v1 += 1;
@@ -60,12 +60,12 @@ ENTITY Player {
             if (v1 > 11) {
                 v1 = 0;
             }
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 if (v1 > 5) {
                     graph = SPR_HERO_WALK2;
                 }
             }
-            if (key_down(RIGHT)) {
+            if (key_down(BUTTON_RIGHT)) {
                 if (v1 > 5) {
                     graph = SPR_HERO_WALK2;
                 }

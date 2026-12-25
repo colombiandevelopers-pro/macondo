@@ -16,5 +16,7 @@ void hal_raylib_profile(int16_t camera_y, int fps, int window_scale);
    of a loaded Tiled level (0 = empty) and draw patched cells over it. */
 int16_t hal_raylib_tiled_cell(uint8_t level, int16_t tx, int16_t ty);
 void hal_raylib_overlay_tile(int16_t tx, int16_t ty, int16_t tile);
+/* Width in pixels of a loaded Tiled level (0 = not loaded). */
+int16_t hal_raylib_tiled_width(uint8_t level);
 
 #endif

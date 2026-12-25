@@ -216,6 +216,19 @@ static void platform_macros(uint8_t port) {
     /* Genesis (4) and Jaguar (10) exports have no "save" capability; the
        8-bit ports keep save_var/restore_var in RAM only. */
     builtin("MACONDO_HAS_SAVE", port <= 3 || (port >= 5 && port <= 9) || port == 11 || (port >= 36 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    /* Cross-platform virtual button constants (match HalKey order). */
+    builtin("BUTTON_LEFT",   0);
+    builtin("BUTTON_RIGHT",  1);
+    builtin("BUTTON_UP",     2);
+    builtin("BUTTON_DOWN",   3);
+    builtin("BUTTON_A",      4);
+    builtin("BUTTON_B",      5);
+    builtin("BUTTON_START",  6);
+    builtin("BUTTON_SELECT", 7);
+    builtin("BUTTON_X",      8);
+    builtin("BUTTON_Y",      9);
+    builtin("BUTTON_L",      10);
+    builtin("BUTTON_R",      11);
 }
 
 typedef struct { const char* p; bool ok; unsigned depth; } IfExpr;

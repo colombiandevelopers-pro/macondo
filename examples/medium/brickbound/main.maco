@@ -22,7 +22,7 @@
 #include "config/state.maco"
 
 // ---- resources (selected at compile time by target) --------------------
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_MEGADUCK
 // Game Boy: monochrome artwork, 16x16 sprites and a 40x15 Tiled level.
 ASSET tile TILE_MAIN "assets/gb/tiles.png";
 ASSET tiled MAP_MAIN "assets/maps/level_gb.json";
@@ -87,6 +87,7 @@ ASSET sprite SPR_BRICK "assets/brick.bmp";
 ASSET sprite SPR_QBLOCK "assets/qblock.bmp";
 ASSET sprite SPR_USED "assets/used.bmp";
 ASSET sprite SPR_COIN "assets/coin.bmp";
+#if !(MACO_SMS_GG || MACO_TMS)
 ASSET sprite SPR_SMALL_W "assets/small_player_w.bmp";
 ASSET sprite SPR_SMALL_L "assets/small_player_l.bmp";
 ASSET sprite SPR_SMALL_LW "assets/small_player_lw.bmp";
@@ -104,6 +105,7 @@ ASSET sprite SPR_GOOMBA_LW "assets/goomba_lw.bmp";
 ASSET sprite SPR_KOOPA_W "assets/koopa_w.bmp";
 ASSET sprite SPR_KOOPA_L "assets/koopa_l.bmp";
 ASSET sprite SPR_KOOPA_LW "assets/koopa_lw.bmp";
+#endif
 #endif
 
 #if MACONDO_LOW_RESOURCE
@@ -167,7 +169,7 @@ ENTITY Runtime {
             draw_text("A JUMP  B RUN/FIRE", (TXT_W - 18 * TXT_CW) / 2, HINT_Y);
 #endif
             draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 current_level = 0;
                 lives = START_LIVES;
                 score = 0;
@@ -275,10 +277,10 @@ ENTITY Runtime {
                     if (frame_counter >= 90) {
                         tmp_a = 1;
                     }
-                    if (key_pressed(ENTER)) {
+                    if (key_pressed(BUTTON_START)) {
                         tmp_a = 1;
                     }
-                    if (key_pressed(FIRE)) {
+                    if (key_pressed(BUTTON_A)) {
                         tmp_a = 1;
                     }
                     if (tmp_a != 0) {
@@ -293,7 +295,7 @@ ENTITY Runtime {
                     draw_text("SCORE", (TXT_W - 11 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
                     draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
                     draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
-                    if (key_pressed(ENTER)) {
+                    if (key_pressed(BUTTON_START)) {
                         current_level = 0;
                         call(reset_level);
                         game_state = 0;
@@ -305,7 +307,7 @@ ENTITY Runtime {
                 draw_text("SCORE", (TXT_W - 11 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
                 draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
                 draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
-                if (key_pressed(ENTER)) {
+                if (key_pressed(BUTTON_START)) {
                     current_level = 0;
                     call(reset_level);
                     game_state = 0;

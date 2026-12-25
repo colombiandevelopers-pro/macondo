@@ -7,16 +7,16 @@ int sprites=0;
 
 ENTITY Controller {
     ON_UPDATE {
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             counter += 1;
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             counter += 1;
         }
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             counter -= 1;
         }
-        if (key_pressed(ENTER)) {
+        if (key_pressed(BUTTON_START)) {
             counter = 0;
         }
 #if MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST

@@ -202,20 +202,20 @@ ENTITY Player {
 
     ON_UPDATE
     v0 = 0;
-    if (key_down(LEFT)) {
+    if (key_down(BUTTON_LEFT)) {
         x -= 2;
         flip = 1;
         v0 = 1;
     }
-    if (key_down(RIGHT)) {
+    if (key_down(BUTTON_RIGHT)) {
         x += 2;
         flip = 0;
         v0 = 1;
     }
-    if (key_down(UP)) {
+    if (key_down(BUTTON_UP)) {
         y -= 2;
     }
-    if (key_down(DOWN)) {
+    if (key_down(BUTTON_DOWN)) {
         y += 2;
     }
     if (x < 16) {
@@ -251,7 +251,7 @@ ENTITY Player {
         v1 = 0;
         play_sound(SFX_DEMO);
     }
-    if (key_pressed(FIRE)) {
+    if (key_pressed(BUTTON_A)) {
         spawn(Spark, x, y);
         spawn(Spark, x+6, y+4);
         spawn(Spark, x-6, y-4);

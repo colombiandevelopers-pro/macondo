@@ -223,10 +223,10 @@ ENTITY Controller {
             draw_text("THE RUNE TOWER", 88, 40);
             draw_text("LEFT/RIGHT: MENU", 72, 216);
             draw_text("PRESS ENTER", 96, 232);
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 menu_index = clamp(menu_index - 1, 0, 2);
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 menu_index = clamp(menu_index + 1, 0, 2);
             }
 #if MACONDO_HAS_STRINGS
@@ -244,7 +244,7 @@ ENTITY Controller {
 #endif
             draw_text("CHOSEN", 112, 112);
             draw_string(option_text, 184, 112);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 game_state = 1;
                 page = 0;
                 call(load_page);
@@ -256,7 +256,7 @@ ENTITY Controller {
                 call(advance_text);
             }
             call(draw_dialog);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 if (chars < line_len) {
                     chars = line_len;
                 } else {
@@ -287,7 +287,7 @@ ENTITY Controller {
             draw_text("DIST", 16, 40);
             draw_var(distance, 72, 40);
             draw_text("FIRE: ARROW", 96, 224);
-            if (key_pressed(ESC)) {
+            if (key_pressed(BUTTON_B)) {
                 call(back_to_title);
             }
         }
@@ -305,7 +305,7 @@ ENTITY Controller {
             draw_var(ceil_demo, 16, 120);
 #endif
             draw_text("PRESS ENTER", 96, 200);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 call(back_to_title);
             }
         }
@@ -347,22 +347,22 @@ ENTITY TitleOrb {
 ENTITY Hero {
     ON_UPDATE {
         if (game_state == 2) {
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 x = clamp(x - 3, 24, 296);
             }
-            if (key_down(RIGHT)) {
+            if (key_down(BUTTON_RIGHT)) {
                 x = clamp(x + 3, 24, 296);
             }
-            if (key_down(UP)) {
+            if (key_down(BUTTON_UP)) {
                 y = clamp(y - 3, 104, 200);
             }
-            if (key_down(DOWN)) {
+            if (key_down(BUTTON_DOWN)) {
                 y = clamp(y + 3, 104, 200);
             }
             graph = SPR_HERO;
             hero_x = x;
             hero_y = y;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 aim = atan2(slime_y - y, slime_x - x);
                 spawn_x = x;
                 spawn_y = y;

@@ -50,13 +50,13 @@ ENTITY CatHero {
                 }
             }
             // Browse unlocked Colombian destinations with LEFT/RIGHT
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 if (current_level < unlocked_level - 1) {
                     current_level += 1;
                     call(select_level_bg);
                 }
             }
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 if (current_level > 0) {
                     current_level -= 1;
                     call(select_level_bg);
@@ -99,10 +99,10 @@ ENTITY CatHero {
             draw_text("PRESS SPACE / ENTER", 84, 162);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {
@@ -301,7 +301,7 @@ ENTITY CatHero {
             }
 #endif
             state_timer -= 1;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 state_timer = 0;
             }
             if (state_timer <= 0) {
@@ -331,12 +331,12 @@ ENTITY CatHero {
 
             // Horizontal movement
             tmp_n = 0;
-            if (key_down(LEFT)) {
+            if (key_down(BUTTON_LEFT)) {
                 cat_x_fp -= CAT_SPEED_FP;
                 cat_dir = 1;
                 tmp_n = 1;
             }
-            if (key_down(RIGHT)) {
+            if (key_down(BUTTON_RIGHT)) {
                 cat_x_fp += CAT_SPEED_FP;
                 cat_dir = 0;
                 tmp_n = 1;
@@ -353,12 +353,12 @@ ENTITY CatHero {
             tmp_y = cat_y_fp / 16;
             call(is_on_ladder);
             if (tmp_ok == 1) {
-                if (key_down(UP)) {
+                if (key_down(BUTTON_UP)) {
                     cat_climbing = 1;
                     cat_y_fp -= 24;
                     tmp_n = 2;
                 }
-                if (key_down(DOWN)) {
+                if (key_down(BUTTON_DOWN)) {
                     cat_climbing = 1;
                     cat_y_fp += 24;
                     tmp_n = 2;
@@ -390,7 +390,7 @@ ENTITY CatHero {
             }
 
             // Fire harpoon!
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 if (cat_shoot_cd == 0) {
                     call(fire_harpoon);
                 }
@@ -576,10 +576,10 @@ ENTITY CatHero {
             draw_text("PRESS A / ENTER", 100, 164);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {
@@ -612,10 +612,10 @@ ENTITY CatHero {
             draw_text("PRESS A / ENTER", 100, 162);
 #endif
             tmp_ok = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 tmp_ok = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 tmp_ok = 1;
             }
             if (tmp_ok == 1) {

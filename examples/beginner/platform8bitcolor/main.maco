@@ -102,7 +102,7 @@ ENTITY Hero {
 
     ON_UPDATE {
         graph = SPR_HERO_IDLE;
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             flip = 1;
             v1 += 1;
             if (v1 > 11) {
@@ -113,7 +113,7 @@ ENTITY Hero {
                 graph = SPR_HERO_WALK2;
             }
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             flip = 0;
             v1 += 1;
             if (v1 > 11) {
@@ -273,7 +273,7 @@ ENTITY Controller {
             draw_text("HI", 96, 128);
             draw_var(high_score, 144, 128);
 #endif
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 clear_scene();
                 load_resource(tiled, MAP_LEVEL_2);
                 load_resource(sound, SFX_GEM);
@@ -382,7 +382,7 @@ ENTITY Controller {
                 fade_in(30);
             }
             if (v1 == 0) {
-                if (key_pressed(ENTER)) {
+                if (key_pressed(BUTTON_START)) {
                     game_state = 3;
                     v0 = 0;
                     v1 = 30;

@@ -80,7 +80,7 @@ int e_y[12];
 int e_timer[12];
 #endif
 
-#if MACONDO_GB || MACONDO_GBC || MACONDO_NGPC
+#if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_NGPC
 ASSET sprite SPR_SHIP "assets/gb/ship.bmp";
 ASSET sprite SPR_SHIP2 "assets/gb/ship2.bmp";
 ASSET sprite SPR_GRUNT "assets/gb/grunt.bmp";
@@ -127,7 +127,7 @@ ASSET sprite SPR_STAR_NEAR "assets/star_near.bmp";
 #endif
 
 #if !MACONDO_DESKTOP
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_MEGADUCK
 ASSET tile TILE_SPACE "assets/gb/space_tiles.png";
 ASSET tiled MAP_STAGE_1 "assets/maps/stage_1_gb.json";
 ASSET tiled MAP_STAGE_2 "assets/maps/stage_2_gb.json";

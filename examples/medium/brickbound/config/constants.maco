@@ -26,6 +26,27 @@
 #define SPR_QBLOCK 27
 #define SPR_USED 28
 #define SPR_COIN 29
+#if MACO_SMS_GG || MACO_TMS
+// SMS/GG (256-tile BG+sprite index space) and TMS9918 (tight sprite VRAM)
+// reuse the base frames instead of loading walk/left-facing bitmap duplicates.
+#define SPR_SMALL_W SPR_SMALL
+#define SPR_SMALL_L SPR_SMALL
+#define SPR_SMALL_LW SPR_SMALL
+#define SPR_BIG_TOP_L SPR_BIG_TOP
+#define SPR_BIG_BOT_W SPR_BIG_BOT
+#define SPR_BIG_BOT_L SPR_BIG_BOT
+#define SPR_BIG_BOT_LW SPR_BIG_BOT
+#define SPR_FIRE_TOP_L SPR_FIRE_TOP
+#define SPR_FIRE_BOT_W SPR_FIRE_BOT
+#define SPR_FIRE_BOT_L SPR_FIRE_BOT
+#define SPR_FIRE_BOT_LW SPR_FIRE_BOT
+#define SPR_GOOMBA_W SPR_GOOMBA
+#define SPR_GOOMBA_L SPR_GOOMBA
+#define SPR_GOOMBA_LW SPR_GOOMBA
+#define SPR_KOOPA_W SPR_KOOPA
+#define SPR_KOOPA_L SPR_KOOPA
+#define SPR_KOOPA_LW SPR_KOOPA
+#else
 #define SPR_SMALL_W 30
 #define SPR_SMALL_L 31
 #define SPR_SMALL_LW 32
@@ -43,6 +64,7 @@
 #define SPR_KOOPA_W 44
 #define SPR_KOOPA_L 45
 #define SPR_KOOPA_LW 46
+#endif
 
 #if MACONDO_LOW_RESOURCE
 // GB, NGPC, NES and SNES share one short native tone to stay inside tight ROM

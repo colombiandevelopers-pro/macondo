@@ -113,8 +113,8 @@ def build(program_assets, source, sky, cam_y=32, nram=32):
             audio.setdefault(kind, (ident, parse_tones(path)))
     if not sprites:
         sprites = [(0, [[None] * 16 for _ in range(16)])]
-    if len(maps) > 3:
-        raise ValueError('native uzebox: at most three Tiled maps are supported')
+    if len(maps) > 100:
+        raise ValueError('native uzebox: at most 100 Tiled maps are supported')
     first_row = cam_y // 8
     col_rows = 30 - first_row
     if col_rows != ROWS:
@@ -210,19 +210,13 @@ def build(program_assets, source, sky, cam_y=32, nram=32):
     lines += c_array('uint8_t', 'maco_sprite_base', [f for _, f in sprite_info])
     lines.append(f'#define MACO_SPRITE_ID_MAX {top}')
     lines += c_array('uint8_t', 'maco_meta_solid', [0] + meta_solid)
+    lines.append('#define MACO_COMPACT_MAPS 1')
+    lines += c_array('uint8_t', 'maco_meta_tile', [nram + t for t in meta_tile])
     for image_id, cells in enumerate(unique_maps):
         lines += c_array('uint8_t', f'maco_map_{image_id}', cells)
-        lines += c_array('uint8_t', f'maco_col_{image_id}', map_columns[image_id])
-    for dst in (1, 2):
-        if dst >= len(map_image_ids) or map_image_ids[dst] == map_image_ids[0]:
-            src = 0
-        elif map_image_ids[dst] == map_image_ids[1]:
-            src = 1
-        else:
-            continue
-        if dst != src:
-            lines.append(f'#define maco_map_{dst} maco_map_{src}')
-            lines.append(f'#define maco_col_{dst} maco_col_{src}')
+    ids = map_image_ids or [0]
+    lines.append(f'static const __flash uint8_t *const __flash maco_level_maps[{len(ids)}] = {{'
+                 + ', '.join(f'maco_map_{mid}' for mid in ids) + '};')
     for kind, prefix in ((ASSET_MUSIC, 'music'), (ASSET_SOUND, 'sfx')):
         ident, notes = audio.get(kind, (0, [(0, 1)]))
         lines.append(f'#define MACO_{prefix.upper()}_ID {ident}')

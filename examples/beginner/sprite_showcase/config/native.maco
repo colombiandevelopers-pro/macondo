@@ -55,20 +55,20 @@ ENTITY Player {
     }
     ON_UPDATE {
         graph = SPR_PLAYER;
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             x -= 1;
             flip = 1;
             graph = SPR_PLAYER_WALK1;
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             x += 1;
             flip = 0;
             graph = SPR_PLAYER_WALK2;
         }
-        if (key_down(UP)) {
+        if (key_down(BUTTON_UP)) {
             y -= 1;
         }
-        if (key_down(DOWN)) {
+        if (key_down(BUTTON_DOWN)) {
             y += 1;
         }
 #if MACONDO_POKEMINI
@@ -234,7 +234,7 @@ ENTITY Enemy {
 ENTITY Gem {
     ON_UPDATE {
         graph = SPR_GEM;
-        if (key_down(FIRE)) {
+        if (key_down(BUTTON_A)) {
             graph = SPR_STAR;
         }
     }
@@ -257,7 +257,7 @@ ENTITY Controller {
         draw_text("SPRITE LAB", 8, 8);
         draw_var(score, 176, 8);
 #endif
-        if (key_pressed(ENTER)) {
+        if (key_pressed(BUTTON_START)) {
             call(rebuild_gallery);
         }
     }

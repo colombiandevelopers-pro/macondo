@@ -29,8 +29,7 @@
 uint8_t maco_keys, maco_pressed;
 
 static uint8_t fb[PAGES * SCREEN_W];
-static const __flash uint8_t *maps[2] = {maco_map_0, maco_map_1};
-static const __flash uint8_t *level_col[2] = {maco_col_0, maco_col_1};
+#define maps maco_level_maps
 static const __flash uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
 
 static uint8_t fade_level, fade_target, fade_delay, fade_count;
@@ -122,11 +121,23 @@ static void draw_level(uint8_t level, int16_t scroll_x) {
     int16_t wx = scroll_x;
     const __flash uint8_t *column = 0;
     uint8_t *out;
+    uint8_t col_buf[LEVEL_ROWS];
+    const __flash uint8_t *cells = maps[level < MACO_MAP_COUNT ? level : 0];
     for (ox = 0; ox < SCREEN_W; ++ox, ++wx) {
         cx = (uint8_t)(wx & 7);
         if (ox == 0 || cx == 0) {
             int16_t wc = wx >> 3;
-            column = (wc >= 0 && wc < LEVEL_COLS) ? level_col[level & 1] + (uint16_t)wc * LEVEL_ROWS : 0;
+            if (wc >= 0 && wc < LEVEL_COLS) {
+                uint8_t wx_m = (uint8_t)(wc >> 1), odd = (uint8_t)(wc & 1), r;
+                for (r = 0; r < LEVEL_ROWS; ++r) {
+                    uint8_t wr = (uint8_t)((30 - LEVEL_ROWS) + r);
+                    uint8_t meta = cells[row40[wr >> 1] + wx_m];
+                    col_buf[r] = maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | odd];
+                }
+                column = (const __flash uint8_t *)col_buf;
+            } else {
+                column = 0;
+            }
         }
         out = fb + ox;
         if (!column) {
@@ -322,7 +333,7 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }

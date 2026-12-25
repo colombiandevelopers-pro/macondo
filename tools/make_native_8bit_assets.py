@@ -1506,7 +1506,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         if port == 'nes':
             raise NesCodeBankingRequired(
                 f'{len(maps)} Tiled maps need the banked level profile')
-        raise ValueError(f'native {port}: at most three Tiled maps are supported')
+        if len(maps) <= 100:
+            pass
+        else:
+            raise ValueError(f'native {port}: at most 100 Tiled maps are supported')
 
     monochrome = port in ('gb', 'apple2')
     # Oric: one-bit cells like the other hires ports; the ink comes from a
@@ -2080,6 +2083,11 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             if savings < 1536:
                 compress_bg = compress_sprites = False
     compress_maps = compress_ports and port != 'nes' and level_data is None
+    if len(map_image_ids) > 3:
+        # Multi-level builds read maps straight from ROM (compact maps /
+        # banked GB maps); unpacking every level into its own 600-byte RAM
+        # buffer would not fit, and the per-level columns are not emitted.
+        compress_maps = False
     compress_cols = compress_maps
     compress_attrs = compress_maps and per_tile
     map_lz, col_lz, attr_lz = {}, {}, {}
@@ -2282,6 +2290,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                                  '0x{:02x}')
                 lines += ['#pragma rodata-name(pop)']
             indexes = ', '.join(f'maco_l{number}' for number in range(len(level_data)))
+            # Per-level pointer tables cost 14 bytes per level.  With many
+            # levels they overflow the 16 KiB fixed window, so code-banked
+            # builds keep them in the always-mapped GAMEDATA window ($8000).
+            lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(push, "GAMEDATA")', '#endif']
             lines.append('static const uint8_t *const maco_level_tiles[] = {'
                          + ', '.join(f'maco_l{number}_tiles' for number in range(len(level_data))) + '};')
             lines.append('static const uint16_t maco_level_tile_count[] = {'
@@ -2296,6 +2308,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                          + ', '.join(f'maco_l{number}_cells' for number in range(len(level_data))) + '};')
             lines.append('static const uint8_t *const maco_level_bg_fade[] = {'
                          + ', '.join(f'maco_l{number}_bg_fade' for number in range(len(level_data))) + '};')
+            lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(pop)', '#endif']
     ctype = 'uint8_t' if port in ('sms', 'c64', 'vic20', 'plus4', 'atari8', 'atari5200',
                                   'zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'oric') else 'uint16_t'
     # Oric: per-scanline ink/paper attributes come from the Oric block below.
@@ -2313,7 +2326,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         for name, palettes in (('bg', bg_palettes), ('spr', spr_palettes)):
             flat = [c for p in palettes for c in p]
             levels = range(5) if port == 'nes' else range(9)
-            lines += c_array(ctype, f'maco_{name}_fade',
+            # NES colours are single bytes; uint8_t halves the table size.
+            lines += c_array('uint8_t' if port == 'nes' else ctype, f'maco_{name}_fade',
                              [_fade_color(port, c, level) for level in levels for c in flat],
                              '0x{:04x}')
             lines.append(f'#define MACO_{name.upper()}_FADE_STRIDE {len(flat)}')
@@ -2339,8 +2353,12 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     if port == 'nes':
         if use_quadrant_tiles:
             lines.append('#define MACO_SPRITE_QUADRANT_TILES 1')
-            lines += c_array('uint8_t', 'maco_sprite_quadrant_tile', sprite_quadrant_tile)
+            # Code-banked NES builds keep these 4-bytes-per-sprite tables in the
+        # always-mapped GAMEDATA window to leave the fixed bank to code.
+        lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(push, "GAMEDATA")', '#endif']
+        lines += c_array('uint8_t', 'maco_sprite_quadrant_tile', sprite_quadrant_tile)
         lines += c_array('uint8_t', 'maco_sprite_quadrant_pal', sprite_quadrant_pal)
+        lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(pop)', '#endif']
     elif port not in ('apple2', 'cpc', 'bbc', 'atari7800', 'plus4', 'oric'):
         lines += c_array('uint8_t', 'maco_sprite_pal', [p for _, _, p in sprite_info])
     lines.append(f'#define MACO_SPRITE_ID_MAX {top}')
@@ -2349,12 +2367,19 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         # The precomputed-column ports do not need these at run time.
         if port == 'nes':
             lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(push, "BANKMAP")', '#endif']
-        if port == 'zx' and map_overlay:
+        # Compact multi-map builds (every port except NES/NGPC/PCE-banked/GB
+        # family) draw from maco_level_maps + metatile quarters instead of
+        # precomputed columns, so the quarter tables are always needed there.
+        compact_meta = port not in ('nes', 'ngpc', 'gb', 'gbc', 'megaduck', 'sms', 'gg') and not pce_banked
+        if port == 'zx' and (map_overlay or compact_meta):
             # Pack tile and palette per metatile quadrant so the ZX runtime
             # needs one lookup (and avoids SDCC CSE merging two array loads).
             lines += c_array('uint16_t', 'maco_meta_tile_pal',
                              [tile | (pal << 8) for tile, pal in zip(meta_tile, meta_pal)],
                              '0x{:04x}')
+        elif compact_meta and port in ('cpc', 'atari7800', 'plus4', 'oric'):
+            lines += c_array('uint8_t' if max(meta_tile, default=0) < 256 else 'uint16_t',
+                             'maco_meta_tile', meta_tile)
         else:
             # plus4 and oric draw only from the precomputed columns (maco_col_*/maco_colattr_*).
             if port not in ('cpc', 'atari7800', 'plus4', 'oric') and not (port == 'zx' and not map_overlay):
@@ -2432,7 +2457,40 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                     lines += c_array('uint8_t', f'maco_solid_bits_{image_id}', bits, per_line=16)
                 if len(unique_maps) == 1:
                     lines.append('#define maco_solid_bits_1 maco_solid_bits_0')
-        if port != 'nes' and not pce_banked and not no_columns:
+        gb_compact = port in ('gb', 'gbc', 'megaduck', 'sms', 'gg')
+        compact_maps = (port not in ('nes', 'ngpc') and not pce_banked and not gb_compact)
+        if gb_compact:
+            lines.append('#define MACO_GB_COMPACT_MAPS 1')
+            lines.append(f'// MACO_GB_MAP_LIST: {",".join(str(i) for i in map_image_ids)}')
+            lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
+            lines.append('#define maco_unpack_rom()')
+        if compact_maps:
+            lines.append('#define MACO_COMPACT_MAPS 1')
+            ids = map_image_ids or [0]
+            ptr_qual = 'static const uint8_t __far *const' if port == 'wswan' else (
+                       'static const __flash uint8_t *const __flash' if port == 'arduboy' else
+                       'static const uint8_t *const')
+            lines.append(f'{ptr_qual} maco_level_maps[{len(ids)}] = {{'
+                         + ', '.join(f'maco_map_{mid}' for mid in ids) + '};')
+            # GBA/Genesis platform layers index the same table as maco_maps.
+            lines.append('#ifndef maco_maps')
+            lines.append('#define maco_maps maco_level_maps')
+            lines.append('#endif')
+            lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
+            lines.append('#define maco_unpack_rom()')
+        if port == 'ngpc':
+            def _emit_ngpc_switch(fname, ret_type, prefix):
+                lines.append(f'static {ret_type} {fname}(uint8_t level) {{')
+                lines.append('    switch (level) {')
+                for idx, img_id in enumerate(map_image_ids):
+                    lines.append(f'        case {idx}: return {prefix}{img_id};')
+                lines.append(f'        default: return {prefix}{map_image_ids[0]};')
+                lines.append('    }')
+                lines.append('}')
+            _emit_ngpc_switch('maco_ngpc_map', 'const uint8_t *', 'maco_map_')
+            lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
+            lines.append('#define maco_unpack_rom()')
+        if port not in ('nes', 'ngpc') and not pce_banked and not no_columns and not gb_compact and not compact_maps:
             for image_id in range(len(unique_maps)):
                 values = map_columns[image_id]
                 if compress_cols and image_id in col_lz:
@@ -2457,6 +2515,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                     # redefine the macro and z88dk's zcpp rejects that.
                     return
                 lines.append(f'#define maco_map_{dst} maco_map_{src}')
+                if port == 'ngpc' or gb_compact or compact_maps:
+                    return
                 lines.append(f'#define maco_col_{dst} maco_col_{src}')
                 if compress_cols:
                     lines.append(f'#define maco_col_{dst}_lz maco_col_{src}_lz')
@@ -2496,7 +2556,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                 lines += ['static void maco_unpack_rom(void) {', *unpack_lines, '}']
             else:
                 lines.append('#define maco_unpack_rom()')
-        elif port != 'nes' and no_columns:
+        elif port != 'nes' and no_columns and not compact_maps:
             for dst in (1, 2):
                 if dst >= len(map_image_ids) or map_image_ids[dst] == map_image_ids[0]:
                     lines.append(f'#define maco_map_{dst} maco_map_0')

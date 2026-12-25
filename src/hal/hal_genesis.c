@@ -73,8 +73,13 @@ bool hal_key_down(HalKey key) {
         case HAL_KEY_UP: return (state & BUTTON_UP) != 0;
         case HAL_KEY_DOWN: return (state & BUTTON_DOWN) != 0;
         case HAL_KEY_FIRE: return (state & BUTTON_A) != 0;
-        case HAL_KEY_ESC: return (state & (BUTTON_B | BUTTON_C)) != 0;
+        case HAL_KEY_ESC: return (state & BUTTON_B) != 0;
         case HAL_KEY_ENTER: return (state & BUTTON_START) != 0;
+        case HAL_KEY_SELECT: return (state & BUTTON_MODE) != 0;
+        case HAL_KEY_X: return (state & BUTTON_C) != 0;
+        case HAL_KEY_Y: return (state & BUTTON_X) != 0;
+        case HAL_KEY_L: return (state & BUTTON_Y) != 0;
+        case HAL_KEY_R: return (state & BUTTON_Z) != 0;
         default: return false;
     }
 #else

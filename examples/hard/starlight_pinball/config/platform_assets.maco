@@ -56,6 +56,19 @@
 #define SPR_BALL             10
 #define SPR_FLIPPER_L_DOWN   11
 #define SPR_FLIPPER_L_UP     12
+#if MACO_SMS_GG
+#define SPR_FLIPPER_R_DOWN   11
+#define SPR_FLIPPER_R_UP     12
+#define SPR_PLUNGER_IDLE     15
+#define SPR_PLUNGER_PULL     15
+#define SPR_BUMPER_PINK_IDLE 17
+#define SPR_BUMPER_PINK_HIT  17
+#define SPR_BUMPER_GOLD_IDLE 17
+#define SPR_BUMPER_GOLD_HIT  17
+#define SPR_SLOT_TARGET      10
+#define SPR_BONUS_PLAYER     10
+#define SPR_LADY             17
+#else
 #define SPR_FLIPPER_R_DOWN   13
 #define SPR_FLIPPER_R_UP     14
 #define SPR_PLUNGER_IDLE     15
@@ -67,6 +80,7 @@
 #define SPR_SLOT_TARGET      21
 #define SPR_BONUS_PLAYER     22
 #define SPR_LADY             23
+#endif
 #define SPR_TIP_L_DOWN       24
 #define SPR_TIP_L_UP         25
 #define SPR_TIP_R_DOWN       26
@@ -104,7 +118,7 @@
 #define TILE_PINBALL         70
 #define MAP_A                71
 #define MAP_B                72
-#if MACONDO_SUPRACAN || MACONDO_NES
+#if MACONDO_SUPRACAN || MACONDO_NES || MACO_TMS
 #define MAP_C                72
 #else
 #define MAP_C                73
@@ -220,7 +234,7 @@
     ASSET sprite SPR_FLOOR_FULL     "assets/snes/cell_floor_full.png";
     ASSET sprite SPR_FLOOR_CRACK    "assets/snes/cell_floor_crack.png";
     ASSET sprite SPR_FLOOR_GONE     "assets/snes/cell_floor_gone.png";
-#elif MACONDO_GB
+#elif MACONDO_GB || MACONDO_GBC || MACO_SMS_GG
     ASSET tile   TILE_PINBALL       "assets/gb/pinball_tiles.png";
     ASSET tiled  MAP_A              "assets/maps/table_a_gb.json";
     ASSET tiled  MAP_B              "assets/maps/table_b_gb.json";
@@ -228,17 +242,23 @@
     ASSET sprite SPR_BALL           "assets/gb/ball.png";
     ASSET sprite SPR_FLIPPER_L_DOWN "assets/gb/flipper_l_down.png";
     ASSET sprite SPR_FLIPPER_L_UP   "assets/gb/flipper_l_up.png";
+#if !MACO_SMS_GG
     ASSET sprite SPR_FLIPPER_R_DOWN "assets/gb/flipper_r_down.png";
     ASSET sprite SPR_FLIPPER_R_UP   "assets/gb/flipper_r_up.png";
+#endif
     ASSET sprite SPR_PLUNGER_IDLE   "assets/gb/plunger_idle.png";
+#if !MACO_SMS_GG
     ASSET sprite SPR_PLUNGER_PULL   "assets/gb/plunger_pull.png";
+#endif
     ASSET sprite SPR_BUMPER_PINK_IDLE "assets/gb/bumper_pink_idle.png";
+#if !MACO_SMS_GG
     ASSET sprite SPR_BUMPER_PINK_HIT  "assets/gb/bumper_pink_hit.png";
     ASSET sprite SPR_BUMPER_GOLD_IDLE "assets/gb/bumper_gold_idle.png";
     ASSET sprite SPR_BUMPER_GOLD_HIT  "assets/gb/bumper_gold_hit.png";
     ASSET sprite SPR_SLOT_TARGET    "assets/gb/slot_target.png";
     ASSET sprite SPR_BONUS_PLAYER   "assets/gb/bonus_player.png";
     ASSET sprite SPR_LADY           "assets/gb/lady.png";
+#endif
 #elif MACONDO_GBA
     ASSET tile   TILE_PINBALL       "assets/ngpc/pinball_tiles.png";
     ASSET tiled  MAP_A              "assets/maps/table_a_gba.json";
@@ -262,7 +282,7 @@
     ASSET tile   TILE_PINBALL       "assets/ngpc/pinball_tiles.png";
     ASSET tiled  MAP_A              "assets/maps/table_a_ngpc.json";
     ASSET tiled  MAP_B              "assets/maps/table_b_ngpc.json";
-#if !MACONDO_SUPRACAN && !MACONDO_NES
+#if !MACONDO_SUPRACAN && !MACONDO_NES && !MACO_TMS
     ASSET tiled  MAP_C              "assets/maps/table_c_ngpc.json";
 #endif
     ASSET sprite SPR_BALL           "assets/ngpc/ball.png";

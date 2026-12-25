@@ -76,7 +76,6 @@ static int16_t cam_x;
 static uint8_t fade_level, fade_target, fade_delay, fade_count;
 static uint8_t spr_pattern[MACO_SPRITE_ID_MAX + 1];
 #ifndef MACO_PCE_BANKED
-static const uint8_t *const level_columns[2] = {maco_col_0, maco_col_1};
 #endif
 
 /* ---- VDC access ----------------------------------------------------------- */
@@ -206,11 +205,16 @@ static uint8_t level_tile(int16_t wc, uint8_t wr) {
     if (loaded_level == 0xFF || wc < 0 || wc >= 80 || wr < FIRST_WORLD_ROW) return 0;
 #ifdef MACO_PCE_BANKED
     {
-        const PceBlob *column = &maco_pce_col[loaded_level ? 1 : 0];
+        uint8_t lvl = loaded_level < MACO_PCE_MAP_COUNT ? loaded_level : 0;
+        const PceBlob *column = &maco_pce_col[lvl];
         return pce_data(column)[(uint16_t)wc * MACO_COL_ROWS + (wr - FIRST_WORLD_ROW)];
     }
 #else
-    return level_columns[loaded_level][(uint16_t)wc * MACO_COL_ROWS + (wr - FIRST_WORLD_ROW)];
+    {
+        uint8_t lvl = loaded_level < MACO_MAP_COUNT ? loaded_level : 0;
+        uint8_t meta = maco_level_maps[lvl][pce_row40[wr >> 1] + (uint8_t)(wc >> 1)];
+        return maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1)];
+    }
 #endif
 }
 
@@ -220,8 +224,8 @@ static void load_level(void) {
 #ifdef MACO_PCE_BANKED
     const uint8_t *column_base = 0;
     if (loaded_level != 0xFF)
-        column_base = pce_data(&maco_pce_col[loaded_level ? 1 : 0]);
-#else
+        column_base = pce_data(&maco_pce_col[loaded_level < MACO_PCE_MAP_COUNT ? loaded_level : 0]);
+#elif !defined(MACO_COMPACT_MAPS)
     const uint8_t *column;
 #endif
     vdc_set(5, 0x0000);                      /* display and interrupts off */
@@ -234,8 +238,14 @@ static void load_level(void) {
             const uint8_t *column = column_base + (wr - FIRST_WORLD_ROW);
             for (wc = 0; wc < 80; ++wc, column += MACO_COL_ROWS) vram_put(TILE(*column));
 #else
-            column = level_columns[loaded_level] + (wr - FIRST_WORLD_ROW);
-            for (wc = 0; wc < 80; ++wc, column += MACO_COL_ROWS) vram_put(TILE(*column));
+            uint8_t lvl = loaded_level < MACO_MAP_COUNT ? loaded_level : 0;
+            const uint8_t *cells = maco_level_maps[lvl];
+            uint16_t row_off = pce_row40[wr >> 1];
+            uint8_t r_odd = (uint8_t)((wr & 1) << 1);
+            for (wc = 0; wc < 80; ++wc) {
+                uint8_t meta = cells[row_off + (uint8_t)(wc >> 1)];
+                vram_put(TILE(maco_meta_tile[(meta << 2) | r_odd | (uint8_t)(wc & 1)]));
+            }
 #endif
         }
     }
@@ -294,9 +304,9 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
 #ifdef MACO_PCE_BANKED
-    cells = pce_data(&maco_pce_map[level ? 1 : 0]);
+    cells = pce_data(&maco_pce_map[level < MACO_PCE_MAP_COUNT ? level : 0]);
 #else
-    cells = level ? maco_map_1 : maco_map_0;
+    cells = maco_level_maps[level < MACO_MAP_COUNT ? level : 0];
 #endif
     return maco_meta_solid[cells[pce_row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }

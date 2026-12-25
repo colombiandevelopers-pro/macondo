@@ -69,10 +69,10 @@ ENTITY CameraAnchor {
             game_frame += 1;
         } else {
             s23 = 0;
-            if (key_pressed(FIRE)) {
+            if (key_pressed(BUTTON_A)) {
                 s23 = 1;
             }
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 s23 = 1;
             }
             if (s23 == 1) {
@@ -147,6 +147,49 @@ ENTITY Player {
         } else {
             // Frozen end screen: keep HUD / message visible, hide the player.
             call(player_render_layer);
+        }
+        if (game_state == GAME_OVER) {
+            draw_text("GAME OVER", (VIEW_W - 80) / 2, (VIEW_H / 2) - 16);
+            draw_text("PRESS FIRE", (VIEW_W - 80) / 2, (VIEW_H / 2) + 8);
+        } else {
+            if (game_state == GAME_CLEAR) {
+                draw_text("MISSION CLEAR", (VIEW_W - 104) / 2, (VIEW_H / 2) - 16);
+                draw_text("PRESS FIRE", (VIEW_W - 80) / 2, (VIEW_H / 2) + 8);
+            } else {
+#if VIEW_W <= 256
+                // Compact HUD (GB / NGPC / GBA / SMS / PCE / GG): LV 3   PT 000000   WP R
+                draw_text("LV", 4, 2);
+                draw_var(lives, 20, 2);
+                draw_text("PT", 48, 2);
+                draw_var(score, 64, 2);
+                draw_text("WP", 112, 2);
+                if (weapon == WEAPON_RIFLE) {
+                    draw_text("R", 128, 2);
+                }
+                if (weapon == WEAPON_SPREAD) {
+                    draw_text("S", 128, 2);
+                }
+                if (weapon == WEAPON_LASER) {
+                    draw_text("L", 128, 2);
+                }
+#else
+                // Wide HUD (SNES / Genesis / desktop, 320 px): LIVES 3   SCORE 000000   WEAPON R
+                draw_text("LIVES", 8, 4);
+                draw_var(lives, 56, 4);
+                draw_text("SCORE", 96, 4);
+                draw_var(score, 144, 4);
+                draw_text("WEAPON", 208, 4);
+                if (weapon == WEAPON_RIFLE) {
+                    draw_text("R", 264, 4);
+                }
+                if (weapon == WEAPON_SPREAD) {
+                    draw_text("S", 264, 4);
+                }
+                if (weapon == WEAPON_LASER) {
+                    draw_text("L", 264, 4);
+                }
+#endif
+            }
         }
         x = player_x;
         y = player_y - (player_h / 2);

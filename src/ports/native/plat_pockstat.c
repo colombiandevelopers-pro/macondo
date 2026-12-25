@@ -67,8 +67,7 @@ static inline uint8_t rd8(const void *p) {
 }
 
 static uint32_t fb[SCREEN_H];
-static const uint8_t *maps[2] = {maco_map_0, maco_map_1};
-static const uint8_t *level_col[2] = {maco_col_0, maco_col_1};
+#define maps maco_level_maps
 
 static uint8_t fade_level, fade_target, fade_delay, fade_count;
 static uint32_t fade_mask[4];
@@ -167,14 +166,18 @@ static void build_fade_mask(void) {
 static void draw_level(uint8_t level, int16_t scroll_x) {
     uint8_t tr, k, y, sh = (uint8_t)(scroll_x & 7);
     int16_t wc = scroll_x >> 3, col;
-    const uint8_t *table = level_col[level & 1];
+    const uint8_t *cells = maps[level < MACO_MAP_COUNT ? level : 0];
     uint32_t acc[8], ext[8], t0, t1;
     for (tr = 0; tr < SCREEN_H / 8; ++tr) {
         for (y = 0; y < 8; ++y) acc[y] = ext[y] = 0;
         for (k = 0; k < 5; ++k) {
             uint8_t tile = 0;
             col = (int16_t)(wc + k);
-            if (col >= 0 && col < LEVEL_COLS) tile = rd8(table + (uint16_t)col * LEVEL_ROWS + tr);
+            if (col >= 0 && col < LEVEL_COLS) {
+                uint8_t wr = (uint8_t)((30 - LEVEL_ROWS) + tr);
+                uint8_t meta = rd8(cells + ((uint16_t)(wr >> 1) * 40u) + (uint8_t)(col >> 1));
+                tile = rd8(maco_meta_tile + ((uint16_t)meta << 2) + (((uint16_t)(wr & 1) << 1) | (uint8_t)(col & 1)));
+            }
             if (!tile) continue;                       /* tile 0 is blank paper */
             t0 = rd32(maco_bg_tiles + ((uint16_t)tile << 3));
             t1 = rd32(maco_bg_tiles + ((uint16_t)tile << 3) + 4);
@@ -384,7 +387,7 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return rd8(maco_meta_solid + rd8(maps[level & 1] + ((uint16_t)((uint8_t)y >> 4) * 40u) + (uint8_t)(x >> 4)));
+    return rd8(maco_meta_solid + rd8(maps[level < MACO_MAP_COUNT ? level : 0] + ((uint16_t)((uint8_t)y >> 4) * 40u) + (uint8_t)(x >> 4)));
 }
 
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }

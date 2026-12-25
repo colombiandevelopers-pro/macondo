@@ -1,0 +1,153 @@
+// Selects the Tiled map of the current level (set_tilemap needs a literal ID).
+FUNCTION apply_level_map() {
+    if (level == 1) {
+        set_tilemap(MAP_LEVEL_01);
+    }
+    if (level == 2) {
+        set_tilemap(MAP_LEVEL_02);
+    }
+    if (level == 3) {
+        set_tilemap(MAP_LEVEL_03);
+    }
+    if (level == 4) {
+        set_tilemap(MAP_LEVEL_04);
+    }
+    if (level == 5) {
+        set_tilemap(MAP_LEVEL_05);
+    }
+    if (level == 6) {
+        set_tilemap(MAP_LEVEL_06);
+    }
+    if (level == 7) {
+        set_tilemap(MAP_LEVEL_07);
+    }
+    if (level == 8) {
+        set_tilemap(MAP_LEVEL_08);
+    }
+    if (level == 9) {
+        set_tilemap(MAP_LEVEL_09);
+    }
+    if (level == 10) {
+        set_tilemap(MAP_LEVEL_10);
+    }
+    if (level == 11) {
+        set_tilemap(MAP_LEVEL_11);
+    }
+    if (level == 12) {
+        set_tilemap(MAP_LEVEL_12);
+    }
+    if (level == 13) {
+        set_tilemap(MAP_LEVEL_13);
+    }
+    if (level == 14) {
+        set_tilemap(MAP_LEVEL_14);
+    }
+    if (level == 15) {
+        set_tilemap(MAP_LEVEL_15);
+    }
+    if (level == 16) {
+        set_tilemap(MAP_LEVEL_16);
+    }
+    if (level == 17) {
+        set_tilemap(MAP_LEVEL_17);
+    }
+    if (level == 18) {
+        set_tilemap(MAP_LEVEL_18);
+    }
+    if (level == 19) {
+        set_tilemap(MAP_LEVEL_19);
+    }
+    if (level == 20) {
+        set_tilemap(MAP_LEVEL_20);
+    }
+    if (level == 21) {
+        set_tilemap(MAP_LEVEL_21);
+    }
+    if (level == 22) {
+        set_tilemap(MAP_LEVEL_22);
+    }
+    if (level == 23) {
+        set_tilemap(MAP_LEVEL_23);
+    }
+    if (level == 24) {
+        set_tilemap(MAP_LEVEL_24);
+    }
+    if (level == 25) {
+        set_tilemap(MAP_LEVEL_25);
+    }
+    if (level == 26) {
+        set_tilemap(MAP_LEVEL_26);
+    }
+    if (level == 27) {
+        set_tilemap(MAP_LEVEL_27);
+    }
+    if (level == 28) {
+        set_tilemap(MAP_LEVEL_28);
+    }
+    if (level == 29) {
+        set_tilemap(MAP_LEVEL_29);
+    }
+    if (level == 30) {
+        set_tilemap(MAP_LEVEL_30);
+    }
+    if (level == 31) {
+        set_tilemap(MAP_LEVEL_31);
+    }
+    if (level == 32) {
+        set_tilemap(MAP_LEVEL_32);
+    }
+    if (level == 33) {
+        set_tilemap(MAP_LEVEL_33);
+    }
+    if (level == 34) {
+        set_tilemap(MAP_LEVEL_34);
+    }
+    if (level == 35) {
+        set_tilemap(MAP_LEVEL_35);
+    }
+    if (level == 36) {
+        set_tilemap(MAP_LEVEL_36);
+    }
+    if (level == 37) {
+        set_tilemap(MAP_LEVEL_37);
+    }
+    if (level == 38) {
+        set_tilemap(MAP_LEVEL_38);
+    }
+    if (level == 39) {
+        set_tilemap(MAP_LEVEL_39);
+    }
+    if (level == 40) {
+        set_tilemap(MAP_LEVEL_40);
+    }
+    if (level == 41) {
+        set_tilemap(MAP_LEVEL_41);
+    }
+    if (level == 42) {
+        set_tilemap(MAP_LEVEL_42);
+    }
+    if (level == 43) {
+        set_tilemap(MAP_LEVEL_43);
+    }
+    if (level == 44) {
+        set_tilemap(MAP_LEVEL_44);
+    }
+    if (level == 45) {
+        set_tilemap(MAP_LEVEL_45);
+    }
+    if (level == 46) {
+        set_tilemap(MAP_LEVEL_46);
+    }
+    if (level == 47) {
+        set_tilemap(MAP_LEVEL_47);
+    }
+    if (level == 48) {
+        set_tilemap(MAP_LEVEL_48);
+    }
+    if (level == 49) {
+        set_tilemap(MAP_LEVEL_49);
+    }
+    if (level == 50) {
+        set_tilemap(MAP_LEVEL_50);
+    }
+}

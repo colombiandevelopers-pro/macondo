@@ -26,7 +26,7 @@ ENTITY Player {
             }
             hero_moving = 0;
             if (dialog_timer == 0) {
-                if (key_down(LEFT)) {
+                if (key_down(BUTTON_LEFT)) {
                     hero_moving = 1;
                     hero_face = 2;
                     flip = 1;
@@ -38,7 +38,7 @@ ENTITY Player {
                         x = test_x;
                     }
                 }
-                if (key_down(RIGHT)) {
+                if (key_down(BUTTON_RIGHT)) {
                     hero_moving = 1;
                     hero_face = 3;
                     flip = 0;
@@ -50,7 +50,7 @@ ENTITY Player {
                         x = test_x;
                     }
                 }
-                if (key_down(UP)) {
+                if (key_down(BUTTON_UP)) {
                     hero_moving = 1;
                     hero_face = 1;
                     hero_graph = SPR_HERO_UP;
@@ -61,7 +61,7 @@ ENTITY Player {
                         y = y - HERO_SPEED;
                     }
                 }
-                if (key_down(DOWN)) {
+                if (key_down(BUTTON_DOWN)) {
                     hero_moving = 1;
                     hero_face = 0;
                     hero_graph = SPR_HERO_DOWN;
@@ -72,13 +72,13 @@ ENTITY Player {
                         y = y + HERO_SPEED;
                     }
                 }
-                if (key_pressed(FIRE)) {
+                if (key_pressed(BUTTON_A)) {
                     if (has_sword == 1) {
                         attack_timer = ATTACK_FRAMES;
                         play_sound(SFX_SWORD);
                     }
                 }
-                if (key_pressed(UP)) {
+                if (key_pressed(BUTTON_UP)) {
                     if (game_state == 1) {
                         if (abs(x - DOOR_ELDER_X) < 16) {
                             if (y < 144) {

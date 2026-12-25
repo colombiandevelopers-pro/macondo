@@ -77,16 +77,16 @@ ENTITY Player {
     graph = SPR_PLAYER;
     ON_UPDATE
     if (hits < 3) {
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             x -= 1;
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             x += 1;
         }
-        if (key_down(UP)) {
+        if (key_down(BUTTON_UP)) {
             y -= 1;
         }
-        if (key_down(DOWN)) {
+        if (key_down(BUTTON_DOWN)) {
             y += 1;
         }
         if (x < 8) {
@@ -116,7 +116,7 @@ ENTITY Player {
     }
     if (hits > 2) {
         graph = 0;
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             hits = 0;
             v1 = 90;
             graph = SPR_PLAYER;

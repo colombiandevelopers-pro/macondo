@@ -50,6 +50,11 @@ typedef enum {
     HAL_KEY_FIRE,
     HAL_KEY_ESC,
     HAL_KEY_ENTER,
+    HAL_KEY_SELECT,
+    HAL_KEY_X,
+    HAL_KEY_Y,
+    HAL_KEY_L,
+    HAL_KEY_R,
     HAL_KEY_COUNT
 } HalKey;
 

@@ -1,0 +1,150 @@
+// Royal Milk (mushroom), Solar Gem (fire flower), Solar Orbs (fireballs)
+// and brick debris.
+
+FUNCTION update_powerup() {
+    if (pu_state == 0) {
+        return;
+    }
+    if (pu_state >= 8) {
+        // Rise out of the ? block, 1 px per frame for 16 frames.
+        pu_y = pu_y - RISE_STEP;
+        pu_vy -= 1;
+        if (pu_vy <= 0) {
+            pu_state = pu_state - 8;
+            pu_vy = 0;
+        }
+        return;
+    }
+    ahw = ENEMY_HW;
+    ah = ENEMY_H;
+    ax = pu_x;
+    ay = pu_y;
+    if (pu_state == 1) {
+        // The milk bottle slides right, turns at walls and falls off ledges.
+        avx = pu_vx;
+        call(actor_move_x);
+        pu_x = ax;
+        if (hit_x != 0) {
+            pu_vx = -pu_vx;
+        }
+        avy = pu_vy + ENEMY_GRAV;
+        if (avy > MAX_FALL) {
+            avy = MAX_FALL;
+        }
+        call(actor_move_y);
+        pu_y = ay;
+        pu_vy = avy;
+        if (pu_y > PIT_Y) {
+            pu_state = 0;
+            return;
+        }
+        if (pu_x < (camera_x - 32) << 5) {
+            pu_state = 0;
+            return;
+        }
+    }
+    tmp_a = pu_x - pl_x;
+    if ((tmp_a > -416) & (tmp_a < 416)) {
+        tmp_a = pl_y - PLAYER_H_SMALL;
+        if (pl_power != POWER_SMALL) {
+            tmp_a = pl_y - PLAYER_H_BIG;
+        }
+        if ((tmp_a < pu_y) & (pl_y > pu_y - ENEMY_H)) {
+            if (pl_power == POWER_SMALL) {
+                pl_power = POWER_BIG;
+            } else {
+                if (pu_state == 2) {
+                    pl_power = POWER_FIRE;
+                }
+            }
+            score += 100;
+            play_sound(SFX_PAW);
+            pu_state = 0;
+        }
+    }
+}
+
+FUNCTION update_fireballs() {
+    tmp_j = 0;
+    while (tmp_j < 8) {
+        if (fb[tmp_j] >= 0) {
+            ax = fb[tmp_j];
+            ay = fb[tmp_j + 1];
+            ahw = FIRE_HW;
+            ah = FIRE_H;
+            avx = fb[tmp_j + 2];
+            call(actor_move_x);
+            fb[tmp_j] = ax;
+            if (hit_x != 0) {
+                fb[tmp_j] = -1;
+            }
+            avy = fb[tmp_j + 3] + FIRE_GRAV;
+            if (avy > MAX_FALL) {
+                avy = MAX_FALL;
+            }
+            call(actor_move_y);
+            fb[tmp_j + 1] = ay;
+            fb[tmp_j + 3] = avy;
+            if (hit_y == 1) {
+                fb[tmp_j + 3] = FIRE_BOUNCE;
+            }
+            if (ay > PIT_Y) {
+                fb[tmp_j] = -1;
+            }
+            tmp_a = (ax >> 5) - camera_x;
+            if ((tmp_a < -8) | (tmp_a > VIEW_W + 8)) {
+                fb[tmp_j] = -1;
+            }
+            if (fb[tmp_j] >= 0) {
+                tmp_d = 0;
+                while (tmp_d < 25) {
+                    tmp_c = en[tmp_d + E_ST];
+                    tmp_b = tmp_c & S_MASK;
+                    if ((tmp_b == S_WALK) | (tmp_b == S_SHELL) | (tmp_b == S_SLIDE)) {
+                        tmp_a = en[tmp_d + E_X] - ax;
+                        if ((tmp_a > -352) & (tmp_a < 352)) {
+                            tmp_a = en[tmp_d + E_Y] - ay;
+                            if ((tmp_a > -160) & (tmp_a < 576)) {
+                                fb[tmp_j] = -1;
+                                tmp_e = tmp_c & 7;
+                                if (tmp_e == K_BOSS) {
+                                    boss_hp -= 1;
+                                    if ((boss_hp & 15) == 0) {
+                                        en[tmp_d + E_ST] = K_BOSS | S_DEAD;
+                                        en[tmp_d + E_VY] = KO_HOP;
+                                        score += 500;
+                                    }
+                                } else {
+                                    if (tmp_e != K_BEETLE) {
+                                        en[tmp_d + E_ST] = tmp_e | S_DEAD;
+                                        en[tmp_d + E_VY] = KO_HOP;
+                                        score += 20;
+                                    }
+                                }
+                                play_sound(SFX_PAW);
+                                tmp_d = 99;
+                            }
+                        }
+                    }
+                    tmp_d += 5;
+                }
+            }
+        }
+        tmp_j += 4;
+    }
+}
+
+FUNCTION update_debris() {
+    tmp_i = 0;
+    while (tmp_i < 16) {
+        if (db[tmp_i + 1] >= 0) {
+            db[tmp_i + 3] = db[tmp_i + 3] + DEBRIS_GRAV;
+            db[tmp_i] = db[tmp_i] + db[tmp_i + 2];
+            db[tmp_i + 1] = db[tmp_i + 1] + db[tmp_i + 3];
+            if (db[tmp_i + 1] > PIT_Y) {
+                db[tmp_i + 1] = -1;
+            }
+        }
+        tmp_i += 4;
+    }
+}

@@ -55,7 +55,7 @@ int guardian_cd = 0;
 int gem_taken = 0;
 int relic_count = 0;
 
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_MEGADUCK
 ASSET sprite SPR_HERO_DOWN "assets/gb/hero_down.bmp";
 ASSET sprite SPR_HERO_UP "assets/gb/hero_up.bmp";
 ASSET sprite SPR_HERO_SIDE "assets/gb/hero_side.bmp";
@@ -169,7 +169,7 @@ ASSET sprite SPR_HUD_DOT "assets/hud_dot.bmp";
 #endif
 
 // The desktop HAL renders script-map cells straight from this tile sheet.
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_MEGADUCK
 ASSET tile TILE_ALDER "assets/gb/alder_tiles.png";
 #elif MACONDO_SNES
 // Flat two-tone art keeps the SNES inside its 384-tile VRAM window.
@@ -179,7 +179,7 @@ ASSET tile TILE_ALDER "assets/alder_tiles.png";
 #endif
 
 #if !MACONDO_DESKTOP
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_MEGADUCK
 ASSET tiled MAP_VILLAGE "assets/maps/village_gb.json";
 ASSET tiled MAP_INTERIOR "assets/maps/interior_gb.json";
 #elif MACONDO_SNES

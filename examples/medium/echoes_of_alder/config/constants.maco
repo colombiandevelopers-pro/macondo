@@ -72,7 +72,7 @@
 // narrower screens follow the hero inside that screen, wider screens show a
 // decorative four-column margin on the right.  VIEW_H keeps text and dialogue
 // inside the visible rows of short handheld screens.
-#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+#if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG
 #define VIEW_W 160
 #define VIEW_HALF 80
 #define VIEW_H 144

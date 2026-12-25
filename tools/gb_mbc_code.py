@@ -39,11 +39,21 @@ def _run(args, cwd):
     return res
 
 
-def _split_assets_to_bank1(assets_h: Path, mbc_dir: Path) -> Path:
-    """Move `maco_assets.h` static const arrays into Bank 1 (`gb_assets.c`)."""
+def _split_assets_to_bank1(assets_h: Path, mbc_dir: Path) -> tuple[Path, list[Path], int]:
+    """Move `maco_assets.h` static const arrays into Bank 1 (`gb_assets.c`).
+
+    When `MACO_GB_COMPACT_MAPS` is active, keep the tiny `maco_meta_*` lookup
+    tables resident in Bank 0 and spread `maco_map_*` arrays across MBC5 banks
+    starting at bank 2, emitting `level_maps[]` and `maco_gb_map_banks[]` in
+    Bank 0 so `plat_gbdk.c` can render up to 100 levels with one bank switch.
+    """
     text = assets_h.read_text(encoding='ascii', errors='replace')
+    compact_maps = 'MACO_GB_COMPACT_MAPS' in text
+    map_list_m = re.search(r'// MACO_GB_MAP_LIST:\s*([0-9,]+)', text)
+    map_image_ids = [int(x) for x in map_list_m.group(1).split(',')] if map_list_m else []
     header_lines: list[str] = []
     source_lines: list[str] = ['#pragma bank 1', '#include "maco_rt.h"', '']
+    map_defs: list[tuple[str, list[str]]] = []
 
     lines = text.splitlines()
     i = 0
@@ -53,12 +63,35 @@ def _split_assets_to_bank1(assets_h: Path, mbc_dir: Path) -> Path:
         m = _ASSET_ARR_RE.match(line)
         if m:
             ctype, name, arr = m.group(1), m.group(2), m.group(3)
+            if compact_maps and name.startswith('maco_meta_'):
+                header_lines.append(line)
+                i += 1
+                while i < n and not lines[i - 1].rstrip().endswith(';'):
+                    header_lines.append(lines[i])
+                    i += 1
+                continue
+            if compact_maps and name.startswith('maco_map_'):
+                body = [line.replace('static const ', 'const ', 1)]
+                i += 1
+                while i < n and not lines[i - 1].rstrip().endswith(';'):
+                    body.append(lines[i])
+                    i += 1
+                header_lines.append(f'extern const {ctype} {name}{arr};')
+                map_defs.append((name, body))
+                continue
             header_lines.append(f'extern const {ctype} {name}{arr};')
             source_lines.append(line.replace('static const ', 'const ', 1))
             i += 1
             while i < n and not lines[i - 1].rstrip().endswith(';'):
                 source_lines.append(lines[i])
                 i += 1
+            continue
+        m_ram = re.match(r'^static\s+(uint8_t|uint16_t|int8_t|int16_t)\s+(\w+)(\[[^\]]*\])\s*;\s*$', line)
+        if m_ram:
+            ctype, name, arr = m_ram.group(1), m_ram.group(2), m_ram.group(3)
+            header_lines.append(f'extern {ctype} {name}{arr};')
+            source_lines.append(f'{ctype} {name}{arr};')
+            i += 1
             continue
         if line.startswith('static void maco_unpack_rom'):
             header_lines.append('void maco_unpack_rom(void) __banked;')
@@ -80,10 +113,43 @@ def _split_assets_to_bank1(assets_h: Path, mbc_dir: Path) -> Path:
             source_lines.append(line)
         i += 1
 
+    map_files: list[Path] = []
+    next_bank = 2
+    if compact_maps and map_defs:
+        bank_of: dict[str, int] = {}
+        cur_bank: list[str] = []
+        cur_bytes = 0
+        MAPS_PER_BANK_BUDGET = 12000  # ~20 maps of 600 B per 16 KiB MBC5 bank
+        for name, body in map_defs:
+            if cur_bank and cur_bytes + 600 > MAPS_PER_BANK_BUDGET:
+                mf = mbc_dir / f'gb_maps_{next_bank}.c'
+                mf.write_text(f'#pragma bank {next_bank}\n#include <stdint.h>\n\n' + '\n'.join(cur_bank) + '\n',
+                              encoding='ascii')
+                map_files.append(mf)
+                next_bank += 1
+                cur_bank = []
+                cur_bytes = 0
+            bank_of[name] = next_bank
+            cur_bank.extend(body)
+            cur_bytes += 600
+        if cur_bank:
+            mf = mbc_dir / f'gb_maps_{next_bank}.c'
+            mf.write_text(f'#pragma bank {next_bank}\n#include <stdint.h>\n\n' + '\n'.join(cur_bank) + '\n',
+                          encoding='ascii')
+            map_files.append(mf)
+            next_bank += 1
+        ids = map_image_ids if map_image_ids else [int(n.split('_')[-1]) for n, _b in map_defs]
+        header_lines.append(
+            f'static const uint8_t *const level_maps[{len(ids)}] = {{'
+            + ', '.join(f'maco_map_{mid}' for mid in ids) + '};')
+        header_lines.append(
+            f'static const uint8_t maco_gb_map_banks[{len(ids)}] = {{'
+            + ', '.join(str(bank_of[f'maco_map_{mid}']) for mid in ids) + '};')
+
     (mbc_dir / 'maco_assets.h').write_text('\n'.join(header_lines) + '\n', encoding='ascii')
     assets_c = mbc_dir / 'gb_assets.c'
     assets_c.write_text('\n'.join(source_lines) + '\n', encoding='ascii')
-    return assets_c
+    return assets_c, map_files, next_bank
 
 
 def _split_generated_source(c_text: str):
@@ -174,7 +240,7 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
     mbc_dir = build_dir / ('mbc5' if port in ('gb', 'gbc') else 'duck_banked' if port == 'megaduck' else 'sega_mapper')
     mbc_dir.mkdir(parents=True, exist_ok=True)
 
-    assets_c = _split_assets_to_bank1(build_dir / 'maco_assets.h', mbc_dir)
+    assets_c, map_files, first_ev_bank = _split_assets_to_bank1(build_dir / 'maco_assets.h', mbc_dir)
     sdk_header = '<gb/gb.h>' if port in ('gb', 'gbc', 'megaduck') else '<sms/sms.h>'
     gbdk_arch = {'gb': '-msm83:gb', 'gbc': '-msm83:gb', 'megaduck': '-msm83:duck',
                  'sms': '-mz80:sms', 'gg': '-mz80:gg'}[port]
@@ -210,11 +276,11 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
     if cur_bank:
         banks.append(cur_bank)
 
-    if len(banks) + 2 > MAX_MBC5_BANKS:
+    if len(banks) + first_ev_bank > MAX_MBC5_BANKS:
         raise RuntimeError(f'{port.upper()} MBC5 exceeded maximum {MAX_MBC5_BANKS} banks')
 
     bank_files: list[Path] = []
-    for idx, bodies in enumerate(banks, start=2):
+    for idx, bodies in enumerate(banks, start=first_ev_bank):
         bfile = mbc_dir / f'gb_bank_{idx}.c'
         bfile.write_text(
             f'#pragma bank {idx}\n#include "gb_shared.h"\n\n' + '\n\n'.join(bodies) + '\n',
@@ -234,7 +300,7 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
     ]
 
     obj_files: list[Path] = []
-    all_c = [main_c, assets_c, *c_sources, *bank_files]
+    all_c = [main_c, assets_c, *map_files, *c_sources, *bank_files]
     for idx, src in enumerate(all_c):
         obj = mbc_dir / f'obj_{idx}_{src.stem}.o'
         _run([*base_flags, '-c', str(src), '-o', str(obj)], cwd)
@@ -265,6 +331,6 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
     ]
     _run(link_flags, cwd)
     mapper_name = 'MBC5+RAM' if port in ('gb', 'gbc') else 'Mega Duck banked' if port == 'megaduck' else 'Sega Mapper'
-    print(f'{port.upper()}: {mapper_name} banked build (bank 0 + assets bank 1 + {len(banks)} event bank(s), {staged_rom.stat().st_size:,} bytes)',
+    print(f'{port.upper()}: {mapper_name} banked build (bank 0 + assets bank 1 + {len(map_files)} map bank(s) + {len(banks)} event bank(s), {staged_rom.stat().st_size:,} bytes)',
           flush=True)
-    return len(banks) + 2
+    return len(banks) + first_ev_bank

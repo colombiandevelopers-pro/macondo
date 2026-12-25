@@ -1,0 +1,397 @@
+// Level start, marker-driven enemy spawns, ? blocks, bricks and debris.
+
+// 1 when the current stage is a castle (stages x-5 and x-10): no flagpole.
+FUNCTION stage_is_castle() {
+    qkey = 0;
+    if ((stage_n == 5) | (stage_n == 10)) {
+        qkey = 1;
+    }
+}
+
+// world_n / stage_n from level (no division: cc65 would pull its runtime
+// divide routines into the NES fixed bank).
+FUNCTION set_world_stage() {
+    world_n = 1;
+    stage_n = level;
+    while (stage_n > 10) {
+        stage_n -= 10;
+        world_n += 1;
+    }
+}
+
+#if SW_WIDE
+// Columns of the desktop map of this level (tools/generate_levels.py,
+// wide_width): 212 for 1-1, otherwise 180..250.
+FUNCTION set_level_cols() {
+    lvl_cols = 212;
+    if (level > 1) {
+        lvl_cols = 180 + ((level * 7) & 7) * 10;
+    }
+}
+
+// Goal positions and camera limit relative to org_t.  Distances are capped
+// at 60 tiles so the 1/32 px values never overflow 16 bits.
+FUNCTION wide_bounds() {
+    tmp_a = POLE_COL - org_t;
+    if (tmp_a > 60) {
+        tmp_a = 60;
+    }
+    pole_x = (tmp_a << TILE_SH) + 256;
+    tmp_a = DOOR_COL - org_t;
+    if (tmp_a > 60) {
+        tmp_a = 60;
+    }
+    door_x = (tmp_a << TILE_SH) + 256;
+    tmp_a = lvl_cols - 2 - org_t;
+    if (tmp_a > 60) {
+        tmp_a = 60;
+    }
+    right_lim = (tmp_a << TILE_SH) + 256;
+    max_scroll = (lvl_cols << 4) - VIEW_W - (org_t << 4);
+}
+
+// Move the origin 16 columns (256 px) forward once the camera passes 256 px,
+// so every actor coordinate stays below 1023 px.
+FUNCTION rebase_world() {
+    if (camera_x < 256) {
+        return;
+    }
+    org_t += 16;
+    camera_x -= 256;
+    pl_x -= 8192;
+    pu_x -= 8192;
+    tmp_i = 0;
+    while (tmp_i < 25) {
+        if (en[tmp_i + E_ST] != 0) {
+            en[tmp_i + E_X] = en[tmp_i + E_X] - 8192;
+        }
+        tmp_i += 5;
+    }
+    tmp_i = 0;
+    while (tmp_i < 8) {
+        if (fb[tmp_i] >= 0) {
+            fb[tmp_i] = fb[tmp_i] - 8192;
+            if (fb[tmp_i] < 0) {
+                fb[tmp_i] = -1;
+            }
+        }
+        tmp_i += 4;
+    }
+    tmp_i = 0;
+    while (tmp_i < 16) {
+        db[tmp_i] = db[tmp_i] - 8192;
+        tmp_i += 4;
+    }
+    call(wide_bounds);
+}
+#endif
+
+FUNCTION start_level() {
+    // clear_scene() also drops the map-overlay patches of the previous level.
+    clear_scene();
+    call(apply_level_map);
+#if SW_WIDE
+    org_t = 0;
+    call(set_level_cols);
+    call(wide_bounds);
+#endif
+    camera_x = 0;
+    scan_col = 0;
+    block_count = 0;
+    bump_timer = 0;
+    coin_t = 0;
+    pu_state = 0;
+    boss_hp = 0;
+    frame_counter = 0;
+    time_left = START_TIME;
+    call(stage_is_castle);
+    if (qkey != 0) {
+        time_left = 300;
+    }
+    pl_x = START_X;
+    pl_y = START_Y;
+    pl_vx = 0;
+    pl_vy = 0;
+    pl_face = 0;
+    pl_on_ground = 1;
+    pl_invuln = 0;
+    run_timer = 0;
+    stomp_chain = 0;
+    paused = 0;
+    tmp_i = 0;
+    while (tmp_i < 25) {
+        en[tmp_i] = 0;
+        tmp_i += 1;
+    }
+    tmp_i = 0;
+    while (tmp_i < 8) {
+        fb[tmp_i] = -1;
+        tmp_i += 1;
+    }
+    tmp_i = 0;
+    while (tmp_i < 16) {
+        db[tmp_i] = -1;
+        tmp_i += 1;
+    }
+}
+
+// Spawn the enemy of the absolute column qtx with kind qkey (codes 1,2,3,6,7).
+FUNCTION spawn_enemy() {
+    tmp_c = -1;
+    tmp_i = 0;
+    while (tmp_i < ENEMY_COUNT) {
+        if (en[(tmp_i << 2) + tmp_i + E_ST] == 0) {
+            tmp_c = (tmp_i << 2) + tmp_i;
+            tmp_i = 99;
+        }
+        tmp_i += 1;
+    }
+    if (tmp_c < 0) {
+        return;
+    }
+    tmp_d = qkey;
+#if SW_WIDE
+    qtx = qtx - org_t;
+#endif
+    // Stand on the lowest walkable surface of the column (searching upwards
+    // keeps catacomb enemies on the floor instead of on the ceiling).
+    tmp_e = 13;
+    tmp_i = 0;
+    qty = 13;
+    while (qty > 3) {
+        call(probe_tile);
+        if (qkind != 0) {
+            tmp_i = 1;
+        } else {
+            if (tmp_i != 0) {
+                tmp_e = qty + 1;
+                qty = 0;
+            }
+        }
+        qty -= 1;
+    }
+    en[tmp_c + E_X] = (qtx << TILE_SH) + 256;
+    en[tmp_c + E_Y] = tmp_e << TILE_SH;
+    en[tmp_c + E_VX] = -ENEMY_WALK;
+    en[tmp_c + E_VY] = 0;
+    en[tmp_c + E_ST] = tmp_d | S_WALK;
+    if (tmp_d == K_BOSS) {
+        en[tmp_c + E_VX] = -BOSS_SPEED;
+#if SW_WIDE
+        // Absolute spawn column: the patrol survives origin moves.
+        boss_hp = 5 | ((qtx + org_t) << 4);
+#else
+        boss_hp = 5 | (qtx << 4);
+#endif
+    }
+}
+
+// SMB1 spawns enemies as their column scrolls in at the right edge.
+FUNCTION scan_spawns() {
+#if SW_WIDE
+    tmp_j = camera_x + (org_t << 4) + VIEW_W + 24;
+    tmp_j = tmp_j >> 4;
+    if (tmp_j > lvl_cols - 1) {
+        tmp_j = lvl_cols - 1;
+    }
+#else
+    tmp_j = camera_x + VIEW_W + 24;
+    tmp_j = tmp_j >> 4;
+    if (tmp_j > 39) {
+        tmp_j = 39;
+    }
+#endif
+    if (scan_col > tmp_j) {
+        return;
+    }
+    qtx = scan_col;
+    scan_col += 1;
+    call(column_code);
+    if ((qkey != 0) & (qkey != CODE_QCOIN) & (qkey != CODE_QPOWER)) {
+        call(spawn_enemy);
+    }
+}
+
+// Remember a changed block (kind 1 used ?, 2 broken brick).  Input qkey.
+FUNCTION add_record() {
+    if (block_count < BLOCK_MAX) {
+        blocks[block_count] = qkey;
+        block_count += 1;
+    }
+}
+
+FUNCTION spawn_debris() {
+#if SW_WIDE
+    tmp_a = (((hit_key & HK_MASK) - org_t) << TILE_SH) + 256;
+#else
+    tmp_a = ((hit_key & 63) << TILE_SH) + 256;
+#endif
+    tmp_b = ((hit_key >> HK_SH) << TILE_SH) + 256;
+    db[0] = tmp_a - 128;
+    db[1] = tmp_b - 128;
+    db[2] = -32;
+    db[3] = -112;
+    db[4] = tmp_a + 128;
+    db[5] = tmp_b - 128;
+    db[6] = 32;
+    db[7] = -112;
+    db[8] = tmp_a - 128;
+    db[9] = tmp_b + 128;
+    db[10] = -48;
+    db[11] = -64;
+    db[12] = tmp_a + 128;
+    db[13] = tmp_b + 128;
+    db[14] = 48;
+    db[15] = -64;
+}
+
+// Enemies standing on a bumped block are knocked out (SMB1).
+FUNCTION bump_kill() {
+#if SW_WIDE
+    tmp_a = (((hit_key & HK_MASK) - org_t) << TILE_SH) + 256;
+#else
+    tmp_a = ((hit_key & 63) << TILE_SH) + 256;
+#endif
+    tmp_b = (hit_key >> HK_SH) << TILE_SH;
+    tmp_i = 0;
+    while (tmp_i < 25) {
+        tmp_c = en[tmp_i + E_ST] & S_MASK;
+        if ((tmp_c == S_WALK) | (tmp_c == S_SHELL) | (tmp_c == S_SLIDE)) {
+            tmp_d = en[tmp_i + E_X] - tmp_a;
+            if ((tmp_d > -512) & (tmp_d < 512)) {
+                tmp_d = en[tmp_i + E_Y] - tmp_b;
+                if ((tmp_d > -96) & (tmp_d < 96)) {
+                    en[tmp_i + E_ST] = (en[tmp_i + E_ST] & 7) | S_DEAD;
+                    en[tmp_i + E_VY] = KO_HOP;
+                    score += 10;
+                }
+            }
+        }
+        tmp_i += 5;
+    }
+}
+
+// Player head hit the tile hit_key from below.
+FUNCTION bump_block() {
+    qtx = hit_key & HK_MASK;
+    qty = hit_key >> HK_SH;
+    if (qty < 3) {
+        return;
+    }
+    if (bump_timer > 0) {
+        tmp_e = hit_key;
+        call(finish_bump);
+        bump_timer = 0;
+        hit_key = tmp_e;
+        qtx = hit_key & HK_MASK;
+        qty = hit_key >> HK_SH;
+    }
+    tmp_j = 0;
+#if SW_OVERLAY
+    // 1 = ? block, 2 = brick, read straight from the edited map.
+    map_get(qtx, qty, tmp_e);
+    if (tmp_e == GID_QBLOCK) {
+        tmp_j = 1;
+    }
+    if (tmp_e == GID_BRICK) {
+        tmp_j = 2;
+    }
+#else
+    // Static maps: already-used blocks live in the records; the column
+    // markers tell ? blocks from bricks (blocks only sit on rows 6 and 9).
+    qkey = (qty << HK_SH) | qtx | HK_USED;
+    qi = 0;
+    while (qi < block_count) {
+        if (blocks[qi] == qkey) {
+            play_sound(SFX_PAW);
+            return;
+        }
+        qi += 1;
+    }
+    if ((qty == 6) | (qty == 9)) {
+        tmp_j = 2;
+    }
+#endif
+    if (tmp_j == 0) {
+        play_sound(SFX_PAW);
+        return;
+    }
+    call(column_code);
+    if ((qkey == CODE_QCOIN) | (qkey == CODE_QPOWER)) {
+        tmp_j = 1;
+    }
+    call(bump_kill);
+    bump_cell = hit_key;
+    bump_timer = 8;
+    if (tmp_j == 1) {
+        bump_kind = 1;
+        tmp_e = qkey;
+#if SW_OVERLAY
+        map_set(qtx, qty, GID_AIR);
+#endif
+        qkey = (qty << HK_SH) | qtx | HK_USED;
+        call(add_record);
+        if (tmp_e == CODE_QPOWER) {
+            pu_state = 9;
+            if (pl_power != POWER_SMALL) {
+                pu_state = 10;
+            }
+#if SW_WIDE
+            pu_x = ((qtx - org_t) << TILE_SH) + 256;
+#else
+            pu_x = (qtx << TILE_SH) + 256;
+#endif
+            pu_y = (qty + 1) << TILE_SH;
+            pu_vx = MILK_SPEED;
+            pu_vy = RISE_FRAMES;
+        } else {
+            coin_cell = hit_key;
+            coin_t = 18;
+            coins += 1;
+            score += 20;
+            if (coins >= 100) {
+                coins = 0;
+                lives += 1;
+            }
+        }
+        play_sound(SFX_PAW);
+        return;
+    }
+    // Brick: small cats only bump it, big ones break it.
+    bump_kind = 0;
+    if (pl_power == POWER_SMALL) {
+#if SW_OVERLAY
+        map_set(qtx, qty, GID_AIR);
+#endif
+        play_sound(SFX_PAW);
+        return;
+    }
+    bump_timer = 0;
+    qkey = (qty << HK_SH) | qtx | HK_BROKEN;
+#if SW_OVERLAY
+    map_set(qtx, qty, GID_AIR);
+    map_set_solid(qtx, qty, 0);
+#else
+    if (block_count >= BLOCK_MAX) {
+        play_sound(SFX_PAW);
+        return;
+    }
+    call(add_record);
+#endif
+    score += 5;
+    call(spawn_debris);
+    play_sound(SFX_PAW);
+}
+
+// End of the bump animation: put the final tile back on overlay ports.
+FUNCTION finish_bump() {
+#if SW_OVERLAY
+    qtx = bump_cell & HK_MASK;
+    qty = bump_cell >> HK_SH;
+    if (bump_kind == 1) {
+        map_set(qtx, qty, GID_USED);
+    } else {
+        map_set(qtx, qty, GID_BRICK);
+    }
+#endif
+}

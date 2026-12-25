@@ -176,23 +176,23 @@ ENTITY GameDirector {
         }
 
         tmp_hit = 0;
-        if (key_pressed(ENTER)) {
+        if (key_pressed(BUTTON_START)) {
             tmp_hit = 1;
         }
-        if (key_pressed(FIRE)) {
+        if (key_pressed(BUTTON_A)) {
             tmp_hit = 1;
         }
 
         // ---- 0. TITLE & ICE CLIMBER MOUNTAIN SELECT (01..08) ---------------
         if (game_state == STATE_TITLE) {
-            if (key_pressed(LEFT)) {
+            if (key_pressed(BUTTON_LEFT)) {
                 select_mtn -= 1;
                 if (select_mtn < 1) {
                     select_mtn = MOUNTAIN_COUNT;
                 }
                 play_sound(SFX_JUMP);
             }
-            if (key_pressed(RIGHT)) {
+            if (key_pressed(BUTTON_RIGHT)) {
                 select_mtn += 1;
                 if (select_mtn > MOUNTAIN_COUNT) {
                     select_mtn = 1;

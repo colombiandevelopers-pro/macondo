@@ -499,6 +499,7 @@ int main(int argc, char** argv) {
     /* Map edits on a Tiled level without map_create() (8-bit overlay ports). */
     vm.hooks.base_tile = hal_raylib_tiled_cell;
     vm.hooks.overlay_tile = hal_raylib_overlay_tile;
+    vm.hooks.map_width_px = hal_raylib_tiled_width;
 
     bool loaded = false;
     bool embedded_game = false;

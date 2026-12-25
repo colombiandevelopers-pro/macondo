@@ -64,7 +64,8 @@ static void x1_mark(uint8_t col, uint8_t row) {
 #define MARK(col, row) ((void)0)
 #endif
 
-static const uint8_t *const maps[2] = {maco_map_0, maco_map_1};
+#define maps maco_level_maps
+/* row40 must be declared before compact_tile (multi-map builds use it). */
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
 uint8_t maco_keys, maco_pressed;
 static uint8_t loaded_level = 255;
@@ -299,11 +300,13 @@ static void write_column_from(int16_t wc, uint8_t screen_col, uint8_t first_row)
     for (row = first_row; row < LEVEL_ROWS; ++row)
         put_tile(screen_col, row, 0, MACO_FONT_PALETTE);
 #else
-    offset = (uint16_t)wc * MACO_COL_ROWS;
-    tiles = (loaded_level ? maco_col_1 : maco_col_0) + offset;
-    attrs = (loaded_level ? maco_colattr_1 : maco_colattr_0) + offset;
-    for (row = first_row; row < LEVEL_ROWS; ++row)
-        put_tile(screen_col, row, tiles[row], attrs[row]);
+    (void)offset; (void)tiles; (void)attrs;
+    for (row = first_row; row < LEVEL_ROWS; ++row) {
+        uint8_t wr = (uint8_t)((30 - MACO_COL_ROWS) + row);
+        uint8_t meta = maps[loaded_level < MACO_MAP_COUNT ? loaded_level : 0][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+        uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1));
+        put_meta_tile(screen_col, row, q);
+    }
 #endif
 }
 
@@ -490,10 +493,10 @@ static void restore_cell(uint8_t col, uint8_t row) {
     if (loaded_level != 0xFF && row < LEVEL_ROWS) {
         int16_t wc = loaded_col + col;
         if (wc >= 0 && wc < 80) {
-            uint16_t offset = (uint16_t)wc * MACO_COL_ROWS + row;
-            const uint8_t *tiles = loaded_level ? maco_col_1 : maco_col_0;
-            const uint8_t *attrs = loaded_level ? maco_colattr_1 : maco_colattr_0;
-            put_tile(col, row, tiles[offset], attrs[offset]);
+            uint8_t wr = (uint8_t)((30 - MACO_COL_ROWS) + row);
+            uint8_t meta = maps[loaded_level < MACO_MAP_COUNT ? loaded_level : 0][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+            uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1));
+            put_meta_tile(col, row, q);
             return;
         }
     }
@@ -928,7 +931,7 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }

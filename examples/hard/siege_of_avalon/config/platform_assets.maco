@@ -263,10 +263,12 @@ ASSET tile   TILE_STAGE          "assets/shared/stage_tiles.png";
 ASSET tiled  MAP_STAGE_A         "assets/maps/map_stage_a.json";
 ASSET tiled  MAP_STAGE_B         "assets/maps/map_stage_b.json";
 ASSET sprite SPR_CURSOR          "assets/shared/cursor.png";
+#if !MACO_SMS_GG
 ASSET sprite SPR_SQUIRE          "assets/shared/squire.png";
 ASSET sprite SPR_CROSSBOW        "assets/shared/crossbow.png";
 ASSET sprite SPR_TEMPLAR         "assets/shared/templar.png";
 ASSET sprite SPR_MAGE            "assets/shared/mage.png";
+#endif
 #if !MACONDO_C64 && !MACO_SMS_GG
 ASSET sprite SPR_TEMPLAR_DMG     "assets/shared/templar_dmg.png";
 #endif
@@ -289,9 +291,11 @@ ASSET sprite SPR_OGRE_1          "assets/shared/ogre_1.png";
 ASSET sprite SPR_BOLT            "assets/shared/bolt.png";
 ASSET sprite SPR_FIREBALL        "assets/shared/fireball.png";
 ASSET sprite SPR_GOLD            "assets/shared/gold.png";
+#if !MACO_SMS_GG
 ASSET sprite SPR_MOWER           "assets/shared/mower.png";
 ASSET sprite SPR_SELECT_FRAME    "assets/shared/select_frame.png";
 ASSET sprite SPR_CARD_COOL       "assets/shared/card_cool.png";
+#endif
 
 // Audio: ONE set of .m8t tone scores shared by GB/NES/NGPC/SNES/Desktop.
 // PCM-only ports (N64, Dreamcast, Neo Geo, Saturn, GameCube, Wii, NDS, 3DS,

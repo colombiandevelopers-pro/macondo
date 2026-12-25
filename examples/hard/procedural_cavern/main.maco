@@ -167,7 +167,7 @@ FUNCTION handle_events() {
 }
 
 FUNCTION dig_down() {
-    if (key_pressed(DOWN)) {
+    if (key_pressed(BUTTON_DOWN)) {
         cell_x = hero_x / 16;
         cell_y = (hero_y + 12) / 16;
         map_get(cell_x, cell_y, tile);
@@ -195,11 +195,11 @@ ENTITY Hero {
         if (v1 > 15) {
             v1 = 0;
         }
-        if (key_down(LEFT)) {
+        if (key_down(BUTTON_LEFT)) {
             flip = 1;
             graph = SPR_HERO_WALK;
         }
-        if (key_down(RIGHT)) {
+        if (key_down(BUTTON_RIGHT)) {
             flip = 0;
             graph = SPR_HERO_WALK;
         }
@@ -325,7 +325,7 @@ ENTITY Controller {
         if (game_state == 2) {
             draw_text("CAVE COLLAPSE", 80, 80);
             draw_text("PRESS ENTER", 96, 120);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 score = 0;
                 coins = 0;
                 level = 0;

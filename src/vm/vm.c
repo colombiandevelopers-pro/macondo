@@ -1020,10 +1020,23 @@ static void vm_map_generate(MacondoVM* vm, int width, int height, int seed,
 /* World bounds applied on every position write. The native runtime clamps on
    write (maco_clamp_x/maco_clamp_y), so a script that moves an entity past the
    edge and tests it in the same event must see the same value here. */
+/* Width in pixels of the active Tiled level: 640 (the 40-column console grid)
+   unless the desktop runs without a target profile and the map is wider. */
+static int16_t vm_world_width(MacondoVM* vm) {
+#if VM_HAS_PROFILE
+    if (!vm->profile.enabled && vm->hooks.map_width_px) {
+        int16_t width = vm->hooks.map_width_px(vm->platform_level);
+        if (width > 640) return width;
+    }
+#endif
+    (void)vm;
+    return 640;
+}
+
 static int16_t vm_clamp_x(MacondoVM* vm, int16_t x) {
     /* maco_clamp_x: 640 with an active map, 320 otherwise. Desktop script maps
        may be wider than the 40-column console grid; only then extend the edge. */
-    int16_t max_x = vm_has_tiled_assets(vm) ? 640 : 320;
+    int16_t max_x = vm_has_tiled_assets(vm) ? vm_world_width(vm) : 320;
     if (vm->map_active && vm->map_width * 16 > max_x) max_x = (int16_t)(vm->map_width * 16);
     if (x < 0) return 0;
     return x > max_x ? max_x : x;
@@ -1044,15 +1057,22 @@ static int vm_overlay_find(const MacondoVM* vm, int16_t tx, int16_t ty) {
     return -1;
 }
 
+/* Native ports patch a 40x15 grid with 64 cells; the plain desktop run also
+   accepts wider Tiled levels and more patches. */
+static int16_t vm_overlay_columns(MacondoVM* vm) {
+    return (int16_t)(vm_world_width(vm) / 16);
+}
+
 static void vm_overlay_set(MacondoVM* vm, int16_t tx, int16_t ty, int field, int16_t value) {
     int i;
-    if (tx < 0 || ty < 0 || tx >= 40 || ty >= 15) return;
+    int limit = vm->profile.enabled ? VM_OVERLAY_PATCHES : VM_OVERLAY_CAPACITY;
+    if (tx < 0 || ty < 0 || tx >= vm_overlay_columns(vm) || ty >= 15) return;
     i = vm_overlay_find(vm, tx, ty);
     if (i < 0) {
-        if (vm->overlay.count >= VM_OVERLAY_PATCHES) {
+        if (vm->overlay.count >= limit) {
             vm_profile_warn(vm, VM_WARN_SCRIPT_MAP,
                             "mas de %d celdas editadas sobre el mapa Tiled: el destino ignora el resto",
-                            VM_OVERLAY_PATCHES);
+                            limit);
             return;
         }
         i = vm->overlay.count++;
@@ -1071,7 +1091,7 @@ static void vm_overlay_set(MacondoVM* vm, int16_t tx, int16_t ty, int field, int
 
 static int16_t vm_overlay_get(MacondoVM* vm, int16_t tx, int16_t ty, int field) {
     int i;
-    if (tx < 0 || ty < 0 || tx >= 40 || ty >= 15) return 0;
+    if (tx < 0 || ty < 0 || tx >= vm_overlay_columns(vm) || ty >= 15) return 0;
     i = vm_overlay_find(vm, tx, ty);
     if (field == 2) return i >= 0 ? vm->overlay.event[i] : 0;
     if (vm->overlay.active && i >= 0 && vm->overlay.tile[i] != 0xFF) return vm->overlay.tile[i];
@@ -1086,7 +1106,7 @@ static void vm_overlay_clear(MacondoVM* vm) {
 
 /* plat_solid() of the overlay ports: patched solid flag first, then the level. */
 static bool vm_platform_solid(MacondoVM* vm, int16_t x, int16_t y) {
-    if (!vm->map_active && vm->overlay.active && x >= 0 && y >= 0 && x < 640 && y < 240) {
+    if (!vm->map_active && vm->overlay.active && x >= 0 && y >= 0 && x < vm_world_width(vm) && y < 240) {
         int i = vm_overlay_find(vm, (int16_t)(x >> 4), (int16_t)(y >> 4));
         if (i >= 0 && vm->overlay.solid[i] != 0xFF) return vm->overlay.solid[i] != 0;
     }
@@ -1952,7 +1972,8 @@ void vm_step_frame(MacondoVM* vm) {
         if (hal_key_down(HAL_KEY_LEFT)) player->props[PROP_X] -= 2;
         if (hal_key_down(HAL_KEY_RIGHT)) player->props[PROP_X] += 2;
 #endif
-        int16_t right_edge = vm->map_active ? (int16_t)(vm->map_width * 16 - 8) : 632;
+        int16_t right_edge = vm->map_active ? (int16_t)(vm->map_width * 16 - 8)
+                                            : (int16_t)(vm_world_width(vm) - 8);
         if (player->props[PROP_X] < 8) player->props[PROP_X] = 8;
         if (player->props[PROP_X] > right_edge) player->props[PROP_X] = right_edge;
 
@@ -1975,7 +1996,7 @@ void vm_step_frame(MacondoVM* vm) {
             player->velocity_y = 0;
         }
 
-        if (!vm->map_active && player->props[PROP_X] >= 632) {
+        if (!vm->map_active && player->props[PROP_X] >= right_edge) {
             /* Same as the native change_level(): wrap at the number of
                declared Tiled maps (MACO_MAP_COUNT), not at a fixed two. */
             uint16_t k, map_count = 0;
@@ -2107,7 +2128,7 @@ static int16_t vm_get_scroll_x(MacondoVM* vm) {
             int16_t scroll = (int16_t)(entity->props[PROP_X] - view_w / 2);
             /* Same camera as the native render_frame: the 640-pixel world
                scrolls by the target's own view width. */
-            int16_t maximum = vm->map_active ? (int16_t)(vm->map_width * 16 - view_w) : (int16_t)(640 - view_w);
+            int16_t maximum = vm->map_active ? (int16_t)(vm->map_width * 16 - view_w) : (int16_t)(vm_world_width(vm) - view_w);
             if (maximum < 0) maximum = 0;
             if (scroll < 0) scroll = 0;
             if (scroll > maximum) scroll = maximum;

@@ -13,7 +13,7 @@ ENTITY Controller {
             draw_text("PRESS ENTER TO START", 68, 124);
             draw_text("ARROWS: MOVE  SPACE: JUMP", 48, 196);
             draw_var(high_score, 90, 158);
-            if (key_pressed(ENTER)) {
+            if (key_pressed(BUTTON_START)) {
                 clear_scene();
                 load_resource(tiled, MAP_PLATFORM_2);
                 load_resource(sound, SFX_COIN);
@@ -78,7 +78,7 @@ ENTITY Controller {
                 fade_in(30);
             }
             if (v1 == 0) {
-                if (key_pressed(ENTER)) {
+                if (key_pressed(BUTTON_START)) {
                     game_state = 3;
                     v0 = 0;
                     v1 = 30;

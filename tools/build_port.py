@@ -254,8 +254,13 @@ def snes(config, source, pcode, output):
                 snes_map_count = 0
         if not snes_map_count:
             snes_map_count = 1
+        # Full-width 1:1 levels (every map has snes_unscaled) use the native
+        # 256x224 view instead of the 320x240 virtual screen.
+        snes_view = ''
+        if '#define MACONDO_SNES_FULL_WIDTH 1' in (build / 'game_snes_level.h').read_text(encoding='ascii'):
+            snes_view = '#define MACO_VIEW_W 256\n#define MACO_VIEW_H 224\n'
         (build / 'maco_config.h').write_text(
-            '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_TILED_SPRITE_Y_OFFSET 8\n'
+            '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_TILED_SPRITE_Y_OFFSET 8\n' + snes_view +
             f'#define MACO_MAP_COUNT {snes_map_count}\n'
             f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n' + feature_defines(translator), encoding='ascii')
         port = config.root / 'src/ports/snes_native'
@@ -594,14 +599,21 @@ def native_8bit(config, port, source, pcode, output, build_directory=None):
         if port == 'gb':
             sdk = config.directory('gbdk', '.toolchain/gbdk', 'include/gb/gb.h')
             lcc = require_file(sdk / 'bin' / ('lcc' + suffix), 'GBDK lcc', 'gbdk', config)
-            run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-S', '-o', build / 'game.asm', generated], config.root)
-            try:
-                run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-Wl-m', '-o', staged, generated], config.root)
-            except BuildError:
-                print('GB: 32 KiB unbanked ROM overflow; retrying with MBC5 bank switching.', flush=True)
+            assets_text = (build / 'maco_assets.h').read_text(encoding='ascii', errors='replace') if (build / 'maco_assets.h').is_file() else ''
+            if 'MACO_GB_COMPACT_MAPS' in assets_text:
+                print('GB: compact multi-level maps enabled; using MBC5 bank switching.', flush=True)
                 from gb_mbc_code import build_gb_mbc5
                 build_gb_mbc5(lcc, 'gb', [], generated, build, staged, config.root,
                               ['-I' + str(config.root / 'src/ports/native')])
+            else:
+                run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-S', '-o', build / 'game.asm', generated], config.root)
+                try:
+                    run([lcc, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-I' + str(build), '-I' + str(config.root / 'src/ports/native'), '-Wl-m', '-o', staged, generated], config.root)
+                except BuildError:
+                    print('GB: 32 KiB unbanked ROM overflow; retrying with MBC5 bank switching.', flush=True)
+                    from gb_mbc_code import build_gb_mbc5
+                    build_gb_mbc5(lcc, 'gb', [], generated, build, staged, config.root,
+                                  ['-I' + str(config.root / 'src/ports/native')])
             if not staged.with_suffix('.map').is_file():
                 raise BuildError('GBDK did not produce a link map for RAM validation')
             shutil.copy2(staged.with_suffix('.map'), build / 'game.map')
@@ -787,14 +799,16 @@ def native_console(config, port, source, pcode, output):
             lcc = require_file(sdk / 'bin' / ('lcc' + suffix), 'GBDK lcc', 'gbdk', config)
             target = {'gbc': ['-msm83:gb', '-Wm-yc', '-Wm-ynMACONDO'], 'sms': ['-mz80:sms'], 'gg': ['-mz80:gg']}[port]
             unbanked_cap = 32 * 1024 if port == 'gbc' else 48 * 1024
-            need_banked = False
-            try:
-                run([lcc, *target, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-Wl-m', '-Wl-j', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
-                     '-o', staged, *sources, native / 'plat_gbdk.c'], config.root)
-                if not staged.is_file() or staged.stat().st_size > unbanked_cap:
+            assets_text = (build / 'maco_assets.h').read_text(encoding='ascii', errors='replace') if (build / 'maco_assets.h').is_file() else ''
+            need_banked = 'MACO_GB_COMPACT_MAPS' in assets_text
+            if not need_banked:
+                try:
+                    run([lcc, *target, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-Wl-m', '-Wl-j', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+                         '-o', staged, *sources, native / 'plat_gbdk.c'], config.root)
+                    if not staged.is_file() or staged.stat().st_size > unbanked_cap:
+                        need_banked = True
+                except BuildError:
                     need_banked = True
-            except BuildError:
-                need_banked = True
             if need_banked:
                 mapper_label = 'MBC5+RAM' if port == 'gbc' else 'Sega Mapper'
                 print(f'{port.upper()}: unbanked ROM overflow; retrying with {mapper_label} bank switching.', flush=True)

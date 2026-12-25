@@ -6,7 +6,7 @@
 #include "config/constants.maco"
 #include "config/board_state.maco"
 
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_MEGADUCK
 ASSET sprite SPR_CURSOR "assets/gb/cursor.bmp";
 ASSET sprite SPR_SELECT "assets/gb/select.bmp";
 ASSET sprite SPR_POP "assets/gb/pop.bmp";
@@ -83,7 +83,7 @@ ASSET sprite SPR_CANDY_6 "assets/candy6.bmp";
 ASSET sprite SPR_BOMB "assets/bomb.bmp";
 #endif
 
-#if MACONDO_GB
+#if MACONDO_GB || MACONDO_MEGADUCK
 ASSET tile TILE_SWEEP "assets/sweep_gb.png";
 ASSET tiled MAP_BOARD_1 "assets/maps/board_1_gb.json";
 ASSET tiled MAP_BOARD_2 "assets/maps/board_2_gb.json";
