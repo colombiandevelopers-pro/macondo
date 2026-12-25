@@ -74,6 +74,10 @@ def _run_probe(core_name: str, rom_path: Path, frames: int, presses=(),
     ]
     for press in presses:
         command += ['--press', press]
+    if core_name == 'mednafen_pcfx':
+        # Beetle PC-FX packs the FX-PAD order only on the bitmask path, which
+        # RetroArch uses; the legacy path leaks RetroPad IDs into the pad word.
+        command.append('--input-bitmasks')
     if audio_wav is not None:
         command += ['--audio-wav', str(audio_wav)]
     command += [str(emulator_paths.core_path(core_name)), str(rom_path), str(ppm_path)]
@@ -168,14 +172,14 @@ class Phase5EmulatorTests(unittest.TestCase):
             sp_idle = _run_probe('mednafen_pcfx', sprites, 1600,
                                  ppm_path=tmp_dir / 'sprites_idle.ppm')
             sp_input = _run_probe('mednafen_pcfx', sprites, 2300,
-                                  presses=('RIGHT:1300-2200', 'B:1400-2300'),
+                                  presses=('RIGHT:1300-2200', 'A:1400-2300'),
                                   audio_wav=tmp_dir / 'sprites.wav',
                                   ppm_path=tmp_dir / 'sprites_input.ppm')
             nonblack, colors = _pixel_stats(sp_input)
             self.assertGreater(nonblack, 300, 'PC-FX sprite frame is black')
             self.assertGreaterEqual(colors, 4, 'PC-FX sprite frame is flat')
             self.assertGreater(_pixel_diff(sp_idle, sp_input), 300,
-                               'PC-FX RIGHT/B did not change the gallery')
+                               'PC-FX RIGHT/A did not change the gallery')
             self.assertGreater(_wav_last_peak(tmp_dir / 'sprites.wav'), 100,
                                'PC-FX sprite audio is silent')
 

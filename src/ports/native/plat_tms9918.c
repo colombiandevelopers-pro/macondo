@@ -6,6 +6,19 @@
  * Small queues fit both machines' 1 KiB RAM, with a reserved stack. */
 #include "maco_rt.h"
 #include "maco_assets.h"
+#ifdef MACO_TMS_BANKED
+uint8_t tms_cur_bank;
+#ifdef MACO_COLECO
+#define TMS_SET_BANK(b) do { tms_cur_bank = (uint8_t)(b); (void)(*(volatile uint8_t *)(0xFFC0u + (uint8_t)(b))); } while (0)
+#else
+#define TMS_SET_BANK(b) do { tms_cur_bank = (uint8_t)(b); (*(volatile uint8_t *)0xFFFFu) = (uint8_t)(b); } while (0)
+#endif
+#define TMS_ENTER_BANK(b) uint8_t _tms_prev = tms_cur_bank; TMS_SET_BANK(b)
+#define TMS_EXIT_BANK() TMS_SET_BANK(_tms_prev)
+#else
+#define TMS_ENTER_BANK(b) ((void)0)
+#define TMS_EXIT_BANK() ((void)0)
+#endif
 #ifdef MACO_COLECO
 __sfr __at(0xBE) vdp_data;
 __sfr __at(0xBF) vdp_cmd;
@@ -58,23 +71,35 @@ static void tone(uint8_t ch, uint16_t period) {
 }
 void maco_play_music(uint8_t id) {
     if (id != MACO_MUSIC_ID || music_on) return;
-    music_on = 1; music_pos = 0; music_left = maco_music_frames[0]; tone(0, maco_music_period[0]);
+    {
+        TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
+        music_on = 1; music_pos = 0; music_left = maco_music_frames[0]; tone(0, maco_music_period[0]);
+        TMS_EXIT_BANK();
+    }
 }
 void maco_stop_music(void) { music_on = 0; tone(0, 0); }
 void maco_stop_sound_effects(void) { sfx_on = 0; tone(1, 0); }
 void plat_stop_music_if(uint8_t id) { if (id == MACO_MUSIC_ID) maco_stop_music(); }
 void maco_play_sound(uint8_t id) {
     if (id != MACO_SFX_ID) return;
-    sfx_on = 1; sfx_pos = 0; sfx_left = maco_sfx_frames[0]; tone(1, maco_sfx_period[0]);
+    {
+        TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
+        sfx_on = 1; sfx_pos = 0; sfx_left = maco_sfx_frames[0]; tone(1, maco_sfx_period[0]);
+        TMS_EXIT_BANK();
+    }
 }
 static void audio_tick(void) {
     if (music_on && !--music_left) {
+        TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
         if (++music_pos == MACO_MUSIC_LEN) music_pos = 0;
         music_left = maco_music_frames[music_pos]; tone(0, maco_music_period[music_pos]);
+        TMS_EXIT_BANK();
     }
     if (sfx_on && !--sfx_left) {
+        TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
         if (++sfx_pos == MACO_SFX_LEN) { sfx_on = 0; tone(1, 0); }
         else { sfx_left = maco_sfx_frames[sfx_pos]; tone(1, maco_sfx_period[sfx_pos]); }
+        TMS_EXIT_BANK();
     }
 }
 void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { (void)r; (void)g; (void)b; }
@@ -86,13 +111,24 @@ void maco_fade(uint8_t in, uint16_t frames) {
     if (!frames) fade_hidden = !in;
 }
 void plat_init(void) {
+#ifdef MACO_TMS_BANKED
+#ifndef MACO_COLECO
+    (*(volatile uint8_t *)0xFFFDu) = 0;
+    (*(volatile uint8_t *)0xFFFEu) = 1;
+#endif
+    TMS_SET_BANK(MACO_TMS_ASSETS_BANK);
+#endif
     reg(1, 0x82); reg(0, 2); reg(2, 6); reg(3, 0xff); reg(4, 3);
     reg(5, 0x36); reg(6, 7); reg(7, MACO_SKY_COLOR);
-    for (uint8_t bank = 0; bank < 3; bank++) {
-        copy((uint16_t)bank * 0x800, maco_bg_tiles, sizeof(maco_bg_tiles));
-        copy(0x2000 + (uint16_t)bank * 0x800, maco_bg_colors, sizeof(maco_bg_colors));
+    {
+        TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
+        for (uint8_t bank = 0; bank < 3; bank++) {
+            copy((uint16_t)bank * 0x800, maco_bg_tiles, sizeof(maco_bg_tiles));
+            copy(0x2000 + (uint16_t)bank * 0x800, maco_bg_colors, sizeof(maco_bg_colors));
+        }
+        copy(0x3800, maco_sprite_tiles, sizeof(maco_sprite_tiles));
+        TMS_EXIT_BANK();
     }
-    copy(0x3800, maco_sprite_tiles, sizeof(maco_sprite_tiles));
     address(0x1800);
     for (uint16_t i = 0; i < 768; i++) vdp_data = 0;
     address(0x1b00); vdp_data = 208;
@@ -103,23 +139,35 @@ void plat_init(void) {
     reg(1, 0xc2);
 }
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
+    uint8_t res;
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    {
+        TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
+        res = maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+        TMS_EXIT_BANK();
+    }
+    return res;
 }
 void plat_begin_frame(void) { sprite_count = text_count = 0; }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     uint8_t slot;
-    if (graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 255 || sprite_count == 15) return;
-    x -= 8; y -= 8;
-    if (x <= -16 || x >= 256 || y <= -16 || y >= 192) return;
-    uint8_t n = sprite_count++ * 4;
-    sat[n] = y - 1;
-    sat[n + 1] = x < 0 ? x + 32 : x;
-    /* Each generated 16x16 frame owns eight consecutive 8x8 patterns:
-       four for the normal frame (TL, BL, TR, BR) and four for its mirror. */
-    sat[n + 2] = slot * 8 + (flip ? 4 : 0);
-    sat[n + 3] = maco_sprite_color[slot] | (x < 0 ? 0x80 : 0);
+    if (graph > MACO_SPRITE_ID_MAX || sprite_count == 15) return;
+    {
+        TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
+        slot = maco_sprite_slot[graph];
+        if (slot == 255) { TMS_EXIT_BANK(); return; }
+        x -= 8; y -= 8;
+        if (x <= -16 || x >= 256 || y <= -16 || y >= 192) { TMS_EXIT_BANK(); return; }
+        uint8_t n = sprite_count++ * 4;
+        sat[n] = y - 1;
+        sat[n + 1] = x < 0 ? x + 32 : x;
+        /* Each generated 16x16 frame owns eight consecutive 8x8 patterns:
+           four for the normal frame (TL, BL, TR, BR) and four for its mirror. */
+        sat[n + 2] = slot * 8 + (flip ? 4 : 0);
+        sat[n + 3] = maco_sprite_color[slot] | (x < 0 ? 0x80 : 0);
+        TMS_EXIT_BANK();
+    }
 }
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
     if (!text || text_count == MAX_TEXTS || x < 0 || y < 0 || x >= 256 || y >= 192) return;
@@ -210,15 +258,25 @@ static const uint8_t phase_rows[8] = {0,22,44,66,88,110,132,154};
 static void draw_level(uint8_t level, int16_t first, uint8_t phase) {
     if (level == 255) {
         for (uint8_t row = 2; row < 24; row++) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
-    } else view_copy((level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + MACO_SCROLL_FIRST_ROW - 8, (uint8_t)first);
+    } else {
+        TMS_ENTER_BANK((level & 1) ? MACO_TMS_SCROLL1_BANK : MACO_TMS_SCROLL0_BANK);
+        view_copy((level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + MACO_SCROLL_FIRST_ROW - 8, (uint8_t)first);
+        TMS_EXIT_BANK();
+    }
 }
 static void clear_hud_rows(void) {
     for (uint8_t row = 0; row < 8; row++) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
 }
 #if MACO_MAP_OVERLAY
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
+    uint8_t res;
     if (tx >= 40 || ty >= 15) return 0;
-    return maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][(uint16_t)ty * 40 + tx];
+    {
+        TMS_ENTER_BANK(MACO_TMS_ASSETS_BANK);
+        res = maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][(uint16_t)ty * 40 + tx];
+        TMS_EXIT_BANK();
+    }
+    return res;
 }
 static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     uint8_t meta, r, c;

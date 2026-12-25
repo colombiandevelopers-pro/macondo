@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 import subprocess
 from pathlib import Path
+from sdcc_build import (compile_batch_parallel, compile_c_cached, sdcc_max_allocs, sdcc_opt_flag)
 
 BANK_SRC_BUDGET = 12000  # ~12 KiB of C source per bank compiles well under 16 KiB SM83.
 MAX_MBC5_BANKS = 512     # MBC5 supports up to 8 MiB (512 x 16 KiB banks).
@@ -63,21 +64,23 @@ def _split_assets_to_bank1(assets_h: Path, mbc_dir: Path) -> tuple[Path, list[Pa
         m = _ASSET_ARR_RE.match(line)
         if m:
             ctype, name, arr = m.group(1), m.group(2), m.group(3)
-            if compact_maps and name.startswith('maco_meta_'):
+            if compact_maps and (name.startswith('maco_meta_') or name == 'maco_map_widths'):
                 header_lines.append(line)
                 i += 1
                 while i < n and not lines[i - 1].rstrip().endswith(';'):
                     header_lines.append(lines[i])
                     i += 1
                 continue
-            if compact_maps and name.startswith('maco_map_'):
+            if compact_maps and re.match(r'^maco_map_\d+$', name):
+                size_m = re.search(r'\[(\d+)\]', arr)
+                map_sz = int(size_m.group(1)) if size_m else 600
                 body = [line.replace('static const ', 'const ', 1)]
                 i += 1
                 while i < n and not lines[i - 1].rstrip().endswith(';'):
                     body.append(lines[i])
                     i += 1
                 header_lines.append(f'extern const {ctype} {name}{arr};')
-                map_defs.append((name, body))
+                map_defs.append((name, body, map_sz))
                 continue
             header_lines.append(f'extern const {ctype} {name}{arr};')
             source_lines.append(line.replace('static const ', 'const ', 1))
@@ -115,13 +118,13 @@ def _split_assets_to_bank1(assets_h: Path, mbc_dir: Path) -> tuple[Path, list[Pa
 
     map_files: list[Path] = []
     next_bank = 2
+    bank_of: dict[str, int] = {}
     if compact_maps and map_defs:
-        bank_of: dict[str, int] = {}
         cur_bank: list[str] = []
         cur_bytes = 0
-        MAPS_PER_BANK_BUDGET = 12000  # ~20 maps of 600 B per 16 KiB MBC5 bank
-        for name, body in map_defs:
-            if cur_bank and cur_bytes + 600 > MAPS_PER_BANK_BUDGET:
+        MAPS_PER_BANK_BUDGET = 12000  # bytes per 16 KiB MBC5 bank
+        for name, body, map_sz in map_defs:
+            if cur_bank and cur_bytes + map_sz > MAPS_PER_BANK_BUDGET:
                 mf = mbc_dir / f'gb_maps_{next_bank}.c'
                 mf.write_text(f'#pragma bank {next_bank}\n#include <stdint.h>\n\n' + '\n'.join(cur_bank) + '\n',
                               encoding='ascii')
@@ -131,20 +134,21 @@ def _split_assets_to_bank1(assets_h: Path, mbc_dir: Path) -> tuple[Path, list[Pa
                 cur_bytes = 0
             bank_of[name] = next_bank
             cur_bank.extend(body)
-            cur_bytes += 600
+            cur_bytes += map_sz
         if cur_bank:
             mf = mbc_dir / f'gb_maps_{next_bank}.c'
             mf.write_text(f'#pragma bank {next_bank}\n#include <stdint.h>\n\n' + '\n'.join(cur_bank) + '\n',
                           encoding='ascii')
             map_files.append(mf)
             next_bank += 1
-        ids = map_image_ids if map_image_ids else [int(n.split('_')[-1]) for n, _b in map_defs]
+    if compact_maps and (map_defs or map_image_ids):
+        ids = map_image_ids if map_image_ids else [int(n.split('_')[-1]) for n, _b, _s in map_defs]
         header_lines.append(
             f'static const uint8_t *const level_maps[{len(ids)}] = {{'
             + ', '.join(f'maco_map_{mid}' for mid in ids) + '};')
         header_lines.append(
             f'static const uint8_t maco_gb_map_banks[{len(ids)}] = {{'
-            + ', '.join(str(bank_of[f'maco_map_{mid}']) for mid in ids) + '};')
+            + ', '.join(str(bank_of.get(f'maco_map_{mid}', 1)) for mid in ids) + '};')
 
     (mbc_dir / 'maco_assets.h').write_text('\n'.join(header_lines) + '\n', encoding='ascii')
     assets_c = mbc_dir / 'gb_assets.c'
@@ -288,23 +292,27 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
         )
         bank_files.append(bfile)
 
+    max_allocs = sdcc_max_allocs()
+    opt_flag = sdcc_opt_flag()
     base_flags = [
         str(lcc),
         gbdk_arch,
-        '-Wf--opt-code-speed',
-        '-Wf--max-allocs-per-node25000',
+        f'-Wf{opt_flag}',
+        f'-Wf--max-allocs-per-node{max_allocs}',
         '-DMACO_GB_ASSETS_BANK=1',
         *extra_cflags,
         '-I' + str(mbc_dir),
         '-I' + str(build_dir),
     ]
 
-    obj_files: list[Path] = []
     all_c = [main_c, assets_c, *map_files, *c_sources, *bank_files]
-    for idx, src in enumerate(all_c):
-        obj = mbc_dir / f'obj_{idx}_{src.stem}.o'
-        _run([*base_flags, '-c', str(src), '-o', str(obj)], cwd)
-        obj_files.append(obj)
+    obj_files = [mbc_dir / f'obj_{idx}_{src.stem}.o' for idx, src in enumerate(all_c)]
+    include_dirs = [mbc_dir, build_dir, *(Path(f[2:]) for f in extra_cflags if f.startswith('-I'))]
+    cache_dir = cwd / 'build/cache/sdcc'
+    compile_batch_parallel([
+        (lambda s=src, o=obj: compile_c_cached(_run, base_flags, s, o, cwd, include_dirs, cache_dir))
+        for src, obj in zip(all_c, obj_files)
+    ])
 
     if port in ('gb', 'gbc'):
         cart_flags = [

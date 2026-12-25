@@ -177,18 +177,30 @@ static void put_cell2(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
 #if MACO_MAP_OVERLAY
 #define OVERLAY_FIRST_ROW (MACO_CAM_Y / 8)
 
+static uint16_t ngpc_map_w(uint8_t level)
+{
+#ifdef MACO_WIDE_MAPS
+    return maco_map_widths[level < MACO_MAP_COUNT ? level : 0];
+#else
+    (void)level;
+    return 40u;
+#endif
+}
+
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty)
 {
     const uint8_t *cells;
-    if (tx >= 40 || ty >= 15) return 0;
+    uint16_t w = ngpc_map_w(loaded_level);
+    if (tx >= w || ty >= 15) return 0;
     cells = map_image(loaded_level);
-    return cells[(uint16_t)ty * 40u + tx];
+    return cells[(uint16_t)ty * w + tx];
 }
 
 void plat_map_dirty(uint8_t tx, uint8_t ty)
 {
     uint8_t meta, r, c, wr, wc, nt_row, q;
-    if (tx >= 40 || ty >= 15) return;
+    uint16_t w = ngpc_map_w(loaded_level);
+    if (tx >= w || ty >= 15) return;
     meta = (uint8_t)maco_map_get(tx, ty);
     for (r = 0; r < 2; ++r) {
         wr = (uint8_t)((ty << 1) + r);
@@ -216,7 +228,8 @@ static void write_column(int16_t wc, uint8_t screen_col)
     const uint16_t *tiles;
     const uint8_t *pals;
     uint16_t offset;
-    if (loaded_level >= MACO_MAP_COUNT || wc < 0 || wc >= 80) {
+    uint16_t w = ngpc_map_w(loaded_level);
+    if (loaded_level >= MACO_MAP_COUNT || wc < 0 || wc >= (int16_t)(w << 1)) {
         for (row = 0; row < CELL_H; ++row) put_cell(screen_col, row, 0, 0);
         return;
     }
@@ -239,7 +252,7 @@ static void write_column(int16_t wc, uint8_t screen_col)
         uint8_t odd = (uint8_t)(wc & 1);
         for (row = 0; row < CELL_H; ++row) {
             uint8_t wr = (uint8_t)(row + OVERLAY_FIRST_ROW);
-            uint8_t meta = cells[(uint16_t)(wr >> 1) * 40u + wx];
+            uint8_t meta = cells[(uint16_t)(wr >> 1) * w + wx];
             uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | odd);
             put_cell(screen_col, row, maco_meta_tile[q], maco_meta_pal[q]);
         }
@@ -518,11 +531,13 @@ void plat_init(void)
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y)
 {
     const uint8_t *map;
-    if (x < 0 || x >= 640 || y >= 240) return 1;
-    if (y < 0) return 0;
+    uint16_t w;
     if (level >= MACO_MAP_COUNT) return 0;
+    w = ngpc_map_w(level);
+    if (x < 0 || x >= (int16_t)(w << 4) || y >= 240) return 1;
+    if (y < 0) return 0;
     map = map_image(level);
-    return maco_meta_solid[map[(uint16_t)(y >> 4) * 40u + (uint16_t)(x >> 4)]];
+    return maco_meta_solid[map[(uint16_t)(y >> 4) * w + (uint16_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void)
@@ -586,7 +601,17 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x)
     }
     first = (int16_t)(scroll_x >> 3);
     if (first < 0) first = 0;
-    if (first > 60) first = 60;
+    {
+        /* Last 8 px column that still fills the 160 px (20-cell) view: 60 on
+         * a 40-column map, as before, and further on wide maps instead of
+         * freezing the scroll at 480 px. */
+        uint16_t map_w = ngpc_map_w(level < MACO_MAP_COUNT ? level : 0);
+        int16_t max_first = (int16_t)(map_w << 1) - 20;
+        if (first > max_first) first = max_first;
+#ifdef MACO_WIDE_MAPS
+        if (level < MACO_MAP_COUNT) maco_world_width = (int16_t)(map_w << 4);
+#endif
+    }
 
     text_changed = text_force || text_count != shown_count;
     for (i = 0; i < text_count && !text_changed; ++i) {

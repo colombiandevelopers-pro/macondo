@@ -15,6 +15,7 @@
  */
 #include <6502.h>
 #include <cbm.h>
+#define MACO_COMPRESS_NO_EXPAND
 #include "maco_rt.h"
 #include "maco_assets.h"
 #include "maco_compress.h"

@@ -39,6 +39,21 @@ def encode_tile(pixels):
     return bytes(data)
 
 
+def load_tiled_sized(path: Path):
+    """Read a single-layer uncompressed orthogonal Tiled map of width 1..255 x 15."""
+    doc = json.loads(path.read_text(encoding='utf-8'))
+    w, h = doc.get('width'), doc.get('height')
+    if (not isinstance(w, int) or w < 1 or w > 255 or h != 15 or
+            doc.get('tilewidth') != 16 or doc.get('tileheight') != 16):
+        raise ValueError(f'SNES native map must be 1..255 x 15 cells of 16px: {path}')
+    layers = [layer for layer in doc.get('layers', []) if layer.get('type') == 'tilelayer']
+    if len(layers) != 1 or len(layers[0].get('data', [])) != w * h:
+        raise ValueError(f'SNES native map needs one uncompressed tile layer of {w * h} cells: {path}')
+    first = doc['tilesets'][0].get('firstgid', 1) if doc.get('tilesets') else 1
+    cells = [0 if g == 0 else g - first + 1 for g in layers[0]['data']]
+    return w, cells
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('manifest', type=Path)
@@ -88,36 +103,49 @@ def main():
         return any(prop.get('name') == 'snes_unscaled' and prop.get('value') is True
                    for prop in doc.get('properties', []))
 
-    # When every map asks for 1:1 rendering, the whole 640 px level is kept
-    # as 80 columns x 28 rows (column-major) and platform.c streams the
-    # columns into the 64-column BG ring while scrolling; sprites, text and
-    # the camera then use native 256x224 coordinates (identity scale tables).
+    # When every map asks for 1:1 rendering, store each map as compact 1-byte
+    # 16x16 metatile indices (column-major, width * 15 bytes) referencing a
+    # shared table of 4 SNES 8x8 tilemap entries per metatile.  This cuts ROM
+    # size by ~7.5x on SMB1-width (180..250 column) levels and supports any
+    # width up to 255 tiles with zero runtime decompression overhead.
     full_width = bool(ordered) and all(is_unscaled(p) for p in ordered)
+    metatile_maps = False
+    metatiles = []          # list of (tl, tr, bl, br) uint16 words
+    map_cols_8 = []         # number of 8x8 columns per map (= width * 2)
     if full_width:
+        metatile_maps = True
+        gid_to_mt = {0: 0}
+        metatiles.append((0, 0, 0, 0))
         for map_path in ordered:
-            cells, _ = tiled_layer(map_path)
+            w, cells = load_tiled_sized(map_path)
+            map_cols_8.append(w * 2)
+            # Build metatiles for any new 16x16 GID seen in this map.
+            for gid in cells:
+                if gid in gid_to_mt:
+                    continue
+                if len(metatiles) >= 256:
+                    raise ValueError(f'SNES metatile maps support at most 256 unique 16x16 tiles')
+                quad = []
+                for qy in (0, 1):
+                    for qx in (0, 1):
+                        pixels = [
+                            [tile_pixel(gid, qx * 8 + px, qy * 8 + py) for px in range(8)]
+                            for py in range(8)
+                        ]
+                        encoded = encode_tile(pixels)
+                        idx = lookup.get(encoded)
+                        if idx is None:
+                            idx = len(tiles)
+                            tiles.append(encoded)
+                            lookup[encoded] = idx
+                        quad.append(idx | (LEVEL_PALETTE << 10))
+                gid_to_mt[gid] = len(metatiles)
+                metatiles.append(tuple(quad))
+            # Column-major: w columns x 15 rows (1 byte per 16x16 cell).
             entries = []
-            for tx in range(80):
-                for ty in range(28):
-                    pixels = []
-                    for py in range(8):
-                        sy = ty * 8 + py
-                        row = []
-                        for px in range(8):
-                            sx = tx * 8 + px
-                            cell_x, cell_y = sx >> 4, sy >> 4
-                            value = 0
-                            if cell_y < 15 and cells[cell_y * 40 + cell_x]:
-                                value = tile_pixel(cells[cell_y * 40 + cell_x], sx & 15, sy & 15)
-                            row.append(value)
-                        pixels.append(row)
-                    encoded = encode_tile(pixels)
-                    index = lookup.get(encoded)
-                    if index is None:
-                        index = len(tiles)
-                        tiles.append(encoded)
-                        lookup[encoded] = index
-                    entries.append(index | (LEVEL_PALETTE << 10))
+            for cx in range(w):
+                for cy in range(15):
+                    entries.append(gid_to_mt[cells[cy * w + cx]])
             level_maps.append(entries)
         ordered_scaled = []
     else:
@@ -158,21 +186,38 @@ def main():
         raise ValueError(f'SNES native level needs {len(tiles)} unique tiles; at most {MAX_TILES} fit in VRAM')
     if not level_maps:
         level_maps = [[0] * (64 * 32)]
-    map_words = 80 * 28 if full_width else 2048
     tile_bytes = b''.join(tiles)
 
     data = [f'const uint8_t macondo_snes_level_tiles[{len(tile_bytes)}] = {{']
     for offset in range(0, len(tile_bytes), 16):
         data.append('    ' + ', '.join(f'0x{b:02X}' for b in tile_bytes[offset:offset + 16]) + ',')
     data.append('};')
-    for index, entries in enumerate(level_maps):
-        data.append(f'const uint16_t macondo_snes_level_map_{index}[{map_words}] = {{')
-        for offset in range(0, map_words, 16):
-            data.append('    ' + ', '.join(f'0x{v:04X}' for v in entries[offset:offset + 16]) + ',')
+    if metatile_maps:
+        mt_words = [w for quad in metatiles for w in quad]
+        data.append(f'const uint16_t macondo_snes_metatiles[{len(mt_words)}] = {{')
+        for offset in range(0, len(mt_words), 16):
+            data.append('    ' + ', '.join(f'0x{v:04X}' for v in mt_words[offset:offset + 16]) + ',')
         data.append('};')
-    data.append(f'const uint16_t *const macondo_snes_level_maps[{len(level_maps)}] = {{')
-    data.append('    ' + ', '.join(f'macondo_snes_level_map_{i}' for i in range(len(level_maps))) + ',')
-    data.append('};')
+        data.append(f'const uint16_t macondo_snes_map_cols[{len(map_cols_8)}] = {{' +
+                    ', '.join(str(c) for c in map_cols_8) + '};')
+        for index, entries in enumerate(level_maps):
+            data.append(f'const uint8_t macondo_snes_level_map_{index}[{len(entries)}] = {{')
+            for offset in range(0, len(entries), 30):
+                data.append('    ' + ', '.join(str(v) for v in entries[offset:offset + 30]) + ',')
+            data.append('};')
+        data.append(f'const uint8_t *const macondo_snes_level_maps[{len(level_maps)}] = {{')
+        data.append('    ' + ', '.join(f'macondo_snes_level_map_{i}' for i in range(len(level_maps))) + ',')
+        data.append('};')
+    else:
+        map_words = 2048
+        for index, entries in enumerate(level_maps):
+            data.append(f'const uint16_t macondo_snes_level_map_{index}[{map_words}] = {{')
+            for offset in range(0, map_words, 16):
+                data.append('    ' + ', '.join(f'0x{v:04X}' for v in entries[offset:offset + 16]) + ',')
+            data.append('};')
+        data.append(f'const uint16_t *const macondo_snes_level_maps[{len(level_maps)}] = {{')
+        data.append('    ' + ', '.join(f'macondo_snes_level_map_{i}' for i in range(len(level_maps))) + ',')
+        data.append('};')
     data.append('const uint16_t macondo_snes_level_palette[16] = {' + ', '.join(f'0x{v:04X}' for v in palette) + '};')
     # Virtual-to-screen coordinate tables avoid software division at runtime.
     if full_width:
@@ -191,17 +236,26 @@ def main():
               f'#define MACONDO_SNES_LEVEL_PALETTE {LEVEL_PALETTE}',
               f'#define MACONDO_SNES_LEVEL_MAP_COUNT {len(level_maps)}',
               f'#define MACONDO_SNES_FULL_WIDTH {1 if full_width else 0}',
+              f'#define MACONDO_SNES_METATILE_MAPS {1 if metatile_maps else 0}',
               f'extern const uint8_t macondo_snes_level_tiles[{len(tile_bytes)}];']
-    for index in range(len(level_maps)):
-        header.append(f'extern const uint16_t macondo_snes_level_map_{index}[{map_words}];')
+    if metatile_maps:
+        header.append(f'extern const uint16_t macondo_snes_metatiles[{len(metatiles) * 4}];')
+        header.append(f'extern const uint16_t macondo_snes_map_cols[{len(map_cols_8)}];')
+        for index, entries in enumerate(level_maps):
+            header.append(f'extern const uint8_t macondo_snes_level_map_{index}[{len(entries)}];')
+        header.append(f'extern const uint8_t *const macondo_snes_level_maps[{len(level_maps)}];')
+    else:
+        map_words = 2048
+        for index in range(len(level_maps)):
+            header.append(f'extern const uint16_t macondo_snes_level_map_{index}[{map_words}];')
+        header.append(f'extern const uint16_t *const macondo_snes_level_maps[{len(level_maps)}];')
     header += [
-              f'extern const uint16_t *const macondo_snes_level_maps[{len(level_maps)}];',
               'extern const uint16_t macondo_snes_level_palette[16];',
               'extern const int16_t macondo_snes_x_scale[385];',
               'extern const int16_t macondo_snes_y_scale[305];', '']
     args.output.write_text('\n'.join(header), encoding='ascii')
     args.output.with_name('game_snes_level_data.inc').write_text('\n'.join(data) + '\n', encoding='ascii')
-    print(f'SNES level: {len(tiles)} unique BG tiles for {len(ordered)} map(s)')
+    print(f'SNES level: {len(tiles)} unique BG tiles, {len(metatiles)} metatiles for {len(ordered)} map(s)')
 
 
 if __name__ == '__main__':

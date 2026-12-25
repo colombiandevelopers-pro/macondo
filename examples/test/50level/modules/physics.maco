@@ -37,7 +37,11 @@ FUNCTION probe_tile() {
     // Static-map ports (SNES): broken bricks are kept in the block records.
     if (qkind != 0) {
         if (block_count != 0) {
+#if SW_WIDE
+            qkey = (qty << HK_SH) | qi | HK_BROKEN;
+#else
             qkey = (qty << HK_SH) | qtx | HK_BROKEN;
+#endif
             qi = 0;
             while (qi < block_count) {
                 if (blocks[qi] == qkey) {

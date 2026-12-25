@@ -773,16 +773,17 @@ def native_console(config, port, source, pcode, output):
             env = os.environ.copy()
             env['CC65_HOME'] = str(sdk)
             image = temp / 'game.bin'
-            run([linker, '-t', 'pce', '-Oirs', '-D__MACONDO_LOW_RESOURCE__=1', '-I', build, '-I', native, '-C', config.root / 'src/ports/pce/pce.cfg',
+            run([linker, '-t', 'pce', '-O', '-D__MACONDO_LOW_RESOURCE__=1', '-I', build, '-I', native, '-C', config.root / 'src/ports/pce/pce.cfg',
                  '-m', build / 'game.map', '-Ln', build / 'game.lbl', '-o', image,
                  *sources, native / 'plat_pce.c', config.root / 'src/ports/pce/pce_irq.s'], config.root, env)
             data = image.read_bytes()
             if not data or len(data) % 8192:
                 raise BuildError('cc65 produced a PC Engine image that is not a multiple of 8 KiB')
-            if len(data) != 32 * 1024:
-                raise BuildError(f'PC Engine fixed image uses {len(data):,} bytes; expected 32,768')
+            if len(data) != 40 * 1024:
+                raise BuildError(f'PC Engine fixed image uses {len(data):,} bytes; expected 40,960')
             bank_data = bank_file.read_bytes() if bank_file and bank_file.is_file() else b''
-            image_data = data[-8192:] + data[:-8192] + bank_data
+            # ROM2 (bank 4, $4000-$5FFF) is at data[:8192]; ROM ($8000-$FFFF) is data[8192:].
+            image_data = data[-8192:] + data[8192:-8192] + data[:8192] + bank_data
             limit = 2560 * 1024  # Up to 2.5 MiB HuCard (SF2 mapper)
             if len(image_data) > limit:
                 raise BuildError(f'PC Engine HuCard uses {len(image_data):,} bytes; the HuCard limit is {limit:,}')
@@ -795,16 +796,30 @@ def native_console(config, port, source, pcode, output):
             print(f'PC Engine ROM: {len(image_data):,}/{limit:,} bytes '
                   f'({len(image_data) // 8192} banks; {len(bank_data):,} banked asset bytes)')
         else:
+            from sdcc_build import (compile_batch_parallel, compile_c_cached, estimate_needs_banking,
+                                    sdcc_max_allocs, sdcc_opt_flag)
             sdk = config.directory('gbdk', '.toolchain/gbdk', 'include/gb/gb.h')
             lcc = require_file(sdk / 'bin' / ('lcc' + suffix), 'GBDK lcc', 'gbdk', config)
             target = {'gbc': ['-msm83:gb', '-Wm-yc', '-Wm-ynMACONDO'], 'sms': ['-mz80:sms'], 'gg': ['-mz80:gg']}[port]
             unbanked_cap = 32 * 1024 if port == 'gbc' else 48 * 1024
-            assets_text = (build / 'maco_assets.h').read_text(encoding='ascii', errors='replace') if (build / 'maco_assets.h').is_file() else ''
-            need_banked = 'MACO_GB_COMPACT_MAPS' in assets_text
+            max_allocs = sdcc_max_allocs()
+            opt_flag = sdcc_opt_flag()
+            assets_path = build / 'maco_assets.h'
+            need_banked = estimate_needs_banking(build / 'maco_game.c', assets_path, unbanked_cap)
+            if need_banked and port in ('sms', 'gg'):
+                print(f'{port.upper()}: estimated ROM exceeds {unbanked_cap // 1024} KiB unbanked window; building directly with Sega Mapper.', flush=True)
             if not need_banked:
                 try:
-                    run([lcc, *target, '-Wf--opt-code-speed', '-Wf--max-allocs-per-node25000', '-Wl-m', '-Wl-j', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
-                         '-o', staged, *sources, native / 'plat_gbdk.c'], config.root)
+                    cache_dir = config.root / 'build/cache/sdcc'
+                    cc_flags = [lcc, *target, f'-Wf{opt_flag}', f'-Wf--max-allocs-per-node{max_allocs}',
+                                '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native)]
+                    unbanked_sources = [*sources, native / 'plat_gbdk.c']
+                    unbanked_objs = [temp / f'obj_{i}_{src.stem}.o' for i, src in enumerate(unbanked_sources)]
+                    compile_batch_parallel([
+                        (lambda s=src, o=obj: compile_c_cached(run, cc_flags, s, o, config.root, [build, native], cache_dir))
+                        for src, obj in zip(unbanked_sources, unbanked_objs)
+                    ])
+                    run([lcc, *target, '-Wl-m', '-Wl-j', '-o', staged, *unbanked_objs], config.root)
                     if not staged.is_file() or staged.stat().st_size > unbanked_cap:
                         need_banked = True
                 except BuildError:
@@ -895,45 +910,105 @@ def msx(config, source, pcode, output, variant='msx', defines=()):
         (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
          if translator.uses_map_overlay else '') +
         feature_defines(translator), encoding='ascii')
-    (build / 'maco_assets.h').write_text(
-        build_assets(program.assets, source, 'msx', map_overlay=translator.uses_map_overlay),
-        encoding='ascii')
+    assets_raw = build_assets(program.assets, source, 'msx', map_overlay=translator.uses_map_overlay)
+    (build / 'maco_assets.h').write_text(assets_raw, encoding='ascii')
     native = config.root / 'src/ports/native'
     output.parent.mkdir(parents=True, exist_ok=True)
+    if output.suffix != '.rom':
+        raise BuildError('msx: output must be .rom or .pcode')
+    # Estimate whether the unbanked 32 KiB cartridge will overflow.
+    est_assets = sum(int(m.group(1)) for m in re.finditer(r'static const uint8_t \w+\[(\d+)\]', assets_raw))
+    est_code = len(code) // 3 + est_assets + 8000
+    use_ascii8 = est_code > 32 * 1024
+    ascii8_blob = b''
+    ascii8_banks = 0
+    if use_ascii8:
+        from msx_ascii8 import split_msx_assets_ascii8
+        assets_ascii8, ascii8_blob, ascii8_banks = split_msx_assets_ascii8(assets_raw)
+        (build / 'maco_assets.h').write_text(assets_ascii8, encoding='ascii')
     with tempfile.TemporaryDirectory(prefix='.maco-msx-', dir=output.parent) as temporary:
         temp = Path(temporary)
-        crt = build / 'crt0.rel'
-        run([assembler, '-plosgff', crt, config.root / 'src/ports/msx/crt0.s'], build)
-        objects = [crt]
-        for i, src in enumerate([build / 'maco_game.c', native / 'maco_core.c', native / 'plat_msx.c']):
-            obj = build / f'game-{i}.rel'
-            run([cc, '-mz80', '--std-sdcc99', '--opt-code-speed', '--max-allocs-per-node', '25000',
-                 '-DMACONDO_LOW_RESOURCE', *(f'-D{name}' for name in defines),
-                 '-I' + str(build), '-I' + str(native), '-c', src, '-o', obj], build)
-            objects.append(obj)
-        ihx = build / 'game.ihx'
-        run([cc, '-mz80', '--no-std-crt0', '--code-loc', '0x4010', '--data-loc', '0xc000',
-             '-L' + str(sdk / 'lib/z80'), '-o', ihx, *objects, 'z80.lib'], build)
-        image = temp / 'game.bin'
-        run([makebin, '-s', '65536', ihx, image], build)
-        layout = validate_msx_layout(ihx.with_suffix('.map').read_text(errors='replace'))
-        data = image.read_bytes()
-        start = 0x4000
-        body = data[start:start + 0x8000]
-        if len(body) < 0x10:
-            raise BuildError('MSX linker produced an empty cartridge image')
-        if any(byte != 0xFF for byte in body[0x8000 - 0x10:]):
-            raise BuildError('MSX cartridge exceeds the unbanked 32 KiB window')
+        def _build_msx(ascii8_mode):
+            crt_src = config.root / ('src/ports/msx/crt0_ascii8.s' if ascii8_mode else 'src/ports/msx/crt0.s')
+            crt = build / ('crt0_ascii8.rel' if ascii8_mode else 'crt0.rel')
+            run([assembler, '-plosgff', crt, crt_src], build)
+            objects = [crt]
+            opt_flags = ['--opt-code-size', '--max-allocs-per-node', '3000'] if ascii8_mode else [
+                '--opt-code-speed', '--max-allocs-per-node', '25000']
+            for i, src in enumerate([build / 'maco_game.c', native / 'maco_core.c', native / 'plat_msx.c']):
+                obj = build / f'game-{i}.rel'
+                run([cc, '-mz80', '--std-sdcc99', *opt_flags,
+                     '-DMACONDO_LOW_RESOURCE', *(f'-D{name}' for name in defines),
+                     '-I' + str(build), '-I' + str(native), '-c', src, '-o', obj], build)
+                objects.append(obj)
+            ihx = build / 'game.ihx'
+            run([cc, '-mz80', '--no-std-crt0', '--code-loc', '0x4010', '--data-loc', '0xc000',
+                 '-L' + str(sdk / 'lib/z80'), '-o', ihx, *objects, 'z80.lib'], build)
+            image = temp / 'game.bin'
+            run([makebin, '-s', '65536', ihx, image], build)
+            return image, ihx
+
+        if not use_ascii8:
+            try:
+                image, ihx = _build_msx(False)
+                layout = validate_msx_layout(ihx.with_suffix('.map').read_text(errors='replace'))
+                body = image.read_bytes()[0x4000:0xC000]
+                if len(body) < 0x10:
+                    raise BuildError('MSX linker produced an empty cartridge image')
+                if any(byte != 0xFF for byte in body[0x8000 - 0x10:]):
+                    raise BuildError('MSX cartridge exceeds the unbanked 32 KiB window')
+            except BuildError:
+                print(f'{variant.upper()}: exceeds 32 KiB unbanked window; switching to ASCII8 MegaROM mapper.')
+                use_ascii8 = True
+                from msx_ascii8 import split_msx_assets_ascii8
+                assets_ascii8, ascii8_blob, ascii8_banks = split_msx_assets_ascii8(assets_raw)
+                (build / 'maco_assets.h').write_text(assets_ascii8, encoding='ascii')
+
+        if use_ascii8:
+            image, ihx = _build_msx(True)
+            map_text = ihx.with_suffix('.map').read_text(errors='replace')
+            areas = {name: (int(addr, 16), int(size, 16)) for name, addr, size in
+                     re.findall(r'^(_\w+)\s+([0-9A-F]+)\s+([0-9A-F]+)\s*=', map_text, re.M)}
+            code_end = 0x4010
+            data_end = 0xC000
+            for name, (addr, size) in areas.items():
+                if not size:
+                    continue
+                if name in ('_DATA', '_INITIALIZED', '_BSS', '_BSEG'):
+                    if addr < 0xC000 or addr + size > 0xF380:
+                        raise BuildError(f'MSX ASCII8 {name} exceeds RAM before $F380')
+                    data_end = max(data_end, addr + size)
+                elif name in ('_CODE', '_HOME', '_INITIALIZER', '_GSINIT', '_GSFINAL'):
+                    if addr < 0x4010 or addr + size > 0xC000:
+                        raise BuildError(f'MSX ASCII8 {name} exceeds 32 KiB fixed code window ($4010-$BFFF): end=0x{addr + size:X}')
+                    code_end = max(code_end, addr + size)
+            layout = {'rom_used': code_end - 0x4010, 'ram_used': data_end - 0xC000,
+                      'ram_limit': 0xF380 - 0xC000, 'stack_reserve': 0xFFFF - 0xF380}
+            fixed = bytearray(image.read_bytes()[0x4000:0xC000])
+            header = bytearray(16)
+            header[0:2] = b'AB'
+            struct.pack_into('<H', header, 2, 0x4010)
+            # Banks 0..3 ($0000-$7FFF): header + fixed code; Banks 4+ ($8000+): ASCII8 asset banks.
+            rom = bytearray(bytes(header) + bytes(fixed[0x10:]) + ascii8_blob)
+            # Pad to power-of-2 size (minimum 64 KiB for ASCII8 auto-detection).
+            target_sz = 65536
+            while target_sz < len(rom):
+                target_sz *= 2
+            rom.extend(b'\xFF' * (target_sz - len(rom)))
+            staged = temp / 'game.rom'
+            staged.write_bytes(bytes(rom))
+            os.replace(staged, output)
+            print(f'Created native {variant.upper()} ASCII8 MegaROM: {output} ({len(rom):,} bytes; '
+                  f'{len(rom) // 8192} x 8 KiB banks, {ascii8_banks} asset banks, '
+                  f'{translator.array_cells} array cells)')
+            print(f'MSX ASCII8: fixed code {layout["rom_used"]:,}/32,752 bytes, '
+                  f'RAM {layout["ram_used"]:,}/{layout["ram_limit"]:,} bytes')
+            return
         header = bytearray(16)
         header[0:2] = b'AB'
         struct.pack_into('<H', header, 2, 0x4010)
         staged = temp / 'game.rom'
-        # The 16-byte cartridge header lives at $4000; the bytes for
-        # $4010..$BFFF follow it. Skip the header's own bytes from the
-        # linker image instead of shifting the program by 16 bytes.
         staged.write_bytes(bytes(header) + body[0x10:0x8000])
-        if output.suffix != '.rom':
-            raise BuildError('msx: output must be .rom or .pcode')
         os.replace(staged, output)
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(output.read_bytes(), 'msx')
@@ -1877,6 +1952,13 @@ def _prepare_native_framebuffer_build(config, port, source, pcode, build_dir, en
     (build_dir / 'maco_config.h').write_text(
         f'#pragma once\n#define MACO_MAX_ENTITIES {entities}\n'
         '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n'
+        # Tiled maps wider than 40 columns (e.g. 180-250 column SMB1-length
+        # levels): without this the core clamps actor X and the camera to a
+        # 640 px world, so the map stops scrolling after 320 px.
+        '#define MACO_PLAT_WORLD_WIDTH 1\n'
+        # Without it maco_core.c assumes 2 maps: set_tilemap() ignores every
+        # later level and change_level() wraps after the second.
+        f'#define MACO_MAP_COUNT {sum(1 for _i, kind, _r in translator.p.assets if kind == 4)}\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         '#define MACO_USE_STRINGS 1\n'
         f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator),

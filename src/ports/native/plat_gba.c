@@ -118,8 +118,17 @@ void plat_init(void) {
     hud_dirty = 1;
     hud_had_text = 0;
 }
+static inline uint16_t gba_map_w(uint8_t level) {
+#ifdef MACO_WIDE_MAPS
+    return maco_map_widths[level < MACO_MAP_COUNT ? level : 0];
+#else
+    (void)level;
+    return 40;
+#endif
+}
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
-    if (x < 0 || x >= 640 || y >= 240) return 1;
+    uint16_t w = gba_map_w(level);
+    if (x < 0 || x >= (int16_t)(w << 4) || y >= 240) return 1;
     if (y < 0) return 0;
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active) {
@@ -133,7 +142,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     return maco_level_meta_solid[level][maco_level_cells[level][(y >> 4) * 40 + (x >> 4)]];
 #else
     if (level >= MACO_MAP_COUNT) level = 0;
-    return maco_meta_solid[maco_maps[level][(y >> 4) * 40 + (x >> 4)]];
+    return maco_meta_solid[maco_maps[level][(y >> 4) * w + (x >> 4)]];
 #endif
 }
 void plat_begin_frame(void) {
@@ -176,10 +185,12 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
 }
 static void column(int wc, uint8_t level) {
     unsigned col = (unsigned)wc & 63;
+    uint16_t w = gba_map_w(level);
+    int max_wc = (int)(w << 1);
     volatile uint16_t *nt = &se_mem[28 + (col >> 5)][col & 31];
     for (unsigned row = 0; row < 32; row++) {
         uint16_t tile = 0;
-        if (level != 255 && wc >= 0 && wc < 80 && row >= MACO_CAM_Y / 8 + 2 && row < 30) {
+        if (level != 255 && wc >= 0 && wc < max_wc && row >= MACO_CAM_Y / 8 + 2 && row < 30) {
             unsigned meta;
 #if MACO_SCRIPT_MAP
             if (maco_script_map_active)
@@ -192,7 +203,7 @@ static void column(int wc, uint8_t level) {
 #ifdef MACO_GBA_LEVEL_TILESETS
                 meta = maco_level_cells[level < MACO_GBA_LEVEL_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
 #else
-                meta = maco_maps[level < MACO_MAP_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
+                meta = maco_maps[level < MACO_MAP_COUNT ? level : 0][(row >> 1) * w + (wc >> 1)];
 #endif
 #endif
 #ifdef MACO_GBA_LEVEL_TILESETS
@@ -207,6 +218,10 @@ static void column(int wc, uint8_t level) {
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t level = tiled ? maco_platform_level : 255;
     if (!tiled) scroll_x = 0;
+#ifdef MACO_WIDE_MAPS
+    /* Let the core camera and actor clamps use the real map width. */
+    if (level != 255) maco_world_width = (int16_t)(gba_map_w(level) << 4);
+#endif
     int first = scroll_x >> 3;
     while (REG_VCOUNT >= 160) {}
     while (REG_VCOUNT < 160) {}

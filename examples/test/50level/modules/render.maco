@@ -205,6 +205,9 @@ FUNCTION draw_items() {
         tmp_c = blocks[tmp_i];
         if (tmp_c != bump_cell + HK_USED) {
             tmp_a = ((tmp_c & HK_MASK) << 4) + 8 - camera_x;
+#if SW_WIDE
+            tmp_a = tmp_a - (org_t << 4);
+#endif
             if ((tmp_a > -16) & (tmp_a < VIEW_W + 16)) {
                 tmp_b = (((tmp_c >> HK_SH) & 15) << 4) + 8 - CAM_Y;
                 if (tmp_c >= HK_BROKEN) {

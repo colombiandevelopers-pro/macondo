@@ -37,6 +37,11 @@
 
 static uint8_t fb[FB_BYTES];
 static uint16_t frame_clock;
+/* Two 256x256 8-bit bitmaps in KRAM page 0: CG address 0 and 32 (units of
+ * 1024 halfwords).  The frame is uploaded into the hidden one and BG0 is
+ * switched during VBlank, so the display never scans a half-written frame. */
+#define KRAM_BUFFER_CG 32u
+static uint8_t shown_buffer;
 
 static inline void king_w16(unsigned reg, uint16_t value) {
     *(volatile uint16_t *)0x80000600u = (uint16_t)reg;
@@ -86,9 +91,10 @@ static void build_palette(void) {
     }
 }
 
-static void upload_framebuffer(void) {
-    king_w32(0x0C, 0);          /* KRAM read address 0 */
-    king_w32(0x0D, 1u << 18);   /* KRAM write address 0, increment 1 */
+static void upload_framebuffer(uint8_t buffer) {
+    uint32_t base = (uint32_t)buffer * KRAM_BUFFER_CG * 1024u;
+    king_w32(0x0C, base);                 /* KRAM read address */
+    king_w32(0x0D, base | (1u << 18));    /* KRAM write address, increment 1 */
     king_select(0x0E);          /* data port */
     volatile uint16_t *dst = &KING_DATA16;
     for (unsigned i = 0; i < FB_HALFWORDS; i++) {
@@ -136,10 +142,29 @@ static void video_hw_init(void) {
     vce_w16(0, 0x0441);
 }
 
+static void show_buffer(uint8_t buffer) {
+    uint16_t cg = (uint16_t)(buffer * KRAM_BUFFER_CG);
+    king_w16(0x21, cg);         /* BG0 main CG address */
+    king_w16(0x23, cg);         /* BG0 sub CG address */
+    shown_buffer = buffer;
+}
+
+/* VCE status (0x80000300): bits 13-5 are the raster counter; lines 22-261
+ * are the active display, 262 and 0-21 are vertical blanking. */
+static void wait_vblank(void) {
+    unsigned timeout = 200000u;
+    while (--timeout) {
+        unsigned line = (VCE_INDEX >> 5) & 0x1FFu;
+        if (line < 22u || line >= 262u) break;
+    }
+}
+
 void console_video_init(void) {
     for (unsigned i = 0; i < FB_BYTES; i++) fb[i] = 0;
     video_hw_init();
-    upload_framebuffer();
+    upload_framebuffer(0);
+    upload_framebuffer(1);
+    show_buffer(0);
     frame_clock = 0;
 }
 
@@ -148,7 +173,8 @@ void console_video_shutdown(void) {
 }
 
 void console_video_begin(void) {
-    for (unsigned i = 0; i < FB_BYTES / 4u; i++) ((uint32_t *)fb)[i] = 0;
+    /* Sky blue 3-3-2 index matching rgba(88, 176, 248): (2<<5)|(5<<2)|3 = 0x57. */
+    for (unsigned i = 0; i < FB_BYTES / 4u; i++) ((uint32_t *)fb)[i] = 0x57575757u;
 }
 
 void console_video_map(const ConsoleImage *image, int16_t scroll) {
@@ -231,7 +257,10 @@ void console_video_overlay(uint8_t red, uint8_t green, uint8_t blue, uint8_t alp
 }
 
 void console_video_present(void) {
-    upload_framebuffer();
+    uint8_t hidden = (uint8_t)(shown_buffer ^ 1u);
+    upload_framebuffer(hidden);
+    wait_vblank();
+    show_buffer(hidden);
     frame_clock++;
 }
 
@@ -245,14 +274,21 @@ uint8_t console_input_poll(void) {
     while (!(PAD_STATUS & 0x8u) && --timeout) { }
     pad = PAD_DATA;
     PAD_CONTROL = 0;
+    /* FX-PAD serial word (Mednafen/Beetle pcfx/input/gamepad.cpp; bits 28-31
+     * hold the device ID 0xF):
+     *   0=I, 1=II, 2=III, 3=IV, 4=V, 5=VI, 6=SELECT, 7=RUN,
+     *   8=UP, 9=RIGHT, 10=DOWN, 11=LEFT, 12=MODE1, 14=MODE2.
+     * Beetle maps RetroPad A->I, B->II, X->III, Y->IV, L->V, R->VI. */
     uint8_t keys = 0;
-    if (pad & (1u << 4))  keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (pad & (1u << 5))  keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (pad & (1u << 6))  keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (pad & (1u << 7))  keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (pad & 0x0F03u)    keys |= (uint8_t)(1u << HAL_KEY_FIRE); /* B/Y and I..VI */
-    if (pad & (1u << 3))  keys |= (uint8_t)(1u << HAL_KEY_ENTER); /* START/RUN */
-    if (pad & (1u << 2))  keys |= (uint8_t)(1u << HAL_KEY_ESC);   /* SELECT */
+    if (pad & (1u << 8))  keys |= (uint8_t)(1u << HAL_KEY_UP);
+    if (pad & (1u << 10)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
+    if (pad & (1u << 11)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
+    if (pad & (1u << 9))  keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
+    if (pad & (1u << 0))  keys |= (uint8_t)(1u << HAL_KEY_FIRE);   /* I: jump */
+    if (pad & (1u << 1))  keys |= (uint8_t)(1u << HAL_KEY_ESC);    /* II: run/fire */
+    if (pad & (1u << 7))  keys |= (uint8_t)(1u << HAL_KEY_ENTER);  /* RUN */
+    if (pad & (1u << 6))  keys |= (uint8_t)(1u << HAL_KEY_SELECT); /* SELECT */
+    /* HAL_KEY_X/Y/L/R (bits 8-11) do not fit the 8-bit console input word. */
     return keys;
 }
 

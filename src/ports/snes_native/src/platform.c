@@ -55,9 +55,9 @@ static u8 blanked;
 static u8 audio_ready;
 static void spc_upload(void);
 #if MACONDO_SNES_FULL_WIDTH
-static u8 ring_lo;
+static u16 ring_lo;
 static int16_t pending_col = -1;
-static void write_column(u8 level, u8 col);
+static void write_column(u8 level, u16 col);
 #endif
 static int16_t music_playing = -1;
 
@@ -121,7 +121,7 @@ static void vblank(void) {
     }
 #if MACONDO_SNES_FULL_WIDTH
     if (pending_col >= 0 && level_loaded < MACONDO_SNES_LEVEL_MAP_COUNT) {
-        write_column(level_loaded, (u8)pending_col);
+        write_column(level_loaded, (u16)pending_col);
         pending_col = -1;
     }
 #endif
@@ -131,36 +131,53 @@ static void vblank(void) {
 }
 
 #if MACONDO_SNES_FULL_WIDTH
-/* Full-width 1:1 levels: the map is 80 columns x 28 rows (column-major) and
- * the 64-column BG1 map is used as a ring; ring_lo is the first world column
- * currently held in VRAM (slot = column & 63). */
-static void write_column(u8 level, u8 col) {
-    const u16 *src = macondo_snes_level_maps[level] + (u16)col * 28;
-    u8 slot = col & 63, row;
+/* Full-width 1:1 levels: each map is column-major 16x16 metatile indices
+ * (width * 15 bytes).  The 64-column BG1 map is a ring; ring_lo is the first
+ * 8x8 world column currently held in VRAM (slot = col & 63). */
+static void write_column(u8 level, u16 col) {
+    u8 slot = (u8)(col & 63), row;
     u16 address = VRAM_LEVEL_MAP + (slot >= 32 ? 0x400 : 0) + (slot & 31);
+#if MACONDO_SNES_METATILE_MAPS
+    u16 meta_col = col >> 1;
+    u8 odd = (u8)(col & 1);
+    const u8 *src = macondo_snes_level_maps[level] + meta_col * 15u;
+    REG_VMAIN = 0x81;
+    REG_VMADDLH = address;
+    for (row = 0; row < 28; row++) {
+        u8 mt = src[row >> 1];
+        u16 q = ((u16)mt << 2) | (u16)((row & 1) << 1) | odd;
+        REG_VMDATALH = macondo_snes_metatiles[q];
+    }
+    REG_VMAIN = 0x80;
+#else
+    const u16 *src = macondo_snes_level_maps[level] + col * 28u;
     REG_VMAIN = 0x81;
     REG_VMADDLH = address;
     for (row = 0; row < 28; row++) REG_VMDATALH = src[row];
     REG_VMAIN = 0x80;
+#endif
 }
 #endif
 
 static void load_level_map(u8 level) {
-    const u16 *map;
     if (level >= MACONDO_SNES_LEVEL_MAP_COUNT) level = 0;
-    map = macondo_snes_level_maps[level];
     blanked = 1;
     REG_INIDISP = 0x80;
 #if MACONDO_SNES_FULL_WIDTH
     {
-        u8 col;
-        (void)map;
+        u16 col, max_c;
         pending_col = -1;
-        for (col = 0; col < 64; col++) write_column(level, col);
+#if MACONDO_SNES_METATILE_MAPS
+        max_c = macondo_snes_map_cols[level];
+        if (max_c > 64) max_c = 64;
+#else
+        max_c = 64;
+#endif
+        for (col = 0; col < max_c; col++) write_column(level, col);
         ring_lo = 0;
     }
 #else
-    dmaCopyVram((u8 *)map, VRAM_LEVEL_MAP, 4096);
+    dmaCopyVram((u8 *)macondo_snes_level_maps[level], VRAM_LEVEL_MAP, 4096);
 #endif
     level_loaded = level;
     REG_INIDISP = (u8)(fade_pos >> 8);
@@ -252,10 +269,22 @@ void plat_init(void) {
 }
 
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
+#if MACONDO_SNES_SOLID_BITS
+    u16 w, cx, cy, idx;
+    if (level >= MACONDO_SNES_MAP_COUNT) level = 0;
+    w = macondo_snes_map_widths[level];
+    if (x < 0 || (u16)x >= (u16)(w << 4) || y >= MACONDO_SNES_MAP_HEIGHT * 16) return 1;
+    if (y < 0) return 0;
+    cx = (u16)(x >> 4);
+    cy = (u16)(y >> 4);
+    idx = (u16)(macondo_snes_solid_offsets[level] + cy * macondo_snes_map_row_bytes[level] + (cx >> 3));
+    return (macondo_snes_solid_bits[idx] & (u8)(1u << (cx & 7))) ? 1 : 0;
+#else
     if (x < 0 || x >= MACONDO_SNES_MAP_WIDTH * 16 || y >= MACONDO_SNES_MAP_HEIGHT * 16) return 1;
     if (y < 0) return 0;
     if (level >= MACONDO_SNES_MAP_COUNT) level = 0;
     return macondo_snes_solid_maps[level][(u16)(y >> 4) * MACONDO_SNES_MAP_WIDTH + (u16)(x >> 4)];
+#endif
 }
 
 void plat_begin_frame(void) {
@@ -356,16 +385,21 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
 #if MACONDO_SNES_FULL_WIDTH
         scroll_hw = (u16)scroll_x;
         if (pending_col < 0) {
-            /* Keep the 33 visible columns inside the 64-column ring. */
-            u8 first = (u8)(scroll_hw >> 3);
-            u8 last = (u8)((scroll_hw + 263) >> 3);
-            if (last > 79) last = 79;
-            if (last > (u8)(ring_lo + 63)) {
-                pending_col = ring_lo + 64;
+            /* Keep the 33 visible 8x8 columns inside the 64-column ring. */
+            u16 first = (u16)(scroll_hw >> 3);
+            u16 last = (u16)((scroll_hw + 263u) >> 3);
+#if MACONDO_SNES_METATILE_MAPS
+            u16 max_col = macondo_snes_map_cols[level_loaded] - 1u;
+#else
+            u16 max_col = 79u;
+#endif
+            if (last > max_col) last = max_col;
+            if (last > (u16)(ring_lo + 63u)) {
+                pending_col = (int16_t)(ring_lo + 64u);
                 ring_lo++;
             } else if (first < ring_lo) {
                 ring_lo--;
-                pending_col = ring_lo;
+                pending_col = (int16_t)ring_lo;
             }
         }
 #else

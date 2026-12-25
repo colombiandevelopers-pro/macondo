@@ -1,5 +1,41 @@
 // Selects the Tiled map of the current level (set_tilemap needs a literal ID).
 FUNCTION apply_level_map() {
+#if SW_LITE_MAPS
+    tmp_i = level;
+    while (tmp_i > 10) {
+        tmp_i -= 10;
+    }
+    if (tmp_i == 1) {
+        set_tilemap(MAP_LEVEL_01);
+    }
+    if (tmp_i == 2) {
+        set_tilemap(MAP_LEVEL_02);
+    }
+    if (tmp_i == 3) {
+        set_tilemap(MAP_LEVEL_03);
+    }
+    if (tmp_i == 4) {
+        set_tilemap(MAP_LEVEL_04);
+    }
+    if (tmp_i == 5) {
+        set_tilemap(MAP_LEVEL_05);
+    }
+    if (tmp_i == 6) {
+        set_tilemap(MAP_LEVEL_06);
+    }
+    if (tmp_i == 7) {
+        set_tilemap(MAP_LEVEL_07);
+    }
+    if (tmp_i == 8) {
+        set_tilemap(MAP_LEVEL_08);
+    }
+    if (tmp_i == 9) {
+        set_tilemap(MAP_LEVEL_09);
+    }
+    if (tmp_i == 10) {
+        set_tilemap(MAP_LEVEL_10);
+    }
+#else
     if (level == 1) {
         set_tilemap(MAP_LEVEL_01);
     }
@@ -150,4 +186,5 @@ FUNCTION apply_level_map() {
     if (level == 50) {
         set_tilemap(MAP_LEVEL_50);
     }
+#endif
 }

@@ -33,12 +33,17 @@
 #define VIEW_HALF 128
 #define CAM_Y 0
 #define MAX_SCROLL 384
-#elif MACONDO_SNES
-// Full-width 1:1 levels (all maps set snes_unscaled): native 256x224 view.
+#elif MACONDO_SNES || MACONDO_PCFX
+// Full-width 1:1 levels (all maps set snes_unscaled): native 256x224 / 256x240 view.
 #define VIEW_W 256
 #define VIEW_HALF 128
 #define CAM_Y 0
 #define MAX_SCROLL 384
+#elif MACONDO_NGAGE
+#define VIEW_W 176
+#define VIEW_HALF 88
+#define CAM_Y 16
+#define MAX_SCROLL 464
 #elif MACONDO_GB || MACONDO_MEGADUCK
 #define VIEW_W 160
 #define VIEW_HALF 80
@@ -59,13 +64,20 @@
 // ---- text layout: a 20-column grid, CW text units per character ----------
 // NES uses native 8 px columns, GB/SNES the 320x240 virtual text grid
 // (16 / 10 units per column) and NGPC native 8 px columns.
-#if MACONDO_NES || MACONDO_SNES
+#if MACONDO_NES || MACONDO_SNES || MACONDO_PCFX
 #define CW 8
 #define TX0 32
 #define TY_HUD 8
 #define TY_MSG 88
 #define TY_MSG2 112
 #define TY_MSG3 136
+#elif MACONDO_NGAGE
+#define CW 8
+#define TX0 8
+#define TY_HUD 8
+#define TY_MSG 64
+#define TY_MSG2 88
+#define TY_MSG3 112
 #elif MACONDO_GB || MACONDO_MEGADUCK
 #define CW 16
 #define TX0 0
@@ -101,14 +113,21 @@
 #define TX_COL11 (TX0 + CW * 11)
 #define TX_COL12 (TX0 + CW * 12)
 
-// ---- level width --------------------------------------------------------------
-// Console exports play 40-column (640 px) maps.  The desktop plays maps of
-// 180-250 columns x 15 rows (levels_wide/, SMB1 length: 11-16 screens,
-// horizontal scroll only; lvl_cols is set by set_level_cols).  Script values are 16-bit
-// and positions use 1/32 px, so a coordinate only reaches 1023 px: on wide
-// maps actor positions are relative to the tile column org_t, which moves
-// 16 columns forward whenever the camera passes 256 px (rebase_world).
-#define SW_WIDE MACONDO_DESKTOP
+// ---- level width (3 tiers) --------------------------------------------------
+// Tier 0 (levels/):      40x15  (640 px)       low-capacity / flat / bitmap ports
+// Tier 1 (levels_mid/):  96-120x15 (1536-1920 px) mid-capacity banked consoles
+// Tier 2 (levels_wide/): 180-250x15 (2880-4000 px) SMB1 length (desktop + SNES)
+// Script values are 16-bit and positions use 1/32 px, so a coordinate only
+// reaches 1023 px: on Tier 1/2 maps actor positions are relative to org_t,
+// which moves 16 columns forward whenever the camera passes 256 px.
+#if MACONDO_DESKTOP || MACONDO_SNES || MACONDO_GBA || MACONDO_GENESIS || MACONDO_PCFX || MACONDO_3DO || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_3DS || MACONDO_SWITCH || MACONDO_PS2 || MACONDO_PSP || MACONDO_XBOX || MACONDO_NDS || MACONDO_N64 || MACONDO_DREAMCAST
+#define SW_MAP_TIER 2
+#elif MACONDO_NGPC || MACONDO_NGP || MACONDO_GB || MACONDO_GBC || MACONDO_MEGADUCK || MACONDO_SMS || MACONDO_GG || MACONDO_WSWAN || MACONDO_SATURN
+#define SW_MAP_TIER 1
+#else
+#define SW_MAP_TIER 0
+#endif
+#define SW_WIDE (SW_MAP_TIER > 0)
 #if SW_WIDE
 // Cells of wv[] (config/state.maco).
 #define lvl_cols wv[0]
@@ -272,7 +291,11 @@
 #define E_VY 3
 #define E_ST 4
 #define FIRE_COUNT 2
+#if SW_WIDE && (MACONDO_GBA || MACONDO_NGPC || MACONDO_NGP || MACONDO_GB || MACONDO_GBC || MACONDO_MEGADUCK || MACONDO_SMS || MACONDO_GG || MACONDO_WSWAN)
+#define BLOCK_MAX 10
+#else
 #define BLOCK_MAX 12
+#endif
 
 // Enemy kinds (est bits 0..2) and states (bits 3..5); bit 6 grounded;
 // bits 7..11 timer.

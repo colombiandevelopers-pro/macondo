@@ -17,7 +17,58 @@ __sfr __at(0xA0) psg_addr;
 __sfr __at(0xA1) psg_data;
 __sfr __at(0xA2) psg_read;
 
+#ifdef MACO_MSX_ASCII8
+/* Tiny RAM-resident ASCII8 bank-copy stub (runs in $C000+ Work RAM so it
+ * can safely swap bank $A000-$BFFF even when code resides in $A000-$BFFF). */
+static uint8_t msx_ram_buf[256];
+static uint8_t msx_byte_val;
+static const uint8_t msx_stub_code[] = {
+    0xDD, 0xE5,                   /* push ix           */
+    0xDD, 0x21, 0x00, 0x00,       /* ld ix, #0         */
+    0xDD, 0x39,                   /* add ix, sp        */
+    0xDD, 0x7E, 0x04,             /* ld a, (ix+4)      */
+    0x32, 0x00, 0x78,             /* ld (0x7800), a    */
+    0xDD, 0x6E, 0x05,             /* ld l, (ix+5)      */
+    0xDD, 0x66, 0x06,             /* ld h, (ix+6)      */
+    0xDD, 0x5E, 0x07,             /* ld e, (ix+7)      */
+    0xDD, 0x56, 0x08,             /* ld d, (ix+8)      */
+    0xDD, 0x4E, 0x09,             /* ld c, (ix+9)      */
+    0xDD, 0x46, 0x0A,             /* ld b, (ix+10)     */
+    0xED, 0xB0,                   /* ldir              */
+    0x3E, 0x03,                   /* ld a, #3          */
+    0x32, 0x00, 0x78,             /* ld (0x7800), a    */
+    0xDD, 0xE1,                   /* pop ix            */
+    0xC9                          /* ret               */
+};
+static uint8_t msx_stub_ram[sizeof(msx_stub_code)];
+static void msx_bank_copy_raw(uint8_t bank, uint16_t src, uint8_t *dst, uint16_t len) __sdcccall(0) __naked {
+    bank; src; dst; len;
+    __asm
+        jp _msx_stub_ram
+    __endasm;
+}
+static void msx_stub_init(void) {
+    for (uint8_t i = 0; i < sizeof(msx_stub_code); i++) msx_stub_ram[i] = msx_stub_code[i];
+}
+static void address(uint16_t addr);
+static void msx_bank_vdp_copy(uint16_t vdp_addr, uint8_t bank, uint16_t src, uint16_t len) {
+    address(vdp_addr);
+    while (len) {
+        uint16_t n = len > 256 ? 256 : len;
+        msx_bank_copy_raw(bank, src, msx_ram_buf, n);
+        for (uint16_t i = 0; i < n; i++) vdp_data = msx_ram_buf[i];
+        src += n;
+        len -= n;
+    }
+}
+static uint8_t msx_map_cell(uint8_t level, uint16_t idx) {
+    uint8_t lvl = level & 1;
+    msx_bank_copy_raw(maco_msx_map_bank[lvl], maco_msx_map_addr[lvl] + idx, &msx_byte_val, 1);
+    return msx_byte_val;
+}
+#else
 #define maps maco_maps
+#endif
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
 uint8_t maco_keys, maco_pressed;
 #define keys maco_keys
@@ -104,6 +155,9 @@ void maco_fade(uint8_t in, uint16_t frames) {
     if (!frames) fade_hidden = !in;
 }
 void plat_init(void) {
+#ifdef MACO_MSX_ASCII8
+    msx_stub_init();
+#endif
 #ifdef MACO_MSX2
     /* Graphic 3, SAT $1E00 (sprite colours $1C00), 64 KiB VRAM type,
        sprites on, 192 lines at 60 Hz; R#11/R#14 keep everything in page 0. */
@@ -118,10 +172,19 @@ void plat_init(void) {
     reg(5, 0x36); reg(6, 7); reg(7, MACO_SKY_COLOR);
 #endif
     for (uint8_t bank = 0; bank < 3; bank++) {
+#ifdef MACO_MSX_ASCII8
+        msx_bank_vdp_copy((uint16_t)bank * 0x800, MACO_MSX_BG_TILES_BANK, MACO_MSX_BG_TILES_ADDR, MACO_MSX_BG_TILES_SIZE);
+        msx_bank_vdp_copy(0x2000 + (uint16_t)bank * 0x800, MACO_MSX_BG_COLORS_BANK, MACO_MSX_BG_COLORS_ADDR, MACO_MSX_BG_COLORS_SIZE);
+#else
         copy((uint16_t)bank * 0x800, maco_bg_tiles, sizeof(maco_bg_tiles));
         copy(0x2000 + (uint16_t)bank * 0x800, maco_bg_colors, sizeof(maco_bg_colors));
+#endif
     }
+#ifdef MACO_MSX_ASCII8
+    msx_bank_vdp_copy(0x3800, MACO_MSX_SPRITE_TILES_BANK, MACO_MSX_SPRITE_TILES_ADDR, MACO_MSX_SPRITE_TILES_SIZE);
+#else
     copy(0x3800, maco_sprite_tiles, sizeof(maco_sprite_tiles));
+#endif
     address(0x1800);
     for (uint16_t i = 0; i < 768; i++) vdp_data = 0;
 #ifdef MACO_MSX2
@@ -139,7 +202,11 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
+#ifdef MACO_MSX_ASCII8
+    return maco_meta_solid[msx_map_cell(level, row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4))];
+#else
     return maco_meta_solid[maps[level & 1][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+#endif
 }
 void plat_begin_frame(void) { sprite_count = text_count = 0; }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
@@ -267,7 +334,20 @@ static const uint8_t phase_rows[8] = {0,22,44,66,88,110,132,154};
 static void draw_level(uint8_t level, int16_t first, uint8_t phase) {
     if (level == 255) {
         for (uint8_t row = 2; row < 24; row++) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
-    } else view_copy((level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + MACO_SCROLL_FIRST_ROW - 8, (uint8_t)first);
+    } else {
+#ifdef MACO_MSX_ASCII8
+        const uint8_t *const *rows = (level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + MACO_SCROLL_FIRST_ROW - 8;
+        uint8_t b = maco_msx_phase_bank[phase];
+        uint16_t vaddr = ((uint16_t)MACO_SCROLL_VRAM_HI << 8) | MACO_SCROLL_VRAM_LO;
+        for (uint8_t r = 0; r < MACO_SCROLL_ROWS; r++) {
+            msx_bank_copy_raw(b, (uint16_t)rows[r] + (uint8_t)first, msx_ram_buf, 32);
+            row_copy(vaddr, msx_ram_buf);
+            vaddr += 32;
+        }
+#else
+        view_copy((level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + MACO_SCROLL_FIRST_ROW - 8, (uint8_t)first);
+#endif
+    }
 }
 static void clear_hud_rows(void) {
     for (uint8_t row = 0; row < 8; row++) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
@@ -275,7 +355,11 @@ static void clear_hud_rows(void) {
 #if MACO_MAP_OVERLAY
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     if (tx >= 40 || ty >= 15) return 0;
+#ifdef MACO_MSX_ASCII8
+    return msx_map_cell(maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0, (uint16_t)ty * 40 + tx);
+#else
     return maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][(uint16_t)ty * 40 + tx];
+#endif
 }
 static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     uint8_t meta, r, c;

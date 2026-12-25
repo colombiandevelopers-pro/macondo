@@ -36,6 +36,13 @@ H = 15
 NARROW_W = 40
 
 
+def mid_width(level: int) -> int:
+    """Columns of a mid-tier console stage (96..120).  Must match set_level_cols."""
+    if level == 1:
+        return 112
+    return 96 + ((level * 5) & 3) * 8
+
+
 def wide_width(level: int) -> int:
     """Columns of a desktop stage.  Must match set_level_cols (level.maco).
 
@@ -416,11 +423,17 @@ class Level:
         }
 
 
-def write_set(folder: str, wide: bool) -> None:
+def write_set(folder: str, mode: str) -> None:
     for old in (ROOT / folder).rglob("level_*.json"):
         old.unlink()
     for n in range(1, 51):
-        lv = Level(n, wide_width(n) if wide else NARROW_W)
+        if mode == "wide":
+            w = wide_width(n)
+        elif mode == "mid":
+            w = mid_width(n)
+        else:
+            w = NARROW_W
+        lv = Level(n, w)
         lv.build()
         out = ROOT / folder / f"world{lv.world}" / f"level_{n:02d}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -429,8 +442,9 @@ def write_set(folder: str, wide: bool) -> None:
 
 
 def main() -> None:
-    write_set("levels", False)
-    write_set("levels_wide", True)
+    write_set("levels", "narrow")
+    write_set("levels_mid", "mid")
+    write_set("levels_wide", "wide")
 
 
 if __name__ == "__main__":

@@ -282,6 +282,15 @@ void maco_restore_var(uint8_t id, int16_t *value);
 /* Platform hooks called by maco_core.c. */
 void plat_init(void);
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y);
+#ifdef MACO_PLAT_WORLD_WIDTH
+/* Pixel width of a Tiled level, for ports whose maps may exceed the default
+   40-column (640 px) world. */
+int16_t plat_world_width(uint8_t level);
+#else
+/* Pixel width of the active wide Tiled map (0 = 640 px), set by ports with
+   MACO_WIDE_MAPS from plat_end_frame(). */
+extern int16_t maco_world_width;
+#endif
 void plat_begin_frame(void);
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip);
 void plat_end_frame(uint8_t has_tiled, int16_t scroll_x);

@@ -20,13 +20,21 @@ FUNCTION set_world_stage() {
 }
 
 #if SW_WIDE
-// Columns of the desktop map of this level (tools/generate_levels.py,
-// wide_width): 212 for 1-1, otherwise 180..250.
+// Columns of the map of this level (tools/generate_levels.py):
+// Tier 1: 112 for 1-1, otherwise 96..120 (mid_width).
+// Tier 2: 212 for 1-1, otherwise 180..250 (wide_width).
 FUNCTION set_level_cols() {
+#if SW_MAP_TIER == 1
+    lvl_cols = 112;
+    if (level > 1) {
+        lvl_cols = 96 + ((level * 5) & 3) * 8;
+    }
+#else
     lvl_cols = 212;
     if (level > 1) {
         lvl_cols = 180 + ((level * 7) & 7) * 10;
     }
+#endif
 }
 
 // Goal positions and camera limit relative to org_t.  Distances are capped

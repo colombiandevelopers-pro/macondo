@@ -86,4 +86,4 @@ int tmp_e = 0;
 int en[25];                // 5 enemies x (x, y, vx, vy, state)
 int fb[8];                 // 2 fireballs x (x, y, vx, vy); x < 0 = free
 int db[16];                // 4 debris x (x, y, vx, vy); y < 0 = free
-int blocks[12];            // (row << 6) | col | kind << 10 ; kind 1 used, 2 broken
+int blocks[BLOCK_MAX];     // (row << 6) | col | kind << 10 ; kind 1 used, 2 broken

@@ -108,24 +108,81 @@ def _pcfx_boot_sector(bios_path: Path) -> bytes:
     return data[offset:offset + 2048]
 
 
+# V810 instructions that overwrite the PSW condition flags.
+_V810_FLAG_SETTERS = {
+    'add', 'addi', 'sub', 'cmp', 'and', 'andi', 'or', 'ori', 'xor', 'xori', 'not',
+    'shl', 'shr', 'sar', 'mul', 'mulu', 'div', 'divu', 'caxi',
+    'addf.s', 'subf.s', 'mulf.s', 'divf.s', 'cmpf.s', 'cvt.ws', 'cvt.sw', 'trnc.sw',
+}
+# Instructions that neither read nor write the flags and keep falling through.
+_V810_FLAG_NEUTRAL = {
+    'mov', 'movea', 'movhi', 'ld.b', 'ld.h', 'ld.w', 'st.b', 'st.h', 'st.w',
+    'in.b', 'in.h', 'in.w', 'out.b', 'out.h', 'out.w', 'nop',
+}
+
+
+def _v810_flags_live_after(lines: list[str], index: int, limit: int = 48) -> bool:
+    """True if the PSW flags at lines[index] may still be read later on.
+
+    Scans forward until a flag consumer (conditional branch or SETF: live), a
+    flag-setting instruction or a call/return (dead).  Anything unknown, an
+    unconditional jump to a label or running out of the budget is treated as
+    live, so the caller keeps the flags intact."""
+    import re
+    steps = 0
+    for line in lines[index + 1:]:
+        code = line.split('#', 1)[0].strip()
+        code = re.sub(r'^[\w.$]+:\s*', '', code)  # leading label
+        if not code or code.startswith('.'):
+            continue
+        steps += 1
+        if steps > limit:
+            return True
+        mnemonic = code.split(None, 1)[0].lower()
+        if mnemonic == 'setf' or (mnemonic.startswith('b') and mnemonic != 'br'):
+            return True
+        if mnemonic in _V810_FLAG_SETTERS:
+            return False
+        if mnemonic in ('jal', 'reti', 'halt', 'trap') or code.lower().startswith('jmp [r31]'):
+            return False
+        if mnemonic in _V810_FLAG_NEUTRAL:
+            continue
+        return True
+    return True
+
+
 def _fix_pcfx_asm(text: str) -> str:
     """Work around the LLVM V810 VB backend emitting IN.B/IN.H for unsigned
     memory loads.  On Virtual Boy the I/O map aliases RAM, but on PC-FX IN/OUT
     address the separate port map.  Rewrite them to LD.B/LD.H + mask so all
-    memory loads (including our 0x80000000-mapped I/O) use the memory bus."""
+    memory loads (including our 0x80000000-mapped I/O) use the memory bus.
+
+    IN.* does not touch the PSW, so the backend freely schedules it between a
+    CMP and the conditional branch that reads it.  The ANDI mask does change
+    Z/S/OV: when the flags are still live the mask is wrapped in STSR/LDSR of
+    the PSW (sr5) through r1, the assembler temporary the compiler never
+    allocates.  Without this, e.g. `cmp; in.b; bge` became `cmp; ld.b; andi;
+    bge` and the branch tested the mask result instead of the comparison."""
     import re
+    lines = text.splitlines()
     out = []
-    for line in text.splitlines():
+    for index, line in enumerate(lines):
         match = re.match(r'^(\s*)in\.([bhw])(\s+.+?,\s*(r\d+))\s*$', line)
         if not match:
             out.append(line)
             continue
         indent, width, operands, dst = match.groups()
+        if width == 'w':
+            out.append(f'{indent}ld.w{operands}')
+            continue
+        mask = '0xff' if width == 'b' else '0xffff'
+        keep_flags = _v810_flags_live_after(lines, index)
+        if keep_flags:
+            out.append(f'{indent}stsr sr5, r1')
         out.append(f'{indent}ld.{width}{operands}')
-        if width == 'b':
-            out.append(f'{indent}andi 0xff, {dst}, {dst}')
-        elif width == 'h':
-            out.append(f'{indent}andi 0xffff, {dst}, {dst}')
+        out.append(f'{indent}andi {mask}, {dst}, {dst}')
+        if keep_flags:
+            out.append(f'{indent}ldsr r1, sr5')
     return '\n'.join(out) + '\n'
 
 
@@ -225,6 +282,10 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
             '#define MACO_VIEW_W 256\n'
             '#define MACO_VIEW_H 240\n'
             '#define MACO_CAM_Y 0\n'
+            '#define MACO_PLAT_WORLD_WIDTH 1\n'
+            # Without it maco_core.c assumes 2 maps: set_tilemap() ignores
+            # every later level and change_level() wraps after the second.
+            f'#define MACO_MAP_COUNT {sum(1 for _i, kind, _r in translator.p.assets if kind == 4)}\n'
             f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
             '#define MACO_USE_STRINGS 1\n'
             '#define MACO_SCRIPT_MAP 0\n' +

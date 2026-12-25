@@ -254,20 +254,38 @@ static void put_cell(uint8_t col, uint8_t row, uint8_t tile) {
 }
 #endif
 
+static uint16_t gb_map_w(uint8_t level) {
+#ifdef MACO_WIDE_MAPS
+    return maco_map_widths[level < MACO_MAP_COUNT ? level : 0];
+#else
+    (void)level;
+    return 40u;
+#endif
+}
+
 static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
     uint8_t meta, q;
-    if (loaded_level == 0xFF || wc < 0 || wc >= 80) { *pal = MACO_FONT_PALETTE; return 0; }
+    uint16_t w = gb_map_w(loaded_level);
+    if (loaded_level == 0xFF || wc < 0 || wc >= (int16_t)(w << 1)) { *pal = MACO_FONT_PALETTE; return 0; }
 #if MACO_MAP_OVERLAY
     if (maco_overlay_active) {
         meta = (uint8_t)maco_map_get((uint8_t)(wc >> 1), wr >> 1);
     } else {
         MACO_ENTER_ASSETS_BANK();
+#ifdef MACO_WIDE_MAPS
+        meta = level_cells[(uint16_t)(wr >> 1) * w + (uint8_t)(wc >> 1)];
+#else
         meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+#endif
         MACO_EXIT_ASSETS_BANK();
     }
 #else
     MACO_ENTER_ASSETS_BANK();
+#ifdef MACO_WIDE_MAPS
+    meta = level_cells[(uint16_t)(wr >> 1) * w + (uint8_t)(wc >> 1)];
+#else
     meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+#endif
     MACO_EXIT_ASSETS_BANK();
 #endif
     q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (wc & 1));
@@ -306,16 +324,21 @@ static void write_column(int16_t wc) {
     const uint8_t *attrs = blank_attrs;
 #endif
     uint8_t col_buf[MACO_COL_ROWS];
-    if (loaded_level != 0xFF && loaded_level < MACO_MAP_COUNT && wc >= 0 && wc < 80) {
+    if (loaded_level != 0xFF && loaded_level < MACO_MAP_COUNT && wc >= 0 && wc < (int16_t)(gb_map_w(loaded_level) << 1)) {
         uint8_t _prev_mb = _current_bank;
         uint8_t wx = (uint8_t)(wc >> 1);
         uint8_t odd = (uint8_t)(wc & 1);
         uint8_t r;
+        uint16_t w = gb_map_w(loaded_level);
         const uint8_t *cells = level_maps[loaded_level];
         SWITCH_ROM(maco_gb_map_banks[loaded_level]);
         for (r = 0; r < MACO_COL_ROWS; ++r) {
             uint8_t wr = (uint8_t)(r + FIRST_WORLD_ROW);
+#ifdef MACO_WIDE_MAPS
+            uint8_t meta = cells[(uint16_t)(wr >> 1) * w + wx];
+#else
             uint8_t meta = cells[row40[wr >> 1] + wx];
+#endif
             uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | odd);
             col_buf[r] = (uint8_t)maco_meta_tile[q];
         }
@@ -366,11 +389,12 @@ static uint8_t overlay_direct;
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     const uint8_t* cells;
     uint8_t res;
-    if (tx >= 40 || ty >= 15) return 0;
+    uint16_t w = gb_map_w(maco_platform_level);
+    if (tx >= w || ty >= 15) return 0;
     {
         MACO_ENTER_ASSETS_BANK();
         cells = level_maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0];
-        res = cells[(uint16_t)ty * 40 + tx];
+        res = cells[(uint16_t)ty * w + tx];
         MACO_EXIT_ASSETS_BANK();
     }
     return res;
@@ -664,7 +688,8 @@ void plat_init(void) {
 
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     const uint8_t *cells;
-    if (x < 0 || x >= 640 || y >= 240) return 1;
+    uint16_t w = gb_map_w(level);
+    if (x < 0 || x >= (int16_t)(w << 4) || y >= 240) return 1;
     if (y < 0) return 0;
 #if MACO_MAP_OVERLAY
     {
@@ -679,7 +704,11 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
         uint8_t meta;
         cells = level_maps[lvl];
         SWITCH_ROM(maco_gb_map_banks[lvl]);
+#ifdef MACO_WIDE_MAPS
+        meta = cells[(uint16_t)((uint8_t)y >> 4) * w + (uint8_t)(x >> 4)];
+#else
         meta = cells[row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)];
+#endif
         SWITCH_ROM(_prev_mb);
         solid = maco_meta_solid[meta];
         return solid;
@@ -918,6 +947,10 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
     for (i = oam_count; i < oam_used; ++i) hide_sprite(i);
     oam_used = oam_count;
     if (!has_tiled) scroll_x = 0;
+#ifdef MACO_WIDE_MAPS
+    /* Let the core camera and actor clamps use the real map width. */
+    if (level != 0xFF) maco_world_width = (int16_t)(gb_map_w(level) << 4);
+#endif
     vsync();
 #ifdef MACO_DUCK_PROFILE
     {

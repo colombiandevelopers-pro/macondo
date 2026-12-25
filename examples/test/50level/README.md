@@ -28,26 +28,32 @@ mundo. Las filas 0-2 de cada mapa llevan baldosas invisibles que el script lee
 con `map_solid_at()` como un código de 3 bits por columna (enemigo o contenido
 del bloque `?`), lo que funciona igual en las cuatro consolas.
 
-**Límite de longitud en consolas:** los exportadores nativos de 8 bits
-aceptan mapas de 40×15 celdas (640 px) y, con 50 niveles, la ROM NES queda al
-límite de su ventana fija y el programa al límite de 96 recursos. Por eso en
-consola cada nivel ocupa el mapa completo de 640 px (`levels/`).
+**Límite de longitud por nivel (3 tiers de ancho, `SW_MAP_TIER`):**
+`tools/generate_levels.py` genera tres conjuntos de 50 mapas (15 filas de alto,
+16 px por celda):
 
-**Versión de escritorio (largo SMB1):** con `--port windows|linux|macos`
-(`SW_WIDE = MACONDO_DESKTOP`) se usan los mapas de `levels_wide/`: 15 filas de
-alto y de 180 a 250 columnas (2.880–4.000 px, 11–16 pantallas), con scroll
-solo horizontal hacia la derecha. 1-1 mide 212 columnas, como el original, y
-sigue su ritmo (tuberías, puente de ladrillos, pozos, escaleras dobles).
-El límite de 255 columnas viene del motor (las claves de celda y el overlay
-de escritorio usan 8 bits por columna), por eso no se llega a 270.
+| Tier | Carpeta | Ancho (columnas) | Tamaño 50 mapas | Consola / port |
+|---|---|---|---|---|
+| `0` | `levels/` | `40` (640 px) | 30.000 B (29,3 KiB) | NES (ventana fija MMC3), PCE, Amiga, Atari ST, CD32 y ports de 64 KiB / bitmap (`SW_LITE_MAPS`). |
+| `1` | `levels_mid/` | `96–120` (1.536–1.920 px) | 81.120 B (79,2 KiB) | **Saturn**, **NGPC**, **NGP**, **GB**, **GBC**, **Mega Duck**, **SMS**, **GG** y **WonderSwan** (50 niveles completos). |
+| `2` | `levels_wide/` | `180–250` (2.880–4.000 px) | 161.580 B (157,8 KiB) | Escritorio (`windows`/`linux`/`macos`), **SNES**, **GBA**, **Genesis**, **PC-FX**, **3DO**, **GameCube**, **Wii**, **3DS**, **Switch**, **PS2**, **PSP**, **Xbox**, **NDS**, **N64** y **Dreamcast** (11–16 pantallas, largo SMB1). |
+
+**SNES con niveles completos (metatiles 16×16 + colisión 1-bit):** en SNES
+(`tools/make_snes_native_level.py`, `tools/make_snes_map_header.py` y
+`src/ports/snes_native/src/platform.c`) los 50 mapas de `levels_wide/` se
+guardan como índices de metatile de **1 byte por celda** en orden columna-mayor
+(`macondo_snes_metatiles[]` + `macondo_snes_level_maps[]`, 165.292 B en lugar
+de >1,2 MB preexpandido, e incluso 62 KiB menos que los antiguos mapas de 40
+columnas), y la colisión se empaqueta a **1 bit por celda** (20.475 B). El
+anillo BG1 de 64 columnas en `platform.c` usa índices de 16 bits para soportar
+scroll hasta 4.000 px sin desbordamiento.
 
 Como los valores del script son de 16 bits y las posiciones van en 1/32 px
-(máximo 1023 px), en los mapas anchos las posiciones son relativas a la
-columna `org_t`, que avanza 16 columnas cada vez que la cámara pasa de 256 px
-(`rebase_world` en `modules/level.maco`). El motor de escritorio acepta
-mapas Tiled de hasta 255 columnas, 64 mapas cargados y 255 celdas editadas
-por nivel cuando no se simula un perfil de consola. Al probar el juego en el
-IDE con un perfil de consola se siguen aplicando los límites de 640 px.
+(máximo 1023 px), en los Tiers 1 y 2 (`SW_WIDE = SW_MAP_TIER > 0`) las
+posiciones son relativas a la columna `org_t`, que avanza 16 columnas cada vez
+que la cámara pasa de 256 px (`rebase_world` en `modules/level.maco`).
+El límite de 255 columnas viene del motor (las claves de celda y el overlay
+de escritorio usan 8 bits por columna), por eso no se llega a 270.
 
 **Ladrillos rotos:** en escritorio un ladrillo roto se borra del mapa con
 `map_set` (el mismo overlay que usan GB/NES/NGPC). Solo la SNES, que no

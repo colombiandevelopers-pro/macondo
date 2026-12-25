@@ -372,8 +372,9 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 #ifdef MACONDO_DREAMCAST_EXTERNAL_MAPS
     if (!graphics_ready) return 0;
 #endif
-    if (x < 0 || x >= 640 || y >= 240) return 1;
-    if (y < 0 || level >= CONSOLE_MAP_COUNT) return 0;
+    if (level >= CONSOLE_MAP_COUNT) return 0;
+    if (x < 0 || x >= (int16_t)(console_maps[level].width << 4) || y >= 240) return 1;
+    if (y < 0) return 0;
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active) {
         uint8_t solid = maco_script_map_solid[(y >> 4) * 40 + (x >> 4)];
@@ -388,9 +389,18 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
         return (packed & solid_bits[cell & 7u]) ? 1u : 0u;
     }
 #else
-    return console_maps[level].solid[(y >> 4) * 40 + (x >> 4)];
+    return console_maps[level].solid[(y >> 4) * console_maps[level].width + (x >> 4)];
 #endif
 }
+#ifdef MACO_PLAT_WORLD_WIDTH
+int16_t plat_world_width(uint8_t level) {
+    int32_t w;
+    if (level >= CONSOLE_MAP_COUNT) return 640;
+    w = (int32_t)console_maps[level].width << 4;
+    if (w < 640) return 640;
+    return w > 32000 ? 32000 : (int16_t)w;
+}
+#endif
 void plat_begin_frame(void) {
     sprite_count = text_count = 0;
     sprite_graph_cursor = sprite_graph_queue;
@@ -494,6 +504,26 @@ static void draw_map(int16_t scroll) {
         if (scroll < 0) scroll = 0;
         if (scroll > max_scroll) scroll = max_scroll;
         if (canvas.pixels) {
+            if (map->width > 40) {
+                int first_col = scroll >> 4;
+                int last_col = (scroll + (int)MACO_VIEW_W + 15) >> 4;
+                int tx, ty;
+                if (last_col > (int)map->width) last_col = (int)map->width;
+                for (ty = 0; ty < (int)map->height; ty++) {
+                    for (tx = first_col; tx < last_col; tx++) {
+                        uint32_t value = map->cells[(unsigned)ty * map->width + (unsigned)tx];
+                        unsigned ident = value & 0x00FFFFFFu;
+                        uint8_t flip = 0;
+                        if (!ident || ident > CONSOLE_IMAGE_COUNT) continue;
+                        if (value & 0x80000000u) flip |= 1;
+                        if (value & 0x40000000u) flip |= 2;
+                        console_raster_image(canvas, &console_images[ident - 1], 0, 0, 16, 16,
+                                             (int16_t)(tx * 16 - scroll),
+                                             (int16_t)(ty * 16 - (int)MACO_CAM_Y), flip);
+                    }
+                }
+                return;
+            }
 #if MACO_SCRIPT_MAP
             if (maco_script_map_active && script_map_ready[maco_platform_level] &&
                 saturn_cached_map_level == maco_platform_level) {
@@ -561,6 +591,68 @@ static void draw_map(int16_t scroll) {
                        MACO_VIEW_W * sizeof(uint16_t));
             }
             console_video_dirty(0, 0, 320, 240);
+        }
+    }
+    return;
+#elif defined(MACONDO_NATIVE_AMIGA) || defined(MACONDO_NATIVE_ATARIST) || defined(MACONDO_NATIVE_CD32) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_3DO) || defined(MACONDO_NATIVE_PLAYDATE)
+    if (maco_platform_level < CONSOLE_MAP_COUNT) {
+        const ConsoleMap *map = &console_maps[maco_platform_level];
+        int max_scroll = (int)map->width * 16 - (int)MACO_VIEW_W;
+        int first_col, last_col, tx, ty;
+        if (max_scroll < 0) max_scroll = 0;
+        if (scroll < 0) scroll = 0;
+        if (scroll > max_scroll) scroll = max_scroll;
+        first_col = scroll >> 4;
+        last_col = (scroll + (int)MACO_VIEW_W + 15) >> 4;
+        if (last_col > (int)map->width) last_col = (int)map->width;
+        for (ty = 0; ty < (int)map->height; ty++) {
+            for (tx = first_col; tx < last_col; tx++) {
+                uint32_t value = map->cells[(unsigned)ty * map->width + (unsigned)tx];
+                unsigned ident = value & 0x00FFFFFFu;
+                uint8_t flip = 0;
+                if (!ident || ident > CONSOLE_IMAGE_COUNT) continue;
+                if (value & 0x80000000u) flip |= 1;
+                if (value & 0x40000000u) flip |= 2;
+                console_video_image(&console_images[ident - 1], 0, 0, 16, 16,
+                                    (int16_t)(tx * 16 - scroll),
+                                    (int16_t)(ty * 16 - (int)MACO_CAM_Y), flip);
+            }
+        }
+    }
+    return;
+#elif defined(MACONDO_NATIVE_NGAGE)
+    if (maco_platform_level < CONSOLE_MAP_COUNT) {
+        const ConsoleMap *map = &console_maps[maco_platform_level];
+        ConsoleCanvas canvas = console_video_canvas();
+        if (canvas.pixels) {
+            int max_scroll = (int)map->width * 16 - (int)MACO_VIEW_W;
+            int first_col, last_col, tx, ty;
+            unsigned row, col;
+            /* Sky blue RGB565 matching rgba16(88, 176, 248, 255). */
+            const uint16_t sky = 0x5D9Fu;
+            for (row = 0; row < canvas.height; row++) {
+                uint16_t *dst = canvas.pixels + row * canvas.stride;
+                for (col = 0; col < canvas.width; col++) dst[col] = sky;
+            }
+            if (max_scroll < 0) max_scroll = 0;
+            if (scroll < 0) scroll = 0;
+            if (scroll > max_scroll) scroll = max_scroll;
+            first_col = scroll >> 4;
+            last_col = (scroll + (int)MACO_VIEW_W + 15) >> 4;
+            if (last_col > (int)map->width) last_col = (int)map->width;
+            for (ty = 0; ty < (int)map->height; ty++) {
+                for (tx = first_col; tx < last_col; tx++) {
+                    uint32_t value = map->cells[(unsigned)ty * map->width + (unsigned)tx];
+                    unsigned ident = value & 0x00FFFFFFu;
+                    uint8_t flip = 0;
+                    if (!ident || ident > CONSOLE_IMAGE_COUNT) continue;
+                    if (value & 0x80000000u) flip |= 1;
+                    if (value & 0x40000000u) flip |= 2;
+                    console_raster_image(canvas, &console_images[ident - 1], 0, 0, 16, 16,
+                                         (int16_t)(tx * 16 - scroll),
+                                         (int16_t)(ty * 16 - (int)MACO_CAM_Y), flip);
+                }
+            }
         }
     }
     return;
@@ -665,6 +757,34 @@ static void draw_map(int16_t scroll) {
     return;
 #endif
 #if !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_NGAGE) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_TI99)
+    if (maco_platform_level < CONSOLE_MAP_COUNT && console_maps[maco_platform_level].width > 40) {
+        const ConsoleMap *map = &console_maps[maco_platform_level];
+        ConsoleCanvas canvas = console_video_canvas();
+        if (canvas.pixels) {
+            int max_scroll = (int)map->width * 16 - (int)MACO_VIEW_W;
+            int first_col, last_col, tx, ty;
+            if (max_scroll < 0) max_scroll = 0;
+            if (scroll < 0) scroll = 0;
+            if (scroll > max_scroll) scroll = max_scroll;
+            first_col = scroll >> 4;
+            last_col = (scroll + (int)MACO_VIEW_W + 15) >> 4;
+            if (last_col > (int)map->width) last_col = (int)map->width;
+            for (ty = 0; ty < (int)map->height; ty++) {
+                for (tx = first_col; tx < last_col; tx++) {
+                    uint32_t value = map->cells[(unsigned)ty * map->width + (unsigned)tx];
+                    unsigned ident = value & 0x00FFFFFFu;
+                    uint8_t flip = 0;
+                    if (!ident || ident > CONSOLE_IMAGE_COUNT) continue;
+                    if (value & 0x80000000u) flip |= 1;
+                    if (value & 0x40000000u) flip |= 2;
+                    console_raster_image(canvas, &console_images[ident - 1], 0, 0, 16, 16,
+                                         (int16_t)(tx * 16 - scroll),
+                                         (int16_t)(ty * 16 - (int)MACO_CAM_Y), flip);
+                }
+            }
+        }
+        return;
+    }
     if (!image->pixels) return;
     ConsoleCanvas canvas = console_video_canvas();
     if (!canvas.pixels) return;

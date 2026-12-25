@@ -23,9 +23,18 @@
 
 #define maps maco_level_maps
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
+static uint16_t ws_map_w(uint8_t level) {
+#ifdef MACO_WIDE_MAPS
+    return maco_map_widths[level < MACO_MAP_COUNT ? level : 0];
+#else
+    (void)level;
+    return 40u;
+#endif
+}
 static uint8_t compact_tile(uint8_t level, int16_t wc, uint8_t row) {
     uint8_t wr = (uint8_t)((30 - MACO_COL_ROWS) + row);
-    uint8_t meta = maps[level < MACO_MAP_COUNT ? level : 0][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+    uint16_t w = ws_map_w(level);
+    uint8_t meta = maps[level < MACO_MAP_COUNT ? level : 0][(uint16_t)(wr >> 1) * w + (uint8_t)(wc >> 1)];
     return maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1)];
 }
 uint8_t maco_keys, maco_pressed;
@@ -54,8 +63,9 @@ static uint8_t text_count, shown_count;
 static uint8_t ov_qx[OVERLAY_QUEUE], ov_qy[OVERLAY_QUEUE];
 static uint8_t ov_qcount, ov_scan, ov_scan_next;
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
-    if (tx >= 40 || ty >= 15) return 0;
-    return maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][(uint16_t)ty * 40 + tx];
+    uint16_t w = ws_map_w(maco_platform_level);
+    if (tx >= w || ty >= 15) return 0;
+    return maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0][(uint16_t)ty * w + tx];
 }
 #endif
 
@@ -73,7 +83,7 @@ static void write_column(int16_t wc) {
     uint8_t row, screen_col = (uint8_t)wc & 31u;
     const uint8_t __far *tiles;
     uint16_t offset;
-    if (loaded_level == 0xFF || wc < 0 || wc >= 80) {
+    if (loaded_level == 0xFF || wc < 0 || wc >= (int16_t)(ws_map_w(loaded_level) << 1)) {
         for (row = 0; row < CELL_H; ++row) put_cell(screen_col, row, 0);
     } else {
         (void)offset; (void)tiles;
@@ -265,9 +275,10 @@ void plat_init(void) {
 }
 
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
-    if (x < 0 || x >= 640 || y >= 240) return 1;
+    uint16_t w = ws_map_w(level);
+    if (x < 0 || x >= (int16_t)(w << 4) || y >= 240) return 1;
     if (y < 0) return 0;
-    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][(uint16_t)((uint8_t)y >> 4) * w + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) { text_count = 0; sprite_count = 0; }
@@ -323,7 +334,7 @@ static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     }
 }
 void plat_map_dirty(uint8_t tx, uint8_t ty) {
-    if (tx >= 40 || ty >= 15) return;
+    if (tx >= ws_map_w(maco_platform_level) || ty >= 15) return;
     if (ov_scan) { ov_scan_next = 0; return; }
     for (uint8_t i = 0; i < ov_qcount; i++)
         if (ov_qx[i] == tx && ov_qy[i] == ty) return;
@@ -357,6 +368,10 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     int16_t first;
     uint8_t i;
     if (!tiled) scroll_x = 0;
+#ifdef MACO_WIDE_MAPS
+    /* Let the core camera and actor clamps use the real map width. */
+    if (level != 0xFF) maco_world_width = (int16_t)(ws_map_w(level) << 4);
+#endif
     first = scroll_x >> 3;
     for (i = 0; i < text_count && !text_changed; ++i) {
         Text *a = &texts[i], *b = &shown[i];

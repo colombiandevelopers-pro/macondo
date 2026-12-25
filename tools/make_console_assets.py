@@ -1363,12 +1363,21 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
         sky = rgba16((88, 176, 248, 255))
         rendered_map_lookup = {}
         for m in maps:
-            if (m['width'], m['height'], m['tw'], m['th'], m['layers']) != (40, 15, 16, 16, 1):
+            WIDE_CONSOLE_PORTS = (
+                'pcfx', '3do', 'gamecube', 'wii', '3ds', 'switch',
+                'ps2', 'psp', 'xbox', 'nds', 'n64', 'saturn', 'dreamcast',
+            )
+            if port in WIDE_CONSOLE_PORTS:
+                if not (1 <= m['width'] <= 255 and m['height'] == 15 and m['tw'] == 16 and m['th'] == 16 and m['layers'] == 1):
+                    raise ValueError(f'{port} platform maps must be 1..255 x 15 cells of 16px with one layer')
+                if m['width'] > 40 or port in ('gw_stm32', 'saturn', 'fmtowns', 'amiga', 'atarist', 'cd32', 'pcfx', 'ngage', 'playdate'):
+                    continue
+            elif (m['width'], m['height'], m['tw'], m['th'], m['layers']) != (40, 15, 16, 16, 1):
                 raise ValueError('Native platform maps must be 40x15 cells of 16px with one layer')
-            if port in ('gw_stm32', 'saturn', 'fmtowns'):
-                # Keep tiles and cell maps compact and assemble the 640x240
-                # bitmap once per level at runtime (AXI SRAM on GW_STM32,
-                # uncached Low Work RAM on Saturn, BSS cache on FM Towns).
+            if port in ('gw_stm32', 'saturn', 'fmtowns', 'amiga', 'atarist', 'cd32', 'pcfx', 'ngage', 'playdate'):
+                # Keep tiles and cell maps compact and assemble the visible
+                # tiles / bitmap at runtime instead of prerendering 640x240
+                # bitmaps into ROM/RAM.
                 continue
             cell_key = tuple(m['cells'])
             cached_index = rendered_map_lookup.get(cell_key)

@@ -22,7 +22,7 @@
 // Ports that prerender every map as a 640x240 bitmap, or that have a flat
 // 64 KiB address space, cannot hold 50 maps.  SW_LITE_MAPS keeps the 50
 // stages and their order, but worlds 2-5 replay the ten world-1 layouts.
-#define SW_LITE_BITMAP (MACONDO_MSDOS || MACONDO_N64 || MACONDO_NEOGEO || MACONDO_NEOGEOCD || MACONDO_CD32 || MACONDO_GP32 || MACONDO_ARCHIMEDES || MACONDO_PC98 || MACONDO_SUPRACAN)
+#define SW_LITE_BITMAP (MACONDO_MSDOS || MACONDO_N64 || MACONDO_NEOGEO || MACONDO_NEOGEOCD || MACONDO_CD32 || MACONDO_GP32 || MACONDO_ARCHIMEDES || MACONDO_PC98 || MACONDO_SUPRACAN || MACONDO_NDS || MACONDO_3DO || MACONDO_AMIGA || MACONDO_ATARIST)
 #define SW_LITE_FLAT (MACONDO_CPC || MACONDO_ZX || MACONDO_ATARI8 || MACONDO_ATARI5200 || MACONDO_LYNX || MACONDO_ATARI7800 || MACONDO_PLUS4 || MACONDO_ORIC || MACONDO_SVISION || MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65)
 #define SW_LITE_ROM (MACONDO_PCE || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_MSX2 || MACONDO_BBC || MACONDO_VIC20 || MACONDO_APPLE2 || MACONDO_X16 || MACONDO_DRAGON || MACONDO_THOMSON)
 #define SW_LITE_MAPS (SW_LITE_BITMAP || SW_LITE_FLAT || SW_LITE_ROM)
@@ -119,8 +119,8 @@
 #define MAP_LEVEL_49 149
 #define MAP_LEVEL_50 150
 #endif
-#if SW_WIDE
-// Desktop: SMB1-length maps (180-250 columns, tools/generate_levels.py).
+#if SW_MAP_TIER == 2
+// Full SMB1-length maps (180-250 columns, tools/generate_levels.py).
 ASSET tiled MAP_LEVEL_01 "levels_wide/world1/level_01.json";
 ASSET tiled MAP_LEVEL_02 "levels_wide/world1/level_02.json";
 ASSET tiled MAP_LEVEL_03 "levels_wide/world1/level_03.json";
@@ -171,6 +171,58 @@ ASSET tiled MAP_LEVEL_47 "levels_wide/world5/level_47.json";
 ASSET tiled MAP_LEVEL_48 "levels_wide/world5/level_48.json";
 ASSET tiled MAP_LEVEL_49 "levels_wide/world5/level_49.json";
 ASSET tiled MAP_LEVEL_50 "levels_wide/world5/level_50.json";
+#elif SW_MAP_TIER == 1
+// Mid-tier console maps (96-120 columns, tools/generate_levels.py).
+ASSET tiled MAP_LEVEL_01 "levels_mid/world1/level_01.json";
+ASSET tiled MAP_LEVEL_02 "levels_mid/world1/level_02.json";
+ASSET tiled MAP_LEVEL_03 "levels_mid/world1/level_03.json";
+ASSET tiled MAP_LEVEL_04 "levels_mid/world1/level_04.json";
+ASSET tiled MAP_LEVEL_05 "levels_mid/world1/level_05.json";
+ASSET tiled MAP_LEVEL_06 "levels_mid/world1/level_06.json";
+ASSET tiled MAP_LEVEL_07 "levels_mid/world1/level_07.json";
+ASSET tiled MAP_LEVEL_08 "levels_mid/world1/level_08.json";
+ASSET tiled MAP_LEVEL_09 "levels_mid/world1/level_09.json";
+ASSET tiled MAP_LEVEL_10 "levels_mid/world1/level_10.json";
+ASSET tiled MAP_LEVEL_11 "levels_mid/world2/level_11.json";
+ASSET tiled MAP_LEVEL_12 "levels_mid/world2/level_12.json";
+ASSET tiled MAP_LEVEL_13 "levels_mid/world2/level_13.json";
+ASSET tiled MAP_LEVEL_14 "levels_mid/world2/level_14.json";
+ASSET tiled MAP_LEVEL_15 "levels_mid/world2/level_15.json";
+ASSET tiled MAP_LEVEL_16 "levels_mid/world2/level_16.json";
+ASSET tiled MAP_LEVEL_17 "levels_mid/world2/level_17.json";
+ASSET tiled MAP_LEVEL_18 "levels_mid/world2/level_18.json";
+ASSET tiled MAP_LEVEL_19 "levels_mid/world2/level_19.json";
+ASSET tiled MAP_LEVEL_20 "levels_mid/world2/level_20.json";
+ASSET tiled MAP_LEVEL_21 "levels_mid/world3/level_21.json";
+ASSET tiled MAP_LEVEL_22 "levels_mid/world3/level_22.json";
+ASSET tiled MAP_LEVEL_23 "levels_mid/world3/level_23.json";
+ASSET tiled MAP_LEVEL_24 "levels_mid/world3/level_24.json";
+ASSET tiled MAP_LEVEL_25 "levels_mid/world3/level_25.json";
+ASSET tiled MAP_LEVEL_26 "levels_mid/world3/level_26.json";
+ASSET tiled MAP_LEVEL_27 "levels_mid/world3/level_27.json";
+ASSET tiled MAP_LEVEL_28 "levels_mid/world3/level_28.json";
+ASSET tiled MAP_LEVEL_29 "levels_mid/world3/level_29.json";
+ASSET tiled MAP_LEVEL_30 "levels_mid/world3/level_30.json";
+ASSET tiled MAP_LEVEL_31 "levels_mid/world4/level_31.json";
+ASSET tiled MAP_LEVEL_32 "levels_mid/world4/level_32.json";
+ASSET tiled MAP_LEVEL_33 "levels_mid/world4/level_33.json";
+ASSET tiled MAP_LEVEL_34 "levels_mid/world4/level_34.json";
+ASSET tiled MAP_LEVEL_35 "levels_mid/world4/level_35.json";
+ASSET tiled MAP_LEVEL_36 "levels_mid/world4/level_36.json";
+ASSET tiled MAP_LEVEL_37 "levels_mid/world4/level_37.json";
+ASSET tiled MAP_LEVEL_38 "levels_mid/world4/level_38.json";
+ASSET tiled MAP_LEVEL_39 "levels_mid/world4/level_39.json";
+ASSET tiled MAP_LEVEL_40 "levels_mid/world4/level_40.json";
+ASSET tiled MAP_LEVEL_41 "levels_mid/world5/level_41.json";
+ASSET tiled MAP_LEVEL_42 "levels_mid/world5/level_42.json";
+ASSET tiled MAP_LEVEL_43 "levels_mid/world5/level_43.json";
+ASSET tiled MAP_LEVEL_44 "levels_mid/world5/level_44.json";
+ASSET tiled MAP_LEVEL_45 "levels_mid/world5/level_45.json";
+ASSET tiled MAP_LEVEL_46 "levels_mid/world5/level_46.json";
+ASSET tiled MAP_LEVEL_47 "levels_mid/world5/level_47.json";
+ASSET tiled MAP_LEVEL_48 "levels_mid/world5/level_48.json";
+ASSET tiled MAP_LEVEL_49 "levels_mid/world5/level_49.json";
+ASSET tiled MAP_LEVEL_50 "levels_mid/world5/level_50.json";
 #else
 ASSET tiled MAP_LEVEL_01 "levels/world1/level_01.json";
 ASSET tiled MAP_LEVEL_02 "levels/world1/level_02.json";
@@ -288,9 +340,24 @@ ENTITY Runtime {
             }
         }
         if (game_state == GS_PLAY) {
+#if MACONDO_GAMECUBE || MACONDO_WII
+            // The GameCube/Wii pads report A as FIRE and ENTER at once:
+            // only a START press without A toggles the pause, or every jump
+            // would pause the game.
+            if (key_pressed(ENTER)) {
+                tmp_a = 1;
+                if (key_down(FIRE)) {
+                    tmp_a = 0;
+                }
+                if (tmp_a != 0) {
+                    paused = 1 - paused;
+                }
+            }
+#else
             if (key_pressed(ENTER)) {
                 paused = 1 - paused;
             }
+#endif
             if (paused == 0) {
                 frame_counter += 1;
                 if (frame_counter >= TICK_FRAMES) {

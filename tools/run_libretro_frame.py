@@ -50,7 +50,8 @@ RETRO_ENVIRONMENT_SET_CONTROLLER_INFO = 35
 RETRO_ENVIRONMENT_SET_GEOMETRY = 37
 RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS = 42
 RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE = 48
-RETRO_ENVIRONMENT_GET_INPUT_BITMASKS = 52
+RETRO_ENVIRONMENT_GET_INPUT_BITMASKS = 51 | 0x10000  # (51 | RETRO_ENVIRONMENT_EXPERIMENTAL)
+RETRO_DEVICE_ID_JOYPAD_MASK = 256
 
 PIXEL_0RGB1555 = 0
 PIXEL_XRGB8888 = 1
@@ -199,7 +200,7 @@ def parse_press(specs):
 
 def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=(),
         ram_dump=None, audio_wav=None, frame_delay_ms=0, wait_first_frame=False,
-        save_ram_dump=None, save_ram_load=None):
+        save_ram_dump=None, save_ram_load=None, input_bitmasks=False):
     presses = parse_press(presses)
     core_path = str(Path(core_path).resolve())
     rom_path = str(Path(rom_path).resolve())
@@ -381,7 +382,9 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
             ctypes.cast(data, ctypes.POINTER(ctypes.c_int))[0] = 3
             return True
         if cmd == RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
-            return False
+            # RetroArch answers True; some cores (Beetle PC-FX) only use the
+            # correct button order on the bitmask path.
+            return bool(input_bitmasks)
         return False
 
     def video(data, width, height, pitch):
@@ -414,6 +417,12 @@ def run(core_path, rom_path, frames, output, system_dir, verbose=False, presses=
         # Most cores pass the button in ``index`` and the player in ``id``;
         # mednafen_ngp polls the player in ``index`` and the button in ``id``.
         if port == 0 and device == RETRO_DEVICE_JOYPAD:
+            if input_bitmasks and ident == RETRO_DEVICE_ID_JOYPAD_MASK:
+                mask = 0
+                for wanted, start, end in presses:
+                    if start <= current_frame[0] < end:
+                        mask |= 1 << wanted
+                return mask
             button = ident if index == 0 else index
             for wanted, start, end in presses:
                 if button == wanted and start <= current_frame[0] < end:
@@ -583,6 +592,8 @@ def main():
                         help='wait for the core to produce its first frame before starting frame 0')
     parser.add_argument('--core-option', action='append', default=[], metavar='KEY=VALUE',
                         help='override a core variable (e.g. bluemsx_msxtype=MSX2 - C-BIOS)')
+    parser.add_argument('--input-bitmasks', action='store_true',
+                        help='report RETRO_ENVIRONMENT_GET_INPUT_BITMASKS like RetroArch')
     args = parser.parse_args()
     for item in args.core_option:
         key, _, value = item.partition('=')
@@ -590,7 +601,7 @@ def main():
     w, h, nonblack, peak = run(args.core, args.rom, args.frames, args.output, args.system_dir,
                                args.verbose, args.press, args.ram_dump, args.audio_wav,
                                args.frame_delay_ms, args.wait_first_frame, args.save_ram_dump,
-                               args.save_ram_load)
+                               args.save_ram_load, args.input_bitmasks)
     print(f'{args.output}: {w}x{h}, non-black pixels {nonblack}')
     if args.audio_wav:
         print(f'{args.audio_wav}: audio peak {peak}')

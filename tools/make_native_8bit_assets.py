@@ -984,7 +984,7 @@ class PceBankPacker:
     """
     BANK = 8192
 
-    def __init__(self, first_bank=4):
+    def __init__(self, first_bank=5):
         self.first_bank = first_bank
         self.banks = []
 
@@ -1045,6 +1045,32 @@ def flip_grid(grid, flip_x=False, flip_y=False):
     if flip_x:
         grid = [row[::-1] for row in grid]
     return grid
+
+
+def tiled_layer_wide(path):
+    """Read a single-layer uncompressed orthogonal Tiled map (width 1..255 x 15)."""
+    doc = json.loads(path.read_text(encoding='utf-8'))
+    w, h = doc.get('width'), doc.get('height')
+    if (not isinstance(w, int) or w < 1 or w > 255 or h != 15 or
+            doc.get('tilewidth') != 16 or doc.get('tileheight') != 16):
+        raise ValueError(f'wide native map must be 1..255 x 15 cells of 16px: {path}')
+    layers = [layer for layer in doc.get('layers', []) if layer.get('type') == 'tilelayer']
+    if len(layers) != 1 or len(doc.get('tilesets', [])) != 1 or len(layers[0].get('data', [])) != w * h:
+        raise ValueError(f'wide native map needs one tileset and {w * h} uncompressed cells: {path}')
+    tileset = doc['tilesets'][0]
+    first = tileset.get('firstgid', 1)
+    solid = set()
+    if 'source' in tileset:
+        ts = json.loads((path.parent / tileset['source']).read_text(encoding='utf-8'))
+        for tile in ts.get('tiles', []):
+            if any(p.get('name') == 'solid' and p.get('value') is True for p in tile.get('properties', [])):
+                solid.add(tile['id'])
+    cells = []
+    for gid in layers[0]['data']:
+        if not isinstance(gid, int) or gid < 0:
+            raise ValueError(f'wide native map needs positive integer tile cells: {path}')
+        cells.append(0 if gid == 0 else gid - first + 1)
+    return cells, solid, w
 
 
 def tiled_layer(path, allow_flip=False):
@@ -1621,6 +1647,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     metatiles, meta_solid = [], []
     solid_ids = set()
     map_cells = []
+    map_widths = []
+    wide_maps = False
     level_data = None
     if level_tilesets:
         if not maps:
@@ -1646,7 +1674,13 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                                              bg_tiles, bg_lookup, font_palette, solid_ids)
             map_cells = [level['cells'] for level in level_data]
     elif maps:
-        layers = [tiled_layer(p, allow_flip=(port == 'nes')) for p in maps]
+        if port in ('gba', 'genesis', 'ngpc', 'ngp', 'gb', 'gbc', 'megaduck', 'sms', 'gg', 'wswan'):
+            wlayers = [tiled_layer_wide(p) for p in maps]
+            layers = [(cells, solid) for cells, solid, _ in wlayers]
+            map_widths = [w for _, _, w in wlayers]
+            wide_maps = any(w != 40 for w in map_widths)
+        else:
+            layers = [tiled_layer(p, allow_flip=(port == 'nes')) for p in maps]
         solid_ids = layers[0][1]
         if any(solid != solid_ids for _, solid in layers):
             raise ValueError('native maps must share solid tile properties')
@@ -2462,11 +2496,19 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         if gb_compact:
             lines.append('#define MACO_GB_COMPACT_MAPS 1')
             lines.append(f'// MACO_GB_MAP_LIST: {",".join(str(i) for i in map_image_ids)}')
+            if wide_maps:
+                lines.append('#define MACO_WIDE_MAPS 1')
+                lines.append(f'static const uint8_t maco_map_widths[{len(map_widths)}] = {{'
+                             + ', '.join(str(w) for w in map_widths) + '};')
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
             lines.append('#define maco_unpack_rom()')
         if compact_maps:
             lines.append('#define MACO_COMPACT_MAPS 1')
             ids = map_image_ids or [0]
+            if wide_maps:
+                lines.append('#define MACO_WIDE_MAPS 1')
+                lines.append(f'static const uint8_t maco_map_widths[{len(map_widths)}] = {{'
+                             + ', '.join(str(w) for w in map_widths) + '};')
             ptr_qual = 'static const uint8_t __far *const' if port == 'wswan' else (
                        'static const __flash uint8_t *const __flash' if port == 'arduboy' else
                        'static const uint8_t *const')
@@ -2479,6 +2521,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
             lines.append('#define maco_unpack_rom()')
         if port == 'ngpc':
+            if wide_maps:
+                lines.append('#define MACO_WIDE_MAPS 1')
+                lines.append(f'static const uint8_t maco_map_widths[{len(map_widths)}] = {{'
+                             + ', '.join(str(w) for w in map_widths) + '};')
             def _emit_ngpc_switch(fname, ret_type, prefix):
                 lines.append(f'static {ret_type} {fname}(uint8_t level) {{')
                 lines.append('    switch (level) {')
@@ -2597,8 +2643,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             map_desc[image_id] = packer.add(bytes(cells), contiguous=True)
         for image_id, values in map_columns.items():
             col_desc[image_id] = packer.add(bytes(values), contiguous=True)
-        if len(packer.banks) > 124:
-            raise ValueError(f'PCE banked assets need {len(packer.banks) + 4} HuCard banks; maximum is 128')
+        if len(packer.banks) > 123:
+            raise ValueError(f'PCE banked assets need {len(packer.banks) + 5} HuCard banks; maximum is 128')
         bank_file = Path(bank_output)
         bank_file.parent.mkdir(parents=True, exist_ok=True)
         bank_file.write_bytes(packer.blob())

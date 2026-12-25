@@ -218,15 +218,15 @@ static uint8_t ng_key_bit(uint32_t key)
     case '5':
         return (uint8_t)(1u << HAL_KEY_ENTER);
     case 0xa4u: /* device_0 / left softkey */
-    case 0xa5u: /* device_1 / right softkey (EKA2L1 "back" binding) */
-    case 0xafu: /* device_b */
     case '1':
-    case '0':
     case 'a':
     case 'A':
+        return (uint8_t)(1u << HAL_KEY_FIRE);
+    case 0xa5u: /* device_1 / right softkey (EKA2L1 "back" binding) */
+    case 0xafu: /* device_b */
+    case '0':
     case 'b':
     case 'B':
-        return (uint8_t)(1u << HAL_KEY_FIRE);
     case 0x04u: /* std_key_escape */
     case 0x1bu:
         return (uint8_t)(1u << HAL_KEY_ESC);

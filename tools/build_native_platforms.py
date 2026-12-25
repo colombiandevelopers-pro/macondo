@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from native_aot import generate, feature_defines
 from make_native_platform_assets import build as build_assets
+from sdcc_build import (compile_batch_parallel, compile_c_cached, sdcc_max_allocs, sdcc_opt_flag)
 
 PROFILES = {'jaguar': (320, 240, 0, 32, '.cof'),
             'sg1000': (256, 192, 48, 8, '.sg'), 'coleco': (256, 192, 48, 8, '.col')}
@@ -109,24 +110,44 @@ def build(config, port, source, pcode, output, run, error):
                     raise error(f'Missing GBDK tool: {tool}')
             crt = folder / 'crt0.rel'
             run([assembler, '-plosgff', crt, native / ('crt_coleco.s' if port == 'coleco' else 'crt_sg1000.s')], folder)
-            objects = [crt]
-            for i, src in enumerate([folder / 'maco_game.c', native / 'maco_core.c', native / 'plat_tms9918.c']):
-                obj = folder / f'game-{i}.rel'
-                run([cc, '-mz80', '--std-sdcc99', '--opt-code-speed', '--max-allocs-per-node', '25000',
-                     '-DMACONDO_LOW_RESOURCE', '-I' + str(folder), '-I' + str(native), '-c', src, '-o', obj], folder)
-                objects.append(obj)
+            max_allocs = sdcc_max_allocs()
+            opt_flag = sdcc_opt_flag()
+            cc_flags = [cc, '-mz80', '--std-sdcc99', opt_flag, '--max-allocs-per-node', str(max_allocs),
+                        '-DMACONDO_LOW_RESOURCE', '-I' + str(folder), '-I' + str(native)]
+            cache_dir = config.root / 'build/cache/sdcc'
+            c_sources = [folder / 'maco_game.c', native / 'maco_core.c', native / 'plat_tms9918.c']
+            rel_objs = [folder / f'game-{i}.rel' for i in range(len(c_sources))]
+            compile_batch_parallel([
+                (lambda s=src, o=obj: compile_c_cached(run, cc_flags, s, o, folder, [folder, native], cache_dir))
+                for src, obj in zip(c_sources, rel_objs)
+            ])
+            objects = [crt, *rel_objs]
             ihx = folder / 'game.ihx'
-            run([cc, '-mz80', '--no-std-crt0', '--code-loc', '0x8100' if port == 'coleco' else '0x0100',
-                 '--data-loc', '0x7000' if port == 'coleco' else '0xc000',
-                 '-L' + str(sdk / 'lib/z80'), '-o', ihx, *objects, 'z80.lib'], folder)
-            run([makebin, '-s', '65536', ihx, folder / 'game.full.bin'], folder)
-            data = (folder / 'game.full.bin').read_bytes()
-            start = 0x8000 if port == 'coleco' else 0
-            if any(b != 255 for b in data[start + 32768:]):
-                raise error(f'{port}: ROM exceeds the unbanked 32 KiB cartridge')
-            layout = validate_tms_layout(ihx.with_suffix('.map').read_text(errors='replace'), port)
-            staged.write_bytes(data[start:start + 32768])
-            print(f'{port}: {layout["rom_used"]} ROM bytes, {layout["ram_used"]}/832 RAM bytes + 192-byte stack reserve')
+            need_banked = False
+            try:
+                run([cc, '-mz80', '--no-std-crt0', '--code-loc', '0x8100' if port == 'coleco' else '0x0100',
+                     '--data-loc', '0x7000' if port == 'coleco' else '0xc000',
+                     '-L' + str(sdk / 'lib/z80'), '-o', ihx, *objects, 'z80.lib'], folder)
+                run([makebin, '-s', '65536', ihx, folder / 'game.full.bin'], folder)
+                data = (folder / 'game.full.bin').read_bytes()
+                start = 0x8000 if port == 'coleco' else 0
+                if any(b != 255 for b in data[start + 32768:]):
+                    need_banked = True
+                else:
+                    layout = validate_tms_layout(ihx.with_suffix('.map').read_text(errors='replace'), port)
+                    staged.write_bytes(data[start:start + 32768])
+                    print(f'{port}: {layout["rom_used"]} ROM bytes, {layout["ram_used"]}/832 RAM bytes + 192-byte stack reserve')
+            except Exception as exc:
+                if 'exceeds physical RAM' in str(exc):
+                    raise
+                need_banked = True
+            if need_banked:
+                mapper_name = 'MegaCart' if port == 'coleco' else 'Sega Mapper'
+                print(f'{port}: unbanked 32 KiB cartridge overflow; retrying with automatic {mapper_name} banking.', flush=True)
+                from tms_banked import build_tms_banked
+                layout = build_tms_banked(
+                    port=port, sdk=sdk, cc=cc, assembler=assembler, folder=folder,
+                    native=native, staged=staged, run=run, cache_dir=cache_dir)
         manifest = {'port': port, 'runtime': 'native-aot', 'vm': False, 'source': str(source),
                     'entities': entities, 'hardware_tested': False, 'output_bytes': staged.stat().st_size,
                     'map_image_storage_bytes': map_storage_bytes}
@@ -136,5 +157,7 @@ def build(config, port, source, pcode, output, run, error):
         os.replace(staged, output)
     print(f'Created native {port} image: {output} ({output.stat().st_size:,} bytes; '
           f'{translator.array_cells} array cells / {translator.array_cells * 2:,} RAM bytes)')
+    if port != 'jaguar' and layout.get('hardware_warning'):
+        print(layout['hardware_warning'], flush=True)
     if port == 'jaguar':
         print(f'Jaguar map image payload: {map_storage_bytes:,} bytes before runtime expansion')

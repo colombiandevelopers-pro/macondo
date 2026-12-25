@@ -13,12 +13,21 @@
         .export         _pce_set_bank
         .importzp       vdc_flags
         .interruptor    maco_vdc_irq
+        .constructor    pce_map_rom2
 
         .include        "pce.inc"
 
 .bss
 _pce_level_x:   .res    2
 _pce_vdc_reg:   .res    1
+
+.segment "ONCE"
+; Map bank 4 (RODATA, placed right after the fixed 32 KiB image) into MPR2
+; ($4000-$5FFF) before main() runs.
+pce_map_rom2:
+        lda     #4
+        tam     #%00000100
+        rts
 
 .code
 ; void __fastcall__ pce_set_bank(uint8_t bank);

@@ -633,9 +633,20 @@ int16_t maco_map_solid_at(int16_t px, int16_t py) {
 #ifdef __CC65__
 #pragma static-locals(push, on)
 #endif
+#ifdef MACO_PLAT_WORLD_WIDTH
+#define MACO_WORLD_W() plat_world_width(maco_platform_level)
+#else
+/* Pixel width of the active Tiled map.  Ports with MACO_WIDE_MAPS (GB, SMS,
+   GG, NGPC, Genesis, WonderSwan, GBA) store it from plat_end_frame(); 0 (the
+   cleared BSS value) means the classic 40-column 640 px world.  Without it the
+   camera actor was capped at 640 px and, past x = 632, the legacy platform
+   physics switched level on every frame. */
+int16_t maco_world_width;
+#define MACO_WORLD_W() (maco_world_width > 640 ? maco_world_width : 640)
+#endif
 int16_t maco_clamp_x(int16_t x) {
     if (x < 0) return 0;
-    if (has_tiled()) { if (x > 640) return 640; }
+    if (has_tiled()) { int16_t w = MACO_WORLD_W(); if (x > w) return w; }
     else if (x > 320) return 320;
     return x;
 }
@@ -848,13 +859,18 @@ static void change_level(uint8_t p) {
 static void platform_physics(uint8_t p) {
     uint8_t i, level = maco_platform_level;
     int16_t next_y, next_x, x, y, vy, v;
+    /* Same right edge as the VM (world width - 8): a fixed 632 made wide
+       maps (> 40 columns) switch level every frame once the camera actor
+       passed x = 632, which flickered the map and froze the player. */
+    int16_t right_edge;
+    right_edge = (int16_t)(MACO_WORLD_W() - 8);
     x = maco_p0[p];
     y = maco_p1[p];
     next_x = x;
     if (maco_key_down(0)) next_x -= MACO_PLAYER_SPEED;
     if (maco_key_down(1)) next_x += MACO_PLAYER_SPEED;
     if (next_x < 8) next_x = 8;
-    if (next_x > 632) next_x = 632;
+    if (next_x > right_edge) next_x = right_edge;
     if (next_x > x && plat_solid(level, next_x + 6, y)) next_x = x;
     if (next_x < x && plat_solid(level, next_x - 6, y)) next_x = x;
     x = next_x;
@@ -873,7 +889,7 @@ static void platform_physics(uint8_t p) {
     maco_vy[p] = vy;
     maco_p1[p] = next_y;
     if (next_y > 240) { maco_p0[p] = 32; maco_p1[p] = 200; maco_vy[p] = 0; }
-    if (maco_p0[p] >= 632) change_level(p);
+    if (maco_p0[p] >= right_edge) change_level(p);
     for (i = 0; i < maco_pool_count; ++i) {
         if (!maco_active[i] || i == p) continue;
         if (maco_type[i] == 1) {
@@ -950,7 +966,7 @@ static void render_frame(void) {
         if (player != MACO_NONE) {
             scroll_x = maco_p0[player] - MACO_VIEW_W / 2;
             if (scroll_x < 0) scroll_x = 0;
-            if (scroll_x > 640 - MACO_VIEW_W) scroll_x = 640 - MACO_VIEW_W;
+            if (scroll_x > MACO_WORLD_W() - MACO_VIEW_W) scroll_x = MACO_WORLD_W() - MACO_VIEW_W;
         }
     }
 #ifdef MACONDO_NATIVE_POKEMINI

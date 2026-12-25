@@ -11,6 +11,9 @@
 static uint8_t keys, previous, pressed, sprite_count, shown_sprites;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t loaded_level = 255, loaded_tiled;
+#ifdef MACO_WIDE_MAPS
+static int16_t loaded_col = -999;
+#endif
 #if MACO_SCRIPT_MAP
 static uint8_t script_drawn;
 void plat_map_dirty(uint8_t tx, uint8_t ty) {
@@ -59,11 +62,21 @@ void maco_set_mode(int16_t width, int16_t height) { (void)width; (void)height; }
 void maco_fade(uint8_t in, uint16_t frames) { fade_target = in ? 8 : 0; if (in) fade_level = 0; fade_delay = frames > 2040 ? 255 : (frames + 7) / 8; fade_left = 1; if (!frames) fade_level = fade_target; pal_dirty = 1; }
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+static inline uint16_t gen_map_w(uint8_t level) {
+#ifdef MACO_WIDE_MAPS
+    return maco_map_widths[level < MACO_MAP_COUNT ? level : 0];
+#else
+    (void)level;
+    return 40;
+#endif
+}
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     const uint8_t *cells;
+    uint16_t w;
     if (level >= MACO_MAP_COUNT) level = 0;
     cells = maco_maps[level];
-    if (x < 0 || x >= 640 || y >= 240) return 1; if (y < 0) return 0;
+    w = gen_map_w(level);
+    if (x < 0 || x >= (int16_t)(w << 4) || y >= 240) return 1; if (y < 0) return 0;
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active) {
         int cell = ((uint16_t)y >> 4) * 40 + ((uint16_t)x >> 4);
@@ -71,7 +84,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
         return maco_meta_solid[maco_script_map_cells[cell]];
     }
 #endif
-    return maco_meta_solid[cells[((uint16_t)y >> 4) * 40 + ((uint16_t)x >> 4)]];
+    return maco_meta_solid[cells[((uint16_t)y >> 4) * w + ((uint16_t)x >> 4)]];
 }
 void plat_init(void) {
 #if MACO_SCRIPT_MAP
@@ -135,6 +148,44 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
         loaded_level = maco_platform_level; loaded_tiled = tiled;
     } else
 #endif
+#ifdef MACO_WIDE_MAPS
+    if (tiled) {
+        uint16_t w = gen_map_w(maco_platform_level);
+        int16_t max_wc = (int16_t)(w << 1);
+        maco_world_width = (int16_t)(w << 4);
+        int16_t first = sx >> 3;
+        if (tiled != loaded_tiled || loaded_level != maco_platform_level ||
+            first > loaded_col + 2 || first < loaded_col - 2) {
+            VDP_clearPlane(BG_A, TRUE);
+            for (int16_t c = first; c < first + 44 && c < max_wc; ++c) {
+                if (c < 0) continue;
+                uint16_t pc = (uint16_t)c & 127;
+                for (row = 0; row < 30; ++row) {
+                    meta = cells[(uint16_t)(row / 2) * w + (uint16_t)(c / 2)];
+                    q = (uint8_t)(meta * 4 + (row & 1) * 2 + (c & 1));
+                    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0,0,0,0,TILE_BASE + maco_meta_tile[q]), pc, row);
+                }
+            }
+            loaded_level = maco_platform_level; loaded_tiled = tiled; loaded_col = first;
+        } else if (first != loaded_col) {
+            int16_t c_start = first > loaded_col ? loaded_col + 44 : first;
+            int16_t c_end = first > loaded_col ? first + 44 : loaded_col;
+            for (int16_t c = c_start; c < c_end; ++c) {
+                if (c < 0 || c >= max_wc) continue;
+                uint16_t pc = (uint16_t)c & 127;
+                for (row = 0; row < 30; ++row) {
+                    meta = cells[(uint16_t)(row / 2) * w + (uint16_t)(c / 2)];
+                    q = (uint8_t)(meta * 4 + (row & 1) * 2 + (c & 1));
+                    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0,0,0,0,TILE_BASE + maco_meta_tile[q]), pc, row);
+                }
+            }
+            loaded_col = first;
+        }
+    } else if (tiled != loaded_tiled) {
+        VDP_clearPlane(BG_A, TRUE);
+        loaded_level = maco_platform_level; loaded_tiled = tiled; loaded_col = -999;
+    }
+#else
     if (tiled != loaded_tiled || loaded_level != maco_platform_level) {
         VDP_clearPlane(BG_A, TRUE);
         if (tiled) for (row = 0; row < 30; ++row) for (col = 0; col < 80; ++col) {
@@ -143,6 +194,7 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
         }
         loaded_level = maco_platform_level; loaded_tiled = tiled;
     }
+#endif
     VDP_setHorizontalScroll(BG_A, tiled ? -sx : 0); VDP_setVerticalScroll(BG_A, tiled ? MACO_CAM_Y : 0);
     for (row = 0; row < 28; ++row) for (col = 0; col < 40; ++col) if (shown[row][col] != texts[row][col]) {
         shown[row][col] = texts[row][col]; VDP_setTileMapXY(BG_B, shown[row][col], col, row);
