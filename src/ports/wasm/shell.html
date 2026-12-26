@@ -94,6 +94,20 @@
       setStatus: function(text) {
         statusEl.textContent = text || 'Running';
       },
+      preRun: [function() {
+        var dep = 'macondo-wasm-mac';
+        Module.addRunDependency(dep);
+        fetch('wasm.mac').then(function(res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status + ' loading wasm.mac');
+          return res.arrayBuffer();
+        }).then(function(buf) {
+          Module.FS.writeFile('/wasm.mac', new Uint8Array(buf));
+          Module.removeRunDependency(dep);
+        }).catch(function(err) {
+          statusEl.textContent = 'Asset error: ' + err.message;
+          Module.removeRunDependency(dep);
+        });
+      }],
       onRuntimeInitialized: function() {
         statusEl.textContent = 'Running';
         canvasEl.focus();

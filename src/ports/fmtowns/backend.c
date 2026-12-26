@@ -497,4 +497,23 @@ int macondo_fmtowns_read_range(const char* name, unsigned offset, void* buffer, 
     }
     return 1;
 }
+
+extern uint8_t fmt_payload_end[] __asm__("__payload_end");
+static uintptr_t fmt_asset_cursor;
+
+void* macondo_asset_alloc(unsigned size) {
+    uintptr_t base, end;
+    if (!size) return NULL;
+    if (!fmt_asset_cursor)
+        fmt_asset_cursor = ((uintptr_t)fmt_payload_end + 15u) & ~(uintptr_t)15u;
+    base = (fmt_asset_cursor + 15u) & ~(uintptr_t)15u;
+    end = base + (uintptr_t)size;
+    if (end < base || end > 0x001F0000u) return NULL;
+    fmt_asset_cursor = end;
+    return (void*)base;
+}
+
+int macondo_asset_read_file(const char* path, void* buffer, unsigned size) {
+    return macondo_fmtowns_read_range(path, 0u, buffer, size);
+}
 #endif

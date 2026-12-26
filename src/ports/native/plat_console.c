@@ -905,10 +905,10 @@ static void overlay(void) {
 #endif
 }
 static const ConsoleImage* background_image_layer(uint8_t layer) {
+    uint8_t id = layer < MACO_BACKGROUND_LAYERS ? maco_background_ids[layer] : 0;
 #if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_DISC_EXTERNAL_ASSETS)
     if (!graphics_ready) return NULL;
 #endif
-    uint8_t id = layer < MACO_BACKGROUND_LAYERS ? maco_background_ids[layer] : 0;
 #ifdef MACONDO_HAS_VIDEO
     if (macondo_video_owns(id)) return NULL;
 #endif
@@ -1048,7 +1048,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 #endif
     /* Transparent tiles show the script's backdrop color (set_fade_color),
      * matching the SNES/PS1 and 8-bit backends. */
-#if !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_3DO)
+#if !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_PC88) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_VB)
     if (fade_r || fade_g || fade_b)
         console_raster_clear(console_video_canvas(), fade_r, fade_g, fade_b);
 #endif

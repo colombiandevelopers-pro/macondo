@@ -17,8 +17,8 @@
 #define VIDEO_CHANNEL 6u
 #define VIDEO_RING_BASE 0x8000u
 #define VIDEO_RING_LEN  32767u /* 0x8000..0xFFFE, 0xFFFF holds 0xFF loop marker */
-#define VIDEO_RATE      16000u
-#define VIDEO_STEP      0x0625u /* (16000 * 2048 * 384 + 4e6) / 8e6 */
+#define VIDEO_RATE      11025u
+#define VIDEO_STEP      0x043Cu /* (11025 * 2048 * 384 + 4e6) / 8e6 */
 
 static uint8_t loaded[CONSOLE_PCM_COUNT + 1];
 static uint8_t playing_mask;
@@ -60,10 +60,10 @@ void fmt_audio_tick(void) {
     now_us = in16(0x0026);
     du = (uint16_t)(now_us - vid_last_us);
     vid_last_us = now_us;
-    /* FM Towns 0x0026 ticks at 1 MHz (1 us); 16000 Hz = 16 samples per 1000 us. */
-    vid_play_frac += (uint32_t)du * 16u;
-    adv = vid_play_frac / 1000u;
-    vid_play_frac %= 1000u;
+    /* FM Towns 0x0026 ticks at 1 MHz (1 us); 11025 / 1000000 = 441 / 40000. */
+    vid_play_frac += (uint32_t)du * 441u;
+    adv = vid_play_frac / 40000u;
+    vid_play_frac %= 40000u;
     vid_play_total += adv;
 }
 
@@ -136,6 +136,9 @@ static void stop_type(uint8_t type) {
     }
 }
 
+static uint8_t fmt_wave_buf[4096];
+extern int macondo_fmtowns_read_range(const char* name, unsigned offset, void* buffer, unsigned size);
+
 bool console_audio_platform_init(void) {
     volatile uint8_t* window = (volatile uint8_t*)0xC2200000u;
     unsigned bank, i, ch;
@@ -144,8 +147,10 @@ bool console_audio_platform_init(void) {
     out8(0x04EA, 0x00);
     out8(0x04F7, 0x00); /* stop chip and select wave bank 0 */
     for (bank = 0; bank < 16; bank++) {
+        if (!macondo_fmtowns_read_range("AUDIO.BIN", bank * 4096u, fmt_wave_buf, 4096u))
+            memset(fmt_wave_buf, 0xFF, sizeof(fmt_wave_buf));
         out8(0x04F7, (uint8_t)bank);
-        for (i = 0; i < 4096; i++) window[i] = fmtowns_wave_ram[bank * 4096u + i];
+        for (i = 0; i < 4096; i++) window[i] = fmt_wave_buf[i];
     }
     out8(0x04F7, 0x80); /* enable RF5C68 with wave bank 0 */
     out8(0x04F8, 0xFF); /* all channels stopped */

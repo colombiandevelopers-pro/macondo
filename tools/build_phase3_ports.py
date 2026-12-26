@@ -518,7 +518,7 @@ def build_coco_ccc(output_ccc: Path, config=None, source_path: Path | None = Non
             '-I' + (ROOT / 'src' / 'vm').as_posix(),
             '-I' + port_dir.as_posix(),
         ]
-        low_code = {'plat_console.c', 'audio.c', 'storage.c'}
+        low_code = {'backend.c', 'audio.c', 'storage.c'}
         for base_name, _ in sources:
             command = [
                 cmoc.as_posix(), '--coco', '-S', '-O2',
@@ -652,7 +652,7 @@ def build_coco_ccc(output_ccc: Path, config=None, source_path: Path | None = Non
 
 
 def _build_x68000_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
-                           config) -> bytes:
+                           config, external_assets: bool = False) -> bytes:
     """Compile the native AOT game as a freestanding X68000 m68k payload."""
     import hashlib
     import json
@@ -693,7 +693,7 @@ def _build_x68000_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
         f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
     write_header(build_dir / 'game_console_font.h')
     resources = compile_assets(source_path, pcode_bytes, build_dir, 'x68000',
-                               native_maps=True)
+                               native_maps=True, external_assets=external_assets)
     (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
 
     exe = '.exe' if config.host == 'windows' else ''
@@ -724,6 +724,7 @@ def _build_x68000_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
         '-m68000', '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin',
         '-fno-strict-aliasing',
         '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
+        *(['-DMACONDO_DISC_EXTERNAL_ASSETS'] if external_assets else []),
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_X68000', '-DMACONDO_CONSOLE_SAVE',
         '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=61',
@@ -780,7 +781,7 @@ def _build_x68000_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
     payload = payload_path.read_bytes()
     if not payload:
         raise ValueError('X68000 payload is empty')
-    if len(payload) > 0xE0000:
+    if len(payload) > 0xD0000:
         raise ValueError(f'X68000 payload is too large ({len(payload)} bytes)')
     return payload
 
@@ -799,20 +800,86 @@ def build_x68000_xdf(output_xdf: Path, config=None, source_path: Path | None = N
         return output_xdf
     with tempfile.TemporaryDirectory(prefix='maco-x68000-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        payload = _build_x68000_payload(build_dir, Path(source_path), pcode_bytes, config)
+        force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+        spill = force_spill
+        payload = None
+        if not force_spill:
+            try:
+                payload = _build_x68000_payload(build_dir, Path(source_path), pcode_bytes, config)
+                if 1024 + ((len(payload) + 1023) // 1024) * 1024 > XDF_SIZE:
+                    spill = True
+            except ValueError as err:
+                msg = str(err).lower()
+                if any(k in msg for k in ('too large', 'overlaps', 'region `ram\' overflowed', 'ram overflowed')):
+                    spill = True
+                else:
+                    raise
+        if not spill:
+            payload_sectors = (len(payload) + 1023) // 1024
+            template = (ROOT / 'src/ports/x68000/boot.asm').read_text(encoding='ascii')
+            boot_asm = build_dir / 'boot_generated.asm'
+            boot_asm.write_text(template.replace('@PAYLOAD_BYTES@', str(payload_sectors * 1024)), encoding='ascii')
+            boot = _naken_assemble(boot_asm, config=config)
+            if len(boot) > 1024:
+                raise ValueError(f'X68000 boot sector exceeds 1024 bytes ({len(boot)})')
+            disk = bytearray(XDF_SIZE)
+            disk[:len(boot)] = boot
+            disk[1024:1024 + len(payload)] = payload
+            output_xdf.write_bytes(bytes(disk))
+            return output_xdf
+
+        print('[X68000] Game exceeds embedded 832 KiB RAM budget; switching automatically to disk-externalized XDF assets.')
+        spill_dir = build_dir / 'spill'
+        spill_dir.mkdir(parents=True, exist_ok=True)
+        payload = _build_x68000_payload(spill_dir, Path(source_path), pcode_bytes, config, external_assets=True)
+        cd_dir = spill_dir / 'cd'
+        gfx_blob = (cd_dir / 'GRAPHICS.BIN').read_bytes() if (cd_dir / 'GRAPHICS.BIN').is_file() else b''
+        tones_blob = (cd_dir / 'TONES.BIN').read_bytes() if (cd_dir / 'TONES.BIN').is_file() else b''
         payload_sectors = (len(payload) + 1023) // 1024
-        if 1024 + payload_sectors * 1024 > XDF_SIZE:
-            raise ValueError(f'X68000 payload exceeds the 2HD floppy ({len(payload)} bytes)')
-        template = (ROOT / 'src/ports/x68000/boot.asm').read_text(encoding='ascii')
-        boot_asm = build_dir / 'boot_generated.asm'
-        boot_asm.write_text(template.replace('@PAYLOAD_BYTES@', str(payload_sectors * 1024)), encoding='ascii')
+        gfx_read = ((len(gfx_blob) + 1023) // 1024) * 1024
+        tones_read = ((len(tones_blob) + 1023) // 1024) * 1024
+        arena_bytes = gfx_read + tones_read
+        gfx_disk_off = 1024 + payload_sectors * 1024
+        tones_disk_off = gfx_disk_off + gfx_read
+        total_disk = tones_disk_off + tones_read
+        if total_disk > XDF_SIZE:
+            raise ValueError(
+                f'X68000 spilled XDF needs {total_disk:,} bytes, exceeding the 1232 KiB floppy '
+                f'({XDF_SIZE:,} bytes).')
+        # Compute exact starting CHRN for asset sectors (8x1024 B/track, 2 heads).
+        lba = 1 + payload_sectors
+        cyl, rem = divmod(lba, 16)
+        head, sec0 = divmod(rem, 8)
+        asset_chrn = 0x03000000 | (cyl << 16) | (head << 8) | (sec0 + 1)
+        # Keep arena in base 1 MiB RAM below 0x000E0000 when it fits, else 0x00100000 (2 MiB+).
+        arena_addr = 0x00100000
+        map_path = spill_dir / 'macondo.map'
+        if map_path.is_file() and arena_bytes > 0:
+            import re
+            m = re.search(r'0x([0-9a-fA-F]+)\s+__bss_end\s*=', map_path.read_text(encoding='utf-8', errors='replace'))
+            if m and 0x000E0000 - arena_bytes >= int(m.group(1), 16):
+                arena_addr = 0x000E0000 - arena_bytes
+        template = (ROOT / 'src/ports/x68000/boot_spill.asm').read_text(encoding='ascii')
+        boot_asm = spill_dir / 'boot_spill_generated.asm'
+        boot_asm.write_text(
+            template.replace('@PAYLOAD_BYTES@', str(payload_sectors * 1024))
+                    .replace('@ARENA_BYTES@', str(arena_bytes))
+                    .replace('@ASSET_CHRN@', f'0x{asset_chrn:08X}')
+                    .replace('@ARENA_ADDR@', f'0x{arena_addr:08X}')
+                    .replace('@GFX_READ_BYTES@', str(gfx_read))
+                    .replace('@GFX_BYTES@', str(len(gfx_blob)))
+                    .replace('@TONES_BYTES@', str(len(tones_blob))),
+            encoding='ascii')
         boot = _naken_assemble(boot_asm, config=config)
         if len(boot) > 1024:
-            raise ValueError(f'X68000 boot sector exceeds 1024 bytes ({len(boot)})')
+            raise ValueError(f'X68000 spillover boot sector exceeds 1024 bytes ({len(boot)})')
         disk = bytearray(XDF_SIZE)
         disk[:len(boot)] = boot
         disk[1024:1024 + len(payload)] = payload
+        disk[gfx_disk_off:gfx_disk_off + len(gfx_blob)] = gfx_blob
+        disk[tones_disk_off:tones_disk_off + len(tones_blob)] = tones_blob
         output_xdf.write_bytes(bytes(disk))
+        print(f'[X68000] Spilled XDF: code {len(payload):,} B + GRAPHICS.BIN {len(gfx_blob):,} B + TONES.BIN {len(tones_blob):,} B @ 0x{arena_addr:08X}')
         return output_xdf
 
 
@@ -829,7 +896,8 @@ def _amiga_bootblock_checksum(bb: bytearray) -> int:
 
 
 def _build_amiga_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
-                         config, extra_flags=(), cpu='-m68000') -> bytes:
+                         config, extra_flags=(), cpu='-m68000',
+                         asset_port: str = 'amiga') -> bytes:
     """Compile the native AOT game as a freestanding Amiga m68k payload."""
     import hashlib
     import json
@@ -870,7 +938,7 @@ def _build_amiga_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
         f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
     write_header(build_dir / 'game_console_font.h')
-    resources = compile_assets(source_path, pcode_bytes, build_dir, 'amiga',
+    resources = compile_assets(source_path, pcode_bytes, build_dir, asset_port,
                                native_maps=True)
     (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
 
@@ -994,17 +1062,86 @@ def build_amiga_adf(output_adf: Path, config=None, source_path: Path | None = No
 
     with tempfile.TemporaryDirectory(prefix='maco-amiga-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        payload = _build_amiga_payload(build_dir, Path(source_path), pcode_bytes, config)
-        payload_sectors = (len(payload) + 511) // 512
-        if 1024 + payload_sectors * 512 > ADF_SIZE:
-            raise ValueError(f'Amiga payload exceeds the 880 KiB floppy ({len(payload)} bytes)')
-        template = (ROOT / 'src/ports/amiga/boot.asm').read_text(encoding='ascii')
-        boot_asm = build_dir / 'boot_generated.asm'
-        boot_asm.write_text(template.replace('@PAYLOAD_BYTES@', str(payload_sectors * 512)),
-                            encoding='ascii')
+        force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+        spill = force_spill
+        payload = None
+        if not force_spill:
+            try:
+                payload = _build_amiga_payload(build_dir, Path(source_path), pcode_bytes, config)
+                if 1024 + ((len(payload) + 511) // 512) * 512 > ADF_SIZE:
+                    spill = True
+            except ValueError as err:
+                msg = str(err).lower()
+                if any(k in msg for k in ('too large', 'overlaps', 'region `ram\' overflowed', 'ram overflowed')):
+                    spill = True
+                else:
+                    raise
+        if not spill:
+            payload_sectors = (len(payload) + 511) // 512
+            template = (ROOT / 'src/ports/amiga/boot.asm').read_text(encoding='ascii')
+            boot_asm = build_dir / 'boot_generated.asm'
+            boot_asm.write_text(template.replace('@PAYLOAD_BYTES@', str(payload_sectors * 512)),
+                                encoding='ascii')
+            boot = _naken_assemble(boot_asm, config=config)
+            if len(boot) > 1024:
+                raise ValueError(f'Amiga bootblock exceeds 1024 bytes ({len(boot)})')
+            bb = bytearray(1024)
+            bb[:len(boot)] = boot
+            csum = _amiga_bootblock_checksum(bb)
+            struct.pack_into('>I', bb, 4, csum)
+            disk = bytearray(ADF_SIZE)
+            disk[:1024] = bb
+            disk[1024:1024 + len(payload)] = payload
+            output_adf.write_bytes(bytes(disk))
+            return output_adf
+
+        print('[Amiga] Game exceeds embedded 440 KiB Chip RAM budget; switching automatically to disk-externalized ADF assets.')
+        spill_dir = build_dir / 'spill'
+        spill_dir.mkdir(parents=True, exist_ok=True)
+        payload = _build_amiga_payload(
+            spill_dir, Path(source_path), pcode_bytes, config,
+            extra_flags=('-DMACONDO_DISC_EXTERNAL_ASSETS',), asset_port='cd32')
+        cd_dir = spill_dir / 'cd'
+        gfx_blob = (cd_dir / 'GRAPHICS.BIN').read_bytes() if (cd_dir / 'GRAPHICS.BIN').is_file() else b''
+        tones_blob = (cd_dir / 'TONES.BIN').read_bytes() if (cd_dir / 'TONES.BIN').is_file() else b''
+        payload_padded = ((len(payload) + 511) // 512) * 512
+        gfx_read = ((len(gfx_blob) + 511) // 512) * 512
+        tones_read = ((len(tones_blob) + 511) // 512) * 512
+        gfx_disk_off = 1024 + payload_padded
+        tones_disk_off = gfx_disk_off + gfx_read
+        total_disk = tones_disk_off + tones_read
+        if total_disk > ADF_SIZE:
+            raise ValueError(
+                f'Amiga spilled ADF needs {total_disk:,} bytes, exceeding the 880 KiB floppy '
+                f'({ADF_SIZE:,} bytes). Export as cd32 (.iso) for larger games.')
+        arena_bytes = gfx_read + tones_read
+        # Safety check: fallback top-of-Chip-RAM arena must stay above __bss_end.
+        map_path = spill_dir / 'macondo.map'
+        if map_path.is_file() and arena_bytes > 0:
+            import re
+            m = re.search(r'0x([0-9a-fA-F]+)\s+__bss_end\s*=', map_path.read_text(encoding='utf-8', errors='replace'))
+            if m:
+                bss_end = int(m.group(1), 16)
+                arena_base = 0x0007E000 - arena_bytes
+                if arena_base < bss_end:
+                    raise ValueError(
+                        f'Amiga spilled assets ({arena_bytes:,} B) overlap BSS end 0x{bss_end:X} '
+                        f'in 512 KiB Chip RAM. Export as cd32 (.iso) for larger games.')
+        template = (ROOT / 'src/ports/amiga/boot_spill.asm').read_text(encoding='ascii')
+        boot_asm = spill_dir / 'boot_spill_generated.asm'
+        boot_asm.write_text(
+            template.replace('@PAYLOAD_BYTES@', str(payload_padded))
+                    .replace('@ARENA_BYTES@', str(arena_bytes))
+                    .replace('@GFX_DISK_OFF@', str(gfx_disk_off))
+                    .replace('@GFX_READ_BYTES@', str(gfx_read))
+                    .replace('@GFX_BYTES@', str(len(gfx_blob)))
+                    .replace('@TONES_DISK_OFF@', str(tones_disk_off))
+                    .replace('@TONES_READ_BYTES@', str(tones_read))
+                    .replace('@TONES_BYTES@', str(len(tones_blob))),
+            encoding='ascii')
         boot = _naken_assemble(boot_asm, config=config)
         if len(boot) > 1024:
-            raise ValueError(f'Amiga bootblock exceeds 1024 bytes ({len(boot)})')
+            raise ValueError(f'Amiga spillover bootblock exceeds 1024 bytes ({len(boot)})')
         bb = bytearray(1024)
         bb[:len(boot)] = boot
         csum = _amiga_bootblock_checksum(bb)
@@ -1012,7 +1149,10 @@ def build_amiga_adf(output_adf: Path, config=None, source_path: Path | None = No
         disk = bytearray(ADF_SIZE)
         disk[:1024] = bb
         disk[1024:1024 + len(payload)] = payload
+        disk[gfx_disk_off:gfx_disk_off + len(gfx_blob)] = gfx_blob
+        disk[tones_disk_off:tones_disk_off + len(tones_blob)] = tones_blob
         output_adf.write_bytes(bytes(disk))
+        print(f'[Amiga] Spilled ADF: code {len(payload):,} B + GRAPHICS.BIN {len(gfx_blob):,} B + TONES.BIN {len(tones_blob):,} B')
         return output_adf
 
 
@@ -1040,11 +1180,34 @@ def _ps3dk_root(config=None) -> Path | None:
     return None
 
 
-def _build_ps3_native(output_self: Path, config=None, source_path: Path | None = None,
+def _write_ps3_icon_png(path: Path) -> None:
+    """Write a minimal valid 320x176 RGB PNG icon for PS3 PKG packages."""
+    import zlib
+    width, height = 320, 176
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        for x in range(width):
+            border = x < 6 or x >= width - 6 or y < 6 or y >= height - 6
+            if border:
+                rows += b'\xf2\xc1\x4e'
+            else:
+                rows += bytes((24 + (x * 40) // width, 44 + (y * 70) // height, 92 + (x * 60) // width))
+    def chunk(tag: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(tag + payload) & 0xFFFFFFFF
+        return struct.pack('>I', len(payload)) + tag + payload + struct.pack('>I', crc)
+    ihdr = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
+    png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(bytes(rows), 6)) + chunk(b'IEND', b'')
+    path.write_bytes(png)
+
+
+def _build_ps3_native(output_path: Path, config=None, source_path: Path | None = None,
                       pcode_bytes: bytes | None = None) -> Path:
-    """Compile the native AOT PS3 game with PS3DK and package a signed .self."""
+    """Compile the native AOT PS3 game with PS3DK and package a .pkg (or .self)."""
     import hashlib
     import json
+    import shutil
+    from xml.sax.saxutils import escape
     from native_aot import generate, feature_defines
     from make_console_assets import compile_assets
     from console_font import write_header
@@ -1054,8 +1217,8 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
     if config is None:
         config = Config(ROOT / 'maco.config')
     source_path = Path(source_path).resolve()
-    output_self = Path(output_self).resolve()
-    output_self.parent.mkdir(parents=True, exist_ok=True)
+    output_path = Path(output_path).resolve()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     sdk = _ps3dk_root(config)
     if sdk is None:
         raise ValueError('Missing PS3DK toolchain (extract ps3-sdk-v*-windows-x86_64.zip '
@@ -1065,10 +1228,18 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
     strip = sdk / 'ppu/bin' / f'powerpc64-ps3-elf-strip{exe}'
     sprxlinker = sdk / 'bin' / f'sprxlinker{exe}'
     make_self = sdk / 'bin' / f'make_self{exe}'
+    make_self_npdrm = sdk / 'bin' / f'make_self_npdrm{exe}'
+    sfo_tool = sdk / 'bin' / f'sfo{exe}'
+    pkg_tool = sdk / 'bin' / f'pkg{exe}'
     for tool, label in ((cc, 'PS3 PPU compiler'), (strip, 'PS3 PPU strip'),
                         (sprxlinker, 'sprxlinker'), (make_self, 'make_self')):
         if not tool.is_file():
             raise ValueError(f'Missing {label} in PS3DK: {tool}')
+    want_pkg = output_path.suffix.lower() == '.pkg'
+    if want_pkg:
+        for tool, label in ((make_self_npdrm, 'make_self_npdrm'), (sfo_tool, 'sfo'), (pkg_tool, 'pkg')):
+            if not tool.is_file():
+                raise ValueError(f'Missing {label} in PS3DK (required for .pkg export): {tool}')
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
             'background', 'script_map', 'mode', 'video'}
@@ -1079,6 +1250,15 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
 
     with tempfile.TemporaryDirectory(prefix='maco-ps3-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
+        try:
+            namespace = source_path.relative_to(ROOT).as_posix()
+        except ValueError:
+            namespace = source_path.parent.name + '/' + source_path.name
+        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+        title_id = f'MACO{save_id % 100000:05d}'
+        content_id = f'UP0001-{title_id}_00-MACONDO000000000'
+        title = ''.join(c if 32 <= ord(c) < 127 and c not in '"\\' else '_'
+                        for c in (source_path.parent.name if source_path.stem.lower() == 'main' else source_path.stem).upper())[:16].ljust(16)
         (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
         (build_dir / 'maco_config.h').write_text(
             '#pragma once\n'
@@ -1086,17 +1266,11 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
             '#define MACO_VIEW_W 320\n'
             '#define MACO_VIEW_H 240\n'
             '#define MACO_CAM_Y 0\n'
+            f'#define MACONDO_PS3_TITLE_ID "{title_id}"\n'
             f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
             '#define MACO_USE_STRINGS 1\n'
             '#define MACO_SCRIPT_MAP 0\n' +
             feature_defines(translator), encoding='ascii')
-        try:
-            namespace = source_path.relative_to(ROOT).as_posix()
-        except ValueError:
-            namespace = source_path.parent.name + '/' + source_path.name
-        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
-        title = ''.join(c if 32 <= ord(c) < 127 and c not in '"\\' else '_'
-                        for c in source_path.stem.upper())[:16].ljust(16)
         (build_dir / 'game_console_save.h').write_text(
             f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
             f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
@@ -1129,6 +1303,7 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
             '-ffunction-sections', '-fdata-sections', '-fno-strict-aliasing',
             '-Wall', '-Wextra',
             '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PS3', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
             '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_HAS_VIDEO', '-DMACONDO_DISABLE_PERSISTENCE',
             '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=63',
             *includes,
@@ -1137,7 +1312,7 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
             build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
             common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'video.c', common / 'save.c',
             port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
-            port_dir / 'plat_ps3.c',
+            port_dir / 'assets.c', port_dir / 'plat_ps3.c',
         ]
         objects = []
         for index, source in enumerate(sources):
@@ -1178,16 +1353,73 @@ def _build_ps3_native(output_self: Path, config=None, source_path: Path | None =
         if result.returncode:
             raise ValueError('PS3 sprxlinker failed:\n' +
                              result.stderr.decode('utf-8', 'replace')[-2000:])
-        built_self = build_dir / 'macondo.self'
-        result = subprocess.run([str(make_self), str(stripped), str(built_self)],
-                                cwd=build_dir, env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE)
-        if result.returncode or not built_self.is_file():
-            raise ValueError('PS3 make_self failed:\n' +
-                             result.stderr.decode('utf-8', 'replace')[-2500:] +
-                             result.stdout.decode('utf-8', 'replace')[-1000:])
-        output_self.write_bytes(built_self.read_bytes())
-    return output_self
+        assets_src = build_dir / 'disc' / 'ASSETS'
+        if want_pkg:
+            pkg_root = build_dir / 'pkg'
+            usrdir = pkg_root / 'USRDIR'
+            usrdir.mkdir(parents=True, exist_ok=True)
+            eboot_bin = usrdir / 'EBOOT.BIN'
+            result = subprocess.run(
+                [str(make_self_npdrm), str(stripped), str(eboot_bin), content_id],
+                cwd=build_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode or not eboot_bin.is_file():
+                raise ValueError('PS3 make_self_npdrm failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-2500:] +
+                                 result.stdout.decode('utf-8', 'replace')[-1000:])
+            if assets_src.is_dir():
+                shutil.copytree(assets_src, usrdir / 'ASSETS')
+            sfo_xml = build_dir / 'sfo.xml'
+            clean_title = title.strip() or 'Macondo'
+            sfo_xml.write_text(
+                '<?xml version="1.0" ?>\n'
+                '<sfo>\n'
+                '\t<value name="APP_VER" type="string">01.00</value>\n'
+                '\t<value name="ATTRIBUTE" type="integer">0</value>\n'
+                '\t<value name="BOOTABLE" type="integer">1</value>\n'
+                '\t<value name="CATEGORY" type="string">HG</value>\n'
+                '\t<value name="LICENSE" type="string">Macondo Game Engine (GPL-2.0).</value>\n'
+                '\t<value name="PARENTAL_LEVEL" type="integer">0</value>\n'
+                '\t<value name="PS3_SYSTEM_VER" type="string">03.5500</value>\n'
+                '\t<value name="RESOLUTION" type="integer">63</value>\n'
+                '\t<value name="SOUND_FORMAT" type="integer">279</value>\n'
+                f'\t<value name="TITLE" type="string">{escape(clean_title)}</value>\n'
+                f'\t<value name="TITLE_ID" type="string">{title_id}</value>\n'
+                '\t<value name="VERSION" type="string">01.00</value>\n'
+                '</sfo>\n', encoding='utf-8')
+            param_sfo = pkg_root / 'PARAM.SFO'
+            result = subprocess.run(
+                [str(sfo_tool), '-f', str(sfo_xml), str(param_sfo)],
+                cwd=build_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode or not param_sfo.is_file():
+                raise ValueError('PS3 sfo creation failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-2000:] +
+                                 result.stdout.decode('utf-8', 'replace')[-1000:])
+            _write_ps3_icon_png(pkg_root / 'ICON0.PNG')
+            built_pkg = build_dir / 'macondo.pkg'
+            result = subprocess.run(
+                [str(pkg_tool), f'--contentid={content_id}', str(pkg_root), str(built_pkg)],
+                cwd=build_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if result.returncode or not built_pkg.is_file():
+                raise ValueError('PS3 pkg creation failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-2500:] +
+                                 result.stdout.decode('utf-8', 'replace')[-1000:])
+            output_path.write_bytes(built_pkg.read_bytes())
+        else:
+            built_self = build_dir / 'macondo.self'
+            result = subprocess.run([str(make_self), str(stripped), str(built_self)],
+                                    cwd=build_dir, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+            if result.returncode or not built_self.is_file():
+                raise ValueError('PS3 make_self failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-2500:] +
+                                 result.stdout.decode('utf-8', 'replace')[-1000:])
+            output_path.write_bytes(built_self.read_bytes())
+            if assets_src.is_dir():
+                out_assets = output_path.parent / 'ASSETS'
+                if out_assets.exists():
+                    shutil.rmtree(out_assets)
+                shutil.copytree(assets_src, out_assets)
+    return output_path
 
 
 def build_ps3_self(output_self: Path, config=None, source_path: Path | None = None,

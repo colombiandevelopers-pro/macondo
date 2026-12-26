@@ -52,11 +52,18 @@ def build_disc(boot_blocks: bytes, image: bytes, relocs, mem_size: int,
     payload = init + struct.pack(f'>{len(relocs)}I', *relocs)
     root = Folder(volume_name)
     game = root.add(File(GAME_FILE, payload, b'', b'MACG', b'MACO'))
+    extra_nodes = []
     video_node = None
     for fname, fdata in (extra_files or ()):
         node = root.add(File(fname, fdata, b'', b'MVID', b'MACO'))
+        extra_nodes.append((fname, node))
         if video_node is None and fname.upper().startswith('V') and fname.upper().endswith('.BIN'):
             video_node = node
+    dir_node = None
+    if extra_nodes:
+        # Reserve an exact-size placeholder so HFS lays out all offsets once.
+        placeholder = b'\0' * (8 + 28 * len(extra_nodes))
+        dir_node = root.add(File('ASSETS.DIR', placeholder, b'', b'MPAR', b'MACO'))
     layout = {}
     disc = bytearray(build_volume(volume_name, root, bytes(boot_blocks), layout=layout))
     offset, length, _rsrc, _rsrc_len = layout[id(game)]
@@ -68,8 +75,17 @@ def build_disc(boot_blocks: bytes, image: bytes, relocs, mem_size: int,
     voff, vlen = 0, 0
     if video_node is not None:
         voff, vlen, _vr, _vrl = layout[id(video_node)]
-    struct.pack_into('>4sIIIIIIII', disc, PARAMS, PARAM_MAGIC, offset, read, len(init),
-                     mem_size, len(init), len(relocs), voff, vlen)
+    aoff, alen = 0, 0
+    if dir_node is not None:
+        aoff, alen, _ar, _arl = layout[id(dir_node)]
+        table = bytearray(struct.pack('>4sI', b'MPA1', len(extra_nodes)))
+        for fname, node in extra_nodes:
+            noff, nlen, _nr, _nrl = layout[id(node)]
+            enc = fname.upper().encode('ascii')[:15].ljust(16, b'\0')
+            table.extend(struct.pack('>16sIII', enc, noff, nlen, 0))
+        disc[aoff:aoff + len(table)] = table
+    struct.pack_into('>4sIIIIIIIIII', disc, PARAMS, PARAM_MAGIC, offset, read, len(init),
+                     mem_size, len(init), len(relocs), voff, vlen, aoff, alen)
     return bytes(disc)
 
 

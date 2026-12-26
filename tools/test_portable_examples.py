@@ -107,6 +107,23 @@ class PortableExamples(unittest.TestCase):
             self.assertGreater((project / 'disc/ASSETS/GRAPHICS.BIN').stat().st_size, 0)
             self.assertEqual((project / 'disc/ASSETS/AUDIO.BIN').stat().st_size, payload['audio_bytes'])
 
+    def test_saturn_payloads_are_disc_files_not_c_arrays(self):
+        source = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as folder:
+            project = Path(folder)
+            payload = compile_assets(source, self.compile(source, 'saturn', folder), project, 'saturn')
+            graphics = (project / 'game_console_assets.h').read_text()
+            audio = (project / 'game_console_audio.h').read_text()
+            self.assertNotIn('static const uint16_t pixels_', graphics)
+            self.assertNotIn('static const int16_t pcm_', audio)
+            self.assertIn('ASSETS/GRAPHICS.BIN', graphics)
+            self.assertIn('ASSETS/AUDIO.BIN', audio)
+            self.assertIn('macondo_saturn_read_range', graphics)
+            self.assertIn('macondo_saturn_read_range', audio)
+            self.assertEqual(payload['asset_storage'], 'disc')
+            self.assertGreater((project / 'cd/ASSETS/GRAPHICS.BIN').stat().st_size, 0)
+            self.assertEqual((project / 'cd/ASSETS/AUDIO.BIN').stat().st_size, payload['audio_bytes'])
+
     def test_dreamcast_video_uses_two_buffers_and_no_framebuffer_diagnostics(self):
         backend = (ROOT / 'src/ports/dreamcast/backend.c').read_text()
         self.assertIn('vid_mode->fb_count = 2;', backend)

@@ -245,11 +245,13 @@ def build_e32_from_elf(elf_path: Path, *, uid2=0x10000000, uid3=0x20000001,
 def build_sis_old(exe_bytes: bytes, *, package_name: str = 'Macondo',
                   package_uid: int = 0x20000001,
                   dest_path: str = '!:\\sys\\bin\\Macondo.exe',
-                  source_name: str = 'Macondo.exe') -> bytes:
-    """Build an uncompressed Symbian 6.x (old-format) SIS containing one EXE."""
+                  source_name: str = 'Macondo.exe',
+                  extra_files: list[tuple[str, str, bytes]] | None = None) -> bytes:
+    """Build an uncompressed Symbian 6.x (old-format) SIS with optional data files."""
+    files = [(dest_path, source_name, exe_bytes), *(extra_files or ())]
     file_ptr = 68
     record_size = 48
-    lang_offset = file_ptr + record_size
+    lang_offset = file_ptr + record_size * len(files)
     comp_table_offset = lang_offset + 2
     strings_base = comp_table_offset + 8
     strings = bytearray()
@@ -266,8 +268,11 @@ def build_sis_old(exe_bytes: bytes, *, package_name: str = 'Macondo',
     name_string_offset = strings_base
     name_table += struct.pack('<II', len(name_bytes), name_string_offset)
     strings += name_bytes
-    src_len, src_ptr = add_string(source_name)
-    dst_len, dst_ptr = add_string(dest_path)
+    file_meta = []
+    for f_dest, f_src, f_blob in files:
+        s_len, s_ptr = add_string(f_src)
+        d_len, d_ptr = add_string(f_dest)
+        file_meta.append((s_len, s_ptr, d_len, d_ptr, f_blob))
     mime_offset = strings_base + len(strings)  # zero-length mime needs a valid ptr
     payload_offset = (mime_offset + 3) & ~3
 
@@ -285,7 +290,7 @@ def build_sis_old(exe_bytes: bytes, *, package_name: str = 'Macondo',
     h32(12, 0)
     h16(16, 0)              # checksum (not validated by EKA2L1)
     h16(18, 1)              # num_langs
-    h16(20, 1)              # num_files
+    h16(20, len(files))     # num_files
     h16(22, 0)              # num_reqs
     h16(24, 1)              # language id
     h16(26, 0)              # install_file
@@ -303,32 +308,38 @@ def build_sis_old(exe_bytes: bytes, *, package_name: str = 'Macondo',
     h32(60, 0)
     h32(64, comp_table_offset)
 
-    record = bytearray(record_size)
-
-    def r32(off, value):
-        struct.pack_into('<I', record, off, value & 0xFFFFFFFF)
-
-    r32(0, 0)               # file_record_type_simple_file
-    r32(4, 0)               # standard file
-    r32(8, 0)               # details
-    r32(12, src_len)
-    r32(16, src_ptr)
-    r32(20, dst_len)
-    r32(24, dst_ptr)
-    r32(28, len(exe_bytes))        # stored length
-    r32(32, payload_offset)        # data position
-    r32(36, len(exe_bytes))        # original length
-    r32(40, 0)                     # mime length
-    r32(44, mime_offset)  # mime pointer (zero length)
+    records = bytearray()
+    payloads = bytearray()
+    cursor = payload_offset
+    for s_len, s_ptr, d_len, d_ptr, f_blob in file_meta:
+        record = bytearray(record_size)
+        struct.pack_into('<I', record, 0, 0)               # file_record_type_simple_file
+        struct.pack_into('<I', record, 4, 0)               # standard file
+        struct.pack_into('<I', record, 8, 0)               # details
+        struct.pack_into('<I', record, 12, s_len)
+        struct.pack_into('<I', record, 16, s_ptr)
+        struct.pack_into('<I', record, 20, d_len)
+        struct.pack_into('<I', record, 24, d_ptr)
+        struct.pack_into('<I', record, 28, len(f_blob))    # stored length
+        struct.pack_into('<I', record, 32, cursor)         # data position
+        struct.pack_into('<I', record, 36, len(f_blob))    # original length
+        struct.pack_into('<I', record, 40, 0)              # mime length
+        struct.pack_into('<I', record, 44, mime_offset)    # mime pointer
+        records += record
+        payloads += f_blob
+        pad = (-len(f_blob)) % 4
+        if pad:
+            payloads += b'\0' * pad
+        cursor += len(f_blob) + pad
 
     out = bytearray(header)
-    out += record
+    out += records
     out += lang_table
     out += name_table
     out += strings
     while len(out) < payload_offset:
         out.append(0)
-    out += exe_bytes
+    out += payloads
     return bytes(out)
 
 

@@ -88,6 +88,28 @@ arc_sound_control
         SWI     &60189                  ; XSound_Control
         MOV     pc, lr
 
+        EXPORT  arc_rma_alloc           ; void *arc_rma_alloc(unsigned int size)
+arc_rma_alloc
+        STMFD   sp!, {r4-r5, lr}
+        MOV     r3, r0
+        MOV     r0, #6                  ; Claim block from RMA
+        SWI     &2001E                  ; XOS_Module
+        MOVVS   r0, #0
+        MOVVC   r0, r2
+        LDMFD   sp!, {r4-r5, pc}
+
+        EXPORT  arc_file_load           ; int arc_file_load(const char *path, void *dst)
+arc_file_load
+        STMFD   sp!, {r4-r5, lr}
+        MOV     r2, r1
+        MOV     r1, r0
+        MOV     r0, #16                 ; Load named file to r2
+        MOV     r3, #0
+        SWI     &20008                  ; XOS_File
+        MOVVS   r0, #-1
+        MOVVC   r0, #0
+        LDMFD   sp!, {r4-r5, pc}
+
 ; Norcroft division runtime: __rt_udiv/__rt_sdiv take a1 = divisor,
 ; a2 = dividend and return a1 = quotient, a2 = remainder; the *10 forms
 ; take the dividend in a1.

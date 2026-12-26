@@ -51,7 +51,6 @@ static uint32_t *source_pixels;
 #ifdef MACONDO_HAS_VIDEO
 static uint32_t video_source_offset;
 static uint32_t *video_source_pixels;
-static uint32_t *video_ram_pixels;
 static uint16_t video_buf_w;
 static uint16_t video_buf_h;
 static uint16_t prev_video_canvas[PS3_PIXELS] __attribute__((aligned(64)));
@@ -267,13 +266,11 @@ void console_video_present(void)
                     video_source_offset = off;
                     video_buf_w = vw;
                     video_buf_h = vh;
-                    free(video_ram_pixels);
-                    video_ram_pixels = (uint32_t *)memalign(64, (size_t)vw * vh * 4u);
                     res_changed = true;
                     video_dirty = true;
                 }
             }
-            if (video_source_pixels && video_ram_pixels) {
+            if (video_source_pixels) {
                 unsigned x, y;
                 unsigned dw, dh, vx0, vy0;
                 if (res_changed) {
@@ -306,9 +303,8 @@ void console_video_present(void)
                 }
                 if (video_dirty) {
                     /* Direct 32-bit YUV->XRGB8888 output from video.c: copy
-                     * straight into RAM cache and RSX staging with zero CPU scale. */
+                     * once straight into the RSX staging buffer. */
                     size_t bytes = (size_t)vw * vh * 4u;
-                    memcpy(video_ram_pixels, vp, bytes);
                     memcpy(video_source_pixels, vp, bytes);
                     last_video_gen = gen;
                     last_video_w = vw;
@@ -320,14 +316,14 @@ void console_video_present(void)
                             const uint64_t *prow = (const uint64_t *)(prev_video_canvas + y * PS3_W);
                             unsigned dy = hud_map_y[y];
                             uint32_t *drow = video_source_pixels + (size_t)dy * vw;
-                            const uint32_t *rrow = video_ram_pixels + (size_t)dy * vw;
+                            const uint32_t *clean = vp + (size_t)dy * vw;
                             for (x = 0; x < PS3_W; x += 4u) {
                                 unsigned k;
                                 if (!prow[x >> 2]) continue;
                                 for (k = 0; k < 4u; ++k) {
                                     if (!(prev_video_canvas[y * PS3_W + x + k] & 1u)) continue;
                                     unsigned dx = hud_map_x[x + k];
-                                    drow[dx] = rrow[dx];
+                                    drow[dx] = clean[dx];
                                 }
                             }
                         }
@@ -350,8 +346,10 @@ void console_video_present(void)
                             }
                         }
                     }
-                    memcpy(prev_video_canvas, canvas, sizeof(canvas));
-                    prev_hud_valid = 1;
+                    if (hud_changed) {
+                        memcpy(prev_video_canvas, canvas, sizeof(canvas));
+                        prev_hud_valid = 1;
+                    }
                 }
                 set_render_target(current_buffer);
                 if (video_clear_pending) {

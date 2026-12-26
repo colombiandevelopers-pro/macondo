@@ -6,8 +6,10 @@
 
 extern void maco_native_start(void);
 extern void maco_native_frame(void);
+extern void macondo_mac_init(const char *argv0);
 
-int main(void) {
+int main(int argc, char *argv[]) {
+    macondo_mac_init(argc > 0 ? argv[0] : NULL);
     maco_native_start();
     for (;;) {
         console_hal_poll();

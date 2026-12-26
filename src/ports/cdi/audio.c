@@ -103,6 +103,9 @@ bool console_audio_platform_init(void) {
     int i;
     char *dev_name;
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    if (!console_disc_tones_init()) return false;
+#endif
     audio_path = -1;
     audio_sm = -1;
     audio_buf = NULL;

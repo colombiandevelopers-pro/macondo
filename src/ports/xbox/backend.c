@@ -5,7 +5,9 @@
  * shared 320x240 RGB565 canvas is scaled 2x into the 640x480 framebuffer.
  * GPL-2.0. */
 #include <SDL.h>
+#include <hal/audio.h>
 #include <hal/video.h>
+#include <xboxkrnl/xboxkrnl.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -24,6 +26,11 @@
  * 44.1 kHz leaves the queue short and causes crackling/underruns. */
 #define XBOX_AUDIO_RATE 48000
 #define XBOX_AUDIO_FRAMES 1024
+#define XBOX_AUDIO_BYTES (XBOX_AUDIO_FRAMES * 2u * sizeof(int16_t))
+#define XBOX_AUDIO_BUFFERS 16u
+#define XBOX_AUDIO_TARGET_QUEUED 14u
+
+extern AC97_DEVICE ac97Device;
 
 static uint16_t frame_pixels[XBOX_W * XBOX_H];
 #ifdef MACONDO_HAS_VIDEO
@@ -35,14 +42,82 @@ static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static SDL_GameController *controller;
 static SDL_Joystick *joystick;
-static SDL_AudioDeviceID audio_device;
-static int16_t audio_buffer[XBOX_AUDIO_FRAMES * 2];
+static uint8_t *audio_buffers[XBOX_AUDIO_BUFFERS];
 static bool audio_ready;
 static bool video_ready;
 static bool quit_requested;
 static uint8_t held_keys;
 static uint8_t axis_keys;
 static uint32_t last_frame_ms;
+
+/* Drive MCPX AC97 directly via a 16-buffer contiguous DMA ring (~300 ms
+ * queued ahead) instead of nxdk SDL2's 2-buffer driver, which latches
+ * analogDrained/LVB and stalls ("dsound: warning: Voice is not playing")
+ * whenever video decode exceeds one 21 ms buffer. */
+static void xbox_audio_fill_and_submit(void) {
+    uint8_t slot = ac97Device.nextDescriptor & (XBOX_AUDIO_BUFFERS - 1u);
+    uint8_t *buf = audio_buffers[slot];
+    if (!buf) return;
+    console_audio_mix((int16_t *)(void *)buf, XBOX_AUDIO_FRAMES, XBOX_AUDIO_RATE);
+    XAudioProvideSamples(buf, (unsigned short)XBOX_AUDIO_BYTES, FALSE);
+}
+
+bool console_audio_platform_init(void) {
+    if (audio_ready) return true;
+    memset(audio_buffers, 0, sizeof(audio_buffers));
+    for (unsigned i = 0; i < XBOX_AUDIO_BUFFERS; i++) {
+        audio_buffers[i] = (uint8_t *)MmAllocateContiguousMemoryEx(
+            XBOX_AUDIO_BYTES, 0, 0xFFFFFFFFu, 0, PAGE_READWRITE | PAGE_WRITECOMBINE);
+        if (!audio_buffers[i]) {
+            for (unsigned j = 0; j < i; j++) {
+                MmFreeContiguousMemory(audio_buffers[j]);
+                audio_buffers[j] = NULL;
+            }
+            return false;
+        }
+        memset(audio_buffers[i], 0, XBOX_AUDIO_BYTES);
+    }
+    XAudioInit(16, 2, NULL, NULL);
+    for (unsigned i = 0; i < XBOX_AUDIO_TARGET_QUEUED; i++)
+        xbox_audio_fill_and_submit();
+    audio_ready = true;
+    XAudioPlay();
+    return true;
+}
+
+void console_audio_platform_shutdown(void) {
+    if (!audio_ready) return;
+    XAudioPause();
+    for (unsigned i = 0; i < XBOX_AUDIO_BUFFERS; i++) {
+        if (audio_buffers[i]) {
+            MmFreeContiguousMemory(audio_buffers[i]);
+            audio_buffers[i] = NULL;
+        }
+    }
+    audio_ready = false;
+}
+
+void console_audio_platform_pump(void) {
+    volatile unsigned char *pb;
+    unsigned civ, next, queued, guard;
+    if (!audio_ready || !ac97Device.mmio) return;
+    pb = (volatile unsigned char *)ac97Device.mmio;
+    civ = pb[0x114] & 31u;
+    next = ac97Device.nextDescriptor & 31u;
+    queued = (next - civ) & 31u;
+    /* If the ring ever got corrupted/overrun, reset cursor ahead of CIV. */
+    if (queued > XBOX_AUDIO_BUFFERS) queued = 0u;
+    for (guard = 0u; guard < XBOX_AUDIO_TARGET_QUEUED && queued < XBOX_AUDIO_TARGET_QUEUED; guard++) {
+        xbox_audio_fill_and_submit();
+        queued++;
+    }
+    /* Resume AC97 if LVB halted or playback bit dropped (e.g. xemu stall). */
+    if ((pb[0x116] & 0x04u) || (pb[0x176] & 0x04u) || (pb[0x11B] & 1u) == 0u || (pb[0x17B] & 1u) == 0u) {
+        pb[0x116] = 0xFFu;
+        pb[0x176] = 0xFFu;
+        XAudioPlay();
+    }
+}
 
 static void refresh_controller(void) {
     /* Do not leave a button stuck down when the pad is unplugged or replaced. */
@@ -63,40 +138,6 @@ static void refresh_controller(void) {
         }
     }
     if (SDL_NumJoysticks() > 0) joystick = SDL_JoystickOpen(0);
-}
-
-bool console_audio_platform_init(void) {
-    SDL_AudioSpec want, have;
-    SDL_zero(want);
-    want.freq = XBOX_AUDIO_RATE;
-    want.format = AUDIO_S16LSB;
-    want.channels = 2;
-    want.samples = XBOX_AUDIO_FRAMES;
-    want.callback = NULL;
-    audio_device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (!audio_device) return false;
-    audio_ready = true;
-    /* Pre-fill silence/mixed audio before unpausing so nxdk XAudio's
-     * 2-buffer AC97 loop does not latch analogDrained on startup. */
-    console_audio_platform_pump();
-    SDL_PauseAudioDevice(audio_device, 0);
-    return true;
-}
-
-void console_audio_platform_shutdown(void) {
-    if (!audio_ready) return;
-    if (audio_device) SDL_CloseAudioDevice(audio_device);
-    audio_device = 0;
-    audio_ready = false;
-}
-
-void console_audio_platform_pump(void) {
-    const Uint32 target = (Uint32)(XBOX_AUDIO_FRAMES * 2 * sizeof(int16_t) * 6);
-    if (!audio_ready || !audio_device) return;
-    while (SDL_GetQueuedAudioSize(audio_device) < target) {
-        console_audio_mix(audio_buffer, XBOX_AUDIO_FRAMES, XBOX_AUDIO_RATE);
-        if (SDL_QueueAudio(audio_device, audio_buffer, sizeof(audio_buffer)) != 0) break;
-    }
 }
 
 void console_video_init(void) {
@@ -120,7 +161,6 @@ void console_video_init(void) {
         fprintf(stderr, "Xbox video: cannot initialise SDL video: %s\n", SDL_GetError());
         exit(1);
     }
-    SDL_InitSubSystem(SDL_INIT_AUDIO);
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
     SDL_InitSubSystem(SDL_INIT_JOYSTICK);
     window = SDL_CreateWindow("Macondo", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,

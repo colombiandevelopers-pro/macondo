@@ -327,9 +327,10 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
             '-ffunction-sections', '-fdata-sections', '-fomit-frame-pointer',
             '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
             '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PCFX', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_DISC_EXTERNAL_ASSETS',
             '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
             '-DVIDEO_STATIC_MAX_W=176u', '-DVIDEO_STATIC_MAX_H=144u',
-            '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
+            '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=49152u',
             '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
             '-DMACONDO_TARGET_PORT=48',
             '-I' + str(build_dir), '-I' + str(port_dir),
@@ -392,20 +393,39 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
         struct.pack_into('<IHH', sec1, 0x70, 0, 0x0100, 1)
         sec1[0x78:0x80] = b'20261217'
 
-        video_blob = b''
+        extra_blobs = bytearray()
+        mpa_entries = []
         cd_dir = build_dir / 'cd'
+        next_lba = 2 + payload_sectors
+        first_video = None
         if cd_dir.is_dir():
-            vfiles = sorted(cd_dir.glob('V*.BIN'))
-            if vfiles:
-                video_blob = vfiles[0].read_bytes()
-        if video_blob:
-            video_lba = 2 + payload_sectors
+            for af in sorted(p for p in cd_dir.iterdir() if p.is_file()):
+                data_bytes = af.read_bytes()
+                if not data_bytes:
+                    continue
+                if len(mpa_entries) >= 16:
+                    raise ValueError('PC-FX MPA1 directory supports at most 16 files')
+                mpa_entries.append((af.name.upper(), next_lba, len(data_bytes)))
+                if first_video is None and af.name.upper().startswith('V') and af.name.upper().endswith('.BIN'):
+                    first_video = (next_lba, len(data_bytes))
+                pad = (-len(data_bytes)) % 2048
+                extra_blobs.extend(data_bytes)
+                if pad:
+                    extra_blobs.extend(b'\x00' * pad)
+                next_lba += (len(data_bytes) + 2047) // 2048
+        if first_video is not None:
             sec1[0x80:0x84] = b'MVD1'
-            struct.pack_into('<II', sec1, 0x84, video_lba, len(video_blob))
-            vpad = (-len(video_blob)) % 2048
-            video_blob = video_blob + (b'\x00' * vpad)
+            struct.pack_into('<II', sec1, 0x84, first_video[0], first_video[1])
+        if mpa_entries:
+            sec1[0x90:0x94] = b'MPA1'
+            struct.pack_into('<I', sec1, 0x94, len(mpa_entries))
+            for idx, (fname, lba, size_bytes) in enumerate(mpa_entries):
+                off = 0x98 + idx * 28
+                enc = fname.encode('ascii')[:15].ljust(16, b'\x00')
+                sec1[off:off + 16] = enc
+                struct.pack_into('<III', sec1, off + 16, lba, size_bytes, 0)
 
-        disc = bytearray(boot_sector) + sec1 + payload + video_blob
+        disc = bytearray(boot_sector) + sec1 + payload + extra_blobs
         while len(disc) < 300 * 2048:
             disc += b'\x00' * 2048
         bin_path = output_cue.with_suffix('.bin')
@@ -600,9 +620,10 @@ def _build_3do_native(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         '-fpu', 'none', '-arch', '3',
         '-apcs', '3/32/nofp/swst/wide/softfp',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_3DO', '-DMACONDO_CONSOLE_SAVE',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS',
         '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
         '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
-        '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
+        '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=49152u',
         '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=49',
         '-I' + str(build_dir), '-I' + str(port_dir),
@@ -678,8 +699,8 @@ def _build_3do_native(build_dir: Path, source_path: Path, pcode_bytes: bytes,
     shutil.copy2(launchme, takeme / 'LaunchMe')
     cd_dir = build_dir / 'cd'
     if cd_dir.is_dir():
-        for vf in sorted(cd_dir.glob('V*.BIN')):
-            shutil.copy2(vf, takeme / vf.name)
+        for af in sorted(p for p in cd_dir.iterdir() if p.is_file()):
+            shutil.copy2(af, takeme / af.name)
     iso = build_dir / 'game.iso'
     result = subprocess.run(
         [packer, 'pack', str(takeme), '-o', str(iso)],

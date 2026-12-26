@@ -22,7 +22,7 @@
 #include "tags.h"
 
 #ifdef MACONDO_HAS_VIDEO
-#define VID_STREAM_FRAMES 2048
+#define VID_STREAM_FRAMES 8192
 #define VID_STREAM_RATE   16000
 #define VID_STREAM_BYTES  (VID_STREAM_FRAMES * 2)
 /* varmono16.dsp: 0x8000 = 44100 Hz; 16000 Hz = (16000 * 32768) / 44100. */
@@ -49,6 +49,10 @@ static int32 vid_sig[2] = { 0, 0 };
 static int16 *vid_buf[2] = { NULL, NULL };
 static int16 vid_mix[VID_STREAM_FRAMES * 2];
 static uint8_t vid_started = 0;
+static uint32_t vid_filled_samples;
+static uint8_t vid_active_slot;
+static uint8_t vid_clock_enabled;
+static uint32_t vid_clock_last;
 
 static void vid_fill_buf(int slot) {
     int i;
@@ -58,12 +62,33 @@ static void vid_fill_buf(int slot) {
     for (i = 0; i < VID_STREAM_FRAMES; i++) {
         vid_buf[slot][i] = vid_mix[i * 2];
     }
+    vid_filled_samples += VID_STREAM_FRAMES;
 }
 
 static void vid_stream_stop(void) {
     if (!vid_started) return;
     if (vid_ins >= 0) ReleaseInstrument(vid_ins, NULL);
     vid_started = 0;
+    vid_clock_enabled = 0;
+    vid_active_slot = 0;
+    vid_filled_samples = 0;
+    vid_clock_last = 0;
+}
+
+void macondo_3do_audio_clock(void) {
+    uint32_t base, off, pos;
+    int32_t w;
+    if (!vid_clock_enabled || !vid_started || vid_att[vid_active_slot] < 0) return;
+    base = vid_filled_samples > 2u * VID_STREAM_FRAMES
+        ? vid_filled_samples - 2u * VID_STREAM_FRAMES : 0u;
+    w = WhereAttachment(vid_att[vid_active_slot]);
+    if (w < 0 || (uint32_t)w >= (uint32_t)VID_STREAM_BYTES) off = 0u;
+    else off = (uint32_t)w >> 1;
+    if (off > VID_STREAM_FRAMES) off = VID_STREAM_FRAMES;
+    pos = base + off;
+    if (pos < vid_clock_last) pos = vid_clock_last;
+    vid_clock_last = pos;
+    macondo_video_set_clock_samples(pos);
 }
 #endif
 
@@ -80,6 +105,7 @@ static void osc_write(Item freq_knob, Item amp_knob, uint16_t hz, uint8_t volume
 bool console_audio_platform_init(void) {
     int i;
     if (ready) return true;
+    if (!console_disc_tones_init()) return false;
     if (OpenAudioFolio() < 0) return false;
     mixer_ins = LoadInstrument("mixer4x2.dsp", 0, 100);
     if (mixer_ins < 0) mixer_ins = LoadInstrument("mixer2x2.dsp", 0, 100);
@@ -120,7 +146,15 @@ bool console_audio_platform_init(void) {
                                             TAG_END);
                 vid_cue[i] = CreateCue(NULL);
                 if (vid_smp[i] >= 0 && vid_cue[i] >= 0) {
+                    TagArg att_tags[2];
                     vid_att[i] = AttachSample(vid_ins, vid_smp[i], 0);
+                    if (vid_att[i] >= 0) {
+                        att_tags[0].ta_Tag = AF_TAG_SET_FLAGS;
+                        att_tags[0].ta_Arg = (void *)(uintptr_t)AF_ATTF_NOAUTOSTART;
+                        att_tags[1].ta_Tag = TAG_END;
+                        att_tags[1].ta_Arg = NULL;
+                        SetAudioItemInfo(vid_att[i], att_tags);
+                    }
                     vid_sig[i] = GetCueSignal(vid_cue[i]);
                 }
             }
@@ -263,6 +297,9 @@ void console_audio_platform_pump(void) {
             vid_stream_stop();
         } else if (!vid_started) {
             TagArg tags[3];
+            vid_filled_samples = 0u;
+            vid_active_slot = 0u;
+            vid_clock_last = 0u;
             vid_fill_buf(0);
             vid_fill_buf(1);
             tags[0].ta_Tag = AF_TAG_AMPLITUDE;
@@ -275,13 +312,21 @@ void console_audio_platform_pump(void) {
             StartAttachment(vid_att[0], NULL);
             if (vid_g2l >= 0) TweakKnob(vid_g2l, 0x7000);
             if (vid_g2r >= 0) TweakKnob(vid_g2r, 0x7000);
+            vid_clock_enabled = 1u;
             vid_started = 1;
         } else {
             int32 hit = GetCurrentSignals() & (vid_sig[0] | vid_sig[1]);
-            if (hit) {
-                WaitSignal(hit);
-                if (hit & vid_sig[0]) vid_fill_buf(0);
-                if (hit & vid_sig[1]) vid_fill_buf(1);
+            while (hit) {
+                int32 got = WaitSignal(hit);
+                if (got & vid_sig[0]) {
+                    vid_active_slot = 1u;
+                    vid_fill_buf(0);
+                }
+                if (got & vid_sig[1]) {
+                    vid_active_slot = 0u;
+                    vid_fill_buf(1);
+                }
+                hit = GetCurrentSignals() & (vid_sig[0] | vid_sig[1]);
             }
         }
     }

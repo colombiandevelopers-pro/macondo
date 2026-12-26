@@ -62,6 +62,9 @@ static void stop_sfx_channel(void) {
 
 bool console_audio_platform_init(void) {
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    if (!console_disc_tones_init()) return false;
+#endif
     /* Mixer: enable tone A/B, disable tone C and all noise channels. */
     ym_write(7, 0x3C);
     ym_write(6, 0x00);

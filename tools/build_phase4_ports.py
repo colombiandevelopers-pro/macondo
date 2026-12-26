@@ -230,6 +230,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
         sources = [
             build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
             common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'video.c', common / 'save.c',
+            common / 'assets_mac.c',
             port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
             port_dir / 'plat_xbox360.c',
         ]
@@ -249,6 +250,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             '-mcpu=cell', '-fno-pic', '-O2', '-std=gnu17', '-Wall', '-Wextra',
             '-fno-strict-aliasing',
             '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_XBOX360', '-DMACONDO_CONSOLE_SAVE',
+            '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
             '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_HAS_VIDEO', '-DMACONDO_DISABLE_PERSISTENCE',
             '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=55',
             *['-I' + mapped(path) for path in include_dirs],
@@ -287,6 +289,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
                 '-isystem', str(gcc_inc_dir),
                 '-isystem', str(xsdk_inc_dir),
                 '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_XBOX360', '-DMACONDO_CONSOLE_SAVE',
+                '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
                 '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_HAS_VIDEO', '-DMACONDO_DISABLE_PERSISTENCE',
                 '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=55',
                 '-include', str(compat_h),
@@ -381,18 +384,166 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
                                          result.stdout.decode('utf-8', 'replace')[-2000:])
         if not xex_file.is_file():
             raise ValueError('Xbox 360 build completed without producing macondo.xex')
-        if xex_file.resolve() != output_xex:
-            shutil.copyfile(xex_file, output_xex)
+        from xbox_iso import create_xiso, XisoError
+        from mac_archive import pack_dir_to_mac
+        stage = build_dir / 'iso-stage'
+        stage.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(xex_file, stage / 'default.xex')
+        assets_src = build_dir / 'disc' / 'ASSETS'
+        if assets_src.is_dir():
+            pack_dir_to_mac(assets_src, stage / 'xbox360.mac')
+        iso_out = output_xex if output_xex.suffix.lower() == '.iso' else output_xex.with_suffix('.iso')
+        if output_xex.suffix.lower() == '.iso':
+            create_xiso(config, stage, iso_out, marker='default.xex')
+        else:
+            if xex_file.resolve() != output_xex:
+                shutil.copyfile(xex_file, output_xex)
+            if assets_src.is_dir():
+                pack_dir_to_mac(assets_src, output_xex.parent / 'xbox360.mac')
+            try:
+                create_xiso(config, stage, iso_out, marker='default.xex')
+            except XisoError as error:
+                print(f'Note: Xbox 360 xISO not created ({error}). '
+                      'Run tools/setup_next_ports.py to build extract-xiso.', file=sys.stderr)
     return output_xex
+
+
+def _pc88_d88_sector_pos(d88: bytearray, lba: int) -> int:
+    """Locate the 256-byte sector payload offset in a z88dk PC-88 .d88 image."""
+    track_idx, sec_num = divmod(lba, 16)
+    want_r = sec_num + 1
+    if track_idx >= 164:
+        raise ValueError(f'PC-88 D88 track index out of range: {track_idx}')
+    trk_off = struct.unpack_from('<I', d88, 0x20 + track_idx * 4)[0]
+    if trk_off == 0 or trk_off >= len(d88):
+        raise ValueError(f'PC-88 D88 track {track_idx} is missing')
+    pos = trk_off
+    for _ in range(64):
+        if pos + 16 > len(d88):
+            break
+        _, _, r, _, num_sec = struct.unpack_from('<BBBBH', d88, pos)
+        data_size = struct.unpack_from('<H', d88, pos + 14)[0]
+        if r == want_r:
+            if data_size != 256:
+                raise ValueError(f'PC-88 D88 sector {track_idx}:{want_r} size is {data_size}, expected 256')
+            return pos + 16
+        pos += 16 + data_size
+        if num_sec == 0:
+            break
+    raise ValueError(f'PC-88 D88 sector {track_idx}:{want_r} not found')
+
+
+def _pc88_compile_variant(build_dir: Path, source_path: Path, pcode_bytes: bytes,
+                          zcc: Path, env: dict[str, str], external_assets: bool = False):
+    import hashlib
+    import json
+    import re
+    from native_aot import generate, parse_pcode, feature_defines
+    from make_console_assets import compile_assets
+    from console_font import write_header
+
+    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
+            'background', 'script_map', 'mode', 'video'}
+    parse_pcode(pcode_bytes)
+    code, _, translator = generate(pcode_bytes, 'pc88', caps, 32, max_array_cells=1024)
+    if translator.uses_script_map:
+        raise ValueError('PC-88 native AOT does not support scripted tilemaps yet')
+    (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    (build_dir / 'maco_config.h').write_text(
+        '#pragma once\n'
+        '#define MACO_MAX_ENTITIES 32\n'
+        '#define MACO_VIEW_W 640\n'
+        '#define MACO_VIEW_H 200\n'
+        '#define MACO_CAM_Y 40\n'
+        f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
+        '#define MACO_USE_STRINGS 1\n' +
+        feature_defines(translator), encoding='ascii')
+    try:
+        namespace = source_path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        namespace = source_path.parent.name + '/' + source_path.name
+    save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
+    title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
+                    for c in source_path.stem.upper())[:16].ljust(16)
+    (build_dir / 'game_console_save.h').write_text(
+        f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
+        f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
+        f'#define MACONDO_SAVE_NGH 0x{(save_id & 0x7fff) | 0x8000:04x}\n'
+        f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
+    write_header(build_dir / 'game_console_font.h')
+    resources = compile_assets(source_path, pcode_bytes, build_dir, 'pc88',
+                               native_maps=True, external_assets=external_assets)
+    (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+
+    gfx_blob = tones_blob = b''
+    if external_assets:
+        cd_dir = build_dir / 'cd'
+        gfx_blob = (cd_dir / 'GRAPHICS.BIN').read_bytes() if (cd_dir / 'GRAPHICS.BIN').is_file() else b''
+        tones_blob = (cd_dir / 'TONES.BIN').read_bytes() if (cd_dir / 'TONES.BIN').is_file() else b''
+        tones_aligned = (len(tones_blob) + 15) & ~15
+        if tones_aligned > 0x3000:
+            raise ValueError(f'PC-88 TONES.BIN ({len(tones_blob)} B) exceeds the 12 KiB hidden RAM window')
+        gfx_ram_base = 0xC000 + tones_aligned
+        gfx_ram_bytes = min(len(gfx_blob), 0xF000 - gfx_ram_base)
+        (build_dir / 'pc88_spill_info.h').write_text(
+            '#pragma once\n'
+            '#define PC88_TONES_RAM_BASE 0xC000u\n'
+            f'#define PC88_TONES_MAX_BYTES {max(16, tones_aligned)}u\n'
+            f'#define PC88_GFX_RAM_BASE 0x{gfx_ram_base:04X}u\n'
+            f'#define PC88_GFX_RAM_BYTES {gfx_ram_bytes}u\n',
+            encoding='ascii')
+
+    native = ROOT / 'src/ports/native'
+    common = ROOT / 'src/ports/common'
+    port_dir = ROOT / 'src/ports/pc88'
+    sources = [
+        build_dir / 'game_aot.c',
+        build_dir / 'game_console_assets.c',
+        native / 'maco_core.c',
+        native / 'plat_console.c',
+        port_dir / 'backend.c',
+        port_dir / 'audio.c',
+        port_dir / 'storage.c',
+    ]
+    zcc_args = [
+        str(zcc), '+pc88', '-subtype=disk', '-vn', '-O2', '-compiler=sdcc',
+        '-SO3', '--max-allocs-per-node25000', '-create-app', '-m',
+        '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PC88', '-DMACONDO_CONSOLE_SAVE',
+        *(['-DMACONDO_DISC_EXTERNAL_ASSETS'] if external_assets else []),
+        '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+        '-DMACONDO_TARGET_PORT=56',
+        '-I' + str(build_dir), '-I' + str(port_dir),
+        '-I' + str(native), '-I' + str(common),
+        '-o', str(build_dir / 'maco_pc88'),
+        *[str(source) for source in sources],
+    ]
+    result = subprocess.run(zcc_args, cwd=build_dir, env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError('PC-88 zcc build failed:\n' +
+                         result.stderr.decode('utf-8', 'replace')[-8000:] +
+                         result.stdout.decode('utf-8', 'replace')[-4000:])
+    d88_file = build_dir / 'maco_pc88.d88'
+    if not d88_file.is_file():
+        raise ValueError(f'z88dk did not produce {d88_file.name}')
+    bss_end = 0
+    data_end = 0
+    map_file = build_dir / 'maco_pc88.map'
+    if map_file.is_file():
+        map_text = map_file.read_text(errors='replace')
+        match = re.search(r'__BSS_END_tail\s*=\s*\$([0-9A-Fa-f]+)', map_text)
+        if match:
+            bss_end = int(match.group(1), 16)
+        match = re.search(r'__DATA_END_tail\s*=\s*\$([0-9A-Fa-f]+)', map_text)
+        if match:
+            data_end = int(match.group(1), 16)
+    return d88_file, bss_end, data_end, gfx_blob, tones_blob
 
 
 def build_pc88_d88(output_d88: Path, source_path: Path | None = None,
                    pcode_bytes: bytes | None = None, config=None) -> Path:
     """Build the native PC-88 AOT game as a bootable .d88 floppy image."""
     from build_port import Config
-    from native_aot import generate, parse_pcode, feature_defines
-    from make_console_assets import compile_assets
-    from console_font import write_header
 
     output_d88 = Path(output_d88).resolve()
     output_d88.parent.mkdir(parents=True, exist_ok=True)
@@ -402,9 +553,7 @@ def build_pc88_d88(output_d88: Path, source_path: Path | None = None,
     if config is None:
         config = Config(ROOT / 'maco.config')
 
-    z88dk_dir = None
-    if config is not None:
-        z88dk_dir = config.path_value('z88dk', '')
+    z88dk_dir = config.path_value('z88dk', '') if config is not None else None
     if z88dk_dir is None or not str(z88dk_dir):
         z88dk_dir = ROOT / '.toolchain' / 'z88dk' / 'z88dk'
     z88dk_dir = Path(z88dk_dir)
@@ -417,86 +566,65 @@ def build_pc88_d88(output_d88: Path, source_path: Path | None = None,
     env['ZCCCFG'] = str(z88dk_dir / 'lib' / 'config') + os.sep
     env['PATH'] = str(z88dk_dir / 'bin') + os.pathsep + env.get('PATH', '')
 
-    caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
-            'background', 'script_map', 'mode', 'video'}
     with tempfile.TemporaryDirectory(prefix='.maco-pc88-', dir=output_d88.parent) as temporary:
         build_dir = Path(temporary)
-        program = parse_pcode(pcode_bytes)
-        code, program, translator = generate(pcode_bytes, 'pc88', caps, 32,
-                                             max_array_cells=1024)
-        if translator.uses_script_map:
-            raise ValueError('PC-88 native AOT does not support scripted tilemaps yet')
-        (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
-        (build_dir / 'maco_config.h').write_text(
-            '#pragma once\n'
-            '#define MACO_MAX_ENTITIES 32\n'
-            '#define MACO_VIEW_W 640\n'
-            '#define MACO_VIEW_H 200\n'
-            '#define MACO_CAM_Y 40\n'
-            f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
-            '#define MACO_USE_STRINGS 1\n' +
-            feature_defines(translator), encoding='ascii')
-        import hashlib
-        import json
-        try:
-            namespace = source_path.resolve().relative_to(ROOT).as_posix()
-        except ValueError:
-            namespace = source_path.parent.name + '/' + source_path.name
-        save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
-        title = ''.join(c if 32 <= ord(c) < 127 and c not in '\\"' else '_'
-                        for c in source_path.stem.upper())[:16].ljust(16)
-        (build_dir / 'game_console_save.h').write_text(
-            f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
-            f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
-            f'#define MACONDO_SAVE_NGH 0x{(save_id & 0x7fff) | 0x8000:04x}\n'
-            f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
-        write_header(build_dir / 'game_console_font.h')
-        resources = compile_assets(source_path, pcode_bytes, build_dir, 'pc88',
-                                   native_maps=True)
-        (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
+        force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+        spill = force_spill
+        normal_res = None
+        if not force_spill:
+            normal_res = _pc88_compile_variant(build_dir, source_path, pcode_bytes, zcc, env, external_assets=False)
+            if normal_res[1] >= 0xB800:
+                spill = True
+        if not spill:
+            shutil.copyfile(normal_res[0], output_d88)
+            return output_d88
 
-        native = ROOT / 'src/ports/native'
-        common = ROOT / 'src/ports/common'
-        port_dir = ROOT / 'src/ports/pc88'
-        sources = [
-            build_dir / 'game_aot.c',
-            build_dir / 'game_console_assets.c',
-            native / 'maco_core.c',
-            native / 'plat_console.c',
-            port_dir / 'backend.c',
-            port_dir / 'audio.c',
-            port_dir / 'storage.c',
-        ]
-        zcc_args = [
-            str(zcc), '+pc88', '-subtype=disk', '-vn', '-O2', '-compiler=sdcc',
-            '-SO3', '--max-allocs-per-node25000', '-create-app', '-m',
-            '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PC88', '-DMACONDO_CONSOLE_SAVE',
-            '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
-            '-DMACONDO_TARGET_PORT=56',
-            '-I' + str(build_dir), '-I' + str(port_dir),
-            '-I' + str(native), '-I' + str(common),
-            '-o', str(build_dir / 'maco_pc88'),
-            *[str(source) for source in sources],
-        ]
-        result = subprocess.run(zcc_args, cwd=build_dir, env=env,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if result.returncode:
-            raise ValueError('PC-88 zcc build failed:\n' +
-                             result.stderr.decode('utf-8', 'replace')[-8000:] +
-                             result.stdout.decode('utf-8', 'replace')[-4000:])
-        d88_file = build_dir / 'maco_pc88.d88'
-        if not d88_file.is_file():
-            raise ValueError(f'z88dk did not produce {d88_file.name}')
-        # Leave a healthy stack margin below the z88dk 0xC000 stack top.
-        map_file = build_dir / 'maco_pc88.map'
-        if map_file.is_file():
-            import re
-            match = re.search(r'__BSS_END_tail\s*=\s*\$([0-9A-Fa-f]+)', map_file.read_text(errors='replace'))
-            if match:
-                bss_end = int(match.group(1), 16)
-                if bss_end >= 0xB800:
-                    raise ValueError(f'PC-88 payload/BSS ends at 0x{bss_end:04x}, too close to the 0xC000 stack')
-        shutil.copyfile(d88_file, output_d88)
+        print('[PC-88] Game exceeds 46 KiB low-RAM budget; switching automatically to hidden-RAM/D88 disk spillover.')
+        spill_dir = build_dir / 'spill'
+        spill_dir.mkdir(parents=True, exist_ok=True)
+        d88_file, bss_end, data_end, gfx_blob, tones_blob = _pc88_compile_variant(
+            spill_dir, source_path, pcode_bytes, zcc, env, external_assets=True)
+        if bss_end >= 0xB800:
+            raise ValueError(f'PC-88 spilled payload/BSS ends at 0x{bss_end:04x}, too close to the 0xC000 stack')
+        d88 = bytearray(d88_file.read_bytes())
+        # bootstrap.asm loads ((__DATA_END_tail) / 256) + 1 sectors starting at LBA 1 (T0 S2).
+        code_sectors = (data_end // 256) + 1 if data_end else 180
+        tones_lba = 1 + code_sectors
+        tones_secs = (len(tones_blob) + 255) // 256
+        gfx_lba = tones_lba + tones_secs
+        gfx_secs = (len(gfx_blob) + 255) // 256
+        if gfx_lba + gfx_secs > 40 * 2 * 16:
+            raise ValueError('PC-88 spilled payload + assets exceed the 320 KiB 2D floppy capacity')
+
+        # Patch pc88_disk_desc[2..3] = (tones_lba, gfx_lba) inside the concatenated code stream.
+        code_stream = bytearray()
+        sec_offsets = []
+        for i in range(code_sectors):
+            off = _pc88_d88_sector_pos(d88, 1 + i)
+            sec_offsets.append(off)
+            code_stream.extend(d88[off:off + 256])
+        marker = struct.pack('<HH', 0xCAFE, 0x8801)
+        mpos = code_stream.find(marker)
+        if mpos < 0 or mpos + 8 > len(code_stream):
+            raise ValueError('PC-88 spillover descriptor marker not found in linked binary')
+        struct.pack_into('<HH', code_stream, mpos + 4, tones_lba, gfx_lba)
+        for i, off in enumerate(sec_offsets):
+            d88[off:off + 256] = code_stream[i * 256:(i + 1) * 256]
+
+        # Write TONES.BIN and GRAPHICS.BIN into the trailing D88 sectors.
+        for s in range(tones_secs):
+            chunk = tones_blob[s * 256:(s + 1) * 256].ljust(256, b'\x00')
+            off = _pc88_d88_sector_pos(d88, tones_lba + s)
+            d88[off:off + 256] = chunk
+        for s in range(gfx_secs):
+            chunk = gfx_blob[s * 256:(s + 1) * 256].ljust(256, b'\x00')
+            off = _pc88_d88_sector_pos(d88, gfx_lba + s)
+            d88[off:off + 256] = chunk
+
+        output_d88.write_bytes(bytes(d88))
+        print(f'[PC-88] Spilled D88: code {data_end:,} B (BSS end 0x{bss_end:04x}) + '
+              f'TONES.BIN {len(tones_blob):,} B (@LBA {tones_lba}) + '
+              f'GRAPHICS.BIN {len(gfx_blob):,} B (@LBA {gfx_lba})')
     return output_d88
 
 
@@ -621,6 +749,7 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
                  '-fno-pic', '-fno-pie', '-fno-asynchronous-unwind-tables',
                  '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_FMTOWNS', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_DISC_EXTERNAL_ASSETS',
                  '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
                  '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
                  '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
@@ -675,9 +804,10 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
         iso_files = ['PAYLOAD.BIN']
         cd_dir = build_dir / 'cd'
         if cd_dir.is_dir():
-            for vf in sorted(cd_dir.glob('V*.BIN')):
-                shutil.copy2(vf, build_dir / vf.name)
-                iso_files.append(vf.name)
+            for af in sorted(p for p in cd_dir.iterdir() if p.is_file()):
+                shutil.copy2(af, build_dir / af.name)
+                if af.name not in iso_files:
+                    iso_files.append(af.name)
         subprocess.run([str(xorriso), '--norock', '-iso-level', '1', '-pad', '-N',
                         '-V', 'MACONDO', '-o', str(iso), *iso_files],
                        cwd=build_dir, env=env, check=True,
@@ -847,6 +977,7 @@ def _build_cdi_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         obj = build_dir / (source.stem + '.r')
         cmd = [xcc, str(source), '-eas=.', '-tp=68K', '-r', '-o=7', '-t=10',
                '-dMACONDO_NATIVE_AOT=1', '-dMACONDO_NATIVE_CDI=1',
+               '-dMACONDO_DISC_EXTERNAL_ASSETS=1',
                '-dMACONDO_CONSOLE_SAVE=1', '-dMACONDO_DISABLE_PERSISTENCE=1',
                '-dMACONDO_DISABLE_FILE_PCODE=1', '-dMACONDO_TARGET_PORT=58',
                *search_args]
@@ -887,6 +1018,15 @@ def _build_cdi_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
                          result.stderr.decode('utf-8', 'replace') +
                          result.stdout.decode('utf-8', 'replace'))
     build_cd = build_dir / 'build.cd'
+    extra_defs = []
+    extra_entries = []
+    cd_dir = build_dir / 'cd'
+    if cd_dir.is_dir():
+        for af in sorted(p for p in cd_dir.iterdir() if p.is_file() and p.stat().st_size > 0):
+            shutil.copy2(af, build_dir / 'BUILD' / af.name)
+            sym = 'Asset_' + af.name.replace('.', '_')
+            extra_defs.append(f'\tfile\t{sym}\tfrom "BUILD/{af.name}"\n')
+            extra_entries.append(f'\t"{af.name}"\towner 0.0 protection 0x111\tfrom\t{sym}\n')
     build_cd.write_text('''options: -s
 
 define
@@ -902,13 +1042,13 @@ define
 \tmessage\t\t\t\t\t\t\tfrom "BUILD/MESSAGE.TXT"
 
 \tapplication file\tMacondo\tfrom "BUILD/MACONDO"
-
+''' + ''.join(extra_defs) + '''
 {
 \t"COPYRGHT.TXT"\towner 0.0 protection 0x111\tfrom\tCopyright
 \t"ABSTRACT.TXT"\towner 0.0 protection 0x111\tfrom\tAbstract
 \t"BIBLIOGR.TXT"\towner 0.0 protection 0x111\tfrom\tBiblio
 \t"MACONDO"\towner 0.0 protection 0x555\tfrom\tMacondo
-}
+''' + ''.join(extra_entries) + '''}
 ''', encoding='ascii')
     (build_dir / 'DISK').mkdir(exist_ok=True)
     result = subprocess.run(

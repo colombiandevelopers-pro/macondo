@@ -4,6 +4,9 @@
  * layout (RGB565/BGR555). The generated glyph table is 8x8 with a 5x7 glyph. */
 #include "raster.h"
 #include "game_console_font.h"
+#if defined(MACONDO_NATIVE_NDS) && defined(MACONDO_HAS_VIDEO)
+#include "video.h"
+#endif
 
 void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
     ConsoleCanvas canvas = console_video_canvas();
@@ -21,7 +24,11 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
      * unreadable).  Render the 5x7 glyphs on the native 256x192 output grid
      * instead and map every glyph pixel back to the source pixel the 2D
      * engine will actually sample.  The 8-pixel source advance is preserved,
-     * so existing text layouts keep their width. */
+     * so existing text layouts keep their width.  During direct 1:1 video
+     * mode, fall through to the unscaled 1:1 renderer below. */
+#ifdef MACONDO_HAS_VIDEO
+    if (!macondo_video_is_active())
+#endif
     {
         int out_width = (int)(canvas.width * 4u / 5u);
         int out_height = (int)(canvas.height * 4u / 5u);
@@ -50,7 +57,7 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
         }
         return;
     }
-#else
+#endif
     while (*s && x < (int16_t)canvas.width) {
         const unsigned char* glyph = console_font[(unsigned char)*s++ & 127];
         int start = x < 0 ? -x : 0;
@@ -70,5 +77,4 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
         }
         x = (int16_t)(x + 8);
     }
-#endif
 }

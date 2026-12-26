@@ -65,7 +65,35 @@ def _sources(config, port, build):
     ]
     if port == 'ps2':
         sources.append(port_src / 'disc.c')
+    elif port in ('android', 'psp'):
+        sources.append(port_src / 'assets.c')
+    elif port == 'xbox':
+        sources.append(common / 'assets_stdio.c')
     return sources
+
+
+def _write_psp_mpar(assets_dir: Path, psar_path: Path) -> int:
+    """Pack external PSP resources into an MPAR archive for DATA.PSAR."""
+    import struct
+    files = sorted(p for p in assets_dir.iterdir() if p.is_file()) if assets_dir.is_dir() else []
+    header_size = 8 + 32 * len(files)
+    data_offset = (header_size + 15) & ~15
+    table = bytearray(struct.pack('<4sI', b'MPAR', len(files)))
+    body = bytearray(data_offset - header_size)
+    cursor = data_offset
+    for path in files:
+        blob = path.read_bytes()
+        rel = f'ASSETS/{path.name}'.encode('ascii')
+        if len(rel) >= 24:
+            raise ValueError(f'PSP asset path too long for MPAR table: {rel!r}')
+        table.extend(struct.pack('<24sII', rel.ljust(24, b'\x00'), cursor, len(blob)))
+        body.extend(blob)
+        pad = (-len(blob)) % 16
+        if pad:
+            body.extend(b'\x00' * pad)
+        cursor += len(blob) + pad
+    psar_path.write_bytes(bytes(table) + bytes(body))
+    return len(files)
 
 
 def _flags(config, port, build, extra=()):
@@ -259,9 +287,13 @@ def build_psp(config, source, pcode, output, run, error, prepare):
     _require(root / 'psp' / 'sdk' / 'lib' / 'libpspgu.a', 'PSP GU library', 'pspdev', error)
 
     build = config.root / 'build/exports/psp-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, raw_title = prepare(config, 'psp', source, pcode, build)
     flags = _flags(config, 'psp', build, [
         '-D_PSP_FW_VERSION=660', '-G0',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
         '-I' + str(root / 'psp' / 'sdk' / 'include'),
     ])
     env = os.environ.copy()
@@ -292,9 +324,12 @@ def build_psp(config, source, pcode, output, run, error, prepare):
     title = re.sub(r'[^ -~]', '_', (raw_title or 'Macondo'))[:52] or 'Macondo'
     sfo = build / 'PARAM.SFO'
     pbp = build / 'EBOOT.PBP'
+    psar = build / 'DATA.PSAR'
+    psar_count = _write_psp_mpar(build / 'disc' / 'ASSETS', psar)
+    psar_arg = str(psar) if psar_count else 'NULL'
     run([str(mksfo), title, str(sfo)], config.root, env)
     run([str(pack), str(pbp), str(sfo), 'NULL', 'NULL', 'NULL', 'NULL',
-         'NULL', str(stripped), 'NULL'], config.root, env)
+         'NULL', str(stripped), psar_arg], config.root, env)
 
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(elf.read_bytes(), 'psp')
@@ -370,12 +405,16 @@ def build_xbox(config, source, pcode, output, run, error, prepare):
     make = msys_make if msys_make.is_file() else _tool(config, 'make', 'make', 'GNU make')
 
     build = config.root / 'build/exports/xbox-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, raw_title = prepare(config, 'xbox', source, pcode, build)
     project = build / 'nxdk-project'
     project.mkdir(parents=True, exist_ok=True)
     sources = _sources(config, 'xbox', build)
-    cflags = [flag.replace('\\', '/') for flag in _flags(config, 'xbox', build)
-              if not flag.startswith('-std=')]
+    cflags = [flag.replace('\\', '/') for flag in _flags(config, 'xbox', build, [
+        '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
+    ]) if not flag.startswith('-std=')]
     cflags = ['-O3' if flag == '-O2' else flag for flag in cflags] + ['-fno-math-errno']
     title = re.sub(r'[^ -~]', '_', (raw_title or 'Macondo'))[:40] or 'Macondo'
     relative_sources = ['$(CURDIR)/' + os.path.relpath(p, project).replace('\\', '/') for p in sources]
@@ -426,7 +465,18 @@ def build_xbox(config, source, pcode, output, run, error, prepare):
             raise error(f'xbox: nxdk did not produce {xbe}')
         from console_binary import validate_native_console_artifact
         validate_native_console_artifact(xbe.read_bytes(), 'xbox')
+        assets_src = build / 'disc' / 'ASSETS'
+        if assets_src.is_dir():
+            xbe_assets = xbe.parent / 'ASSETS'
+            if xbe_assets.exists():
+                shutil.rmtree(xbe_assets)
+            shutil.copytree(assets_src, xbe_assets)
         _publish(config, xbe, output, info['suffix'], error)
+        if assets_src.is_dir():
+            out_assets = output.parent / 'ASSETS'
+            if out_assets.exists():
+                shutil.rmtree(out_assets)
+            shutil.copytree(assets_src, out_assets)
         _write_xiso(config, xbe, output)
     finally:
         _clean_xbox_objects(sources, build)
@@ -517,9 +567,13 @@ def build_android(config, source, pcode, output, run, error, prepare):
     _require(platform / 'android.jar', 'Android platform', 'android_sdk', error)
 
     build = config.root / 'build/exports/android-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, raw_title = prepare(config, 'android', source, pcode, build)
     flags = _flags(config, 'android', build, [
         '--target=aarch64-linux-android24', '-fPIC', '-DANDROID',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
         '-I' + str(ndk / 'sources/android/native_app_glue'),
     ])
     sources = _sources(config, 'android', build)
@@ -546,6 +600,12 @@ def build_android(config, source, pcode, output, run, error, prepare):
     ], config.root)
     with zipfile.ZipFile(unsigned, 'a', compression=zipfile.ZIP_DEFLATED) as archive:
         archive.write(so, 'lib/arm64-v8a/libmacondo.so')
+        assets_dir = build / 'disc' / 'ASSETS'
+        if assets_dir.is_dir():
+            for asset_file in sorted(p for p in assets_dir.iterdir() if p.is_file()):
+                # Store uncompressed so AAsset_seek/AAsset_read stream directly.
+                archive.write(asset_file, f'assets/ASSETS/{asset_file.name}',
+                              compress_type=zipfile.ZIP_STORED)
 
     aligned = build / 'macondo-aligned.apk'
     if zipalign.is_file():

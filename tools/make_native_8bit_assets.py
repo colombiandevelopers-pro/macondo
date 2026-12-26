@@ -2520,7 +2520,16 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             lines.append('#define maco_maps maco_level_maps')
             lines.append('#endif')
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
-            lines.append('#define maco_unpack_rom()')
+            unpack_lines = []
+            for image_id in range(len(unique_maps)):
+                if compress_maps and image_id in map_lz:
+                    unpack_lines.append(
+                        f'    maco_lz_expand(maco_map_{image_id}_lz, maco_map_{image_id}_chunks, '
+                        f'MACO_MAP_{image_id}_CHUNKS, maco_map_{image_id});')
+            if unpack_lines:
+                lines += ['static void maco_unpack_rom(void) {', *unpack_lines, '}']
+            else:
+                lines.append('#define maco_unpack_rom()')
         if port == 'ngpc':
             if wide_maps:
                 lines.append('#define MACO_WIDE_MAPS 1')

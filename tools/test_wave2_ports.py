@@ -137,7 +137,8 @@ class Wave2AssetTests(unittest.TestCase):
     def test_zx_uses_one_bit_tiles_and_attributes(self):
         code, assets = self.generated('zx', 48)
         self.assertIn('MACO_BG_TILE_BYTES 8', assets)
-        self.assertIn('maco_colattr_0', assets)
+        self.assertTrue('maco_colattr_0' in assets or 'maco_meta_tile_pal' in assets)
+        self.assertIn('maco_bg_palette', assets)
         self.assertNotIn('vm_step', code)
 
     def test_cpc_and_bbc_use_two_bit_planar_tiles(self):

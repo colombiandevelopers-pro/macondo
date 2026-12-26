@@ -28,10 +28,17 @@ void console_audio_initialize(void) {
     for (unsigned i = 0; i < sizeof(loaded); i++) loaded[i] = 0;
     generation = 0;
 #if MACONDO_TARGET_PORT == 7 || defined(MACONDO_DISC_EXTERNAL_ASSETS)
+#ifdef MACONDO_NATIVE_NGAGE
+    if (!console_disc_audio_init()) {
+        ready = false;
+        return;
+    }
+#else
     if (!console_disc_audio_init()) {
         fprintf(stderr, "Cannot load external AUDIO.BIN\n");
         exit(1);
     }
+#endif
 #endif
 #ifdef MACONDO_CONSOLE_PCM
     ready = console_audio_platform_init();
@@ -46,8 +53,12 @@ void console_audio_shutdown(void) {
 #endif
     ready = false;
 #if MACONDO_TARGET_PORT == 7 || defined(MACONDO_DISC_EXTERNAL_ASSETS)
+#ifdef MACONDO_NATIVE_NGAGE
+    console_disc_audio = NULL;
+#else
     free(console_disc_audio);
     console_disc_audio = NULL;
+#endif
 #endif
 }
 void console_audio_update(void) {

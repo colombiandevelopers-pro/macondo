@@ -247,12 +247,13 @@ static void put_tile(uint8_t col, uint8_t row, uint8_t tile, uint8_t palette) {
     MARK(col, row);
 }
 
-#if MACO_MAP_OVERLAY
-#define OVERLAY_FIRST_ROW (MACO_CAM_Y / 8)
 static void put_meta_tile(uint8_t col, uint8_t row, uint8_t q) {
     uint16_t tp = maco_meta_tile_pal[q];
     put_tile(col, row, (uint8_t)tp, (uint8_t)(tp >> 8));
 }
+
+#if MACO_MAP_OVERLAY
+#define OVERLAY_FIRST_ROW (MACO_CAM_Y / 8)
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     if (tx >= 40 || ty >= 15) return 0;
     return maps[maco_platform_level & 1][(uint16_t)ty * 40u + tx];
@@ -862,8 +863,209 @@ static void x1_wait_vblank(void) {
 }
 #endif
 
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+#if defined(MACO_SAM)
+static uint8_t sam_fdc_trk, sam_fdc_sec, sam_fdc_left;
+static void sam_load_spill_assets(void) {
+    sam_fdc_trk = 70;
+    sam_fdc_sec = 1;
+    sam_fdc_left = MACO_SPILL_SECTORS;
+    __asm
+        di
+        xor a
+        out (0xe0), a
+        ld b, #20
+sam_rst_dly:
+        djnz sam_rst_dly
+sam_rst_wait:
+        in a, (0xe0)
+        bit 0, a
+        jr nz, sam_rst_wait
+        ld hl, #0x4000
+sam_seek_trk:
+        ld a, (_sam_fdc_trk)
+        out (0xe3), a
+        ld a, #0x10
+        out (0xe0), a
+        ld b, #20
+sam_sk_dly:
+        djnz sam_sk_dly
+sam_sk_wait:
+        in a, (0xe0)
+        bit 0, a
+        jr nz, sam_sk_wait
+sam_next_sec:
+        ld a, (_sam_fdc_sec)
+        out (0xe2), a
+        ld a, #0x80
+        out (0xe0), a
+        ld b, #20
+sam_rd_dly:
+        djnz sam_rd_dly
+        ld de, #510
+sam_rd_poll:
+        in a, (0xe0)
+        bit 1, a
+        jr nz, sam_rd_byte
+        bit 0, a
+        jr nz, sam_rd_poll
+        jr sam_sec_done
+sam_rd_byte:
+        in a, (0xe3)
+        ld b, a
+        ld a, d
+        or e
+        jr z, sam_rd_poll
+        ld (hl), b
+        inc hl
+        dec de
+        jr sam_rd_poll
+sam_sec_done:
+        ld a, (_sam_fdc_left)
+        dec a
+        ld (_sam_fdc_left), a
+        jr z, sam_fdc_done
+        ld a, (_sam_fdc_sec)
+        inc a
+        cp #11
+        jr c, sam_same_trk
+        ld a, #1
+        ld (_sam_fdc_sec), a
+        ld a, (_sam_fdc_trk)
+        inc a
+        ld (_sam_fdc_trk), a
+        jr sam_seek_trk
+sam_same_trk:
+        ld (_sam_fdc_sec), a
+        jr sam_next_sec
+sam_fdc_done:
+        ei
+    __endasm;
+}
+#elif defined(MACO_X1)
+static uint8_t x1_fdc_trk, x1_fdc_sec, x1_fdc_left;
+static void x1_load_spill_assets(void) {
+    x1_fdc_trk = 35;
+    x1_fdc_sec = 1;
+    x1_fdc_left = MACO_SPILL_SECTORS;
+    __asm
+        di
+        ld bc, #0x0ffc
+        ld a, #0x80
+        out (c), a
+        ld b, #60
+x1_mot_dly:
+        djnz x1_mot_dly
+        ld bc, #0x0ff8
+        xor a
+        out (c), a
+        ld b, #20
+x1_rst_dly:
+        djnz x1_rst_dly
+        ld bc, #0x0ff8
+x1_rst_wait:
+        in a, (c)
+        bit 0, a
+        jr nz, x1_rst_wait
+        ld hl, #0xa000
+x1_seek_trk:
+        ld bc, #0x0ffb
+        ld a, (_x1_fdc_trk)
+        out (c), a
+        ld bc, #0x0ff8
+        ld a, #0x18
+        out (c), a
+        ld b, #20
+x1_sk_dly:
+        djnz x1_sk_dly
+        ld bc, #0x0ff8
+x1_sk_wait:
+        in a, (c)
+        bit 0, a
+        jr nz, x1_sk_wait
+x1_next_sec:
+        ld bc, #0x0ffa
+        ld a, (_x1_fdc_sec)
+        out (c), a
+        ld bc, #0x0ff8
+        ld a, #0x80
+        out (c), a
+        ld b, #20
+x1_rd_dly:
+        djnz x1_rd_dly
+        ld de, #256
+        ld bc, #0x0ff8
+x1_rd_poll:
+        in a, (c)
+        bit 1, a
+        jr nz, x1_rd_byte
+        bit 0, a
+        jr nz, x1_rd_poll
+        jr x1_sec_done
+x1_rd_byte:
+        push bc
+        ld bc, #0x0ffb
+        in a, (c)
+        pop bc
+        push af
+        ld a, d
+        or e
+        jr z, x1_skip_byte
+        pop af
+        ld (hl), a
+        inc hl
+        dec de
+        jr x1_rd_poll
+x1_skip_byte:
+        pop af
+        jr x1_rd_poll
+x1_sec_done:
+        ld a, (_x1_fdc_left)
+        dec a
+        ld (_x1_fdc_left), a
+        jr z, x1_fdc_done
+        ld a, (_x1_fdc_sec)
+        inc a
+        cp #17
+        jr c, x1_same_trk
+        ld a, #1
+        ld (_x1_fdc_sec), a
+        ld a, (_x1_fdc_trk)
+        inc a
+        ld (_x1_fdc_trk), a
+        jr x1_seek_trk
+x1_same_trk:
+        ld (_x1_fdc_sec), a
+        jr x1_next_sec
+x1_fdc_done:
+        ld bc, #0x0ffc
+        xor a
+        out (c), a
+        ei
+    __endasm;
+}
+#endif
+#endif
+
 void plat_init(void) {
     uint16_t i;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+#if defined(MACO_SAM)
+    sam_load_spill_assets();
+#elif defined(MACO_X1)
+    x1_load_spill_assets();
+#elif defined(MACO_ZXNEXT)
+    /* Map 8 KiB page 16 (first half of NEX bank 8) into MMU3 ($6000-$7FFF). */
+    __asm
+        ld bc, #0x243b
+        ld a, #0x53
+        out (c), a
+        inc b
+        ld a, #16
+        out (c), a
+    __endasm;
+#endif
+#endif
     maco_unpack_rom();
     maco_prepare_tiles();
     loaded_level = 0xFF;

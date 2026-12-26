@@ -74,14 +74,14 @@ PROFILES = {
     'saturn':    {'width': 160, 'height': 120, 'fps': 10, 'colors': 64,  'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 20, 'mvid_version': 2},
     # N64 streams straight from memory-mapped cartridge ROM (up to 64 MiB).
     'n64':       {'width': 256, 'height': 192, 'fps': 12, 'colors': 128, 'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 24, 'mvid_version': 2},
-    'nds':       {'width': 256, 'height': 192, 'fps': 8,  'colors': 32,  'audio_rate': 8000,  'audio_bits': 4,  'max_seconds': 10,   'keyint': 16, 'mvid_version': 2},
+    'nds':       {'width': 256, 'height': 192, 'fps': 8,  'colors': 32,  'audio_rate': 8000,  'audio_bits': 4,  'max_seconds': None, 'keyint': 16, 'mvid_version': 2},
     'msdos':     {'width': 320, 'height': 240, 'fps': 15, 'colors': 256, 'audio_rate': 22050, 'audio_bits': 16, 'max_seconds': None},
-    'ngage':     {'width': 160, 'height': 120, 'fps': 10, 'colors': 32,  'audio_rate': 0,     'audio_bits': 0,  'max_seconds': 10,   'keyint': 20, 'mvid_version': 2},
+    'ngage':     {'width': 160, 'height': 120, 'fps': 10, 'colors': 32,  'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 20, 'mvid_version': 2},
     'pcfx':      {'width': 160, 'height': 120, 'fps': 10, 'colors': 64,  'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 20, 'mvid_version': 2},
-    'gp32':      {'width': 160, 'height': 120, 'fps': 10, 'colors': 64,  'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': 10,   'keyint': 20, 'mvid_version': 2},
+    'gp32':      {'width': 160, 'height': 120, 'fps': 10, 'colors': 64,  'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 20, 'mvid_version': 2},
     'pippin':    {'width': 240, 'height': 180, 'fps': 12, 'colors': 128, 'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 24, 'mvid_version': 2},
-    'fmtowns':   {'width': 240, 'height': 180, 'fps': 10, 'colors': 64,  'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 20, 'mvid_version': 2},
-    '3do':       {'width': 240, 'height': 180, 'fps': 10, 'colors': 64,  'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 20, 'mvid_version': 2},
+    'fmtowns':   {'width': 160, 'height': 120, 'fps': 10, 'colors': 64,  'audio_rate': 11025, 'audio_bits': 4,  'max_seconds': None, 'keyint': 20, 'mvid_version': 2},
+    '3do':       {'width': 128, 'height': 96, 'fps': 10, 'colors': 64,  'audio_rate': 16000, 'audio_bits': 4,  'max_seconds': None, 'keyint': 20, 'mvid_version': 2},
 }
 
 # Maximum video resolution each target accepts without downscaling.
@@ -123,7 +123,7 @@ CONSOLE_MAX_VIDEO_RES = {
 _SOFT_MPEG_ENCODE_CAP = {
     'dreamcast': (320, 240),
     'ps2':       (320, 240),
-    'ps3':       (640, 360),
+    'ps3':       (480, 272),
     'vita':      (480, 272),
     'msdos':     (320, 240),
 }
@@ -209,7 +209,7 @@ def prepare_mpeg1_for_port(source: Path, port: str) -> tuple[bytes, dict]:
             'width': src_w, 'height': src_h, 'fps': info['fps'], 'bytes': len(data),
         }
     cap_w, cap_h = (max_w, max_h)
-    if (src_w > max_w or src_h > max_h) and port in _SOFT_MPEG_ENCODE_CAP:
+    if port in _SOFT_MPEG_ENCODE_CAP:
         cap_w, cap_h = _SOFT_MPEG_ENCODE_CAP[port]
     if src_w > 0 and src_h > 0:
         if src_w <= cap_w and src_h <= cap_h:

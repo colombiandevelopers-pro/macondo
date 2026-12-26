@@ -53,6 +53,12 @@ sp_wait_b:
   move.l #__PAYLOAD_LBA__, d0
   move.l #__PAYLOAD_SECTORS__, d1
   jsr sp_read_cd
+  move.l #__ASSETS_SECTORS__, d1
+  beq.s sp_no_assets
+  movea.l #__ASSETS_SUB_ADDR__, a0
+  move.l #__ASSETS_LBA__, d0
+  jsr sp_read_cd
+sp_no_assets:
   movea.l #0xFF800F, a4
   movea.l #0xFF8003, a6
   move.b #0x4D, (a4)         ; 'M' payload loaded

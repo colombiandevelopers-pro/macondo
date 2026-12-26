@@ -28,8 +28,10 @@
 #include <memory.h>
 
 extern char *csd_devname();
+extern char *malloc();
 extern void free();
 extern int open();
+extern int read();
 extern int close();
 extern char *srqcmem();
 extern int dc_crfct();
@@ -839,3 +841,43 @@ ConsoleCanvas console_video_canvas(void) {
     c.format = CONSOLE_RGBA5551;
     return c;
 }
+
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+void *macondo_asset_alloc(unsigned size) {
+    if (!size) return NULL;
+    return (void *)malloc(size);
+}
+
+int macondo_asset_read_file(const char *path, void *buffer, unsigned size) {
+    char full[64];
+    int fd;
+    unsigned done = 0u;
+    unsigned char *dst = (unsigned char *)buffer;
+    unsigned i = 0u;
+    unsigned j = 0u;
+    const char *prefix = "/cd/";
+    if (!path || !dst) return 0;
+    if (size == 0u) return 1;
+    while (prefix[i] && i < 63u) {
+        full[i] = prefix[i];
+        i++;
+    }
+    while (path[j] && i < 63u) {
+        full[i++] = path[j++];
+    }
+    full[i] = '\0';
+    fd = open(full, 1); /* READ_ */
+    if (fd < 0) fd = open(path, 1);
+    if (fd < 0) return 0;
+    while (done < size) {
+        int got = read(fd, dst + done, (int)(size - done));
+        if (got <= 0) {
+            close(fd);
+            return 0;
+        }
+        done += (unsigned)got;
+    }
+    close(fd);
+    return 1;
+}
+#endif

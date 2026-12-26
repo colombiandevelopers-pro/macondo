@@ -65,8 +65,26 @@ void VDP_setSpriteFull(u16 index, s16 x, s16 y, u8 size, u16 attribut, u8 link);
 void VDP_setSpriteLink(u16 index, u8 link);
 void VDP_setSpritePosition(u16 index, s16 x, s16 y);
 void VDP_updateSprites(u16 num, TransferMethod tm);
+typedef enum
+{
+    HSCROLL_PLANE = 0,
+    HSCROLL_TILE = 2,
+    HSCROLL_LINE = 3
+} VDPScrollModeH;
+
+typedef enum
+{
+    VSCROLL_PLANE = 0,
+    VSCROLL_2TILE = 1
+} VDPScrollModeV;
+
 void VDP_setHorizontalScroll(VDPPlane plane, s16 value);
 void VDP_setVerticalScroll(VDPPlane plane, s16 value);
+void VDP_setHilightShadow(bool enable);
+void VDP_setWindowHPos(bool right, u16 pos);
+void VDP_setWindowVPos(bool down, u16 pos);
+void VDP_setScrollingMode(u16 hscroll, u16 vscroll);
+void VDP_setHorizontalScrollLine(VDPPlane plane, u16 line, const s16 *values, u16 len, TransferMethod tm);
 
 void PSG_reset(void);
 void PSG_setEnvelope(u8 channel, u8 value);

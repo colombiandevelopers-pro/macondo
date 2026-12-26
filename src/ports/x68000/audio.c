@@ -58,6 +58,9 @@ static void opm_init(void) {
 
 bool console_audio_platform_init(void) {
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    if (!console_disc_tones_init()) return false;
+#endif
     opm_init();
     for (unsigned i = 0; i < sizeof(loaded); i++) loaded[i] = 0;
     music_index = sfx_index = -1;

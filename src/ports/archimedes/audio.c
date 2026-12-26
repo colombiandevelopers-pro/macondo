@@ -51,6 +51,9 @@ static void stop_sfx_channel(void) { sfx_index = -1; sfx_handle = 0; silence(2);
 bool console_audio_platform_init(void) {
     unsigned i;
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    if (!console_disc_tones_init()) return false;
+#endif
     arc_sound_enable(2);
     arc_sound_configure(2);
     arc_sound_attach(1, 1);

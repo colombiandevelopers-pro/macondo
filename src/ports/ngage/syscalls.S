@@ -31,5 +31,8 @@ NG_SVC ng_eka1_executor, 0xC00076
 /* EKA1 synchronous session IPC: (session, function, args[4], status) */
 NG_SVC ng_session_send, 0xC000BF
 
+/* EKA2L1 HLE dispatch bridge (audio DSP stream); SVC 0xC10000. */
+NG_SVC ng_hle_dispatch, 0xC10000
+
 /* DebugPrint diagnostic: (TDesC8*, mode) */
 NG_SVC ng_debug_print, 0x56

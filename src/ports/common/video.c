@@ -12,6 +12,11 @@
 #include "game_console_videos.h"
 #include <stdlib.h>
 #include <string.h>
+#if defined(MACONDO_EXTERNAL_ASSET_IO)
+extern int macondo_asset_read_file(const char* path, void* buffer, unsigned size);
+extern int macondo_asset_read_range(const char* path, unsigned offset, void* buffer, unsigned size);
+extern unsigned macondo_asset_file_size(const char* path);
+#endif
 #if defined(MACONDO_NATIVE_PS2)
 #include <malloc.h>
 extern int macondo_disc_read_file(const char* path, void* buffer, unsigned size);
@@ -39,8 +44,14 @@ extern int macondo_pippin_read_range(const char* name, unsigned offset, void* bu
 #if defined(MACONDO_NATIVE_3DO)
 extern int macondo_3do_read_range(const char* name, unsigned offset, void* buffer, unsigned size);
 #endif
-#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS)
+#if defined(MACONDO_NATIVE_GP32)
+extern int macondo_gp32_read_range(const char* name, unsigned offset, void* buffer, unsigned size);
+#endif
+#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_NDS)
 #include <stdio.h>
+#endif
+#if defined(MACONDO_NATIVE_NDS)
+#include <filesystem.h>
 #endif
 
 #if !defined(MACONDO_NO_PL_MPEG) && MACONDO_TARGET_PORT != 8 && MACONDO_TARGET_PORT != 9
@@ -86,10 +97,14 @@ extern int macondo_3do_read_range(const char* name, unsigned offset, void* buffe
 #define MPEG_AUDIO_RING_MASK (MPEG_AUDIO_RING_SIZE - 1u)
 #endif
 
-#if defined(MACONDO_NATIVE_SATURN) || defined(MACONDO_N64_STREAM_VIDEO) || defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_PIPPIN) || defined(MACONDO_NATIVE_3DO)
+#if defined(MACONDO_NATIVE_SATURN) || defined(MACONDO_N64_STREAM_VIDEO) || defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_PIPPIN) || defined(MACONDO_NATIVE_3DO) || defined(MACONDO_NATIVE_GP32)
 /* Two RAM-resident ADPCM block windows (128 blocks = 32768 samples = ~2.05 s
  * each) refilled strictly on the main thread so audio ISRs never touch CD/ROM DMA. */
+#ifdef MACONDO_NATIVE_SATURN
+#define ADPCM_WIN_BLOCKS 512u
+#else
 #define ADPCM_WIN_BLOCKS 128u
+#endif
 #define ADPCM_WIN_BYTES  (ADPCM_WIN_BLOCKS * 132u)
 #define MACONDO_ADPCM_WIN_CACHE 1
 #endif
@@ -131,6 +146,8 @@ typedef struct {
     uint32_t stream_frame_cap;
     uint8_t stream_adpcm_raw[132];
     int32_t stream_adpcm_raw_idx;
+    uint32_t clock_samples;
+    uint8_t clock_override;
 #ifdef MACONDO_ADPCM_WIN_CACHE
     uint8_t adpcm_win[2][ADPCM_WIN_BYTES];
     volatile int32_t adpcm_win_base[2];
@@ -139,17 +156,19 @@ typedef struct {
     uint8_t is_stream_mvid;
     const char* path;
     int decoded_frame;
+    uint32_t mvid_frame_gen;
+    uint32_t mvid_pal_gen;
     uint32_t tick;
     uint32_t sample_pos;
     uint32_t sample_fraction;
+#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_NDS)
+    FILE* stream_fp;
+#endif
 #ifdef MACONDO_USE_PL_MPEG
     plm_t* plm;
     plm_frame_t* pending_frame;
     unsigned stream_pos;
     unsigned stream_size;
-#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS)
-    FILE* stream_fp;
-#endif
     uint16_t* mpeg_frame;
     uint32_t* mpeg_frame32;
     uint8_t mpeg_format;
@@ -176,7 +195,7 @@ static uint8_t static_frame_a[VIDEO_STATIC_MAX_W * VIDEO_STATIC_MAX_H];
 static uint8_t static_frame_b[VIDEO_STATIC_MAX_W * VIDEO_STATIC_MAX_H];
 #endif
 
-#if defined(MACONDO_NATIVE_PS2) || defined(MACONDO_NATIVE_SATURN) || defined(MACONDO_N64_STREAM_VIDEO) || defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_PIPPIN) || defined(MACONDO_NATIVE_3DO) || defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS)
+#if defined(MACONDO_EXTERNAL_ASSET_IO) || defined(MACONDO_NATIVE_PS2) || defined(MACONDO_NATIVE_SATURN) || defined(MACONDO_N64_STREAM_VIDEO) || defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_PCFX) || defined(MACONDO_NATIVE_PIPPIN) || defined(MACONDO_NATIVE_3DO) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_NDS)
 #define MACONDO_HAS_STREAM_MVID_IO 1
 #endif
 
@@ -193,6 +212,12 @@ static uint8_t is_fmt32(uint8_t format) {
 
 void macondo_video_set_direct(uint8_t enable) {
     direct_mode = enable ? 1u : 0u;
+}
+
+
+void macondo_video_set_clock_samples(uint32_t samples) {
+    state.clock_samples = samples;
+    state.clock_override = 1u;
 }
 
 void macondo_video_set_output_format(uint8_t format) {
@@ -242,6 +267,22 @@ uint32_t macondo_video_get_frame_gen(void) {
 #endif
 }
 
+uint8_t macondo_video_get_indexed_frame(const uint8_t** pixels, uint16_t* width,
+                                        uint16_t* height, const uint16_t** palette,
+                                        uint16_t* palette_count, uint32_t* frame_gen,
+                                        uint32_t* palette_gen) {
+    if (!state.active || state.is_mpeg || state.decoded_frame < 0 || !state.prev)
+        return 0u;
+    if (pixels) *pixels = state.prev;
+    if (width) *width = state.width;
+    if (height) *height = state.height;
+    if (palette) *palette = state.palette;
+    if (palette_count) *palette_count = state.palette_count;
+    if (frame_gen) *frame_gen = state.mvid_frame_gen;
+    if (palette_gen) *palette_gen = state.mvid_pal_gen;
+    return 1u;
+}
+
 static uint16_t rd16(const uint8_t* p) {
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
 }
@@ -281,12 +322,12 @@ static uint16_t encode_color(uint16_t pixel, uint8_t format) {
 
 static void free_video(void) {
     state.active = 0;
+#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_NDS)
+    if (state.stream_fp) fclose(state.stream_fp);
+#endif
 #ifdef MACONDO_USE_PL_MPEG
     state.mpeg_audio_ok = 0;
     if (state.plm) plm_destroy(state.plm);
-#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS)
-    if (state.stream_fp) fclose(state.stream_fp);
-#endif
     if (state.mpeg_frame) free(state.mpeg_frame);
     if (state.mpeg_frame32) free(state.mpeg_frame32);
 #endif
@@ -332,7 +373,9 @@ static const int16_t ima_step_table[89] = {
 
 static int mvid_read_bytes(const ConsoleVideo* entry, unsigned offset, void* dst, unsigned size) {
     if (!size) return 0;
-#if defined(MACONDO_NATIVE_PS2)
+#if defined(MACONDO_EXTERNAL_ASSET_IO)
+    return entry->path && macondo_asset_read_range(entry->path, offset, dst, size);
+#elif defined(MACONDO_NATIVE_PS2)
     return entry->path && macondo_disc_read_range(entry->path, offset, dst, size);
 #elif defined(MACONDO_NATIVE_SATURN)
     return entry->path && macondo_saturn_read_range(entry->path, offset, dst, size);
@@ -346,14 +389,12 @@ static int mvid_read_bytes(const ConsoleVideo* entry, unsigned offset, void* dst
     return entry->path && macondo_pippin_read_range(entry->path, offset, dst, size);
 #elif defined(MACONDO_NATIVE_3DO)
     return entry->path && macondo_3do_read_range(entry->path, offset, dst, size);
-#elif defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS)
-#ifdef MACONDO_USE_PL_MPEG
+#elif defined(MACONDO_NATIVE_GP32)
+    return entry->path && macondo_gp32_read_range(entry->path, offset, dst, size);
+#elif defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_NDS)
     if (!state.stream_fp) return 0;
     if (fseek(state.stream_fp, (long)offset, SEEK_SET) != 0) return 0;
     return fread(dst, 1, size, state.stream_fp) == size;
-#else
-    (void)entry; (void)offset; (void)dst; return 0;
-#endif
 #else
     (void)entry; (void)offset; (void)dst; return 0;
 #endif
@@ -695,7 +736,37 @@ static void on_mpeg_audio(plm_t* plm, plm_samples_t* samples, void* user) {
     }
 }
 
-#if defined(MACONDO_NATIVE_PS2)
+#if defined(MACONDO_EXTERNAL_ASSET_IO)
+static void asset_load_cb(plm_buffer_t* self, void* user) {
+    size_t avail, chunk;
+    (void)user;
+    if (self->discard_read_bytes) plm_buffer_discard_read_bytes(self);
+    avail = self->capacity - self->length;
+    if (!avail || state.stream_pos >= state.stream_size) {
+        if (state.stream_pos >= state.stream_size) self->has_ended = TRUE;
+        return;
+    }
+    chunk = avail;
+    if (chunk > state.stream_size - state.stream_pos)
+        chunk = state.stream_size - state.stream_pos;
+    if (!macondo_asset_read_range(state.path, state.stream_pos,
+                                  self->bytes + self->length, (unsigned)chunk)) {
+        self->has_ended = TRUE;
+        return;
+    }
+    self->length += chunk;
+    state.stream_pos += (unsigned)chunk;
+}
+static void asset_seek_cb(plm_buffer_t* self, size_t offset, void* user) {
+    (void)self; (void)user;
+    if (offset > state.stream_size) offset = state.stream_size;
+    state.stream_pos = (unsigned)offset;
+}
+static size_t asset_tell_cb(plm_buffer_t* self, void* user) {
+    (void)self; (void)user;
+    return (size_t)state.stream_pos;
+}
+#elif defined(MACONDO_NATIVE_PS2)
 static void ps2_load_cb(plm_buffer_t* self, void* user) {
     size_t avail, chunk;
     (void)user;
@@ -761,7 +832,17 @@ static uint8_t init_mpeg_video(const ConsoleVideo* entry) {
     if (entry->data && entry->size >= 4 && is_mpeg_header(entry->data)) {
         plm = plm_create_with_memory((uint8_t*)entry->data, entry->size, 0);
     } else if (entry->external && entry->path) {
-#if defined(MACONDO_NATIVE_PS2)
+#if defined(MACONDO_EXTERNAL_ASSET_IO)
+        unsigned sz = entry->size ? entry->size : macondo_asset_file_size(entry->path);
+        if (sz < 4 || !macondo_asset_read_range(entry->path, 0, magic, 4) || !is_mpeg_header(magic))
+            return 0;
+        state.path = entry->path;
+        state.stream_size = sz;
+        state.stream_pos = 0;
+        buffer = plm_buffer_create_with_callbacks(asset_load_cb, asset_seek_cb, asset_tell_cb, sz, NULL);
+        if (!buffer) return 0;
+        plm = plm_create_with_buffer(buffer, TRUE);
+#elif defined(MACONDO_NATIVE_PS2)
         unsigned sz = entry->size ? entry->size : macondo_disc_file_size(entry->path);
         if (sz < 4 || !macondo_disc_read_range(entry->path, 0, magic, 4) || !is_mpeg_header(magic))
             return 0;
@@ -867,7 +948,12 @@ static uint8_t* load_external(const ConsoleVideo* entry) {
     uint8_t* buffer = (uint8_t*)malloc(entry->size ? entry->size : 1u);
 #endif
     if (!buffer) return NULL;
-#if defined(MACONDO_NATIVE_PS2)
+#if defined(MACONDO_EXTERNAL_ASSET_IO)
+    if (!entry->path || !macondo_asset_read_file(entry->path, buffer, (unsigned)entry->size)) {
+        free(buffer);
+        return NULL;
+    }
+#elif defined(MACONDO_NATIVE_PS2)
     if (!entry->path || !macondo_disc_read_file(entry->path, buffer, (unsigned)entry->size)) {
         free(buffer);
         return NULL;
@@ -912,11 +998,20 @@ static uint8_t init_video(const ConsoleVideo* entry) {
 #ifdef MACONDO_HAS_STREAM_MVID_IO
         /* Stream external MVID chunk-by-chunk instead of allocating the whole file. */
         if (!entry->path || size < 24) return 0;
-#if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS)
-#ifdef MACONDO_USE_PL_MPEG
+#if defined(MACONDO_EXTERNAL_ASSET_IO)
+        /* Handled directly through macondo_asset_read_range(). */
+#elif defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_NATIVE_DREAMCAST) || defined(MACONDO_NATIVE_WASM) || defined(MACONDO_NATIVE_MSDOS) || defined(MACONDO_NATIVE_NDS)
+#if defined(MACONDO_NATIVE_NDS)
+        {
+            static uint8_t nitrofs_tried;
+            if (!nitrofs_tried) {
+                nitrofs_tried = 1u;
+                (void)nitroFSInit(NULL);
+            }
+        }
+#endif
         state.stream_fp = fopen(entry->path, "rb");
         if (!state.stream_fp) return 0;
-#endif
 #endif
         state.path = entry->path;
         state.size = size;
@@ -1057,6 +1152,53 @@ fail:
     return 0;
 }
 
+#if defined(MACONDO_NATIVE_3DO)
+static void m3do_fill_run(uint8_t* dst, uint8_t value, uint32_t count) {
+    uint32_t v = (uint32_t)value * 0x01010101u;
+    while (count && (((uintptr_t)dst) & 3u) != 0u) {
+        *dst++ = value;
+        count--;
+    }
+    while (count >= 16u) {
+        uint32_t* w = (uint32_t*)(void*)dst;
+        w[0] = v; w[1] = v; w[2] = v; w[3] = v;
+        dst += 16;
+        count -= 16u;
+    }
+    while (count >= 4u) {
+        *(uint32_t*)(void*)dst = v;
+        dst += 4;
+        count -= 4u;
+    }
+    while (count) {
+        *dst++ = value;
+        count--;
+    }
+}
+
+static void m3do_copy_run(uint8_t* dst, const uint8_t* src, uint32_t count) {
+    if ((((uintptr_t)dst | (uintptr_t)src) & 3u) == 0u) {
+        uint32_t* d = (uint32_t*)(void*)dst;
+        const uint32_t* s = (const uint32_t*)(const void*)src;
+        while (count >= 16u) {
+            d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3];
+            d += 4; s += 4;
+            count -= 16u;
+        }
+        while (count >= 4u) {
+            *d++ = *s++;
+            count -= 4u;
+        }
+        dst = (uint8_t*)d;
+        src = (const uint8_t*)s;
+    }
+    while (count) {
+        *dst++ = *src++;
+        count--;
+    }
+}
+#endif
+
 static int decode_single(int index, uint8_t* out, const uint8_t* previous) {
     const uint8_t* frame_bytes = NULL;
     uint32_t offset, length;
@@ -1109,6 +1251,8 @@ static int decode_single(int index, uint8_t* out, const uint8_t* previous) {
             state.palette[i] = rd16(frame_bytes + input + i * 2u);
         state.palette_count = count;
         state.palette_format = 0xff;
+        state.mvid_pal_gen++;
+        if (!state.mvid_pal_gen) state.mvid_pal_gen = 1u;
         input += (uint32_t)count * 2u;
     }
     while (written < pixels && input < length) {
@@ -1119,13 +1263,21 @@ static int decode_single(int index, uint8_t* out, const uint8_t* previous) {
             if (input >= length) return 0;
             value = frame_bytes[input++];
             if (count > pixels - written) count = pixels - written;
+#if defined(MACONDO_NATIVE_3DO)
+            m3do_fill_run(out + written, value, count);
+#else
             memset(out + written, value, count);
+#endif
             written += count;
         } else {
             uint32_t count = (uint32_t)control + 1u;
             if (count > length - input) return 0;
             if (count > pixels - written) count = pixels - written;
+#if defined(MACONDO_NATIVE_3DO)
+            m3do_copy_run(out + written, frame_bytes + input, count);
+#else
             memcpy(out + written, frame_bytes + input, count);
+#endif
             input += count;
             written += count;
         }
@@ -1153,26 +1305,37 @@ static void decode_until(int target) {
         state.decoded_frame = 0;
         state.prev = state.frame_a;
         state.scratch = state.frame_b;
+        state.mvid_frame_gen++;
+        if (!state.mvid_frame_gen) state.mvid_frame_gen = 1u;
+        state.mvid_pal_gen++;
+        if (!state.mvid_pal_gen) state.mvid_pal_gen = 1u;
     }
     if (target < state.decoded_frame) {
         state.decoded_frame = -1;
         memcpy(state.palette, state.base_palette, sizeof(state.palette));
         state.palette_count = state.base_palette_count;
         state.palette_format = 0xff;
+        state.mvid_pal_gen++;
+        if (!state.mvid_pal_gen) state.mvid_pal_gen = 1u;
         if (!decode_single(0, state.frame_a, NULL)) return;
         state.decoded_frame = 0;
         state.prev = state.frame_a;
         state.scratch = state.frame_b;
+        state.mvid_frame_gen++;
+        if (!state.mvid_frame_gen) state.mvid_frame_gen = 1u;
     }
     /* On streaming MVID targets (Saturn/N64), avoid multi-second catch-up
      * decode bursts that freeze video while the audio ISR keeps advancing:
      * jump forward to a recent keyframe when far behind, and cap decode work
      * per present so frames keep updating smoothly. */
+#if !defined(MACONDO_NATIVE_3DO)
     if (state.is_stream_mvid && target > state.decoded_frame + 12) {
         int probe;
-        int min_probe = state.decoded_frame + 1;
-        if (target - 24 > min_probe) min_probe = target - 24;
-        for (probe = target; probe >= min_probe; probe--) {
+        int low = state.decoded_frame + 1;
+        int chosen = -1;
+        int zero_candidate = -1;
+        if (target - 24 > low) low = target - 24;
+        for (probe = target; probe >= low; probe--) {
             uint32_t off = rd32(state.stream_table + (uint32_t)probe * 8u);
             uint32_t len = rd32(state.stream_table + (uint32_t)probe * 8u + 4u);
             uint8_t fl = 0;
@@ -1183,18 +1346,62 @@ static void decode_until(int target) {
                 tmp.path = state.path;
                 if (!mvid_read_bytes(&tmp, off, &fl, 1)) continue;
             }
-            if ((fl & 0x03u) == 0u && ((fl & 0x04u) || probe == 0)) {
-                if (decode_single(probe, state.scratch, state.prev)) {
-                    uint8_t* temporary = state.prev;
-                    state.prev = state.scratch;
-                    state.scratch = temporary;
-                    state.decoded_frame = probe;
-                    steps++;
-                }
+            if ((fl & 0x03u) != 0u) continue;
+            if (fl & 0x04u) {
+                /* Per-keyframe palette update: full frame + palette, safe to
+                 * decode standalone with the palette carried in the packet. */
+                chosen = probe;
                 break;
+            }
+            /* A plain full-frame keyframe is only safe when no palette update
+             * keyframe intervenes between the decoded frame and this probe.
+             * Keep scanning down to the decoded frame to verify that. */
+            if (zero_candidate < 0) zero_candidate = probe;
+        }
+        if (chosen < 0 && zero_candidate >= 0) {
+            int p2;
+            int verify_low = state.decoded_frame + 1;
+            int verified;
+            if (zero_candidate - 64 > verify_low) verify_low = zero_candidate - 64;
+            verified = (verify_low == state.decoded_frame + 1);
+            for (p2 = zero_candidate - 1; p2 >= verify_low; p2--) {
+                uint32_t off = rd32(state.stream_table + (uint32_t)p2 * 8u);
+                uint32_t len = rd32(state.stream_table + (uint32_t)p2 * 8u + 4u);
+                uint8_t fl = 0;
+                if (!len || off >= state.size) continue;
+                {
+                    ConsoleVideo tmp;
+                    memset(&tmp, 0, sizeof(tmp));
+                    tmp.path = state.path;
+                    if (!mvid_read_bytes(&tmp, off, &fl, 1)) continue;
+                }
+                if (fl & 0x04u) {
+                    /* Palette-change keyframe below the plain keyframe: use it
+                     * directly so its palette update is applied. */
+                    chosen = p2;
+                    verified = 0;
+                    break;
+                }
+            }
+            if (verified) chosen = zero_candidate;
+        }
+        /* Do not re-jump to a keyframe we have already reached: after a jump
+         * only one follow-up frame may be decoded because of the per-present
+         * cap, and re-selecting the same keyframe each present would pin
+         * playback near the keyframe instead of catching up to target. */
+        if (chosen > state.decoded_frame) {
+            if (decode_single(chosen, state.scratch, state.prev)) {
+                uint8_t* temporary = state.prev;
+                state.prev = state.scratch;
+                state.scratch = temporary;
+                state.decoded_frame = chosen;
+                state.mvid_frame_gen++;
+                if (!state.mvid_frame_gen) state.mvid_frame_gen = 1u;
+                steps++;
             }
         }
     }
+#endif
     for (index = state.decoded_frame + 1; index <= target; index++) {
         uint8_t* temporary;
         if (state.is_stream_mvid && steps >= 2) break;
@@ -1209,6 +1416,8 @@ static void decode_until(int target) {
         state.prev = state.scratch;
         state.scratch = temporary;
         state.decoded_frame = index;
+        state.mvid_frame_gen++;
+        if (!state.mvid_frame_gen) state.mvid_frame_gen = 1u;
         steps++;
     }
 }
@@ -1229,6 +1438,8 @@ void macondo_video_play(uint8_t id, uint8_t loop) {
     if (init_video(entry)) {
         state.legacy = 0;
         state.paused = 0;
+        state.clock_override = 0;
+        state.clock_samples = 0;
         state.loop = loop ? 1 : 0;
 #ifdef MACONDO_USE_PL_MPEG
         if (state.is_mpeg && state.plm) plm_set_loop(state.plm, state.loop ? TRUE : FALSE);
@@ -1353,8 +1564,9 @@ void macondo_video_update(ConsoleCanvas canvas, uint8_t id) {
         if (state.decoded_frame < 0) decode_until(0);
         frame = state.decoded_frame < 0 ? 0u : (unsigned)state.decoded_frame;
     } else if (state.audio_samples && state.audio_rate && state.mvid_audio_started) {
-        frame = (unsigned)((state.sample_pos / state.audio_rate) * state.fps +
-                           ((state.sample_pos % state.audio_rate) * state.fps) / state.audio_rate);
+        uint32_t clock_pos = state.clock_override ? state.clock_samples : state.sample_pos;
+        frame = (unsigned)((clock_pos / state.audio_rate) * state.fps +
+                           ((clock_pos % state.audio_rate) * state.fps) / state.audio_rate);
         if (state.loop) frame %= state.frame_count;
         else if (frame >= state.frame_count) { free_video(); return; }
     } else {
@@ -1366,6 +1578,7 @@ void macondo_video_update(ConsoleCanvas canvas, uint8_t id) {
     }
     decode_until((int)frame);
     if (state.decoded_frame < 0) return;
+    if (direct_mode) return;
     if (state.palette_format != format) {
         unsigned i;
         for (i = 0; i < state.palette_count; i++)
@@ -1391,7 +1604,7 @@ void macondo_video_update(ConsoleCanvas canvas, uint8_t id) {
                     for (x = 0; x < pairs; x++) {
                         uint16_t c0 = pal[src[x * 2u]];
                         uint16_t c1 = pal[src[x * 2u + 1u]];
-#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__) || defined(__BIG_ENDIAN) || defined(__BIG_ENDIAN__) || defined(__ARMEB__)
                         dst32[x] = ((uint32_t)c0 << 16) | c1;
 #else
                         dst32[x] = (uint32_t)c0 | ((uint32_t)c1 << 16);

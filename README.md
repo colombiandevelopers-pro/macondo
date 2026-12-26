@@ -70,7 +70,7 @@ Entity counts are the AOT profiles used by the repository; the exporter prints t
 | Xbox | `xbox` | `.xbe` + `.iso` | 64 | Experimental | nxdk/SDL2, 640×480 output, queued PCM, controller input, `E:\UDATA` saves; xemu boots the companion `.iso` |
 | Android | `android`, `apk` | `.apk` | 64 | Experimental | NativeActivity, EGL/GLES2, OpenSL ES, key/gamepad/touch input, arm64-v8a debug APK, app-private saves |
 | Dreamcast | `dreamcast` | `.elf`, `.cdi` | 32 | Experimental | 320×240, 8 PCM voices, VMU 2048 B |
-| Saturn | `saturn` | `.cue` / `.iso` | 16 | Experimental | 320×240, 8 PCM voices, BRAM 2048 B |
+| Saturn | `saturn` | `.cue` / `.iso` | 16 | Experimental | 320×240, 8 PCM voices, BRAM 2048 B; ISO contains external `ASSETS/` (`GRAPHICS.BIN`, `AUDIO.BIN`) and video files outside `A.BIN` |
 | Nintendo 64 | `n64` | `.z64`, `.elf` | 16 | Experimental | 320×240, 8 PCM voices, EEPROM 512 B |
 | Atari Jaguar | `jaguar` | `.cof` | 32 | Experimental | 320×240, `.m8t` synthesis, EEPROM 128 B (AOT keeps records in RAM) |
 | Neo Geo AES/MVS | `neogeo` | `.zip` + XML | 16 | Experimental | 320×224, ADPCM-A + Z80, BRAM 512 B, MAME software-list XML |
@@ -427,7 +427,7 @@ with FFmpeg and embedded as PCM. See
 [DEVKIT_PORTS.md](src/ports/DEVKIT_PORTS.md) for GameCube, Wii, NDS, 3DS and
 Switch (note: NDS saves are currently disabled, values stay in RAM) and
 [NEXT_PORTS.md](documentation/NEXT_PORTS.md) for PS2, PSP, Xbox and Android
-(PS2 exports a CD/DVD `.iso` with external `ASSETS/` and embeds only its `audsrv.irx` audio driver in `BOOT.ELF`; Xbox also writes a
+(PS2 exports a CD/DVD `.iso` with external `ASSETS/` and embeds only its `audsrv.irx` audio driver in `BOOT.ELF`; Saturn stores `GRAPHICS.BIN`/`AUDIO.BIN` in `ASSETS/` and videos as separate files on its ISO outside `A.BIN`; Xbox also writes a
 companion `.iso` for xemu; Android builds an arm64-v8a APK).
 
 ## New experimental console ports

@@ -325,3 +325,35 @@ void SYS_doVBlankProcess(void)
     while (!(VDP_STATUS & VDP_VBLANK_FLAG))
         ;
 }
+
+void VDP_setHilightShadow(bool enable)
+{
+    vdp_reg(0x0C, enable ? 0x89 : 0x81);
+}
+
+void VDP_setWindowHPos(bool right, u16 pos)
+{
+    vdp_reg(0x11, (u8)((right ? 0x80u : 0x00u) | (pos & 0x1Fu)));
+}
+
+void VDP_setWindowVPos(bool down, u16 pos)
+{
+    vdp_reg(0x12, (u8)((down ? 0x80u : 0x00u) | (pos & 0x1Fu)));
+}
+
+void VDP_setScrollingMode(u16 hscroll, u16 vscroll)
+{
+    vdp_reg(0x0B, (u8)(((vscroll & 1u) << 2) | (hscroll & 3u)));
+}
+
+void VDP_setHorizontalScrollLine(VDPPlane plane, u16 line, const s16 *values, u16 len, TransferMethod tm)
+{
+    u16 i;
+    (void)tm;
+    if (!values) return;
+    for (i = 0; i < len; i++) {
+        u16 addr = (u16)(hscroll_table + ((line + i) << 2) + (plane == BG_B ? 2u : 0u));
+        vdp_vram_address(addr);
+        VDP_DATA = (u16)values[i];
+    }
+}

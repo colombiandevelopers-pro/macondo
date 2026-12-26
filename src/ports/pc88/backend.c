@@ -76,6 +76,181 @@ static uint16_t frame_clock;
 static TextCache text_cache[16];
 static uint8_t text_seq;
 
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+#include "pc88_spill_info.h"
+
+/* Patched in the .d88 logical code stream by build_pc88_d88():
+ * [0]=0xCAFE, [1]=0x8801, [2]=tones_lba, [3]=gfx_lba. */
+static volatile uint16_t pc88_disk_desc[4] = { 0xCAFEu, 0x8801u, 0u, 0u };
+static uint8_t pc88_sec_buf[256];
+static uint16_t pc88_sec_cached = 0xFFFFu;
+static uint16_t pc88_fd_dst;
+static uint8_t pc88_fd_trk, pc88_fd_sec;
+static uint8_t pc88_tmp_img[192];
+static uint8_t pc88_row_cells[40];
+static uint8_t pc88_row_buf[80];
+static uint8_t pc88_tmp_val;
+
+static void pc88_read_sector_hw(void) __naked {
+    __asm
+        di
+        push bc
+        push de
+        push hl
+        ld hl,(_pc88_fd_dst)
+        ld a,(_pc88_fd_trk)
+        ld d,a
+        ld a,(_pc88_fd_sec)
+        ld e,a
+        ld a,0x02
+        call pc88_fd_cmd
+        ld a,1
+        call pc88_fd_send
+        xor a
+        call pc88_fd_send
+        ld a,d
+        call pc88_fd_send
+        ld a,e
+        call pc88_fd_send
+        ld a,0x12
+        call pc88_fd_cmd
+        ld b,128
+pc88_fd_rx:
+        ld a,0x0B
+        out (0xFF),a
+pc88_fd_w1:
+        in a,(0xFE)
+        rrca
+        jr nc,pc88_fd_w1
+        ld a,0x0A
+        out (0xFF),a
+        in a,(0xFC)
+        ld (hl),a
+        inc hl
+        ld a,0x0D
+        out (0xFF),a
+pc88_fd_w2:
+        in a,(0xFE)
+        rrca
+        jr c,pc88_fd_w2
+        in a,(0xFC)
+        ld (hl),a
+        inc hl
+        ld a,0x0C
+        out (0xFF),a
+        djnz pc88_fd_rx
+        pop hl
+        pop de
+        pop bc
+        ret
+
+pc88_fd_cmd:
+        push af
+        ld a,0x0F
+        out (0xFF),a
+pc88_fd_cw:
+        in a,(0xFE)
+        bit 1,a
+        jr z,pc88_fd_cw
+        ld a,0x0E
+        out (0xFF),a
+        jr pc88_fd_sd
+pc88_fd_send:
+        push af
+pc88_fd_sw:
+        in a,(0xFE)
+        bit 1,a
+        jr z,pc88_fd_sw
+pc88_fd_sd:
+        pop af
+        out (0xFD),a
+        ld a,0x09
+        out (0xFF),a
+pc88_fd_aw1:
+        in a,(0xFE)
+        bit 2,a
+        jr z,pc88_fd_aw1
+        ld a,0x08
+        out (0xFF),a
+pc88_fd_aw2:
+        in a,(0xFE)
+        bit 2,a
+        jr nz,pc88_fd_aw2
+        ret
+    __endasm;
+}
+
+static void pc88_read_lba(uint16_t lba, uint8_t *dst) {
+    pc88_fd_trk = (uint8_t)(lba >> 4);
+    pc88_fd_sec = (uint8_t)((lba & 15u) + 1u);
+    pc88_fd_dst = (uint16_t)dst;
+    pc88_read_sector_hw();
+}
+
+static void pc88_read_blob(uint16_t base_lba, uint32_t off, uint8_t *dst, uint16_t len) {
+    uint16_t done = 0;
+    while (done < len) {
+        uint32_t cur = off + done;
+        uint16_t lba = (uint16_t)(base_lba + (uint16_t)(cur >> 8));
+        uint16_t soff = (uint16_t)(cur & 0xFFu);
+        uint16_t chunk = (uint16_t)(256u - soff);
+        uint16_t i;
+        if (chunk > (uint16_t)(len - done)) chunk = (uint16_t)(len - done);
+        if (pc88_sec_cached != lba) {
+            pc88_read_lba(lba, pc88_sec_buf);
+            pc88_sec_cached = lba;
+        }
+        for (i = 0; i < chunk; i++) dst[done + i] = pc88_sec_buf[soff + i];
+        done = (uint16_t)(done + chunk);
+    }
+}
+
+static void pc88_gfx_read(uint32_t off, uint8_t *dst, uint16_t len) {
+    uint16_t i;
+    if (off + (uint32_t)len <= (uint32_t)PC88_GFX_RAM_BYTES) {
+        const uint8_t *src = (const uint8_t *)(PC88_GFX_RAM_BASE + (uint16_t)off);
+        for (i = 0; i < len; i++) dst[i] = src[i];
+        return;
+    }
+    pc88_read_blob(pc88_disk_desc[3], off, dst, len);
+}
+
+static uint8_t pc88_gfx_cache_loaded;
+
+static void pc88_load_gfx_cache(void) {
+    uint16_t left = PC88_GFX_RAM_BYTES;
+    uint16_t lba = pc88_disk_desc[3];
+    uint16_t dst = PC88_GFX_RAM_BASE;
+    if (pc88_gfx_cache_loaded || !left) return;
+    while (left >= 256u) {
+        pc88_read_lba(lba++, (uint8_t *)dst);
+        dst = (uint16_t)(dst + 256u);
+        left = (uint16_t)(left - 256u);
+    }
+    if (left) {
+        uint16_t i;
+        pc88_read_lba(lba, pc88_sec_buf);
+        pc88_sec_cached = lba;
+        for (i = 0; i < left; i++) ((uint8_t *)dst)[i] = pc88_sec_buf[i];
+    }
+    pc88_gfx_cache_loaded = 1;
+}
+
+void *macondo_asset_alloc(unsigned size) {
+    if (!size || size > PC88_TONES_MAX_BYTES) return NULL;
+    return (void *)PC88_TONES_RAM_BASE;
+}
+
+int macondo_asset_read_file(const char *path, void *buffer, unsigned size) {
+    (void)path;
+    if (!buffer) return 0;
+    if (!size) return 1;
+    MAINRAM = 0;
+    pc88_read_blob(pc88_disk_desc[2], 0u, (uint8_t *)buffer, (uint16_t)size);
+    return 1;
+}
+#endif
+
 static void invalidate_text_cache(void) {
     uint8_t i;
     for (i = 0; i < 16; i++) text_cache[i].valid = 0;
@@ -512,13 +687,42 @@ static uint8_t sky_plane_byte(uint8_t plane) {
 }
 
 static void restore_map_rect_plane(uint8_t plane, const Rect *r) {
-    const uint8_t *cells = pc88_map_cells[map_level];
     uint8_t xb0 = (uint8_t)(r->x0 >> 3);
     uint8_t xb1 = (uint8_t)((r->x1 - 1u) >> 3);
     uint8_t sky = sky_plane_byte(plane);
     uint16_t off = (uint16_t)plane * 64u;
     uint8_t y = r->y0;
     volatile uint8_t *dst = VRAM + (uint16_t)y * 80u;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    uint8_t cached_ty = 0xFFu;
+    if (y >= r->y1) return;
+    do {
+        uint16_t my = (uint16_t)y + PC88_VIEW_Y;
+        uint8_t ty = (uint8_t)(my >> 4);
+        uint16_t tr = (my & 15u) * 4u;
+        uint8_t bx;
+        MAINRAM = 0;
+        if (ty != cached_ty) {
+            pc88_gfx_read(pc88_map_off[map_level] + (uint32_t)ty * 40u, pc88_row_cells, 40u);
+            cached_ty = ty;
+        }
+        for (bx = xb0; bx <= xb1; bx++) {
+            uint8_t slot = pc88_row_cells[bx >> 1];
+            uint32_t ioff;
+            if (slot && (ioff = pc88_image_off[slot - 1u]) != 0xFFFFFFFFu) {
+                pc88_gfx_read(ioff + off + tr + (uint16_t)(bx & 1u) * 2u + 1u, &pc88_tmp_val, 1u);
+                pc88_row_buf[bx] = pc88_tmp_val;
+            } else {
+                pc88_row_buf[bx] = sky;
+            }
+        }
+        select_plane(plane);
+        for (bx = xb0; bx <= xb1; bx++) dst[bx] = pc88_row_buf[bx];
+        dst += 80;
+        y++;
+    } while (y < r->y1);
+#else
+    const uint8_t *cells = pc88_map_cells[map_level];
     if (y >= r->y1) return;
     do {
         uint16_t my = (uint16_t)y + PC88_VIEW_Y;
@@ -539,6 +743,7 @@ static void restore_map_rect_plane(uint8_t plane, const Rect *r) {
         dst += 80;
         y++;
     } while (y < r->y1);
+#endif
 }
 
 static void clear_rect_plane(const Rect *r) {
@@ -602,6 +807,44 @@ static void prepare_frame(void) {
 }
 
 static void draw_map_full(uint8_t level) {
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    uint8_t plane;
+    for (plane = 0; plane < 3; plane++) {
+        uint16_t plane_off = (uint16_t)plane * 64u;
+        uint8_t ty, tx;
+        select_plane(plane);
+        pc88_fill_value = (CONSOLE_PC88_SKY_COLOR & (1u << plane)) ? 0xFFu : 0x00u;
+        fill_plane();
+        for (ty = 2; ty <= 14; ty++) {
+            uint8_t tr_start = (ty == 2u) ? 8u : 0u;
+            uint16_t base_y = (uint16_t)ty * 16u + tr_start - (uint16_t)PC88_VIEW_Y;
+            MAINRAM = 0;
+            pc88_gfx_read(pc88_map_off[level] + (uint32_t)ty * 40u, pc88_row_cells, 40u);
+            for (tx = 0; tx < 40; tx++) {
+                uint8_t slot = pc88_row_cells[tx];
+                uint32_t ioff;
+                volatile uint8_t *dst;
+                uint8_t tr;
+                if (!slot) continue;
+                MAINRAM = 0;
+                ioff = pc88_image_off[slot - 1u];
+                if (ioff == 0xFFFFFFFFu) continue;
+                pc88_gfx_read(ioff + plane_off, pc88_tmp_img, 64u);
+                select_plane(plane);
+                dst = VRAM + base_y * 80u + (uint16_t)tx * 2u;
+                tr = tr_start;
+                do {
+                    const uint8_t *s = pc88_tmp_img + (uint16_t)tr * 4u;
+                    dst[0] = s[1];
+                    dst[1] = s[3];
+                    dst += 80;
+                    tr++;
+                } while (tr < 16u);
+            }
+        }
+    }
+    MAINRAM = 0;
+#else
     const uint8_t *cells = pc88_map_cells[level];
     uint8_t plane;
     for (plane = 0; plane < 3; plane++) {
@@ -635,6 +878,7 @@ static void draw_map_full(uint8_t level) {
         }
     }
     MAINRAM = 0;
+#endif
 }
 
 void console_video_init(void) {
@@ -651,6 +895,9 @@ void console_video_init(void) {
     frame_clock = 0;
     invalidate_text_cache();
     MAINRAM = 0;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    pc88_load_gfx_cache();
+#endif
 }
 
 void console_video_shutdown(void) {
@@ -700,6 +947,13 @@ void console_video_image(const ConsoleImage *image, uint16_t sx, uint16_t sy,
         uint8_t shift = (uint8_t)((uint16_t)x & 7u);
         uint16_t byte_x = (uint16_t)((uint16_t)x >> 3);
         uint16_t dst = (uint16_t)(VRAM + (uint16_t)y * 80u + byte_x);
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+        uint16_t idx = (uint16_t)(image - console_images);
+        if (idx >= CONSOLE_IMAGE_COUNT || pc88_image_off[idx] == 0xFFFFFFFFu) return;
+        MAINRAM = 0;
+        pc88_gfx_read(pc88_image_off[idx], pc88_tmp_img, 192u);
+        data = pc88_tmp_img;
+#endif
         for (plane = 0; plane < 3; plane++) {
             select_plane(plane);
             pc88_blit_src = data + (uint16_t)plane * 64u;
@@ -711,6 +965,47 @@ void console_video_image(const ConsoleImage *image, uint16_t sx, uint16_t sy,
         MAINRAM = 0;
         return;
     }
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    {
+        uint16_t idx = (uint16_t)(image - console_images);
+        uint32_t base_off;
+        uint16_t row_bytes = (uint16_t)(stride * 2u);
+        if (idx >= CONSOLE_IMAGE_COUNT || row_bytes > sizeof(pc88_row_buf)) return;
+        base_off = pc88_image_off[idx];
+        if (base_off == 0xFFFFFFFFu) return;
+        for (plane = 0; plane < 3; plane++) {
+            uint32_t plane_off = base_off + (uint32_t)plane * plane_size;
+            uint16_t dy;
+            for (dy = 0; dy < height; dy++) {
+                uint16_t py = (flip & 2u) ? (uint16_t)(height - 1u - dy) : dy;
+                int16_t out_y = y + (int16_t)dy;
+                uint16_t dx;
+                if (out_y < 0 || out_y >= PC88_H) continue;
+                MAINRAM = 0;
+                pc88_gfx_read(plane_off + (uint32_t)(sy + py) * row_bytes, pc88_row_buf, row_bytes);
+                select_plane(plane);
+                for (dx = 0; dx < width; dx++) {
+                    uint16_t px = (flip & 1u) ? (uint16_t)(width - 1u - dx) : dx;
+                    uint16_t src_x = sx + px;
+                    uint16_t sxbyte = (src_x >> 3) * 2u;
+                    uint8_t sbit = (uint8_t)(7u - (src_x & 7u));
+                    int16_t out_x = x + (int16_t)dx;
+                    uint8_t dbit, mask;
+                    volatile uint8_t *d;
+                    if (out_x < 0 || out_x >= PC88_W) continue;
+                    if (!(pc88_row_buf[sxbyte] & (1u << sbit))) continue;
+                    dbit = (uint8_t)(7u - ((uint16_t)out_x & 7u));
+                    mask = (uint8_t)(1u << dbit);
+                    d = VRAM + (uint16_t)out_y * 80u + ((uint16_t)out_x >> 3);
+                    if (pc88_row_buf[sxbyte + 1u] & (1u << sbit)) *d |= mask;
+                    else *d &= (uint8_t)~mask;
+                }
+            }
+        }
+        MAINRAM = 0;
+        return;
+    }
+#endif
     for (plane = 0; plane < 3; plane++) {
         const uint8_t *src_plane = data + (uint16_t)plane * plane_size;
         uint16_t dy;

@@ -12,7 +12,7 @@
 
 #if VIDEO_MODE
 #define VID_MAIN 10
-ASSET video VID_MAIN "OVERGROWN - Blender Feature Film (Teaser).mp4";
+ASSET video VID_MAIN "overgrown_blender.mp4";
 // 0 = stopped, 1 = playing, 2 = paused
 int video_state = 0;
 

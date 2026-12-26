@@ -25,7 +25,7 @@
 #define ANDROID_H 240
 #define ANDROID_AUDIO_RATE 44100
 #define ANDROID_AUDIO_FRAMES 1024
-#define ANDROID_AUDIO_BUFFERS 3
+#define ANDROID_AUDIO_BUFFERS 4
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "Macondo", __VA_ARGS__)
 
 static uint16_t frame_pixels[ANDROID_W * ANDROID_H];
@@ -162,7 +162,7 @@ static void shutdown_egl(void) {
 static void sl_buffer_queue_callback(SLAndroidSimpleBufferQueueItf queue_itf, void *context) {
     (void)queue_itf;
     (void)context;
-    released_buffers++;
+    __atomic_fetch_add(&released_buffers, 1, __ATOMIC_RELEASE);
 }
 
 bool console_audio_platform_init(void) {
@@ -175,26 +175,40 @@ bool console_audio_platform_init(void) {
         SL_BYTEORDER_LITTLEENDIAN,
     };
     SLDataSource source = {&locator, &format};
-    SLDataLocator_OutputMix sink_locator = {SL_DATALOCATOR_OUTPUTMIX, output_mix_object};
-    SLDataSink sink = {&sink_locator, NULL};
     const SLInterfaceID ids[] = {SL_IID_ANDROIDSIMPLEBUFFERQUEUE, SL_IID_VOLUME};
     const SLboolean required[] = {SL_BOOLEAN_TRUE, SL_BOOLEAN_FALSE};
-    if (slCreateEngine(&engine_object, 0, NULL, 0, NULL, NULL) != SL_RESULT_SUCCESS) return false;
-    if ((*engine_object)->Realize(engine_object, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
-    if ((*engine_object)->GetInterface(engine_object, SL_IID_ENGINE, &engine) != SL_RESULT_SUCCESS) return false;
-    if ((*engine)->CreateOutputMix(engine, &output_mix_object, 0, NULL, NULL) != SL_RESULT_SUCCESS) return false;
-    if ((*output_mix_object)->Realize(output_mix_object, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
-    if ((*engine)->CreateAudioPlayer(engine, &player_object, &source, &sink, 2, ids, required) != SL_RESULT_SUCCESS) return false;
-    if ((*player_object)->Realize(player_object, SL_BOOLEAN_FALSE) != SL_RESULT_SUCCESS) return false;
-    if ((*player_object)->GetInterface(player_object, SL_IID_PLAY, &player) != SL_RESULT_SUCCESS) return false;
-    if ((*player_object)->GetInterface(player_object, SL_IID_ANDROIDSIMPLEBUFFERQUEUE, &queue) != SL_RESULT_SUCCESS) return false;
-    if ((*queue)->RegisterCallback(queue, sl_buffer_queue_callback, NULL) != SL_RESULT_SUCCESS) return false;
+    SLresult rc;
+    rc = slCreateEngine(&engine_object, 0, NULL, 0, NULL, NULL);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("slCreateEngine failed: %d", (int)rc); return false; }
+    rc = (*engine_object)->Realize(engine_object, SL_BOOLEAN_FALSE);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("engine Realize failed: %d", (int)rc); return false; }
+    rc = (*engine_object)->GetInterface(engine_object, SL_IID_ENGINE, &engine);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("engine GetInterface failed: %d", (int)rc); return false; }
+    rc = (*engine)->CreateOutputMix(engine, &output_mix_object, 0, NULL, NULL);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("CreateOutputMix failed: %d", (int)rc); return false; }
+    rc = (*output_mix_object)->Realize(output_mix_object, SL_BOOLEAN_FALSE);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("outputMix Realize failed: %d", (int)rc); return false; }
+    /* Build sink_locator after CreateOutputMix so outputMix is non-NULL. */
+    SLDataLocator_OutputMix sink_locator = {SL_DATALOCATOR_OUTPUTMIX, output_mix_object};
+    SLDataSink sink = {&sink_locator, NULL};
+    rc = (*engine)->CreateAudioPlayer(engine, &player_object, &source, &sink, 2, ids, required);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("CreateAudioPlayer failed: %d", (int)rc); return false; }
+    rc = (*player_object)->Realize(player_object, SL_BOOLEAN_FALSE);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("player Realize failed: %d", (int)rc); return false; }
+    rc = (*player_object)->GetInterface(player_object, SL_IID_PLAY, &player);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("player GetInterface PLAY failed: %d", (int)rc); return false; }
+    rc = (*player_object)->GetInterface(player_object, SL_IID_ANDROIDSIMPLEBUFFERQUEUE, &queue);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("player GetInterface BQ failed: %d", (int)rc); return false; }
+    rc = (*queue)->RegisterCallback(queue, sl_buffer_queue_callback, NULL);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("queue RegisterCallback failed: %d", (int)rc); return false; }
     memset(audio_buffers, 0, sizeof(audio_buffers));
-    released_buffers = 0;
+    __atomic_store_n(&released_buffers, ANDROID_AUDIO_BUFFERS, __ATOMIC_RELEASE);
     next_buffer = 0;
     audio_ready = true;
     for (int i = 0; i < ANDROID_AUDIO_BUFFERS; i++) console_audio_platform_pump();
-    (*player)->SetPlayState(player, SL_PLAYSTATE_PLAYING);
+    rc = (*player)->SetPlayState(player, SL_PLAYSTATE_PLAYING);
+    if (rc != SL_RESULT_SUCCESS) { LOGI("SetPlayState PLAYING failed: %d", (int)rc); return false; }
+    LOGI("OpenSL ES audio ready (%d Hz, %d bufs)", ANDROID_AUDIO_RATE, ANDROID_AUDIO_BUFFERS);
     return true;
 }
 
@@ -210,8 +224,8 @@ void console_audio_platform_shutdown(void) {
 
 void console_audio_platform_pump(void) {
     if (!audio_ready) return;
-    while (released_buffers > 0) {
-        released_buffers--;
+    while (__atomic_load_n(&released_buffers, __ATOMIC_ACQUIRE) > 0) {
+        __atomic_fetch_sub(&released_buffers, 1, __ATOMIC_RELAXED);
         int16_t *buffer = audio_buffers[next_buffer];
         next_buffer = (next_buffer + 1) % ANDROID_AUDIO_BUFFERS;
         console_audio_mix(buffer, ANDROID_AUDIO_FRAMES, ANDROID_AUDIO_RATE);

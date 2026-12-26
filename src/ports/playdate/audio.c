@@ -65,6 +65,9 @@ static int playdate_audio_callback(void *context, int16_t *left,
 bool console_audio_platform_init(void) {
     int i;
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    if (!console_disc_tones_init()) return false;
+#endif
     tone_source = NULL;
     music_hz = sfx_hz = 0;
     music_phase = sfx_phase = 0;

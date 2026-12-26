@@ -23,8 +23,11 @@ def _entry(name, directory, load, exec_addr, length, start):
     ))
 
 
-def make_ssd(path, binary, load=0x1900, exec_addr=None):
-    """Write a 100 KiB single-sided DFS image containing GAME and !BOOT."""
+def make_ssd(path, binary, load=0x1900, exec_addr=None, extra_files=()):
+    """Write a 100 KiB single-sided DFS image containing GAME, !BOOT, and optional extra files.
+
+    Each item in ``extra_files`` is ``(name, payload, load_addr, exec_addr)``.
+    """
     path = Path(path)
     exec_addr = load if exec_addr is None else exec_addr
     sectors = 400
@@ -32,11 +35,12 @@ def make_ssd(path, binary, load=0x1900, exec_addr=None):
     title = b'MACONDO GAME'
     boot = b'*RUN GAME\r'
 
+    entries = [('GAME', binary, load, exec_addr), ('!BOOT', boot, 0, 0), *extra_files]
+    if len(entries) > 31:
+        raise ValueError('DFS SSD supports at most 31 catalog entries')
     files = []
     sector = 2
-    for name, payload, start_load, start_exec in (
-            ('GAME', binary, load, exec_addr),
-            ('!BOOT', boot, 0, 0)):
+    for name, payload, start_load, start_exec in entries:
         count = max(1, math.ceil(len(payload) / 256))
         if sector + count > sectors:
             raise ValueError('SSD image is too small for the game binary')

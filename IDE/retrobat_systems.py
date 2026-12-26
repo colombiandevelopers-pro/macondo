@@ -184,9 +184,9 @@ DISPLAY_NAMES = {
 PREFERRED = {
     "gamecube": ("dolphin", "libretro:dolphin"),
     "wii": ("dolphin", "libretro:dolphin"),
-    "nds": ("melonds", "libretro:melonds", "libretro:melondsds",
+    "nds": ("libretro:melondsds", "melonds", "libretro:melonds",
             "libretro:desmume", "libretro:desmume2015"),
-    "3ds": ("citra", "lime3ds", "citra-canary", "libretro:citra"),
+    "3ds": ("libretro:azahar", "azahar", "citra", "lime3ds", "citra-canary", "libretro:citra"),
     "switch": ("eden", "ryujinx", "sudachi", "citron", "suyu", "yuzu", "yuzu-early-access"),
     "ps2": ("pcsx2", "libretro:pcsx2", "play"),
     "psp": ("ppsspp", "libretro:ppsspp"),

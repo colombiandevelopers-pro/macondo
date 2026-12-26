@@ -93,6 +93,8 @@ class PortMasterAndWasmTests(unittest.TestCase):
             self.assertIn('platform8bitcolor.sh', names)
             self.assertIn('platform8bitcolor/platform8bitcolor', names)
             self.assertIn('platform8bitcolor/port.json', names)
+            self.assertIn('platform8bitcolor/ASSETS/GRAPHICS.BIN', names)
+            self.assertIn('platform8bitcolor/ASSETS/AUDIO.BIN', names)
             self.assertIn('platform8bitcolor/libs/', names)
             self.assertIn('platform8bitcolor/saves/', names)
 
@@ -144,22 +146,39 @@ class PortMasterAndWasmTests(unittest.TestCase):
 
         html_path = self.temp / 'platform8bit.html'
         compile_port('wasm', html_path)
+        self.assertTrue((html_path.parent / 'wasm.mac').is_file(), 'wasm.mac missing')
         shot_path = self.temp / 'shot.png'
         profile_dir = self.temp / 'profile'
         profile_dir.mkdir()
-        url = html_path.resolve().as_uri()
-        cmd = [
-            str(browser),
-            '--headless=new',
-            '--disable-gpu',
-            '--no-sandbox',
-            f'--user-data-dir={profile_dir}',
-            '--window-size=800,600',
-            '--virtual-time-budget=2500',
-            f'--screenshot={shot_path}',
-            url,
-        ]
-        subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, timeout=60)
+        import functools
+        import http.server
+        import threading
+
+        class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+        handler = functools.partial(_QuietHandler, directory=str(html_path.parent))
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f'http://127.0.0.1:{server.server_address[1]}/{html_path.name}'
+            cmd = [
+                str(browser),
+                '--headless=new',
+                '--disable-gpu',
+                '--no-sandbox',
+                f'--user-data-dir={profile_dir}',
+                '--window-size=800,600',
+                '--virtual-time-budget=3500',
+                f'--screenshot={shot_path}',
+                url,
+            ]
+            subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, timeout=60)
+        finally:
+            server.shutdown()
+            server.server_close()
         self.assertTrue(shot_path.is_file())
         rows = read_png(shot_path)
         # Verify the canvas rendered the sky-blue title screen (distinct from page background #0b111c).

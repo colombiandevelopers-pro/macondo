@@ -134,6 +134,7 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
     sources = [
         build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
         common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'video.c', common / 'save.c',
+        common / 'assets_stdio.c',
         port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
         port_dir / 'plat_vita.c',
     ]
@@ -145,6 +146,7 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
         '-fno-strict-aliasing', '-Wall', '-Wextra',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_VITA', '-DMACONDO_CONSOLE_SAVE',
         '-DMACONDO_CONSOLE_PCM=1', '-DMACONDO_HAS_VIDEO', '-DMACONDO_DISABLE_PERSISTENCE',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
         '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=65',
         '-I' + str(build_dir), '-I' + str(port_dir),
         '-I' + str(native), '-I' + str(common),
@@ -197,8 +199,13 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
         raise ValueError('Vita vita-mksfoex failed:\n' +
                          result.stderr.decode('utf-8', 'replace')[-3000:] +
                          result.stdout.decode('utf-8', 'replace')[-1500:])
-    result = subprocess.run([str(pack_vpk), '-s', str(param), '-b', str(eboot),
-                             str(output_vpk)], cwd=build_dir, env=env,
+    vpk_cmd = [str(pack_vpk), '-s', str(param), '-b', str(eboot)]
+    vita_assets = build_dir / 'disc' / 'ASSETS'
+    if vita_assets.is_dir():
+        for asset_file in sorted(p for p in vita_assets.iterdir() if p.is_file()):
+            vpk_cmd += ['-a', f'{asset_file}=ASSETS/{asset_file.name}']
+    vpk_cmd.append(str(output_vpk))
+    result = subprocess.run(vpk_cmd, cwd=build_dir, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode or not output_vpk.is_file():
         raise ValueError('Vita vita-pack-vpk failed:\n' +
@@ -273,7 +280,7 @@ def _build_ngage_sis(output_sis: Path, build_dir: Path, source_path: Path,
         common / 'raster.c', common / 'text.c', common / 'audio.c', common / 'video.c', common / 'save.c',
         common / 'freestanding' / 'memory.c',
         port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
-        port_dir / 'plat_ngage.c',
+        port_dir / 'assets.c', port_dir / 'plat_ngage.c',
     ]
     flags = [
         '-march=armv4t', '-mcpu=arm7tdmi', '-marm', '-mfloat-abi=soft',
@@ -283,8 +290,11 @@ def _build_ngage_sis(output_sis: Path, build_dir: Path, source_path: Path,
         '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
         '-fomit-frame-pointer', '-Wall', '-Wextra',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_NGAGE',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
+        '-DMACONDO_CONSOLE_PCM=1',
         '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
         '-DVIDEO_STATIC_MAX_W=176u', '-DVIDEO_STATIC_MAX_H=144u',
+        '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE',
         '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=64',
         '-I' + str(build_dir), '-I' + str(port_dir),
@@ -328,10 +338,16 @@ def _build_ngage_sis(output_sis: Path, build_dir: Path, source_path: Path,
                          result.stdout.decode('utf-8', 'replace')[-2000:])
     package_uid = 0x20000000 | ((save_id & 0x0FFFFFFF) or 1)
     e32 = build_e32_from_elf(elf, uid3=package_uid)
+    extra_files = []
+    cd_dir = build_dir / 'cd'
+    if cd_dir.is_dir():
+        for af in sorted(p for p in cd_dir.iterdir() if p.is_file() and p.stat().st_size > 0):
+            extra_files.append((f'!:\\macondo\\MC{save_id:08X}\\{af.name}', af.name, af.read_bytes()))
     sis = build_sis_old(e32, package_name=('Macondo ' + title)[:32],
                         package_uid=package_uid,
                         dest_path='!:\\sys\\bin\\Macondo.exe',
-                        source_name='Macondo.exe')
+                        source_name='Macondo.exe',
+                        extra_files=extra_files)
     output_sis.write_bytes(sis)
     return output_sis
 
@@ -815,10 +831,11 @@ def _build_playdate_pdx(output_path: Path, build_dir: Path, source_path: Path,
         build_dir / 'game_aot.c', native / 'maco_core.c', native / 'plat_console.c',
         common / 'save.c',
         port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'storage.c',
-        port_dir / 'plat_playdate.c',
+        port_dir / 'assets.c', port_dir / 'plat_playdate.c',
     ]
     defines = [
         '-DMACONDO_NATIVE_AOT=1', '-DMACONDO_NATIVE_PLAYDATE=1',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS=1',
         '-DMACONDO_CONSOLE_SAVE=1', '-DMACONDO_DISABLE_PERSISTENCE=1',
         '-DMACONDO_DISABLE_FILE_PCODE=1', '-DMACONDO_TARGET_PORT=67',
     ]
@@ -891,6 +908,12 @@ def _build_playdate_pdx(output_path: Path, build_dir: Path, source_path: Path,
         'version=1.0\n'
         'bundleID=org.macondo.playdate\n'
         'imagePath=\n', encoding='ascii')
+    cd_dir = build_dir / 'cd'
+    if cd_dir.is_dir():
+        pd_assets = source_dir / 'ASSETS'
+        pd_assets.mkdir(exist_ok=True)
+        for af in sorted(p for p in cd_dir.iterdir() if p.is_file() and p.stat().st_size > 0):
+            shutil.copy2(af, pd_assets / af.name)
     pdc = sdk / 'bin' / 'pdc.exe'
     if output_path.exists():
         shutil.rmtree(output_path) if output_path.is_dir() else output_path.unlink()

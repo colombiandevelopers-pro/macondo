@@ -12,8 +12,8 @@ import shutil
 from pathlib import Path
 
 PORTS = {
-    'gamecube': {'id': 39, 'macro': 'GAMECUBE', 'suffix': '.dol', 'title': 'GameCube'},
-    'wii': {'id': 40, 'macro': 'WII', 'suffix': '.dol', 'title': 'Wii'},
+    'gamecube': {'id': 39, 'macro': 'GAMECUBE', 'suffix': '.iso', 'title': 'GameCube'},
+    'wii': {'id': 40, 'macro': 'WII', 'suffix': '.iso', 'title': 'Wii'},
     'nds': {'id': 41, 'macro': 'NDS', 'suffix': '.nds', 'title': 'Nintendo DS'},
     '3ds': {'id': 42, 'macro': '3DS', 'suffix': '.3dsx', 'title': 'Nintendo 3DS'},
     'switch': {'id': 43, 'macro': 'SWITCH', 'suffix': '.nro', 'title': 'Nintendo Switch'},
@@ -43,7 +43,7 @@ def _sources(config, port, build):
     native = config.root / 'src/ports/native'
     common = config.root / 'src/ports/common'
     port_src = config.root / 'src/ports' / port
-    return [
+    sources = [
         build / 'maco_game.c',
         native / 'maco_core.c',
         native / 'plat_console.c',
@@ -55,6 +55,11 @@ def _sources(config, port, build):
         common / 'save.c',
         port_src / 'storage.c',
     ]
+    if port in ('nds', '3ds', 'switch'):
+        sources.append(common / 'assets_stdio.c')
+    elif port in ('gamecube', 'wii'):
+        sources.append(config.root / 'src/ports/gamecube/assets_dvd.c')
+    return sources
 
 
 def _common_flags(config, port, build, extra):
@@ -65,6 +70,7 @@ def _common_flags(config, port, build, extra):
         '-O2', '-std=gnu99', '-Wall', '-Wextra', '-ffunction-sections', '-fdata-sections',
         *extra,
         '-DMACONDO_NATIVE_AOT', f'-DMACONDO_NATIVE_{info["macro"]}', '-DMACONDO_CONSOLE_PCM',
+        *(['-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO'] if port in ('nds', '3ds', 'switch', 'gamecube', 'wii') else []),
         *(['-DMACONDO_HAS_VIDEO'] if port in ('gamecube', 'wii', 'nds', '3ds', 'switch') else []),
         *(['-DMACONDO_NO_PL_MPEG'] if port == 'nds' else []),
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
@@ -73,11 +79,16 @@ def _common_flags(config, port, build, extra):
     ]
 
 
-def _compile(config, run, compiler, flags, sources, build):
+def _compile(config, run, compiler, flags, sources, build, port=None):
     objects = []
     for index, source in enumerate(sources):
         obj = build / f'native-{index}.o'
-        src_flags = [*flags, '-O3', '-fno-math-errno'] if source.name == 'video.c' else flags
+        if source.name == 'video.c':
+            src_flags = [*flags, '-O3', '-fno-math-errno']
+            if port == 'nds':
+                src_flags = [f for f in src_flags if f != '-mthumb'] + ['-marm', '-mthumb-interwork']
+        else:
+            src_flags = flags
         run([str(compiler), *src_flags, '-c', str(source), '-o', str(obj)], config.root)
         objects.append(obj)
     return objects
@@ -97,8 +108,9 @@ def _publish(config, artifact, output, suffix, error):
 
 def build_ppc(config, port, source, pcode, output, run, error, prepare):
     info = PORTS[port]
-    if output.suffix.lower() != '.dol':
-        raise error(f'{port}: output must be .dol or .pcode.')
+    out_suffix = output.suffix.lower()
+    if out_suffix not in ('.dol', '.iso'):
+        raise error(f'{port}: output must be .iso, .dol, or .pcode.')
     exe = _exe(config)
     devkitpro = config.directory('devkitpro', '.toolchain/devkitPro', 'devkitPPC')
     devkitppc = config.directory('devkitppc', '.toolchain/devkitPro/devkitPPC',
@@ -109,6 +121,9 @@ def build_ppc(config, port, source, pcode, output, run, error, prepare):
     _require(cc, 'PowerPC compiler', 'devkitppc', error)
 
     build = config.root / 'build/exports' / f'{port}-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, raw_title = prepare(config, port, source, pcode, build)
     arch = ['-DGEKKO', '-mogc' if port == 'gamecube' else '-mrvl',
             '-mcpu=750', '-meabi', '-mhard-float']
@@ -118,7 +133,7 @@ def build_ppc(config, port, source, pcode, output, run, error, prepare):
     specs = libogc / 'share' / ('ogc.specs' if port == 'gamecube' else 'rvl.specs')
     library = libogc / 'lib' / ('cube' if port == 'gamecube' else 'wii')
     gcc_lib = devkitppc / 'powerpc-eabi' / 'lib'
-    extra_libraries = ['-lwiiuse', '-lbte'] if port == 'wii' else []
+    extra_libraries = ['-lwiiuse', '-lbte', '-ldi'] if port == 'wii' else []
     elf = build / 'macondo.elf'
     dol = build / 'macondo.dol'
     run([
@@ -134,11 +149,24 @@ def build_ppc(config, port, source, pcode, output, run, error, prepare):
     elf2dol = _tool(config, 'elf2dol', tools / 'bin' / f'elf2dol{exe}', 'elf2dol')
     run([elf2dol, str(elf), str(dol)], config.root)
     validate_dol(dol.read_bytes(), port)
-    _publish(config, dol, output, info['suffix'], error)
+
+    from gcm_iso import write_gamecube_iso, write_wii_iso
+    iso = build / 'macondo.iso'
+    title = _clean_title(raw_title or f'MACONDO {info["title"].upper()}', 64)
+    assets_dir = build / 'disc' / 'ASSETS'
+    writer = write_gamecube_iso if port == 'gamecube' else write_wii_iso
+    asset_count = writer(dol, assets_dir, iso, title, devkitppc, exe)
+
+    if out_suffix == '.iso':
+        _publish(config, iso, output, '.iso', error)
+    else:
+        _publish(config, dol, output, '.dol', error)
+        _publish(config, iso, output.with_suffix('.iso'), '.iso', error)
     print(f'{info["title"]}: {dol.stat().st_size:,} DOL bytes, '
+          f'{iso.stat().st_size:,} ISO bytes ({asset_count} disc asset files), '
           f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
           f'{translator.array_cells} array cells')
-    print(f'Created native {info["title"]} executable: {output}')
+    print(f'Created native {info["title"]} image: {output}')
 
 
 def build_nds(config, port, source, pcode, output, run, error, prepare):
@@ -156,6 +184,9 @@ def build_nds(config, port, source, pcode, output, run, error, prepare):
     _require(cc, 'ARM compiler', 'devkitarm', error)
 
     build = config.root / 'build/exports' / f'{port}-native'
+    nitro_dir = build / 'nitrofiles'
+    if nitro_dir.exists():
+        shutil.rmtree(nitro_dir)
     translator, resources, raw_title = prepare(config, port, source, pcode, build)
     arch = ['-march=armv5te', '-mtune=arm946e-s', '-mthumb', '-DARM9', '-D__NDS__']
     flags = _common_flags(config, port, build, [
@@ -169,7 +200,7 @@ def build_nds(config, port, source, pcode, output, run, error, prepare):
     sources.append(config.root / 'src/ports/nds/calico_pxi.c')
     sources.append(config.root / 'src/ports/nds/calico_sound.c')
     sources.append(config.root / 'src/ports/nds/stack_override.s')
-    objects = _compile(config, run, cc, flags, sources, build)
+    objects = _compile(config, run, cc, flags, sources, build, port=port)
 
     elf = build / 'macondo.elf'
     run([
@@ -190,12 +221,16 @@ def build_nds(config, port, source, pcode, output, run, error, prepare):
     # dump: with the default 0x4000 header melonDS attempts to decrypt the
     # secure area, fails, and never loads the ARM9 binary.  With 0x4000 the
     # emulator rejects the ROM with "Decryption failed!".
-    run([
+    nds_cmd = [
         ndstool, '-c', str(rom), '-h', '0x200', '-9', str(elf),
         '-7', str(calico / 'bin' / 'ds7_maine.elf'),
         '-b', str(calico / 'share' / 'nds-icon.bmp'),
         f'{title};MACONDO;built with devkitARM',
-    ], config.root)
+    ]
+    nitrofiles = build / 'nitrofiles'
+    if nitrofiles.is_dir() and any(nitrofiles.iterdir()):
+        nds_cmd += ['-d', str(nitrofiles)]
+    run(nds_cmd, config.root)
     validate_nds(rom.read_bytes(), port)
     _publish(config, rom, output, info['suffix'], error)
     print(f'Nintendo DS: {rom.stat().st_size:,} NDS bytes, '
@@ -218,6 +253,9 @@ def build_3ds(config, port, source, pcode, output, run, error, prepare):
     _require(cc, 'ARM compiler', 'devkitarm', error)
 
     build = config.root / 'build/exports' / f'{port}-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, raw_title = prepare(config, port, source, pcode, build)
     arch = ['-march=armv6k', '-mtune=mpcore', '-mfloat-abi=hard', '-mtp=soft',
             '-mword-relocations', '-D__3DS__']
@@ -242,7 +280,11 @@ def build_3ds(config, port, source, pcode, output, run, error, prepare):
         str(libctru / 'default_icon.png'), str(smdh),
     ], config.root)
     artifact = build / 'macondo.3dsx'
-    run([packer, str(elf), str(artifact), '--smdh=' + str(smdh)], config.root)
+    ctr_cmd = [packer, str(elf), str(artifact), '--smdh=' + str(smdh)]
+    romfs_dir = build / 'disc'
+    if (romfs_dir / 'ASSETS').is_dir() and any((romfs_dir / 'ASSETS').iterdir()):
+        ctr_cmd.append('--romfs=' + str(romfs_dir))
+    run(ctr_cmd, config.root)
     validate_3dsx(artifact.read_bytes(), port)
     _publish(config, artifact, output, info['suffix'], error)
     print(f'Nintendo 3DS: {artifact.stat().st_size:,} 3DSX bytes, '
@@ -265,6 +307,9 @@ def build_switch(config, port, source, pcode, output, run, error, prepare):
     _require(cc, 'AArch64 compiler', 'devkita64', error)
 
     build = config.root / 'build/exports' / f'{port}-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, raw_title = prepare(config, port, source, pcode, build)
     arch = ['-march=armv8-a+crc+crypto', '-mtune=cortex-a57', '-mtp=soft', '-fPIE',
             '-D__SWITCH__']
@@ -290,8 +335,12 @@ def build_switch(config, port, source, pcode, output, run, error, prepare):
     title = _clean_title(raw_title or 'Macondo', 64)
     run([nacptool, '--create', title, 'Macondo Game Engine', '1.0.0', str(nacp)], config.root)
     artifact = build / 'macondo.nro'
-    run([packer, str(elf), str(artifact), '--nacp=' + str(nacp),
-         '--icon=' + str(libnx / 'default_icon.jpg')], config.root)
+    nro_cmd = [packer, str(elf), str(artifact), '--nacp=' + str(nacp),
+               '--icon=' + str(libnx / 'default_icon.jpg')]
+    romfs_dir = build / 'disc'
+    if (romfs_dir / 'ASSETS').is_dir() and any((romfs_dir / 'ASSETS').iterdir()):
+        nro_cmd.append('--romfsdir=' + str(romfs_dir))
+    run(nro_cmd, config.root)
     validate_nro(artifact.read_bytes(), port)
     _publish(config, artifact, output, info['suffix'], error)
     print(f'Nintendo Switch: {artifact.stat().st_size:,} NRO bytes, '

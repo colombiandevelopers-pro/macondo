@@ -127,8 +127,23 @@ static uint16_t pad_buttons(void) {
 
 static int pad_triggers(void) { return (maco_pippin_pad.mouse & 0x80) ? 0 : 1; }
 
+#define PIPPIN_MPA_MAX 16u
+typedef struct {
+    char name[16];
+    uint32_t offset;
+    uint32_t size;
+} PippinAssetEntry;
+
 static uint32_t pippin_video_offset;
 static uint32_t pippin_video_size;
+static uint32_t pippin_assets_offset;
+static uint32_t pippin_assets_size;
+static uint32_t pippin_heap_cursor;
+static uint32_t pippin_heap_limit;
+static uint32_t pippin_mpa_count;
+static uint8_t pippin_mpa_probed;
+static PippinAssetEntry pippin_mpa_entries[PIPPIN_MPA_MAX];
+static uint32_t pippin_active_offset;
 
 /* MESH SCSI controller (Grand Central + 0x18000, stride 16 bytes, CD-ROM ID 3). */
 #define MESH_XFER0    0x0u
@@ -251,13 +266,19 @@ static int mesh_read_sectors(uint32_t lba, uint32_t count, uint8_t *dst) {
     return scsi_status == 0u;
 }
 
-int macondo_pippin_read_range(const char *name, unsigned offset, void *buffer, unsigned size) {
+static int pippin_read_abs(uint32_t base_offset, uint32_t file_size,
+                           unsigned offset, void *buffer, unsigned size) {
     uint8_t *dst = (uint8_t *)buffer;
-    (void)name;
-    if (!dst || !pippin_video_size || !pippin_video_offset) return 0;
-    if (offset > pippin_video_size || size > pippin_video_size - offset) return 0;
-    uint32_t base_byte = pippin_video_offset + offset;
-    uint32_t end_byte = pippin_video_offset + pippin_video_size;
+    if (!dst || !file_size || !base_offset) return 0;
+    if (offset > file_size || size > file_size - offset) return 0;
+    if (size == 0u) return 1;
+    if (pippin_active_offset != base_offset) {
+        pippin_cd_base[0] = pippin_cd_base[1] = 0xFFFFFFFFu;
+        pippin_cd_valid[0] = pippin_cd_valid[1] = 0;
+        pippin_active_offset = base_offset;
+    }
+    uint32_t base_byte = base_offset + offset;
+    uint32_t end_byte = base_offset + file_size;
     uint32_t total_lbas = (end_byte + 2047u) / 2048u;
     while (size > 0) {
         uint32_t abs_off = base_byte;
@@ -299,15 +320,95 @@ int macondo_pippin_read_range(const char *name, unsigned offset, void *buffer, u
     return 1;
 }
 
+static void pippin_probe_assets(void) {
+    uint8_t raw[8 + 28 * PIPPIN_MPA_MAX];
+    uint32_t read_len, count, i;
+    if (pippin_mpa_probed) return;
+    pippin_mpa_probed = 1u;
+    if (!pippin_assets_offset || pippin_assets_size < 8u) return;
+    read_len = pippin_assets_size;
+    if (read_len > (uint32_t)sizeof(raw)) read_len = (uint32_t)sizeof(raw);
+    if (!pippin_read_abs(pippin_assets_offset, pippin_assets_size, 0u, raw, read_len)) return;
+    if (raw[0] != 'M' || raw[1] != 'P' || raw[2] != 'A' || raw[3] != '1') return;
+    count = rd32(raw + 4u);
+    if (count > PIPPIN_MPA_MAX) count = PIPPIN_MPA_MAX;
+    if (8u + count * 28u > read_len) count = (read_len - 8u) / 28u;
+    for (i = 0; i < count; i++) {
+        const uint8_t *e = raw + 8u + i * 28u;
+        unsigned j = 0;
+        while (j < 15u && e[j] != 0) {
+            pippin_mpa_entries[i].name[j] = (char)e[j];
+            j++;
+        }
+        pippin_mpa_entries[i].name[j] = '\0';
+        pippin_mpa_entries[i].offset = rd32(e + 16u);
+        pippin_mpa_entries[i].size = rd32(e + 20u);
+    }
+    pippin_mpa_count = count;
+}
+
+static int pippin_name_eq(const char *a, const char *b) {
+    unsigned i = 0;
+    while (a[i] && b[i]) {
+        char ca = a[i], cb = b[i];
+        if (ca >= 'a' && ca <= 'z') ca = (char)(ca - 32);
+        if (cb >= 'a' && cb <= 'z') cb = (char)(cb - 32);
+        if (ca != cb) return 0;
+        i++;
+    }
+    return a[i] == '\0' && b[i] == '\0';
+}
+
+int macondo_pippin_read_range(const char *name, unsigned offset, void *buffer, unsigned size) {
+    uint32_t file_off = 0u, file_size = 0u;
+    pippin_probe_assets();
+    if (name && name[0]) {
+        for (uint32_t i = 0; i < pippin_mpa_count; i++) {
+            if (pippin_name_eq(pippin_mpa_entries[i].name, name)) {
+                file_off = pippin_mpa_entries[i].offset;
+                file_size = pippin_mpa_entries[i].size;
+                break;
+            }
+        }
+    }
+    if (!file_off && pippin_video_offset && pippin_video_size &&
+        (!name || name[0] == 'V' || name[0] == 'v')) {
+        file_off = pippin_video_offset;
+        file_size = pippin_video_size;
+    }
+    return pippin_read_abs(file_off, file_size, offset, buffer, size);
+}
+
+void *macondo_asset_alloc(unsigned size) {
+    uint32_t base, end;
+    if (!size || !pippin_heap_cursor || !pippin_heap_limit) return NULL;
+    base = (pippin_heap_cursor + 15u) & ~15u;
+    end = base + size;
+    if (end < base || end > pippin_heap_limit) return NULL;
+    pippin_heap_cursor = end;
+    return (void *)(uintptr_t)base;
+}
+
+int macondo_asset_read_file(const char *path, void *buffer, unsigned size) {
+    return macondo_pippin_read_range(path, 0u, buffer, size);
+}
+
 void maco_run(void);
 
 void maco_pippin_main(const PippinBootInfo *info) {
     if (info && info->magic == PIPPIN_BOOT_MAGIC) {
         pippin_video_offset = info->video_offset;
         pippin_video_size = info->video_size;
+        pippin_assets_offset = info->assets_offset;
+        pippin_assets_size = info->assets_size;
+        pippin_heap_cursor = (info->load_base + info->mem_size + 15u) & ~15u;
+        pippin_heap_limit = info->heap_limit;
     }
     pippin_cd_base[0] = pippin_cd_base[1] = 0xFFFFFFFFu;
     pippin_cd_valid[0] = pippin_cd_valid[1] = 0;
+    pippin_active_offset = 0;
+    pippin_mpa_probed = 0;
+    pippin_mpa_count = 0;
     read_screen();
     maco_run();
     /* The game owns the machine: there is nothing to return to. */

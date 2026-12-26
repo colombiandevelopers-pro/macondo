@@ -37,6 +37,14 @@ class ConsoleAotTests(unittest.TestCase):
                 graphics = (project / 'game_console_assets.h').read_text()
                 if port == 'dreamcast':
                     self.assertIn('/cd/ASSETS/GRAPHICS.BIN', graphics)
+                elif port == 'saturn':
+                    self.assertIn('console_native_map_image', graphics)
+                    self.assertIn('ASSETS/GRAPHICS.BIN', graphics)
+                    self.assertNotIn('static const uint16_t pixels_', graphics)
+                    self.assertEqual((project / 'cd/ASSETS/GRAPHICS.BIN').stat().st_size,
+                                     json.loads((project / 'console_assets.json').read_text())['graphics_bytes'])
+                    self.assertEqual((project / 'cd/ASSETS/AUDIO.BIN').stat().st_size,
+                                     json.loads((project / 'console_assets.json').read_text())['audio_bytes'])
                 else:
                     self.assertIn('console_native_map_image', graphics)
                     self.assertIn('{640,240,', graphics)
@@ -47,6 +55,7 @@ class ConsoleAotTests(unittest.TestCase):
                     self.assertNotIn('src/vm.c', makefile)
                     self.assertIn('src/game.c', makefile)
                     self.assertIn('MACONDO_NATIVE_SATURN', graphics)
+                    self.assertIn('MACONDO_DISC_EXTERNAL_ASSETS', makefile)
                 if port == 'neogeo':
                     self.assertTrue((project / 'macondo-v1.bin').exists())
 

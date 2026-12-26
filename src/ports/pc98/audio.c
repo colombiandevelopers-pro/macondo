@@ -66,6 +66,9 @@ static void stop_sfx_channel(void) { sfx_index = -1; sfx_handle = 0; set_volume(
 
 bool console_audio_platform_init(void) {
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    if (!console_disc_tones_init()) return false;
+#endif
     /* Mixer: tone A/B on, tone C and noise off; keep I/O port B as output
      * and port A as input (joystick) like the BIOS leaves them. */
     opn_write(7, 0xBC);

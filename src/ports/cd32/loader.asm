@@ -1,36 +1,63 @@
 ; Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 ; Amiga CD32 loader. AmigaDOS runs this hunk executable from
-; S/STARTUP-SEQUENCE on the CD. The native Amiga payload (linked at
-; 0x00010000, see src/ports/amiga/link.ld) is appended right after this code.
-; The loader enters supervisor mode with exec SuperState() while the OS is
-; still intact, turns off interrupts and DMA, copies a small memmove
-; trampoline to a safe address outside the payload window and the loaded
-; hunk; the trampoline moves the payload to 0x00010000, clears the 68EC020
-; instruction cache (stale OS code otherwise survives the copy) and jumps to
-; the payload. The OS is never resumed. Assembles with naken_asm (.68000;
-; the single 68020 MOVEC is emitted as data words).
+; S/STARTUP-SEQUENCE on the CD. Before shutting down the OS, it uses
+; dos.library to read GRAPHICS.BIN and TONES.BIN from the CD into an
+; AllocMem() buffer (recording an MPA1 table at 0x0007F800) so the
+; executable hunk carries no embedded asset data. Assembles with naken_asm.
 .68000
 .big_endian
 .org 0
 start:
-  movea.l (4),a6
+  movea.l (4),a6                  ; SysBase
+  ; Allocate one contiguous buffer for preloaded CD assets (if any).
+  move.l #@ARENA_BYTES@,d0
+  beq.s no_assets
+  moveq #1,d1                     ; MEMF_PUBLIC
+  jsr (-198,a6)                   ; AllocMem(size, MEMF_PUBLIC)
+  tst.l d0
+  beq.s no_assets
+  movea.l d0,a4                   ; a4 = arena base
+  movea.l d0,a5                   ; a5 = write cursor
+  ; Record MPA1 header at 0x0007F800: magic, count, arena_start, arena_end.
+  movea.l #0x0007F800,a3
+  move.l #0x4D504131,(a3)+        ; 'MPA1'
+  clr.l (a3)+                     ; count = 0
+  move.l a4,(a3)+                 ; arena_start
+  move.l a4,d0
+  add.l #@ARENA_BYTES@,d0
+  move.l d0,(a3)+                 ; arena_end (a3 now = 0x0007F810)
+  ; Open dos.library
+  lea (dos_name-$-2,pc),a1
+  moveq #0,d0
+  jsr (-552,a6)                   ; OpenLibrary("dos.library", 0)
+  tst.l d0
+  beq.s no_assets
+  movea.l d0,a2                   ; a2 = DOSBase
+  ; Load GRAPHICS.BIN if @GFX_BYTES@ > 0
+  move.l #@GFX_BYTES@,d4
+  beq.s skip_gfx
+  lea (gfx_name-$-2,pc),a0
+  jsr (load_asset-$-2,pc)
+skip_gfx:
+  ; Load TONES.BIN if @TONES_BYTES@ > 0
+  move.l #@TONES_BYTES@,d4
+  beq.s skip_tones
+  lea (tones_name-$-2,pc),a0
+  jsr (load_asset-$-2,pc)
+skip_tones:
+  movea.l a2,a1
+  jsr (-414,a6)                   ; CloseLibrary(DOSBase)
+no_assets:
   jsr (-150,a6)                   ; SuperState(): continue in supervisor mode
   .dc16 0x46FC,0x2700             ; move #0x2700,sr
   move.w #0x7FFF,(0x00DFF09A).l   ; INTENA: all off
   move.w #0x7FFF,(0x00DFF09C).l   ; INTREQ: clear
   move.w #0x7FFF,(0x00DFF096).l   ; DMACON: all off
-  ; Akiko CD DMA (sector, subcode, command buffers) ignores DMACON and keeps
-  ; writing into cd.device buffers in chip RAM, which may lie inside the
-  ; payload window: disable its interrupts and every DMA flag.
   clr.l (0x00B80008).l            ; CDINTENA = 0
-  clr.l (0x00B80024).l            ; CDFLAGS = 0 (SUBCODE/TXD/RXD/PBX/ENABLE)
-  clr.w (0x00B80020).l            ; CDPBX: no sector buffers armed
+  clr.l (0x00B80024).l            ; CDFLAGS = 0
+  clr.w (0x00B80020).l            ; CDPBX = 0
   lea (payload-$-2,pc),a0         ; a0 = payload source
   move.l #@PAYLOAD_BYTES@,d0      ; d0 = payload length (multiple of 4)
-  ; Trampoline destination: 0x001F0000 (top of the 2 MiB chip RAM) unless
-  ; the hunk itself sits there, then 0x00008000.
-  ; Use 0x001F0000 when the source [a0, a0+d0) ends below it or starts
-  ; above its 256-byte window, otherwise 0x00008000.
   movea.l #0x001F0000,a2
   move.l a0,d2
   add.l d0,d2
@@ -46,10 +73,67 @@ have_tramp:
 copy_tramp:
   move.w (a1)+,(a3)+
   dbra d1,copy_tramp
-  moveq #9,d1                     ; CACR: enable + clear instruction cache
+  moveq #9,d1
   .dc16 0x4E7B,0x1002             ; movec d1,cacr
   jmp (a2)
-; Position-independent memmove(0x10000, a0, d0) followed by a jump.
+
+; load_asset(a0 = NUL-terminated name, d4 = byte count, a2 = DOSBase, a5 = dst, a3 = entry ptr)
+load_asset:
+  movem.l d2-d5/a0/a6,-(sp)
+  movea.l a2,a6                   ; DOSBase
+  move.l a0,d1                    ; filename
+  move.l #1005,d2                 ; MODE_OLDFILE
+  jsr (-30,a6)                    ; Open(name, MODE_OLDFILE)
+  tst.l d0
+  beq.s la_done
+  move.l d0,d5                    ; fh
+  move.l d5,d1
+  move.l a5,d2                    ; buf
+  move.l d4,d3                    ; len
+  jsr (-42,a6)                    ; Read(fh, buf, len)
+  move.l d0,-(sp)                 ; save bytes read
+  move.l d5,d1
+  jsr (-36,a6)                    ; Close(fh)
+  move.l (sp)+,d0
+  cmp.l d4,d0
+  bne.s la_done
+  ; Copy up to 16 bytes of filename into entry
+  movea.l (16,sp),a0              ; restore original a0
+  moveq #15,d1
+la_cp:
+  move.b (a0)+,d2
+  move.b d2,(a3)+
+  beq.s la_pad
+  dbra d1,la_cp
+  bra.s la_meta
+la_pad:
+  subq.w #1,d1
+  bmi.s la_meta
+la_z:
+  clr.b (a3)+
+  dbra d1,la_z
+la_meta:
+  move.l a5,(a3)+                 ; entry.addr
+  move.l d4,(a3)+                 ; entry.size
+  addq.l #1,(0x0007F804).l        ; count++
+  move.l d4,d0
+  addi.l #15,d0
+  andi.l #0xFFFFFFF0,d0
+  adda.l d0,a5                    ; advance 16-byte aligned cursor
+la_done:
+  movem.l (sp)+,d2-d5/a0/a6
+  rts
+
+dos_name:
+  .ascii "dos.library"
+  .db 0
+gfx_name:
+  .ascii "GRAPHICS.BIN"
+  .db 0
+tones_name:
+  .ascii "TONES.BIN"
+  .db 0
+  .align 32
 tramp:
   movea.l #0x00010000,a1
   lsr.l #2,d0
@@ -73,7 +157,7 @@ back_loop:
   bpl.s back_loop
 go:
   moveq #9,d1
-  .dc16 0x4E7B,0x1002             ; movec d1,cacr (flush before entering)
+  .dc16 0x4E7B,0x1002             ; movec d1,cacr
   movea.l #0x00010000,a0
   jmp (a0)
 tramp_end:

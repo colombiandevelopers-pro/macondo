@@ -143,7 +143,7 @@ def prepare(config, port, source, pcode, project, native=False):
                             'OBJECTS := main.o core.o game.o plat.o backend.o raster.o audio.o video.o save.o storage.o')
         makefile.write_text(text, encoding='utf-8')
     if native and port == 'saturn':
-        (project / 'Makefile').write_text('# Generated Saturn native-AOT Makefile\n# VM/P-code sources are not linked.\ninclude $(YAUL_INSTALL_ROOT)/share/build.pre.mk\nSH_PROGRAM:= macondo\nSH_BUILD_DIR:= build\nSH_SRCS:= src/main.c src/core.c src/game.c src/backend.c src/raster.c src/audio.c src/video.c src/save.c src/storage.c\nSH_CFLAGS+= -O3 -std=gnu99 -ffunction-sections -fdata-sections -I. -DMACONDO_NATIVE_AOT -DMACONDO_NATIVE_SATURN -DMACONDO_CONSOLE_PCM -DMACONDO_CONSOLE_SAVE -DMACONDO_HAS_VIDEO -DMACONDO_DISABLE_FILE_PCODE -DMACONDO_TARGET_PORT=8\nIP_TITLE:= Macondo Native\nIP_VERSION:= V1.000\nIP_RELEASE_DATE:= 20261204\nIP_AREAS:= JTUBKAEL\nIP_PERIPHERALS:= JAMKST\nIP_MASTER_STACK_ADDR:= 0x06004000\nIP_SLAVE_STACK_ADDR:= 0x06001E00\nIP_1ST_READ_ADDR:= 0x06004000\nIP_1ST_READ_SIZE:= 0\ninclude $(YAUL_INSTALL_ROOT)/share/build.post.iso-cue.mk\n', encoding='utf-8')
+        (project / 'Makefile').write_text('# Generated Saturn native-AOT Makefile\n# VM/P-code sources are not linked.\ninclude $(YAUL_INSTALL_ROOT)/share/build.pre.mk\nSH_PROGRAM:= macondo\nSH_BUILD_DIR:= build\nSH_SRCS:= src/main.c src/core.c src/game.c src/backend.c src/raster.c src/audio.c src/video.c src/save.c src/storage.c\nSH_CFLAGS+= -O3 -std=gnu99 -ffunction-sections -fdata-sections -I. -DMACONDO_NATIVE_AOT -DMACONDO_NATIVE_SATURN -DMACONDO_DISC_EXTERNAL_ASSETS -DMACONDO_CONSOLE_PCM -DMACONDO_CONSOLE_SAVE -DMACONDO_HAS_VIDEO -DMACONDO_DISABLE_FILE_PCODE -DMACONDO_TARGET_PORT=8\nIP_TITLE:= Macondo Native\nIP_VERSION:= V1.000\nIP_RELEASE_DATE:= 20261204\nIP_AREAS:= JTUBKAEL\nIP_PERIPHERALS:= JAMKST\nIP_MASTER_STACK_ADDR:= 0x06004000\nIP_SLAVE_STACK_ADDR:= 0x06001E00\nIP_1ST_READ_ADDR:= 0x06004000\nIP_1ST_READ_SIZE:= 0\ninclude $(YAUL_INSTALL_ROOT)/share/build.post.iso-cue.mk\n', encoding='utf-8')
         text = (project / 'Makefile').read_text()
         text = text.replace('src/main.c src/hal.c src/backend.c src/vm.c src/pcode_memory.c src/raster.c src/audio.c src/save.c src/storage.c',
                             'src/main.c src/core.c src/game.c src/backend.c src/raster.c src/audio.c src/video.c src/save.c src/storage.c')
@@ -185,6 +185,8 @@ def definitions(port):
         args.append('-DMACONDO_CONSOLE_PCM')
     if port in ('dreamcast', 'n64', 'saturn'):
         args.append('-DMACONDO_HAS_VIDEO')
+    if port == 'saturn':
+        args.append('-DMACONDO_DISC_EXTERNAL_ASSETS')
     if port == 'neogeo':
         args.append('-DMACONDO_NEOGEO')
     if port == 'jaguar':

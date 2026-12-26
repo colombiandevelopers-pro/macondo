@@ -93,6 +93,7 @@ static unsigned playing_segment(void) {
 bool console_audio_platform_init(void) {
     unsigned i;
     if (ready) return true;
+    if (!console_disc_tones_init()) return false;
     for (i = 0; i < sizeof(loaded); i++) loaded[i] = 0;
     music_index = sfx_index = -1;
     music_pos = music_left = sfx_pos = sfx_left = 0;

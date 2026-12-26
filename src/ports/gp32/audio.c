@@ -82,6 +82,9 @@ static void stop_sfx_channel(void) { sfx_index = -1; sfx_handle = 0; set_voice(1
 bool console_audio_platform_init(void) {
     unsigned i;
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    if (!console_disc_tones_init()) return false;
+#endif
     for (i = 0; i < sizeof(loaded); i++) loaded[i] = 0;
     music_index = sfx_index = -1;
     music_pos = music_left = sfx_pos = sfx_left = 0;

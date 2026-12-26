@@ -258,17 +258,30 @@ def build_cd32(config, source: Path, pcode: Path, output: Path, run, BuildError)
     build_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='maco-cd32-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        flags = ['-DMACONDO_AMIGA_CD32']
+        flags = ['-DMACONDO_AMIGA_CD32', '-DMACONDO_DISC_EXTERNAL_ASSETS']
         if os.environ.get('MACO_CD32_DEBUG') == '1':
             flags.append('-DMACONDO_AMIGA_CD32_DEBUG')
         payload = _build_amiga_payload(build_dir, Path(source), bytes(data), config,
                                        extra_flags=tuple(flags),
-                                       cpu=os.environ.get('MACO_CD32_CPU', '-m68020'))
+                                       cpu=os.environ.get('MACO_CD32_CPU', '-m68020'),
+                                       asset_port='cd32')
         payload += b'\x00' * (-len(payload) % 4)
+        cd_files = {}
+        cd_dir = build_dir / 'cd'
+        if cd_dir.is_dir():
+            for af in sorted(p for p in cd_dir.iterdir() if p.is_file() and p.stat().st_size > 0):
+                cd_files[af.name.upper()] = af.read_bytes()
+        gfx_bytes = len(cd_files.get('GRAPHICS.BIN', b''))
+        tones_bytes = len(cd_files.get('TONES.BIN', b''))
+        arena_bytes = ((gfx_bytes + 15) & ~15) + ((tones_bytes + 15) & ~15)
         template = (ROOT / 'src/ports/cd32/loader.asm').read_text(encoding='ascii')
         loader_asm = build_dir / 'loader_generated.asm'
-        loader_asm.write_text(template.replace('@PAYLOAD_BYTES@', str(len(payload))),
-                              encoding='ascii')
+        loader_asm.write_text(
+            template.replace('@PAYLOAD_BYTES@', str(len(payload)))
+                    .replace('@GFX_BYTES@', str(gfx_bytes))
+                    .replace('@TONES_BYTES@', str(tones_bytes))
+                    .replace('@ARENA_BYTES@', str(arena_bytes)),
+            encoding='ascii')
         loader = _naken_assemble(loader_asm, config=config)
         (build_root / 'MACONDO.BIN').write_bytes(payload)
         for name in ('macondo.map',):
@@ -277,8 +290,9 @@ def build_cd32(config, source: Path, pcode: Path, output: Path, run, BuildError)
     executable = _amiga_hunk(loader + payload)
     (build_root / 'MACONDO').write_bytes(executable)
     title = ''.join(c for c in Path(source).parent.name.upper() if c.isalnum() or c == '_')[:31] or 'MACONDO'
+    iso_entries = {'MACONDO': executable, 'S/STARTUP-SEQUENCE': b'MACONDO\n', **cd_files}
     write_iso9660(output, title, 'CDTV',
-                  {'MACONDO': executable, 'S/STARTUP-SEQUENCE': b'MACONDO\n'},
+                  iso_entries,
                   reserved={_CD32_TM_SECTOR: trademark},
                   application_use=_CD32_CDFS, min_sectors=600)
     validate_cd32_iso(output)
@@ -327,7 +341,8 @@ def _djgpp_tools(config):
 
 
 def _write_common_headers(build_dir: Path, source_path: Path, pcode_bytes: bytes,
-                          aot_port: str, view_h: int, cam_y: int, max_cells: int = 1024):
+                          aot_port: str, view_h: int, cam_y: int, max_cells: int = 1024,
+                          external_assets: bool = False, endian: str = '>'):
     """Translate the game (AOT) and write the shared console headers."""
     import hashlib
     import json
@@ -361,7 +376,8 @@ def _write_common_headers(build_dir: Path, source_path: Path, pcode_bytes: bytes
         f'#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
         f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
     write_header(build_dir / 'game_console_font.h')
-    resources = compile_assets(source_path, pcode_bytes, build_dir, aot_port, native_maps=True)
+    resources = compile_assets(source_path, pcode_bytes, build_dir, aot_port, native_maps=True,
+                               external_assets=external_assets, endian=endian)
     (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
     return translator
 
@@ -373,6 +389,47 @@ def _run(cmd, cwd, env, what):
         raise ValueError(f'{what} failed:\n' + result.stderr.decode('utf-8', 'replace') +
                          result.stdout.decode('utf-8', 'replace'))
     return result.stdout.decode('utf-8', 'replace')
+
+
+def _compile_pc98_variant(build_dir: Path, source: Path, data: bytes, tools, env,
+                          external_assets: bool = False):
+    _write_common_headers(build_dir, source, data, 'amiga', 200, 40,
+                          external_assets=external_assets, endian='<' if external_assets else '>')
+    native, common, port_dir = ROOT / 'src/ports/native', ROOT / 'src/ports/common', ROOT / 'src/ports/pc98'
+    flags = ['-m32', '-march=i386', '-mtune=i486', '-O2', '-std=gnu99', '-ffreestanding',
+             '-fno-builtin', '-ffunction-sections', '-fdata-sections',
+             '-fno-stack-protector', '-fno-pic', '-fno-pie', '-fno-asynchronous-unwind-tables',
+             '-Wall', '-Wextra', '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_AMIGA',
+             '-DMACONDO_NATIVE_PC98', '-DMACONDO_CONSOLE_SAVE',
+             *(['-DMACONDO_DISC_EXTERNAL_ASSETS'] if external_assets else []),
+             '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
+             '-DMACONDO_TARGET_PORT=94',
+             '-I' + str(build_dir), '-I' + str(port_dir), '-I' + str(common / 'freestanding'),
+             '-I' + str(native), '-I' + str(common)]
+    sources = [port_dir / 'startup.c', build_dir / 'game_aot.c', native / 'maco_core.c',
+               native / 'plat_console.c', port_dir / 'backend.c', port_dir / 'audio.c',
+               port_dir / 'storage.c', common / 'save.c', common / 'freestanding/memory.c']
+    objects = []
+    for index, src in enumerate(sources):
+        obj = build_dir / f'p98-{index}.o'
+        _run([tools['gcc'], *flags, '-c', src, '-o', obj], build_dir, env, f'PC-98 compile {src.name}')
+        objects.append(obj)
+    elf = build_dir / 'payload.elf'
+    _run([tools['ld'], '--gc-sections', '-Map=' + str(build_dir / 'pc98.map'),
+          '-T', port_dir / 'link.ld', '-o', elf, *objects], build_dir, env, 'PC-98 link')
+    symbols = _run([tools['nm'], elf], build_dir, env, 'PC-98 nm')
+    addr = {line.split()[-1]: int(line.split()[0], 16) for line in symbols.splitlines()
+            if len(line.split()) == 3}
+    bss_start = addr.get('__bss_start', addr.get('___bss_start'))
+    bss_end = addr.get('__payload_end', addr.get('___payload_end'))
+    if bss_start is None or bss_end is None:
+        raise ValueError('PC-98 link map lacks __bss_start/__payload_end')
+    payload_path = build_dir / 'PAYLOAD.BIN'
+    _run([tools['objcopy'], '-O', 'binary', '-R', '.bss', elf, payload_path], build_dir, env, 'PC-98 objcopy')
+    payload = payload_path.read_bytes()
+    if not payload:
+        raise ValueError('PC-98 payload is empty')
+    return payload, bss_start, bss_end
 
 
 def build_pc98(config, source: Path, pcode: Path, output: Path, run, BuildError) -> Path:
@@ -387,65 +444,82 @@ def build_pc98(config, source: Path, pcode: Path, output: Path, run, BuildError)
     build_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='maco-pc98-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        _write_common_headers(build_dir, source, bytes(data), 'amiga', 200, 40)
-        native, common, port_dir = ROOT / 'src/ports/native', ROOT / 'src/ports/common', ROOT / 'src/ports/pc98'
-        flags = ['-m32', '-march=i386', '-mtune=i486', '-O2', '-std=gnu99', '-ffreestanding',
-                 '-fno-builtin', '-ffunction-sections', '-fdata-sections',
-                 '-fno-stack-protector', '-fno-pic', '-fno-pie', '-fno-asynchronous-unwind-tables',
-                 '-Wall', '-Wextra', '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_AMIGA',
-                 '-DMACONDO_NATIVE_PC98', '-DMACONDO_CONSOLE_SAVE',
-                 '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
-                 '-DMACONDO_TARGET_PORT=94',
-                 '-I' + str(build_dir), '-I' + str(port_dir), '-I' + str(common / 'freestanding'),
-                 '-I' + str(native), '-I' + str(common)]
-        sources = [port_dir / 'startup.c', build_dir / 'game_aot.c', native / 'maco_core.c',
-                   native / 'plat_console.c', port_dir / 'backend.c', port_dir / 'audio.c',
-                   port_dir / 'storage.c', common / 'save.c', common / 'freestanding/memory.c']
-        objects = []
-        for index, src in enumerate(sources):
-            obj = build_dir / f'p98-{index}.o'
-            _run([tools['gcc'], *flags, '-c', src, '-o', obj], build_dir, env, f'PC-98 compile {src.name}')
-            objects.append(obj)
-        elf = build_dir / 'payload.elf'
-        _run([tools['ld'], '--gc-sections', '-Map=' + str(build_dir / 'pc98.map'),
-              '-T', port_dir / 'link.ld', '-o', elf, *objects], build_dir, env, 'PC-98 link')
-        symbols = _run([tools['nm'], elf], build_dir, env, 'PC-98 nm')
-        addr = {line.split()[-1]: int(line.split()[0], 16) for line in symbols.splitlines()
-                if len(line.split()) == 3}
-        bss_start = addr.get('__bss_start', addr.get('___bss_start'))
-        bss_end = addr.get('__payload_end', addr.get('___payload_end'))
-        if bss_start is None or bss_end is None:
-            raise ValueError('PC-98 link map lacks __bss_start/__payload_end')
-        payload_path = build_dir / 'PAYLOAD.BIN'
-        _run([tools['objcopy'], '-O', 'binary', '-R', '.bss', elf, payload_path], build_dir, env, 'PC-98 objcopy')
-        payload = payload_path.read_bytes()
-        if not payload:
-            raise ValueError('PC-98 payload is empty')
+        force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+        spill = force_spill
+        payload = bss_start = bss_end = None
+        if not force_spill:
+            try:
+                payload, bss_start, bss_end = _compile_pc98_variant(build_dir, source, bytes(data), tools, env)
+                if bss_end > PC98_BSS_LIMIT or 1 + ((len(payload) + 1023) // 1024) > PC98_HDM_SIZE // 1024:
+                    spill = True
+            except ValueError as err:
+                msg = str(err).lower()
+                if any(k in msg for k in ('exceeds', 'overlaps', 'budget')):
+                    spill = True
+                else:
+                    raise
+        if not spill:
+            sectors = (len(payload) + 1023) // 1024
+            bss_start = (max(bss_start, 0x10000 + len(payload)) + 3) & ~3
+            bss_end = (bss_end + 3) & ~3
+            boot = build_dir / 'boot.bin'
+            _run([nasm, '-f', 'bin', '-o', boot, ROOT / 'src/ports/pc98/boot.asm',
+                  f'-DPAYLOAD_SECTORS={sectors}', f'-DBSS_START=0x{bss_start:08x}',
+                  f'-DBSS_END=0x{bss_end:08x}'], build_dir, env, 'PC-98 IPL')
+            ipl = boot.read_bytes()
+            if len(ipl) != 1024:
+                raise ValueError(f'PC-98 IPL must be 1024 bytes ({len(ipl)})')
+            image = bytearray(PC98_HDM_SIZE)
+            image[:1024] = ipl
+            image[1024:1024 + len(payload)] = payload
+            output.write_bytes(bytes(image))
+            (build_root / 'PAYLOAD.BIN').write_bytes(payload)
+            (build_root / 'pc98.map').write_bytes((build_dir / 'pc98.map').read_bytes())
+            print(f'[PC-98] payload {len(payload)} bytes, RAM end 0x{bss_end:05x} '
+                  f'({PC98_BSS_LIMIT - bss_end} bytes free), {sectors} sectors, HDM {PC98_HDM_SIZE} bytes')
+            return output
+
+        print('[PC-98] Game exceeds 508 KiB conventional RAM budget; switching automatically to extended-RAM HDM spillover.')
+        spill_dir = build_dir / 'spill'
+        spill_dir.mkdir(parents=True, exist_ok=True)
+        payload, bss_start, bss_end = _compile_pc98_variant(spill_dir, source, bytes(data), tools, env, external_assets=True)
         if bss_end > PC98_BSS_LIMIT:
-            raise ValueError(f'PC-98 program needs {bss_end - 0x10000} bytes; the budget is '
-                             f'{PC98_BSS_LIMIT - 0x10000} bytes (conventional memory below the IPL)')
-        sectors = (len(payload) + 1023) // 1024
-        if 1 + sectors > PC98_HDM_SIZE // 1024:
-            raise ValueError('PC-98 payload exceeds the 1.2 MB 2HD disk')
-        bss_start = max(bss_start, 0x10000 + len(payload))
-        bss_start = (bss_start + 3) & ~3
+            raise ValueError(f'PC-98 spilled code still needs {bss_end - 0x10000} bytes (> {PC98_BSS_LIMIT - 0x10000})')
+        cd_dir = spill_dir / 'cd'
+        gfx_blob = (cd_dir / 'GRAPHICS.BIN').read_bytes() if (cd_dir / 'GRAPHICS.BIN').is_file() else b''
+        tones_blob = (cd_dir / 'TONES.BIN').read_bytes() if (cd_dir / 'TONES.BIN').is_file() else b''
+        payload_sectors = (len(payload) + 1023) // 1024
+        gfx_read = ((len(gfx_blob) + 1023) // 1024) * 1024
+        tones_read = ((len(tones_blob) + 1023) // 1024) * 1024
+        asset_sectors = (gfx_read + tones_read) // 1024
+        if 1 + payload_sectors + asset_sectors > PC98_HDM_SIZE // 1024:
+            raise ValueError('PC-98 spilled payload + assets exceed the 1.2 MB 2HD disk')
+        bss_start = (max(bss_start, 0x10000 + len(payload)) + 3) & ~3
         bss_end = (bss_end + 3) & ~3
-        boot = build_dir / 'boot.bin'
-        _run([nasm, '-f', 'bin', '-o', boot, ROOT / 'src/ports/pc98/boot.asm',
-              f'-DPAYLOAD_SECTORS={sectors}', f'-DBSS_START=0x{bss_start:08x}',
-              f'-DBSS_END=0x{bss_end:08x}'], build_dir, env, 'PC-98 IPL')
+        boot = spill_dir / 'boot_spill.bin'
+        _run([nasm, '-f', 'bin', '-o', boot, ROOT / 'src/ports/pc98/boot_spill.asm',
+              f'-DPAYLOAD_SECTORS={payload_sectors}',
+              f'-DASSET_SECTORS={asset_sectors}',
+              f'-DGFX_BYTES={len(gfx_blob)}',
+              f'-DGFX_READ_BYTES={gfx_read}',
+              f'-DTONES_BYTES={len(tones_blob)}',
+              f'-DBSS_START=0x{bss_start:08x}',
+              f'-DBSS_END=0x{bss_end:08x}'], spill_dir, env, 'PC-98 spillover IPL')
         ipl = boot.read_bytes()
         if len(ipl) != 1024:
-            raise ValueError(f'PC-98 IPL must be 1024 bytes ({len(ipl)})')
+            raise ValueError(f'PC-98 spillover IPL must be 1024 bytes ({len(ipl)})')
+        gfx_off = 1024 + payload_sectors * 1024
+        tones_off = gfx_off + gfx_read
         image = bytearray(PC98_HDM_SIZE)
         image[:1024] = ipl
         image[1024:1024 + len(payload)] = payload
+        image[gfx_off:gfx_off + len(gfx_blob)] = gfx_blob
+        image[tones_off:tones_off + len(tones_blob)] = tones_blob
         output.write_bytes(bytes(image))
         (build_root / 'PAYLOAD.BIN').write_bytes(payload)
-        (build_root / 'pc98.map').write_bytes((build_dir / 'pc98.map').read_bytes())
-    print(f'[PC-98] payload {len(payload)} bytes, RAM end 0x{bss_end:05x} '
-          f'({PC98_BSS_LIMIT - bss_end} bytes free), {sectors} sectors, HDM {PC98_HDM_SIZE} bytes')
-    return output
+        (build_root / 'pc98.map').write_bytes((spill_dir / 'pc98.map').read_bytes())
+        print(f'[PC-98] Spilled HDM: code {len(payload):,} B + GRAPHICS.BIN {len(gfx_blob):,} B + TONES.BIN {len(tones_blob):,} B -> 0x00100000')
+        return output
 
 
 # --------------------------------------------------------------------------
@@ -481,9 +555,68 @@ def _write_arc_pitch(path: Path) -> None:
     path.write_text('\n'.join(lines), encoding='ascii')
 
 
+def _compile_archimedes_variant(build_dir: Path, source: Path, data: bytes, tools, env,
+                                external_assets: bool = False):
+    import re
+    from build_phase5_ports import _c90_plat_console
+    _write_common_headers(build_dir, source, data, 'amiga', 200, 40,
+                          external_assets=external_assets, endian='<' if external_assets else '>')
+    _write_arc_pitch(build_dir / 'arc_pitch.h')
+    for header in build_dir.glob('*.h'):        # Norcroft C90 has no GNU attributes
+        text = header.read_text(encoding='latin-1')
+        cleaned = re.sub(r'__attribute__\s*\(\((?:[^()]|\([^()]*\))*\)\)', '', text)
+        if cleaned != text:
+            header.write_text(cleaned, encoding='latin-1')
+    native, common, port_dir = ROOT / 'src/ports/native', ROOT / 'src/ports/common', ROOT / 'src/ports/archimedes'
+    plat = build_dir / 'plat_console.c'
+    plat_text = _c90_plat_console((native / 'plat_console.c').read_text(encoding='utf-8'))
+    # The generic RGBA canvas fallback (C99, unreachable for the 4bpp
+    # Amiga-style backends) is excluded like on the 3DO.
+    plat_text = plat_text.replace('#if !defined(MACONDO_NATIVE_3DO) && ',
+                                  '#if !defined(MACONDO_NATIVE_ARCHIMEDES) && !defined(MACONDO_NATIVE_3DO) && ')
+    plat_text = plat_text.replace(
+        'static void overlay(void) {\n#ifdef MACONDO_NATIVE_CDI',
+        'static void overlay(void) {\n#if defined(MACONDO_NATIVE_ARCHIMEDES)\n'
+        '    if (fade_alpha) console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);\n'
+        '#elif defined(MACONDO_NATIVE_CDI)', 1)
+    plat.write_text(plat_text, encoding='utf-8')
+    flags = ['-O2', '-zpno_check_stack', '-littleend', '-za1', '-zi4', '-fpu', 'none',
+             '-arch', '3', '-apcs', '3/32/nofp/noswst/wide/softfp',
+             '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_AMIGA', '-DMACONDO_NATIVE_ARCHIMEDES',
+             *(['-DMACONDO_DISC_EXTERNAL_ASSETS'] if external_assets else []),
+             '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE',
+             '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=92',
+             '-I' + str(build_dir), '-I' + str(port_dir), '-I' + str(port_dir / 'compat'),
+             '-I' + str(ROOT / 'src/ports/3do/compat'),
+             '-I' + str(native), '-I' + str(common)]
+    sources = [build_dir / 'game_aot.c', native / 'maco_core.c', plat,
+               port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'runtime.c']
+    objects = []
+    obj = build_dir / 'swi.o'
+    _run([tools['armasm'], '-littleend', '-apcs', '3/32', port_dir / 'swi.s', '-o', obj],
+         build_dir, env, 'Archimedes armasm')
+    objects.append(obj)
+    for index, src in enumerate(sources):
+        obj = build_dir / f'arc-{index}.o'
+        _run([tools['armcc'], *flags, '-c', src, '-o', obj], build_dir, env,
+             f'Archimedes compile {src.name}')
+        objects.append(obj)
+    image = build_dir / 'GAME'
+    _run([tools['armlink'], '-bin', '-ro-base', f'0x{ARC_LOAD:x}', '-nodebug', '-noscanlib',
+          '-nozeropad', '-remove', '-map', '-symbols', str(build_dir / 'arc.sym'),
+          '-o', image, *objects], build_dir, env, 'Archimedes link')
+    payload = image.read_bytes()
+    symbols = (build_dir / 'arc.sym').read_text(encoding='latin-1', errors='replace')
+    zi_limit = None
+    for line in symbols.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] == 'Image$$ZI$$Limit':
+            zi_limit = int(parts[1], 16)
+    return payload, symbols, zi_limit
+
+
 def build_archimedes(config, source: Path, pcode: Path, output: Path, run, BuildError) -> Path:
     from native_aot import PORT_IDS
-    from build_phase5_ports import _c90_plat_console
     from fat12_image import write_fat12_720k
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -495,66 +628,43 @@ def build_archimedes(config, source: Path, pcode: Path, output: Path, run, Build
     build_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='maco-arc-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        _write_common_headers(build_dir, source, bytes(data), 'amiga', 200, 40)
-        _write_arc_pitch(build_dir / 'arc_pitch.h')
-        import re
-        for header in build_dir.glob('*.h'):        # Norcroft C90 has no GNU attributes
-            text = header.read_text(encoding='latin-1')
-            cleaned = re.sub(r'__attribute__\s*\(\((?:[^()]|\([^()]*\))*\)\)', '', text)
-            if cleaned != text:
-                header.write_text(cleaned, encoding='latin-1')
-        native, common, port_dir = ROOT / 'src/ports/native', ROOT / 'src/ports/common', ROOT / 'src/ports/archimedes'
-        plat = build_dir / 'plat_console.c'
-        plat_text = _c90_plat_console((native / 'plat_console.c').read_text(encoding='utf-8'))
-        # The generic RGBA canvas fallback (C99, unreachable for the 4bpp
-        # Amiga-style backends) is excluded like on the 3DO.
-        plat_text = plat_text.replace('#if !defined(MACONDO_NATIVE_3DO) && ',
-                                      '#if !defined(MACONDO_NATIVE_ARCHIMEDES) && !defined(MACONDO_NATIVE_3DO) && ')
-        plat_text = plat_text.replace(
-            'static void overlay(void) {\n#ifdef MACONDO_NATIVE_CDI',
-            'static void overlay(void) {\n#if defined(MACONDO_NATIVE_ARCHIMEDES)\n'
-            '    if (fade_alpha) console_video_overlay(fade_r, fade_g, fade_b, fade_alpha);\n'
-            '#elif defined(MACONDO_NATIVE_CDI)', 1)
-        plat.write_text(plat_text, encoding='utf-8')
-        flags = ['-O2', '-zpno_check_stack', '-littleend', '-za1', '-zi4', '-fpu', 'none',
-                 '-arch', '3', '-apcs', '3/32/nofp/noswst/wide/softfp',
-                 '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_AMIGA', '-DMACONDO_NATIVE_ARCHIMEDES',
-                 '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE',
-                 '-DMACONDO_DISABLE_FILE_PCODE', '-DMACONDO_TARGET_PORT=92',
-                 '-I' + str(build_dir), '-I' + str(port_dir), '-I' + str(port_dir / 'compat'),
-                 '-I' + str(ROOT / 'src/ports/3do/compat'),
-                 '-I' + str(native), '-I' + str(common)]
-        sources = [build_dir / 'game_aot.c', native / 'maco_core.c', plat,
-                   port_dir / 'backend.c', port_dir / 'audio.c', port_dir / 'runtime.c']
-        objects = []
-        obj = build_dir / 'swi.o'
-        _run([tools['armasm'], '-littleend', '-apcs', '3/32', port_dir / 'swi.s', '-o', obj],
-             build_dir, env, 'Archimedes armasm')
-        objects.append(obj)
-        for index, src in enumerate(sources):
-            obj = build_dir / f'arc-{index}.o'
-            _run([tools['armcc'], *flags, '-c', src, '-o', obj], build_dir, env,
-                 f'Archimedes compile {src.name}')
-            objects.append(obj)
-        image = build_dir / 'GAME'
-        _run([tools['armlink'], '-bin', '-ro-base', f'0x{ARC_LOAD:x}', '-nodebug', '-noscanlib',
-              '-nozeropad', '-remove', '-map', '-symbols', str(build_dir / 'arc.sym'),
-              '-o', image, *objects], build_dir, env, 'Archimedes link')
-        payload = image.read_bytes()
-        symbols = (build_dir / 'arc.sym').read_text(encoding='latin-1', errors='replace')
-        zi_limit = None
-        for line in symbols.splitlines():
-            parts = line.split()
-            if len(parts) >= 2 and parts[0] == 'Image$$ZI$$Limit':
-                zi_limit = int(parts[1], 16)
+        force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+        spill = force_spill
+        payload = symbols = zi_limit = None
+        if not force_spill:
+            payload, symbols, zi_limit = _compile_archimedes_variant(
+                build_dir, source, bytes(data), tools, env, external_assets=False)
+            if zi_limit and zi_limit > ARC_SLOT_LIMIT:
+                spill = True
+        if not spill:
+            write_fat12_720k(output, {'GAME': payload})
+            (build_root / 'GAME').write_bytes(payload)
+            (build_root / 'arc.sym').write_text(symbols, encoding='latin-1')
+            end = f'0x{zi_limit:x}' if zi_limit else 'unknown'
+            print(f'[Archimedes] image {len(payload)} bytes at &8000, RAM end {end}, disc 737280 bytes')
+            return output
+
+        print('[Archimedes] Game exceeds 600 KiB Next slot budget; switching automatically to RMA disc assets.')
+        spill_dir = build_dir / 'spill'
+        spill_dir.mkdir(parents=True, exist_ok=True)
+        payload, symbols, zi_limit = _compile_archimedes_variant(
+            spill_dir, source, bytes(data), tools, env, external_assets=True)
         if zi_limit and zi_limit > ARC_SLOT_LIMIT:
-            raise ValueError(f'Archimedes program needs {zi_limit - ARC_LOAD} bytes of RAM; the '
+            raise ValueError(f'Archimedes spilled code still needs {zi_limit - ARC_LOAD} bytes of RAM; the '
                              f'budget is {ARC_SLOT_LIMIT - ARC_LOAD} bytes (default Next slot)')
-        write_fat12_720k(output, {'GAME': payload})
+        cd_dir = spill_dir / 'cd'
+        files = {'GAME': payload}
+        gfx_blob = (cd_dir / 'GRAPHICS.BIN').read_bytes() if (cd_dir / 'GRAPHICS.BIN').is_file() else b''
+        tones_blob = (cd_dir / 'TONES.BIN').read_bytes() if (cd_dir / 'TONES.BIN').is_file() else b''
+        if gfx_blob:
+            files['GRAPHICS'] = gfx_blob
+        if tones_blob:
+            files['TONES'] = tones_blob
+        write_fat12_720k(output, files)
         (build_root / 'GAME').write_bytes(payload)
         (build_root / 'arc.sym').write_text(symbols, encoding='latin-1')
     end = f'0x{zi_limit:x}' if zi_limit else 'unknown'
-    print(f'[Archimedes] image {len(payload)} bytes at &8000, RAM end {end}, disc 737280 bytes')
+    print(f'[Archimedes] Spilled IMG: GAME {len(payload):,} B + GRAPHICS {len(gfx_blob):,} B + TONES {len(tones_blob):,} B -> RMA (RAM end {end})')
     return output
 
 
@@ -650,6 +760,77 @@ def _fxe(gxb: bytes, title: str) -> bytes:
     return bytes(header) + gxb
 
 
+def _build_gp32_smc(cd_dir: Path, smc_path: Path) -> tuple[int, int]:
+    """Build a MAME SmartMedia format-1 (.smc) card carrying cd/* files.
+
+    Page 0 stores an "MVD1" directory (count + 24-byte entries: name[12],
+    start_page u32 LE, size_bytes u32 LE, reserved u32 LE). Each file occupies
+    contiguous 512-byte data pages (with 16 trailing 0xFF spare bytes).
+    """
+    files = sorted(p for p in cd_dir.iterdir() if p.is_file() and p.stat().st_size > 0) if cd_dir.is_dir() else []
+    if not files:
+        return 0, 0
+    if len(files) > 20:
+        raise ValueError(f'GP32 SMC supports at most 20 files (got {len(files)})')
+    page_data = 512
+    page_spare = 16
+    page_total = page_data + page_spare
+    entries = []
+    cur_page = 1
+    payloads = []
+    for vf in files:
+        blob = vf.read_bytes()
+        name = vf.name.encode('ascii', 'replace')[:12].ljust(12, b'\0')
+        entries.append((name, cur_page, len(blob)))
+        n_pages = (len(blob) + page_data - 1) // page_data
+        payloads.append((blob, n_pages))
+        cur_page += max(1, n_pages)
+    # Pick smallest standard Samsung SmartMedia geometry using 2 row addr cycles.
+    geoms = (
+        (0x4000, 4, 0xEC, 0xE6),  # 8 MiB
+        (0x8000, 5, 0xEC, 0x73),  # 16 MiB
+        (0x10000, 5, 0xEC, 0x75), # 32 MiB
+    )
+    chosen = None
+    for num_pages, log2_ppb, id0, id1 in geoms:
+        if cur_page <= num_pages:
+            chosen = (num_pages, log2_ppb, id0, id1)
+            break
+    if chosen is None:
+        raise ValueError(f'GP32 SMC videos exceed 32 MiB ({cur_page * page_data:,} bytes)')
+    num_pages, log2_ppb, id0, id1 = chosen
+    header = struct.pack('>BIIII', 0, page_data, page_total, num_pages, log2_ppb) + bytes((id0, id1, 0))
+    dir_page = bytearray(page_data)
+    dir_page[0:4] = b'MVD1'
+    struct.pack_into('<I', dir_page, 4, len(entries))
+    for i, (name, sp, sz) in enumerate(entries):
+        off = 8 + i * 24
+        dir_page[off:off + 12] = name
+        struct.pack_into('<III', dir_page, off + 12, sp, sz, 0)
+    spare = b'\xFF' * page_spare
+    with smc_path.open('wb') as f:
+        f.write(header)
+        f.write(dir_page)
+        f.write(spare)
+        written = 1
+        for blob, n_pages in payloads:
+            padded = blob + b'\xFF' * (max(1, n_pages) * page_data - len(blob))
+            for p in range(max(1, n_pages)):
+                f.write(padded[p * page_data:(p + 1) * page_data])
+                f.write(spare)
+            written += max(1, n_pages)
+        rem = num_pages - written
+        blank_page = b'\xFF' * page_total
+        if rem > 0:
+            chunk = blank_page * 256
+            while rem >= 256:
+                f.write(chunk)
+                rem -= 256
+            if rem:
+                f.write(blank_page * rem)
+    return smc_path.stat().st_size, len(files)
+
+
 def build_gp32(config, source: Path, pcode: Path, output: Path, run, BuildError) -> Path:
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -675,8 +856,10 @@ def build_gp32(config, source: Path, pcode: Path, output: Path, run, BuildError)
         flags = [*cpu, '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing',
                  '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_GP32', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_DISC_EXTERNAL_ASSETS',
                  '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
                  '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
+                 '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=49152u',
                  '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
                  '-DMACONDO_TARGET_PORT=93',
                  '-I' + str(build_dir), '-I' + str(port_dir), '-I' + str(common / 'freestanding'),
@@ -721,6 +904,13 @@ def build_gp32(config, source: Path, pcode: Path, output: Path, run, BuildError)
             rom += b'\xFF' * (GP32_ROM_SIZE - len(rom))
             (build_root / 'gp32_open_boot.bin').write_bytes(rom)
             (output.with_suffix('.bootrom.bin')).write_bytes(rom)
+        smc_out = output.with_suffix('.smc')
+        smc_size, smc_count = _build_gp32_smc(build_dir / 'cd', smc_out)
+        if smc_count:
+            (build_root / 'game.smc').write_bytes(smc_out.read_bytes())
+            print(f'[GP32] SMC {smc_size:,} bytes ({smc_count} asset file(s)): {smc_out}')
+        elif smc_out.exists():
+            smc_out.unlink()
     print(f'[GP32] GXB {len(gxb)} bytes, FXE {len(gxb) + FXE_HEADER_SIZE} bytes, '
           f'boot ROM payload {len(packed)} bytes packed ({100 * len(packed) // max(1, len(gxb))}%)')
     return output

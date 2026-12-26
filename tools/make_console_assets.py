@@ -15,12 +15,28 @@ from video_to_macondo import (MACOVIDEO_EXTENSION, MPEG_EXTENSIONS,
                               port_profile, prepare_mpeg1_for_port,
                               read_macovideo)
 
+HOSTED_EXTERNAL_PORTS = (
+    'android', 'portmaster', 'xbox', 'psp',
+    'switch', '3ds', 'vita', 'nds', 'ps3',
+    'gamecube', 'wii', 'xbox360', 'msdos', 'wasm',
+)
+FREESTANDING_CD_EXTERNAL_PORTS = ('fmtowns', '3do', 'pippin', 'pcfx', 'gp32', 'playdate', 'ngage', 'cdi', 'cd32')
+EXTERNAL_ASSET_PORTS = (
+    'dreamcast', 'ps2', 'saturn',
+    *HOSTED_EXTERNAL_PORTS,
+    *FREESTANDING_CD_EXTERNAL_PORTS,
+)
+BIG_ENDIAN_EXTERNAL_PORTS = ('ps3', '3do', 'pippin', 'gamecube', 'wii', 'xbox360', 'cdi', 'cd32')
+_RGB565_MAP_PORTS = (
+    'android', 'portmaster', 'xbox', 'switch', '3ds', 'vita',
+    'gamecube', 'wii', 'xbox360', 'msdos', 'wasm',
+)
+_BGR555_MAP_PORTS = ('ps2', 'psp', 'nds')
+
 MPEG_VIDEO_PORTS = ('dreamcast', 'ps2', 'psp', 'xbox', 'gamecube', 'wii', '3ds',
                     'switch', 'android', 'xbox360', 'ps3', 'vita',
                     'portmaster', 'wasm', 'msdos')
-_INCBIN_VIDEO_PORTS = ('psp', 'gamecube', 'wii', 'nds', '3ds', 'switch',
-                       'android', 'xbox360', 'ps3', 'vita',
-                       'portmaster', 'ngage', 'pcfx', 'gp32', 'pippin')
+_INCBIN_VIDEO_PORTS = ()
 VIDEO_SUFFIXES = VIDEO_EXTENSIONS | {MACOVIDEO_EXTENSION, '.mvid'}
 
 
@@ -163,7 +179,8 @@ def _supracan_map_tiles(images, native_map_images, color_map):
 
 
 def _write_atarist_assets(declarations, project, images, assets, maps, native_map_images,
-                          script_tiles, source=None, platform='atarist'):
+                          script_tiles, source=None, platform='atarist', external_assets=False,
+                          endian='>'):
     """Emit compact 4bpp nibble-packed assets for the Atari ST Shifter.
 
     The ST shows 16 palette indices in 4 bitplanes, so storing 16-bit RGBA
@@ -210,7 +227,7 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
         r, g, b = channels(pixel)
         if not (pixel & 1):
             return 0
-        if platform == 'amiga':
+        if platform in ('amiga', 'cd32'):
             r4, g4, b4 = (r * 15 + 15) // 31, (g * 15 + 15) // 31, (b * 15 + 15) // 31
             return (r4 << 8) | (g4 << 4) | b4
         if platform == 'x68000':
@@ -224,17 +241,25 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
 
     palette_st = [palette_word(p) for p in palette_rgba]
     palette_st[0] = 0
-    palette_st[15] = {'amiga': 0x0FFF, 'x68000': 0xFFFE, 'cdi': 0x7FFF,
+    palette_st[15] = {'amiga': 0x0FFF, 'cd32': 0x0FFF, 'x68000': 0xFFFE, 'cdi': 0x7FFF,
                       'supracan': 0x7FFF}.get(platform, 0x0777)
-    palette_name = {'amiga': 'console_amiga_palette', 'x68000': 'console_x68000_palette',
+    palette_name = {'amiga': 'console_amiga_palette', 'cd32': 'console_amiga_palette',
+                    'x68000': 'console_x68000_palette',
                     'cdi': 'console_cdi_palette', 'supracan': 'console_supracan_palette'}.get(
         platform, 'console_atarist_palette')
     # The Super A'Can VDP stores 4bpp tiles with the leftmost pixel in the
     # high nibble; every other 4bpp port keeps it in the low nibble.
     high_first = platform == 'supracan'
+    disc = platform in ('cdi', 'cd32') or bool(external_assets)
+    blob = bytearray()
+    offsets = {}
     lines = ['#pragma once', '#include "' + _include_path(
         Path(__file__).resolve().parent.parent / 'src/ports/common/console_assets.h',
         project) + '"']
+    if disc:
+        lines += ['extern void *macondo_asset_alloc(unsigned size);',
+                  'extern int macondo_asset_read_file(const char *path, void *buffer, unsigned size);',
+                  'static unsigned char *console_disc_graphics;']
     lines.append(f'static const uint16_t {palette_name}[16] = {{')
     lines.append('    ' + ','.join(str(value) for value in palette_st) + '};')
 
@@ -259,11 +284,16 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
         full_tile += ((width + 15) // 16) * ((height + 15) // 16)
         item['native_palette'] = index + 1
         name = f'pixels_{index}'
-        attr = '' if platform == 'cdi' else ' __attribute__((aligned(4)))'
-        lines.append(f'static const uint8_t {name}[]{attr} = {{')
-        for offset in range(0, len(packed), 32):
-            lines.append('    ' + ','.join(str(value) for value in packed[offset:offset + 32]) + ',')
-        lines.append('};')
+        if disc:
+            blob.extend(bytes((-len(blob)) % 4))
+            offsets[name] = len(blob)
+            blob.extend(packed)
+        else:
+            attr = '' if platform == 'cdi' else ' __attribute__((aligned(4)))'
+            lines.append(f'static const uint8_t {name}[]{attr} = {{')
+            for offset in range(0, len(packed), 32):
+                lines.append('    ' + ','.join(str(value) for value in packed[offset:offset + 32]) + ',')
+            lines.append('};')
         data_arrays.append(name)
         total_bytes += len(packed)
 
@@ -275,57 +305,89 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
     lines.append('static const uint16_t console_script_tiles[] = {' +
                  ','.join(str(value) for value in (script_tiles or [0])) + '};')
     lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
-    lines.append('static const ConsoleImage console_images[] = {')
+    lines.append('static ' + ('' if disc else 'const ') + 'ConsoleImage console_images[] = {')
     for index, item in enumerate(images):
+        px = 'NULL' if disc else f'(const uint16_t*)(const void*){data_arrays[index]}'
         lines.append(
-            f'    {{{item["width"]},{item["height"]},(const uint16_t*)(const void*){data_arrays[index]},'
+            f'    {{{item["width"]},{item["height"]},{px},'
             f'{item["native_tile"]},{item["native_palette"]},NULL}},')
     lines += ['    {0,0,NULL,0,0,NULL}', '};']
     for index, asset in enumerate(assets):
         if asset['advances']:
             values = asset['advances']
-            lines.append(f'static const uint8_t advances_{index}[] = {{')
-            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
-                         for i in range(0, len(values), 24))
-            lines.append('};')
+            if disc:
+                blob.extend(bytes((-len(blob)) % 4))
+                offsets[f'advances_{index}'] = len(blob)
+                blob.extend(struct.pack('>' + str(len(values)) + 'B', *values))
+            else:
+                lines.append(f'static const uint8_t advances_{index}[] = {{')
+                lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                             for i in range(0, len(values), 24))
+                lines.append('};')
     lines += [f'#define CONSOLE_ASSET_COUNT {len(assets)}',
-              'static const ConsoleAsset console_assets[] = {']
+              'static ' + ('' if disc else 'const ') + 'ConsoleAsset console_assets[] = {']
     for index, asset in enumerate(assets):
-        advances = f'advances_{index}' if asset['advances'] else 'NULL'
+        advances = f'advances_{index}' if asset['advances'] and not disc else 'NULL'
         lines.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},{advances}}},')
     lines += ['    {0,0,0,NULL}', '};']
     for index, tilemap in enumerate(maps):
         for label, values, ctype in (('cells', tilemap['cells'], 'uint32_t'),
                                      ('solid', tilemap['solid'], 'uint8_t')):
-            lines.append(f'static const {ctype} {label}_{index}[] = {{')
-            wrap = 24 if ctype == 'uint8_t' else 12
-            lines.extend('    ' + ','.join(str(v) for v in values[i:i + wrap]) + ','
-                         for i in range(0, len(values), wrap))
-            lines.append('};')
+            if disc:
+                blob.extend(bytes((-len(blob)) % 4))
+                offsets[f'{label}_{index}'] = len(blob)
+                fmt = 'I' if ctype == 'uint32_t' else 'B'
+                blob.extend(struct.pack(endian + str(len(values)) + fmt, *values))
+            else:
+                lines.append(f'static const {ctype} {label}_{index}[] = {{')
+                wrap = 24 if ctype == 'uint8_t' else 12
+                lines.extend('    ' + ','.join(str(v) for v in values[i:i + wrap]) + ','
+                             for i in range(0, len(values), wrap))
+                lines.append('};')
     lines += [f'#define CONSOLE_MAP_COUNT {len(maps)}',
-              'static const ConsoleMap console_maps[] = {']
+              'static ' + ('' if disc else 'const ') + 'ConsoleMap console_maps[] = {']
     for index, tilemap in enumerate(maps):
+        c_ptr = 'NULL,NULL' if disc else f'cells_{index},solid_{index}'
         lines.append(
             f'    {{{tilemap["id"]},{tilemap["width"]},{tilemap["height"]},'
-            f'{tilemap["tw"]},{tilemap["th"]},{tilemap["layers"]},'
-            f'cells_{index},solid_{index}}},')
+            f'{tilemap["tw"]},{tilemap["th"]},{tilemap["layers"]},{c_ptr}}},')
     lines += ['    {0,0,0,0,0,0,NULL,NULL}', '};', '']
+    if disc:
+        cd_dir = project / 'cd'
+        cd_dir.mkdir(parents=True, exist_ok=True)
+        (cd_dir / 'GRAPHICS.BIN').write_bytes(blob)
+        lines += ['static int console_disc_graphics_init(void) {',
+                  f'    unsigned size = {len(blob)}u;',
+                  '    if (size == 0u) return 1;',
+                  '    console_disc_graphics = (unsigned char *)macondo_asset_alloc(size);',
+                  '    if (!console_disc_graphics) return 0;',
+                  '    if (!macondo_asset_read_file("GRAPHICS.BIN", console_disc_graphics, size)) { console_disc_graphics = NULL; return 0; }']
+        for index in range(len(images)):
+            lines.append(f'    console_images[{index}].pixels = (const uint16_t *)(const void *)(console_disc_graphics + {offsets[f"pixels_{index}"]}u);')
+        for index, asset in enumerate(assets):
+            if asset['advances']:
+                lines.append(f'    console_assets[{index}].advances = console_disc_graphics + {offsets[f"advances_{index}"]}u;')
+        for index in range(len(maps)):
+            lines.append(f'    console_maps[{index}].cells = (const uint32_t *)(const void *)(console_disc_graphics + {offsets[f"cells_{index}"]}u);')
+            lines.append(f'    console_maps[{index}].solid = console_disc_graphics + {offsets[f"solid_{index}"]}u;')
+        lines += ['    return 1;', '}', '']
     (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
     from make_console_audio import compile_audio
     unsupported, audio_bytes = compile_audio(
         declarations, project, 'amiga' if platform == 'supracan' else platform,
         Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
-        source=source)
+        source=source, disc=disc, endian=endian)
     payload = {'images': images, 'assets': assets, 'maps': len(maps),
                'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
-               'audio_bytes': audio_bytes, 'format': f'{platform}-4bpp'}
+               'audio_bytes': audio_bytes, 'format': f'{platform}-4bpp',
+               'asset_storage': 'disc' if disc else 'rom'}
     (project / 'console_assets.json').write_text(
         json.dumps(payload, separators=(',', ':')), encoding='utf-8')
     return payload
 
 
 def _write_pc88_assets(declarations, project, images, assets, maps, native_map_images,
-                       script_tiles, source=None):
+                       script_tiles, source=None, external_assets=False):
     """Emit 8-colour PC-88 assets as 1:1 planar rows (8 pixels per byte).
 
     The 640x200 canvas maps the 640x240 world 1:1, so the whole level fits
@@ -384,6 +446,8 @@ def _write_pc88_assets(declarations, project, images, assets, maps, native_map_i
     defs.append(f'#define CONSOLE_PC88_SKY_COLOR {sky}')
     defs.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
     data_names = ['NULL'] * len(images)
+    img_offsets = [0xFFFFFFFF] * len(images)
+    gfx_blob = bytearray()
     total_bytes = 0
     map_image_set = set(native_map_images)
     for index, item in enumerate(images):
@@ -426,17 +490,28 @@ def _write_pc88_assets(declarations, project, images, assets, maps, native_map_i
                     planes[plane][base + 1] = src_bits
         raw = b''.join(planes)
         total_bytes += len(raw)
-        name = f'pc88_img_{index}'
-        data_names[index] = name
-        defs.append(f'const uint8_t {name}[] = {{')
-        for offset in range(0, len(raw), 24):
-            defs.append('    ' + ','.join(str(v) for v in raw[offset:offset + 24]) + ',')
-        defs.append('};')
+        if external_assets:
+            img_offsets[index] = len(gfx_blob)
+            gfx_blob.extend(raw)
+            data_names[index] = '(const uint8_t *)1'
+        else:
+            name = f'pc88_img_{index}'
+            data_names[index] = name
+            defs.append(f'const uint8_t {name}[] = {{')
+            for offset in range(0, len(raw), 24):
+                defs.append('    ' + ','.join(str(v) for v in raw[offset:offset + 24]) + ',')
+            defs.append('};')
 
-    defs.append('const uint8_t *const pc88_image_data[] = {')
-    for name in data_names:
-        defs.append(f'    {name},')
-    defs.append('};')
+    if external_assets:
+        defs.append('const uint32_t pc88_image_off[] = {')
+        for off in (img_offsets or [0xFFFFFFFF]):
+            defs.append(f'    0x{off:08x}u,')
+        defs.append('};')
+    else:
+        defs.append('const uint8_t *const pc88_image_data[] = {')
+        for name in data_names:
+            defs.append(f'    {name},')
+        defs.append('};')
     defs.append('const ConsoleImage console_images[] = {')
     for index, item in enumerate(images):
         name = data_names[index]
@@ -456,24 +531,44 @@ def _write_pc88_assets(declarations, project, images, assets, maps, native_map_i
         advances = f'advances_{index}' if asset['advances'] else 'NULL'
         defs.append(f'    {{{asset["id"]},{asset["type"]},{asset["image"]},{advances}}},')
     defs += ['    {0,0,0,NULL}', '};']
+    map_offsets = []
+    map_lens = []
     for index, m in enumerate(maps):
         cells = map_cells[index] or [0]
-        defs.append(f'static const uint8_t pc88_cells_{index}[{len(cells)}] = {{')
-        defs.extend('    ' + ','.join(str(v) for v in cells[i:i + 24]) + ','
-                    for i in range(0, len(cells), 24))
-        defs.append('};')
+        if external_assets:
+            map_offsets.append(len(gfx_blob))
+            map_lens.append(len(cells))
+            gfx_blob.extend(bytes(cells))
+        else:
+            defs.append(f'static const uint8_t pc88_cells_{index}[{len(cells)}] = {{')
+            defs.extend('    ' + ','.join(str(v) for v in cells[i:i + 24]) + ','
+                        for i in range(0, len(cells), 24))
+            defs.append('};')
         solid = m['solid'] or [0]
         defs.append(f'static const uint8_t solid_{index}[{len(solid)}] = {{')
         defs.extend('    ' + ','.join(str(v) for v in solid[i:i + 24]) + ','
                     for i in range(0, len(solid), 24))
         defs.append('};')
-    defs.append('const uint8_t *const pc88_map_cells[] = {')
-    if maps:
-        for index in range(len(maps)):
-            defs.append(f'    pc88_cells_{index},')
+    if external_assets:
+        defs.append('const uint32_t pc88_map_off[] = {')
+        for off in (map_offsets or [0]):
+            defs.append(f'    0x{off:08x}u,')
+        defs.append('};')
+        defs.append('const uint16_t pc88_map_len[] = {')
+        for ln in (map_lens or [0]):
+            defs.append(f'    {ln}u,')
+        defs.append('};')
+        cd_dir = project / 'cd'
+        cd_dir.mkdir(parents=True, exist_ok=True)
+        (cd_dir / 'GRAPHICS.BIN').write_bytes(bytes(gfx_blob))
     else:
-        defs.append('    NULL,')
-    defs.append('};')
+        defs.append('const uint8_t *const pc88_map_cells[] = {')
+        if maps:
+            for index in range(len(maps)):
+                defs.append(f'    pc88_cells_{index},')
+        else:
+            defs.append('    NULL,')
+        defs.append('};')
     defs.append('const ConsoleMap console_maps[] = {')
     for index, m in enumerate(maps):
         defs.append(
@@ -491,7 +586,10 @@ def _write_pc88_assets(declarations, project, images, assets, maps, native_map_i
     lines.append(f'#define CONSOLE_PC88_SKY_COLOR {sky}')
     lines.append('extern const uint8_t pc88_rev8[256];')
     lines.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
-    lines.append('extern const uint8_t *const pc88_image_data[];')
+    if external_assets:
+        lines.append('extern const uint32_t pc88_image_off[];')
+    else:
+        lines.append('extern const uint8_t *const pc88_image_data[];')
     lines.append('extern const ConsoleImage console_images[];')
     lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
     lines.append('extern const uint16_t console_script_tiles[];')
@@ -501,7 +599,12 @@ def _write_pc88_assets(declarations, project, images, assets, maps, native_map_i
             lines.append(f'extern const uint8_t advances_{index}[];')
     lines.append('extern const ConsoleAsset console_assets[];')
     lines.append(f'#define CONSOLE_MAP_COUNT {len(maps)}')
-    lines.append('extern const uint8_t *const pc88_map_cells[];')
+    if external_assets:
+        lines.append('extern const uint32_t pc88_map_off[];')
+        lines.append('extern const uint16_t pc88_map_len[];')
+        lines.append('static int console_disc_graphics_init(void) { return 1; }')
+    else:
+        lines.append('extern const uint8_t *const pc88_map_cells[];')
     lines.append('extern const ConsoleMap console_maps[];')
     lines.append('extern const uint16_t console_native_map_image[];')
     lines.append('')
@@ -510,11 +613,12 @@ def _write_pc88_assets(declarations, project, images, assets, maps, native_map_i
     unsupported, audio_bytes = compile_audio(
         declarations, project, 'pc88',
         Path(__file__).resolve().parent.parent / 'src/ports/common/audio.h',
-        source=source)
+        source=source, disc=external_assets)
     payload = {'images': [{'width': item['width'], 'height': item['height']}
                           for item in images],
                'assets': assets, 'maps': len(maps),
-               'unsupported_audio': unsupported, 'graphics_bytes': total_bytes,
+               'unsupported_audio': unsupported,
+               'graphics_bytes': len(gfx_blob) if external_assets else total_bytes,
                'audio_bytes': audio_bytes, 'format': 'pc88-3bpp'}
     (project / 'console_assets.json').write_text(
         json.dumps(payload, separators=(',', ':')), encoding='utf-8')
@@ -1287,7 +1391,8 @@ def _write_pokemini_assets(declarations, project, images, assets, maps, native_m
     return payload
 
 
-def compile_assets(source, data, project, port, java=None, native_maps=False, cam_y=0):
+def compile_assets(source, data, project, port, java=None, native_maps=False, cam_y=0,
+                   external_assets=False, endian='>'):
     count = struct.unpack_from('<H', data, 10)[0]
     declarations = []
     for i in range(count):
@@ -1475,12 +1580,14 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
             native_map_images.append(new_index)
             images.append({'width': 640, 'height': 240, 'pixels': pixels})
 
-    if port in ('atarist', 'amiga', 'x68000', 'cdi', 'supracan'):
+    if port in ('atarist', 'amiga', 'x68000', 'cdi', 'cd32', 'supracan'):
         return _write_atarist_assets(declarations, project, images, assets, maps,
-                                     native_map_images, script_tiles, source, platform=port)
+                                     native_map_images, script_tiles, source, platform=port,
+                                     external_assets=external_assets, endian=endian)
     if port == 'pc88':
         return _write_pc88_assets(declarations, project, images, assets, maps,
-                                  native_map_images, script_tiles, source)
+                                  native_map_images, script_tiles, source,
+                                  external_assets=external_assets)
     if port == 'astrocade':
         return _write_astrocade_assets(declarations, project, images, assets, maps,
                                        native_map_images, script_tiles, source)
@@ -1531,18 +1638,36 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
              else 8*1024*1024)
     if memory > limit:
         raise ValueError(f'{port} graphics exceed the {limit}-byte asset budget.')
-    # Dreamcast and PS2 always externalize graphics, audio and video assets
-    # into disc/ASSETS/ on the CD/DVD image instead of embedding them in the ELF.
-    disc = port in ('dreamcast', 'ps2')
+    # Externalize graphics, audio and video assets into the target's disc or
+    # package container instead of linking them into the executable.
+    # Saturn and freestanding CD ports use project/cd; NDS uses
+    # project/nitrofiles; all other externalized ports use project/disc.
+    disc = port in EXTERNAL_ASSET_PORTS
+    if port == 'saturn':
+        disc_root = project / 'cd'
+        disc_assets = disc_root / 'ASSETS'
+    elif port in FREESTANDING_CD_EXTERNAL_PORTS:
+        disc_root = project / 'cd'
+        disc_assets = disc_root
+    elif port == 'nds':
+        disc_root = project / 'nitrofiles'
+        disc_assets = disc_root / 'ASSETS'
+    else:
+        disc_root = project / 'disc'
+        disc_assets = disc_root / 'ASSETS'
     if disc:
-        disc_assets = project / 'disc/ASSETS'
-        if disc_assets.exists():
-            import shutil
-            shutil.rmtree(disc_assets)
-        disc_assets.mkdir(parents=True, exist_ok=True)
+        import shutil
+        if port in FREESTANDING_CD_EXTERNAL_PORTS:
+            disc_assets.mkdir(parents=True, exist_ok=True)
+            for stale_name in ('GRAPHICS.BIN', 'AUDIO.BIN', 'TONES.BIN'):
+                (disc_assets / stale_name).unlink(missing_ok=True)
+        else:
+            if disc_assets.exists():
+                shutil.rmtree(disc_assets)
+            disc_assets.mkdir(parents=True, exist_ok=True)
     video_entries = []
     video_bytes = 0
-    if port in ('saturn', 'pippin', 'fmtowns', 'pcfx', '3do'):
+    if port in ('saturn', 'pippin', 'fmtowns', 'pcfx', '3do', 'gp32'):
         sat_cd = project / 'cd'
         sat_cd.mkdir(parents=True, exist_ok=True)
         for stale in sat_cd.glob('V*.BIN'):
@@ -1550,6 +1675,12 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
     if port in ('n64', 'wasm', 'msdos', 'nds'):
         for stale in project.glob('video_*.bin'):
             stale.unlink()
+    if port == 'nds':
+        nitro = project / 'nitrofiles'
+        if nitro.is_dir():
+            for stale in nitro.iterdir():
+                if stale.is_file():
+                    stale.unlink()
     for ident, path in video_declarations:
         suffix = path.suffix.lower()
         if port in MPEG_VIDEO_PORTS:
@@ -1582,23 +1713,33 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
                 )
                 blob_bytes, meta = encode_mvid_from_macovideo(intermediate, port, prof)
         video_bytes += len(blob_bytes)
-        if disc:
-            resources = project / 'disc/ASSETS'
+        if disc and port not in ('saturn', *FREESTANDING_CD_EXTERNAL_PORTS):
+            resources = disc_assets
             resources.mkdir(parents=True, exist_ok=True)
             filename = f'VIDEO_{ident}.BIN'
             (resources / filename).write_bytes(blob_bytes)
             if port == 'dreamcast':
                 video_path = f'/cd/ASSETS/{filename}'
-            else:
+            elif port == 'ps2':
                 video_path = '\\ASSETS\\' + filename + ';1'
+            else:
+                video_path = f'ASSETS/{filename}'
             video_entries.append({'id': ident, 'external': 1, 'path': video_path,
                                   'size': len(blob_bytes), 'data': None, 'meta': meta})
-        elif port in ('saturn', 'pippin', 'fmtowns', 'pcfx', '3do'):
+        elif port in ('saturn', 'pippin', 'fmtowns', 'pcfx', '3do', 'gp32'):
             sat_cd = project / 'cd'
             sat_cd.mkdir(parents=True, exist_ok=True)
             filename = f'V{ident}.BIN'
             (sat_cd / filename).write_bytes(blob_bytes)
             video_entries.append({'id': ident, 'external': 1, 'path': filename,
+                                  'size': len(blob_bytes), 'data': None, 'meta': meta})
+        elif port == 'nds':
+            nitro = project / 'nitrofiles'
+            nitro.mkdir(parents=True, exist_ok=True)
+            filename = f'video_{ident}.bin'
+            (nitro / filename).write_bytes(blob_bytes)
+            video_entries.append({'id': ident, 'external': 1,
+                                  'path': f'nitro:/{filename}',
                                   'size': len(blob_bytes), 'data': None, 'meta': meta})
         elif port == 'n64':
             # Store large MVID v2 streams in cartridge ROM (appended by build_n64)
@@ -1606,13 +1747,6 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
             filename = f'video_{ident}.bin'
             (project / filename).write_bytes(blob_bytes)
             video_entries.append({'id': ident, 'external': 1, 'path': f'V{ident}.BIN',
-                                  'size': len(blob_bytes), 'data': None, 'meta': meta})
-        elif port == 'wasm':
-            # Stream MPEG-1 from Emscripten's embedded MEMFS instead of .incbin
-            # inline assembly (not supported by LLVM wasm32 backend).
-            filename = f'video_{ident}.bin'
-            (project / filename).write_bytes(blob_bytes)
-            video_entries.append({'id': ident, 'external': 1, 'path': f'/{filename}',
                                   'size': len(blob_bytes), 'data': None, 'meta': meta})
         else:
             video_entries.append({'id': ident, 'external': 0, 'path': None,
@@ -1622,13 +1756,23 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
         project) + '"']
     blob = bytearray()
     offsets = {}
+    endian = '>' if port in BIG_ENDIAN_EXTERNAL_PORTS else '<'
     if disc:
-        lines += ['#include <stdio.h>', '#include <stdlib.h>',
-                  '#ifdef MACONDO_NATIVE_PS2',
-                  '#include <malloc.h>',
-                  'extern int macondo_disc_read_file(const char *path, void *buffer, unsigned size);',
-                  '#endif',
-                  'static unsigned char *console_disc_graphics;']
+        if port in FREESTANDING_CD_EXTERNAL_PORTS:
+            lines += ['extern void *macondo_asset_alloc(unsigned size);',
+                      'extern int macondo_asset_read_file(const char *path, void *buffer, unsigned size);',
+                      'static unsigned char *console_disc_graphics;']
+        elif port in HOSTED_EXTERNAL_PORTS:
+            lines += ['#include <stdlib.h>',
+                      'extern int macondo_asset_read_file(const char *path, void *buffer, unsigned size);',
+                      'static unsigned char *console_disc_graphics;']
+        else:
+            lines += ['#include <stdio.h>', '#include <stdlib.h>',
+                      '#ifdef MACONDO_NATIVE_PS2',
+                      '#include <malloc.h>',
+                      'extern int macondo_disc_read_file(const char *path, void *buffer, unsigned size);',
+                      '#endif',
+                      'static unsigned char *console_disc_graphics;']
     def array(name, values, ctype, aligned=False):
         # This tiny metadata table is read directly by plat_console.c even on
         # external-resource ports; keep it as a normal C array.
@@ -1636,7 +1780,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
             blob.extend(bytes((-len(blob)) % 8))
             offsets[name] = len(blob)
             fmt = {'uint8_t': 'B', 'uint16_t': 'H', 'uint32_t': 'I'}[ctype]
-            blob.extend(struct.pack('<' + str(len(values)) + fmt, *values))
+            blob.extend(struct.pack(endian + str(len(values)) + fmt, *values))
             return
         alignment=' __attribute__((aligned(8)))' if aligned and port != '3do' else ''
         lines.append(f'static const {ctype} {name}[]{alignment} = {{')
@@ -1645,11 +1789,19 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
     for i, item in enumerate(images):
         if disc:
             # Regular sprites/backgrounds go through console_raster_image(), which
-            # expects canonical RGBA5551 (alpha in bit 0). Only pre-rendered
-            # native_map_images are memcpy'd straight into the PS2 BGR555 canvas.
-            if port == 'ps2' and i in native_map_images:
+            # expects canonical RGBA5551 (alpha in bit 0). Pre-rendered
+            # native_map_images are copied straight into each port's native canvas.
+            if port == 'fmtowns':
+                values = [((0x8000 | (((p >> 6) & 31) << 10) | ((p >> 11) << 5) | ((p >> 1) & 31))
+                           if (p & 1) else 0) for p in item['pixels']]
+                array(f'pixels_{i}', values, 'uint16_t')
+            elif port in _BGR555_MAP_PORTS and i in native_map_images:
                 values = [0x8000 | ((p >> 11) & 31) | (((p >> 6) & 31) << 5) |
                           (((p >> 1) & 31) << 10) for p in item['pixels']]
+                array(f'pixels_{i}', values, 'uint16_t')
+            elif port in _RGB565_MAP_PORTS and i in native_map_images:
+                values = [((p >> 11) << 11) | (((p >> 6) & 31) << 6) |
+                          (((p >> 6) & 1) << 5) | ((p >> 1) & 31) for p in item['pixels']]
                 array(f'pixels_{i}', values, 'uint16_t')
             else:
                 array(f'pixels_{i}', item['pixels'], 'uint16_t')
@@ -1723,35 +1875,64 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
     lines.extend(f'    {{{m["id"]},{m["width"]},{m["height"]},{m["tw"]},{m["th"]},{m["layers"]},' + ('NULL,NULL' if disc else f'cells_{i},solid_{i}') + '},' for i, m in enumerate(maps))
     lines += ['    {0,0,0,0,0,0,NULL,NULL}', '};', '']
     if disc:
-        resources = project / 'disc/ASSETS'
-        resources.mkdir(parents=True, exist_ok=True)
-        (resources / 'GRAPHICS.BIN').write_bytes(blob)
-        lines += ['#ifdef MACONDO_NATIVE_PS2',
-                  'static int console_disc_graphics_init(void) {',
-                  f'    size_t size = {len(blob)}u;',
-                  '    if (size == 0) return 1;',
-                  '    size_t padded = (size + 2047u) & ~2047u;',
-                  '    console_disc_graphics = (unsigned char *)memalign(64, padded ? padded : 2048u);',
-                  '    if (!console_disc_graphics) return 0;',
-                  '    if (!macondo_disc_read_file("\\\\ASSETS\\\\GRAPHICS.BIN;1", console_disc_graphics, (unsigned)size)) { free(console_disc_graphics); console_disc_graphics = NULL; return 0; }']
-        lines += [f'    console_images[{i}].pixels = (const uint16_t *)(console_disc_graphics + {offsets[f"pixels_{i}"]}u);' for i in range(len(images))]
-        lines += [f'    console_assets[{i}].advances = console_disc_graphics + {offsets[f"advances_{i}"]}u;' for i, a in enumerate(assets) if a['advances']]
-        for i in range(len(maps)):
-            lines += [f'    console_maps[{i}].cells = (const uint32_t *)(console_disc_graphics + {offsets[f"cells_{i}"]}u);',
-                      f'    console_maps[{i}].solid = console_disc_graphics + {offsets[f"solid_{i}"]}u;']
-        lines += ['    return 1;', '}', '#else',
-                  'static int console_disc_graphics_init(void) {',
-                  '    FILE *file = fopen("/cd/ASSETS/GRAPHICS.BIN", "rb");',
-                  '    if (!file) return 0;',
-                  f'    console_disc_graphics = malloc({max(1, len(blob))}u);',
-                  f'    if (!console_disc_graphics || fread(console_disc_graphics, 1, {len(blob)}u, file) != {len(blob)}u) {{ fclose(file); free(console_disc_graphics); console_disc_graphics = NULL; return 0; }}',
-                  '    fclose(file);']
-        lines += [f'    console_images[{i}].pixels = (const uint16_t *)(console_disc_graphics + {offsets[f"pixels_{i}"]}u);' for i in range(len(images))]
-        lines += [f'    console_assets[{i}].advances = console_disc_graphics + {offsets[f"advances_{i}"]}u;' for i, a in enumerate(assets) if a['advances']]
-        for i in range(len(maps)):
-            lines += [f'    console_maps[{i}].cells = (const uint32_t *)(console_disc_graphics + {offsets[f"cells_{i}"]}u);',
-                      f'    console_maps[{i}].solid = console_disc_graphics + {offsets[f"solid_{i}"]}u;']
-        lines += ['    return 1;', '}', '#endif']
+        disc_assets.mkdir(parents=True, exist_ok=True)
+        (disc_assets / 'GRAPHICS.BIN').write_bytes(blob)
+        def graphics_bindings():
+            out = [f'    console_images[{i}].pixels = (const uint16_t *)(console_disc_graphics + {offsets[f"pixels_{i}"]}u);' for i in range(len(images))]
+            out += [f'    console_assets[{i}].advances = console_disc_graphics + {offsets[f"advances_{i}"]}u;' for i, a in enumerate(assets) if a['advances']]
+            for i in range(len(maps)):
+                out += [f'    console_maps[{i}].cells = (const uint32_t *)(console_disc_graphics + {offsets[f"cells_{i}"]}u);',
+                        f'    console_maps[{i}].solid = console_disc_graphics + {offsets[f"solid_{i}"]}u;']
+            return out
+        if port in FREESTANDING_CD_EXTERNAL_PORTS:
+            lines += ['static int console_disc_graphics_init(void) {',
+                      f'    unsigned size = {len(blob)}u;',
+                      '    if (size == 0u) return 1;',
+                      '    console_disc_graphics = (unsigned char *)macondo_asset_alloc(size);',
+                      '    if (!console_disc_graphics) return 0;',
+                      '    if (!macondo_asset_read_file("GRAPHICS.BIN", console_disc_graphics, size)) { console_disc_graphics = NULL; return 0; }']
+            lines += graphics_bindings()
+            lines += ['    return 1;', '}']
+        elif port in HOSTED_EXTERNAL_PORTS:
+            lines += ['static int console_disc_graphics_init(void) {',
+                      f'    size_t size = {len(blob)}u;',
+                      '    if (size == 0u) return 1;',
+                      '    console_disc_graphics = (unsigned char *)malloc(size);',
+                      '    if (!console_disc_graphics) return 0;',
+                      '    if (!macondo_asset_read_file("ASSETS/GRAPHICS.BIN", console_disc_graphics, (unsigned)size)) { free(console_disc_graphics); console_disc_graphics = NULL; return 0; }']
+            lines += graphics_bindings()
+            lines += ['    return 1;', '}']
+        else:
+            lines += ['#ifdef MACONDO_NATIVE_PS2',
+                      'static int console_disc_graphics_init(void) {',
+                      f'    size_t size = {len(blob)}u;',
+                      '    if (size == 0) return 1;',
+                      '    size_t padded = (size + 2047u) & ~2047u;',
+                      '    console_disc_graphics = (unsigned char *)memalign(64, padded ? padded : 2048u);',
+                      '    if (!console_disc_graphics) return 0;',
+                      '    if (!macondo_disc_read_file("\\\\ASSETS\\\\GRAPHICS.BIN;1", console_disc_graphics, (unsigned)size)) { free(console_disc_graphics); console_disc_graphics = NULL; return 0; }']
+            lines += graphics_bindings()
+            lines += ['    return 1;', '}',
+                      '#elif defined(MACONDO_NATIVE_SATURN) || MACONDO_TARGET_PORT == 8',
+                      'extern unsigned macondo_saturn_file_size(const char *name);',
+                      'extern int macondo_saturn_read_range(const char *name, unsigned offset, void *buffer, unsigned size);',
+                      'static int console_disc_graphics_init(void) {',
+                      f'    size_t size = {len(blob)}u;',
+                      '    if (size == 0) return 1;',
+                      f'    console_disc_graphics = (unsigned char *)malloc({max(1, len(blob))}u);',
+                      '    if (!console_disc_graphics) return 0;',
+                      f'    if (macondo_saturn_file_size("ASSETS/GRAPHICS.BIN") < size || !macondo_saturn_read_range("ASSETS/GRAPHICS.BIN", 0, console_disc_graphics, (unsigned)size)) {{ free(console_disc_graphics); console_disc_graphics = NULL; return 0; }}']
+            lines += graphics_bindings()
+            lines += ['    return 1;', '}',
+                      '#else',
+                      'static int console_disc_graphics_init(void) {',
+                      '    FILE *file = fopen("/cd/ASSETS/GRAPHICS.BIN", "rb");',
+                      '    if (!file) return 0;',
+                      f'    console_disc_graphics = malloc({max(1, len(blob))}u);',
+                      f'    if (!console_disc_graphics || fread(console_disc_graphics, 1, {len(blob)}u, file) != {len(blob)}u) {{ fclose(file); free(console_disc_graphics); console_disc_graphics = NULL; return 0; }}',
+                      '    fclose(file);']
+            lines += graphics_bindings()
+            lines += ['    return 1;', '}', '#endif']
     (project / 'game_console_assets.h').write_text('\n'.join(lines), encoding='utf-8')
     _write_video_header(project, video_entries, port=port)
     from make_console_audio import compile_audio

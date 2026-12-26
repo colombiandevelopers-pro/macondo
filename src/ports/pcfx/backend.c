@@ -99,12 +99,22 @@ static inline uint16_t king_r16(unsigned reg) {
 #define PCFX_CD_SECTORS 16u
 #define PCFX_CD_BYTES   (PCFX_CD_SECTORS * 2048u)
 
+#define PCFX_MPA_MAX 16u
+typedef struct {
+    char name[16];
+    uint32_t lba;
+    uint32_t size;
+} PcfxAssetEntry;
+
 static uint8_t pcfx_cd_buf[2][PCFX_CD_BYTES];
 static uint32_t pcfx_cd_base[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu };
 static uint32_t pcfx_cd_valid[2];
 static uint8_t pcfx_disc_probed;
 static uint32_t pcfx_video_lba;
 static uint32_t pcfx_video_size;
+static uint32_t pcfx_mpa_count;
+static PcfxAssetEntry pcfx_mpa_entries[PCFX_MPA_MAX];
+static uint32_t pcfx_active_lba;
 
 static uint32_t pcfx_rd32le(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -209,18 +219,65 @@ static void pcfx_probe_video(void) {
         pcfx_video_lba = pcfx_rd32le(pcfx_cd_buf[0] + 0x84u);
         pcfx_video_size = pcfx_rd32le(pcfx_cd_buf[0] + 0x88u);
     }
+    if (pcfx_cd_buf[0][0x90] == 'M' && pcfx_cd_buf[0][0x91] == 'P' &&
+        pcfx_cd_buf[0][0x92] == 'A' && pcfx_cd_buf[0][0x93] == '1') {
+        uint32_t count = pcfx_rd32le(pcfx_cd_buf[0] + 0x94u);
+        if (count > PCFX_MPA_MAX) count = PCFX_MPA_MAX;
+        for (uint32_t i = 0; i < count; i++) {
+            const uint8_t *e = pcfx_cd_buf[0] + 0x98u + i * 28u;
+            for (unsigned j = 0; j < 15u; j++) pcfx_mpa_entries[i].name[j] = (char)e[j];
+            pcfx_mpa_entries[i].name[15] = '\0';
+            pcfx_mpa_entries[i].lba = pcfx_rd32le(e + 16u);
+            pcfx_mpa_entries[i].size = pcfx_rd32le(e + 20u);
+        }
+        pcfx_mpa_count = count;
+    }
+    pcfx_cd_base[0] = pcfx_cd_base[1] = 0xFFFFFFFFu;
+    pcfx_cd_valid[0] = pcfx_cd_valid[1] = 0u;
+}
+
+static int pcfx_name_eq(const char *a, const char *b) {
+    unsigned i = 0;
+    while (a[i] && b[i]) {
+        char ca = a[i], cb = b[i];
+        if (ca >= 'a' && ca <= 'z') ca = (char)(ca - 32);
+        if (cb >= 'a' && cb <= 'z') cb = (char)(cb - 32);
+        if (ca != cb) return 0;
+        i++;
+    }
+    return a[i] == '\0' && b[i] == '\0';
 }
 
 int macondo_pcfx_read_range(const char *name, unsigned offset, void *buffer, unsigned size) {
     uint8_t *dst = (uint8_t *)buffer;
-    (void)name;
+    uint32_t file_lba = 0u, file_size = 0u;
     if (!dst) return 0;
     pcfx_probe_video();
-    if (!pcfx_video_lba || !pcfx_video_size) return 0;
-    if (offset > pcfx_video_size || size > pcfx_video_size - offset) return 0;
-    uint32_t total_lbas = pcfx_video_lba + ((pcfx_video_size + 2047u) / 2048u);
+    if (name && name[0]) {
+        for (uint32_t i = 0; i < pcfx_mpa_count; i++) {
+            if (pcfx_name_eq(pcfx_mpa_entries[i].name, name)) {
+                file_lba = pcfx_mpa_entries[i].lba;
+                file_size = pcfx_mpa_entries[i].size;
+                break;
+            }
+        }
+    }
+    if (!file_lba && pcfx_video_lba && pcfx_video_size &&
+        (!name || name[0] == 'V' || name[0] == 'v')) {
+        file_lba = pcfx_video_lba;
+        file_size = pcfx_video_size;
+    }
+    if (!file_lba || !file_size) return 0;
+    if (offset > file_size || size > file_size - offset) return 0;
+    if (size == 0u) return 1;
+    if (pcfx_active_lba != file_lba) {
+        pcfx_cd_base[0] = pcfx_cd_base[1] = 0xFFFFFFFFu;
+        pcfx_cd_valid[0] = pcfx_cd_valid[1] = 0u;
+        pcfx_active_lba = file_lba;
+    }
+    uint32_t total_lbas = file_lba + ((file_size + 2047u) / 2048u);
     while (size > 0u) {
-        uint32_t lba = pcfx_video_lba + (offset / 2048u);
+        uint32_t lba = file_lba + (offset / 2048u);
         int slot = -1;
         for (int k = 0; k < 2; k++) {
             if (pcfx_cd_base[k] != 0xFFFFFFFFu &&
@@ -232,7 +289,7 @@ int macondo_pcfx_read_range(const char *name, unsigned offset, void *buffer, uns
         }
         if (slot < 0) {
             uint32_t aligned = lba & ~(PCFX_CD_SECTORS - 1u);
-            if (aligned < pcfx_video_lba) aligned = pcfx_video_lba;
+            if (aligned < file_lba) aligned = file_lba;
             uint32_t d0 = (pcfx_cd_base[0] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
                 : (aligned > pcfx_cd_base[0] ? aligned - pcfx_cd_base[0] : pcfx_cd_base[0] - aligned);
             uint32_t d1 = (pcfx_cd_base[1] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
@@ -248,7 +305,7 @@ int macondo_pcfx_read_range(const char *name, unsigned offset, void *buffer, uns
             pcfx_cd_base[slot] = aligned;
             pcfx_cd_valid[slot] = want * 2048u;
         }
-        uint32_t inner = (pcfx_video_lba * 2048u + offset) - pcfx_cd_base[slot] * 2048u;
+        uint32_t inner = (file_lba * 2048u + offset) - pcfx_cd_base[slot] * 2048u;
         uint32_t take = pcfx_cd_valid[slot] - inner;
         if (take > size) take = size;
         for (uint32_t i = 0; i < take; i++) dst[i] = pcfx_cd_buf[slot][inner + i];
@@ -257,6 +314,24 @@ int macondo_pcfx_read_range(const char *name, unsigned offset, void *buffer, uns
         size -= take;
     }
     return 1;
+}
+
+extern uint8_t __bss_end[];
+static uintptr_t pcfx_asset_cursor;
+
+void *macondo_asset_alloc(unsigned size) {
+    if (!size) return NULL;
+    if (!pcfx_asset_cursor)
+        pcfx_asset_cursor = ((uintptr_t)__bss_end + 15u) & ~(uintptr_t)15u;
+    uintptr_t base = (pcfx_asset_cursor + 15u) & ~(uintptr_t)15u;
+    uintptr_t end = base + (uintptr_t)size;
+    if (end < base || end > 0x001E8000u) return NULL;
+    pcfx_asset_cursor = end;
+    return (void *)base;
+}
+
+int macondo_asset_read_file(const char *path, void *buffer, unsigned size) {
+    return macondo_pcfx_read_range(path, 0u, buffer, size);
 }
 #endif
 
@@ -269,29 +344,66 @@ static inline uint8_t rgb555_to_index(uint16_t p) {
     unsigned r = (p >> 11) & 31u;
     unsigned g = (p >> 6) & 31u;
     unsigned b = (p >> 1) & 31u;
-    return (uint8_t)(((r >> 2) << 5) | ((g >> 2) << 2) | (b >> 3));
+    unsigned r3 = (r * 7u + 15u) / 31u;
+    unsigned g3 = (g * 7u + 15u) / 31u;
+    unsigned b2 = (b * 3u + 15u) / 31u;
+    return (uint8_t)((r3 << 5) | (g3 << 2) | b2);
 }
 
-static void build_palette(void) {
+static uint16_t rgb8_to_y8u4v4(int r, int g, int b) {
+    int y = (77 * r + 150 * g + 29 * b + 128) >> 8;
+    int u = ((-43 * r - 85 * g + 128 * b + 128) >> 8) + 128;
+    int v = ((128 * r - 107 * g - 21 * b + 128) >> 8) + 128;
+    if (y < 0) y = 0; else if (y > 255) y = 255;
+    if (u < 0) u = 0; else if (u > 255) u = 255;
+    if (v < 0) v = 0; else if (v > 255) v = 255;
+    int u4 = (u + 8) >> 4;
+    int v4 = (v + 8) >> 4;
+    if (u4 > 15) u4 = 15;
+    if (v4 > 15) v4 = 15;
+    return (uint16_t)((y << 8) | (u4 << 4) | v4);
+}
+
+static void build_palette_range(unsigned start, unsigned count) {
     VCE_INDEX = 1;
-    VCE_DATA = 0; /* palette write offset = entry 0 */
+    VCE_DATA = (uint16_t)start;
     VCE_INDEX = 2; /* palette data port; auto-advances after each write */
-    for (unsigned i = 0; i < 256u; i++) {
+    for (unsigned i = start; i < start + count && i < 256u; i++) {
         unsigned r3 = (i >> 5) & 7u;
         unsigned g3 = (i >> 2) & 7u;
         unsigned b2 = i & 3u;
-        int r = (int)(r3 * 255u / 7u);
-        int g = (int)(g3 * 255u / 7u);
-        int b = (int)(b2 * 255u / 3u);
-        int y = (77 * r + 150 * g + 29 * b) >> 8;
-        int u = ((-43 * r - 85 * g + 128 * b) >> 8) + 128;
-        int v = ((128 * r - 107 * g - 21 * b) >> 8) + 128;
-        if (y < 0) y = 0; else if (y > 255) y = 255;
-        if (u < 0) u = 0; else if (u > 255) u = 255;
-        if (v < 0) v = 0; else if (v > 255) v = 255;
-        VCE_DATA = (uint16_t)((y << 8) | ((u >> 4) << 4) | (v >> 4));
+        int r = (int)((r3 * 255u + 3u) / 7u);
+        int g = (int)((g3 * 255u + 3u) / 7u);
+        int b = (int)((b2 * 255u + 1u) / 3u);
+        VCE_DATA = rgb8_to_y8u4v4(r, g, b);
     }
 }
+
+static void build_palette(void) {
+    build_palette_range(0u, 256u);
+}
+
+#ifdef MACONDO_HAS_VIDEO
+#define PCFX_VID_PAL_BASE 128u
+#define PCFX_VID_PAL_MAX  127u
+static void upload_video_palette(const uint16_t *pal, uint16_t count) {
+    if (!pal || !count) return;
+    if (count > PCFX_VID_PAL_MAX) count = PCFX_VID_PAL_MAX;
+    VCE_INDEX = 1;
+    VCE_DATA = (uint16_t)PCFX_VID_PAL_BASE;
+    VCE_INDEX = 2;
+    for (unsigned i = 0; i < count; i++) {
+        uint16_t p = pal[i];
+        unsigned r5 = (p >> 11) & 31u;
+        unsigned g5 = (p >> 6) & 31u;
+        unsigned b5 = (p >> 1) & 31u;
+        int r = (int)((r5 << 3) | (r5 >> 2));
+        int g = (int)((g5 << 3) | (g5 >> 2));
+        int b = (int)((b5 << 3) | (b5 >> 2));
+        VCE_DATA = rgb8_to_y8u4v4(r, g, b);
+    }
+}
+#endif
 
 static void upload_framebuffer(uint8_t buffer) {
     uint32_t base = (uint32_t)buffer * KRAM_BUFFER_CG * 1024u;
@@ -379,6 +491,9 @@ void console_video_init(void) {
     upload_framebuffer(1);
     show_buffer(0);
     frame_clock = 0;
+#ifdef MACONDO_HAS_VIDEO
+    macondo_video_set_direct(1);
+#endif
 }
 
 void console_video_shutdown(void) {
@@ -470,10 +585,68 @@ void console_video_overlay(uint8_t red, uint8_t green, uint8_t blue, uint8_t alp
 }
 
 static uint8_t vid_hud_uploaded;
+#ifdef MACONDO_HAS_VIDEO
+static uint32_t vid_last_frame_gen;
+static uint32_t vid_last_pal_gen;
+static uint8_t vid_pal_active;
+#endif
 
 void console_video_present(void) {
 #ifdef MACONDO_HAS_VIDEO
     if (macondo_video_is_active()) {
+        const uint8_t *vp = NULL;
+        const uint16_t *vpal = NULL;
+        uint16_t vw = 0, vh = 0, vpal_count = 0;
+        uint32_t vgen = 0, pgen = 0;
+        uint8_t hidden = (uint8_t)(shown_buffer ^ 1u);
+        uint8_t indexed_ok = macondo_video_get_indexed_frame(
+            &vp, &vw, &vh, &vpal, &vpal_count, &vgen, &pgen);
+        if (indexed_ok && vw && vh && vw <= PCFX_W && vh <= PCFX_H &&
+            vpal_count <= PCFX_VID_PAL_MAX) {
+            unsigned x0 = (PCFX_W - vw) / 2u;
+            unsigned y0 = (PCFX_H - vh) / 2u;
+            if (vgen != vid_last_frame_gen || vid_hud_uploaded < 2u) {
+                for (unsigned y = 0; y < vh; y++) {
+                    const uint8_t *src = vp + (uint32_t)y * vw;
+                    uint8_t *dst = fb + (y0 + y) * PCFX_W + x0;
+                    for (unsigned x = 0; x < vw; x++)
+                        dst[x] = (uint8_t)(PCFX_VID_PAL_BASE + src[x]);
+                }
+                if (vid_hud_uploaded < 2u) {
+                    upload_framebuffer(hidden);
+                    vid_hud_uploaded++;
+                } else {
+                    uint32_t base = (uint32_t)hidden * KRAM_BUFFER_CG * 1024u + (y0 * (PCFX_W / 2u));
+                    king_w32(0x0D, base | (1u << 18));
+                    king_select(0x0E);
+                    volatile uint16_t *dst = &KING_DATA16;
+                    const uint8_t *rowp = fb + y0 * PCFX_W;
+                    for (unsigned i = 0; i < (vh * PCFX_W) / 2u; i++) {
+                        unsigned p0 = rowp[i * 2u];
+                        unsigned p1 = rowp[i * 2u + 1u];
+                        *dst = (uint16_t)((p0 << 8) | p1);
+                    }
+                }
+                vid_last_frame_gen = vgen;
+                wait_vblank();
+                if (!vid_pal_active || pgen != vid_last_pal_gen) {
+                    upload_video_palette(vpal, vpal_count);
+                    vid_last_pal_gen = pgen;
+                    vid_pal_active = 1u;
+                }
+                show_buffer(hidden);
+                frame_clock++;
+                return;
+            }
+            wait_vblank();
+            if (!vid_pal_active || pgen != vid_last_pal_gen) {
+                upload_video_palette(vpal, vpal_count);
+                vid_last_pal_gen = pgen;
+                vid_pal_active = 1u;
+            }
+            frame_clock++;
+            return;
+        }
         unsigned x0 = (PCFX_W - PCFX_VID_W) / 2u;
         unsigned y0 = (PCFX_H - PCFX_VID_H) / 2u;
         for (unsigned y = 0; y < PCFX_VID_H; y++) {
@@ -486,7 +659,6 @@ void console_video_present(void) {
         }
         /* Upload full frame only twice to seed both KRAM buffers with HUD,
          * then upload only the 120 video rows for ~2x faster streaming. */
-        uint8_t hidden = (uint8_t)(shown_buffer ^ 1u);
         if (vid_hud_uploaded < 2u) {
             upload_framebuffer(hidden);
             vid_hud_uploaded++;
@@ -507,6 +679,13 @@ void console_video_present(void) {
         frame_clock++;
         return;
     }
+    if (vid_pal_active) {
+        wait_vblank();
+        build_palette_range(PCFX_VID_PAL_BASE, PCFX_VID_PAL_MAX);
+        vid_pal_active = 0u;
+    }
+    vid_last_frame_gen = 0u;
+    vid_last_pal_gen = 0u;
     vid_hud_uploaded = 0u;
 #endif
     uint8_t hidden = (uint8_t)(shown_buffer ^ 1u);

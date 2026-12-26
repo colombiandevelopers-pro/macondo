@@ -182,7 +182,7 @@ class Phase4PortTests(unittest.TestCase):
 
     def test_ide_lists_all_phase4_ports(self):
         from macondo_ide.core import EXPERIMENTAL_PORTS, PORTS as IDE_PORTS, PORT_NOTES, port_label
-        expected = {'xbox360': '.xex', 'pc88': '.d88', 'fmtowns': '.iso', 'cdi': '.cue'}
+        expected = {'xbox360': '.iso', 'pc88': '.d88', 'fmtowns': '.iso', 'cdi': '.cue'}
         for port, suffix in expected.items():
             self.assertEqual(IDE_PORTS[port], suffix)
             self.assertIn(port, EXPERIMENTAL_PORTS)

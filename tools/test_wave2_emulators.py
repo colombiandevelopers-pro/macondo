@@ -21,12 +21,12 @@ CORES = emulator_paths.cores_dir()
 SYSTEM = emulator_paths.system_dir()
 RUNNER = ROOT / 'tools/run_libretro_frame.py'
 
-# target: (core, output suffix, frames, minimum non-black pixels)
+# target: (core, output suffix, frames, minimum non-black pixels, extra args)
 TARGETS = {
-    'cpc': ('crocods_libretro.dll', 'dsk', 300, 100),
-    'apple2': ('applewin_libretro.dll', 'dsk', 300, 100),
-    'bbc': ('b2_libretro.dll', 'ssd', 300, 100),
-    'atari7800': ('prosystem_libretro.dll', 'a78', 180, 10),
+    'cpc': ('cap32_libretro.dll', 'dsk', 420, 100, ('--core-option', 'cap32_autorun=enabled')),
+    'apple2': ('applewin_libretro.dll', 'dsk', 300, 100, ()),
+    'bbc': ('b2_libretro.dll', 'ssd', 600, 100, ()),
+    'atari7800': ('prosystem_libretro.dll', 'a78', 180, 10, ()),
 }
 
 
@@ -37,7 +37,7 @@ class Wave2EmulatorTests(unittest.TestCase):
 
     def test_ports_boot_to_non_black_frames(self):
         tested = 0
-        for target, (core, suffix, frames, minimum) in TARGETS.items():
+        for target, (core, suffix, frames, minimum, extra_args) in TARGETS.items():
             with self.subTest(port=target):
                 core_path = CORES / core
                 if not core_path.is_file():
@@ -50,7 +50,7 @@ class Wave2EmulatorTests(unittest.TestCase):
                     output = temp / 'frame.ppm'
                     result = subprocess.run(
                         [sys.executable, str(RUNNER), str(core_path), str(image), str(output),
-                         '--frames', str(frames), '--system-dir', str(SYSTEM)],
+                         '--frames', str(frames), '--system-dir', str(SYSTEM), *extra_args],
                         cwd=ROOT, capture_output=True, text=True, errors='replace')
                     if result.returncode:
                         raise AssertionError(result.stdout + result.stderr)

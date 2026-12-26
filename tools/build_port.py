@@ -122,18 +122,34 @@ def desktop(config, port, source, pcode, output):
     if archive_version is None:
         raise BuildError(f'Runtime {runtime} does not support embedded desktop resource archives.')
     output.parent.mkdir(parents=True, exist_ok=True)
+    use_external_mac = b'MACONDO_EXTERNAL_MAC' in runtime_data
     with tempfile.NamedTemporaryFile(prefix='.maco-', dir=output.parent, delete=False) as file:
         staged = Path(file.name)
     try:
         shutil.copy2(runtime, staged)
-        with staged.open('ab') as file:
-            file.write(pcode.read_bytes())
-            file.write(b'MCM2EMBED')
-        py(config, 'embed_desktop_resources.py', source, staged, port, archive_version)
-        os.replace(staged, output)
+        if use_external_mac:
+            mac_path = output.parent / f'{port}.mac'
+            with tempfile.NamedTemporaryFile(prefix='.maco-mac-', dir=output.parent, delete=False) as mfile:
+                staged_mac = Path(mfile.name)
+            try:
+                with staged_mac.open('wb') as file:
+                    file.write(pcode.read_bytes())
+                    file.write(b'MCM2EMBED')
+                py(config, 'embed_desktop_resources.py', source, staged_mac, port, archive_version)
+                os.replace(staged_mac, mac_path)
+            finally:
+                staged_mac.unlink(missing_ok=True)
+            os.replace(staged, output)
+            print(f'Created {port} executable: {output} (+ {mac_path.name}: {mac_path.stat().st_size:,} B)')
+        else:
+            with staged.open('ab') as file:
+                file.write(pcode.read_bytes())
+                file.write(b'MCM2EMBED')
+            py(config, 'embed_desktop_resources.py', source, staged, port, archive_version)
+            os.replace(staged, output)
+            print(f'Created {port} executable: {output}')
     finally:
         staged.unlink(missing_ok=True)
-    print(f'Created {port} executable: {output}')
 
 
 def gba(config, source, pcode, output):
@@ -1428,23 +1444,210 @@ def vic20(config, source, pcode, output):
     print(f'Created native VIC-20 PRG: {output}')
 
 
-def _apple2_install_boot0(sdk, suffix, temp, dsk_path, data_len):
+def _externalize_8bit_assets(header_text: str, base_addr: int, max_end: int,
+                             pattern_names: str, label: str) -> tuple[str, bytes]:
+    """Move matching static const asset arrays out of RAM/RODATA into a binary blob."""
+    pattern = re.compile(
+        r'static const (uint8_t|uint16_t) '
+        r'(' + pattern_names + r')'
+        r'\[\d+\]\s*=\s*\{([^}]*)\};',
+        re.MULTILINE,
+    )
+    blob = bytearray()
+
+    def repl(match):
+        ctype, name, body = match.group(1), match.group(2), match.group(3)
+        values = [int(tok.strip(), 0) for tok in body.split(',') if tok.strip()]
+        if ctype == 'uint16_t' and (len(blob) & 1):
+            blob.append(0)
+        addr = base_addr + len(blob)
+        if ctype == 'uint16_t':
+            for v in values:
+                blob.extend(struct.pack('<H', v & 0xFFFF))
+        else:
+            blob.extend(bytes(v & 0xFF for v in values))
+        return f'#define {name} ((const {ctype} *)0x{addr:04X}u)'
+
+    patched = pattern.sub(repl, header_text)
+    if not blob:
+        raise BuildError(f'{label} spillover found no asset arrays to externalize')
+    if base_addr + len(blob) > max_end:
+        raise BuildError(f'{label} externalized ASSETS ({len(blob):,} B) exceed '
+                         f'0x{base_addr:04X}..0x{max_end - 1:04X} ({max_end - base_addr:,} B)')
+    return patched, bytes(blob)
+
+
+def _apple2_externalize_assets(header_text: str, base_addr: int = 0xA000) -> tuple[str, bytes]:
+    """Move Apple II asset arrays out of RODATA into a binary blob mapped at $A000."""
+    return _externalize_8bit_assets(
+        header_text, base_addr, 0xC000,
+        r'maco_(?:bg_tiles|sprite_tiles|map_\d+|meta_tile|meta_solid|'
+        r'music_period|music_frames|sfx_period|sfx_frames)',
+        'Apple II',
+    )
+
+
+def _cpc_dsk_add_file(dsk_data: bytes, filename: str, payload: bytes, load_addr: int = 0x0800) -> bytes:
+    """Append a binary file with a 128-byte AMSDOS header to a z88dk Extended CPC DSK."""
+    dsk = bytearray(dsk_data)
+    if not dsk.startswith(b'EXTENDED CPC DSK'):
+        raise BuildError('Expected an Extended CPC DSK image for spillover')
+    # Locate track starts and 512-byte sector offsets across all 40 tracks.
+    track_sectors: list[list[tuple[int, int]]] = []
+    off = 0x100
+    for _ in range(40):
+        if off + 0x100 > len(dsk) or dsk[off:off + 10] != b'Track-Info':
+            break
+        nsec = dsk[off + 0x15]
+        pos = off + 0x100
+        secs = []
+        for s in range(nsec):
+            r = dsk[off + 0x18 + s * 8 + 2]
+            sz = 128 << dsk[off + 0x18 + s * 8 + 3]
+            secs.append((r, pos))
+            pos += sz
+        track_sectors.append(sorted(secs))
+        off = pos
+    if len(track_sectors) < 4:
+        raise BuildError('CPC DSK has too few tracks')
+
+    def blk_sec_offsets(blk: int) -> tuple[int, int]:
+        ls0 = 2 * 9 + blk * 2
+        t0, s0 = divmod(ls0, 9)
+        t1, s1 = divmod(ls0 + 1, 9)
+        return track_sectors[t0][s0][1], track_sectors[t1][s1][1]
+
+    # Parse directory (blocks 0 and 1 -> Track 2 sectors 0x41..0x44).
+    dir_secs = [track_sectors[2][i][1] for i in range(4)]
+    dir_bytes = bytearray().join(dsk[p:p + 512] for p in dir_secs)
+    used_max = 1
+    free_entry = None
+    for idx in range(64):
+        ent = dir_bytes[idx * 32:(idx + 1) * 32]
+        if ent[0] == 0xE5:
+            if free_entry is None:
+                free_entry = idx
+            continue
+        if ent[0] < 16:
+            for b in ent[16:32]:
+                if b > used_max:
+                    used_max = b
+    if free_entry is None:
+        raise BuildError('CPC DSK directory is full')
+
+    base, _, ext = filename.upper().partition('.')
+    name11 = base[:8].ljust(8).encode('ascii') + ext[:3].ljust(3).encode('ascii')
+    hdr = bytearray(128)
+    hdr[0] = 0
+    hdr[1:12] = name11
+    hdr[18] = 2                                          # binary
+    struct.pack_into('<H', hdr, 21, load_addr)
+    struct.pack_into('<H', hdr, 24, len(payload))
+    struct.pack_into('<H', hdr, 26, load_addr)
+    struct.pack_into('<I', hdr, 64, len(payload))
+    struct.pack_into('<H', hdr, 67, sum(hdr[:67]) & 0xFFFF)
+    full = bytes(hdr) + payload
+    num_blocks = (len(full) + 1023) // 1024
+    if num_blocks > 16:
+        raise BuildError(f'CPC ASSETS.BIN ({len(full):,} B) exceeds single AMSDOS extent (16 KiB)')
+    first_blk = used_max + 1
+    max_blks = ((len(track_sectors) - 2) * 9) // 2
+    if first_blk + num_blocks > max_blks:
+        raise BuildError('CPC DSK is full for spilled ASSETS.BIN')
+
+    for k in range(num_blocks):
+        chunk = full[k * 1024:(k + 1) * 1024].ljust(1024, b'\xE5')
+        p0, p1 = blk_sec_offsets(first_blk + k)
+        dsk[p0:p0 + 512] = chunk[:512]
+        dsk[p1:p1 + 512] = chunk[512:]
+
+    entry = bytearray(32)
+    entry[0] = 0
+    entry[1:12] = name11
+    entry[12] = 0
+    entry[15] = (len(full) + 127) // 128
+    for k in range(num_blocks):
+        entry[16 + k] = first_blk + k
+    dir_bytes[free_entry * 32:(free_entry + 1) * 32] = entry
+    for i, p in enumerate(dir_secs):
+        dsk[p:p + 512] = dir_bytes[i * 512:(i + 1) * 512]
+    return bytes(dsk)
+
+
+def _apple2_make_assets_contiguous(dsk: bytearray, num_game_blocks: int, num_asset_blocks: int) -> None:
+    """Place ASSETS data blocks immediately after GAME data blocks while keeping ProDOS valid."""
+    # Parse volume directory block 2 for ASSETS entry (storage_type 2 = sapling).
+    blk2 = 2 * 512
+    for i in range(1, 13):
+        ent_off = blk2 + 4 + i * 39
+        st = dsk[ent_off] >> 4
+        nl = dsk[ent_off] & 0x0F
+        if st == 2 and dsk[ent_off + 1:ent_off + 1 + nl] == b'ASSETS':
+            idx_blk = dsk[ent_off + 17] | (dsk[ent_off + 18] << 8)
+            idx_off = idx_blk * 512
+            old_blocks = [dsk[idx_off + j] | (dsk[idx_off + 256 + j] << 8) for j in range(num_asset_blocks)]
+            # Find highest allocated block across GAME + ASSETS + idx_blk.
+            expected_start = 9 + (num_game_blocks - 1)
+            new_data_blocks = list(range(expected_start, expected_start + num_asset_blocks))
+            new_idx_blk = expected_start + num_asset_blocks
+            if new_idx_blk >= 280:
+                raise BuildError('Apple II ProDOS disk is full for spilled ASSETS')
+            # Verify all target blocks belong solely to ASSETS (old_blocks + idx_blk).
+            allowed = set(old_blocks) | {idx_blk}
+            targets = set(new_data_blocks) | {new_idx_blk}
+            if targets != allowed:
+                raise BuildError(f'Unexpected ProDOS ASSETS layout: {sorted(allowed)} vs {sorted(targets)}')
+            payload_blocks = [bytes(dsk[b * 512:(b + 1) * 512]) for b in old_blocks]
+            for nb, content in zip(new_data_blocks, payload_blocks):
+                dsk[nb * 512:(nb + 1) * 512] = content
+            new_idx = bytearray(512)
+            for j, nb in enumerate(new_data_blocks):
+                new_idx[j] = nb & 0xFF
+                new_idx[256 + j] = (nb >> 8) & 0xFF
+            dsk[new_idx_blk * 512:(new_idx_blk + 1) * 512] = new_idx
+            dsk[ent_off + 17] = new_idx_blk & 0xFF
+            dsk[ent_off + 18] = (new_idx_blk >> 8) & 0xFF
+            return
+    raise BuildError('Apple II ProDOS directory does not contain ASSETS')
+
+
+def _apple2_install_boot0(sdk, suffix, temp, dsk_path, data_len, asset_len=0):
     """Write a 256-byte Disk II Boot0 to Track 0 Sector 0 so the image boots straight into $4000."""
-    num_pages = (data_len + 255) // 256
-    end_page = 0x40 + num_pages
-    if end_page > 0xBF:
+    num_blocks = (data_len + 511) // 512
+    code_end_page = 0x40 + num_blocks * 2 if asset_len else 0x40 + ((data_len + 255) // 256)
+    if code_end_page > (0xA0 if asset_len else 0xBF):
         raise BuildError(f'Apple II GAME binary too large for $4000..$BEFF ({data_len} bytes)')
+    num_asset_blocks = (asset_len + 511) // 512 if asset_len else 0
+    asset_end_page = 0xA0 + num_asset_blocks * 2 if asset_len else code_end_page
+    if asset_end_page > 0xC0:
+        raise BuildError(f'Apple II ASSETS binary too large for $A000..$BFFF ({asset_len} bytes)')
     dsk = bytearray(dsk_path.read_bytes())
     # Sanity-check AppleCommander placed GAME sequentially across ProDOS blocks 7, 9..N.
-    num_blocks = (data_len + 511) // 512
     idx_lo = dsk[8 * 512:8 * 512 + 256]
     idx_hi = dsk[8 * 512 + 256:8 * 512 + 512]
     blocks = [idx_lo[i] | (idx_hi[i] << 8) for i in range(num_blocks)]
     expected_blocks = [7] + list(range(9, 8 + num_blocks))
     if blocks != expected_blocks:
         raise BuildError(f'Unexpected ProDOS block layout for Apple II GAME: {blocks[:10]}')
+    if asset_len:
+        _apple2_make_assets_contiguous(dsk, num_blocks, num_asset_blocks)
     ca65 = require_file(sdk / 'bin' / ('ca65' + suffix), 'ca65 assembler', 'cc65', None)
     ld65 = require_file(sdk / 'bin' / ('ld65' + suffix), 'ld65 linker', 'cc65', None)
+    if asset_len:
+        page_advance = f"""    inc $27
+    lda $27
+    cmp #${asset_end_page:02X}
+    beq boot_done
+    cmp #${code_end_page:02X}
+    bne @no_a0
+    lda #$A0
+    sta $27
+@no_a0:"""
+    else:
+        page_advance = f"""    inc $27
+    lda $27
+    cmp #${code_end_page:02X}
+    beq boot_done"""
     asm = f""".setcpu "6502"
 .org $0800
     .byte $01
@@ -1515,10 +1718,7 @@ read_data:
     sta ($26),y
     iny
     bne @post_inner
-    inc $27
-    lda $27
-    cmp #${end_page:02X}
-    beq boot_done
+{page_advance}
     inc $3E
     lda $3E
     cmp #$10
@@ -1598,7 +1798,7 @@ half_step:
 
 
 def apple2(config, source, pcode, output):
-    """Apple II: HGR software renderer and a ProDOS disk image."""
+    """Apple II: HGR software renderer and a ProDOS disk image (conditional $A000 spillover)."""
     sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
     suffix = '.exe' if config.host == 'windows' else ''
     linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
@@ -1621,48 +1821,69 @@ def apple2(config, source, pcode, output):
         '#define MACO_VIEW_W 280\n#define MACO_VIEW_H 192\n#define MACO_CAM_Y 48\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
-    (build / 'maco_assets.h').write_text(
-        build_assets(program.assets, source, 'apple2', SKY_DEFAULT, 48), encoding='ascii')
+    embedded_assets = build_assets(program.assets, source, 'apple2', SKY_DEFAULT, 48)
+    (build / 'maco_assets.h').write_text(embedded_assets, encoding='ascii')
     native = config.root / 'src/ports/native'
     output.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env['CC65_HOME'] = str(sdk)
     env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
-    with tempfile.TemporaryDirectory(prefix='.maco-apple2-', dir=output.parent) as temporary:
-        temp = Path(temporary)
+
+    def _compile_apple2(temp: Path) -> bytes:
         binary = temp / 'game.bin'
         run([linker, '-t', 'apple2', '-C', config.root / 'src/ports/apple2/apple2-game.cfg',
              '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
              '-m', build / 'game.map', '-o', binary,
              build / 'maco_game.c', native / 'maco_core.c', native / 'plat_apple2.c'], config.root, env)
-        data = binary.read_bytes()
-        if len(data) < 4096:
+        raw = binary.read_bytes()
+        if len(raw) < 4096:
             raise BuildError('cc65 did not produce an Apple II binary')
-        # cc65's apple2 target prefixes the executable with a 58-byte ProDOS
-        # header. The code itself starts at $4000.
-        if len(data) >= 0x3A:
-            data = data[0x3A:]
+        return raw[0x3A:] if len(raw) >= 0x3A else raw
+
+    with tempfile.TemporaryDirectory(prefix='.maco-apple2-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+        spill = force_spill
+        data = None
+        assets_blob = b''
+        if not force_spill:
+            try:
+                data = _compile_apple2(temp)
+            except BuildError:
+                spill = True
+        if spill:
+            print('[Apple II] Game exceeds $4000..$9FFF RAM budget; switching automatically to ProDOS $A000 ASSETS spillover.')
+            patched_header, assets_blob = _apple2_externalize_assets(embedded_assets, 0xA000)
+            (build / 'maco_assets.h').write_text(patched_header, encoding='ascii')
+            data = _compile_apple2(temp)
         staged = temp / 'game.dsk'
         run([java, '-jar', jar, '-pro140', staged, 'MACONDO'], temp)
         try:
             subprocess.run([java, '-jar', str(jar), '-p', str(staged), 'GAME', 'BIN', '0x4000'],
                            cwd=temp, input=data, check=True)
+            if assets_blob:
+                subprocess.run([java, '-jar', str(jar), '-p', str(staged), 'ASSETS', 'BIN', '0xA000'],
+                               cwd=temp, input=assets_blob, check=True)
             subprocess.run([java, '-jar', str(jar), '-p', str(staged), 'STARTUP', 'TXT', '0x0800'],
                            cwd=temp, input=b'-GAME\r', check=True)
         except subprocess.CalledProcessError as error:
-            raise BuildError(f'AppleCommander failed to add GAME: {error}') from error
+            raise BuildError(f'AppleCommander failed to add files: {error}') from error
         if staged.stat().st_size != 143360:
             raise BuildError('AppleCommander did not produce a 140 KiB ProDOS disk')
-        _apple2_install_boot0(sdk, suffix, temp, staged, len(data))
+        _apple2_install_boot0(sdk, suffix, temp, staged, len(data), len(assets_blob))
         os.replace(staged, output)
-        print(f'Apple II: {len(data):,} binary bytes, {translator.array_cells} array cells')
+        if assets_blob:
+            print(f'Apple II (spilled): GAME {len(data):,} B @ $4000 + ASSETS {len(assets_blob):,} B @ $A000, '
+                  f'{translator.array_cells} array cells')
+        else:
+            print(f'Apple II: {len(data):,} binary bytes, {translator.array_cells} array cells')
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(output.read_bytes(), 'apple2')
     print(f'Created native Apple II disk: {output}')
 
 
 def bbc(config, source, pcode, output):
-    """BBC Micro Mode 5 software renderer packaged as a DFS SSD image."""
+    """BBC Micro Mode 5 software renderer packaged as a DFS SSD image (conditional DFS spillover)."""
     sdk = config.directory('cc65', '.toolchain/cc65', 'include/stdint.h')
     suffix = '.exe' if config.host == 'windows' else ''
     linker = require_file(sdk / 'bin' / ('cl65' + suffix), 'cl65 linker', 'cc65', config)
@@ -1680,26 +1901,60 @@ def bbc(config, source, pcode, output):
         '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 192\n#define MACO_CAM_Y 48\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
-    (build / 'maco_assets.h').write_text(
-        build_assets(program.assets, source, 'bbc', SKY_DEFAULT, 48), encoding='ascii')
+    embedded_assets = build_assets(program.assets, source, 'bbc', SKY_DEFAULT, 48)
+    (build / 'maco_assets.h').write_text(embedded_assets, encoding='ascii')
     native = config.root / 'src/ports/native'
     output.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env['CC65_HOME'] = str(sdk)
     env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
-    with tempfile.TemporaryDirectory(prefix='.maco-bbc-', dir=output.parent) as temporary:
-        temp = Path(temporary)
+    force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+
+    def _link_bbc(temp: Path, spill_mode: bool):
         binary = temp / 'game.bin'
-        run([linker, '-t', 'none', '-C', config.root / 'src/ports/bbc/bbc-game.cfg',
-             '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native),
+        cfg = config.root / ('src/ports/bbc/bbc-spill.cfg' if spill_mode else 'src/ports/bbc/bbc-game.cfg')
+        opt = '-Ors' if spill_mode else '-Oirs'
+        extra = ['-DMACONDO_DISC_EXTERNAL_ASSETS', '-Wa', '-D,MACONDO_DISC_EXTERNAL_ASSETS'] if spill_mode else []
+        run([linker, '-t', 'none', '-C', cfg, opt, '-DMACONDO_LOW_RESOURCE', *extra,
+             '-I' + str(build), '-I' + str(native),
              '-m', build / 'game.map', '-o', binary,
              build / 'maco_game.c', native / 'maco_core.c', native / 'plat_bbc.c',
-             config.root / 'src/ports/bbc/bbc_os.s', config.root / 'src/ports/bbc/bbc_shift.s'], config.root, env)
-        data = binary.read_bytes()
+             config.root / 'src/ports/bbc/bbc_os.s', config.root / 'src/ports/bbc/bbc_shift.s'], temp, env)
+        return binary.read_bytes()
+
+    with tempfile.TemporaryDirectory(prefix='.maco-bbc-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        spilled = force_spill
+        data = None
+        if not spilled:
+            try:
+                data = _link_bbc(temp, False)
+            except BuildError as exc:
+                if 'overflow' not in str(exc).lower() and 'exit code 1' not in str(exc).lower():
+                    raise
+                print('[BBC] Game exceeds $1900..$579F RAM budget; switching automatically to DFS spillover.')
+                spilled = True
+        extra_files = ()
+        if spilled:
+            patched, assets_blob = _externalize_8bit_assets(
+                embedded_assets, 0x0E00, 0x16A0,
+                r'maco_bg_tiles|maco_sprite_tiles|maco_map_\d+', 'BBC Micro')
+            (build / 'maco_assets.h').write_text(patched, encoding='ascii')
+            data = _link_bbc(temp, True)
+            ext_path = temp / 'ext.bin'
+            ext_bytes = ext_path.read_bytes() if ext_path.is_file() else b''
+            extra_files = [('ASSETS', assets_blob, 0x0E00, 0x0E00)]
+            if ext_bytes:
+                extra_files.insert(0, ('EXT', ext_bytes, 0x0400, 0x0400))
         if len(data) < 4096:
             raise BuildError('cc65 did not produce a BBC Micro binary')
-        make_ssd(output, data, 0x1900, 0x1900)
-        print(f'BBC Micro: {len(data):,} binary bytes, {translator.array_cells} array cells')
+        make_ssd(output, data, 0x1900, 0x1900, extra_files=extra_files)
+        if spilled:
+            ext_len = len(extra_files[0][1]) if extra_files and extra_files[0][0] == 'EXT' else 0
+            print(f'BBC Micro (spilled): GAME {len(data):,} B @ $1900 + EXT {ext_len:,} B @ $0400 + '
+                  f'ASSETS {len(assets_blob):,} B @ $0E00, {translator.array_cells} array cells')
+        else:
+            print(f'BBC Micro: {len(data):,} binary bytes, {translator.array_cells} array cells')
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(output.read_bytes(), 'bbc')
     print(f'Created native BBC Micro SSD: {output}')
@@ -1732,25 +1987,67 @@ def zx(config, source, pcode, output):
 
 
 def cpc(config, source, pcode, output):
-    """Amstrad CPC: z88dk +cpc, Mode 1 software bitmap and .dsk output."""
+    """Amstrad CPC: z88dk +cpc, Mode 1 software bitmap and .dsk (conditional $0800 spillover)."""
     zcc, env = z88dk_env(config)
     build, translator = z88dk_source(config, 'cpc', source, pcode, 40, 320, 200)
+    embedded_assets = (build / 'maco_assets.h').read_text(encoding='ascii')
     native = config.root / 'src/ports/native'
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.maco-cpc-', dir=output.parent) as temporary:
-        temp = Path(temporary)
+
+    def _compile_cpc(temp: Path, spill_mode: bool):
         staged = temp / 'game.bin'
-        run([zcc, '+cpc', '-vn', '-compiler=sdcc', '-clib=default', '-SO3', '--max-allocs-per-node25000', '-zorg=16384',
-             '-subtype=dsk', '-create-app',
+        extra = ['-DMACONDO_DISC_EXTERNAL_ASSETS'] if spill_mode else []
+        run([zcc, '+cpc', '-vn', '-compiler=sdcc', '-clib=default', '-SO3', '--max-allocs-per-node25000',
+             '-zorg=16384', '-subtype=dsk', '-create-app', '-m', *extra,
              '-I' + str(build), '-I' + str(native), '-o', staged,
              build / 'maco_game.c', native / 'maco_core.c', native / 'plat_cpc.c'], config.root, env)
         dsk = next(iter(sorted(temp.glob('*.dsk'))), None)
         if dsk is None:
             raise BuildError('z88dk did not create an Amstrad CPC .dsk')
-        if not dsk.read_bytes().startswith((b'MV - CPCEMU', b'EXTENDED')):
+        data = dsk.read_bytes()
+        if not data.startswith((b'MV - CPCEMU', b'EXTENDED')):
             raise BuildError('z88dk produced an unrecognised Amstrad CPC disk image')
-        shutil.copy2(dsk, output)
-        print(f'Amstrad CPC: {output.stat().st_size:,} DSK bytes, {translator.array_cells} array cells')
+        bss_end = 0
+        map_file = next(iter(sorted(temp.glob('*.map'))), None)
+        if map_file is not None:
+            m = re.search(r'__BSS_END_tail\s*=\s*\$([0-9A-Fa-f]+)', map_file.read_text(errors='replace'))
+            if m:
+                bss_end = int(m.group(1), 16)
+        return data, bss_end
+
+    with tempfile.TemporaryDirectory(prefix='.maco-cpc-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+        spill = force_spill
+        data = None
+        if not force_spill:
+            try:
+                data, bss_end = _compile_cpc(temp, False)
+                if bss_end >= 0xB800:
+                    spill = True
+            except BuildError:
+                spill = True
+        if spill:
+            print('[CPC] Game exceeds $4000..$B7FF RAM budget; switching automatically to AMSDOS $0800 ASSETS.BIN spillover.')
+            patched, assets_blob = _externalize_8bit_assets(
+                embedded_assets, 0x0800, 0x4000,
+                r'maco_(?:bg_tiles_lz|bg_tiles|sprite_tiles_lz|sprite_tiles|map_\d+_lz|map_\d+|'
+                r'meta_tile|meta_solid|music_period|music_frames|sfx_period|sfx_frames)',
+                'CPC',
+            )
+            (build / 'maco_assets.h').write_text(patched, encoding='ascii')
+            spill_tmp = temp / 'spill'
+            spill_tmp.mkdir(parents=True, exist_ok=True)
+            data, bss_end = _compile_cpc(spill_tmp, True)
+            if bss_end >= 0xB800:
+                raise BuildError(f'CPC spilled payload/BSS ends at 0x{bss_end:04x}, overlapping screen/AMSDOS')
+            data = _cpc_dsk_add_file(data, 'ASSETS.BIN', assets_blob, 0x0800)
+            output.write_bytes(data)
+            print(f'Amstrad CPC (spilled): ASSETS.BIN {len(assets_blob):,} B @ $0800, BSS end 0x{bss_end:04x}, '
+                  f'{len(data):,} DSK bytes')
+        else:
+            output.write_bytes(data)
+            print(f'Amstrad CPC: {len(data):,} DSK bytes, {translator.array_cells} array cells')
     from console_binary import validate_native_console_artifact
     validate_native_console_artifact(output.read_bytes(), 'cpc')
     print(f'Created native Amstrad CPC disk: {output}')
@@ -1896,6 +2193,9 @@ def msdos(config, source, pcode, output):
     from console_font import write_header
     import hashlib
     build = config.root / 'build/exports/msdos-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     build.mkdir(parents=True, exist_ok=True)
     pcode_bytes = pcode.read_bytes()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'background', 'script_map', 'mode', 'video'}
@@ -1936,6 +2236,7 @@ def msdos(config, source, pcode, output):
         '-O2', '-march=i386', '-mtune=i586', '-std=gnu99', '-fgnu89-inline',
         '-Wall', '-Wextra', '-ffunction-sections', '-fdata-sections',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_MSDOS', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
         '-DMACONDO_HAS_VIDEO',
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=36',
@@ -1951,6 +2252,7 @@ def msdos(config, source, pcode, output):
         common / 'audio.c',
         common / 'video.c',
         common / 'save.c',
+        common / 'assets_mac.c',
         msdos_src / 'storage.c',
     ]
     with tempfile.TemporaryDirectory(prefix='.maco-msdos-', dir=output.parent) as temporary:
@@ -1977,7 +2279,10 @@ def msdos(config, source, pcode, output):
         from console_binary import validate_native_console_artifact
         validate_native_console_artifact(data, 'msdos')
         os.replace(staged, output)
-        print(f'MS-DOS: {len(data):,} EXE bytes, {resources["graphics_bytes"]:,} gfx bytes, '
+        from mac_archive import pack_dir_to_mac
+        mac_path = output.parent / 'msdos.mac'
+        pack_dir_to_mac(build / 'disc' / 'ASSETS', mac_path)
+        print(f'MS-DOS: {len(data):,} EXE bytes, msdos.mac {mac_path.stat().st_size:,} B, {resources["graphics_bytes"]:,} gfx bytes, '
               f'{resources["audio_bytes"]:,} audio bytes, {translator.array_cells} array cells')
     print(f'Created native MS-DOS executable: {output}')
 
@@ -2053,6 +2358,9 @@ def portmaster(config, source, pcode, output):
         raise BuildError(f'Missing aarch64 libGLESv2.so in {sysroot / "usr/lib/aarch64-linux-gnu"}')
 
     build = config.root / 'build/exports/portmaster-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, raw_title = _prepare_native_framebuffer_build(config, 'portmaster', source, pcode, build)
     native = config.root / 'src/ports/native'
     common = config.root / 'src/ports/common'
@@ -2070,6 +2378,7 @@ def portmaster(config, source, pcode, output):
         '-O2', '-std=gnu99', '-Wall', '-Wextra',
         '-ffunction-sections', '-fdata-sections',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PORTMASTER', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
         '-DMACONDO_HAS_VIDEO',
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=37',
@@ -2088,6 +2397,7 @@ def portmaster(config, source, pcode, output):
         common / 'audio.c',
         common / 'video.c',
         common / 'save.c',
+        common / 'assets_stdio.c',
         pm_src / 'storage.c',
     ]
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -2177,6 +2487,12 @@ def portmaster(config, source, pcode, output):
 
             zf.writestr(f'{slug}/port.json', json.dumps(manifest, indent=2) + '\n')
 
+            assets_dir = build / 'disc' / 'ASSETS'
+            if assets_dir.is_dir():
+                for asset_file in sorted(p for p in assets_dir.iterdir() if p.is_file()):
+                    zf.write(asset_file, f'{slug}/ASSETS/{asset_file.name}',
+                             compress_type=zipfile.ZIP_STORED)
+
             libs_dir = zipfile.ZipInfo(f'{slug}/libs/')
             libs_dir.external_attr = (0o40755 << 16) | 0x10
             zf.writestr(libs_dir, b'')
@@ -2215,6 +2531,9 @@ def wasm(config, source, pcode, output):
     emcc = emsdk / 'upstream' / 'emscripten' / f'emcc{suffix}'
 
     build = config.root / 'build/exports/wasm-native'
+    disc_dir = build / 'disc'
+    if disc_dir.exists():
+        shutil.rmtree(disc_dir)
     translator, resources, _ = _prepare_native_framebuffer_build(config, 'wasm', source, pcode, build)
     native = config.root / 'src/ports/native'
     common = config.root / 'src/ports/common'
@@ -2241,6 +2560,7 @@ def wasm(config, source, pcode, output):
         '-ffunction-sections', '-fdata-sections',
         '-sUSE_SDL=2',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_WASM', '-DMACONDO_CONSOLE_PCM',
+        '-DMACONDO_DISC_EXTERNAL_ASSETS', '-DMACONDO_EXTERNAL_ASSET_IO',
         '-DMACONDO_HAS_VIDEO',
         '-DMACONDO_CONSOLE_SAVE', '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=38',
@@ -2256,6 +2576,7 @@ def wasm(config, source, pcode, output):
         common / 'audio.c',
         common / 'video.c',
         common / 'save.c',
+        common / 'assets_mac.c',
         wasm_src / 'storage.c',
     ]
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -2268,12 +2589,9 @@ def wasm(config, source, pcode, output):
             src_flags = [*flags, '-O3', '-fno-math-errno'] if src.name in ('video.c', 'backend.c') else flags
             run([emcc, *src_flags, '-c', src, '-o', obj], config.root, env)
             objects.append(obj)
-        embed_flags = []
-        for bin_file in sorted(build.glob('video_*.bin')):
-            embed_flags += ['--embed-file', f'{bin_file}@/{bin_file.name}']
         run([
             emcc, '-O2', '-sUSE_SDL=2', '-sINITIAL_MEMORY=67108864', '-sALLOW_MEMORY_GROWTH=1', '-sSINGLE_FILE=1',
-            *embed_flags,
+            '-sEXPORTED_RUNTIME_METHODS=["FS","addRunDependency","removeRunDependency"]',
             '-Wl,--gc-sections',
             '--shell-file', str(wasm_src / 'shell.html'),
             '-o', staged, *objects,
@@ -2283,7 +2601,11 @@ def wasm(config, source, pcode, output):
         from console_binary import validate_native_console_artifact
         validate_native_console_artifact(wasm_bytes, 'wasm')
         os.replace(staged, output)
+        from mac_archive import pack_dir_to_mac
+        mac_path = output.parent / 'wasm.mac'
+        pack_dir_to_mac(build / 'disc' / 'ASSETS', mac_path)
         print(f'WebAssembly: {len(wasm_bytes):,} WASM bytes, {output.stat().st_size:,} HTML bytes, '
+              f'wasm.mac {mac_path.stat().st_size:,} B, '
               f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
               f'{translator.array_cells} array cells')
     print(f'Created native WebAssembly bundle: {output}')

@@ -339,3 +339,29 @@ ConsoleCanvas console_video_canvas(void) {
     canvas.format = CONSOLE_RGBA5551;
     return canvas;
 }
+
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+extern int arc_file_load(const char *path, void *dst);
+extern void *arc_rma_alloc(unsigned int size);
+
+void *macondo_asset_alloc(unsigned size) {
+    if (!size) return NULL;
+    return arc_rma_alloc((size + 15u) & ~15u);
+}
+
+int macondo_asset_read_file(const char *path, void *buffer, unsigned size) {
+    char riscos_path[48];
+    unsigned i = 0u, j = 0u;
+    static const char prefix[] = "ADFS::0.$.";
+    if (!path || !buffer) return 0;
+    if (size == 0u) return 1;
+    while (prefix[i]) { riscos_path[i] = prefix[i]; i++; }
+    while (path[j] && path[j] != '.' && i < sizeof(riscos_path) - 1u) {
+        char c = path[j++];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        riscos_path[i++] = c;
+    }
+    riscos_path[i] = '\0';
+    return arc_file_load(riscos_path, buffer) == 0 ? 1 : 0;
+}
+#endif

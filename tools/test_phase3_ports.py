@@ -221,21 +221,21 @@ class Phase3PortTests(unittest.TestCase):
                 pcode = tmp_dir / f'{example.parent.name}.pcode'
                 subprocess.run([str(COMPILER), '--port', 'ps3', str(example), str(pcode)],
                                cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-                out = tmp_dir / f'{example.parent.name}.self'
+                out = tmp_dir / f'{example.parent.name}.pkg'
                 subprocess.run(
                     [sys.executable, str(ROOT / 'tools/build_port.py'),
                      'ps3', str(example), str(pcode), str(out)],
                     cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
                 )
                 data = out.read_bytes()
-                self.assertEqual(data[:4], b'SCE\x00')
+                self.assertEqual(data[:4], b'\x7fPKG')
                 self.assertGreater(len(data), 4096)
                 hashes.add(hashlib.sha256(data).hexdigest())
             self.assertEqual(len(hashes), len(EXAMPLES))
 
     def test_ide_lists_all_phase3_ports(self):
         from macondo_ide.core import EXPERIMENTAL_PORTS, PORTS as IDE_PORTS, PORT_NOTES, port_label
-        expected = {'pokemini': '.min', 'coco': '.ccc', 'x68000': '.xdf', 'amiga': '.adf', 'ps3': '.self'}
+        expected = {'pokemini': '.min', 'coco': '.ccc', 'x68000': '.xdf', 'amiga': '.adf', 'ps3': '.pkg'}
         for port, suffix in expected.items():
             self.assertEqual(IDE_PORTS[port], suffix)
             self.assertIn(port, EXPERIMENTAL_PORTS)

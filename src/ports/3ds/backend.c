@@ -90,6 +90,8 @@ static bool csnd_fallback_init(void) {
         csndExit();
         return false;
     }
+    /* CSND_VOL(1.0f, 0.0f) halves each speaker to 0x4000; match NDSP stereo 1.0/1.0 gain. */
+    CSND_SetVol(chn, 0x80008000u, 0);
     csndExecCmds(true);
     csnd_start_ms = osGetTime();
     csnd_total_fed = CTR_CSND_FRAMES;
@@ -136,7 +138,9 @@ bool console_audio_platform_init(void) {
         /* Fallback to CSND when DSP firmware (sdmc:/3ds/dspfirm.cdc) is absent. */
         return csnd_fallback_init();
     }
+    ndspSetMasterVol(1.0f);
     ndspChnReset(0);
+    ndspChnInitParams(0);
     ndspSetOutputMode(NDSP_OUTPUT_STEREO);
     ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
     ndspChnSetRate(0, CTR_AUDIO_RATE);
@@ -145,6 +149,7 @@ bool console_audio_platform_init(void) {
     mix[0] = 1.0f;
     mix[1] = 1.0f;
     ndspChnSetMix(0, mix);
+    ndspChnSetPaused(0, false);
     memset(wave_buffers, 0, sizeof(wave_buffers));
     for (unsigned i = 0; i < CTR_AUDIO_BUFFERS; i++) {
         wave_data[i] = (int16_t*)linearAlloc(CTR_AUDIO_FRAMES * 4);

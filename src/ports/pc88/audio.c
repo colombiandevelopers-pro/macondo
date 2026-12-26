@@ -13,6 +13,9 @@
 
 __sfr __at 0x44 FM_ADDR;
 __sfr __at 0x45 FM_DATA;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+__sfr __at 0x5F PC88_AUDIO_MAINRAM;
+#endif
 
 static uint8_t loaded[CONSOLE_TONE_COUNT + 1];
 static int16_t music_index = -1, sfx_index = -1;
@@ -62,6 +65,10 @@ static void stop_sfx_channel(void) {
 
 bool console_audio_platform_init(void) {
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    PC88_AUDIO_MAINRAM = 0;
+    if (!console_disc_tones_init()) return false;
+#endif
     /* Mixer: enable tone A/B, disable tone C and all noise channels. */
     ym_write(7, 0x3C);
     ym_write(6, 0x00);

@@ -123,12 +123,12 @@ def ensure(config=None) -> Path:
     return target
 
 
-def create_xiso(config, folder, output) -> Path:
-    """Create ``output`` from ``folder`` (which holds ``default.xbe``)."""
+def create_xiso(config, folder, output, marker: str = 'default.xbe') -> Path:
+    """Create ``output`` from ``folder`` (which holds ``marker``, e.g. ``default.xbe`` or ``default.xex``)."""
     folder = Path(folder).resolve()
     output = Path(output).resolve()
-    if not (folder / 'default.xbe').is_file():
-        raise XisoError(f'Xbox build folder does not contain default.xbe: {folder}')
+    if not (folder / marker).is_file():
+        raise XisoError(f'Xbox build folder does not contain {marker}: {folder}')
     tool = ensure(config)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.unlink(missing_ok=True)

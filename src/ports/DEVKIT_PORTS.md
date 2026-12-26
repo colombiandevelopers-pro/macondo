@@ -12,7 +12,7 @@ font. No `vm.c`, `pcode_memory.c` or embedded P-code is linked.
 | --- | --- | --- | --- | --- |
 | GameCube | `.dol` | 320x240 RGB565 staging texture uploaded to GX and scaled by the GPU | AESND streaming callback at 48 kHz | GameCube memory card in a game-specific card directory, 2048-byte payload |
 | Wii | `.dol` | Same GX staging texture path | AESND streaming callback at 48 kHz | `sd:/MCxxxxxxxx.SAV` through libfat |
-| Nintendo DS | `.nds` | 320x240 BGR555 staging canvas scaled to the 256x192 mode-5 bitmap BG | maxmod `mmStream` at 24 kHz (`libmm9` + calico ARM7) | `sd:/MCxxxxxxxx.SAV` through libfat |
+| Nintendo DS | `.nds` | 320x240 BGR555 staging canvas scaled 4:5 or direct 1:1 256x192 indexed video on the mode-5 bitmap BG | calico native sound driver PCM16 ring (~16.4 kHz stream into the ~32.7 kHz mixer) | `sd:/MCxxxxxxxx.SAV` through libfat |
 | Nintendo 3DS | `.3dsx` | 320x240 RGB565 staging canvas centred in the 400x240 BGR8 top framebuffer | libctru NDSP stereo PCM16 stream at 48 kHz | `sdmc:/MCxxxxxxxx.SAV` |
 | Nintendo Switch | `.nro` | 320x240 RGB565 staging canvas nearest-neighbour scaled to the 1280x720 linear framebuffer | libnx `audout` stereo PCM16 stream at 48 kHz | `MCxxxxxxxx.SAV` next to the NRO |
 
@@ -88,16 +88,19 @@ The same targets exist in `Makefile`/`Makefile.windows` as `gamecube`, `wii`,
   `GX_CopyDisp()` and `GX_Flush()` before flipping the VI buffer. PSP
   invalidates the GE texture cache with `sceGuTexFlush()` after rebinding the
   per-frame texture.
-- **NDS present:** the 320x240 BGR555 canvas is uploaded with 240 32-bit DMA
-  row copies into a 512x256 mode-5 BG3 bitmap backed by VRAM banks A+B. The
-  BG affine matrix is scaled by `0x140` (1.25 in 24.8 fixed point), so the 2D
-  engine performs the exact 4:5 320x240 -> 256x192 scale in hardware.
-  `armDCacheFlushAll()` cleans/invalidates the 4 KiB ARM9 D-cache before DMA.
-  `maco_nds_early_init()` also disables the VBlank IRQ enabled by libnds
-  `systemStartup()` (see the NDS render fix below). `console_video_present()`
-  polls `REG_VCOUNT` to pace the game loop at 60 Hz without re-enabling that
-  IRQ. The NDS build of `common/text.c` renders the 5x7 diagnostic font on the
-  native 256x192 output grid so the 5:4 hardware scaler cannot drop strokes.
+- **NDS present:** active MVID video writes its indexed 256x192 frame directly
+  into the top-left mode-5 BG3 bitmap (VRAM banks A+B), overlaying only dirty
+  HUD pixels from a cached list; the legacy/generic 320x240 BGR555 canvas is
+  uploaded with 240 32-bit DMA row copies and displayed through the BG affine
+  scale `0x140` (1.25 in 24.8 fixed point, exact 4:5 320x240 -> 256x192).
+  `maco_nds_early_init()` disables the VBlank IRQ enabled by libnds
+  `systemStartup()` (see the NDS render fix below); `console_video_present()`
+  polls `REG_VCOUNT` to pace the game loop at 60 Hz without re-enabling it.
+- **NDS external assets / NooDS:** `nitroFSInit()` succeeds in melonDS DS
+  through `argv[0]`/DLDI. NooDS leaves ARM9 `EXMEMCNT` unimplemented and gives
+  no `argv[0]`/DLDI volume, so `src/ports/common/assets_stdio.c` falls back to
+  direct slot-1 `B7` card reads (block-rounded `CMD_READ`-style sector fetches)
+  and parses the ROM NitroFS FNT/FAT with calico's `nitroromOpen`.
 - **Input:** D-pad directions; A (or GameCube Z) = FIRE; B = ESC; START/Plus =
   ENTER. A also confirms (starts from the "PRESS START" title screen), so the
   usual action button is enough on every port. Wii also accepts the Wii Remote
@@ -297,7 +300,10 @@ columns disappeared.
 ## Validation status
 
 The five outputs are cross-built and validated for container headers, entry
-points and the absence of VM/P-code markers. Dolphin emulator rendering was
+points and the absence of VM/P-code markers. `video_with_sound` on NDS was
+verified in NooDS and melonDS DS at 120/600/1200 frames (MVID frames 15/79/159;
+1x audio envelope match >0.999), and `tools/test_battery.py --ports nds` passes
+in NooDS. Dolphin emulator rendering was
 verified for the Wii `sprite_showcase` and `platform8bitcolor` examples and for
 the GameCube `sprite_showcase` target, and melonDS DS rendering was verified
 for the NDS `sprite_showcase` and `platform8bitcolor` examples (see above).

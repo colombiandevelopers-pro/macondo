@@ -65,6 +65,9 @@ static void start_note(volatile uint16_t *aud, const AmigaTone *tone, uint16_t p
 
 bool console_audio_platform_init(void) {
     if (ready) return true;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    if (!console_disc_tones_init()) return false;
+#endif
     channel_init(AUD0);
     channel_init(AUD1);
     /* Add audio channel 0 and 1 DMA without touching video bits. */

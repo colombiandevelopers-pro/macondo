@@ -156,15 +156,123 @@ ZX_FAMILY = {
 }
 
 
+def _sam_mgt_add_assets(mgt_data: bytes, payload: bytes, start_track: int = 70, name: str = 'ASSETS') -> tuple[bytes, int]:
+    """Write a SAMDOS CODE file at ``start_track`` (side 0, interleaved MGT) and add its directory entry."""
+    import math
+    if len(mgt_data) != 819200:
+        raise ValueError(f'SAM Coupe MGT must be 819,200 bytes, got {len(mgt_data)}')
+    img = bytearray(mgt_data)
+    nsec = max(1, math.ceil(len(payload) / 510))
+    if start_track + (nsec + 9) // 10 > 80:
+        raise ValueError('SAM Coupe ASSETS exceed tracks 70..79')
+    alloc_sectors = []
+    trk, sec = start_track, 1
+    for i in range(nsec):
+        chunk = payload[i * 510:(i + 1) * 510].ljust(510, b'\0')
+        next_trk, next_sec = (0, 0)
+        if i + 1 < nsec:
+            next_trk, next_sec = trk, sec + 1
+            if next_sec > 10:
+                next_trk += 1
+                next_sec = 1
+        off = (trk * 2) * 5120 + (sec - 1) * 512
+        img[off:off + 510] = chunk
+        img[off + 510] = next_trk
+        img[off + 511] = next_sec
+        alloc_sectors.append((trk, sec))
+        trk, sec = next_trk, next_sec
+    # Add SAMDOS directory entry (tracks 0..3 side 0, 2 entries per 512 B sector).
+    for ei in range(80):
+        esec = ei // 2
+        et, es = divmod(esec, 10)
+        eoff = (et * 2) * 5120 + es * 512 + (ei % 2) * 256
+        if img[eoff] == 0:
+            ent = bytearray(256)
+            ent[0] = 19  # CODE file
+            ent[1:11] = name[:10].ljust(10).encode('ascii')
+            ent[11] = (nsec >> 8) & 0xFF
+            ent[12] = nsec & 0xFF
+            ent[13] = start_track
+            ent[14] = 1
+            for at, asec in alloc_sectors:
+                bit_idx = (at - 4) * 10 + (asec - 1)
+                if 0 <= bit_idx < 195 * 8:
+                    ent[15 + (bit_idx >> 3)] |= (1 << (bit_idx & 7))
+            # SAMDOS CODE length/start metadata (load $4000 = page 1, offset 0).
+            ent[236] = 1  # start page (1 * 16384 = $4000)
+            ent[237] = 0
+            ent[238] = 0
+            ent[239] = len(payload) // 16384
+            ent[240] = len(payload) & 0xFF
+            ent[241] = (len(payload) >> 8) & 0x3F
+            img[eoff:eoff + 256] = ent
+            return bytes(img), nsec
+    raise ValueError('SAM Coupe MGT directory is full')
+
+
+def _x1_d88_write_assets(d88_data: bytes, payload: bytes, start_cyl: int = 35, side: int = 0) -> tuple[bytes, int]:
+    """Write externalized assets into unused cylinders (default 35..39 side 0) of a 2D D88 disk."""
+    import math
+    img = bytearray(d88_data)
+    nsec = max(1, math.ceil(len(payload) / 256))
+    cyl, sec = start_cyl, 1
+    for i in range(nsec):
+        if cyl >= 40:
+            raise ValueError('Sharp X1 ASSETS exceed cylinders 35..39')
+        t_idx = cyl * 2 + side
+        t_off = int.from_bytes(img[0x20 + t_idx * 4:0x24 + t_idx * 4], 'little')
+        if not t_off:
+            raise ValueError(f'Sharp X1 D88 missing track {t_idx}')
+        off = t_off
+        found = False
+        for _ in range(16):
+            r = img[off + 2]
+            sz = int.from_bytes(img[off + 14:off + 16], 'little')
+            if r == sec and sz == 256:
+                img[off + 16:off + 16 + 256] = payload[i * 256:(i + 1) * 256].ljust(256, b'\0')
+                found = True
+                break
+            off += 16 + sz
+        if not found:
+            raise ValueError(f'Sharp X1 D88 track {t_idx} missing 256B sector {sec}')
+        sec += 1
+        if sec > 16:
+            sec = 1
+            cyl += 1
+    return bytes(img), nsec
+
+
+def _zxnext_nex_add_bank(nex_data: bytes, payload: bytes, bank: int = 8) -> bytes:
+    """Append a 16 KiB RAM bank (default bank 8 -> 8K MMU pages 16/17) to a .nex V1.1 image."""
+    if len(nex_data) < 512 or nex_data[:4] != b'Next':
+        raise ValueError('Invalid ZX Next NEX image')
+    if len(payload) > 16384:
+        raise ValueError(f'ZX Next bank {bank} payload exceeds 16,384 B ({len(payload):,} B)')
+    img = bytearray(nex_data)
+    if img[18 + bank]:
+        raise ValueError(f'ZX Next NEX image already contains bank {bank}')
+    # Banks 0, 2, 5 precede bank 8 in NEX order; appending after them is valid.
+    if any(img[18 + b] for b in range(bank + 1, 112)):
+        raise ValueError(f'ZX Next NEX image already contains banks above bank {bank}')
+    img[18 + bank] = 1
+    img[9] = (img[9] + 1) & 0xFF
+    img.extend(payload.ljust(16384, b'\0'))
+    return bytes(img)
+
+
 def build_zx_family(config, port, source, pcode, output, run, BuildError):
     """SAM Coupe, ZX Spectrum Next and Sharp X1 share the ZX native runtime
     (``plat_zx.c``): same AOT code, same 1-bpp tiles with ink/paper cell
     attributes, same software sprites; each machine gets its own video,
-    sound and input backend through MACO_SAM / MACO_ZXNEXT / MACO_X1."""
+    sound and input backend through MACO_SAM / MACO_ZXNEXT / MACO_X1.
+    ``samcoupe`` (.mgt), ``x1`` (.d88) and ``zxnext`` (.nex bank 8) support
+    conditional spillover when overflowing RAM or when
+    ``MACONDO_FORCE_DISK_SPILL=1``."""
     import os
+    import re
     import shutil
     import tempfile
-    from build_port import z88dk_env
+    from build_port import z88dk_env, _externalize_8bit_assets
     from native_aot import generate, feature_defines, PORT_IDS
     from make_native_8bit_assets import build as build_assets
     define, target, suffixes = ZX_FAMILY[port]
@@ -185,25 +293,83 @@ def build_zx_family(config, port, source, pcode, output, run, BuildError):
         ('#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
          if translator.uses_map_overlay else '') +
         '#endif\n' + feature_defines(translator), encoding='ascii')
-    (build / 'maco_assets.h').write_text(
-        build_assets(program.assets, source, 'zx', (0, 0, 0), 48,
-                     map_overlay=translator.uses_map_overlay), encoding='ascii')
+    embedded_assets = build_assets(program.assets, source, 'zx', (0, 0, 0), 48,
+                                   map_overlay=translator.uses_map_overlay)
+    (build / 'maco_assets.h').write_text(embedded_assets, encoding='ascii')
     native = config.root / 'src/ports/native'
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=f'.maco-{port}-', dir=output.parent) as temporary:
-        temp = Path(temporary)
+
+    def _compile_zx_fam(temp: Path, extra_defs: list[str]):
         staged = temp / 'game.bin'
         run([zcc, *target, '-SO3', '--max-allocs-per-node25000', '-create-app', f'-D{define}',
-             '-DMACONDO_LOW_RESOURCE', '-I' + str(build), '-I' + str(native), '-o', staged,
+             '-DMACONDO_LOW_RESOURCE', *extra_defs, '-I' + str(build), '-I' + str(native), '-o', staged,
              '-m', build / 'maco_game.c', native / 'maco_core.c', native / 'plat_zx.c'], config.root, env)
+        bss_end = 0
         for name in temp.iterdir():
             if name.suffix == '.map':
                 shutil.copy2(name, build / 'game.map')
+                m = re.search(r'__BSS_END_tail\s*=\s*\$([0-9A-Fa-f]+)', name.read_text(errors='replace'))
+                if m:
+                    bss_end = int(m.group(1), 16)
         found = [p for s in suffixes for p in sorted(temp.glob('*' + s))]
         if not found:
             raise BuildError(f'z88dk did not create a {"/".join(suffixes)} image for {port}: '
                              + ', '.join(p.name for p in temp.iterdir()))
-        image = found[0].read_bytes()
+        return found[0].read_bytes(), bss_end
+
+    spill_cfg = {
+        'samcoupe': (0x4000, 0x8000, 0xFC00),
+        'x1': (0xA000, 0xE000, 0xF800),
+        'zxnext': (0x6000, 0x8000, 0xFB00),
+    }
+    force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1' and port in spill_cfg
+    with tempfile.TemporaryDirectory(prefix=f'.maco-{port}-', dir=output.parent) as temporary:
+        temp = Path(temporary)
+        spilled = False
+        image = None
+        bss_end = 0
+        if not force_spill:
+            try:
+                image, bss_end = _compile_zx_fam(temp, [])
+                if port in spill_cfg and bss_end > spill_cfg[port][2]:
+                    print(f'[{port.upper()}] BSS end 0x{bss_end:04X} exceeds budget 0x{spill_cfg[port][2]:04X}; switching to spillover.')
+                    spilled = True
+            except BuildError:
+                if port not in spill_cfg:
+                    raise
+                print(f'[{port.upper()}] Build exceeded RAM budget; switching automatically to spillover.')
+                spilled = True
+        else:
+            spilled = True
+
+        if spilled:
+            base, max_end, _ = spill_cfg[port]
+            patched, assets_blob = _externalize_8bit_assets(
+                embedded_assets, base, max_end,
+                r'maco_bg_tiles_lz|maco_sprite_tiles_lz|maco_map_\d+_lz|maco_bg_fade|maco_spr_fade|maco_bg_tiles|maco_sprite_tiles',
+                port.upper())
+            (build / 'maco_assets.h').write_text(patched, encoding='ascii')
+            import math
+            extra_defs = ['-DMACONDO_DISC_EXTERNAL_ASSETS']
+            if port in ('samcoupe', 'x1'):
+                sec_sz = 510 if port == 'samcoupe' else 256
+                nsec = max(1, math.ceil(len(assets_blob) / sec_sz))
+                extra_defs.append(f'-DMACO_SPILL_SECTORS={nsec}')
+            spill_dir = temp / 'spill'
+            spill_dir.mkdir()
+            image, bss_end = _compile_zx_fam(spill_dir, extra_defs)
+            if port == 'samcoupe':
+                image, nsec = _sam_mgt_add_assets(image, assets_blob, 70, 'ASSETS')
+                print(f'samcoupe (spilled): ASSETS {len(assets_blob):,} B ({nsec} sectors) @ ${base:04X}, '
+                      f'BSS end 0x{bss_end:04X}')
+            elif port == 'x1':
+                image, nsec = _x1_d88_write_assets(image, assets_blob, 35, 0)
+                print(f'x1 (spilled): ASSETS {len(assets_blob):,} B ({nsec} sectors) @ ${base:04X}, '
+                      f'BSS end 0x{bss_end:04X}')
+            else:
+                image = _zxnext_nex_add_bank(image, assets_blob, 8)
+                print(f'zxnext (spilled): ASSETS {len(assets_blob):,} B (NEX bank 8) @ ${base:04X}, '
+                      f'BSS end 0x{bss_end:04X}')
         validate_zx_family(port, image, BuildError)
         output.write_bytes(image)
     print(f'Created native {port} image: {output} ({len(image):,} bytes, '

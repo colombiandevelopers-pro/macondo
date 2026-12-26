@@ -103,7 +103,7 @@ The Macondo IDE launches these systems through RetroArch and expects:
 
 | System | Core | Files in RetroArch's `system` directory |
 | --- | --- | --- |
-| Nintendo DS | `melondsds_libretro.dll` (default), `melonds_libretro.dll`, `desmume_libretro.dll` | `bios7.bin`, `bios9.bin` and `firmware.bin` |
+| Nintendo DS | `noods_libretro.dll` (default), `melondsds_libretro.dll`, `melonds_libretro.dll`, `desmume_libretro.dll` | `bios7.bin`, `bios9.bin` and `firmware.bin` |
 | PlayStation 2 | `pcee2_libretro.dll` (default), `pcsx2_libretro.dll` (LRPS2) | `pcsx2/bios/<bios>.bin` (any recognised 4 MiB dump) plus its matching `.NVM`/`.MEC`/`ROM1`/`ROM2` files; PCEE2 also needs `pcsx2/resources` |
 | Xbox | xemu through RetroBat | `mcpx_1.0.bin`, a Complex BIOS/flash image, `eeprom.bin` and an `xbox_hdd.qcow2` HDD image |
 
@@ -114,21 +114,28 @@ the DS core; melonDS DS also keeps `firmware.bin`, `dldi_sd_card.bin` and
 `wfcsettings.bin` beside them.
 
 > **Nintendo DS export status.** The NDS ROM boots, renders, plays audio and
-> accepts input in melonDS DS.  calico 1.2.0's IRQ-driven PXI path resets the
-> console (VBlank alone works, but any PXI IRQ source fails), so the port
-> replaces it with a **polled PXI** backend (`src/ports/nds/calico_pxi.c`) and
-> services the FIFO from thread context.  Audio uses calico's native sound
-> driver (`src/ports/nds/calico_sound.c`) with four rotating 16-bit PCM
-> channels pumped from the game loop at the hardware mixer rate (~32.7 kHz).
+> accepts input in both NooDS (the IDE default) and melonDS DS.  calico 1.2.0's
+> IRQ-driven PXI path resets the console (VBlank alone works, but any PXI IRQ
+> source fails), so the port replaces it with a **polled PXI** backend
+> (`src/ports/nds/calico_pxi.c`) and services the FIFO from thread context.
+> Audio uses calico's native sound driver (`src/ports/nds/calico_sound.c`) with
+> a PCM16 ring pumped from the game loop at the hardware mixer rate (~32.7 kHz).
 > The upstream post-1.2.0 `threadStart`/`threadPause` fix, a main stack moved
 > out of DTCM (`__stacksize__ = 0x8000`) and 4 KiB IRQ/SVC stacks in main RAM
 > are also compiled in.  libnds' `systemStartup()` enables a VBlank IRQ that
 > stalls the calico game loop at the first vertical blank, so
-> `maco_nds_early_init()` disables `IRQ_VBLANK`.  Presentation uses a
-> 512x256 mode-5 BG3 bitmap with the 2D engine's affine scale (4:5) and DMA
-> row upload; see `src/ports/DEVKIT_PORTS.md` for the profile and fix.
-> Validated: title/gameplay render, START starts the game, and the captured
-> audio stream contains non-silent samples.
+> `maco_nds_early_init()` disables `IRQ_VBLANK`.  Presentation writes the
+> 512x256 mode-5 BG3 bitmap directly: MVID video decodes 1:1 into the upper
+> 256x192 region with a cached HUD overlay list, while the generic canvas path
+> uses the 2D engine's affine scale (4:5) and DMA row upload.  NooDS leaves the
+> ARM9 `EXMEMCNT` register unimplemented and supplies no `argv[0]`/DLDI volume,
+> so `nitroFSInit()` cannot mount there; `src/ports/common/assets_stdio.c`
+> falls back to direct slot-1 `B7` reads and parses the ROM's NitroFS FNT/FAT.
+> Validated `video_with_sound` (256x192 @ 8 fps, 8 kHz IMA ADPCM): 120/600/1200
+> frame captures match MVID frames 15/79/159 in NooDS and melonDS DS, the
+> captured audio tracks the source at 1x (envelope correlation >0.999 past 19 s),
+> and `tools/test_battery.py --ports nds` passes in NooDS.  See
+> `src/ports/DEVKIT_PORTS.md` for the profile and fixes.
 >
 > **Saves work on the DLDI SD card.** melonDS patches the calico `.dldi`
 > stub with its own `melonDLDI` driver and `fatInitDefault()` succeeds.

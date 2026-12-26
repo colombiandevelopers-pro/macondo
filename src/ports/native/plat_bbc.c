@@ -27,6 +27,9 @@
 extern void bbc_init_video(void);
 extern void bbc_wait_vsync(void);
 extern void __fastcall__ bbc_oswrch(uint8_t c);
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+extern void bbc_load_spill_files(void);
+#endif
 
 #define maps maco_level_maps
 static const uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
@@ -134,6 +137,9 @@ static void restore_tile(uint8_t col, uint8_t row) {
     put_tile(col, row, 0);
 }
 
+#if defined(__CC65__) && defined(MACONDO_DISC_EXTERNAL_ASSETS)
+#pragma code-name(push, "EXTCODE")
+#endif
 static void erase_sprite_box(int16_t x, int16_t y) {
     int16_t x0 = x - 8, y0 = y - 8;
     int16_t x1 = x + 7, y1 = y + 7;
@@ -149,6 +155,9 @@ static void erase_sprite_box(int16_t x, int16_t y) {
         for (c = c0; c <= c1; ++c)
             restore_tile(c, r);
 }
+#if defined(__CC65__) && defined(MACONDO_DISC_EXTERNAL_ASSETS)
+#pragma code-name(pop)
+#endif
 
 static void draw_texts(void) {
     uint8_t i;
@@ -260,6 +269,9 @@ static uint8_t bbc_key(uint8_t ikn) {
 
 void plat_init(void) {
     uint16_t i;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    bbc_load_spill_files();
+#endif
     maco_unpack_rom();
     maco_prepare_tiles();
     loaded_level = 0xFF;
@@ -298,6 +310,9 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     sprite_count++;
 }
 
+#if defined(__CC65__) && defined(MACONDO_DISC_EXTERNAL_ASSETS)
+#pragma code-name(push, "EXTCODE")
+#endif
 static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     uint8_t slot, q, yb, srcx;
     uint8_t base;
@@ -341,6 +356,9 @@ static void render_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
         }
     }
 }
+#if defined(__CC65__) && defined(MACONDO_DISC_EXTERNAL_ASSETS)
+#pragma code-name(pop)
+#endif
 
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t level = tiled ? maco_platform_level : 0xFF;

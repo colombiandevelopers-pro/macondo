@@ -39,9 +39,9 @@ void hal_init(int16_t w, int16_t h, const char* title) {
     fade_alpha = fade_frames = fade_elapsed = scroll_type = 0;
     fade_r = fade_g = fade_b = 0;
     console_video_init();
-#if MACONDO_TARGET_PORT == 7
+#if MACONDO_TARGET_PORT == 7 || defined(MACONDO_DISC_EXTERNAL_ASSETS)
     if (!console_disc_graphics_init()) {
-        fprintf(stderr, "Cannot load /cd/ASSETS/GRAPHICS.BIN\n");
+        fprintf(stderr, "Cannot load ASSETS/GRAPHICS.BIN\n");
         exit(1);
     }
 #endif
@@ -49,7 +49,7 @@ void hal_init(int16_t w, int16_t h, const char* title) {
 }
 void hal_shutdown(void) {
     console_audio_shutdown();
-#if MACONDO_TARGET_PORT == 7
+#if MACONDO_TARGET_PORT == 7 || defined(MACONDO_DISC_EXTERNAL_ASSETS)
     free(console_disc_graphics);
     console_disc_graphics = NULL;
 #endif

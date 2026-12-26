@@ -414,7 +414,40 @@ static void configure_save_path(const char* game_path, bool embedded_game) {
     vm_set_save_path(path);
 }
 
+#if defined(_WIN32)
+#define MACONDO_EXTERNAL_MAC_NAME "windows.mac"
+#elif defined(__APPLE__)
+#define MACONDO_EXTERNAL_MAC_NAME "macos.mac"
+#else
+#define MACONDO_EXTERNAL_MAC_NAME "linux.mac"
+#endif
+
+#define MACONDO_SIDE_PATH_MAX 512
+#ifdef __GNUC__
+__attribute__((used))
+#endif
+const char macondo_external_mac_marker[] = "MACONDO_EXTERNAL_MAC";
+static char active_resource_file[MACONDO_SIDE_PATH_MAX];
+
+static bool build_sidecar_mac_path(const char* executable, char out[MACONDO_SIDE_PATH_MAX]) {
+    char base[MACONDO_SIDE_PATH_MAX];
+    base[0] = '\0';
+#ifdef _WIN32
+    DWORD len = GetModuleFileNameA(NULL, base, (DWORD)sizeof(base));
+    if (len == 0 || len >= sizeof(base))
+#endif
+    snprintf(base, sizeof(base), "%s", executable ? executable : "");
+    char* s1 = strrchr(base, '/');
+    char* s2 = strrchr(base, '\\');
+    char* slash = s1;
+    if (s2 && (!slash || s2 > slash)) slash = s2;
+    if (slash) slash[1] = '\0';
+    else base[0] = '\0';
+    return snprintf(out, MACONDO_SIDE_PATH_MAX, "%s%s", base, MACONDO_EXTERNAL_MAC_NAME) < MACONDO_SIDE_PATH_MAX;
+}
+
 static FILE* open_embedded_pcode(const char* executable) {
+    (void)macondo_external_mac_marker;
     FILE* f = fopen(executable, "rb");
     if (!f) return NULL;
 
@@ -443,7 +476,7 @@ static FILE* open_embedded_pcode(const char* executable) {
     }
 
     long scan = marker_offset;
-    while (scan >= (long)sizeof(PCodeHeader)) {
+    while (scan > 0) {
         scan--;
         fseek(f, scan, SEEK_SET);
         PCodeHeader candidate;
@@ -506,7 +539,15 @@ int main(int argc, char** argv) {
     if (pcode_file) {
         loaded = vm_load_pcode(&vm, pcode_file);
     } else {
+        char sidecar[MACONDO_SIDE_PATH_MAX];
         FILE* embedded = open_embedded_pcode(argv[0]);
+        const char* source_archive = argv[0];
+        if (!embedded && build_sidecar_mac_path(argv[0], sidecar)) {
+            resources_offset = -1;
+            resources_size = 0;
+            embedded = open_embedded_pcode(sidecar);
+            if (embedded) source_archive = sidecar;
+        }
         if (embedded) {
             if (fread(&vm.header, sizeof(PCodeHeader), 1, embedded) == 1 &&
                 vm.header.magic == PCODE_MAGIC &&
@@ -514,6 +555,7 @@ int main(int argc, char** argv) {
                 fread(vm.code, sizeof(uint32_t), vm.header.code_len, embedded) == vm.header.code_len) {
                 loaded = true;
                 embedded_game = true;
+                snprintf(active_resource_file, sizeof(active_resource_file), "%s", source_archive);
             }
             fclose(embedded);
         }
@@ -526,7 +568,7 @@ int main(int argc, char** argv) {
     if (!loaded) return 1;
 
 #ifdef MACONDO_NATIVE_PLUGINS
-    if (!vm_load_native_libraries(&vm, embedded_game ? argv[0] : pcode_file)) return 1;
+    if (!vm_load_native_libraries(&vm, embedded_game ? (active_resource_file[0] ? active_resource_file : argv[0]) : pcode_file)) return 1;
 #else
     for (uint16_t i = 0; i < vm.header.asset_count && i < MAX_ASSETS; i++) {
         if (vm.header.assets[i].type == ASSET_NATIVE_LIBRARY || vm.header.assets[i].type == ASSET_NATIVE_SYMBOL) {
@@ -538,7 +580,8 @@ int main(int argc, char** argv) {
     hal_set_resource_base(embedded_game ? NULL : pcode_file);
     configure_save_path(embedded_game ? argv[0] : pcode_file, embedded_game);
 
-    if (embedded_game && resources_offset >= 0 && !load_embedded_resources(&vm, argv[0]))
+    if (embedded_game && resources_offset >= 0 &&
+        !load_embedded_resources(&vm, active_resource_file[0] ? active_resource_file : argv[0]))
         printf("[Runtime] Warning: failed to load the embedded resource archive.\n");
 #ifdef _WIN32
     if (embedded_game && resources_offset < 0) set_working_directory_to_executable();

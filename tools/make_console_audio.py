@@ -77,7 +77,7 @@ def _parse_m8t_notes(path: Path, port='atarist'):
     return notes
 
 
-def _compile_atarist_tones(declarations, project, header_path, source=None, port='atarist'):
+def _compile_atarist_tones(declarations, project, header_path, source=None, port='atarist', disc=False, endian='>'):
     try:
         header_include = os.path.relpath(header_path, project).replace('\\', '/')
     except ValueError:
@@ -91,6 +91,43 @@ def _compile_atarist_tones(declarations, project, header_path, source=None, port
     lines = ['#pragma once', '#include "' + header_include + '"',
              'typedef struct { uint16_t id, type, count, loop; '
              'const uint16_t *periods; const uint16_t *frames; } AtariTone;']
+    if disc:
+        lines += ['extern void *macondo_asset_alloc(unsigned size);',
+                  'extern int macondo_asset_read_file(const char *path, void *buffer, unsigned size);',
+                  'static unsigned char *console_disc_tones;']
+        blob = bytearray()
+        offsets = []
+        for _, _, _, notes in tones:
+            periods = [n[0] for n in notes]
+            frames = [n[1] for n in notes]
+            blob.extend(bytes((-len(blob)) % 2))
+            p_off = len(blob)
+            blob.extend(struct.pack(endian + str(len(periods)) + 'H', *periods))
+            f_off = len(blob)
+            blob.extend(struct.pack(endian + str(len(frames)) + 'H', *frames))
+            offsets.append((p_off, f_off))
+        total_bytes = len(blob)
+        cd_dir = project / 'cd'
+        cd_dir.mkdir(parents=True, exist_ok=True)
+        (cd_dir / 'TONES.BIN').write_bytes(blob)
+        lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+                  'static AtariTone console_tones[] = {']
+        for index, (ident, kind, _, notes) in enumerate(tones):
+            loop = 1 if kind == 6 else 0
+            lines.append(f'    {{{ident},{kind},{len(notes)},{loop},NULL,NULL}},')
+        lines += ['    {0,0,0,0,NULL,NULL}', '};', '',
+                  'static int console_disc_tones_init(void) {',
+                  f'    unsigned size = {total_bytes}u;',
+                  '    if (size == 0u) return 1;',
+                  '    console_disc_tones = (unsigned char *)macondo_asset_alloc(size);',
+                  '    if (!console_disc_tones) return 0;',
+                  '    if (!macondo_asset_read_file("TONES.BIN", console_disc_tones, size)) { console_disc_tones = NULL; return 0; }']
+        for index, (p_off, f_off) in enumerate(offsets):
+            lines.append(f'    console_tones[{index}].periods = (const uint16_t *)(console_disc_tones + {p_off}u);')
+            lines.append(f'    console_tones[{index}].frames = (const uint16_t *)(console_disc_tones + {f_off}u);')
+        lines += ['    return 1;', '}', '']
+        (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+        return [], total_bytes
     total_bytes = 0
     for index, (_, _, _, notes) in enumerate(tones):
         periods = [n[0] for n in notes]
@@ -136,7 +173,8 @@ def _parse_m8t_frequencies(path: Path):
     return notes
 
 
-def _compile_frequency_tones(declarations, project, header_path, source, type_name, prefix):
+def _compile_frequency_tones(declarations, project, header_path, source, type_name, prefix,
+                             disc=False, endian='<'):
     try:
         header_include = os.path.relpath(header_path, project).replace('\\', '/')
     except ValueError:
@@ -147,6 +185,46 @@ def _compile_frequency_tones(declarations, project, header_path, source, type_na
             continue
         tone_path = _find_atarist_tone(Path(path), source)
         tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
+    if disc:
+        blob = bytearray()
+        offsets = []
+        for _, _, notes in tones:
+            freqs = [n[0] for n in notes]
+            frames = [n[1] for n in notes]
+            blob.extend(bytes((-len(blob)) % 4))
+            f_off = len(blob)
+            blob.extend(struct.pack(endian + str(len(freqs)) + 'H', *freqs))
+            blob.extend(bytes((-len(blob)) % 4))
+            fr_off = len(blob)
+            blob.extend(struct.pack(endian + str(len(frames)) + 'H', *frames))
+            offsets.append((f_off, fr_off))
+        cd_dir = project / 'cd'
+        cd_dir.mkdir(parents=True, exist_ok=True)
+        (cd_dir / 'TONES.BIN').write_bytes(blob)
+        lines = ['#pragma once', '#include "' + header_include + '"',
+                 'extern void *macondo_asset_alloc(unsigned size);',
+                 'extern int macondo_asset_read_file(const char *path, void *buffer, unsigned size);',
+                 f'typedef struct {{ uint16_t id, type, count, loop; '
+                 f'const uint16_t *freqs; const uint16_t *frames; }} {type_name};',
+                 'static unsigned char *console_disc_tones;',
+                 f'#define CONSOLE_TONE_COUNT {len(tones)}',
+                 f'static {type_name} console_tones[] = {{']
+        for ident, kind, notes in tones:
+            loop = 1 if kind == 6 else 0
+            lines.append(f'    {{{ident},{kind},{len(notes)},{loop},NULL,NULL}},')
+        lines += ['    {0,0,0,0,NULL,NULL}', '};',
+                  'static int console_disc_tones_init(void) {',
+                  f'    unsigned size = {len(blob)}u;',
+                  '    if (size == 0u) return 1;',
+                  '    console_disc_tones = (unsigned char *)macondo_asset_alloc(size);',
+                  '    if (!console_disc_tones) return 0;',
+                  '    if (!macondo_asset_read_file("TONES.BIN", console_disc_tones, size)) { console_disc_tones = NULL; return 0; }']
+        for index, (f_off, fr_off) in enumerate(offsets):
+            lines.append(f'    console_tones[{index}].freqs = (const uint16_t *)(console_disc_tones + {f_off}u);')
+            lines.append(f'    console_tones[{index}].frames = (const uint16_t *)(console_disc_tones + {fr_off}u);')
+        lines += ['    return 1;', '}', '']
+        (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+        return [], len(blob)
     lines = ['#pragma once', '#include "' + header_include + '"',
              f'typedef struct {{ uint16_t id, type, count, loop; '
              f'const uint16_t *freqs; const uint16_t *frames; }} {type_name};']
@@ -176,24 +254,24 @@ def _compile_vb_tones(declarations, project, header_path, source=None):
                                     'VbTone', 'vb')
 
 
-def _compile_pcfx_tones(declarations, project, header_path, source=None):
+def _compile_pcfx_tones(declarations, project, header_path, source=None, disc=False):
     return _compile_frequency_tones(declarations, project, header_path, source,
-                                    'PcfxTone', 'pcfx')
+                                    'PcfxTone', 'pcfx', disc=disc, endian='<')
 
 
-def _compile_amiga_tones(declarations, project, header_path, source=None):
+def _compile_amiga_tones(declarations, project, header_path, source=None, disc=False, endian='>'):
     return _compile_frequency_tones(declarations, project, header_path, source,
-                                    'AmigaTone', 'amiga')
+                                    'AmigaTone', 'amiga', disc=disc, endian=endian)
 
 
-def _compile_cdi_tones(declarations, project, header_path, source=None):
+def _compile_cdi_tones(declarations, project, header_path, source=None, disc=False):
     return _compile_frequency_tones(declarations, project, header_path, source,
-                                    'CdiTone', 'cdi')
+                                    'CdiTone', 'cdi', disc=disc, endian='>')
 
 
-def _compile_playdate_tones(declarations, project, header_path, source=None):
+def _compile_playdate_tones(declarations, project, header_path, source=None, disc=False):
     return _compile_frequency_tones(declarations, project, header_path, source,
-                                    'PdTone', 'pd')
+                                    'PdTone', 'pd', disc=disc, endian='<')
 
 
 def _compile_ti99_tones(declarations, project, header_path, source=None):
@@ -384,12 +462,12 @@ def _compile_astrocade_tones(declarations, project, header_path, source=None):
     return [], total_bytes
 
 
-def _compile_3do_tones(declarations, project, header_path, source=None):
+def _compile_3do_tones(declarations, project, header_path, source=None, disc=False):
     return _compile_frequency_tones(declarations, project, header_path, source,
-                                    'Maco3doTone', 'do3')
+                                    'Maco3doTone', 'do3', disc=disc, endian='>')
 
 
-def _compile_x68000_tones(declarations, project, header_path, source=None):
+def _compile_x68000_tones(declarations, project, header_path, source=None, disc=False):
     import math
     try:
         header_include = os.path.relpath(header_path, project).replace('\\', '/')
@@ -410,6 +488,43 @@ def _compile_x68000_tones(declarations, project, header_path, source=None):
     lines = ['#pragma once', '#include "' + header_include + '"',
              'typedef struct { uint16_t id, type, count, loop; '
              'const uint16_t *kcs; const uint16_t *frames; } X68kTone;']
+    if disc:
+        lines += ['extern void *macondo_asset_alloc(unsigned size);',
+                  'extern int macondo_asset_read_file(const char *path, void *buffer, unsigned size);',
+                  'static unsigned char *console_disc_tones;']
+        blob = bytearray()
+        offsets = []
+        for _, _, notes in tones:
+            kcs = [n[0] for n in notes]
+            frames = [n[1] for n in notes]
+            blob.extend(bytes((-len(blob)) % 2))
+            k_off = len(blob)
+            blob.extend(struct.pack('>' + str(len(kcs)) + 'H', *kcs))
+            f_off = len(blob)
+            blob.extend(struct.pack('>' + str(len(frames)) + 'H', *frames))
+            offsets.append((k_off, f_off))
+        total_bytes = len(blob)
+        cd_dir = project / 'cd'
+        cd_dir.mkdir(parents=True, exist_ok=True)
+        (cd_dir / 'TONES.BIN').write_bytes(blob)
+        lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+                  'static X68kTone console_tones[] = {']
+        for index, (ident, kind, notes) in enumerate(tones):
+            loop = 1 if kind == 6 else 0
+            lines.append(f'    {{{ident},{kind},{len(notes)},{loop},NULL,NULL}},')
+        lines += ['    {0,0,0,0,NULL,NULL}', '};', '',
+                  'static int console_disc_tones_init(void) {',
+                  f'    unsigned size = {total_bytes}u;',
+                  '    if (size == 0u) return 1;',
+                  '    console_disc_tones = (unsigned char *)macondo_asset_alloc(size);',
+                  '    if (!console_disc_tones) return 0;',
+                  '    if (!macondo_asset_read_file("TONES.BIN", console_disc_tones, size)) { console_disc_tones = NULL; return 0; }']
+        for index, (k_off, f_off) in enumerate(offsets):
+            lines.append(f'    console_tones[{index}].kcs = (const uint16_t *)(console_disc_tones + {k_off}u);')
+            lines.append(f'    console_tones[{index}].frames = (const uint16_t *)(console_disc_tones + {f_off}u);')
+        lines += ['    return 1;', '}', '']
+        (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+        return [], total_bytes
     total_bytes = 0
     for index, (_, _, notes) in enumerate(tones):
         kcs = [n[0] for n in notes]
@@ -431,22 +546,27 @@ def _compile_x68000_tones(declarations, project, header_path, source=None):
     return [], total_bytes
 
 
-def compile_audio(declarations, project, port, header_path, source=None, disc=None):
+def compile_audio(declarations, project, port, header_path, source=None, disc=None, endian='>'):
     if port == 'vb':
         return _compile_vb_tones(declarations, project, header_path, source)
     if port == 'pcfx':
-        return _compile_pcfx_tones(declarations, project, header_path, source)
+        return _compile_pcfx_tones(declarations, project, header_path, source, disc=bool(disc))
     if port == 'amiga':
-        return _compile_amiga_tones(declarations, project, header_path, source)
-    if port in ('gp32', 'pippin'):
+        return _compile_amiga_tones(declarations, project, header_path, source, disc=bool(disc), endian=endian)
+    if port == 'cd32':
+        return _compile_amiga_tones(declarations, project, header_path, source, disc=bool(disc))
+    if port == 'pippin':
         return _compile_frequency_tones(declarations, project, header_path, source,
-                                        'Gp32Tone', 'gp32')
+                                        'Gp32Tone', 'gp32', disc=bool(disc), endian='>')
+    if port == 'gp32':
+        return _compile_frequency_tones(declarations, project, header_path, source,
+                                        'Gp32Tone', 'gp32', disc=bool(disc))
     if port == '3do':
-        return _compile_3do_tones(declarations, project, header_path, source)
+        return _compile_3do_tones(declarations, project, header_path, source, disc=bool(disc))
     if port == 'cdi':
-        return _compile_cdi_tones(declarations, project, header_path, source)
+        return _compile_cdi_tones(declarations, project, header_path, source, disc=bool(disc))
     if port == 'playdate':
-        return _compile_playdate_tones(declarations, project, header_path, source)
+        return _compile_playdate_tones(declarations, project, header_path, source, disc=bool(disc))
     if port == 'ti99':
         return _compile_ti99_tones(declarations, project, header_path, source)
     if port == 'astrocade':
@@ -456,9 +576,10 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
     if port == 'pokemini':
         return _compile_pokemini_tones(declarations, project, header_path, source)
     if port == 'x68000':
-        return _compile_x68000_tones(declarations, project, header_path, source)
+        return _compile_x68000_tones(declarations, project, header_path, source, disc=bool(disc))
     if port in ('atarist', 'pc88'):
-        return _compile_atarist_tones(declarations, project, header_path, source, port)
+        return _compile_atarist_tones(declarations, project, header_path, source, port,
+                                      disc=bool(disc), endian='<' if port == 'pc88' else '>')
     try:
         header_include = os.path.relpath(header_path, project).replace('\\', '/')
     except ValueError:
@@ -534,8 +655,14 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
             loop_start = offset if loop else marker
             lines.append(f'    {{{asset["id"]},{asset["type"]},{1 if loop else 0},'
                          f'0x{offset >> 8:02x},0x{loop_start:04x},0x{step:04x}}},')
-        lines += ['    {0,0,0,0,0,0}', '};',
-                  'static const uint8_t fmtowns_wave_ram[65536] = {']
+        lines += ['    {0,0,0,0,0,0}', '};', '']
+        if disc:
+            cd_dir = project / 'cd'
+            cd_dir.mkdir(parents=True, exist_ok=True)
+            (cd_dir / 'AUDIO.BIN').write_bytes(wave_ram)
+            (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+            return unsupported, 65536
+        lines[-1] = 'static const uint8_t fmtowns_wave_ram[65536] = {'
         for start in range(0, 65536, 32):
             lines.append('    ' + ','.join(f'0x{value:02x}' for value in wave_ram[start:start + 32]) + ',')
         lines += ['};', '']
@@ -553,16 +680,65 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
     if sum(len(asset['samples'])*2 for asset in assets) > 1024*1024:
         raise ValueError('Console PCM assets exceed 1 MiB.')
     lines = ['#pragma once', '#include "' + header_include + '"']
-    external_audio = bool(disc) if disc is not None else (port == 'dreamcast')
+    external_audio = bool(disc) if disc is not None else (port in ('dreamcast', 'saturn'))
     if external_audio:
+        hosted_io_ports = (
+            'android', 'portmaster', 'xbox', 'psp',
+            'switch', '3ds', 'vita', 'nds', 'ps3',
+            'gamecube', 'wii', 'xbox360', 'msdos', 'wasm',
+        )
+        endian = '>' if port in ('ps3', 'gamecube', 'wii', 'xbox360') else '<'
         blob = bytearray()
         offsets = []
         for asset in assets:
             offsets.append(len(blob))
-            blob.extend(struct.pack('<' + str(len(asset['samples'])) + 'h', *asset['samples']))
-        resources = project / 'disc/ASSETS'
+            blob.extend(struct.pack(endian + str(len(asset['samples'])) + 'h', *asset['samples']))
+        if port == 'saturn':
+            resources = project / 'cd' / 'ASSETS'
+        elif port == 'ngage':
+            resources = project / 'cd'
+        elif port == 'nds':
+            resources = project / 'nitrofiles' / 'ASSETS'
+        else:
+            resources = project / 'disc' / 'ASSETS'
         resources.mkdir(parents=True, exist_ok=True)
         (resources / 'AUDIO.BIN').write_bytes(blob)
+        def audio_bindings():
+            return [f'    console_pcm[{i}].samples = (const int16_t *)(console_disc_audio + {offset}u);' for i, offset in enumerate(offsets)]
+        if port == 'ngage':
+            lines += ['extern void *macondo_asset_alloc(unsigned size);',
+                      'extern int macondo_asset_read_file(const char *path, void *buffer, unsigned size);',
+                      'static unsigned char *console_disc_audio;',
+                      f'#define CONSOLE_PCM_COUNT {len(assets)}', 'static ConsolePcm console_pcm[] = {']
+            lines.extend(f'    {{{a["id"]},{a["type"]},{a["rate"]},{len(a["samples"])},NULL}},' for a in assets)
+            lines += ['    {0,0,0,0,NULL}', '};',
+                      'static int console_disc_audio_init(void) {',
+                      f'    unsigned size = {len(blob)}u;',
+                      '    if (size == 0u) return 1;',
+                      '    console_disc_audio = (unsigned char *)macondo_asset_alloc(size);',
+                      '    if (!console_disc_audio) return 0;',
+                      '    if (!macondo_asset_read_file("AUDIO.BIN", console_disc_audio, size)) { console_disc_audio = NULL; return 0; }']
+            lines += audio_bindings()
+            lines += ['    return 1;', '}', '']
+            (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='utf-8')
+            return unsupported, len(blob)
+        if port in hosted_io_ports:
+            lines += ['#include <stdio.h>', '#include <stdlib.h>',
+                      'extern int macondo_asset_read_file(const char *path, void *buffer, unsigned size);',
+                      'static unsigned char *console_disc_audio;',
+                      f'#define CONSOLE_PCM_COUNT {len(assets)}', 'static ConsolePcm console_pcm[] = {']
+            lines.extend(f'    {{{a["id"]},{a["type"]},{a["rate"]},{len(a["samples"])},NULL}},' for a in assets)
+            lines += ['    {0,0,0,0,NULL}', '};',
+                      'static int console_disc_audio_init(void) {',
+                      f'    size_t size = {len(blob)}u;',
+                      '    if (size == 0u) return 1;',
+                      '    console_disc_audio = (unsigned char *)malloc(size);',
+                      '    if (!console_disc_audio) return 0;',
+                      '    if (!macondo_asset_read_file("ASSETS/AUDIO.BIN", console_disc_audio, (unsigned)size)) { free(console_disc_audio); console_disc_audio = NULL; return 0; }']
+            lines += audio_bindings()
+            lines += ['    return 1;', '}', '']
+            (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='utf-8')
+            return unsupported, len(blob)
         lines += ['#include <stdio.h>', '#include <stdlib.h>',
                   '#ifdef MACONDO_NATIVE_PS2',
                   '#include <malloc.h>',
@@ -571,8 +747,8 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
                   'static unsigned char *console_disc_audio;',
                   f'#define CONSOLE_PCM_COUNT {len(assets)}', 'static ConsolePcm console_pcm[] = {']
         lines.extend(f'    {{{a["id"]},{a["type"]},{a["rate"]},{len(a["samples"])},NULL}},' for a in assets)
-        lines += ['    {0,0,0,0,NULL}', '};',
-                  '#ifdef MACONDO_NATIVE_PS2',
+        lines += ['    {0,0,0,0,NULL}', '};']
+        lines += ['#ifdef MACONDO_NATIVE_PS2',
                   'static int console_disc_audio_init(void) {',
                   f'    size_t size = {len(blob)}u;',
                   '    if (size == 0) return 1;',
@@ -580,7 +756,18 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
                   '    console_disc_audio = (unsigned char *)memalign(64, padded ? padded : 2048u);',
                   '    if (!console_disc_audio) return 0;',
                   '    if (!macondo_disc_read_file("\\\\ASSETS\\\\AUDIO.BIN;1", console_disc_audio, (unsigned)size)) { free(console_disc_audio); console_disc_audio = NULL; return 0; }']
-        lines += [f'    console_pcm[{i}].samples = (const int16_t *)(console_disc_audio + {offset}u);' for i, offset in enumerate(offsets)]
+        lines += audio_bindings()
+        lines += ['    return 1;', '}',
+                  '#elif defined(MACONDO_NATIVE_SATURN) || MACONDO_TARGET_PORT == 8',
+                  'extern unsigned macondo_saturn_file_size(const char *name);',
+                  'extern int macondo_saturn_read_range(const char *name, unsigned offset, void *buffer, unsigned size);',
+                  'static int console_disc_audio_init(void) {',
+                  f'    size_t size = {len(blob)}u;',
+                  '    if (size == 0) return 1;',
+                  f'    console_disc_audio = (unsigned char *)malloc({max(1, len(blob))}u);',
+                  '    if (!console_disc_audio) return 0;',
+                  f'    if (macondo_saturn_file_size("ASSETS/AUDIO.BIN") < size || !macondo_saturn_read_range("ASSETS/AUDIO.BIN", 0, console_disc_audio, (unsigned)size)) {{ free(console_disc_audio); console_disc_audio = NULL; return 0; }}']
+        lines += audio_bindings()
         lines += ['    return 1;', '}',
                   '#else',
                   'static int console_disc_audio_init(void) {',
@@ -589,7 +776,7 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
                   f'    console_disc_audio = malloc({max(1, len(blob))}u);',
                   f'    if (!console_disc_audio || fread(console_disc_audio, 1, {len(blob)}u, file) != {len(blob)}u) {{ fclose(file); free(console_disc_audio); console_disc_audio = NULL; return 0; }}',
                   '    fclose(file);']
-        lines += [f'    console_pcm[{i}].samples = (const int16_t *)(console_disc_audio + {offset}u);' for i, offset in enumerate(offsets)]
+        lines += audio_bindings()
         lines += ['    return 1;', '}', '#endif', '']
         (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='utf-8')
         return unsupported, len(blob)

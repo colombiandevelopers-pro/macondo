@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated": "2026-12-24T05:08:28+00:00",
+  "generated": "2026-12-26T14:56:24+00:00",
   "retroarch": "C:\\RetroArch-Win64\\retroarch.exe",
   "cores_dir": "C:\\RetroArch-Win64\\cores",
   "info_dir": "C:\\RetroArch-Win64\\info",
@@ -919,19 +919,19 @@
     },
     "nds": {
       "label": "Nintendo DS (32bit)",
-      "default": "melonds_libretro.dll",
+      "default": "melondsds_libretro.dll",
       "cores": [
-        {
-          "file": "melonds_libretro.dll",
-          "id": "melonds",
-          "name": "melonDS",
-          "display": "Nintendo - DS (melonDS)"
-        },
         {
           "file": "melondsds_libretro.dll",
           "id": "melondsds",
           "name": "melonDS DS",
           "display": "Nintendo - DS (melonDS DS)"
+        },
+        {
+          "file": "melonds_libretro.dll",
+          "id": "melonds",
+          "name": "melonDS",
+          "display": "Nintendo - DS (melonDS)"
         },
         {
           "file": "desmume_libretro.dll",
@@ -955,8 +955,14 @@
     },
     "3ds": {
       "label": "Nintendo 3DS (32bit)",
-      "default": "citra_libretro.dll",
+      "default": "azahar_libretro.dll",
       "cores": [
+        {
+          "file": "azahar_libretro.dll",
+          "id": "azahar",
+          "name": "Azahar",
+          "display": "Nintendo - 3DS (Azahar)"
+        },
         {
           "file": "citra_libretro.dll",
           "id": "citra",
@@ -968,12 +974,6 @@
           "id": "citra2018",
           "name": "Citra 2018",
           "display": "Nintendo - 3DS (Citra 2018)"
-        },
-        {
-          "file": "azahar_libretro.dll",
-          "id": "azahar",
-          "name": "Azahar",
-          "display": "Nintendo - 3DS (Azahar)"
         }
       ]
     },

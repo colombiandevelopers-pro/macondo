@@ -31,6 +31,8 @@
     .equ    P_NRELOCS, 24           | relocation count
     .equ    P_VOFF, 28              | optional video file byte offset on the CD
     .equ    P_VLEN, 32              | optional video file byte length on the CD
+    .equ    P_AOFF, 36              | optional ASSETS.DIR byte offset on the CD
+    .equ    P_ALEN, 40              | optional ASSETS.DIR byte length on the CD
     | low-memory globals
     .equ    BootDrive, 0x210
     .equ    DrvQHead, 0x30A
@@ -40,12 +42,12 @@
     | work area (on the stack)
     .equ    W_IOPB, 0               | IOParam, 50 bytes
     .equ    W_DESC, 0               | routine descriptor (after the read)
-    .equ    W_INFO, 32              | boot info block handed to the game (28 bytes)
-    .equ    W_ADBDB, 64             | ADBDataBlock, 10 bytes
-    .equ    W_ADBBUF, 76            | ADB data buffer: length, 2 bytes
-    .equ    W_ADBOP, 80             | ADBOpBlock / ADBSetInfoBlock, 12 bytes
-    .equ    W_FLAG, 92              | ADBOp completion flag
-    .equ    W_SIZE, 112
+    .equ    W_INFO, 32              | boot info block handed to the game (40 bytes)
+    .equ    W_ADBDB, 80             | ADBDataBlock, 10 bytes
+    .equ    W_ADBBUF, 92            | ADB data buffer: length, 2 bytes
+    .equ    W_ADBOP, 96             | ADBOpBlock / ADBSetInfoBlock, 12 bytes
+    .equ    W_FLAG, 108             | ADBOp completion flag
+    .equ    W_SIZE, 128
 
     .text
     .org 0
@@ -150,6 +152,11 @@ start:
     move.l  P_OFFSET(a6),(a0)+      | image offset on the CD
     move.l  P_VOFF(a6),(a0)+        | video file offset on the CD
     move.l  P_VLEN(a6),(a0)+        | video file length on the CD
+    move.l  P_AOFF(a6),(a0)+        | ASSETS.DIR offset on the CD
+    move.l  P_ALEN(a6),(a0)+        | ASSETS.DIR length on the CD
+    move.l  sp,d0
+    subi.l  #0x40000,d0
+    move.l  d0,(a0)+                | heap limit (leaves 256 KiB stack)
     | routine descriptor: one PowerPC routine, C calling convention,
     | one 4-byte stack parameter (procInfo 0xC1)
     movea.l a5,a0

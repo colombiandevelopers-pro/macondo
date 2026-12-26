@@ -12,7 +12,7 @@
 #include "../common/audio.h"
 
 #define PS3_AUDIO_RATE 48000u
-#define PS3_AUDIO_BLOCKS 8u
+#define PS3_AUDIO_BLOCKS 32u
 
 static bool audio_ready;
 static u32 audio_port;
@@ -58,7 +58,7 @@ bool console_audio_platform_init(void)
         return false;
     memset(&params, 0, sizeof(params));
     params.numChannels = AUDIO_PORT_2CH;
-    params.numBlocks = AUDIO_BLOCK_8;
+    params.numBlocks = AUDIO_BLOCK_32;
     params.attr = AUDIO_PORT_INITLEVEL;
     params.level = 1.0f;
     if (audioPortOpen(&params, &audio_port) != 0) {

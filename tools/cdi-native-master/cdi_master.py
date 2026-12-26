@@ -279,6 +279,15 @@ def _parse_script(path: Path) -> Script:
         script.message = FileDef("message", "message",
                                  _first_group(m, 1, 2, 3))
 
+    for m in re.finditer(
+        rf"^\s*file\s+(\S+)\s+from\s+{_VALUE}",
+        text, re.MULTILINE,
+    ):
+        ident = m.group(1)
+        if ident not in script.files:
+            script.files[ident] = FileDef(ident, "data",
+                                          _first_group(m, 2, 3, 4))
+
     open_brace = text.find("{")
     if open_brace < 0:
         raise ValueError("build.cd: missing directory block")

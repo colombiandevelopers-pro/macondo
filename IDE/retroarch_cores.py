@@ -200,8 +200,8 @@ PREFERRED = {
     "msdos": ("dosbox_pure", "dosbox_core", "dosbox_svn", "dosbox"),
     "gamecube": ("dolphin", "dolphin_launcher"),
     "wii": ("dolphin", "dolphin_launcher"),
-    "nds": ("melonds", "melondsds", "desmume", "desmume2015"),
-    "3ds": ("citra", "citra_canary", "citra2018"),
+    "nds": ("melondsds", "melonds", "desmume", "desmume2015"),
+    "3ds": ("azahar", "citra", "citra_canary", "citra2018"),
     "switch": ("ryujinx", "yuzu", "sudachi"),
     # PCEE2 shares the modern PCSX2 Vulkan output path and renders Macondo ELF
     # homebrew; LRPS2 (pcsx2_libretro.dll) hands back black frames for ELFs.

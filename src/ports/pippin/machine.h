@@ -19,6 +19,9 @@ typedef struct {
     uint32_t disc_offset;       /* image byte offset on the CD */
     uint32_t video_offset;      /* V*.BIN byte offset on the CD (0 if none) */
     uint32_t video_size;        /* V*.BIN byte size on the CD (0 if none) */
+    uint32_t assets_offset;     /* ASSETS.DIR (MPA1) byte offset on the CD */
+    uint32_t assets_size;       /* ASSETS.DIR (MPA1) byte size on the CD */
+    uint32_t heap_limit;        /* safe upper bound below the 68k stack */
 } __attribute__((packed)) PippinBootInfo;
 
 #define PIPPIN_BOOT_MAGIC 0x4D424931u

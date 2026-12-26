@@ -167,6 +167,7 @@ static void stop_sfx_channel(void) {
 
 bool console_audio_platform_init(void) {
     if (ready) return true;
+    if (!console_disc_tones_init()) return false;
     PSG_MAINVOL = 0xCCu; /* left 12, right 12 */
     for (unsigned ch = 0; ch < 6u; ch++) {
         psg_select(ch);

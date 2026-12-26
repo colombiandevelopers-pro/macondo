@@ -435,3 +435,59 @@ ConsoleCanvas console_video_canvas(void) {
     ConsoleCanvas canvas = {NULL, 0, 0, 0, CONSOLE_RGBA5551};
     return canvas;
 }
+
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+#define ST_MPA_ADDR 0x0000F800u
+static uint32_t st_asset_cursor;
+static uint32_t st_asset_end;
+
+static int st_name_eq(const char *a, const char *b) {
+    unsigned i = 0;
+    while (a[i] && b[i]) {
+        if (a[i] != b[i]) return 0;
+        i++;
+    }
+    return a[i] == '\0' && b[i] == '\0';
+}
+
+void *macondo_asset_alloc(unsigned size) {
+    const uint32_t *hdr = (const uint32_t *)ST_MPA_ADDR;
+    uint32_t base, end;
+    if (!size || hdr[0] != 0x4D504131u) return NULL;
+    if (!st_asset_cursor) {
+        st_asset_cursor = hdr[2];
+        st_asset_end = hdr[3];
+    }
+    base = (st_asset_cursor + 15u) & ~15u;
+    end = base + (uint32_t)size;
+    if (end < base || end > st_asset_end) return NULL;
+    st_asset_cursor = end;
+    return (void *)(uintptr_t)base;
+}
+
+int macondo_asset_read_file(const char *path, void *buffer, unsigned size) {
+    const uint8_t *tbl = (const uint8_t *)ST_MPA_ADDR;
+    uint32_t count, i;
+    if (!path || !buffer) return 0;
+    if (size == 0u) return 1;
+    if (*(const uint32_t *)tbl != 0x4D504131u) return 0;
+    count = *(const uint32_t *)(tbl + 4u);
+    if (count > 8u) count = 8u;
+    for (i = 0u; i < count; i++) {
+        const uint8_t *e = tbl + 16u + i * 24u;
+        char ename[17];
+        unsigned k;
+        for (k = 0u; k < 16u; k++) ename[k] = (char)e[k];
+        ename[16] = '\0';
+        if (st_name_eq(ename, path)) {
+            uint32_t addr = *(const uint32_t *)(e + 16u);
+            uint32_t esize = *(const uint32_t *)(e + 20u);
+            if (!addr || esize < size) return 0;
+            if ((uintptr_t)buffer != (uintptr_t)addr)
+                memcpy(buffer, (const void *)(uintptr_t)addr, size);
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif

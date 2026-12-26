@@ -449,7 +449,46 @@ def _iso9660_find_file(iso: bytes, target: str) -> tuple[int, int]:
     return result
 
 
-def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes, config) -> bytes:
+def _externalize_segacd_assets(header: str) -> tuple[str, bytes, int]:
+    """Move Genesis static const asset arrays out of maco_assets.h into ASSETS.BIN.
+
+    Returns ``(new_header, assets_blob, wordram_offset)`` where ``assets_blob``
+    is loaded near the top of 256 KiB Word RAM (0x200000 + wordram_offset).
+    """
+    import re
+    pattern = re.compile(
+        r'static\s+const\s+(uint8_t|uint16_t|uint32_t)\s+(\w+)\s*\[\d+\]\s*=\s*\{([^}]*)\};',
+        re.S)
+    blob = bytearray()
+    entries: list[tuple[int, int, str, str, int]] = []
+    for m in pattern.finditer(header):
+        ctype, name, body = m.group(1), m.group(2), m.group(3)
+        align = 4 if ctype == 'uint32_t' else 2 if ctype == 'uint16_t' else 1
+        blob.extend(b'\x00' * ((-len(blob)) % align))
+        off = len(blob)
+        nums = [int(tok, 0) for tok in re.findall(r'-?(?:0[xX][0-9a-fA-F]+|\d+)', body)]
+        fmt = {'uint8_t': 'B', 'uint16_t': 'H', 'uint32_t': 'I'}[ctype]
+        mask = {'uint8_t': 0xFF, 'uint16_t': 0xFFFF, 'uint32_t': 0xFFFFFFFF}[ctype]
+        blob.extend(struct.pack('>' + str(len(nums)) + fmt, *(v & mask for v in nums)))
+        entries.append((m.start(), m.end(), ctype, name, off))
+    if not blob:
+        return header, b'', 0x40000
+    assets_sectors = (len(blob) + 2047) // 2048
+    wordram_offset = 0x40000 - assets_sectors * 2048
+    if wordram_offset < 0x1000:
+        raise ValueError(f'Sega CD ASSETS.BIN exceeds Word RAM ({len(blob):,} bytes)')
+    main_base = 0x200000 + wordram_offset
+    out = []
+    pos = 0
+    for start, end, ctype, name, off in entries:
+        out.append(header[pos:start])
+        out.append(f'#define {name} ((const {ctype} *)0x{main_base + off:06X}u)')
+        pos = end
+    out.append(header[pos:])
+    return ''.join(out), bytes(blob), wordram_offset
+
+
+def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes, config) -> tuple[bytes, bytes, int]:
     """Compile the native Genesis AOT game as a freestanding Sega CD payload."""
     from native_aot import generate, feature_defines, PORT_IDS
     from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
@@ -488,9 +527,9 @@ def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
                     if fuzzy:
                         rel = fuzzy[0].relative_to(source_path.parent).as_posix()
         assets.append((ident, kind, rel))
-    (build_dir / 'maco_assets.h').write_text(
-        build_assets(assets, source_path, 'genesis', SKY_DEFAULT, 16),
-        encoding='ascii')
+    raw_assets_h = build_assets(assets, source_path, 'genesis', SKY_DEFAULT, 16)
+    ext_assets_h, assets_blob, wordram_offset = _externalize_segacd_assets(raw_assets_h)
+    (build_dir / 'maco_assets.h').write_text(ext_assets_h, encoding='ascii')
 
     exe = '.exe' if config.host == 'windows' else ''
     default_cc = '.toolchain/sgdk/SGDK-master/bin/gcc.exe' if config.host == 'windows' else 'm68k-elf-gcc'
@@ -563,9 +602,9 @@ def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
     if result.returncode:
         raise ValueError('Sega CD objcopy failed:\n' + result.stderr.decode('utf-8', 'replace'))
     payload = payload_path.read_bytes()
-    if len(payload) > 0x40000:
-        raise ValueError(f'Sega CD payload uses {len(payload):,} bytes, exceeding 256 KiB Word RAM')
-    return payload
+    if len(payload) > wordram_offset:
+        raise ValueError(f'Sega CD payload ({len(payload):,} B) overlaps ASSETS.BIN at 0x{wordram_offset:X}')
+    return payload, assets_blob, wordram_offset
 
 
 def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
@@ -586,8 +625,12 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
     blob = _extract_segacd_security_blob(_segacd_bios_bytes(config))
     region = {0x64: 'E', 0xA1: 'J'}.get(blob[0x0B], 'U') if len(blob) > 0x0B else 'U'
 
-    payload = _build_segacd_payload(build_dir, source_path, pcode_bytes, config)
+    payload, assets_blob, wordram_offset = _build_segacd_payload(build_dir, source_path, pcode_bytes, config)
     (build_dir / 'MACONDO.BIN').write_bytes(payload)
+    iso_inputs = ['MACONDO.BIN']
+    if assets_blob:
+        (build_dir / 'ASSETS.BIN').write_bytes(assets_blob)
+        iso_inputs.append('ASSETS.BIN')
 
     xorriso = Path(config.path_value(
         'xorrisofs', '.toolchain/console-ports/yaul-win64/msys2/usr/bin/xorrisofs.exe'))
@@ -602,7 +645,7 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
     xorriso_env['PATH'] = str(xorriso.parent) + os.pathsep + xorriso_env.get('PATH', '')
     result = subprocess.run(
         [str(xorriso), '--norock', '-iso-level', '1', '-pad', '-N',
-         '-V', 'MACONDO', '-o', str(iso_path), 'MACONDO.BIN'],
+         '-V', 'MACONDO', '-o', str(iso_path), *iso_inputs],
         cwd=build_dir, env=xorriso_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if result.returncode:
         raise ValueError('xorrisofs failed for Sega CD:\n' +
@@ -612,10 +655,21 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
     if payload_size != len(payload):
         raise ValueError(f'ISO9660 payload size mismatch: {payload_size} != {len(payload)}')
     payload_sectors = (len(payload) + 2047) // 2048
+    if assets_blob:
+        assets_lba, assets_size = _iso9660_find_file(bytes(iso), 'ASSETS.BIN')
+        if assets_size != len(assets_blob):
+            raise ValueError(f'ISO9660 ASSETS.BIN size mismatch: {assets_size} != {len(assets_blob)}')
+        assets_sectors = (len(assets_blob) + 2047) // 2048
+    else:
+        assets_lba, assets_sectors = 0, 0
+    assets_sub_addr = 0x080000 + wordram_offset
 
     sp_source = (ROOT / 'src/ports/segacd/sp_loader.asm').read_text(encoding='ascii')
     sp_source = (sp_source.replace('__PAYLOAD_LBA__', str(payload_lba))
-                          .replace('__PAYLOAD_SECTORS__', str(payload_sectors)))
+                          .replace('__PAYLOAD_SECTORS__', str(payload_sectors))
+                          .replace('__ASSETS_LBA__', str(assets_lba))
+                          .replace('__ASSETS_SECTORS__', str(assets_sectors))
+                          .replace('__ASSETS_SUB_ADDR__', f'0x{assets_sub_addr:06X}'))
     sp_asm = build_dir / 'segacd_sp.asm'
     sp_asm.write_text(sp_source, encoding='ascii')
     sp_bytes = _naken_assemble(sp_asm, build_dir, config=config)
@@ -673,7 +727,7 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
 
 
 def _build_atarist_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
-                           config) -> bytes:
+                           config, external_assets: bool = False) -> bytes:
     """Compile the native AOT game as a freestanding Atari ST m68k payload."""
     import hashlib
     import json
@@ -712,7 +766,7 @@ def _build_atarist_payload(build_dir: Path, source_path: Path, pcode_bytes: byte
         f'#define MACONDO_GAME_TITLE "{title}"\n', encoding='ascii')
     write_header(build_dir / 'game_console_font.h')
     resources = compile_assets(source_path, pcode_bytes, build_dir, 'atarist',
-                               native_maps=True)
+                               native_maps=True, external_assets=external_assets)
     (build_dir / 'console_assets.json').write_text(json.dumps(resources), encoding='utf-8')
 
     exe = '.exe' if config.host == 'windows' else ''
@@ -743,6 +797,7 @@ def _build_atarist_payload(build_dir: Path, source_path: Path, pcode_bytes: byte
         '-m68000', '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin',
         '-fno-strict-aliasing',
         '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
+        *(['-DMACONDO_DISC_EXTERNAL_ASSETS'] if external_assets else []),
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_ATARIST', '-DMACONDO_CONSOLE_SAVE',
         '-DMACONDO_DISABLE_PERSISTENCE', '-DMACONDO_DISABLE_FILE_PCODE',
         '-DMACONDO_TARGET_PORT=71',
@@ -815,28 +870,81 @@ def _build_atarist_st(output_st: Path, build_dir: Path, source_path: Path,
     if config is None:
         config = Config(ROOT / 'maco.config')
     build_dir.mkdir(parents=True, exist_ok=True)
-    payload = _build_atarist_payload(build_dir, source_path, pcode_bytes, config)
-    payload_sectors = (len(payload) + 511) // 512
-    if payload_sectors > 80 * 2 * 9 - 9:
-        raise ValueError(f'Atari ST payload exceeds the 720 KiB floppy ({len(payload)} bytes)')
-    template = (ROOT / 'src/ports/atarist/boot.asm').read_text(encoding='ascii')
-    boot_asm = build_dir / 'boot_generated.asm'
-    boot_asm.write_text(template.replace('@PAYLOAD_SECTORS@', str(payload_sectors)),
-                        encoding='ascii')
-    boot = _naken_assemble(boot_asm, build_dir, config=config)
-    if len(boot) > 510:
-        raise ValueError(f'Atari ST boot sector exceeds 510 bytes ({len(boot)})')
     ST_SIZE = 80 * 2 * 9 * 512  # 737,280 bytes (720 KiB DS/DD Atari ST floppy)
+    max_sectors = 80 * 2 * 9 - 9
+    force_spill = os.environ.get('MACONDO_FORCE_DISK_SPILL') == '1'
+    spill = force_spill
+    payload = None
+    if not force_spill:
+        try:
+            payload = _build_atarist_payload(build_dir, source_path, pcode_bytes, config)
+            if (len(payload) + 511) // 512 > max_sectors:
+                spill = True
+        except ValueError as err:
+            msg = str(err).lower()
+            if any(k in msg for k in ('too large', 'overlaps', 'region `ram\' overflowed', 'ram overflowed')):
+                spill = True
+            else:
+                raise
+    if not spill:
+        payload_sectors = (len(payload) + 511) // 512
+        template = (ROOT / 'src/ports/atarist/boot.asm').read_text(encoding='ascii')
+        boot_asm = build_dir / 'boot_generated.asm'
+        boot_asm.write_text(template.replace('@PAYLOAD_SECTORS@', str(payload_sectors)),
+                            encoding='ascii')
+        boot = _naken_assemble(boot_asm, build_dir, config=config)
+        if len(boot) > 510:
+            raise ValueError(f'Atari ST boot sector exceeds 510 bytes ({len(boot)})')
+        disk = bytearray(ST_SIZE)
+        disk[:len(boot)] = boot
+        words_sum = sum(struct.unpack_from('>H', disk, i)[0] for i in range(0, 510, 2))
+        struct.pack_into('>H', disk, 510, (0x1234 - words_sum) & 0xFFFF)
+        payload_offset = 9 * 512
+        disk[payload_offset:payload_offset + len(payload)] = payload
+        output_st.write_bytes(bytes(disk))
+        return output_st
+
+    print('[Atari ST] Game exceeds embedded 428 KiB RAM budget; switching automatically to disk-externalized ST assets.')
+    spill_dir = build_dir / 'spill'
+    spill_dir.mkdir(parents=True, exist_ok=True)
+    payload = _build_atarist_payload(spill_dir, source_path, pcode_bytes, config, external_assets=True)
+    cd_dir = spill_dir / 'cd'
+    gfx_blob = (cd_dir / 'GRAPHICS.BIN').read_bytes() if (cd_dir / 'GRAPHICS.BIN').is_file() else b''
+    tones_blob = (cd_dir / 'TONES.BIN').read_bytes() if (cd_dir / 'TONES.BIN').is_file() else b''
+    payload_sectors = (len(payload) + 511) // 512
+    gfx_sectors = (len(gfx_blob) + 511) // 512
+    tones_sectors = (len(tones_blob) + 511) // 512
+    total_sectors = payload_sectors + gfx_sectors + tones_sectors
+    if total_sectors > max_sectors:
+        raise ValueError(
+            f'Atari ST spilled image needs {total_sectors} sectors ({total_sectors * 512:,} B), '
+            f'exceeding the 720 KiB floppy ({max_sectors} payload sectors).')
+    arena_bytes = (gfx_sectors + tones_sectors) * 512
+    template = (ROOT / 'src/ports/atarist/boot_spill.asm').read_text(encoding='ascii')
+    boot_asm = spill_dir / 'boot_spill_generated.asm'
+    boot_asm.write_text(
+        template.replace('@PAYLOAD_SECTORS@', str(payload_sectors))
+                .replace('@ARENA_BYTES@', str(arena_bytes))
+                .replace('@GFX_SECTORS@', str(gfx_sectors))
+                .replace('@GFX_BYTES@', str(len(gfx_blob)))
+                .replace('@TONES_SECTORS@', str(tones_sectors))
+                .replace('@TONES_BYTES@', str(len(tones_blob))),
+        encoding='ascii')
+    boot = _naken_assemble(boot_asm, spill_dir, config=config)
+    if len(boot) > 510:
+        raise ValueError(f'Atari ST spillover boot sector exceeds 510 bytes ({len(boot)})')
     disk = bytearray(ST_SIZE)
     disk[:len(boot)] = boot
-    # Atari ST executable bootsector checksum: sum of 256 big-endian words == 0x1234
     words_sum = sum(struct.unpack_from('>H', disk, i)[0] for i in range(0, 510, 2))
-    csum = (0x1234 - words_sum) & 0xFFFF
-    struct.pack_into('>H', disk, 510, csum)
-    # Loader reads payload from track 0 side 1 sector 1 onwards (LBA 9).
+    struct.pack_into('>H', disk, 510, (0x1234 - words_sum) & 0xFFFF)
     payload_offset = 9 * 512
+    gfx_offset = payload_offset + payload_sectors * 512
+    tones_offset = gfx_offset + gfx_sectors * 512
     disk[payload_offset:payload_offset + len(payload)] = payload
+    disk[gfx_offset:gfx_offset + len(gfx_blob)] = gfx_blob
+    disk[tones_offset:tones_offset + len(tones_blob)] = tones_blob
     output_st.write_bytes(bytes(disk))
+    print(f'[Atari ST] Spilled ST: code {len(payload):,} B + GRAPHICS.BIN {len(gfx_blob):,} B + TONES.BIN {len(tones_blob):,} B')
     return output_st
 
 

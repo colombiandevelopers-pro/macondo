@@ -220,6 +220,7 @@ def build_pippin(config, source: Path, pcode: Path, output: Path, run, BuildErro
         flags = [*cpu, '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing',
                  '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PIPPIN', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_DISC_EXTERNAL_ASSETS',
                  '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
                  '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
                  '-DVIDEO_STATIC_MAX_FRAMES=1200u', '-DVIDEO_STATIC_FRAME_CAP=32768u',
@@ -250,8 +251,9 @@ def build_pippin(config, source: Path, pcode: Path, output: Path, run, BuildErro
         extra_files = []
         cd_dir = build_dir / 'cd'
         if cd_dir.is_dir():
-            for vf in sorted(cd_dir.glob('V*.BIN')):
-                extra_files.append((vf.name, vf.read_bytes()))
+            for af in sorted(p for p in cd_dir.iterdir() if p.is_file()):
+                if af.stat().st_size > 0:
+                    extra_files.append((af.name, af.read_bytes()))
         disc = build_disc(boot, image, relocs, mem_size, volume_name='Macondo',
                           extra_files=extra_files)
         (build_root / 'macondo.img').write_bytes(image)

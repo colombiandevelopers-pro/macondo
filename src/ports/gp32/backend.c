@@ -27,6 +27,8 @@
 #define LCDSADDR2 REG(0x14A00018u)
 #define LCDSADDR3 REG(0x14A0001Cu)
 #define PBDAT    REG(0x1560000Cu)
+#define PBCON    REG(0x15600008u)
+#define PDDAT    REG(0x15600024u)
 #define PEDAT    REG(0x15600030u)
 
 #define CANVAS_W 320u
@@ -201,3 +203,188 @@ uint8_t console_input_poll(void) {
 uint16_t console_clock(void) { return frame_clock; }
 uint16_t console_clock_hz(void) { return 60; }
 void console_hal_poll(void) { }
+
+#ifdef MACONDO_HAS_VIDEO
+/* Bit-banged SmartMedia Card (SMC) reader for S3C2400 GPIO (matches MAME
+ * src/mame/gamepark/gp32.cpp). Page 0 holds an "MVD1" directory listing
+ * contiguous asset files (GRAPHICS.BIN, TONES.BIN, V*.BIN) at 512-byte pages. */
+#endif
+#if defined(MACONDO_HAS_VIDEO) || defined(MACONDO_DISC_EXTERNAL_ASSETS)
+#define SMC_PAGE_BYTES   512u
+#define SMC_CACHE_PAGES  16u
+#define SMC_CACHE_BYTES  (SMC_CACHE_PAGES * SMC_PAGE_BYTES)
+#define SMC_PD_WP_HI     0x040u
+#define SMC_PD_CE_N      0x080u
+#define SMC_PD_RE_N      0x100u
+#define SMC_PD_READY     0x200u
+#define SMC_PE_WE_N      0x008u
+#define SMC_PE_ALE       0x010u
+#define SMC_PE_CLE       0x020u
+#define SMC_PE_PRESENT   0x004u
+#define SMC_PE_CTRL_MASK (SMC_PE_WE_N | SMC_PE_ALE | SMC_PE_CLE)
+
+static uint8_t smc_dir_loaded;
+static uint8_t smc_dir_ok;
+static uint8_t smc_dir_page[SMC_PAGE_BYTES];
+static char smc_vname[16];
+static uint32_t smc_vstart_page;
+static uint32_t smc_vsize;
+static uint8_t smc_buf[2][SMC_CACHE_BYTES];
+static uint32_t smc_base_page[2] = { 0xFFFFFFFFu, 0xFFFFFFFFu };
+static uint32_t smc_valid_pages[2];
+
+static uint32_t smc_rd32(const uint8_t *p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static void smc_pe_ctrl(uint32_t pe_bits) {
+    uint32_t pe = PEDAT & ~SMC_PE_CTRL_MASK;
+    PEDAT = pe | (pe_bits & SMC_PE_CTRL_MASK);
+}
+
+static void smc_write_byte(uint8_t val, uint32_t ctrl_mode) {
+    /* ctrl_mode is SMC_PE_CLE (command) or SMC_PE_ALE (address). */
+    smc_pe_ctrl(ctrl_mode | SMC_PE_WE_N);
+    PBCON |= 1u;
+    PBDAT = val;
+    smc_pe_ctrl(ctrl_mode);
+    smc_pe_ctrl(ctrl_mode | SMC_PE_WE_N);
+}
+
+static int smc_read_page(uint32_t page, uint8_t *dst) {
+    uint32_t pd_base = (PDDAT & ~0x3C0u) | SMC_PD_WP_HI;
+    uint32_t pd_ce_lo = pd_base | SMC_PD_RE_N;
+    uint32_t pd_re_lo = pd_base;
+    uint32_t pd_idle = pd_base | SMC_PD_CE_N | SMC_PD_RE_N;
+    unsigned guard = 0u;
+    unsigned i;
+    /* PEDAT bit 2 is active-low card detect: 0 = present, 1 = absent. */
+    if (PEDAT & SMC_PE_PRESENT) return 0;
+    PDDAT = pd_ce_lo;
+    smc_write_byte(0x00u, SMC_PE_CLE);
+    smc_write_byte(0x00u, SMC_PE_ALE);
+    smc_write_byte((uint8_t)(page & 0xFFu), SMC_PE_ALE);
+    smc_write_byte((uint8_t)((page >> 8) & 0xFFu), SMC_PE_ALE);
+    smc_pe_ctrl(SMC_PE_WE_N);
+    PBCON &= ~1u;
+    while (!(PDDAT & SMC_PD_READY) && ++guard < 100000u) { }
+    for (i = 0u; i < SMC_PAGE_BYTES; i++) {
+        PDDAT = pd_re_lo;
+        dst[i] = (uint8_t)(PBDAT & 0xFFu);
+        PDDAT = pd_ce_lo;
+    }
+    PDDAT = pd_idle;
+    return 1;
+}
+
+static int smc_open_video(const char *name) {
+    uint32_t count, i;
+    if (!name || !name[0]) return 0;
+    if (smc_vsize && strcmp(smc_vname, name) == 0) return 1;
+    if (!smc_dir_loaded) {
+        smc_dir_loaded = 1u;
+        smc_dir_ok = 0u;
+        if (smc_read_page(0u, smc_dir_page) &&
+            smc_dir_page[0] == 'M' && smc_dir_page[1] == 'V' &&
+            smc_dir_page[2] == 'D' && smc_dir_page[3] == '1') {
+            smc_dir_ok = 1u;
+        }
+    }
+    if (!smc_dir_ok) return 0;
+    count = smc_rd32(smc_dir_page + 4u);
+    if (count > 20u) count = 20u;
+    for (i = 0u; i < count; i++) {
+        const uint8_t *ent = smc_dir_page + 8u + i * 24u;
+        char ename[13];
+        unsigned k;
+        for (k = 0u; k < 12u; k++) ename[k] = (char)ent[k];
+        ename[12] = '\0';
+        if (strcmp(ename, name) == 0) {
+            uint32_t sp = smc_rd32(ent + 12u);
+            uint32_t sz = smc_rd32(ent + 16u);
+            if (!sp || !sz) return 0;
+            for (k = 0u; k < 15u && name[k]; k++) smc_vname[k] = name[k];
+            smc_vname[k] = '\0';
+            smc_vstart_page = sp;
+            smc_vsize = sz;
+            smc_base_page[0] = smc_base_page[1] = 0xFFFFFFFFu;
+            smc_valid_pages[0] = smc_valid_pages[1] = 0u;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int macondo_gp32_read_range(const char *name, unsigned offset, void *buffer, unsigned size) {
+    uint8_t *dst = (uint8_t *)buffer;
+    uint32_t total_pages;
+    if (!dst || !smc_open_video(name)) return 0;
+    if (offset > smc_vsize || size > smc_vsize - offset) return 0;
+    total_pages = (smc_vsize + SMC_PAGE_BYTES - 1u) / SMC_PAGE_BYTES;
+    while (size > 0u) {
+        uint32_t rel_page = offset / SMC_PAGE_BYTES;
+        uint32_t abs_page = smc_vstart_page + rel_page;
+        int slot = -1;
+        int k;
+        uint32_t inner, take;
+        for (k = 0; k < 2; k++) {
+            if (smc_base_page[k] != 0xFFFFFFFFu &&
+                abs_page >= smc_base_page[k] &&
+                abs_page < smc_base_page[k] + smc_valid_pages[k]) {
+                slot = k;
+                break;
+            }
+        }
+        if (slot < 0) {
+            uint32_t aligned = smc_vstart_page + (rel_page - (rel_page % SMC_CACHE_PAGES));
+            uint32_t d0 = (smc_base_page[0] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > smc_base_page[0] ? aligned - smc_base_page[0] : smc_base_page[0] - aligned);
+            uint32_t d1 = (smc_base_page[1] == 0xFFFFFFFFu) ? 0xFFFFFFFFu
+                : (aligned > smc_base_page[1] ? aligned - smc_base_page[1] : smc_base_page[1] - aligned);
+            uint32_t rem = total_pages > (aligned - smc_vstart_page)
+                ? total_pages - (aligned - smc_vstart_page) : 0u;
+            uint32_t want = rem < SMC_CACHE_PAGES ? rem : SMC_CACHE_PAGES;
+            uint32_t p;
+            slot = (d0 >= d1) ? 0 : 1;
+            if (!want) return 0;
+            for (p = 0u; p < want; p++) {
+                if (!smc_read_page(aligned + p, smc_buf[slot] + p * SMC_PAGE_BYTES)) {
+                    smc_base_page[slot] = 0xFFFFFFFFu;
+                    smc_valid_pages[slot] = 0u;
+                    return 0;
+                }
+            }
+            smc_base_page[slot] = aligned;
+            smc_valid_pages[slot] = want;
+        }
+        inner = offset - (smc_base_page[slot] - smc_vstart_page) * SMC_PAGE_BYTES;
+        take = smc_valid_pages[slot] * SMC_PAGE_BYTES - inner;
+        if (take > size) take = size;
+        memcpy(dst, smc_buf[slot] + inner, take);
+        dst += take;
+        offset += take;
+        size -= take;
+    }
+    return 1;
+}
+
+extern uint8_t __bss_end[];
+static uintptr_t gp32_asset_cursor;
+
+void *macondo_asset_alloc(unsigned size) {
+    uintptr_t base, end;
+    if (!size) return NULL;
+    if (!gp32_asset_cursor)
+        gp32_asset_cursor = ((uintptr_t)__bss_end + 15u) & ~(uintptr_t)15u;
+    base = (gp32_asset_cursor + 15u) & ~(uintptr_t)15u;
+    end = base + (uintptr_t)size;
+    if (end < base || end > 0x0C700000u) return NULL;
+    gp32_asset_cursor = end;
+    return (void *)base;
+}
+
+int macondo_asset_read_file(const char *path, void *buffer, unsigned size) {
+    return macondo_gp32_read_range(path, 0u, buffer, size);
+}
+#endif

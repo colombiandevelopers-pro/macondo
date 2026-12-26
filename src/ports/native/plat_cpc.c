@@ -308,6 +308,39 @@ static void audio_tick(void) {
 
 void plat_init(void) {
     uint16_t i;
+#ifdef MACONDO_DISC_EXTERNAL_ASSETS
+    {
+        __asm
+            EXTERN cpc_enable_fw_exx_set
+            EXTERN cpc_enable_process_exx_set
+            di
+            call cpc_enable_fw_exx_set
+            push ix
+            push iy
+            ei
+            ld b, #10
+            ld hl, #_asset_name_cpc
+            ld de, #0xC000
+            call 0xBC77
+            jr nc, cpc_asset_fail
+            ld hl, #0x0800
+            call 0xBC83
+            call 0xBC7A
+            jr cpc_asset_ok
+cpc_asset_fail:
+            call 0xBC7D
+cpc_asset_ok:
+            pop iy
+            pop ix
+            di
+            call cpc_enable_process_exx_set
+            jr cpc_asset_done
+_asset_name_cpc:
+            defb 'A','S','S','E','T','S','.','B','I','N'
+cpc_asset_done:
+        __endasm;
+    }
+#endif
     __asm di __endasm;
     for (i = 0; i < 200u; ++i)
         scr_y[i] = (uint16_t)(0xC000u + (uint16_t)(i & 7u) * 0x800u + row80[(uint8_t)(i >> 3)]);
@@ -362,8 +395,10 @@ static void erase_sprite_boxes(void) {
                 for (k = 0; k < span; ++k) d[k] = 0;
             }
         } else {
-            for (r = box_r0[i]; r <= box_r1[i]; ++r)
-                for (c = box_c0[i]; c <= box_c1[i]; ++c)
+            uint8_t r0 = box_r0[i], r1 = box_r1[i];
+            uint8_t c0 = box_c0[i], c1 = box_c1[i];
+            for (r = r0; r <= r1; ++r)
+                for (c = c0; c <= c1; ++c)
                     write_cell(loaded_col + c, c, r);
         }
     }

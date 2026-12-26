@@ -62,7 +62,7 @@ def make_lua(snaps, holds) -> str:
     return '\n'.join(lines)
 
 
-def run(rom: Path, out_dir: Path, snaps, holds=()) -> dict:
+def run(rom: Path, out_dir: Path, snaps, holds=(), smc: Path | None = None) -> dict:
     rom, out_dir = Path(rom).resolve(), Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     mame = find_mame()
@@ -89,6 +89,14 @@ def run(rom: Path, out_dir: Path, snaps, holds=()) -> dict:
                '-snapshot_directory', str(temp / 'snap'), '-snapname', '%i',
                '-video', 'none', '-sound', 'none', '-skip_gameinfo', '-nothrottle',
                '-wavwrite', str(wav), '-autoboot_script', str(lua)]
+        if smc is None:
+            cand = rom.with_suffix('.smc')
+            if not cand.is_file() and rom.name.lower().endswith('.bootrom.bin'):
+                cand = Path(str(rom)[:-len('.bootrom.bin')] + '.smc')
+            if cand.is_file():
+                smc = cand
+        if smc is not None and Path(smc).is_file():
+            cmd += ['-memcard', str(Path(smc).resolve())]
         result = subprocess.run(cmd, cwd=temp, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, timeout=1800)
         (out_dir / 'mame.log').write_text(result.stdout, encoding='utf-8')
@@ -110,13 +118,14 @@ def main() -> int:
     parser.add_argument('out_dir', type=Path)
     parser.add_argument('--snap', action='append', type=int, default=[])
     parser.add_argument('--hold', action='append', default=[], help='FIELD:start-end (START, A, B, ...)')
+    parser.add_argument('--smc', type=Path, default=None, help='optional SmartMedia .smc card image')
     args = parser.parse_args()
     holds = []
     for spec in args.hold:
         name, span = spec.rsplit(':', 1)
         s, e = span.split('-')
         holds.append((name, int(s), int(e)))
-    print(json.dumps(run(args.rom, args.out_dir, args.snap or [300], holds), indent=2))
+    print(json.dumps(run(args.rom, args.out_dir, args.snap or [300], holds, smc=args.smc), indent=2))
     return 0
 
 
