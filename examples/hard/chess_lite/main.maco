@@ -73,9 +73,9 @@ ASSET sprite SPR_B_KING "examples/hard/chess_lite/assets/b_king.bmp";
 // checkerboard as a bitmap background and keep the 32 pieces as sprites.
 ASSET sprite SPR_BOARD_BG "examples/hard/chess_lite/assets/desktop/board_bg.bmp";
 #else
-#if MACONDO_C64
-// C64 hires characters have one foreground colour per 8x8 cell plus the
-// global background: use the dedicated 2-colour tile sheet.
+#if MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
+// C64/C128/MEGA65 hires characters have one foreground colour per 8x8 cell
+// plus the global background: use the dedicated 2-colour tile sheet.
 ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/c64/board_tiles.png";
 #else
 ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/board_tiles.png";
@@ -86,9 +86,9 @@ ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_snes.json"
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_nes.json";
 #elif MACONDO_SMS
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_sms.json";
-#elif MACONDO_MSX || MACONDO_SG1000 || MACONDO_COLECO
+#elif MACONDO_MSX || MACONDO_MSX2 || MACONDO_SG1000 || MACONDO_COLECO
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_tms.json";
-#elif MACONDO_C64
+#elif MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_c64.json";
 #elif MACONDO_WSWAN
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_wswan.json";

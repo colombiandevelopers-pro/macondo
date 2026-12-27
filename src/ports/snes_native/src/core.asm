@@ -18,6 +18,7 @@
 .define __maco_destroy_type_locals 2
 .define __maco_destroy_all_locals 1
 .define __maco_clear_scene_locals 2
+.define __maco_clear_background_locals 1
 .define __tccs_{WLA_FILENAME}_change_level_locals 12
 .define __tccs_{WLA_FILENAME}_platform_physics_locals 16
 .define __tccs_{WLA_FILENAME}_find_player_locals 1
@@ -67,7 +68,7 @@ cmp 5 + 1,s
 bcs __local_2
 clc
 adc 3 + 1,s
-cmp.w #66
+cmp.w #144
 bcc +
 __local_1:
 brl __local_2
@@ -97,7 +98,7 @@ cmp 5 + 1,s
 bcs __local_9
 clc
 adc 3 + 1,s
-cmp.w #66
+cmp.w #144
 bcc +
 __local_6:
 bra __local_9
@@ -127,7 +128,7 @@ tas
 .endif
 lda.w maco_platform_level + 0
 and.w #$00FF
-cmp.w #50
+cmp.w #1
 bcc __local_10
 lda.w #0
 sta.b tcc__r0
@@ -1720,27 +1721,7 @@ tas
 .endif
 rtl
 .ENDS
-.SECTION ".maco_map_solid_attext_0xe" SUPERFREE
-.define __maco_map_solid_at_ret 1
-maco_map_solid_at:
-lda 5 + 1,s
-pha
-lda 5 + 1,s
-pha
-lda.w #0
-sep #$20
-lda.w maco_platform_level + 0
-pha
-rep #$20
-jsr.l plat_solid
-tsa
-clc
-adc #5
-tas
-__local_126:
-rtl
-.ENDS
-.SECTION ".maco_clamp_xtext_0xf" SUPERFREE
+.SECTION ".maco_clamp_xtext_0xe" SUPERFREE
 .define __maco_clamp_x_ret 1
 maco_clamp_x:
 .ifgr __maco_clamp_x_locals 0
@@ -1756,15 +1737,15 @@ sbc.w #0
 bvc +
 eor #$8000
 +
-bpl __local_127
+bpl __local_126
 lda.w #0
 sta.b tcc__r0
-jmp.w __local_128
-__local_127:
+jmp.w __local_127
+__local_126:
 jsr.l tccs_{WLA_FILENAME}_has_tiled
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-brl __local_129
+brl __local_128
 +
 lda.w maco_world_width + 0
 sec
@@ -1775,15 +1756,15 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_130
+brl __local_129
 +++
+bra __local_130
+__local_129:
+lda.w #640
 bra __local_131
 __local_130:
-lda.w #640
-bra __local_132
-__local_131:
 lda.w maco_world_width + 0
-__local_132:
+__local_131:
 sta -2 + __maco_clamp_x_locals + 1,s
 lda 3 + __maco_clamp_x_locals + 1,s
 sec
@@ -1794,14 +1775,14 @@ eor #$8000
 +
 bpl +++
 ++
-bra __local_135
+bra __local_134
 +++
 lda -2 + __maco_clamp_x_locals + 1,s
 sta.b tcc__r0
+bra __local_133
+__local_132:
 bra __local_134
-__local_133:
-bra __local_135
-__local_129:
+__local_128:
 lda 3 + __maco_clamp_x_locals + 1,s
 sec
 sbc.w #320
@@ -1811,19 +1792,19 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_136
+brl __local_135
 +++
 lda.w #320
 sta.b tcc__r0
-bra __local_137
-__local_136:
+bra __local_136
 __local_135:
+__local_134:
 lda 3 + __maco_clamp_x_locals + 1,s
 sta.b tcc__r0
-__local_128:
-__local_134:
+__local_127:
+__local_133:
+__local_136:
 __local_137:
-__local_138:
 .ifgr __maco_clamp_x_locals 0
 tsa
 clc
@@ -1832,7 +1813,7 @@ tas
 .endif
 rtl
 .ENDS
-.SECTION ".maco_clamp_ytext_0x10" SUPERFREE
+.SECTION ".maco_clamp_ytext_0xf" SUPERFREE
 .define __maco_clamp_y_ret 1
 maco_clamp_y:
 lda 3 + 1,s
@@ -1841,11 +1822,11 @@ sbc.w #0
 bvc +
 eor #$8000
 +
-bpl __local_139
+bpl __local_138
 lda.w #0
 sta.b tcc__r0
-bra __local_140
-__local_139:
+bra __local_139
+__local_138:
 lda 3 + 1,s
 sec
 sbc.w #240
@@ -1855,20 +1836,20 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_141
+brl __local_140
 +++
 lda.w #240
 sta.b tcc__r0
-bra __local_142
-__local_141:
+bra __local_141
+__local_140:
 lda 3 + 1,s
 sta.b tcc__r0
-__local_140:
+__local_139:
+__local_141:
 __local_142:
-__local_143:
 rtl
 .ENDS
-.SECTION ".maco_spawntext_0x11" SUPERFREE
+.SECTION ".maco_spawntext_0x10" SUPERFREE
 .define __maco_spawn_ret 0
 maco_spawn:
 .ifgr __maco_spawn_locals 0
@@ -1881,7 +1862,7 @@ lda.w #0
 sep #$20
 sta -1 + __maco_spawn_locals + 1,s
 rep #$20
-__local_146:
+__local_145:
 lda -1 + __maco_spawn_locals + 1,s
 and.w #$00FF
 sec
@@ -1889,17 +1870,17 @@ sbc.w #32
 bvc +
 eor #$8000
 +
-bmi __local_145
-brl __local_144
-__local_148:
-__local_152:
+bmi __local_144
+brl __local_143
+__local_147:
+__local_151:
 sep #$20
 lda -1 + __maco_spawn_locals + 1,s
 inc a
 sta -1 + __maco_spawn_locals + 1,s
 rep #$20
-bra __local_146
-__local_145:
+bra __local_145
+__local_144:
 lda -1 + __maco_spawn_locals + 1,s
 and.w #$00FF
 tax
@@ -1907,9 +1888,9 @@ lda.l maco_active,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_147
-bra __local_148
-__local_147:
+beq __local_146
+bra __local_147
+__local_146:
 lda -1 + __maco_spawn_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -1922,7 +1903,7 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_149
+bmi __local_148
 lda -1 + __maco_spawn_locals + 1,s
 and.w #$00FF
 inc a
@@ -1930,7 +1911,7 @@ and.w #255
 sep #$20
 sta.w maco_pool_count + 0
 rep #$20
-__local_149:
+__local_148:
 lda -1 + __maco_spawn_locals + 1,s
 and.w #$00FF
 tax
@@ -2048,7 +2029,7 @@ sbc.w #8
 bvc +
 eor #$8000
 +
-bpl __local_151
+bpl __local_150
 sep #$20
 inc.w tccs_{WLA_FILENAME}_spawn_depth + 0
 rep #$20
@@ -2070,11 +2051,11 @@ sep #$20
 lda.b tcc__r0
 sta.w tccs_{WLA_FILENAME}_spawn_depth + 0
 rep #$20
+__local_149:
+bra __local_150
+jmp.w __local_151
+__local_143:
 __local_150:
-bra __local_151
-jmp.w __local_152
-__local_144:
-__local_151:
 .ifgr __maco_spawn_locals 0
 tsa
 clc
@@ -2083,7 +2064,7 @@ tas
 .endif
 rtl
 .ENDS
-.SECTION ".maco_destroy_typetext_0x12" SUPERFREE
+.SECTION ".maco_destroy_typetext_0x11" SUPERFREE
 .define __maco_destroy_type_ret 1
 maco_destroy_type:
 .ifgr __maco_destroy_type_locals 0
@@ -2096,7 +2077,7 @@ lda 4 + __maco_destroy_type_locals + 1,s
 and.w #$00FF
 cmp #255
 bne +
-bra __local_155
+bra __local_154
 +
 lda 4 + __maco_destroy_type_locals + 1,s
 and.w #$00FF
@@ -2106,8 +2087,8 @@ and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-__local_153:
-bra __local_155
+__local_152:
+bra __local_154
 +
 lda 4 + __maco_destroy_type_locals + 1,s
 and.w #$00FF
@@ -2121,12 +2102,12 @@ sta.b tcc__r1
 lda.b tcc__r0
 cmp.b tcc__r1
 beq +
-__local_154:
-brl __local_155
+__local_153:
+brl __local_154
 +
 lda #1
 bra +
-__local_155:
+__local_154:
 lda #0
 +
 sep #$20
@@ -2136,7 +2117,7 @@ lda.w #0
 sep #$20
 sta -1 + __maco_destroy_type_locals + 1,s
 rep #$20
-__local_158:
+__local_157:
 lda -1 + __maco_destroy_type_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -2149,16 +2130,16 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_157
-brl __local_156
-__local_160:
+bmi __local_156
+brl __local_155
+__local_159:
 sep #$20
 lda -1 + __maco_destroy_type_locals + 1,s
 inc a
 sta -1 + __maco_destroy_type_locals + 1,s
 rep #$20
-bra __local_158
-__local_157:
+bra __local_157
+__local_156:
 lda -1 + __maco_destroy_type_locals + 1,s
 and.w #$00FF
 tax
@@ -2170,7 +2151,7 @@ and.w #$00FF
 sta.b tcc__r1
 lda.b tcc__r0
 cmp.b tcc__r1
-bne __local_160
+bne __local_159
 lda -1 + __maco_destroy_type_locals + 1,s
 and.w #$00FF
 tax
@@ -2178,13 +2159,13 @@ lda.w #0
 sep #$20
 sta.l maco_active,x
 rep #$20
-__local_159:
-bra __local_160
-__local_156:
+__local_158:
+bra __local_159
+__local_155:
 lda -2 + __maco_destroy_type_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
-__local_161:
+__local_160:
 .ifgr __maco_destroy_type_locals 0
 tsa
 clc
@@ -2193,7 +2174,7 @@ tas
 .endif
 rtl
 .ENDS
-.SECTION ".maco_destroy_alltext_0x13" SUPERFREE
+.SECTION ".maco_destroy_alltext_0x12" SUPERFREE
 .define __maco_destroy_all_ret 0
 maco_destroy_all:
 .ifgr __maco_destroy_all_locals 0
@@ -2206,7 +2187,7 @@ lda.w #0
 sep #$20
 sta -1 + __maco_destroy_all_locals + 1,s
 rep #$20
-__local_164:
+__local_163:
 lda -1 + __maco_destroy_all_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -2219,16 +2200,16 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_163
-brl __local_162
-__local_165:
+bmi __local_162
+brl __local_161
+__local_164:
 sep #$20
 lda -1 + __maco_destroy_all_locals + 1,s
 inc a
 sta -1 + __maco_destroy_all_locals + 1,s
 rep #$20
-bra __local_164
-__local_163:
+bra __local_163
+__local_162:
 lda -1 + __maco_destroy_all_locals + 1,s
 and.w #$00FF
 tax
@@ -2236,8 +2217,8 @@ lda.w #0
 sep #$20
 sta.l maco_active,x
 rep #$20
-bra __local_165
-__local_162:
+bra __local_164
+__local_161:
 .ifgr __maco_destroy_all_locals 0
 tsa
 clc
@@ -2246,7 +2227,7 @@ tas
 .endif
 rtl
 .ENDS
-.SECTION ".maco_clear_scenetext_0x14" SUPERFREE
+.SECTION ".maco_clear_scenetext_0x13" SUPERFREE
 .define __maco_clear_scene_ret 0
 maco_clear_scene:
 .ifgr __maco_clear_scene_locals 0
@@ -2266,18 +2247,18 @@ cmp.w #32
 beq ++
 bcs +++
 ++
-brl __local_166
+brl __local_165
 +++
 lda.w #32
 sep #$20
 sta -2 + __maco_clear_scene_locals + 1,s
 rep #$20
-__local_166:
+__local_165:
 lda.w #0
 sep #$20
 sta -1 + __maco_clear_scene_locals + 1,s
 rep #$20
-__local_169:
+__local_168:
 lda -1 + __maco_clear_scene_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -2290,16 +2271,16 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_168
-brl __local_167
-__local_171:
+bmi __local_167
+brl __local_166
+__local_170:
 sep #$20
 lda -1 + __maco_clear_scene_locals + 1,s
 inc a
 sta -1 + __maco_clear_scene_locals + 1,s
 rep #$20
-bra __local_169
-__local_168:
+bra __local_168
+__local_167:
 lda -1 + __maco_clear_scene_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -2308,7 +2289,7 @@ and.w #$00FF
 sta.b tcc__r1
 lda.b tcc__r0
 cmp.b tcc__r1
-beq __local_171
+beq __local_170
 lda -1 + __maco_clear_scene_locals + 1,s
 and.w #$00FF
 tax
@@ -2316,9 +2297,9 @@ lda.w #0
 sep #$20
 sta.l maco_active,x
 rep #$20
-__local_170:
-bra __local_171
-__local_167:
+__local_169:
+bra __local_170
+__local_166:
 lda.w #0
 sep #$20
 sta.w maco_tilemap_enabled + 0
@@ -2334,9 +2315,112 @@ tas
 .endif
 rtl
 .ENDS
+.SECTION ".maco_draw_backgroundtext_0x14" SUPERFREE
+.define __maco_draw_background_ret 0
+maco_draw_background:
+lda 4 + 1,s
+and.w #$00FF
+cmp.w #4
+bcc __local_171
+jmp.w __local_172
+__local_171:
+lda 4 + 1,s
+and.w #$00FF
+tax
+lda.w #0
+sep #$20
+lda 3 + 1,s
+sta.l maco_background_ids,x
+rep #$20
+lda 4 + 1,s
+and.w #$00FF
+inc a
+and.w #255
+sta.b tcc__r0
+lda.w maco_background_count + 0
+and.w #$00FF
+sta.b tcc__r1
+lda.b tcc__r0
+sec
+sbc.b tcc__r1
+beq ++
+bvc +
+eor #$8000
++
+bpl +++
+++
+brl __local_173
++++
+lda 4 + 1,s
+and.w #$00FF
+inc a
+and.w #255
+sep #$20
+sta.w maco_background_count + 0
+rep #$20
+__local_173:
+lda 4 + 1,s
+and.w #$00FF
+sta.b tcc__r0
+lda.b tcc__r0 ; DON'T OPTIMIZE
+bne __local_175
+__local_174:
+lda 3 + 1,s
+and.w #$00FF
+sep #$20
+sta.w maco_background_id + 0
+rep #$20
+__local_175:
+__local_172:
+rtl
+.ENDS
 .SECTION ".maco_clear_backgroundtext_0x15" SUPERFREE
 .define __maco_clear_background_ret 0
 maco_clear_background:
+.ifgr __maco_clear_background_locals 0
+tsa
+sec
+sbc #__maco_clear_background_locals
+tas
+.endif
+lda.w #0
+sep #$20
+sta -1 + __maco_clear_background_locals + 1,s
+rep #$20
+__local_178:
+lda -1 + __maco_clear_background_locals + 1,s
+and.w #$00FF
+cmp.w #4
+bcc __local_177
+brl __local_176
+__local_179:
+sep #$20
+lda -1 + __maco_clear_background_locals + 1,s
+inc a
+sta -1 + __maco_clear_background_locals + 1,s
+rep #$20
+bra __local_178
+__local_177:
+lda -1 + __maco_clear_background_locals + 1,s
+and.w #$00FF
+tax
+lda.w #0
+sep #$20
+sta.l maco_background_ids,x
+rep #$20
+bra __local_179
+__local_176:
+lda.w #0
+sep #$20
+sta.w maco_background_count + 0
+sta.w maco_background_id + 0
+rep #$20
+.ifgr __maco_clear_background_locals 0
+tsa
+clc
+adc #__maco_clear_background_locals
+tas
+.endif
 rtl
 .ENDS
 .SECTION ".maco_set_tilemaptext_0x16" SUPERFREE
@@ -2344,9 +2428,9 @@ rtl
 maco_set_tilemap:
 lda 3 + 1,s
 and.w #$00FF
-cmp.w #50
-bcs __local_173
-__local_172:
+cmp.w #1
+bcs __local_181
+__local_180:
 lda.w #0
 sep #$20
 lda 3 + 1,s
@@ -2356,7 +2440,7 @@ lda.w #1
 sep #$20
 sta.w maco_tilemap_enabled + 0
 rep #$20
-__local_173:
+__local_181:
 rtl
 .ENDS
 .SECTION ".maco_load_resourcetext_0x17" SUPERFREE
@@ -2374,8 +2458,8 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bpl __local_175
-__local_174:
+bpl __local_183
+__local_182:
 lda 3 + 1,s
 and.w #$00FF
 tax
@@ -2383,7 +2467,7 @@ lda.w #1
 sep #$20
 sta.l maco_res,x
 rep #$20
-__local_175:
+__local_183:
 rtl
 .ENDS
 .SECTION ".tccs_{WLA_FILENAME}_change_leveltext_0x18" SUPERFREE
@@ -2407,13 +2491,13 @@ sta -5 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 rep #$20
 lda -5 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
-cmp.w #50
-bcc __local_176
+cmp.w #1
+bcc __local_184
 lda.w #0
 sep #$20
 sta -5 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 rep #$20
-__local_176:
+__local_184:
 lda -5 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -2444,7 +2528,7 @@ sta.l maco_vy,x
 sep #$20
 sta -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 rep #$20
-__local_179:
+__local_187:
 lda -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -2457,17 +2541,17 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_178
-brl __local_177
-__local_183:
-__local_190:
+bmi __local_186
+brl __local_185
+__local_191:
+__local_198:
 sep #$20
 lda -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 inc a
 sta -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 rep #$20
-bra __local_179
-__local_178:
+bra __local_187
+__local_186:
 lda -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
 tax
@@ -2475,7 +2559,7 @@ lda.l maco_active,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_180
+beq __local_188
 lda -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -2485,13 +2569,13 @@ sta.b tcc__r1
 lda.b tcc__r0
 cmp.b tcc__r1
 bne +
-__local_180:
-bra __local_183
+__local_188:
+bra __local_191
 +
-bra __local_182
-__local_181:
-bra __local_183
-__local_182:
+bra __local_190
+__local_189:
+bra __local_191
+__local_190:
 lda -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
 tax
@@ -2499,7 +2583,7 @@ lda.l maco_type,x
 and.w #$00FF
 cmp #1
 beq +
-brl __local_184
+brl __local_192
 +
 lda -2 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
@@ -2564,16 +2648,16 @@ sta -12 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 lda.b tcc__r1h
 sta -10 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_186
-__local_185:
+bne __local_194
+__local_193:
 lda.w #1
-bra __local_187
-__local_186:
+bra __local_195
+__local_194:
 lda.w #65535
-__local_187:
+__local_195:
 sta.b [tcc__r1]
-jmp.w __local_190
-__local_184:
+jmp.w __local_198
+__local_192:
 lda -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
 tax
@@ -2581,7 +2665,7 @@ lda.l maco_type,x
 and.w #$00FF
 cmp #2
 beq +
-jmp.w __local_190
+jmp.w __local_198
 +
 lda -1 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
 and.w #$00FF
@@ -2590,10 +2674,95 @@ lda.w #0
 sep #$20
 sta.l maco_active,x
 rep #$20
-__local_189:
-__local_188:
-jmp.w __local_190
-__local_177:
+__local_197:
+__local_196:
+jmp.w __local_198
+__local_185:
+lda.w #0
+sep #$20
+sta -3 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
+rep #$20
+__local_201:
+lda -3 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
+and.w #$00FF
+sec
+sbc.w #3
+bvc +
+eor #$8000
++
+bmi __local_200
+brl __local_199
+__local_202:
+sep #$20
+lda -3 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
+inc a
+sta -3 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
+rep #$20
+bra __local_201
+__local_200:
+lda -4 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
+and.w #$00FF
+and.w #1
+asl a
+asl a
+sta.b tcc__r10
+asl a
+clc
+adc.b tcc__r10
+sta.b tcc__r0
+lda.w #:tccs_{WLA_FILENAME}_coin_positions
+sta.b tcc__r1h
+lda.w #tccs_{WLA_FILENAME}_coin_positions + 0
+clc
+adc.b tcc__r0
+sta.b tcc__r1
+lda -3 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
+and.w #$00FF
+asl a
+asl a
+clc
+adc.b tcc__r1
+sta.b tcc__r1
+lda -4 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
+and.w #$00FF
+and.w #1
+asl a
+asl a
+sta.b tcc__r10
+asl a
+clc
+adc.b tcc__r10
+sta.b tcc__r0
+lda.w #:tccs_{WLA_FILENAME}_coin_positions
+sta.b tcc__r2h
+lda.w #tccs_{WLA_FILENAME}_coin_positions + 0
+clc
+adc.b tcc__r0
+sta.b tcc__r2
+lda -3 + __tccs_{WLA_FILENAME}_change_level_locals + 1,s
+and.w #$00FF
+asl a
+asl a
+clc
+adc.b tcc__r2
+inc a
+inc a
+sta.b tcc__r2
+lda.b [tcc__r2]
+pha
+lda.b [tcc__r1]
+pha
+sep #$20
+lda #2
+pha
+rep #$20
+jsr.l maco_spawn
+tsa
+clc
+adc #5
+tas
+jmp.w __local_202
+__local_199:
 .ifgr __tccs_{WLA_FILENAME}_change_level_locals 0
 tsa
 clc
@@ -2625,15 +2794,15 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_191
+brl __local_203
 +++
-bra __local_192
-__local_191:
+bra __local_204
+__local_203:
 lda.w #640
-bra __local_193
-__local_192:
+bra __local_205
+__local_204:
 lda.w maco_world_width + 0
-__local_193:
+__local_205:
 sec
 sbc.w #8
 sta -16 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -2661,13 +2830,13 @@ clc
 adc #1
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_194
+beq __local_206
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 dec a
 dec a
 sta.b tcc__r0
 sta -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_194:
+__local_206:
 sep #$20
 lda #1
 pha
@@ -2678,22 +2847,22 @@ clc
 adc #1
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_195
+beq __local_207
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 inc a
 inc a
 sta -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_195:
+__local_207:
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc.w #8
 bvc +
 eor #$8000
 +
-bpl __local_196
+bpl __local_208
 lda.w #8
 sta -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_196:
+__local_208:
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc -16 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -2703,11 +2872,11 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_197
+brl __local_209
 +++
 lda -16 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sta -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_197:
+__local_209:
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -2717,7 +2886,7 @@ eor #$8000
 +
 bpl +++
 ++
-bra __local_199
+bra __local_211
 +++
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 clc
@@ -2738,19 +2907,19 @@ adc #5
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-__local_198:
-brl __local_199
+__local_210:
+brl __local_211
 +
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sta -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_199:
+__local_211:
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 bvc +
 eor #$8000
 +
-bpl __local_201
+bpl __local_213
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc.w #6
@@ -2770,12 +2939,12 @@ adc #5
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-__local_200:
-brl __local_201
+__local_212:
+brl __local_213
 +
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sta -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_201:
+__local_213:
 lda -6 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sta -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 lda 3 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -2801,7 +2970,7 @@ adc #1
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-brl __local_202
+brl __local_214
 +
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
@@ -2823,7 +2992,7 @@ clc
 adc #5
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_204
+bne __local_216
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 clc
 adc.w #4
@@ -2845,26 +3014,26 @@ adc #5
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
 beq +
-__local_203:
-brl __local_204
+__local_215:
+brl __local_216
 +
-bra __local_205
-__local_204:
+bra __local_217
+__local_216:
 lda.w #65526
 sta -12 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_202:
-__local_205:
+__local_214:
+__local_217:
 lda -12 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc.w #8
 bvc +
 eor #$8000
 +
-bpl __local_206
+bpl __local_218
 lda -12 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 inc a
 sta -12 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_206:
+__local_218:
 lda -12 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 clc
 adc -10 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -2876,7 +3045,7 @@ bvc +
 eor #$8000
 +
 bmi +
-brl __local_207
+brl __local_219
 +
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
@@ -2898,7 +3067,7 @@ clc
 adc #5
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_209
+bne __local_221
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 clc
 adc.w #4
@@ -2920,11 +3089,11 @@ adc #5
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
 beq +
-__local_208:
-brl __local_209
+__local_220:
+brl __local_221
 +
-bra __local_210
-__local_209:
+bra __local_222
+__local_221:
 lda -4 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc.w #8
@@ -2935,9 +3104,9 @@ sta -4 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 stz.b tcc__r0
 lda.b tcc__r0
 sta -12 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-jmp.w __local_211
-__local_207:
-__local_210:
+jmp.w __local_223
+__local_219:
+__local_222:
 lda -12 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc.w #0
@@ -2945,7 +3114,7 @@ bvc +
 eor #$8000
 +
 bpl +
-brl __local_212
+brl __local_224
 +
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
@@ -2967,7 +3136,7 @@ clc
 adc #5
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_214
+bne __local_226
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 clc
 adc.w #4
@@ -2989,11 +3158,11 @@ adc #5
 tas
 lda.b tcc__r0 ; DON'T OPTIMIZE
 beq +
-__local_213:
-brl __local_214
+__local_225:
+brl __local_226
 +
-bra __local_215
-__local_214:
+bra __local_227
+__local_226:
 lda -4 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 clc
 adc.w #8
@@ -3004,9 +3173,9 @@ sta -4 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 stz.b tcc__r0
 lda.b tcc__r0
 sta -12 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
-__local_212:
-__local_215:
-__local_211:
+__local_224:
+__local_227:
+__local_223:
 lda 3 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 asl a
@@ -3028,7 +3197,7 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_216
+brl __local_228
 +++
 lda 3 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
@@ -3049,7 +3218,7 @@ tax
 stz.b tcc__r0
 lda.b tcc__r0
 sta.l maco_vy,x
-__local_216:
+__local_228:
 lda 3 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 asl a
@@ -3060,7 +3229,7 @@ sbc -16 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 bvc +
 eor #$8000
 +
-bmi __local_217
+bmi __local_229
 lda.w #0
 sep #$20
 lda 3 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
@@ -3071,12 +3240,12 @@ tsa
 clc
 adc #1
 tas
-__local_217:
+__local_229:
 lda.w #0
 sep #$20
 sta -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 rep #$20
-__local_220:
+__local_232:
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3089,17 +3258,17 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_219
-brl __local_218
-__local_224:
-__local_232:
+bmi __local_231
+brl __local_230
+__local_236:
+__local_244:
 sep #$20
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 inc a
 sta -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 rep #$20
-bra __local_220
-__local_219:
+bra __local_232
+__local_231:
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 tax
@@ -3107,7 +3276,7 @@ lda.l maco_active,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_221
+beq __local_233
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3117,13 +3286,13 @@ sta.b tcc__r1
 lda.b tcc__r0
 cmp.b tcc__r1
 bne +
-__local_221:
-bra __local_224
+__local_233:
+bra __local_236
 +
-bra __local_223
-__local_222:
-bra __local_224
-__local_223:
+bra __local_235
+__local_234:
+bra __local_236
+__local_235:
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 tax
@@ -3131,7 +3300,7 @@ lda.l maco_type,x
 and.w #$00FF
 cmp #1
 beq +
-brl __local_225
+brl __local_237
 +
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
@@ -3141,8 +3310,8 @@ lda.l maco_p4,x
 sta -14 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_227
-__local_226:
+bne __local_239
+__local_238:
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 asl a
@@ -3150,7 +3319,7 @@ tax
 lda.w #1
 sta -14 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sta.l maco_p4,x
-__local_227:
+__local_239:
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 asl a
@@ -3173,14 +3342,14 @@ sbc.w #48
 bvc +
 eor #$8000
 +
-bpl __local_228
+bpl __local_240
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 asl a
 tax
 lda.w #1
 sta.l maco_p4,x
-__local_228:
+__local_240:
 lda -8 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 sec
 sbc.w #600
@@ -3190,7 +3359,7 @@ eor #$8000
 +
 bpl +++
 ++
-jmp.w __local_232
+jmp.w __local_244
 +++
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
@@ -3198,9 +3367,9 @@ asl a
 tax
 lda.w #65535
 sta.l maco_p4,x
-__local_229:
-jmp.w __local_232
-__local_225:
+__local_241:
+jmp.w __local_244
+__local_237:
 lda -1 + __tccs_{WLA_FILENAME}_platform_physics_locals + 1,s
 and.w #$00FF
 tax
@@ -3208,7 +3377,7 @@ lda.l maco_type,x
 and.w #$00FF
 cmp #2
 beq +
-jmp.w __local_232
+jmp.w __local_244
 +
 lda.w #0
 sep #$20
@@ -3220,10 +3389,10 @@ tsa
 clc
 adc #1
 tas
-__local_231:
+__local_243:
+__local_242:
+jmp.w __local_244
 __local_230:
-jmp.w __local_232
-__local_218:
 .ifgr __tccs_{WLA_FILENAME}_platform_physics_locals 0
 tsa
 clc
@@ -3245,7 +3414,7 @@ lda.w #0
 sep #$20
 sta -1 + __tccs_{WLA_FILENAME}_find_player_locals + 1,s
 rep #$20
-__local_235:
+__local_247:
 lda -1 + __tccs_{WLA_FILENAME}_find_player_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3258,16 +3427,16 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_234
-brl __local_233
-__local_240:
+bmi __local_246
+brl __local_245
+__local_252:
 sep #$20
 lda -1 + __tccs_{WLA_FILENAME}_find_player_locals + 1,s
 inc a
 sta -1 + __tccs_{WLA_FILENAME}_find_player_locals + 1,s
 rep #$20
-bra __local_235
-__local_234:
+bra __local_247
+__local_246:
 lda -1 + __tccs_{WLA_FILENAME}_find_player_locals + 1,s
 and.w #$00FF
 tax
@@ -3275,8 +3444,8 @@ lda.l maco_type,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_237
-__local_236:
+bne __local_249
+__local_248:
 lda -1 + __tccs_{WLA_FILENAME}_find_player_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3289,20 +3458,20 @@ and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-__local_237:
-bra __local_240
+__local_249:
+bra __local_252
 +
 lda -1 + __tccs_{WLA_FILENAME}_find_player_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
-bra __local_239
-__local_238:
-jmp.w __local_240
-__local_233:
+bra __local_251
+__local_250:
+jmp.w __local_252
+__local_245:
 lda.w #255
 sta.b tcc__r0
-__local_239:
-__local_241:
+__local_251:
+__local_253:
 .ifgr __tccs_{WLA_FILENAME}_find_player_locals 0
 tsa
 clc
@@ -3325,12 +3494,12 @@ sep #$20
 lda.b tcc__r0
 sta -2 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 rep #$20
-__local_245:
+__local_257:
 lda.w maco_pool_count + 0
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_242
+beq __local_254
 lda.w maco_pool_count + 0
 and.w #$00FF
 dec a
@@ -3339,14 +3508,14 @@ lda.l maco_active,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_244
-__local_243:
+bne __local_256
+__local_255:
 sep #$20
 dec.w maco_pool_count + 0
 rep #$20
-bra __local_245
-__local_242:
-__local_244:
+bra __local_257
+__local_254:
+__local_256:
 jsr.l tccs_{WLA_FILENAME}_find_player
 sep #$20
 lda.b tcc__r0
@@ -3356,13 +3525,13 @@ lda -2 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_246
+beq __local_258
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
 cmp #255
 bne +
-__local_246:
-brl __local_247
+__local_258:
+brl __local_259
 +
 lda.w #0
 sep #$20
@@ -3374,12 +3543,12 @@ tsa
 clc
 adc #1
 tas
-__local_247:
+__local_259:
 lda.w #0
 sep #$20
 sta -1 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 rep #$20
-__local_250:
+__local_262:
 lda -1 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3392,18 +3561,18 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_249
-brl __local_248
-__local_253:
-__local_261:
-__local_262:
+bmi __local_261
+brl __local_260
+__local_265:
+__local_273:
+__local_274:
 sep #$20
 lda -1 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 inc a
 sta -1 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 rep #$20
-bra __local_250
-__local_249:
+bra __local_262
+__local_261:
 lda -1 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 and.w #$00FF
 tax
@@ -3411,10 +3580,10 @@ lda.l maco_active,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_252
-__local_251:
-bra __local_253
-__local_252:
+bne __local_264
+__local_263:
+bra __local_265
+__local_264:
 lda -1 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 and.w #$00FF
 tax
@@ -3422,30 +3591,30 @@ lda.l maco_type,x
 and.w #$00FF
 cmp #2
 beq +
-jmp.w __local_258
+jmp.w __local_270
 +
 lda -2 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-__local_254:
-jmp.w __local_258
+__local_266:
+jmp.w __local_270
 +
 lda.w maco_tilemap_enabled + 0
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-__local_255:
-bra __local_258
+__local_267:
+bra __local_270
 +
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
 cmp #255
 bne +
-__local_256:
-bra __local_258
+__local_268:
+bra __local_270
 +
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
@@ -3455,8 +3624,8 @@ and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-__local_257:
-brl __local_258
+__local_269:
+brl __local_270
 +
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
@@ -3465,11 +3634,11 @@ lda.l maco_type,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_260
-__local_259:
-jmp.w __local_261
-__local_258:
-__local_260:
+bne __local_272
+__local_271:
+jmp.w __local_273
+__local_270:
+__local_272:
 lda.w #0
 sep #$20
 lda -1 + __tccs_{WLA_FILENAME}_step_frame_locals + 1,s
@@ -3480,8 +3649,8 @@ tsa
 clc
 adc #1
 tas
-jmp.w __local_262
-__local_248:
+jmp.w __local_274
+__local_260:
 .ifgr __tccs_{WLA_FILENAME}_step_frame_locals 0
 tsa
 clc
@@ -3504,7 +3673,7 @@ sep #$20
 sta -2 + __maco_active_count_locals + 1,s
 sta -1 + __maco_active_count_locals + 1,s
 rep #$20
-__local_265:
+__local_277:
 lda -1 + __maco_active_count_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3517,16 +3686,16 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_264
-brl __local_263
-__local_267:
+bmi __local_276
+brl __local_275
+__local_279:
 sep #$20
 lda -1 + __maco_active_count_locals + 1,s
 inc a
 sta -1 + __maco_active_count_locals + 1,s
 rep #$20
-bra __local_265
-__local_264:
+bra __local_277
+__local_276:
 lda -1 + __maco_active_count_locals + 1,s
 and.w #$00FF
 tax
@@ -3534,19 +3703,19 @@ lda.l maco_active,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_266
+beq __local_278
 sep #$20
 lda -2 + __maco_active_count_locals + 1,s
 inc a
 sta -2 + __maco_active_count_locals + 1,s
 rep #$20
-__local_266:
-bra __local_267
-__local_263:
+__local_278:
+bra __local_279
+__local_275:
 lda -2 + __maco_active_count_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
-__local_268:
+__local_280:
 .ifgr __maco_active_count_locals 0
 tsa
 clc
@@ -3560,7 +3729,7 @@ rtl
 maco_sprite_limit:
 lda.w #32
 sta.b tcc__r0
-__local_269:
+__local_281:
 rtl
 .ENDS
 .SECTION ".tccs_{WLA_FILENAME}_render_frametext_0x1e" SUPERFREE
@@ -3630,13 +3799,13 @@ rep #$20
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-brl __local_270
+brl __local_282
 +
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
 sta.b tcc__r0
 cmp #255
-beq __local_273
+beq __local_285
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
 tax
@@ -3644,7 +3813,7 @@ lda.l maco_active,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_272
+beq __local_284
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
 tax
@@ -3653,23 +3822,23 @@ and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 beq +
-__local_271:
-__local_272:
-brl __local_273
+__local_283:
+__local_284:
+brl __local_285
 +
-bra __local_274
-__local_273:
+bra __local_286
+__local_285:
 jsr.l tccs_{WLA_FILENAME}_find_player
 sep #$20
 lda.b tcc__r0
 sta.w tccs_{WLA_FILENAME}_player + 0
 rep #$20
-__local_274:
+__local_286:
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
 cmp #255
 bne +
-brl __local_275
+brl __local_287
 +
 lda.w tccs_{WLA_FILENAME}_player + 0
 and.w #$00FF
@@ -3677,18 +3846,18 @@ asl a
 tax
 lda.l maco_p0,x
 sec
-sbc.w #128
+sbc.w #160
 sta -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #0
 bvc +
 eor #$8000
 +
-bpl __local_276
+bpl __local_288
 stz.b tcc__r0
 lda.b tcc__r0
 sta -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-__local_276:
+__local_288:
 lda.w maco_world_width + 0
 sec
 sbc.w #640
@@ -3698,17 +3867,17 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_277
+brl __local_289
 +++
-bra __local_278
-__local_277:
+bra __local_290
+__local_289:
 lda.w #640
-bra __local_279
-__local_278:
+bra __local_291
+__local_290:
 lda.w maco_world_width + 0
-__local_279:
+__local_291:
 sec
-sbc.w #256
+sbc.w #320
 sta.b tcc__r0
 lda -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
@@ -3719,7 +3888,7 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_280
+brl __local_292
 +++
 lda.w maco_world_width + 0
 sec
@@ -3730,26 +3899,26 @@ eor #$8000
 +
 bpl +++
 ++
-brl __local_281
+brl __local_293
 +++
-bra __local_282
-__local_281:
+bra __local_294
+__local_293:
 lda.w #640
-bra __local_283
-__local_282:
+bra __local_295
+__local_294:
 lda.w maco_world_width + 0
-__local_283:
+__local_295:
 sec
-sbc.w #256
+sbc.w #320
 sta -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-__local_280:
-__local_275:
-__local_270:
+__local_292:
+__local_287:
+__local_282:
 lda.w #0
 sep #$20
 sta -1 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 rep #$20
-__local_286:
+__local_298:
 lda -1 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -3762,21 +3931,21 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_285
-brl __local_284
-__local_289:
-__local_293:
-__local_297:
-__local_307:
+bmi __local_297
+brl __local_296
+__local_301:
+__local_305:
 __local_309:
-__local_312:
+__local_319:
+__local_321:
+__local_324:
 sep #$20
 lda -1 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 inc a
 sta -1 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 rep #$20
-bra __local_286
-__local_285:
+bra __local_298
+__local_297:
 lda -22 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta.b tcc__r0h
 lda -24 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
@@ -3863,10 +4032,10 @@ lda -5 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_288
-__local_287:
-jmp.w __local_289
-__local_288:
+bne __local_300
+__local_299:
+jmp.w __local_301
+__local_300:
 lda -18 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
@@ -3877,7 +4046,7 @@ eor #$8000
 +
 bpl +++
 ++
-jmp.w __local_293
+jmp.w __local_305
 +++
 lda.l maco_sprite_max + 0
 and.w #$00FF
@@ -3890,13 +4059,13 @@ bvc +
 eor #$8000
 +
 bmi +++
-__local_290:
-jmp.w __local_293
+__local_302:
+jmp.w __local_305
 +++
-bra __local_292
-__local_291:
-jmp.w __local_293
-__local_292:
+bra __local_304
+__local_303:
+jmp.w __local_305
+__local_304:
 lda -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 tax
 lda.l maco_sprite_res,x
@@ -3908,7 +4077,7 @@ lda -3 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_294
+beq __local_306
 lda -3 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 dec a
@@ -3917,21 +4086,21 @@ lda.l maco_res,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_296
-__local_294:
-__local_295:
-jmp.w __local_297
-__local_296:
+bne __local_308
+__local_306:
+__local_307:
+jmp.w __local_309
+__local_308:
 lda -14 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 lda -2 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-bne __local_299
-__local_298:
-__local_299:
-__local_300:
+bne __local_311
+__local_310:
+__local_311:
+__local_312:
 lda -16 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #0
@@ -3940,12 +4109,12 @@ lda -2 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_301
+beq __local_313
 lda -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sta -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-__local_301:
+__local_313:
 lda -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #-32
@@ -3953,18 +4122,18 @@ bvc +
 eor #$8000
 +
 bpl +
-jmp.w __local_305
+jmp.w __local_317
 +
 lda -44 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
-sbc.w #288
+sbc.w #352
 beq +++
 bvc +
 eor #$8000
 +
 bmi +++
-__local_302:
-bra __local_305
+__local_314:
+bra __local_317
 +++
 lda -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
@@ -3973,27 +4142,27 @@ bvc +
 eor #$8000
 +
 bpl +
-__local_303:
-bra __local_305
+__local_315:
+bra __local_317
 +
 lda -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
-sbc.w #256
+sbc.w #272
 beq +++
 bvc +
 eor #$8000
 +
 bmi +++
-__local_304:
-brl __local_305
+__local_316:
+brl __local_317
 +++
-bra __local_306
-__local_305:
+bra __local_318
+__local_317:
 sep #$20
 inc.w maco_culled_sprites + 0
 rep #$20
-jmp.w __local_307
-__local_306:
+jmp.w __local_319
+__local_318:
 lda -4 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sec
@@ -4001,30 +4170,30 @@ sbc.w #32
 bvc +
 eor #$8000
 +
-bmi __local_308
+bmi __local_320
 sep #$20
 inc.w maco_culled_sprites + 0
 rep #$20
-jmp.w __local_309
-__local_308:
+jmp.w __local_321
+__local_320:
 lda -2 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_310
+beq __local_322
 lda -6 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #$00FF
 cmp.w #2
 beq +++
 bcc +++
-__local_310:
-brl __local_311
+__local_322:
+brl __local_323
 +++
 lda -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 sec
 sbc.w #8
 sta -46 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
-__local_311:
+__local_323:
 lda -48 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 and.w #255
 sta.b tcc__r0
@@ -4053,8 +4222,8 @@ inc a
 sta -4 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 inc.w maco_drawn_sprites + 0
 rep #$20
-jmp.w __local_312
-__local_284:
+jmp.w __local_324
+__local_296:
 jsr.l maco_draw_hud
 lda -42 + __tccs_{WLA_FILENAME}_render_frame_locals + 1,s
 pha
@@ -4088,11 +4257,11 @@ tas
 lda 3 + __maco_background_ready_layer_locals + 1,s
 and.w #$00FF
 cmp.w #4
-bcc __local_313
+bcc __local_325
 lda.w #0
 sta.b tcc__r0
-jmp.w __local_314
-__local_313:
+jmp.w __local_326
+__local_325:
 lda 3 + __maco_background_ready_layer_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -4109,7 +4278,7 @@ lda -1 + __maco_background_ready_layer_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_316
+beq __local_328
 lda -1 + __maco_background_ready_layer_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -4124,15 +4293,15 @@ bvc +
 eor #$8000
 +
 bmi +++
-__local_315:
-brl __local_316
+__local_327:
+brl __local_328
 +++
-bra __local_317
-__local_316:
+bra __local_329
+__local_328:
 lda.w #0
 sta.b tcc__r0
-jmp.w __local_318
-__local_317:
+jmp.w __local_330
+__local_329:
 lda -1 + __maco_background_ready_layer_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -4149,7 +4318,7 @@ lda -2 + __maco_background_ready_layer_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_319
+beq __local_331
 lda -2 + __maco_background_ready_layer_locals + 1,s
 and.w #$00FF
 dec a
@@ -4163,19 +4332,19 @@ and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
 bne +
-__local_319:
-brl __local_320
+__local_331:
+brl __local_332
 +
 lda #1
 bra +
-__local_320:
+__local_332:
 lda #0
 +
 and.w #255
 sta.b tcc__r0
-__local_314:
-__local_318:
-__local_321:
+__local_326:
+__local_330:
+__local_333:
 .ifgr __maco_background_ready_layer_locals 0
 tsa
 clc
@@ -4196,7 +4365,7 @@ tsa
 clc
 adc #1
 tas
-__local_322:
+__local_334:
 rtl
 .ENDS
 .SECTION ".maco_native_starttext_0x21" SUPERFREE
@@ -4212,20 +4381,20 @@ lda.w #0
 sep #$20
 sta -1 + __maco_native_start_locals + 1,s
 rep #$20
-__local_325:
+__local_337:
 lda -1 + __maco_native_start_locals + 1,s
 and.w #$00FF
 cmp.w #32
-bcc __local_324
-brl __local_323
-__local_326:
+bcc __local_336
+brl __local_335
+__local_338:
 sep #$20
 lda -1 + __maco_native_start_locals + 1,s
 inc a
 sta -1 + __maco_native_start_locals + 1,s
 rep #$20
-bra __local_325
-__local_324:
+bra __local_337
+__local_336:
 lda -1 + __maco_native_start_locals + 1,s
 and.w #$00FF
 tax
@@ -4245,30 +4414,30 @@ lda.w #0
 sep #$20
 sta.l maco_type,x
 rep #$20
-bra __local_326
-__local_323:
+bra __local_338
+__local_335:
 lda.w #0
 sep #$20
 sta.w maco_pool_count + 0
 rep #$20
 sta -4 + __maco_native_start_locals + 1,s
-__local_329:
-cmp.w #66
-bcc __local_328
-brl __local_327
-__local_330:
+__local_341:
+cmp.w #144
+bcc __local_340
+brl __local_339
+__local_342:
 lda -4 + __maco_native_start_locals + 1,s
 inc a
 sta -4 + __maco_native_start_locals + 1,s
-bra __local_329
-__local_328:
+bra __local_341
+__local_340:
 asl a
 tax
 stz.b tcc__r0
 lda.b tcc__r0
 sta.l maco_array_cells,x
-bra __local_330
-__local_327:
+bra __local_342
+__local_339:
 lda.w #0
 sep #$20
 sta.w tccs_{WLA_FILENAME}_spawn_depth + 0
@@ -4287,7 +4456,7 @@ lda.w #0
 sep #$20
 sta -1 + __maco_native_start_locals + 1,s
 rep #$20
-__local_333:
+__local_345:
 lda -1 + __maco_native_start_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -4300,16 +4469,16 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_332
-brl __local_331
-__local_335:
+bmi __local_344
+brl __local_343
+__local_347:
 sep #$20
 lda -1 + __maco_native_start_locals + 1,s
 inc a
 sta -1 + __maco_native_start_locals + 1,s
 rep #$20
-bra __local_333
-__local_332:
+bra __local_345
+__local_344:
 lda -1 + __maco_native_start_locals + 1,s
 and.w #$00FF
 tax
@@ -4317,7 +4486,7 @@ lda.l maco_res,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_334
+beq __local_346
 lda.w #0
 sep #$20
 lda -1 + __maco_native_start_locals + 1,s
@@ -4328,9 +4497,9 @@ tsa
 clc
 adc #1
 tas
-__local_334:
-bra __local_335
-__local_331:
+__local_346:
+bra __local_347
+__local_343:
 jsr.l plat_begin_frame
 jsr.l maco_event_world
 .ifgr __maco_native_start_locals 0
@@ -4362,20 +4531,20 @@ lda.w #0
 sep #$20
 sta -1 + __maco_run_locals + 1,s
 rep #$20
-__local_338:
+__local_350:
 lda -1 + __maco_run_locals + 1,s
 and.w #$00FF
 cmp.w #32
-bcc __local_337
-brl __local_336
-__local_339:
+bcc __local_349
+brl __local_348
+__local_351:
 sep #$20
 lda -1 + __maco_run_locals + 1,s
 inc a
 sta -1 + __maco_run_locals + 1,s
 rep #$20
-bra __local_338
-__local_337:
+bra __local_350
+__local_349:
 lda -1 + __maco_run_locals + 1,s
 and.w #$00FF
 tax
@@ -4395,30 +4564,30 @@ lda.w #0
 sep #$20
 sta.l maco_type,x
 rep #$20
-bra __local_339
-__local_336:
+bra __local_351
+__local_348:
 lda.w #0
 sep #$20
 sta.w maco_pool_count + 0
 rep #$20
 sta -4 + __maco_run_locals + 1,s
-__local_342:
-cmp.w #66
-bcc __local_341
-brl __local_340
-__local_343:
+__local_354:
+cmp.w #144
+bcc __local_353
+brl __local_352
+__local_355:
 lda -4 + __maco_run_locals + 1,s
 inc a
 sta -4 + __maco_run_locals + 1,s
-bra __local_342
-__local_341:
+bra __local_354
+__local_353:
 asl a
 tax
 stz.b tcc__r0
 lda.b tcc__r0
 sta.l maco_array_cells,x
-bra __local_343
-__local_340:
+bra __local_355
+__local_352:
 lda.w #0
 sep #$20
 sta.w tccs_{WLA_FILENAME}_spawn_depth + 0
@@ -4437,7 +4606,7 @@ lda.w #0
 sep #$20
 sta -1 + __maco_run_locals + 1,s
 rep #$20
-__local_346:
+__local_358:
 lda -1 + __maco_run_locals + 1,s
 and.w #$00FF
 sta.b tcc__r0
@@ -4450,16 +4619,16 @@ sbc.b tcc__r1
 bvc +
 eor #$8000
 +
-bmi __local_345
-brl __local_344
-__local_348:
+bmi __local_357
+brl __local_356
+__local_360:
 sep #$20
 lda -1 + __maco_run_locals + 1,s
 inc a
 sta -1 + __maco_run_locals + 1,s
 rep #$20
-bra __local_346
-__local_345:
+bra __local_358
+__local_357:
 lda -1 + __maco_run_locals + 1,s
 and.w #$00FF
 tax
@@ -4467,7 +4636,7 @@ lda.l maco_res,x
 and.w #$00FF
 sta.b tcc__r0
 lda.b tcc__r0 ; DON'T OPTIMIZE
-beq __local_347
+beq __local_359
 lda.w #0
 sep #$20
 lda -1 + __maco_run_locals + 1,s
@@ -4478,16 +4647,16 @@ tsa
 clc
 adc #1
 tas
-__local_347:
-bra __local_348
-__local_344:
+__local_359:
+bra __local_360
+__local_356:
 jsr.l plat_begin_frame
 jsr.l maco_event_world
-__local_349:
+__local_361:
 jsr.l tccs_{WLA_FILENAME}_step_frame
 jsr.l tccs_{WLA_FILENAME}_render_frame
 jsr.l plat_begin_frame
-bra __local_349
+bra __local_361
 .ifgr __maco_run_locals 0
 tsa
 clc
@@ -4499,9 +4668,11 @@ rtl
 .BASE $00
 .RAMSECTION "ram{WLA_FILENAME}.data" APPENDTO "globram.data"
 tccs_{WLA_FILENAME}_enemy_positions dsb 8
+tccs_{WLA_FILENAME}_coin_positions dsb 24
 .ENDS
 .SECTION "{WLA_FILENAME}.data" APPENDTO "glob.data"
 .db $be,$0,$a4,$1,$a0,$0,$ae,$1
+.db $70,$0,$c8,$0,$2c,$1,$88,$0,$8,$2,$c8,$0,$60,$0,$c8,$0,$0,$1,$78,$0,$f4,$1,$88,$0
 .ENDS
 .SECTION ".rodata" SUPERFREE
 tccs_{WLA_FILENAME}_L.{WLA_FILENAME}0: .db $0
@@ -4535,6 +4706,6 @@ maco_background_count dsb 1
 tccs_{WLA_FILENAME}_spawn_depth dsb 1
 tccs_{WLA_FILENAME}_player dsb 1
 maco_script_sprites dsb 1
-maco_array_cells dsb 132
+maco_array_cells dsb 288
 maco_world_width dsb 2
 .ENDS

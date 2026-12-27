@@ -289,6 +289,11 @@ static void sat_copy(uint8_t bytes) __sdcccall(0) __naked {
         ret
     __endasm;
 }
+/* Only name table rows 8..23 are visible below the fixed 8-row HUD band.
+   Streaming those 16 rows (512 bytes) fits one TMS9918 VBlank period. */
+#define VIEW_VRAM_LO 0x00
+#define VIEW_VRAM_HI 0x59
+#define VIEW_ROWS 16
 static void view_copy(const uint8_t *const *rows, uint8_t first) __sdcccall(0) __naked {
     rows; first;
     __asm
@@ -302,11 +307,11 @@ static void view_copy(const uint8_t *const *rows, uint8_t first) __sdcccall(0) _
         pop iy
         ld e,6(ix)
         ld d,#0
-        ld a,#MACO_SCROLL_VRAM_LO
+        ld a,#VIEW_VRAM_LO
         out (#0x99),a
-        ld a,#MACO_SCROLL_VRAM_HI
+        ld a,#VIEW_VRAM_HI
         out (#0x99),a
-        ld a,#MACO_SCROLL_ROWS
+        ld a,#VIEW_ROWS
         ld c,#0x98
 001$:
         ld l,0(iy)
@@ -333,19 +338,19 @@ static void view_copy(const uint8_t *const *rows, uint8_t first) __sdcccall(0) _
 static const uint8_t phase_rows[8] = {0,22,44,66,88,110,132,154};
 static void draw_level(uint8_t level, int16_t first, uint8_t phase) {
     if (level == 255) {
-        for (uint8_t row = 2; row < 24; row++) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
+        for (uint8_t row = 0; row < 24; row++) row_copy(0x1800 + (uint16_t)row * 32, blank_row);
     } else {
 #ifdef MACO_MSX_ASCII8
-        const uint8_t *const *rows = (level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + MACO_SCROLL_FIRST_ROW - 8;
+        const uint8_t *const *rows = (level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + 6;
         uint8_t b = maco_msx_phase_bank[phase];
-        uint16_t vaddr = ((uint16_t)MACO_SCROLL_VRAM_HI << 8) | MACO_SCROLL_VRAM_LO;
-        for (uint8_t r = 0; r < MACO_SCROLL_ROWS; r++) {
+        uint16_t vaddr = 0x1900;
+        for (uint8_t r = 0; r < VIEW_ROWS; r++) {
             msx_bank_copy_raw(b, (uint16_t)rows[r] + (uint8_t)first, msx_ram_buf, 32);
             row_copy(vaddr, msx_ram_buf);
             vaddr += 32;
         }
 #else
-        view_copy((level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + MACO_SCROLL_FIRST_ROW - 8, (uint8_t)first);
+        view_copy((level & 1 ? maco_scroll_rows_1 : maco_scroll_rows_0) + phase_rows[phase] + 6, (uint8_t)first);
 #endif
     }
 }
@@ -366,7 +371,9 @@ static void write_overlay_cell(uint8_t tx, uint8_t ty) {
     if (!maco_overlay_active || ov_phase) return;
     meta = (uint8_t)maco_map_get(tx, ty);
     for (r = 0; r < 2; r++) {
-        int16_t row = (int16_t)8 + (int16_t)ty * 2 + r - MACO_SCROLL_FIRST_ROW;
+        /* draw_level starts at world row 14 (after HUD + hidden rows), so
+           screen row = ty*2 + r - 6 on every map height/profile. */
+        int16_t row = (int16_t)ty * 2 + r - 6;
         if (row < 8 || row >= 24) continue;
         for (c = 0; c < 2; c++) {
             int16_t col = (int16_t)tx * 2 + c - ov_first;
@@ -424,19 +431,56 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 #if MACO_MAP_OVERLAY
     ov_first = first; ov_phase = phase;
 #endif
+    uint8_t hud_text = 1;
+    for (uint8_t i = 0; i < text_count; i++)
+        if ((uint8_t)(texts[i].y >> 3) >= 8) hud_text = 0;
+    for (uint8_t i = 0; i < shown_count; i++)
+        if ((uint8_t)(shown[i].y >> 3) >= 8) hud_text = 0;
+
+    uint8_t redraw_text = 0;
     if (level_changed) {
         draw_level(level, first, phase);
-        clear_hud_rows();
         loaded_col = first; loaded_level = level; loaded_phase = phase;
 #if MACO_MAP_OVERLAY
         if (level != 255 && maco_overlay_active) reset_overlay_scan();
 #endif
+        if (level == 255 || text_changed || !hud_text) {
+            clear_hud_rows();
+            redraw_text = 1;
+        }
+    } else if (text_changed) {
+        if (hud_text) {
+            for (uint8_t i = 0; i < shown_count; i++) {
+                uint8_t col = shown[i].x >> 3;
+                uint8_t row = shown[i].y >> 3;
+                uint8_t len = 1;
+                if (row >= 8 || row >= 24) continue;
+                if (shown[i].number) {
+                    uint16_t v = shown[i].value < 0 ? -(uint16_t)shown[i].value : shown[i].value;
+                    while (v >= 10) { v /= 10; len++; }
+                    if (shown[i].value < 0) len++;
+                } else if (shown[i].text) {
+                    const char *s = shown[i].text;
+                    len = 0;
+                    while (*s++) len++;
+                }
+                if ((uint16_t)col + len > 32) len = (uint8_t)(col < 32 ? 32 - col : 0);
+                if (len) {
+                    address(0x1800 + (uint16_t)row * 32 + col);
+                    while (len--) vdp_data = 0;
+                }
+            }
+            redraw_text = 1;
+        } else {
+            draw_level(level, first, phase);
+            clear_hud_rows();
+            redraw_text = 1;
+        }
     }
-    if (text_changed && !level_changed) {
-        if (level == 255) draw_level(255, first, phase);
-        clear_hud_rows();
-    }
-    if (level_changed || text_changed) {
+#if MACO_MAP_OVERLAY
+    if (level != 255 && maco_overlay_active) flush_overlay();
+#endif
+    if (redraw_text) {
         for (uint8_t i = 0; i < text_count; i++) {
             uint8_t col = texts[i].x >> 3;
             uint8_t row = texts[i].y >> 3;
@@ -460,9 +504,6 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         }
         shown_count = text_count;
     }
-#if MACO_MAP_OVERLAY
-    if (level != 255 && maco_overlay_active) flush_overlay();
-#endif
 #ifdef MACO_MSX2
     for (uint8_t s = 0; s < sprite_count; s++) {
         uint8_t color = sat[s * 4 + 3];

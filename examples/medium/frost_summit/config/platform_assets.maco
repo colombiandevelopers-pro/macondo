@@ -1,6 +1,7 @@
 // ============================================================================
 // Frost Summit - Platform Constants, Tile GIDs & Conditional Asset Declarations
-// Authentic Ice Climber architecture across Desktop, GB, NGPC, and SNES.
+// Authentic Ice Climber architecture across Desktop, the 8-bit family
+// (GB/GBC/NES/SMS/GG/PCE/SG-1000/ColecoVision/MSX/NGPC), GBA, Genesis and SNES.
 // ============================================================================
 
 // ---- Asset IDs -------------------------------------------------------------
@@ -19,7 +20,7 @@
 #define SPR_NITPICKER     18
 #define SPR_POLAR_BEAR    19
 #define SPR_CLOUD         20
-#if MACONDO_GB || MACONDO_GBC || MACO_TMS || MACO_SMS_GG
+#if MACONDO_GB
 // Monochrome GB shares two distinct veggie silhouettes & icicle frame to save ROM tiles
 #define SPR_VEGGIE_EGG    21
 #define SPR_VEGGIE_CAR    22
@@ -90,7 +91,8 @@
 #define BLOCK_LEDGE       7
 
 // ---- Platform Geometry, Coordinate Offsets & Hardware Budgets --------------
-#if MACONDO_GB || MACONDO_GBC || MACO_TMS || MACO_SMS_GG
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
+// Game Boy / GBC / Game Gear: 160x144, 20x18 virtual text grid (320x240 units).
 #define VIEW_W            160
 #define VIEW_H            144
 #define CAM_Y             96
@@ -109,16 +111,17 @@
 #define SPR_OFF           8
 #define ENT_X_OFF         0
 #define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  1
 #define CAM_FX_Y          shake_y
 #define TXT_W             320
 #define TXT_CW            16
 #define LINE_H            16
 #define TX_TITLE          64
-#define TX_MID            128
-#define TX_VAL            192
+#define TX_MID            96
+#define TX_VAL            224
 #define TX_HINT           16
-#define TX_PROMPT         72
+#define TX_PROMPT         80
 #define TY_1              40
 #define TY_2              72
 #define TY_3              104
@@ -126,6 +129,7 @@
 #define TY_5              176
 #define TY_6              208
 #elif MACONDO_NGPC
+// Neo Geo Pocket Color: 160x152, raw 8x8 text grid.
 #define VIEW_W            160
 #define VIEW_H            152
 #define CAM_Y             88
@@ -144,6 +148,7 @@
 #define SPR_OFF           8
 #define ENT_X_OFF         0
 #define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  1
 #define CAM_FX_Y          shake_y
 #define TXT_W             160
@@ -160,43 +165,266 @@
 #define TY_4              88
 #define TY_5              104
 #define TY_6              124
-#elif MACONDO_SNES
-// SNES scales 320x240 virtual -> 256x224 physical (x*4/5, y*14/15).
-// 12 columns * 20 virtual units = 240 virtual -> 192 physical px (32..224)!
+#elif MACONDO_SMS || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
+// Master System, SG-1000, ColecoVision, MSX: 256x192, raw 8x8 text grid.
+#define VIEW_W            256
+#define VIEW_H            192
+#define CAM_Y             48
+#define ENGINE_CENTER_X   128
+#define VISIBLE_FLOORS    4
+#define FLOOR_COLS        12
+#define COL_W             16
+#define FLOOR_GAP         48
+#define BASE_FLOOR_Y      176
+#define PLAY_LEFT         32
+#define PLAY_RIGHT        224
+#define PLAY_MID_X        128
+#define MAP_TX_OFFSET     2
+#define MAP_TY_BASE       14
+#define MAP_TY_STEP       3
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
+#define USE_TILE_OVERLAY  1
+#define CAM_FX_Y          shake_y
+#define TXT_W             256
+#define TXT_CW            8
+#define LINE_H            8
+#define TX_TITLE          76
+#define TX_MID            88
+#define TX_VAL            160
+#define TX_HINT           52
+#define TX_PROMPT         84
+#define TY_1              32
+#define TY_2              48
+#define TY_3              64
+#define TY_4              88
+#define TY_5              104
+#define TY_6              136
+#elif MACONDO_NES
+// NES: 256x240, tile overlay floors, raw 8x8 text grid.
+#define VIEW_W            256
+#define VIEW_H            240
+#define CAM_Y             0
+#define ENGINE_CENTER_X   128
+#define VISIBLE_FLOORS    5
+#define FLOOR_COLS        12
+#define COL_W             16
+#define FLOOR_GAP         48
+#define BASE_FLOOR_Y      208
+#define PLAY_LEFT         32
+#define PLAY_RIGHT        224
+#define PLAY_MID_X        128
+#define MAP_TX_OFFSET     2
+#define MAP_TY_BASE       13
+#define MAP_TY_STEP       3
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
+#define USE_TILE_OVERLAY  1
+#define CAM_FX_Y          shake_y
+#define TXT_W             256
+#define TXT_CW            8
+#define LINE_H            8
+#define TX_TITLE          76
+#define TX_MID            88
+#define TX_VAL            160
+#define TX_HINT           52
+#define TX_PROMPT         84
+#define TY_1              80
+#define TY_2              96
+#define TY_3              112
+#define TY_4              136
+#define TY_5              152
+#define TY_6              176
+#elif MACONDO_PCE
+// PC Engine: 256x224, Tiled backdrop + block sprites, 32x28 virtual text grid.
+#define VIEW_W            256
+#define VIEW_H            224
+#define CAM_Y             16
+#define ENGINE_CENTER_X   128
+#define VISIBLE_FLOORS    3
+#define FLOOR_COLS        12
+#define COL_W             16
+#define FLOOR_GAP         40
+#define BASE_FLOOR_Y      192
+#define PLAY_LEFT         32
+#define PLAY_RIGHT        224
+#define PLAY_MID_X        128
+#define MAP_TX_OFFSET     0
+#define MAP_TY_BASE       0
+#define MAP_TY_STEP       0
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
+#define USE_TILE_OVERLAY  0
+#define CAM_FX_Y          (cam_scroll_y + shake_y)
+#define TXT_W             320
+#define TXT_CW            8
+#define LINE_H            8
+#define TX_TITLE          91
+#define TX_MID            111
+#define TX_VAL            191
+#define TX_HINT           61
+#define TX_PROMPT         101
+#define TY_1              90
+#define TY_2              107
+#define TY_3              124
+#define TY_4              150
+#define TY_5              167
+#define TY_6              193
+#elif MACONDO_GBA
+// GBA 240x160: full-speed hardware Tiled backdrop over a 240px-wide 15-row map.
+// ENGINE_CENTER_X is the view centre so the fixed backdrop never scrolls.
+#define VIEW_W            240
+#define VIEW_H            160
+#define CAM_Y             80
+#define ENGINE_CENTER_X   120
+#define VISIBLE_FLOORS    3
+#define FLOOR_COLS        11
+#define COL_W             16
+#define FLOOR_GAP         36
+#define BASE_FLOOR_Y      144
+#define PLAY_LEFT         32
+#define PLAY_RIGHT        208
+#define PLAY_MID_X        120
+#define MAP_TX_OFFSET     0
+#define MAP_TY_BASE       0
+#define MAP_TY_STEP       0
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
+#define USE_TILE_OVERLAY  0
+#define CAM_FX_Y          (cam_scroll_y + shake_y)
+#define TXT_W             320
+#define TXT_CW            8
+#define LINE_H            8
+#define TX_TITLE          96
+#define TX_MID            118
+#define TX_VAL            214
+#define TX_HINT           54
+#define TX_PROMPT         107
+#define TY_1              60
+#define TY_2              84
+#define TY_3              108
+#define TY_4              132
+#define TY_5              192
+#define TY_6              216
+#elif MACONDO_GENESIS
+// Genesis 320x224: 20x15 Tiled backdrop (320x240 world, CAM_Y=16 bottom-aligns view).
+#define VIEW_W            320
+#define VIEW_H            224
+#define CAM_Y             16
+#define ENGINE_CENTER_X   160
+#define VISIBLE_FLOORS    4
+#define FLOOR_COLS        16
+#define COL_W             16
+#define FLOOR_GAP         40
+#define BASE_FLOOR_Y      208
+#define PLAY_LEFT         32
+#define PLAY_RIGHT        288
+#define PLAY_MID_X        160
+#define MAP_TX_OFFSET     0
+#define MAP_TY_BASE       0
+#define MAP_TY_STEP       0
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
+#define USE_TILE_OVERLAY  0
+#define CAM_FX_Y          (cam_scroll_y + shake_y)
+#define TXT_W             320
+#define TXT_CW            8
+#define LINE_H            8
+#define TX_TITLE          112
+#define TX_MID            128
+#define TX_VAL            208
+#define TX_HINT           88
+#define TX_PROMPT         120
+#define TY_1              48
+#define TY_2              80
+#define TY_3              104
+#define TY_4              144
+#define TY_5              160
+#define TY_6              192
+#elif MACONDO_PS1 || MACONDO_SATURN || MACONDO_JAGUAR
+// PlayStation / Saturn / Jaguar: 320x240, 40x30 raw 8x8 text grid, 16-col playfield.
 #define VIEW_W            320
 #define VIEW_H            240
 #define CAM_Y             0
 #define ENGINE_CENTER_X   160
-#define VISIBLE_FLOORS    5
-#define FLOOR_COLS        12
-#define COL_W             20
-#define FLOOR_GAP         42
-#define BASE_FLOOR_Y      214
-#define PLAY_LEFT         40
-#define PLAY_RIGHT        280
+#define VISIBLE_FLOORS    4
+#define FLOOR_COLS        16
+#define COL_W             16
+#define FLOOR_GAP         40
+#define BASE_FLOOR_Y      216
+#define PLAY_LEFT         32
+#define PLAY_RIGHT        288
 #define PLAY_MID_X        160
-#define MAP_TX_OFFSET     2
-#define MAP_TY_BASE       13
-#define MAP_TY_STEP       2
-#define SPR_OFF           0
-#define ENT_X_OFF         10
-#define ENT3_Y_OFF        8
+#define MAP_TX_OFFSET     0
+#define MAP_TY_BASE       0
+#define MAP_TY_STEP       0
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  0
 #define CAM_FX_Y          (cam_scroll_y + shake_y)
 #define TXT_W             320
-#define TXT_CW            10
-#define LINE_H            14
-#define TX_TITLE          100
-#define TX_MID            104
-#define TX_VAL            194
-#define TX_HINT           55
-#define TX_PROMPT         105
-#define TY_1              44
-#define TY_2              74
-#define TY_3              102
-#define TY_4              148
-#define TY_5              166
-#define TY_6              196
+#define TXT_CW            8
+#define LINE_H            8
+#define TX_TITLE          112
+#define TX_MID            112
+#define TX_VAL            184
+#define TX_HINT           80
+#define TX_PROMPT         116
+#define TY_1              36
+#define TY_2              64
+#define TY_3              88
+#define TY_4              120
+#define TY_5              180
+#define TY_6              208
+#elif MACONDO_SNES
+// SNES native 256x224 1:1 full-width level (snes_unscaled): 12*16 = 192px playfield.
+#define VIEW_W            256
+#define VIEW_H            224
+#define CAM_Y             0
+#define ENGINE_CENTER_X   128
+#define VISIBLE_FLOORS    4
+#define FLOOR_COLS        12
+#define COL_W             16
+#define FLOOR_GAP         40
+#define BASE_FLOOR_Y      208
+#define PLAY_LEFT         32
+#define PLAY_RIGHT        224
+#define PLAY_MID_X        128
+#define MAP_TX_OFFSET     0
+#define MAP_TY_BASE       0
+#define MAP_TY_STEP       0
+#define SPR_OFF           8
+#define ENT_X_OFF         0
+#define ENT3_Y_OFF        0
+#define ENT_Y_FIX         8
+#define USE_TILE_OVERLAY  0
+#define CAM_FX_Y          (cam_scroll_y + shake_y)
+#define TXT_W             256
+#define TXT_CW            8
+#define LINE_H            8
+#define TX_TITLE          80
+#define TX_MID            96
+#define TX_VAL            176
+#define TX_HINT           48
+#define TX_PROMPT         80
+#define TY_1              40
+#define TY_2              72
+#define TY_3              104
+#define TY_4              136
+#define TY_5              152
+#define TY_6              184
 #else
 // Desktop (256x240 authentic NES resolution: 32px left wall + 192px 12-col playfield + 32px right wall)
 #define VIEW_W            256
@@ -217,6 +445,7 @@
 #define SPR_OFF           8
 #define ENT_X_OFF         0
 #define ENT3_Y_OFF        0
+#define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  0
 #define CAM_FX_Y          (cam_scroll_y + shake_y)
 #define TXT_W             256
@@ -256,7 +485,7 @@
 #define STATE_GAMEOVER    4
 
 // ---- Conditional Asset Declarations ----------------------------------------
-#if MACONDO_GB || MACONDO_GBC || MACO_TMS || MACO_SMS_GG
+#if MACONDO_GB
 ASSET tile TILE_MAIN "assets/gb/tiles.png";
 ASSET tiled MAP_MAIN "assets/maps/mountain_gb.json";
 ASSET sprite SPR_CLIMBER_IDLE "assets/gb/climber_idle.png";
@@ -274,7 +503,7 @@ ASSET sprite SPR_VEGGIE_EGG "assets/gb/veggie_eggplant.png";
 ASSET sprite SPR_VEGGIE_CAR "assets/gb/veggie_carrot.png";
 ASSET sprite SPR_CONDOR "assets/gb/condor.png";
 ASSET sprite SPR_ICICLE "assets/gb/icicle.png";
-#elif MACONDO_NGPC
+#elif MACONDO_NGPC || MACONDO_GBC || MACONDO_GG
 ASSET tile TILE_MAIN "assets/ngpc/tiles.png";
 ASSET tiled MAP_MAIN "assets/maps/mountain_ngpc.json";
 ASSET sprite SPR_CLIMBER_IDLE "assets/ngpc/climber_idle.png";
@@ -295,10 +524,66 @@ ASSET sprite SPR_VEGGIE_CORN "assets/ngpc/veggie_corn.png";
 ASSET sprite SPR_CONDOR "assets/ngpc/condor.png";
 ASSET sprite SPR_ICICLE_FORM "assets/ngpc/icicle_form.png";
 ASSET sprite SPR_ICICLE "assets/ngpc/icicle.png";
+#elif MACONDO_SMS || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_NES
+ASSET tile TILE_MAIN "assets/ngpc/tiles.png";
+ASSET tiled MAP_MAIN "assets/maps/mountain_8bit.json";
+ASSET sprite SPR_CLIMBER_IDLE "assets/ngpc/climber_idle.png";
+ASSET sprite SPR_CLIMBER_WALK "assets/ngpc/climber_walk.png";
+ASSET sprite SPR_CLIMBER_JUMP "assets/ngpc/climber_jump.png";
+ASSET sprite SPR_CLIMBER_SWING "assets/ngpc/climber_swing.png";
+ASSET sprite SPR_HAMMER_UP "assets/ngpc/hammer_up.png";
+ASSET sprite SPR_HAMMER_SIDE "assets/ngpc/hammer_side.png";
+ASSET sprite SPR_TOPI "assets/ngpc/topi.png";
+ASSET sprite SPR_TOPI_PUSH "assets/ngpc/topi_push.png";
+ASSET sprite SPR_NITPICKER "assets/ngpc/nitpicker.png";
+ASSET sprite SPR_POLAR_BEAR "assets/ngpc/polar_bear.png";
+ASSET sprite SPR_CLOUD "assets/ngpc/cloud.png";
+ASSET sprite SPR_VEGGIE_EGG "assets/ngpc/veggie_eggplant.png";
+ASSET sprite SPR_VEGGIE_CAR "assets/ngpc/veggie_carrot.png";
+ASSET sprite SPR_VEGGIE_CAB "assets/ngpc/veggie_cabbage.png";
+ASSET sprite SPR_VEGGIE_CORN "assets/ngpc/veggie_corn.png";
+ASSET sprite SPR_CONDOR "assets/ngpc/condor.png";
+ASSET sprite SPR_ICICLE_FORM "assets/ngpc/icicle_form.png";
+ASSET sprite SPR_ICICLE "assets/ngpc/icicle.png";
+#elif MACONDO_PCE
+ASSET tile TILE_MAIN "assets/ngpc/tiles.png";
+ASSET tiled MAP_MAIN "assets/maps/mountain_8bit.json";
+ASSET sprite SPR_CLIMBER_IDLE "assets/ngpc/climber_idle.png";
+ASSET sprite SPR_CLIMBER_WALK "assets/ngpc/climber_walk.png";
+ASSET sprite SPR_CLIMBER_JUMP "assets/ngpc/climber_jump.png";
+ASSET sprite SPR_CLIMBER_SWING "assets/ngpc/climber_swing.png";
+ASSET sprite SPR_HAMMER_UP "assets/ngpc/hammer_up.png";
+ASSET sprite SPR_HAMMER_SIDE "assets/ngpc/hammer_side.png";
+ASSET sprite SPR_TOPI "assets/ngpc/topi.png";
+ASSET sprite SPR_TOPI_PUSH "assets/ngpc/topi_push.png";
+ASSET sprite SPR_NITPICKER "assets/ngpc/nitpicker.png";
+ASSET sprite SPR_POLAR_BEAR "assets/ngpc/polar_bear.png";
+ASSET sprite SPR_CLOUD "assets/ngpc/cloud.png";
+ASSET sprite SPR_VEGGIE_EGG "assets/ngpc/veggie_eggplant.png";
+ASSET sprite SPR_VEGGIE_CAR "assets/ngpc/veggie_carrot.png";
+ASSET sprite SPR_VEGGIE_CAB "assets/ngpc/veggie_cabbage.png";
+ASSET sprite SPR_VEGGIE_CORN "assets/ngpc/veggie_corn.png";
+ASSET sprite SPR_CONDOR "assets/ngpc/condor.png";
+ASSET sprite SPR_ICICLE_FORM "assets/ngpc/icicle_form.png";
+ASSET sprite SPR_ICICLE "assets/ngpc/icicle.png";
+ASSET sprite SPR_ICE_SHARD "assets/ngpc/ice_shard.png";
+ASSET sprite SPR_BLOCK_ICE "assets/ngpc/block_ice.png";
+ASSET sprite SPR_BLOCK_HARD "assets/ngpc/block_hard.png";
+ASSET sprite SPR_BLOCK_ROCK "assets/ngpc/block_rock.png";
+ASSET sprite SPR_BLOCK_CONV_L "assets/ngpc/block_conv_l.png";
+ASSET sprite SPR_BLOCK_CONV_R "assets/ngpc/block_conv_r.png";
+ASSET sprite SPR_BLOCK_SLIP "assets/ngpc/block_slip.png";
+ASSET sprite SPR_BLOCK_LEDGE "assets/ngpc/block_ledge.png";
 #else
 ASSET tile TILE_MAIN "assets/snes/tiles.png";
 #if MACONDO_DESKTOP
 ASSET font FONT_MAIN "assets/fonts/default.ttf";
+#elif MACONDO_GBA
+ASSET tiled MAP_MAIN "assets/maps/mountain_gba.json";
+#elif MACONDO_GENESIS
+ASSET tiled MAP_MAIN "assets/maps/mountain_genesis.json";
+#elif MACONDO_PS1 || MACONDO_SATURN || MACONDO_JAGUAR
+ASSET tiled MAP_MAIN "assets/maps/mountain_320.json";
 #else
 ASSET tiled MAP_MAIN "assets/maps/mountain_snes.json";
 #endif

@@ -115,8 +115,9 @@ def build_c128(config, source, pcode, output, run, BuildError):
         ('#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
          if translator.uses_map_overlay else '') +
         '#endif\n' + feature_defines(translator), encoding='ascii')
+    sky = (0, 0, 0) if source.parent.name == 'chess_lite' else SKY_DEFAULT
     (build / 'maco_assets.h').write_text(
-        build_assets(program.assets, source, 'c64', SKY_DEFAULT, 56,
+        build_assets(program.assets, source, 'c64', sky, 56,
                      map_overlay=translator.uses_map_overlay), encoding='ascii')
     native = config.root / 'src/ports/native'
     env = os.environ.copy()

@@ -186,11 +186,11 @@ FUNCTION fire_harpoon() {
     if (h0_st == HARP_OFF) {
 #if PC_COMPACT
         tmp_x = (tmp_x / 16) * 16 + 8;
-        if (tmp_x < 24) {
-            tmp_x = 24;
+        if (tmp_x < 24 + ARENA_OFF_X) {
+            tmp_x = 24 + ARENA_OFF_X;
         }
-        if (tmp_x > 136) {
-            tmp_x = 136;
+        if (tmp_x > 136 + ARENA_OFF_X) {
+            tmp_x = 136 + ARENA_OFF_X;
         }
 #endif
         h0_x = tmp_x;
@@ -240,11 +240,11 @@ FUNCTION gb_draw_rope() {
     }
     if (h0_st > 0) {
         tmp_x = h0_x / 16;
-        if (tmp_x < 1) {
-            tmp_x = 1;
+        if (tmp_x < 1 + ARENA_TILE_X) {
+            tmp_x = 1 + ARENA_TILE_X;
         }
-        if (tmp_x > 8) {
-            tmp_x = 8;
+        if (tmp_x > 8 + ARENA_TILE_X) {
+            tmp_x = 8 + ARENA_TILE_X;
         }
         tmp_n = (h0_top + CAM_OFF_Y) / 16;
         tmp_v = (h0_bot + CAM_OFF_Y) / 16;

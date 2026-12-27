@@ -88,6 +88,7 @@ int tmp2 = 0;
 int tmp3 = 0;
 int tmp4 = 0;
 int tmp5 = 0;
+int free_slots = 0;   // free_entities() scratch
 
 // ---------------------------------------------------------------------------
 // Gameplay modules (01 holds all FUNCTIONs and reserves entity type IDs)

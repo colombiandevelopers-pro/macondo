@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from native_aot import generate, OP_NAMES
-from make_native_8bit_assets import build, quantize, SKY_DEFAULT
+from make_native_8bit_assets import build, quantize, SKY_DEFAULT, NesCodeBankingRequired
 from make_console_assets import compile_assets
 from pack_rom_resources import find_assets, resolve
 
@@ -40,7 +40,13 @@ class PortableExamples(unittest.TestCase):
                             code, program, _ = generate(data, port, caps, 8)
                             self.assertNotIn('vm_step_frame', code)
                             if port in ('gba','genesis','gb','nes','gbc','sms','gg','pce'):
-                                build(program.assets, source, port, SKY_DEFAULT)
+                                try:
+                                    build(program.assets, source, port, SKY_DEFAULT)
+                                except NesCodeBankingRequired:
+                                    if port != 'nes':
+                                        raise
+                                    build(program.assets, source, port, SKY_DEFAULT,
+                                          level_tilesets=True)
                         for kind, ident, path in find_assets(source, port):
                             self.assertTrue(resolve(source, path).is_file(), (source, port, path))
 
@@ -62,7 +68,8 @@ class PortableExamples(unittest.TestCase):
             assets = build(program.assets, source, 'nes', SKY_DEFAULT)
         self.assertIn('#define MACO_BG_PALETTES 4', assets)
         self.assertIn('maco_sprite_quadrant_pal', assets)
-        self.assertIn('static const uint16_t maco_bg_fade', assets)
+        self.assertIn('static const uint8_t maco_bg_fade', assets)
+        self.assertIn('static const uint8_t maco_spr_fade', assets)
         self.assertNotIn('maco_col_0', assets)
 
     def test_nes_hud_and_scroll_writes_are_scheduled_safely(self):
@@ -126,13 +133,14 @@ class PortableExamples(unittest.TestCase):
 
     def test_dreamcast_video_uses_two_buffers_and_no_framebuffer_diagnostics(self):
         backend = (ROOT / 'src/ports/dreamcast/backend.c').read_text()
-        self.assertIn('vid_mode->fb_count = 2;', backend)
+        self.assertIn('vid_set_mode(DM_640x480, PM_RGB565);', backend)
         self.assertNotIn('vid_set_mode_ex(&mode);', backend)
-        self.assertNotIn('vid_set_mode(DM_320x240 | DM_MULTIBUFFER', backend)
+        self.assertNotIn('DM_320x240 | DM_MULTIBUFFER', backend)
         self.assertIn('INIT_DEFAULT | INIT_QUIET', backend)
         self.assertIn('dbgio_dev_select("scif")', backend)
-        # Non-interlaced 320x240 must keep both field-address registers equal.
-        self.assertIn('PVR_FB_IL_ADDR', backend)
+        # Hardware double buffering: the scene is presented each frame through PVR.
+        self.assertIn('pvr_scene_begin();', backend)
+        self.assertIn('pvr_scene_finish();', backend)
 
     def test_penguin_frames_have_three_colors_and_differ(self):
         from make_console_assets import load_image

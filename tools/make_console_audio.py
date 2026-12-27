@@ -687,7 +687,7 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
             'switch', '3ds', 'vita', 'nds', 'ps3',
             'gamecube', 'wii', 'xbox360', 'msdos', 'wasm',
         )
-        endian = '>' if port in ('ps3', 'gamecube', 'wii', 'xbox360') else '<'
+        endian = '>' if port in ('ps3', 'gamecube', 'wii', 'xbox360', 'saturn') else '<'
         blob = bytearray()
         offsets = []
         for asset in assets:

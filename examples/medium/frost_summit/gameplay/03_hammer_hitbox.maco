@@ -70,6 +70,6 @@ ENTITY HammerHitbox {
         }
 
         x = hm_x - ENT_X_OFF;
-        y = hm_y + CAM_Y + CAM_FX_Y;
+        y = hm_y + CAM_Y + CAM_FX_Y + ENT_Y_FIX;
     }
 }

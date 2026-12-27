@@ -76,8 +76,7 @@ CORE_VALUES = {
     'atari800_axlon_shadow': 'disabled',
     'atari800_mapram': 'disabled',
     'atari800_cfg': 'disabled',
-    'bluemsx_msxtype': 'MSX - C-BIOS',
-    'bluemsx_cartmapper': 'Normal',
+    'bluemsx_msxtype': 'MSX',
     'bluemsx_vdp_synctype': '60Hz',
     'bluemsx_ym2413_enable': 'disabled',
     'bluemsx_auto_rewind_cas': 'OFF',
@@ -598,6 +597,14 @@ def main():
     for item in args.core_option:
         key, _, value = item.partition('=')
         CORE_VALUES[key.strip()] = value.strip()
+    rom_path = Path(args.rom)
+    if ('bluemsx' in Path(args.core).name.lower()
+            and rom_path.suffix.lower() in ('.rom', '.mx1')
+            and rom_path.is_file() and rom_path.stat().st_size > 32768
+            and not any(opt.startswith('bluemsx_cartmapper=') for opt in args.core_option)):
+        # blueMSX defaults to the Normal mapper for homebrew not in its database;
+        # Macondo MSX ROMs larger than 32 KiB use the ASCII8 MegaROM layout.
+        CORE_VALUES['bluemsx_cartmapper'] = 'ascii8'
     w, h, nonblack, peak = run(args.core, args.rom, args.frames, args.output, args.system_dir,
                                args.verbose, args.press, args.ram_dump, args.audio_wav,
                                args.frame_delay_ms, args.wait_first_frame, args.save_ram_dump,

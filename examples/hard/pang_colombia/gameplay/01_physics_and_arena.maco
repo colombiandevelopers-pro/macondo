@@ -70,8 +70,8 @@ FUNCTION render_arena_gb() {
     // 1. Clear all 56 playable cells to sky
     tmp_y = 7;
     while (tmp_y <= 13) {
-        tmp_x = 1;
-        while (tmp_x <= 8) {
+        tmp_x = 1 + ARENA_TILE_X;
+        while (tmp_x <= 8 + ARENA_TILE_X) {
             map_set(tmp_x, tmp_y, BG_SKY);
             tmp_x += 1;
         }
@@ -80,80 +80,80 @@ FUNCTION render_arena_gb() {
     // 2. Paint distinctive Colombian landmark motifs for each of the 10 destinations!
     if (current_level == 0) {
         // Cano Cristales: rainbow river stripes + twin clouds
-        map_set(2, 7, BG_CLOUD);
-        map_set(7, 7, BG_CLOUD);
-        map_set(2, 13, BG_WATER);
-        map_set(3, 13, BG_WATER);
-        map_set(4, 13, BG_WATER);
-        map_set(5, 13, BG_WATER);
-        map_set(6, 13, BG_WATER);
-        map_set(7, 13, BG_WATER);
+        map_set(2 + ARENA_TILE_X, 7, BG_CLOUD);
+        map_set(7 + ARENA_TILE_X, 7, BG_CLOUD);
+        map_set(2 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(3 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(4 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(5 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(6 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(7 + ARENA_TILE_X, 13, BG_WATER);
     }
     if (current_level == 1) {
         // Piedra del Penol: tall monolith peak + lake reflection
-        map_set(4, 9, BG_PEAK);
-        map_set(5, 9, BG_PEAK);
-        map_set(2, 13, BG_WATER);
-        map_set(7, 13, BG_WATER);
+        map_set(4 + ARENA_TILE_X, 9, BG_PEAK);
+        map_set(5 + ARENA_TILE_X, 9, BG_PEAK);
+        map_set(2 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(7 + ARENA_TILE_X, 13, BG_WATER);
     }
     if (current_level == 2) {
         // Valle de Cocora: towering wax palms flanking valley
-        map_set(2, 8, BG_PALM);
-        map_set(7, 8, BG_PALM);
-        map_set(2, 9, BG_PEAK);
-        map_set(7, 9, BG_PEAK);
-        map_set(4, 7, BG_CLOUD);
+        map_set(2 + ARENA_TILE_X, 8, BG_PALM);
+        map_set(7 + ARENA_TILE_X, 8, BG_PALM);
+        map_set(2 + ARENA_TILE_X, 9, BG_PEAK);
+        map_set(7 + ARENA_TILE_X, 9, BG_PEAK);
+        map_set(4 + ARENA_TILE_X, 7, BG_CLOUD);
     }
     if (current_level == 3) {
         // Ciudad Amurallada: colonial arches + sea shimmer
-        map_set(3, 12, BG_ARCH);
-        map_set(6, 12, BG_ARCH);
-        map_set(1, 13, BG_WATER);
-        map_set(8, 13, BG_WATER);
+        map_set(3 + ARENA_TILE_X, 12, BG_ARCH);
+        map_set(6 + ARENA_TILE_X, 12, BG_ARCH);
+        map_set(1 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(8 + ARENA_TILE_X, 13, BG_WATER);
     }
     if (current_level == 4) {
         // Desierto de la Tatacoa: eroded mesas
-        map_set(2, 12, BG_MESA);
-        map_set(4, 12, BG_MESA);
-        map_set(7, 12, BG_MESA);
+        map_set(2 + ARENA_TILE_X, 12, BG_MESA);
+        map_set(4 + ARENA_TILE_X, 12, BG_MESA);
+        map_set(7 + ARENA_TILE_X, 12, BG_MESA);
     }
     if (current_level == 5) {
         // Ciudad Perdida: mountain peaks + stone terraces
-        map_set(2, 8, BG_PEAK);
-        map_set(5, 8, BG_PEAK);
-        map_set(4, 12, BG_ARCH);
+        map_set(2 + ARENA_TILE_X, 8, BG_PEAK);
+        map_set(5 + ARENA_TILE_X, 8, BG_PEAK);
+        map_set(4 + ARENA_TILE_X, 12, BG_ARCH);
     }
     if (current_level == 6) {
         // Santuario de Las Lajas: cathedral peaks over water gorge
-        map_set(4, 8, BG_PEAK);
-        map_set(5, 8, BG_PEAK);
-        map_set(3, 13, BG_WATER);
-        map_set(4, 13, BG_WATER);
-        map_set(5, 13, BG_WATER);
-        map_set(6, 13, BG_WATER);
+        map_set(4 + ARENA_TILE_X, 8, BG_PEAK);
+        map_set(5 + ARENA_TILE_X, 8, BG_PEAK);
+        map_set(3 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(4 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(5 + ARENA_TILE_X, 13, BG_WATER);
+        map_set(6 + ARENA_TILE_X, 13, BG_WATER);
     }
     if (current_level == 7) {
         // Punta Gallinas: golden dunes + turquoise sea
-        map_set(2, 12, BG_MESA);
-        map_set(3, 12, BG_MESA);
-        map_set(6, 12, BG_WATER);
-        map_set(7, 12, BG_WATER);
-        map_set(8, 12, BG_WATER);
-        map_set(3, 7, BG_CLOUD);
+        map_set(2 + ARENA_TILE_X, 12, BG_MESA);
+        map_set(3 + ARENA_TILE_X, 12, BG_MESA);
+        map_set(6 + ARENA_TILE_X, 12, BG_WATER);
+        map_set(7 + ARENA_TILE_X, 12, BG_WATER);
+        map_set(8 + ARENA_TILE_X, 12, BG_WATER);
+        map_set(3 + ARENA_TILE_X, 7, BG_CLOUD);
     }
     if (current_level == 8) {
         // Nevado del Ruiz: volcano glacier peaks
-        map_set(3, 7, BG_PEAK);
-        map_set(4, 7, BG_PEAK);
-        map_set(5, 7, BG_PEAK);
-        map_set(6, 7, BG_PEAK);
+        map_set(3 + ARENA_TILE_X, 7, BG_PEAK);
+        map_set(4 + ARENA_TILE_X, 7, BG_PEAK);
+        map_set(5 + ARENA_TILE_X, 7, BG_PEAK);
+        map_set(6 + ARENA_TILE_X, 7, BG_PEAK);
     }
     if (current_level == 9) {
         // Barichara: colonial arches + sunlit clouds
-        map_set(2, 7, BG_CLOUD);
-        map_set(7, 7, BG_CLOUD);
-        map_set(4, 12, BG_ARCH);
-        map_set(5, 12, BG_ARCH);
+        map_set(2 + ARENA_TILE_X, 7, BG_CLOUD);
+        map_set(7 + ARENA_TILE_X, 7, BG_CLOUD);
+        map_set(4 + ARENA_TILE_X, 12, BG_ARCH);
+        map_set(5 + ARENA_TILE_X, 12, BG_ARCH);
     }
     // 3. Overlay solid platforms, ladders, and breakable crystal blocks
     tmp_i = 0;
@@ -166,8 +166,8 @@ FUNCTION render_arena_gb() {
             tmp_j = 0;
             while (tmp_j < tmp_w) {
                 tmp_n = tmp_x + tmp_j;
-                if (tmp_n >= 1) {
-                    if (tmp_n <= 8) {
+                if (tmp_n >= 1 + ARENA_TILE_X) {
+                    if (tmp_n <= 8 + ARENA_TILE_X) {
                         if (tmp_y >= 7) {
                             if (tmp_y <= 13) {
                                 map_set(tmp_n, tmp_y, BG_PLAT);
@@ -181,8 +181,8 @@ FUNCTION render_arena_gb() {
         if (tmp_v == OBJ_BREAK) {
             tmp_x = plat_x[tmp_i] / 16;
             tmp_y = (plat_y[tmp_i] + CAM_OFF_Y) / 16;
-            if (tmp_x >= 1) {
-                if (tmp_x <= 8) {
+            if (tmp_x >= 1 + ARENA_TILE_X) {
+                if (tmp_x <= 8 + ARENA_TILE_X) {
                     if (tmp_y >= 7) {
                         if (tmp_y <= 13) {
                             map_set(tmp_x, tmp_y, BG_BREAK);
@@ -198,8 +198,8 @@ FUNCTION render_arena_gb() {
             tmp_j = 0;
             while (tmp_j < tmp_h) {
                 tmp_n = tmp_y + tmp_j;
-                if (tmp_x >= 1) {
-                    if (tmp_x <= 8) {
+                if (tmp_x >= 1 + ARENA_TILE_X) {
+                    if (tmp_x <= 8 + ARENA_TILE_X) {
                         if (tmp_n >= 7) {
                             if (tmp_n <= 13) {
                                 map_set(tmp_x, tmp_n, BG_LADDER);
@@ -217,10 +217,10 @@ FUNCTION render_arena_gb() {
 #endif
 }
 
-// SNES & Desktop: dynamically draw platforms, ladders, breakable blocks, and ropes
-// using hardware sprites every frame (zero entity pool overhead!).
+// SNES/Desktop/Genesis/Neo Geo/PC Engine: dynamically draw platforms, ladders,
+// breakable blocks, ropes and shield aura with hardware sprites every frame.
 FUNCTION draw_arena_sprites() {
-#if !PC_COMPACT
+#if PC_SPRITE_ARENA
     tmp_i = 0;
     while (tmp_i < MAX_OBJS) {
         tmp_v = plat_t[tmp_i];
@@ -230,6 +230,7 @@ FUNCTION draw_arena_sprites() {
                 tmp_x = plat_x[tmp_i] + tmp_j + 8;
                 tmp_y = plat_y[tmp_i] + 8;
                 call(pack_pos_spr);
+                tmp_y += ARENA_DRAW_Y_ADJ;
                 draw_sprite(SPR_PLAT_SOLID, tmp_x, tmp_y);
                 tmp_j += 16;
             }
@@ -238,6 +239,7 @@ FUNCTION draw_arena_sprites() {
             tmp_x = plat_x[tmp_i] + 8;
             tmp_y = plat_y[tmp_i] + 8;
             call(pack_pos_spr);
+            tmp_y += ARENA_DRAW_Y_ADJ;
             draw_sprite(SPR_BLOCK_BREAK, tmp_x, tmp_y);
         }
         if (tmp_v == OBJ_LADDER) {
@@ -246,6 +248,7 @@ FUNCTION draw_arena_sprites() {
                 tmp_x = plat_x[tmp_i] + 8;
                 tmp_y = plat_y[tmp_i] + tmp_j + 8;
                 call(pack_pos_spr);
+                tmp_y += ARENA_DRAW_Y_ADJ;
                 draw_sprite(SPR_LADDER, tmp_x, tmp_y);
                 tmp_j += 16;
             }
@@ -259,10 +262,12 @@ FUNCTION draw_arena_sprites() {
             tmp_x = h0_x;
             tmp_y = tmp_j;
             call(pack_pos_spr);
+            tmp_y += ARENA_DRAW_Y_ADJ;
             draw_sprite(SPR_HARP_SEG, tmp_x, tmp_y);
             tmp_j += 14;
         }
     }
+#if !PC_COMPACT
     // Draw harpoon 1 rope segments (Double Harpoon!)
     if (h1_st > 0) {
         tmp_j = h1_top + 12;
@@ -270,16 +275,19 @@ FUNCTION draw_arena_sprites() {
             tmp_x = h1_x;
             tmp_y = tmp_j;
             call(pack_pos_spr);
+            tmp_y += ARENA_DRAW_Y_ADJ;
             draw_sprite(SPR_HARP_SEG, tmp_x, tmp_y);
             tmp_j += 14;
         }
     }
+#endif
     // Draw Sombrero Vueltiao shield aura around CatHero
     if (shield_active == 1) {
         if ((frame_tick % 4) < 3) {
             tmp_x = cat_x_fp / 16;
             tmp_y = cat_y_fp / 16;
             call(pack_pos_spr);
+            tmp_y += ARENA_DRAW_Y_ADJ;
             draw_sprite(SPR_SHIELD_AURA, tmp_x, tmp_y);
         }
     }

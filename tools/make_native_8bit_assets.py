@@ -2230,8 +2230,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             lines += ['#ifdef MACO_NES_MMC3', '#pragma rodata-name(pop)', '#endif']
         if port in ('ngpc', 'ngp', 'gb', 'gbc', 'sms', 'gg'):
             sprite_base = len(bg_tiles)
-            if port in ('gb', 'gbc') and (sprite_base & 1):
-                sprite_base += 1  # 8x16 OAM tiles are fetched in aligned pairs
+            if port in ('gb', 'gbc', 'sms', 'gg', 'megaduck', 'duck') and (sprite_base & 1):
+                sprite_base += 1  # 8x16 OAM/SAT tiles are fetched in aligned pairs
             lines.append(f'#define MACO_SPRITE_TILE_BASE {sprite_base}')
     else:
         if port in ('gb', 'gbc'):
@@ -2373,12 +2373,16 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     slot = [0xFF] * (top + 1)
     for n, (ident, _, _) in enumerate(sprite_info):
         slot[ident] = n
+    if port == 'nes':
+        lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(push, "GAMEDATA")', '#endif']
     lines += c_array('uint8_t', 'maco_sprite_slot', slot)
     # Genesis sprite tiles start after a 256-tile background bank, so frame
     # offsets routinely exceed 255; a uint8_t table truncated them and drew
     # wrong sprites (the broken selection box). Keep 8-bit targets narrow.
     lines += c_array('uint16_t' if port in ('ngpc', 'ngp', 'genesis') else 'uint8_t',
                      'maco_sprite_base', [b for _, b, _ in sprite_info])
+    if port == 'nes':
+        lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(pop)', '#endif']
     if port == 'c64':
         lines += c_array('uint8_t', 'maco_sprite_flip_base', c64_flip_base)
     if port in ('vic20', 'plus4'):
@@ -2481,6 +2485,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             # in the fixed RODATA window lets plat_solid answer collision
             # queries without switching the banked map window every probe.
             if level_data is None and map_cells and 1 <= len(unique_maps) <= 2:
+                lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(push, "GAMEDATA")', '#endif']
                 lines.append('#define MACO_NES_SOLID_BITS 1')
                 for image_id, cells in enumerate(unique_maps):
                     rows = max(1, (len(cells) + 39) // 40)
@@ -2492,6 +2497,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                     lines += c_array('uint8_t', f'maco_solid_bits_{image_id}', bits, per_line=16)
                 if len(unique_maps) == 1:
                     lines.append('#define maco_solid_bits_1 maco_solid_bits_0')
+                lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(pop)', '#endif']
         gb_compact = port in ('gb', 'gbc', 'megaduck', 'sms', 'gg')
         compact_maps = (port not in ('nes', 'ngpc') and not pce_banked and not gb_compact)
         if gb_compact:
@@ -2502,7 +2508,16 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                 lines.append(f'static const uint8_t maco_map_widths[{len(map_widths)}] = {{'
                              + ', '.join(str(w) for w in map_widths) + '};')
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
-            lines.append('#define maco_unpack_rom()')
+            unpack_lines = []
+            for image_id in range(len(unique_maps)):
+                if compress_maps and image_id in map_lz:
+                    unpack_lines.append(
+                        f'    maco_lz_expand(maco_map_{image_id}_lz, maco_map_{image_id}_chunks, '
+                        f'MACO_MAP_{image_id}_CHUNKS, maco_map_{image_id});')
+            if unpack_lines:
+                lines += ['static void maco_unpack_rom(void) {', *unpack_lines, '}']
+            else:
+                lines.append('#define maco_unpack_rom()')
         if compact_maps:
             lines.append('#define MACO_COMPACT_MAPS 1')
             ids = map_image_ids or [0]

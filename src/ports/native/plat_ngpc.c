@@ -176,7 +176,9 @@ static void put_cell2(uint8_t col, uint8_t row, uint16_t tile, uint8_t pal)
 
 #if MACO_MAP_OVERLAY
 #define OVERLAY_FIRST_ROW (MACO_CAM_Y / 8)
+#endif
 
+/* Map width helper shared by the overlay and normal scrolling paths. */
 static uint16_t ngpc_map_w(uint8_t level)
 {
 #ifdef MACO_WIDE_MAPS
@@ -187,6 +189,7 @@ static uint16_t ngpc_map_w(uint8_t level)
 #endif
 }
 
+#if MACO_MAP_OVERLAY
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty)
 {
     const uint8_t *cells;

@@ -4,6 +4,43 @@
 #define PC_HAS_OVERLAY (MACO_MAP_OVERLAY || MACONDO_GBA)
 #define PC_FULL_BG     ((MACO_BACKGROUND && !MACONDO_SATURN) || MACONDO_SNES)
 
+// Text layouts match each runtime's coordinate mapper.  GB/GBC/GG share the
+// scaled 160x144 mapper; PCE maps script 320x240 into 32x28 tiles; NES, SMS,
+// SG-1000, ColecoVision and MSX use direct 8x8 text tiles on 256px screens.
+#define PC_TEXT_GB     (MACONDO_GB || MACONDO_GBC || MACONDO_GG)
+#define PC_TEXT_PCE    MACONDO_PCE
+#define PC_TEXT_WIDE   (MACONDO_NES || MACONDO_SMS || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX)
+// 256px-wide compact ports centre the 160px arena at x=48 and use a shifted
+// wide Tiled map (playfield tiles at columns 4..11, walls at 3 and 12).
+#define PC_WIDE_ARENA  (PC_TEXT_WIDE || PC_TEXT_PCE)
+// Ports that draw platforms/ropes with dynamic draw_sprite() instead of map_set overlay.
+#define PC_SPRITE_ARENA (MACONDO_PCE || !PC_COMPACT)
+
+// NES libretro/CRT overscan crops the top 8 scanlines; keep the HUD one row down.
+#if MACONDO_NES
+#define WIDE_HUD_Y 8
+#else
+#define WIDE_HUD_Y 0
+#endif
+
+// Shared destination intro text anchors for the wide 256px/PCE layouts.
+#if PC_TEXT_PCE
+#define INTRO_NAME_X 80
+#define INTRO_NAME_Y 63
+#define INTRO_REG_X  100
+#define INTRO_REG_Y  81
+#elif PC_TEXT_WIDE
+#define INTRO_NAME_X 64
+#define INTRO_NAME_Y 32
+#define INTRO_REG_X  88
+#define INTRO_REG_Y  48
+#else
+#define INTRO_NAME_X 0
+#define INTRO_NAME_Y 0
+#define INTRO_REG_X  0
+#define INTRO_REG_Y  0
+#endif
+
 #define TOTAL_LEVELS        10
 #define STAGE_TIME_START    99
 
@@ -141,12 +178,12 @@
     #define GRAVITY_FP      3
     #define HARP_SPEED      4
     #define ARENA_OFF_X     0
+    #define ARENA_TILE_X    0
     #define ARENA_OFF_Y     0
+    #define ARENA_DRAW_Y_ADJ 0
     #define CAT_START_X     80
 #elif PC_COMPACT
     // Compact 8-bit/GBA targets: strict 8-entity & 64-array-cell budget (61 cells)
-    #define WALL_LEFT       8
-    #define WALL_RIGHT      152
     #define CEIL_Y          24
     #define GROUND_Y        136
     #define CAM_OFF_Y       88
@@ -157,9 +194,29 @@
     #define CAT_SPEED_FP    24
     #define GRAVITY_FP      3
     #define HARP_SPEED      4
-    #define ARENA_OFF_X     0
     #define ARENA_OFF_Y     0
+#if PC_WIDE_ARENA
+    // 256px-wide consoles (NES/SMS/PCE/SG-1000/ColecoVision/MSX): centre the
+    // 160px arcade playfield horizontally, matching the shifted wide map.
+    #define ARENA_OFF_X     48
+    #define ARENA_TILE_X    3
+    #define WALL_LEFT       56
+    #define WALL_RIGHT      200
+    #define CAT_START_X     128
+#if MACONDO_PCE
+    // PCE renders world sprites through the CAM_Y=16 tiled viewport.
+    #define ARENA_DRAW_Y_ADJ 72
+#else
+    #define ARENA_DRAW_Y_ADJ 0
+#endif
+#else
+    #define ARENA_OFF_X     0
+    #define ARENA_TILE_X    0
+    #define WALL_LEFT       8
+    #define WALL_RIGHT      152
     #define CAT_START_X     80
+    #define ARENA_DRAW_Y_ADJ 0
+#endif
 #elif MACONDO_SNES
     // Super Nintendo (256x224): 32 entities, 4 ball sizes, double harpoon, 16 active balls
     #define WALL_LEFT       16
@@ -176,6 +233,8 @@
     #define HARP_SPEED      5
     #define ARENA_OFF_X     0
     #define ARENA_OFF_Y     0
+    #define ARENA_TILE_X    0
+    #define ARENA_DRAW_Y_ADJ 0
     #define CAT_START_X     128
 #else
     // Desktop (320x240): crisp 256x224 colonial frame centered at (32, 8)
@@ -193,6 +252,13 @@
     #define HARP_SPEED      5
     #define ARENA_OFF_X     32
     #define ARENA_OFF_Y     8
+    #define ARENA_TILE_X    0
+#if MACONDO_GENESIS
+    // Genesis CAM_Y=16 shifts the Tiled map/entities up; match dynamic arena sprites.
+    #define ARENA_DRAW_Y_ADJ -16
+#else
+    #define ARENA_DRAW_Y_ADJ 0
+#endif
     #define CAT_START_X     160
 #endif
 
@@ -222,7 +288,39 @@
     ASSET sprite SPR_PWR_SHIELD "assets/gb/pwr_shield.png";
 #elif PC_COMPACT
     ASSET tile   TILE_PANG      "assets/ngpc/pang_tiles.png";
+#if PC_WIDE_ARENA
+    ASSET tiled  MAP_ARENA      "assets/maps/arena_wide.json";
+#else
     ASSET tiled  MAP_ARENA      "assets/maps/arena_ngpc.json";
+#endif
+#if MACONDO_PCE
+    // PCE draws the dynamic arena platforms and harpoon rope with hardware
+    // sprites; the desktop sprite set shares the unified 15-colour palette.
+    ASSET sprite SPR_CAT_WALK_0 "assets/desktop/cat_walk_0.png";
+    ASSET sprite SPR_CAT_WALK_1 "assets/desktop/cat_walk_1.png";
+    ASSET sprite SPR_CAT_WALK_2 "assets/desktop/cat_walk_2.png";
+    ASSET sprite SPR_CAT_WALK_3 "assets/desktop/cat_walk_3.png";
+    ASSET sprite SPR_CAT_SHOOT  "assets/desktop/cat_shoot.png";
+    ASSET sprite SPR_CAT_CLIMB_0 "assets/desktop/cat_climb_0.png";
+    ASSET sprite SPR_CAT_CLIMB_1 "assets/desktop/cat_climb_1.png";
+    ASSET sprite SPR_CAT_CHEER  "assets/desktop/cat_cheer.png";
+    ASSET sprite SPR_CAT_HURT   "assets/desktop/cat_hurt.png";
+    ASSET sprite SPR_HARP_TIP   "assets/desktop/harpoon_tip.png";
+    ASSET sprite SPR_HARP_SEG   "assets/desktop/harpoon_seg.png";
+    ASSET sprite SPR_HARP_HOOK  "assets/desktop/harpoon_hook.png";
+    ASSET sprite SPR_BALL_LG    "assets/desktop/ball_lg.png";
+    ASSET sprite SPR_BALL_MD    "assets/desktop/ball_md.png";
+    ASSET sprite SPR_BALL_SM    "assets/desktop/ball_sm.png";
+    ASSET sprite SPR_BALL_POP   "assets/desktop/ball_pop.png";
+    ASSET sprite SPR_PWR_DOUBLE "assets/desktop/pwr_double.png";
+    ASSET sprite SPR_PWR_HOOK   "assets/desktop/pwr_hook.png";
+    ASSET sprite SPR_PWR_CLOCK  "assets/desktop/pwr_clock.png";
+    ASSET sprite SPR_PWR_SHIELD "assets/desktop/pwr_shield.png";
+    ASSET sprite SPR_PLAT_SOLID "assets/desktop/plat_solid.png";
+    ASSET sprite SPR_BLOCK_BREAK "assets/desktop/block_break.png";
+    ASSET sprite SPR_LADDER     "assets/desktop/ladder.png";
+    ASSET sprite SPR_SHIELD_AURA "assets/desktop/shield_aura.png";
+#else
     ASSET sprite SPR_CAT_WALK_0 "assets/ngpc/cat_walk_0.png";
     ASSET sprite SPR_CAT_WALK_1 "assets/ngpc/cat_walk_1.png";
 #if !MACO_SMS_GG
@@ -247,6 +345,7 @@
     ASSET sprite SPR_PWR_HOOK   "assets/ngpc/pwr_hook.png";
     ASSET sprite SPR_PWR_CLOCK  "assets/ngpc/pwr_clock.png";
     ASSET sprite SPR_PWR_SHIELD "assets/ngpc/pwr_shield.png";
+#endif
 #elif MACONDO_SNES
     // SNES: 4 regional 256x224 BG2 scenes (engine MAX_BACKGROUNDS=4) + 25 shared 15-color sprites
     ASSET sprite BG_REG_WATER   "assets/snes/bg_reg_water.png";
@@ -293,13 +392,10 @@
     ASSET sprite BG_COL_09      "assets/desktop/bg_09_nevado_ruiz.png";
     ASSET sprite BG_COL_10      "assets/desktop/bg_10_barichara.png";
 #else
-    // Non-background 16/32-bit targets (Genesis, Sega 32X, Neo Geo, Jaguar, Saturn)
+    // Non-background 16/32-bit targets (Genesis, Sega 32X, Neo Geo, Jaguar, Saturn):
+    // the 40x15 map already frames the 320x240 playfield (walls at x=48..272).
     ASSET tile   TILE_PANG      "assets/ngpc/pang_tiles.png";
-#if MACONDO_SATURN
     ASSET tiled  MAP_ARENA      "assets/maps/arena_saturn.json";
-#else
-    ASSET tiled  MAP_ARENA      "assets/maps/arena_ngpc.json";
-#endif
 #endif
     ASSET sprite SPR_CAT_WALK_0 "assets/desktop/cat_walk_0.png";
     ASSET sprite SPR_CAT_WALK_1 "assets/desktop/cat_walk_1.png";

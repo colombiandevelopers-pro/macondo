@@ -16,6 +16,7 @@ int stage_timer = 99;
 int frame_tick = 0;
 int game_state = STATE_MENU;
 int state_timer = 0;
+int state_frame = 0;
 
 // Combat, weapons, and power-up timers
 int active_balls = 0;

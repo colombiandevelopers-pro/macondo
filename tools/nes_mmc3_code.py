@@ -353,7 +353,9 @@ def build_code_banked(config, source, pcode, staged, build_directory):
              config.root, env, 'NES code banking: assembly failed')
         sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
         # Link-time RAM also holds ~90 bytes from crt0/support/library BSS.
-        if static_locals and sizes.get('DATA', 0) + sizes.get('BSS', 0) + 90 > 0x480:
+        # BSS lives in MMC3 PRG-RAM ($6000-$7FFF) for this profile, so only
+        # DATA competes with the internal RAM / stack reservation.
+        if static_locals and sizes.get('DATA', 0) + 90 > 0x480:
             static_locals = False
             continue
         break
@@ -379,7 +381,10 @@ def build_code_banked(config, source, pcode, staged, build_directory):
             if fn_name not in called_from_function:
                 continue
             size = sizes.get(f'E_{fn_name}', 0)
-            if 0 < size <= pin_budget:
+            # Pin only small helpers. Moving a large script function into
+            # the 16 KiB fixed bank can overflow it and forces whole event
+            # bodies out of their R7 bank for little call-overhead benefit.
+            if 0 < size <= min(pin_budget, 256):
                 candidates.append((size, fn_name))
     pinned = set()
     used = 0

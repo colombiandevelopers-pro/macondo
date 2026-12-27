@@ -1,6 +1,6 @@
 # Crimson Alley
 
-Original 2.5D belt-scrolling street beat 'em up inspired by **Double Dragon (NES)**, built for **Macondo Game Engine** (Game Boy, Neo Geo Pocket Color, Super Nintendo and Desktop P-code).
+Original 2.5D belt-scrolling street beat 'em up inspired by **Double Dragon (NES)**, built for **Macondo Game Engine** (Game Boy, Game Boy Color, NES, Master System, Game Gear, PC Engine, SG-1000, ColecoVision, MSX, Neo Geo Pocket Color, Super Nintendo and Desktop P-code).
 
 ## Gameplay
 
@@ -12,10 +12,11 @@ Original 2.5D belt-scrolling street beat 'em up inspired by **Double Dragon (NES
 
 ## Hardware Budgets
 
-- **Simultaneous Entities:** Maximum 8 active entities on `gb` and `ngpc` (`WaveDirector`, `Player`, up to 2 `Enemy` actors, up to 2 `WeaponItem` pickups/projectiles, and up to 2 `AttackHitbox` sparks/hitboxes); up to 4 simultaneous `Enemy` actors on `snes`/desktop.
-- **Engine type reservation:** `WaveDirector` is type 0 (camera anchor); dummy `SlotEnemy`/`SlotItem` reserve engine types 1 and 2 so the legacy platform auto-pacer never moves the player or game actors. Real actors use types 3+.
-- **Static Arrays:** `wave_data[32]` + `wave_lock_x[4]` = 36 cells (within the 64-cell 8-bit AOT limit); 60 total variables including arrays (within the 64-variable limit).
-- **Graphics & Audio:** 16x16 sprites (2bpp 3-color + transparent on GB/NGPC, 4bpp on SNES/Desktop), 40x15 Tiled alley map, `.m8t` tone SFX/music (synthesized to BRR on SNES, PCM WAV on desktop).
+- **Simultaneous Entities:** Maximum 8 active entities on every 8-bit target (1 `WaveDirector`, 1 `Player`, up to 2 `Enemy` actors, up to 2 `WeaponItem` pickups/projectiles, and at most 1 `AttackHitbox` hitbox + 1 impact spark). All spawns check `free_entities()` and roll back counters if the pool is full. Up to 4 simultaneous `Enemy` actors on `snes`/desktop.
+- **Engine type mapping:** `WaveDirector` is type 0 (camera anchor); `SlotEnemy`/`SlotItem` blueprints keep engine types 1 and 2 reserved (they are not spawned, leaving all 6 remaining slots available on 8-bit targets). Real actors use types 3+.
+- **Static Arrays:** `wave_data[32]` + `wave_lock_x[4]` = 36 cells (within the 64-cell 8-bit AOT limit); 61 total variables including arrays (within the 64-variable limit).
+- **Graphics & Audio:** 16x16 sprites (GB 4-shade monochrome, 4bpp color on GBC/GG/SMS/PCE/NGPC and on NES/SNES/Desktop; bright single-colour silhouettes on the TMS9918 family). Each 8-bit target gets a camera-aligned 40x15 Tiled alley map (rows selected for its `MACO_CAM_Y`: 160x144 GB/GBC/GG, 160x152 NGPC, 256x192 SMS/SG-1000/ColecoVision/MSX, 256x224 PCE, 256x240 NES). 8-bit targets use one `.m8t` SFX + one `.m8t` music asset; SNES uses the full tone set, Desktop PCM WAVs.
+- **HUD & text:** Compact HUD (HP/SC/LF + weapon + GO) uses at most 8 text draws so it fits the NES and TMS9918 8-entry queues. NES draws its HUD on fixed row 1 only (row-1 col 31 stays free for the sprite-0 split).
 - **Persistence:** High score saved via `save_var(high_score)` / `restore_var(high_score)`.
 
 ## Controls
@@ -37,10 +38,16 @@ Original 2.5D belt-scrolling street beat 'em up inspired by **Double Dragon (NES
 ## Compilation
 
 ```powershell
-# Game Boy
+# 8-bit targets
 .\macoc.exe --port gb examples/medium/crimson_alley/main.maco build/exports/crimson_alley.gb
-
-# Neo Geo Pocket Color
+.\macoc.exe --port gbc examples/medium/crimson_alley/main.maco build/exports/crimson_alley.gbc
+.\macoc.exe --port nes examples/medium/crimson_alley/main.maco build/exports/crimson_alley.nes
+.\macoc.exe --port sms examples/medium/crimson_alley/main.maco build/exports/crimson_alley.sms
+.\macoc.exe --port gg examples/medium/crimson_alley/main.maco build/exports/crimson_alley.gg
+.\macoc.exe --port pce examples/medium/crimson_alley/main.maco build/exports/crimson_alley.pce
+.\macoc.exe --port sg1000 examples/medium/crimson_alley/main.maco build/exports/crimson_alley.sg
+.\macoc.exe --port coleco examples/medium/crimson_alley/main.maco build/exports/crimson_alley.col
+.\macoc.exe --port msx examples/medium/crimson_alley/main.maco build/exports/crimson_alley.rom
 .\macoc.exe --port ngpc examples/medium/crimson_alley/main.maco build/exports/crimson_alley.ngc
 
 # Super Nintendo
@@ -49,3 +56,5 @@ Original 2.5D belt-scrolling street beat 'em up inspired by **Double Dragon (NES
 # Desktop P-code
 .\macoc.exe examples/medium/crimson_alley/main.maco examples/medium/crimson_alley/main.pcode
 ```
+
+> SG-1000/ColecoVision/MSX use the TMS9918 native runtime (256x192, direct-pixel 32x24 text, top 8 rows reserved for HUD/title text); SG-1000/ColecoVision builds may use automatic Sega Mapper/MegaCart banking when they exceed 32 KiB. On SMS/Coleco/SG-1000/MSX controllers there is no dedicated Start button: button 1 / fire starts the game (and the MSX runtime also maps fire 1 to Start).

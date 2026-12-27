@@ -95,6 +95,39 @@ SNES_TILE = {
     'S': (96, 104, 120),
 }
 
+# Shared 4bpp palette for GBC/GG/NES/SMS/PCE.  Every 8x8 quadrant uses at
+# most three opaque colours (K/H/accent), satisfying the NES/GBC per-tile
+# colour limits during conversion.
+COLOR_SPRITE = NGPC_SPRITE
+COLOR_TILE = {
+    'K': (16, 16, 24),
+    'D': (56, 56, 72),
+    'L': (136, 144, 160),
+    'H': (240, 240, 232),
+    'R': (168, 44, 48),
+    'B': (24, 32, 72),
+    'Y': (248, 208, 64),
+    'S': (104, 112, 128),
+}
+
+# Bright sprite palette for TMS9918 (SG-1000/Coleco/MSX): a TMS9918 16x16
+# sprite has a single foreground colour, so make the dominant opaque colour a
+# bright, visible one instead of the dark outline.
+TMS_SPRITE = {
+    ' ': None,
+    'K': (255, 255, 255, 255),
+    'H': (255, 255, 255, 255),
+    'B': (66, 235, 245, 255),
+    'R': (255, 121, 120, 255),
+    'P': (201, 91, 186, 255),
+    'O': (230, 206, 128, 255),
+    'Y': (230, 206, 128, 255),
+    'S': (204, 204, 204, 255),
+    'D': (66, 235, 245, 255),
+    'L': (230, 206, 128, 255),
+}
+TMS_TILE = NGPC_TILE
+
 DESKTOP_SPRITE = SNES_SPRITE
 DESKTOP_TILE = {
     'K': (14, 14, 22),
@@ -805,6 +838,16 @@ def build_alley_map(platform: str) -> list[int]:
     """40x15 Tiled map (640x240) tailored to each platform's camera viewport."""
     w, h = 40, 15
     data = []
+    # GB/GBC/GG and NGPC keep their original hand-tuned visible row bands;
+    # the 256-wide cameras use a shared facade generator matched to CAM_Y.
+    if platform in ('gb', 'gbc', 'gg'):
+        mode = 'gb'
+    elif platform == 'ngpc':
+        mode = 'ngpc'
+    elif platform in ('sms', 'sg1000', 'coleco', 'msx'):
+        mode = 'top3'
+    else:
+        mode = 'full'
     for y in range(h):
         for x in range(w):
             # GIDs: 1=Sky, 2=Roof, 3=Brick, 4=Window, 5=Neon,
@@ -813,8 +856,8 @@ def build_alley_map(platform: str) -> list[int]:
                 gid = 8  # Sidewalk curb
             elif y >= 11:
                 gid = 10 if (y == 13 and (x % 3 != 0)) else 9
-            elif platform == 'gb':
-                # GB camera shows rows 6..14 (MACO_CAM_Y = 96)
+            elif mode == 'gb':
+                # GB/GBC/GG camera shows rows 6..14 (MACO_CAM_Y = 96)
                 if y < 6:
                     gid = 1
                 elif y == 6:
@@ -835,7 +878,7 @@ def build_alley_map(platform: str) -> list[int]:
                         gid = 3
                 else:
                     gid = 3
-            elif platform == 'ngpc':
+            elif mode == 'ngpc':
                 # NGPC camera shows rows 5..14 (MACO_CAM_Y = 88)
                 if y < 5:
                     gid = 1
@@ -857,8 +900,27 @@ def build_alley_map(platform: str) -> list[int]:
                         gid = 3
                 else:
                     gid = 3
+            elif mode == 'top3':
+                # SMS/TMS9918 (MACO_CAM_Y = 48): rows 3..14 are the visible
+                # playfield window (TMS additionally masks its top HUD band).
+                if y < 3:
+                    gid = 1
+                elif y == 3:
+                    gid = 1 if (x % 9 in (0, 8)) else 2
+                else:
+                    dy = y - 3
+                    if dy == 1 and x % 10 in (2, 3):
+                        gid = 5  # Neon sign
+                    elif x % 7 == 4:
+                        gid = 7  # Fire escape
+                    elif dy >= 2 and x % 7 == 2:
+                        gid = 6  # Shutter door
+                    elif x % 5 in (1, 3):
+                        gid = 4  # Lit window
+                    else:
+                        gid = 3
             else:
-                # SNES & Desktop show full 40x15 (MACO_CAM_Y = 0)
+                # SNES/Desktop/PCE/NES show the full 40x15 (rows 0..14).
                 if y < 3:
                     gid = 1  # Starry night sky
                 elif y == 3:
@@ -886,18 +948,23 @@ def build_alley_map(platform: str) -> list[int]:
             data.append(gid)
     return data
 
-
 def main() -> None:
     assets_dir = HERE / 'assets'
     maps_dir = HERE / 'assets' / 'maps'
     config_dir = HERE / 'config'
 
-    for plat, spr_pal, tile_pal in [
+    # Shared source directories: GB keeps monochrome art, NGPC its palette,
+    # 8bit serves GBC/GG/NES/SMS/PCE, tms serves SG-1000/Coleco/MSX.  Each
+    # converter quantizes the shared art to the real hardware palette/limits.
+    asset_sets = [
         ('gb', GB_SPRITE, GB_TILE),
         ('ngpc', NGPC_SPRITE, NGPC_TILE),
+        ('8bit', COLOR_SPRITE, COLOR_TILE),
+        ('tms', TMS_SPRITE, TMS_TILE),
         ('snes', SNES_SPRITE, SNES_TILE),
         ('desktop', DESKTOP_SPRITE, DESKTOP_TILE),
-    ]:
+    ]
+    for plat, spr_pal, tile_pal in asset_sets:
         pdir = assets_dir / plat
         for name, rows in SPRITES.items():
             if plat == 'snes':
@@ -911,20 +978,25 @@ def main() -> None:
                 sprite_png(pdir / f'{name}.png', rows, spr_pal)
         tile_sheet(pdir / 'tiles.png', TILES, tile_pal)
 
-        if plat != 'desktop':
-            tsj_name = f'tiles_{plat}.tsj'
-            tileset_json(
-                maps_dir / tsj_name,
-                f'crimson_alley_{plat}',
-                f'../{plat}/tiles.png',
-                len(TILES),
-                solid_ids=(),
-            )
-            tiled_map(
-                maps_dir / f'level_1_{plat}.json',
-                build_alley_map(plat),
-                tsj_name,
-            )
+    map_asset_dir = {
+        'gb': 'gb', 'ngpc': 'ngpc', 'snes': 'snes',
+        'gbc': '8bit', 'gg': '8bit', 'nes': '8bit', 'sms': '8bit', 'pce': '8bit',
+        'sg1000': 'tms', 'coleco': 'tms', 'msx': 'tms',
+    }
+    for plat, asset_dir in map_asset_dir.items():
+        tsj_name = f'tiles_{plat}.tsj'
+        tileset_json(
+            maps_dir / tsj_name,
+            f'crimson_alley_{plat}',
+            f'../{asset_dir}/tiles.png',
+            len(TILES),
+            solid_ids=(),
+        )
+        tiled_map(
+            maps_dir / f'level_1_{plat}.json',
+            build_alley_map(plat),
+            tsj_name,
+        )
 
     # Desktop script map (map_create + map_set)
     desktop_lines = [
@@ -971,7 +1043,7 @@ def main() -> None:
     for m8t_name in ('sfx_hit', 'sfx_kick', 'sfx_ko', 'sfx_pickup', 'sfx_go', 'music_alley'):
         render_wav(assets_dir / f'{m8t_name}.m8t', assets_dir / 'desktop' / f'{m8t_name}.wav')
 
-    print('Generated Crimson Alley assets for gb, ngpc, snes, desktop.')
+    print('Generated Crimson Alley assets for gb, ngpc, 8bit, tms, snes and desktop.')
 
 
 if __name__ == '__main__':

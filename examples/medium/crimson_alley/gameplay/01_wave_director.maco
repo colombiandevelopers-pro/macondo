@@ -44,17 +44,11 @@ FUNCTION add_score_and_xp() {
 }
 
 FUNCTION init_waves() {
-#if MACONDO_GB || MACONDO_NGPC
+    // Divide the reachable camera range into four evenly spaced ambush locks.
     wave_lock_x[0] = 0;
-    wave_lock_x[1] = 160;
-    wave_lock_x[2] = 320;
+    wave_lock_x[1] = MAX_SCROLL / 3;
+    wave_lock_x[2] = (MAX_SCROLL / 3) * 2;
     wave_lock_x[3] = MAX_SCROLL;
-#else
-    wave_lock_x[0] = 0;
-    wave_lock_x[1] = 104;
-    wave_lock_x[2] = 208;
-    wave_lock_x[3] = MAX_SCROLL;
-#endif
 
     // Wave 0: 2 Williams (one carries a baseball bat)
     wave_data[0] = 2;
@@ -149,27 +143,28 @@ FUNCTION reset_game_state() {
 }
 
 FUNCTION spawn_next_wave_enemy() {
-    tmp1 = (current_wave << 3) + 1 + (wave_spawn_idx << 1);
-    if (wave_spawn_idx >= 3) {
-        sp_enemy_type = wave_data[(current_wave << 3) + 7];
-        sp_enemy_wpn = WPN_NONE;
-    } else {
+    if (wave_spawn_idx < wave_data[current_wave << 3]) {
+        tmp1 = (current_wave << 3) + 1 + (wave_spawn_idx << 1);
         sp_enemy_type = wave_data[tmp1];
         sp_enemy_wpn = wave_data[tmp1 + 1];
-    }
-    sp_enemy_slot = wave_spawn_idx & 3;
+        sp_enemy_slot = wave_spawn_idx & 3;
 
-    if ((wave_spawn_idx & 1) == 0) {
-        tmp2 = cam_x + VIEW_W - 12;
-    } else {
-        tmp2 = cam_x + 12;
-    }
-    tmp3 = LANE_MIN_Y + 16 + ((wave_spawn_idx & 1) << 4);
+        if ((wave_spawn_idx & 1) == 0) {
+            tmp2 = cam_x + VIEW_W - 12;
+        } else {
+            tmp2 = cam_x + 12;
+        }
+        tmp3 = LANE_MIN_Y + 16 + ((wave_spawn_idx & 1) << 4);
 
-    enemies_alive += 1;
-    wave_remaining -= 1;
-    wave_spawn_idx += 1;
-    spawn(Enemy, tmp2, tmp3);
+        // Only update counters when a slot was actually available.
+        free_entities(free_slots);
+        if (free_slots > 0) {
+            spawn(Enemy, tmp2, tmp3);
+            enemies_alive += 1;
+            wave_remaining -= 1;
+            wave_spawn_idx += 1;
+        }
+    }
 }
 
 // Dummy blueprints reserving engine entity types 1 and 2.
@@ -207,9 +202,9 @@ ENTITY WaveDirector {
             draw_text("STREET BRAWLER", TXT_SUB_X, TXT_SUB_Y);
             draw_text("HI", TXT_HI_X, TXT_HI_Y);
             draw_var(high_score, TXT_HI_X + TXT_HI_VX, TXT_HI_Y);
-            if ((frame & 31) < 20) {
-                draw_text("PRESS ENTER TO START", TXT_PROMPT_X, TXT_PROMPT_Y);
-            }
+            // Keep the prompt/hud draw list stable: full text-list churn forces
+            // the TMS9918 port to repaint the whole name table every change.
+            draw_text("PRESS ENTER TO START", TXT_PROMPT_X, TXT_PROMPT_Y);
             if (key_pressed(BUTTON_START)) {
                 call(reset_game_state);
                 game_state = STATE_PLAY;
@@ -279,35 +274,35 @@ ENTITY WaveDirector {
                 // Spawn dropped weapons / healing items requested by enemies
                 if (drop_wpn_type != 0) {
                     if (weapons_alive < MAX_WEAPONS) {
-                        pickup_req = 0;
-                        weapons_alive += 1;
-                        spawn(WeaponItem, drop_wpn_x, drop_wpn_y);
-                        drop_wpn_type = 0;
+                        free_entities(free_slots);
+                        if (free_slots > 0) {
+                            pickup_req = 0;
+                            weapons_alive += 1;
+                            spawn(WeaponItem, drop_wpn_x, drop_wpn_y);
+                            drop_wpn_type = 0;
+                        }
                     }
                 }
 
-                // HUD
+                // Compact HUD: 6 base draws + weapon + GO = 8 max, which fits
+                // the 8-entry text queues of NES and TMS9918 runtimes.
                 draw_text("HP", HUD_HP_X, HUD_Y1);
                 draw_var(player_hp, HUD_HP_VX, HUD_Y1);
-                draw_text("LV", HUD_LV_X, HUD_Y1);
-                draw_var(tech_level, HUD_LV_VX, HUD_Y1);
                 draw_text("SC", HUD_SC_X, HUD_Y1);
                 draw_var(score, HUD_SC_VX, HUD_Y1);
-                draw_text("LF", HUD_HP_X, HUD_Y2);
-                draw_var(lives, HUD_HP_VX, HUD_Y2);
+                draw_text("LF", HUD_LF_X, HUD_Y2);
+                draw_var(lives, HUD_LF_VX, HUD_Y2);
                 if (player_weapon == WPN_BAT) {
-                    draw_text("BAT", HUD_LV_X, HUD_Y2);
+                    draw_text("BAT", HUD_WPN_X, HUD_Y2);
                 } else {
                     if (player_weapon == WPN_KNIFE) {
-                        draw_text("KNIFE", HUD_LV_X, HUD_Y2);
+                        draw_text("KNIFE", HUD_WPN_X, HUD_Y2);
                     }
                 }
 
                 if (go_timer > 0) {
                     go_timer -= 1;
-                    if ((go_timer & 15) < 10) {
-                        draw_text("GO ->", HUD_GO_X, HUD_GO_Y);
-                    }
+                    draw_text("GO ->", HUD_GO_X, HUD_GO_Y);
                 }
 
                 x = cam_x + CAM_CENTER_X;
@@ -323,9 +318,7 @@ ENTITY WaveDirector {
                 draw_var(score, TXT_HI_X + TXT_SCORE_VX, TXT_SUB_Y);
                 draw_text("HI", TXT_HI_X, TXT_HI_Y);
                 draw_var(high_score, TXT_HI_X + TXT_HI_VX, TXT_HI_Y);
-                if ((frame & 31) < 20) {
-                    draw_text("PRESS ENTER", TXT_PROMPT_X, TXT_PROMPT_Y);
-                }
+                draw_text("PRESS ENTER", TXT_PROMPT_X, TXT_PROMPT_Y);
                 if (key_pressed(BUTTON_START)) {
                     fade_out(10);
                     destroy_entities(Player);

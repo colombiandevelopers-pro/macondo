@@ -1381,9 +1381,14 @@ def generate(data, port, caps, max_entities, extra_header='', max_array_cells=40
             v = (int(round(value * 100)) + 32768) % 65536 - 32768
             lines.append(f'int16_t maco_v{ident} = {v}; /* {name} (x100) */')
     if port == 'nes':
-        # Text literals are read-only and never modify the R6 code bank; keeping
-        # them in the fixed RODATA window frees space for the generated events.
-        lines.append('#pragma rodata-name(push, "RODATA")')
+        # Text literals are read-only. NROM/data-only MMC3 builds keep them in
+        # the fixed RODATA window; code-banked builds move them to the always
+        # mapped GAMEDATA window so the fixed bank keeps room for resident code.
+        lines += ['#ifdef MACO_NES_CODE_BANKING',
+                  '#pragma rodata-name(push, "GAMEDATA")',
+                  '#else',
+                  '#pragma rodata-name(push, "RODATA")',
+                  '#endif']
     for index, (_, text) in enumerate(program.texts):
         safe = text.replace('\\', '\\\\').replace('"', '\\"')
         lines.append(f'static const char {far}maco_text_{index}[] = "{safe}";')

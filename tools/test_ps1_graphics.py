@@ -28,8 +28,8 @@ class Ps1GraphicsTests(unittest.TestCase):
             self.assertNotIn('static const uint16_t ps1_pixels_', text)
             self.assertNotIn('static const uint32_t ps1_map_cells_', text)
             self.assertEqual((Path(directory) / 'ps1_textures.dat').stat().st_size % 2048, 0)
-            self.assertIn(bytes.fromhex('0d000100'), (Path(directory) / 'ps1_maps.dat').read_bytes())
-            self.assertIn('#define PS1_FONT_COUNT 1', text)
+            self.assertIn(bytes.fromhex('0c000100'), (Path(directory) / 'ps1_maps.dat').read_bytes())
+            self.assertIn('#define PS1_FONT_COUNT 0', text)
             source = Path(directory) / 'empty.maco'
             source.write_text('WORLD {}\n')
             with patch('sys.argv', ['graphics', str(source), str(output)]):

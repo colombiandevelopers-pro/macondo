@@ -26,7 +26,7 @@ EXTERNAL_ASSET_PORTS = (
     *HOSTED_EXTERNAL_PORTS,
     *FREESTANDING_CD_EXTERNAL_PORTS,
 )
-BIG_ENDIAN_EXTERNAL_PORTS = ('ps3', '3do', 'pippin', 'gamecube', 'wii', 'xbox360', 'cdi', 'cd32')
+BIG_ENDIAN_EXTERNAL_PORTS = ('ps3', '3do', 'pippin', 'gamecube', 'wii', 'xbox360', 'cdi', 'cd32', 'saturn')
 _RGB565_MAP_PORTS = (
     'android', 'portmaster', 'xbox', 'switch', '3ds', 'vita',
     'gamecube', 'wii', 'xbox360', 'msdos', 'wasm',

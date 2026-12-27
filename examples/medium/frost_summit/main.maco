@@ -2,7 +2,8 @@
 #if !MACO_NANO && !MACO_DIRECT_ASM
 // ============================================================================
 // FROST SUMMIT - Authentic Ice Climber Tribute for Macondo Game Engine
-// Targets: Desktop (256x240), Game Boy (gb), Neo Geo Pocket Color (ngpc), SNES
+// Targets: Desktop (256x240), Game Boy (gb), Neo Geo Pocket Color (ngpc),
+// GBA (240x160), PlayStation / Saturn / Jaguar (320x240), Genesis and SNES
 // ============================================================================
 
 #include "config/platform_assets.maco"
@@ -205,8 +206,16 @@ ENTITY GameDirector {
             call(get_mountain_veggie_info);
 #if !USE_TILE_OVERLAY
             draw_sprite(SPR_CONDOR, PLAY_MID_X - ENT_X_OFF + ((frame & 31) - 16), 26);
+#if MACONDO_PCE
+            draw_sprite(SPR_CLIMBER_IDLE, PLAY_MID_X - 26 - ENT_X_OFF, 168);
+            draw_sprite(tmp_b, PLAY_MID_X + 26 - ENT_X_OFF, 168);
+#elif MACONDO_PS1 || MACONDO_SATURN || MACONDO_JAGUAR
+            draw_sprite(SPR_CLIMBER_IDLE, PLAY_MID_X - 26 - ENT_X_OFF, 152);
+            draw_sprite(tmp_b, PLAY_MID_X + 26 - ENT_X_OFF, 152);
+#else
             draw_sprite(SPR_CLIMBER_IDLE, PLAY_MID_X - 26 - ENT_X_OFF, 118);
             draw_sprite(tmp_b, PLAY_MID_X + 26 - ENT_X_OFF, 118);
+#endif
 #endif
 
             draw_text("FROST SUMMIT", TX_TITLE, TY_1);
@@ -216,7 +225,11 @@ ENTITY GameDirector {
             draw_text("MOUNTAIN", TX_MID, TY_3);
             draw_var(select_mtn, TX_VAL, TY_3);
 
+#if MACONDO_GB || MACONDO_GBC || MACONDO_GG || MACONDO_NGPC
+            draw_text("L/R MTN  UP/B JUMP", TX_HINT, TY_4);
+#else
             draw_text("L/R MTN   UP/B JUMP", TX_HINT, TY_4);
+#endif
             draw_text("A/Z MALLET", TX_TITLE, TY_5);
 
             if ((frame & 16) == 0) {
@@ -249,20 +262,71 @@ ENTITY GameDirector {
             draw_var(lives, 220, 4);
 #elif MACONDO_SNES
             draw_text("SC", 8, 4);
+            draw_var(score, 24, 4);
+            draw_text("MT", 80, 4);
+            draw_var(mountain_num, 104, 4);
+            draw_text("FL", 144, 4);
+            draw_var(max_floor_reached, 168, 4);
+            draw_text("LV", 208, 4);
+            draw_var(lives, 224, 4);
+#elif MACONDO_GBA
+            draw_text("SC", 8, 4);
             draw_var(score, 32, 4);
-            draw_text("MT", 112, 4);
-            draw_var(mountain_num, 136, 4);
-            draw_text("FL", 180, 4);
-            draw_var(max_floor_reached, 204, 4);
-            draw_text("LV", 252, 4);
-            draw_var(lives, 276, 4);
-#elif MACONDO_GB
+            draw_text("MT", 107, 4);
+            draw_var(mountain_num, 139, 4);
+            draw_text("LV", 224, 4);
+            draw_var(lives, 246, 4);
+#elif MACONDO_PS1 || MACONDO_SATURN || MACONDO_JAGUAR
+            /* y=8 keeps the Saturn HUD inside the standard 224-line overscan crop. */
+            draw_text("SC", 8, 8);
+            draw_var(score, 32, 8);
+            draw_text("MT", 96, 8);
+            draw_var(mountain_num, 120, 8);
+            draw_text("FL", 184, 8);
+            draw_var(max_floor_reached, 208, 8);
+            draw_text("LV", 264, 8);
+            draw_var(lives, 288, 8);
+#elif MACONDO_GENESIS
+            draw_text("SC", 8, 4);
+            draw_var(score, 32, 4);
+            draw_text("MT", 96, 4);
+            draw_var(mountain_num, 120, 4);
+            draw_text("FL", 184, 4);
+            draw_var(max_floor_reached, 208, 4);
+            draw_text("LV", 264, 4);
+            draw_var(lives, 288, 4);
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_GG
             draw_text("SC", 4, 4);
             draw_var(score, 40, 4);
             draw_text("MT", 144, 4);
             draw_var(mountain_num, 180, 4);
             draw_text("LV", 240, 4);
             draw_var(lives, 276, 4);
+#elif MACONDO_NGPC
+            draw_text("SC", 2, 2);
+            draw_var(score, 20, 2);
+            draw_text("MT", 72, 2);
+            draw_var(mountain_num, 90, 2);
+            draw_text("LV", 122, 2);
+            draw_var(lives, 140, 2);
+#elif MACONDO_SMS || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_NES
+            draw_text("SC", 8, 8);
+            draw_var(score, 24, 8);
+            draw_text("MT", 80, 8);
+            draw_var(mountain_num, 104, 8);
+            draw_text("FL", 144, 8);
+            draw_var(max_floor_reached, 168, 8);
+            draw_text("LV", 208, 8);
+            draw_var(lives, 224, 8);
+#elif MACONDO_PCE
+            draw_text("SC", 11, 4);
+            draw_var(score, 31, 4);
+            draw_text("MT", 101, 4);
+            draw_var(mountain_num, 131, 4);
+            draw_text("FL", 161, 4);
+            draw_var(max_floor_reached, 191, 4);
+            draw_text("LV", 261, 4);
+            draw_var(lives, 281, 4);
 #else
             draw_text("SC", 2, 2);
             draw_var(score, 20, 2);
@@ -320,17 +384,58 @@ ENTITY GameDirector {
             draw_var(veggies_got, 222, 4);
 #elif MACONDO_SNES
             draw_text("SC", 8, 4);
+            draw_var(score, 24, 4);
+            draw_text("TIME", 96, 4);
+            draw_var(tmp_v, 136, 4);
+            draw_text("VEG", 176, 4);
+            draw_var(veggies_got, 208, 4);
+#elif MACONDO_GBA
+            draw_text("SC", 8, 4);
             draw_var(score, 32, 4);
-            draw_text("TIME", 124, 4);
-            draw_var(tmp_v, 172, 4);
+            draw_text("TIME", 128, 4);
+            draw_var(tmp_v, 182, 4);
             draw_text("VEG", 224, 4);
-            draw_var(veggies_got, 264, 4);
-#elif MACONDO_GB
+            draw_var(veggies_got, 267, 4);
+#elif MACONDO_PS1 || MACONDO_SATURN || MACONDO_JAGUAR
+            draw_text("SC", 8, 8);
+            draw_var(score, 32, 8);
+            draw_text("TIME", 112, 8);
+            draw_var(tmp_v, 144, 8);
+            draw_text("VEG", 208, 8);
+            draw_var(veggies_got, 240, 8);
+#elif MACONDO_GENESIS
+            draw_text("SC", 8, 4);
+            draw_var(score, 32, 4);
+            draw_text("TIME", 112, 4);
+            draw_var(tmp_v, 144, 4);
+            draw_text("VEG", 208, 4);
+            draw_var(veggies_got, 240, 4);
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_GG
             draw_text("SC", 4, 4);
             draw_var(score, 40, 4);
             draw_text("TIME", 136, 4);
             draw_var(tmp_v, 208, 4);
             draw_var(veggies_got, 272, 4);
+#elif MACONDO_NGPC
+            draw_text("SC", 2, 2);
+            draw_var(score, 20, 2);
+            draw_text("TIME", 74, 2);
+            draw_var(tmp_v, 110, 2);
+            draw_var(veggies_got, 140, 2);
+#elif MACONDO_SMS || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_NES
+            draw_text("SC", 8, 8);
+            draw_var(score, 24, 8);
+            draw_text("TIME", 96, 8);
+            draw_var(tmp_v, 136, 8);
+            draw_text("VEG", 176, 8);
+            draw_var(veggies_got, 208, 8);
+#elif MACONDO_PCE
+            draw_text("SC", 11, 4);
+            draw_var(score, 31, 4);
+            draw_text("TIME", 121, 4);
+            draw_var(tmp_v, 171, 4);
+            draw_text("VEG", 221, 4);
+            draw_var(veggies_got, 261, 4);
 #else
             draw_text("SC", 2, 2);
             draw_var(score, 20, 2);

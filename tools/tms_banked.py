@@ -378,7 +378,7 @@ def build_tms_banked(
     bank_loc_flags = [f'-Wl-b_CODE_{b}=0x{b:02x}{win_addr:04x}' for b in used_switch_banks]
     ihx = bank_dir / 'game.ihx'
     run([cc, '-mz80', '--no-std-crt0',
-         '--code-loc', '0x8060' if is_coleco else '0x0100',
+         '--code-loc', '0x8100' if is_coleco else '0x0100',
          '--data-loc', '0x7000' if is_coleco else '0xC000',
          *bank_loc_flags,
          '-L' + str(sdk / 'lib/z80'),

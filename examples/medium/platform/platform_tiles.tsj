@@ -1,0 +1,17 @@
+{
+  "type": "tileset",
+  "name": "platform_tiles",
+  "tilewidth": 16,
+  "tileheight": 16,
+  "columns": 4,
+  "tilecount": 4,
+  "image": "platform_tiles.png",
+  "imagewidth": 64,
+  "imageheight": 16,
+  "tiles": [
+    {"id": 0, "properties": [{"name": "solid", "type": "bool", "value": true}]},
+    {"id": 1, "properties": [{"name": "solid", "type": "bool", "value": false}]},
+    {"id": 2, "properties": [{"name": "enemy", "type": "bool", "value": true}]},
+    {"id": 3, "properties": [{"name": "fruit", "type": "bool", "value": true}]}
+  ]
+}

@@ -87,7 +87,7 @@ static uint8_t stream_update_queued;
    also doubles as lz_buffer during ppu_off boot asset decompression. */
 static uint8_t text_buffer[132];
 #if MACO_MAP_OVERLAY
-#define NES_OVERLAY_DIRTY_MAX 16
+#define NES_OVERLAY_DIRTY_MAX 64
 static uint8_t overlay_dirty_x[NES_OVERLAY_DIRTY_MAX], overlay_dirty_y[NES_OVERLAY_DIRTY_MAX];
 static uint8_t overlay_dirty_count, overlay_dirty_full, overlay_direct_vram;
 static uint8_t make_attribute(uint8_t tiled, int16_t first_col, uint8_t pcol, uint8_t arow, uint8_t hud_top);
@@ -303,9 +303,15 @@ void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
 #pragma code-name(pop)
 #endif
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
+#pragma rodata-name(push, "GAMEDATA")
+#endif
 static const uint16_t nes_row40[15] = {
     0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560
 };
+#if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
+#pragma rodata-name(pop)
+#endif
 
 #ifdef __CC65__
 #pragma static-locals(push, on)

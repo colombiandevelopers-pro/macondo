@@ -43,7 +43,7 @@ ENTITY Climber {
         call(reset_climber);
         graph = SPR_CLIMBER_IDLE;
         x = pl_x - ENT_X_OFF;
-        y = pl_y + CAM_Y;
+        y = pl_y + CAM_Y + ENT_Y_FIX;
     }
 
     ON_UPDATE {
@@ -266,7 +266,7 @@ ENTITY Climber {
         // ---- Sprite Animation & Invulnerability Blink -----------------------
         flip = pl_dir;
         x = pl_x - ENT_X_OFF;
-        y = pl_y + CAM_Y + CAM_FX_Y;
+        y = pl_y + CAM_Y + CAM_FX_Y + ENT_Y_FIX;
 
         if ((pl_invuln > 0) & ((pl_invuln & 4) != 0)) {
             graph = 0;

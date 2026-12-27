@@ -65,12 +65,18 @@ void maco_array_store(uint16_t base, uint16_t length, int16_t offset, int16_t va
     maco_array_cells[base + (uint16_t)offset] = value;
 }
 
+#ifdef MACO_NES_CODE_BANKING
+#pragma rodata-name(push, "GAMEDATA")
+#endif
 static const int16_t enemy_positions[2][2] = {{190, 420}, {160, 430}};
 #if !defined(MACO_ENABLE_LEGACY_COINS) || MACO_ENABLE_LEGACY_COINS
 static const int16_t coin_positions[2][3][2] = {
     {{112, 200}, {300, 136}, {520, 200}},
     {{96, 200}, {256, 120}, {500, 136}}
 };
+#endif
+#ifdef MACO_NES_CODE_BANKING
+#pragma rodata-name(pop)
 #endif
 
 static uint8_t has_tiled(void) {
@@ -883,6 +889,12 @@ static void platform_physics(uint8_t p) {
     if (maco_key_pressed(4) && (plat_solid(level, x - 4, y + 9) || plat_solid(level, x + 4, y + 9))) vy = -10;
     if (vy < 8) vy++;
     next_y = y + vy;
+#if defined(__PCE__)
+    /* Keep the code following this point clear of the $DFFE byte pair at the
+       8 KiB fixed-bank edge; Mednafen's PCE cores mis-fetch an instruction
+       that starts exactly there. */
+    __asm__("nop\nnop\nnop\nnop\nnop");
+#endif
     if (vy < 0 && (plat_solid(level, x - 4, next_y - 8) || plat_solid(level, x + 4, next_y - 8))) {
         next_y = (int16_t)(((next_y - 8) & ~15) + 24);
         vy = 0;

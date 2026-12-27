@@ -1,15 +1,15 @@
 # Frost Summit
 
-Original vertical-climbing retro action game styled as a full tribute/clone of *Ice Climber* (1985), built with **Macondo Game Engine** (`.maco` AOT & P-code compilation) for **Desktop (`256x240`)**, **Game Boy (`gb`)**, **Neo Geo Pocket Color (`ngpc`)**, and **Super Nintendo (`snes`)**.
+Original vertical-climbing retro action game styled as a full tribute/clone of *Ice Climber* (1985), built with **Macondo Game Engine** (`.maco` AOT & P-code compilation) for **Desktop (`256x240`)**, the **8-bit family** (**Game Boy (`gb`)**, **Game Boy Color (`gbc`)**, **NES (`nes`)**, **Master System (`sms`)**, **Game Gear (`gg`)**, **PC Engine (`pce`)**, **SG-1000 (`sg1000`)**, **ColecoVision (`coleco`)**, **MSX (`msx`)**, **Neo Geo Pocket Color (`ngpc`)**), the **32-bit consoles** (**Game Boy Advance (`gba`)**, **PlayStation (`ps1`)**, **Sega Saturn (`saturn`)**, **Atari Jaguar (`jaguar`)**), and **Sega Genesis (`genesis`)**, **Super Nintendo (`snes`)**.
 
 ## Controls
 
-| Action | Desktop | Game Boy | NGPC | SNES |
+| Action | Desktop | Game Boy / GBC / GG / NGPC | NES / SMS / SG-1000 / ColecoVision / MSX | GBA / Genesis / SNES |
 | --- | --- | --- | --- | --- |
-| Move / Mountain Select | Left / Right (`A` / `D`) | D-Pad | D-Pad / Stick | D-Pad |
+| Move / Mountain Select | Left / Right (`A` / `D`) | D-Pad / Stick | D-Pad | D-Pad |
 | Jump (Upward Mallet) | Up / `W` / `X` | Up / `B` | Up / `B` | Up / `B` |
 | Mallet Swing (Ground & Air) | `Z` / Space | `A` | `A` | `A` |
-| Start / Confirm | Enter / `Z` / Space | Start / `A` | Option / `A` | Start / `A` |
+| Start / Confirm | Enter / `Z` / Space | Start / Option / `A` | Start / `A` | Start / `A` |
 
 ## Mountains & Block Types
 
@@ -35,13 +35,28 @@ Original vertical-climbing retro action game styled as a full tribute/clone of *
 
 ## Hardware Budgets & Build Commands
 
-- **Packed 16-Floor Grid:** Packs all 16 floors (`12x16 = 192` cells on Desktop/SNES, `8x16 = 128` cells on GB/NGPC) at 3 bits/cell inside `int floor_grid[64]` (`<= 48` words used).
-- **Entity & Sprite Budget:** Locks horizontal scroll (`GameDirector` as Type 0) and stays strictly `<= 8` simultaneous entities/sprites and `<= 64` overlay patches on `gb` and `ngpc`, while enabling smooth pixel-by-pixel vertical scrolling and ice-shard particle bursts on `snes` and Desktop.
+- **Packed 16-Floor Grid:** Packs all 16 floors (`12x16 = 192` cells on Desktop/SNES/NES/SMS/SG-1000/ColecoVision/MSX/PCE, `11x16 = 176` on GBA, `16x16 = 256` on Genesis, `8x16 = 128` cells on GB/GBC/GG/NGPC) at 3 bits/cell inside `int floor_grid[64]` (`<= 64` words used).
+- **Entity & Sprite Budget:** Locks horizontal scroll (`GameDirector` as Type 0) and stays strictly `<= 8` simultaneous entities/sprites and `<= 64` overlay patches on the 8-bit ports, while enabling smooth pixel-by-pixel vertical scrolling and ice-shard particle bursts on `gba`, `genesis`, `snes`, and Desktop.
+- **8-bit Tile Overlays:** GB/GBC/GG/NGPC use the compact 160px mountain backdrop; NES, Master System, SG-1000, ColecoVision, MSX and PC Engine use the full-width 256px backdrop. On MSX the ROM exceeds 32 KiB and uses the ASCII8 MegaROM mapper (select the ASCII8 mapper in blueMSX/RetroArch or use an MSX emulator with auto MegaROM detection).
+- **32-bit Consoles:** GBA uses the 240x160 hardware Tiled backdrop, while PlayStation, Saturn and Jaguar use a dedicated 320x240 20-column Tiled backdrop. Saturn reads GRAPHICS.BIN and AUDIO.BIN in big-endian SH-2 byte order; its HUD sits at y=8 to stay inside the standard 224-line Saturn overscan crop.
 
 ```powershell
 python examples/medium/frost_summit/make_assets.py
 .\macoc.exe examples/medium/frost_summit/main.maco examples/medium/frost_summit/main.pcode
 .\macoc.exe --port gb examples/medium/frost_summit/main.maco build/exports/frost_summit.gb
+.\macoc.exe --port gbc examples/medium/frost_summit/main.maco build/exports/frost_summit.gbc
+.\macoc.exe --port nes examples/medium/frost_summit/main.maco build/exports/frost_summit.nes
+.\macoc.exe --port sms examples/medium/frost_summit/main.maco build/exports/frost_summit.sms
+.\macoc.exe --port gg examples/medium/frost_summit/main.maco build/exports/frost_summit.gg
+.\macoc.exe --port pce examples/medium/frost_summit/main.maco build/exports/frost_summit.pce
+.\macoc.exe --port sg1000 examples/medium/frost_summit/main.maco build/exports/frost_summit.sg
+.\macoc.exe --port coleco examples/medium/frost_summit/main.maco build/exports/frost_summit.col
+.\macoc.exe --port msx examples/medium/frost_summit/main.maco build/exports/frost_summit.rom
 .\macoc.exe --port ngpc examples/medium/frost_summit/main.maco build/exports/frost_summit.ngc
+.\macoc.exe --port gba examples/medium/frost_summit/main.maco build/exports/frost_summit.gba
+.\macoc.exe --port ps1 examples/medium/frost_summit/main.maco build/exports/frost_summit_ps1.cue
+.\macoc.exe --port saturn examples/medium/frost_summit/main.maco build/exports/frost_summit_saturn.cue
+.\macoc.exe --port jaguar examples/medium/frost_summit/main.maco build/exports/frost_summit.cof
+.\macoc.exe --port genesis examples/medium/frost_summit/main.maco build/exports/frost_summit.bin
 .\macoc.exe --port snes examples/medium/frost_summit/main.maco build/exports/frost_summit.sfc
 ```

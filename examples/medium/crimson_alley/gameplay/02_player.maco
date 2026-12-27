@@ -140,8 +140,11 @@ ENTITY Player {
                                     atk_knockdown = 0;
                                     spawn_hb_owner = 0;
                                     if (player_hb_alive < 1) {
-                                        player_hb_alive += 1;
-                                        spawn(AttackHitbox, atk_x, atk_y);
+                                        free_entities(free_slots);
+                                        if (free_slots > 0) {
+                                            player_hb_alive += 1;
+                                            spawn(AttackHitbox, atk_x, atk_y);
+                                        }
                                     }
                                     play_sound(SFX_HIT);
                                 } else {
@@ -178,8 +181,11 @@ ENTITY Player {
                                         atk_knockdown = 1;
                                         spawn_hb_owner = 0;
                                         if (player_hb_alive < 1) {
-                                            player_hb_alive += 1;
-                                            spawn(AttackHitbox, atk_x, atk_y);
+                                            free_entities(free_slots);
+                                            if (free_slots > 0) {
+                                                player_hb_alive += 1;
+                                                spawn(AttackHitbox, atk_x, atk_y);
+                                            }
                                         }
                                         play_sound(SFX_KICK);
                                     } else {
@@ -264,22 +270,25 @@ ENTITY Player {
                                 tmp4 = 0;
                                 if (player_weapon == WPN_KNIFE) {
                                     if (weapons_alive < MAX_WEAPONS) {
-                                        player_weapon = WPN_NONE;
-                                        player_wpn_hits = 0;
-                                        drop_wpn_type = WPN_KNIFE;
-                                        pickup_req = 2;
-                                        atk_dir = player_dir;
-                                        proj_hit = 0;
-                                        weapons_alive += 1;
-                                        if (player_dir == 0) {
-                                            spawn(WeaponItem, x + 12, player_ground_y);
-                                        } else {
-                                            spawn(WeaponItem, x - 12, player_ground_y);
+                                        free_entities(free_slots);
+                                        if (free_slots > 0) {
+                                            player_weapon = WPN_NONE;
+                                            player_wpn_hits = 0;
+                                            drop_wpn_type = WPN_KNIFE;
+                                            pickup_req = 2;
+                                            atk_dir = player_dir;
+                                            proj_hit = 0;
+                                            weapons_alive += 1;
+                                            if (player_dir == 0) {
+                                                spawn(WeaponItem, x + 12, player_ground_y);
+                                            } else {
+                                                spawn(WeaponItem, x - 12, player_ground_y);
+                                            }
+                                            tmp1 = PSTATE_PUNCH1;
+                                            tmp2 = 10;
+                                            play_sound(SFX_KICK);
+                                            tmp4 = 1;
                                         }
-                                        tmp1 = PSTATE_PUNCH1;
-                                        tmp2 = 10;
-                                        play_sound(SFX_KICK);
-                                        tmp4 = 1;
                                     }
                                 }
                                 if (tmp4 == 0) {
@@ -308,8 +317,11 @@ ENTITY Player {
                                         play_sound(SFX_HIT);
                                     }
                                     if (player_hb_alive < 1) {
-                                        player_hb_alive += 1;
-                                        spawn(AttackHitbox, atk_x, atk_y);
+                                        free_entities(free_slots);
+                                        if (free_slots > 0) {
+                                            player_hb_alive += 1;
+                                            spawn(AttackHitbox, atk_x, atk_y);
+                                        }
                                     }
                                 }
                             } else {
@@ -332,8 +344,11 @@ ENTITY Player {
                                     atk_knockdown = 1;
                                     spawn_hb_owner = 0;
                                     if (player_hb_alive < 1) {
-                                        player_hb_alive += 1;
-                                        spawn(AttackHitbox, atk_x, atk_y);
+                                        free_entities(free_slots);
+                                        if (free_slots > 0) {
+                                            player_hb_alive += 1;
+                                            spawn(AttackHitbox, atk_x, atk_y);
+                                        }
                                     }
                                     play_sound(SFX_KICK);
                                 }
@@ -377,8 +392,11 @@ ENTITY Player {
                                 atk_dmg = 3;
                             }
                             if (player_hb_alive < 1) {
-                                player_hb_alive += 1;
-                                spawn(AttackHitbox, atk_x, atk_y);
+                                free_entities(free_slots);
+                                if (free_slots > 0) {
+                                    player_hb_alive += 1;
+                                    spawn(AttackHitbox, atk_x, atk_y);
+                                }
                             }
                             play_sound(SFX_KICK);
                         }

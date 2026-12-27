@@ -7,7 +7,9 @@
 // every target (text-only, no platform-specific sprite coordinates).
 
 draw_text("CHESS LITE", ((UI_COLS - 10) / 2) * GX, 1 * GY);
+#if !MACONDO_NES && !MACONDO_SG1000 && !MACONDO_COLECO
 draw_text("------------------", ((UI_COLS - 18) / 2) * GX, 2 * GY);
+#endif
 
 // ---- game mode ----
 draw_text("GAME MODE", ((UI_COLS - 9) / 2) * GX, 4 * GY);

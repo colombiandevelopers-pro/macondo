@@ -51,6 +51,7 @@ ENTITY WeaponItem {
                         weapons_alive -= 1;
                     }
                     destroy();
+                    return;
                 }
             }
 
@@ -67,6 +68,7 @@ ENTITY WeaponItem {
                     weapons_alive -= 1;
                 }
                 destroy();
+                return;
             } else {
                 if (tmp2 == 0) {
                     // Ground pickup
@@ -84,6 +86,7 @@ ENTITY WeaponItem {
                                             weapons_alive -= 1;
                                         }
                                         destroy();
+                                        return;
                                     }
                                 }
                             }
@@ -104,6 +107,7 @@ ENTITY WeaponItem {
                                             weapons_alive -= 1;
                                         }
                                         destroy();
+                                        return;
                                     }
                                 }
                             }
@@ -127,6 +131,7 @@ ENTITY WeaponItem {
                             weapons_alive -= 1;
                         }
                         destroy();
+                        return;
                     } else {
                         if (x > cam_x + VIEW_W) {
                             proj_valid = 0;
@@ -135,6 +140,7 @@ ENTITY WeaponItem {
                                 weapons_alive -= 1;
                             }
                             destroy();
+                            return;
                         }
                     }
                 }

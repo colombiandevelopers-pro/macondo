@@ -314,6 +314,10 @@ static const uint8_t blank_column[MACO_COL_ROWS];
 static const uint8_t blank_attrs[MACO_COL_ROWS] = {MACO_FONT_PALETTE};
 #endif
 
+#if MACO_MAP_OVERLAY
+static uint8_t overlay_direct;
+#endif
+
 static void write_column(int16_t wc) {
     uint8_t col = (uint8_t)wc & 31;
 #if !defined(MACO_TARGET_GB)
@@ -322,6 +326,7 @@ static void write_column(int16_t wc) {
     const uint8_t *tiles = blank_column;
 #if defined(MACO_TARGET_GB)
     const uint8_t *attrs = blank_attrs;
+    uint8_t attr_buf[MACO_COL_ROWS];
 #endif
     uint8_t col_buf[MACO_COL_ROWS];
     if (loaded_level != 0xFF && loaded_level < MACO_MAP_COUNT && wc >= 0 && wc < (int16_t)(gb_map_w(loaded_level) << 1)) {
@@ -341,9 +346,15 @@ static void write_column(int16_t wc) {
 #endif
             uint8_t q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | odd);
             col_buf[r] = (uint8_t)maco_meta_tile[q];
+#if defined(MACO_TARGET_GB)
+            attr_buf[r] = (uint8_t)maco_meta_pal[q];
+#endif
         }
         SWITCH_ROM(_prev_mb);
         tiles = col_buf;
+#if defined(MACO_TARGET_GB)
+        attrs = attr_buf;
+#endif
     }
     {
         MACO_ENTER_ASSETS_BANK();
@@ -371,7 +382,7 @@ static void write_column(int16_t wc) {
         MACO_EXIT_ASSETS_BANK();
     }
 #if MACO_MAP_OVERLAY
-    maco_overlay_apply_column(wc);
+    if (!overlay_direct) maco_overlay_apply_column(wc);
 #endif
 }
 
@@ -384,18 +395,19 @@ static uint8_t overlay_dirty_x[GBDK_OVERLAY_DIRTY_MAX];
 static uint8_t overlay_dirty_y[GBDK_OVERLAY_DIRTY_MAX];
 static uint8_t overlay_dirty_count;
 static uint8_t overlay_dirty_full;
-static uint8_t overlay_direct;
 
 uint8_t plat_map_base_tile(uint8_t tx, uint8_t ty) {
     const uint8_t* cells;
     uint8_t res;
-    uint16_t w = gb_map_w(maco_platform_level);
+    uint8_t lvl = maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0;
+    uint16_t w = gb_map_w(lvl);
     if (tx >= w || ty >= 15) return 0;
     {
-        MACO_ENTER_ASSETS_BANK();
-        cells = level_maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0];
+        uint8_t _prev_mb = _current_bank;
+        cells = level_maps[lvl];
+        SWITCH_ROM(maco_gb_map_banks[lvl]);
         res = cells[(uint16_t)ty * w + tx];
-        MACO_EXIT_ASSETS_BANK();
+        SWITCH_ROM(_prev_mb);
     }
     return res;
 }
@@ -922,6 +934,7 @@ static void load_view(void) {
 #endif
     for (i = 0; i < LOAD_COLS; ++i) write_column(first + i);
 #if MACO_MAP_OVERLAY
+    maco_overlay_apply_all();
     overlay_direct = 0;
     overlay_dirty_full = 0;
     overlay_dirty_count = 0;

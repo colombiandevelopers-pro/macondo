@@ -14,26 +14,27 @@ ENTITY CatHero {
     }
 
     ON_UPDATE {
+        state_frame = game_state;
         frame_tick += 1;
         if (invuln_timer > 0) {
             invuln_timer -= 1;
         }
 
-        // SNES & Desktop draw platforms, ladders, blocks, ropes, and shield aura
-#if !PC_COMPACT
-        if (game_state == STATE_PLAYING) {
+        // SNES/Desktop/Genesis/Neo Geo/PCE draw platforms, ladders, blocks, ropes, and shield aura
+#if PC_SPRITE_ARENA
+        if (state_frame == STATE_PLAYING) {
             call(draw_arena_sprites);
         }
-        if (game_state == STATE_CLEAR) {
+        if (state_frame == STATE_CLEAR) {
             call(draw_arena_sprites);
         }
-        if (game_state == STATE_LOST_LIFE) {
+        if (state_frame == STATE_LOST_LIFE) {
             call(draw_arena_sprites);
         }
 #endif
 
         // ================= MENU STATE =================
-        if (game_state == STATE_MENU) {
+        if (state_frame == STATE_MENU) {
             cat_tick += 1;
             cat_state = CAT_WALK;
             if (((frame_tick / 90) % 2) == 0) {
@@ -62,7 +63,7 @@ ENTITY CatHero {
                     call(select_level_bg);
                 }
             }
-#if MACONDO_GB
+#if PC_TEXT_GB
             draw_text("PANG COLOMBIA", 48, 42);
             draw_text("HI", 96, 84);
             draw_var(high_score, 144, 84);
@@ -70,6 +71,22 @@ ENTITY CatHero {
             tmp_v = current_level + 1;
             draw_var(tmp_v, 160, 112);
             draw_text("PRESS A", 96, 154);
+#elif PC_TEXT_PCE
+            draw_text("PANG COLOMBIA", 90, 36);
+            draw_text("HI", 120, 72);
+            draw_var(high_score, 150, 72);
+            draw_text("STG", 120, 90);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 160, 90);
+            draw_text("PRESS A", 120, 126);
+#elif PC_TEXT_WIDE
+            draw_text("PANG COLOMBIA", 72, 16);
+            draw_text("HI", 96, 32);
+            draw_var(high_score, 120, 32);
+            draw_text("STG", 96, 40);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 128, 40);
+            draw_text("PRESS A", 100, 56);
 #elif PC_COMPACT
             draw_text("PANG COLOMBIA", 28, 28);
             draw_text("HI", 48, 52);
@@ -119,13 +136,21 @@ ENTITY CatHero {
         }
 
         // ================= DESTINATION INTRO (1/10 .. 10/10) =================
-        if (game_state == STATE_INTRO) {
+        if (state_frame == STATE_INTRO) {
             cat_state = CAT_CHEER;
             tmp_v = current_level + 1;
-#if MACONDO_GB
+#if PC_TEXT_GB
             draw_text("DESTINO", 80, 62);
             draw_var(tmp_v, 192, 62);
             draw_text("/10", 208, 62);
+#elif PC_TEXT_PCE
+            draw_text("DESTINO", 90, 36);
+            draw_var(tmp_v, 170, 36);
+            draw_text("/10", 200, 36);
+#elif PC_TEXT_WIDE
+            draw_text("DESTINO", 80, 16);
+            draw_var(tmp_v, 144, 16);
+            draw_text("/10", 168, 16);
 #elif PC_COMPACT
             draw_text("DESTINO", 36, 48);
             draw_var(tmp_v, 96, 48);
@@ -135,7 +160,7 @@ ENTITY CatHero {
             draw_var(tmp_v, 186, 82);
             draw_text("/10", 204, 82);
 #endif
-#if MACONDO_GB
+#if PC_TEXT_GB
             if (current_level == 0) {
                 draw_text("CANO CRISTALES", 48, 98);
                 draw_text("META", 128, 118);
@@ -175,6 +200,47 @@ ENTITY CatHero {
             if (current_level == 9) {
                 draw_text("BARICHARA", 88, 98);
                 draw_text("SANTANDER", 88, 118);
+            }
+#elif PC_TEXT_PCE || PC_TEXT_WIDE
+            if (current_level == 0) {
+                draw_text("CANO CRISTALES", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("META", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 1) {
+                draw_text("PIEDRA DEL PENOL", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("ANTIOQUIA", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 2) {
+                draw_text("VALLE DE COCORA", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("QUINDIO", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 3) {
+                draw_text("CIUDAD AMURALLADA", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("CARTAGENA", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 4) {
+                draw_text("DESIERTO TATACOA", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("HUILA", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 5) {
+                draw_text("CIUDAD PERDIDA", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("SIERRA NEVADA", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 6) {
+                draw_text("SANTUARIO LAS LAJAS", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("NARINO", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 7) {
+                draw_text("PUNTA GALLINAS", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("LA GUAJIRA", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 8) {
+                draw_text("NEVADO DEL RUIZ", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("CALDAS / TOLIMA", INTRO_REG_X, INTRO_REG_Y);
+            }
+            if (current_level == 9) {
+                draw_text("BARICHARA", INTRO_NAME_X, INTRO_NAME_Y);
+                draw_text("SANTANDER", INTRO_REG_X, INTRO_REG_Y);
             }
 #elif PC_COMPACT
             if (current_level == 0) {
@@ -312,7 +378,7 @@ ENTITY CatHero {
         }
 
         // ================= PLAYING STATE =================
-        if (game_state == STATE_PLAYING) {
+        if (state_frame == STATE_PLAYING) {
             // 99-second arcade countdown clock
             if ((frame_tick % 60) == 0) {
                 if (stage_timer > 0) {
@@ -435,7 +501,7 @@ ENTITY CatHero {
                 state_timer = 100;
             }
 
-#if MACONDO_GB
+#if PC_TEXT_GB
             draw_text("L", 16, 0);
             tmp_v = current_level + 1;
             draw_var(tmp_v, 32, 0);
@@ -445,6 +511,26 @@ ENTITY CatHero {
             draw_var(stage_timer, 192, 0);
             draw_text("C", 256, 0);
             draw_var(lives, 272, 0);
+#elif PC_TEXT_PCE
+            draw_text("L", 20, 0);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 40, 0);
+            draw_text("P", 100, 0);
+            draw_var(score, 120, 0);
+            draw_text("T", 180, 0);
+            draw_var(stage_timer, 200, 0);
+            draw_text("C", 260, 0);
+            draw_var(lives, 280, 0);
+#elif PC_TEXT_WIDE
+            draw_text("L", 8, WIDE_HUD_Y);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, 16, WIDE_HUD_Y);
+            draw_text("P", 48, WIDE_HUD_Y);
+            draw_var(score, 56, WIDE_HUD_Y);
+            draw_text("T", 104, WIDE_HUD_Y);
+            draw_var(stage_timer, 112, WIDE_HUD_Y);
+            draw_text("C", 184, WIDE_HUD_Y);
+            draw_var(lives, 192, WIDE_HUD_Y);
 #elif PC_COMPACT
             draw_text("L", 0, 0);
             tmp_v = current_level + 1;
@@ -503,10 +589,14 @@ ENTITY CatHero {
         }
 
         // ================= LEVEL CLEAR =================
-        if (game_state == STATE_CLEAR) {
+        if (state_frame == STATE_CLEAR) {
             cat_state = CAT_CHEER;
-#if MACONDO_GB
+#if PC_TEXT_GB
             draw_text("NIVEL LISTO!", 48, 84);
+#elif PC_TEXT_PCE
+            draw_text("NIVEL LISTO!", 100, 54);
+#elif PC_TEXT_WIDE
+            draw_text("NIVEL LISTO!", 80, 32);
 #elif PC_COMPACT
             draw_text("NIVEL LISTO!", 32, 64);
 #else
@@ -529,10 +619,14 @@ ENTITY CatHero {
         }
 
         // ================= LOST LIFE =================
-        if (game_state == STATE_LOST_LIFE) {
+        if (state_frame == STATE_LOST_LIFE) {
             cat_state = CAT_HURT;
-#if MACONDO_GB
+#if PC_TEXT_GB
             draw_text("MIAU!", 112, 84);
+#elif PC_TEXT_PCE
+            draw_text("MIAU!", 130, 54);
+#elif PC_TEXT_WIDE
+            draw_text("MIAU!", 108, 32);
 #elif PC_COMPACT
             draw_text("MIAU!", 60, 64);
 #else
@@ -555,13 +649,23 @@ ENTITY CatHero {
         }
 
         // ================= GAME OVER =================
-        if (game_state == STATE_GAME_OVER) {
+        if (state_frame == STATE_GAME_OVER) {
             cat_state = CAT_HURT;
-#if MACONDO_GB
+#if PC_TEXT_GB
             draw_text("GAME OVER", 80, 72);
             draw_text("PTS", 96, 106);
             draw_var(score, 144, 106);
             draw_text("PRESS A", 96, 144);
+#elif PC_TEXT_PCE
+            draw_text("GAME OVER", 110, 36);
+            draw_text("PTS", 130, 63);
+            draw_var(score, 180, 63);
+            draw_text("PRESS A", 120, 99);
+#elif PC_TEXT_WIDE
+            draw_text("GAME OVER", 92, 16);
+            draw_text("PTS", 104, 32);
+            draw_var(score, 128, 32);
+            draw_text("PRESS A", 100, 48);
 #elif PC_COMPACT
             draw_text("GAME OVER", 44, 48);
             draw_text("PTS", 48, 72);
@@ -592,13 +696,23 @@ ENTITY CatHero {
         }
 
         // ================= VICTORY (10/10 COLOMBIA!) =================
-        if (game_state == STATE_VICTORY) {
+        if (state_frame == STATE_VICTORY) {
             cat_state = CAT_CHEER;
-#if MACONDO_GB
+#if PC_TEXT_GB
             draw_text("CAMPEON!", 96, 62);
             draw_text("COLOMBIA 10/10", 48, 92);
             draw_var(score, 112, 122);
             draw_text("PRESS A", 96, 152);
+#elif PC_TEXT_PCE
+            draw_text("CAMPEON!", 120, 36);
+            draw_text("COLOMBIA 10/10", 90, 63);
+            draw_var(score, 140, 90);
+            draw_text("PRESS A", 120, 117);
+#elif PC_TEXT_WIDE
+            draw_text("CAMPEON!", 96, 16);
+            draw_text("COLOMBIA 10/10", 72, 32);
+            draw_var(score, 116, 40);
+            draw_text("PRESS A", 100, 56);
 #elif PC_COMPACT
             draw_text("CAMPEON!", 48, 42);
             draw_text("COLOMBIA 10/10", 24, 64);
@@ -629,7 +743,7 @@ ENTITY CatHero {
 
         // Update CatHero sprite, flip, invulnerability blink, and screen position
         call(update_cat_sprite);
-        if (game_state == STATE_PLAYING) {
+        if (state_frame == STATE_PLAYING) {
             if (invuln_timer > 0) {
                 if ((invuln_timer % 4) == 0) {
                     graph = 0;

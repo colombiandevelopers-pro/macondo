@@ -162,7 +162,7 @@ FUNCTION load_level_objects() {
     }
     if (current_level == 1) {
         // 2. Piedra del Penol: elevated central granite platform
-        tmp_x = 48;
+        tmp_x = 48 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 64;
         tmp_v = OBJ_PLAT;
@@ -171,12 +171,12 @@ FUNCTION load_level_objects() {
     }
     if (current_level == 2) {
         // 3. Valle de Cocora: central ladder + high bridge
-        tmp_x = 48;
+        tmp_x = 48 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 64;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 72;
+        tmp_x = 72 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 48;
         tmp_v = OBJ_LADDER;
@@ -185,32 +185,32 @@ FUNCTION load_level_objects() {
     }
     if (current_level == 3) {
         // 4. Ciudad Amurallada: twin balconies + ladders + center breakable blocks
-        tmp_x = 16;
+        tmp_x = 16 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 32;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 112;
+        tmp_x = 112 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 32;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 16;
+        tmp_x = 16 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 48;
         tmp_v = OBJ_LADDER;
         call(put_obj);
-        tmp_x = 128;
+        tmp_x = 128 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 48;
         tmp_v = OBJ_LADDER;
         call(put_obj);
-        tmp_x = 64;
+        tmp_x = 64 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
         call(put_obj);
-        tmp_x = 80;
+        tmp_x = 80 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
@@ -219,22 +219,22 @@ FUNCTION load_level_objects() {
     }
     if (current_level == 4) {
         // 5. Desierto de la Tatacoa: narrow cactus/sandstone columns
-        tmp_x = 48;
+        tmp_x = 48 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 16;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 96;
+        tmp_x = 96 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 16;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 48;
+        tmp_x = 48 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 32;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
         call(put_obj);
-        tmp_x = 96;
+        tmp_x = 96 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 32;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
@@ -243,22 +243,22 @@ FUNCTION load_level_objects() {
     }
     if (current_level == 5) {
         // 6. Ciudad Perdida: three stepped Tayrona stone terraces
-        tmp_x = 16;
+        tmp_x = 16 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 32;
         tmp_w = 32;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 64;
+        tmp_x = 64 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 32;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 112;
+        tmp_x = 112 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 32;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 64;
+        tmp_x = 64 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 48;
         tmp_v = OBJ_LADDER;
@@ -267,12 +267,12 @@ FUNCTION load_level_objects() {
     }
     if (current_level == 6) {
         // 7. Santuario de Las Lajas: high arched central bridge
-        tmp_x = 32;
+        tmp_x = 32 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 96;
         tmp_v = OBJ_PLAT;
         call(put_obj);
-        tmp_x = 72;
+        tmp_x = 72 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 64;
         tmp_v = OBJ_LADDER;
@@ -285,32 +285,32 @@ FUNCTION load_level_objects() {
     }
     if (current_level == 8) {
         // 9. Nevado del Ruiz: breakable crystal ceiling maze
-        tmp_x = 32;
+        tmp_x = 32 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
         call(put_obj);
-        tmp_x = 48;
+        tmp_x = 48 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
         call(put_obj);
-        tmp_x = 64;
+        tmp_x = 64 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
         call(put_obj);
-        tmp_x = 80;
+        tmp_x = 80 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
         call(put_obj);
-        tmp_x = 96;
+        tmp_x = 96 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
         call(put_obj);
-        tmp_x = 112;
+        tmp_x = 112 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 64;
         tmp_w = 16;
         tmp_v = OBJ_BREAK;
@@ -318,37 +318,37 @@ FUNCTION load_level_objects() {
         return;
     }
     // 10. Barichara: multi-platform colonial finale with breakable blocks!
-    tmp_x = 16;
+    tmp_x = 16 + ARENA_OFF_X;
     tmp_y = GROUND_Y - 48;
     tmp_w = 32;
     tmp_v = OBJ_PLAT;
     call(put_obj);
-    tmp_x = 112;
+    tmp_x = 112 + ARENA_OFF_X;
     tmp_y = GROUND_Y - 48;
     tmp_w = 32;
     tmp_v = OBJ_PLAT;
     call(put_obj);
-    tmp_x = 48;
+    tmp_x = 48 + ARENA_OFF_X;
     tmp_y = GROUND_Y - 80;
     tmp_w = 64;
     tmp_v = OBJ_PLAT;
     call(put_obj);
-    tmp_x = 64;
+    tmp_x = 64 + ARENA_OFF_X;
     tmp_y = GROUND_Y - 48;
     tmp_w = 16;
     tmp_v = OBJ_BREAK;
     call(put_obj);
-    tmp_x = 80;
+    tmp_x = 80 + ARENA_OFF_X;
     tmp_y = GROUND_Y - 48;
     tmp_w = 16;
     tmp_v = OBJ_BREAK;
     call(put_obj);
-    tmp_x = 32;
+    tmp_x = 32 + ARENA_OFF_X;
     tmp_y = GROUND_Y - 48;
     tmp_w = 48;
     tmp_v = OBJ_LADDER;
     call(put_obj);
-    tmp_x = 112;
+    tmp_x = 112 + ARENA_OFF_X;
     tmp_y = GROUND_Y - 48;
     tmp_w = 48;
     tmp_v = OBJ_LADDER;
@@ -600,7 +600,7 @@ FUNCTION spawn_level_balls() {
     }
 #if PC_COMPACT
     if (current_level == 0) {
-        tmp_x = 44;
+        tmp_x = 44 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 26;
         tmp_w = 3;
         tmp_v = 12;
@@ -609,13 +609,13 @@ FUNCTION spawn_level_balls() {
         return;
     }
     if (current_level == 1) {
-        tmp_x = 34;
+        tmp_x = 34 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 22;
         tmp_w = 3;
         tmp_v = 13;
         tmp_n = -10;
         call(add_ball_raw);
-        tmp_x = 126;
+        tmp_x = 126 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 22;
         tmp_w = 3;
         tmp_v = -13;
@@ -624,19 +624,19 @@ FUNCTION spawn_level_balls() {
         return;
     }
     if (current_level == 2) {
-        tmp_x = 80;
+        tmp_x = 80 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 18;
         tmp_w = 3;
         tmp_v = 13;
         tmp_n = -8;
         call(add_ball_raw);
-        tmp_x = 32;
+        tmp_x = 32 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 42;
         tmp_w = 2;
         tmp_v = 15;
         tmp_n = -12;
         call(add_ball_raw);
-        tmp_x = 128;
+        tmp_x = 128 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 42;
         tmp_w = 2;
         tmp_v = -15;
@@ -645,13 +645,13 @@ FUNCTION spawn_level_balls() {
         return;
     }
     if (current_level == 3) {
-        tmp_x = 36;
+        tmp_x = 36 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 22;
         tmp_w = 3;
         tmp_v = 14;
         tmp_n = -8;
         call(add_ball_raw);
-        tmp_x = 124;
+        tmp_x = 124 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 22;
         tmp_w = 2;
         tmp_v = -14;
@@ -660,19 +660,19 @@ FUNCTION spawn_level_balls() {
         return;
     }
     if (current_level == 4) {
-        tmp_x = 36;
+        tmp_x = 36 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 40;
         tmp_w = 2;
         tmp_v = 18;
         tmp_n = -16;
         call(add_ball_raw);
-        tmp_x = 80;
+        tmp_x = 80 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 48;
         tmp_w = 2;
         tmp_v = -18;
         tmp_n = -14;
         call(add_ball_raw);
-        tmp_x = 124;
+        tmp_x = 124 + ARENA_OFF_X;
         tmp_y = GROUND_Y - 40;
         tmp_w = 2;
         tmp_v = -17;
@@ -681,19 +681,19 @@ FUNCTION spawn_level_balls() {
         return;
     }
     if (current_level == 5) {
-        tmp_x = 32;
+        tmp_x = 32 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 20;
         tmp_w = 2;
         tmp_v = 15;
         tmp_n = -8;
         call(add_ball_raw);
-        tmp_x = 80;
+        tmp_x = 80 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 18;
         tmp_w = 2;
         tmp_v = -15;
         tmp_n = -8;
         call(add_ball_raw);
-        tmp_x = 128;
+        tmp_x = 128 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 18;
         tmp_w = 2;
         tmp_v = 15;
@@ -702,13 +702,13 @@ FUNCTION spawn_level_balls() {
         return;
     }
     if (current_level == 6) {
-        tmp_x = 32;
+        tmp_x = 32 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 18;
         tmp_w = 3;
         tmp_v = 14;
         tmp_n = -8;
         call(add_ball_raw);
-        tmp_x = 128;
+        tmp_x = 128 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 18;
         tmp_w = 3;
         tmp_v = -14;
@@ -717,19 +717,19 @@ FUNCTION spawn_level_balls() {
         return;
     }
     if (current_level == 7) {
-        tmp_x = 36;
+        tmp_x = 36 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 24;
         tmp_w = 3;
         tmp_v = 15;
         tmp_n = -8;
         call(add_ball_raw);
-        tmp_x = 80;
+        tmp_x = 80 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 16;
         tmp_w = 3;
         tmp_v = 14;
         tmp_n = -12;
         call(add_ball_raw);
-        tmp_x = 124;
+        tmp_x = 124 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 24;
         tmp_w = 3;
         tmp_v = -15;
@@ -738,13 +738,13 @@ FUNCTION spawn_level_balls() {
         return;
     }
     if (current_level == 8) {
-        tmp_x = 48;
+        tmp_x = 48 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 16;
         tmp_w = 3;
         tmp_v = 14;
         tmp_n = -8;
         call(add_ball_raw);
-        tmp_x = 112;
+        tmp_x = 112 + ARENA_OFF_X;
         tmp_y = CEIL_Y + 16;
         tmp_w = 3;
         tmp_v = -14;
@@ -753,19 +753,19 @@ FUNCTION spawn_level_balls() {
         return;
     }
     // 10. Barichara finale
-    tmp_x = 36;
+    tmp_x = 36 + ARENA_OFF_X;
     tmp_y = CEIL_Y + 18;
     tmp_w = 3;
     tmp_v = 16;
     tmp_n = -8;
     call(add_ball_raw);
-    tmp_x = 80;
+    tmp_x = 80 + ARENA_OFF_X;
     tmp_y = CEIL_Y + 16;
     tmp_w = 2;
     tmp_v = 17;
     tmp_n = -12;
     call(add_ball_raw);
-    tmp_x = 124;
+    tmp_x = 124 + ARENA_OFF_X;
     tmp_y = CEIL_Y + 18;
     tmp_w = 3;
     tmp_v = -16;

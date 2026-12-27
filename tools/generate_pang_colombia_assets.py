@@ -1868,6 +1868,21 @@ def write_tiled_map_and_tsj(port: str, tile_count: int):
     }
     (maps_dir / map_name).write_text(json.dumps(tmap, indent=2) + "\n", encoding="utf-8")
 
+    if port == "ngpc":
+        # 256px-wide 8-bit consoles (NES/SMS/PCE/SG-1000/ColecoVision/MSX)
+        # centre the same 160px arena at x=48: walls at cols 3 and 12.
+        wide_data = [1] * (40 * 15)
+        for r in range(15):
+            wide_data[r * 40 + 3] = 2
+            wide_data[r * 40 + 12] = 2
+        for c in range(40):
+            wide_data[14 * 40 + c] = 3
+        wide_data[7 * 40 + 5] = 14
+        wide_data[7 * 40 + 10] = 14
+        wide_map = dict(tmap)
+        wide_map["layers"] = [dict(tmap["layers"][0], data=wide_data)]
+        (maps_dir / "arena_wide.json").write_text(json.dumps(wide_map, indent=2) + "\n", encoding="utf-8")
+
 
 # ---------------------------------------------------------------------------
 # .m8t Chiptune Audio (64..4000 Hz or 0=rest, duration 1..255 frames @ 60Hz)

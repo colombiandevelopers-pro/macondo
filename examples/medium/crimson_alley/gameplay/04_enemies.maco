@@ -133,6 +133,7 @@ ENTITY Enemy {
                         grapple_throw_req = 0;
                         play_sound(SFX_KO);
                         destroy();
+                        return;
                     } else {
                         if (tmp5 >= 2) {
                             tmp2 = ESTATE_DOWN;
@@ -232,6 +233,7 @@ ENTITY Enemy {
                                 grapple_throw_req = 0;
                                 play_sound(SFX_KO);
                                 destroy();
+                                return;
                             } else {
                                 score += 10;
                                 player_xp += 5;
@@ -272,6 +274,7 @@ ENTITY Enemy {
                                     grapple_knee_req = 0;
                                     play_sound(SFX_KO);
                                     destroy();
+                                    return;
                                 } else {
                                     tmp2 = ESTATE_DOWN;
                                     if (player_dir == 0) {
@@ -387,12 +390,15 @@ ENTITY Enemy {
                                     }
 
                                     if (fx_alive < 1) {
-                                        spawn_hb_owner = 1;
-                                        fx_alive += 1;
-                                        if (flip == 0) {
-                                            spawn(AttackHitbox, x + 14, y);
-                                        } else {
-                                            spawn(AttackHitbox, x - 14, y);
+                                        free_entities(free_slots);
+                                        if (free_slots > 0) {
+                                            spawn_hb_owner = 1;
+                                            fx_alive += 1;
+                                            if (flip == 0) {
+                                                spawn(AttackHitbox, x + 14, y);
+                                            } else {
+                                                spawn(AttackHitbox, x - 14, y);
+                                            }
                                         }
                                     }
                                 }
