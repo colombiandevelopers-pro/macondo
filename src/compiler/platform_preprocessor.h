@@ -25,37 +25,33 @@ static const char* const platform_names[] = {
 /* Script-space viewport dimensions for each port (matches MACO_VIEW_W/H). */
 static const uint16_t platform_screen_w[] = {
     320, 320, 320, 240, 320, 320, 320, 320,
-    320, 320, 320, 320, 160, 256, 160, 256, 160, 256, 256, 256,
-    256, 160, 160, 160, 320, 224,
-    256, 320, 280, 160, 176, 160, 160,
-    320, 320, 320, 320, 320, 320,
-    320, 320, 320, 320, 320,
-    320, 320, 320, 320,
-    320, 320, 256, 160, 256, 128, 160,
-    320, 320, 320, 320,
-    96, 160, 320, 320, 320,
-    176, 320, 384, 400, 320,
-    320, 320, 320, 320, 160, 128, 32, 48, 160, 320, 304, 320, 256, 320, 224,
-    320, 320, 256, 256, 256, 256, 320,
-    320, 320, 320, 320,
-    320, 320, 200, 320
+    320, 320, 320, 320, 160, 256, 160, 256,
+    160, 256, 256, 256, 256, 160, 160, 160,
+    320, 224, 256, 320, 280, 160, 176, 160,
+    160, 320, 320, 320, 320, 320, 320, 320,
+    320, 320, 320, 320, 320, 320, 320, 320,
+    256, 320, 256, 160, 256, 128, 160, 320,
+    640, 320, 320, 96, 160, 320, 320, 320,
+    176, 320, 320, 320, 320, 320, 320, 320,
+    320, 160, 128, 32, 48, 160, 320, 304,
+    320, 256, 320, 224, 320, 320, 256, 256,
+    256, 256, 320, 320, 320, 320, 320, 320,
+    320, 320, 320,
 };
 static const uint16_t platform_screen_h[] = {
     240, 240, 240, 160, 224, 240, 240, 240,
-    240, 240, 240, 224, 144, 240, 144, 192, 144, 224, 192, 192,
-    192, 192, 128, 96, 200, 144,
-    192, 200, 192, 192, 176, 64, 152,
-    240, 240, 240, 240, 240, 240,
-    240, 240, 240, 240, 240,
-    240, 240, 240, 240,
-    240, 240, 192, 102, 224, 64, 200,
-    240, 200, 240, 240,
-    64, 192, 240, 200, 240,
-    208, 240, 224, 240, 240,
-    224, 224, 200, 224, 160, 64, 32, 32, 144, 200, 200, 240, 192, 200, 208,
-    224, 200, 192, 192, 192, 192, 200,
-    200, 256, 240, 200,
-    200, 240, 160, 240
+    240, 240, 240, 240, 144, 240, 144, 192,
+    144, 224, 192, 192, 192, 192, 128, 96,
+    200, 144, 192, 200, 192, 192, 176, 64,
+    152, 240, 240, 240, 240, 240, 240, 240,
+    240, 240, 240, 240, 240, 240, 240, 240,
+    240, 240, 192, 102, 224, 64, 200, 240,
+    200, 240, 240, 64, 192, 200, 200, 240,
+    208, 240, 224, 240, 240, 240, 224, 200,
+    224, 160, 64, 32, 32, 144, 200, 200,
+    240, 192, 200, 208, 224, 200, 192, 192,
+    192, 192, 200, 200, 200, 240, 200, 200,
+    240, 240, 240,
 };
 /* Hardware family of each port (MACONDO_PLATFORM_BITS, MACONDO_8BIT...).
    It is the class of limits the game must respect, which is not always the
@@ -81,6 +77,10 @@ static const uint8_t platform_bits[] = {
 };
 _Static_assert(sizeof(platform_bits) == sizeof(platform_names) / sizeof(platform_names[0]),
                "platform_bits must have one entry per platform name");
+_Static_assert(sizeof(platform_screen_w) == sizeof(platform_names) / sizeof(platform_names[0]) * sizeof(uint16_t),
+               "platform_screen_w must have one entry per platform name");
+_Static_assert(sizeof(platform_screen_h) == sizeof(platform_names) / sizeof(platform_names[0]) * sizeof(uint16_t),
+               "platform_screen_h must have one entry per platform name");
 
 /* Native export budgets (MACO_MAX_ENTITIES and the array-cell limit passed to
    the AOT translator), mirrored from tools/target_profiles.py; the test
@@ -107,6 +107,7 @@ static const PlatformBudget platform_budgets[] = {
     {19, 8, 64, 48},     /* ColecoVision */
     {20, 8, 512, 48},    /* MSX */
     {32, 8, 64, 88},     /* NGPC */
+    {52, 32, 1024, 16},  /* Loopy (256x224 view, 640x240 map cropped at y=16) */
     {77, 8, 64, 96},     /* Mega Duck */
     {84, 32, 1024, 16},  /* Sega Pico (Genesis runtime) */
     {86, 8, 512, 48},    /* MSX2 (MSX runtime) */
@@ -338,15 +339,41 @@ static long expr_unary(IfExpr* e) {
     else v = expr_primary(e);
     e->depth--; return v;
 }
-static long expr_compare(IfExpr* e) {
+static long expr_add(IfExpr* e);
+static long expr_mul(IfExpr* e) {
     long v = expr_unary(e);
     for (;;) {
-        if (expr_token(e, "==")) { long r = expr_unary(e); v = v == r; }
-        else if (expr_token(e, "!=")) { long r = expr_unary(e); v = v != r; }
-        else if (expr_token(e, "<=")) { long r = expr_unary(e); v = v <= r; }
-        else if (expr_token(e, ">=")) { long r = expr_unary(e); v = v >= r; }
-        else if (expr_token(e, "<")) { long r = expr_unary(e); v = v < r; }
-        else if (expr_token(e, ">")) { long r = expr_unary(e); v = v > r; }
+        if (expr_token(e, "*")) { long r = expr_unary(e); v *= r; }
+        else if (expr_token(e, "/")) {
+            long r = expr_unary(e);
+            if (!r) { e->ok = false; return 0; }
+            v /= r;
+        } else if (expr_token(e, "%")) {
+            long r = expr_unary(e);
+            if (!r) { e->ok = false; return 0; }
+            v %= r;
+        } else return v;
+        if (!e->ok) return 0;
+    }
+}
+static long expr_add(IfExpr* e) {
+    long v = expr_mul(e);
+    for (;;) {
+        if (expr_token(e, "+")) { long r = expr_mul(e); v += r; }
+        else if (expr_token(e, "-")) { long r = expr_mul(e); v -= r; }
+        else return v;
+        if (!e->ok) return 0;
+    }
+}
+static long expr_compare(IfExpr* e) {
+    long v = expr_add(e);
+    for (;;) {
+        if (expr_token(e, "==")) { long r = expr_add(e); v = v == r; }
+        else if (expr_token(e, "!=")) { long r = expr_add(e); v = v != r; }
+        else if (expr_token(e, "<=")) { long r = expr_add(e); v = v <= r; }
+        else if (expr_token(e, ">=")) { long r = expr_add(e); v = v >= r; }
+        else if (expr_token(e, "<")) { long r = expr_add(e); v = v < r; }
+        else if (expr_token(e, ">")) { long r = expr_add(e); v = v > r; }
         else return v;
         if (!e->ok) return 0;
     }

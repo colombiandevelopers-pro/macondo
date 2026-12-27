@@ -284,9 +284,9 @@ def snes(config, source, pcode, output):
             snes_map_count = 1
         # Full-width 1:1 levels (every map has snes_unscaled) use the native
         # 256x224 view instead of the 320x240 virtual screen.
-        snes_view = ''
+        snes_view = '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n#define MACO_CAM_Y 0\n'
         if '#define MACONDO_SNES_FULL_WIDTH 1' in (build / 'game_snes_level.h').read_text(encoding='ascii'):
-            snes_view = '#define MACO_VIEW_W 256\n#define MACO_VIEW_H 224\n'
+            snes_view = '#define MACO_VIEW_W 256\n#define MACO_VIEW_H 224\n#define MACO_CAM_Y 0\n'
         (build / 'maco_config.h').write_text(
             '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_TILED_SPRITE_Y_OFFSET 8\n' + snes_view +
             f'#define MACO_MAP_COUNT {snes_map_count}\n'

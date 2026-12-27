@@ -73,12 +73,20 @@ def prepare(config, port, source, pcode, project, native=False):
             caps.add('video')
         entities = 32
         array_budget = 512 if port == 'neogeo' else 4096
+        view_w, view_h, cam_y = {
+            'dreamcast': (320, 240, 0), 'saturn': (320, 240, 0),
+            'n64': (320, 240, 0), 'jaguar': (320, 240, 0),
+            'neogeo': (320, 240, 0),
+        }[port]
         code, _, translator = generate(data, port, caps, entities,
                                        max_array_cells=array_budget)
         (project / 'src/game.c').write_text(code, encoding='ascii')
         array_cells = translator.array_cells
         (project / 'maco_config.h').write_text(
-            f'#pragma once\n#define MACO_MAX_ENTITIES {entities}\n#define MACONDO_ARRAY_CELLS {array_cells}\n'
+            f'#pragma once\n#define MACO_MAX_ENTITIES {entities}\n'
+            f'#define MACO_VIEW_W {view_w}\n#define MACO_VIEW_H {view_h}\n'
+            f'#define MACO_CAM_Y {cam_y}\n'
+            f'#define MACONDO_ARRAY_CELLS {array_cells}\n'
             '#define MACO_USE_STRINGS 1\n'
             f'#define MACO_SCRIPT_MAP {1 if port in ("dreamcast", "saturn", "n64") and translator.uses_script_map else 0}\n'
             '#define MACO_HAS_HW_VIDEO_MODE 1\n'

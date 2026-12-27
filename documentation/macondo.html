@@ -123,10 +123,15 @@ table.compact th,table.compact td{padding:7px 8px}
 .table-caption{font-size:12.5px;color:var(--muted);margin:6px 0 0}
 
 .steps{counter-reset:step;display:grid;gap:10px;margin:14px 0}
+.steps.beginner{counter-reset:step -1}
 .step{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;border:1px solid var(--line);border-radius:10px;padding:14px;background:#fff}
 .step::before{counter-increment:step;content:counter(step);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#0f6f8f;color:#fff;font-weight:800}
 .step h4{margin:0 0 3px}
 .step p{margin:0;color:var(--muted);font-size:14px}
+.step ul{margin:6px 0 0;padding-left:20px;color:var(--muted);font-size:14px}
+.step ul li{margin:3px 0}
+.step ul ul{margin-top:4px}
+.step pre{margin:10px 0 0;font-size:12.5px;padding:12px 14px}
 
 .kv{display:grid;grid-template-columns:minmax(130px,220px) minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
 .kv dt,.kv dd{margin:0;padding:9px 12px;border-bottom:1px solid var(--line);font-size:14px}
@@ -182,6 +187,7 @@ details p:last-child{margin-bottom:0}
   <input class="search" id="doc-search" type="search" placeholder="Search the index..." aria-label="Search sections">
   <div class="toc" id="toc">
     <p class="nav-group">Introduction</p>
+    <a href="#principiantes">Beginner quick start</a>
     <a href="#inicio">What is Macondo</a>
     <a href="#capacidades">Capabilities</a>
     <a href="#flujo">Workflow</a>
@@ -245,7 +251,7 @@ details p:last-child{margin-bottom:0}
       <span>Windows · Linux · macOS</span><span>99 targets</span><span>No VM in ROM</span><span>Open source SDK</span><span>Playable examples</span><span>GPL v2</span>
     </div>
     <div class="cta">
-      <a class="btn btn-primary" href="#inicio-rapido">Start now</a>
+      <a class="btn btn-primary" href="#principiantes">Start now</a>
       <a class="btn btn-ghost" href="#plataformas">See platforms</a>
       <a class="btn btn-ghost" href="#matriz">Features by platform</a>
       <a class="btn btn-ghost" href="#ejemplos">Example games</a>
@@ -256,6 +262,114 @@ details p:last-child{margin-bottom:0}
       <li><b>50 + 50</b><span>free chiptune music and effects</span></li>
       <li><b>20+</b><span>games and demos included</span></li>
     </ul>
+  </div>
+</section>
+
+<section id="principiantes">
+  <h2>Beginner quick start</h2>
+  <p>New to Macondo? Follow these six steps in order. Steps 0–1 are done once, step 2 is only needed to rebuild the engine or export to consoles, and steps 3–5 get the included examples running.</p>
+
+  <div class="steps beginner">
+    <div class="step"><div>
+      <h4>Install Python</h4>
+      <ul>
+        <li>Download <strong>Python 3.9 or newer</strong> from <a href="https://www.python.org/downloads/">python.org</a>. On Windows, enable <strong>Add python.exe to PATH</strong> (or install the Python launcher).</li>
+        <li>Verify the installation: <code>python --version</code> or <code>py -3 --version</code>.</li>
+        <li><code>IDE\setup.bat</code> uses <strong>Python 3.13</strong>. With the Python Install Manager run <code>py install 3.13</code>, or install 3.13 from python.org.</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><div>
+      <h4>Download the Macondo repository</h4>
+      <ul>
+        <li>Clone the repository or download the ZIP from <a href="https://github.com/colombiandevelopers-pro/macondo">github.com/colombiandevelopers-pro/macondo</a>.</li>
+        <li>Use a <strong>short path without spaces</strong> (SGDK and PVSnesLib reject spaces).</li>
+        <li>Windows builds already include <code>macoc.exe</code>, <code>macorun.exe</code> and <code>raylib.dll</code> in the repository root.</li>
+      </ul>
+      <pre><code><span class="cmd">git clone https://github.com/colombiandevelopers-pro/macondo.git</span>
+<span class="cmd">cd macondo</span></code></pre>
+    </div></div>
+
+    <div class="step"><div>
+      <h4>Download the toolchain</h4>
+      <ul>
+        <li><code>.toolchain/</code> is git-ignored and is <strong>not</strong> part of a fresh clone. Desktop P-code tests with the bundled Windows <code>macoc.exe</code>/<code>macorun.exe</code> do not require a console SDK.</li>
+        <li>To rebuild <code>macoc</code>/<code>macorun</code> on Windows, install <strong>MinGW-w64 GCC</strong> and <strong>Raylib 5.5</strong> under <code>.toolchain</code>; see <a href="#dependencias">Dependencies</a>.</li>
+        <li>To export to console targets, download only the SDKs you need into <code>.toolchain</code> from the repository root:
+          <ul>
+            <li><strong>8-bit targets</strong> (GB/GBC/SMS/GG/SG-1000/ColecoVision, NES, PC Engine, MSX, Atari 8-bit/5200/7800, Lynx, C64, VIC-20, Apple II, BBC Micro): <code>python tools/setup_8bit_windows.py</code> (GBDK-2020, cc65 and neslib).</li>
+            <li><strong>Dreamcast, Saturn, N64, Jaguar, Neo Geo and other experimental console sources:</strong> <code>python tools/bootstrap_console_sdks.py --n64-windows-toolchain</code>, then <code>python tools/fetch_native_console_sdks.py</code>, <code>python tools/setup_n64_sdk.py</code> or <code>python tools/setup_dreamcast_sdk.py</code> as needed.</li>
+            <li><strong>Neo Geo Pocket Color:</strong> <code>python tools/setup_ngpc_windows.py</code>.</li>
+            <li><strong>ZX Spectrum, Amstrad CPC and Apple II:</strong> <code>python tools/setup_wave2_windows.py</code>.</li>
+            <li><strong>MS-DOS, PortMaster and WebAssembly:</strong> <code>python tools/setup_msdos_windows.py</code>, <code>python tools/setup_portmaster_windows.py</code>, <code>python tools/setup_wasm_windows.py</code>.</li>
+            <li><strong>GameCube, Wii, NDS, 3DS and Switch:</strong> <code>python tools/setup_devkit_ports.py --install</code>.</li>
+            <li><strong>PS2, PSP, Xbox and Android:</strong> <code>python tools/setup_next_ports.py</code>.</li>
+          </ul>
+        </li>
+      </ul>
+      <p><strong>GBA</strong> (devkitARM + libtonc), <strong>Genesis</strong> (SGDK + Java 11+), <strong>SNES</strong> (PVSnesLib) and <strong>PS1</strong> (PSn00bSDK + CMake/Ninja) use the downloadable packages listed in <a href="#dependencias">Dependencies</a>. Optional emulator cores can be fetched with <code>python tools/fetch_console_emulators.py</code>; RetroArch/RetroBat paths are configured in step 3.</p>
+    </div></div>
+
+    <div class="step"><div>
+      <h4>Set up <code>maco.config</code></h4>
+      <ul>
+        <li>Open <code>maco.config</code> in the repository root. <code>macoc</code> looks for it next to the executable, and relative paths resolve from that file, so keep it beside <code>macoc.exe</code>.</li>
+        <li>Set at least your Python interpreter in the active host section (<code>[windows]</code>, <code>[linux]</code> or <code>[macos]</code>), and keep <code>runtime_windows = macorun.exe</code> for desktop builds:</li>
+      </ul>
+      <pre><code>[windows]
+python = C:/Users/you/AppData/Local/Programs/Python/Python313/python.exe
+runtime_windows = macorun.exe</code></pre>
+      <ul>
+        <li>The checked-in Windows paths are examples from the development machine. Update any tool or SDK path that does not exist on yours. Do not quote values.</li>
+        <li>Let the doctor diagnose and safely repair paths, including the IDE settings:</li>
+      </ul>
+      <pre><code><span class="cmd">maco-doctor.bat</span>
+<span class="cmd">maco-doctor.bat --fix</span></code></pre>
+      <p>On Linux/macOS use <code>python3 tools/maco_doctor.py</code> and <code>python3 tools/maco_doctor.py --fix</code>.</p>
+    </div></div>
+
+    <div class="step"><div>
+      <h4>Open the editor with <code>IDE\run.bat</code></h4>
+      <ul>
+        <li>From the repository root, run the one-time setup if you are not using the packaged IDE (requires Python 3.13), then launch the editor:</li>
+      </ul>
+      <pre><code><span class="cmd">.\IDE\setup.bat</span>
+<span class="cmd">.\IDE\run.bat</span></code></pre>
+      <ul>
+        <li><code>IDE\run.bat</code> starts the packaged <code>IDE\dist\MacondoIDE\MacondoIDE.exe</code> when present, or the source environment <code>.venv</code> created by <code>setup.bat</code>.</li>
+        <li>In the IDE, open the <code>examples</code> folder, double-click a <code>.maco</code> script and press <code>F5</code> to compile and run on desktop, or <code>F7</code> to compile only. If tool paths differ, adjust them in <strong>Macondo &gt; Settings</strong> (or run <code>maco-doctor.bat --fix</code>).</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><div>
+      <h4>Test an included example</h4>
+      <ul>
+        <li>Compile and run one of the bundled games from the repository root:</li>
+      </ul>
+      <pre><code><span class="cmd">.\macoc.exe examples\beginner\ship\main.maco build\ship.pcode</span>
+<span class="cmd">.\macorun.exe build\ship.pcode</span></code></pre>
+      <ul>
+        <li>Other good examples to try:
+          <ul>
+            <li><code>examples\beginner\platform\platform_game.maco</code> — platformer with menu, HUD and tilemap.</li>
+            <li><code>examples\beginner\platform8bitcolor\main.maco</code> — colour penguin platformer used by the native console ports.</li>
+            <li><code>examples\beginner\sprite_showcase\main.maco</code> — sprite and animation showcase.</li>
+            <li><code>examples\medium\platform\platform_game.maco</code> — larger reference demo with a Tiled map.</li>
+            <li><code>examples\test\benchmark\main.maco</code> — performance benchmark.</li>
+          </ul>
+        </li>
+        <li>Export an example to a console once its SDK is installed (the output extension selects the format):</li>
+      </ul>
+      <pre><code><span class="cmd">.\macoc.exe --port gba examples\beginner\platform8bitcolor\main.maco build\penguin.gba</span>
+<span class="cmd">.\macoc.exe --port snes examples\medium\platform\platform_game.maco build\platform.sfc</span>
+<span class="cmd">.\macoc.exe --port genesis examples\beginner\platform8bitcolor\main.maco build\penguin.bin</span>
+<span class="cmd">.\macoc.exe --port ps1 examples\medium\platform\platform_game.maco build\platform.cue</span></code></pre>
+    </div></div>
+  </div>
+
+  <div class="callout tip">
+    <h4>Next steps</h4>
+    <p>Read <a href="#hola">Hello world</a> for the language, <a href="#inicio-rapido">First steps</a> for compiling the engine and exporting, and <a href="#ejemplos">Example games</a> for the full catalogue.</p>
   </div>
 </section>
 
@@ -809,7 +923,8 @@ WORLD {
       <tr><td><code>draw_var(var, x, y)</code></td><td>Draws the current value of a variable.</td><td>Targets with text.</td></tr>
       <tr><td><code>draw_text("text", x, y)</code></td><td>Draw a literal.</td><td>Targets with text.</td></tr>
       <tr><td><code>draw_string(var, x, y)</code></td><td>Draws a variable <code>string</code> without the <code>name:</code> prefix.</td><td>All native targets; on 8-bit targets it uses literals when there are no buffers.</td></tr>
-      <tr><td><code>draw_sprite(id, x, y)</code></td><td>Draw a centered dynamic sprite.</td><td>Desktop and all native AOT targets except Intellivision and Atari 2600; shares the port sprite limit.</td></tr>
+      <tr><td><code>draw_sprite(id, x, y)</code></td><td>Draw a centered dynamic sprite in screen coordinates (HUD/menus).</td><td>Desktop and all native AOT targets except Intellivision and Atari 2600; shares the port sprite limit.</td></tr>
+      <tr><td><code>draw_sprite_world(id, x, y)</code></td><td>Draw a centered dynamic sprite in world coordinates over the active Tiled map; the runtime subtracts camera scroll X and <code>MACO_CAM_Y</code> automatically.</td><td>Desktop VM and all native AOT targets that support <code>draw_sprite</code>; uses the optional <code>MACO_ENABLE_WORLD_SPRITES</code> queue only when used.</td></tr>
       <tr><td><code>draw_background(id)</code></td><td>Shows the sprite declared as background.</td><td>Desktop, SNES, PS1, Dreamcast, Saturn, N64 and the high-resource native group; not on small 8-bit targets.</td></tr>
       <tr><td><code>draw_background(id, layer)</code></td><td>Select parallax layers 0..3 (2 = slowest).</td><td>Desktop and ports with background support; multi-layer parallax is implemented by the shared native framebuffer runtime, including Dreamcast, Saturn, N64 and the high-resource native group.</td></tr>
       <tr><td><code>clear_background()</code></td><td>Stops drawing the active background.</td><td>Targets with backgrounds.</td></tr>
@@ -1221,7 +1336,7 @@ ASSET music MUSIC_THEME "music.m8t";
       <tr><td><code>MACONDO_HAS_STRINGS</code></td><td>1 on desktop, the 16/32-bit AOT targets (GBA, Genesis, SNES, PS1, Dreamcast, Saturn, N64, Jaguar, Neo Geo) and every experimental port from MS-DOS onward; 0 on the small 8-bit targets and Nano. The runtime still applies its own buffer budget.</td></tr>
       <tr><td><code>MACONDO_HAS_SCRIPT_MAPS</code></td><td>1 on desktop, GBA, Genesis, PS1, Dreamcast, Saturn, N64, MS-DOS, PortMaster, WebAssembly, GameCube, Wii, NDS, 3DS, Switch, PS2, PSP, Xbox and Android.</td></tr>
       <tr><td><code>MACONDO_HAS_MAP_OVERLAY</code></td><td>1 on GB, NES, GBC, SMS, GG, SG-1000, ColecoVision, MSX, C64, WonderSwan, ZX Spectrum and NGPC: editing cells/events on a preloaded Tiled map with a sparse patch table (64 compact patches).</td></tr>
-      <tr><td><code>MACONDO_SCREEN_W</code> / <code>MACONDO_SCREEN_H</code></td><td>Script-space viewport size of the target, e.g. 320×240 on desktop/PS1/Dreamcast/Saturn/N64/Jaguar/high-resource group, 240×160 on GBA, 160×144 on GB/GBC/GG, 160×64 on Atari 7800, 176×176 on VIC-20. Useful with <code>#if</code> for HUD layout.</td></tr>
+      <tr><td><code>MACONDO_SCREEN_W</code> / <code>MACONDO_SCREEN_H</code></td><td>Script-space viewport size of the target (<code>MACO_VIEW_W/H</code> of its exporter, not necessarily the physical LCD), e.g. 320×240 on desktop/PS1/Dreamcast/Saturn/N64/Jaguar/Neo Geo, 240×160 on GBA, 160×144 on GB/GBC/GG, 160×64 on Atari 7800, 176×176 on VIC-20, 320×240 on Playdate/Game.com. Audited for all 99 ports by <code>tools/test_platform_resolutions.py</code>. Useful with <code>#if</code> for HUD layout.</td></tr>
       <tr><td><code>MACONDO_GBA</code>, <code>MACONDO_GENESIS</code>, <code>MACONDO_SNES</code>, <code>MACONDO_PS1</code></td><td>Specific target.</td></tr>
       <tr><td><code>MACONDO_DREAMCAST</code>, <code>MACONDO_SATURN</code>, <code>MACONDO_N64</code>, <code>MACONDO_JAGUAR</code>, <code>MACONDO_NEOGEO</code></td><td>Specific target.</td></tr>
       <tr><td><code>MACONDO_GB</code>, <code>MACONDO_NES</code>, <code>MACONDO_GBC</code>, <code>MACONDO_SMS</code>, <code>MACONDO_GG</code>, <code>MACONDO_PCE</code></td><td>Specific 8/16-bit target.</td></tr>
