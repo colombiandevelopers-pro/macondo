@@ -26,7 +26,7 @@ FUNCTION load_level_data() {
         // Row 2: [0, 3, 3, 1, 1, 2, 2, 0]
         grid_l[2] = 0 + 3 * 8 + 3 * 64 + 1 * 512;
         grid_r[2] = 1 + 2 * 8 + 2 * 64;
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
         call(sync_cells);
 #endif
         return;
@@ -47,7 +47,7 @@ FUNCTION load_level_data() {
         // Row 3 (odd): [0, 0, 0, 2, 0, 0, 0, 0]
         grid_l[3] = 2 * 512;
         grid_r[3] = 0;
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
         call(sync_cells);
 #endif
         return;
@@ -68,7 +68,7 @@ FUNCTION load_level_data() {
         // Row 3 (odd): [2, 0, 0, 4, 0, 0, 2, 0]
         grid_l[3] = 2 + 4 * 512;
         grid_r[3] = 2 * 64;
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
         call(sync_cells);
 #endif
         return;
@@ -89,7 +89,7 @@ FUNCTION load_level_data() {
         // Row 3 (odd): [0, 0, 4, 2, 4, 0, 0, 0]
         grid_l[3] = 4 * 64 + 2 * 512;
         grid_r[3] = 4;
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
         call(sync_cells);
 #endif
         return;
@@ -109,7 +109,7 @@ FUNCTION load_level_data() {
     // Row 3 (odd): [0, 1, 4, 2, 4, 1, 0, 0]
     grid_l[3] = 1 * 8 + 4 * 64 + 2 * 512;
     grid_r[3] = 4 + 1 * 8;
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
     call(sync_cells);
 #endif
 }

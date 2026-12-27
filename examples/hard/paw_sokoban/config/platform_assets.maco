@@ -4,6 +4,12 @@
 #define PS_OVERLAY      (MACO_MAP_OVERLAY || MACONDO_GBA)
 #define PS_COMPACT      (PS_OVERLAY || MACONDO_POKEMINI || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32))
 #define PS_ENTITY_BOARD (!PS_DESKTOP && !PS_COMPACT)
+// Responsive UI density follows the shared viewport macros so narrow/short
+// targets (Loopy, Genesis, GBA, handhelds) use the compact text grid.
+#define PS_UI_COMPACT   (PS_COMPACT || MACO_UI_COMPACT)
+#define PS_UI_TINY      MACO_UI_TINY
+#define TXT_W           MACO_UI_CHAR_W
+#define TXT_H           MACO_UI_CHAR_H
 //
 // Desktop deliberately uses the exact same SNES tileset, sprites, palette,
 // 320x240 room layout and HUD panel as the SNES build. Because the desktop VM
@@ -108,8 +114,6 @@
     #define HAS_DUST_FX      0
     #define TITLE_CAT_X      72
     #define TITLE_CAT_Y      152
-    #define TXT_W            16
-    #define TXT_H            14
 
     ASSET tile   TILE_SOKOBAN      "examples/hard/paw_sokoban/assets/gb/sokoban_tiles.png";
     ASSET tiled  MAP_BOARD         "examples/hard/paw_sokoban/assets/maps/board_gb.json";
@@ -134,8 +138,6 @@
     #define HAS_DUST_FX      0
     #define TITLE_CAT_X      72
     #define TITLE_CAT_Y      152
-    #define TXT_W            8
-    #define TXT_H            8
 
     ASSET tile   TILE_SOKOBAN      "examples/hard/paw_sokoban/assets/ngpc/sokoban_tiles.png";
     ASSET tiled  MAP_BOARD         "examples/hard/paw_sokoban/assets/maps/board_ngpc.json";
@@ -174,6 +176,77 @@
     ASSET sprite SPR_CRATE_GOAL    "examples/hard/paw_sokoban/assets/snes/crate_goal.png";
     ASSET sprite SPR_DUST_PUFF     "examples/hard/paw_sokoban/assets/snes/dust_puff.png";
 #endif
+
+// ---------------------------------------------------------------------------
+// Responsive UI text layout (shared MACO_UI_* anchors).
+// Board/sprite geometry above is untouched; only text panels adapt.
+// ---------------------------------------------------------------------------
+// Roomy side panel beside the 8x16 board (SNES/Desktop) and compact top HUD
+// for narrow/short viewports.
+#define PS_PANEL_X          (OFFSET_X + GRID_W * TILE_SIZE + MACO_UI_MARGIN_X)
+#define PS_PANEL_VAL_X      (PS_PANEL_X + 5 * MACO_UI_CHAR_W)
+#define PS_PANEL_OK_X       (PS_PANEL_X + 3 * MACO_UI_CHAR_W)
+#define PS_PANEL_OK_DIV_X   (PS_PANEL_X + 4 * MACO_UI_CHAR_W)
+#define PS_PANEL_OK_TOT_X   (PS_PANEL_X + 5 * MACO_UI_CHAR_W)
+#define PS_PANEL_TITLE_Y    MACO_UI_HUD_Y1
+#define PS_PANEL_STAT_Y0    MACO_UI_CONTENT_Y
+#define PS_PANEL_STAT_Y1    (PS_PANEL_STAT_Y0 + MACO_UI_HUD_STEP)
+#define PS_PANEL_STAT_Y2    (PS_PANEL_STAT_Y0 + 2 * MACO_UI_HUD_STEP)
+#define PS_PANEL_STAT_Y3    (PS_PANEL_STAT_Y0 + 3 * MACO_UI_HUD_STEP)
+#define PS_PANEL_STAT_Y4    (PS_PANEL_STAT_Y0 + 4 * MACO_UI_HUD_STEP)
+#define PS_PANEL_HINT1_Y    (PS_PANEL_STAT_Y0 + 6 * MACO_UI_HUD_STEP)
+#define PS_PANEL_HINT2_Y    (PS_PANEL_STAT_Y0 + 7 * MACO_UI_HUD_STEP)
+#define PS_PANEL_CLEAR_Y    (PS_PANEL_STAT_Y0 + 9 * MACO_UI_HUD_STEP)
+
+// Panel-based menu rows (roomy layout).
+#define PS_MENU_Y0          MACO_UI_HUD_Y2
+#define PS_MENU_INFO_Y      (PS_MENU_Y0 + 2 * MACO_UI_HUD_STEP)
+#define PS_MENU_PICK_Y      (PS_MENU_Y0 + 4 * MACO_UI_HUD_STEP)
+#define PS_MENU_PRESS_Y     (PS_MENU_Y0 + 5 * MACO_UI_HUD_STEP)
+#define PS_MENU_PLAY_Y      (PS_MENU_Y0 + 6 * MACO_UI_HUD_STEP)
+#define PS_MENU_MAX_Y       (PS_MENU_Y0 + 7 * MACO_UI_HUD_STEP)
+#define PS_MENU_BACK_Y      (PS_MENU_Y0 + 8 * MACO_UI_HUD_STEP)
+
+// Compact centered rows (top HUD band / full width).
+#define PS_CMP_TITLE_Y      (MACO_UI_CONTENT_CENTER_Y - 4 * MACO_UI_HUD_STEP)
+#define PS_CMP_SUB_Y        (PS_CMP_TITLE_Y + MACO_UI_HUD_STEP)
+#define PS_CMP_INFO_Y       (PS_CMP_TITLE_Y + 2 * MACO_UI_HUD_STEP)
+#define PS_CMP_PRESS_Y      (PS_CMP_TITLE_Y + 5 * MACO_UI_HUD_STEP)
+#define PS_CMP_MAX_Y        (PS_CMP_TITLE_Y + 6 * MACO_UI_HUD_STEP)
+#define PS_CMP_HINT1_Y      (MACO_UI_PROMPT_Y - 2 * MACO_UI_HUD_STEP)
+#define PS_CMP_HINT2_Y      (MACO_UI_PROMPT_Y - MACO_UI_HUD_STEP)
+#define PS_CMP_WIN_Y        (MACO_UI_CONTENT_CENTER_Y - 2 * MACO_UI_HUD_STEP)
+#define PS_CMP_WIN_SUB_Y    (PS_CMP_WIN_Y + MACO_UI_HUD_STEP)
+// Compact gameplay HUD columns.
+#if MACO_UI_SAFE_W >= 220
+    #define PS_HUD_L_X      MACO_UI_SAFE_X
+    #define PS_HUD_L_V      (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+    #define PS_HUD_M_X      (MACO_UI_SAFE_X + MACO_UI_SAFE_W / 4)
+    #define PS_HUD_M_V      (PS_HUD_M_X + MACO_UI_CHAR_W)
+    #define PS_HUD_P_X      (MACO_UI_SAFE_X + MACO_UI_SAFE_W / 2)
+    #define PS_HUD_P_V      (PS_HUD_P_X + MACO_UI_CHAR_W)
+    #define PS_HUD_T_X      (MACO_UI_SAFE_X + (MACO_UI_SAFE_W * 3) / 4)
+#elif MACO_UI_W >= 112
+    #define PS_HUD_L_X      MACO_UI_SAFE_X
+    #define PS_HUD_L_V      (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+    #define PS_HUD_M_X      (MACO_UI_SAFE_X + 3 * MACO_UI_CHAR_W)
+    #define PS_HUD_M_V      (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+    #define PS_HUD_P_X      (MACO_UI_SAFE_X + 8 * MACO_UI_CHAR_W)
+    #define PS_HUD_P_V      (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+    #define PS_HUD_T_X      (MACO_UI_SAFE_X + 13 * MACO_UI_CHAR_W)
+#else
+    // 96px PocketMini fallback: keep all HUD cells inside the screen.
+    #define PS_HUD_L_X      MACO_UI_SAFE_X
+    #define PS_HUD_L_V      (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+    #define PS_HUD_M_X      MACO_UI_SAFE_X
+    #define PS_HUD_M_V      (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+    #define PS_HUD_P_X      MACO_UI_SAFE_X
+    #define PS_HUD_P_V      (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+    #define PS_HUD_T_X      MACO_UI_SAFE_X
+#endif
+#define PS_HUD_T_V          (PS_HUD_T_X + MACO_UI_CHAR_W)
+#define PS_HUD_SLASH_X      (PS_HUD_T_X + 2 * MACO_UI_CHAR_W)
+#define PS_HUD_TOT_X        (PS_HUD_T_X + 3 * MACO_UI_CHAR_W)
 
 // Shared .m8t audio assets (only tone-score targets; no .wav companions exist)
 #if MACONDO_SOUND_M8T

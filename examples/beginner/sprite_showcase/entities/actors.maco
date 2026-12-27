@@ -12,13 +12,13 @@ ENTITY FlipArrow {
     ON_CREATE
     graph = SPR_ARROW;
     flip = 0;
-    if (x > 40) {
+    if (x > SHOW_FLIP_X1) {
         flip = 1;
     }
-    if (x > 70) {
+    if (x > SHOW_FLIP_X2) {
         flip = 2;
     }
-    if (x > 100) {
+    if (x > SHOW_FLIP_X3) {
         flip = 3;
     }
 }
@@ -32,10 +32,10 @@ ENTITY WalkDemo {
 
     ON_UPDATE
     x = x + v0;
-    if (x > 232) {
+    if (x > SHOW_WALK_MAX_X) {
         v0 = -1;
     }
-    if (x < 156) {
+    if (x < SHOW_WALK_MIN_X) {
         v0 = 1;
     }
     if (v0 < 0) {
@@ -102,10 +102,10 @@ ENTITY Enemy {
 
     ON_UPDATE
     x = x + v0;
-    if (x > 288) {
+    if (x > SHOW_ENEMY_MAX_X) {
         v0 = -1;
     }
-    if (x < 32) {
+    if (x < SHOW_ENEMY_MIN_X) {
         v0 = 1;
     }
     if (v0 < 0) {
@@ -155,8 +155,8 @@ ENTITY Coin {
             save_var(high_score);
         }
         play_sound(SFX_DEMO);
-        x = random(24, 296);
-        y = random(112, 200);
+        x = random(SHOW_COIN_RAND_XMIN, SHOW_COIN_RAND_XMAX);
+        y = random(SHOW_COIN_RAND_YMIN, SHOW_COIN_RAND_YMAX);
         v1 = 0;
     }
 }
@@ -180,13 +180,13 @@ ENTITY Spark {
     if (x < 0) {
         destroy();
     }
-    if (x > 320) {
+    if (x > MACO_UI_W) {
         destroy();
     }
     if (y < 0) {
         destroy();
     }
-    if (y > 240) {
+    if (y > MACO_UI_H) {
         destroy();
     }
 }
@@ -218,17 +218,17 @@ ENTITY Player {
     if (key_down(BUTTON_DOWN)) {
         y += 2;
     }
-    if (x < 16) {
-        x = 16;
+    if (x < SHOW_PLAYER_MIN_X) {
+        x = SHOW_PLAYER_MIN_X;
     }
-    if (x > 304) {
-        x = 304;
+    if (x > SHOW_PLAYER_MAX_X) {
+        x = SHOW_PLAYER_MAX_X;
     }
-    if (y < 112) {
-        y = 112;
+    if (y < SHOW_PLAYER_MIN_Y) {
+        y = SHOW_PLAYER_MIN_Y;
     }
-    if (y > 216) {
-        y = 216;
+    if (y > SHOW_PLAYER_MAX_Y) {
+        y = SHOW_PLAYER_MAX_Y;
     }
     if (v0 == 0) {
         v1 = 0;
@@ -246,8 +246,8 @@ ENTITY Player {
         }
     }
     if (collision(Enemy)) {
-        x = 160;
-        y = 150;
+        x = SHOW_PLAYER_RESET_X;
+        y = SHOW_PLAYER_RESET_Y;
         v1 = 0;
         play_sound(SFX_DEMO);
     }

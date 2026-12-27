@@ -158,8 +158,23 @@ ENTITY Runtime {
     ON_UPDATE {
         if (game_state == 0) {
             call(render_scene);
+            // Responsive title: shorten labels only when the viewport is narrow.
+#if MACO_UI_W < 5 * TXT_CW
+            draw_text("BB", (TXT_W - 2 * TXT_CW) / 2, TITLE_Y);
+#elif MACO_UI_W < 10 * TXT_CW
+            draw_text("BRICK", (TXT_W - 5 * TXT_CW) / 2, TITLE_Y);
+#else
             draw_text("BRICKBOUND", (TXT_W - 10 * TXT_CW) / 2, TITLE_Y);
+#endif
+#if MACO_UI_H >= 64
+#if MACO_UI_W < 10 * TXT_CW
+            draw_text("PLATFORM", (TXT_W - 8 * TXT_CW) / 2, SUB_Y);
+#elif MACO_UI_W < 16 * TXT_CW
+            draw_text("PLATFORMER", (TXT_W - 10 * TXT_CW) / 2, SUB_Y);
+#else
             draw_text("RETRO PLATFORMER", (TXT_W - 16 * TXT_CW) / 2, SUB_Y);
+#endif
+#if MACO_UI_W >= 18 * TXT_CW
 #if MACONDO_DESKTOP
             draw_text("ARROWS MOVE  Z JUMP", (TXT_W - 19 * TXT_CW) / 2, HINT_Y);
             draw_text("ENTER RUN AND FIRE", (TXT_W - 18 * TXT_CW) / 2, HINT_Y + LINE_H);
@@ -168,7 +183,19 @@ ENTITY Runtime {
 #else
             draw_text("A JUMP  B RUN/FIRE", (TXT_W - 18 * TXT_CW) / 2, HINT_Y);
 #endif
+#elif MACO_UI_W >= 12 * TXT_CW
+            draw_text("A:JUMP B:RUN", (TXT_W - 12 * TXT_CW) / 2, HINT_Y);
+#elif MACO_UI_W >= 5 * TXT_CW
+            draw_text("A:JMP", (TXT_W - 5 * TXT_CW) / 2, HINT_Y);
+#endif
+#endif
+#if MACO_UI_W >= 11 * TXT_CW
             draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
+#elif MACO_UI_W >= 5 * TXT_CW
+            draw_text("START", (TXT_W - 5 * TXT_CW) / 2, PROMPT_Y);
+#else
+            draw_text("GO", (TXT_W - 2 * TXT_CW) / 2, PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 current_level = 0;
                 lives = START_LIVES;
@@ -210,69 +237,59 @@ ENTITY Runtime {
             }
             call(render_scene);
 
-            // HUD (drawn for playing, stage clear and game over states).
-#if MACONDO_DESKTOP
-            draw_text("SCR", 4, 4);
-            draw_var(score, 26, 4);
-            draw_text("COIN", 62, 4);
-            draw_var(coins, 90, 4);
-            draw_text("LIFE", 120, 4);
-            draw_var(lives, 148, 4);
-            draw_text("TIME", 180, 4);
-            draw_var(time_left, 206, 4);
-#elif MACONDO_SNES
-            draw_text("SC", 8, 4);
-            draw_var(score, 28, 4);
-            draw_text("CO", 96, 4);
-            draw_var(coins, 116, 4);
-            draw_text("LI", 150, 4);
-            draw_var(lives, 170, 4);
-            draw_text("TI", 208, 4);
-            draw_var(time_left, 228, 4);
-#elif MACONDO_GBA
-            // Positions map to 8px HUD columns (col = x * 30 / 320).
-            draw_text("SCR", 0, 4);
-            draw_var(score, 43, 4);
-            draw_text("COIN", 118, 4);
-            draw_var(coins, 171, 4);
-            draw_text("LIFE", 0, 16);
-            draw_var(lives, 54, 16);
-            draw_text("TIME", 118, 16);
-            draw_var(time_left, 171, 16);
-#elif MACONDO_GB
-            draw_text("SCR", 4, 4);
-            draw_var(score, 48, 4);
-            draw_text("COIN", 128, 4);
-            draw_var(coins, 192, 4);
-            draw_text("LIFE", 4, 20);
-            draw_var(lives, 64, 20);
-            draw_text("TIME", 160, 20);
-            draw_var(time_left, 224, 20);
-#elif MACONDO_PS1
-            draw_text("SCR", 8, 4);
-            draw_var(score, 36, 4);
-            draw_text("COIN", 96, 4);
-            draw_var(coins, 132, 4);
-            draw_text("LIFE", 168, 4);
-            draw_var(lives, 204, 4);
-            draw_text("TIME", 236, 4);
-            draw_var(time_left, 272, 4);
+            // Responsive HUD: single row when wide enough, two HUD rows on
+            // compact screens and a minimal score/lives readout on tiny ones.
+#if MACO_UI_SAFE_W < 12 * TXT_CW
+            draw_text("S", MACO_UI_HUD_X, MACO_UI_HUD_Y0);
+            draw_var(score, MACO_UI_HUD_X + TXT_CW, MACO_UI_HUD_Y0);
+            draw_text("L", MACO_UI_HUD_X, MACO_UI_HUD_Y1);
+            draw_var(lives, MACO_UI_HUD_X + TXT_CW, MACO_UI_HUD_Y1);
+#elif MACO_UI_SAFE_W >= 30 * TXT_CW
+            draw_text("SCR", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(score, MACO_UI_SAFE_X + 3 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_text("COIN", MACO_UI_SAFE_X + 10 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_var(coins, MACO_UI_SAFE_X + 14 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_text("LIFE", MACO_UI_SAFE_X + 17 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_var(lives, MACO_UI_SAFE_X + 21 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_text("TIME", MACO_UI_SAFE_X + 23 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_var(time_left, MACO_UI_SAFE_X + 27 * TXT_CW, MACO_UI_HUD_Y0);
+#elif MACO_UI_SAFE_W >= 16 * TXT_CW
+            draw_text("SCR", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(score, MACO_UI_SAFE_X + 3 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_text("COIN", MACO_UI_SAFE_X + 10 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_var(coins, MACO_UI_SAFE_X + 14 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_text("LIFE", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+            draw_var(lives, MACO_UI_SAFE_X + 4 * TXT_CW, MACO_UI_HUD_Y1);
+            draw_text("TIME", MACO_UI_SAFE_X + 8 * TXT_CW, MACO_UI_HUD_Y1);
+            draw_var(time_left, MACO_UI_SAFE_X + 12 * TXT_CW, MACO_UI_HUD_Y1);
 #else
-            draw_text("SCR", 2, 2);
-            draw_var(score, 26, 2);
-            draw_text("COIN", 74, 2);
-            draw_var(coins, 106, 2);
-            draw_text("LIFE", 2, 10);
-            draw_var(lives, 34, 10);
-            draw_text("TIME", 82, 10);
-            draw_var(time_left, 114, 10);
+            draw_text("SC", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(score, MACO_UI_SAFE_X + 2 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_text("CO", MACO_UI_SAFE_X + 8 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_var(coins, MACO_UI_SAFE_X + 10 * TXT_CW, MACO_UI_HUD_Y0);
+            draw_text("LI", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+            draw_var(lives, MACO_UI_SAFE_X + 2 * TXT_CW, MACO_UI_HUD_Y1);
+            draw_text("TI", MACO_UI_SAFE_X + 6 * TXT_CW, MACO_UI_HUD_Y1);
+            draw_var(time_left, MACO_UI_SAFE_X + 8 * TXT_CW, MACO_UI_HUD_Y1);
 #endif
 
             if (game_state == 2) {
                 frame_counter += 1;
                 if (current_level == 0) {
+#if MACO_UI_W >= 13 * TXT_CW
                     draw_text("STAGE 1 CLEAR", (TXT_W - 13 * TXT_CW) / 2, MSG_Y);
+#elif MACO_UI_W >= 5 * TXT_CW
+                    draw_text("CLEAR", (TXT_W - 5 * TXT_CW) / 2, MSG_Y);
+#else
+                    draw_text("WIN", (TXT_W - 3 * TXT_CW) / 2, MSG_Y);
+#endif
+#if MACO_UI_W >= 10 * TXT_CW
                     draw_text("NEXT LEVEL", (TXT_W - 10 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+#elif MACO_UI_W >= 4 * TXT_CW
+                    draw_text("NEXT", (TXT_W - 4 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+#else
+                    draw_text("GO", (TXT_W - 2 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+#endif
                     tmp_a = 0;
                     if (frame_counter >= 90) {
                         tmp_a = 1;
@@ -291,10 +308,28 @@ ENTITY Runtime {
                         game_state = 1;
                     }
                 } else {
+#if MACO_UI_W >= 9 * TXT_CW
                     draw_text("ALL CLEAR", (TXT_W - 9 * TXT_CW) / 2, MSG_Y);
-                    draw_text("SCORE", (TXT_W - 11 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
-                    draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
+#elif MACO_UI_W >= 5 * TXT_CW
+                    draw_text("CLEAR", (TXT_W - 5 * TXT_CW) / 2, MSG_Y);
+#else
+                    draw_text("WIN", (TXT_W - 3 * TXT_CW) / 2, MSG_Y);
+#endif
+#if MACO_UI_W >= 12 * TXT_CW
+                    draw_text("SCORE", (TXT_W - 12 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+                    draw_var(score, (TXT_W - 12 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
+#elif MACO_UI_W >= 6 * TXT_CW
+                    draw_var(score, (TXT_W - 6 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+#else
+                    draw_var(score, 0, MSG_Y + LINE_H * 2);
+#endif
+#if MACO_UI_W >= 11 * TXT_CW
                     draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
+#elif MACO_UI_W >= 5 * TXT_CW
+                    draw_text("START", (TXT_W - 5 * TXT_CW) / 2, PROMPT_Y);
+#else
+                    draw_text("GO", (TXT_W - 2 * TXT_CW) / 2, PROMPT_Y);
+#endif
                     if (key_pressed(BUTTON_START)) {
                         current_level = 0;
                         call(reset_level);
@@ -303,10 +338,28 @@ ENTITY Runtime {
                 }
             }
             if (game_state == 3) {
+#if MACO_UI_W >= 9 * TXT_CW
                 draw_text("GAME OVER", (TXT_W - 9 * TXT_CW) / 2, MSG_Y);
-                draw_text("SCORE", (TXT_W - 11 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
-                draw_var(score, (TXT_W - 11 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
+#elif MACO_UI_W >= 4 * TXT_CW
+                draw_text("OVER", (TXT_W - 4 * TXT_CW) / 2, MSG_Y);
+#else
+                draw_text("END", (TXT_W - 3 * TXT_CW) / 2, MSG_Y);
+#endif
+#if MACO_UI_W >= 12 * TXT_CW
+                draw_text("SCORE", (TXT_W - 12 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+                draw_var(score, (TXT_W - 12 * TXT_CW) / 2 + 6 * TXT_CW, MSG_Y + LINE_H * 2);
+#elif MACO_UI_W >= 6 * TXT_CW
+                draw_var(score, (TXT_W - 6 * TXT_CW) / 2, MSG_Y + LINE_H * 2);
+#else
+                draw_var(score, 0, MSG_Y + LINE_H * 2);
+#endif
+#if MACO_UI_W >= 11 * TXT_CW
                 draw_text("PRESS START", (TXT_W - 11 * TXT_CW) / 2, PROMPT_Y);
+#elif MACO_UI_W >= 5 * TXT_CW
+                draw_text("START", (TXT_W - 5 * TXT_CW) / 2, PROMPT_Y);
+#else
+                draw_text("GO", (TXT_W - 2 * TXT_CW) / 2, PROMPT_Y);
+#endif
                 if (key_pressed(BUTTON_START)) {
                     current_level = 0;
                     call(reset_level);

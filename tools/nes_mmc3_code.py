@@ -122,7 +122,10 @@ def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
     if map_bank is not None:
         lines.append(f'    BANKMAP: load = R7_{map_bank}, type = ro, optional = yes, define = yes;')
     lines += [
-        '    DATA: load = FIXED, run = RAM, type = rw, define = yes;',
+        # Initialized DATA is copied to RAM by crt0 before any bank switch, so
+        # its load image can live in the resident R6 bank 0. Keeping it out of
+        # FIXED leaves the whole 16 KiB fixed window for resident code.
+        '    DATA: load = GAME, run = RAM, type = rw, define = yes;',
         '    VECTORS: load = VECTORS, type = ro;',
         '    SAMPLES: load = DMC, type = ro, optional = yes;',
         # The MMC3 code-banked profile owns 8 KiB PRG-RAM at $6000-$7FFF.
@@ -324,6 +327,8 @@ def build_code_banked(config, source, pcode, staged, build_directory):
         asset_text = asset_text.replace('#define maco_solid_bits_1 maco_solid_bits_0\n', '')
         asset_text = re.sub(r'static const uint8_t maco_solid_bits_\d+\[\d+\] = \{[^}]*\};\n', '', asset_text)
     (folder / 'maco_assets.h').write_text(asset_text, encoding='ascii')
+    width_match = re.search(r'^#define MACO_MAP_WIDTH (\d+)', asset_text, re.M)
+    nes_map_width = width_match.group(1) if width_match else '40'
     (folder / 'game.c').write_text(
         '#include "maco_config.h"\n#pragma rodata-name(push, "GAMEDATA")\n'
         '#include "game_body.inc"\n#pragma rodata-name(pop)\n'
@@ -482,7 +487,8 @@ def build_code_banked(config, source, pcode, staged, build_directory):
         _run([assembler, '-t', 'nes', '-o', folder / 'levels.o', folder / 'levels.s'],
              config.root, env, 'NES code banking: level table assembly failed')
         objects.append(folder / 'levels.o')
-        _run([assembler, '-t', 'nes', '-o', folder / 'rows.o',
+        _run([assembler, '-t', 'nes', f'-DMACO_MAP_WIDTH={nes_map_width}',
+              '-o', folder / 'rows.o',
               config.root / 'src/ports/nes/nes_level_row.s'], config.root, env,
              'NES code banking: level row assembly failed')
         objects.append(folder / 'rows.o')
@@ -490,7 +496,8 @@ def build_code_banked(config, source, pcode, staged, build_directory):
           '-o', folder / 'mmc3_bank.o', config.root / 'src/ports/nes/mmc3_bank.s'],
          config.root, env, 'NES code banking: mapper routine assembly failed')
     _assemble_neslib(folder, neslib, assembler, env, config.root)
-    _run([assembler, '-t', 'nes', '-o', folder / 'support.o',
+    _run([assembler, '-t', 'nes', f'-DMACO_MAP_WIDTH={nes_map_width}',
+          '-o', folder / 'support.o',
           config.root / 'src/ports/nes/support.s'], config.root, env,
          'NES code banking: support assembly failed')
     objects.append(folder / 'game.o')

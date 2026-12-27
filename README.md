@@ -8,6 +8,106 @@ Macondo is a retro game engine for multiple platforms. It generates games that a
 
 The complete English guide, including the function matrix, per-platform limits, SDK and emulator setup, FAQ and glossary, is in **[documentation/macondo.html](documentation/macondo.html)**.
 
+## Beginner quick start
+
+New to Macondo? Follow these six steps in order. Steps 0–1 are done once, step 2 is only needed to rebuild the engine or export to consoles, and steps 3–5 get the included examples running.
+
+### 0. Install Python
+
+- Download **Python 3.9 or newer** from <https://www.python.org/downloads/>. On Windows, enable **Add python.exe to PATH** (or install the Python launcher).
+- Verify the installation:
+
+  ```powershell
+  python --version
+  py -3 --version
+  ```
+
+- `IDE\setup.bat` uses **Python 3.13**. With the Python Install Manager run `py install 3.13`, or install 3.13 from python.org.
+
+### 1. Download the Macondo repository
+
+- Clone the repository or download the ZIP from <https://github.com/colombiandevelopers-pro/macondo>:
+
+  ```powershell
+  git clone https://github.com/colombiandevelopers-pro/macondo.git
+  cd macondo
+  ```
+
+- Extract it to a **short path without spaces** (SGDK and PVSnesLib reject spaces).
+- Windows builds already include `macoc.exe`, `macorun.exe` and `raylib.dll` in the repository root.
+
+### 2. Download the toolchain
+
+- `.toolchain/` is git-ignored and is **not** part of a fresh clone. Desktop P-code tests with the bundled Windows `macoc.exe`/`macorun.exe` do not require a console SDK.
+- To rebuild `macoc`/`macorun` on Windows, install **MinGW-w64 GCC** and **Raylib 5.5** under `.toolchain`; see [Dependencies](documentation/macondo.html#dependencias).
+- To export to console targets, download only the SDKs you need into `.toolchain` from the repository root:
+  - **8-bit targets** (GB/GBC/SMS/GG/SG-1000/ColecoVision, NES, PC Engine, MSX, Atari 8-bit/5200/7800, Lynx, C64, VIC-20, Apple II, BBC Micro): `python tools/setup_8bit_windows.py` (GBDK-2020, cc65 and neslib).
+  - **Dreamcast, Saturn, N64, Jaguar, Neo Geo and other experimental console sources:** `python tools/bootstrap_console_sdks.py --n64-windows-toolchain`, then `python tools/fetch_native_console_sdks.py`, `python tools/setup_n64_sdk.py` or `python tools/setup_dreamcast_sdk.py` as needed.
+  - **Neo Geo Pocket Color:** `python tools/setup_ngpc_windows.py`.
+  - **ZX Spectrum, Amstrad CPC and Apple II:** `python tools/setup_wave2_windows.py`.
+  - **MS-DOS, PortMaster and WebAssembly:** `python tools/setup_msdos_windows.py`, `python tools/setup_portmaster_windows.py`, `python tools/setup_wasm_windows.py`.
+  - **GameCube, Wii, NDS, 3DS and Switch:** `python tools/setup_devkit_ports.py --install`.
+  - **PS2, PSP, Xbox and Android:** `python tools/setup_next_ports.py`.
+- **GBA** (devkitARM + libtonc), **Genesis** (SGDK + Java 11+), **SNES** (PVSnesLib) and **PS1** (PSn00bSDK + CMake/Ninja) use the downloadable packages listed in [Dependencies](documentation/macondo.html#dependencias).
+- Optional emulator cores can be fetched with `python tools/fetch_console_emulators.py`; RetroArch/RetroBat paths are configured in step 3.
+
+### 3. Set up `maco.config`
+
+- Open `maco.config` in the repository root. `macoc` looks for it next to the executable, and relative paths resolve from that file, so keep it beside `macoc.exe`.
+- Set at least your Python interpreter in the active host section (`[windows]`, `[linux]` or `[macos]`), and keep `runtime_windows = macorun.exe` for desktop builds:
+
+  ```ini
+  [windows]
+  python = C:/Users/you/AppData/Local/Programs/Python/Python313/python.exe
+  runtime_windows = macorun.exe
+  ```
+
+- The checked-in Windows paths are examples from the development machine. Update any tool or SDK path that does not exist on yours. Do not quote values.
+- Let the doctor diagnose and safely repair paths, including the IDE settings:
+
+  ```powershell
+  .\maco-doctor.bat
+  .\maco-doctor.bat --fix
+  ```
+
+  On Linux/macOS use `python3 tools/maco_doctor.py` and `python3 tools/maco_doctor.py --fix`.
+
+### 4. Open the editor with `IDE\run.bat`
+
+- From the repository root, run the one-time setup if you are not using the packaged IDE (requires Python 3.13), then launch the editor:
+
+  ```powershell
+  .\IDE\setup.bat
+  .\IDE\run.bat
+  ```
+
+- `IDE\run.bat` starts the packaged `IDE\dist\MacondoIDE\MacondoIDE.exe` when present, or the source environment `.venv` created by `setup.bat`.
+- In the IDE, open the `examples` folder, double-click a `.maco` script and press `F5` to compile and run on desktop, or `F7` to compile only. If tool paths differ, adjust them in **Macondo > Settings** (or run `maco-doctor.bat --fix`).
+
+### 5. Test an included example
+
+- Compile and run one of the bundled games from the repository root:
+
+  ```powershell
+  .\macoc.exe examples\beginner\ship\main.maco build\ship.pcode
+  .\macorun.exe build\ship.pcode
+  ```
+
+- Other good examples to try:
+  - `examples\beginner\platform\platform_game.maco` — platformer with menu, HUD and tilemap.
+  - `examples\beginner\platform8bitcolor\main.maco` — colour penguin platformer used by the native console ports.
+  - `examples\beginner\sprite_showcase\main.maco` — sprite and animation showcase.
+  - `examples\medium\platform\platform_game.maco` — larger reference demo with a Tiled map.
+  - `examples\test\benchmark\main.maco` — performance benchmark.
+- Export an example to a console once its SDK is installed (the output extension selects the format):
+
+  ```powershell
+  .\macoc.exe --port gba examples\beginner\platform8bitcolor\main.maco build\penguin.gba
+  .\macoc.exe --port snes examples\medium\platform\platform_game.maco build\platform.sfc
+  .\macoc.exe --port genesis examples\beginner\platform8bitcolor\main.maco build\penguin.bin
+  .\macoc.exe --port ps1 examples\medium\platform\platform_game.maco build\platform.cue
+  ```
+
 ## Community and support
 
 Macondo has a Discord server for **questions, news and bug reports**: <https://discord.gg/wg8GFz2EU>. Join to ask for help, follow engine updates and report issues with the compiler, runtime, IDE or any console export. When reporting a bug, include the target platform, the `macoc` command you ran, the script or a minimal reproduction, and the full compiler output.

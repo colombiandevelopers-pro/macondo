@@ -23,3 +23,220 @@
 #define MAP_DEMO 1
 #define SFX_DEMO 1
 #define MUSIC_DEMO 1
+
+// ---------------------------------------------------------------------------
+// Desktop HUD and gallery layout, derived from MACO_UI_*.
+// ---------------------------------------------------------------------------
+#define SHOW_HUD_X0 MACO_UI_SAFE_X
+#define SHOW_HUD_X1 ((MACO_UI_W * 3) / 8)
+#define SHOW_HUD_X2 ((MACO_UI_W * 5) / 8)
+#define SHOW_HUD_Y0 MACO_UI_SAFE_Y
+#define SHOW_HUD_Y1 (SHOW_HUD_Y0 + MACO_UI_HUD_STEP)
+#define SHOW_HUD_Y2 (SHOW_HUD_Y0 + 2 * MACO_UI_HUD_STEP)
+#define SHOW_HUD_Y3 (SHOW_HUD_Y0 + 3 * MACO_UI_HUD_STEP)
+#define SHOW_HUD_Y4 (SHOW_HUD_Y0 + 4 * MACO_UI_HUD_STEP)
+#define SHOW_HINT_Y2 (MACO_UI_SAFE_BOTTOM - MACO_UI_LINE_H)
+#define SHOW_HINT_Y1 (SHOW_HINT_Y2 - MACO_UI_HUD_STEP)
+
+#define SHOW_STAR_X MACO_UI_CENTER_X
+#define SHOW_STAR_Y MACO_UI_CENTER_Y
+#if MACO_UI_W == 320 && MACO_UI_H == 240
+#define SHOW_STAR_INIT_X 160
+#define SHOW_STAR_INIT_Y 120
+#define SHOW_COIN_RAND_XMIN 24
+#define SHOW_COIN_RAND_XMAX 296
+#define SHOW_COIN_RAND_YMIN 112
+#define SHOW_COIN_RAND_YMAX 200
+#else
+#define SHOW_STAR_INIT_X 0
+#define SHOW_STAR_INIT_Y 0
+#define SHOW_COIN_RAND_XMIN 0
+#define SHOW_COIN_RAND_XMAX 0
+#define SHOW_COIN_RAND_YMIN 0
+#define SHOW_COIN_RAND_YMAX 0
+#endif
+#define SHOW_STAR_MIN_X (MACO_UI_SAFE_X + 16)
+#define SHOW_STAR_MAX_X (MACO_UI_SAFE_RIGHT - 16)
+#define SHOW_STAR_MIN_Y (MACO_UI_CENTER_Y - 12)
+#define SHOW_STAR_MAX_Y (MACO_UI_CENTER_Y + 20)
+
+#define SHOW_TOP_Y ((MACO_UI_H * 3) / 8)
+#define SHOW_MID_Y ((MACO_UI_H * 13) / 24)
+#define SHOW_LOW_Y ((MACO_UI_H * 3) / 4)
+#define SHOW_COIN_LOW_Y ((MACO_UI_H * 5) / 6)
+#define SHOW_PLAYER_X MACO_UI_CENTER_X
+#define SHOW_PLAYER_Y ((MACO_UI_H * 5) / 8)
+#define SHOW_ARROW_X1 ((MACO_UI_W * 3) / 32)
+#define SHOW_ARROW_X2 ((MACO_UI_W * 3) / 16)
+#define SHOW_ARROW_X3 ((MACO_UI_W * 9) / 32)
+#define SHOW_ARROW_X4 ((MACO_UI_W * 3) / 8)
+#define SHOW_WALK_X ((MACO_UI_W * 19) / 32)
+#define SHOW_COINSPIN_X ((MACO_UI_W * 13) / 16)
+#define SHOW_GEM_X ((MACO_UI_W * 15) / 16)
+#define SHOW_ENEMY_X1 ((MACO_UI_W * 1) / 4)
+#define SHOW_ENEMY_X2 ((MACO_UI_W * 13) / 16)
+#define SHOW_COIN_X1 ((MACO_UI_W * 3) / 20)
+#define SHOW_COIN_X2 ((MACO_UI_W * 7) / 20)
+#define SHOW_COIN_X3 ((MACO_UI_W * 13) / 20)
+#define SHOW_COIN_X4 ((MACO_UI_W * 7) / 8)
+
+#define SHOW_FLIP_X1 (MACO_UI_W / 8)
+#define SHOW_FLIP_X2 ((MACO_UI_W * 7) / 32)
+#define SHOW_FLIP_X3 ((MACO_UI_W * 5) / 16)
+#define SHOW_WALK_MIN_X ((MACO_UI_W / 2) - 8)
+#define SHOW_WALK_MAX_X (((MACO_UI_W * 3) / 4) - 8)
+#define SHOW_ENEMY_MIN_X (MACO_UI_SAFE_X + 24)
+#define SHOW_ENEMY_MAX_X (MACO_UI_SAFE_RIGHT - 24)
+#define SHOW_PLAYER_MIN_X (MACO_UI_SAFE_X + 8)
+#define SHOW_PLAYER_MAX_X (MACO_UI_SAFE_RIGHT - 8)
+#define SHOW_PLAYER_MIN_Y (MACO_UI_HALF_H - 8)
+#define SHOW_PLAYER_MAX_Y (MACO_UI_SAFE_BOTTOM - 16)
+#define SHOW_PLAYER_RESET_X MACO_UI_CENTER_X
+#define SHOW_PLAYER_RESET_Y ((MACO_UI_H * 5) / 8)
+#define SHOW_COIN_MIN_X (MACO_UI_SAFE_X + 16)
+#define SHOW_COIN_MAX_X (MACO_UI_SAFE_RIGHT - 16)
+#define SHOW_COIN_MIN_Y (MACO_UI_HALF_H - 8)
+#define SHOW_COIN_MAX_Y ((MACO_UI_H * 5) / 6)
+
+// ---------------------------------------------------------------------------
+// Native gallery HUD and sprite grid.
+// ---------------------------------------------------------------------------
+#if MACO_UI_COLS >= 10
+#define SHOW_N_TITLE_TEXT "SPRITE LAB"
+#define SHOW_N_TITLE_X ((MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 6
+#define SHOW_N_TITLE_TEXT "SPRITE"
+#define SHOW_N_TITLE_X ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#else
+#define SHOW_N_TITLE_TEXT "LAB"
+#define SHOW_N_TITLE_X ((MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2)
+#endif
+#define SHOW_N_TITLE_Y MACO_UI_HUD_Y0
+#if MACO_UI_COLS >= 20
+#define SHOW_N_SCORE_X (MACO_UI_SAFE_RIGHT - 4 * MACO_UI_CHAR_W)
+#define SHOW_N_SCORE_Y MACO_UI_HUD_Y0
+#else
+#define SHOW_N_SCORE_X MACO_UI_SAFE_X
+#define SHOW_N_SCORE_Y MACO_UI_HUD_Y1
+#endif
+
+#define SHOW_N_MIN_X MACO_UI_SAFE_X
+#define SHOW_N_MAX_X (MACO_UI_SAFE_RIGHT - MACO_UI_SPRITE)
+#define SHOW_N_MIN_Y MACO_UI_SAFE_Y
+#define SHOW_N_MAX_Y (MACO_UI_SAFE_BOTTOM - MACO_UI_SPRITE)
+#define SHOW_N_FLIP_X1 (MACO_UI_W / 8)
+#define SHOW_N_FLIP_X2 ((MACO_UI_W * 7) / 32)
+#define SHOW_N_FLIP_X3 ((MACO_UI_W * 5) / 16)
+
+// random() bounds must be integer literals; these stay safely inside the
+// safe-area bounds selected above for every supported viewport.
+#if MACO_UI_W >= 320
+#define SHOW_N_RAND_XMIN 8
+#define SHOW_N_RAND_XMAX 296
+#elif MACO_UI_W >= 256
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 236
+#elif MACO_UI_W >= 240
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 216
+#elif MACO_UI_W >= 224
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 204
+#elif MACO_UI_W >= 176
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 156
+#elif MACO_UI_W >= 160
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 140
+#elif MACO_UI_W >= 128
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 108
+#elif MACO_UI_W >= 96
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 76
+#elif MACO_UI_W >= 64
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 44
+#elif MACO_UI_W >= 48
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 28
+#else
+#define SHOW_N_RAND_XMIN 4
+#define SHOW_N_RAND_XMAX 12
+#endif
+#if MACO_UI_H >= 240
+#define SHOW_N_RAND_YMIN 8
+#define SHOW_N_RAND_YMAX 216
+#elif MACO_UI_H >= 224
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 200
+#elif MACO_UI_H >= 208
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 184
+#elif MACO_UI_H >= 200
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 176
+#elif MACO_UI_H >= 192
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 168
+#elif MACO_UI_H >= 176
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 152
+#elif MACO_UI_H >= 160
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 136
+#elif MACO_UI_H >= 152
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 128
+#elif MACO_UI_H >= 144
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 120
+#elif MACO_UI_H >= 128
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 104
+#elif MACO_UI_H >= 102
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 78
+#elif MACO_UI_H >= 96
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 72
+#elif MACO_UI_H >= 64
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 40
+#else
+#define SHOW_N_RAND_YMIN 4
+#define SHOW_N_RAND_YMAX 12
+#endif
+
+#if MACO_UI_COLS < 8
+// 4-6 column screens: pack the gallery into a two-sprite safe grid.
+#define SHOW_N_TOP_Y MACO_UI_SAFE_Y
+#define SHOW_N_MID_Y (MACO_UI_SAFE_BOTTOM - MACO_UI_SPRITE)
+#define SHOW_N_LOW_Y MACO_UI_SAFE_Y
+#define SHOW_N_XW1 MACO_UI_SAFE_X
+#define SHOW_N_XW2 (MACO_UI_SAFE_RIGHT - MACO_UI_SPRITE)
+#define SHOW_N_XW3 MACO_UI_SAFE_X
+#define SHOW_N_XW5 (MACO_UI_SAFE_RIGHT - MACO_UI_SPRITE)
+#define SHOW_N_XW7 (MACO_UI_SAFE_RIGHT - MACO_UI_SPRITE)
+#define SHOW_N_WALK_MIN SHOW_N_MIN_X
+#define SHOW_N_WALK_MAX SHOW_N_MAX_X
+#define SHOW_N_ENEMY_MIN SHOW_N_MIN_X
+#define SHOW_N_ENEMY_MAX SHOW_N_MAX_X
+#define SHOW_N_PLAYER_RESET_X SHOW_N_MIN_X
+#define SHOW_N_PLAYER_RESET_Y SHOW_N_MIN_Y
+#else
+#define SHOW_N_TOP_Y MACO_UI_CONTENT_Y
+#define SHOW_N_MID_Y (MACO_UI_H / 2)
+#define SHOW_N_LOW_Y ((MACO_UI_H * 5) / 8)
+#define SHOW_N_XW1 ((MACO_UI_W * 1) / 8)
+#define SHOW_N_XW2 ((MACO_UI_W * 1) / 4)
+#define SHOW_N_XW3 ((MACO_UI_W * 3) / 8)
+#define SHOW_N_XW5 ((MACO_UI_W * 5) / 8)
+#define SHOW_N_XW7 (((MACO_UI_W * 7) / 8) - MACO_UI_SPRITE)
+#define SHOW_N_WALK_MIN SHOW_N_XW3
+#define SHOW_N_WALK_MAX SHOW_N_XW5
+#define SHOW_N_ENEMY_MIN SHOW_N_XW3
+#define SHOW_N_ENEMY_MAX SHOW_N_XW7
+#define SHOW_N_PLAYER_RESET_X SHOW_N_XW3
+#define SHOW_N_PLAYER_RESET_Y SHOW_N_LOW_Y
+#endif

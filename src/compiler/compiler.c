@@ -711,6 +711,12 @@ static bool compile_hw_statement(const char* line, uint32_t* code, uint16_t* len
         emit(code, len, ENCODE_ABC(OP_SET_AUDIO_PAN, 1, 2, 0));
         return true;
     }
+    if (strncmp(line, "platform_physics(", 17) == 0) {
+        if (count != 1 || !compile_int_expr(args[0], 1, code, len))
+            return compiler_error("platform_physics(mode)\n");
+        emit(code, len, ENCODE_ABC(OP_PLATFORM_PHYSICS, 1, 0, 0));
+        return true;
+    }
     return compiler_error("unknown hardware capability function: %s\n", line);
 }
 
@@ -1237,14 +1243,19 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             *close='\0';
             if (!compile_int_expr(args,1,code,&code_len)) return compiler_failure();
             emit(code,&code_len,ENCODE_ABC(OP_RANDOM_SEED,1,0,0));
-        } else if (strncmp(line, "draw_sprite(", 12) == 0) {
-            char* p=line+12; char* start=p; char args[3][160]; int part=0, nesting=0;
+        } else if (strncmp(line, "draw_sprite(", 12) == 0 ||
+                   strncmp(line, "draw_sprite_world(", 18) == 0) {
+            bool world_sprite = strncmp(line, "draw_sprite_world(", 18) == 0;
+            const char* open = strchr(line, '(');
+            char* p=(char*)open+1; char* start=p; char args[3][160]; int part=0, nesting=0;
             if (port > PCODE_PORT_NGPC && port != PCODE_PORT_VECTREX && port < PCODE_PORT_MSDOS) {
-                compiler_error("this console does not support draw_sprite\n"); return compiler_failure();
+                compiler_error(world_sprite ? "this console does not support draw_sprite_world\n"
+                                            : "this console does not support draw_sprite\n");
+                return compiler_failure();
             }
             for (;;) {
                 char ch=*p;
-                if (!ch) { compiler_error("invalid draw_sprite\n"); return compiler_failure(); }
+                if (!ch) { compiler_error(world_sprite ? "invalid draw_sprite_world\n" : "invalid draw_sprite\n"); return compiler_failure(); }
                 if ((ch==',' && nesting==0) || (ch==')' && nesting==0)) {
                     size_t n=(size_t)(p-start);
                     if (part>=3 || n==0 || n>=sizeof(args[0])) return compiler_failure();
@@ -1257,7 +1268,7 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             }
             if (!compile_int_expr(args[0],1,code,&code_len) || !compile_int_expr(args[1],2,code,&code_len) ||
                 !compile_int_expr(args[2],3,code,&code_len)) return compiler_failure();
-            emit(code,&code_len,ENCODE_ABC(OP_DRAW_SPRITE,1,2,3));
+            emit(code,&code_len,ENCODE_ABC(world_sprite ? OP_DRAW_SPRITE_WORLD : OP_DRAW_SPRITE,1,2,3));
         } else if (strncmp(line, "draw_var(", 9) == 0) {
             char name[32] = {0}, x_expr[128] = {0}, y_expr[128] = {0};
             char* first = strchr(line, '(');
@@ -1279,7 +1290,7 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                     if (compiler_variables[var_id].type == VAR_INT_ARRAY) {
                         compiler_error("draw_var does not accept arrays\n"); return compiler_failure();
                     }
-                    if (current_ent < 0 && header.hud_count < MAX_HUD_ENTRIES) {
+                    if (current_ent < 0 && !in_function && header.hud_count < MAX_HUD_ENTRIES) {
                         HudEntry* hud = &header.hud[header.hud_count++];
                         hud->kind = HUD_DRAW_VAR;
                         hud->id = (uint8_t)var_id;
@@ -1358,7 +1369,7 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                 compiler_error("draw_string requires a declared string variable: %s\n", args[0]);
                 return compiler_failure();
             }
-            if (current_ent < 0 && header.hud_count < MAX_HUD_ENTRIES) {
+            if (current_ent < 0 && !in_function && header.hud_count < MAX_HUD_ENTRIES) {
                 HudEntry* hud = &header.hud[header.hud_count++];
                 hud->kind = HUD_DRAW_STRING;
                 hud->id = (uint8_t)variable;
@@ -1387,7 +1398,8 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                    strncmp(line, "set_mosaic(", 11) == 0 ||
                    strncmp(line, "set_window(", 11) == 0 ||
                    strncmp(line, "set_reverb(", 11) == 0 ||
-                   strncmp(line, "set_audio_pan(", 14) == 0) {
+                   strncmp(line, "set_audio_pan(", 14) == 0 ||
+                   strncmp(line, "platform_physics(", 17) == 0) {
             if (!compile_hw_statement(line, code, &code_len)) return compiler_failure();
         } else if (strncmp(line, "map_", 4) == 0 && strchr(line, '(')) {
             bool solid_query = strncmp(line, "map_solid_at(", 13) == 0;
@@ -1657,7 +1669,7 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                 memcpy(x_expr, comma1 + 1, x_len); x_expr[x_len] = '\0';
                 memcpy(y_expr, comma2 + 1, y_len); y_expr[y_len] = '\0';
                 uint16_t text_id = add_text(&header, text);
-                if (current_ent < 0 && header.hud_count < MAX_HUD_ENTRIES) {
+                if (current_ent < 0 && !in_function && header.hud_count < MAX_HUD_ENTRIES) {
                     HudEntry* hud = &header.hud[header.hud_count++];
                     hud->kind = HUD_DRAW_TEXT;
                     hud->id = (uint8_t)text_id;

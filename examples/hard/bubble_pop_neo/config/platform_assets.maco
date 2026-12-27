@@ -105,8 +105,13 @@
 #define MAP_ARENA           36
 
 // Audio asset IDs (.m8t chiptune cues for tone ports, PCM WAV for PCM-only ports)
-#define BPN_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32) || MACONDO_PLUS4)
-#define BPN_HAS_OVERLAY (MACO_MAP_OVERLAY)
+// BPN_TILE_COMPACT keeps the limited-array / tile-overlay budget tier tied to
+// each asset family; BPN_COMPACT/BPN_TINY drive the responsive UI layout for
+// every narrow or short viewport (GB/NGPC/GBA/Loopy/Genesis/...).
+#define BPN_TILE_COMPACT (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32) || MACONDO_PLUS4)
+#define BPN_COMPACT      (BPN_TILE_COMPACT || MACO_UI_COMPACT)
+#define BPN_TINY         (MACO_UI_TINY)
+#define BPN_HAS_OVERLAY  (MACO_MAP_OVERLAY)
 #define BPN_SINGLE_SFX  (MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX)
 #if BPN_SINGLE_SFX
     // The GBA/Genesis native tone backends expose one SFX slot; alias every
@@ -171,7 +176,7 @@
     #define GUIDE_MAX       0
     #define GUIDE_STEP      4
     #define IS_TILE_GRID    1
-#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+#elif BPN_TILE_COMPACT && !MACONDO_GB && !MACONDO_GBA
     // Compact 8-bit targets (GBC/NES/SMS/GG/NGPC/MSX/SG-1000/Coleco/C64/WSwan/ZX/PCE/etc.)
     #define ARENA_LEFT      16
     #define ARENA_RIGHT     144
@@ -299,7 +304,7 @@
     ASSET sprite SPR_LAUNCHER_C   "assets/gb/launcher_center.png";
     ASSET sprite SPR_LAUNCHER_R1  "assets/gb/launcher_r1.png";
     ASSET sprite SPR_LAUNCHER_R2  "assets/gb/launcher_r2.png";
-#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
+#elif BPN_TILE_COMPACT && !MACONDO_GB && !MACONDO_GBA
     ASSET tile   TILE_BUBBLES     "assets/ngpc/bubble_tiles.png";
     ASSET tiled  MAP_ARENA        "assets/maps/arena_ngpc.json";
     ASSET sprite SPR_BUB_1        "assets/ngpc/bubble_1.png";
@@ -504,4 +509,49 @@ ASSET sound SFX_CEILING   "assets/audio/ceiling.m8t";
 ASSET sound SFX_CLEAR     "assets/audio/clear.m8t";
 ASSET sound SFX_GAMEOVER  "assets/audio/gameover.m8t";
 ASSET music MUSIC_THEME   "assets/audio/theme.m8t";
+#endif
+
+
+// ---------------------------------------------------------------------------
+// Responsive HUD / text anchors derived from MACO_UI_* (responsive_ui.maco).
+// Board/grid geometry above stays tied to each asset tier; only text layout
+// adapts to the target viewport.
+// ---------------------------------------------------------------------------
+#define BPN_CHAR_W           MACO_UI_CHAR_W
+#define BPN_CHAR_H           MACO_UI_CHAR_H
+#if MACO_UI_ROWS >= 12
+    #define BPN_TITLE_Y      (MACO_UI_CONTENT_CENTER_Y - 2 * MACO_UI_HUD_STEP)
+    #define BPN_TITLE_PROMPT_Y (MACO_UI_CONTENT_CENTER_Y + MACO_UI_HUD_STEP)
+    #define BPN_TITLE_HIGH_Y (MACO_UI_CONTENT_CENTER_Y + 3 * MACO_UI_HUD_STEP)
+    #define BPN_CENTER_Y     (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP / 2)
+    #define BPN_OVER_Y0      (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
+    #define BPN_OVER_Y1      (MACO_UI_CONTENT_CENTER_Y + MACO_UI_HUD_STEP)
+#else
+    // Ultra-tiny views (VMU/PockStat): pack the few lines into the top rows.
+    #define BPN_TITLE_Y      MACO_UI_HUD_Y0
+    #define BPN_TITLE_PROMPT_Y MACO_UI_HUD_Y1
+    #define BPN_TITLE_HIGH_Y MACO_UI_HUD_Y2
+    #define BPN_CENTER_Y     MACO_UI_HUD_Y0
+    #define BPN_OVER_Y0      MACO_UI_HUD_Y0
+    #define BPN_OVER_Y1      MACO_UI_HUD_Y1
+#endif
+
+// Spacious arcade panel values (SNES/Desktop/PS1 320x240 backdrop).  X aligns
+// to character cells (10 virtual px on SNES, 8 px elsewhere); SNES text is
+// scaled 4/5 x 14/15 by the runtime, so its Y compensates back to the same
+// screen rows as the unscaled Tiled backdrop.
+#define BPN_ARCADE_X0        MACO_UI_CHAR_W
+#define BPN_ARCADE_X1        (26 * MACO_UI_CHAR_W)
+#define BPN_ARCADE_X2        (29 * MACO_UI_CHAR_W)
+#define BPN_ARCADE_Y1_BASE   (MACO_UI_CONTENT_Y - MACO_UI_CHAR_H)
+#define BPN_ARCADE_Y2_BASE   (MACO_UI_CONTENT_Y + 4 * MACO_UI_CHAR_H)
+#define BPN_ARCADE_HURRY_Y_BASE (MACO_UI_H - 8 * MACO_UI_CHAR_H)
+#if MACONDO_SNES
+    #define BPN_ARCADE_Y1        ((BPN_ARCADE_Y1_BASE * 15 + 13) / 14)
+    #define BPN_ARCADE_Y2        ((BPN_ARCADE_Y2_BASE * 15 + 13) / 14)
+    #define BPN_ARCADE_HURRY_Y   ((BPN_ARCADE_HURRY_Y_BASE * 15 + 13) / 14)
+#else
+    #define BPN_ARCADE_Y1        BPN_ARCADE_Y1_BASE
+    #define BPN_ARCADE_Y2        BPN_ARCADE_Y2_BASE
+    #define BPN_ARCADE_HURRY_Y   BPN_ARCADE_HURRY_Y_BASE
 #endif

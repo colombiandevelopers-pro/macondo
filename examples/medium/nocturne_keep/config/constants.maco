@@ -106,58 +106,12 @@
 #define SPR_WHIP_LINK SPR_WHIP_CHAIN
 #endif
 
-// Virtual viewport.  HUD and message rows adapt to the shortest handheld
-// screens while the playfield keeps the engine's 320x240 coordinates.
-#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
-#define VIEW_W 160
-#define VIEW_H 144
-#elif MACONDO_NGPC
-#define VIEW_W 160
-#define VIEW_H 152
-#elif MACONDO_GBA
-#define VIEW_W 240
-#define VIEW_H 160
-#elif MACONDO_SMS
-#define VIEW_W 256
-#define VIEW_H 192
-#elif MACONDO_PCE || MACONDO_SNES
-#define VIEW_W 256
-#define VIEW_H 224
-#elif MACONDO_NES
-#define VIEW_W 256
-#define VIEW_H 240
-#elif MACONDO_GENESIS
-#define VIEW_W 320
-#define VIEW_H 224
-#else
-#define VIEW_W 320
-#define VIEW_H 240
-#endif
-
-// Text coordinate spaces differ by port: GB/GBC/GG, PCE, SNES and GBA lay
-// text out on the 320x240 virtual canvas with fewer columns; NES, SMS and
-// NGPC use screen pixels.  TEXT_CELL_W is the virtual advance per character.
-#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
-#define TEXT_W 320
-#define TEXT_CELL_W 16
-#define TEXT_ROW_H 14
-#elif MACONDO_PCE || MACONDO_SNES
-#define TEXT_W 320
-#define TEXT_CELL_W 10
-#define TEXT_ROW_H 10
-#elif MACONDO_GBA
-#define TEXT_W 320
-#define TEXT_CELL_W 11
-#define TEXT_ROW_H 12
-#elif MACONDO_NGPC || MACONDO_NES || MACONDO_SMS
-#define TEXT_W VIEW_W
-#define TEXT_CELL_W 8
-#define TEXT_ROW_H 8
-#else
-#define TEXT_W 320
-#define TEXT_CELL_W 8
-#define TEXT_ROW_H 8
-#endif
+// Responsive viewport and text-grid aliases from the shared MACO_UI_* macros.
+#define VIEW_W MACO_UI_W
+#define VIEW_H MACO_UI_H
+#define TEXT_W MACO_UI_W
+#define TEXT_CELL_W MACO_UI_CHAR_W
+#define TEXT_ROW_H MACO_UI_CHAR_H
 
 // Ports with a free bitmap background layer draw a painted backdrop; the rest
 // rely on the Tiled keep scenery and the dark base palette.
@@ -198,145 +152,211 @@
 #define LEVEL2_BOSS_HP 16
 #define WAVE_COUNT 4
 
-// HUD.  Game Boy / Game Gear use virtual 320x240 text cells (20 columns);
-// NGPC keeps pixel text on its 160-pixel screen; SNES/PCE snap to 10-pixel
-// virtual cells; GBA uses 30 virtual columns; NES/SMS use 32 pixel columns.
-#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
-// The GB/GG LCD split gives exactly two fixed top HUD rows (rows 0 and 1).
-#define HUD_ROW1_Y 8
-#define HUD_ROW2_Y 22
-#define HUD_SCORE_Y 22
-#define HUD_HP_X 4
-#define HUD_HP_VALUE_X 52
-#define HUD_HEART_X 100
-#define HUD_HEART_VALUE_X 164
-#define HUD_SUB_X 212
-#define HUD_SUB_VALUE_X 260
-#define HUD_LIVES_X 4
-#define HUD_LIVES_VALUE_X 100
-#define HUD_SCORE_X 148
-#define HUD_SCORE_VALUE_X 196
-#define HUD_BOSS_Y 120
-#define HUD_TITLE_Y 40
-#define HUD_SUBTITLE_Y 60
-#define HUD_HINT_Y 82
-#define HUD_HINT2_Y 102
-#define HUD_HI_Y 124
-#define HUD_PROMPT_Y 148
-#define HUD_MESSAGE_Y 96
-#elif MACONDO_NGPC
-// 20 screen columns of 8 px on the 160x152 NGPC display.
-#define HUD_ROW1_Y 4
-#define HUD_ROW2_Y 12
-#define HUD_SCORE_Y 12
-#define HUD_HP_X 2
-#define HUD_HP_VALUE_X 26
-#define HUD_HEART_X 50
-#define HUD_HEART_VALUE_X 82
-#define HUD_SUB_X 106
-#define HUD_SUB_VALUE_X 130
-#define HUD_LIVES_X 2
-#define HUD_LIVES_VALUE_X 50
-#define HUD_SCORE_X 74
-#define HUD_SCORE_VALUE_X 98
-#define HUD_BOSS_Y 36
-#define HUD_TITLE_Y 26
-#define HUD_SUBTITLE_Y 44
-#define HUD_HINT_Y 66
-#define HUD_HINT2_Y 80
-#define HUD_HI_Y 92
-#define HUD_PROMPT_Y 108
-#define HUD_MESSAGE_Y 68
-#elif MACONDO_PCE || MACONDO_SNES
-// 10-virtual-pixel cells: every field starts on a text column boundary.
-#define HUD_ROW1_Y 12
-#define HUD_ROW2_Y 12
-#define HUD_SCORE_Y 12
-#define HUD_HP_X 8
-#define HUD_HP_VALUE_X 32
-#define HUD_HEART_X 52
-#define HUD_HEART_VALUE_X 72
-#define HUD_SUB_X 92
-#define HUD_SUB_VALUE_X 122
-#define HUD_LIVES_X 172
-#define HUD_LIVES_VALUE_X 202
-#define HUD_SCORE_X 232
-#define HUD_SCORE_VALUE_X 262
-#define HUD_BOSS_Y 24
-#define HUD_TITLE_Y 48
-#define HUD_SUBTITLE_Y 70
-#define HUD_HINT_Y 100
-#define HUD_HINT2_Y 114
-#define HUD_HI_Y 134
-#define HUD_PROMPT_Y 158
-#define HUD_MESSAGE_Y 82
-#elif MACONDO_GBA
-#define HUD_ROW1_Y 12
-#define HUD_ROW2_Y 12
-#define HUD_SCORE_Y 12
-#define HUD_HP_X 8
-#define HUD_HP_VALUE_X 34
-#define HUD_HEART_X 56
-#define HUD_HEART_VALUE_X 88
-#define HUD_SUB_X 112
-#define HUD_SUB_VALUE_X 144
-#define HUD_LIVES_X 184
-#define HUD_LIVES_VALUE_X 208
-#define HUD_SCORE_X 232
-#define HUD_SCORE_VALUE_X 264
-#define HUD_BOSS_Y 24
-#define HUD_TITLE_Y 36
-#define HUD_SUBTITLE_Y 60
-#define HUD_HINT_Y 84
-#define HUD_HINT2_Y 102
-#define HUD_HI_Y 126
-#define HUD_PROMPT_Y 162
-#define HUD_MESSAGE_Y 108
-#elif VIEW_W <= 256
-#define HUD_ROW1_Y 24
-#define HUD_ROW2_Y 24
-#define HUD_SCORE_Y 24
-#define HUD_HP_X 8
-#define HUD_HP_VALUE_X 32
-#define HUD_HEART_X 48
-#define HUD_HEART_VALUE_X 80
-#define HUD_SUB_X 96
-#define HUD_SUB_VALUE_X 120
-#define HUD_LIVES_X 152
-#define HUD_LIVES_VALUE_X 176
-#define HUD_SCORE_X 192
-#define HUD_SCORE_VALUE_X 208
-#define HUD_BOSS_Y 36
-#define HUD_TITLE_Y 48
-#define HUD_SUBTITLE_Y 70
-#define HUD_HINT_Y 100
-#define HUD_HINT2_Y 114
-#define HUD_HI_Y 134
-#define HUD_PROMPT_Y 158
-#define HUD_MESSAGE_Y 82
+// ---------------------------------------------------------------------------
+// Responsive HUD and menu layout derived from MACO_UI_*.  Wide views keep all
+// stats on one row; 20-31 column views use two rows; 12-19 column screens use
+// three abbreviated rows; ultra-tiny viewports keep only the score.
+// ---------------------------------------------------------------------------
+#if MACO_UI_COLS >= 32 && !MACO_UI_TINY
+// Single-row HUD (fits 32 columns exactly with MACO_UI_CHAR_W=10 on SNES).
+#if MACO_UI_COLS >= 33
+#define HUD_X MACO_UI_SAFE_X
 #else
-#define HUD_ROW1_Y 4
-#define HUD_ROW2_Y 4
-#define HUD_SCORE_Y 4
-#define HUD_HP_X 8
-#define HUD_HP_VALUE_X 32
-#define HUD_HEART_X 56
-#define HUD_HEART_VALUE_X 88
-#define HUD_SUB_X 116
-#define HUD_SUB_VALUE_X 144
-#define HUD_LIVES_X 180
-#define HUD_LIVES_VALUE_X 228
-#define HUD_SCORE_X 252
-#define HUD_SCORE_VALUE_X 272
-#define HUD_BOSS_Y 16
-#define HUD_TITLE_Y 52
-#define HUD_SUBTITLE_Y 76
-#define HUD_HINT_Y 104
-#define HUD_HINT2_Y 118
-#define HUD_HI_Y 140
-#define HUD_PROMPT_Y 172
-#define HUD_MESSAGE_Y 88
+#define HUD_X MACO_UI_HUD_X
+#endif
+#define HUD_ROW1_Y MACO_UI_HUD_Y0
+#define HUD_ROW2_Y MACO_UI_HUD_Y0
+#define HUD_ROW3_Y MACO_UI_HUD_Y2
+#define HUD_HP_X HUD_X
+#define HUD_HP_VALUE_X (HUD_X + 2 * MACO_UI_CHAR_W)
+#define HUD_HEART_X (HUD_X + 4 * MACO_UI_CHAR_W)
+#define HUD_HEART_VALUE_X (HUD_X + 7 * MACO_UI_CHAR_W)
+#define HUD_SUB_X (HUD_X + 10 * MACO_UI_CHAR_W)
+#define HUD_SUB_VALUE_X (HUD_X + 13 * MACO_UI_CHAR_W)
+#define HUD_LIVES_X (HUD_X + 17 * MACO_UI_CHAR_W)
+#define HUD_LIVES_VALUE_X (HUD_X + 22 * MACO_UI_CHAR_W)
+#define HUD_SCORE_X (HUD_X + 25 * MACO_UI_CHAR_W)
+#define HUD_SCORE_VALUE_X (HUD_X + 27 * MACO_UI_CHAR_W)
+#elif MACO_UI_COLS >= 20
+// Two-row HUD for 20-column handhelds and GBA-width views.
+#define HUD_X MACO_UI_HUD_X
+#define HUD_ROW1_Y MACO_UI_HUD_Y0
+#define HUD_ROW2_Y MACO_UI_HUD_Y1
+#define HUD_ROW3_Y MACO_UI_HUD_Y2
+#define HUD_HP_X HUD_X
+#define HUD_HP_VALUE_X (HUD_X + 2 * MACO_UI_CHAR_W)
+#define HUD_HEART_X (HUD_X + 4 * MACO_UI_CHAR_W)
+#define HUD_HEART_VALUE_X (HUD_X + 7 * MACO_UI_CHAR_W)
+#define HUD_SUB_X (HUD_X + 10 * MACO_UI_CHAR_W)
+#define HUD_SUB_VALUE_X (HUD_X + 13 * MACO_UI_CHAR_W)
+#define HUD_LIVES_X HUD_X
+#define HUD_LIVES_VALUE_X (HUD_X + 6 * MACO_UI_CHAR_W)
+#define HUD_SCORE_X (HUD_X + 9 * MACO_UI_CHAR_W)
+#define HUD_SCORE_VALUE_X (HUD_X + 12 * MACO_UI_CHAR_W)
+#elif MACO_UI_COLS >= 12
+// 12-19 column screens: three abbreviated rows.
+#define HUD_X MACO_UI_HUD_X
+#define HUD_ROW1_Y MACO_UI_HUD_Y0
+#define HUD_ROW2_Y MACO_UI_HUD_Y1
+#define HUD_ROW3_Y MACO_UI_HUD_Y2
+#define HUD_HP_X HUD_X
+#define HUD_HP_VALUE_X (HUD_X + 2 * MACO_UI_CHAR_W)
+#define HUD_HEART_X (HUD_X + 4 * MACO_UI_CHAR_W)
+#define HUD_HEART_VALUE_X (HUD_X + 6 * MACO_UI_CHAR_W)
+#define HUD_SUB_X HUD_X
+#define HUD_SUB_VALUE_X (HUD_X + 3 * MACO_UI_CHAR_W)
+#define HUD_LIVES_X HUD_X
+#define HUD_LIVES_VALUE_X (HUD_X + 2 * MACO_UI_CHAR_W)
+#define HUD_SCORE_X (HUD_X + 5 * MACO_UI_CHAR_W)
+#define HUD_SCORE_VALUE_X (HUD_X + 7 * MACO_UI_CHAR_W)
+#else
+// Ultra-tiny viewports: clamp to the left edge.
+#define HUD_X 0
+#define HUD_ROW1_Y MACO_UI_HUD_Y0
+#define HUD_ROW2_Y MACO_UI_HUD_Y1
+#define HUD_ROW3_Y MACO_UI_HUD_Y2
+#define HUD_HP_X 0
+#define HUD_HP_VALUE_X 0
+#define HUD_HEART_X 0
+#define HUD_HEART_VALUE_X 0
+#define HUD_SUB_X 0
+#define HUD_SUB_VALUE_X 0
+#define HUD_LIVES_X 0
+#define HUD_LIVES_VALUE_X 0
+#define HUD_SCORE_X 0
+#define HUD_SCORE_VALUE_X 0
+#endif
+#define HUD_BOSS_Y MACO_UI_HUD_Y2
+#define HUD_SCORE_Y MACO_UI_HUD_Y1
+
+// Title / menu / message anchors.
+#define HUD_TITLE_Y MACO_UI_TITLE_Y
+#define HUD_SUBTITLE_Y MACO_UI_SUBTITLE_Y
+#define HUD_HINT_Y MACO_UI_ROW2
+#define HUD_HINT2_Y MACO_UI_ROW3
+#define HUD_PROMPT_Y MACO_UI_PROMPT_Y
+#if MACO_UI_PROMPT_Y >= 2 * MACO_UI_HUD_STEP
+#define HUD_HI_Y (MACO_UI_PROMPT_Y - 2 * MACO_UI_HUD_STEP)
+#else
+#define HUD_HI_Y 0
+#endif
+#if MACO_UI_H <= 40
+#define HUD_MESSAGE_Y MACO_UI_CONTENT_Y
+#else
+#define HUD_MESSAGE_Y MACO_UI_CONTENT_CENTER_Y
+#endif
+#define HUD_MSG_Y0 HUD_MESSAGE_Y
+#if HUD_MESSAGE_Y + MACO_UI_CHAR_H <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define HUD_MSG_Y1 (HUD_MESSAGE_Y + MACO_UI_CHAR_H)
+#else
+#define HUD_MSG_Y1 (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
+#endif
+#if HUD_MESSAGE_Y + 2 * MACO_UI_CHAR_H <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define HUD_MSG_Y2 (HUD_MESSAGE_Y + 2 * MACO_UI_CHAR_H)
+#else
+#define HUD_MSG_Y2 (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
+#endif
+#if HUD_MESSAGE_Y + 3 * MACO_UI_CHAR_H <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define HUD_MSG_Y3 (HUD_MESSAGE_Y + 3 * MACO_UI_CHAR_H)
+#else
+#define HUD_MSG_Y3 (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
+#endif
+#if HUD_MESSAGE_Y + 4 * MACO_UI_CHAR_H <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define HUD_MSG_Y4 (HUD_MESSAGE_Y + 4 * MACO_UI_CHAR_H)
+#else
+#define HUD_MSG_Y4 (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
 #endif
 
-#define HUD_BOSS_LABEL_X ((TEXT_W - 9 * TEXT_CELL_W) / 2)
-#define HUD_BOSS_VALUE_X (HUD_BOSS_LABEL_X + 7 * TEXT_CELL_W)
+// Clamped centred X positions: CXn centres an n-character string and falls
+// back to x=0 when it is wider than the viewport.
+#if 2 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX2 ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX2 0
+#endif
+#if 3 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX3 ((MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX3 0
+#endif
+#if 4 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX4 ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX4 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX5 ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX5 0
+#endif
+#if 6 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX6 ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX6 0
+#endif
+#if 7 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX7 ((MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX7 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX8 ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX8 0
+#endif
+#if 9 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX9 ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX9 0
+#endif
+#if 10 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX10 ((MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX10 0
+#endif
+#if 11 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX11 ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX11 0
+#endif
+#if 12 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX12 ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX12 0
+#endif
+#if 13 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX13 ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX13 0
+#endif
+#if 14 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX14 ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX14 0
+#endif
+#if 18 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX18 ((MACO_UI_W - 18 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX18 0
+#endif
+#if 19 * MACO_UI_CHAR_W <= MACO_UI_W
+#define CX19 ((MACO_UI_W - 19 * MACO_UI_CHAR_W) / 2)
+#else
+#define CX19 0
+#endif
+#define HUD_HI_X CX4
+#define HUD_HI_VALUE_X (HUD_HI_X + 3 * MACO_UI_CHAR_W)
+#if 9 * MACO_UI_CHAR_W <= MACO_UI_W
+#define HUD_BOSS_LABEL_X CX9
+#define HUD_BOSS_VALUE_X (HUD_BOSS_LABEL_X + 7 * MACO_UI_CHAR_W)
+#else
+#define HUD_BOSS_LABEL_X 0
+#define HUD_BOSS_VALUE_X 0
+#endif
+#if 11 * MACO_UI_CHAR_W <= MACO_UI_W
+#define HUD_SCORE_LBL_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+#define HUD_SCORE_LBL_X 0
+#endif
+#define HUD_SCORE_VAL_X (HUD_SCORE_LBL_X + 6 * MACO_UI_CHAR_W)
+#define HUD_SCORE_TINY_X CX3

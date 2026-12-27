@@ -100,7 +100,7 @@ static void ensure_cleared(void)
 void console_video_init(void)
 {
     uint16_t i;
-    V16(VDP_MODE) = 0;             /* 224-line display */
+    V16(VDP_MODE) = 0x0010u;       /* 224-line display, gamepad scan enable */
     for (i = 0; i < 256u; i++)
         V16(VDP_PALETTE + (uint32_t)i * 2u) = console_loopy_palette[i];
     V16(VDP_BM_SCROLLX) = 0;
@@ -121,6 +121,7 @@ void console_video_init(void)
     clear_pending = 0;
     frame_clock = 0;
     back_page = 1;
+    wait_vblank();                 /* let the controller matrix scan settle */
 }
 
 void console_video_shutdown(void)
@@ -232,8 +233,10 @@ uint8_t console_input_poll(void)
     if (pad1 & 0x0002u) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
     if (pad1 & 0x0004u) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
     if (pad1 & 0x0008u) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (pad0 & 0x0100u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);  /* A */
-    if (pad0 & 0x0002u) keys |= (uint8_t)(1u << HAL_KEY_ENTER); /* Start */
+    if (pad0 & 0x0100u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);   /* A */
+    if (pad0 & 0x0800u) keys |= (uint8_t)(1u << HAL_KEY_ESC);    /* B */
+    if (pad0 & 0x0002u) keys |= (uint8_t)(1u << HAL_KEY_ENTER);  /* Start */
+    if (pad0 & 0x0400u) keys |= (uint8_t)(1u << HAL_KEY_SELECT); /* C */
     return keys;
 }
 

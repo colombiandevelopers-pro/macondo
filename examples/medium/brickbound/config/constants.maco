@@ -151,74 +151,23 @@
 #define CAMERA_HALF 160
 #endif
 
-// Text layout.  Desktop draws text in real pixels, NES in native 256x240
-// pixels, GB/SNES in the 320x240 virtual grid and NGPC in its native 160x152
-// pixels.
-#if MACONDO_DESKTOP
-#define TXT_W 256
-#define TXT_CW 6
-#define LINE_H 12
-#define TITLE_Y 56
-#define SUB_Y 76
-#define HINT_Y 112
-#define PROMPT_Y 160
-#define MSG_Y 84
-#elif MACONDO_NES
-#define TXT_W 256
-#define TXT_CW 8
-#define LINE_H 8
-#define TITLE_Y 32
-#define SUB_Y 48
-#define HINT_Y 64
-#define PROMPT_Y 100
-#define MSG_Y 48
-#elif MACONDO_SNES
-#define TXT_W 320
-#define TXT_CW 10
-#define LINE_H 12
-#define TITLE_Y 56
-#define SUB_Y 80
-#define HINT_Y 120
-#define PROMPT_Y 168
-#define MSG_Y 80
-#elif MACONDO_GBA
-// GBA maps the 320x240 text grid onto 30x20 8x8 tiles.
-#define TXT_W 320
-#define TXT_CW 10
-#define LINE_H 12
-#define TITLE_Y 56
-#define SUB_Y 80
-#define HINT_Y 120
-#define PROMPT_Y 168
-#define MSG_Y 80
-#elif MACONDO_GB
-#define TXT_W 320
-#define TXT_CW 16
-#define LINE_H 16
-#define TITLE_Y 56
-#define SUB_Y 80
-#define HINT_Y 112
-#define PROMPT_Y 144
-#define MSG_Y 72
-#elif MACONDO_PS1
-// PlayStation uses the SDK's built-in 8x8 font on the native 320x240 frame.
-#define TXT_W 320
-#define TXT_CW 8
-#define LINE_H 8
-#define TITLE_Y 32
-#define SUB_Y 48
-#define HINT_Y 64
-#define PROMPT_Y 100
-#define MSG_Y 48
+// Text layout: derived from the shared viewport macros (MACO_UI_*).
+#define TXT_W MACO_UI_W
+#define TXT_CW MACO_UI_CHAR_W
+#define LINE_H MACO_UI_CHAR_H
+#if MACO_UI_H < 64
+// Ultra-short viewports only have room for a title and bottom prompt.
+#define TITLE_Y 0
+#define SUB_Y MACO_UI_HUD_Y1
+#define HINT_Y 0
+#define PROMPT_Y MACO_UI_PROMPT_Y
+#define MSG_Y 0
 #else
-#define TXT_W 160
-#define TXT_CW 8
-#define LINE_H 8
-#define TITLE_Y 32
-#define SUB_Y 48
-#define HINT_Y 64
-#define PROMPT_Y 100
-#define MSG_Y 48
+#define TITLE_Y MACO_UI_CONTENT_Y
+#define SUB_Y (TITLE_Y + MACO_UI_HUD_STEP)
+#define HINT_Y (MACO_UI_PROMPT_Y - 2 * LINE_H)
+#define PROMPT_Y MACO_UI_PROMPT_Y
+#define MSG_Y (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
 #endif
 
 // ---- world / physics (fixed point, 1/16 px) -----------------------------

@@ -109,6 +109,12 @@ def main():
     # size by ~7.5x on SMB1-width (180..250 column) levels and supports any
     # width up to 255 tiles with zero runtime decompression overhead.
     full_width = bool(ordered) and all(is_unscaled(p) for p in ordered)
+    wide_scaled = False
+    if not full_width and ordered:
+        for p in ordered:
+            if load_tiled_sized(p)[0] != 40:
+                wide_scaled = True
+                break
     metatile_maps = False
     metatiles = []          # list of (tl, tr, bl, br) uint16 words
     map_cols_8 = []         # number of 8x8 columns per map (= width * 2)
@@ -147,6 +153,38 @@ def main():
                 for cy in range(15):
                     entries.append(gid_to_mt[cells[cy * w + cx]])
             level_maps.append(entries)
+        ordered_scaled = []
+    elif wide_scaled:
+        # Scaled 320x240 virtual maps wider than 40 cells: pre-render each
+        # 8px screen column (28 rows) so the runtime can stream the visible
+        # window from ROM with the existing 64-column ring.
+        for map_path in ordered:
+            w, cells = load_tiled_sized(map_path)
+            out_cols = (w * 8 + 4) // 5
+            entries = []
+            for tx in range(out_cols):
+                for ty in range(28):
+                    pixels = []
+                    for py in range(8):
+                        vy = (ty * 8 + py) * 15 // 14
+                        row = []
+                        for px in range(8):
+                            vx = (tx * 8 + px) * 5 // 4
+                            cell_x, cell_y = vx >> 4, vy >> 4
+                            value = 0
+                            if cell_y < 15 and cell_x < w and cells[cell_y * w + cell_x]:
+                                value = tile_pixel(cells[cell_y * w + cell_x], vx & 15, vy & 15)
+                            row.append(value)
+                        pixels.append(row)
+                    encoded = encode_tile(pixels)
+                    index = lookup.get(encoded)
+                    if index is None:
+                        index = len(tiles)
+                        tiles.append(encoded)
+                        lookup[encoded] = index
+                    entries.append(index | (LEVEL_PALETTE << 10))
+            level_maps.append(entries)
+            map_cols_8.append(out_cols)
         ordered_scaled = []
     else:
         ordered_scaled = ordered
@@ -209,12 +247,14 @@ def main():
         data.append('    ' + ', '.join(f'macondo_snes_level_map_{i}' for i in range(len(level_maps))) + ',')
         data.append('};')
     else:
-        map_words = 2048
         for index, entries in enumerate(level_maps):
-            data.append(f'const uint16_t macondo_snes_level_map_{index}[{map_words}] = {{')
-            for offset in range(0, map_words, 16):
+            data.append(f'const uint16_t macondo_snes_level_map_{index}[{len(entries)}] = {{')
+            for offset in range(0, len(entries), 16):
                 data.append('    ' + ', '.join(f'0x{v:04X}' for v in entries[offset:offset + 16]) + ',')
             data.append('};')
+        if wide_scaled:
+            data.append(f'const uint16_t macondo_snes_map_cols[{len(map_cols_8)}] = {{' +
+                        ', '.join(str(c) for c in map_cols_8) + '};')
         data.append(f'const uint16_t *const macondo_snes_level_maps[{len(level_maps)}] = {{')
         data.append('    ' + ', '.join(f'macondo_snes_level_map_{i}' for i in range(len(level_maps))) + ',')
         data.append('};')
@@ -235,8 +275,9 @@ def main():
               f'#define MACONDO_SNES_LEVEL_TILE_BYTES {len(tile_bytes)}',
               f'#define MACONDO_SNES_LEVEL_PALETTE {LEVEL_PALETTE}',
               f'#define MACONDO_SNES_LEVEL_MAP_COUNT {len(level_maps)}',
-              f'#define MACONDO_SNES_FULL_WIDTH {1 if full_width else 0}',
+              f'#define MACONDO_SNES_FULL_WIDTH {1 if (full_width or wide_scaled) else 0}',
               f'#define MACONDO_SNES_METATILE_MAPS {1 if metatile_maps else 0}',
+              f'#define MACONDO_SNES_WIDE_SCALED {1 if wide_scaled else 0}',
               f'extern const uint8_t macondo_snes_level_tiles[{len(tile_bytes)}];']
     if metatile_maps:
         header.append(f'extern const uint16_t macondo_snes_metatiles[{len(metatiles) * 4}];')
@@ -245,9 +286,12 @@ def main():
             header.append(f'extern const uint8_t macondo_snes_level_map_{index}[{len(entries)}];')
         header.append(f'extern const uint8_t *const macondo_snes_level_maps[{len(level_maps)}];')
     else:
-        map_words = 2048
-        for index in range(len(level_maps)):
-            header.append(f'extern const uint16_t macondo_snes_level_map_{index}[{map_words}];')
+        for index, entries in enumerate(level_maps):
+            header.append(f'extern const uint16_t macondo_snes_level_map_{index}[{len(entries)}];')
+        if len(level_maps) == 1:
+            header.append('#define macondo_snes_level_map_1 macondo_snes_level_map_0')
+        if wide_scaled:
+            header.append(f'extern const uint16_t macondo_snes_map_cols[{len(map_cols_8)}];')
         header.append(f'extern const uint16_t *const macondo_snes_level_maps[{len(level_maps)}];')
     header += [
               'extern const uint16_t macondo_snes_level_palette[16];',

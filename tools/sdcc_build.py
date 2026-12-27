@@ -177,6 +177,230 @@ def compile_c_cached(
     return False
 
 
+_EVENT_LABEL_RE = re.compile(r'^(L\d+):\s*(.*)$')
+_EVENT_GOTO_RE = re.compile(r'\bgoto\s+L(\d+)\s*;')
+_EVENT_RETURN_RE = re.compile(r'\breturn\s*;')
+_EVENT_SIG_RE = re.compile(r'^(?:static\s+)?void\s+(\w+)\s*\(')
+_EVENT_REGS_RE = re.compile(r'^(u?int(?:8|16)_t)\s+(r\d+(?:\s*,\s*r\d+)*)\s*;\s*$')
+_EVENT_G_DECL_RE = re.compile(r'^uint8_t\s+g\s*=\s*(.*?);\s*$')
+_EVENT_ANY_DECL_RE = re.compile(r'^(?:static\s+)?(?:const\s+)?(?:u?int(?:8|16|32)_t|char|short|int|long)\b')
+_EVENT_IDENT_RE = re.compile(r'\b(g|r\d+)\b')
+
+
+def split_large_event_function(body: str, max_lines: int = 96, max_gotos: int = 24,
+                               max_labels: int = 16) -> str:
+    """Split a huge generated AOT event function into small helpers.
+
+    SDCC's optimizer becomes super-linear on single functions with many
+    labels/gotos (``update_formation`` in Nebula Vanguard is 471 lines and
+    takes ~3 minutes by itself).  Each helper stays a contiguous sequence of
+    basic blocks and returns the encoded next block through a tiny dispatcher;
+    runtime semantics, including early returns, are preserved while compile
+    time drops from minutes to a few seconds.
+    """
+    lines = body.splitlines()
+    if not lines:
+        return body
+    open_idx = None
+    for idx, line in enumerate(lines):
+        if line.rstrip().endswith('{'):
+            open_idx = idx
+            break
+    close_idx = len(lines) - 1
+    while close_idx >= 0 and not lines[close_idx].strip():
+        close_idx -= 1
+    if open_idx is None or close_idx <= open_idx or lines[close_idx].strip() != '}':
+        return body
+    inner = lines[open_idx + 1:close_idx]
+    goto_count = sum(len(_EVENT_GOTO_RE.findall(line)) for line in inner)
+    label_count = sum(1 for line in inner if _EVENT_LABEL_RE.match(line.strip()))
+    if goto_count < 55 and label_count < 40 and len(inner) < 300:
+        return body
+    signature = lines[open_idx]
+    sig_match = _EVENT_SIG_RE.match(signature.strip())
+    if not sig_match:
+        return body
+    name = sig_match.group(1)
+    if not name.isidentifier():
+        return body
+
+    # Move the few generated locals (g, r0..rN) to per-event static globals so
+    # helpers can share them without passing pointers on every access.
+    declarations: list[tuple[str, str]] = []
+    g_init: str | None = None
+    pos = 0
+    while pos < len(inner):
+        text = inner[pos].strip()
+        if not text or text == '(void)s;':
+            pos += 1
+            continue
+        m_g = _EVENT_G_DECL_RE.match(text)
+        if m_g:
+            g_init = m_g.group(1)
+            declarations.append(('uint8_t', 'g'))
+            pos += 1
+            continue
+        m_regs = _EVENT_REGS_RE.match(text)
+        if m_regs:
+            ctype = m_regs.group(1)
+            for reg in re.findall(r'r\d+', m_regs.group(2)):
+                declarations.append((ctype, reg))
+            pos += 1
+            continue
+        break
+    remaining = inner[pos:]
+    if any(_EVENT_ANY_DECL_RE.match(line.strip()) for line in remaining):
+        return body
+
+    # Normalize label-only lines and split accidental "L12: stmt" lines.
+    normalized: list[str] = []
+    for raw in remaining:
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        m_label = _EVENT_LABEL_RE.match(stripped)
+        if m_label:
+            normalized.append(m_label.group(1) + ':')
+            if m_label.group(2).strip():
+                normalized.append('    ' + m_label.group(2).strip())
+        else:
+            normalized.append(raw.rstrip())
+
+    renames = {reg: f'{name}_{reg}' for _t, reg in declarations}
+    def rename(match: re.Match) -> str:
+        token = match.group(1)
+        return renames.get(token, token)
+    normalized = [line if _EVENT_LABEL_RE.match(line.strip()) and line.strip().endswith(':')
+                  else _EVENT_IDENT_RE.sub(rename, line) for line in normalized]
+
+    # Split into basic-block units at labels; the first unit is the function
+    # entry (empty if the body starts directly with a label).
+    units: list[dict] = []
+    current = {'label': None, 'lines': []}
+    for line in normalized:
+        m_label = _EVENT_LABEL_RE.match(line.strip())
+        if m_label and line.strip().endswith(':'):
+            if current['label'] is not None or current['lines']:
+                units.append(current)
+            current = {'label': m_label.group(1), 'lines': [line.strip()]}
+        else:
+            current['lines'].append(line)
+    if current['label'] is not None or current['lines']:
+        units.append(current)
+    if not units:
+        return body
+    all_labels = {unit['label'] for unit in units if unit['label']}
+    for unit in units:
+        for line in unit['lines']:
+            for target in _EVENT_GOTO_RE.findall(line):
+                if f'L{target}' not in all_labels:
+                    return body
+
+    # Greedily pack contiguous units into helpers with bounded complexity.
+    chunks: list[list[dict]] = []
+    chunk: list[dict] = []
+    chunk_lines = chunk_gotos = chunk_labels = 0
+    for unit in units:
+        unit_lines = len(unit['lines'])
+        unit_gotos = sum(len(_EVENT_GOTO_RE.findall(line)) for line in unit['lines'])
+        unit_labels = 1 if unit['label'] else 0
+        if chunk and (chunk_lines + unit_lines > max_lines or
+                      chunk_gotos + unit_gotos > max_gotos or
+                      chunk_labels + unit_labels > max_labels):
+            chunks.append(chunk)
+            chunk = []
+            chunk_lines = chunk_gotos = chunk_labels = 0
+        chunk.append(unit)
+        chunk_lines += unit_lines
+        chunk_gotos += unit_gotos
+        chunk_labels += unit_labels
+    if chunk:
+        chunks.append(chunk)
+
+    # Assign encoded states: high byte = chunk, low byte = entry point.
+    state_of: dict[str, tuple[int, int]] = {}
+    chunk_states: list[list[tuple[int, dict]]] = []
+    for c_idx, chunk in enumerate(chunks):
+        entries: list[tuple[int, dict]] = []
+        next_idx = 1
+        for unit in chunk:
+            if unit['label'] is None:
+                local_idx = 0
+            else:
+                local_idx = next_idx
+                next_idx += 1
+                state_of[unit['label']] = (c_idx, local_idx)
+            entries.append((local_idx, unit))
+        chunk_states.append(entries)
+
+    def encoded(chunk_idx: int, local_idx: int) -> int:
+        return (chunk_idx << 8) | local_idx
+
+    out: list[str] = []
+    for ctype, var in declarations:
+        out.append(f'static {ctype} {name}_{var};')
+    if declarations:
+        out.append('')
+
+    for c_idx, entries in enumerate(chunk_states):
+        chunk_start = len(out)
+        chunk_label_set = {u['label'] for u in chunks[c_idx] if u['label']}
+        out.append(f'static uint16_t {name}_part{c_idx}(uint8_t s, uint8_t state) {{')
+        out.append('    (void)s;')
+        out.append('    switch (state) {')
+        for local_idx, unit in entries:
+            target = f'maco_entry_{name}' if unit['label'] is None else unit['label']
+            out.append(f'        case {local_idx}: goto {target};')
+        out.append('        default: return 0xFFFF;')
+        out.append('    }')
+        for _local_idx, unit in entries:
+            if unit['label'] is None:
+                out.append(f'maco_entry_{name}:')
+            for line in unit['lines']:
+                stripped = line.strip()
+                if unit['label'] is not None and stripped == unit['label'] + ':':
+                    out.append(stripped)
+                    continue
+                def replace_goto(match: re.Match) -> str:
+                    target_label = f'L{match.group(1)}'
+                    if target_label in chunk_label_set:
+                        return f'goto {target_label};'
+                    t_chunk, t_local = state_of[target_label]
+                    return f'return 0x{encoded(t_chunk, t_local):04X};'
+                text = _EVENT_GOTO_RE.sub(replace_goto, line)
+                text = _EVENT_RETURN_RE.sub('return 0xFFFF;', text)
+                out.append(text)
+        if c_idx + 1 < len(chunk_states):
+            first_local = chunk_states[c_idx + 1][0][0]
+            last_nonempty = ''
+            for candidate in reversed(out[chunk_start:]):
+                if candidate.strip() and candidate.strip() != '}':
+                    last_nonempty = candidate.strip()
+                    break
+            terminal = (re.match(r'^return\s+0x[0-9A-F]+;$', last_nonempty) or
+                        re.match(r'^goto\s+L\d+;$', last_nonempty) or
+                        ('if (' not in last_nonempty and
+                         re.search(r'\breturn\s+0x[0-9A-F]+;$', last_nonempty)))
+            if not terminal:
+                out.append(f'    return 0x{encoded(c_idx + 1, first_local):04X};')
+        out.append('}')
+        out.append('')
+
+    out.append(signature)
+    out.append('    uint16_t state = 0;')
+    if g_init is not None:
+        out.append(f'    {name}_g = {g_init};')
+    out.append('    while (state != 0xFFFF) {')
+    out.append('        switch ((uint8_t)(state >> 8)) {')
+    for c_idx in range(len(chunk_states)):
+        out.append(f'        case {c_idx}: state = {name}_part{c_idx}(s, (uint8_t)state); break;')
+    out.append('        default: state = 0xFFFF; break;')
+    out.append('        }')
+    out.append('    }')
+    out.append('}')
+    return '\n'.join(out)
+
+
 def compile_batch_parallel(tasks: Iterable[Callable[[], object]], jobs: int | None = None) -> list:
     """Execute independent compile callables concurrently when more than one exists."""
     task_list = list(tasks)

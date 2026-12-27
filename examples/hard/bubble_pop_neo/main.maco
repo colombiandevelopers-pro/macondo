@@ -77,7 +77,7 @@ int tmp_y = 0;
 int tmp_ok = 0;
 int tmp_n = 0;
 
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
 // Cached aiming guide path for the dotted trajectory line (16/32/64-bit/Desktop).
 int guide_angle = -999;
 int guide_ver = -1;
@@ -92,7 +92,7 @@ int grid_l[8];
 int grid_r[8];
 int vis_row[8];
 int bfs_q[32];
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
 int guide_pos[20];
 int cells[64];
 int occ_mask[8];
@@ -129,7 +129,7 @@ WORLD {
     spawn(BubbleLauncher, LAUNCHER_X, LAUNCHER_Y);
     spawn(CurrentBubble, LAUNCHER_X, LAUNCHER_Y);
     spawn(NextBubble, NEXT_X, NEXT_Y);
-#if BPN_COMPACT
+#if BPN_TILE_COMPACT
     spawn(AimDot, LAUNCHER_X, LAUNCHER_Y - 28);
 #endif
 }

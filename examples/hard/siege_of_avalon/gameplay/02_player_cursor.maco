@@ -22,14 +22,28 @@ ENTITY PlayerCursor {
         if (game_state == STATE_TITLE) {
             graph = 0;
             disp_stage = current_stage + 1;
-#if IS_COMPACT_HUD
-            draw_text("SIEGE OF AVALON", 2 * TXT_COL_W, 0);
-            draw_text("PRESS A/SPACE", 3 * TXT_COL_W, 1 * TXT_ROW_H);
+            // Responsive title: centered inside the safe content area.
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("SA", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
 #else
-            draw_text("SIEGE OF AVALON", 96, 28);
-            draw_text("DEFEND THE CASTLE!", 88, 48);
-            draw_text("PRESS A/SPACE", 112, 70);
-            draw_text("ARROWS:MOVE A:TAP B:GOLD", 48, 94);
+#if MACO_UI_W >= 15 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("SIEGE OF AVALON", (MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2, SOA_TITLE_Y);
+#else
+            draw_text("AVALON", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, SOA_TITLE_Y);
+#endif
+#if MACO_UI_W >= 18 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("DEFEND THE CASTLE!", (MACO_UI_W - 18 * MACO_UI_CHAR_W) / 2, SOA_SUBTITLE_Y);
+#endif
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("PRESS A/SPACE", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, SOA_PROMPT_ROW_Y);
+#else
+            draw_text("START", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, SOA_PROMPT_ROW_Y);
+#endif
+#if MACO_UI_W >= 24 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("ARROWS:MOVE A:TAP B:GOLD", (MACO_UI_W - 24 * MACO_UI_CHAR_W) / 2, SOA_HELP_Y);
+#elif MACO_UI_W >= 12 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("A:TAP B:GOLD", (MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2, SOA_HELP_Y);
+#endif
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {
@@ -53,34 +67,49 @@ ENTITY PlayerCursor {
             if (state_timer > 0) {
                 state_timer -= 1;
             }
-#if IS_COMPACT_HUD
-            draw_text("STAGE SELECT", 4 * TXT_COL_W, 0);
-            draw_text("!", 0, 1 * TXT_ROW_H);
+            // Responsive stage select list.
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("SS", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(cur_row, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+#else
+#if MACO_UI_W >= 15 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("STAGE SELECT", (MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2, SOA_SELECT_HDR_Y);
+            draw_text("!", SOA_CURSOR_X, SOA_SELECT_OPT_Y + cur_row * MACO_UI_HUD_STEP);
             if (cur_row == 0) {
-                draw_text("1:FOREST", 2 * TXT_COL_W, 1 * TXT_ROW_H);
+                draw_text("1:FOREST", SOA_SELECT_X, SOA_SELECT_OPT_Y);
             }
             if (cur_row == 1) {
-                draw_text("2:BRIDGE", 2 * TXT_COL_W, 1 * TXT_ROW_H);
+                draw_text("2:BRIDGE", SOA_SELECT_X, SOA_SELECT_OPT_Y + MACO_UI_HUD_STEP);
             }
             if (cur_row == 2) {
-                draw_text("3:AVALON", 2 * TXT_COL_W, 1 * TXT_ROW_H);
+                draw_text("3:AVALON", SOA_SELECT_X, SOA_SELECT_OPT_Y + 2 * MACO_UI_HUD_STEP);
             }
-            if (unlocked_stage < cur_row + 1) {
-                draw_text("LOCKED", 11 * TXT_COL_W, 1 * TXT_ROW_H);
-            }
-#else
-            draw_text("STAGE SELECT", 112, 24);
-            draw_text("1:FOREST", 96, 44);
-            draw_text("2:BRIDGE", 96, 62);
-            draw_text("3:AVALON", 96, 80);
             if (unlocked_stage < 2) {
-                draw_text("LOCKED", 188, 62);
+                draw_text("LOCKED", SOA_LOCK_X, SOA_SELECT_OPT_Y + MACO_UI_HUD_STEP);
             }
             if (unlocked_stage < 3) {
-                draw_text("LOCKED", 188, 80);
+                draw_text("LOCKED", SOA_LOCK_X, SOA_SELECT_OPT_Y + 2 * MACO_UI_HUD_STEP);
             }
-            draw_text("!", 80, 44 + cur_row * 18);
-            draw_text("ARROWS:A:PLAY", 96, 98);
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("ARROWS:A:PLAY", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, SOA_SELECT_PROMPT_Y);
+#else
+            draw_text("A:PLAY", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, SOA_SELECT_PROMPT_Y);
+#endif
+#else
+            // Ultra-narrow fallback list.
+            draw_text("SELECT", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, SOA_SELECT_HDR_Y);
+            draw_text("!", MACO_UI_SAFE_X, SOA_SELECT_OPT_Y + cur_row * MACO_UI_HUD_STEP);
+            if (cur_row == 0) {
+                draw_text("1:FOR", MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, SOA_SELECT_OPT_Y);
+            }
+            if (cur_row == 1) {
+                draw_text("2:BR", MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, SOA_SELECT_OPT_Y + MACO_UI_HUD_STEP);
+            }
+            if (cur_row == 2) {
+                draw_text("3:AV", MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, SOA_SELECT_OPT_Y + 2 * MACO_UI_HUD_STEP);
+            }
+            draw_text("A:PLAY", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, SOA_SELECT_PROMPT_Y);
+#endif
 #endif
             if (key_pressed(BUTTON_UP)) {
                 if (cur_row > 0) {
@@ -123,32 +152,28 @@ ENTITY PlayerCursor {
                 game_state = STATE_PLAYING;
                 return;
             }
-#if IS_COMPACT_HUD
-            draw_text("STAGE", 3 * TXT_COL_W, 0);
-            draw_var(disp_stage, 9 * TXT_COL_W, 0);
-            if (current_stage == 0) {
-                draw_text("FOREST", 11 * TXT_COL_W, 0);
-            }
-            if (current_stage == 1) {
-                draw_text("BRIDGE", 11 * TXT_COL_W, 0);
-            }
-            if (current_stage == 2) {
-                draw_text("AVALON", 11 * TXT_COL_W, 0);
-            }
-            draw_text("GET READY!", 5 * TXT_COL_W, 1 * TXT_ROW_H);
+            // Responsive stage intro header.
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("ST", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(disp_stage, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
 #else
-            draw_text("STAGE", 136, 26);
-            draw_var(disp_stage, 190, 26);
+#if MACO_UI_W >= 14 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("STAGE", SOA_INTRO_STAGE_X, SOA_INTRO_HDR_Y);
+            draw_var(disp_stage, SOA_INTRO_NUM_X, SOA_INTRO_HDR_Y);
             if (current_stage == 0) {
-                draw_text("FOREST", 136, 48);
+                draw_text("FOREST", SOA_INTRO_NAME_X, SOA_INTRO_HDR_Y);
             }
             if (current_stage == 1) {
-                draw_text("BRIDGE", 136, 48);
+                draw_text("BRIDGE", SOA_INTRO_NAME_X, SOA_INTRO_HDR_Y);
             }
             if (current_stage == 2) {
-                draw_text("AVALON", 136, 48);
+                draw_text("AVALON", SOA_INTRO_NAME_X, SOA_INTRO_HDR_Y);
             }
-            draw_text("GET READY!", 120, 74);
+#else
+            draw_text("STAGE", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, SOA_INTRO_HDR_Y);
+            draw_var(disp_stage, (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2 + 6 * MACO_UI_CHAR_W, SOA_INTRO_HDR_Y);
+#endif
+            draw_text("GET READY!", (MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2, SOA_INTRO_READY_Y);
 #endif
             return;
         }
@@ -264,7 +289,7 @@ ENTITY PlayerCursor {
                 if ((mower_mask & (1 << tmp_r)) != 0) {
                     tmp_x = GATE_X;
                     tmp_y = LANE_Y0 + tmp_r * LANE_STEP;
-                    draw_sprite(SPR_MOWER, tmp_x, tmp_y);
+                    draw_sprite_world(SPR_MOWER, tmp_x, tmp_y);
                 }
                 tmp_r += 1;
             }
@@ -274,11 +299,11 @@ ENTITY PlayerCursor {
                 tmp_y = SEED_Y;
                 if (selected_card == tmp_idx) {
                     if (shovel_mode == 0) {
-                        draw_sprite(SPR_SELECT_FRAME, tmp_x, tmp_y);
+                        draw_sprite_world(SPR_SELECT_FRAME, tmp_x, tmp_y);
                     }
                 } else {
                     if (card_cd[tmp_idx] > 0) {
-                        draw_sprite(SPR_CARD_COOL, tmp_x, tmp_y);
+                        draw_sprite_world(SPR_CARD_COOL, tmp_x, tmp_y);
                     }
                 }
                 tmp_idx += 1;
@@ -286,84 +311,89 @@ ENTITY PlayerCursor {
             if (shovel_mode == 1) {
                 tmp_x = BOARD_X0 + CARD_SHOVEL * CELL_W + SPR_OFF;
                 tmp_y = SEED_Y;
-                draw_sprite(SPR_SELECT_FRAME, tmp_x, tmp_y);
+                draw_sprite_world(SPR_SELECT_FRAME, tmp_x, tmp_y);
             }
 #endif
 
             // ===== HUD =====
-#if IS_COMPACT_HUD
-            draw_text("G", 0, 0);
-            draw_var(gold, 1 * TXT_COL_W, 0);
-            draw_text("W", 5 * TXT_COL_W, 0);
-            draw_var(wave_no, 6 * TXT_COL_W, 0);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("G", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(gold, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+            draw_text("W", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+            draw_var(wave_no, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y1);
+#elif IS_COMPACT_HUD
+            draw_text("G", SOA_CMP_G_X, MACO_UI_HUD_Y0);
+            draw_var(gold, SOA_CMP_G_V, MACO_UI_HUD_Y0);
+            draw_text("W", SOA_CMP_W_X, MACO_UI_HUD_Y0);
+            draw_var(wave_no, SOA_CMP_W_V, MACO_UI_HUD_Y0);
 #if MACONDO_NES
             // NES queues at most 8 text runs: keep 7 HUD entries plus the
             // status line below instead of spending one slot on '/'.
-            draw_var(wave_waves, 7 * TXT_COL_W, 0);
+            draw_var(wave_waves, SOA_CMP_W_SL, MACO_UI_HUD_Y0);
 #else
-            draw_text("/", 7 * TXT_COL_W, 0);
-            draw_var(wave_waves, 8 * TXT_COL_W, 0);
+            draw_text("/", SOA_CMP_W_SL, MACO_UI_HUD_Y0);
+            draw_var(wave_waves, SOA_CMP_W_TOT, MACO_UI_HUD_Y0);
 #endif
-            draw_text("L", 11 * TXT_COL_W, 0);
-            draw_var(enemies_remaining, 12 * TXT_COL_W, 0);
+            draw_text("L", SOA_CMP_L_X, MACO_UI_HUD_Y0);
+            draw_var(enemies_remaining, SOA_CMP_L_V, MACO_UI_HUD_Y0);
             if (state_timer > 0) {
-                draw_text("HUGE WAVE!", 5 * TXT_COL_W, 1 * TXT_ROW_H);
+                draw_text("HUGE WAVE!", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
             } else {
                 if (shovel_mode == 1) {
-                    draw_text("SHOVEL", 0, 1 * TXT_ROW_H);
+                    draw_text("SHOVEL", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
                 } else {
                     if (selected_card < 0) {
-                        draw_text("PICK PACKET", 0, 1 * TXT_ROW_H);
+                        draw_text("PICK PACKET", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
                     }
                     if (selected_card == 0) {
-                        draw_text("SQUIRE 50", 0, 1 * TXT_ROW_H);
+                        draw_text("SQUIRE 50", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
                     }
                     if (selected_card == 1) {
-                        draw_text("XBOW 100", 0, 1 * TXT_ROW_H);
+                        draw_text("XBOW 100", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
                     }
                     if (selected_card == 2) {
-                        draw_text("TEMPLAR 50", 0, 1 * TXT_ROW_H);
+                        draw_text("TEMPLAR 50", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
                     }
                     if (selected_card == 3) {
-                        draw_text("MAGE 150", 0, 1 * TXT_ROW_H);
+                        draw_text("MAGE 150", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
                     }
                 }
             }
 #else
-            draw_text("GOLD", 10, 20);
-            draw_var(gold, 60, 20);
-            draw_text("STAGE", 100, 20);
-            draw_var(disp_stage, 160, 20);
-            draw_text("WAVE", 180, 20);
-            draw_var(wave_no, 230, 20);
-            draw_text("/", 240, 20);
-            draw_var(wave_waves, 250, 20);
-            draw_text("LEFT", 10, 40);
-            draw_var(enemies_remaining, 60, 40);
+            draw_text("GOLD", MACO_UI_SAFE_X, SOA_ROOM_ROW0);
+            draw_var(gold, SOA_ROOM_VAL1, SOA_ROOM_ROW0);
+            draw_text("STAGE", SOA_ROOM_COL1, SOA_ROOM_ROW0);
+            draw_var(disp_stage, SOA_ROOM_VAL2, SOA_ROOM_ROW0);
+            draw_text("WAVE", SOA_ROOM_COL2, SOA_ROOM_ROW0);
+            draw_var(wave_no, SOA_ROOM_VAL3, SOA_ROOM_ROW0);
+            draw_text("/", SOA_ROOM_SLASH, SOA_ROOM_ROW0);
+            draw_var(wave_waves, SOA_ROOM_TOT, SOA_ROOM_ROW0);
+            draw_text("LEFT", MACO_UI_SAFE_X, SOA_ROOM_ROW1);
+            draw_var(enemies_remaining, SOA_ROOM_VAL1, SOA_ROOM_ROW1);
             if (state_timer > 0) {
-                draw_text("HUGE WAVE!", 120, 40);
+                draw_text("HUGE WAVE!", SOA_ROOM_COL1, SOA_ROOM_ROW1);
             } else {
                 if (shovel_mode == 1) {
-                    draw_text("SHOVEL", 120, 40);
+                    draw_text("SHOVEL", SOA_ROOM_COL1, SOA_ROOM_ROW1);
                 } else {
                     if (selected_card < 0) {
-                        draw_text("PICK PACKET", 120, 40);
+                        draw_text("PICK PACKET", SOA_ROOM_COL1, SOA_ROOM_ROW1);
                     }
                     if (selected_card == 0) {
-                        draw_text("SQUIRE 50", 120, 40);
+                        draw_text("SQUIRE 50", SOA_ROOM_COL1, SOA_ROOM_ROW1);
                     }
                     if (selected_card == 1) {
-                        draw_text("XBOW 100", 120, 40);
+                        draw_text("XBOW 100", SOA_ROOM_COL1, SOA_ROOM_ROW1);
                     }
                     if (selected_card == 2) {
-                        draw_text("TEMPLAR 50", 120, 40);
+                        draw_text("TEMPLAR 50", SOA_ROOM_COL1, SOA_ROOM_ROW1);
                     }
                     if (selected_card == 3) {
-                        draw_text("MAGE 150", 120, 40);
+                        draw_text("MAGE 150", SOA_ROOM_COL1, SOA_ROOM_ROW1);
                     }
                 }
             }
-            draw_text("ARROWS:MOVE A:TAP B:GOLD", 30, 64);
+            draw_text("ARROWS:MOVE A:TAP B:GOLD", (MACO_UI_W - 24 * MACO_UI_CHAR_W) / 2, SOA_ROOM_ROW2);
 #endif
 
             // Cursor position / drawing
@@ -388,7 +418,7 @@ ENTITY PlayerCursor {
                 tmp_y = LANE_Y0 + (cur_row - 1) * LANE_STEP;
             }
             if ((frame_tick % 16) < 12) {
-                draw_sprite(SPR_CURSOR, tmp_x, tmp_y);
+                draw_sprite_world(SPR_CURSOR, tmp_x, tmp_y);
             }
 #endif
             return;
@@ -411,12 +441,15 @@ ENTITY PlayerCursor {
                 }
                 return;
             }
-#if IS_COMPACT_HUD
-            draw_text("STAGE CLEAR!", 4 * TXT_COL_W, 0);
-            draw_text("NEXT STAGE...", 4 * TXT_COL_W, 1 * TXT_ROW_H);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("OK", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
 #else
-            draw_text("STAGE CLEAR!", 112, 30);
-            draw_text("NEXT STAGE...", 112, 56);
+            draw_text("STAGE CLEAR!", (MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y0);
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("NEXT STAGE...", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y1);
+#else
+            draw_text("NEXT...", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y1);
+#endif
 #endif
             return;
         }
@@ -425,13 +458,20 @@ ENTITY PlayerCursor {
         if (game_state == STATE_GAME_OVER) {
             graph = 0;
             call(grid_update_and_draw);
-#if IS_COMPACT_HUD
-            draw_text("GAME OVER", 5 * TXT_COL_W, 0);
-            draw_text("PRESS A/SPACE", 3 * TXT_COL_W, 1 * TXT_ROW_H);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("GO", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
 #else
-            draw_text("GAME OVER", 128, 24);
-            draw_text("THE HORDE BREACHED!", 104, 50);
-            draw_text("PRESS A/SPACE", 120, 78);
+            draw_text("GAME OVER", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y0);
+#if MACO_UI_W >= 19 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("THE HORDE BREACHED!", (MACO_UI_W - 19 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y1);
+#else
+            draw_text("BREACHED!", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y1);
+#endif
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("PRESS A/SPACE", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y2);
+#else
+            draw_text("START", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y2);
+#endif
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {
@@ -452,15 +492,22 @@ ENTITY PlayerCursor {
         // ===== FINAL VICTORY =====
         if (game_state == STATE_VICTORY) {
             graph = 0;
-#if IS_COMPACT_HUD
-            draw_text("VICTORY!", 6 * TXT_COL_W, 0);
-            draw_text("PRESS A/SPACE", 3 * TXT_COL_W, 1 * TXT_ROW_H);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("V", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
 #else
-            draw_text("VICTORY!", 128, 14);
-            draw_text("AVALON SAVED!", 112, 36);
-            draw_text("SCORE", 128, 58);
-            draw_var(score, 184, 58);
-            draw_text("PRESS A/SPACE", 120, 82);
+            draw_text("VICTORY!", (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y0);
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("AVALON SAVED!", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y1);
+#else
+            draw_text("SAVED!", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y1);
+#endif
+            draw_text("SCORE", (MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y2);
+            draw_var(score, (MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2 + 6 * MACO_UI_CHAR_W, SOA_MSG_Y2);
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("PRESS A/SPACE", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y3);
+#else
+            draw_text("START", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, SOA_MSG_Y3);
+#endif
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {

@@ -1245,8 +1245,6 @@ def _build_ps3_native(output_path: Path, config=None, source_path: Path | None =
             'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'ps3', caps, 32,
                                          max_array_cells=1024)
-    if translator.uses_script_map:
-        raise ValueError('PS3 native AOT does not support scripted tilemaps yet')
 
     with tempfile.TemporaryDirectory(prefix='maco-ps3-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
@@ -1269,7 +1267,7 @@ def _build_ps3_native(output_path: Path, config=None, source_path: Path | None =
             f'#define MACONDO_PS3_TITLE_ID "{title_id}"\n'
             f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
             '#define MACO_USE_STRINGS 1\n'
-            '#define MACO_SCRIPT_MAP 0\n' +
+            f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' +
             feature_defines(translator), encoding='ascii')
         (build_dir / 'game_console_save.h').write_text(
             f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'
@@ -1404,6 +1402,23 @@ def _build_ps3_native(output_path: Path, config=None, source_path: Path | None =
                                  result.stderr.decode('utf-8', 'replace')[-2500:] +
                                  result.stdout.decode('utf-8', 'replace')[-1000:])
             output_path.write_bytes(built_pkg.read_bytes())
+            # RetroArch's RPCS3 libretro core boots SELF executables, not .pkg
+            # packages. Write a sibling .self next to the package so the IDE can
+            # launch the exported game directly without installing the .pkg.
+            built_self = build_dir / 'macondo.self'
+            result = subprocess.run([str(make_self), str(stripped), str(built_self)],
+                                    cwd=build_dir, env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+            if result.returncode or not built_self.is_file():
+                raise ValueError('PS3 make_self failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-2500:] +
+                                 result.stdout.decode('utf-8', 'replace')[-1000:])
+            output_path.with_suffix('.self').write_bytes(built_self.read_bytes())
+            if assets_src.is_dir():
+                out_assets = output_path.parent / 'ASSETS'
+                if out_assets.exists():
+                    shutil.rmtree(out_assets)
+                shutil.copytree(assets_src, out_assets)
         else:
             built_self = build_dir / 'macondo.self'
             result = subprocess.run([str(make_self), str(stripped), str(built_self)],

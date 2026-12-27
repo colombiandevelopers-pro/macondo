@@ -14,29 +14,129 @@
 #endif
 #define MUSIC_THEME   3
 
-// Screen limits.
+// Native sprite set / no bitmap background on low-resource, N64, Saturn and
+// Neo Geo exports.
 #if MACONDO_LOW_RESOURCE || MACONDO_N64 || MACONDO_SATURN || MACONDO_NEOGEO
 #define SHIP_NATIVE 1
-#define ENEMY_MAX_X 144
-#define ENEMY_BOTTOM 138
-#define PLAYER_X 80
-#define PLAYER_Y 128
-#define ENEMY_X1 24
-#define ENEMY_X2 56
-#define ENEMY_X3 96
-#define ENEMY_X4 136
-#define SCREEN_W 160
-#define SCREEN_H 144
 #else
 #define SHIP_NATIVE 0
-#define ENEMY_MAX_X 304
-#define ENEMY_BOTTOM 230
-#define PLAYER_X 160
-#define PLAYER_Y 210
-#define ENEMY_X1 60
-#define ENEMY_X2 120
-#define ENEMY_X3 180
-#define ENEMY_X4 240
-#define SCREEN_W 320
-#define SCREEN_H 240
+#endif
+
+// Responsive playfield and HUD layout derived from MACO_UI_*.
+#define SCREEN_W MACO_UI_W
+#define SCREEN_H MACO_UI_H
+#define ENEMY_MAX_X (MACO_UI_W - MACO_UI_SPRITE)
+// random() bounds must be integer literals, so choose them with #if.
+#define ENEMY_RANDOM_MIN 16
+#if MACO_UI_W >= 640
+#define ENEMY_RANDOM_MAX 624
+#elif MACO_UI_W >= 320
+#define ENEMY_RANDOM_MAX 304
+#elif MACO_UI_W >= 304
+#define ENEMY_RANDOM_MAX 288
+#elif MACO_UI_W >= 280
+#define ENEMY_RANDOM_MAX 264
+#elif MACO_UI_W >= 256
+#define ENEMY_RANDOM_MAX 240
+#elif MACO_UI_W >= 240
+#define ENEMY_RANDOM_MAX 224
+#elif MACO_UI_W >= 224
+#define ENEMY_RANDOM_MAX 208
+#elif MACO_UI_W >= 176
+#define ENEMY_RANDOM_MAX 160
+#elif MACO_UI_W >= 160
+#define ENEMY_RANDOM_MAX 144
+#elif MACO_UI_W >= 128
+#define ENEMY_RANDOM_MAX 112
+#elif MACO_UI_W >= 96
+#define ENEMY_RANDOM_MAX 80
+#elif MACO_UI_W >= 64
+#define ENEMY_RANDOM_MAX 48
+#elif MACO_UI_W >= 48
+#define ENEMY_RANDOM_MAX 32
+#else
+#define ENEMY_RANDOM_MAX 16
+#endif
+#define ENEMY_BOTTOM (MACO_UI_H - MACO_UI_MARGIN_Y - MACO_UI_SPRITE)
+#define PLAYER_X MACO_UI_CENTER_X
+#define PLAYER_Y (MACO_UI_H - MACO_UI_MARGIN_Y - MACO_UI_SPRITE)
+#define ENEMY_X1 ((ENEMY_MAX_X * 1) / 5)
+#define ENEMY_X2 ((ENEMY_MAX_X * 2) / 5)
+#define ENEMY_X3 ((ENEMY_MAX_X * 3) / 5)
+#define ENEMY_X4 ((ENEMY_MAX_X * 4) / 5)
+#define ENEMY_SPAWN_Y1 (MACO_UI_H / 8)
+#define ENEMY_SPAWN_Y2 (MACO_UI_H / 5)
+#define ENEMY_SPAWN_Y3 (MACO_UI_H / 10)
+#define ENEMY_SPAWN_Y4 (MACO_UI_H / 6)
+
+// HUD rows.
+#define SHIP_HUD_SCORE_X MACO_UI_SAFE_X
+#define SHIP_HUD_SCORE_Y MACO_UI_HUD_Y0
+#define SHIP_HUD_HISCORE_X MACO_UI_SAFE_X
+#define SHIP_HUD_HISCORE_Y MACO_UI_HUD_Y1
+
+// Title / game-over strings shorten on narrow text grids; X centers the
+// selected label against MACO_UI_W.
+#if MACO_UI_COLS >= 17
+#define SHIP_TITLE_TEXT "GALACTIC DEFENDER"
+#define SHIP_TITLE_X ((MACO_UI_W - 17 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 8
+#define SHIP_TITLE_TEXT "DEFENDER"
+#define SHIP_TITLE_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define SHIP_TITLE_TEXT "SHIP"
+#define SHIP_TITLE_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if MACO_UI_COLS >= 20
+#define SHIP_START_TEXT "PRESS ENTER TO START"
+#define SHIP_START_X ((MACO_UI_W - 20 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 11
+#define SHIP_START_TEXT "PRESS START"
+#define SHIP_START_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 5
+#define SHIP_START_TEXT "START"
+#define SHIP_START_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define SHIP_START_TEXT "GO"
+#define SHIP_START_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if MACO_UI_COLS >= 9
+#define SHIP_OVER_TEXT "GAME OVER"
+#define SHIP_OVER_X ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#else
+#define SHIP_OVER_TEXT "OVER"
+#define SHIP_OVER_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if MACO_UI_COLS >= 22
+#define SHIP_RETURN_TEXT "PRESS ENTER TO RETURN"
+#define SHIP_RETURN_X ((MACO_UI_W - 22 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 11
+#define SHIP_RETURN_TEXT "PRESS ENTER"
+#define SHIP_RETURN_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 5
+#define SHIP_RETURN_TEXT "START"
+#define SHIP_RETURN_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define SHIP_RETURN_TEXT "GO"
+#define SHIP_RETURN_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#define SHIP_HISCORE_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+
+// Rows fall back to HUD rows on tiny 4-row screens so Y stays in view.
+#if MACO_UI_ROWS >= 8
+#define SHIP_TITLE_Y (MACO_UI_CONTENT_CENTER_Y - 3 * MACO_UI_HUD_STEP)
+#define SHIP_HISCORE_Y (SHIP_TITLE_Y + 2 * MACO_UI_HUD_STEP)
+#define SHIP_PROMPT_Y (SHIP_TITLE_Y + 4 * MACO_UI_HUD_STEP)
+#define SHIP_OVER_Y (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
+#define SHIP_OVER_PROMPT_Y (MACO_UI_CONTENT_CENTER_Y + MACO_UI_HUD_STEP)
+#else
+#define SHIP_TITLE_Y MACO_UI_ROW0
+#define SHIP_HISCORE_Y MACO_UI_ROW1
+#define SHIP_PROMPT_Y MACO_UI_ROW2
+#define SHIP_OVER_Y MACO_UI_ROW0
+#define SHIP_OVER_PROMPT_Y MACO_UI_ROW1
 #endif

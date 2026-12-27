@@ -1252,10 +1252,22 @@ ENTITY Base {
         }
         if (game_state == STATE_TITLE) {
             graph = 0;
+#if MACO_UI_COLS >= 13
             draw_text("STEEL CITADEL", TEXT_TITLE_X, TEXT_TITLE_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("STEEL", TEXT_TITLE_SHORT_X, TEXT_TITLE_Y);
+#endif
             draw_text("HI", TEXT_HI_LABEL_X, TEXT_HI_Y);
             draw_var(high_score, TEXT_HI_VAL_X, TEXT_HI_Y);
+#if MACO_UI_COLS >= 20
             draw_text("PRESS ENTER TO START", TEXT_PROMPT_X, TEXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 11
+            draw_text("PRESS START", TEXT_PROMPT2_X, TEXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("START", TEXT_STAGE_X, TEXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", TEXT_PROMPT_TINY_X, TEXT_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 game_state = STATE_SELECT;
                 select_stage = 1;
@@ -1270,10 +1282,24 @@ ENTITY Base {
                 if (key_pressed(BUTTON_RIGHT)) {
                     select_stage = 2;
                 }
+#if MACO_UI_COLS >= 12
                 draw_text("SELECT STAGE", TEXT_SELECT_X, TEXT_SELECT_Y);
+#elif MACO_UI_COLS >= 6
+                draw_text("SELECT", TEXT_SELECT_SHORT_X, TEXT_SELECT_Y);
+#endif
+#if MACO_UI_COLS >= 5
                 draw_text("STAGE", TEXT_STAGE_X, TEXT_STAGE_Y);
-                draw_var(select_stage, TEXT_SINGLE_X, TEXT_STAGE_Y + 16);
+                draw_var(select_stage, TEXT_SINGLE_X, TEXT_SINGLE_Y);
+#else
+                draw_var(select_stage, TEXT_SINGLE_X, TEXT_STAGE_Y);
+#endif
+#if MACO_UI_COLS >= 11
                 draw_text("PRESS ENTER", TEXT_PROMPT2_X, TEXT_SELECT_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                draw_text("START", TEXT_STAGE_X, TEXT_SELECT_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                draw_text("GO", TEXT_PROMPT_TINY_X, TEXT_SELECT_PROMPT_Y);
+#endif
                 if (key_pressed(BUTTON_START)) {
                     call(start_game);
                 }
@@ -1319,14 +1345,16 @@ ENTITY Base {
                             save_var(high_score);
                         }
                     }
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
+#if GRID_W >= 13
+                    // 13x13 board targets draw numeric values over the baked
+                    // side-panel labels on the right of the board.
                     draw_var(level_num, PANEL_VX, PANEL_Y1);
                     draw_var(score, PANEL_VX, PANEL_Y2);
                     draw_var(high_score, PANEL_VX, PANEL_Y3);
                     draw_var(lives, PANEL_VX, PANEL_Y4);
                     draw_var(enemies_remaining, PANEL_VX, PANEL_Y5);
                     draw_var(player_tier, PANEL_VX, PANEL_Y6);
-#else
+#elif MACO_UI_COLS >= 17
                     draw_text("ST", HUD_ST_X, HUD_Y);
                     draw_var(level_num, HUD_ST_VX, HUD_Y);
                     draw_text("L", HUD_L_X, HUD_Y);
@@ -1335,6 +1363,17 @@ ENTITY Base {
                     draw_var(score, HUD_SC_VX, HUD_Y);
                     draw_text("E", HUD_E_X, HUD_Y);
                     draw_var(enemies_remaining, HUD_E_VX, HUD_Y);
+#elif MACO_UI_COLS >= 12
+                    draw_text("ST", HUD_ST_X, HUD_Y);
+                    draw_var(level_num, HUD_ST_VX, HUD_Y);
+                    draw_text("L", HUD_L_X, HUD_Y);
+                    draw_var(lives, HUD_L_VX, HUD_Y);
+                    draw_text("E", HUD_E_X, HUD_Y);
+                    draw_var(enemies_remaining, HUD_E_VX, HUD_Y);
+                    draw_text("SC", HUD_SC_X, HUD_SC_Y);
+                    draw_var(score, HUD_SC_VX, HUD_SC_Y);
+#else
+                    draw_var(score, 0, HUD_Y);
 #endif
                 } else {
                     if (game_state == STATE_CLEAR) {
@@ -1342,9 +1381,15 @@ ENTITY Base {
                         if (clear_timer > 0) {
                             clear_timer -= 1;
                         }
+#if MACO_UI_COLS >= 11
                         draw_text("STAGE CLEAR", TEXT_MSG_CLEAR_X, TEXT_MSG_Y);
+#elif MACO_UI_COLS >= 5
+                        draw_text("CLEAR", TEXT_SCORE_LABEL_X, TEXT_MSG_Y);
+#endif
+#if MACO_UI_COLS >= 5
                         draw_text("SCORE", TEXT_SCORE_LABEL_X, TEXT_MSG2_Y);
-                        draw_var(score, TEXT_SCORE_VAL_X, TEXT_MSG2_Y + 16);
+#endif
+                        draw_var(score, TEXT_SCORE_VAL_X, TEXT_SCORE_VAL_Y);
                         if (clear_timer == 0) {
                             if (level_num < TOTAL_LEVELS) {
                                 level_num += 1;
@@ -1364,11 +1409,23 @@ ENTITY Base {
                             if (gameover_timer > 0) {
                                 gameover_timer -= 1;
                             }
+#if MACO_UI_COLS >= 9
                             draw_text("GAME OVER", TEXT_MSG_OVER_X, TEXT_MSG_Y);
+#elif MACO_UI_COLS >= 4
+                            draw_text("OVER", TEXT_OVER_SHORT_X, TEXT_MSG_Y);
+#endif
+#if MACO_UI_COLS >= 5
                             draw_text("SCORE", TEXT_SCORE_LABEL_X, TEXT_MSG2_Y);
-                            draw_var(score, TEXT_SCORE_VAL_X, TEXT_MSG2_Y + 16);
+#endif
+                            draw_var(score, TEXT_SCORE_VAL_X, TEXT_SCORE_VAL_Y);
                             if (gameover_timer == 0) {
+#if MACO_UI_COLS >= 11
                                 draw_text("PRESS START", TEXT_PROMPT2_X, TEXT_SELECT_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                                draw_text("START", TEXT_STAGE_X, TEXT_SELECT_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                                draw_text("GO", TEXT_PROMPT_TINY_X, TEXT_SELECT_PROMPT_Y);
+#endif
                                 call(wait_title_input);
                             }
                         } else {
@@ -1376,10 +1433,22 @@ ENTITY Base {
                             if (player_active + enemies_alive + bullets_live + powerups_live > 0) {
                                 call(clear_field_entities);
                             }
+#if MACO_UI_COLS >= 8
                             draw_text("VICTORY!", TEXT_MSG_VIC_X, TEXT_MSG_Y);
+#elif MACO_UI_COLS >= 3
+                            draw_text("WIN", TEXT_WIN_X, TEXT_MSG_Y);
+#endif
+#if MACO_UI_COLS >= 5
                             draw_text("SCORE", TEXT_SCORE_LABEL_X, TEXT_MSG2_Y);
-                            draw_var(score, TEXT_SCORE_VAL_X, TEXT_MSG2_Y + 16);
+#endif
+                            draw_var(score, TEXT_SCORE_VAL_X, TEXT_SCORE_VAL_Y);
+#if MACO_UI_COLS >= 11
                             draw_text("PRESS START", TEXT_PROMPT2_X, TEXT_SELECT_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                            draw_text("START", TEXT_STAGE_X, TEXT_SELECT_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                            draw_text("GO", TEXT_PROMPT_TINY_X, TEXT_SELECT_PROMPT_Y);
+#endif
                             call(wait_title_input);
                         }
                     }

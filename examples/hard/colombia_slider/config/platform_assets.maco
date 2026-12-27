@@ -263,6 +263,35 @@
     ASSET sprite SPR_SPARKLE_1 "examples/hard/colombia_slider/assets/desktop/sparkle_1.png";
 #endif
 
+// ---------------------------------------------------------------------------
+// Responsive UI anchors shared by every rendering tier (responsive_ui.maco).
+// Board / puzzle asset geometry above is preserved; HUD and menu text derive
+// their positions from these viewport macros.
+// ---------------------------------------------------------------------------
+#define CS_CHAR_W           MACO_UI_CHAR_W
+#define CS_CHAR_H           MACO_UI_CHAR_H
+#define CS_HUD_Y0           MACO_UI_HUD_Y0
+#define CS_HUD_Y1           MACO_UI_HUD_Y1
+#define CS_HUD_Y2           MACO_UI_HUD_Y2
+#define CS_PROMPT_Y         MACO_UI_PROMPT_Y
+#define CS_COMPACT          MACO_UI_COMPACT
+#define CS_TINY             MACO_UI_TINY
+
+// Overlay/GB board screen origin = map cell origin minus camera crop.  Cursor
+// brackets, sliding frames and sparkles use the same anchors so overlays and
+// sprites stay aligned on every viewport.
+#define CS_BOARD_SCREEN_X   (BOARD_COL0 * 16)
+#define CS_BOARD_SCREEN_Y   (BOARD_ROW0 * 16 - MACO_UI_CAM_Y)
+#define CS_GRID3_X          (CS_BOARD_SCREEN_X + 16)
+#define CS_GRID3_Y          (CS_BOARD_SCREEN_Y + 16)
+
+// Desktop side panel (right of the 192x192 board) derived from the safe area.
+#define CS_SIDE_W           11
+#define CS_SIDE_X           (MACO_UI_SAFE_RIGHT - CS_SIDE_W * CS_CHAR_W)
+
+// Sparkle orbit radius: board-relative on desktop, viewport-relative else.
+#define CS_SPARK_R          (MACO_UI_HALF_H / 2)
+
 // Shared chiptune .m8t audio assets (only tone-score targets; no .wav companions exist)
 #if MACONDO_SOUND_M8T
 ASSET sound SFX_SLIDE "examples/hard/colombia_slider/assets/audio/slide.m8t";

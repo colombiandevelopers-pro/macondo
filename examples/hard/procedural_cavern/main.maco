@@ -1,51 +1,248 @@
 #include "../../common/platform_caps.maco"
 #if !MACO_NANO && !MACO_DIRECT_ASM
-// Procedural cavern: scripted tilemap generation, cell queries/mutations and
-// per-cell events. Desktop owns an in-memory 64x20 map; 8/16-bit targets use
-// two equivalent Tiled maps and the shared platform physics. See README.md.
+// Terraria Lite (Procedural Cavern): retro-adapted sandbox miner & combat demo.
+// - Desktop (MACONDO_DESKTOP): 64x20 procedural biomes, pixel-art 16-tile sheet,
+//   4-dir mining & building, durability & pickaxe tiers, Slimes + Bats + Ghosts,
+//   mining reticle & pickaxe swing sprites, hearts HUD, 5 WAV SFX.
+// - Script-map consoles (GBA/Genesis/PS1/DC/N64): 40x15 procedural biomes with
+//   ores, trees, torches, portal, mining/building, pickaxe upgrades & combat.
+// - Overlay consoles (GB/GBC/NES/SMS/GG/NGPC/MSX/C64/ZX/...): Tiled base maps
+//   (cave_a / cave_b alternate per level) with a sparse patch budget guard.
+// - Static Tiled consoles (SNES/PCE/Atari/CPC/Saturn/NeoGeo/Jaguar): biome
+//   cycles, combat, pickaxe upgrades, ore/coin collection & compact HUD.
+//
+// ENTITY ID RULE: the compiler numbers entities by FIRST MENTION in the file
+// and the engine's platform physics drives type 0 (hero) and walks type 1
+// (enemies). Always mention Hero first, then Slime, before any other entity,
+// and keep every function that spawns entities AFTER spawn_wave/start_level.
 
+// --- Sprite & Asset IDs -----------------------------------------------------
 #define SPR_HERO 10
 #define SPR_HERO_WALK 11
 #define SPR_SLIME 12
 #define SPR_SLIME_WALK 13
 #define SPR_COIN 14
 #define SPR_COIN_SPIN 15
+#define SPR_BAT 16
+#define SPR_BAT_FLAP 17
+#define SPR_SLIME_FIRE 18
+#define SPR_CURSOR 19
+#define SPR_PICKAXE 20
+#define SPR_HEART 21
+#define SPR_GHOST 22
+#define SPR_GHOST_B 23
+
 #define TILE_CAVE 20
 #define MAP_CAVE_A 21
 #define MAP_CAVE_B 22
 #define FONT_MAIN 1
-// GBA's native asset budget allows one sound and one music track.
+
+// --- Tile GIDs (1-based, matching assets/cave_tiles.png) --------------------
+#define T_AIR 0
+#define T_GRASS 1
+#define T_DIRT 2
+#define T_BRICK 3
+#define T_CRYSTAL 4
+#define T_STONE 5
+#define T_COPPER 6
+#define T_GOLD 7
+#define T_SNOW 8
+#define T_ICE 9
+#define T_SAND 10
+#define T_ASH 11
+#define T_HELLSTONE 12
+#define T_WOOD 13
+#define T_LEAVES 14
+#define T_TORCH 15
+#define T_PORTAL 16
+#define T_BEDROCK 17
+
+// --- Audio Budget Adaptation ------------------------------------------------
 #if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 #define SFX_COIN 1
 #define SFX_HIT 1
 #define SFX_LEVEL 1
+#define SFX_DIG 1
 #else
 #define SFX_COIN 1
 #define SFX_HIT 2
 #define SFX_LEVEL 3
+#define SFX_DIG 4
 #endif
 #define MUSIC_THEME 1
 
-int game_state=1;
+// --- Platform Capability Tiers ----------------------------------------------
+// PS3, Xbox 360 and WebAssembly share the native framebuffer runtime with
+// scripted tilemaps, software draw_sprite() and extra sprite slots.
+#define HAS_NATIVE_FB (MACONDO_PS3 || MACONDO_XBOX360 || MACONDO_WASM)
+#define HAS_FULL_MAP (MACONDO_DESKTOP || MACO_SCRIPT_MAP)
+#define HAS_EDIT_MAP (HAS_FULL_MAP || MACO_MAP_OVERLAY)
+#define HAS_EXT_SPRITES (MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || MACONDO_SNES || MACONDO_GENESIS || MACONDO_GBA || HAS_NATIVE_FB)
+#define HAS_DRAW_SPRITE (MACONDO_DESKTOP || MACONDO_PS1 || HAS_NATIVE_FB)
+// The native framebuffer exports are profiled at 32 (PS3/Xbox 360) / 64
+// (WASM) entities even though MACONDO_MAX_ENTITIES is 0 (unprofiled).
+#define HAS_BATS (MACONDO_DESKTOP || HAS_NATIVE_FB || (!MACO_TIGHT_ENTITIES && MACONDO_MAX_ENTITIES > 8))
+// Ghosts need their own sprites, so they follow the extended sprite tier.
+#define HAS_GHOSTS (HAS_BATS && HAS_EXT_SPRITES)
+// Overlay tier: one patch slot per edited cell, hard limit 64 (keep a margin).
+#define PATCH_LIMIT 52
+// World columns decorated per loading frame (~700 instructions per 15-row
+// column): 4 keeps Genesis well under its ~12k/frame budget, desktop does 8.
+#if MACONDO_DESKTOP
+#define GEN_COLS 8
+#else
+#define GEN_COLS 4
+#endif
+// --- Responsive UX/HUD layout (examples/common/responsive_ui.maco) ---------
+// All positions derive from the shared viewport macros so the same script
+// fits any screen resolution (compact HUD rows 8 px apart, roomy rows 16 px).
+#define CAVE_HUD_X0          MACO_UI_SAFE_X
+#define CAVE_HUD_X1          (MACO_UI_SAFE_X + (MACO_UI_SAFE_W / 4))
+#define CAVE_HUD_X2          (MACO_UI_SAFE_X + (MACO_UI_SAFE_W / 2))
+#define CAVE_HUD_X3          (MACO_UI_SAFE_X + ((MACO_UI_SAFE_W * 3) / 4))
+#define CAVE_HUD_V0          (MACO_UI_SAFE_X + 3 * MACO_UI_CHAR_W)
+#define CAVE_HUD_V1          (MACO_UI_SAFE_X + (MACO_UI_SAFE_W / 4) + 4 * MACO_UI_CHAR_W)
+#define CAVE_HUD_V2          (MACO_UI_SAFE_X + (MACO_UI_SAFE_W / 2) + 4 * MACO_UI_CHAR_W)
+#define CAVE_HUD_V3          (MACO_UI_SAFE_RIGHT - 5 * MACO_UI_CHAR_W)
+#define CAVE_HUD_Y0          MACO_UI_HUD_Y0
+#define CAVE_HUD_Y1          MACO_UI_HUD_Y1
+#define CAVE_HUD_BIOME_X     MACO_UI_SAFE_X
+#define CAVE_HUD_LV_X        (MACO_UI_SAFE_X + (MACO_UI_SAFE_W / 2))
+#define CAVE_HUD_LV_VAL_X    (MACO_UI_SAFE_X + (MACO_UI_SAFE_W / 2) + 3 * MACO_UI_CHAR_W)
+#define CAVE_HUD_PICK_X      (MACO_UI_SAFE_X + ((MACO_UI_SAFE_W * 3) / 4))
+// Tiny screens (<176 px) pack the stats with single-letter labels.
+#if MACO_UI_SAFE_W >= 152
+#define CAVE_TINY_X0         MACO_UI_SAFE_X
+#define CAVE_TINY_V0         (MACO_UI_SAFE_X + 1 * MACO_UI_CHAR_W)
+#define CAVE_TINY_X1         (MACO_UI_SAFE_X + 3 * MACO_UI_CHAR_W)
+#define CAVE_TINY_V1         (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#define CAVE_TINY_X2         (MACO_UI_SAFE_X + 8 * MACO_UI_CHAR_W)
+#define CAVE_TINY_V2         (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define CAVE_TINY_X3         (MACO_UI_SAFE_X + 13 * MACO_UI_CHAR_W)
+#define CAVE_TINY_V3         (MACO_UI_SAFE_X + 14 * MACO_UI_CHAR_W)
+#define CAVE_TINY_LV_X       (MACO_UI_SAFE_X + 7 * MACO_UI_CHAR_W)
+#define CAVE_TINY_LV_VAL_X   (CAVE_TINY_LV_X + 3 * MACO_UI_CHAR_W)
+#define CAVE_TINY_PICK_X     (MACO_UI_SAFE_RIGHT - 6 * MACO_UI_CHAR_W)
+#else
+// Ultra-narrow fallback (96px): tight single-letter cells + short labels.
+#define CAVE_TINY_X0         MACO_UI_SAFE_X
+#define CAVE_TINY_V0         (MACO_UI_SAFE_X + 1 * MACO_UI_CHAR_W)
+#define CAVE_TINY_X1         (MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W)
+#define CAVE_TINY_V1         (MACO_UI_SAFE_X + 3 * MACO_UI_CHAR_W)
+#define CAVE_TINY_X2         (MACO_UI_SAFE_X + 5 * MACO_UI_CHAR_W)
+#define CAVE_TINY_V2         (MACO_UI_SAFE_X + 6 * MACO_UI_CHAR_W)
+#define CAVE_TINY_X3         (MACO_UI_SAFE_X + 8 * MACO_UI_CHAR_W)
+#define CAVE_TINY_V3         (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define CAVE_TINY_LV_X       (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#define CAVE_TINY_LV_VAL_X   (CAVE_TINY_LV_X + 1 * MACO_UI_CHAR_W)
+#define CAVE_TINY_PICK_X     (MACO_UI_SAFE_RIGHT - 4 * MACO_UI_CHAR_W)
+#endif
+// Title / loading / game-over anchors inside the safe content area.
+#define CAVE_TITLE_Y         (MACO_UI_CONTENT_CENTER_Y - 2 * MACO_UI_HUD_STEP)
+#define CAVE_SUBTITLE_Y      (CAVE_TITLE_Y + MACO_UI_HUD_STEP)
+#define CAVE_HISCORE_Y       (CAVE_TITLE_Y + 3 * MACO_UI_HUD_STEP)
+#define CAVE_HINT_Y          (MACO_UI_PROMPT_Y - MACO_UI_HUD_STEP)
+// Centered "HI" + up to 5-digit value pair (8 cells).
+#define CAVE_HI_LABEL_X      ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#define CAVE_HI_VAL_X        (CAVE_HI_LABEL_X + 3 * MACO_UI_CHAR_W)
+#define CAVE_TITLE_X         ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#define CAVE_SUBTITLE_X      ((MACO_UI_W - 17 * MACO_UI_CHAR_W) / 2)
+#define CAVE_PROMPT_X        ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#define CAVE_LOAD_TEXT_X     ((MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2)
+#define CAVE_LOAD_VAL_X      ((MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2)
+#define CAVE_LOAD_TEXT_Y     (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
+#define CAVE_LOAD_VAL_Y      MACO_UI_CONTENT_CENTER_Y
+#define CAVE_OVER_TITLE_X    ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#define CAVE_OVER_TITLE_Y    (MACO_UI_CONTENT_CENTER_Y - 2 * MACO_UI_HUD_STEP)
+#define CAVE_OVER_SCORE_Y    (CAVE_OVER_TITLE_Y + 2 * MACO_UI_HUD_STEP)
+#define CAVE_OVER_HI_Y       (CAVE_OVER_SCORE_Y + MACO_UI_HUD_STEP)
+#define CAVE_OVER_KILLS_Y    (CAVE_OVER_HI_Y + MACO_UI_HUD_STEP)
+// Label (5 cells) + up to 5-digit value (11 cells total, centered).
+#define CAVE_OVER_LABEL_X    ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#define CAVE_OVER_VAL_X      (CAVE_OVER_LABEL_X + 6 * MACO_UI_CHAR_W)
+
+// --- World size -------------------------------------------------------------
+// The tile consoles scroll horizontally and stream only the visible columns;
+// the map is the only large resource.  Height 15 rows (240 px) is the full
+// tilemap height these fixed-camera targets support; the bottom row is red
+// unbreakable bedrock (T_BEDROCK).
+#if MACONDO_DESKTOP || MACONDO_GBA || MACONDO_GENESIS
+#define CAVE_MAP_W 192
+#elif HAS_FULL_MAP
+#define CAVE_MAP_W 40
+#else
+#define CAVE_MAP_W 64
+#endif
+#define CAVE_MAP_H 15
+
+// --- Compact Global Game State (16-bit integer math only) -------------------
+int game_state=0;     // 0=title, 1=playing, 2=game over, 3=building world
+int gen_cx=0;         // next world column to decorate while game_state==3
 int level=0;
+int biome=0;          // 0=forest, 1=tundra, 2=desert, 3=underworld
 int seed=1234;
 int score=0;
+int hi_score=0;
 int coins=0;
+int ore=0;
+int blocks=8;         // buildable wood/earth blocks
+int pick_tier=1;      // 1=wood, 2=copper, 3=gold
 int hp=3;
+int max_hp=4;
+int invuln=0;         // player invincibility frames
+int atk_timer=0;      // active pickaxe swing frames
+int atk_cd=0;         // swing cooldown
 int frame=0;
-int hero_x=24;
+
+int hero_x=32;
 int hero_y=120;
 int last_hero_x=0;
-int event=0;
+int facing=1;         // -1=left, 1=right
+int aim_dx=1;
+int aim_dy=0;
+int act=0;            // this frame's action: 1=swing/mine, 2=build, 3=dig down
+
+int tgt_tx=0;         // targeted cell for mining/placing
+int tgt_ty=0;
+int tgt_tile=0;
+int mine_tx=-1;       // single-cell durability cache (no per-cell array!)
+int mine_ty=-1;
+int mine_hits=0;
+int mine_t=0;         // frames until the partial dig resets
+
+int map_w=CAVE_MAP_W;
+int map_h=CAVE_MAP_H;
 int tile=0;
-int solid=0;
-int map_w=0;
-int map_h=0;
-int cell_x=0;
-int cell_y=0;
+int event=0;
+int patches_used=0;   // protects the 64-patch overlay limit on 8-bit consoles
+int ev_cx=-1;         // last cell polled for events (poll only on change)
+int ev_cy=-1;
+
 int spawn_x=0;
 int spawn_y=0;
+int spawn_hp=2;
+int free_slots=0;     // free_entities() scratch
+int cam_x=0;
+int cx=0;
+int cy=0;
+int surf_y=0;
+int hval=0;
+int top_t=1;
+int sub_t=2;
+int ore_t=6;
+int tmp_a=0;
+int tmp_b=0;
+int flag=0;
+int kills=0;
 
+// Combat scratch shared by all enemies (entities only own v0/v1).
+int en_x=0;
+int en_y=0;
+int hit_ok=0;
+int kb=0;
+int pts=0;
+
+// --- Sprite Assets (auto-scaled per retro palette budget) -------------------
 #if MACONDO_GB
 ASSET sprite SPR_HERO "assets/gb/hero.bmp";
 ASSET sprite SPR_HERO_WALK "assets/gb/hero_walk.bmp";
@@ -67,9 +264,24 @@ ASSET sprite SPR_SLIME "assets/slime.bmp";
 ASSET sprite SPR_SLIME_WALK "assets/slime_walk.bmp";
 ASSET sprite SPR_COIN "assets/coin.bmp";
 ASSET sprite SPR_COIN_SPIN "assets/coin_spin.bmp";
+#if HAS_EXT_SPRITES
+ASSET sprite SPR_BAT "assets/bat.bmp";
+ASSET sprite SPR_BAT_FLAP "assets/bat_flap.bmp";
+ASSET sprite SPR_SLIME_FIRE "assets/slime_fire.bmp";
+ASSET sprite SPR_GHOST "assets/ghost.bmp";
+ASSET sprite SPR_GHOST_B "assets/ghost_b.bmp";
 #endif
-#if !MACONDO_DESKTOP
-#if MACONDO_GB
+#if HAS_DRAW_SPRITE
+ASSET sprite SPR_CURSOR "assets/cursor.bmp";
+ASSET sprite SPR_PICKAXE "assets/pickaxe.bmp";
+ASSET sprite SPR_HEART "assets/heart.bmp";
+#endif
+#endif
+
+// --- Tileset & Tiled Fallback Maps ------------------------------------------
+#if MACONDO_DESKTOP
+ASSET tile TILE_CAVE "assets/cave_tiles.png";
+#elif MACONDO_GB
 ASSET tile TILE_CAVE "assets/gb/cave_tiles.png";
 ASSET tiled MAP_CAVE_A "assets/maps/cave_a_gb.json";
 ASSET tiled MAP_CAVE_B "assets/maps/cave_b_gb.json";
@@ -77,15 +289,21 @@ ASSET tiled MAP_CAVE_B "assets/maps/cave_b_gb.json";
 ASSET tile TILE_CAVE "assets/4c/cave_tiles.png";
 ASSET tiled MAP_CAVE_A "assets/maps/cave_a_4c.json";
 ASSET tiled MAP_CAVE_B "assets/maps/cave_b_4c.json";
-#else
+#elif MACONDO_NES || MACONDO_PCE || MACONDO_SNES || MACONDO_JAGUAR || MACONDO_GBA || MACONDO_GENESIS
 ASSET tile TILE_CAVE "assets/cave_tiles.png";
 ASSET tiled MAP_CAVE_A "assets/maps/cave_a.json";
 ASSET tiled MAP_CAVE_B "assets/maps/cave_b.json";
+#else
+ASSET tile TILE_CAVE "assets/cave_tiles.png";
+ASSET tiled MAP_CAVE_A "assets/maps/cave_a_40.json";
+ASSET tiled MAP_CAVE_B "assets/maps/cave_b_40.json";
 #endif
-#endif
+
 #if MACONDO_DESKTOP
 ASSET font FONT_MAIN "assets/fonts/default.ttf";
 #endif
+
+// --- Audio Assets -----------------------------------------------------------
 #if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 ASSET sound SFX_COIN "assets/coin.m8t";
 ASSET music MUSIC_THEME "assets/theme.m8t";
@@ -93,118 +311,923 @@ ASSET music MUSIC_THEME "assets/theme.m8t";
 ASSET sound SFX_COIN "assets/coin.m8t";
 ASSET sound SFX_HIT "assets/hit.m8t";
 ASSET sound SFX_LEVEL "assets/level.m8t";
+ASSET sound SFX_DIG "assets/dig.m8t";
 ASSET music MUSIC_THEME "assets/theme.m8t";
 #else
 ASSET sound SFX_COIN "assets/coin.wav";
 ASSET sound SFX_HIT "assets/hit.wav";
 ASSET sound SFX_LEVEL "assets/level.wav";
+ASSET sound SFX_DIG "assets/dig.wav";
 ASSET music MUSIC_THEME "assets/theme.wav";
+#endif
+
+// --- Helpers (none of these mention an entity) ------------------------------
+FUNCTION select_biome_tiles() {
+    biome = level & 3;
+    if (biome == 0) {
+        top_t = T_GRASS;
+        sub_t = T_DIRT;
+        ore_t = T_COPPER;
+    } else {
+        if (biome == 1) {
+            top_t = T_SNOW;
+            sub_t = T_ICE;
+            ore_t = T_CRYSTAL;
+        } else {
+            if (biome == 2) {
+                top_t = T_SAND;
+                sub_t = T_BRICK;
+                ore_t = T_GOLD;
+            } else {
+                top_t = T_ASH;
+                sub_t = T_HELLSTONE;
+                ore_t = T_GOLD;
+            }
+        }
+    }
+}
+
+FUNCTION check_pickaxe_upgrade() {
+    if (pick_tier == 1) {
+        if (ore >= 5) {
+            pick_tier = 2;
+            score += 50;
+            play_sound(SFX_LEVEL);
+        }
+    }
+    if (pick_tier == 2) {
+        if (ore >= 12) {
+            pick_tier = 3;
+            score += 100;
+            if (hp < max_hp) {
+                hp += 1;
+            }
+            play_sound(SFX_LEVEL);
+        }
+    }
+}
+
+FUNCTION hurt_hero() {
+    if (invuln <= 0) {
+        hp -= 1;
+        invuln = 48;
+        play_sound(SFX_HIT);
+        if (hp <= 0) {
+            game_state = 2;
+        }
+    }
+}
+
+// Fast deterministic integer hash (zero heap, zero libm, 16-bit safe).
+// The final multiply/xor breaks the straight-line patterns of a plain linear
+// hash so ores and pockets do not line up on diagonals.
+FUNCTION cell_hash() {
+    hval = (cx * 73 + cy * 151 + seed) & 255;
+    hval = (hval ^ (hval >> 3)) & 255;
+    hval = (hval * 5 + (cx ^ (cy << 1))) & 255;
+}
+
+// Melee test for the pickaxe swing. Input: en_x/en_y (enemy position).
+// Output: hit_ok (1 = enemy is in front of the hero inside the swing reach)
+// and kb (knockback that pushes the enemy OUT of reach, so one swing lands
+// at most one hit per enemy without needing per-enemy cooldown storage).
+FUNCTION swing_check() {
+    hit_ok = 0;
+    if (atk_timer > 0) {
+        tmp_a = en_x - hero_x;
+        tmp_b = en_y - hero_y;
+        if (abs(tmp_b) < 16) {
+            if (abs(tmp_a) < 26) {
+                if (tmp_a * facing > -6) {
+                    hit_ok = 1;
+                    kb = 28;
+                    if (tmp_a < 0) {
+                        kb = -28;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#if HAS_EDIT_MAP
+FUNCTION tile_hardness() {
+    tmp_a = 1;
+    if (tgt_tile == T_STONE) {
+        tmp_a = 2;
+    }
+    if (tgt_tile == T_BRICK) {
+        tmp_a = 2;
+    }
+    if (tgt_tile == T_COPPER) {
+        tmp_a = 2;
+    }
+    if (tgt_tile == T_GOLD) {
+        tmp_a = 3;
+    }
+    if (tgt_tile == T_HELLSTONE) {
+        tmp_a = 3;
+    }
+}
+#endif
+
+#if HAS_FULL_MAP
+// Scan column cx from top to find the first solid surface row.
+FUNCTION find_surface_y() {
+    cy = 1;
+    surf_y = 10;
+    while (cy < map_h - 2) {
+        // Only main terrain counts as ground: solid cell with another solid
+        // cell beneath it (ignores trees/torches and 1-cell platforms).
+        map_solid_at((cx << 4) + 8, (cy << 4) + 8, tile);
+        if (tile != 0) {
+            map_solid_at((cx << 4) + 8, ((cy + 1) << 4) + 8, tile);
+            if (tile != 0) {
+                surf_y = cy;
+                cy = map_h;
+            } else {
+                cy += 1;
+            }
+        } else {
+            cy += 1;
+        }
+    }
+}
+
+// Underground material for the cell (cx, cy). Result in tmp_a.
+// Flat chain of independent tests keeps the instruction count low.
+FUNCTION deep_tile() {
+    call(cell_hash);
+    tmp_a = T_STONE;
+    if (biome == 1) {
+        if ((hval & 3) == 0) {
+            tmp_a = T_ICE;
+        }
+    }
+    if (biome == 2) {
+        if ((hval & 3) == 0) {
+            tmp_a = T_BRICK;
+        }
+    }
+    if (biome == 3) {
+        tmp_a = T_ASH;
+        if ((hval & 3) == 0) {
+            tmp_a = T_HELLSTONE;
+        }
+    }
+    if ((hval & 7) == 3) {
+        tmp_a = ore_t;
+    }
+    if ((hval & 15) == 1) {
+        tmp_a = T_GOLD;
+    }
+}
+
+// Surface landmark for one column (tree / spire / ruin / brazier).
+FUNCTION surface_landmark() {
+    if (biome == 0) {
+        map_set(cx, cy - 1, T_WOOD);
+        map_set(cx, cy - 2, T_WOOD);
+        map_set(cx, cy - 3, T_LEAVES);
+    }
+    if (biome == 1) {
+        map_set(cx, cy - 1, T_CRYSTAL);
+    }
+    if (biome == 2) {
+        map_set(cx, cy - 1, T_BRICK);
+        map_set(cx, cy - 2, T_TORCH);
+    }
+    if (biome == 3) {
+        map_set(cx, cy - 1, T_TORCH);
+    }
+}
+
+// Biome decorator for ONE column (cx) layered on top of map_generate().
+// Only solid cells are touched, and each cell is read once. The world is
+// decorated a few columns per frame (see gen_step) because a whole map in
+// one event costs ~28k instructions on 40x15 and ~60k on 64x20: the desktop
+// VM stops events above 40k and Genesis budgets ~12k per frame.
+FUNCTION decorate_column() {
+    surf_y = -1;
+    cy = 0;
+    while (cy < map_h) {
+        map_get(cx, cy, tile);
+        if (tile > 0) {
+            if (surf_y < 0) {
+                surf_y = cy;
+                map_set(cx, cy, top_t);
+                // Safe start pad with warm welcome torch
+                if (cx == 2) {
+                    map_set(cx, cy - 1, T_TORCH);
+                }
+                // Biome landmark every few columns (clear of spawn/portal)
+                if (cx > 5) {
+                    if (cx < map_w - 5) {
+                        call(cell_hash);
+                        if ((hval & 7) == 0) {
+                            call(surface_landmark);
+                        }
+                    }
+                }
+            } else {
+                if (cy == surf_y + 1) {
+                    map_set(cx, cy, sub_t);
+                } else {
+                    // Bottom row stays solid bedrock (see mine_target)
+                    call(deep_tile);
+                    map_set(cx, cy, tmp_a);
+                    // Small air pockets: free caves to explore, never on
+                    // the bedrock row or right under the surface.
+                    if (cy > surf_y + 3) {
+                        if (cy < map_h - 2) {
+                            if ((hval & 31) == 9) {
+                                map_set(cx, cy, T_AIR);
+                                map_set_solid(cx, cy, 0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cy += 1;
+    }
+    // map_generate() pits are empty down to the map edge (80+ px deep, the
+    // jump reaches ~55 px), so the player got stuck at the bottom. Give pits
+    // a floor from row 11 down: at most 3 rows deep and with bedrock.
+    if (surf_y < 0) {
+        cy = 11;
+        while (cy < map_h - 1) {
+            call(deep_tile);
+            map_set(cx, cy, tmp_a);
+            map_set_solid(cx, cy, 1);
+            cy += 1;
+        }
+        map_set(cx, 11, sub_t);
+    }
+    // Red bedrock is the only unbreakable material, at the world bottom.
+    map_set(cx, map_h - 1, T_BEDROCK);
+    map_set_solid(cx, map_h - 1, 1);
+}
+
+// Final pass after every column is decorated: tunnel, portal and spawn area.
+FUNCTION finish_world() {
+    // Carve an underground glowing cavern tunnel on desktop maps
+#if MACONDO_DESKTOP
+    cx = 10;
+    while (cx < map_w - 8) {
+        call(cell_hash);
+        if ((hval & 31) > 4) {
+            map_set(cx, 12, T_AIR);
+            map_set_solid(cx, 12, 0);
+            map_set(cx, 13, T_AIR);
+            map_set_solid(cx, 13, 0);
+            if ((cx & 7) == 0) {
+                map_set(cx, 13, T_TORCH);
+            }
+            if ((cx & 3) == 1) {
+                map_set(cx, 14, T_GOLD);
+                map_set_solid(cx, 14, 1);
+            } else {
+                map_set(cx, 14, T_STONE);
+                map_set_solid(cx, 14, 1);
+            }
+        }
+        cx += 1;
+    }
+#endif
+
+    // Place exit portal at the far right walkable cell (never inside a pit)
+    cx = map_w - 3;
+    call(find_surface_y);
+    map_set(cx, surf_y - 1, T_PORTAL);
+    map_set_solid(cx, surf_y - 1, 0);
+    map_event_set(cx, surf_y - 1, 3);
+    // Guarantee solid landing beneath the portal
+    map_set(cx, surf_y, top_t);
+    map_set_solid(cx, surf_y, 1);
+
+    // Clear a safe hero spawn alcove on the left (x = 1..4)
+    cx = 1;
+    while (cx < 5) {
+        map_set(cx, 9, T_AIR);
+        map_set_solid(cx, 9, 0);
+        map_set(cx, 8, T_AIR);
+        map_set_solid(cx, 8, 0);
+        map_event_set(cx, 9, 0);
+        cx += 1;
+    }
+    // Starter chest-like bonus event beside spawn
+    map_event_set(4, 9, 1);
+}
+
+// Hero first (entity type 0), then biome enemies, then starter coins.
+// Every spawn is checked against the console's free entity slots so small
+// 8-bit targets simply get fewer enemies instead of failing.
+FUNCTION spawn_wave() {
+    cx = 3;
+    call(find_surface_y);
+    tmp_a = (surf_y << 4) - 8;
+    spawn(Hero, 56, tmp_a);
+
+    // Slimes spread along the map: 2 (forest/tundra) or 3 (desert/inferno),
+    // +1 on desktop. Columns get a little hash jitter per world.
+    tmp_b = 2 + (biome >> 1);
+#if MACONDO_DESKTOP
+    tmp_b += 1;
+#endif
+    cx = 9;
+    while (tmp_b > 0) {
+        free_entities(free_slots);
+        if (free_slots > 3) {
+            cy = tmp_b;
+            call(cell_hash);
+            cx += (hval & 3);
+            if (cx > map_w - 6) {
+                cx = map_w - 6;
+            }
+            call(find_surface_y);
+            spawn_x = (cx << 4) + 8;
+            spawn_y = (surf_y << 4) - 8;
+            spawn_hp = 2 + (level >> 1);
+            if (biome == 1) {
+                spawn_hp += 1;
+            }
+            if (spawn_hp > 6) {
+                spawn_hp = 6;
+            }
+            spawn(Slime, 0, 0);
+        }
+        cx += (map_w >> 3);
+        tmp_b -= 1;
+    }
+
+#if HAS_BATS
+    // Flyers hover above the surface. Desert/inferno swap every other flyer
+    // for a Ghost when ghost sprites are available.
+    tmp_b = 1;
+    if (biome > 0) {
+        tmp_b = 2;
+    }
+#if MACONDO_DESKTOP
+    tmp_b += 1;
+#endif
+    cx = 14;
+    while (tmp_b > 0) {
+        free_entities(free_slots);
+        if (free_slots > 3) {
+            if (cx > map_w - 6) {
+                cx = map_w - 6;
+            }
+            spawn_x = (cx << 4);
+            spawn_y = 64 + ((tmp_b & 1) << 4);
+            spawn_hp = 1 + (level >> 1);
+            if (spawn_hp > 4) {
+                spawn_hp = 4;
+            }
+#if HAS_GHOSTS
+            if (biome >= 2) {
+                if ((tmp_b & 1) == 0) {
+                    spawn_hp += 1;
+                    spawn(Ghost, 0, 0);
+                } else {
+                    spawn(Bat, 0, 0);
+                }
+            } else {
+                spawn(Bat, 0, 0);
+            }
+#else
+            spawn(Bat, 0, 0);
+#endif
+        }
+        cx += (map_w >> 2);
+        tmp_b -= 1;
+    }
+#endif
+
+    // Starter coins snapped above terrain to guide the player right
+    free_entities(free_slots);
+    if (free_slots > 2) {
+        cx = 7;
+        call(find_surface_y);
+        spawn_x = (cx << 4) + 8;
+        spawn_y = (surf_y << 4) - 10;
+        spawn(Coin, 0, 0);
+        cx = 16;
+        call(find_surface_y);
+        spawn_x = (cx << 4) + 8;
+        spawn_y = (surf_y << 4) - 24;
+        spawn(Coin, 0, 0);
+    }
+}
+
+// One loading frame: decorate GEN_COLS columns. After the last column the
+// world is finished, the wave is spawned and play starts.
+FUNCTION gen_step() {
+    tmp_b = gen_cx + GEN_COLS;
+    if (tmp_b > map_w) {
+        tmp_b = map_w;
+    }
+    cx = gen_cx;
+    while (cx < tmp_b) {
+        call(decorate_column);
+        cx += 1;
+    }
+    gen_cx = tmp_b;
+    if (gen_cx >= map_w) {
+        call(finish_world);
+        call(spawn_wave);
+        game_state = 1;
+    }
+}
 #endif
 
 FUNCTION start_level() {
     game_state = 1;
-    hp = 3;
+    invuln = 30;
+    atk_timer = 0;
+    atk_cd = 0;
+    mine_tx = -1;
+    mine_ty = -1;
+    mine_hits = 0;
+    mine_t = 0;
+    patches_used = 0;
+    ev_cx = -1;
+    ev_cy = -1;
     clear_scene();
-#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP)
-    seed = seed + 17;
+    call(select_biome_tiles);
+
+#if HAS_FULL_MAP
+    seed = seed + 31;
     if (seed > 9000) {
         seed = 1234;
     }
 #if MACONDO_DESKTOP
-    map_generate(64, 20, seed, 2, 1);
+    map_generate(CAVE_MAP_W, CAVE_MAP_H, seed, top_t, sub_t);
 #else
-    map_generate(40, 15, seed, 2, 1);
+    map_generate(CAVE_MAP_W, CAVE_MAP_H, seed, top_t, sub_t);
 #endif
     map_enable();
     map_width(map_w);
     map_height(map_h);
-    /* One hand-placed event beside the start demonstrates map_event_set. */
-    map_event_set(4, 9, 1);
-    spawn(Hero, 24, 120);
+    // Decorate over the next frames (game_state 3), then spawn the wave.
+    gen_cx = 0;
+    game_state = 3;
 #else
-    set_tilemap(MAP_CAVE_A);
-    spawn(Hero, 32, 200);
-    spawn(Coin, 112, 200);
-    spawn(Coin, 300, 136);
-    spawn(Coin, 520, 200);
-    spawn(Slime, 192, 200);
-    spawn(Slime, 400, 200);
+    // Tiled fallback path for 8/16-bit consoles
+    map_w = CAVE_MAP_W;
+    map_h = CAVE_MAP_H;
+    if ((level & 1) == 0) {
+        set_tilemap(MAP_CAVE_A);
+    } else {
+        set_tilemap(MAP_CAVE_B);
+    }
+    spawn(Hero, 32, 176);
+    spawn_x = 112;
+    spawn_y = 176;
+    spawn(Coin, 0, 0);
+    spawn_x = 560;
+    spawn_y = 120;
+    spawn(Coin, 0, 0);
+    spawn_x = 900;
+    spawn_y = 176;
+    spawn(Coin, 0, 0);
+    spawn_x = 260;
+    spawn_y = 176;
+    spawn_hp = 2;
+    spawn(Slime, 0, 0);
+    spawn_x = 720;
+    spawn_y = 176;
+    spawn_hp = 2;
+    spawn(Slime, 0, 0);
+#if HAS_BATS
+    spawn_x = 560;
+    spawn_y = 112;
+    spawn_hp = 1;
+    spawn(Bat, 0, 0);
+#endif
 #if MACO_MAP_OVERLAY
-    /* A Tiled map has no event metadata: place two cell events over it. */
-    map_event_set(4, 12, 1);
-    map_event_set(36, 12, 3);
+    // Sparse event overlay on the Tiled map: bonus coin, ambush, portal.
+    map_event_set(5, 11, 1);
+    map_event_set(14, 11, 2);
+    map_event_set(map_w - 3, 11, 3);
+    patches_used = 3;
 #endif
 #endif
 }
 
-#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
+FUNCTION new_game() {
+    score = 0;
+    coins = 0;
+    ore = 0;
+    blocks = 8;
+    pick_tier = 1;
+    level = 0;
+    kills = 0;
+    hp = 3;
+    seed = 1234;
+    call(start_level);
+}
+
+// Called by an enemy right before destroy(). Input: pts, en_x, en_y.
+// Rewards the kill and sometimes drops a coin when slots allow it.
+FUNCTION enemy_killed() {
+    score += pts;
+    ore += 1;
+    kills += 1;
+    call(check_pickaxe_upgrade);
+#if HAS_EDIT_MAP
+    cx = en_x >> 4;
+    cy = en_y >> 4;
+    call(cell_hash);
+    if ((hval & 1) == 0) {
+        free_entities(free_slots);
+        if (free_slots > 2) {
+            spawn_x = en_x;
+            spawn_y = en_y;
+            spawn(Coin, 0, 0);
+        }
+    }
+#endif
+}
+
+#if HAS_EDIT_MAP
 FUNCTION next_level() {
     level += 1;
+    score += 100;
+    if (hp < max_hp) {
+        hp += 1;
+    }
     play_sound(SFX_LEVEL);
     call(start_level);
 }
 
+// Polled only when the hero enters a new cell.
 FUNCTION handle_events() {
-    cell_x = hero_x / 16;
-    cell_y = hero_y / 16;
-    map_event_get(cell_x, cell_y, event);
+    cx = hero_x >> 4;
+    cy = hero_y >> 4;
+    if (cx != ev_cx) {
+        ev_cx = cx;
+        ev_cy = cy;
+    } else {
+        if (cy == ev_cy) {
+            return;
+        }
+        ev_cy = cy;
+    }
+    map_event_get(cx, cy, event);
     if (event == 1) {
-        map_event_set(cell_x, cell_y, 0);
-        spawn_x = cell_x * 16 + 8;
-        spawn_y = cell_y * 16 + 8;
+        map_event_set(cx, cy, 0);
+        spawn_x = (cx << 4) + 8;
+        spawn_y = (cy << 4) - 8;
         spawn(Coin, 0, 0);
         play_sound(SFX_COIN);
     }
     if (event == 2) {
-        map_event_set(cell_x, cell_y, 0);
-        spawn_x = cell_x * 16 + 8;
-        spawn_y = cell_y * 16 + 8;
-        spawn(Slime, 0, 0);
+        // Ambush: a slime ahead of the player, never directly on top of them
+        map_event_set(cx, cy, 0);
+        free_entities(free_slots);
+        tmp_a = cx + 4;
+        if (tmp_a >= map_w - 2) {
+            tmp_a = cx - 4;
+        }
+        if (tmp_a > 2) {
+            if (free_slots > 1) {
+                spawn_x = (tmp_a << 4) + 8;
+                spawn_y = (cy << 4) - 8;
+                spawn_hp = 2 + (level >> 1);
+                if (spawn_hp > 6) {
+                    spawn_hp = 6;
+                }
+                spawn(Slime, 0, 0);
+            }
+        }
     }
     if (event == 3) {
         call(next_level);
     }
 }
 
-FUNCTION dig_down() {
-    if (key_pressed(BUTTON_DOWN)) {
-        cell_x = hero_x / 16;
-        cell_y = (hero_y + 12) / 16;
-        map_get(cell_x, cell_y, tile);
-        if (tile > 0) {
-            map_set(cell_x, cell_y, 0);
-            map_set_solid(cell_x, cell_y, 0);
-            play_sound(SFX_HIT);
+// Inferno: standing on hellstone burns. Checked a few times per second.
+FUNCTION biome_hazard() {
+    if (biome == 3) {
+        cx = hero_x >> 4;
+        cy = (hero_y >> 4) + 1;
+        map_get(cx, cy, tile);
+        if (tile == T_HELLSTONE) {
+            call(hurt_hero);
+        }
+    }
+}
+
+FUNCTION update_target() {
+    aim_dx = facing;
+    aim_dy = 0;
+    if (key_down(BUTTON_DOWN)) {
+        aim_dx = 0;
+        aim_dy = 1;
+    } else {
+        if (key_down(BUTTON_UP)) {
+            aim_dx = 0;
+            aim_dy = -1;
+        }
+    }
+    tgt_tx = (hero_x >> 4) + aim_dx;
+    tgt_ty = (hero_y >> 4) + aim_dy;
+    if (tgt_tx < 0) {
+        tgt_tx = 0;
+    }
+    if (tgt_tx >= map_w) {
+        tgt_tx = map_w - 1;
+    }
+    if (tgt_ty < 0) {
+        tgt_ty = 0;
+    }
+    if (tgt_ty >= map_h) {
+        tgt_ty = map_h - 1;
+    }
+    map_get(tgt_tx, tgt_ty, tgt_tile);
+}
+
+FUNCTION break_target_tile() {
+    // Reward ores / blocks before clearing the cell
+    pts = 5;
+    tmp_b = 0;
+    if (tgt_tile == T_COPPER) {
+        tmp_b = 1;
+        pts = 25;
+    }
+    if (tgt_tile == T_GOLD) {
+        tmp_b = 2;
+        pts = 50;
+        coins += 1;
+    }
+    if (tgt_tile == T_CRYSTAL) {
+        tmp_b = 2;
+        pts = 60;
+    }
+    if (tgt_tile == T_HELLSTONE) {
+        tmp_b = 3;
+        pts = 75;
+    }
+    score += pts;
+    if (tmp_b > 0) {
+        ore += tmp_b;
+        play_sound(SFX_COIN);
+    } else {
+        if (blocks < 99) {
+            blocks += 1;
+        }
+        play_sound(SFX_DIG);
+    }
+    map_set(tgt_tx, tgt_ty, T_AIR);
+    map_set_solid(tgt_tx, tgt_ty, 0);
+    mine_tx = -1;
+    mine_ty = -1;
+    mine_hits = 0;
+    call(check_pickaxe_upgrade);
+}
+
+FUNCTION mine_target() {
+#if MACO_MAP_OVERLAY
+    if (patches_used >= PATCH_LIMIT) {
+        return;
+    }
+#endif
+    if (tgt_tile > 0) {
+        // Ignore portal
+        if (tgt_tile == T_PORTAL) {
+            return;
+        }
+        // Red bedrock at the world bottom can never be dug (no falling out).
+        if (tgt_tile == T_BEDROCK) {
+            play_sound(SFX_DIG);
+            return;
+        }
+        // Progression gate: hellstone needs at least the copper pickaxe
+        if (tgt_tile == T_HELLSTONE) {
+            if (pick_tier < 2) {
+                play_sound(SFX_DIG);
+                return;
+            }
+        }
+        // Compact durability cache: only track the currently mined cell
+        if (mine_tx != tgt_tx) {
+            mine_tx = tgt_tx;
+            mine_ty = tgt_ty;
+            mine_hits = 0;
+        } else {
+            if (mine_ty != tgt_ty) {
+                mine_ty = tgt_ty;
+                mine_hits = 0;
+            }
+        }
+        mine_hits += pick_tier;
+        mine_t = 45;
+        call(tile_hardness);
+        if (mine_hits >= tmp_a) {
+            call(break_target_tile);
+#if MACO_MAP_OVERLAY
+            patches_used += 1;
+#endif
+        } else {
+            play_sound(SFX_DIG);
+        }
+    }
+}
+
+FUNCTION place_block() {
+#if MACO_MAP_OVERLAY
+    if (patches_used >= PATCH_LIMIT) {
+        return;
+    }
+#endif
+    if (blocks > 0) {
+        if (tgt_tile == T_AIR) {
+            // Avoid trapping hero inside the placed block
+            flag = 1;
+            if (tgt_tx == (hero_x >> 4)) {
+                if (tgt_ty == (hero_y >> 4)) {
+                    flag = 0;
+                }
+            }
+            if (flag == 1) {
+                map_set(tgt_tx, tgt_ty, T_WOOD);
+                map_set_solid(tgt_tx, tgt_ty, 1);
+                blocks -= 1;
+                play_sound(SFX_DIG);
+#if MACO_MAP_OVERLAY
+                patches_used += 1;
+#endif
+            }
         }
     }
 }
 #endif
 
+FUNCTION draw_hud() {
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+    // PockStat/VMU 32px fallback: only safe anchored HUD cells.
+    draw_text("H", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+    draw_var(hp, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+    draw_text("L", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+    draw_var(level, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y1);
+#else
+#if MACO_UI_TINY
+    // Ultra-compact HUD: single-letter stats on the first HUD row.
+    draw_text("H", CAVE_TINY_X0, CAVE_HUD_Y0);
+    draw_var(hp, CAVE_TINY_V0, CAVE_HUD_Y0);
+    draw_text("O", CAVE_TINY_X1, CAVE_HUD_Y0);
+    draw_var(ore, CAVE_TINY_V1, CAVE_HUD_Y0);
+    draw_text("B", CAVE_TINY_X2, CAVE_HUD_Y0);
+    draw_var(blocks, CAVE_TINY_V2, CAVE_HUD_Y0);
+    draw_text("L", CAVE_TINY_X3, CAVE_HUD_Y0);
+    draw_var(level, CAVE_TINY_V3, CAVE_HUD_Y0);
+#else
+#if HAS_DRAW_SPRITE
+    // Heart icons on desktop & PS1
+    tmp_a = 0;
+    while (tmp_a < hp) {
+        draw_sprite(SPR_HEART, MACO_UI_SAFE_X + tmp_a * MACO_UI_SPRITE, CAVE_HUD_Y0);
+        tmp_a += 1;
+    }
+#else
+    draw_text("HP", CAVE_HUD_X0, CAVE_HUD_Y0);
+    draw_var(hp, CAVE_HUD_V0, CAVE_HUD_Y0);
+#endif
+    draw_text("ORE", CAVE_HUD_X1, CAVE_HUD_Y0);
+    draw_var(ore, CAVE_HUD_V1, CAVE_HUD_Y0);
+    draw_text("BLK", CAVE_HUD_X2, CAVE_HUD_Y0);
+    draw_var(blocks, CAVE_HUD_V2, CAVE_HUD_Y0);
+    draw_text("SC", CAVE_HUD_X3, CAVE_HUD_Y0);
+    draw_var(score, CAVE_HUD_V3, CAVE_HUD_Y0);
+#endif
+
+#if MACO_UI_TINY
+#if MACO_UI_SAFE_W >= 152
+    if (biome == 0) {
+        draw_text("FOREST", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+    } else {
+        if (biome == 1) {
+            draw_text("TUNDRA", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+        } else {
+            if (biome == 2) {
+                draw_text("DESERT", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+            } else {
+                draw_text("INFERNO", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+            }
+        }
+    }
+    draw_text("LV", CAVE_TINY_LV_X, CAVE_HUD_Y1);
+    draw_var(level, CAVE_TINY_LV_VAL_X, CAVE_HUD_Y1);
+    if (pick_tier == 1) {
+        draw_text("WOOD", CAVE_TINY_PICK_X, CAVE_HUD_Y1);
+    } else {
+        if (pick_tier == 2) {
+            draw_text("COPPER", CAVE_TINY_PICK_X, CAVE_HUD_Y1);
+        } else {
+            draw_text("GOLD", CAVE_TINY_PICK_X, CAVE_HUD_Y1);
+        }
+    }
+#else
+    if (biome == 0) {
+        draw_text("FRST", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+    } else {
+        if (biome == 1) {
+            draw_text("TNDR", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+        } else {
+            if (biome == 2) {
+                draw_text("DSRT", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+            } else {
+                draw_text("INFR", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+            }
+        }
+    }
+    draw_text("L", CAVE_TINY_LV_X, CAVE_HUD_Y1);
+    draw_var(level, CAVE_TINY_LV_VAL_X, CAVE_HUD_Y1);
+    if (pick_tier == 1) {
+        draw_text("WOOD", CAVE_TINY_PICK_X, CAVE_HUD_Y1);
+    } else {
+        if (pick_tier == 2) {
+            draw_text("COPP", CAVE_TINY_PICK_X, CAVE_HUD_Y1);
+        } else {
+            draw_text("GOLD", CAVE_TINY_PICK_X, CAVE_HUD_Y1);
+        }
+    }
+#endif
+#else
+    if (biome == 0) {
+        draw_text("FOREST", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+    } else {
+        if (biome == 1) {
+            draw_text("TUNDRA", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+        } else {
+            if (biome == 2) {
+                draw_text("DESERT", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+            } else {
+                draw_text("INFERNO", CAVE_HUD_BIOME_X, CAVE_HUD_Y1);
+            }
+        }
+    }
+    draw_text("LV", CAVE_HUD_LV_X, CAVE_HUD_Y1);
+    draw_var(level, CAVE_HUD_LV_VAL_X, CAVE_HUD_Y1);
+    if (pick_tier == 1) {
+        draw_text("WOOD", CAVE_HUD_PICK_X, CAVE_HUD_Y1);
+    } else {
+        if (pick_tier == 2) {
+            draw_text("COPPER", CAVE_HUD_PICK_X, CAVE_HUD_Y1);
+        } else {
+            draw_text("GOLD", CAVE_HUD_PICK_X, CAVE_HUD_Y1);
+        }
+    }
+#endif
+#if HAS_DRAW_SPRITE
+#if MACONDO_PS3 || MACONDO_XBOX360
+    draw_text("B:MINE SELECT:BLK", MACO_UI_SAFE_X, MACO_UI_PROMPT_Y);
+#else
+    draw_text("X:MINE C:BLK SPC:JMP", MACO_UI_SAFE_X, MACO_UI_PROMPT_Y);
+#endif
+#endif
+#endif
+}
+
+// --- Entities (Hero is type 0, Slime type 1: see ENTITY ID RULE) ------------
 ENTITY Hero {
     ON_CREATE {
         graph = SPR_HERO;
         flip = 0;
-        v1 = 0;
     }
 
     ON_UPDATE {
         hero_x = x;
         hero_y = y;
-        graph = SPR_HERO;
-        v1 += 1;
-        if (v1 > 15) {
-            v1 = 0;
+        if (game_state != 1) {
+            graph = SPR_HERO;
+            return;
         }
         if (key_down(BUTTON_LEFT)) {
             flip = 1;
+            facing = -1;
             graph = SPR_HERO_WALK;
+            if ((frame & 7) < 4) {
+                graph = SPR_HERO;
+            }
+        } else {
+            if (key_down(BUTTON_RIGHT)) {
+                flip = 0;
+                facing = 1;
+                graph = SPR_HERO_WALK;
+                if ((frame & 7) < 4) {
+                    graph = SPR_HERO;
+                }
+            } else {
+                graph = SPR_HERO;
+            }
         }
-        if (key_down(BUTTON_RIGHT)) {
-            flip = 0;
-            graph = SPR_HERO_WALK;
-        }
-        if (game_state == 2) {
-            destroy();
+        // Blink during invincibility frames
+        if (invuln > 0) {
+            if ((invuln & 3) < 2) {
+                graph = 0;
+            }
         }
     }
 }
@@ -212,33 +1235,61 @@ ENTITY Hero {
 ENTITY Slime {
     ON_CREATE {
         graph = SPR_SLIME;
-        v1 = 0;
-#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
-        x = spawn_x;
-        y = spawn_y;
-#endif
+        v1 = spawn_hp;
+        if (v1 <= 0) {
+            v1 = 2;
+        }
+        if (spawn_x > 0) {
+            x = spawn_x;
+            y = spawn_y;
+        }
     }
 
     ON_UPDATE {
-        if (game_state == 1) {
-            v1 += 1;
-            if (v1 > 15) {
-                v1 = 0;
-            }
-            graph = SPR_SLIME;
-            if (v1 > 7) {
+        if (game_state != 1) {
+            graph = 0;
+            return;
+        }
+        // Biome-themed slime silhouette (uses zero extra entities!)
+#if HAS_EXT_SPRITES
+        if (biome >= 2) {
+            graph = SPR_SLIME_FIRE;
+        } else {
+            if ((frame & 15) > 7) {
                 graph = SPR_SLIME_WALK;
+            } else {
+                graph = SPR_SLIME;
             }
-            if (collision(Hero)) {
-                hp -= 1;
-                play_sound(SFX_HIT);
+        }
+#else
+        if ((frame & 15) > 7) {
+            graph = SPR_SLIME_WALK;
+        } else {
+            graph = SPR_SLIME;
+        }
+#endif
+        en_x = x;
+        en_y = y;
+        call(swing_check);
+        if (hit_ok == 1) {
+            // Pickaxe hit: damage + knockback away from the hero
+            v1 -= pick_tier;
+            x = x + kb;
+            if (x < 8) {
+                x = 8;
+            }
+            play_sound(SFX_HIT);
+            if (v1 <= 0) {
+                pts = 30;
+                call(enemy_killed);
                 destroy();
-                if (hp <= 0) {
-                    game_state = 2;
-                }
             }
         } else {
-            graph = 0;
+            if (atk_timer <= 0) {
+                if (collision(Hero)) {
+                    call(hurt_hero);
+                }
+            }
         }
     }
 }
@@ -246,100 +1297,414 @@ ENTITY Slime {
 ENTITY Coin {
     ON_CREATE {
         graph = SPR_COIN;
-        v1 = 0;
-#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
-        x = spawn_x;
-        y = spawn_y;
-#endif
+        if (spawn_x > 0) {
+            x = spawn_x;
+            y = spawn_y;
+        }
     }
 
     ON_UPDATE {
-        if (game_state == 1) {
-            v1 += 1;
-            if (v1 > 23) {
-                v1 = 0;
-            }
-            graph = SPR_COIN;
-            if (v1 > 11) {
-                graph = SPR_COIN_SPIN;
-            }
-            if (collision(Hero)) {
-                score += 10;
-                coins += 1;
-#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
-                map_get(x / 16, y / 16, tile);
-                if (tile == 0) {
-                    map_set(x / 16, y / 16, 3);
-                }
-#endif
-                play_sound(SFX_COIN);
-                destroy();
-            }
-        } else {
+        if (game_state != 1) {
             graph = 0;
+            return;
+        }
+        if ((frame & 15) > 7) {
+            graph = SPR_COIN_SPIN;
+        } else {
+            graph = SPR_COIN;
+        }
+        if (collision(Hero)) {
+            score += 15;
+            coins += 1;
+            play_sound(SFX_COIN);
+            destroy();
         }
     }
 }
 
+#if HAS_BATS
+// Bat: flies toward the hero in range, dives to the hero's height, and
+// returns to its home altitude (v0) when the hero is far away.
+ENTITY Bat {
+    ON_CREATE {
+#if HAS_EXT_SPRITES
+        graph = SPR_BAT;
+#else
+        graph = SPR_SLIME;
+#endif
+        v0 = spawn_y;
+        if (v0 <= 0) {
+            v0 = 72;
+        }
+        v1 = spawn_hp;
+        if (v1 <= 0) {
+            v1 = 1;
+        }
+        if (spawn_x > 0) {
+            x = spawn_x;
+            y = spawn_y;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+            return;
+        }
+#if HAS_EXT_SPRITES
+        if ((frame & 7) > 3) {
+            graph = SPR_BAT_FLAP;
+        } else {
+            graph = SPR_BAT;
+        }
+#endif
+        // Only chase when close (cheap AI culling!)
+        tmp_a = hero_x - x;
+        if (abs(tmp_a) < 120) {
+            if (tmp_a > 4) {
+                x = x + 1;
+                flip = 0;
+            } else {
+                if (tmp_a < -4) {
+                    x = x - 1;
+                    flip = 1;
+                }
+            }
+            // Dive toward the hero every other frame
+            if ((frame & 1) == 0) {
+                tmp_b = hero_y - 4 - y;
+                if (tmp_b > 3) {
+                    y = y + 1;
+                } else {
+                    if (tmp_b < -3) {
+                        y = y - 1;
+                    }
+                }
+            }
+        } else {
+            if ((frame & 1) == 0) {
+                if (y > v0) {
+                    y = y - 1;
+                } else {
+                    if (y < v0) {
+                        y = y + 1;
+                    }
+                }
+            }
+        }
+        en_x = x;
+        en_y = y;
+        call(swing_check);
+        if (hit_ok == 1) {
+            v1 -= pick_tier;
+            x = x + kb;
+            if (x < 8) {
+                x = 8;
+            }
+            play_sound(SFX_HIT);
+            if (v1 <= 0) {
+                pts = 40;
+                call(enemy_killed);
+                destroy();
+            }
+        } else {
+            if (atk_timer <= 0) {
+                if (collision(Hero)) {
+                    call(hurt_hero);
+                }
+            }
+        }
+    }
+}
+#endif
+
+#if HAS_GHOSTS
+// Ghost: slow chaser that drifts through walls and is intangible for a
+// short window every ~1s (graph hidden), so the player must time the hit.
+ENTITY Ghost {
+    ON_CREATE {
+        graph = SPR_GHOST;
+        v1 = spawn_hp;
+        if (v1 <= 0) {
+            v1 = 2;
+        }
+        if (spawn_x > 0) {
+            x = spawn_x;
+            y = spawn_y;
+        }
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            graph = 0;
+            return;
+        }
+        if ((frame & 63) > 50) {
+            graph = 0;
+            return;
+        }
+        if ((frame & 15) > 7) {
+            graph = SPR_GHOST_B;
+        } else {
+            graph = SPR_GHOST;
+        }
+        tmp_a = hero_x - x;
+        if (abs(tmp_a) < 100) {
+            if ((frame & 1) == 0) {
+                if (tmp_a > 2) {
+                    x = x + 1;
+                    flip = 0;
+                } else {
+                    if (tmp_a < -2) {
+                        x = x - 1;
+                        flip = 1;
+                    }
+                }
+                tmp_b = hero_y - y;
+                if (tmp_b > 2) {
+                    y = y + 1;
+                } else {
+                    if (tmp_b < -2) {
+                        y = y - 1;
+                    }
+                }
+            }
+        }
+        en_x = x;
+        en_y = y;
+        call(swing_check);
+        if (hit_ok == 1) {
+            v1 -= pick_tier;
+            x = x + kb;
+            if (x < 8) {
+                x = 8;
+            }
+            play_sound(SFX_HIT);
+            if (v1 <= 0) {
+                pts = 60;
+                call(enemy_killed);
+                destroy();
+            }
+        } else {
+            if (atk_timer <= 0) {
+                if (collision(Hero)) {
+                    call(hurt_hero);
+                }
+            }
+        }
+    }
+}
+#endif
+
 ENTITY Controller {
     ON_CREATE {
-        call(start_level);
+        game_state = 0;
+        call(select_biome_tiles);
     }
 
     ON_UPDATE {
         frame += 1;
-        if (frame > 6000) {
+        if (frame > 30000) {
             frame = 0;
         }
 
-        if (game_state == 1) {
-#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
-            call(handle_events);
-            call(dig_down);
-            map_solid_at(hero_x, hero_y + 9, solid);
+        if (game_state == 0) {
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("TL", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_text("H", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+            draw_var(hi_score, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y1);
 #else
-            /* The legacy right-edge transition changes the Tiled level. */
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("TERRARIA LITE", CAVE_TITLE_X, CAVE_TITLE_Y);
+#else
+            draw_text("CAVE LITE", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, CAVE_TITLE_Y);
+#endif
+#if MACO_UI_W >= 17 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("PROCEDURAL CAVERN", CAVE_SUBTITLE_X, CAVE_SUBTITLE_Y);
+#else
+            draw_text("CAVERN", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, CAVE_SUBTITLE_Y);
+#endif
+            draw_text("HI", CAVE_HI_LABEL_X, CAVE_HISCORE_Y);
+            draw_var(hi_score, CAVE_HI_VAL_X, CAVE_HISCORE_Y);
+            draw_text("PRESS ENTER", CAVE_PROMPT_X, MACO_UI_PROMPT_Y);
+#if MACONDO_PS3 || MACONDO_XBOX360
+            draw_text("B:MINE  SELECT:BUILD", (MACO_UI_W - 19 * MACO_UI_CHAR_W) / 2, CAVE_HINT_Y);
+#elif MACO_UI_SAFE_W >= 20 * MACO_UI_CHAR_W
+            draw_text("X:MINE/HIT  C:BUILD", (MACO_UI_W - 20 * MACO_UI_CHAR_W) / 2, CAVE_HINT_Y);
+#elif MACO_UI_SAFE_W >= 15 * MACO_UI_CHAR_W
+            draw_text("B:MINE C:BUILD", (MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2, CAVE_HINT_Y);
+#else
+            draw_text("B:MINE", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, CAVE_HINT_Y);
+#endif
+#endif
+            if (key_pressed(BUTTON_START)) {
+                call(new_game);
+            }
+            return;
+        }
+
+#if HAS_FULL_MAP
+        if (game_state == 3) {
+            // Building the world a few columns per frame (loading screen)
+            call(gen_step);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("LD", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(gen_cx, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+#else
+#if MACO_UI_W >= 16 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("GENERATING WORLD", CAVE_LOAD_TEXT_X, CAVE_LOAD_TEXT_Y);
+#else
+            draw_text("LOADING", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, CAVE_LOAD_TEXT_Y);
+#endif
+            draw_var(gen_cx, CAVE_LOAD_VAL_X, CAVE_LOAD_VAL_Y);
+#endif
+            return;
+        }
+#endif
+
+        if (game_state == 1) {
+            if (invuln > 0) {
+                invuln -= 1;
+            }
+            if (atk_timer > 0) {
+                atk_timer -= 1;
+            }
+            if (atk_cd > 0) {
+                atk_cd -= 1;
+            }
+
+#if HAS_EDIT_MAP
+            // A half-dug block heals if the player walks away
+            if (mine_t > 0) {
+                mine_t -= 1;
+                if (mine_t == 0) {
+                    mine_tx = -1;
+                    mine_ty = -1;
+                    mine_hits = 0;
+                }
+            }
+            call(handle_events);
+            // The portal started a new world: stop using the old frame state.
+            if (game_state != 1) {
+                return;
+            }
+            if ((frame & 15) == 0) {
+                call(biome_hazard);
+            }
+            // Resolve the input first, so the aimed cell is only read from
+            // the map when something needs it (or the cursor is drawn).
+            act = 0;
+            if (key_pressed(BUTTON_B)) {
+                act = 1;
+            }
+            if (key_pressed(BUTTON_X)) {
+                act = 2;
+            }
+            if (key_pressed(BUTTON_SELECT)) {
+                act = 2;
+            }
+            if (act == 0) {
+                // Quick-dig straight down (original control kept)
+                if (key_pressed(BUTTON_DOWN)) {
+                    act = 3;
+                }
+            }
+#if HAS_DRAW_SPRITE
+            call(update_target);
+#else
+            if (act > 0) {
+                call(update_target);
+            }
+#endif
+            if (act == 1) {
+                // Primary mine / attack action (B button = X on desktop)
+                if (atk_cd <= 0) {
+                    atk_timer = 10;
+                    atk_cd = 12;
+                    call(mine_target);
+                }
+            }
+            if (act == 2) {
+                // Build block (SELECT or X button = Tab/RShift/C on desktop)
+                call(place_block);
+            }
+            if (act == 3) {
+                call(mine_target);
+            }
+#else
+            // Static Tiled tier: B button swings pickaxe against enemies
+            if (key_pressed(BUTTON_B)) {
+                if (atk_cd <= 0) {
+                    atk_timer = 10;
+                    atk_cd = 12;
+                    play_sound(SFX_DIG);
+                }
+            }
             if (hero_x < 48) {
-                if (last_hero_x > 600) {
+                if (last_hero_x > 580) {
                     level += 1;
+                    call(select_biome_tiles);
                 }
             }
             last_hero_x = hero_x;
 #endif
-            draw_text("COINS", 8, 8);
-            draw_var(coins, 64, 8);
-            draw_text("HP", 8, 24);
-            draw_var(hp, 48, 24);
-            draw_text("LEVEL", 112, 8);
-            draw_var(level, 176, 8);
-#if (MACONDO_DESKTOP || MACO_SCRIPT_MAP) || MACO_MAP_OVERLAY
-            draw_text("MAP", 112, 24);
-            draw_var(map_w, 152, 24);
-            draw_var(map_h, 192, 24);
-            draw_text("GROUND", 8, 40);
-            draw_var(solid, 72, 40);
+
+#if HAS_DRAW_SPRITE
+            // Camera X matches vm_get_scroll_x() on desktop/PS1
+            cam_x = clamp(hero_x - MACO_UI_HALF_W, 0, (map_w << 4) - MACONDO_SCREEN_W);
+            draw_sprite(SPR_CURSOR, (tgt_tx << 4) + 8 - cam_x, (tgt_ty << 4) + 8);
+            if (atk_timer > 0) {
+                draw_sprite(SPR_PICKAXE, hero_x + (facing * 12) - cam_x, hero_y - 2);
+            }
 #endif
-            draw_text("DOWN: DIG", 112, 224);
+            call(draw_hud);
+            return;
         }
 
         if (game_state == 2) {
-            draw_text("CAVE COLLAPSE", 80, 80);
-            draw_text("PRESS ENTER", 96, 120);
+            if (score > hi_score) {
+                hi_score = score;
+#if MACONDO_HAS_SAVE
+                save_var(hi_score);
+#endif
+            }
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("GO", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(score, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+#else
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("CAVE COLLAPSE", CAVE_OVER_TITLE_X, CAVE_OVER_TITLE_Y);
+#else
+            draw_text("CAVE DOWN", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, CAVE_OVER_TITLE_Y);
+#endif
+            draw_text("SCORE", CAVE_OVER_LABEL_X, CAVE_OVER_SCORE_Y);
+            draw_var(score, CAVE_OVER_VAL_X, CAVE_OVER_SCORE_Y);
+            draw_text("HI", CAVE_OVER_LABEL_X, CAVE_OVER_HI_Y);
+            draw_var(hi_score, CAVE_OVER_VAL_X, CAVE_OVER_HI_Y);
+            draw_text("KILLS", CAVE_OVER_LABEL_X, CAVE_OVER_KILLS_Y);
+            draw_var(kills, CAVE_OVER_VAL_X, CAVE_OVER_KILLS_Y);
+            draw_text("PRESS ENTER", CAVE_PROMPT_X, MACO_UI_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
-                score = 0;
-                coins = 0;
-                level = 0;
-                seed = 1234;
-                call(start_level);
+                call(new_game);
             }
         }
     }
 }
 
 WORLD {
-    restore_var(score);
-    set_fade_color(10, 12, 20);
-    fade_in(30);
+    restore_var(hi_score);
+    // Opt into the native console platform physics in the VM (walls,
+    // ceiling, +/-4 px jump/floor probes); native AOT already uses it.
+    platform_physics(1);
+#if MACONDO_SNES
+    // SNES has no color overlay: palette entry 0 is the visible backdrop
+    // behind transparent map cells, so keep the sky color here.
+    set_fade_color(88, 176, 248);
+#else
+    set_fade_color(12, 14, 24);
+#endif
+    fade_in(24);
     play_music(MUSIC_THEME);
 #if MACONDO_DESKTOP
     set_font(FONT_MAIN);

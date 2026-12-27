@@ -507,6 +507,7 @@ uint8_t console_input_poll(void)
     if (held.BTN_CROSS) keys |= (uint8_t)(1u << HAL_KEY_FIRE);
     if (held.BTN_CIRCLE || held.BTN_SQUARE) keys |= (uint8_t)(1u << HAL_KEY_ESC);
     if (held.BTN_START) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
+    if (held.BTN_SELECT || held.BTN_TRIANGLE) keys |= (uint8_t)(1u << HAL_KEY_SELECT);
     return keys;
 }
 

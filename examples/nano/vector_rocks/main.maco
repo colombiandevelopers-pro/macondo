@@ -1,6 +1,94 @@
+#include "../../common/platform_caps.maco"
 // Vector Rocks - a small shooter for the Macondo Nano ports.
 // Move with left/right, fire with the primary button. The title screen
 // explains the controls in-game, so no external manual is required.
+
+// Literal coordinates for the 320x240 Nano script view (chosen with #if so the
+// generated Nano code contains no multiply/divide expressions).
+#if MACO_UI_W >= 320 && MACO_UI_H >= 240
+#define VR_TITLE_X 112
+#define VR_TITLE_Y 36
+#define VR_SUBTITLE_Y 58
+#define VR_HELP_Y1 96
+#define VR_HELP_Y2 116
+#define VR_HELP_Y3 140
+#define VR_PROMPT_Y 180
+#define VR_OVER_X 124
+#define VR_OVER_Y 90
+#define VR_SCORE_X 156
+#define VR_SCORE_Y 120
+#define VR_PRESS_X 120
+#define VR_PRESS_Y 160
+#define VR_HUD_SCORE_X 10
+#define VR_HUD_SCORE_Y 10
+#define VR_HUD_LIVES_X 286
+#define VR_HUD_LIVES_Y 10
+#define VR_CENTER_X 160
+#define VR_SHIP_Y 210
+#define VR_ROCK_START_Y 24
+#define VR_ROCK_BOTTOM_Y 236
+#define VR_MAX_X 304
+#define VR_MIN_X 16
+#define VR_BULLET_TOP_Y 6
+#define VR_BULLET_OFFSET 14
+#else
+#define VR_TITLE_X 0
+#define VR_TITLE_Y 0
+#define VR_SUBTITLE_Y 8
+#define VR_HELP_Y1 16
+#define VR_HELP_Y2 24
+#define VR_HELP_Y3 16
+#define VR_PROMPT_Y 24
+#define VR_OVER_X 0
+#define VR_OVER_Y 0
+#define VR_SCORE_X 0
+#define VR_SCORE_Y 16
+#define VR_PRESS_X 0
+#define VR_PRESS_Y 8
+#define VR_HUD_SCORE_X 0
+#define VR_HUD_SCORE_Y 0
+#define VR_HUD_LIVES_X 24
+#define VR_HUD_LIVES_Y 0
+#define VR_CENTER_X 16
+#define VR_SHIP_Y 16
+#define VR_ROCK_START_Y 0
+#define VR_ROCK_BOTTOM_Y 16
+#define VR_MAX_X 16
+#define VR_MIN_X 0
+#define VR_BULLET_TOP_Y 0
+#define VR_BULLET_OFFSET 4
+#endif
+
+// Centered X positions for the 320x240 variants of every label.
+#if MACO_UI_W >= 320
+#define VR_VECTREX_X 132
+#define VR_INTV_X 108
+#define VR_ATARI_X 120
+#define VR_GAMECOM_X 128
+#define VR_VSMILE_X 132
+#define VR_MACONDO_X 132
+#define VR_MOVE_X 100
+#define VR_MOVE_LONG_X 88
+#define VR_FIRE_SHOOT_X 108
+#define VR_DONT_X 84
+#define VR_DO_NOT_X 76
+#define VR_FIRE_START_X 108
+#define VR_FIRE_START_LONG_X 84
+#else
+#define VR_VECTREX_X 0
+#define VR_INTV_X 0
+#define VR_ATARI_X 0
+#define VR_GAMECOM_X 0
+#define VR_VSMILE_X 0
+#define VR_MACONDO_X 0
+#define VR_MOVE_X 0
+#define VR_MOVE_LONG_X 0
+#define VR_FIRE_SHOOT_X 0
+#define VR_DONT_X 0
+#define VR_DO_NOT_X 0
+#define VR_FIRE_START_X 0
+#define VR_FIRE_START_LONG_X 0
+#endif
 
 int score = 0;
 int lives = 3;
@@ -13,59 +101,59 @@ ENTITY Ship {
 
     ON_UPDATE {
         if (state == 0) {
-            draw_text("VECTOR ROCKS", 108, 36);
+            draw_text("VECTOR ROCKS", VR_TITLE_X, VR_TITLE_Y);
 #if MACONDO_VECTREX
-            draw_text("VECTREX", 140, 58);
+            draw_text("VECTREX", VR_VECTREX_X, VR_SUBTITLE_Y);
 #elif MACONDO_INTV
-            draw_text("INTELLIVISION", 100, 58);
+            draw_text("INTELLIVISION", VR_INTV_X, VR_SUBTITLE_Y);
 #elif MACONDO_ATARI2600
-            draw_text("ATARI 2600", 120, 58);
+            draw_text("ATARI 2600", VR_ATARI_X, VR_SUBTITLE_Y);
 #elif MACONDO_GAMECOM
-            draw_text("GAME.COM", 126, 58);
+            draw_text("GAME.COM", VR_GAMECOM_X, VR_SUBTITLE_Y);
 #elif MACONDO_VSMILE
-            draw_text("V.SMILE", 132, 58);
+            draw_text("V.SMILE", VR_VSMILE_X, VR_SUBTITLE_Y);
 #else
-            draw_text("MACONDO", 132, 58);
+            draw_text("MACONDO", VR_MACONDO_X, VR_SUBTITLE_Y);
 #endif
 #if MACONDO_INTV
-            draw_text("MOVE LEFT RIGHT", 74, 96);
+            draw_text("MOVE LEFT RIGHT", VR_MOVE_X, VR_HELP_Y1);
 #else
-            draw_text("LEFT RIGHT TO MOVE", 74, 96);
+            draw_text("LEFT RIGHT TO MOVE", VR_MOVE_LONG_X, VR_HELP_Y1);
 #endif
-            draw_text("FIRE TO SHOOT", 104, 116);
+            draw_text("FIRE TO SHOOT", VR_FIRE_SHOOT_X, VR_HELP_Y2);
 #if MACONDO_INTV
-            draw_text("DONT LET ROCKS LAND", 8, 140);
-            draw_text("FIRE TO START", 76, 180);
+            draw_text("DONT LET ROCKS LAND", VR_DONT_X, VR_HELP_Y3);
+            draw_text("FIRE TO START", VR_FIRE_START_X, VR_PROMPT_Y);
 #else
-            draw_text("DO NOT LET ROCKS LAND", 58, 140);
-            draw_text("PRESS FIRE TO START", 76, 180);
+            draw_text("DO NOT LET ROCKS LAND", VR_DO_NOT_X, VR_HELP_Y3);
+            draw_text("PRESS FIRE TO START", VR_FIRE_START_LONG_X, VR_PROMPT_Y);
 #endif
             if (key_pressed(BUTTON_A)) {
                 state = 1;
                 score = 0;
                 lives = 3;
-                spawn(Rock, 160, 24);
+                spawn(Rock, VR_CENTER_X, VR_ROCK_START_Y);
             }
         }
 
         if (state == 1) {
-            draw_var(score, 10, 10);
-            draw_var(lives, 286, 10);
+            draw_var(score, VR_HUD_SCORE_X, VR_HUD_SCORE_Y);
+            draw_var(lives, VR_HUD_LIVES_X, VR_HUD_LIVES_Y);
             if (key_down(BUTTON_LEFT)) {
                 x -= 4;
             }
             if (key_down(BUTTON_RIGHT)) {
                 x += 4;
             }
-            if (x < 16) {
-                x = 16;
+            if (x < VR_MIN_X) {
+                x = VR_MIN_X;
             }
-            if (x > 304) {
-                x = 304;
+            if (x > VR_MAX_X) {
+                x = VR_MAX_X;
             }
             if (key_pressed(BUTTON_A)) {
 #if !MACONDO_ATARI2600
-                spawn(Bullet, x, y - 14);
+                spawn(Bullet, x, y - VR_BULLET_OFFSET);
 #endif
                 play_sound(1);
             }
@@ -75,9 +163,9 @@ ENTITY Ship {
         }
 
         if (state == 2) {
-            draw_text("GAME OVER", 122, 90);
-            draw_var(score, 158, 120);
-            draw_text("PRESS FIRE", 120, 160);
+            draw_text("GAME OVER", VR_OVER_X, VR_OVER_Y);
+            draw_var(score, VR_SCORE_X, VR_SCORE_Y);
+            draw_text("PRESS FIRE", VR_PRESS_X, VR_PRESS_Y);
             if (key_pressed(BUTTON_A)) {
                 state = 1;
                 score = 0;
@@ -86,9 +174,9 @@ ENTITY Ship {
 #if !MACONDO_ATARI2600
                 destroy_entities(Bullet);
 #endif
-                x = 160;
-                y = 210;
-                spawn(Rock, 160, 24);
+                x = VR_CENTER_X;
+                y = VR_SHIP_Y;
+                spawn(Rock, VR_CENTER_X, VR_ROCK_START_Y);
             }
         }
     }
@@ -102,13 +190,13 @@ ENTITY Bullet {
 
     ON_UPDATE {
         y -= 7;
-        if (y < 6) {
+        if (y < VR_BULLET_TOP_Y) {
             destroy();
         }
         if (collision(Rock)) {
             destroy_entities(Rock);
             score += 1;
-            spawn(Rock, 160, 24);
+            spawn(Rock, VR_CENTER_X, VR_ROCK_START_Y);
             destroy();
         }
     }
@@ -124,13 +212,13 @@ ENTITY Rock {
     ON_UPDATE {
         if (state == 1) {
             y = y + v0;
-            if (y > 236) {
+            if (y > VR_ROCK_BOTTOM_Y) {
                 lives -= 1;
                 if (lives <= 0) {
                     state = 2;
                 }
                 if (lives > 0) {
-                    spawn(Rock, 160, 24);
+                    spawn(Rock, VR_CENTER_X, VR_ROCK_START_Y);
                 }
                 destroy();
             }
@@ -139,5 +227,5 @@ ENTITY Rock {
 }
 
 WORLD {
-    spawn(Ship, 160, 210);
+    spawn(Ship, VR_CENTER_X, VR_SHIP_Y);
 }

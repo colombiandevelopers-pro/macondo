@@ -1,8 +1,94 @@
+#include "../../common/platform_caps.maco"
 // Nano Catch - shared demo for the Macondo Nano console ports.
 //
 // One .maco source runs on Vectrex, Intellivision and Atari 2600. The game
-// uses only the Nano instruction subset: movement, spawning, collision,
-// text and randomness. The title screen explains the controls in-game.
+// uses only the Nano instruction subset: movement, spawning, collision, text
+// and randomness. The title screen explains the controls in-game.
+
+// Literal coordinates for the 320x240 Nano script view (chosen with #if so the
+// generated Nano code contains no multiply/divide expressions).
+#if MACO_UI_W >= 320 && MACO_UI_H >= 240
+#define NC_TITLE_X 120
+#define NC_TITLE_Y 36
+#define NC_SUBTITLE_Y 58
+#define NC_HELP_Y1 92
+#define NC_HELP_Y2 112
+#define NC_PROMPT_Y 168
+#define NC_OVER_X 124
+#define NC_OVER_Y 76
+#define NC_SCORE_X 156
+#define NC_SCORE_Y 108
+#define NC_BEST_Y 130
+#define NC_PRESS_X 120
+#define NC_PRESS_Y 158
+#define NC_HUD_SCORE_X 10
+#define NC_HUD_SCORE_Y 10
+#define NC_HUD_LIVES_X 286
+#define NC_HUD_LIVES_Y 10
+#define NC_CENTER_X 160
+#define NC_CATCHER_Y 210
+#define NC_DOT_START_Y 16
+#define NC_MAX_X 304
+#define NC_MIN_X 16
+#define NC_DOT_BOTTOM_Y 236
+#define NC_SPAWN_MIN_X 20
+#define NC_SPAWN_MAX_X 300
+#else
+#define NC_TITLE_X 0
+#define NC_TITLE_Y 0
+#define NC_SUBTITLE_Y 8
+#define NC_HELP_Y1 16
+#define NC_HELP_Y2 24
+#define NC_PROMPT_Y 24
+#define NC_OVER_X 0
+#define NC_OVER_Y 0
+#define NC_SCORE_X 0
+#define NC_SCORE_Y 8
+#define NC_BEST_Y 16
+#define NC_PRESS_X 0
+#define NC_PRESS_Y 24
+#define NC_HUD_SCORE_X 0
+#define NC_HUD_SCORE_Y 0
+#define NC_HUD_LIVES_X 24
+#define NC_HUD_LIVES_Y 0
+#define NC_CENTER_X 16
+#define NC_CATCHER_Y 16
+#define NC_DOT_START_Y 0
+#define NC_MAX_X 16
+#define NC_MIN_X 0
+#define NC_DOT_BOTTOM_Y 16
+#define NC_SPAWN_MIN_X 0
+#define NC_SPAWN_MAX_X 16
+#endif
+
+// Centered X positions for the 320x240 variants of every label.
+#if MACO_UI_W >= 320
+#define NC_VECTREX_X 132
+#define NC_INTV_X 108
+#define NC_ATARI_X 120
+#define NC_GAMECOM_X 128
+#define NC_VSMILE_X 132
+#define NC_MACONDO_X 132
+#define NC_MOVE_X 100
+#define NC_CATCH_DOTS_X 104
+#define NC_FIRE_START_X 108
+#define NC_MOVE_LONG_X 84
+#define NC_CATCH_LONG_X 72
+#define NC_FIRE_LONG_X 84
+#else
+#define NC_VECTREX_X 0
+#define NC_INTV_X 0
+#define NC_ATARI_X 0
+#define NC_GAMECOM_X 0
+#define NC_VSMILE_X 0
+#define NC_MACONDO_X 0
+#define NC_MOVE_X 0
+#define NC_CATCH_DOTS_X 0
+#define NC_FIRE_START_X 0
+#define NC_MOVE_LONG_X 0
+#define NC_CATCH_LONG_X 0
+#define NC_FIRE_LONG_X 0
+#endif
 
 int score = 0;
 int lives = 3;
@@ -21,52 +107,52 @@ ENTITY Catcher {
         if (key_down(BUTTON_RIGHT)) {
             x += 4;
         }
-        if (x < 16) {
-            x = 16;
+        if (x < NC_MIN_X) {
+            x = NC_MIN_X;
         }
-        if (x > 304) {
-            x = 304;
+        if (x > NC_MAX_X) {
+            x = NC_MAX_X;
         }
 
         if (state == 0) {
-            draw_text("NANO CATCH", 110, 36);
+            draw_text("NANO CATCH", NC_TITLE_X, NC_TITLE_Y);
 #if MACONDO_VECTREX
-            draw_text("VECTREX", 140, 58);
+            draw_text("VECTREX", NC_VECTREX_X, NC_SUBTITLE_Y);
 #elif MACONDO_INTV
-            draw_text("INTELLIVISION", 100, 58);
+            draw_text("INTELLIVISION", NC_INTV_X, NC_SUBTITLE_Y);
 #elif MACONDO_ATARI2600
-            draw_text("ATARI 2600", 120, 58);
+            draw_text("ATARI 2600", NC_ATARI_X, NC_SUBTITLE_Y);
 #elif MACONDO_GAMECOM
-            draw_text("GAME.COM", 126, 58);
+            draw_text("GAME.COM", NC_GAMECOM_X, NC_SUBTITLE_Y);
 #elif MACONDO_VSMILE
-            draw_text("V.SMILE", 132, 58);
+            draw_text("V.SMILE", NC_VSMILE_X, NC_SUBTITLE_Y);
 #else
-            draw_text("MACONDO", 132, 58);
+            draw_text("MACONDO", NC_MACONDO_X, NC_SUBTITLE_Y);
 #endif
 #if MACONDO_INTV
-            draw_text("MOVE LEFT RIGHT", 66, 92);
-            draw_text("CATCH THE DOTS", 76, 112);
-            draw_text("FIRE TO START", 76, 168);
+            draw_text("MOVE LEFT RIGHT", NC_MOVE_X, NC_HELP_Y1);
+            draw_text("CATCH THE DOTS", NC_CATCH_DOTS_X, NC_HELP_Y2);
+            draw_text("FIRE TO START", NC_FIRE_START_X, NC_PROMPT_Y);
 #elif MACONDO_GAMECOM
-            draw_text("MOVE LEFT RIGHT", 66, 92);
-            draw_text("CATCH THE DOTS", 76, 112);
-            draw_text("FIRE TO START", 76, 168);
+            draw_text("MOVE LEFT RIGHT", NC_MOVE_X, NC_HELP_Y1);
+            draw_text("CATCH THE DOTS", NC_CATCH_DOTS_X, NC_HELP_Y2);
+            draw_text("FIRE TO START", NC_FIRE_START_X, NC_PROMPT_Y);
 #else
-            draw_text("MOVE LEFT AND RIGHT", 66, 92);
-            draw_text("CATCH THE FALLING DOTS", 44, 112);
-            draw_text("PRESS FIRE TO START", 76, 168);
+            draw_text("MOVE LEFT AND RIGHT", NC_MOVE_LONG_X, NC_HELP_Y1);
+            draw_text("CATCH THE FALLING DOTS", NC_CATCH_LONG_X, NC_HELP_Y2);
+            draw_text("PRESS FIRE TO START", NC_FIRE_LONG_X, NC_PROMPT_Y);
 #endif
             if (key_pressed(BUTTON_A)) {
                 state = 1;
                 score = 0;
                 lives = 3;
-                spawn(Dot, 160, 16);
+                spawn(Dot, NC_CENTER_X, NC_DOT_START_Y);
             }
         }
 
         if (state == 1) {
-            draw_var(score, 10, 10);
-            draw_var(lives, 286, 10);
+            draw_var(score, NC_HUD_SCORE_X, NC_HUD_SCORE_Y);
+            draw_var(lives, NC_HUD_LIVES_X, NC_HUD_LIVES_Y);
             if (collision(Dot)) {
                 destroy_entities(Dot);
                 score += 1;
@@ -74,22 +160,22 @@ ENTITY Catcher {
                     best = score;
                 }
                 play_sound(1);
-                v1 = random(20, 300);
-                spawn(Dot, v1, 16);
+                v1 = random(NC_SPAWN_MIN_X, NC_SPAWN_MAX_X);
+                spawn(Dot, v1, NC_DOT_START_Y);
             }
         }
 
         if (state == 2) {
-            draw_text("GAME OVER", 122, 76);
-            draw_var(score, 158, 108);
-            draw_var(best, 158, 130);
-            draw_text("PRESS FIRE", 120, 158);
+            draw_text("GAME OVER", NC_OVER_X, NC_OVER_Y);
+            draw_var(score, NC_SCORE_X, NC_SCORE_Y);
+            draw_var(best, NC_SCORE_X, NC_BEST_Y);
+            draw_text("PRESS FIRE", NC_PRESS_X, NC_PRESS_Y);
             if (key_pressed(BUTTON_A)) {
                 state = 1;
                 score = 0;
                 lives = 3;
                 destroy_entities(Dot);
-                spawn(Dot, 160, 16);
+                spawn(Dot, NC_CENTER_X, NC_DOT_START_Y);
             }
         }
     }
@@ -104,14 +190,14 @@ ENTITY Dot {
     ON_UPDATE {
         if (state == 1) {
             y = y + v0;
-            if (y > 236) {
+            if (y > NC_DOT_BOTTOM_Y) {
                 lives -= 1;
                 if (lives <= 0) {
                     state = 2;
                 }
                 if (lives > 0) {
-                    v1 = random(20, 300);
-                    spawn(Dot, v1, 16);
+                    v1 = random(NC_SPAWN_MIN_X, NC_SPAWN_MAX_X);
+                    spawn(Dot, v1, NC_DOT_START_Y);
                 }
                 destroy();
             }
@@ -120,5 +206,5 @@ ENTITY Dot {
 }
 
 WORLD {
-    spawn(Catcher, 160, 210);
+    spawn(Catcher, NC_CENTER_X, NC_CATCHER_Y);
 }

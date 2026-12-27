@@ -91,10 +91,12 @@
 #define BLOCK_LEDGE       7
 
 // ---- Platform Geometry, Coordinate Offsets & Hardware Budgets --------------
+// Logical viewport comes from the shared responsive macros; the branches
+// below keep the per-platform playfield, map offsets and overlay policy.
+#define VIEW_W MACO_UI_W
+#define VIEW_H MACO_UI_H
 #if MACONDO_GB || MACONDO_GBC || MACONDO_GG
 // Game Boy / GBC / Game Gear: 160x144, 20x18 virtual text grid (320x240 units).
-#define VIEW_W            160
-#define VIEW_H            144
 #define CAM_Y             96
 #define ENGINE_CENTER_X   80
 #define VISIBLE_FLOORS    3
@@ -114,24 +116,8 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  1
 #define CAM_FX_Y          shake_y
-#define TXT_W             320
-#define TXT_CW            16
-#define LINE_H            16
-#define TX_TITLE          64
-#define TX_MID            96
-#define TX_VAL            224
-#define TX_HINT           16
-#define TX_PROMPT         80
-#define TY_1              40
-#define TY_2              72
-#define TY_3              104
-#define TY_4              144
-#define TY_5              176
-#define TY_6              208
 #elif MACONDO_NGPC
 // Neo Geo Pocket Color: 160x152, raw 8x8 text grid.
-#define VIEW_W            160
-#define VIEW_H            152
 #define CAM_Y             88
 #define ENGINE_CENTER_X   80
 #define VISIBLE_FLOORS    3
@@ -151,24 +137,8 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  1
 #define CAM_FX_Y          shake_y
-#define TXT_W             160
-#define TXT_CW            8
-#define LINE_H            8
-#define TX_TITLE          32
-#define TX_MID            40
-#define TX_VAL            104
-#define TX_HINT           8
-#define TX_PROMPT         36
-#define TY_1              24
-#define TY_2              44
-#define TY_3              64
-#define TY_4              88
-#define TY_5              104
-#define TY_6              124
 #elif MACONDO_SMS || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX
 // Master System, SG-1000, ColecoVision, MSX: 256x192, raw 8x8 text grid.
-#define VIEW_W            256
-#define VIEW_H            192
 #define CAM_Y             48
 #define ENGINE_CENTER_X   128
 #define VISIBLE_FLOORS    4
@@ -188,24 +158,8 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  1
 #define CAM_FX_Y          shake_y
-#define TXT_W             256
-#define TXT_CW            8
-#define LINE_H            8
-#define TX_TITLE          76
-#define TX_MID            88
-#define TX_VAL            160
-#define TX_HINT           52
-#define TX_PROMPT         84
-#define TY_1              32
-#define TY_2              48
-#define TY_3              64
-#define TY_4              88
-#define TY_5              104
-#define TY_6              136
 #elif MACONDO_NES
 // NES: 256x240, tile overlay floors, raw 8x8 text grid.
-#define VIEW_W            256
-#define VIEW_H            240
 #define CAM_Y             0
 #define ENGINE_CENTER_X   128
 #define VISIBLE_FLOORS    5
@@ -225,24 +179,8 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  1
 #define CAM_FX_Y          shake_y
-#define TXT_W             256
-#define TXT_CW            8
-#define LINE_H            8
-#define TX_TITLE          76
-#define TX_MID            88
-#define TX_VAL            160
-#define TX_HINT           52
-#define TX_PROMPT         84
-#define TY_1              80
-#define TY_2              96
-#define TY_3              112
-#define TY_4              136
-#define TY_5              152
-#define TY_6              176
 #elif MACONDO_PCE
 // PC Engine: 256x224, Tiled backdrop + block sprites, 32x28 virtual text grid.
-#define VIEW_W            256
-#define VIEW_H            224
 #define CAM_Y             16
 #define ENGINE_CENTER_X   128
 #define VISIBLE_FLOORS    3
@@ -262,25 +200,9 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  0
 #define CAM_FX_Y          (cam_scroll_y + shake_y)
-#define TXT_W             320
-#define TXT_CW            8
-#define LINE_H            8
-#define TX_TITLE          91
-#define TX_MID            111
-#define TX_VAL            191
-#define TX_HINT           61
-#define TX_PROMPT         101
-#define TY_1              90
-#define TY_2              107
-#define TY_3              124
-#define TY_4              150
-#define TY_5              167
-#define TY_6              193
 #elif MACONDO_GBA
 // GBA 240x160: full-speed hardware Tiled backdrop over a 240px-wide 15-row map.
 // ENGINE_CENTER_X is the view centre so the fixed backdrop never scrolls.
-#define VIEW_W            240
-#define VIEW_H            160
 #define CAM_Y             80
 #define ENGINE_CENTER_X   120
 #define VISIBLE_FLOORS    3
@@ -300,24 +222,8 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  0
 #define CAM_FX_Y          (cam_scroll_y + shake_y)
-#define TXT_W             320
-#define TXT_CW            8
-#define LINE_H            8
-#define TX_TITLE          96
-#define TX_MID            118
-#define TX_VAL            214
-#define TX_HINT           54
-#define TX_PROMPT         107
-#define TY_1              60
-#define TY_2              84
-#define TY_3              108
-#define TY_4              132
-#define TY_5              192
-#define TY_6              216
 #elif MACONDO_GENESIS
 // Genesis 320x224: 20x15 Tiled backdrop (320x240 world, CAM_Y=16 bottom-aligns view).
-#define VIEW_W            320
-#define VIEW_H            224
 #define CAM_Y             16
 #define ENGINE_CENTER_X   160
 #define VISIBLE_FLOORS    4
@@ -337,24 +243,8 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  0
 #define CAM_FX_Y          (cam_scroll_y + shake_y)
-#define TXT_W             320
-#define TXT_CW            8
-#define LINE_H            8
-#define TX_TITLE          112
-#define TX_MID            128
-#define TX_VAL            208
-#define TX_HINT           88
-#define TX_PROMPT         120
-#define TY_1              48
-#define TY_2              80
-#define TY_3              104
-#define TY_4              144
-#define TY_5              160
-#define TY_6              192
 #elif MACONDO_PS1 || MACONDO_SATURN || MACONDO_JAGUAR
 // PlayStation / Saturn / Jaguar: 320x240, 40x30 raw 8x8 text grid, 16-col playfield.
-#define VIEW_W            320
-#define VIEW_H            240
 #define CAM_Y             0
 #define ENGINE_CENTER_X   160
 #define VISIBLE_FLOORS    4
@@ -374,24 +264,8 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  0
 #define CAM_FX_Y          (cam_scroll_y + shake_y)
-#define TXT_W             320
-#define TXT_CW            8
-#define LINE_H            8
-#define TX_TITLE          112
-#define TX_MID            112
-#define TX_VAL            184
-#define TX_HINT           80
-#define TX_PROMPT         116
-#define TY_1              36
-#define TY_2              64
-#define TY_3              88
-#define TY_4              120
-#define TY_5              180
-#define TY_6              208
 #elif MACONDO_SNES
 // SNES native 256x224 1:1 full-width level (snes_unscaled): 12*16 = 192px playfield.
-#define VIEW_W            256
-#define VIEW_H            224
 #define CAM_Y             0
 #define ENGINE_CENTER_X   128
 #define VISIBLE_FLOORS    4
@@ -411,24 +285,8 @@
 #define ENT_Y_FIX         8
 #define USE_TILE_OVERLAY  0
 #define CAM_FX_Y          (cam_scroll_y + shake_y)
-#define TXT_W             256
-#define TXT_CW            8
-#define LINE_H            8
-#define TX_TITLE          80
-#define TX_MID            96
-#define TX_VAL            176
-#define TX_HINT           48
-#define TX_PROMPT         80
-#define TY_1              40
-#define TY_2              72
-#define TY_3              104
-#define TY_4              136
-#define TY_5              152
-#define TY_6              184
 #else
 // Desktop (256x240 authentic NES resolution: 32px left wall + 192px 12-col playfield + 32px right wall)
-#define VIEW_W            256
-#define VIEW_H            240
 #define CAM_Y             0
 #define ENGINE_CENTER_X   160
 #define VISIBLE_FLOORS    5
@@ -448,20 +306,115 @@
 #define ENT_Y_FIX         0
 #define USE_TILE_OVERLAY  0
 #define CAM_FX_Y          (cam_scroll_y + shake_y)
-#define TXT_W             256
-#define TXT_CW            6
-#define LINE_H            12
-#define TX_TITLE          92
-#define TX_MID            92
-#define TX_VAL            152
-#define TX_HINT           64
-#define TX_PROMPT         95
-#define TY_1              44
-#define TY_2              68
-#define TY_3              92
-#define TY_4              142
-#define TY_5              158
-#define TY_6              186
+#endif
+
+// ---- Responsive text and HUD layout (derived from MACO_UI_*) ---------------
+#define TXT_W MACO_UI_W
+#define TXT_CW MACO_UI_CHAR_W
+#define LINE_H MACO_UI_CHAR_H
+
+#if MACO_UI_W < 128 || MACO_UI_H < 56
+#define FROST_ULTRA_UI 1
+#define HUD_SC_X 0
+#define HUD_SC_VX MACO_UI_CHAR_W
+#define HUD_SC_Y MACO_UI_HUD_Y0
+#define HUD_LV_X 0
+#define HUD_LV_VX MACO_UI_CHAR_W
+#define HUD_LV_Y MACO_UI_HUD_Y1
+#define HUD_MT_X 0
+#define HUD_MT_VX MACO_UI_CHAR_W
+#define HUD_MT_Y MACO_UI_HUD_Y0
+#define HUD_FL_X 0
+#define HUD_FL_VX MACO_UI_CHAR_W
+#define HUD_FL_Y MACO_UI_HUD_Y1
+#define TY_1 MACO_UI_HUD_Y0
+#define TY_2 MACO_UI_HUD_Y1
+#define TY_3 MACO_UI_HUD_Y1
+#define TY_4 MACO_UI_HUD_Y1
+#define TY_5 MACO_UI_HUD_Y1
+#define TY_6 MACO_UI_PROMPT_Y
+#define TX_TITLE 0
+#define TX_CLEAR 0
+#define TX_PROMPT 0
+#else
+#define FROST_ULTRA_UI 0
+// Six title/menu rows and a bottom prompt.
+#define TY_1 MACO_UI_CONTENT_Y
+#define TY_2 (TY_1 + MACO_UI_HUD_STEP)
+#define TY_3 (TY_2 + MACO_UI_HUD_STEP)
+#define TY_4 (TY_3 + MACO_UI_HUD_STEP)
+#define TY_5 (TY_4 + MACO_UI_HUD_STEP)
+#define TY_6 MACO_UI_PROMPT_Y
+// Centred X anchors (text lengths in MACO_UI_CHAR_W cells).
+#define TX_TITLE ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+#define TX_MALLET ((MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2)
+#define TX_CLEAR ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+#define TX_CONDOR ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+#define TX_NOBONUS ((MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2)
+#define TX_NEXT ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+#define TX_GAMEOVER ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#define TX_PROMPT ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#define TX_HINT_FULL ((MACO_UI_W - 19 * MACO_UI_CHAR_W) / 2)
+#define TX_HINT_SHORT ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#define TX_TOP_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#define TX_TOP_VX (TX_TOP_X + 5 * MACO_UI_CHAR_W)
+#define TX_MTN_X ((MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2)
+#define TX_MTN_VX (TX_MTN_X + 9 * MACO_UI_CHAR_W)
+#define TX_VEG_X ((MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2)
+#define TX_VEG_VX (TX_VEG_X + 8 * MACO_UI_CHAR_W)
+#define TX_SCORE_X ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+#define TX_SCORE_VX (TX_SCORE_X + 6 * MACO_UI_CHAR_W)
+#define TX_VAL_CENTER ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#endif
+
+// HUD rows: compact/roomy layouts pack SC/MT/FL/LV and bonus SC/TIME/VEG
+// using the safe width, falling back to two HUD rows on 20-column screens.
+#if FROST_ULTRA_UI
+// Ultra-tiny HUD only uses the minimal score/lives macros above.
+#elif MACO_UI_SAFE_W >= 21 * MACO_UI_CHAR_W
+#define HUD_SC_X MACO_UI_SAFE_X
+#define HUD_SC_VX (HUD_SC_X + 2 * MACO_UI_CHAR_W)
+#define HUD_MT_X (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define HUD_MT_VX (HUD_MT_X + 2 * MACO_UI_CHAR_W)
+#define HUD_FL_X (MACO_UI_SAFE_X + 13 * MACO_UI_CHAR_W)
+#define HUD_FL_VX (HUD_FL_X + 2 * MACO_UI_CHAR_W)
+#define HUD_LV_X (MACO_UI_SAFE_X + 18 * MACO_UI_CHAR_W)
+#define HUD_LV_VX (HUD_LV_X + 2 * MACO_UI_CHAR_W)
+#define HUD_SC_Y MACO_UI_HUD_Y0
+#define HUD_MT_Y MACO_UI_HUD_Y0
+#define HUD_FL_Y MACO_UI_HUD_Y0
+#define HUD_LV_Y MACO_UI_HUD_Y0
+#define BONUS_SC_X MACO_UI_SAFE_X
+#define BONUS_SC_VX (BONUS_SC_X + 2 * MACO_UI_CHAR_W)
+#define BONUS_TIME_X (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define BONUS_TIME_VX (BONUS_TIME_X + 4 * MACO_UI_CHAR_W)
+#define BONUS_VEG_X (MACO_UI_SAFE_X + 16 * MACO_UI_CHAR_W)
+#define BONUS_VEG_VX (BONUS_VEG_X + 3 * MACO_UI_CHAR_W)
+#define BONUS_SC_Y MACO_UI_HUD_Y0
+#define BONUS_TIME_Y MACO_UI_HUD_Y0
+#define BONUS_VEG_Y MACO_UI_HUD_Y0
+#else
+#define HUD_SC_X MACO_UI_SAFE_X
+#define HUD_SC_VX (HUD_SC_X + 2 * MACO_UI_CHAR_W)
+#define HUD_MT_X (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define HUD_MT_VX (HUD_MT_X + 2 * MACO_UI_CHAR_W)
+#define HUD_FL_X MACO_UI_SAFE_X
+#define HUD_FL_VX (HUD_FL_X + 2 * MACO_UI_CHAR_W)
+#define HUD_LV_X (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define HUD_LV_VX (HUD_LV_X + 2 * MACO_UI_CHAR_W)
+#define HUD_SC_Y MACO_UI_HUD_Y0
+#define HUD_MT_Y MACO_UI_HUD_Y0
+#define HUD_FL_Y MACO_UI_HUD_Y1
+#define HUD_LV_Y MACO_UI_HUD_Y1
+#define BONUS_SC_X MACO_UI_SAFE_X
+#define BONUS_SC_VX (BONUS_SC_X + 2 * MACO_UI_CHAR_W)
+#define BONUS_TIME_X (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define BONUS_TIME_VX (BONUS_TIME_X + 4 * MACO_UI_CHAR_W)
+#define BONUS_VEG_X MACO_UI_SAFE_X
+#define BONUS_VEG_VX (BONUS_VEG_X + 3 * MACO_UI_CHAR_W)
+#define BONUS_SC_Y MACO_UI_HUD_Y0
+#define BONUS_TIME_Y MACO_UI_HUD_Y0
+#define BONUS_VEG_Y MACO_UI_HUD_Y1
 #endif
 
 // ---- Shared Ice Climber Gameplay Constants ---------------------------------

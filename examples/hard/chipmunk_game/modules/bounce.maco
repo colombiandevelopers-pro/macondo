@@ -3,5 +3,5 @@ if (screen == 1) {
     if (reset_scene == 1) {
         #include "spawn_bodies.maco"
     }
-    draw_text("BOUNCE / DIFFERENT MASSES", 8, 36);
+    draw_text("BOUNCE / DIFFERENT MASSES", (MACO_UI_W - 25 * MACO_UI_CHAR_W) / 2, MACO_UI_ROW2 + MACO_UI_MARGIN_Y / 2);
 }

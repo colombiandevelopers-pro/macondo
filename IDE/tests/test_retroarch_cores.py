@@ -63,6 +63,13 @@ class RetroArchCatalogTests(unittest.TestCase):
         self.assertIn("fbalpha2012_neogeo_libretro.dll", files)
         self.assertNotIn("fbalpha2012_cps1_libretro.dll", files)
 
+    def test_loopy_matches_gloopy_metadata(self):
+        self.core("gloopy", "loopy", "bin|loopy", "Casio - Loopy (Gloopy)")
+        catalog = self.build()
+        files = [record["file"] for record in catalog["ports"]["loopy"]["cores"]]
+        self.assertIn("gloopy_libretro.dll", files)
+        self.assertEqual(catalog["ports"]["loopy"]["default"], "gloopy_libretro.dll")
+
     def test_ps2_prefers_pcee2_for_elf_homebrew(self):
         self.core("pcsx2", "playstation2", "elf|iso", "Sony - PlayStation 2 (LRPS2)")
         self.core("pcee2", "playstation2", "iso|elf", "Sony - PlayStation 2 (PCEE2)")

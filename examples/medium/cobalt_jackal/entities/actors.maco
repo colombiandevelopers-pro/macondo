@@ -149,44 +149,88 @@ ENTITY Player {
             call(player_render_layer);
         }
         if (game_state == GAME_OVER) {
-            draw_text("GAME OVER", (VIEW_W - 80) / 2, (VIEW_H / 2) - 16);
-            draw_text("PRESS FIRE", (VIEW_W - 80) / 2, (VIEW_H / 2) + 8);
+            // End screens: centre text by character count and shorten on tiny
+            // viewports so the coordinates never go negative.
+#if MACO_UI_W >= 9 * MACO_UI_CHAR_W
+            draw_text("GAME OVER", (VIEW_W - 9 * MACO_UI_CHAR_W) / 2, CJ_END_TITLE_Y);
+#elif MACO_UI_W >= 4 * MACO_UI_CHAR_W
+            draw_text("OVER", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, CJ_END_TITLE_Y);
+#else
+            draw_text("END", (VIEW_W - 3 * MACO_UI_CHAR_W) / 2, CJ_END_TITLE_Y);
+#endif
+#if MACO_UI_W >= 10 * MACO_UI_CHAR_W
+            draw_text("PRESS FIRE", (VIEW_W - 10 * MACO_UI_CHAR_W) / 2, CJ_END_PROMPT_Y);
+#elif MACO_UI_W >= 4 * MACO_UI_CHAR_W
+            draw_text("FIRE", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, CJ_END_PROMPT_Y);
+#else
+            draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, CJ_END_PROMPT_Y);
+#endif
         } else {
             if (game_state == GAME_CLEAR) {
-                draw_text("MISSION CLEAR", (VIEW_W - 104) / 2, (VIEW_H / 2) - 16);
-                draw_text("PRESS FIRE", (VIEW_W - 80) / 2, (VIEW_H / 2) + 8);
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W
+                draw_text("MISSION CLEAR", (VIEW_W - 13 * MACO_UI_CHAR_W) / 2, CJ_END_TITLE_Y);
+#elif MACO_UI_W >= 5 * MACO_UI_CHAR_W
+                draw_text("CLEAR", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, CJ_END_TITLE_Y);
+#else
+                draw_text("WIN", (VIEW_W - 3 * MACO_UI_CHAR_W) / 2, CJ_END_TITLE_Y);
+#endif
+#if MACO_UI_W >= 10 * MACO_UI_CHAR_W
+                draw_text("PRESS FIRE", (VIEW_W - 10 * MACO_UI_CHAR_W) / 2, CJ_END_PROMPT_Y);
+#elif MACO_UI_W >= 4 * MACO_UI_CHAR_W
+                draw_text("FIRE", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, CJ_END_PROMPT_Y);
+#else
+                draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, CJ_END_PROMPT_Y);
+#endif
             } else {
-#if VIEW_W <= 256
-                // Compact HUD (GB / NGPC / GBA / SMS / PCE / GG): LV 3   PT 000000   WP R
-                draw_text("LV", 4, 2);
-                draw_var(lives, 20, 2);
-                draw_text("PT", 48, 2);
-                draw_var(score, 64, 2);
-                draw_text("WP", 112, 2);
+                // Responsive HUD: full labels on roomy/compact screens, short
+                // labels on narrow ones and lives only on ultra-tiny viewports.
+#if CJ_ULTRA_UI
+                draw_text("L", HUD_LIVES_X, MACO_UI_HUD_Y0);
+                draw_var(lives, HUD_LIVES_VX, MACO_UI_HUD_Y0);
+#elif CJ_HUD_SHORT_LABELS
+                draw_text("L", HUD_LIVES_X, MACO_UI_HUD_Y0);
+                draw_var(lives, HUD_LIVES_VX, MACO_UI_HUD_Y0);
+                draw_text("S", HUD_SCORE_X, MACO_UI_HUD_Y0);
+                draw_var(score, HUD_SCORE_VX, MACO_UI_HUD_Y0);
+                draw_text("W", HUD_WEAPON_X, MACO_UI_HUD_Y0);
                 if (weapon == WEAPON_RIFLE) {
-                    draw_text("R", 128, 2);
+                    draw_text("R", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
                 }
                 if (weapon == WEAPON_SPREAD) {
-                    draw_text("S", 128, 2);
+                    draw_text("S", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
                 }
                 if (weapon == WEAPON_LASER) {
-                    draw_text("L", 128, 2);
+                    draw_text("L", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
+                }
+#elif MACO_UI_COMPACT
+                draw_text("LV", HUD_LIVES_X, MACO_UI_HUD_Y0);
+                draw_var(lives, HUD_LIVES_VX, MACO_UI_HUD_Y0);
+                draw_text("PT", HUD_SCORE_X, MACO_UI_HUD_Y0);
+                draw_var(score, HUD_SCORE_VX, MACO_UI_HUD_Y0);
+                draw_text("WP", HUD_WEAPON_X, MACO_UI_HUD_Y0);
+                if (weapon == WEAPON_RIFLE) {
+                    draw_text("R", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
+                }
+                if (weapon == WEAPON_SPREAD) {
+                    draw_text("S", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
+                }
+                if (weapon == WEAPON_LASER) {
+                    draw_text("L", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
                 }
 #else
-                // Wide HUD (SNES / Genesis / desktop, 320 px): LIVES 3   SCORE 000000   WEAPON R
-                draw_text("LIVES", 8, 4);
-                draw_var(lives, 56, 4);
-                draw_text("SCORE", 96, 4);
-                draw_var(score, 144, 4);
-                draw_text("WEAPON", 208, 4);
+                draw_text("LIVES", HUD_LIVES_X, MACO_UI_HUD_Y0);
+                draw_var(lives, HUD_LIVES_VX, MACO_UI_HUD_Y0);
+                draw_text("SCORE", HUD_SCORE_X, MACO_UI_HUD_Y0);
+                draw_var(score, HUD_SCORE_VX, MACO_UI_HUD_Y0);
+                draw_text("WEAPON", HUD_WEAPON_X, MACO_UI_HUD_Y0);
                 if (weapon == WEAPON_RIFLE) {
-                    draw_text("R", 264, 4);
+                    draw_text("R", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
                 }
                 if (weapon == WEAPON_SPREAD) {
-                    draw_text("S", 264, 4);
+                    draw_text("S", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
                 }
                 if (weapon == WEAPON_LASER) {
-                    draw_text("L", 264, 4);
+                    draw_text("L", HUD_WEAPON_VX, MACO_UI_HUD_Y0);
                 }
 #endif
             }

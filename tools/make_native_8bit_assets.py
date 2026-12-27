@@ -1020,11 +1020,13 @@ class PceBankPacker:
 def nes_boot_nametables(cells, meta_tile, meta_pal):
     """Two adjacent 32x30 nametables and attributes for a camera at x=0."""
     result = []
+    width = len(cells) // 15 if cells else 40
+    cols = width * 2
     for table in range(2):
         for row in range(30):
             for col in range(32):
                 wc = table * 32 + col
-                meta = cells[(row >> 1) * 40 + (wc >> 1)] if wc < 80 else 0
+                meta = cells[(row >> 1) * width + (wc >> 1)] if wc < cols else 0
                 result.append(meta_tile[meta * 4 + (row & 1) * 2 + (wc & 1)])
         for ar in range(8):
             for ac in range(8):
@@ -1032,7 +1034,7 @@ def nes_boot_nametables(cells, meta_tile, meta_pal):
                 for dy in range(2):
                     for dx in range(2):
                         row, wc = ar * 4 + dy * 2, table * 32 + ac * 4 + dx * 2
-                        meta = cells[(row >> 1) * 40 + (wc >> 1)] if row < 30 and wc < 80 else 0
+                        meta = cells[(row >> 1) * width + (wc >> 1)] if row < 30 and wc < cols else 0
                         value |= meta_pal[meta * 4] << (dy * 4 + dx * 2)
                 result.append(value)
     return result
@@ -1075,14 +1077,15 @@ def tiled_layer_wide(path):
 
 def tiled_layer(path, allow_flip=False):
     doc = json.loads(path.read_text(encoding='utf-8'))
-    if (doc.get('width') != 40 or doc.get('height') != 15 or doc.get('tilewidth') != 16
-            or doc.get('tileheight') != 16):
-        raise ValueError(f'native 8-bit maps must be 40x15 cells of 16px: {path}')
+    width = doc.get('width')
+    if (not isinstance(width, int) or width < 1 or width > 255 or doc.get('height') != 15
+            or doc.get('tilewidth') != 16 or doc.get('tileheight') != 16):
+        raise ValueError(f'native 8-bit maps must be 1..255 x 15 cells of 16px: {path}')
     layers = [layer for layer in doc.get('layers', []) if layer.get('type') == 'tilelayer']
     if len(layers) != 1:
         raise ValueError(f'native 8-bit maps need exactly one tile layer: {path}')
-    if len(doc.get('tilesets', [])) != 1 or len(layers[0].get('data', [])) != 600:
-        raise ValueError(f'native maps need one tileset and 600 uncompressed tile cells: {path}')
+    if len(doc.get('tilesets', [])) != 1 or len(layers[0].get('data', [])) != width * 15:
+        raise ValueError(f'native maps need one tileset and {width * 15} uncompressed tile cells: {path}')
     tileset = doc['tilesets'][0]
     first = tileset.get('firstgid', 1)
     solid = set()
@@ -1543,7 +1546,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
     cell_hires = port in ('c64', 'vic20', 'plus4', 'zx', 'apple2', 'oric')
     cell_four = port in ('atari8', 'atari5200')
     cell_flat = port in ('cpc', 'bbc', 'atari7800')
-    if port == 'nes' and maps and tile_png and sky == SKY_DEFAULT:
+    if port not in ('apple2', 'oric') and maps and tile_png and sky in (SKY_DEFAULT, (255, 255, 255)):
         _first_cells, _ = tiled_layer(maps[0], allow_flip=True)
         _sheet = read_pixels(tile_png)
         _sh, _sw = len(_sheet), len(_sheet[0]) if _sheet else 0
@@ -1561,7 +1564,7 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                     for _x in range(_tx, _tx + 16, 2):
                         _px = _sheet[_y][_x]
                         if _px is not None:
-                            _counts[quantize(_px, 'nes')[1]] += 1
+                            _counts[quantize(_px, port)[1]] += 1
                         else:
                             _none_count += 1
         if _counts:
@@ -1660,6 +1663,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             map_cells = [[0] * 600]
         else:
             layers = [tiled_layer(p, allow_flip=(port == 'nes')) for p in maps]
+            map_widths = [len(cells) // 15 for cells, _ in layers]
+            wide_maps = any(w != 40 for w in map_widths)
             solid_ids = layers[0][1]
             if any(solid != solid_ids for _, solid in layers):
                 raise ValueError('native maps must share solid tile properties')
@@ -1681,6 +1686,8 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             wide_maps = any(w != 40 for w in map_widths)
         else:
             layers = [tiled_layer(p, allow_flip=(port == 'nes')) for p in maps]
+            map_widths = [len(cells) // 15 for cells, _ in layers]
+            wide_maps = any(w != 40 for w in map_widths)
         solid_ids = layers[0][1]
         if any(solid != solid_ids for _, solid in layers):
             raise ValueError('native maps must share solid tile properties')
@@ -1692,9 +1699,9 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         used = sorted({c & 0xFF for cells in map_cells for c in cells if c})
         max_tile = max(used, default=0)
         if (port in ('gb', 'gbc', 'nes', 'ngpc', 'ngp', 'sms', 'gg')
-                or (port in ('c64', 'wswan', 'zx', 'gba') and map_overlay)):
-            # Map-overlay targets can patch cells with any tile in the sheet
-            # (map_set), even tiles that do not appear in the base Tiled map.
+                or (port in ('c64', 'wswan', 'zx', 'gba', 'genesis') and map_overlay)):
+            # Map-overlay targets and script maps can address any tile in the
+            # sheet, even tiles that do not appear in the base Tiled map.
             sheet_tiles = columns * (len(image) // 16)
             if sheet_tiles > max_tile:
                 max_tile = sheet_tiles
@@ -2082,9 +2089,10 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                 unique_maps.append(cells)
                 if port != 'nes' and not no_columns:
                     tiles, attrs = [], []
-                    for wc in range(80):
+                    mw = len(cells) // 15 if cells else 40
+                    for wc in range(mw * 2):
                         for wr in range(first_row, 30):
-                            meta = cells[(wr >> 1) * 40 + (wc >> 1)]
+                            meta = cells[(wr >> 1) * mw + (wc >> 1)]
                             q = meta * 4 + (wr & 1) * 2 + (wc & 1)
                             tiles.append(meta_tile[q])
                             attrs.append(meta_pal[q])
@@ -2176,6 +2184,13 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         lines += ['#define MACO_BG_TILE_BYTES 16',
                   f'#define MACO_NES_LEVEL_COUNT {len(level_data)}']
     lines.append(f'#ifndef MACO_MAP_COUNT\n#define MACO_MAP_COUNT {len(map_cells)}\n#endif')
+    if map_widths:
+        if wide_maps:
+            lines.append('#define MACO_WIDE_MAPS 1')
+        if all(w == map_widths[0] for w in map_widths):
+            lines.append(f'#define MACO_MAP_WIDTH {map_widths[0]}')
+        lines.append(f'static const uint8_t maco_map_widths[{len(map_widths)}] = {{'
+                     + ', '.join(str(w) for w in map_widths) + '};')
     if level_data is None and len(bg_tiles) > (256 if port in ('gbc', 'nes', 'c64', 'vic20', 'plus4', 'oric', 'atari8', 'atari5200', 'lynx',
                                                                'zx', 'cpc', 'apple2', 'bbc', 'atari7800', 'svision', 'arduboy', 'pockstat') else 448):
         if port == 'nes':
@@ -2488,11 +2503,12 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
                 lines += ['#ifdef MACO_NES_CODE_BANKING', '#pragma rodata-name(push, "GAMEDATA")', '#endif']
                 lines.append('#define MACO_NES_SOLID_BITS 1')
                 for image_id, cells in enumerate(unique_maps):
-                    rows = max(1, (len(cells) + 39) // 40)
+                    mw = len(cells) // 15 if cells else 40
+                    rows = 15
                     bits = [0] * (rows * 8)
                     for index, cell in enumerate(cells):
                         if meta_solid_values[cell]:
-                            row, col = divmod(index, 40)
+                            row, col = divmod(index, mw)
                             bits[row * 8 + (col >> 3)] |= 1 << (col & 7)
                     lines += c_array('uint8_t', f'maco_solid_bits_{image_id}', bits, per_line=16)
                 if len(unique_maps) == 1:
@@ -2503,10 +2519,6 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         if gb_compact:
             lines.append('#define MACO_GB_COMPACT_MAPS 1')
             lines.append(f'// MACO_GB_MAP_LIST: {",".join(str(i) for i in map_image_ids)}')
-            if wide_maps:
-                lines.append('#define MACO_WIDE_MAPS 1')
-                lines.append(f'static const uint8_t maco_map_widths[{len(map_widths)}] = {{'
-                             + ', '.join(str(w) for w in map_widths) + '};')
             lines.append(f'#define MACO_COL_ROWS {30 - first_row}')
             unpack_lines = []
             for image_id in range(len(unique_maps)):
@@ -2521,10 +2533,6 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
         if compact_maps:
             lines.append('#define MACO_COMPACT_MAPS 1')
             ids = map_image_ids or [0]
-            if wide_maps:
-                lines.append('#define MACO_WIDE_MAPS 1')
-                lines.append(f'static const uint8_t maco_map_widths[{len(map_widths)}] = {{'
-                             + ', '.join(str(w) for w in map_widths) + '};')
             ptr_qual = 'static const uint8_t __far *const' if port == 'wswan' else (
                        'static const __flash uint8_t *const __flash' if port == 'arduboy' else
                        'static const uint8_t *const')
@@ -2546,10 +2554,6 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             else:
                 lines.append('#define maco_unpack_rom()')
         if port == 'ngpc':
-            if wide_maps:
-                lines.append('#define MACO_WIDE_MAPS 1')
-                lines.append(f'static const uint8_t maco_map_widths[{len(map_widths)}] = {{'
-                             + ', '.join(str(w) for w in map_widths) + '};')
             def _emit_ngpc_switch(fname, ret_type, prefix):
                 lines.append(f'static {ret_type} {fname}(uint8_t level) {{')
                 lines.append('    switch (level) {')

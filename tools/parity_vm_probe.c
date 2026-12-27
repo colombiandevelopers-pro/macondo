@@ -64,6 +64,23 @@ uint16_t hal_max_sprites(void) { return 4096; }
 void hal_scroll_start(uint8_t t, uint16_t i, int16_t x, int16_t y) { (void)t; (void)i; (void)x; (void)y; }
 void hal_scroll_stop(void) {}
 void hal_scroll_draw(void) {}
+void hal_set_video_mode(int16_t m) { (void)m; }
+void hal_set_layer_scroll(uint8_t l, int16_t x, int16_t y) { (void)l; (void)x; (void)y; }
+void hal_set_layer_affine(uint8_t l, int16_t sx, int16_t sy, int16_t a, int16_t px, int16_t py) {
+    (void)l; (void)sx; (void)sy; (void)a; (void)px; (void)py;
+}
+void hal_set_hdma_effect(uint8_t e, int16_t p1, int16_t p2) { (void)e; (void)p1; (void)p2; }
+void hal_draw_sprite_ex(uint16_t n, int16_t x, int16_t y, uint8_t f, int16_t sx, int16_t sy,
+                        int16_t a, uint8_t alpha) {
+    (void)n; (void)x; (void)y; (void)f; (void)sx; (void)sy; (void)a; (void)alpha;
+}
+void hal_set_blend(uint8_t m, uint8_t a) { (void)m; (void)a; }
+void hal_set_mosaic(uint8_t l) { (void)l; }
+void hal_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    (void)x1; (void)y1; (void)x2; (void)y2;
+}
+void hal_set_reverb(uint8_t d) { (void)d; }
+void hal_set_audio_pan(int16_t h, int16_t p) { (void)h; (void)p; }
 
 static void dump(FILE* out, int frame) {
     uint16_t i;

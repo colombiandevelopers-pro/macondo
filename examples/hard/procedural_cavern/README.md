@@ -1,100 +1,150 @@
-# Caverna procedural: mapas de tiles por script
+# Caverna procedural: Terraria Lite retro
 
-Ejemplo avanzado de la API de mapas de tiles. En escritorio el juego crea un
-mapa de 64x20 celdas de 16x16 en memoria, lo dibuja con el HAL y consulta su
-colisión. Los puertos 8/16 bits usan dos mapas Tiled equivalentes y la física
-de plataformas compartida.
+Ejemplo avanzado que convierte la caverna procedural en un **clon ligero de
+Terraria** adaptado a escritorio y consolas retro mediante condicionales `#if`
+de Macondo. Incluye **4 biomas**, generación procedural con vetas de mineral y
+túneles subterráneos, **minería direccional**, **construcción de bloques**,
+**mejora de pico**, **combate contra Slimes y Murciélagos**, y guardado de
+récord (`hi_score`).
 
-## Funciones demostradas
+## Biomas (por profundidad / nivel)
 
-| Función | Uso en el juego |
-|---|---|
-| `map_generate(w, h, seed, suelo, muro)` | Cueva procedural determinista por nivel. |
-| `map_enable()` / `map_disable()` | Activa el mapa generado. |
-| `map_width(var)` / `map_height(var)` | HUD y límites de cámara. |
-| `map_get(tx, ty, var)` | Consulta el tile antes de modificarlo. |
-| `map_set(tx, ty, tile)` | Marca monedas recogidas con un tile distinto. |
-| `map_set_solid(tx, ty, flag)` | Excavar con ABAJO elimina la colisión. |
-| `map_event_get(tx, ty, var)` | Detecta monedas, enemigos y la puerta. |
-| `map_event_set(tx, ty, id)` | Coloca un evento de moneda junto al inicio. |
-| `map_event_at(px, py, var)` | Consulta eventos usando píxeles del mundo. |
-| `map_solid_at(px, py, var)` | Comprueba si el héroe está sobre suelo sólido. |
+| Bioma | Superficie / subsuelo | Minerales y rasgos | Enemigos |
+|---|---|---|---|
+| **FOREST** | Césped y tierra | Árboles de madera/hojas, cobre, oro, antorchas | Slime verde, Murciélago |
+| **TUNDRA** | Nieve y hielo | Agujas de cristal, hielo, oro | Slime, Murciélago |
+| **DESERT** | Arena y ladrillo | Pilares en ruinas, antorchas, oro | Slime ígneo, Murciélago |
+| **INFERNO** | Ceniza y roca infernal | Braseros, piedra infernal (hellstone), oro | Slime ígneo, Murciélago |
 
-Los eventos se consumen una sola vez: al tocar la celda se crea la entidad
-correspondiente y se borra el evento. La puerta del extremo derecho genera un
-nuevo nivel con otra semilla.
+Cada nivel termina en un **portal** (`T_PORTAL`) en el extremo derecho que
+avanza al siguiente bioma, cura `+1 HP` y genera un nuevo mundo determinista.
+
+## Enemigos
+
+| Enemigo | Comportamiento | Dónde aparece |
+|---|---|---|
+| **Slime** | Camina por el motor (entidad tipo 1). Variante ígnea en DESERT/INFERNO; +1 HP en TUNDRA. | Todos los biomas; 2 a 3 por mundo (+1 en escritorio) |
+| **Murciélago** | Persigue dentro de 120 px, baja en picada a la altura del héroe y vuelve a su altitud base si el héroe se aleja. | Consolas con más de 8 entidades |
+| **Fantasma** | Lento, atraviesa paredes y es intangible unos 13 frames cada segundo aprox., así que hay que acertar el golpe. | DESERT/INFERNO, con sprites extendidos |
+
+Los enemigos derrotados suman puntos y mineral, y a veces sueltan una moneda.
+Cada golpe de pico empuja al enemigo fuera del alcance (26 px al frente del
+héroe), así que un golpe aplica un solo impacto. El HP de los enemigos sube con
+el nivel y se limita a 6.
+
+## Peligros y progresión
+
+- **INFERNO:** pararse sobre piedra infernal quema (1 HP, con frames de
+  invencibilidad). Cavar hacia abajo te mete en esa capa.
+- **Piedra infernal** requiere el pico de cobre (`pick_tier >= 2`).
+- **Roca madre:** la fila inferior del mapa no se puede picar, así que no se
+  puede caer fuera del mundo.
+- **Bolsas de aire** subterráneas generadas por hash, además del túnel con
+  antorchas en escritorio.
+
+## Mecánicas y optimizaciones retro
+
+- **Tileset de 16 tiles 16×16** (`assets/cave_tiles.png`): césped, tierra,
+  ladrillo, cristal, piedra, cobre, oro, nieve, hielo, arena, ceniza,
+  hellstone, madera, hojas, antorcha y portal. Variantes `assets/gb/` (≤3
+  tonos opacos) y `assets/4c/` (≤3 colores opacos + transparencia para GBC/NGPC).
+- **Caché de dureza de una sola celda** (`mine_tx`, `mine_ty`, `mine_hits`):
+  ocupa solo **6 bytes de RAM** en lugar de un array por cada celda del mapa.
+- **Progresión de pico automática**: `WOOD` → `COPPER` (5 de mineral) →
+  `GOLD` (12 de mineral, rompe cualquier bloque de un golpe y cura `+1 HP`).
+- **Construcción**: minar bloques comunes otorga `blocks` (madera/tierra) para
+  colocar bloques de madera (`T_WOOD`) y cruzar fosos o escalar.
+- **Combate justo**: `atk_timer` activa el golpe del pico con retroceso,
+  los enemigos tienen HP propio, el héroe dispone de *frames* de invencibilidad
+  (`invuln`) con parpadeo y los murciélagos solo persiguen dentro de rango
+  (`abs(dx) < 120`).
+- **Aritmética entera 16-bit**: sin flotantes ni heap; desplazamientos
+  (`>> 4`, `<< 4`) y máscaras (`& 3`, `& 7`, `& 15`), además de `sin()` por
+  LUT entero para el vuelo de los murciélagos y `clamp()` para la cámara.
+- **Presupuesto de entidades y parches**: respeta `MACO_TIGHT_ENTITIES`
+  (`<= 8` entidades en 8 bits omitiendo murciélagos y fantasmas). Cada
+  aparición de enemigos, monedas y drops consulta `free_entities()` y se omite
+  si no quedan ranuras. Las ediciones en consolas con overlay se limitan con
+  `PATCH_LIMIT` (52 de 64 celdas parcheadas).
+- **Mundo generado por frames** (`game_state 3`, pantalla `GENERATING WORLD`):
+  `gen_step()` decora `GEN_COLS` columnas por frame (8 en escritorio, 4 en
+  consola) y al final crea portal, refugio y enemigos. Generar todo en un frame
+  costaba ~28 000 instrucciones en 40×15 y ~60 000 en 64×20. La VM de
+  escritorio corta los eventos de más de 40 000, así que el héroe y los
+  enemigos nunca aparecían. Ahora el pico es ~4 300 por frame, por debajo de la
+  referencia de Genesis (~12 000).
+- **Física nativa opcional (`platform_physics(1)`)**: la VM de escritorio usa
+  la misma física que el núcleo nativo (`maco_core.c`): paredes sólidas a
+  `x ± 6`, techo con cancelación de velocidad, salto y suelo comprobados a
+  `x ± 4`. El resto de ejemplos conservan la física anterior de la VM; los
+  exports nativos ya usan esta física e ignoran la instrucción.
+- **Fosos con fondo**: `map_generate()` deja los fosos vacíos hasta el borde
+  (80 px o más, y el salto alcanza ~55 px). Se rellenan desde la fila 11 con
+  material del bioma, así que miden como máximo 48 px y tienen roca madre.
+- **Menos lecturas de mapa por frame**: los eventos se consultan solo cuando el
+  héroe cambia de celda, la celda apuntada se lee solo si hay acción (o se
+  dibuja la mira en escritorio/PS1) y el peligro del INFERNO se revisa cada 16
+  frames. Un bloque a medio picar se restaura a los 45 frames sin picar.
+- **Hash de mundo sin diagonales**: `cell_hash()` mezcla `cx` y `cy` con un
+  producto y un XOR final, por lo que vetas y bolsas no forman líneas rectas.
+- **Mapas de respaldo alternados**: en consolas con overlay, `cave_a` y
+  `cave_b` se alternan por nivel y ambas llevan evento de moneda, emboscada y
+  portal.
+- **Orden de entidades**: el compilador numera las entidades por primera
+  mención. `Hero` debe mencionarse primero y `Slime` después, porque el motor
+  usa el tipo 0 como héroe y el tipo 1 como enemigo caminante.
+- **Resolución de HUD adaptable**: versión ultracompacta para pantallas
+  `<= 176 px` (GB, GBC, GG, NGPC) y completa con corazones/mira/pico por
+  `draw_sprite` en escritorio y PS1.
 
 ## Controles
 
-| Acción | Tecla |
-|---|---|
-| Mover | Flechas |
-| Saltar | FIRE / Espacio |
-| Excavar la celda inferior | Abajo |
-| Reiniciar tras perder | ENTER |
-
-El HUD muestra monedas, vida, nivel y, en escritorio, tamaño del mapa y estado
-del suelo.
+| Acción | Teclado (escritorio) | Botón virtual Macondo |
+|---|---|---|
+| Mover / apuntar | Flechas / WASD | `LEFT` / `RIGHT` / `UP` / `DOWN` |
+| Saltar | Espacio / Z | `BUTTON_A` (PS3: Cruz; Xbox: A/Y) |
+| Minar / atacar con pico | X | `BUTTON_B` (PS3: Círculo/Cuadrado; Xbox: B/LB; WASM: X) |
+| Excavar rápido hacia abajo | Abajo / S | `BUTTON_DOWN` |
+| Colocar bloque de madera | C / Tab / Shift der. | `BUTTON_SELECT` (PS3: Select/Triángulo; Xbox: X/Back; WASM: C/Tab) |
+| Iniciar / reiniciar | Enter | `BUTTON_START` |
 
 ## Condicionales de plataforma
 
-- **Escritorio:** `map_generate`, consultas y mutaciones de celdas, cámara de
-  64 columnas y colores de tile del HAL.
-- **Consolas 8/16 bits:** `assets/maps/cave_a.json`/`assets/maps/cave_b.json` horneados con sus
-  tilesets; el ciclo de nivel del motor alterna entre ambos mapas. Los sprites
-  tienen variante Game Boy en `assets/gb/`.
-- Audio `.m8t` en puertos de recursos bajos y WAV PCM en escritorio/PS1.
-
-## Consolas soportadas
-
-El ejemplo se exportó correctamente a:
-
-| Familia | Destinos |
-|---|---|
-| Escritorio | Windows, Linux, macOS: `map_generate`, consultas, mutaciones y eventos en memoria. |
-| 16/32 bits | PS1, Dreamcast, Saturn, N64, NeoGeo AES/MVS, GBA, Genesis, SNES, Jaguar. Mapas por script en PS1, GBA, Genesis, Dreamcast y N64; SNES/Saturn/NeoGeo/Jaguar usan Tiled. |
-| 8 bits | Game Boy, Game Boy Color, NES, Master System, Game Gear, PC Engine, SG-1000, ColecoVision, MSX, C64, VIC-20, ZX Spectrum, Amstrad CPC, Apple II, BBC Micro, Atari 8-bit, Atari 5200, Atari Lynx, WonderSwan, Atari 7800 y Neo Geo Pocket Color. GB/GBC usan overlay de celdas sobre Tiled; el resto usa Tiled estático. |
-
-- **Mapas por script:** escritorio, GBA, Genesis, PS1, Dreamcast y N64. En
-  escritorio la rejilla es 64×20; en las consolas es 40×15 con RAM propia. GBA
-  recarga solo las columnas sucias, Genesis actualiza los tiles VDP de la
-  celda, PS1 copia la rejilla a su mapa en RAM y Dreamcast/N64 hacen un único
-  blit de 16×16 sobre una copia escribible de la imagen de mapa.
-- **GB/GBC (overlay):** usan `assets/maps/cave_a.json` como mapa base y una tabla de
-  parches. `map_set`, `map_set_solid` y los eventos editan solo las celdas
-  tocadas; el renderer escribe las 2×2 entradas de tilemap de esa celda.
-  `map_generate` no está disponible en GB/GBC. SNES sigue usando el mapa Tiled
-  estático. Si se llama a una función no soportada sin protección, el
-  compilador falla al exportar indicando la limitación.
-- **Selección automática:** el build inspecciona el P-code. Si el script usa
-  `map_*`, define `MACO_SCRIPT_MAP 1` (GBA/Genesis/PS1/Dreamcast/N64) o
-  `MACO_MAP_OVERLAY 1` (GB/GBC); si no, conserva el renderer Tiled actual sin
-  reservar RAM extra. El RPG `rpg_text_effects` compila con ambas macros a 0;
-  este juego activa la que corresponda a cada puerto.
-- **Recursos reducidos:** Game Boy usa `assets/gb`, y GBC/NGPC usan `assets/4c`
-  (tres colores opacos + transparencia). Los demás destinos usan el set de
-  color completo.
-- **Audio:** GBA y Jaguar solo admiten un efecto y una música; el script
-  reutiliza el tono de moneda. Los puertos de recursos bajos usan `.m8t`;
-  escritorio/PS1/next-gen usan WAV.
-- **Nano (Atari 2600, Vectrex, Intellivision):** el runtime Nano no admite este
-  número de variables/entidades ni todas las operaciones del ejemplo. El
-  exportador lo rechaza con un mensaje explícito; use los ejemplos `examples/other`.
+- **Escritorio (`MACONDO_DESKTOP`):** mapa `64×20` en memoria, tileset completo
+  de 16 tiles, túnel subterráneo con antorchas y oro, 12 sprites (incluyendo
+  mira, pico y corazones vía `draw_sprite`), y 5 sonidos WAV (`coin`, `dig`,
+  `hit`, `level`, `theme`).
+- **Mapas por script (`MACO_SCRIPT_MAP`: GBA, Genesis, PS1, Dreamcast, N64,
+  PS3, Xbox 360, WebAssembly y el resto de ports nativos de 32/64 bits):**
+  mapa `40×15` procedural con los 4 biomas, minerales, antorchas, portal,
+  minería, construcción, sprites extendidos (murciélagos y fantasmas),
+  mira/pico/corazones con `draw_sprite` y combate.
+- **Overlay sobre Tiled (`MACO_MAP_OVERLAY`: GB, GBC, NES, SMS, GG, NGPC, MSX,
+  SG-1000, ColecoVision, C64, WonderSwan, ZX):** `cave_a.json`/`cave_b.json`
+  con edición dispersa controlada por `patches_used`.
+- **Tiled estático (SNES, PCE, Atari, CPC, Saturn, NeoGeo, Jaguar):** ciclos de
+  bioma, combate con pico, monedas/mineral, invencibilidad y HUD compacto.
+- **WebAssembly:** el HTML exportado embebe `wasm.mac` en base64 para que
+  funcione también abierto directamente con `file://`; además del teclado
+  (`X`: minar, `C`/`Tab`: construir, `Espacio`/`Z`: saltar, `Enter`: iniciar)
+  acepta mando (`B`/`LB`: minar, `Y`/`Back`: construir).
+- **Audio reducido:** GBA, Genesis, Sega 32X, Jaguar, SG-1000, ColecoVision y
+  MSX comparten un único efecto `.m8t`; el resto de consolas de bajos recursos
+  usa `.m8t` individuales.
+- **Nano / Direct-ASM (Atari 2600, Vectrex, Intellivision, etc.):** usa
+  `examples/common/fallback_scene.maco`.
 
 ## Recursos y compilación
 
 ```powershell
 python examples/hard/procedural_cavern/make_assets.py
-.\macoc.exe examples/hard/procedural_cavern/main.maco build/cavern.pcode
-.\macorun.exe build/cavern.pcode
+.\macoc.exe examples/hard/procedural_cavern/main.maco examples/hard/procedural_cavern/main.pcode
+.\macorun.exe examples/hard/procedural_cavern/main.pcode
 ```
 
 Para consolas:
 
-```text
+```powershell
 .\macoc.exe --port gba examples/hard/procedural_cavern/main.maco build/cavern.gba
+python tools/test_example_portability.py -v
 ```
-
-El script usa `#if MACONDO_DESKTOP` alrededor de la API de mapas; en el resto de
-destinos el compilador rechaza esas llamadas con un mensaje explícito si se
-usan sin protección.

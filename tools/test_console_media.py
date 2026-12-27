@@ -299,6 +299,58 @@ class AudioTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'PCM WAV'):
                 compile_audio([(1,2,root/'sound.ogg')], root, 'n64', ROOT/'src/ports/common/audio.h')
 
+    def test_loopy_tone_scores_compile_to_midi_notes(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            score = root/'ping.m8t'
+            score.write_text('# tone score\n440 4\n880 2\n', encoding='utf-8')
+            unsupported, size = compile_audio([(5, 2, score)], root, 'loopy',
+                                              ROOT/'src/ports/common/audio.h')
+            self.assertEqual(unsupported, [])
+            self.assertEqual(size, 6)
+            header = (root/'game_console_audio.h').read_text()
+            self.assertIn('LoopyTone', header)
+            self.assertIn('69,81,', header)
+            self.assertIn('{5,2,2,0,', header)
+            # A PCM-only asset with no .m8t companion stays unsupported instead
+            # of failing the export.
+            wav = root/'lonely.wav'
+            wav.write_bytes(b'RIFF')
+            unsupported, size = compile_audio([(6, 2, wav)], root, 'loopy',
+                                              ROOT/'src/ports/common/audio.h')
+            self.assertEqual(len(unsupported), 1)
+            self.assertEqual(size, 0)
+
+    def test_loopy_sh1_assembly_rewrites_sh2_instructions(self):
+        from loopy_sh1 import patch_assembly, overflow_branch_lines, pcrel_overflow_lines
+        source = '''\t.text
+_f:
+\tdt\tr1
+\tmul.l\tr2,r3
+\tdmuls.l\tr2,r3
+\tmov.w\t.L9,r4
+\tbraf\tr4
+\tnop
+.L9:
+\t.word\t.L7-.L9
+.L7:
+\trts
+\tnop
+'''
+        patched = patch_assembly(source, 'sample.c')
+        self.assertIn('\tadd\t#-1,r1', patched)
+        self.assertIn('\ttst\tr1,r1', patched)
+        self.assertNotIn('\tmul.l', patched)
+        self.assertIn('\tmulu.w', patched)
+        self.assertIn('__maco_dmuls', patched)
+        self.assertNotIn('\tdmuls.l', patched)
+        self.assertIn('\tjmp\t@r4', patched)
+        self.assertIn('\t.long\t.L7', patched)
+        self.assertNotIn('braf', patched)
+        errors = 'sample.s:42: Error: displacement to defined symbol .L7 overflows 12-bit field'
+        self.assertEqual(overflow_branch_lines(errors), [(42, '.L7')])
+        self.assertEqual(pcrel_overflow_lines('sample.s:17: Error: pcrel too far'), [17])
+
 
 @unittest.skipUnless(CC, 'Set MACO_TEST_CC to compile the native C regressions')
 class NativeTests(unittest.TestCase):

@@ -68,43 +68,13 @@
 #endif
 #define MUSIC_THEME 60
 
-// Virtual view size.  The play content is always 16 cells (256 px) wide;
-// narrower screens follow the hero inside that screen, wider screens show a
-// decorative four-column margin on the right.  VIEW_H keeps text and dialogue
-// inside the visible rows of short handheld screens.
-#if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG
-#define VIEW_W 160
-#define VIEW_HALF 80
-#define VIEW_H 144
-#elif MACONDO_NGPC
-#define VIEW_W 160
-#define VIEW_HALF 80
-#define VIEW_H 152
-#elif MACONDO_GBA
-#define VIEW_W 240
-#define VIEW_HALF 120
-#define VIEW_H 160
-#elif MACONDO_SMS
-#define VIEW_W 256
-#define VIEW_HALF 128
-#define VIEW_H 192
-#elif MACONDO_PCE || MACONDO_SNES
-#define VIEW_W 256
-#define VIEW_HALF 128
-#define VIEW_H 224
-#elif MACONDO_GENESIS
-#define VIEW_W 320
-#define VIEW_HALF 160
-#define VIEW_H 224
-#elif MACONDO_NES
-#define VIEW_W 256
-#define VIEW_HALF 128
-#define VIEW_H 240
-#else
-#define VIEW_W 320
-#define VIEW_HALF 160
-#define VIEW_H 240
-#endif
+// Viewport comes from the shared responsive macros.  The play content is
+// always 16 cells (256 px) wide; narrower screens follow the hero inside that
+// screen, wider screens show a decorative margin on the right.  Text and
+// dialogue rows below derive from the actual viewport.
+#define VIEW_W MACO_UI_W
+#define VIEW_HALF MACO_UI_HALF_W
+#define VIEW_H MACO_UI_H
 
 // Every map is 40x15.  The village spans the full 640-pixel overworld;
 // interiors occupy two 20-column (320-pixel) rooms at SCREEN_STRIDE = 320.
@@ -160,53 +130,81 @@
 #define CAVE_SPAWN_Y 200
 
 // HUD (sprite positions are centres, text positions are top-left corners).
-#if VIEW_W <= 176
-#define HUD_MAP_X 16
-#define HUD_MAP_Y 22
-#define HUD_DOT_X 12
-#define HUD_DOT_DX 8
-#define HUD_KEY_X 44
-#define HUD_KEY_Y 22
-#define HUD_KEY_TEXT_X 54
-#define HUD_KEY_TEXT_Y 18
-#define HUD_SWORD_X 74
-#define HUD_SWORD_Y 22
-#define HUD_LIFE_X 92
-#define HUD_LIFE_Y 4
-#define HUD_HEART_X 100
-#define HUD_HEART_Y 32
-#define HUD_HEART_DX 16
+// The HUD text and menu rows derive from the shared viewport macros.
+#if MACO_UI_W < 20 * MACO_UI_CHAR_W || MACO_UI_H < 64
+#define EOA_ULTRA_UI 1
+#define EOA_SHOW_SCORE 0
+#define HUD_TXT_Y MACO_UI_HUD_Y0
+#define HUD_TXT_Y1 MACO_UI_HUD_Y1
+#define HUD_HP_X 0
+#define HUD_HP_VX MACO_UI_CHAR_W
+#define HUD_TXT_KEY_X 0
+#define HUD_TXT_KEY_VX MACO_UI_CHAR_W
+#define HUD_REL_X 0
+#define HUD_REL_VX MACO_UI_CHAR_W
+#define HUD_SCR_X 0
+#define HUD_SCR_VX MACO_UI_CHAR_W
+#define HUD_TITLE_Y 0
+#define HUD_SUBTITLE_Y MACO_UI_HUD_Y1
+#define HUD_PROMPT_Y MACO_UI_PROMPT_Y
+#define DIALOG_Y MACO_UI_PROMPT_Y
+#define ENDING_Y 0
+#define GAMEOVER_Y 0
 #else
-#define HUD_MAP_X 24
-#define HUD_MAP_Y 24
-#define HUD_DOT_X 20
-#define HUD_DOT_DX 8
-#define HUD_KEY_X 56
-#define HUD_KEY_Y 24
-#define HUD_KEY_TEXT_X 68
-#define HUD_KEY_TEXT_Y 20
-#define HUD_SWORD_X 96
-#define HUD_SWORD_Y 24
-#define HUD_LIFE_X 152
-#define HUD_LIFE_Y 4
-#define HUD_HEART_X 160
-#define HUD_HEART_Y 36
-#define HUD_HEART_DX 16
+#define EOA_ULTRA_UI 0
+#if MACONDO_NES
+// NES keeps the HUD text off row 0 (overscan crop).
+#define HUD_TXT_Y MACO_UI_HUD_Y1
+#else
+#define HUD_TXT_Y MACO_UI_HUD_Y0
 #endif
-// Full-screen message rows.  Short handheld screens keep the prompt and the
-// dialogue inside the visible text grid instead of the 320x240 desktop rows.
-#if VIEW_H <= 160
-#define HUD_TITLE_Y 40
-#define HUD_SUBTITLE_Y 64
-#define HUD_PROMPT_Y (VIEW_H - 40)
-#define DIALOG_Y (VIEW_H - 24)
-#define ENDING_Y 72
-#define GAMEOVER_Y 64
+#define HUD_TXT_Y1 MACO_UI_HUD_Y1
+#define HUD_HP_X MACO_UI_SAFE_X
+#define HUD_HP_VX (HUD_HP_X + 2 * MACO_UI_CHAR_W)
+#if MACO_UI_W >= 32 * MACO_UI_CHAR_W
+// Four columns: HP, KEY, REL and score (score anchored to the safe right edge).
+#define EOA_SHOW_SCORE 1
+#define HUD_TXT_KEY_X (MACO_UI_SAFE_X + MACO_UI_SAFE_W / 4)
+#define HUD_TXT_KEY_VX (HUD_TXT_KEY_X + 3 * MACO_UI_CHAR_W)
+#define HUD_REL_X (MACO_UI_SAFE_X + (MACO_UI_SAFE_W * 2) / 4)
+#define HUD_REL_VX (HUD_REL_X + 3 * MACO_UI_CHAR_W)
+#define HUD_SCR_X (MACO_UI_SAFE_RIGHT - 8 * MACO_UI_CHAR_W)
+#define HUD_SCR_VX (HUD_SCR_X + 2 * MACO_UI_CHAR_W)
 #else
-#define HUD_TITLE_Y 64
-#define HUD_SUBTITLE_Y 88
-#define HUD_PROMPT_Y 152
-#define DIALOG_Y 216
-#define ENDING_Y 96
-#define GAMEOVER_Y 96
+// Three columns: HP, KEY and REL.
+#define EOA_SHOW_SCORE 0
+#define HUD_TXT_KEY_X (MACO_UI_SAFE_X + MACO_UI_SAFE_W / 3)
+#define HUD_TXT_KEY_VX (HUD_TXT_KEY_X + 3 * MACO_UI_CHAR_W)
+#define HUD_REL_X (MACO_UI_SAFE_X + (MACO_UI_SAFE_W * 2) / 3)
+#define HUD_REL_VX (HUD_REL_X + 3 * MACO_UI_CHAR_W)
+#define HUD_SCR_X 0
+#define HUD_SCR_VX 0
+#endif
+#define HUD_TITLE_Y MACO_UI_CONTENT_Y
+#define HUD_SUBTITLE_Y (HUD_TITLE_Y + MACO_UI_HUD_STEP)
+#define HUD_PROMPT_Y MACO_UI_PROMPT_Y
+#define DIALOG_Y MACO_UI_PROMPT_Y
+#define ENDING_Y MACO_UI_CONTENT_Y
+#define GAMEOVER_Y MACO_UI_CONTENT_Y
+#endif
+// Sprite HUD (desktop) derived from the HUD band and safe area.
+#if MACONDO_DESKTOP
+#define HUD_MAP_X (MACO_UI_SAFE_X + MACO_UI_SPRITE)
+#define HUD_MAP_Y (MACO_UI_HUD_H / 2)
+#define HUD_DOT_X (HUD_MAP_X - MACO_UI_CHAR_W / 2)
+#define HUD_DOT_Y (HUD_MAP_Y + MACO_UI_CHAR_W / 2)
+#define HUD_DOT_DX MACO_UI_HALF_TILE
+#define HUD_KEY_X (HUD_MAP_X + 2 * MACO_UI_SPRITE)
+#define HUD_KEY_Y HUD_MAP_Y
+#define HUD_KEY_TEXT_X (HUD_KEY_X + MACO_UI_CHAR_W + 4)
+#define HUD_KEY_TEXT_Y (HUD_MAP_Y - 4)
+#define HUD_SWORD_X (HUD_KEY_X + 2 * MACO_UI_SPRITE + MACO_UI_HALF_TILE)
+#define HUD_SWORD_Y HUD_MAP_Y
+#define HUD_RELIC_A_X (HUD_SWORD_X + MACO_UI_TILE + MACO_UI_HALF_TILE / 2)
+#define HUD_RELIC_B_X (HUD_SWORD_X + 2 * MACO_UI_TILE + MACO_UI_HALF_TILE / 2)
+#define HUD_LIFE_X (MACO_UI_CENTER_X - MACO_UI_HALF_TILE)
+#define HUD_LIFE_Y MACO_UI_HUD_Y0
+#define HUD_HEART_X MACO_UI_CENTER_X
+#define HUD_HEART_Y (HUD_MAP_Y + MACO_UI_SPRITE - 4)
+#define HUD_HEART_DX MACO_UI_SPRITE
 #endif

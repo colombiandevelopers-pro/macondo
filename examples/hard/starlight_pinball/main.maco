@@ -94,23 +94,15 @@ int floor_hp[3];
 
 ENTITY Controller {
     ON_CREATE {
-#if MACONDO_LOOPY
-        // Center the 256px view on the playfield (x = 64..319).
-        x = 192;
-#else
-        x = 0;
-#endif
+        // PIN_CAMERA_X centres the 320px wide table on narrower wide-view ports.
+        x = PIN_CAMERA_X;
         y = 0;
         graph = 0;
     }
 
     ON_UPDATE {
-        // Lock camera to world X = 0 (or 64 on 256px Loopy; overrides platformer drift)
-#if MACONDO_LOOPY
-        x = 192;
-#else
-        x = 0;
-#endif
+        // Lock camera to the wide-table viewport anchor (overrides platformer drift).
+        x = PIN_CAMERA_X;
         y = 0;
         graph = 0;
 
@@ -196,51 +188,41 @@ ENTITY Controller {
         }
 
         if (game_state == STATE_TITLE) {
-#if WIDE_VIEW
-            draw_text("STARLIGHT", 124, 70);
-            draw_text("PINBALL", 132, 92);
-            if (game_mode == 0) {
-                draw_text("GAME A", 136, 114);
-            } else {
-                draw_text("GAME B", 136, 114);
-            }
-            draw_text("PRESS START", 116, 136);
-            draw_text("BEST", 128, 158);
-            draw_var(high_score, 172, 158);
-#elif MACONDO_GBA
-            draw_text("STARLIGHT", 112, 50);
-            draw_text("PINBALL", 122, 74);
-            if (game_mode == 0) {
-                draw_text("GAME A", 133, 98);
-            } else {
-                draw_text("GAME B", 133, 98);
-            }
-            draw_text("PRESS START", 101, 122);
-            draw_text("BEST", 122, 146);
-            draw_var(high_score, 186, 146);
-#elif MACONDO_GB
-            draw_text("STARLIGHT", 88, 70);
-            draw_text("PINBALL", 104, 96);
-            if (game_mode == 0) {
-                draw_text("GAME A", 112, 122);
-            } else {
-                draw_text("GAME B", 112, 122);
-            }
-            draw_text("PRESS START", 72, 148);
-            draw_text("BEST", 96, 174);
-            draw_var(high_score, 176, 174);
+            // Responsive centered title (same anchors on SNES/GB/GBA/other tiers).
+#if MACO_UI_W >= 9 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("STARLIGHT", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PIN_TITLE_Y);
 #else
-            draw_text("STARLIGHT", 40, 64);
-            draw_text("PINBALL", 48, 80);
-            if (game_mode == 0) {
-                draw_text("GAME A", 56, 96);
-            } else {
-                draw_text("GAME B", 56, 96);
-            }
-            draw_text("PRESS START", 32, 114);
-            draw_text("BEST", 40, 128);
-            draw_var(high_score, 80, 128);
+            draw_text("STAR", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, PIN_TITLE_Y);
 #endif
+#if MACO_UI_W >= 7 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("PINBALL", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, PIN_SUBTITLE_Y);
+#else
+            draw_text("PB", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, PIN_SUBTITLE_Y);
+#endif
+#if MACO_UI_W >= 6 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            if (game_mode == 0) {
+                draw_text("GAME A", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, PIN_MODE_Y);
+            } else {
+                draw_text("GAME B", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, PIN_MODE_Y);
+            }
+#else
+            if (game_mode == 0) {
+                draw_text("A", (MACO_UI_W - MACO_UI_CHAR_W) / 2, PIN_MODE_Y);
+            } else {
+                draw_text("B", (MACO_UI_W - MACO_UI_CHAR_W) / 2, PIN_MODE_Y);
+            }
+#endif
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+#if PIN_UI_COMPACT
+            draw_text("START", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, PIN_PRESS_Y);
+#else
+            draw_text("PRESS START", (MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2, PIN_PRESS_Y);
+#endif
+#else
+            draw_text("GO", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, PIN_PRESS_Y);
+#endif
+            draw_text("BEST", PIN_PAIR_X, PIN_BEST_Y);
+            draw_var(high_score, PIN_PAIR_VAL_X, PIN_BEST_Y);
             if (key_pressed(BUTTON_UP)) {
                 game_mode = 0;
             }
@@ -259,167 +241,130 @@ ENTITY Controller {
             }
         } else {
             if (game_state == STATE_PLAYING) {
-#if WIDE_VIEW
-                draw_text("STAR", 4, 8);
-                draw_text("SCORE", 4, 28);
-                draw_var(score, 4, 42);
-                draw_text("BALL", 4, 64);
-                draw_var(balls_left, 4, 78);
+#if WIDE_VIEW && MACO_UI_H >= 120
+                // Wide table tiers keep the left HUD panel; narrow wide-view
+                // targets (Loopy 256px) use shorter labels to clear the table.
+#if PIN_UI_COMPACT && MACO_UI_NARROW
+                draw_text("ST", PIN_PANEL_X, PIN_PANEL_Y0);
+                draw_text("SCR", PIN_PANEL_X, PIN_PANEL_Y1);
+#else
+                draw_text("STAR", PIN_PANEL_X, PIN_PANEL_Y0);
+                draw_text("SCORE", PIN_PANEL_X, PIN_PANEL_Y1);
+#endif
+                draw_var(score, PIN_PANEL_X, PIN_PANEL_Y2);
+#if MACO_UI_NARROW
+                draw_text("BAL", PIN_PANEL_X, PIN_PANEL_Y3);
+#else
+                draw_text("BALL", PIN_PANEL_X, PIN_PANEL_Y3);
+#endif
+                draw_var(balls_left, PIN_PANEL_X, PIN_PANEL_Y4);
                 if (scene == SCENE_A) {
-                    draw_text("TOP", 4, 102);
-                    draw_text("CNT", 4, 122);
+                    draw_text("TOP", PIN_PANEL_X, PIN_PANEL_Y5);
+                    draw_text("CNT", PIN_PANEL_X, PIN_PANEL_Y6);
                     tmp_g = counter_val * 100;
-                    draw_var(tmp_g, 4, 136);
-                    draw_text("LIT", 4, 156);
-                    draw_var(lane_lights, 4, 170);
+                    draw_var(tmp_g, PIN_PANEL_X, PIN_PANEL_Y7);
+                    draw_text("LIT", PIN_PANEL_X, PIN_PANEL_Y8);
+                    draw_var(lane_lights, PIN_PANEL_X, PIN_PANEL_Y9);
                 } else {
                     if (scene == SCENE_B) {
-                        draw_text("BOT", 4, 102);
-                        draw_text("CARD", 4, 122);
+                        draw_text("BOT", PIN_PANEL_X, PIN_PANEL_Y5);
+#if MACO_UI_NARROW
+                        draw_text("CRD", PIN_PANEL_X, PIN_PANEL_Y6);
+#else
+                        draw_text("CARD", PIN_PANEL_X, PIN_PANEL_Y6);
+#endif
                         tmp_a = cards_mask;
                         call(count_bits);
-                        draw_var(tmp_b, 4, 136);
-                        draw_text("TGT", 4, 156);
+                        draw_var(tmp_b, PIN_PANEL_X, PIN_PANEL_Y7);
+                        draw_text("TGT", PIN_PANEL_X, PIN_PANEL_Y8);
                         tmp_a = b_targets_mask;
                         call(count_bits);
-                        draw_var(tmp_b, 4, 170);
+                        draw_var(tmp_b, PIN_PANEL_X, PIN_PANEL_Y9);
                     } else {
-                        draw_text("BONUS", 4, 102);
-                        draw_text("GAME", 4, 122);
+#if MACO_UI_NARROW
+                        draw_text("BNS", PIN_PANEL_X, PIN_PANEL_Y5);
+                        draw_text("GM", PIN_PANEL_X, PIN_PANEL_Y6);
+#else
+                        draw_text("BONUS", PIN_PANEL_X, PIN_PANEL_Y5);
+                        draw_text("GAME", PIN_PANEL_X, PIN_PANEL_Y6);
+#endif
                         if (game_mode == 0) {
-                            draw_text("A", 4, 136);
+                            draw_text("A", PIN_PANEL_X, PIN_PANEL_Y7);
                         } else {
-                            draw_text("B", 4, 136);
-                        }
-                    }
-                }
-#elif MACONDO_GB
-                draw_text("S", 4, 2);
-                draw_var(score, 28, 2);
-                draw_text("B", 128, 2);
-                draw_var(balls_left, 144, 2);
-                if (scene == SCENE_A) {
-                    draw_text("TOP", 4, 18);
-                    draw_text("C", 100, 18);
-                    tmp_g = counter_val * 100;
-                    draw_var(tmp_g, 116, 18);
-                    draw_text("L", 196, 18);
-                    draw_var(lane_lights, 212, 18);
-                } else {
-                    if (scene == SCENE_B) {
-                        draw_text("BOT", 4, 18);
-                        draw_text("C", 100, 18);
-                        tmp_a = cards_mask;
-                        call(count_bits);
-                        draw_var(tmp_b, 116, 18);
-                        draw_text("T", 196, 18);
-                        tmp_a = b_targets_mask;
-                        call(count_bits);
-                        draw_var(tmp_b, 212, 18);
-                    } else {
-                        draw_text("BONUS", 4, 18);
-                        draw_text("GAME", 120, 18);
-                        if (game_mode == 0) {
-                            draw_text("A", 188, 18);
-                        } else {
-                            draw_text("B", 188, 18);
-                        }
-                    }
-                }
-#elif MACONDO_GBA
-                draw_text("S", 80, 2);
-                draw_var(score, 90, 2);
-                draw_text("B", 218, 2);
-                draw_var(balls_left, 240, 2);
-                if (scene == SCENE_A) {
-                    draw_text("TOP", 80, 14);
-                    draw_text("C", 144, 14);
-                    tmp_g = counter_val * 100;
-                    draw_var(tmp_g, 165, 14);
-                    draw_text("L", 229, 14);
-                    draw_var(lane_lights, 250, 14);
-                } else {
-                    if (scene == SCENE_B) {
-                        draw_text("BOT", 80, 14);
-                        draw_text("C", 144, 14);
-                        tmp_a = cards_mask;
-                        call(count_bits);
-                        draw_var(tmp_b, 165, 14);
-                        draw_text("T", 229, 14);
-                        tmp_a = b_targets_mask;
-                        call(count_bits);
-                        draw_var(tmp_b, 250, 14);
-                    } else {
-                        draw_text("BONUS", 80, 14);
-                        draw_text("GAME", 154, 14);
-                        if (game_mode == 0) {
-                            draw_text("A", 218, 14);
-                        } else {
-                            draw_text("B", 218, 14);
+                            draw_text("B", PIN_PANEL_X, PIN_PANEL_Y7);
                         }
                     }
                 }
 #else
-                draw_text("S", 4, 0);
-                draw_var(score, 20, 0);
-                draw_text("B", 84, 0);
-                draw_var(balls_left, 100, 0);
+                // Compact table tiers use the top two HUD rows (same anchors on
+                // GBA, GB/NGPC, PC Engine/Lynx and other 160-256px views).
+                draw_text("S", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+                draw_var(score, MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+                draw_text("B", PIN_HUD_RIGHT_LBL, MACO_UI_HUD_Y0);
+                draw_var(balls_left, PIN_HUD_RIGHT_VAL, MACO_UI_HUD_Y0);
                 if (scene == SCENE_A) {
-                    draw_text("TOP", 4, 8);
-                    draw_text("C", 56, 8);
+                    draw_text("TOP", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+                    draw_text("C", PIN_HUD_C_LBL, MACO_UI_HUD_Y1);
                     tmp_g = counter_val * 100;
-                    draw_var(tmp_g, 72, 8);
-                    draw_text("L", 120, 8);
-                    draw_var(lane_lights, 136, 8);
+                    draw_var(tmp_g, PIN_HUD_C_VAL, MACO_UI_HUD_Y1);
+                    draw_text("L", PIN_HUD_RIGHT_LBL, MACO_UI_HUD_Y1);
+                    draw_var(lane_lights, PIN_HUD_RIGHT_VAL, MACO_UI_HUD_Y1);
                 } else {
                     if (scene == SCENE_B) {
-                        draw_text("BOT", 4, 8);
-                        draw_text("C", 56, 8);
+                        draw_text("BOT", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+                        draw_text("C", PIN_HUD_C_LBL, MACO_UI_HUD_Y1);
                         tmp_a = cards_mask;
                         call(count_bits);
-                        draw_var(tmp_b, 72, 8);
-                        draw_text("T", 120, 8);
+                        draw_var(tmp_b, PIN_HUD_C_VAL, MACO_UI_HUD_Y1);
+                        draw_text("T", PIN_HUD_RIGHT_LBL, MACO_UI_HUD_Y1);
                         tmp_a = b_targets_mask;
                         call(count_bits);
-                        draw_var(tmp_b, 136, 8);
+                        draw_var(tmp_b, PIN_HUD_RIGHT_VAL, MACO_UI_HUD_Y1);
                     } else {
-                        draw_text("BONUS", 4, 8);
-                        draw_text("GAME", 68, 8);
+#if MACO_UI_W >= 160
+                        draw_text("BONUS", PIN_BONUS_LBL, MACO_UI_HUD_Y1);
+                        draw_text("GAME", PIN_GAME_LBL, MACO_UI_HUD_Y1);
+#else
+                        draw_text("BNS", PIN_BONUS_LBL, MACO_UI_HUD_Y1);
+                        draw_text("GM", PIN_GAME_LBL, MACO_UI_HUD_Y1);
+#endif
                         if (game_mode == 0) {
-                            draw_text("A", 104, 8);
+                            draw_text("A", PIN_GAME_VAL, MACO_UI_HUD_Y1);
                         } else {
-                            draw_text("B", 104, 8);
+                            draw_text("B", PIN_GAME_VAL, MACO_UI_HUD_Y1);
                         }
                     }
                 }
 #endif
             } else {
                 if (game_state == STATE_BALL_LOST) {
-#if WIDE_VIEW
-                    draw_text("STAR", 4, 8);
-                    draw_text("SCORE", 4, 28);
-                    draw_var(score, 4, 42);
-                    draw_text("BALL", 4, 64);
-                    draw_var(balls_left, 4, 78);
-                    draw_text("BALL LOST", 124, 150);
-#elif MACONDO_GBA
-                    draw_text("S", 80, 2);
-                    draw_var(score, 90, 2);
-                    draw_text("B", 218, 2);
-                    draw_var(balls_left, 240, 2);
-                    draw_text("BALL LOST", 112, 110);
-#elif MACONDO_GB
-                    draw_text("S", 4, 2);
-                    draw_var(score, 28, 2);
-                    draw_text("B", 128, 2);
-                    draw_var(balls_left, 144, 2);
-                    draw_text("BALL LOST", 88, 122);
+#if WIDE_VIEW && MACO_UI_H >= 120
+#if PIN_UI_COMPACT && MACO_UI_NARROW
+                    draw_text("ST", PIN_PANEL_X, PIN_PANEL_Y0);
+                    draw_text("SCR", PIN_PANEL_X, PIN_PANEL_Y1);
 #else
-                    draw_text("S", 4, 0);
-                    draw_var(score, 20, 0);
-                    draw_text("B", 84, 0);
-                    draw_var(balls_left, 100, 0);
-                    draw_text("BALL LOST", 40, 72);
+                    draw_text("STAR", PIN_PANEL_X, PIN_PANEL_Y0);
+                    draw_text("SCORE", PIN_PANEL_X, PIN_PANEL_Y1);
+#endif
+                    draw_var(score, PIN_PANEL_X, PIN_PANEL_Y2);
+#if MACO_UI_NARROW
+                    draw_text("BAL", PIN_PANEL_X, PIN_PANEL_Y3);
+#else
+                    draw_text("BALL", PIN_PANEL_X, PIN_PANEL_Y3);
+#endif
+                    draw_var(balls_left, PIN_PANEL_X, PIN_PANEL_Y4);
+#else
+                    draw_text("S", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+                    draw_var(score, MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+                    draw_text("B", PIN_HUD_RIGHT_LBL, MACO_UI_HUD_Y0);
+                    draw_var(balls_left, PIN_HUD_RIGHT_VAL, MACO_UI_HUD_Y0);
+#endif
+#if MACO_UI_W >= 9 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+                    draw_text("BALL LOST", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PIN_CENTER_Y);
+#elif MACO_UI_W >= 4 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+                    draw_text("LOST", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, PIN_CENTER_Y);
+#else
+                    draw_text("BL", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, PIN_CENTER_Y);
 #endif
                     state_timer -= 1;
                     if (state_timer <= 0) {
@@ -446,34 +391,36 @@ ENTITY Controller {
                     }
                 } else {
                     // STATE_GAME_OVER
-#if WIDE_VIEW
-                    draw_text("GAME OVER", 124, 70);
-                    draw_text("SCORE", 124, 102);
-                    draw_var(score, 172, 102);
-                    draw_text("PRESS START", 116, 140);
-                    draw_text("BEST", 128, 170);
-                    draw_var(high_score, 172, 170);
-#elif MACONDO_GBA
-                    draw_text("GAME OVER", 112, 50);
-                    draw_text("SCORE", 101, 86);
-                    draw_var(score, 186, 86);
-                    draw_text("PRESS START", 101, 122);
-                    draw_text("BEST", 122, 158);
-                    draw_var(high_score, 186, 158);
-#elif MACONDO_GB
-                    draw_text("GAME OVER", 88, 70);
-                    draw_text("SCORE", 64, 110);
-                    draw_var(score, 160, 110);
-                    draw_text("PRESS START", 72, 148);
-                    draw_text("BEST", 96, 174);
-                    draw_var(high_score, 176, 174);
+                    // Responsive centered game-over layout on every viewport.
+#if MACO_UI_W >= 9 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+                    draw_text("GAME OVER", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PIN_TITLE_Y);
+#elif MACO_UI_W >= 4 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+                    draw_text("OVER", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, PIN_TITLE_Y);
 #else
-                    draw_text("GAME OVER", 40, 28);
-                    draw_text("SCORE", 40, 44);
-                    draw_var(score, 88, 44);
-                    draw_text("PRESS START", 32, 62);
-                    draw_text("BEST", 40, 78);
-                    draw_var(high_score, 80, 78);
+                    draw_text("GO", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, PIN_TITLE_Y);
+#endif
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+                    draw_text("SCORE", PIN_PAIR_X, PIN_MODE_Y);
+                    draw_var(score, PIN_PAIR_VAL_X, PIN_MODE_Y);
+#else
+                    draw_text("S", PIN_PAIR_X, PIN_MODE_Y);
+                    draw_var(score, PIN_PAIR_VAL_X, PIN_MODE_Y);
+#endif
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+#if PIN_UI_COMPACT
+                    draw_text("START", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, PIN_PRESS_Y);
+#else
+                    draw_text("PRESS START", (MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2, PIN_PRESS_Y);
+#endif
+#else
+                    draw_text("GO", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, PIN_PRESS_Y);
+#endif
+#if MACO_UI_W >= 4 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+                    draw_text("BEST", PIN_PAIR_X, PIN_BEST_Y);
+                    draw_var(high_score, PIN_PAIR_VAL_X, PIN_BEST_Y);
+#else
+                    draw_text("HI", PIN_PAIR_X, PIN_BEST_Y);
+                    draw_var(high_score, PIN_PAIR_VAL_X, PIN_BEST_Y);
 #endif
                     tmp_a = 0;
                     if (key_pressed(BUTTON_START)) {

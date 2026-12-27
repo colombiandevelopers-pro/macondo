@@ -7,9 +7,24 @@ ENTITY Controller {
 
     ON_UPDATE {
         if (game_state == 0) {
-            draw_text("ECHOES OF ALDER", (VIEW_W - 15 * 8) / 2, HUD_TITLE_Y);
-            draw_text("ARROWS MOVE  Z SWORD", (VIEW_W - 20 * 8) / 2, HUD_SUBTITLE_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+            // Responsive title: full lines when the viewport fits 20 cells,
+            // shortened variants on ultra-tiny screens.
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 6 * MACO_UI_CHAR_W
+            draw_text("ECHOES", (VIEW_W - 6 * MACO_UI_CHAR_W) / 2, HUD_TITLE_Y);
+#else
+            draw_text("EOA", (VIEW_W - 3 * MACO_UI_CHAR_W) / 2, HUD_TITLE_Y);
+#endif
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W
+            draw_text("START", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#elif MACO_UI_W >= 2 * MACO_UI_CHAR_W
+            draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#endif
+#else
+            draw_text("ECHOES OF ALDER", (VIEW_W - 15 * MACO_UI_CHAR_W) / 2, HUD_TITLE_Y);
+            draw_text("ARROWS MOVE  Z SWORD", (VIEW_W - 20 * MACO_UI_CHAR_W) / 2, HUD_SUBTITLE_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 hearts = HEARTS_MAX;
                 keys = 0;
@@ -34,28 +49,28 @@ ENTITY Controller {
             in_ui = 1;
         }
         if (in_ui == 1) {
+            relic_count = relic_a + relic_b;
 #if MACONDO_DESKTOP
-            relic_count = relic_a + relic_b;
             call(draw_hud_sprites);
-            draw_text("LIFE", HUD_LIFE_X, HUD_LIFE_Y);
-            draw_var(keys, HUD_KEY_TEXT_X, HUD_KEY_TEXT_Y);
-            draw_text("SCR", 240, 4);
-            draw_var(score, 272, 4);
-#elif MACONDO_NES
-            draw_text("LIFE", 8, 8);
-            draw_var(hearts, 56, 8);
-            draw_text("KEY", 96, 8);
-            draw_var(keys, 140, 8);
-            draw_text("SCR", 176, 8);
-            draw_var(score, 208, 8);
+#endif
+            // Responsive HUD: four columns when the viewport has 32 cells,
+            // three columns otherwise, and a two-line minimal readout tiny.
+#if EOA_ULTRA_UI
+            draw_text("H", HUD_HP_X, HUD_TXT_Y);
+            draw_var(hearts, HUD_HP_VX, HUD_TXT_Y);
+            draw_text("K", HUD_TXT_KEY_X, HUD_TXT_Y1);
+            draw_var(keys, HUD_TXT_KEY_VX, HUD_TXT_Y1);
 #else
-            relic_count = relic_a + relic_b;
-            draw_text("HP", 8, 4);
-            draw_var(hearts, 32, 4);
-            draw_text("KEY", 56, 4);
-            draw_var(keys, 88, 4);
-            draw_text("REL", 112, 4);
-            draw_var(relic_count, 144, 4);
+            draw_text("HP", HUD_HP_X, HUD_TXT_Y);
+            draw_var(hearts, HUD_HP_VX, HUD_TXT_Y);
+            draw_text("KEY", HUD_TXT_KEY_X, HUD_TXT_Y);
+            draw_var(keys, HUD_TXT_KEY_VX, HUD_TXT_Y);
+            draw_text("REL", HUD_REL_X, HUD_TXT_Y);
+            draw_var(relic_count, HUD_REL_VX, HUD_TXT_Y);
+#if EOA_SHOW_SCORE
+            draw_text("SC", HUD_SCR_X, HUD_TXT_Y);
+            draw_var(score, HUD_SCR_VX, HUD_TXT_Y);
+#endif
 #endif
 
             if (scene_change == 1) {
@@ -79,26 +94,98 @@ ENTITY Controller {
             } else {
                 dialog_id = 0;
             }
+            // Dialogues centre by cell width; ultra-tiny screens use short
+            // messages that always fit inside the viewport.
             if (dialog_id == 2) {
-                draw_text("REST AND BE HEALED.", (VIEW_W - 19 * 8) / 2, DIALOG_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 12 * MACO_UI_CHAR_W
+                draw_text("HEALED", (VIEW_W - 6 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#elif MACO_UI_W >= 6 * MACO_UI_CHAR_W
+                draw_text("HEAL", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#else
+                draw_text("OK", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
+#else
+                draw_text("REST AND BE HEALED.", (VIEW_W - 19 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
             }
             if (dialog_id == 3) {
-                draw_text("TAKE THE SWORD.", (VIEW_W - 15 * 8) / 2, DIALOG_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 12 * MACO_UI_CHAR_W
+                draw_text("SWORD", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#elif MACO_UI_W >= 6 * MACO_UI_CHAR_W
+                draw_text("TAKE", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#else
+                draw_text("OK", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
+#else
+                draw_text("TAKE THE SWORD.", (VIEW_W - 15 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
             }
             if (dialog_id == 5) {
-                draw_text("FIND THE ELDER.", (VIEW_W - 15 * 8) / 2, DIALOG_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 12 * MACO_UI_CHAR_W
+                draw_text("FIND ELDER", (VIEW_W - 10 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#elif MACO_UI_W >= 6 * MACO_UI_CHAR_W
+                draw_text("ELDER", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#else
+                draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
+#else
+                draw_text("FIND THE ELDER.", (VIEW_W - 15 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
             }
             if (dialog_id == 6) {
-                draw_text("IT IS LOCKED.", (VIEW_W - 13 * 8) / 2, DIALOG_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 12 * MACO_UI_CHAR_W
+                draw_text("LOCKED", (VIEW_W - 6 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#elif MACO_UI_W >= 6 * MACO_UI_CHAR_W
+                draw_text("LOCK", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#else
+                draw_text("NO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
+#else
+                draw_text("IT IS LOCKED.", (VIEW_W - 13 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
             }
             if (dialog_id == 7) {
-                draw_text("A TREASURE!", (VIEW_W - 11 * 8) / 2, DIALOG_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 12 * MACO_UI_CHAR_W
+                draw_text("TREASURE", (VIEW_W - 8 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#elif MACO_UI_W >= 6 * MACO_UI_CHAR_W
+                draw_text("GOLD", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#else
+                draw_text("OH", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
+#else
+                draw_text("A TREASURE!", (VIEW_W - 11 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
             }
             if (dialog_id == 8) {
-                draw_text("SEEK RELICS IN CAVE.", (VIEW_W - 20 * 8) / 2, DIALOG_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 12 * MACO_UI_CHAR_W
+                draw_text("SEEK RELICS", (VIEW_W - 11 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#elif MACO_UI_W >= 6 * MACO_UI_CHAR_W
+                draw_text("SEEK", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#else
+                draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
+#else
+                draw_text("SEEK RELICS IN CAVE.", (VIEW_W - 20 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
             }
             if (dialog_id == 9) {
-                draw_text("A RELIC!", (VIEW_W - 8 * 8) / 2, DIALOG_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 12 * MACO_UI_CHAR_W
+                draw_text("A RELIC!", (VIEW_W - 8 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#elif MACO_UI_W >= 6 * MACO_UI_CHAR_W
+                draw_text("RELIC", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#else
+                draw_text("OH", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
+#else
+                draw_text("A RELIC!", (VIEW_W - 8 * MACO_UI_CHAR_W) / 2, DIALOG_Y);
+#endif
             }
             if (hearts < 1) {
                 game_state = 4;
@@ -113,18 +200,54 @@ ENTITY Controller {
         }
 
         if (game_state == 3) {
-            draw_text("THE ISLE IS AT PEACE", (VIEW_W - 20 * 8) / 2, ENDING_Y);
-            draw_text("SCORE", (VIEW_W - 11 * 8) / 2, ENDING_Y + 20);
-            draw_var(score, (VIEW_W - 11 * 8) / 2 + 48, ENDING_Y + 20);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 6 * MACO_UI_CHAR_W
+            draw_text("PEACE", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, ENDING_Y);
+#else
+            draw_text("WIN", (VIEW_W - 3 * MACO_UI_CHAR_W) / 2, ENDING_Y);
+#endif
+#if MACO_UI_W >= 12 * MACO_UI_CHAR_W
+            draw_text("SCORE", (VIEW_W - 12 * MACO_UI_CHAR_W) / 2, ENDING_Y + 2 * MACO_UI_CHAR_H);
+            draw_var(score, (VIEW_W - 12 * MACO_UI_CHAR_W) / 2 + 6 * MACO_UI_CHAR_W, ENDING_Y + 2 * MACO_UI_CHAR_H);
+#elif MACO_UI_W >= 6 * MACO_UI_CHAR_W
+            draw_var(score, (VIEW_W - 6 * MACO_UI_CHAR_W) / 2, ENDING_Y + 2 * MACO_UI_CHAR_H);
+#else
+            draw_var(score, 0, ENDING_Y + 2 * MACO_UI_CHAR_H);
+#endif
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W
+            draw_text("START", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#else
+            draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#endif
+#else
+            draw_text("THE ISLE IS AT PEACE", (VIEW_W - 20 * MACO_UI_CHAR_W) / 2, ENDING_Y);
+            draw_text("SCORE", (VIEW_W - 12 * MACO_UI_CHAR_W) / 2, ENDING_Y + 2 * MACO_UI_CHAR_H);
+            draw_var(score, (VIEW_W - 12 * MACO_UI_CHAR_W) / 2 + 6 * MACO_UI_CHAR_W, ENDING_Y + 2 * MACO_UI_CHAR_H);
+            draw_text("PRESS START", (VIEW_W - 11 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
         }
 
         if (game_state == 4) {
-            draw_text("YOU FELL", (VIEW_W - 8 * 8) / 2, GAMEOVER_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+#if EOA_ULTRA_UI
+#if MACO_UI_W >= 8 * MACO_UI_CHAR_W
+            draw_text("YOU FELL", (VIEW_W - 8 * MACO_UI_CHAR_W) / 2, GAMEOVER_Y);
+#elif MACO_UI_W >= 4 * MACO_UI_CHAR_W
+            draw_text("FELL", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, GAMEOVER_Y);
+#else
+            draw_text("END", (VIEW_W - 3 * MACO_UI_CHAR_W) / 2, GAMEOVER_Y);
+#endif
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W
+            draw_text("START", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#else
+            draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#endif
+#else
+            draw_text("YOU FELL", (VIEW_W - 8 * MACO_UI_CHAR_W) / 2, GAMEOVER_Y);
+            draw_text("PRESS START", (VIEW_W - 11 * MACO_UI_CHAR_W) / 2, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 hearts = HEARTS_MAX;
                 hero_invuln = 0;

@@ -28,94 +28,55 @@
 // ---- screen / camera --------------------------------------------------------
 // The single Runtime entity is the engine camera actor (type 0): the engine
 // scrolls to x - MACO_VIEW_W / 2, so x = camera_x + VIEW_HALF.
-#if MACONDO_NES
-#define VIEW_W 256
-#define VIEW_HALF 128
-#define CAM_Y 0
-#define MAX_SCROLL 384
-#elif MACONDO_SNES || MACONDO_PCFX
-// Full-width 1:1 levels (all maps set snes_unscaled): native 256x224 / 256x240 view.
-#define VIEW_W 256
-#define VIEW_HALF 128
-#define CAM_Y 0
-#define MAX_SCROLL 384
-#elif MACONDO_NGAGE
-#define VIEW_W 176
-#define VIEW_HALF 88
-#define CAM_Y 16
-#define MAX_SCROLL 464
-#elif MACONDO_GB || MACONDO_MEGADUCK
-#define VIEW_W 160
-#define VIEW_HALF 80
-#define CAM_Y 96
-#define MAX_SCROLL 480
-#elif MACONDO_NGPC
-#define VIEW_W 160
-#define VIEW_HALF 80
-#define CAM_Y 88
-#define MAX_SCROLL 480
-#elif MACONDO_WSWAN
-#define VIEW_W 224
-#define VIEW_HALF 112
-#define CAM_Y 96
-#define MAX_SCROLL 416
+// All screen geometry derives from the shared responsive viewport macros.
+#if MACONDO_SNES
+// Full-width 1:1 levels (all maps set snes_unscaled): the 320x240 virtual
+// screen is rendered at the native 256x224 view (4/5 and 14/15 scales).
+#define VIEW_W ((MACO_UI_W * 4) / 5)
+#define VIEW_H ((MACO_UI_H * 14) / 15)
+#define VIEW_CW ((MACO_UI_CHAR_W * 4) / 5)
 #else
-// Match each exporter's MACO_VIEW_W / MACO_CAM_Y so map scroll and actor
-// screen coordinates agree on every port (GBA, Genesis, PCE, SMS/GG, GBC,
-// SG-1000, ColecoVision, MSX, WonderSwan and the 320x240 framebuffer ports).
-#define VIEW_W MACONDO_SCREEN_W
+#define VIEW_W MACO_UI_W
+#define VIEW_H MACO_UI_H
+#define VIEW_CW MACO_UI_CHAR_W
+#endif
 #define VIEW_HALF (VIEW_W / 2)
-#define CAM_Y MACONDO_CAM_Y
-#define MAX_SCROLL (640 - VIEW_W)
-#endif
-
-// ---- text layout: a 20-column grid, CW text units per character ----------
-// NES uses native 8 px columns, GB/SNES the 320x240 virtual text grid
-// (16 / 10 units per column) and NGPC native 8 px columns.
-#if MACONDO_NES || MACONDO_SNES || MACONDO_PCFX
-#define CW 8
-#define TX0 32
-#define TY_HUD 8
-#define TY_MSG 88
-#define TY_MSG2 112
-#define TY_MSG3 136
-#elif MACONDO_NGAGE
-#define CW 8
-#define TX0 8
-#define TY_HUD 8
-#define TY_MSG 64
-#define TY_MSG2 88
-#define TY_MSG3 112
-#elif MACONDO_GB || MACONDO_MEGADUCK
-#define CW 16
-#define TX0 0
-#define TY_HUD 0
-#define TY_MSG 64
-#define TY_MSG2 96
-#define TY_MSG3 128
-#elif MACONDO_NGPC
-#define CW 8
-#define TX0 0
-#define TY_HUD 0
-#define TY_MSG 48
-#define TY_MSG2 64
-#define TY_MSG3 88
+// Keep the explicit crop of the N-Gage/WonderSwan exporters (the generic
+// compiler budget table has no entry for those ports).
+#if MACONDO_NGAGE
+#define CAM_Y 16
 #elif MACONDO_WSWAN
-// WonderSwan text is addressed directly in 8 px cells (28 columns visible).
-#define CW 8
-#define TX0 24
-#define TY_HUD 8
-#define TY_MSG 48
-#define TY_MSG2 68
-#define TY_MSG3 88
+#define CAM_Y 96
 #else
-#define CW 10
-#define TX0 60
-#define TY_HUD 12
-#define TY_MSG 84
-#define TY_MSG2 108
-#define TY_MSG3 132
+#define CAM_Y MACO_UI_CAM_Y
 #endif
+#define MAX_SCROLL (640 - VIEW_W)
+
+// ---- text layout: responsive grid derived from MACO_UI_* --------------------
+// Text columns: 20-column SMB HUD on 160px+ screens, compact HUD below.
+#define CW VIEW_CW
+#if VIEW_W >= 20 * CW
+#define SW_HUD_FULL 1
+#else
+#define SW_HUD_FULL 0
+#endif
+#define TY_HUD MACO_UI_HUD_Y0
+#define VIEW_CENTER_Y (VIEW_H / 2)
+#if VIEW_H <= 40
+#define TY_MSG 0
+#define TY_MSG2 MACO_UI_LINE_H
+#define TY_MSG3 (2 * MACO_UI_LINE_H)
+#else
+#define TY_MSG (VIEW_CENTER_Y - MACO_UI_HUD_STEP)
+#define TY_MSG2 VIEW_CENTER_Y
+#define TY_MSG3 (VIEW_CENTER_Y + MACO_UI_HUD_STEP)
+#endif
+#define TY_CLEAR TY_MSG2
+#define TY_PAUSE VIEW_CENTER_Y
+
+#if SW_HUD_FULL
+// Original 20-column HUD, centered in the viewport.
+#define TX0 ((VIEW_W - 20 * CW) / 2)
 #define TX_SCORE (TX0 + CW)
 #define TX_COINX (TX0 + CW * 8)
 #define TX_COINS (TX0 + CW * 9)
@@ -128,6 +89,118 @@
 #define TX_COL10 (TX0 + CW * 10)
 #define TX_COL11 (TX0 + CW * 11)
 #define TX_COL12 (TX0 + CW * 12)
+#elif VIEW_W >= 16 * CW
+// Compact 16-column HUD (128-159px): score, coins, world-stage and time.
+#define TX0 0
+#define TX_SCORE 0
+#define TX_COINX (6 * CW)
+#define TX_COINS (7 * CW)
+#define TX_WORLD (9 * CW)
+#define TX_DASH (10 * CW)
+#define TX_STAGE (11 * CW)
+#define TX_TIME (VIEW_W - 3 * CW)
+#define TX_COL4 0
+#define TX_COL5 CW
+#define TX_COL10 (2 * CW)
+#define TX_COL11 (3 * CW)
+#define TX_COL12 (4 * CW)
+#elif VIEW_W >= 12 * CW
+// Small 12-column HUD (96-127px): score, coins and time.
+#define TX0 0
+#define TX_SCORE 0
+#define TX_COINX (6 * CW)
+#define TX_COINS (7 * CW)
+#define TX_WORLD 0
+#define TX_DASH 0
+#define TX_STAGE 0
+#define TX_TIME (VIEW_W - 3 * CW)
+#define TX_COL4 0
+#define TX_COL5 CW
+#define TX_COL10 (2 * CW)
+#define TX_COL11 (3 * CW)
+#define TX_COL12 (4 * CW)
+#else
+// Ultra-small HUD: single centered time value.
+#define TX0 0
+#define TX_SCORE 0
+#define TX_COINX 0
+#define TX_COINS 0
+#define TX_WORLD 0
+#define TX_DASH 0
+#define TX_STAGE 0
+#define TX_TIME 0
+#define TX_COL4 0
+#define TX_COL5 0
+#define TX_COL10 0
+#define TX_COL11 0
+#define TX_COL12 0
+#endif
+#if VIEW_W >= 3 * CW
+#define SW_TINY_HUD_X ((VIEW_W - 3 * CW) / 2)
+#else
+#define SW_TINY_HUD_X 0
+#endif
+
+// Centered title / message labels; shorter strings on 96px and 32/48px views.
+#if VIEW_W >= 13 * CW
+#define SW_TITLE1 "SIR WHISKERS"
+#define SW_TITLE1_LEN 12
+#define SW_TITLE2 "PAW QUEST"
+#define SW_TITLE2_LEN 9
+#define SW_PRESS "PRESS START"
+#define SW_PRESS_LEN 11
+#define SW_GAMEOVER "GAME OVER"
+#define SW_GAMEOVER_LEN 9
+#define SW_WIN "KINGDOM SAVED"
+#define SW_WIN_LEN 13
+#define SW_CLEAR "STAGE CLEAR"
+#define SW_CLEAR_LEN 11
+#define SW_PAUSE "PAUSED"
+#define SW_PAUSE_LEN 6
+#elif VIEW_W >= 12 * CW
+#define SW_TITLE1 "WHISKERS"
+#define SW_TITLE1_LEN 8
+#define SW_TITLE2 "PAW QUEST"
+#define SW_TITLE2_LEN 9
+#define SW_PRESS "PRESS START"
+#define SW_PRESS_LEN 11
+#define SW_GAMEOVER "GAME OVER"
+#define SW_GAMEOVER_LEN 9
+#define SW_WIN "YOU WIN"
+#define SW_WIN_LEN 7
+#define SW_CLEAR "STAGE CLEAR"
+#define SW_CLEAR_LEN 11
+#define SW_PAUSE "PAUSE"
+#define SW_PAUSE_LEN 5
+#else
+#define SW_TITLE1 "CAT"
+#define SW_TITLE1_LEN 3
+#define SW_TITLE2 "PAW"
+#define SW_TITLE2_LEN 3
+#define SW_PRESS "GO!"
+#define SW_PRESS_LEN 3
+#define SW_GAMEOVER "OVER"
+#define SW_GAMEOVER_LEN 4
+#define SW_WIN "WIN!"
+#define SW_WIN_LEN 4
+#define SW_CLEAR "CLR!"
+#define SW_CLEAR_LEN 4
+#define SW_PAUSE "PAUS"
+#define SW_PAUSE_LEN 4
+#endif
+#define SW_TITLE1_X ((VIEW_W - SW_TITLE1_LEN * CW) / 2)
+#define SW_TITLE2_X ((VIEW_W - SW_TITLE2_LEN * CW) / 2)
+#define SW_PRESS_X ((VIEW_W - SW_PRESS_LEN * CW) / 2)
+#define SW_GAMEOVER_X ((VIEW_W - SW_GAMEOVER_LEN * CW) / 2)
+#define SW_WIN_X ((VIEW_W - SW_WIN_LEN * CW) / 2)
+#define SW_CLEAR_X ((VIEW_W - SW_CLEAR_LEN * CW) / 2)
+#define SW_PAUSE_X ((VIEW_W - SW_PAUSE_LEN * CW) / 2)
+#if VIEW_W >= 9 * CW
+#define SW_INTRO_X ((VIEW_W - 9 * CW) / 2)
+#else
+#define SW_INTRO_X ((VIEW_W - 4 * CW) / 2)
+#endif
+#define SW_LIVES_X ((VIEW_W - 2 * CW) / 2)
 
 // ---- level width (3 tiers) --------------------------------------------------
 // Tier 0 (levels/):      40x15  (640 px)       low-capacity / flat / bitmap ports

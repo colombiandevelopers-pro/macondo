@@ -37,6 +37,46 @@ ASSET music MUSIC_BENCH "assets/music/chiptune_theme.wav";
 #include "entities/tiles.maco"
 #include "entities/actors.maco"
 
+// Responsive benchmark HUD derived from the shared MACO_UI_* macros.
+#define BENCH_Y0 MACO_UI_MARGIN_Y
+#define BENCH_Y1 (BENCH_Y0 + MACO_UI_HUD_STEP)
+#define BENCH_Y2 (BENCH_Y0 + 2 * MACO_UI_HUD_STEP)
+#define BENCH_Y3 (BENCH_Y0 + 3 * MACO_UI_HUD_STEP)
+#define BENCH_Y4 (BENCH_Y0 + 4 * MACO_UI_HUD_STEP)
+#define BENCH_Y5 (BENCH_Y0 + 5 * MACO_UI_HUD_STEP)
+#define BENCH_Y6 (BENCH_Y0 + 6 * MACO_UI_HUD_STEP)
+#define BENCH_LEFT_X MACO_UI_SAFE_X
+#if MACO_UI_W >= 64
+#define BENCH_RIGHT_X (MACO_UI_SAFE_RIGHT - 5 * MACO_UI_CHAR_W)
+#else
+#define BENCH_RIGHT_X 0
+#endif
+#if !MACO_UI_COMPACT
+#define BENCH_TITLE "MACONDO BENCHMARK"
+#define BENCH_TITLE_LEN 17
+#define BENCH_PROMPT1 "HOLD FIRE:+8 START:RESET"
+#define BENCH_PROMPT1_LEN 24
+#define BENCH_PROMPT2 "UP:LAYER LEFT:MODE"
+#define BENCH_PROMPT2_LEN 18
+#elif MACO_UI_W >= 96
+#define BENCH_TITLE "BENCH"
+#define BENCH_TITLE_LEN 5
+#define BENCH_PROMPT1 "F:+8 ST:RST"
+#define BENCH_PROMPT1_LEN 11
+#define BENCH_PROMPT2 "UP:L L:M"
+#define BENCH_PROMPT2_LEN 8
+#else
+#define BENCH_TITLE "BN"
+#define BENCH_TITLE_LEN 2
+#define BENCH_PROMPT1 "F:+8"
+#define BENCH_PROMPT1_LEN 4
+#define BENCH_PROMPT2 "L:M"
+#define BENCH_PROMPT2_LEN 3
+#endif
+#define BENCH_TITLE_X ((MACO_UI_W - BENCH_TITLE_LEN * MACO_UI_CHAR_W) / 2)
+#define BENCH_PROMPT1_X ((MACO_UI_W - BENCH_PROMPT1_LEN * MACO_UI_CHAR_W) / 2)
+#define BENCH_PROMPT2_X ((MACO_UI_W - BENCH_PROMPT2_LEN * MACO_UI_CHAR_W) / 2)
+
 WORLD {
     clear_tilemap();
     draw_background(SPR_BG);
@@ -45,17 +85,23 @@ WORLD {
     set_text_color(1);
 #endif
     play_music(MUSIC_BENCH);
-    draw_text("MACONDO BENCHMARK", 8, 8);
-    draw_text("HOLD FIRE:+8 START:RESET", 8, 24);
-    draw_text("UP:LAYER LEFT:MODE", 8, 40);
-    draw_var(fps, 8, 56);
-    draw_var(entities, 8, 72);
-    draw_var(sprites, 144, 56);
-    draw_var(level, 144, 72);
-    draw_var(limit, 8, 88);
-    draw_var(culled, 144, 88);
-    draw_var(mode, 8, 104);
-    draw_var(layer, 144, 104);
+#if MACO_UI_W <= 64
+    draw_text(BENCH_TITLE, BENCH_TITLE_X, MACO_UI_HUD_Y0);
+    draw_var(fps, MACO_UI_SAFE_X, MACO_UI_ROW1);
+    draw_var(level, MACO_UI_SAFE_X, MACO_UI_ROW2);
+#else
+    draw_text(BENCH_TITLE, BENCH_TITLE_X, BENCH_Y0);
+    draw_text(BENCH_PROMPT1, BENCH_PROMPT1_X, BENCH_Y1);
+    draw_text(BENCH_PROMPT2, BENCH_PROMPT2_X, BENCH_Y2);
+    draw_var(fps, BENCH_LEFT_X, BENCH_Y3);
+    draw_var(entities, BENCH_LEFT_X, BENCH_Y4);
+    draw_var(sprites, BENCH_RIGHT_X, BENCH_Y3);
+    draw_var(level, BENCH_RIGHT_X, BENCH_Y4);
+    draw_var(limit, BENCH_LEFT_X, BENCH_Y5);
+    draw_var(culled, BENCH_RIGHT_X, BENCH_Y5);
+    draw_var(mode, BENCH_LEFT_X, BENCH_Y6);
+    draw_var(layer, BENCH_RIGHT_X, BENCH_Y6);
+#endif
     spawn(Controller, 0, 0);
 }
 #endif

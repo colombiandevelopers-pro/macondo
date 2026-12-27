@@ -16,8 +16,8 @@ int entities=0;
 int sprites=0;
 int fps=0;
 int layer=1;
-int star_x=160;
-int star_y=120;
+int star_x=SHOW_STAR_INIT_X;
+int star_y=SHOW_STAR_INIT_Y;
 int star_dir=1;
 int star_vy=1;
 
@@ -58,20 +58,20 @@ WORLD {
     set_font(FONT_DEMO);
     set_text_color(1);
 
-    draw_text("SPRITE LAB / MACONDO", 8, 8);
-    draw_text("GRAPH FLIP x y v0 v1", 8, 24);
-    draw_var(score, 8, 40);
-    draw_var(fps, 120, 40);
-    draw_var(entities, 200, 40);
-    draw_var(sprites, 8, 56);
-    draw_var(mode, 120, 56);
-    draw_var(limit, 200, 56);
-    draw_var(culled, 8, 72);
-    draw_var(layer, 120, 72);
-    draw_var(high_score, 200, 72);
+    draw_text("SPRITE LAB / MACONDO", SHOW_HUD_X0, SHOW_HUD_Y0);
+    draw_text("GRAPH FLIP x y v0 v1", SHOW_HUD_X0, SHOW_HUD_Y1);
+    draw_var(score, SHOW_HUD_X0, SHOW_HUD_Y2);
+    draw_var(fps, SHOW_HUD_X1, SHOW_HUD_Y2);
+    draw_var(entities, SHOW_HUD_X2, SHOW_HUD_Y2);
+    draw_var(sprites, SHOW_HUD_X0, SHOW_HUD_Y3);
+    draw_var(mode, SHOW_HUD_X1, SHOW_HUD_Y3);
+    draw_var(limit, SHOW_HUD_X2, SHOW_HUD_Y3);
+    draw_var(culled, SHOW_HUD_X0, SHOW_HUD_Y4);
+    draw_var(layer, SHOW_HUD_X1, SHOW_HUD_Y4);
+    draw_var(high_score, SHOW_HUD_X2, SHOW_HUD_Y4);
 
-    draw_text("ARROWS MOVE  FIRE SPARKS", 8, 208);
-    draw_text("UP MODE  DOWN SCROLL  ENTER RESET", 8, 224);
+    draw_text("ARROWS MOVE  FIRE SPARKS", SHOW_HUD_X0, SHOW_HINT_Y1);
+    draw_text("UP MODE  DOWN SCROLL  ENTER RESET", SHOW_HUD_X0, SHOW_HINT_Y2);
 
     spawn(Controller, 0, 0);
 }

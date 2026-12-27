@@ -16,7 +16,8 @@ from __future__ import annotations
 import re
 import subprocess
 from pathlib import Path
-from sdcc_build import (compile_batch_parallel, compile_c_cached, sdcc_max_allocs, sdcc_opt_flag)
+from sdcc_build import (compile_batch_parallel, compile_c_cached, sdcc_max_allocs,
+                        sdcc_opt_flag, split_large_event_function)
 
 BANK_SRC_BUDGET = 12000  # ~12 KiB of C source per bank compiles well under 16 KiB SM83.
 MAX_MBC5_BANKS = 512     # MBC5 supports up to 8 MiB (512 x 16 KiB banks).
@@ -238,6 +239,7 @@ def build_gb_mbc5(lcc, port: str, c_sources: list[Path], generated_game_c: Path,
     """Compile a GB/GBC (MBC5+RAM) or SMS/GG (Sega Mapper) multi-bank ROM."""
     c_text = generated_game_c.read_text(encoding='ascii', errors='replace')
     globals_lines, extern_lines, ev_protos, ev_bodies, tail_lines = _split_generated_source(c_text)
+    ev_bodies = [(name, split_large_event_function(body)) for name, body in ev_bodies]
     if not ev_bodies:
         raise RuntimeError(f'{port.upper()} banked fallback found no ev_* functions to bank')
 

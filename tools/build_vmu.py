@@ -368,7 +368,7 @@ def reads_writes(name, a, b, c):
     if name == 'JMP_FALSE': return (a,), ()
     if name in ('SPAWN', 'DRAW_TEXT', 'DRAW_VAR', 'SET_POSITION', 'RANDOM_PROP', 'DRAW_STRING'):
         return (b, c), ()
-    if name in ('SET_FADE_COLOR', 'DRAW_SPRITE'): return (a, b, c), ()
+    if name in ('SET_FADE_COLOR', 'DRAW_SPRITE', 'DRAW_SPRITE_WORLD'): return (a, b, c), ()
     if name == 'RANDOM_SEED': return (a,), ()
     if name == 'MATH':
         arity = 1 if b in (0, 1, 6, 7, 8) else 2 if b in (2, 3, 4) else 3

@@ -2,6 +2,24 @@
 // Guarded with #if MACONDO_HAS_REVERB and #if MACONDO_HAS_AUDIO_PAN so the
 // script builds safely on mono or PSG-only targets. Bundled tones let you
 // hear the reverb tail, pan a ping left/right and trigger a brighter chime.
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+#define AUDIO_TITLE_Y   MACO_UI_TITLE_Y
+#define AUDIO_PROMPT_Y  MACO_UI_SUBTITLE_Y
+#define AUDIO_ROW0      MACO_UI_CONTENT_Y
+#define AUDIO_ROW1      (AUDIO_ROW0 + MACO_UI_HUD_STEP)
+#define AUDIO_ROW2      (AUDIO_ROW0 + 2 * MACO_UI_HUD_STEP)
+#define AUDIO_LABEL_X   MACO_UI_SAFE_X
+#define AUDIO_VAL_X     (MACO_UI_SAFE_X + 7 * MACO_UI_CHAR_W)
+#if MACO_UI_COMPACT
+#define AUDIO_DIR_X     MACO_UI_SAFE_X
+#define AUDIO_DIR_Y     AUDIO_ROW2
+#else
+#define AUDIO_DIR_X     (MACO_UI_SAFE_X + 13 * MACO_UI_CHAR_W)
+#define AUDIO_DIR_Y     AUDIO_ROW1
+#endif
 
 #define SFX_PING 1
 #define SFX_CHIME 2
@@ -32,8 +50,8 @@ int base_y = 0;
 
 ENTITY AudioRig {
     ON_CREATE {
-        base_y = MACONDO_SCREEN_H - 26;
-        x = MACONDO_SCREEN_W / 2;
+        base_y = MACO_UI_H - 26;
+        x = MACO_UI_HALF_W;
         y = base_y;
         graph = SPR_SPEAKER;
     }
@@ -116,31 +134,42 @@ ENTITY AudioRig {
         if (pulse > 0) {
             pulse -= 1;
         }
-        x = MACONDO_SCREEN_W / 2 + pan * (MACONDO_SCREEN_W / 5) / 100;
+        x = MACO_UI_HALF_W + pan * (MACO_UI_W / 5) / 100;
         y = base_y - pulse / 2;
 
-#if MACONDO_SCREEN_W < 240
-        draw_text("TECH: AUDIO", 8, 8);
-        draw_text("A:SFX B:RST", 8, 22);
+#if MACO_UI_W <= 64
+        // PocketStation/VMU: 4 rows only, abbreviated title and raw values.
+        draw_text("AUD", MACO_UI_HUD_X, MACO_UI_HUD_Y0);
+        draw_var(reverb, MACO_UI_HUD_X, MACO_UI_ROW1);
+        draw_var(pan, MACO_UI_HUD_X, MACO_UI_ROW2);
 #else
-        draw_text("TECH: ADVANCED AUDIO", 8, 8);
-        draw_text("A:CHIME B:RST U/D:REV L/R:PAN", 8, 22);
+#if MACO_UI_COMPACT
+        draw_text("TECH: AUDIO", MACO_UI_SAFE_X, AUDIO_TITLE_Y);
+        draw_text("A:SFX B:RST", MACO_UI_SAFE_X, AUDIO_PROMPT_Y);
+        draw_text("REV:", AUDIO_LABEL_X, AUDIO_ROW0);
+        draw_var(reverb, MACO_UI_SAFE_X + 5 * MACO_UI_CHAR_W, AUDIO_ROW0);
+        draw_text("PAN:", AUDIO_LABEL_X, AUDIO_ROW1);
+        draw_var(pan, MACO_UI_SAFE_X + 5 * MACO_UI_CHAR_W, AUDIO_ROW1);
+#else
+        draw_text("TECH: ADVANCED AUDIO", MACO_UI_SAFE_X, AUDIO_TITLE_Y);
+        draw_text("A:CHIME B:RST U/D:REV L/R:PAN", MACO_UI_SAFE_X, AUDIO_PROMPT_Y);
+        draw_text("REVERB:", AUDIO_LABEL_X, AUDIO_ROW0);
+        draw_var(reverb, AUDIO_VAL_X, AUDIO_ROW0);
+        draw_text("PAN:", AUDIO_LABEL_X, AUDIO_ROW1);
+        draw_var(pan, AUDIO_VAL_X, AUDIO_ROW1);
 #endif
-        draw_text("REVERB:", 8, 44);
-        draw_var(reverb, 72, 44);
-        draw_text("PAN:", 8, 60);
-        draw_var(pan, 72, 60);
         if (pan < -20) {
-            draw_text("L", 112, 60);
+            draw_text("L", AUDIO_DIR_X, AUDIO_DIR_Y);
         }
         if (pan > 20) {
-            draw_text("R", 112, 60);
+            draw_text("R", AUDIO_DIR_X, AUDIO_DIR_Y);
         }
         if (pan >= -20) {
             if (pan <= 20) {
-                draw_text("C", 112, 60);
+                draw_text("C", AUDIO_DIR_X, AUDIO_DIR_Y);
             }
         }
+#endif
     }
 }
 
@@ -156,5 +185,8 @@ WORLD {
 #if MACONDO_HAS_AUDIO_PAN
     set_audio_pan(sound_handle, pan);
 #endif
-    spawn(AudioRig, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H - 26);
+    spawn(AudioRig, MACO_UI_HALF_W, MACO_UI_H - 26);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

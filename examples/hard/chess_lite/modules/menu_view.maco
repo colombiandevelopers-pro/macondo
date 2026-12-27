@@ -3,65 +3,162 @@
 // with runtime coordinates inside an entity event, not inside FUNCTION bodies.
 //
 // Layout: a clear vertical setup menu.  Each setting shows its current value,
-// and the focused value is framed by dashes so the selection is unambiguous on
-// every target (text-only, no platform-specific sprite coordinates).
+// and the focused value is framed by dashes when the viewport is wide enough.
+// All coordinates derive from MACO_UI_* via config/config.maco and stay within
+// UI_COLS x UI_ROWS on every target (including narrow/tiny views and SNES).
 
-draw_text("CHESS LITE", ((UI_COLS - 10) / 2) * GX, 1 * GY);
+#if MACO_UI_ROWS >= 12 && UI_COLS >= 19
+// ---- full-width layout ----
+draw_text("CHESS LITE", ((UI_COLS - 10) / 2) * GX, MENU_TITLE_Y);
 #if !MACONDO_NES && !MACONDO_SG1000 && !MACONDO_COLECO
-draw_text("------------------", ((UI_COLS - 18) / 2) * GX, 2 * GY);
+draw_text("------------------", ((UI_COLS - 18) / 2) * GX, MENU_DIV_Y);
 #endif
 
 // ---- game mode ----
-draw_text("GAME MODE", ((UI_COLS - 9) / 2) * GX, 4 * GY);
+draw_text("GAME MODE", ((UI_COLS - 9) / 2) * GX, MENU_MODE_LBL_Y);
 if (mode == 0) {
     if (menu_cur == 0) {
-        draw_text("- PLAYER VS CPU -", ((UI_COLS - 17) / 2) * GX, 5 * GY);
+        draw_text("- PLAYER VS CPU -", ((UI_COLS - 17) / 2) * GX, MENU_MODE_VAL_Y);
     } else {
-        draw_text("PLAYER VS CPU", ((UI_COLS - 13) / 2) * GX, 5 * GY);
+        draw_text("PLAYER VS CPU", ((UI_COLS - 13) / 2) * GX, MENU_MODE_VAL_Y);
     }
 } else {
     if (menu_cur == 0) {
-        draw_text("- CPU VS CPU -", ((UI_COLS - 14) / 2) * GX, 5 * GY);
+        draw_text("- CPU VS CPU -", ((UI_COLS - 14) / 2) * GX, MENU_MODE_VAL_Y);
     } else {
-        draw_text("CPU VS CPU", ((UI_COLS - 10) / 2) * GX, 5 * GY);
+        draw_text("CPU VS CPU", ((UI_COLS - 10) / 2) * GX, MENU_MODE_VAL_Y);
     }
 }
 
 // ---- difficulty ----
-draw_text("DIFFICULTY", ((UI_COLS - 10) / 2) * GX, 8 * GY);
+draw_text("DIFFICULTY", ((UI_COLS - 10) / 2) * GX, MENU_DIFF_LBL_Y);
 if (difficulty == 0) {
     if (menu_cur == 1) {
-        draw_text("- EASY -", ((UI_COLS - 8) / 2) * GX, 9 * GY);
+        draw_text("- EASY -", ((UI_COLS - 8) / 2) * GX, MENU_DIFF_VAL_Y);
     } else {
-        draw_text("EASY", ((UI_COLS - 4) / 2) * GX, 9 * GY);
+        draw_text("EASY", ((UI_COLS - 4) / 2) * GX, MENU_DIFF_VAL_Y);
     }
 } else {
     if (difficulty == 1) {
         if (menu_cur == 1) {
-            draw_text("- MEDIUM -", ((UI_COLS - 10) / 2) * GX, 9 * GY);
+            draw_text("- MEDIUM -", ((UI_COLS - 10) / 2) * GX, MENU_DIFF_VAL_Y);
         } else {
-            draw_text("MEDIUM", ((UI_COLS - 6) / 2) * GX, 9 * GY);
+            draw_text("MEDIUM", ((UI_COLS - 6) / 2) * GX, MENU_DIFF_VAL_Y);
         }
     } else {
         if (menu_cur == 1) {
-            draw_text("- HARD -", ((UI_COLS - 8) / 2) * GX, 9 * GY);
+            draw_text("- HARD -", ((UI_COLS - 8) / 2) * GX, MENU_DIFF_VAL_Y);
         } else {
-            draw_text("HARD", ((UI_COLS - 4) / 2) * GX, 9 * GY);
+            draw_text("HARD", ((UI_COLS - 4) / 2) * GX, MENU_DIFF_VAL_Y);
         }
     }
 }
 
 // ---- start action ----
 if (menu_cur == 2) {
-    draw_text("- START GAME -", ((UI_COLS - 14) / 2) * GX, 12 * GY);
+    draw_text("- START GAME -", ((UI_COLS - 14) / 2) * GX, MENU_START_Y);
 } else {
-    draw_text("START GAME", ((UI_COLS - 10) / 2) * GX, 12 * GY);
+    draw_text("START GAME", ((UI_COLS - 10) / 2) * GX, MENU_START_Y);
 }
 
 // ---- contextual control hints ----
-draw_text("UP/DOWN: SELECT", ((UI_COLS - 15) / 2) * GX, 15 * GY);
+draw_text("UP/DOWN: SELECT", ((UI_COLS - 15) / 2) * GX, MENU_HINT1_Y);
 if (menu_cur == 2) {
-    draw_text("FIRE/ENTER: START", ((UI_COLS - 17) / 2) * GX, 16 * GY);
+    draw_text("FIRE/ENTER: START", ((UI_COLS - 17) / 2) * GX, MENU_HINT2_Y);
 } else {
-    draw_text("LEFT/RIGHT: CHANGE", ((UI_COLS - 19) / 2) * GX, 16 * GY);
+    draw_text("LEFT/RIGHT: CHANGE", ((UI_COLS - 19) / 2) * GX, MENU_HINT2_Y);
 }
+#elif MACO_UI_ROWS >= 12 && UI_COLS >= 13
+// ---- medium layout: shorter strings without dash framing ----
+draw_text("CHESS LITE", ((UI_COLS - 10) / 2) * GX, MENU_TITLE_Y);
+draw_text("------------", ((UI_COLS - 12) / 2) * GX, MENU_DIV_Y);
+draw_text("GAME MODE", ((UI_COLS - 9) / 2) * GX, MENU_MODE_LBL_Y);
+if (mode == 0) {
+    draw_text("PLAYER VS CPU", ((UI_COLS - 13) / 2) * GX, MENU_MODE_VAL_Y);
+} else {
+    draw_text("CPU VS CPU", ((UI_COLS - 10) / 2) * GX, MENU_MODE_VAL_Y);
+}
+draw_text("DIFFICULTY", ((UI_COLS - 10) / 2) * GX, MENU_DIFF_LBL_Y);
+if (difficulty == 0) {
+    draw_text("EASY", ((UI_COLS - 4) / 2) * GX, MENU_DIFF_VAL_Y);
+} else {
+    if (difficulty == 1) {
+        draw_text("MEDIUM", ((UI_COLS - 6) / 2) * GX, MENU_DIFF_VAL_Y);
+    } else {
+        draw_text("HARD", ((UI_COLS - 4) / 2) * GX, MENU_DIFF_VAL_Y);
+    }
+}
+draw_text("START GAME", ((UI_COLS - 10) / 2) * GX, MENU_START_Y);
+draw_text("UP/DOWN: SEL", ((UI_COLS - 12) / 2) * GX, MENU_HINT1_Y);
+if (menu_cur == 2) {
+    draw_text("FIRE: START", ((UI_COLS - 11) / 2) * GX, MENU_HINT2_Y);
+} else {
+    draw_text("L/R: CHANGE", ((UI_COLS - 11) / 2) * GX, MENU_HINT2_Y);
+}
+#elif MACO_UI_ROWS >= 6 && UI_COLS >= 7
+// ---- compact layout: six single-height rows ----
+draw_text("CHESS", ((UI_COLS - 5) / 2) * GX, MACO_UI_HUD_Y0);
+if (mode == 0) {
+    draw_text("PLAYER", ((UI_COLS - 6) / 2) * GX, MACO_UI_HUD_Y0 + MACO_UI_CHAR_H);
+} else {
+    draw_text("CPU", ((UI_COLS - 3) / 2) * GX, MACO_UI_HUD_Y0 + MACO_UI_CHAR_H);
+}
+draw_text("DIFF", ((UI_COLS - 4) / 2) * GX, MACO_UI_HUD_Y0 + 2 * MACO_UI_CHAR_H);
+if (difficulty == 0) {
+    draw_text("EASY", ((UI_COLS - 4) / 2) * GX, MACO_UI_HUD_Y0 + 3 * MACO_UI_CHAR_H);
+} else {
+    if (difficulty == 1) {
+        draw_text("MEDIUM", ((UI_COLS - 6) / 2) * GX, MACO_UI_HUD_Y0 + 3 * MACO_UI_CHAR_H);
+    } else {
+        draw_text("HARD", ((UI_COLS - 4) / 2) * GX, MACO_UI_HUD_Y0 + 3 * MACO_UI_CHAR_H);
+    }
+}
+if (menu_cur == 2) {
+    draw_text("-START-", ((UI_COLS - 7) / 2) * GX, MACO_UI_HUD_Y0 + 4 * MACO_UI_CHAR_H);
+} else {
+    draw_text("START", ((UI_COLS - 5) / 2) * GX, MACO_UI_HUD_Y0 + 4 * MACO_UI_CHAR_H);
+}
+if (menu_cur == 2) {
+    draw_text("FIRE", ((UI_COLS - 4) / 2) * GX, MACO_UI_HUD_Y0 + 5 * MACO_UI_CHAR_H);
+} else {
+    draw_text("L/R", ((UI_COLS - 3) / 2) * GX, MACO_UI_HUD_Y0 + 5 * MACO_UI_CHAR_H);
+}
+#else
+// ---- ultra-tiny layout (VMU/PockStat): four short rows ----
+#if MACO_UI_ROWS > 0
+#if UI_COLS >= 5
+draw_text("CHESS", ((UI_COLS - 5) / 2) * GX, MACO_UI_HUD_Y0);
+#else
+draw_text("CH", ((UI_COLS - 2) / 2) * GX, MACO_UI_HUD_Y0);
+#endif
+#endif
+#if MACO_UI_ROWS > 1
+if (mode == 0) {
+#if UI_COLS >= 6
+    draw_text("PLAYER", ((UI_COLS - 6) / 2) * GX, MACO_UI_HUD_Y1);
+#else
+    draw_text("PLAY", ((UI_COLS - 4) / 2) * GX, MACO_UI_HUD_Y1);
+#endif
+} else {
+    draw_text("CPU", ((UI_COLS - 3) / 2) * GX, MACO_UI_HUD_Y1);
+}
+#endif
+#if MACO_UI_ROWS > 2
+if (difficulty == 0) {
+    draw_text("EASY", ((UI_COLS - 4) / 2) * GX, MACO_UI_HUD_Y2);
+} else {
+    if (difficulty == 1) {
+        draw_text("MED", ((UI_COLS - 3) / 2) * GX, MACO_UI_HUD_Y2);
+    } else {
+        draw_text("HARD", ((UI_COLS - 4) / 2) * GX, MACO_UI_HUD_Y2);
+    }
+}
+#endif
+#if MACO_UI_ROWS > 3
+#if UI_COLS >= 5
+draw_text("START", ((UI_COLS - 5) / 2) * GX, MACO_UI_HUD_Y2 + MACO_UI_CHAR_H);
+#else
+draw_text("GO", ((UI_COLS - 2) / 2) * GX, MACO_UI_HUD_Y2 + MACO_UI_CHAR_H);
+#endif
+#endif
+#endif

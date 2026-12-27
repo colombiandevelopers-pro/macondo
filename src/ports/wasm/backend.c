@@ -338,6 +338,8 @@ uint8_t console_input_poll(void) {
         if (kb[SDL_SCANCODE_SPACE] || kb[SDL_SCANCODE_Z] || kb[SDL_SCANCODE_LCTRL]) keys |= 1u << HAL_KEY_FIRE;
         if (kb[SDL_SCANCODE_ESCAPE] || kb[SDL_SCANCODE_X]) keys |= 1u << HAL_KEY_ESC;
         if (kb[SDL_SCANCODE_RETURN] || kb[SDL_SCANCODE_KP_ENTER]) keys |= 1u << HAL_KEY_ENTER;
+        if (kb[SDL_SCANCODE_C] || kb[SDL_SCANCODE_TAB] || kb[SDL_SCANCODE_RSHIFT] || kb[SDL_SCANCODE_LSHIFT])
+            keys |= 1u << HAL_KEY_SELECT;
     }
 
     for (int i = 0; i < WASM_MAX_PADS; i++) {
@@ -360,8 +362,12 @@ uint8_t console_input_poll(void) {
                 keys |= 1u << HAL_KEY_FIRE;
             }
             if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B) ||
-                SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) {
+                SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) {
                 keys |= 1u << HAL_KEY_ESC;
+            }
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_Y) ||
+                SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) {
+                keys |= 1u << HAL_KEY_SELECT;
             }
             if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START)) {
                 keys |= 1u << HAL_KEY_ENTER;
@@ -378,7 +384,8 @@ uint8_t console_input_poll(void) {
             if (ay < -8000 || (hat & SDL_HAT_UP)) keys |= 1u << HAL_KEY_UP;
             if (ay > 8000 || (hat & SDL_HAT_DOWN)) keys |= 1u << HAL_KEY_DOWN;
             if (SDL_JoystickGetButton(joy, 0)) keys |= 1u << HAL_KEY_FIRE;
-            if (SDL_JoystickGetButton(joy, 1)) keys |= 1u << HAL_KEY_ESC;
+            if (SDL_JoystickGetButton(joy, 1) || SDL_JoystickGetButton(joy, 4)) keys |= 1u << HAL_KEY_ESC;
+            if (SDL_JoystickGetButton(joy, 3) || SDL_JoystickGetButton(joy, 6)) keys |= 1u << HAL_KEY_SELECT;
             if (SDL_JoystickGetButton(joy, 7) || SDL_JoystickGetButton(joy, 9)) keys |= 1u << HAL_KEY_ENTER;
         }
     }

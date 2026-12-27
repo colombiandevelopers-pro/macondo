@@ -3,19 +3,23 @@
 // Star Dodge: D-pad moves. Avoid the enemies; three hits ends the run.
 // Press A/FIRE after losing to restart. The three top-left dots are lives.
 #include "constants.maco"
-#if MACONDO_SCREEN_W <= 128
-#define NB_MAX_X 88
-#define NB_ENEMY_RESET_X 92
-#define NB_MIN_Y 16
-#define NB_MAX_Y 56
-#define NB_PLAYER_Y 36
-#define NB_ENEMY_Y1 20
-#define NB_ENEMY_Y2 36
-#define NB_ENEMY_Y3 52
-#define NB_ENEMY_X1 72
-#define NB_ENEMY_X2 56
-#define NB_ENEMY_X3 84
-#elif MACONDO_SCREEN_H <= 64
+// Playfield geometry derived from the viewport macros.  The larger-view
+// branch keeps the exact GB (160x144) and NES (256x240) values the runtime
+// tests assert (NB_PLAYER_Y=72, enemy x/y and spawn positions).
+#if MACO_UI_W <= 128
+// Ultra-small views: fit player, enemies and stars inside the safe area.
+#define NB_MAX_X (MACO_UI_W - 16)
+#define NB_ENEMY_RESET_X (MACO_UI_W - 16)
+#define NB_MIN_Y MACO_UI_SAFE_Y
+#define NB_MAX_Y (MACO_UI_SAFE_BOTTOM - 16)
+#define NB_PLAYER_Y ((NB_MIN_Y + NB_MAX_Y) / 2)
+#define NB_ENEMY_Y1 (NB_MIN_Y + (NB_MAX_Y - NB_MIN_Y) / 4)
+#define NB_ENEMY_Y2 ((NB_MIN_Y + NB_MAX_Y) / 2)
+#define NB_ENEMY_Y3 (NB_MAX_Y - (NB_MAX_Y - NB_MIN_Y) / 4)
+#define NB_ENEMY_X1 ((MACO_UI_W - 16) * 3 / 4)
+#define NB_ENEMY_X2 ((MACO_UI_W - 16) / 4)
+#define NB_ENEMY_X3 ((MACO_UI_W - 16) / 2)
+#elif MACO_UI_H <= 64
 #define NB_MAX_X 144
 #define NB_ENEMY_RESET_X 154
 #define NB_MIN_Y 16
@@ -27,7 +31,7 @@
 #define NB_ENEMY_X1 128
 #define NB_ENEMY_X2 100
 #define NB_ENEMY_X3 145
-#elif MACONDO_SCREEN_H <= 102
+#elif MACO_UI_H <= 102
 #define NB_MAX_X 144
 #define NB_ENEMY_RESET_X 154
 #define NB_MIN_Y 16
@@ -51,6 +55,25 @@
 #define NB_ENEMY_X1 128
 #define NB_ENEMY_X2 100
 #define NB_ENEMY_X3 145
+#endif
+#define NB_MIN_X 8
+#if MACO_UI_W <= 128
+#define NB_PLAYER_X (MACO_UI_W / 4)
+#define NB_STAR_X (MACO_UI_W / 2)
+#else
+#define NB_PLAYER_X 24
+#define NB_STAR_X 80
+#endif
+// Life icons: keep the original 12/24/36 at y=8 on GB/NES while packing
+// them into two 8-px columns on the smallest handheld viewports.
+#if MACO_UI_W < 64
+#define NB_LIFE_X0 0
+#define NB_LIFE_STEP 8
+#define NB_LIFE_Y 0
+#else
+#define NB_LIFE_X0 (MACO_UI_MARGIN_X + 8)
+#define NB_LIFE_STEP 12
+#define NB_LIFE_Y (MACO_UI_MARGIN_Y + 4)
 #endif
 int hits=0;
 #if MACONDO_LOW_RESOURCE || MACONDO_N64 || MACONDO_SATURN || MACONDO_NEOGEO || MACONDO_SUPRACAN
@@ -89,8 +112,8 @@ ENTITY Player {
         if (key_down(BUTTON_DOWN)) {
             y += 1;
         }
-        if (x < 8) {
-            x = 8;
+        if (x < NB_MIN_X) {
+            x = NB_MIN_X;
         }
         if (x > NB_MAX_X) {
             x = NB_MAX_X;
@@ -109,7 +132,7 @@ ENTITY Player {
                 hits += 1;
                 play_sound(SFX_HIT);
                 v1 = 90;
-                x = 24;
+                x = NB_PLAYER_X;
                 y = NB_PLAYER_Y;
             }
         }
@@ -120,7 +143,7 @@ ENTITY Player {
             hits = 0;
             v1 = 90;
             graph = SPR_PLAYER;
-            x = 24;
+            x = NB_PLAYER_X;
             y = NB_PLAYER_Y;
         }
     }
@@ -184,15 +207,15 @@ WORLD {
 #if MACONDO_DESKTOP || MACONDO_DREAMCAST
     start_scroll(sprite, SPR_STARS, 1, 0);
 #else
-    spawn(Stars, 80, NB_PLAYER_Y);
+    spawn(Stars, NB_STAR_X, NB_PLAYER_Y);
 #endif
-    spawn(Player, 24, NB_PLAYER_Y);
+    spawn(Player, NB_PLAYER_X, NB_PLAYER_Y);
     spawn(Enemy, NB_ENEMY_X1, NB_ENEMY_Y1);
     spawn(Enemy, NB_ENEMY_X2, NB_ENEMY_Y2);
     spawn(Enemy, NB_ENEMY_X3, NB_ENEMY_Y3);
-    spawn(Life1, 12, 8);
-    spawn(Life2, 24, 8);
-    spawn(Life3, 36, 8);
+    spawn(Life1, NB_LIFE_X0, NB_LIFE_Y);
+    spawn(Life2, NB_LIFE_X0 + NB_LIFE_STEP, NB_LIFE_Y);
+    spawn(Life3, NB_LIFE_X0 + 2 * NB_LIFE_STEP, NB_LIFE_Y);
 }
 #else
 #include "../../common/fallback_scene.maco"

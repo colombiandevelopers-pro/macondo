@@ -1,6 +1,6 @@
 # Siege of Avalon (`examples/hard/siege_of_avalon`)
 
-Juego original de defensa por carriles estilo **Plants vs. Zombies (Android)** ambientado en la **Edad Media / Fantasía Oscura**, escrito íntegramente en **Macondo `.maco`** y compilado de forma nativa AOT (sin VM ni P-code en ROM) para **Escritorio**, **Super Nintendo (`snes`)**, **Game Boy (`gb`)**, **Neo Geo Pocket Color (`ngpc`)**, **NES (`nes`)**, **Neo Geo (`neogeo`)**, **Nintendo 64 (`n64`)**, **Sega Dreamcast (`dreamcast`)**, **GameCube (`gamecube`)** y **Wii (`wii`)**.
+Juego original de defensa por carriles estilo **Plants vs. Zombies (Android)** ambientado en la **Edad Media / Fantasía Oscura**, escrito íntegramente en **Macondo `.maco`** y compilado de forma nativa AOT (sin VM ni P-code en ROM) para **Escritorio**, **Super Nintendo (`snes`)**, **Game Boy (`gb`)**, **Neo Geo Pocket Color (`ngpc`)**, **NES (`nes`)**, **Neo Geo (`neogeo`)**, **Nintendo 64 (`n64`)**, **Sega Dreamcast (`dreamcast`)**, **GameCube (`gamecube`)**, **Wii (`wii`)** y **Casio Loopy (`loopy`)**.
 
 ## Bucle de juego (clon PvZ)
 
@@ -58,7 +58,7 @@ Todos los destinos declaran **exactamente los mismos `ASSET`** (sin rutas por pl
 
 ### Ajuste de coordenadas por plataforma
 
-El fondo SNES se renderiza 1:1 sin escalar (`snes_unscaled`) para compartir exactamente los mapas Tiled de 16 px; los sprites/texto SNES usan el escalado 4/5 × 14/15 del runtime, así que el script deriva el espacio de celdas con `BOARD_X0`, `CELL_W`, `LANE_Y0`, `LANE_STEP` y `SPR_OFF` por plataforma, manteniendo las entidades alineadas con las mismas celdas del mapa en todas las plataformas.
+El fondo SNES se renderiza 1:1 sin escalar (`snes_unscaled`) para compartir exactamente los mapas Tiled de 16 px; los sprites/texto SNES usan el escalado 4/5 × 14/15 del runtime, así que el script deriva el espacio de celdas con `BOARD_X0`, `CELL_W`, `LANE_Y0`, `LANE_STEP` y `SPR_OFF` por plataforma, manteniendo las entidades alineadas con las mismas celdas del mapa en todas las plataformas. El layout compacto se activa automáticamente con `MACO_UI_COMPACT` (`examples/common/responsive_ui.maco`) para cualquier vista más estrecha que 320 px o más baja que 240 px, como **Casio Loopy** (256×224), Genesis (320×224) o PC Engine; el HUD usa entonces la rejilla de 8×8 px. Los sprites dibujados por script usan `draw_sprite_world()` para que el runtime aplique automáticamente el recorte vertical `MACO_CAM_Y` y el scroll del mapa Tiled sin constantes manuales por consola.
 
 ## Presupuestos de hardware
 

@@ -5,33 +5,33 @@ ENTITY Controller {
     ON_CREATE
     mode = 1;
     layer = 1;
-    star_x = 160;
-    star_y = 120;
+    star_x = SHOW_STAR_X;
+    star_y = SHOW_STAR_Y;
     star_dir = 1;
     star_vy = 1;
     set_render_mode(mode);
     draw_background(SPR_BG);
     set_tilemap(MAP_DEMO);
 
-    spawn(Player, 160, 150);
+    spawn(Player, SHOW_PLAYER_X, SHOW_PLAYER_Y);
 
     // Four flip combinations: 0, horizontal, vertical, both.
-    spawn(FlipArrow, 28, 92);
-    spawn(FlipArrow, 60, 92);
-    spawn(FlipArrow, 92, 92);
-    spawn(FlipArrow, 124, 92);
+    spawn(FlipArrow, SHOW_ARROW_X1, SHOW_TOP_Y);
+    spawn(FlipArrow, SHOW_ARROW_X2, SHOW_TOP_Y);
+    spawn(FlipArrow, SHOW_ARROW_X3, SHOW_TOP_Y);
+    spawn(FlipArrow, SHOW_ARROW_X4, SHOW_TOP_Y);
 
-    spawn(WalkDemo, 190, 92);
-    spawn(CoinSpin, 264, 92);
-    spawn(Gem, 300, 92);
+    spawn(WalkDemo, SHOW_WALK_X, SHOW_TOP_Y);
+    spawn(CoinSpin, SHOW_COINSPIN_X, SHOW_TOP_Y);
+    spawn(Gem, SHOW_GEM_X, SHOW_TOP_Y);
 
-    spawn(Enemy, 80, 180);
-    spawn(Enemy, 260, 180);
+    spawn(Enemy, SHOW_ENEMY_X1, SHOW_LOW_Y);
+    spawn(Enemy, SHOW_ENEMY_X2, SHOW_LOW_Y);
 
-    spawn(Coin, 48, 200);
-    spawn(Coin, 112, 130);
-    spawn(Coin, 208, 200);
-    spawn(Coin, 280, 130);
+    spawn(Coin, SHOW_COIN_X1, SHOW_COIN_LOW_Y);
+    spawn(Coin, SHOW_COIN_X2, SHOW_MID_Y);
+    spawn(Coin, SHOW_COIN_X3, SHOW_COIN_LOW_Y);
+    spawn(Coin, SHOW_COIN_X4, SHOW_MID_Y);
 
     ON_UPDATE
     benchmark_metrics(fps, entities, sprites);
@@ -42,17 +42,17 @@ ENTITY Controller {
     // Direct script sprite: drawn after the entity pool and counted by the
     // same per-frame sprite limit. Desktop and PS1 only.
     star_x += star_dir * 2;
-    if (star_x > 296) {
+    if (star_x > SHOW_STAR_MAX_X) {
         star_dir = -1;
     }
-    if (star_x < 24) {
+    if (star_x < SHOW_STAR_MIN_X) {
         star_dir = 1;
     }
     star_y += star_vy;
-    if (star_y > 140) {
+    if (star_y > SHOW_STAR_MAX_Y) {
         star_vy = -1;
     }
-    if (star_y < 108) {
+    if (star_y < SHOW_STAR_MIN_Y) {
         star_vy = 1;
     }
     draw_sprite(SPR_STAR, star_x, star_y);
@@ -100,24 +100,24 @@ ENTITY Controller {
         set_tilemap(MAP_DEMO);
         layer = 1;
         score = 0;
-        star_x = 160;
-        star_y = 120;
+        star_x = SHOW_STAR_X;
+        star_y = SHOW_STAR_Y;
         star_dir = 1;
         star_vy = 1;
 
-        spawn(Player, 160, 150);
-        spawn(FlipArrow, 28, 92);
-        spawn(FlipArrow, 60, 92);
-        spawn(FlipArrow, 92, 92);
-        spawn(FlipArrow, 124, 92);
-        spawn(WalkDemo, 190, 92);
-        spawn(CoinSpin, 264, 92);
-        spawn(Gem, 300, 92);
-        spawn(Enemy, 80, 180);
-        spawn(Enemy, 260, 180);
-        spawn(Coin, 48, 200);
-        spawn(Coin, 112, 130);
-        spawn(Coin, 208, 200);
-        spawn(Coin, 280, 130);
+        spawn(Player, SHOW_PLAYER_X, SHOW_PLAYER_Y);
+        spawn(FlipArrow, SHOW_ARROW_X1, SHOW_TOP_Y);
+        spawn(FlipArrow, SHOW_ARROW_X2, SHOW_TOP_Y);
+        spawn(FlipArrow, SHOW_ARROW_X3, SHOW_TOP_Y);
+        spawn(FlipArrow, SHOW_ARROW_X4, SHOW_TOP_Y);
+        spawn(WalkDemo, SHOW_WALK_X, SHOW_TOP_Y);
+        spawn(CoinSpin, SHOW_COINSPIN_X, SHOW_TOP_Y);
+        spawn(Gem, SHOW_GEM_X, SHOW_TOP_Y);
+        spawn(Enemy, SHOW_ENEMY_X1, SHOW_LOW_Y);
+        spawn(Enemy, SHOW_ENEMY_X2, SHOW_LOW_Y);
+        spawn(Coin, SHOW_COIN_X1, SHOW_COIN_LOW_Y);
+        spawn(Coin, SHOW_COIN_X2, SHOW_MID_Y);
+        spawn(Coin, SHOW_COIN_X3, SHOW_COIN_LOW_Y);
+        spawn(Coin, SHOW_COIN_X4, SHOW_MID_Y);
     }
 }

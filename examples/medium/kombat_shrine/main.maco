@@ -109,7 +109,7 @@ WORLD {
     }
     save_var(win_streak);
 #if MACONDO_DESKTOP
-    set_mode(256, 224);
+    set_mode(MACO_UI_W, MACO_UI_H);
     set_text_color(1);
     load_resource(tile, TILE_SHRINE);
     call(build_shrine_map);

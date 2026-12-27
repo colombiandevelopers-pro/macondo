@@ -315,9 +315,9 @@ ENTITY Runtime {
     ON_UPDATE {
         anim += 1;
         if (game_state == GS_TITLE) {
-            draw_text("SIR WHISKERS", TX_COL4, TY_MSG);
-            draw_text("PAW QUEST", TX_COL5, TY_MSG2);
-            draw_text("PRESS START", TX_COL4, TY_MSG3);
+            draw_text(SW_TITLE1, SW_TITLE1_X, TY_MSG);
+            draw_text(SW_TITLE2, SW_TITLE2_X, TY_MSG2);
+            draw_text(SW_PRESS, SW_PRESS_X, TY_MSG3);
             if (key_pressed(ENTER)) {
                 call(new_game);
                 clear_tilemap();
@@ -327,12 +327,19 @@ ENTITY Runtime {
             // "WORLD 1-2" card with the remaining lives, as in SMB1.
             state_timer += 1;
             call(set_world_stage);
-            draw_text("WORLD", TX_COL4, TY_MSG);
-            draw_var(world_n, TX_COL10, TY_MSG);
-            draw_text("-", TX_COL11, TY_MSG);
-            draw_var(stage_n, TX_COL12, TY_MSG);
-            draw_text("x", TX_COL10, TY_MSG2);
-            draw_var(lives, TX_COL11, TY_MSG2);
+#if VIEW_W >= 9 * CW
+            draw_text("WORLD", SW_INTRO_X, TY_MSG);
+            draw_var(world_n, SW_INTRO_X + 6 * CW, TY_MSG);
+            draw_text("-", SW_INTRO_X + 7 * CW, TY_MSG);
+            draw_var(stage_n, SW_INTRO_X + 8 * CW, TY_MSG);
+#else
+            draw_text("W", SW_INTRO_X, TY_MSG);
+            draw_var(world_n, SW_INTRO_X + CW, TY_MSG);
+            draw_text("-", SW_INTRO_X + 2 * CW, TY_MSG);
+            draw_var(stage_n, SW_INTRO_X + 3 * CW, TY_MSG);
+#endif
+            draw_text("x", SW_LIVES_X, TY_MSG2);
+            draw_var(lives, SW_LIVES_X + CW, TY_MSG2);
             if (state_timer >= INTRO_FRAMES) {
                 call(start_level);
                 game_state = GS_PLAY;
@@ -404,13 +411,17 @@ ENTITY Runtime {
 #if SW_WIDE
             call(rebase_world);
 #endif
+            if (run_timer >= 2) {
+                draw_text(SW_CLEAR, SW_CLEAR_X, TY_CLEAR);
+            }
         }
         if ((game_state == GS_PLAY) | (game_state == GS_DYING) | (game_state == GS_CLEAR)) {
 #if PERF_MODE != 2
             call(render_scene);
 #endif
 #if PERF_MODE != 1
-            // HUD: score (x10), coins, world-stage, time.
+            // Responsive HUD: centered SMB layout or compact score/coin/time.
+#if VIEW_W >= 12 * CW
             draw_var(score, TX_SCORE, TY_HUD);
             tmp_a = TX_SCORE + CW;
             if (score > 9) {
@@ -426,6 +437,14 @@ ENTITY Runtime {
                 tmp_a = TX_SCORE + CW * 5;
             }
             draw_text("0", tmp_a, TY_HUD);
+#if SW_HUD_FULL
+            draw_text("x", TX_COINX, TY_HUD);
+            draw_var(coins, TX_COINS, TY_HUD);
+            draw_var(world_n, TX_WORLD, TY_HUD);
+            draw_text("-", TX_DASH, TY_HUD);
+            draw_var(stage_n, TX_STAGE, TY_HUD);
+            draw_var(time_left, TX_TIME, TY_HUD);
+#elif VIEW_W >= 16 * CW
             draw_text("x", TX_COINX, TY_HUD);
             draw_var(coins, TX_COINS, TY_HUD);
             draw_var(world_n, TX_WORLD, TY_HUD);
@@ -433,12 +452,25 @@ ENTITY Runtime {
             draw_var(stage_n, TX_STAGE, TY_HUD);
             draw_var(time_left, TX_TIME, TY_HUD);
 #else
+            draw_text("x", TX_COINX, TY_HUD);
+            draw_var(coins, TX_COINS, TY_HUD);
+            draw_var(time_left, TX_TIME, TY_HUD);
+#endif
+#else
+            draw_var(time_left, SW_TINY_HUD_X, TY_HUD);
+#endif
+#else
             draw_var(time_left, TX_TIME, TY_HUD);
 #endif
         }
+        if (game_state == GS_PLAY) {
+            if (paused != 0) {
+                draw_text(SW_PAUSE, SW_PAUSE_X, TY_PAUSE);
+            }
+        }
         if (game_state == GS_OVER) {
-            draw_text("GAME OVER", TX_COL5, TY_MSG);
-            draw_text("PRESS START", TX_COL4, TY_MSG2);
+            draw_text(SW_GAMEOVER, SW_GAMEOVER_X, TY_MSG);
+            draw_text(SW_PRESS, SW_PRESS_X, TY_MSG2);
             if (key_pressed(ENTER)) {
                 game_state = GS_TITLE;
                 level = 1;
@@ -446,8 +478,8 @@ ENTITY Runtime {
             }
         }
         if (game_state == GS_WIN) {
-            draw_text("KINGDOM SAVED", TX_COL4, TY_MSG2);
-            draw_text("PRESS START", TX_COL4, TY_MSG3);
+            draw_text(SW_WIN, SW_WIN_X, TY_MSG2);
+            draw_text(SW_PRESS, SW_PRESS_X, TY_MSG3);
             if (key_pressed(ENTER)) {
                 game_state = GS_TITLE;
                 level = 1;

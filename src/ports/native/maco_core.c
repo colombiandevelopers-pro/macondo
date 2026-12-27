@@ -49,10 +49,71 @@ static uint16_t random_state;
 static uint16_t random_state = 0x79F5u;
 #endif
 #endif
+#if !MACO_ENABLE_WORLD_SPRITES
 void maco_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     if (maco_script_sprites < 255) maco_script_sprites++;
     plat_draw_sprite(graph, x, y, flip);
 }
+void maco_draw_sprite_world(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
+    if (maco_script_sprites < 255) maco_script_sprites++;
+    if (maco_tilemap_enabled) y = (int16_t)(y - MACO_CAM_Y);
+    plat_draw_sprite(graph, x, y, flip);
+}
+#else
+/* Script draw_sprite() calls are screen-space.  draw_sprite_world() stores
+   world coordinates and the renderer subtracts the active Tiled camera
+   (scroll X and MACO_CAM_Y) once per frame.  Both calls are queued in order so
+   overlap between screen and world sprites is preserved.  The queue only
+   exists when a game uses draw_sprite_world (MACO_ENABLE_WORLD_SPRITES). */
+#ifndef MACO_SCRIPT_SPRITE_CAP
+#ifdef MACONDO_LOW_RESOURCE
+#define MACO_SCRIPT_SPRITE_CAP 32
+#else
+#define MACO_SCRIPT_SPRITE_CAP 64
+#endif
+#endif
+static uint8_t maco_script_graph[MACO_SCRIPT_SPRITE_CAP];
+static uint8_t maco_script_flip[MACO_SCRIPT_SPRITE_CAP];
+static uint8_t maco_script_is_world[MACO_SCRIPT_SPRITE_CAP];
+static int16_t maco_script_x[MACO_SCRIPT_SPRITE_CAP];
+static int16_t maco_script_y[MACO_SCRIPT_SPRITE_CAP];
+static uint8_t maco_script_queue_count;
+static void maco_queue_script_sprite(uint8_t graph, int16_t x, int16_t y,
+                                     uint8_t flip, uint8_t world) {
+    uint8_t slot;
+    if (maco_script_sprites < 255) maco_script_sprites++;
+    if (maco_script_queue_count >= MACO_SCRIPT_SPRITE_CAP) {
+        if (world && maco_tilemap_enabled) y = (int16_t)(y - MACO_CAM_Y);
+        plat_draw_sprite(graph, x, y, flip);
+        return;
+    }
+    slot = maco_script_queue_count++;
+    maco_script_graph[slot] = graph;
+    maco_script_flip[slot] = flip;
+    maco_script_is_world[slot] = world;
+    maco_script_x[slot] = x;
+    maco_script_y[slot] = y;
+}
+void maco_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
+    maco_queue_script_sprite(graph, x, y, flip, 0);
+}
+void maco_draw_sprite_world(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
+    maco_queue_script_sprite(graph, x, y, flip, 1);
+}
+static void maco_flush_script_sprites(int16_t scroll_x, uint8_t tiled) {
+    uint8_t i;
+    for (i = 0; i < maco_script_queue_count; i++) {
+        int16_t x = maco_script_x[i];
+        int16_t y = maco_script_y[i];
+        if (maco_script_is_world[i] && tiled) {
+            x = (int16_t)(x - scroll_x);
+            y = (int16_t)(y - MACO_CAM_Y);
+        }
+        plat_draw_sprite(maco_script_graph[i], x, y, maco_script_flip[i]);
+    }
+    maco_script_queue_count = 0;
+}
+#endif
 int16_t maco_array_cells[MACONDO_ARRAY_CELLS];
 
 int16_t maco_array_load(uint16_t base, uint16_t length, int16_t offset) {
@@ -180,8 +241,9 @@ int16_t maco_str_tonum(const char* text) {
 }
 
 static void maco_str_append_int(char* destination, int* used, int16_t value) {
+    static const uint16_t powers[4] = { 10000u, 1000u, 100u, 10u };
     char digits[7];
-    int count = 0;
+    int count = 0, started = 0, i;
     uint16_t magnitude;
     if (*used >= MACO_STRING_MAX - 1) return;
     if (value < 0) {
@@ -190,10 +252,22 @@ static void maco_str_append_int(char* destination, int* used, int16_t value) {
     } else {
         magnitude = (uint16_t)value;
     }
-    do {
-        digits[count++] = (char)('0' + magnitude % 10u);
-        magnitude /= 10u;
-    } while (magnitude && count < (int)sizeof(digits));
+    /* Subtraction loop instead of /10 and %10: the SH7021 (SH-1) CPU in
+       the Casio Loopy has no MUL.L/DMULU.L and GCC's SH-2 magic-number
+       division emits DMULU.L (an SH-2-only instruction). */
+    for (i = 0; i < 4; i++) {
+        uint16_t place = powers[i];
+        char digit = '0';
+        while (magnitude >= place) {
+            magnitude = (uint16_t)(magnitude - place);
+            digit++;
+        }
+        if (digit != '0' || started) {
+            digits[count++] = digit;
+            started = 1;
+        }
+    }
+    digits[count++] = (char)('0' + magnitude);
     while (count && *used < MACO_STRING_MAX - 1)
         destination[(*used)++] = digits[--count];
     destination[*used] = '\0';
@@ -989,6 +1063,9 @@ static void render_frame(void) {
             if (scroll_x > MACO_WORLD_W() - MACO_VIEW_W) scroll_x = MACO_WORLD_W() - MACO_VIEW_W;
         }
     }
+#if MACO_ENABLE_WORLD_SPRITES
+    maco_flush_script_sprites(scroll_x, tiled);
+#endif
 #ifdef MACONDO_NATIVE_POKEMINI
     (void)i; (void)res; (void)submitted; (void)x; (void)y; (void)g;
     (void)act; (void)flipv; (void)p0v; (void)p1v; (void)p2v;
@@ -1083,6 +1160,9 @@ void maco_native_start(void) {
     { uint16_t ai; for (ai = 0; ai < MACONDO_ARRAY_CELLS; ++ai) maco_array_cells[ai] = 0; }
     spawn_depth = 0;
     maco_script_sprites = 0;
+#if MACO_ENABLE_WORLD_SPRITES
+    maco_script_queue_count = 0;
+#endif
     maco_platform_level = 0;
     maco_tilemap_enabled = 0;
 #if MACO_SCRIPT_MAP
@@ -1121,6 +1201,9 @@ void maco_run(void) {
     { uint16_t ai; for (ai = 0; ai < MACONDO_ARRAY_CELLS; ++ai) maco_array_cells[ai] = 0; }
     spawn_depth = 0;
     maco_script_sprites = 0;
+#if MACO_ENABLE_WORLD_SPRITES
+    maco_script_queue_count = 0;
+#endif
     maco_platform_level = 0;
     maco_tilemap_enabled = 0;
 #if MACO_SCRIPT_MAP

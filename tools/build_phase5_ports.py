@@ -1088,7 +1088,7 @@ def build_loopy_rom(output_bin: Path, source_path: Path | None = None,
         native = ROOT / 'src/ports/native'
         common = ROOT / 'src/ports/common'
         port_dir = ROOT / 'src/ports/loopy'
-        sources = [
+        c_sources = [
             build_dir / 'game_aot.c',
             build_dir / 'game_console_assets.c',
             native / 'maco_core.c',
@@ -1098,13 +1098,20 @@ def build_loopy_rom(output_bin: Path, source_path: Path | None = None,
             port_dir / 'storage.c',
             port_dir / 'plat_loopy.c',
             port_dir / 'loopy_libc.c',
+        ]
+        asm_sources = [
             port_dir / 'crt0.s',
+            port_dir / 'sh1_libgcc.s',
         ]
         elf = build_dir / 'loopy.elf'
         map_path = build_dir / 'loopy.map'
         raw_path = build_dir / 'loopy_native.bin'
-        command = [
-            str(gcc), '-m2', '-mb', '-O2', '-ffreestanding', '-fno-builtin',
+        from loopy_sh1 import (patch_assembly, overflow_branch_lines,
+                               pcrel_overflow_lines, expand_overflow_branches,
+                               expand_overflow_pcrel_loads)
+        compile_flags = [
+            '-m2', '-mb', '-O2', '-fno-delayed-branch', '-fno-jump-tables',
+            '-ffreestanding', '-fno-builtin',
             '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
             '-fomit-frame-pointer', '-fno-strict-aliasing',
             '-fno-tree-loop-distribute-patterns',
@@ -1113,17 +1120,72 @@ def build_loopy_rom(output_bin: Path, source_path: Path | None = None,
             '-DMACONDO_TARGET_PORT=52',
             '-I' + str(build_dir), '-I' + str(port_dir),
             '-I' + str(native), '-I' + str(common), '-I' + str(ROOT / 'src' / 'hal'),
-            '-nostdlib', '-nostartfiles',
+        ]
+        # The Casio Loopy SH7021 is an SH-1 CPU and the Yaul GCC only targets
+        # SH-2, so compile to assembly, rewrite the SH-2-only instructions
+        # (BRAF/DT/MUL.L), and let the assembler enforce --isa=sh.
+        objects = []
+        for source in c_sources:
+            asm_path = build_dir / (source.stem + '.s')
+            obj_path = build_dir / (source.stem + '.o')
+            result = subprocess.run([str(gcc), *compile_flags, '-S', '-o',
+                                     str(asm_path), str(source)],
+                                    cwd=build_dir, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+            if result.returncode:
+                raise ValueError('Loopy sh2eb-elf-gcc compile failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-8000:])
+            asm_path.write_text(
+                patch_assembly(asm_path.read_text(encoding='utf-8'), source.name),
+                encoding='utf-8')
+            branch_tag = [0]
+            for _attempt in range(200):
+                result = subprocess.run([str(gcc), '-m2', '-mb', '-c', '-Wa,--isa=sh',
+                                         '-o', str(obj_path), str(asm_path)],
+                                        cwd=build_dir, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE)
+                if not result.returncode:
+                    break
+                error_text = result.stderr.decode('utf-8', 'replace')
+                overflows = overflow_branch_lines(error_text)
+                pcrel = pcrel_overflow_lines(error_text)
+                if not overflows and not pcrel:
+                    raise ValueError('Loopy SH-1 assembly failed:\n' +
+                                     error_text[-8000:])
+                asm_lines = asm_path.read_text(encoding='utf-8').splitlines()
+                if overflows:
+                    expand_overflow_branches(asm_lines, overflows, branch_tag)
+                else:
+                    expand_overflow_pcrel_loads(asm_lines, pcrel, branch_tag)
+                asm_path.write_text('\n'.join(asm_lines) + '\n', encoding='utf-8')
+            else:
+                raise ValueError('Loopy SH-1 branch relaxation did not converge')
+            if result.returncode:
+                raise ValueError('Loopy SH-1 assembly failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-8000:])
+            objects.append(obj_path)
+        for source in asm_sources:
+            obj_path = build_dir / (source.stem + '.o')
+            result = subprocess.run([str(gcc), '-m2', '-mb', '-c', '-Wa,--isa=sh',
+                                     '-o', str(obj_path), str(source)],
+                                    cwd=build_dir, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE)
+            if result.returncode:
+                raise ValueError('Loopy SH-1 assembly failed:\n' +
+                                 result.stderr.decode('utf-8', 'replace')[-8000:])
+            objects.append(obj_path)
+        command = [
+            str(gcc), '-m2', '-mb', '-nostdlib', '-nostartfiles',
             '-Wl,-T,' + str(port_dir / 'loopy.ld'),
             '-Wl,-Map=' + str(map_path),
             '-Wl,--gc-sections',
             '-o', str(elf),
-            *[str(source) for source in sources], '-lgcc',
+            *[str(obj) for obj in objects],
         ]
         result = subprocess.run(command, cwd=build_dir, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE)
         if result.returncode:
-            raise ValueError('Loopy sh2eb-elf-gcc build failed:\n' +
+            raise ValueError('Loopy SH-1 link failed:\n' +
                              result.stderr.decode('utf-8', 'replace')[-8000:] +
                              result.stdout.decode('utf-8', 'replace')[-4000:])
         if not elf.is_file():

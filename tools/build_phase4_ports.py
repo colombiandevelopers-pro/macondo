@@ -185,8 +185,6 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             'background', 'script_map', 'mode', 'video'}
     code, program, translator = generate(pcode_bytes, 'xbox360', caps, 32,
                                          max_array_cells=1024)
-    if translator.uses_script_map:
-        raise ValueError('Xbox 360 native AOT does not support scripted tilemaps yet')
     cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
     if cells > 1024:
         raise ValueError(f'Xbox 360 array cell budget exceeded: {cells}')
@@ -203,7 +201,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
             '#define MACO_CAM_Y 0\n'
             f'#define MACONDO_ARRAY_CELLS {cells}\n'
             '#define MACO_USE_STRINGS 1\n'
-            '#define MACO_SCRIPT_MAP 0\n' +
+            f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' +
             feature_defines(translator), encoding='ascii')
         try:
             namespace = source_path.relative_to(ROOT).as_posix()

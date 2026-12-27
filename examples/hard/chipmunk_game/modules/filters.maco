@@ -5,7 +5,7 @@ if (screen == 5) {
     }
     filtered = physics_metric(4, 0);
     ray_hit = physics_metric(3, 0);
-    draw_text("FILTERED PAIR + MOVING PLATFORM", 8, 36);
-    draw_var(filtered, 8, 220);
-    draw_var(ray_hit, 225, 220);
+    draw_text("FILTERED PAIR + MOVING PLATFORM", (MACO_UI_W - 31 * MACO_UI_CHAR_W) / 2, MACO_UI_ROW2 + MACO_UI_MARGIN_Y / 2);
+    draw_var(filtered, MACO_UI_SAFE_X, MACO_UI_PROMPT_Y);
+    draw_var(ray_hit, MACO_UI_SAFE_RIGHT - 4 * MACO_UI_CHAR_W, MACO_UI_PROMPT_Y);
 }

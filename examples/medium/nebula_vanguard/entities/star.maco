@@ -14,7 +14,12 @@ ENTITY Star {
         y = y + v0;
         if (y > STAR_BOTTOM) {
             y = STAR_TOP;
-            x = random(8, STAR_RIGHT);
+            // random() needs literal bounds; wrap its full-width roll into
+            // the current viewport's star field.
+            x = random(8, 312);
+            if (x > STAR_RIGHT) {
+                x = 8 + (x % (STAR_RIGHT - 8));
+            }
         }
     }
 }

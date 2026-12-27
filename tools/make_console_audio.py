@@ -546,6 +546,57 @@ def _compile_x68000_tones(declarations, project, header_path, source=None, disc=
     return [], total_bytes
 
 
+def _compile_loopy_tones(declarations, project, header_path, source=None):
+    """Precompute uPD937 MIDI notes for the Casio Loopy tone-score assets."""
+    import math
+    try:
+        header_include = os.path.relpath(header_path, project).replace('\\', '/')
+    except ValueError:
+        header_include = Path(header_path).as_posix()
+
+    def midi_note(frequency):
+        if frequency <= 0:
+            return 0  # rest in .m8t scores
+        note = int(round(69 + 12 * math.log2(frequency / 440.0)))
+        return max(1, min(127, note))
+
+    tones, unsupported = [], []
+    for ident, kind, path in declarations:
+        if kind not in (2, 6):
+            continue
+        try:
+            tone_path = _find_atarist_tone(Path(path), source)
+        except ValueError:
+            unsupported.append({'id': ident, 'type': kind, 'path': str(path)})
+            continue
+        notes = [(midi_note(freq), frames)
+                 for freq, frames in _parse_m8t_frequencies(tone_path)]
+        tones.append((ident, kind, notes))
+    lines = ['#pragma once', '#include "' + header_include + '"',
+             'typedef struct { uint16_t id, type, count, loop; '
+             'const uint8_t *notes; const uint16_t *frames; } LoopyTone;']
+    total_bytes = 0
+    for index, (_, _, notes) in enumerate(tones):
+        note_values = [n[0] for n in notes]
+        frames = [n[1] for n in notes]
+        for suffix, ctype, values in (('notes', 'uint8_t', note_values),
+                                      ('frames', 'uint16_t', frames)):
+            lines.append(f'static const {ctype} loopy_tone_{index}_{suffix}[] = {{')
+            lines.extend('    ' + ','.join(str(v) for v in values[i:i + 24]) + ','
+                         for i in range(0, len(values), 24))
+            lines.append('};')
+        total_bytes += len(notes) * 3
+    lines += [f'#define CONSOLE_TONE_COUNT {len(tones)}',
+              'static const LoopyTone console_tones[] = {']
+    for index, (ident, kind, notes) in enumerate(tones):
+        loop = 1 if kind == 6 else 0
+        lines.append(f'    {{{ident},{kind},{len(notes)},{loop},'
+                     f'loopy_tone_{index}_notes,loopy_tone_{index}_frames}},')
+    lines += ['    {0,0,0,0,NULL,NULL}', '};', '']
+    (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
+    return unsupported, total_bytes
+
+
 def compile_audio(declarations, project, port, header_path, source=None, disc=None, endian='>'):
     if port == 'vb':
         return _compile_vb_tones(declarations, project, header_path, source)
@@ -573,6 +624,8 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
         return _compile_astrocade_tones(declarations, project, header_path, source)
     if port == 'coco':
         return _compile_coco_tones(declarations, project, header_path, source)
+    if port == 'loopy':
+        return _compile_loopy_tones(declarations, project, header_path, source)
     if port == 'pokemini':
         return _compile_pokemini_tones(declarations, project, header_path, source)
     if port == 'x68000':

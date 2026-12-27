@@ -1,4 +1,35 @@
 // Streaming-audio regression: music starts immediately, without menu input.
+#include "../../common/platform_caps.maco"
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+#define AUD_TITLE_Y MACO_UI_SAFE_Y
+#define AUD_SUB_Y   (MACO_UI_SAFE_Y + MACO_UI_HUD_STEP)
+#if MACO_UI_COMPACT
+#if MACO_UI_W >= 160
+#define AUD_TITLE "PCM AUDIO TEST"
+#define AUD_TITLE_LEN 14
+#define AUD_SUB "MUSIC:LOOP FIRE:SFX"
+#define AUD_SUB_LEN 19
+#elif MACO_UI_W >= 96
+#define AUD_TITLE "PCM AUDIO"
+#define AUD_TITLE_LEN 9
+#define AUD_SUB "LOOP+SFX"
+#define AUD_SUB_LEN 8
+#else
+#define AUD_TITLE "PCM"
+#define AUD_TITLE_LEN 3
+#define AUD_SUB "SFX"
+#define AUD_SUB_LEN 3
+#endif
+#else
+#define AUD_TITLE "MACONDO PCM AUDIO TEST"
+#define AUD_TITLE_LEN 22
+#define AUD_SUB "MUSIC LOOPS - FIRE PLAYS SFX"
+#define AUD_SUB_LEN 28
+#endif
+#define AUD_TITLE_X ((MACO_UI_W - AUD_TITLE_LEN * MACO_UI_CHAR_W) / 2)
+#define AUD_SUB_X ((MACO_UI_W - AUD_SUB_LEN * MACO_UI_CHAR_W) / 2)
+
 #if MACONDO_LOW_RESOURCE
 ASSET music 1 "assets/theme.m8t";
 ASSET sound 2 "assets/laser.m8t";
@@ -15,7 +46,7 @@ ENTITY Input {
 }
 WORLD {
     play_music(1);
-    draw_text("MACONDO PCM AUDIO TEST", 8, 24);
-    draw_text("MUSIC LOOPS - FIRE PLAYS SFX", 8, 48);
+    draw_text(AUD_TITLE, AUD_TITLE_X, AUD_TITLE_Y);
+    draw_text(AUD_SUB, AUD_SUB_X, AUD_SUB_Y);
     spawn(Input, 0, 0);
 }

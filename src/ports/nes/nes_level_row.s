@@ -6,6 +6,10 @@
 ; full ring rebuild from dozens of frames to a few; the C path would spend most
 ; of its time in 6502 helper calls for 8-bit indexing.
 .setcpu "6502"
+.ifndef MACO_MAP_WIDTH
+.define MACO_MAP_WIDTH 40
+.endif
+MACO_MAP_COLS = MACO_MAP_WIDTH * 2
 
 .export _maco_row_cells, _maco_row_meta
 .export _maco_row_first, _maco_row_half, _maco_row_phys
@@ -48,7 +52,7 @@ _maco_row_phys:  .res 1
     and #$3f
     clc
     adc _maco_row_first
-    cmp #80
+    cmp #MACO_MAP_COLS
     bcs @sky
     sta row_wc
     lsr a

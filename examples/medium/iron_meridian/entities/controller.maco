@@ -1,4 +1,6 @@
 // Title, HUD and two-sector campaign director.
+// All screen-space HUD/menu positions derive from MACO_UI_* layout constants
+// in config/constants.maco so narrow/short viewports stay on screen.
 ENTITY Controller {
     ON_CREATE {
         call(show_title);
@@ -6,10 +8,20 @@ ENTITY Controller {
 
     ON_UPDATE {
         if (game_state == 0) {
-            draw_text("IRON MERIDIAN", (VIEW_W - 13 * 8) / 2, HUD_TITLE_Y);
-            draw_text("HI", (VIEW_W - 2 * 8) / 2, HUD_HINT_Y);
-            draw_var(high_score, (VIEW_W - 2 * 8) / 2 + 24, HUD_HINT_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 13
+            draw_text("IRON MERIDIAN", HUD_TITLE_X, HUD_TITLE_Y);
+#elif MACO_UI_COLS >= 4
+            draw_text("IRON", HUD_TITLE_SHORT_X, HUD_TITLE_Y);
+#endif
+            draw_text("HI", HUD_HI_X, HUD_HI_Y);
+            draw_var(high_score, HUD_HI_VALUE_X, HUD_HI_Y);
+#if MACO_UI_COLS >= 11
+            draw_text("PRESS START", HUD_PROMPT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("START", HUD_PROMPT_SHORT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", HUD_PROMPT_TINY_X, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 call(start_game);
             }
@@ -17,35 +29,48 @@ ENTITY Controller {
 
         if (game_state == 1) {
             call(stream_garrison);
-#if VIEW_W <= 176
-            draw_text("LIVES", HUD_LIVES_X, HUD_ROW1_Y);
-            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
-            draw_text("SCORE", HUD_SCORE_X, HUD_ROW2_Y);
-            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y);
-            draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW2_Y + 8);
-            draw_text("STAGE", HUD_LEVEL_X, HUD_ROW1_Y);
-            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
-#elif VIEW_W <= 256
-            draw_text("LV", HUD_LIVES_X, HUD_ROW1_Y);
-            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
-            draw_text("SC", HUD_SCORE_X, HUD_ROW1_Y);
-            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
-            draw_text("WP", HUD_WEAPON_X, HUD_ROW1_Y);
-            draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW1_Y);
-            draw_text("ST", HUD_LEVEL_X, HUD_ROW1_Y);
-            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
-#else
+#if MACO_UI_COLS >= 30 && !MACO_UI_TINY
+            // Full-width HUD (30+ text columns): all stats on HUD row 0.
             draw_text("LIVES", HUD_LIVES_X, HUD_ROW1_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
             draw_text("SCORE", HUD_SCORE_X, HUD_ROW1_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
+            draw_text("WPN", HUD_WEAPON_X, HUD_ROW1_Y);
             draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW1_Y);
+            draw_text("STG", HUD_LEVEL_X, HUD_ROW1_Y);
+            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
+#elif MACO_UI_COLS >= 20
+            // 20-column handheld HUD: two compact rows.
+            draw_text("LIVES", HUD_LIVES_X, HUD_ROW1_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
             draw_text("STAGE", HUD_LEVEL_X, HUD_ROW1_Y);
             draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
+            draw_text("SCORE", HUD_SCORE_X, HUD_ROW2_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y);
+            draw_text("W", HUD_WEAPON_X, HUD_ROW2_Y);
+            draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW2_Y);
+#elif MACO_UI_COLS >= 12
+            // 96-128px screens: abbreviated fields.
+            draw_text("L", HUD_LIVES_X, HUD_ROW1_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
+            draw_text("ST", HUD_LEVEL_X, HUD_ROW1_Y);
+            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_ROW1_Y);
+            draw_text("SC", HUD_SCORE_X, HUD_ROW2_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y);
+            draw_text("W", HUD_WEAPON_X, HUD_ROW2_Y);
+            draw_var(weapon, HUD_WEAPON_VALUE_X, HUD_ROW2_Y);
+#elif MACO_UI_COLS >= 2
+            // Ultra-tiny screens: score and lives values only.
+            draw_text("S", HUD_SCORE_X, HUD_ROW1_Y);
+            draw_var(score, HUD_SCORE_VALUE_X + MACO_UI_CHAR_W, HUD_ROW1_Y);
+            draw_text("L", HUD_LIVES_X, HUD_ROW2_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X + MACO_UI_CHAR_W, HUD_ROW2_Y);
 #endif
             if (boss_engaged == 1) {
-                draw_text("CORE", 8, 20);
-                draw_var(boss_hp, 48, 20);
+#if MACO_UI_COLS >= 12
+                draw_text("CORE", HUD_CORE_X, HUD_CORE_Y);
+                draw_var(boss_hp, HUD_CORE_VALUE_X, HUD_CORE_Y);
+#endif
             }
             if (score > high_score) {
                 high_score = score;
@@ -58,9 +83,17 @@ ENTITY Controller {
         }
 
         if (game_state == 2) {
-            draw_text("SECTOR CLEAR", (VIEW_W - 12 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("SCORE", (VIEW_W - 5 * 8) / 2, 120);
-            draw_var(score, (VIEW_W - 5 * 8) / 2 + 48, 120);
+#if MACO_UI_COLS >= 12
+            draw_text("SECTOR CLEAR", HUD_MSG_X, HUD_MESSAGE_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("CLEAR", HUD_MSG_SHORT_X, HUD_MESSAGE_Y);
+#endif
+#if MACO_UI_COLS >= 10
+            draw_text("SCORE", HUD_RESULT_LABEL_X, HUD_RESULT_Y);
+            draw_var(score, HUD_RESULT_VALUE_X, HUD_RESULT_Y);
+#else
+            draw_var(score, HUD_RESULT_VALUE_X, HUD_RESULT_Y);
+#endif
             if (clear_timer > 0) {
                 clear_timer -= 1;
             }
@@ -71,8 +104,18 @@ ENTITY Controller {
 
         if (game_state == 3) {
             save_var(high_score);
-            draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 9
+            draw_text("GAME OVER", HUD_OVER_X, HUD_MESSAGE_Y);
+#elif MACO_UI_COLS >= 4
+            draw_text("OVER", HUD_OVER_SHORT_X, HUD_MESSAGE_Y);
+#endif
+#if MACO_UI_COLS >= 11
+            draw_text("PRESS START", HUD_PROMPT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("START", HUD_PROMPT_SHORT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", HUD_PROMPT_TINY_X, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
@@ -80,10 +123,24 @@ ENTITY Controller {
 
         if (game_state == 4) {
             save_var(high_score);
-            draw_text("WELL DONE", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("SCORE", (VIEW_W - 12 * 8) / 2, 108);
-            draw_var(score, (VIEW_W - 12 * 8) / 2 + 48, 108);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 9
+            draw_text("WELL DONE", HUD_OVER_X, HUD_MESSAGE_Y);
+#elif MACO_UI_COLS >= 3
+            draw_text("WIN", HUD_WIN_SHORT_X, HUD_MESSAGE_Y);
+#endif
+#if MACO_UI_COLS >= 10
+            draw_text("SCORE", HUD_RESULT_LABEL_X, HUD_RESULT_Y);
+            draw_var(score, HUD_RESULT_VALUE_X, HUD_RESULT_Y);
+#else
+            draw_var(score, HUD_RESULT_VALUE_X, HUD_RESULT_Y);
+#endif
+#if MACO_UI_COLS >= 11
+            draw_text("PRESS START", HUD_PROMPT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("START", HUD_PROMPT_SHORT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", HUD_PROMPT_TINY_X, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }

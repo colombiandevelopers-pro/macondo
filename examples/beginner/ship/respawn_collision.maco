@@ -11,7 +11,7 @@ FUNCTION respawn_collision() {
             high_score = score;
             save_var(high_score);
         }
-        x = random(16, ENEMY_MAX_X);
+        x = random(ENEMY_RANDOM_MIN, ENEMY_RANDOM_MAX);
         spawn(Enemy, x, 10);
         destroy();
     }

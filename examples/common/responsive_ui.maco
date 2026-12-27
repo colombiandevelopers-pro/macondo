@@ -1,0 +1,140 @@
+// Shared responsive UX/HUD declarations derived from the target viewport.
+//
+// Include from platform_caps.maco (already included by the examples) or
+// directly after platform_caps.maco.  All values are object-like macros so
+// they can be used both in #if conditions and in script expressions.
+//
+// The compiler defines MACONDO_SCREEN_W / MACONDO_SCREEN_H / MACONDO_CAM_Y from
+// the same exporter configuration used to build MACO_VIEW_W / MACO_VIEW_H /
+// MACO_CAM_Y.  Games should derive HUD bands, margins and compact layouts from
+// these macros instead of adding one #if branch per console.
+#ifndef MACONDO_RESPONSIVE_UI_MACO
+#define MACONDO_RESPONSIVE_UI_MACO 1
+
+// ---------------------------------------------------------------------------
+// Viewport and Tiled camera
+// ---------------------------------------------------------------------------
+#define MACO_UI_W           MACONDO_SCREEN_W
+#define MACO_UI_H           MACONDO_SCREEN_H
+#define MACO_UI_CAM_Y       MACONDO_CAM_Y
+#define MACO_UI_HALF_W      (MACONDO_SCREEN_W / 2)
+#define MACO_UI_HALF_H      (MACONDO_SCREEN_H / 2)
+#define MACO_UI_LANDSCAPE   (MACONDO_SCREEN_W >= MACONDO_SCREEN_H)
+#define MACO_UI_PORTRAIT    (MACONDO_SCREEN_W < MACONDO_SCREEN_H)
+
+// Narrow/short targets (8-bit handhelds, GBA, Loopy, Genesis, PCE, ...)
+// use the compact HUD and tighter margins.
+#define MACO_UI_NARROW      (MACONDO_SCREEN_W < 320)
+#define MACO_UI_SHORT       (MACONDO_SCREEN_H < 240)
+#define MACO_UI_COMPACT     (MACO_UI_NARROW || MACO_UI_SHORT)
+#define MACO_UI_TINY        (MACONDO_SCREEN_W <= 176 || MACONDO_SCREEN_H <= 152)
+#define MACO_UI_ROOMY       (MACONDO_SCREEN_W >= 320 && MACONDO_SCREEN_H >= 240)
+
+// ---------------------------------------------------------------------------
+// Text grid
+// ---------------------------------------------------------------------------
+// Default native bitmap text is 8x8.  SNES maps script-space text at 4/5 and
+// 14/15 with 32x28 cells; its horizontal cell is 10 script units.
+#if MACONDO_SNES
+#define MACO_UI_CHAR_W      10
+#define MACO_UI_CHAR_H      8
+#define MACO_UI_COLS        32
+#define MACO_UI_ROWS        28
+#else
+#define MACO_UI_CHAR_W      8
+#define MACO_UI_CHAR_H      8
+#define MACO_UI_COLS        (MACONDO_SCREEN_W / MACO_UI_CHAR_W)
+#define MACO_UI_ROWS        (MACONDO_SCREEN_H / MACO_UI_CHAR_H)
+#endif
+#define MACO_UI_LINE_H      MACO_UI_CHAR_H
+#define MACO_UI_CENTER_COL  (MACO_UI_COLS / 2)
+#define MACO_UI_RIGHT_COL   (MACO_UI_COLS - 1)
+
+// ---------------------------------------------------------------------------
+// Compact / roomy layout values (chosen at preprocess time, no ternary so
+// every macro is also valid in #if expressions)
+// ---------------------------------------------------------------------------
+#if MACO_UI_COMPACT
+#define MACO_UI_MARGIN_X    4
+#define MACO_UI_MARGIN_Y    4
+#define MACO_UI_HUD_ROWS    2
+#define MACO_UI_HUD_STEP    8
+#define MACO_UI_CONTENT_Y   16
+#else
+#define MACO_UI_MARGIN_X    8
+#define MACO_UI_MARGIN_Y    8
+#define MACO_UI_HUD_ROWS    3
+#define MACO_UI_HUD_STEP    16
+#define MACO_UI_CONTENT_Y   40
+#endif
+#define MACO_UI_MARGIN      MACO_UI_MARGIN_X
+#define MACO_UI_SAFE_X      MACO_UI_MARGIN_X
+#define MACO_UI_SAFE_Y      MACO_UI_MARGIN_Y
+#define MACO_UI_SAFE_W      (MACO_UI_W - 2 * MACO_UI_MARGIN_X)
+#define MACO_UI_SAFE_H      (MACO_UI_H - 2 * MACO_UI_MARGIN_Y)
+#define MACO_UI_SAFE_RIGHT  (MACO_UI_W - MACO_UI_MARGIN_X)
+#define MACO_UI_SAFE_BOTTOM (MACO_UI_H - MACO_UI_MARGIN_Y)
+#define MACO_UI_CENTER_X    MACO_UI_HALF_W
+#define MACO_UI_CENTER_Y    MACO_UI_HALF_H
+#define MACO_UI_RIGHT_X     MACO_UI_SAFE_RIGHT
+#define MACO_UI_BOTTOM_Y    MACO_UI_SAFE_BOTTOM
+
+// ---------------------------------------------------------------------------
+// HUD band and text rows
+// ---------------------------------------------------------------------------
+// Compact HUD: 2 rows of 8 px (y=0 and y=8).  Roomier targets: 3 rows of 16 px.
+#define MACO_UI_HUD_X       0
+#define MACO_UI_HUD_Y0      0
+#define MACO_UI_HUD_Y1      MACO_UI_HUD_STEP
+#define MACO_UI_HUD_Y2      (2 * MACO_UI_HUD_STEP)
+#define MACO_UI_HUD_H       (MACO_UI_HUD_ROWS * MACO_UI_HUD_STEP)
+#define MACO_UI_HUD_BOTTOM  MACO_UI_HUD_H
+#define MACO_UI_HUD_CENTER_X MACO_UI_HALF_W
+#define MACO_UI_HUD_RIGHT_X MACO_UI_SAFE_RIGHT
+
+// Generic text rows usable by title/menu/status screens.
+#define MACO_UI_ROW0        MACO_UI_HUD_Y0
+#define MACO_UI_ROW1        MACO_UI_HUD_Y1
+#define MACO_UI_ROW2        MACO_UI_HUD_Y2
+#define MACO_UI_ROW3        (MACO_UI_HUD_Y2 + MACO_UI_HUD_STEP)
+#define MACO_UI_ROW4        (MACO_UI_HUD_Y2 + 2 * MACO_UI_HUD_STEP)
+
+// ---------------------------------------------------------------------------
+// Content / playfield area below the HUD band
+// ---------------------------------------------------------------------------
+#define MACO_UI_CONTENT_X   MACO_UI_MARGIN_X
+#define MACO_UI_CONTENT_W   MACO_UI_SAFE_W
+#define MACO_UI_CONTENT_H   (MACO_UI_H - MACO_UI_CONTENT_Y)
+#define MACO_UI_CONTENT_CENTER_X MACO_UI_HALF_W
+#define MACO_UI_CONTENT_CENTER_Y (MACO_UI_CONTENT_Y + (MACO_UI_H - MACO_UI_CONTENT_Y) / 2)
+#define MACO_UI_CONTENT_RIGHT   (MACO_UI_W - MACO_UI_MARGIN_X)
+#define MACO_UI_CONTENT_BOTTOM  (MACO_UI_H - MACO_UI_MARGIN_Y)
+#define MACO_UI_PLAY_Y      MACO_UI_CONTENT_Y
+
+// ---------------------------------------------------------------------------
+// Standard title / menu / prompt anchors
+// ---------------------------------------------------------------------------
+#define MACO_UI_TITLE_Y     MACO_UI_ROW0
+#define MACO_UI_SUBTITLE_Y  MACO_UI_ROW1
+#define MACO_UI_MENU_Y      MACO_UI_ROW2
+#define MACO_UI_MENU_STEP   MACO_UI_HUD_STEP
+#define MACO_UI_STATUS_Y    MACO_UI_ROW1
+#define MACO_UI_PROMPT_Y    (MACO_UI_H - MACO_UI_LINE_H)
+#define MACO_UI_HINT_Y      (MACO_UI_H - MACO_UI_LINE_H)
+
+// ---------------------------------------------------------------------------
+// Common world / cell constants
+// ---------------------------------------------------------------------------
+#define MACO_UI_TILE        16
+#define MACO_UI_SPRITE      16
+#define MACO_UI_HALF_TILE   8
+#define MACO_UI_WORLD_CAM_Y MACO_UI_CAM_Y
+
+// ---------------------------------------------------------------------------
+// World-space sprites
+// ---------------------------------------------------------------------------
+// draw_sprite_world(id, x, y) automatically subtracts the Tiled camera
+// (scroll X and MACO_CAM_Y); draw_sprite(id, x, y) remains screen-space for
+// HUD/menu overlays.  No manual camera constant is needed in game code.
+
+#endif

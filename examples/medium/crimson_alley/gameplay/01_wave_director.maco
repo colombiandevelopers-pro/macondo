@@ -198,13 +198,34 @@ ENTITY WaveDirector {
         }
 
         if (game_state == STATE_TITLE) {
+            // Responsive title: shorten on ultra-tiny viewports and centre
+            // with the active viewport's character cell width.
+#if CA_ULTRA_UI
+#if MACO_UI_W >= 7 * MACO_UI_CHAR_W
+            draw_text("CRIMSON", (VIEW_W - 7 * MACO_UI_CHAR_W) / 2, TXT_TITLE_Y);
+#elif MACO_UI_W >= 2 * MACO_UI_CHAR_W
+            draw_text("CA", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, TXT_TITLE_Y);
+#else
+            draw_text("C", 0, TXT_TITLE_Y);
+#endif
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W
+            draw_text("START", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, TXT_PROMPT_Y);
+#elif MACO_UI_W >= 2 * MACO_UI_CHAR_W
+            draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, TXT_PROMPT_Y);
+#endif
+#else
             draw_text("CRIMSON ALLEY", TXT_TITLE_X, TXT_TITLE_Y);
             draw_text("STREET BRAWLER", TXT_SUB_X, TXT_SUB_Y);
             draw_text("HI", TXT_HI_X, TXT_HI_Y);
-            draw_var(high_score, TXT_HI_X + TXT_HI_VX, TXT_HI_Y);
+            draw_var(high_score, TXT_HI_VX, TXT_HI_Y);
             // Keep the prompt/hud draw list stable: full text-list churn forces
             // the TMS9918 port to repaint the whole name table every change.
+#if MACO_UI_W >= 20 * MACO_UI_CHAR_W
             draw_text("PRESS ENTER TO START", TXT_PROMPT_X, TXT_PROMPT_Y);
+#else
+            draw_text("PRESS ENTER", TXT_OVER_PROMPT_X, TXT_PROMPT_Y);
+#endif
+#endif
             if (key_pressed(BUTTON_START)) {
                 call(reset_game_state);
                 game_state = STATE_PLAY;
@@ -286,6 +307,12 @@ ENTITY WaveDirector {
 
                 // Compact HUD: 6 base draws + weapon + GO = 8 max, which fits
                 // the 8-entry text queues of NES and TMS9918 runtimes.
+#if CA_ULTRA_UI
+                draw_text("HP", HUD_HP_X, HUD_Y1);
+                draw_var(player_hp, HUD_HP_VX, HUD_Y1);
+                draw_text("LF", HUD_LF_X, HUD_Y2);
+                draw_var(lives, HUD_LF_VX, HUD_Y2);
+#else
                 draw_text("HP", HUD_HP_X, HUD_Y1);
                 draw_var(player_hp, HUD_HP_VX, HUD_Y1);
                 draw_text("SC", HUD_SC_X, HUD_Y1);
@@ -299,26 +326,52 @@ ENTITY WaveDirector {
                         draw_text("KNIFE", HUD_WPN_X, HUD_Y2);
                     }
                 }
+#endif
 
                 if (go_timer > 0) {
                     go_timer -= 1;
+#if CA_ULTRA_UI
+                    draw_text("GO", HUD_GO_X, HUD_GO_Y);
+#else
                     draw_text("GO ->", HUD_GO_X, HUD_GO_Y);
+#endif
                 }
 
                 x = cam_x + CAM_CENTER_X;
                 y = LANE_MIN_Y;
             } else {
                 // STATE_GAMEOVER or STATE_VICTORY
+#if CA_ULTRA_UI
                 if (game_state == STATE_VICTORY) {
-                    draw_text("ALLEY CLEARED!", TXT_TITLE_X, TXT_TITLE_Y);
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W
+                    draw_text("CLEAR", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, TXT_TITLE_Y);
+#else
+                    draw_text("WIN", (VIEW_W - 3 * MACO_UI_CHAR_W) / 2, TXT_TITLE_Y);
+#endif
                 } else {
-                    draw_text("GAME OVER", TXT_TITLE_X, TXT_TITLE_Y);
+#if MACO_UI_W >= 4 * MACO_UI_CHAR_W
+                    draw_text("OVER", (VIEW_W - 4 * MACO_UI_CHAR_W) / 2, TXT_TITLE_Y);
+#else
+                    draw_text("END", (VIEW_W - 3 * MACO_UI_CHAR_W) / 2, TXT_TITLE_Y);
+#endif
                 }
-                draw_text("SCORE", TXT_HI_X, TXT_SUB_Y);
-                draw_var(score, TXT_HI_X + TXT_SCORE_VX, TXT_SUB_Y);
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W
+                draw_text("START", (VIEW_W - 5 * MACO_UI_CHAR_W) / 2, TXT_PROMPT_Y);
+#else
+                draw_text("GO", (VIEW_W - 2 * MACO_UI_CHAR_W) / 2, TXT_PROMPT_Y);
+#endif
+#else
+                if (game_state == STATE_VICTORY) {
+                    draw_text("ALLEY CLEARED!", (VIEW_W - 14 * MACO_UI_CHAR_W) / 2, TXT_TITLE_Y);
+                } else {
+                    draw_text("GAME OVER", (VIEW_W - 9 * MACO_UI_CHAR_W) / 2, TXT_TITLE_Y);
+                }
+                draw_text("SCORE", TXT_SCORE_X, TXT_SUB_Y);
+                draw_var(score, TXT_SCORE_VX, TXT_SUB_Y);
                 draw_text("HI", TXT_HI_X, TXT_HI_Y);
-                draw_var(high_score, TXT_HI_X + TXT_HI_VX, TXT_HI_Y);
-                draw_text("PRESS ENTER", TXT_PROMPT_X, TXT_PROMPT_Y);
+                draw_var(high_score, TXT_HI_VX, TXT_HI_Y);
+                draw_text("PRESS ENTER", TXT_OVER_PROMPT_X, TXT_PROMPT_Y);
+#endif
                 if (key_pressed(BUTTON_START)) {
                     fade_out(10);
                     destroy_entities(Player);

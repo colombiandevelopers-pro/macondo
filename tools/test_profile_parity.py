@@ -71,14 +71,17 @@ NATIVE_STUBS = {
     # overlay patches, then the level table (here the shared synthetic floor).
     'plat_solid': '''uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     (void)level;
-    if (x < 0 || x >= 640 || y >= 240) return 1;
-    if (y < 0) return 0;
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active) {
-        uint8_t solid = maco_script_map_solid[(y >> 4) * 40 + (x >> 4)];
+        if (x < 0 || x >= (int16_t)(maco_script_map_w << 4) || y >= (int16_t)(maco_script_map_h * 16)) return 1;
+        if (y < 0) return 0;
+        int cell = (y >> 4) * (int)maco_script_map_w + (x >> 4);
+        uint8_t solid = maco_script_map_solid[cell];
         return solid == 0xFF ? 0 : solid;
     }
 #endif
+    if (x < 0 || x >= 640 || y >= 240) return 1;
+    if (y < 0) return 0;
 #if MACO_MAP_OVERLAY
     { int16_t o = maco_overlay_solid((int16_t)(x >> 4), (int16_t)(y >> 4)); if (o >= 0) return (uint8_t)o; }
 #endif
@@ -86,7 +89,14 @@ NATIVE_STUBS = {
 }''',
     'plat_begin_frame': 'void plat_begin_frame(void) {}',
     'plat_draw_sprite': 'void plat_draw_sprite(uint8_t g, int16_t x, int16_t y, uint8_t f) { (void)g; (void)x; (void)y; (void)f; }',
-    'plat_end_frame': 'void plat_end_frame(uint8_t t, int16_t x) { (void)t; (void)x; }',
+    'plat_end_frame': '''void plat_end_frame(uint8_t t, int16_t x) {
+    (void)x;
+#if MACO_SCRIPT_MAP
+    if (t && maco_script_map_active) maco_world_width = (int16_t)(maco_script_map_w << 4);
+#elif defined(MACO_WIDE_MAPS)
+    if (t) maco_world_width = (int16_t)(maco_map_widths[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0] << 4);
+#endif
+}''',
     'plat_clear_scene': 'void plat_clear_scene(void) {}',
     'plat_stop_music_if': 'void plat_stop_music_if(uint8_t id) { (void)id; }',
     'plat_map_dirty': 'void plat_map_dirty(uint8_t tx, uint8_t ty) { (void)tx; (void)ty; }',
@@ -185,6 +195,7 @@ def build_native_probe(data: bytes, port: str, folder: Path, frames: int) -> Pat
         f'#define MACO_MAP_COUNT {map_count}',
         f'#define MACO_USE_STRINGS {1 if "strings" in profile.caps else 0}',
         f'#define MACO_SCRIPT_MAP {1 if script_map else 0}',
+        *(['#define MACO_SCRIPT_MAP_W 192'] if script_map and port in ('gba', 'genesis') else []),
         f'#define MACO_MAP_OVERLAY {1 if overlay else 0}',
     ]
     if overlay:

@@ -170,7 +170,7 @@ static void load_level_map(u8 level) {
     {
         u16 col, max_c;
         pending_col = -1;
-#if MACONDO_SNES_METATILE_MAPS
+#if MACONDO_SNES_METATILE_MAPS || (defined(MACONDO_SNES_WIDE_SCALED) && MACONDO_SNES_WIDE_SCALED)
         max_c = macondo_snes_map_cols[level];
         if (max_c > 64) max_c = 64;
 #else
@@ -384,15 +384,20 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
     oam_used = current_oam;
     current_oam = 0;
     if (has_tiled) {
+        maco_world_width = (int16_t)(macondo_snes_map_widths[maco_platform_level] << 4);
         if (level_loaded != maco_platform_level) load_level_map(maco_platform_level);
         if (!level_enabled) { bgSetEnable(0); level_enabled = 1; }
 #if MACONDO_SNES_FULL_WIDTH
+#if defined(MACONDO_SNES_WIDE_SCALED) && MACONDO_SNES_WIDE_SCALED
+        scroll_hw = (u16)macondo_snes_x_scale[scroll_x + 32];
+#else
         scroll_hw = (u16)scroll_x;
+#endif
         if (pending_col < 0) {
             /* Keep the 33 visible 8x8 columns inside the 64-column ring. */
             u16 first = (u16)(scroll_hw >> 3);
             u16 last = (u16)((scroll_hw + 263u) >> 3);
-#if MACONDO_SNES_METATILE_MAPS
+#if MACONDO_SNES_METATILE_MAPS || (defined(MACONDO_SNES_WIDE_SCALED) && MACONDO_SNES_WIDE_SCALED)
             u16 max_col = macondo_snes_map_cols[level_loaded] - 1u;
 #else
             u16 max_col = 79u;

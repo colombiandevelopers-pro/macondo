@@ -119,7 +119,7 @@ PORT_SYSTEMS = {
     "coco": ("trs_80_coco",),
     "ti99": ("ti_99_4a",),
     "astrocade": ("bally_astrocade",),
-    "loopy": ("casio_loopy",),
+    "loopy": ("loopy", "casio_loopy"),
     # Level 1-4 ports with libretro cores (kept in sync with retroarch_cores.json).
     "arduboy": ("arduboy",),
     "c128": ("commodore_c128",),
@@ -205,6 +205,7 @@ PREFERRED = {
     "switch": ("ryujinx", "yuzu", "sudachi"),
     # PCEE2 shares the modern PCSX2 Vulkan output path and renders Macondo ELF
     # homebrew; LRPS2 (pcsx2_libretro.dll) hands back black frames for ELFs.
+    "loopy": ("gloopy", "casio_loopy"),
     "ps2": ("pcee2", "pcsx2", "swanstation", "lrps2"),
     "psp": ("ppsspp", "ppsspp_2021"),
     "neogeocd": ("neocd", "fbneo"),

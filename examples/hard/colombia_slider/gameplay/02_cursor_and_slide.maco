@@ -44,27 +44,42 @@ ENTITY TileCursor {
         if (game_state == STATE_TITLE) {
 #if CS_TIER_SPRITE
             call(puzzle_draw_snes_board);
-            draw_text("COLOMBIA SLIDER", 60, 8);
-            draw_text("10 ANIME LANDSCAPES", 44, 24);
-            draw_text("A/START: PLAY", 84, 200);
-            draw_text("BEST LVL:", 84, 218);
-            draw_var(unlocked_level, 180, 218);
-#elif MACONDO_GB
-            draw_text("COLOMBIA SLIDER", 16, 0);
-            draw_text("PRESS A/START", 32, 14);
-#elif CS_TIER_OVERLAY
-            draw_text("COLOMBIA SLIDER", 20, 0);
-            draw_text("10 LANDSCAPES", 28, 8);
-            draw_text("PRESS A / OPT", 28, 16);
+            // Centered title rows in the free bands above/below the board.
+            draw_text("COLOMBIA SLIDER", (MACO_UI_W - 15 * CS_CHAR_W) / 2, CS_HUD_Y0);
+            draw_text("10 ANIME LANDSCAPES", (MACO_UI_W - 19 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#if CS_TINY
+            draw_text("A:PLAY", (MACO_UI_W - 6 * CS_CHAR_W) / 2, CS_PROMPT_Y - MACO_UI_HUD_STEP);
 #else
-            draw_text("COLOMBIA", 236, 40);
-            draw_text("SLIDER", 244, 52);
-            draw_text("10 PAISAJES", 230, 80);
-            draw_text("A/SPC:PLAY", 230, 118);
-            draw_text("B/X:PREVIEW", 230, 134);
-            draw_text("MAX LVL", 230, 168);
-            draw_var(unlocked_level, 294, 168);
-            draw_text("COLOMBIA ANIME PUZZLE", 36, 12);
+            draw_text("A/START: PLAY", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_PROMPT_Y - MACO_UI_HUD_STEP);
+#endif
+            draw_text("BEST LVL:", (MACO_UI_W - 11 * CS_CHAR_W) / 2, CS_PROMPT_Y);
+            draw_var(unlocked_level, (MACO_UI_W - 11 * CS_CHAR_W) / 2 + 10 * CS_CHAR_W, CS_PROMPT_Y);
+#elif MACONDO_GB
+            // GB: two top HUD rows (board starts at screen y=16).
+            draw_text("COLOMBIA SLIDER", (MACO_UI_W - 15 * CS_CHAR_W) / 2, CS_HUD_Y0);
+            draw_text("PRESS A", (MACO_UI_W - 7 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#elif CS_TIER_OVERLAY
+            draw_text("COLOMBIA SLIDER", (MACO_UI_W - 15 * CS_CHAR_W) / 2, CS_HUD_Y0);
+#if CS_BOARD_SCREEN_Y >= 24
+            draw_text("10 LANDSCAPES", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#if CS_TINY
+            draw_text("A:PLAY", (MACO_UI_W - 6 * CS_CHAR_W) / 2, CS_HUD_Y2);
+#else
+            draw_text("PRESS A / OPT", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_HUD_Y2);
+#endif
+#else
+            draw_text("PRESS A", (MACO_UI_W - 7 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#endif
+#else
+            // Desktop: centered top banner + right side panel derived from safe area.
+            draw_text("COLOMBIA ANIME PUZZLE", (MACO_UI_W - 21 * CS_CHAR_W) / 2, MACO_UI_HUD_Y0 + MACO_UI_MARGIN_Y / 2);
+            draw_text("COLOMBIA", CS_SIDE_X + ((CS_SIDE_W - 8) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y);
+            draw_text("SLIDER", CS_SIDE_X + ((CS_SIDE_W - 6) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + MACO_UI_HUD_STEP);
+            draw_text("10 PAISAJES", CS_SIDE_X + ((CS_SIDE_W - 11) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_STEP);
+            draw_text("A/SPC:PLAY", CS_SIDE_X + ((CS_SIDE_W - 10) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP);
+            draw_text("B/X:PREVIEW", CS_SIDE_X + ((CS_SIDE_W - 11) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 4 * MACO_UI_HUD_STEP);
+            draw_text("MAX LVL", CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 6 * MACO_UI_HUD_STEP);
+            draw_var(unlocked_level, CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W + 8 * CS_CHAR_W, MACO_UI_CONTENT_Y + 6 * MACO_UI_HUD_STEP);
 #endif
             // Slowly cycle showcase background landmark every ~4s on Title
             if (frame_tick == 0) {
@@ -108,141 +123,156 @@ ENTITY TileCursor {
         if (game_state == STATE_SELECT) {
 #if CS_TIER_SPRITE
             call(puzzle_draw_snes_board);
-            draw_text("DESTINO", 40, 8);
-            draw_var(disp_lvl, 120, 8);
-            draw_text("/10", 140, 8);
+            // Header group (25 cols): DESTINO <n> /10 <mode>
+            tmp_x = (MACO_UI_W - 25 * CS_CHAR_W) / 2;
+            draw_text("DESTINO", tmp_x, CS_HUD_Y0);
+            draw_var(disp_lvl, tmp_x + 8 * CS_CHAR_W, CS_HUD_Y0);
+            draw_text("/10", tmp_x + 10 * CS_CHAR_W, CS_HUD_Y0);
             if (grid_mode == 3) {
-                draw_text("3X3 FACIL", 190, 8);
+                draw_text("3X3 FACIL", tmp_x + 14 * CS_CHAR_W, CS_HUD_Y0);
             } else {
-                draw_text("4X4 CLASICO", 180, 8);
+                draw_text("4X4 CLASICO", tmp_x + 14 * CS_CHAR_W, CS_HUD_Y0);
             }
             if (current_level == 0) {
-                draw_text("CANO CRISTALES", 80, 26);
+                draw_text("CANO CRISTALES", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 1) {
-                draw_text("PIEDRA PENOL", 88, 26);
+                draw_text("PIEDRA PENOL", (MACO_UI_W - 12 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 2) {
-                draw_text("VALLE COCORA", 88, 26);
+                draw_text("VALLE COCORA", (MACO_UI_W - 12 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 3) {
-                draw_text("CARTAGENA", 104, 26);
+                draw_text("CARTAGENA", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 4) {
-                draw_text("TATACOA DESERT", 80, 26);
+                draw_text("TATACOA DESERT", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 5) {
-                draw_text("CIUDAD PERDIDA", 80, 26);
+                draw_text("CIUDAD PERDIDA", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 6) {
-                draw_text("LAS LAJAS", 104, 26);
+                draw_text("LAS LAJAS", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 7) {
-                draw_text("PUNTA GALLINAS", 80, 26);
+                draw_text("PUNTA GALLINAS", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 8) {
-                draw_text("NEVADO RUIZ", 96, 26);
+                draw_text("NEVADO RUIZ", (MACO_UI_W - 11 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 9) {
-                draw_text("BARICHARA", 104, 26);
+                draw_text("BARICHARA", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
-            draw_text("L/R:TRIP B:MODE A:GO", 48, 212);
+#if CS_TINY
+            draw_text("A:GO B:MODE", (MACO_UI_W - 11 * CS_CHAR_W) / 2, CS_PROMPT_Y);
+#else
+            draw_text("L/R:TRIP B:MODE A:GO", (MACO_UI_W - 20 * CS_CHAR_W) / 2, CS_PROMPT_Y);
+#endif
 #elif MACONDO_GB
-            draw_text("L", 0, 0);
-            draw_var(disp_lvl, 16, 0);
-            draw_text("/10", 48, 0);
+            // GB: compact 18-col header on row 0, destination name on row 1.
+            tmp_x = (MACO_UI_W - 18 * CS_CHAR_W) / 2;
+            draw_text("DESTINO", tmp_x, CS_HUD_Y0);
+            draw_var(disp_lvl, tmp_x + 8 * CS_CHAR_W, CS_HUD_Y0);
+            draw_text("/10", tmp_x + 10 * CS_CHAR_W, CS_HUD_Y0);
             if (grid_mode == 3) {
-                draw_text("3X3 FACIL", 128, 0);
+                draw_text("3X3", tmp_x + 15 * CS_CHAR_W, CS_HUD_Y0);
             } else {
-                draw_text("4X4 CLAS.", 128, 0);
+                draw_text("4X4", tmp_x + 15 * CS_CHAR_W, CS_HUD_Y0);
             }
             if (current_level == 0) {
-                draw_text("CANO CRISTALES", 16, 14);
+                draw_text("CANO CRISTALES", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 1) {
-                draw_text("PIEDRA PENOL", 16, 14);
+                draw_text("PIEDRA PENOL", (MACO_UI_W - 12 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 2) {
-                draw_text("VALLE COCORA", 16, 14);
+                draw_text("VALLE COCORA", (MACO_UI_W - 12 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 3) {
-                draw_text("CARTAGENA", 16, 14);
+                draw_text("CARTAGENA", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 4) {
-                draw_text("TATACOA", 16, 14);
+                draw_text("TATACOA", (MACO_UI_W - 7 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 5) {
-                draw_text("CIUDAD PERDIDA", 16, 14);
+                draw_text("CIUDAD PERDIDA", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 6) {
-                draw_text("LAS LAJAS", 16, 14);
+                draw_text("LAS LAJAS", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 7) {
-                draw_text("PUNTA GALLINAS", 16, 14);
+                draw_text("PUNTA GALLINAS", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 8) {
-                draw_text("NEVADO RUIZ", 16, 14);
+                draw_text("NEVADO RUIZ", (MACO_UI_W - 11 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 9) {
-                draw_text("BARICHARA", 16, 14);
+                draw_text("BARICHARA", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
 #elif CS_TIER_OVERLAY
-            draw_text("DEST", 8, 0);
-            draw_var(disp_lvl, 48, 0);
-            draw_text("/10", 64, 0);
+            // Overlay: compact 14-col header on row 0, name on row 1, optional prompt row 2.
+            tmp_x = (MACO_UI_W - 14 * CS_CHAR_W) / 2;
+            draw_text("DEST", tmp_x, CS_HUD_Y0);
+            draw_var(disp_lvl, tmp_x + 5 * CS_CHAR_W, CS_HUD_Y0);
+            draw_text("/10", tmp_x + 7 * CS_CHAR_W, CS_HUD_Y0);
             if (grid_mode == 3) {
-                draw_text("3X3", 112, 0);
+                draw_text("3X3", tmp_x + 11 * CS_CHAR_W, CS_HUD_Y0);
             } else {
-                draw_text("4X4", 112, 0);
+                draw_text("4X4", tmp_x + 11 * CS_CHAR_W, CS_HUD_Y0);
             }
             if (current_level == 0) {
-                draw_text("CANO CRISTALES", 8, 8);
+                draw_text("CANO CRISTALES", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 1) {
-                draw_text("PIEDRA PENOL", 8, 8);
+                draw_text("PIEDRA PENOL", (MACO_UI_W - 12 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 2) {
-                draw_text("VALLE COCORA", 8, 8);
+                draw_text("VALLE COCORA", (MACO_UI_W - 12 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 3) {
-                draw_text("CARTAGENA", 8, 8);
+                draw_text("CARTAGENA", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 4) {
-                draw_text("TATACOA", 8, 8);
+                draw_text("TATACOA", (MACO_UI_W - 7 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 5) {
-                draw_text("CIUDAD PERDIDA", 8, 8);
+                draw_text("CIUDAD PERDIDA", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 6) {
-                draw_text("LAS LAJAS", 8, 8);
+                draw_text("LAS LAJAS", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 7) {
-                draw_text("PUNTA GALLINAS", 8, 8);
+                draw_text("PUNTA GALLINAS", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 8) {
-                draw_text("NEVADO RUIZ", 8, 8);
+                draw_text("NEVADO RUIZ", (MACO_UI_W - 11 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
             if (current_level == 9) {
-                draw_text("BARICHARA", 8, 8);
+                draw_text("BARICHARA", (MACO_UI_W - 9 * CS_CHAR_W) / 2, CS_HUD_Y1);
             }
-            draw_text("A:PLAY B:MODE", 24, 16);
+#if CS_BOARD_SCREEN_Y >= 24
+            draw_text("A:PLAY B:MODE", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_HUD_Y2);
+#endif
 #else
-            draw_string(dest_name, 36, 12);
-            draw_text("DESTINO", 230, 36);
-            draw_var(disp_lvl, 286, 36);
-            draw_text("/10", 300, 36);
-            draw_text("MODO:", 230, 62);
+            // Desktop: destination name centered in the top band, controls in side panel.
+            draw_string(dest_name, (MACO_UI_W - 16 * CS_CHAR_W) / 2, MACO_UI_HUD_Y0 + MACO_UI_MARGIN_Y / 2);
+            draw_text("DESTINO", CS_SIDE_X + ((CS_SIDE_W - 7) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y);
+            tmp_x = CS_SIDE_X + ((CS_SIDE_W - 5) / 2) * CS_CHAR_W;
+            draw_var(disp_lvl, tmp_x, MACO_UI_CONTENT_Y + MACO_UI_HUD_STEP);
+            draw_text("/10", tmp_x + 2 * CS_CHAR_W, MACO_UI_CONTENT_Y + MACO_UI_HUD_STEP);
+            draw_text("MODO:", CS_SIDE_X + ((CS_SIDE_W - 5) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_STEP);
             if (grid_mode == 3) {
-                draw_text("3X3 FACIL", 230, 76);
+                draw_text("3X3 FACIL", CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP);
             } else {
-                draw_text("4X4 CLASICO", 230, 76);
+                draw_text("4X4 CLASICO", CS_SIDE_X + ((CS_SIDE_W - 11) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP);
             }
-            draw_text("BEST", 230, 106);
+            tmp_x = CS_SIDE_X + ((CS_SIDE_W - 8) / 2) * CS_CHAR_W;
+            draw_text("BEST", tmp_x, MACO_UI_CONTENT_Y + 4 * MACO_UI_HUD_STEP);
             best_disp = best_moves[current_level];
-            draw_var(best_disp, 278, 106);
-            draw_text("L/R:DESTINO", 230, 140);
-            draw_text("X:3X3/4X4", 230, 156);
-            draw_text("SPC:JUGAR", 230, 172);
+            draw_var(best_disp, tmp_x + 5 * CS_CHAR_W, MACO_UI_CONTENT_Y + 4 * MACO_UI_HUD_STEP);
+            draw_text("L/R:DESTINO", CS_SIDE_X + ((CS_SIDE_W - 11) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 5 * MACO_UI_HUD_STEP);
+            draw_text("X:3X3/4X4", CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 6 * MACO_UI_HUD_STEP);
+            draw_text("SPC:JUGAR", CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 7 * MACO_UI_HUD_STEP);
 #endif
             if (key_pressed(BUTTON_LEFT)) {
                 current_level -= 1;
@@ -405,109 +435,119 @@ ENTITY TileCursor {
                 }
             }
             if (show_hint == 1) {
-                draw_text("FOTO ORIGINAL", 80, 12);
+                draw_text("FOTO ORIGINAL", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_HUD_Y0);
             } else {
-                draw_text("LVL", 40, 12);
-                draw_var(disp_lvl, 70, 12);
-                draw_text("MOV", 120, 12);
-                draw_var(moves, 152, 12);
-                draw_text("T", 210, 12);
-                draw_var(timer_sec, 224, 12);
+                // Centered 19-col top HUD row.
+                tmp_x = (MACO_UI_W - 19 * CS_CHAR_W) / 2;
+                draw_text("LVL", tmp_x, CS_HUD_Y0);
+                draw_var(disp_lvl, tmp_x + 4 * CS_CHAR_W, CS_HUD_Y0);
+                draw_text("MOV", tmp_x + 7 * CS_CHAR_W, CS_HUD_Y0);
+                draw_var(moves, tmp_x + 11 * CS_CHAR_W, CS_HUD_Y0);
+                draw_text("T", tmp_x + 15 * CS_CHAR_W, CS_HUD_Y0);
+                draw_var(timer_sec, tmp_x + 16 * CS_CHAR_W, CS_HUD_Y0);
             }
-            draw_text("A:MOVE B:HINT ST:MENU", 44, 212);
-#elif MACONDO_GB
-            // Draw 4 corner brackets on GB (screen coords: world_y - 96 -> y=16..144)
-            if (show_hint == 0) {
-                if (slide_active == 0) {
-                    if (grid_mode == 3) {
-                        tmp_x = 32 + cursor_col * 32;
-                        tmp_y = 32 + cursor_row * 32;
-                    } else {
-                        tmp_x = 16 + cursor_col * 32;
-                        tmp_y = 16 + cursor_row * 32;
-                    }
-                    draw_sprite(SPR_CUR_TL, tmp_x + 8, tmp_y + 8);
-                    draw_sprite(SPR_CUR_TR, tmp_x + 24, tmp_y + 8);
-                    draw_sprite(SPR_CUR_BL, tmp_x + 8, tmp_y + 24);
-                    draw_sprite(SPR_CUR_BR, tmp_x + 24, tmp_y + 24);
-                }
-            }
-            if (show_hint == 1) {
-                draw_text("FOTO ORIGINAL", 32, 0);
-            } else {
-                draw_text("L", 0, 0);
-                draw_var(disp_lvl, 16, 0);
-                draw_text("M", 80, 0);
-                draw_var(moves, 96, 0);
-                draw_text("T", 192, 0);
-                draw_var(timer_sec, 208, 0);
-            }
-            draw_text("A:SLIDE B:FOTO", 32, 14);
-#elif CS_TIER_OVERLAY
-            // Draw 4 corner brackets on overlay targets (screen coords)
-            if (show_hint == 0) {
-                if (slide_active == 0) {
-                    if (grid_mode == 3) {
-                        tmp_x = 32 + cursor_col * 32;
-                        tmp_y = 40 + cursor_row * 32;
-                    } else {
-                        tmp_x = 16 + cursor_col * 32;
-                        tmp_y = 24 + cursor_row * 32;
-                    }
-                    draw_sprite(SPR_CUR_TL, tmp_x + 8, tmp_y + 8);
-                    draw_sprite(SPR_CUR_TR, tmp_x + 24, tmp_y + 8);
-                    draw_sprite(SPR_CUR_BL, tmp_x + 8, tmp_y + 24);
-                    draw_sprite(SPR_CUR_BR, tmp_x + 24, tmp_y + 24);
-                }
-            }
-            if (show_hint == 1) {
-                draw_text("FOTO ORIGINAL", 24, 0);
-            } else {
-                draw_text("L", 8, 0);
-                draw_var(disp_lvl, 16, 0);
-                draw_text("M", 48, 0);
-                draw_var(moves, 56, 0);
-                draw_text("T", 104, 0);
-                draw_var(timer_sec, 112, 0);
-            }
-            draw_text("A:SLD B:FOTO ST:MENU", 0, 12);
+#if CS_TINY
+            draw_text("A:MOVE B:FOTO", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_PROMPT_Y);
 #else
-            // Desktop 192x192 (OFFSET_X=32, OFFSET_Y=32)
+            draw_text("A:MOVE B:HINT ST:MENU", (MACO_UI_W - 21 * CS_CHAR_W) / 2, CS_PROMPT_Y);
+#endif
+#elif MACONDO_GB
+            // Draw 4 corner brackets on GB using derived board screen origin.
             if (show_hint == 0) {
                 if (slide_active == 0) {
                     if (grid_mode == 3) {
-                        tmp_x = OFFSET_X + cursor_col * 64;
-                        tmp_y = OFFSET_Y + cursor_row * 64;
-                        tmp_ox = 48;
+                        tmp_x = CS_GRID3_X + cursor_col * CELL_PX;
+                        tmp_y = CS_GRID3_Y + cursor_row * CELL_PX;
                     } else {
-                        tmp_x = OFFSET_X + cursor_col * 48;
-                        tmp_y = OFFSET_Y + cursor_row * 48;
-                        tmp_ox = 32;
+                        tmp_x = CS_BOARD_SCREEN_X + cursor_col * CELL_PX;
+                        tmp_y = CS_BOARD_SCREEN_Y + cursor_row * CELL_PX;
                     }
-                    draw_sprite(SPR_CUR_TL, tmp_x + 8, tmp_y + 8);
-                    draw_sprite(SPR_CUR_TR, tmp_x + tmp_ox + 8, tmp_y + 8);
-                    draw_sprite(SPR_CUR_BL, tmp_x + 8, tmp_y + tmp_ox + 8);
-                    draw_sprite(SPR_CUR_BR, tmp_x + tmp_ox + 8, tmp_y + tmp_ox + 8);
+                    draw_sprite(SPR_CUR_TL, tmp_x + SPR_ORIGIN_OFF, tmp_y + SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_TR, tmp_x + CELL_PX - SPR_ORIGIN_OFF, tmp_y + SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_BL, tmp_x + SPR_ORIGIN_OFF, tmp_y + CELL_PX - SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_BR, tmp_x + CELL_PX - SPR_ORIGIN_OFF, tmp_y + CELL_PX - SPR_ORIGIN_OFF);
                 }
             }
             if (show_hint == 1) {
-                draw_text("FOTO ORIGINAL", 64, 12);
+                draw_text("FOTO ORIGINAL", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_HUD_Y0);
             } else {
-                draw_string(dest_name, 36, 12);
+                tmp_x = (MACO_UI_W - 16 * CS_CHAR_W) / 2;
+                draw_text("L", tmp_x, CS_HUD_Y0);
+                draw_var(disp_lvl, tmp_x + 2 * CS_CHAR_W, CS_HUD_Y0);
+                draw_text("M", tmp_x + 5 * CS_CHAR_W, CS_HUD_Y0);
+                draw_var(moves, tmp_x + 7 * CS_CHAR_W, CS_HUD_Y0);
+                draw_text("T", tmp_x + 11 * CS_CHAR_W, CS_HUD_Y0);
+                draw_var(timer_sec, tmp_x + 13 * CS_CHAR_W, CS_HUD_Y0);
             }
-            draw_text("LVL", 230, 38);
-            draw_var(disp_lvl, 266, 38);
-            draw_text("/10", 284, 38);
-            draw_text("MOVES", 230, 64);
-            draw_var(moves, 276, 64);
-            draw_text("TIME", 230, 88);
-            draw_var(timer_sec, 276, 88);
-            draw_text("BEST", 230, 112);
+            draw_text("A:SLIDE B:FOTO", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#elif CS_TIER_OVERLAY
+            // Draw 4 corner brackets on overlay targets using derived board origin.
+            if (show_hint == 0) {
+                if (slide_active == 0) {
+                    if (grid_mode == 3) {
+                        tmp_x = CS_GRID3_X + cursor_col * CELL_PX;
+                        tmp_y = CS_GRID3_Y + cursor_row * CELL_PX;
+                    } else {
+                        tmp_x = CS_BOARD_SCREEN_X + cursor_col * CELL_PX;
+                        tmp_y = CS_BOARD_SCREEN_Y + cursor_row * CELL_PX;
+                    }
+                    draw_sprite(SPR_CUR_TL, tmp_x + SPR_ORIGIN_OFF, tmp_y + SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_TR, tmp_x + CELL_PX - SPR_ORIGIN_OFF, tmp_y + SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_BL, tmp_x + SPR_ORIGIN_OFF, tmp_y + CELL_PX - SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_BR, tmp_x + CELL_PX - SPR_ORIGIN_OFF, tmp_y + CELL_PX - SPR_ORIGIN_OFF);
+                }
+            }
+            if (show_hint == 1) {
+                draw_text("FOTO ORIGINAL", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_HUD_Y0);
+            } else {
+                tmp_x = (MACO_UI_W - 16 * CS_CHAR_W) / 2;
+                draw_text("L", tmp_x, CS_HUD_Y0);
+                draw_var(disp_lvl, tmp_x + 2 * CS_CHAR_W, CS_HUD_Y0);
+                draw_text("M", tmp_x + 5 * CS_CHAR_W, CS_HUD_Y0);
+                draw_var(moves, tmp_x + 7 * CS_CHAR_W, CS_HUD_Y0);
+                draw_text("T", tmp_x + 11 * CS_CHAR_W, CS_HUD_Y0);
+                draw_var(timer_sec, tmp_x + 13 * CS_CHAR_W, CS_HUD_Y0);
+            }
+#if CS_TINY
+            draw_text("A:SLD B:FOTO", (MACO_UI_W - 12 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#else
+            draw_text("A:SLIDE B:FOTO", (MACO_UI_W - 14 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#endif
+#else
+            // Desktop: cursor brackets derived from the 192x192 board geometry.
+            if (show_hint == 0) {
+                if (slide_active == 0) {
+                    tmp_n = BOARD_PX / grid_mode;
+                    tmp_x = OFFSET_X + cursor_col * tmp_n;
+                    tmp_y = OFFSET_Y + cursor_row * tmp_n;
+                    tmp_ox = tmp_n - MACO_UI_SPRITE;
+                    draw_sprite(SPR_CUR_TL, tmp_x + SPR_ORIGIN_OFF, tmp_y + SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_TR, tmp_x + tmp_ox + SPR_ORIGIN_OFF, tmp_y + SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_BL, tmp_x + SPR_ORIGIN_OFF, tmp_y + tmp_ox + SPR_ORIGIN_OFF);
+                    draw_sprite(SPR_CUR_BR, tmp_x + tmp_ox + SPR_ORIGIN_OFF, tmp_y + tmp_ox + SPR_ORIGIN_OFF);
+                }
+            }
+            if (show_hint == 1) {
+                draw_text("FOTO ORIGINAL", (MACO_UI_W - 13 * CS_CHAR_W) / 2, MACO_UI_HUD_Y0 + MACO_UI_MARGIN_Y / 2);
+            } else {
+                draw_string(dest_name, (MACO_UI_W - 16 * CS_CHAR_W) / 2, MACO_UI_HUD_Y0 + MACO_UI_MARGIN_Y / 2);
+            }
+            tmp_x = CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W;
+            draw_text("LVL", tmp_x, MACO_UI_CONTENT_Y);
+            draw_var(disp_lvl, tmp_x + 4 * CS_CHAR_W, MACO_UI_CONTENT_Y);
+            draw_text("/10", tmp_x + 6 * CS_CHAR_W, MACO_UI_CONTENT_Y);
+            tmp_x = CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W;
+            draw_text("MOVES", tmp_x, MACO_UI_CONTENT_Y + MACO_UI_HUD_STEP);
+            draw_var(moves, tmp_x + 6 * CS_CHAR_W, MACO_UI_CONTENT_Y + MACO_UI_HUD_STEP);
+            tmp_x = CS_SIDE_X + ((CS_SIDE_W - 8) / 2) * CS_CHAR_W;
+            draw_text("TIME", tmp_x, MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_STEP);
+            draw_var(timer_sec, tmp_x + 5 * CS_CHAR_W, MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_STEP);
+            draw_text("BEST", tmp_x, MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP);
             best_disp = best_moves[current_level];
-            draw_var(best_disp, 276, 112);
-            draw_text("SPC:SLIDE", 230, 148);
-            draw_text("X:PREVIEW", 230, 164);
-            draw_text("ENT:MENU", 230, 180);
+            draw_var(best_disp, tmp_x + 5 * CS_CHAR_W, MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP);
+            draw_text("SPC:SLIDE", CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W, CS_PROMPT_Y - 2 * MACO_UI_HUD_STEP);
+            draw_text("X:PREVIEW", CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W, CS_PROMPT_Y - MACO_UI_HUD_STEP);
+            draw_text("ENT:MENU", CS_SIDE_X + ((CS_SIDE_W - 8) / 2) * CS_CHAR_W, CS_PROMPT_Y);
 #endif
             return;
         }
@@ -519,29 +559,42 @@ ENTITY TileCursor {
             state_timer -= 1;
 #if CS_TIER_SPRITE
             call(puzzle_draw_snes_board);
-            draw_text("COMPLETADO!", 88, 12);
-            draw_text("MOVES:", 68, 212);
-            draw_var(moves, 128, 212);
-            draw_text("T:", 172, 212);
-            draw_var(timer_sec, 192, 212);
+            draw_text("COMPLETADO!", (MACO_UI_W - 11 * CS_CHAR_W) / 2, CS_HUD_Y0);
+            // Bottom stats group (16 cols): MOVES: <n>  T: <n>
+            tmp_x = (MACO_UI_W - 16 * CS_CHAR_W) / 2;
+            draw_text("MOVES:", tmp_x, CS_PROMPT_Y);
+            draw_var(moves, tmp_x + 7 * CS_CHAR_W, CS_PROMPT_Y);
+            draw_text("T:", tmp_x + 11 * CS_CHAR_W, CS_PROMPT_Y);
+            draw_var(timer_sec, tmp_x + 13 * CS_CHAR_W, CS_PROMPT_Y);
 #elif MACONDO_GB
-            draw_text("PAISAJE LISTO!", 32, 0);
-            draw_text("M", 64, 14);
-            draw_var(moves, 80, 14);
-            draw_text("A:SIG", 160, 14);
+            draw_text("PAISAJE LISTO!", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_HUD_Y0);
+            tmp_x = (MACO_UI_W - 11 * CS_CHAR_W) / 2;
+            draw_text("M", tmp_x, CS_HUD_Y1);
+            draw_var(moves, tmp_x + 2 * CS_CHAR_W, CS_HUD_Y1);
+            draw_text("A:SIG", tmp_x + 6 * CS_CHAR_W, CS_HUD_Y1);
 #elif CS_TIER_OVERLAY
-            draw_text("PAISAJE LISTO!", 24, 0);
-            draw_text("M", 32, 12);
-            draw_var(moves, 48, 12);
-            draw_text("A:SIGUIENTE", 72, 12);
+            draw_text("PAISAJE LISTO!", (MACO_UI_W - 13 * CS_CHAR_W) / 2, CS_HUD_Y0);
+#if CS_BOARD_SCREEN_Y >= 24
+            tmp_x = (MACO_UI_W - 5 * CS_CHAR_W) / 2;
+            draw_text("M:", tmp_x, CS_HUD_Y1);
+            draw_var(moves, tmp_x + 2 * CS_CHAR_W, CS_HUD_Y1);
+            draw_text("A:SIGUIENTE", (MACO_UI_W - 11 * CS_CHAR_W) / 2, CS_HUD_Y2);
 #else
-            draw_string(dest_name, 36, 12);
-            draw_text("LISTO!", 234, 46);
-            draw_text("MOVES", 234, 78);
-            draw_var(moves, 278, 78);
-            draw_text("TIME", 234, 102);
-            draw_var(timer_sec, 278, 102);
-            draw_text("A:SIG.", 234, 148);
+            tmp_x = (MACO_UI_W - 11 * CS_CHAR_W) / 2;
+            draw_text("M", tmp_x, CS_HUD_Y1);
+            draw_var(moves, tmp_x + 2 * CS_CHAR_W, CS_HUD_Y1);
+            draw_text("A:SIG", tmp_x + 6 * CS_CHAR_W, CS_HUD_Y1);
+#endif
+#else
+            draw_string(dest_name, (MACO_UI_W - 16 * CS_CHAR_W) / 2, MACO_UI_HUD_Y0 + MACO_UI_MARGIN_Y / 2);
+            draw_text("LISTO!", CS_SIDE_X + ((CS_SIDE_W - 6) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y);
+            tmp_x = CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W;
+            draw_text("MOVES", tmp_x, MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_STEP);
+            draw_var(moves, tmp_x + 6 * CS_CHAR_W, MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_STEP);
+            tmp_x = CS_SIDE_X + ((CS_SIDE_W - 8) / 2) * CS_CHAR_W;
+            draw_text("TIME", tmp_x, MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP);
+            draw_var(timer_sec, tmp_x + 5 * CS_CHAR_W, MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP);
+            draw_text("A:SIG.", CS_SIDE_X + ((CS_SIDE_W - 6) / 2) * CS_CHAR_W, CS_PROMPT_Y);
 #endif
             tmp_btn = 0;
             if (key_pressed(BUTTON_A)) {
@@ -579,27 +632,36 @@ ENTITY TileCursor {
         if (game_state == STATE_GALLERY) {
 #if CS_TIER_SPRITE
             call(puzzle_draw_snes_board);
-            draw_text("GALERIA COLOMBIA", 60, 12);
-            draw_var(disp_lvl, 200, 12);
-            draw_text("/10", 218, 12);
-            draw_text("L/R:VER  A:MENU", 68, 212);
-#elif MACONDO_GB
-            draw_text("GALERIA", 32, 0);
-            draw_var(disp_lvl, 160, 0);
-            draw_text("L/R A:MENU", 32, 14);
-#elif CS_TIER_OVERLAY
-            draw_text("GALERIA", 20, 0);
-            draw_var(disp_lvl, 92, 0);
-            draw_text("/10", 108, 0);
-            draw_text("L/R:VER A:MENU", 20, 12);
+            draw_text("GALERIA COLOMBIA", (MACO_UI_W - 16 * CS_CHAR_W) / 2, CS_HUD_Y0);
+            tmp_x = (MACO_UI_W - 4 * CS_CHAR_W) / 2;
+            draw_var(disp_lvl, tmp_x, CS_HUD_Y1);
+            draw_text("/10", tmp_x + 2 * CS_CHAR_W, CS_HUD_Y1);
+#if CS_TINY
+            draw_text("L/R A:MENU", (MACO_UI_W - 10 * CS_CHAR_W) / 2, CS_PROMPT_Y);
 #else
-            draw_string(dest_name, 36, 12);
-            draw_text("GALERIA", 230, 42);
-            draw_var(disp_lvl, 230, 62);
-            draw_text("/10", 248, 62);
-            draw_text("GRACIAS!", 230, 96);
-            draw_text("L/R:FOTO", 230, 144);
-            draw_text("A:MENU", 230, 164);
+            draw_text("L/R:VER  A:MENU", (MACO_UI_W - 15 * CS_CHAR_W) / 2, CS_PROMPT_Y);
+#endif
+#elif MACONDO_GB
+            tmp_x = (MACO_UI_W - 13 * CS_CHAR_W) / 2;
+            draw_text("GALERIA", tmp_x, CS_HUD_Y0);
+            draw_var(disp_lvl, tmp_x + 8 * CS_CHAR_W, CS_HUD_Y0);
+            draw_text("/10", tmp_x + 10 * CS_CHAR_W, CS_HUD_Y0);
+            draw_text("L/R A:MENU", (MACO_UI_W - 10 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#elif CS_TIER_OVERLAY
+            tmp_x = (MACO_UI_W - 13 * CS_CHAR_W) / 2;
+            draw_text("GALERIA", tmp_x, CS_HUD_Y0);
+            draw_var(disp_lvl, tmp_x + 8 * CS_CHAR_W, CS_HUD_Y0);
+            draw_text("/10", tmp_x + 10 * CS_CHAR_W, CS_HUD_Y0);
+            draw_text("L/R:VER A:MENU", (MACO_UI_W - 15 * CS_CHAR_W) / 2, CS_HUD_Y1);
+#else
+            draw_string(dest_name, (MACO_UI_W - 16 * CS_CHAR_W) / 2, MACO_UI_HUD_Y0 + MACO_UI_MARGIN_Y / 2);
+            draw_text("GALERIA", CS_SIDE_X + ((CS_SIDE_W - 7) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y);
+            tmp_x = CS_SIDE_X + ((CS_SIDE_W - 5) / 2) * CS_CHAR_W;
+            draw_var(disp_lvl, tmp_x, MACO_UI_CONTENT_Y + MACO_UI_HUD_STEP);
+            draw_text("/10", tmp_x + 2 * CS_CHAR_W, MACO_UI_CONTENT_Y + MACO_UI_HUD_STEP);
+            draw_text("GRACIAS!", CS_SIDE_X + ((CS_SIDE_W - 8) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP);
+            draw_text("L/R:FOTO", CS_SIDE_X + ((CS_SIDE_W - 8) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 5 * MACO_UI_HUD_STEP);
+            draw_text("A:MENU", CS_SIDE_X + ((CS_SIDE_W - 6) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 6 * MACO_UI_HUD_STEP);
 #endif
             if (key_pressed(BUTTON_LEFT)) {
                 current_level -= 1;
@@ -691,23 +753,25 @@ ENTITY SlidingPiece {
             tmp_gy += 1;
         }
 #elif MACONDO_GB
+        tmp_n = CELL_PX / 4;
         if (grid_mode == 3) {
-            tmp_x = 32 + tmp_c * 32 + slide_dx * v0 * 8;
-            tmp_y = 32 + tmp_r * 32 + slide_dy * v0 * 8;
+            tmp_x = CS_GRID3_X + tmp_c * CELL_PX + slide_dx * v0 * tmp_n;
+            tmp_y = CS_GRID3_Y + tmp_r * CELL_PX + slide_dy * v0 * tmp_n;
         } else {
-            tmp_x = 16 + tmp_c * 32 + slide_dx * v0 * 8;
-            tmp_y = 16 + tmp_r * 32 + slide_dy * v0 * 8;
+            tmp_x = CS_BOARD_SCREEN_X + tmp_c * CELL_PX + slide_dx * v0 * tmp_n;
+            tmp_y = CS_BOARD_SCREEN_Y + tmp_r * CELL_PX + slide_dy * v0 * tmp_n;
         }
-        draw_sprite(SPR_SLIDE, tmp_x + 16, tmp_y + 16);
+        draw_sprite(SPR_SLIDE, tmp_x + CELL_PX / 2, tmp_y + CELL_PX / 2);
 #elif CS_TIER_OVERLAY
+        tmp_n = CELL_PX / 4;
         if (grid_mode == 3) {
-            tmp_x = 32 + tmp_c * 32 + slide_dx * v0 * 8;
-            tmp_y = 40 + tmp_r * 32 + slide_dy * v0 * 8;
+            tmp_x = CS_GRID3_X + tmp_c * CELL_PX + slide_dx * v0 * tmp_n;
+            tmp_y = CS_GRID3_Y + tmp_r * CELL_PX + slide_dy * v0 * tmp_n;
         } else {
-            tmp_x = 16 + tmp_c * 32 + slide_dx * v0 * 8;
-            tmp_y = 24 + tmp_r * 32 + slide_dy * v0 * 8;
+            tmp_x = CS_BOARD_SCREEN_X + tmp_c * CELL_PX + slide_dx * v0 * tmp_n;
+            tmp_y = CS_BOARD_SCREEN_Y + tmp_r * CELL_PX + slide_dy * v0 * tmp_n;
         }
-        draw_sprite(SPR_SLIDE, tmp_x + 16, tmp_y + 16);
+        draw_sprite(SPR_SLIDE, tmp_x + CELL_PX / 2, tmp_y + CELL_PX / 2);
 #else
         // Desktop: the map tiles carry the piece's real artwork across the board
         // in exact 16px steps (3 steps in 4x4, 4 steps in 3x3), with cursor
@@ -716,19 +780,14 @@ ENTITY SlidingPiece {
         if (v0 <= tmp_n) {
             slide_anim = v0;
             call(puzzle_render_desktop);
-            if (grid_mode == 3) {
-                tmp_x = OFFSET_X + tmp_c * 64 + slide_dx * v0 * 16;
-                tmp_y = OFFSET_Y + tmp_r * 64 + slide_dy * v0 * 16;
-                tmp_ox = 48;
-            } else {
-                tmp_x = OFFSET_X + tmp_c * 48 + slide_dx * v0 * 16;
-                tmp_y = OFFSET_Y + tmp_r * 48 + slide_dy * v0 * 16;
-                tmp_ox = 32;
-            }
-            draw_sprite(SPR_CUR_TL, tmp_x + 8, tmp_y + 8);
-            draw_sprite(SPR_CUR_TR, tmp_x + tmp_ox + 8, tmp_y + 8);
-            draw_sprite(SPR_CUR_BL, tmp_x + 8, tmp_y + tmp_ox + 8);
-            draw_sprite(SPR_CUR_BR, tmp_x + tmp_ox + 8, tmp_y + tmp_ox + 8);
+            tmp_n = BOARD_PX / grid_mode;
+            tmp_x = OFFSET_X + tmp_c * tmp_n + slide_dx * v0 * MACO_UI_TILE;
+            tmp_y = OFFSET_Y + tmp_r * tmp_n + slide_dy * v0 * MACO_UI_TILE;
+            tmp_ox = tmp_n - MACO_UI_SPRITE;
+            draw_sprite(SPR_CUR_TL, tmp_x + SPR_ORIGIN_OFF, tmp_y + SPR_ORIGIN_OFF);
+            draw_sprite(SPR_CUR_TR, tmp_x + tmp_ox + SPR_ORIGIN_OFF, tmp_y + SPR_ORIGIN_OFF);
+            draw_sprite(SPR_CUR_BL, tmp_x + SPR_ORIGIN_OFF, tmp_y + tmp_ox + SPR_ORIGIN_OFF);
+            draw_sprite(SPR_CUR_BR, tmp_x + tmp_ox + SPR_ORIGIN_OFF, tmp_y + tmp_ox + SPR_ORIGIN_OFF);
             return;
         }
         call(puzzle_commit_slide);
@@ -760,32 +819,33 @@ ENTITY SparkleFX {
         // Pure integer perimeter twinkle on GB (avoids MBC5 sin/cos bank split bug)
         tmp_p = ((v1 / 12) + v0 * 2) % 4;
         if (tmp_p == 0) {
-            tmp_x = 32;
-            tmp_y = 32;
+            tmp_x = CS_BOARD_SCREEN_X + 16;
+            tmp_y = CS_BOARD_SCREEN_Y + 16;
         }
         if (tmp_p == 1) {
-            tmp_x = 128;
-            tmp_y = 32;
+            tmp_x = CS_BOARD_SCREEN_X + BOARD_PX - 16;
+            tmp_y = CS_BOARD_SCREEN_Y + 16;
         }
         if (tmp_p == 2) {
-            tmp_x = 128;
-            tmp_y = 128;
+            tmp_x = CS_BOARD_SCREEN_X + BOARD_PX - 16;
+            tmp_y = CS_BOARD_SCREEN_Y + BOARD_PX - 16;
         }
         if (tmp_p == 3) {
-            tmp_x = 32;
-            tmp_y = 128;
+            tmp_x = CS_BOARD_SCREEN_X + 16;
+            tmp_y = CS_BOARD_SCREEN_Y + BOARD_PX - 16;
         }
 #else
         tmp_p = (v1 * 4 + v0 * 180) % 360;
 #if CS_TIER_SPRITE
-        tmp_x = 160 + cos(tmp_p) * 56 / 1000;
-        tmp_y = 120 + sin(tmp_p) * 56 / 1000;
+        tmp_x = MACO_UI_CENTER_X + (cos(tmp_p) * CS_SPARK_R) / 1000;
+        tmp_y = MACO_UI_CENTER_Y + (sin(tmp_p) * CS_SPARK_R) / 1000;
 #elif CS_TIER_OVERLAY
-        tmp_x = 80 + cos(tmp_p) * 44 / 1000;
-        tmp_y = 88 + sin(tmp_p) * 44 / 1000;
+        tmp_x = MACO_UI_CENTER_X + (cos(tmp_p) * CS_SPARK_R) / 1000;
+        tmp_y = MACO_UI_CENTER_Y + (sin(tmp_p) * CS_SPARK_R) / 1000;
 #else
-        tmp_x = 128 + cos(tmp_p) * 76 / 1000;
-        tmp_y = 128 + sin(tmp_p) * 76 / 1000;
+        // Desktop: orbit the 192x192 board centre relative to its asset offsets.
+        tmp_x = OFFSET_X + BOARD_PX / 2 + (cos(tmp_p) * (BOARD_PX * 2 / 5)) / 1000;
+        tmp_y = OFFSET_Y + BOARD_PX / 2 + (sin(tmp_p) * (BOARD_PX * 2 / 5)) / 1000;
 #endif
 #endif
         if (((v1 / 6) + v0) % 2 == 0) {

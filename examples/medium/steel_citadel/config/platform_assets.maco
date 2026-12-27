@@ -127,8 +127,6 @@
 // Game Boy (160x144, world camera y=96, 2bpp mono)
 // ---------------------------------------------------------------------------
 #if MACONDO_GB || MACONDO_GBC
-#define VIEW_W 160
-#define VIEW_H 144
 // Map grid origin and actor anchors in world coordinates.  The visible area
 // below the 16-pixel HUD band is exactly the 128x128 eight-by-eight arena.
 #define GRID_W 8
@@ -150,39 +148,6 @@
 #define PLAYER_SPAWN_X 40
 #define PLAYER_SPAWN_Y 232
 
-#define TEXT_TITLE_X 28
-#define TEXT_SUB_X 8
-#define TEXT_HI_LABEL_X 52
-#define TEXT_HI_VAL_X 76
-#define TEXT_PROMPT_X 0
-#define TEXT_SELECT_X 32
-#define TEXT_STAGE_X 60
-#define TEXT_SINGLE_X 76
-#define TEXT_MSG_OVER_X 44
-#define TEXT_MSG_VIC_X 48
-#define TEXT_MSG_CLEAR_X 36
-#define TEXT_PROMPT2_X 36
-#define TEXT_SCORE_LABEL_X 60
-#define TEXT_SCORE_VAL_X 64
-#define TEXT_TITLE_Y 40
-#define TEXT_SUB_Y 56
-#define TEXT_HI_Y 80
-#define TEXT_PROMPT_Y 104
-#define TEXT_HINT_Y 120
-#define TEXT_MSG_Y 64
-#define TEXT_MSG2_Y 88
-#define TEXT_SELECT_Y 48
-#define TEXT_STAGE_Y 72
-#define TEXT_SELECT_PROMPT_Y 112
-#define HUD_Y 0
-#define HUD_ST_X 0
-#define HUD_ST_VX 16
-#define HUD_L_X 32
-#define HUD_L_VX 40
-#define HUD_SC_X 56
-#define HUD_SC_VX 72
-#define HUD_E_X 116
-#define HUD_E_VX 124
 
 #define SFX_SHOOT 1
 #define SFX_HIT 1
@@ -232,8 +197,6 @@ ASSET music MUSIC_THEME "assets/gb/theme.m8t";
 // Neo Geo Pocket Color (160x152, camera y=88, 2bpp colour)
 // ---------------------------------------------------------------------------
 #elif MACONDO_NGPC
-#define VIEW_W 160
-#define VIEW_H 152
 #define GRID_W 8
 #define GRID_H 8
 #define PLAY_X 16
@@ -253,39 +216,6 @@ ASSET music MUSIC_THEME "assets/gb/theme.m8t";
 #define PLAYER_SPAWN_X 40
 #define PLAYER_SPAWN_Y 232
 
-#define TEXT_TITLE_X 28
-#define TEXT_SUB_X 8
-#define TEXT_HI_LABEL_X 52
-#define TEXT_HI_VAL_X 76
-#define TEXT_PROMPT_X 0
-#define TEXT_SELECT_X 32
-#define TEXT_STAGE_X 60
-#define TEXT_SINGLE_X 76
-#define TEXT_MSG_OVER_X 44
-#define TEXT_MSG_VIC_X 48
-#define TEXT_MSG_CLEAR_X 36
-#define TEXT_PROMPT2_X 36
-#define TEXT_SCORE_LABEL_X 60
-#define TEXT_SCORE_VAL_X 64
-#define TEXT_TITLE_Y 32
-#define TEXT_SUB_Y 48
-#define TEXT_HI_Y 72
-#define TEXT_PROMPT_Y 104
-#define TEXT_HINT_Y 128
-#define TEXT_MSG_Y 56
-#define TEXT_MSG2_Y 80
-#define TEXT_SELECT_Y 40
-#define TEXT_STAGE_Y 72
-#define TEXT_SELECT_PROMPT_Y 112
-#define HUD_Y 0
-#define HUD_ST_X 0
-#define HUD_ST_VX 16
-#define HUD_L_X 32
-#define HUD_L_VX 40
-#define HUD_SC_X 56
-#define HUD_SC_VX 72
-#define HUD_E_X 116
-#define HUD_E_VX 124
 
 #define SFX_SHOOT 1
 #define SFX_HIT 1
@@ -335,8 +265,6 @@ ASSET music MUSIC_THEME "assets/ngpc/theme.m8t";
 // Super Nintendo (256x224 logical, 320x240 virtual script grid, 4bpp)
 // ---------------------------------------------------------------------------
 #elif MACONDO_SNES
-#define VIEW_W 256
-#define VIEW_H 224
 #define GRID_W 13
 #define GRID_H 13
 // The SNES platform scales script coordinates by 4/5 and 14/15 and anchors
@@ -360,44 +288,10 @@ ASSET music MUSIC_THEME "assets/ngpc/theme.m8t";
 #define PLAYER_SPAWN_X 80
 #define PLAYER_SPAWN_Y 204
 
-#define TEXT_TITLE_X 95
-#define TEXT_SUB_X 70
-#define TEXT_HI_LABEL_X 125
-#define TEXT_HI_VAL_X 155
-#define TEXT_PROMPT_X 60
-#define TEXT_SELECT_X 100
-#define TEXT_STAGE_X 135
-#define TEXT_SINGLE_X 155
-#define TEXT_MSG_OVER_X 115
-#define TEXT_MSG_VIC_X 120
-#define TEXT_MSG_CLEAR_X 105
-#define TEXT_PROMPT2_X 105
-#define TEXT_SCORE_LABEL_X 135
-#define TEXT_SCORE_VAL_X 140
-#define TEXT_TITLE_Y 64
-#define TEXT_SUB_Y 90
-#define TEXT_HI_Y 112
-#define TEXT_PROMPT_Y 150
-#define TEXT_HINT_Y 190
-#define TEXT_MSG_Y 80
-#define TEXT_MSG2_Y 112
-#define TEXT_SELECT_Y 72
-#define TEXT_STAGE_Y 110
-#define TEXT_SELECT_PROMPT_Y 160
 
 // Classic Battle City side panel on the right of the 256-pixel display.
 // Labels are pre-rendered into the unscaled static Tiled map (map col 11,
 // rows 0..5); the script only draws the six numeric values over the panel.
-#define PANEL_TITLE_X 220
-#define PANEL_TITLE_Y 0
-#define PANEL_X 230
-#define PANEL_VX 260
-#define PANEL_Y1 19
-#define PANEL_Y2 53
-#define PANEL_Y3 87
-#define PANEL_Y4 121
-#define PANEL_Y5 155
-#define PANEL_Y6 189
 
 #define SFX_SHOOT 1
 #define SFX_HIT 2
@@ -458,8 +352,6 @@ ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 // NES / Famicom (256x240, centered 16x16 sprites, 16x16 tiles)
 // ---------------------------------------------------------------------------
 #elif MACONDO_NES
-#define VIEW_W 256
-#define VIEW_H 240
 #define GRID_W 13
 #define GRID_H 13
 // The NES runtime anchors 16x16 sprites at their centre (the platform layer
@@ -482,41 +374,7 @@ ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 #define PLAYER_SPAWN_X 72
 #define PLAYER_SPAWN_Y 200
 
-#define TEXT_TITLE_X 80
-#define TEXT_TITLE_Y 56
-#define TEXT_SUB_X 72
-#define TEXT_SUB_Y 88
-#define TEXT_HI_LABEL_X 96
-#define TEXT_HI_VAL_X 120
-#define TEXT_HI_Y 96
-#define TEXT_PROMPT_X 48
-#define TEXT_PROMPT_Y 152
-#define TEXT_SELECT_X 80
-#define TEXT_SELECT_Y 64
-#define TEXT_STAGE_X 88
-#define TEXT_STAGE_Y 104
-#define TEXT_SINGLE_X 136
-#define TEXT_MSG_OVER_X 88
-#define TEXT_MSG_VIC_X 96
-#define TEXT_MSG_CLEAR_X 80
-#define TEXT_PROMPT2_X 80
-#define TEXT_SCORE_LABEL_X 104
-#define TEXT_SCORE_VAL_X 112
-#define TEXT_MSG_Y 80
-#define TEXT_MSG2_Y 112
-#define TEXT_HINT_Y 176
-#define TEXT_SELECT_PROMPT_Y 160
 
-#define PANEL_TITLE_X 208
-#define PANEL_TITLE_Y 0
-#define PANEL_X 208
-#define PANEL_VX 208
-#define PANEL_Y1 18
-#define PANEL_Y2 50
-#define PANEL_Y3 82
-#define PANEL_Y4 114
-#define PANEL_Y5 146
-#define PANEL_Y6 178
 
 #define SFX_SHOOT 1
 #define SFX_HIT 1
@@ -569,8 +427,6 @@ ASSET music MUSIC_THEME "assets/nes/theme.m8t";
 // ---------------------------------------------------------------------------
 #elif MACONDO_SMS || MACONDO_GG
 #if MACONDO_SMS
-#define VIEW_W 256
-#define VIEW_H 192
 #define GRID_W 8
 #define GRID_H 8
 #define PLAY_X 16
@@ -592,42 +448,7 @@ ASSET music MUSIC_THEME "assets/nes/theme.m8t";
 
 // SMS text coordinates are screen pixels (column = x>>3 plus the hidden
 // leftmost column); positions below centre each message inside 256x192.
-#define TEXT_TITLE_X 64
-#define TEXT_TITLE_Y 40
-#define TEXT_SUB_X 72
-#define TEXT_SUB_Y 72
-#define TEXT_HI_LABEL_X 72
-#define TEXT_HI_VAL_X 96
-#define TEXT_HI_Y 72
-#define TEXT_PROMPT_X 40
-#define TEXT_PROMPT_Y 120
-#define TEXT_SELECT_X 72
-#define TEXT_SELECT_Y 48
-#define TEXT_STAGE_X 96
-#define TEXT_STAGE_Y 88
-#define TEXT_SINGLE_X 112
-#define TEXT_MSG_OVER_X 80
-#define TEXT_MSG_VIC_X 88
-#define TEXT_MSG_CLEAR_X 72
-#define TEXT_PROMPT2_X 72
-#define TEXT_SCORE_LABEL_X 96
-#define TEXT_SCORE_VAL_X 96
-#define TEXT_MSG_Y 48
-#define TEXT_MSG2_Y 80
-#define TEXT_HINT_Y 152
-#define TEXT_SELECT_PROMPT_Y 144
-#define HUD_Y 0
-#define HUD_ST_X 16
-#define HUD_ST_VX 32
-#define HUD_L_X 64
-#define HUD_L_VX 80
-#define HUD_SC_X 104
-#define HUD_SC_VX 128
-#define HUD_E_X 168
-#define HUD_E_VX 184
 #else
-#define VIEW_W 160
-#define VIEW_H 144
 #define GRID_W 8
 #define GRID_H 8
 #define PLAY_X 16
@@ -649,39 +470,6 @@ ASSET music MUSIC_THEME "assets/nes/theme.m8t";
 
 // Game Gear text coordinates use the 320x240 virtual grid scaled to 160x144
 // (column = x/16, row = floor(3*y/40)).
-#define TEXT_TITLE_X 48
-#define TEXT_TITLE_Y 72
-#define TEXT_SUB_X 80
-#define TEXT_SUB_Y 88
-#define TEXT_HI_LABEL_X 112
-#define TEXT_HI_VAL_X 160
-#define TEXT_HI_Y 128
-#define TEXT_PROMPT_X 0
-#define TEXT_PROMPT_Y 208
-#define TEXT_SELECT_X 64
-#define TEXT_SELECT_Y 88
-#define TEXT_STAGE_X 112
-#define TEXT_STAGE_Y 152
-#define TEXT_SINGLE_X 144
-#define TEXT_MSG_OVER_X 80
-#define TEXT_MSG_VIC_X 96
-#define TEXT_MSG_CLEAR_X 64
-#define TEXT_PROMPT2_X 64
-#define TEXT_SCORE_LABEL_X 112
-#define TEXT_SCORE_VAL_X 128
-#define TEXT_MSG_Y 88
-#define TEXT_MSG2_Y 152
-#define TEXT_HINT_Y 200
-#define TEXT_SELECT_PROMPT_Y 200
-#define HUD_Y 0
-#define HUD_ST_X 0
-#define HUD_ST_VX 32
-#define HUD_L_X 80
-#define HUD_L_VX 96
-#define HUD_SC_X 128
-#define HUD_SC_VX 160
-#define HUD_E_X 208
-#define HUD_E_VX 224
 #endif
 
 #define SFX_SHOOT 1
@@ -742,8 +530,6 @@ ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 // direct screen-pixel text coordinates (x>>3, y>>3).
 // ---------------------------------------------------------------------------
 #elif MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_ZX || MACONDO_C64
-#define VIEW_W 256
-#define VIEW_H 192
 #define GRID_W 8
 #define GRID_H 8
 #define PLAY_X 16
@@ -763,39 +549,6 @@ ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 #define PLAYER_SPAWN_X 40
 #define PLAYER_SPAWN_Y 232
 
-#define TEXT_TITLE_X 72
-#define TEXT_TITLE_Y 40
-#define TEXT_SUB_X 80
-#define TEXT_SUB_Y 72
-#define TEXT_HI_LABEL_X 80
-#define TEXT_HI_VAL_X 104
-#define TEXT_HI_Y 72
-#define TEXT_PROMPT_X 48
-#define TEXT_PROMPT_Y 120
-#define TEXT_SELECT_X 80
-#define TEXT_SELECT_Y 48
-#define TEXT_STAGE_X 104
-#define TEXT_STAGE_Y 88
-#define TEXT_SINGLE_X 120
-#define TEXT_MSG_OVER_X 88
-#define TEXT_MSG_VIC_X 96
-#define TEXT_MSG_CLEAR_X 80
-#define TEXT_PROMPT2_X 80
-#define TEXT_SCORE_LABEL_X 104
-#define TEXT_SCORE_VAL_X 104
-#define TEXT_MSG_Y 48
-#define TEXT_MSG2_Y 80
-#define TEXT_HINT_Y 152
-#define TEXT_SELECT_PROMPT_Y 144
-#define HUD_Y 0
-#define HUD_ST_X 24
-#define HUD_ST_VX 40
-#define HUD_L_X 72
-#define HUD_L_VX 88
-#define HUD_SC_X 112
-#define HUD_SC_VX 136
-#define HUD_E_X 176
-#define HUD_E_VX 192
 
 #define SFX_SHOOT 1
 #define SFX_HIT 1
@@ -866,8 +619,6 @@ ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 // WonderSwan Color (224x144, 4bpp tiles, compact 8x8 board)
 // ---------------------------------------------------------------------------
 #elif MACONDO_WSWAN
-#define VIEW_W 224
-#define VIEW_H 144
 #define GRID_W 8
 #define GRID_H 8
 #define PLAY_X 16
@@ -887,39 +638,6 @@ ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 #define PLAYER_SPAWN_X 40
 #define PLAYER_SPAWN_Y 232
 
-#define TEXT_TITLE_X 56
-#define TEXT_TITLE_Y 24
-#define TEXT_SUB_X 64
-#define TEXT_SUB_Y 48
-#define TEXT_HI_LABEL_X 80
-#define TEXT_HI_VAL_X 104
-#define TEXT_HI_Y 56
-#define TEXT_PROMPT_X 32
-#define TEXT_PROMPT_Y 104
-#define TEXT_SELECT_X 64
-#define TEXT_SELECT_Y 32
-#define TEXT_STAGE_X 88
-#define TEXT_STAGE_Y 64
-#define TEXT_SINGLE_X 112
-#define TEXT_MSG_OVER_X 80
-#define TEXT_MSG_VIC_X 80
-#define TEXT_MSG_CLEAR_X 72
-#define TEXT_PROMPT2_X 72
-#define TEXT_SCORE_LABEL_X 88
-#define TEXT_SCORE_VAL_X 104
-#define TEXT_MSG_Y 40
-#define TEXT_MSG2_Y 72
-#define TEXT_HINT_Y 120
-#define TEXT_SELECT_PROMPT_Y 112
-#define HUD_Y 0
-#define HUD_ST_X 16
-#define HUD_ST_VX 32
-#define HUD_L_X 64
-#define HUD_L_VX 72
-#define HUD_SC_X 104
-#define HUD_SC_VX 120
-#define HUD_E_X 160
-#define HUD_E_VX 168
 
 #define SFX_SHOOT 1
 #define SFX_HIT 1
@@ -970,8 +688,6 @@ ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 // map plus Terrain overlays, centered 16x16 sprites and SNES assets)
 // ---------------------------------------------------------------------------
 #elif MACONDO_VITA
-#define VIEW_W 320
-#define VIEW_H 240
 #define GRID_W 13
 #define GRID_H 13
 #define PLAY_X 0
@@ -991,41 +707,7 @@ ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 #define PLAYER_SPAWN_X 72
 #define PLAYER_SPAWN_Y 200
 
-#define TEXT_TITLE_X 112
-#define TEXT_TITLE_Y 56
-#define TEXT_SUB_X 104
-#define TEXT_SUB_Y 88
-#define TEXT_HI_LABEL_X 128
-#define TEXT_HI_VAL_X 152
-#define TEXT_HI_Y 96
-#define TEXT_PROMPT_X 80
-#define TEXT_PROMPT_Y 152
-#define TEXT_SELECT_X 112
-#define TEXT_SELECT_Y 64
-#define TEXT_STAGE_X 120
-#define TEXT_STAGE_Y 104
-#define TEXT_SINGLE_X 168
-#define TEXT_MSG_OVER_X 120
-#define TEXT_MSG_VIC_X 128
-#define TEXT_MSG_CLEAR_X 112
-#define TEXT_PROMPT2_X 112
-#define TEXT_SCORE_LABEL_X 136
-#define TEXT_SCORE_VAL_X 144
-#define TEXT_MSG_Y 80
-#define TEXT_MSG2_Y 112
-#define TEXT_HINT_Y 176
-#define TEXT_SELECT_PROMPT_Y 160
 
-#define PANEL_TITLE_X 208
-#define PANEL_TITLE_Y 0
-#define PANEL_X 208
-#define PANEL_VX 208
-#define PANEL_Y1 18
-#define PANEL_Y2 50
-#define PANEL_Y3 82
-#define PANEL_Y4 114
-#define PANEL_Y5 146
-#define PANEL_Y6 178
 
 #define SFX_SHOOT 1
 #define SFX_HIT 2
@@ -1088,8 +770,6 @@ ASSET music MUSIC_THEME "assets/theme.wav";
 // 2..9, rows 2..9) and centres 16x16 sprites on each cell.
 #else
 #if MACONDO_DESKTOP
-#define VIEW_W 256
-#define VIEW_H 224
 #define GRID_W 13
 #define GRID_H 13
 #define PLAY_X 0
@@ -1108,43 +788,7 @@ ASSET music MUSIC_THEME "assets/theme.wav";
 #define BASE_Y 200
 #define PLAYER_SPAWN_X 72
 #define PLAYER_SPAWN_Y 200
-#define TEXT_TITLE_X 88
-#define TEXT_TITLE_Y 56
-#define TEXT_SUB_X 92
-#define TEXT_SUB_Y 76
-#define TEXT_HI_LABEL_X 100
-#define TEXT_HI_VAL_X 124
-#define TEXT_HI_Y 96
-#define TEXT_PROMPT_X 68
-#define TEXT_PROMPT_Y 140
-#define TEXT_SELECT_X 92
-#define TEXT_SELECT_Y 64
-#define TEXT_STAGE_X 104
-#define TEXT_STAGE_Y 100
-#define TEXT_SINGLE_X 124
-#define TEXT_MSG_OVER_X 101
-#define TEXT_MSG_VIC_X 104
-#define TEXT_MSG_CLEAR_X 95
-#define TEXT_PROMPT2_X 95
-#define TEXT_SCORE_LABEL_X 100
-#define TEXT_SCORE_VAL_X 134
-#define TEXT_MSG_Y 78
-#define TEXT_MSG2_Y 100
-#define TEXT_HINT_Y 168
-#define TEXT_SELECT_PROMPT_Y 148
-#define PANEL_TITLE_X 220
-#define PANEL_TITLE_Y 0
-#define PANEL_X 230
-#define PANEL_VX 208
-#define PANEL_Y1 18
-#define PANEL_Y2 50
-#define PANEL_Y3 82
-#define PANEL_Y4 114
-#define PANEL_Y5 146
-#define PANEL_Y6 178
 #else
-#define VIEW_W 256
-#define VIEW_H 192
 #define GRID_W 8
 #define GRID_H 8
 #define PLAY_X 16
@@ -1163,49 +807,6 @@ ASSET music MUSIC_THEME "assets/theme.wav";
 #define BASE_Y 232
 #define PLAYER_SPAWN_X 40
 #define PLAYER_SPAWN_Y 232
-#define TEXT_TITLE_X 72
-#define TEXT_TITLE_Y 40
-#define TEXT_SUB_X 80
-#define TEXT_SUB_Y 72
-#define TEXT_HI_LABEL_X 80
-#define TEXT_HI_VAL_X 104
-#define TEXT_HI_Y 72
-#define TEXT_PROMPT_X 48
-#define TEXT_PROMPT_Y 120
-#define TEXT_SELECT_X 80
-#define TEXT_SELECT_Y 48
-#define TEXT_STAGE_X 104
-#define TEXT_STAGE_Y 88
-#define TEXT_SINGLE_X 120
-#define TEXT_MSG_OVER_X 88
-#define TEXT_MSG_VIC_X 96
-#define TEXT_MSG_CLEAR_X 80
-#define TEXT_PROMPT2_X 80
-#define TEXT_SCORE_LABEL_X 104
-#define TEXT_SCORE_VAL_X 104
-#define TEXT_MSG_Y 48
-#define TEXT_MSG2_Y 80
-#define TEXT_HINT_Y 152
-#define TEXT_SELECT_PROMPT_Y 144
-#define PANEL_TITLE_X 220
-#define PANEL_TITLE_Y 0
-#define PANEL_X 230
-#define PANEL_VX 250
-#define PANEL_Y1 0
-#define PANEL_Y2 18
-#define PANEL_Y3 35
-#define PANEL_Y4 52
-#define PANEL_Y5 69
-#define PANEL_Y6 86
-#define HUD_Y 0
-#define HUD_ST_X 24
-#define HUD_ST_VX 40
-#define HUD_L_X 72
-#define HUD_L_VX 88
-#define HUD_SC_X 112
-#define HUD_SC_VX 136
-#define HUD_E_X 176
-#define HUD_E_VX 192
 #endif
 #define SPR_T_BRICK 40
 #define SPR_T_STEEL 41
@@ -1285,3 +886,192 @@ ASSET sound SFX_CLEAR "assets/clear.wav";
 ASSET music MUSIC_THEME "assets/theme.wav";
 #endif
 #endif
+
+// ---------------------------------------------------------------------------
+// Responsive HUD/menu layout derived from MACO_UI_*.  Board geometry, assets
+// and map labels above stay platform-specific; text coordinates below adapt
+// to the actual viewport.
+// ---------------------------------------------------------------------------
+#define VIEW_W MACO_UI_W
+#define VIEW_H MACO_UI_H
+
+// Side-panel values align with the baked map labels: one cell column past the
+// 13x13 board, and two board cell rows apart (SNES 20x17 cells, others 16x16).
+#if GRID_W >= 13
+#define PANEL_VX (GRID_W * CELL_W)
+#define PANEL_X PANEL_VX
+#define PANEL_TITLE_X PANEL_VX
+#define PANEL_TITLE_Y 0
+#define PANEL_Y1 (CELL_H + 2)
+#define PANEL_Y2 (PANEL_Y1 + 2 * CELL_H)
+#define PANEL_Y3 (PANEL_Y1 + 4 * CELL_H)
+#define PANEL_Y4 (PANEL_Y1 + 6 * CELL_H)
+#define PANEL_Y5 (PANEL_Y1 + 8 * CELL_H)
+#define PANEL_Y6 (PANEL_Y1 + 10 * CELL_H)
+#else
+#define PANEL_VX 0
+#define PANEL_X 0
+#define PANEL_TITLE_X 0
+#define PANEL_TITLE_Y 0
+#define PANEL_Y1 0
+#define PANEL_Y2 0
+#define PANEL_Y3 0
+#define PANEL_Y4 0
+#define PANEL_Y5 0
+#define PANEL_Y6 0
+#endif
+
+// Compact top HUD for 8x8 board targets.
+#if MACO_UI_COLS >= 17
+#define HUD_Y MACO_UI_HUD_Y0
+#define HUD_SC_Y HUD_Y
+#define HUD_ST_X MACO_UI_HUD_X
+#define HUD_ST_VX (HUD_ST_X + 2 * MACO_UI_CHAR_W)
+#define HUD_L_X (HUD_ST_X + 4 * MACO_UI_CHAR_W)
+#define HUD_L_VX (HUD_ST_X + 5 * MACO_UI_CHAR_W)
+#define HUD_SC_X (HUD_ST_X + 7 * MACO_UI_CHAR_W)
+#define HUD_SC_VX (HUD_ST_X + 9 * MACO_UI_CHAR_W)
+#define HUD_E_X (HUD_ST_X + 14 * MACO_UI_CHAR_W)
+#define HUD_E_VX (HUD_ST_X + 15 * MACO_UI_CHAR_W)
+#elif MACO_UI_COLS >= 12
+#define HUD_Y MACO_UI_HUD_Y0
+#define HUD_SC_Y MACO_UI_HUD_Y1
+#define HUD_ST_X MACO_UI_HUD_X
+#define HUD_ST_VX (HUD_ST_X + 2 * MACO_UI_CHAR_W)
+#define HUD_L_X (HUD_ST_X + 4 * MACO_UI_CHAR_W)
+#define HUD_L_VX (HUD_ST_X + 5 * MACO_UI_CHAR_W)
+#define HUD_E_X (HUD_ST_X + 7 * MACO_UI_CHAR_W)
+#define HUD_E_VX (HUD_ST_X + 8 * MACO_UI_CHAR_W)
+#define HUD_SC_X MACO_UI_HUD_X
+#define HUD_SC_VX (MACO_UI_HUD_X + 2 * MACO_UI_CHAR_W)
+#else
+#define HUD_Y 0
+#define HUD_SC_Y 0
+#define HUD_ST_X 0
+#define HUD_ST_VX 0
+#define HUD_L_X 0
+#define HUD_L_VX 0
+#define HUD_E_X 0
+#define HUD_E_VX 0
+#define HUD_SC_X 0
+#define HUD_SC_VX 0
+#endif
+
+// Title / menu / message anchors and clamped centred X positions.
+#define TEXT_TITLE_Y MACO_UI_TITLE_Y
+#define TEXT_SUB_Y MACO_UI_SUBTITLE_Y
+#define TEXT_HI_Y MACO_UI_ROW2
+#define TEXT_HINT_Y MACO_UI_PROMPT_Y
+#define TEXT_PROMPT_Y MACO_UI_PROMPT_Y
+#define TEXT_SELECT_Y MACO_UI_TITLE_Y
+#define TEXT_STAGE_Y MACO_UI_SUBTITLE_Y
+#if TEXT_STAGE_Y + MACO_UI_HUD_STEP <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define TEXT_SINGLE_Y (TEXT_STAGE_Y + MACO_UI_HUD_STEP)
+#else
+#define TEXT_SINGLE_Y (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
+#endif
+#define TEXT_SELECT_PROMPT_Y MACO_UI_PROMPT_Y
+#if MACO_UI_H <= 40
+#define TEXT_MSG_Y MACO_UI_CONTENT_Y
+#else
+#define TEXT_MSG_Y MACO_UI_CONTENT_CENTER_Y
+#endif
+#if TEXT_MSG_Y + MACO_UI_HUD_STEP <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define TEXT_MSG2_Y (TEXT_MSG_Y + MACO_UI_HUD_STEP)
+#else
+#define TEXT_MSG2_Y (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
+#endif
+#if TEXT_MSG2_Y + MACO_UI_HUD_STEP <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define TEXT_SCORE_VAL_Y (TEXT_MSG2_Y + MACO_UI_HUD_STEP)
+#else
+#define TEXT_SCORE_VAL_Y (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
+#endif
+
+#if 13 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_TITLE_X ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_TITLE_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_TITLE_SHORT_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_TITLE_SHORT_X 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_HI_BLOCK_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_HI_BLOCK_X 0
+#endif
+#define TEXT_HI_LABEL_X TEXT_HI_BLOCK_X
+#define TEXT_HI_VAL_X (TEXT_HI_LABEL_X + 3 * MACO_UI_CHAR_W)
+#if 20 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_PROMPT_X ((MACO_UI_W - 20 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_PROMPT_X 0
+#endif
+#if 11 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_PROMPT2_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_PROMPT2_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_STAGE_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_STAGE_X 0
+#endif
+#if 1 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_SINGLE_X ((MACO_UI_W - 1 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_SINGLE_X 0
+#endif
+#if 12 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_SELECT_X ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_SELECT_X 0
+#endif
+#if 6 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_SELECT_SHORT_X ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_SELECT_SHORT_X 0
+#endif
+#if 11 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_MSG_CLEAR_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_MSG_CLEAR_X 0
+#endif
+#if 9 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_MSG_OVER_X ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_MSG_OVER_X 0
+#endif
+#if 4 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_OVER_SHORT_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_OVER_SHORT_X 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_MSG_VIC_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_MSG_VIC_X 0
+#endif
+#if 3 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_WIN_X ((MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_WIN_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_SCORE_LABEL_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_SCORE_LABEL_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_SCORE_VAL_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_SCORE_VAL_X 0
+#endif
+#if 2 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TEXT_PROMPT_TINY_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#else
+#define TEXT_PROMPT_TINY_X 0
+#endif
+#define TEXT_SUB_X 0

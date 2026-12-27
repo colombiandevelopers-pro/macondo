@@ -1,5 +1,12 @@
 // Starlight Pinball - constants, tile/sprite IDs, and platform asset declarations.
 // Desktop shares the exact SNES tile/map/sprite resources (assets/snes + *_snes.json).
+// Responsive UI tier: follows the shared viewport macros (also defined in layout.maco).
+#ifndef PIN_UI_COMPACT
+#define PIN_UI_COMPACT (MACO_UI_COMPACT || MACO_UI_TINY)
+#endif
+#ifndef PIN_UI_TINY
+#define PIN_UI_TINY    MACO_UI_TINY
+#endif
 
 // ---- Canonical tile GIDs (shared by every platform tileset) ----
 #define GID_FLOOR          1

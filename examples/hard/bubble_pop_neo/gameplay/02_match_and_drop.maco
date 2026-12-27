@@ -492,7 +492,7 @@ FUNCTION check_bubble_hit() {
     }
     g_row = tmp_j;
     while (g_row <= tmp_c) {
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
         g_idx = g_row * GRID_COLS;
         g_col = 0;
         while (g_col < GRID_COLS) {
@@ -549,7 +549,7 @@ FUNCTION finish_shot() {
         state_timer = 110;
         hurry_flag = 0;
         hurry_secs = 0;
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
         guide_ver = -1;
 #endif
         call(render_grid);
@@ -562,7 +562,7 @@ FUNCTION finish_shot() {
         play_sound(SFX_CEILING);
         call(check_board_status);
     }
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
     guide_ver = -1;
 #endif
     if (color_mask != 0) {

@@ -10,8 +10,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogBut
                                QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QPushButton, QVBoxLayout)
 
-from .core import (PORT_NOTES, PORTS, core_records, custom_emulator_entry, default_core,
-                   emulator_backend, export_filename, port_label, selected_retrobat)
+from .core import (PORT_NOTES, PORTS, console_matches_query, core_records,
+                   custom_emulator_entry, default_core, emulator_backend, export_filename,
+                   port_label, selected_retrobat)
 
 
 class ExportDialog(QDialog):
@@ -38,6 +39,10 @@ class ExportDialog(QDialog):
         self.engine_root = str(engine_root or "")
         self.other_emulators = str(other_emulators or "")
         self._emulator_choice = bool(run_emulator)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search console / platform…")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter_ports)
         self.target = QListWidget()
         self.target.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         for name in PORTS:
@@ -64,6 +69,7 @@ class ExportDialog(QDialog):
         self._update_emulator_choice()
         form = QFormLayout()
         form.addRow("Script", QLabel(str(self.source)))
+        form.addRow("Search", self.search)
         form.addRow("Console / platform", self.target)
         form.addRow("Destination file", row)
         form.addRow("Emulator core", self.core_label)
@@ -79,6 +85,19 @@ class ExportDialog(QDialog):
         self.previous_port = self.port()
         self.target.currentRowChanged.connect(self.port_changed)
         self.update_note()
+
+    def filter_ports(self, query: str = ""):
+        current = self.target.currentItem()
+        first_visible = None
+        for row in range(self.target.count()):
+            item = self.target.item(row)
+            port = item.data(Qt.ItemDataRole.UserRole)
+            visible = console_matches_query(query, port, item.text())
+            item.setHidden(not visible)
+            if visible and first_visible is None:
+                first_visible = row
+        if current is not None and current.isHidden() and first_visible is not None:
+            self.target.setCurrentRow(first_visible)
 
     def port(self) -> str:
         item = self.target.currentItem()

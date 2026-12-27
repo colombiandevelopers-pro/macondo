@@ -25,6 +25,9 @@
 #endif
 #define OFFSCREEN_Y 200
 #define RING_COLS 32
+/* 64 hardware 8x8 sprites = sixteen 16x16 actors (four quadrants each). */
+#define NGPC_SPRITE_MAX 16
+#define NGPC_SCRIPT_QUEUE 16
 
 #define HW8(addr)  (*(volatile uint8_t *)(addr))
 #define HW16(addr) (*(volatile uint16_t *)(addr))
@@ -146,11 +149,15 @@ static int16_t loaded_first;
 static uint8_t fade_level, fade_target, fade_delay, fade_count;
 static uint8_t text_force;
 static uint8_t sprite_count;
+static uint8_t script_pending;
+static uint8_t script_graph[NGPC_SCRIPT_QUEUE], script_flip[NGPC_SCRIPT_QUEUE];
+static int16_t script_x[NGPC_SCRIPT_QUEUE], script_y[NGPC_SCRIPT_QUEUE];
 static uint8_t music_on, music_pos, music_left;
 static uint8_t sfx_on, sfx_pos, sfx_left;
 
 typedef struct { MACO_TEXT text; int16_t value, x, y; uint8_t is_int; } Text;
 static Text texts[10], shown[10];
+static char text_digits[7];
 static uint8_t text_count, shown_count;
 
 static uint16_t cell_entry(uint16_t tile, uint8_t pal)
@@ -315,12 +322,19 @@ static uint8_t text_length(Text *t)
     return n;
 }
 
+static uint8_t text_row(Text *t)
+{
+    int16_t y = t->y;
+    if (y >= MACO_CAM_Y) y = (int16_t)(y - MACO_CAM_Y);
+    return y < 0 ? 0 : (uint8_t)(y >> 3);
+}
+
 static void erase_texts(void)
 {
     uint8_t i, j, col, row, length;
     for (i = 0; i < shown_count; ++i) {
         col = shown[i].x < 0 ? 0 : (uint8_t)(shown[i].x >> 3);
-        row = shown[i].y < 0 ? 0 : (uint8_t)(shown[i].y >> 3);
+        row = text_row(&shown[i]);
         if (row >= CELL_H) continue;
         length = text_length(&shown[i]);
         for (j = 0; j < length && col < CELL_W; ++j, ++col)
@@ -335,11 +349,10 @@ static void draw_texts(void)
     for (i = 0; i < text_count; ++i) {
         Text *t;
         uint8_t col, row;
-        char digits[7];
         const char *s;
         t = &texts[i];
         col = t->x < 0 ? 0 : (uint8_t)(t->x >> 3);
-        row = t->y < 0 ? 0 : (uint8_t)(t->y >> 3);
+        row = text_row(t);
         s = t->text;
         if (row >= CELL_H) { shown[i] = *t; continue; }
         if (t->is_int) {
@@ -347,10 +360,10 @@ static void draw_texts(void)
             uint8_t n;
             v = (uint16_t)(t->value < 0 ? -t->value : t->value);
             n = 6;
-            digits[6] = 0;
-            do { digits[--n] = (char)('0' + v % 10u); v /= 10u; } while (v);
-            if (t->value < 0) digits[--n] = '-';
-            s = &digits[n];
+            text_digits[6] = 0;
+            do { text_digits[--n] = (char)('0' + v % 10u); v /= 10u; } while (v);
+            if (t->value < 0) text_digits[--n] = '-';
+            s = &text_digits[n];
         }
         while (s && *s && col < CELL_W) {
             uint8_t c;
@@ -522,6 +535,7 @@ void plat_init(void)
     text_count = shown_count = 0;
     text_force = 1;
     sprite_count = 0;
+    script_pending = 0;
     music_on = sfx_on = 0;
     apply_palette();
     sound_start();
@@ -547,15 +561,16 @@ void plat_begin_frame(void)
 {
     text_count = 0;
     sprite_count = 0;
+    script_pending = 0;
 }
 
-void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip)
+static void put_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip)
 {
     uint8_t slot, pal, q, n;
     uint16_t base;
     int16_t sx, sy;
     if (graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 0xFF) return;
-    if (sprite_count >= 8) return;
+    if (sprite_count >= NGPC_SPRITE_MAX) return;
     base = maco_sprite_base[slot];
     pal = maco_sprite_pal[slot];
     sx = x - 8;
@@ -582,10 +597,37 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip)
     }
 }
 
+void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip)
+{
+    uint8_t n;
+    /* Script sprites (HUD, formation) are queued and flushed after entity
+       sprites, so player/enemy shots always get OAM slots even on a busy
+       frame. */
+    if (maco_script_sprites != 0) {
+        n = script_pending;
+        if (n < NGPC_SCRIPT_QUEUE) {
+            script_graph[n] = graph;
+            script_flip[n] = flip;
+            script_x[n] = x;
+            script_y[n] = y;
+            script_pending = (uint8_t)(n + 1u);
+        }
+        return;
+    }
+    put_sprite(graph, x, y, flip);
+}
+
+static void flush_script_sprites(void)
+{
+    uint8_t i;
+    for (i = 0; i < script_pending; ++i)
+        put_sprite(script_graph[i], script_x[i], script_y[i], script_flip[i]);
+}
+
 static void finish_sprites(void)
 {
     uint8_t i;
-    for (i = (uint8_t)(sprite_count * 4u); i < 32; ++i) {
+    for (i = (uint8_t)(sprite_count * 4u); i < 64; ++i) {
         HW_SPR_VRAM[(uint16_t)i * 4u + 1u] = 0;
         HW_SPR_VRAM[(uint16_t)i * 4u + 3u] = OFFSCREEN_Y;
     }
@@ -654,6 +696,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x)
     if (text_changed) draw_texts();
     text_force = 0;
 
+    flush_script_sprites();
     finish_sprites();
     if (fade_count && !--fade_count) {
         if (fade_level < fade_target) fade_level++;

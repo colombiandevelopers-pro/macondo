@@ -11,22 +11,24 @@
 static uint8_t keys, previous, pressed, sprite_count, shown_sprites;
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t loaded_level = 255, loaded_tiled;
-#ifdef MACO_WIDE_MAPS
 static int16_t loaded_col = -999;
-#endif
 #if MACO_SCRIPT_MAP
 static uint8_t script_drawn;
 void plat_map_dirty(uint8_t tx, uint8_t ty) {
     uint8_t meta, r, c;
-    if (!maco_script_map_active || tx >= 40 || ty >= 15) return;
-    meta = maco_script_map_cells[ty * 40 + tx];
+    if (!maco_script_map_active || tx >= maco_script_map_w || ty >= maco_script_map_h) return;
+    if (loaded_col < -900) return;
+    /* Only repaint cells inside the streamed plane window. */
+    if (tx * 2 < loaded_col || tx * 2 >= loaded_col + 44) return;
+    meta = maco_script_map_cells[ty * maco_script_map_w + tx];
     for (r = 0; r < 2; r++) for (c = 0; c < 2; c++) {
         uint8_t q = (uint8_t)(meta * 4 + r * 2 + c);
+        uint16_t pc = (uint16_t)(tx * 2 + c) & 127;
         VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 0, 0, 0, TILE_BASE + maco_meta_tile[q]),
-                         tx * 2 + c, ty * 2 + r);
+                         pc, ty * 2 + r);
     }
 }
-void plat_map_dirty_all(void) { script_drawn = 0; loaded_level = 255; }
+void plat_map_dirty_all(void) { script_drawn = 0; loaded_level = 255; loaded_col = -999; }
 #endif
 static uint16_t texts[28][40], shown[28][40];
 static uint8_t fade_level = 8, fade_target = 8, fade_delay, fade_left, pal_dirty = 1;
@@ -45,7 +47,8 @@ uint8_t maco_key_pressed(uint8_t k) { return k < 7 && (pressed & (1u << k)); }
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
     uint8_t col, row; char ch;
     if (x < 0 || y < 0 || x >= 320 || y >= 240) return;
-    col = (uint8_t)(x >> 3); row = (uint8_t)(((uint16_t)y * 28u) / 240u);
+    col = (uint8_t)(x >> 3); row = (uint8_t)(y >> 3);
+    if (row >= 28) row = 27; /* clamp 224..239 script Y to the last row */
     while (*text && col < 40) {
         ch = *text++; if (ch >= 'a' && ch <= 'z') ch -= 32; if (ch < 32 || ch > 95) ch = '?';
         texts[row][col++] = TILE_ATTR_FULL(PAL0, 1, 0, 0, TILE_BASE + MACO_FONT_BASE + ch - 32);
@@ -64,6 +67,9 @@ void maco_fade(uint8_t in, uint16_t frames) { fade_target = in ? 8 : 0; if (in) 
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 static inline uint16_t gen_map_w(uint8_t level) {
+#if MACO_SCRIPT_MAP
+    if (maco_script_map_active) return maco_script_map_w;
+#endif
 #ifdef MACO_WIDE_MAPS
     return maco_map_widths[level < MACO_MAP_COUNT ? level : 0];
 #else
@@ -81,7 +87,7 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (y < 0) return 0;
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active) {
-        int cell = ((uint16_t)y >> 4) * 40 + ((uint16_t)x >> 4);
+        int cell = ((uint16_t)y >> 4) * (int)maco_script_map_w + ((uint16_t)x >> 4);
         if (maco_script_map_solid[cell] != 0xFF) return maco_script_map_solid[cell];
         return maco_meta_solid[maco_script_map_cells[cell]];
     }
@@ -145,16 +151,40 @@ void plat_clear_scene(void) {
 void plat_end_frame(uint8_t tiled, int16_t sx) {
     uint8_t row, col, meta, q, i;
     const uint8_t *cells = maco_maps[maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0];
+    int16_t first = sx >> 3;
 #if MACO_SCRIPT_MAP
-    if (maco_script_map_active && tiled && !script_drawn) {
-        VDP_clearPlane(BG_A, TRUE);
-        for (row = 0; row < 30; ++row) for (col = 0; col < 80; ++col) {
-            meta = maco_script_map_cells[(uint16_t)(row / 2) * 40 + col / 2];
-            q = (uint8_t)(meta * 4 + (row & 1) * 2 + (col & 1));
-            VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0,0,0,0,TILE_BASE + maco_meta_tile[q]), col, row);
+    if (maco_script_map_active && tiled) {
+        uint16_t w = maco_script_map_w;
+        int16_t max_wc = (int16_t)(w << 1);
+        maco_world_width = (int16_t)(w << 4);
+        if (!script_drawn || tiled != loaded_tiled || loaded_level != maco_platform_level ||
+            first > loaded_col + 2 || first < loaded_col - 2) {
+            VDP_clearPlane(BG_A, TRUE);
+            for (int16_t c = first; c < first + 44 && c < max_wc; ++c) {
+                if (c < 0) continue;
+                uint16_t pc = (uint16_t)c & 127;
+                for (row = 0; row < 30; ++row) {
+                    meta = maco_script_map_cells[(uint16_t)(row / 2) * w + (uint16_t)(c / 2)];
+                    q = (uint8_t)(meta * 4 + (row & 1) * 2 + (c & 1));
+                    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0,0,0,0,TILE_BASE + maco_meta_tile[q]), pc, row);
+                }
+            }
+            script_drawn = 1;
+            loaded_level = maco_platform_level; loaded_tiled = tiled; loaded_col = first;
+        } else if (first != loaded_col) {
+            int16_t c_start = first > loaded_col ? loaded_col + 44 : first;
+            int16_t c_end = first > loaded_col ? first + 44 : loaded_col;
+            for (int16_t c = c_start; c < c_end; ++c) {
+                if (c < 0 || c >= max_wc) continue;
+                uint16_t pc = (uint16_t)c & 127;
+                for (row = 0; row < 30; ++row) {
+                    meta = maco_script_map_cells[(uint16_t)(row / 2) * w + (uint16_t)(c / 2)];
+                    q = (uint8_t)(meta * 4 + (row & 1) * 2 + (c & 1));
+                    VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0,0,0,0,TILE_BASE + maco_meta_tile[q]), pc, row);
+                }
+            }
+            loaded_col = first;
         }
-        script_drawn = 1;
-        loaded_level = maco_platform_level; loaded_tiled = tiled;
     } else
 #endif
 #ifdef MACO_WIDE_MAPS
@@ -162,7 +192,6 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
         uint16_t w = gen_map_w(maco_platform_level);
         int16_t max_wc = (int16_t)(w << 1);
         maco_world_width = (int16_t)(w << 4);
-        int16_t first = sx >> 3;
         if (tiled != loaded_tiled || loaded_level != maco_platform_level ||
             first > loaded_col + 2 || first < loaded_col - 2) {
             VDP_clearPlane(BG_A, TRUE);

@@ -116,8 +116,6 @@
 // Platform-specific arena dimensions, entity budgets, HUD layout, and assets
 // ---------------------------------------------------------------------------
 #if MACONDO_GB || MACONDO_GBC
-#define VIEW_W 160
-#define VIEW_H 144
 #define CAM_CENTER_X 80
 #define CAM_CENTER_Y 72
 #define GROUND_Y 204
@@ -125,21 +123,6 @@
 #define ARENA_RIGHT 148
 #define MAX_SPARKS 1
 
-#define HUD_Y1 0
-#define HUD_Y2 8
-#define HUD_P1_X 4
-#define HUD_P1_VX 24
-#define HUD_TM_X 72
-#define HUD_P2_X 104
-#define HUD_P2_VX 128
-#define BANNER_X 40
-#define BANNER_Y 56
-#define TXT_TITLE_X 24
-#define TXT_TITLE_Y 32
-#define TXT_SUB_X 20
-#define TXT_SUB_Y 56
-#define TXT_PROMPT_X 16
-#define TXT_PROMPT_Y 112
 
 ASSET sprite SPR_KAZE_IDLE "assets/gb/kaze_idle.png";
 ASSET sprite SPR_KAZE_WALK "assets/gb/kaze_walk.png";
@@ -165,8 +148,6 @@ ASSET tile TILE_SHRINE "assets/gb/tiles.png";
 ASSET tiled MAP_SHRINE "assets/maps/shrine_gb.json";
 
 #elif MACONDO_NGPC
-#define VIEW_W 160
-#define VIEW_H 152
 #define CAM_CENTER_X 80
 #define CAM_CENTER_Y 76
 #define GROUND_Y 204
@@ -174,21 +155,6 @@ ASSET tiled MAP_SHRINE "assets/maps/shrine_gb.json";
 #define ARENA_RIGHT 148
 #define MAX_SPARKS 1
 
-#define HUD_Y1 0
-#define HUD_Y2 8
-#define HUD_P1_X 4
-#define HUD_P1_VX 24
-#define HUD_TM_X 72
-#define HUD_P2_X 104
-#define HUD_P2_VX 128
-#define BANNER_X 40
-#define BANNER_Y 60
-#define TXT_TITLE_X 24
-#define TXT_TITLE_Y 32
-#define TXT_SUB_X 20
-#define TXT_SUB_Y 56
-#define TXT_PROMPT_X 16
-#define TXT_PROMPT_Y 116
 
 ASSET sprite SPR_KAZE_IDLE "assets/ngpc/kaze_idle.png";
 ASSET sprite SPR_KAZE_WALK "assets/ngpc/kaze_walk.png";
@@ -215,8 +181,6 @@ ASSET tiled MAP_SHRINE "assets/maps/shrine_ngpc.json";
 
 #else
 // Super Nintendo (snes - 256x224) and Desktop
-#define VIEW_W 256
-#define VIEW_H 224
 #define CAM_CENTER_X 128
 #define CAM_CENTER_Y 112
 #define GROUND_Y 188
@@ -224,21 +188,6 @@ ASSET tiled MAP_SHRINE "assets/maps/shrine_ngpc.json";
 #define ARENA_RIGHT 236
 #define MAX_SPARKS 3
 
-#define HUD_Y1 8
-#define HUD_Y2 20
-#define HUD_P1_X 12
-#define HUD_P1_VX 52
-#define HUD_TM_X 120
-#define HUD_P2_X 172
-#define HUD_P2_VX 212
-#define BANNER_X 88
-#define BANNER_Y 88
-#define TXT_TITLE_X 72
-#define TXT_TITLE_Y 48
-#define TXT_SUB_X 64
-#define TXT_SUB_Y 76
-#define TXT_PROMPT_X 52
-#define TXT_PROMPT_Y 168
 
 ASSET sprite SPR_KAZE_IDLE "assets/snes/kaze_idle.bmp";
 ASSET sprite SPR_KAZE_WALK "assets/snes/kaze_walk.bmp";
@@ -263,6 +212,204 @@ ASSET sprite SPR_FX_SPARK "assets/snes/fx_spark.bmp";
 ASSET tile TILE_SHRINE "assets/snes/tiles.png";
 ASSET tiled MAP_SHRINE "assets/maps/shrine_snes.json";
 #endif
+
+// ---------------------------------------------------------------------------
+// Viewport aliases and responsive HUD/menu layout derived from MACO_UI_*.
+// Asset tiles, camera anchors and arena bounds above stay platform-specific.
+// ---------------------------------------------------------------------------
+#define VIEW_W MACO_UI_W
+#define VIEW_H MACO_UI_H
+
+#define HUD_Y1 MACO_UI_HUD_Y0
+#define HUD_Y2 MACO_UI_HUD_Y1
+#if MACO_UI_COLS >= 30 && !MACO_UI_TINY
+// Wide HUD: full fighter names (up to 6 chars) and W:/STG rows.
+#define HUD_P1_X MACO_UI_SAFE_X
+#define HUD_P1_VX (HUD_P1_X + 7 * MACO_UI_CHAR_W)
+#define HUD_TM_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#define HUD_P2_X (MACO_UI_SAFE_RIGHT - 10 * MACO_UI_CHAR_W)
+#define HUD_P2_VX (HUD_P2_X + 7 * MACO_UI_CHAR_W)
+#define HUD_R1_VX (HUD_P1_X + 3 * MACO_UI_CHAR_W)
+#define HUD_R2_VX (HUD_P2_X + 3 * MACO_UI_CHAR_W)
+#define HUD_STG_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#define HUD_STG_VX (HUD_STG_X + 4 * MACO_UI_CHAR_W)
+#elif MACO_UI_COLS >= 20
+// 20-column handhelds: P1/P2 labels on two compact rows.
+#define HUD_P1_X MACO_UI_SAFE_X
+#define HUD_P1_VX (HUD_P1_X + 3 * MACO_UI_CHAR_W)
+#define HUD_TM_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#define HUD_P2_VX (MACO_UI_SAFE_RIGHT - 3 * MACO_UI_CHAR_W)
+#define HUD_P2_X (HUD_P2_VX - 3 * MACO_UI_CHAR_W)
+#define HUD_R1_VX (HUD_P1_X + 3 * MACO_UI_CHAR_W)
+#define HUD_R2_VX (HUD_P2_X + 3 * MACO_UI_CHAR_W)
+#define HUD_STG_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#define HUD_STG_VX (HUD_STG_X + 4 * MACO_UI_CHAR_W)
+#elif MACO_UI_COLS >= 12
+// 12-19 column screens: single-character fighter/round labels.
+#define HUD_P1_X MACO_UI_SAFE_X
+#define HUD_P1_VX (HUD_P1_X + MACO_UI_CHAR_W)
+#define HUD_TM_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#define HUD_P2_VX (MACO_UI_SAFE_RIGHT - 3 * MACO_UI_CHAR_W)
+#define HUD_P2_X (HUD_P2_VX - MACO_UI_CHAR_W)
+#define HUD_R1_VX (HUD_P1_X + 2 * MACO_UI_CHAR_W)
+#define HUD_R2_VX (HUD_P2_X + 2 * MACO_UI_CHAR_W)
+#define HUD_STG_X ((MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2)
+#define HUD_STG_VX (HUD_STG_X + 2 * MACO_UI_CHAR_W)
+#else
+// Ultra-tiny viewports (32-48 px): only the round timer fits.
+#define HUD_P1_X 0
+#define HUD_P1_VX 0
+#define HUD_TM_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#define HUD_P2_X 0
+#define HUD_P2_VX 0
+#define HUD_R1_VX 0
+#define HUD_R2_VX 0
+#define HUD_STG_X 0
+#define HUD_STG_VX 0
+#endif
+// Menu / banner anchors.
+#define TXT_TITLE_Y MACO_UI_TITLE_Y
+#define TXT_SUB_Y MACO_UI_SUBTITLE_Y
+#define TXT_SPECIAL_Y (MACO_UI_SUBTITLE_Y + MACO_UI_HUD_STEP)
+#if MACO_UI_SUBTITLE_Y + 3 * MACO_UI_HUD_STEP > MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define TXT_STATS_Y (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
+#else
+#define TXT_STATS_Y (MACO_UI_SUBTITLE_Y + 3 * MACO_UI_HUD_STEP)
+#endif
+#define BANNER_Y MACO_UI_CONTENT_CENTER_Y
+#define TXT_PROMPT_Y MACO_UI_PROMPT_Y
+
+// Clamped centred X positions.
+#if 13 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_TITLE_X ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_TITLE_X 0
+#endif
+#if 6 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_KOMBAT_X ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_KOMBAT_X 0
+#endif
+#if 14 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_SELECT_X ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_SELECT_X 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_SUB_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_SUB_X 0
+#endif
+#if 10 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_SPECIAL_X ((MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_SPECIAL_X 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_SPECIAL_SHORT_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_SPECIAL_SHORT_X 0
+#endif
+#if 11 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PROMPT_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PROMPT_X 0
+#endif
+#if 14 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PROMPT14_X ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PROMPT14_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PROMPT_SHORT_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PROMPT_SHORT_X 0
+#endif
+#if 2 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PROMPT_TINY_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PROMPT_TINY_X 0
+#endif
+#if 7 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_ROUND_X ((MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_ROUND_X 0
+#endif
+#if 6 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_FIGHT_X ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_FIGHT_X 0
+#endif
+#if 11 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_FINISH_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_FINISH_X 0
+#endif
+#if 13 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_FATAL_X ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_FATAL_X 0
+#endif
+#if 16 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_FLAWLESS_X ((MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_FLAWLESS_X 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_WIN8_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_WIN8_X 0
+#endif
+#if 16 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CHAMP_X ((MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CHAMP_X 0
+#endif
+#if 6 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CHAMP_SHORT_X ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CHAMP_SHORT_X 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_STREAK_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_STREAK_X 0
+#endif
+#if 2 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CENTER_VAL_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CENTER_VAL_X 0
+#endif
+#if 6 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_SELECT_SHORT_X ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_SELECT_SHORT_X 0
+#endif
+#if 9 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_WIDE9_X ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_WIDE9_X 0
+#endif
+#if 4 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_NAME4_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_NAME4_X 0
+#endif
+#if 3 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_WIN3_X ((MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_WIN3_X 0
+#endif
+#define TXT_ROUND_VAL_X (TXT_ROUND_X + 6 * MACO_UI_CHAR_W)
+#define TXT_STREAK_VAL_X (TXT_STREAK_X + 7 * MACO_UI_CHAR_W)
+#if 18 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_STATS_X ((MACO_UI_W - 18 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_STATS_X 0
+#endif
+#define TXT_HP_VX (TXT_STATS_X + 4 * MACO_UI_CHAR_W)
+#define TXT_ATK_X (TXT_STATS_X + 9 * MACO_UI_CHAR_W)
+#define TXT_ATK_VX (TXT_STATS_X + 14 * MACO_UI_CHAR_W)
 
 // Audio (.m8t on low-resource ports, .wav on Desktop and PCM consoles)
 #if MACONDO_GBA || MACONDO_GENESIS || MACONDO_SEGA32X || MACONDO_JAGUAR || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX

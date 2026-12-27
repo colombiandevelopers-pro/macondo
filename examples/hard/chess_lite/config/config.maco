@@ -76,67 +76,34 @@
 #define MAP_BOARD 41
 
 // ---------------------------------------------------------------------------
-// Text grid.  GB/GBC/GG address text in a virtual 320x240 space; the other
-// targets use 8x8 character cells in view pixels.  NGPC/GBA have narrower
-// views, so UI_COLS is the number of usable text columns for centring.
+// Text grid derived from examples/common/responsive_ui.maco (MACO_UI_*).
+// Runtime text cells are 8x8 pixels (SNES virtual cells are 10 px wide to
+// compensate its 4/5 x 14/15 text scaling), so GX/GY follow MACO_UI_CHAR_W/H
+// and the usable column/row counts come from the actual viewport.
 // ---------------------------------------------------------------------------
-#if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG
-// Game Boy / Mega Duck / GBC / Game Gear: text is addressed in virtual 320x240 space
-// (20 columns x 18 rows).  GX/GY map a column/row to that virtual space.
-#define GX 16
-#define GY 14
-#define UI_COLS 20
-#elif MACONDO_MSX || MACONDO_MSX2 || MACONDO_SG1000 || MACONDO_COLECO
-// TMS9918: 32x24 8x8 character grid.  GY=10 leaves a two-pixel gap between
-// the 8-pixel-tall text rows while still fitting all menu rows.
-#define GX 8
-#define GY 10
-#define UI_COLS 32
-#elif MACONDO_WSWAN
-// WonderSwan: 224x144 viewport, 28x18 8x8 character cells.
-#define GX 8
-#define GY 8
-#define UI_COLS 28
-#elif MACONDO_GBA
-// GBA: 30x20 text grid sampled from virtual 320x240 (x*30/320, y*20/240).
-#define GX 11
-#define GY 12
-#define UI_COLS 30
-#elif MACONDO_PCE || MACONDO_SNES
-// PCE: 32x28 grid, SNES: 32x28 scaled grid; both from virtual 320x240.
-#define GX 10
-#define GY 9
-#define UI_COLS 32
-#elif MACONDO_GENESIS || MACONDO_SEGACD
-// Genesis (and Sega CD, which runs the same Genesis VDP backend) text rows
-// are sampled over 28 rows (8.57 px each); 9px row steps keep the two HUD
-// lines in separate rows instead of colliding at the top.
-#define GX 8
-#define GY 9
-#define UI_COLS 40
-#elif MACONDO_NGPC
-#define GX 8
-#define GY 8
-#define UI_COLS 20
-#elif MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
-// C64/C128/MEGA65 40x25 character cells; GY=10 spaces the menu like the TMS targets.
-#define GX 8
-#define GY 10
-#define UI_COLS 40
-#elif MACONDO_SMS
-#define GX 8
-#define GY 8
-#define UI_COLS 31
+#define GX MACO_UI_CHAR_W
+#define GY MACO_UI_CHAR_H
+#if MACONDO_SMS
+// The SMS hides its leftmost column (runtime text starts at column 1).
+#define UI_COLS (MACO_UI_COLS - 1)
 #else
-// NES, Genesis and desktop/32-bit targets address text in view pixels.
-#define GX 8
-#define GY 8
-#if MACONDO_NES
-#define UI_COLS 32
-#else
-#define UI_COLS 40
+#define UI_COLS MACO_UI_COLS
 #endif
-#endif
+#define UI_ROWS MACO_UI_ROWS
+
+// Responsive menu rows (used on all views with >= 12 text rows).  Roomy
+// targets step by MACO_UI_HUD_STEP (16 px), compact/tiny views by 8 px, so all
+// nine menu lines fit inside 12 rows (Lynx 160x96) and above.
+#define UI_MENU_STEP MACO_UI_HUD_STEP
+#define MENU_TITLE_Y MACO_UI_TITLE_Y
+#define MENU_DIV_Y (MENU_TITLE_Y + UI_MENU_STEP)
+#define MENU_MODE_LBL_Y (MENU_TITLE_Y + 2 * UI_MENU_STEP)
+#define MENU_MODE_VAL_Y (MENU_TITLE_Y + 3 * UI_MENU_STEP)
+#define MENU_DIFF_LBL_Y (MENU_TITLE_Y + 5 * UI_MENU_STEP)
+#define MENU_DIFF_VAL_Y (MENU_TITLE_Y + 6 * UI_MENU_STEP)
+#define MENU_START_Y (MENU_TITLE_Y + 8 * UI_MENU_STEP)
+#define MENU_HINT1_Y (MENU_TITLE_Y + 10 * UI_MENU_STEP)
+#define MENU_HINT2_Y (MENU_TITLE_Y + 11 * UI_MENU_STEP)
 
 // Board occupies map cells (1..8, 7..14) = world pixels x 16..144, y 112..240.
 // BPX/BPY are the screen-pixel centre of the first square (col 0, row 0) for
@@ -230,67 +197,34 @@
 #define BDY 16
 #endif
 
-// HUD text anchor (virtual 320x240 pixels).  All targets keep the status
-// lines at the top-left; the SNES sidebar places them right of the board.
+// HUD text anchor derived from the responsive viewport macros.  The SNES
+// places the HUD in the right sidebar next to its unscaled 128px board.
 #if MACONDO_SNES
-#define HUD_X 200
-#define HUD_Y1 18
-#define HUD_Y2 35
-#elif MACONDO_GENESIS || MACONDO_SEGACD
-#define HUD_X 0
-#define HUD_Y1 9
-#define HUD_Y2 18
+#define HUD_X (20 * MACO_UI_CHAR_W)
+#define HUD_Y1 MACO_UI_HUD_Y0
+#define HUD_Y2 MACO_UI_HUD_Y1
 #elif MACONDO_NES
 // Keep HUD lines below the 8-line NES top overscan (rows 1 and 2).
 #define HUD_X 0
-#define HUD_Y1 8
-#define HUD_Y2 16
-#elif MACONDO_MSX || MACONDO_MSX2 || MACONDO_SG1000 || MACONDO_COLECO
-#define HUD_X 0
-#define HUD_Y1 0
-#define HUD_Y2 10
+#define HUD_Y1 MACO_UI_CHAR_H
+#define HUD_Y2 (2 * MACO_UI_CHAR_H)
 #else
 #define HUD_X 0
-#define HUD_Y1 0
-#define HUD_Y2 GY
+#define HUD_Y1 MACO_UI_HUD_Y0
+#define HUD_Y2 MACO_UI_HUD_Y1
 #endif
 
-// Menu checkmark horizontal unit: view pixels on most targets; the SNES
-// scales sprite coordinates by 4/5, so 10 virtual units = 8 screen pixels.
+// Menu checkmark horizontal unit follows the viewport character cell.
+#define CHK_X_UNIT MACO_UI_CHAR_W
+
+// Thinking spinner anchor: top-right of the HUD on most targets, sidebar on
+// SNES, always derived from viewport anchors and character cells.
 #if MACONDO_SNES
-#define CHK_X_UNIT 10
+#define SPIN_X (MACO_UI_W - 4 * MACO_UI_CHAR_W)
+#define SPIN_Y (HUD_Y2 + 2 * MACO_UI_CHAR_H)
 #else
-#define CHK_X_UNIT 8
-#endif
-
-// Thinking spinner anchor (view pixels / virtual coordinates as above).
-#if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG || MACONDO_NGPC
-#define SPIN_X 148
-#define SPIN_Y 9
-#elif MACONDO_NES
-#define SPIN_X 236
-#define SPIN_Y 18
-#elif MACONDO_GBA
-#define SPIN_X 226
-#define SPIN_Y 10
-#elif MACONDO_SMS || MACONDO_PCE
-#define SPIN_X 240
-#define SPIN_Y 10
-#elif MACONDO_MSX || MACONDO_MSX2 || MACONDO_SG1000 || MACONDO_COLECO
-#define SPIN_X 120
-#define SPIN_Y 12
-#elif MACONDO_WSWAN
-#define SPIN_X 124
-#define SPIN_Y 8
-#elif MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
-#define SPIN_X 112
-#define SPIN_Y 12
-#elif MACONDO_SNES
-#define SPIN_X 280
-#define SPIN_Y 60
-#else
-#define SPIN_X 304
-#define SPIN_Y 10
+#define SPIN_X (MACO_UI_SAFE_RIGHT - MACO_UI_CHAR_W)
+#define SPIN_Y (HUD_Y1 + MACO_UI_CHAR_H)
 #endif
 
 // ---------------------------------------------------------------------------

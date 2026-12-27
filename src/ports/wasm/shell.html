@@ -61,7 +61,7 @@
   </div>
   <div class="bar">
     <span id="status">Loading...</span>
-    <span>Arrows / WASD: Move &middot; Space / Z: Action &middot; Enter: Start</span>
+    <span>Arrows / WASD: Move &middot; Space / Z: Jump &middot; X: Mine &middot; C: Build &middot; Enter: Start</span>
     <button id="audio-unlock" type="button" hidden>Enable Audio</button>
     <button id="fullscreen" type="button">Fullscreen</button>
   </div>
@@ -89,6 +89,8 @@
         updateAudioBtn();
       }
     }
+    var macondoEmbeddedMac = "@@MACONDO_MAC_BASE64@@";
+    if (macondoEmbeddedMac.indexOf("@@MACONDO") === 0) macondoEmbeddedMac = "";
     var Module = {
       canvas: canvasEl,
       setStatus: function(text) {
@@ -97,12 +99,23 @@
       preRun: [function() {
         var dep = 'macondo-wasm-mac';
         Module.addRunDependency(dep);
+        function ready(bytes) {
+          Module.FS.writeFile('/wasm.mac', new Uint8Array(bytes));
+          statusEl.textContent = 'Running';
+          Module.removeRunDependency(dep);
+        }
+        if (macondoEmbeddedMac) {
+          var binary = atob(macondoEmbeddedMac);
+          var bytes = new Uint8Array(binary.length);
+          for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          ready(bytes);
+          return;
+        }
         fetch('wasm.mac').then(function(res) {
           if (!res.ok) throw new Error('HTTP ' + res.status + ' loading wasm.mac');
           return res.arrayBuffer();
         }).then(function(buf) {
-          Module.FS.writeFile('/wasm.mac', new Uint8Array(buf));
-          Module.removeRunDependency(dep);
+          ready(buf);
         }).catch(function(err) {
           statusEl.textContent = 'Asset error: ' + err.message;
           Module.removeRunDependency(dep);

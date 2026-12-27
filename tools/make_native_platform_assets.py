@@ -76,9 +76,12 @@ def build(assets, source, port, map_overlay=False):
     if (tms and len(maps) > 100) or (maps and tileset is None):
         raise ValueError(f'native {port}: needs sprites and at most 100 maps with a tileset')
     cells = [m[0] for m in maps]
+    map_widths = [len(c) // 15 if c else 40 for c in cells]
     solid = maps[0][1] if maps else set()
     if any(m[1] != solid for m in maps):
         raise ValueError('native maps must share solid tile properties')
+    if len(set(map_widths)) > 1:
+        raise ValueError('native maps must share the same width')
     count = max((c for m in cells for c in m), default=0)
     if tms and map_overlay and tileset:
         count = max(count, (len(tileset[0]) // 16) * (len(tileset) // 16))
@@ -195,12 +198,16 @@ def build(assets, source, port, map_overlay=False):
         lines += ['#include "console_assets.h"']
         # Store 64x64 blocks and decode only the visible/cacheable blocks at
         # runtime. A 20-block cache covers the viewport; maps stay compressed.
+        map_w_cells = map_widths[0] if map_widths else 40
+        map_w_px = map_w_cells * 16
+        block_cols = (map_w_px + 63) // 64
+        blocks_per_map = block_cols * 4
         level_images = []
         level_image_ids = []
         for n in range(max(1, len(cells))):
             grid = cells[n] if n < len(cells) else (cells[0] if cells else [0] * 600)
-            pixels = [rgb(tiles[grid[(y >> 4) * 40 + (x >> 4)]][y & 15][x & 15])
-                      for y in range(240) for x in range(640)]
+            pixels = [rgb(tiles[grid[(y >> 4) * map_w_cells + (x >> 4)]][y & 15][x & 15])
+                      for y in range(240) for x in range(map_w_px)]
             image_id = next((i for i, existing in enumerate(level_images) if existing == pixels), None)
             if image_id is None:
                 image_id = len(level_images)
@@ -213,9 +220,10 @@ def build(assets, source, port, map_overlay=False):
         for pixels in level_images:
             block_ids = []
             for block_y in range(0, 240, 64):
-                for block_x in range(0, 640, 64):
-                    values = [pixels[(block_y + y) * 640 + block_x + x]
-                              if block_y + y < 240 else 0
+                for block_col in range(block_cols):
+                    block_x = block_col * 64
+                    values = [pixels[(block_y + y) * map_w_px + block_x + x]
+                              if block_y + y < 240 and block_x + x < map_w_px else 0
                               for y in range(64) for x in range(64)]
                     compressed = encode_rle16(values)
                     if len(compressed) < len(values) * 2:
@@ -237,9 +245,9 @@ def build(assets, source, port, map_overlay=False):
         for block_id, (payload, _is_rle) in enumerate(block_payloads):
             lines += c_array('uint8_t', f'maco_level_block_data_{block_id}', payload, '0x{:02x}')
         stored_level_bytes = sum(len(payload) for payload, _ in block_payloads)
-        stored_level_bytes += len(level_images) * (40 * 4 + 40 * 2 + 40)
+        stored_level_bytes += len(level_images) * (blocks_per_map * 4 + blocks_per_map * 2 + blocks_per_map)
         for image_id, block_ids in enumerate(level_blocks):
-            lines.append(f'static const uint8_t *const maco_level_blocks_{image_id}[40] = {{')
+            lines.append(f'static const uint8_t *const maco_level_blocks_{image_id}[{blocks_per_map}] = {{')
             lines.extend(f'    maco_level_block_data_{block_id},' for block_id in block_ids)
             lines.append('};')
             lines += c_array('uint16_t', f'maco_level_block_sizes_{image_id}',
@@ -256,7 +264,9 @@ def build(assets, source, port, map_overlay=False):
                   f'#define MACO_LEVEL_MAP_1 {second_image}',
                   f'#define MACO_LEVEL_IMAGE_COUNT {len(level_images)}',
                   f'#define MACO_LEVEL_STORAGE_BYTES {stored_level_bytes}u',
-                  '#define MACO_LEVEL_BLOCKS_PER_MAP 40',
+                  f'#define MACO_LEVEL_MAP_WIDTH {map_w_cells}',
+                  f'#define MACO_LEVEL_BLOCK_COLS {block_cols}',
+                  f'#define MACO_LEVEL_BLOCKS_PER_MAP {blocks_per_map}',
                   '#define MACO_LEVEL_BLOCK_PIXELS 4096']
         lines += c_array('uint8_t', 'maco_level_map_ids', level_image_ids)
         lines.append(f'static const uint8_t *const *const maco_level_blocks_table[{len(level_images)}] = {{ ' +

@@ -57,6 +57,11 @@ _maco_stream_ahi:   .res 1
 _maco_stream_alo:   .res 1
 _maco_stream_hud:   .res 1
 
+; Map width in 16px cells (set from the generated assets header).
+.ifndef MACO_MAP_WIDTH
+.define MACO_MAP_WIDTH 40
+.endif
+MACO_MAP_COLS = MACO_MAP_WIDTH * 2
 .segment "CODE"
 .export _maco_nes_stream_tiles, _maco_nes_stream_attrs
 
@@ -117,7 +122,7 @@ _maco_stream_hud:   .res 1
 @noinc_out:
     lda st_cells
     clc
-    adc #40
+    adc #MACO_MAP_WIDTH
     sta st_cells
     bcc @noinc_cells
     inc st_cells+1
@@ -209,12 +214,12 @@ _maco_stream_hud:   .res 1
     sta st_p3
     jmp @pack
 @bot_lookup:
-    ldy #40
+    ldy #MACO_MAP_WIDTH
     lda (st_cells),y
     ldx _maco_stream_qx
     jsr pal_lookup
     sta st_p2
-    ldy #40
+    ldy #MACO_MAP_WIDTH
     lda (st_r2),y
     ldx _maco_stream_q2
     jsr pal_lookup
@@ -241,14 +246,14 @@ _maco_stream_hud:   .res 1
 @noinc_out:
     lda st_cells
     clc
-    adc #80
+    adc #MACO_MAP_COLS
     sta st_cells
     bcc @noinc_c0
     inc st_cells+1
 @noinc_c0:
     lda st_r2
     clc
-    adc #80
+    adc #MACO_MAP_COLS
     sta st_r2
     bcc @noinc_c2
     inc st_r2+1

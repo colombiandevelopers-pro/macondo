@@ -8,8 +8,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QSpinBox, QTabWidget, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
-from .core import (PORTS, core_records, default_core, emulator_backend, port_label,
-                   retrobat_choices, retrobat_default)
+from .core import (PORTS, console_matches_query, core_records, default_core,
+                   emulator_backend, port_label, retrobat_choices, retrobat_default)
 
 
 class SettingsDialog(QDialog):
@@ -153,7 +153,12 @@ class SettingsDialog(QDialog):
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search console / system…")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.filter_systems)
         core_layout.addWidget(core_note)
+        core_layout.addWidget(self.search)
         core_layout.addWidget(self.core_table)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
@@ -177,6 +182,14 @@ class SettingsDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(tabs)
         layout.addWidget(buttons)
+
+    def filter_systems(self, query: str = ""):
+        for row in range(self.core_table.rowCount()):
+            item = self.core_table.item(row, 0)
+            port = item.data(Qt.ItemDataRole.UserRole) if item is not None else ""
+            label = item.text() if item is not None else ""
+            self.core_table.setRowHidden(
+                row, not console_matches_query(query, str(port), label))
 
     def browse(self, field, directory):
         value = QFileDialog.getExistingDirectory(self, "Select directory", field.text()) if directory else QFileDialog.getOpenFileName(self, "Select executable", field.text())[0]

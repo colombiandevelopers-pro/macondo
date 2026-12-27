@@ -139,7 +139,7 @@ class BaseDirectCompiler:
             'DESTROY_ENTITIES', 'DESTROY_ALL', 'CLEAR_SCENE', 'COLLISION', 'LOAD_VAR',
             'STORE_VAR', 'COPY_VAR', 'SAVE_VAR', 'RESTORE_VAR', 'PLAY_SOUND', 'PLAY_MUSIC',
             'STOP_SOUND_EFFECTS', 'STOP_MUSIC', 'LOAD_RESOURCE', 'UNLOAD_RESOURCE',
-            'DRAW_TEXT', 'DRAW_VAR', 'DRAW_STRING', 'DRAW_SPRITE', 'SET_TILEMAP',
+            'DRAW_TEXT', 'DRAW_VAR', 'DRAW_STRING', 'DRAW_SPRITE', 'DRAW_SPRITE_WORLD', 'SET_TILEMAP',
             'CLEAR_TILEMAP', 'SET_FADE_COLOR', 'FADE_IN', 'FADE_OUT', 'SET_FONT',
             'SET_TEXT_COLOR', 'MATH', 'RANDOM_PROP', 'RANDOM_SEED', 'SET_MODE',
             'SET_RENDER_MODE', 'DRAW_BACKGROUND', 'DRAW_BACKGROUND_LAYER', 'CLEAR_BACKGROUND',
@@ -1348,7 +1348,7 @@ class F8Compiler(BaseDirectCompiler):
             return
         if op == 'DRAW_STRING':
             raise ValueError('F8 backend: DRAW_STRING is not supported')
-        if op == 'DRAW_SPRITE':
+        if op in ('DRAW_SPRITE', 'DRAW_SPRITE_WORLD'):
             return
         if op == 'RANDOM_PROP':
             if a > 5:
@@ -3907,7 +3907,7 @@ class O2Compiler(BaseDirectCompiler):
             return
         if op == 'DRAW_STRING':
             raise ValueError('Odyssey2 backend: DRAW_STRING is not supported')
-        if op == 'DRAW_SPRITE':
+        if op in ('DRAW_SPRITE', 'DRAW_SPRITE_WORLD'):
             return
         if op == 'RANDOM_PROP':
             if a > 5:

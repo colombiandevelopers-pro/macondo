@@ -413,6 +413,48 @@ class GuiTests(unittest.TestCase):
         finally:
             dialog.deleteLater()
 
+    def test_export_and_settings_dialogs_have_console_search_filters(self):
+        from PySide6.QtWidgets import QLineEdit
+        from macondo_ide.export import ExportDialog
+        from macondo_ide.settings import SettingsDialog
+        source = self.make_file("search.maco")
+        dialog = ExportDialog(source, self.root / "out", "snes", self.window)
+        try:
+            self.assertIsInstance(dialog.search, QLineEdit)
+            dialog.search.setText("casio loopy")
+            visible = {dialog.target.item(row).data(Qt.ItemDataRole.UserRole)
+                       for row in range(dialog.target.count())
+                       if not dialog.target.item(row).isHidden()}
+            self.assertEqual(visible, {"loopy"})
+            self.assertEqual(dialog.port(), "loopy")
+            dialog.search.setText("GAME boy")
+            visible = {dialog.target.item(row).data(Qt.ItemDataRole.UserRole)
+                       for row in range(dialog.target.count())
+                       if not dialog.target.item(row).isHidden()}
+            self.assertIn("gb", visible)
+            self.assertIn("gbc", visible)
+            self.assertNotIn("snes", visible)
+            dialog.search.clear()
+            self.assertTrue(all(not dialog.target.item(row).isHidden()
+                                for row in range(dialog.target.count())))
+        finally:
+            dialog.deleteLater()
+        settings = SettingsDialog(self.window.settings, self.window.core_catalog, self.window)
+        try:
+            self.assertIsInstance(settings.search, QLineEdit)
+            settings.search.setText("loopy")
+            visible = []
+            for row in range(settings.core_table.rowCount()):
+                if not settings.core_table.isRowHidden(row):
+                    item = settings.core_table.item(row, 0)
+                    visible.append(item.data(Qt.ItemDataRole.UserRole))
+            self.assertEqual(visible, ["loopy"])
+            settings.search.clear()
+            self.assertTrue(all(not settings.core_table.isRowHidden(row)
+                                for row in range(settings.core_table.rowCount())))
+        finally:
+            settings.deleteLater()
+
     def test_settings_selects_a_cached_core_per_system(self):
         from macondo_ide.settings import SettingsDialog
         dialog = SettingsDialog(self.window.settings, self.window.core_catalog, self.window)

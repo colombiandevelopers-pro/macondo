@@ -19,20 +19,27 @@ ENTITY GameDirector {
 
         if (game_state == STATE_TITLE) {
             // ---- TITLE SCREEN ----
-#if PS_COMPACT
-            draw_text("PAW SOKOBAN", 4 * TXT_W, 1 * TXT_H);
-            draw_text("6 PUZZLES", 5 * TXT_W, 3 * TXT_H);
-            draw_text("PRESS START", 4 * TXT_W, 10 * TXT_H);
-            draw_text("MAX LVL", 5 * TXT_W, 12 * TXT_H);
+#if PS_UI_COMPACT
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("PS", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
             disp_lvl = unlocked_level + 1;
-            draw_var(disp_lvl, 13 * TXT_W, 12 * TXT_H);
+            draw_var(disp_lvl, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
 #else
-            draw_text("PAW SOKOBAN", 176, 32);
-            draw_text("6 PUZZLES", 176, 64);
-            draw_text("PRESS START", 176, 112);
-            draw_text("MAX LVL", 176, 152);
+            // Compact title rows centered inside the viewport safe area.
+            draw_text("PAW SOKOBAN", (MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2, PS_CMP_TITLE_Y);
+            draw_text("6 PUZZLES", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PS_CMP_SUB_Y);
+            draw_text("PRESS START", (MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2, PS_CMP_PRESS_Y);
+            draw_text("MAX LVL", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PS_CMP_MAX_Y);
             disp_lvl = unlocked_level + 1;
-            draw_var(disp_lvl, 256, 152);
+            draw_var(disp_lvl, (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2 + 8 * MACO_UI_CHAR_W, PS_CMP_MAX_Y);
+#endif
+#else
+            draw_text("PAW SOKOBAN", PS_PANEL_X, PS_MENU_Y0);
+            draw_text("6 PUZZLES", PS_PANEL_X, PS_MENU_INFO_Y);
+            draw_text("PRESS START", PS_PANEL_X, PS_MENU_PRESS_Y);
+            draw_text("MAX LVL", PS_PANEL_X, PS_MENU_MAX_Y);
+            disp_lvl = unlocked_level + 1;
+            draw_var(disp_lvl, PS_PANEL_X + 10 * MACO_UI_CHAR_W, PS_MENU_MAX_Y);
 #endif
             tmp_btn = 0;
             if (key_pressed(BUTTON_START)) {
@@ -51,31 +58,37 @@ ENTITY GameDirector {
         } else {
             if (game_state == STATE_SELECT) {
                 // ---- LEVEL SELECT ----
-#if PS_COMPACT
+#if PS_UI_COMPACT
                 disp_lvl = selected_level + 1;
                 tmp_max_disp = unlocked_level + 1;
-                draw_text("LEVEL SELECT", 4 * TXT_W, 1 * TXT_H);
-                draw_text("LVL", 5 * TXT_W, 3 * TXT_H);
-                draw_var(disp_lvl, 9 * TXT_W, 3 * TXT_H);
-                draw_text("OF", 11 * TXT_W, 3 * TXT_H);
-                draw_var(tmp_max_disp, 14 * TXT_W, 3 * TXT_H);
-                draw_text("L/R PICK", 6 * TXT_W, 9 * TXT_H);
-                draw_text("A PLAY", 7 * TXT_W, 11 * TXT_H);
-                draw_text("B BACK", 7 * TXT_W, 13 * TXT_H);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+                draw_text("SL", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+                draw_var(disp_lvl, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+#else
+                draw_text("LEVEL SELECT", (MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2, PS_CMP_TITLE_Y);
+                // "LVL x OF y" centered as 10 character cells.
+                draw_text("LVL", (MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2, PS_CMP_INFO_Y);
+                draw_var(disp_lvl, (MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2 + 4 * MACO_UI_CHAR_W, PS_CMP_INFO_Y);
+                draw_text("OF", (MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2 + 6 * MACO_UI_CHAR_W, PS_CMP_INFO_Y);
+                draw_var(tmp_max_disp, (MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2 + 9 * MACO_UI_CHAR_W, PS_CMP_INFO_Y);
+                draw_text("L/R PICK", (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2, PS_CMP_HINT1_Y);
+                draw_text("A PLAY", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, PS_CMP_HINT2_Y);
+                draw_text("B BACK", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#endif
 #else
                 disp_lvl = selected_level + 1;
                 tmp_max_disp = unlocked_level + 1;
-                draw_text("LEVEL SELECT", 176, 32);
-                draw_text("LVL", 176, 64);
-                draw_var(disp_lvl, 216, 64);
-                draw_text("OF", 236, 64);
-                draw_var(tmp_max_disp, 266, 64);
-                draw_text("L/R PICK", 176, 96);
-                draw_text("A/ST PLAY", 176, 136);
+                draw_text("LEVEL SELECT", PS_PANEL_X, PS_MENU_Y0);
+                draw_text("LVL", PS_PANEL_X, PS_MENU_INFO_Y);
+                draw_var(disp_lvl, PS_PANEL_VAL_X, PS_MENU_INFO_Y);
+                draw_text("OF", PS_PANEL_X + 7 * MACO_UI_CHAR_W, PS_MENU_INFO_Y);
+                draw_var(tmp_max_disp, PS_PANEL_X + 10 * MACO_UI_CHAR_W, PS_MENU_INFO_Y);
+                draw_text("L/R PICK", PS_PANEL_X, PS_MENU_PICK_Y);
+                draw_text("A/ST PLAY", PS_PANEL_X, PS_MENU_PLAY_Y);
 #if MACONDO_DESKTOP
-                draw_text("X:BACK", 176, 160);
+                draw_text("X:BACK", PS_PANEL_X, PS_MENU_BACK_Y);
 #else
-                draw_text("B:BACK", 176, 160);
+                draw_text("B:BACK", PS_PANEL_X, PS_MENU_BACK_Y);
 #endif
 #endif
                 if (key_pressed(BUTTON_LEFT)) {
@@ -113,39 +126,46 @@ ENTITY GameDirector {
             } else {
                 if (game_state == STATE_PLAYING) {
                     // ---- ACTIVE GAMEPLAY ----
-#if PS_COMPACT
+#if PS_UI_COMPACT
                     disp_lvl = current_level + 1;
-                    draw_text("L", 0, 0);
-                    draw_var(disp_lvl, TXT_W, 0);
-                    draw_text("M", 4 * TXT_W, 0);
-                    draw_var(moves_count, 5 * TXT_W, 0);
-                    draw_text("P", 8 * TXT_W, 0);
-                    draw_var(pushes_count, 9 * TXT_W, 0);
-                    draw_text("T", 12 * TXT_W, 0);
-                    draw_var(boxes_on_target, 13 * TXT_W, 0);
-                    draw_text("/", 14 * TXT_W, 0);
-                    draw_var(total_targets, 15 * TXT_W, 0);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+                    draw_text("L", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+                    draw_var(disp_lvl, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+                    draw_text("T", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+                    draw_var(boxes_on_target, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y1);
+#else
+                    draw_text("L", PS_HUD_L_X, MACO_UI_HUD_Y0);
+                    draw_var(disp_lvl, PS_HUD_L_V, MACO_UI_HUD_Y0);
+                    draw_text("M", PS_HUD_M_X, MACO_UI_HUD_Y0);
+                    draw_var(moves_count, PS_HUD_M_V, MACO_UI_HUD_Y0);
+                    draw_text("P", PS_HUD_P_X, MACO_UI_HUD_Y0);
+                    draw_var(pushes_count, PS_HUD_P_V, MACO_UI_HUD_Y0);
+                    draw_text("T", PS_HUD_T_X, MACO_UI_HUD_Y0);
+                    draw_var(boxes_on_target, PS_HUD_T_V, MACO_UI_HUD_Y0);
+                    draw_text("/", PS_HUD_SLASH_X, MACO_UI_HUD_Y0);
+                    draw_var(total_targets, PS_HUD_TOT_X, MACO_UI_HUD_Y0);
+#endif
 #else
                     disp_lvl = current_level + 1;
-                    draw_text("PAW SOKOBAN", 176, 16);
-                    draw_text("LVL", 176, 40);
-                    draw_var(disp_lvl, 216, 40);
-                    draw_text("MOV", 176, 56);
-                    draw_var(moves_count, 216, 56);
-                    draw_text("PSH", 176, 72);
-                    draw_var(pushes_count, 216, 72);
-                    draw_text("OK", 176, 88);
-                    draw_var(boxes_on_target, 200, 88);
-                    draw_text("/", 210, 88);
-                    draw_var(total_targets, 220, 88);
-                    draw_text("PAR", 176, 104);
-                    draw_var(par_moves, 216, 104);
+                    draw_text("PAW SOKOBAN", PS_PANEL_X, PS_PANEL_TITLE_Y);
+                    draw_text("LVL", PS_PANEL_X, PS_PANEL_STAT_Y0);
+                    draw_var(disp_lvl, PS_PANEL_VAL_X, PS_PANEL_STAT_Y0);
+                    draw_text("MOV", PS_PANEL_X, PS_PANEL_STAT_Y1);
+                    draw_var(moves_count, PS_PANEL_VAL_X, PS_PANEL_STAT_Y1);
+                    draw_text("PSH", PS_PANEL_X, PS_PANEL_STAT_Y2);
+                    draw_var(pushes_count, PS_PANEL_VAL_X, PS_PANEL_STAT_Y2);
+                    draw_text("OK", PS_PANEL_X, PS_PANEL_STAT_Y3);
+                    draw_var(boxes_on_target, PS_PANEL_OK_X, PS_PANEL_STAT_Y3);
+                    draw_text("/", PS_PANEL_OK_DIV_X, PS_PANEL_STAT_Y3);
+                    draw_var(total_targets, PS_PANEL_OK_TOT_X, PS_PANEL_STAT_Y3);
+                    draw_text("PAR", PS_PANEL_X, PS_PANEL_STAT_Y4);
+                    draw_var(par_moves, PS_PANEL_VAL_X, PS_PANEL_STAT_Y4);
 #if MACONDO_DESKTOP
-                    draw_text("X:UNDO", 176, 144);
-                    draw_text("ENTER:RST", 176, 160);
+                    draw_text("X:UNDO", PS_PANEL_X, PS_PANEL_HINT1_Y);
+                    draw_text("ENTER:RST", PS_PANEL_X, PS_PANEL_HINT2_Y);
 #else
-                    draw_text("B:UNDO", 176, 144);
-                    draw_text("ST:RST", 176, 160);
+                    draw_text("B:UNDO", PS_PANEL_X, PS_PANEL_HINT1_Y);
+                    draw_text("ST:RST", PS_PANEL_X, PS_PANEL_HINT2_Y);
 #endif
 #endif
                     // Classic one-step-per-press movement, multi-step undo,
@@ -193,31 +213,35 @@ ENTITY GameDirector {
                 } else {
                     if (game_state == STATE_LEVEL_CLEAR) {
                         // ---- ROOM CLEARED ----
-#if PS_COMPACT
-                        draw_text("LEVEL CLEAR!", 4 * TXT_W, 0);
+#if PS_UI_COMPACT
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+                        draw_text("OK", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+#else
+                        draw_text("LEVEL CLEAR!", (MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2, PS_CMP_TITLE_Y);
+#endif
 #else
                         disp_lvl = current_level + 1;
-                        draw_text("PAW SOKOBAN", 176, 16);
-                        draw_text("LVL", 176, 40);
-                        draw_var(disp_lvl, 216, 40);
-                        draw_text("MOV", 176, 56);
-                        draw_var(moves_count, 216, 56);
-                        draw_text("PSH", 176, 72);
-                        draw_var(pushes_count, 216, 72);
-                        draw_text("OK", 176, 88);
-                        draw_var(boxes_on_target, 200, 88);
-                        draw_text("/", 210, 88);
-                        draw_var(total_targets, 220, 88);
-                        draw_text("PAR", 176, 104);
-                        draw_var(par_moves, 216, 104);
+                        draw_text("PAW SOKOBAN", PS_PANEL_X, PS_PANEL_TITLE_Y);
+                        draw_text("LVL", PS_PANEL_X, PS_PANEL_STAT_Y0);
+                        draw_var(disp_lvl, PS_PANEL_VAL_X, PS_PANEL_STAT_Y0);
+                        draw_text("MOV", PS_PANEL_X, PS_PANEL_STAT_Y1);
+                        draw_var(moves_count, PS_PANEL_VAL_X, PS_PANEL_STAT_Y1);
+                        draw_text("PSH", PS_PANEL_X, PS_PANEL_STAT_Y2);
+                        draw_var(pushes_count, PS_PANEL_VAL_X, PS_PANEL_STAT_Y2);
+                        draw_text("OK", PS_PANEL_X, PS_PANEL_STAT_Y3);
+                        draw_var(boxes_on_target, PS_PANEL_OK_X, PS_PANEL_STAT_Y3);
+                        draw_text("/", PS_PANEL_OK_DIV_X, PS_PANEL_STAT_Y3);
+                        draw_var(total_targets, PS_PANEL_OK_TOT_X, PS_PANEL_STAT_Y3);
+                        draw_text("PAR", PS_PANEL_X, PS_PANEL_STAT_Y4);
+                        draw_var(par_moves, PS_PANEL_VAL_X, PS_PANEL_STAT_Y4);
 #if MACONDO_DESKTOP
-                        draw_text("X:UNDO", 176, 144);
-                        draw_text("ENTER:RST", 176, 160);
+                        draw_text("X:UNDO", PS_PANEL_X, PS_PANEL_HINT1_Y);
+                        draw_text("ENTER:RST", PS_PANEL_X, PS_PANEL_HINT2_Y);
 #else
-                        draw_text("B:UNDO", 176, 144);
-                        draw_text("ST:RST", 176, 160);
+                        draw_text("B:UNDO", PS_PANEL_X, PS_PANEL_HINT1_Y);
+                        draw_text("ST:RST", PS_PANEL_X, PS_PANEL_HINT2_Y);
 #endif
-                        draw_text("LEVEL CLEAR!", 176, 184);
+                        draw_text("LEVEL CLEAR!", PS_PANEL_X, PS_PANEL_CLEAR_Y);
 #endif
                         state_timer -= 1;
                         if (state_timer <= 0) {
@@ -230,18 +254,18 @@ ENTITY GameDirector {
                         }
                     } else {
                         // ---- FINAL VICTORY ----
-#if PS_COMPACT
-                        draw_text("YOU WIN!", 6 * TXT_W, 0);
-#if PS_COMPACT && !MACONDO_GB
-                        draw_text("ALL 6 CLEAR!", 4 * TXT_W, 17 * TXT_H);
-                        draw_text("PRESS START", 4 * TXT_W, 18 * TXT_H);
+#if PS_UI_COMPACT
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+                        draw_text("WIN", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
 #else
-                        draw_text("PRESS START", 4 * TXT_W, 1 * TXT_H);
+                        draw_text("YOU WIN!", (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2, PS_CMP_WIN_Y);
+                        draw_text("ALL 6 CLEAR!", (MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2, PS_CMP_WIN_SUB_Y);
+                        draw_text("PRESS START", (MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
 #endif
 #else
-                        draw_text("YOU WIN!", 176, 48);
-                        draw_text("ALL 6 CLEAR!", 176, 80);
-                        draw_text("PRESS START", 176, 128);
+                        draw_text("YOU WIN!", PS_PANEL_X, PS_PANEL_STAT_Y0);
+                        draw_text("ALL 6 CLEAR!", PS_PANEL_X, PS_PANEL_STAT_Y2);
+                        draw_text("PRESS START", PS_PANEL_X, PS_PANEL_HINT1_Y);
 #endif
                         tmp_btn = 0;
                         if (key_pressed(BUTTON_START)) {

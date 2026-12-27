@@ -266,16 +266,16 @@ FUNCTION draw_hud_sprites() {
     } else {
         draw_sprite(SPR_HUD_MAP, HUD_MAP_X, HUD_MAP_Y);
     }
-    draw_sprite(SPR_HUD_DOT, HUD_DOT_X + screen_index * HUD_DOT_DX, HUD_MAP_Y + 4);
+    draw_sprite(SPR_HUD_DOT, HUD_DOT_X + screen_index * HUD_DOT_DX, HUD_DOT_Y);
     draw_sprite(SPR_KEY, HUD_KEY_X, HUD_KEY_Y);
     if (has_sword == 1) {
         draw_sprite(SPR_SWORD, HUD_SWORD_X, HUD_SWORD_Y);
     }
     if (relic_a == 1) {
-        draw_sprite(SPR_RELIC_A, HUD_SWORD_X + 20, HUD_SWORD_Y);
+        draw_sprite(SPR_RELIC_A, HUD_RELIC_A_X, HUD_SWORD_Y);
     }
     if (relic_b == 1) {
-        draw_sprite(SPR_RELIC_B, HUD_SWORD_X + 36, HUD_SWORD_Y);
+        draw_sprite(SPR_RELIC_B, HUD_RELIC_B_X, HUD_SWORD_Y);
     }
     if (hearts > 0) {
         draw_sprite(SPR_HEART, HUD_HEART_X, HUD_HEART_Y);

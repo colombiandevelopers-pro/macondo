@@ -1,5 +1,6 @@
 // Included inside Controller.ON_UPDATE: choose and open a scene. The menu
-// uses the *second* library to wrap selection through the range 1..5.
+// uses the *second* library to wrap selection through the range 1..5, and all
+// rows are centered/sized from the viewport macros.
 if (screen == 0) {
     if (key_pressed(BUTTON_LEFT)) {
         selection = menu_wrap(selection, -1);
@@ -7,16 +8,16 @@ if (screen == 0) {
     if (key_pressed(BUTTON_RIGHT)) {
         selection = menu_wrap(selection, 1);
     }
-    draw_text("CHIPMUNK LAB / TWO DLLS", 8, 8);
-    draw_text("LEFT/RIGHT CHOOSE    ENTER START", 8, 25);
-    draw_var(selection, 8, 47);
-    draw_text("1 BOUNCE AND MULTIPLE BALLS", 8, 72);
-    draw_text("2 BOX STACK / FRICTION AND MASS", 8, 94);
-    draw_text("3 PIVOT, PINS AND DAMPED SPRING", 8, 116);
-    draw_text("4 SENSOR, POINT AND RAY QUERIES", 8, 138);
-    draw_text("5 FILTERS AND KINEMATIC PLATFORM", 8, 160);
-    draw_text("BLUE BODY: MOVE AND APPLY IMPULSE", 8, 191);
-    draw_text("ESC CLOSES THE APPLICATION", 8, 210);
+    draw_text("CHIPMUNK LAB / TWO DLLS", (MACO_UI_W - 23 * MACO_UI_CHAR_W) / 2, MACO_UI_HUD_Y0 + MACO_UI_MARGIN_Y);
+    draw_text("LEFT/RIGHT CHOOSE    ENTER START", (MACO_UI_W - 32 * MACO_UI_CHAR_W) / 2, MACO_UI_HUD_Y1 + MACO_UI_MARGIN_Y / 2);
+    draw_var(selection, (MACO_UI_W - MACO_UI_CHAR_W) / 2, MACO_UI_MENU_Y + MACO_UI_MARGIN_Y);
+    draw_text("1 BOUNCE AND MULTIPLE BALLS", (MACO_UI_W - 27 * MACO_UI_CHAR_W) / 2, MACO_UI_MENU_Y + 2 * MACO_UI_MENU_STEP);
+    draw_text("2 BOX STACK / FRICTION AND MASS", (MACO_UI_W - 31 * MACO_UI_CHAR_W) / 2, MACO_UI_MENU_Y + 3 * MACO_UI_MENU_STEP);
+    draw_text("3 PIVOT, PINS AND DAMPED SPRING", (MACO_UI_W - 31 * MACO_UI_CHAR_W) / 2, MACO_UI_MENU_Y + 4 * MACO_UI_MENU_STEP);
+    draw_text("4 SENSOR, POINT AND RAY QUERIES", (MACO_UI_W - 31 * MACO_UI_CHAR_W) / 2, MACO_UI_MENU_Y + 5 * MACO_UI_MENU_STEP);
+    draw_text("5 FILTERS AND KINEMATIC PLATFORM", (MACO_UI_W - 32 * MACO_UI_CHAR_W) / 2, MACO_UI_MENU_Y + 6 * MACO_UI_MENU_STEP);
+    draw_text("BLUE BODY: MOVE AND APPLY IMPULSE", (MACO_UI_W - 33 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y - MACO_UI_HUD_STEP);
+    draw_text("ESC CLOSES THE APPLICATION", (MACO_UI_W - 26 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
     if (key_pressed(BUTTON_START)) {
         screen = selection;
         reset_scene = 1;

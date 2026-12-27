@@ -1,5 +1,6 @@
 // Audio formats: source selection is made for the TARGET, not the host.
 // Desktop decodes MP3/OGG with Raylib; PS1/Dreamcast convert them on export.
+#include "../../common/platform_caps.maco"
 #if MACONDO_SOUND_OGG && MACONDO_SOUND_MP3
 ASSET music 1 "assets/music.ogg";
 ASSET music 2 "assets/music.mp3";
@@ -16,6 +17,120 @@ ASSET sound 1 "assets/effect.m8t";
 #define AUDIO_BOTH_COMPRESSED 0
 #else
 #error No supported audio format for this target
+#endif
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+// Nano targets use a 320x240 virtual viewport but reject runtime MUL/DIV, so
+// their centered/positioned coordinates stay preprocessor literals.
+#if MACO_NANO
+#define AUDIO_L1_Y  24
+#define AUDIO_L2_Y  40
+#define AUDIO_L3_Y  56
+#define AUDIO_FMT_Y 80
+#define AUD1 "M8T SOURCE / TONE SYNTHESIS"
+#define AUD1_LEN 27
+#define AUD2 "SPACE PLAYS EFFECT"
+#define AUD2_LEN 18
+#define AUD3 ""
+#define AUD3_LEN 0
+#define AUD_HAS3 0
+#define AUD1_X 8
+#define AUD2_X 8
+#define AUD3_X 8
+#define AUD_FMT_X 8
+#else
+#define AUDIO_L1_Y  MACO_UI_HUD_Y2
+#define AUDIO_L2_Y  (AUDIO_L1_Y + MACO_UI_HUD_STEP)
+#define AUDIO_L3_Y  (AUDIO_L1_Y + 2 * MACO_UI_HUD_STEP)
+#define AUDIO_FMT_Y (AUDIO_L1_Y + 3 * MACO_UI_HUD_STEP)
+#if !MACO_UI_COMPACT
+#if AUDIO_BOTH_COMPRESSED
+#define AUD1 "AUTO OGG / MP3 EVERY 2 SECONDS"
+#define AUD1_LEN 30
+#define AUD2 "SPACE OGG SFX  ENTER MP3 SFX"
+#define AUD2_LEN 28
+#define AUD3 "FORMAT 1 OGG / 2 MP3"
+#define AUD3_LEN 20
+#define AUD_HAS3 1
+#else
+#if MACONDO_SOUND_WAV
+#define AUD1 "WAV SOURCE / TARGET CONVERSION"
+#define AUD1_LEN 30
+#else
+#define AUD1 "M8T SOURCE / TONE SYNTHESIS"
+#define AUD1_LEN 27
+#endif
+#define AUD2 "SPACE PLAYS EFFECT"
+#define AUD2_LEN 18
+#define AUD3 ""
+#define AUD3_LEN 0
+#define AUD_HAS3 0
+#endif
+#elif MACO_UI_W >= 160
+#if AUDIO_BOTH_COMPRESSED
+#define AUD1 "AUTO OGG/MP3"
+#define AUD1_LEN 12
+#define AUD2 "SPC:OGG ENT:MP3"
+#define AUD2_LEN 15
+#define AUD3 "1:OGG 2:MP3"
+#define AUD3_LEN 11
+#define AUD_HAS3 1
+#else
+#if MACONDO_SOUND_WAV
+#define AUD1 "WAV SOURCE"
+#define AUD1_LEN 10
+#else
+#define AUD1 "M8T TONE"
+#define AUD1_LEN 8
+#endif
+#define AUD2 "SPC:PLAY SFX"
+#define AUD2_LEN 12
+#define AUD3 ""
+#define AUD3_LEN 0
+#define AUD_HAS3 0
+#endif
+#elif MACO_UI_W >= 96
+#if AUDIO_BOTH_COMPRESSED
+#define AUD1 "OGG/MP3"
+#define AUD1_LEN 7
+#define AUD2 "SPC/ENT SFX"
+#define AUD2_LEN 11
+#define AUD3 "1:OGG 2:MP3"
+#define AUD3_LEN 11
+#define AUD_HAS3 1
+#else
+#if MACONDO_SOUND_WAV
+#define AUD1 "WAV SOURCE"
+#define AUD1_LEN 10
+#else
+#define AUD1 "M8T TONE"
+#define AUD1_LEN 8
+#endif
+#define AUD2 "SPC:PLAY FX"
+#define AUD2_LEN 11
+#define AUD3 ""
+#define AUD3_LEN 0
+#define AUD_HAS3 0
+#endif
+#else
+#define AUD1 "AUD"
+#define AUD1_LEN 3
+#if AUDIO_BOTH_COMPRESSED
+#define AUD2 "OGG"
+#elif MACONDO_SOUND_WAV
+#define AUD2 "WAV"
+#else
+#define AUD2 "M8T"
+#endif
+#define AUD2_LEN 3
+#define AUD3 ""
+#define AUD3_LEN 0
+#define AUD_HAS3 0
+#endif
+#define AUD1_X ((MACO_UI_W - AUD1_LEN * MACO_UI_CHAR_W) / 2)
+#define AUD2_X ((MACO_UI_W - AUD2_LEN * MACO_UI_CHAR_W) / 2)
+#define AUD3_X ((MACO_UI_W - AUD3_LEN * MACO_UI_CHAR_W) / 2)
+#define AUD_FMT_X ((MACO_UI_W - MACO_UI_CHAR_W) / 2)
 #endif
 
 // A 60 Hz timer automatically alternates the compressed formats, making the
@@ -46,9 +161,16 @@ ENTITY AudioTest {
         if (key_pressed(BUTTON_START)) {
             play_sound(2);
         }
-        draw_text("AUTO OGG / MP3 EVERY 2 SECONDS", 8, 24);
-        draw_text("SPACE OGG SFX  ENTER MP3 SFX", 8, 40);
-        draw_text("FORMAT 1 OGG / 2 MP3", 8, 56);
+#if MACO_UI_W <= 64
+        draw_text(AUD1, AUD1_X, MACO_UI_HUD_Y0);
+        draw_text(AUD2, AUD2_X, MACO_UI_HUD_Y1);
+        draw_var(format, AUD_FMT_X, MACO_UI_HUD_Y2);
+#else
+        draw_text(AUD1, AUD1_X, AUDIO_L1_Y);
+        draw_text(AUD2, AUD2_X, AUDIO_L2_Y);
+        draw_text(AUD3, AUD3_X, AUDIO_L3_Y);
+        draw_var(format, AUD_FMT_X, AUDIO_FMT_Y);
+#endif
 #else
         if (tick == 120) {
             play_sound(1);
@@ -57,14 +179,19 @@ ENTITY AudioTest {
         if (key_pressed(BUTTON_A)) {
             play_sound(1);
         }
-#if MACONDO_SOUND_WAV
-        draw_text("WAV SOURCE / TARGET CONVERSION", 8, 24);
+#if MACO_UI_W <= 64
+        draw_text(AUD1, AUD1_X, MACO_UI_HUD_Y0);
+        draw_text(AUD2, AUD2_X, MACO_UI_HUD_Y1);
+        draw_var(format, AUD_FMT_X, MACO_UI_HUD_Y2);
 #else
-        draw_text("M8T SOURCE / TONE SYNTHESIS", 8, 24);
+        draw_text(AUD1, AUD1_X, AUDIO_L1_Y);
+        draw_text(AUD2, AUD2_X, AUDIO_L2_Y);
+#if AUD_HAS3
+        draw_text(AUD3, AUD3_X, AUDIO_L3_Y);
 #endif
-        draw_text("SPACE PLAYS EFFECT", 8, 40);
+        draw_var(format, AUD_FMT_X, AUDIO_FMT_Y);
 #endif
-        draw_var(format, 8, 80);
+#endif
     }
 }
 

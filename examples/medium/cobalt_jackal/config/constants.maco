@@ -52,33 +52,23 @@
 // ---------------------------------------------------------------------------
 // Target viewport and fixed vertical camera offset
 // ---------------------------------------------------------------------------
+// Script viewport comes from the shared responsive macros; CAM_Y keeps the
+// per-platform camera crop used by the Tiled maps.
+#define VIEW_W MACO_UI_W
+#define VIEW_H MACO_UI_H
 #if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG
-#define VIEW_W 160
-#define VIEW_H 144
 #define CAM_Y 96
 #elif MACONDO_NGPC
-#define VIEW_W 160
-#define VIEW_H 152
 #define CAM_Y 88
 #elif MACONDO_GBA
-#define VIEW_W 240
-#define VIEW_H 160
 #define CAM_Y 80
 #elif MACONDO_SMS
-#define VIEW_W 256
-#define VIEW_H 192
 #define CAM_Y 48
 #elif MACONDO_PCE
-#define VIEW_W 256
-#define VIEW_H 224
 #define CAM_Y 16
 #elif MACONDO_GENESIS
-#define VIEW_W 320
-#define VIEW_H 224
 #define CAM_Y 16
 #else
-#define VIEW_W 320
-#define VIEW_H 240
 #define CAM_Y 0
 #endif
 
@@ -196,6 +186,41 @@
 #define RUNNER_LIMIT 3
 #endif
 
-// HUD and end-screen coordinates are layout literals inside
-// player_render_layer() (player.maco), selected with #if VIEW_W <= 176.
-// End-screen text is centred with (VIEW_W - text_px) / 2 at (VIEW_H/2).
+// Responsive HUD layout derived from the actual viewport.  Compact screens
+// use short labels and end screens centre each string with MACO_UI_CHAR_W.
+#if MACO_UI_W < 12 * MACO_UI_CHAR_W || MACO_UI_H < 48
+#define CJ_ULTRA_UI 1
+#define CJ_HUD_SHORT_LABELS 0
+#define HUD_LIVES_X 0
+#define HUD_LIVES_VX MACO_UI_CHAR_W
+#elif MACO_UI_W < 20 * MACO_UI_CHAR_W
+#define CJ_ULTRA_UI 0
+#define CJ_HUD_SHORT_LABELS 1
+#define HUD_LIVES_X MACO_UI_SAFE_X
+#define HUD_LIVES_VX (HUD_LIVES_X + MACO_UI_CHAR_W)
+#define HUD_SCORE_X (MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W)
+#define HUD_SCORE_VX (HUD_SCORE_X + MACO_UI_CHAR_W)
+#define HUD_WEAPON_X (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define HUD_WEAPON_VX (HUD_WEAPON_X + MACO_UI_CHAR_W)
+#elif MACO_UI_COMPACT
+#define CJ_ULTRA_UI 0
+#define CJ_HUD_SHORT_LABELS 0
+#define HUD_LIVES_X MACO_UI_SAFE_X
+#define HUD_LIVES_VX (HUD_LIVES_X + 2 * MACO_UI_CHAR_W)
+#define HUD_SCORE_X (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#define HUD_SCORE_VX (HUD_SCORE_X + 2 * MACO_UI_CHAR_W)
+#define HUD_WEAPON_X (MACO_UI_SAFE_X + 13 * MACO_UI_CHAR_W)
+#define HUD_WEAPON_VX (HUD_WEAPON_X + 2 * MACO_UI_CHAR_W)
+#else
+#define CJ_ULTRA_UI 0
+#define CJ_HUD_SHORT_LABELS 0
+#define HUD_LIVES_X MACO_UI_SAFE_X
+#define HUD_LIVES_VX (HUD_LIVES_X + 5 * MACO_UI_CHAR_W)
+#define HUD_SCORE_X (MACO_UI_SAFE_X + 7 * MACO_UI_CHAR_W)
+#define HUD_SCORE_VX (HUD_SCORE_X + 5 * MACO_UI_CHAR_W)
+#define HUD_WEAPON_X (MACO_UI_SAFE_X + 19 * MACO_UI_CHAR_W)
+#define HUD_WEAPON_VX (HUD_WEAPON_X + 6 * MACO_UI_CHAR_W)
+#endif
+// End-screen rows: two text lines bracketing the vertical centre.
+#define CJ_END_TITLE_Y (MACO_UI_HALF_H - MACO_UI_HUD_STEP)
+#define CJ_END_PROMPT_Y (MACO_UI_HALF_H + MACO_UI_HUD_STEP)

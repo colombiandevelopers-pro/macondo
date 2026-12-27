@@ -30,11 +30,11 @@ FUNCTION draw_chess() {
             }
             if (view_piece > 0) {
                 view_graph = (CHESS_WHITE_PAWN - 1) + view_piece;
-                draw_sprite(view_graph, 20 + view_col * 24, 36 + view_row * 24);
+                draw_sprite(view_graph, CHESS_BOARD_X + view_col * CHESS_CELL, CHESS_BOARD_Y + view_row * CHESS_CELL);
             }
             if (view_piece < 0) {
                 view_graph = (CHESS_BLACK_PAWN - 1) - view_piece;
-                draw_sprite(view_graph, 20 + view_col * 24, 36 + view_row * 24);
+                draw_sprite(view_graph, CHESS_BOARD_X + view_col * CHESS_CELL, CHESS_BOARD_Y + view_row * CHESS_CELL);
             }
             view_col += 1;
         }
@@ -47,7 +47,7 @@ FUNCTION draw_chess() {
             view_graph = CHESS_MOVE_VALID;
         }
     }
-    draw_sprite(view_graph, 20 + cursor_x * 24, 36 + cursor_y * 24);
+    draw_sprite(view_graph, CHESS_BOARD_X + cursor_x * CHESS_CELL, CHESS_BOARD_Y + cursor_y * CHESS_CELL);
 }
 
 ENTITY BoardView {

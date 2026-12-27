@@ -380,7 +380,7 @@ FUNCTION grid_update_and_draw() {
                 if (tmp_t == UNIT_MAGE) {
                     tmp_spr = SPR_MAGE;
                 }
-                draw_sprite(tmp_spr, tmp_x, tmp_y);
+                draw_sprite_world(tmp_spr, tmp_x, tmp_y);
 #endif
                 if (game_state == STATE_PLAYING) {
                     if ((frame_tick % 2) == 0) {

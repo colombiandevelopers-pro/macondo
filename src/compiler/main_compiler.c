@@ -359,7 +359,7 @@ int main(int argc, char** argv) {
                         ((port == PCODE_PORT_TI99 || port == PCODE_PORT_ASTROCADE ||
                           port == PCODE_PORT_LOOPY || port == PCODE_PORT_CHANNELF ||
                           port == PCODE_PORT_ODYSSEY2) && !ends_with(output, ".bin")) ||
-                        (port == PCODE_PORT_XBOX360 && !ends_with(output, ".xex")) ||
+                        (port == PCODE_PORT_XBOX360 && !ends_with(output, ".xex") && !ends_with(output, ".iso")) ||
                         (port == PCODE_PORT_PC88 && !ends_with(output, ".d88")) ||
                         (port == PCODE_PORT_FMTOWNS && !ends_with(output, ".iso")) ||
                         (port == PCODE_PORT_CDI && !ends_with(output, ".cue")) ||
@@ -367,7 +367,7 @@ int main(int argc, char** argv) {
                         (port == PCODE_PORT_COCO && !ends_with(output, ".ccc")) ||
                         (port == PCODE_PORT_X68000 && !ends_with(output, ".xdf")) ||
                         (port == PCODE_PORT_AMIGA && !ends_with(output, ".adf")) ||
-                        (port == PCODE_PORT_PS3 && !ends_with(output, ".self")) ||
+                        (port == PCODE_PORT_PS3 && !ends_with(output, ".self") && !ends_with(output, ".pkg")) ||
                         (port == PCODE_PORT_NGAGE && !ends_with(output, ".sis")) ||
                         (port == PCODE_PORT_VITA && !ends_with(output, ".vpk")) ||
                         (port == PCODE_PORT_VB && !ends_with(output, ".vb")) ||
@@ -425,7 +425,7 @@ int main(int argc, char** argv) {
                                 (port == PCODE_PORT_TI99 || port == PCODE_PORT_ASTROCADE ||
                                  port == PCODE_PORT_LOOPY || port == PCODE_PORT_CHANNELF ||
                                  port == PCODE_PORT_ODYSSEY2) ? ".bin" :
-                                port == PCODE_PORT_XBOX360 ? ".xex" :
+                                port == PCODE_PORT_XBOX360 ? ".xex or .iso" :
                                 port == PCODE_PORT_PC88 ? ".d88" :
                                 port == PCODE_PORT_FMTOWNS ? ".iso" :
                                 port == PCODE_PORT_CDI ? ".cue" :
@@ -433,7 +433,7 @@ int main(int argc, char** argv) {
                                 port == PCODE_PORT_COCO ? ".ccc" :
                                 port == PCODE_PORT_X68000 ? ".xdf" :
                                 port == PCODE_PORT_AMIGA ? ".adf" :
-                                port == PCODE_PORT_PS3 ? ".self" :
+                                port == PCODE_PORT_PS3 ? ".self or .pkg" :
                                 port == PCODE_PORT_NGAGE ? ".sis" :
                                 port == PCODE_PORT_VITA ? ".vpk" :
                                 port == PCODE_PORT_VB ? ".vb" :

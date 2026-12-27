@@ -30,7 +30,7 @@ if (reset_scene == 1) {
 direction = menu_axis(left, right);
 physics_step(direction, impulse);
 contacts = physics_metric(0, 0);
-draw_text("ARROWS MOVE/IMPULSE  DOWN RESET", 8, 4);
-draw_text("SPACE MENU", 8, 20);
-draw_var(contacts, 160, 20);
-draw_text("______________________________________", 8, 205);
+draw_text("ARROWS MOVE/IMPULSE  DOWN RESET", (MACO_UI_W - 31 * MACO_UI_CHAR_W) / 2, MACO_UI_HUD_Y0 + MACO_UI_MARGIN_Y / 2);
+draw_text("SPACE MENU", MACO_UI_SAFE_X, MACO_UI_HUD_Y1 + MACO_UI_MARGIN_Y / 2);
+draw_var(contacts, MACO_UI_CENTER_X, MACO_UI_HUD_Y1 + MACO_UI_MARGIN_Y / 2);
+draw_text("______________________________________", (MACO_UI_W - 38 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y - MACO_UI_HUD_STEP);

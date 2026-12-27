@@ -15,6 +15,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -193,7 +194,7 @@ PORT_NOTES = {
     "3do": "Phase 5 Native AOT (3DO ARM60/Portfolio); trapexit 3do-devkit in .toolchain/3do-devkit (Norcroft ARM C, armlink, modbin, 3dt) builds a signed OperaFS .iso with 320x240 15-bit RGB video, sprites, tilemap, text, control pad input and square.dsp/mixer2x2 audio. Requires user-supplied 3DO BIOS in Opera; validated in opera.",
     "ti99": "Phase 5 Native AOT (TMS9900 + TMS9918A); 16 KiB paged cartridge (.bin) built with TMS9900 GCC 4.4 in .toolchain/tms9900-gcc/tigcc: Graphics II 256x192 quantized tilemaps, 16x16 hardware sprites, font text and SN94624 tone audio. Run in MAME ti99_4a with 32 KiB RAM upgrade and user-supplied ti99_4a.zip; validated.",
     "astrocade": "Phase 5 Native AOT (Z80); 256 KiB banked cartridge (.bin) with 160x102 2bpp bitmap, 4-colour sprites/text, Tiled maps, banked assets, Bally tone audio and Blue Ram 32K expansion. Run in MAME with -exp blue_ram_32k -cart game.bin and user-supplied Astrocade BIOS.",
-    "loopy": "Phase 5 Native AOT (Hitachi SH7021 big-endian); 2 MiB cartridge ROM (.bin, 16-bit word byte-swapped for MAME's raw casloopy slot) with 256x224 8bpp bitmap VRAM, 8-bit palette sprites/text, DMA map rows and double-buffered VDP pages. D-pad/Start/A input via raw gamepad registers; MAME 0.280 has no emulated Loopy sound (audio stub). Run in MAME with -cart game.bin and user-supplied casloopy.zip BIOS.",
+    "loopy": "Phase 5 Native AOT (Hitachi SH7021 big-endian); 2 MiB cartridge ROM (.bin, 16-bit word byte-swapped for MAME's raw casloopy slot) with 256x224 8bpp bitmap VRAM, 8-bit palette sprites/text, DMA map rows and double-buffered VDP pages. D-pad/Start/A input via raw gamepad registers; .m8t tone assets play through the uPD937 MIDI synth over SCI1. MAME has no emulated Loopy sound (use LoopyMSE/CLoopy/Gloopy with the sound BIOS or real hardware to hear it); run in MAME with -cart game.bin and user-supplied casloopy.zip BIOS.",
     "channelf": "Phase 5 Native AOT (Fairchild F8); static zero-stack direct-asm backend assembles P-code to .f8 with naken_asm into an 8 KiB padded cartridge ROM (.bin), 128x64 hardware-rendered sprites/text/continuous tone audio; validated in FreeChaF with user-supplied Channel F BIOS.",
     "odyssey2": "Phase 5 Native AOT (Intel 8048 + 8244 VDC); static zero-stack direct-asm backend assembles P-code to .8048 with naken_asm into a 3 KiB flat cartridge ROM (.bin), 160x200 VDC sprites/text/continuous audio; validated in O2EM with user-supplied o2rom.bin BIOS.",
     "xbox360": "Phase 4 Native AOT (Xenon PowerPC, open-source xsdk in .toolchain/xsdk-gcc + .toolchain/xsdk); bootable XISO disc image (.iso) packing default.xex + xbox360.mac with 320x240 RGB565 canvas, 1280x720 display/VdSwap fallback, controller input and 48 kHz xsdk audio (also accepts .xex). Validated in Xenia Edge libretro.",
@@ -246,6 +247,38 @@ PORT_NOTES = {
 def port_label(port: str) -> str:
     label = f"{port_base_label(port)} ({port_family_tag(port)})"
     return label + (" (experimental)" if port in EXPERIMENTAL_PORTS else "")
+
+
+def _search_fold(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", str(text).casefold())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+_PORT_SEARCH_ALIASES = {
+    "gb": "game boy",
+    "gba": "game boy advance",
+    "nes": "nintendo entertainment system",
+    "snes": "super nintendo",
+    "ps1": "playstation",
+    "pce": "turbografx",
+    "genesis": "mega drive",
+    "ngpc": "neo geo pocket",
+}
+
+
+def console_matches_query(query: str, port: str, label: str | None = None) -> bool:
+    """True when every word of *query* appears in the console label or port id.
+
+    Diacritics and case are ignored so "pokemon", "CASIO loopy" or "game boy"
+    all work and a multi-word query narrows the list without needing exact text.
+    """
+    tokens = _search_fold(query).split()
+    if not tokens:
+        return True
+    shown = label if label is not None else port_label(port)
+    alias = _PORT_SEARCH_ALIASES.get(port, "")
+    haystack = _search_fold(f"{shown} {port} {alias}")
+    return all(token in haystack for token in tokens)
 
 
 def atomic_write(path: Path, data: bytes) -> None:
@@ -943,6 +976,12 @@ def _retroarch_command(settings: dict, port: str, rom: Path,
             raise ValueError(f"Geolith requires {neo}. Re-export the Neo Geo project to generate it.")
     if not rom.is_file():
         raise ValueError(f"The exported file does not exist: {rom}")
+    if port == "ps3" and rom.suffix.lower() == ".pkg":
+        # RPCS3's libretro core cannot boot a .pkg directly; use the companion
+        # .self written next to it by the PS3 exporter.
+        companion = rom.with_suffix(".self")
+        if companion.is_file():
+            rom = companion
     if port == "xbox":
         rom = _xbox_disc(core.name, rom)
     if port == "msdos" and core.name.lower().startswith("dosbox_pure") and not _is_dos_8_3_exe(rom.name):

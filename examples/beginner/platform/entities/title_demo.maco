@@ -16,10 +16,10 @@ ENTITY DemoPlayer {
                 x -= 2;
                 flip = 1;
             }
-            if (x > 132) {
+            if (x > PLATFORM_DEMO_MAX_X) {
                 v0 = -1;
             }
-            if (x < 32) {
+            if (x < PLATFORM_DEMO_MIN_X) {
                 v0 = 1;
             }
             v1 += 1;
@@ -53,10 +53,10 @@ ENTITY DemoEnemy {
                 x -= 2;
                 flip = 1;
             }
-            if (x > 420) {
+            if (x > PLATFORM_DEMO_MAX_X) {
                 v0 = -1;
             }
-            if (x < 168) {
+            if (x < PLATFORM_DEMO_MIN_X) {
                 v0 = 1;
             }
             v1 += 1;

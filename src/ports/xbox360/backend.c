@@ -326,10 +326,13 @@ uint8_t console_input_poll(void)
     if (input.gamepad.thumb_lx > 0x4000) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
     if (input.gamepad.thumb_ly > 0x4000) keys |= (uint8_t)(1u << HAL_KEY_UP);
     if (input.gamepad.thumb_ly < -0x4000) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (buttons & (INPUT_GAMEPAD_A | INPUT_GAMEPAD_B | INPUT_GAMEPAD_X | INPUT_GAMEPAD_Y))
+    if (buttons & (INPUT_GAMEPAD_A | INPUT_GAMEPAD_Y))
         keys |= (uint8_t)(1u << HAL_KEY_FIRE);
+    if (buttons & (INPUT_GAMEPAD_B | INPUT_GAMEPAD_LEFT_SHOULDER))
+        keys |= (uint8_t)(1u << HAL_KEY_ESC);
+    if (buttons & (INPUT_GAMEPAD_X | INPUT_GAMEPAD_BACK))
+        keys |= (uint8_t)(1u << HAL_KEY_SELECT);
     if (buttons & INPUT_GAMEPAD_START) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
-    if (buttons & INPUT_GAMEPAD_BACK) keys |= (uint8_t)(1u << HAL_KEY_ESC);
     return keys;
 }
 

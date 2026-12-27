@@ -9,12 +9,12 @@ repository.  The cartridge is a 2 MiB native AOT image built by
 ``build_phase5_ports.py`` for MAME's raw ``casloopy`` slot (16-bit word
 byte-swapped on disk).
 
-MAME 0.280's ``casloopy`` driver has a 256x224 VDP raster display and no
+MAME's ``casloopy`` driver has a 256x224 VDP raster display and no
 emulated sound (``MACHINE_NO_SOUND``), so this runner captures real video
 frames through the Lua ioport/video APIs but only reports that audio is not
 exposed by the driver.  Input is injected through the live gamepad registers
-(:CONTROLLER_0 Start/A and :CONTROLLER_1 D-pad).  The cleanest frame of each
-capture window is selected by white-pixel count.
+(:CONTROLLER_0 Start/A/B/C and :CONTROLLER_1 D-pad).  The cleanest frame of
+each capture window is selected by white-pixel count.
 """
 from __future__ import annotations
 
@@ -42,6 +42,8 @@ KEYS = {
     'LEFT': (':CONTROLLER_1', 4),
     'RIGHT': (':CONTROLLER_1', 8),
     'FIRE': (':CONTROLLER_0', 256),   # button A
+    'B': (':CONTROLLER_0', 2048),     # button B
+    'C': (':CONTROLLER_0', 1024),     # button C
     'ENTER': (':CONTROLLER_0', 2),    # Start
 }
 
@@ -195,6 +197,8 @@ def _make_lua(presses, captures, raw_dir: Path) -> str:
         'bind("LEFT", ":CONTROLLER_1", 4)',
         'bind("RIGHT", ":CONTROLLER_1", 8)',
         'bind("FIRE", ":CONTROLLER_0", 256)',
+        'bind("B", ":CONTROLLER_0", 2048)',
+        'bind("C", ":CONTROLLER_0", 1024)',
         'bind("ENTER", ":CONTROLLER_0", 2)',
         'local function setkey(name, value)',
         '  local field = fields[name]',
@@ -204,7 +208,15 @@ def _make_lua(presses, captures, raw_dir: Path) -> str:
     ]
     for key, start, end in presses:
         lines.append(f'  {{key={_lua_string(key)}, s={start}, e={end}}},')
-    lines += ['}', 'local captures = {']
+    lines += [
+        '}',
+        'local press_map = {}',
+        'for _, pr in ipairs(presses) do',
+        '  press_map[pr.key] = press_map[pr.key] or {}',
+        '  table.insert(press_map[pr.key], pr)',
+        'end',
+        'local captures = {',
+    ]
     for name, start, end in captures:
         lines.append(f'  {{name={_lua_string(name)}, s={start}, e={end}}},')
     lines += [
@@ -213,11 +225,14 @@ def _make_lua(presses, captures, raw_dir: Path) -> str:
         'local frame = 0',
         'emu.register_frame_done(function()',
         '  frame = frame + 1',
-        '  for _, pr in ipairs(presses) do',
-        '    local want = (frame >= pr.s and frame <= pr.e) and 1 or 0',
-        '    if state[pr.key] ~= want then',
-        '      state[pr.key] = want',
-        '      setkey(pr.key, want)',
+        '  for key, list in pairs(press_map) do',
+        '    local want = 0',
+        '    for _, pr in ipairs(list) do',
+        '      if frame >= pr.s and frame <= pr.e then want = 1; break end',
+        '    end',
+        '    if state[key] ~= want then',
+        '      state[key] = want',
+        '      setkey(key, want)',
         '    end',
         '  end',
         '  local capture = false',

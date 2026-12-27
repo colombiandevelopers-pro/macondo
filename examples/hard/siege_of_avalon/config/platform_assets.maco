@@ -147,8 +147,13 @@
 #define SFX_SELECT          49
 
 // Platform budgets and rendering helpers
-#define SOA_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32) || MACONDO_PLUS4)
+#define SOA_COMPACT     (MACO_MAP_OVERLAY || MACONDO_GBA || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32) || MACONDO_PLUS4 || MACO_UI_COMPACT)
 #define SOA_HAS_OVERLAY (MACO_MAP_OVERLAY || MACONDO_GBA)
+#define SOA_UI_COMPACT  MACO_UI_COMPACT
+#define SOA_UI_TINY     MACO_UI_TINY
+// Text grid always matches the shared viewport macros (SNES uses 10px cells).
+#define TXT_COL_W       MACO_UI_CHAR_W
+#define TXT_ROW_H       MACO_UI_CHAR_H
 #if MACONDO_SNES
     // SNES: unscaled 1:1 Tiled background (cell = 16 screen px). Sprites and
     // text use the VM's 4/5 x 14/15 scaling, so script-space cells are 20 px
@@ -169,8 +174,6 @@
     #define IS_COMPACT_HUD  0
     #define ENEMY_SPAWN_X   180
     #define PROJ_MAX_X      330
-    #define TXT_COL_W       16
-    #define TXT_ROW_H       14
 #elif MACONDO_GB
     // GB: 8 entities max; defenders/UI/lawnmowers live in the tile overlay.
     #define SPR_OFF         8
@@ -189,10 +192,11 @@
     #define IS_COMPACT_HUD  1
     #define ENEMY_SPAWN_X   152
     #define PROJ_MAX_X      172
-    #define TXT_COL_W       16
-    #define TXT_ROW_H       14
-#elif SOA_COMPACT && !MACONDO_GB && !MACONDO_NES
-    // Compact 8-bit / GBA targets: 8 entities / 59 array cells.
+#elif (SOA_COMPACT || MACO_UI_COMPACT) && !MACONDO_GB && !MACONDO_NES
+    // Compact frame/pointer targets (8-bit, GBA and any narrow/short viewport
+    // such as Casio Loopy 256x224 or Genesis 320x224): 8 entities / 59 cells
+    // with the 8x8 HUD. World-space sprites use draw_sprite_world(), so the
+    // Tiled camera crop is applied automatically by the AOT runtime.
     #define SPR_OFF         8
     #define SPR_CENTER_ADJ  0
     #define BOARD_X0        16
@@ -213,8 +217,6 @@
     #define IS_COMPACT_HUD  1
     #define ENEMY_SPAWN_X   152
     #define PROJ_MAX_X      172
-    #define TXT_COL_W       8
-    #define TXT_ROW_H       8
 #elif MACONDO_NES
     // NES: 8 entities maximum (same overlay budget as GB/NGPC) on a 256x240
     // screen; the shared 40x15 Tiled map is shown 1:1 with 16px lawn cells.
@@ -234,8 +236,6 @@
     #define IS_COMPACT_HUD  1
     #define ENEMY_SPAWN_X   152
     #define PROJ_MAX_X      244
-    #define TXT_COL_W       8
-    #define TXT_ROW_H       8
 #else
     // Desktop: 320x240 runtime map built from the shared Tiled layout/tileset.
     #define SPR_OFF         8
@@ -254,9 +254,63 @@
     #define IS_COMPACT_HUD  0
     #define ENEMY_SPAWN_X   152
     #define PROJ_MAX_X      300
-    #define TXT_COL_W       16
-    #define TXT_ROW_H       14
 #endif
+
+// ---------------------------------------------------------------------------
+// Responsive UI anchors (shared MACO_UI_* viewport macros).
+// ---------------------------------------------------------------------------
+// Compact HUD rows: stats on row 0, packet/status on row 1.
+#define SOA_CMP_G_X         MACO_UI_SAFE_X
+#define SOA_CMP_G_V         (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+#define SOA_CMP_W_X         (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#define SOA_CMP_W_V         (SOA_CMP_W_X + MACO_UI_CHAR_W)
+#define SOA_CMP_W_SL        (SOA_CMP_W_X + 2 * MACO_UI_CHAR_W)
+#define SOA_CMP_W_TOT       (SOA_CMP_W_X + 3 * MACO_UI_CHAR_W)
+#define SOA_CMP_L_X         (MACO_UI_SAFE_RIGHT - 3 * MACO_UI_CHAR_W)
+#define SOA_CMP_L_V         (MACO_UI_SAFE_RIGHT - MACO_UI_CHAR_W)
+// Roomy HUD rows: three rows above the board on SNES/Desktop.
+#define SOA_ROOM_ROW0       MACO_UI_HUD_Y1
+#define SOA_ROOM_ROW1       (SOA_ROOM_ROW0 + MACO_UI_HUD_STEP)
+#define SOA_ROOM_ROW2       (SOA_ROOM_ROW1 + MACO_UI_HUD_STEP)
+#define SOA_ROOM_COL1       (MACO_UI_SAFE_X + MACO_UI_SAFE_W / 3)
+#define SOA_ROOM_COL2       (MACO_UI_SAFE_X + (MACO_UI_SAFE_W * 2) / 3)
+#define SOA_ROOM_VAL1       (MACO_UI_SAFE_X + 5 * MACO_UI_CHAR_W)
+#define SOA_ROOM_VAL2       (SOA_ROOM_COL1 + 6 * MACO_UI_CHAR_W)
+#define SOA_ROOM_VAL3       (SOA_ROOM_COL2 + 5 * MACO_UI_CHAR_W)
+#define SOA_ROOM_SLASH      (SOA_ROOM_COL2 + 6 * MACO_UI_CHAR_W)
+#define SOA_ROOM_TOT        (SOA_ROOM_COL2 + 7 * MACO_UI_CHAR_W)
+// Centered title / menu / message rows.
+#define SOA_TITLE_Y         (MACO_UI_CONTENT_CENTER_Y - 3 * MACO_UI_HUD_STEP)
+#define SOA_SUBTITLE_Y      (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
+#define SOA_PROMPT_ROW_Y    (MACO_UI_CONTENT_CENTER_Y + 2 * MACO_UI_HUD_STEP)
+#define SOA_SELECT_HDR_Y    (MACO_UI_CONTENT_CENTER_Y - 3 * MACO_UI_HUD_STEP)
+#define SOA_SELECT_OPT_Y    (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
+#define SOA_INTRO_HDR_Y     (MACO_UI_CONTENT_CENTER_Y - 2 * MACO_UI_HUD_STEP)
+#define SOA_INTRO_READY_Y   (MACO_UI_CONTENT_CENTER_Y + 2 * MACO_UI_HUD_STEP)
+#if MACO_UI_H < 96
+// Short 64px views (PocketMini): four rows fit inside the screen.
+#define SOA_HELP_Y          (MACO_UI_CONTENT_CENTER_Y + 2 * MACO_UI_HUD_STEP)
+#define SOA_SELECT_PROMPT_Y (MACO_UI_CONTENT_CENTER_Y + 2 * MACO_UI_HUD_STEP)
+#define SOA_MSG_Y0          (MACO_UI_CONTENT_CENTER_Y - 4 * MACO_UI_HUD_STEP)
+#define SOA_MSG_Y1          (MACO_UI_CONTENT_CENTER_Y - 2 * MACO_UI_HUD_STEP)
+#define SOA_MSG_Y2          MACO_UI_CONTENT_CENTER_Y
+#define SOA_MSG_Y3          (MACO_UI_CONTENT_CENTER_Y + 2 * MACO_UI_HUD_STEP)
+#else
+#define SOA_HELP_Y          (MACO_UI_CONTENT_CENTER_Y + 3 * MACO_UI_HUD_STEP)
+#define SOA_SELECT_PROMPT_Y (MACO_UI_CONTENT_CENTER_Y + 3 * MACO_UI_HUD_STEP)
+#define SOA_MSG_Y0          (MACO_UI_CONTENT_CENTER_Y - 2 * MACO_UI_HUD_STEP)
+#define SOA_MSG_Y1          MACO_UI_CONTENT_CENTER_Y
+#define SOA_MSG_Y2          (MACO_UI_CONTENT_CENTER_Y + 2 * MACO_UI_HUD_STEP)
+#define SOA_MSG_Y3          (MACO_UI_CONTENT_CENTER_Y + 4 * MACO_UI_HUD_STEP)
+#endif
+// Selection list columns (room for "1:FOREST LOCKED" = 15 cells).
+#define SOA_SELECT_X        ((MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2)
+#define SOA_LOCK_X          (SOA_SELECT_X + 9 * MACO_UI_CHAR_W)
+#define SOA_CURSOR_X        (SOA_SELECT_X - 2 * MACO_UI_CHAR_W)
+// Stage intro header: "STAGE n NAME" formatted around the viewport center.
+#define SOA_INTRO_STAGE_X   ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+#define SOA_INTRO_NUM_X     (SOA_INTRO_STAGE_X + 6 * MACO_UI_CHAR_W)
+#define SOA_INTRO_NAME_X    (SOA_INTRO_STAGE_X + 8 * MACO_UI_CHAR_W)
 
 // ONE unified resource declaration set shared by ALL platforms.
 ASSET tile   TILE_STAGE          "assets/shared/stage_tiles.png";

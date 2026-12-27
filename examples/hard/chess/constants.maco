@@ -63,3 +63,88 @@
 #define CHESS_QUOTE_10 61
 #define CHESS_PORTRAIT_PLAYER_HAPPY 62
 #define CHESS_QUOTE_PLAYER 63
+
+
+// ---------------------------------------------------------------------------
+// Responsive UI / board anchors derived from MACO_UI_* (responsive_ui.maco).
+// The 8x8 board keeps its logic coordinates and 24px cell system; only its
+// screen origin, center-aligned text rows and side panels adapt to the view.
+// ---------------------------------------------------------------------------
+#define CHESS_CHAR_W        MACO_UI_CHAR_W
+#define CHESS_CHAR_H        MACO_UI_CHAR_H
+#define CHESS_STEP          MACO_UI_HUD_STEP
+#define CHESS_CELL          24
+#define CHESS_BOARD_SIZE    (8 * CHESS_CELL)
+
+// Horizontal board/panel layout: preserve the 320x240 board + right panel on
+// wide targets, otherwise center the board and keep panels in the safe area.
+#if MACO_UI_W >= 320
+    #define CHESS_BOARD_X   (MACO_UI_CENTER_X - 140)
+    #define CHESS_PANEL_X   (MACO_UI_CENTER_X + 50)
+#elif MACO_UI_W >= 192 + 2 * MACO_UI_MARGIN_X
+    #define CHESS_BOARD_X   ((MACO_UI_W - 192) / 2)
+    #define CHESS_PANEL_X   MACO_UI_SAFE_X
+#else
+    #define CHESS_BOARD_X   MACO_UI_SAFE_X
+    #define CHESS_PANEL_X   MACO_UI_SAFE_X
+#endif
+#if MACO_UI_H >= 192 + 2 * MACO_UI_MARGIN_Y
+    #define CHESS_BOARD_Y   (MACO_UI_CENTER_Y - 84)
+#else
+    #define CHESS_BOARD_Y   MACO_UI_SAFE_Y
+#endif
+#define CHESS_PANEL_W       (MACO_UI_SAFE_RIGHT - CHESS_PANEL_X)
+
+// Centered menu block (L0..L7) plus bottom action prompt.
+#define CHESS_BLOCK_Y       (MACO_UI_CONTENT_CENTER_Y - 4 * CHESS_STEP)
+#define CHESS_L0            CHESS_BLOCK_Y
+#define CHESS_L1            (CHESS_BLOCK_Y + 1 * CHESS_STEP)
+#define CHESS_L2            (CHESS_BLOCK_Y + 2 * CHESS_STEP)
+#define CHESS_L3            (CHESS_BLOCK_Y + 3 * CHESS_STEP)
+#define CHESS_L4            (CHESS_BLOCK_Y + 4 * CHESS_STEP)
+#define CHESS_L5            (CHESS_BLOCK_Y + 5 * CHESS_STEP)
+#define CHESS_L6            (CHESS_BLOCK_Y + 6 * CHESS_STEP)
+#define CHESS_L7            (CHESS_BLOCK_Y + 7 * CHESS_STEP)
+#define CHESS_PROMPT_Y      MACO_UI_PROMPT_Y
+
+// Wide dynamic text fields stay centered as a block and clamp to safe margin.
+#if MACO_UI_W >= 20 * CHESS_CHAR_W
+    #define CHESS_WIDE_X    ((MACO_UI_W - 20 * CHESS_CHAR_W) / 2)
+#else
+    #define CHESS_WIDE_X    MACO_UI_SAFE_X
+#endif
+#if MACO_UI_W >= 16 * CHESS_CHAR_W
+    #define CHESS_MODE_X    ((MACO_UI_W - 16 * CHESS_CHAR_W) / 2)
+    #define CHESS_LEVEL_X   ((MACO_UI_W - 8 * CHESS_CHAR_W) / 2)
+#else
+    #define CHESS_MODE_X    MACO_UI_SAFE_X
+    #define CHESS_LEVEL_X   MACO_UI_SAFE_X
+#endif
+
+// Status side-panel rows.
+#define CHESS_PANEL_TITLE_Y MACO_UI_CONTENT_Y
+#define CHESS_PANEL_SIDE_Y  (MACO_UI_CONTENT_Y + CHESS_STEP)
+#define CHESS_PANEL_MENU_Y  (MACO_UI_H - 3 * CHESS_STEP)
+#define CHESS_PANEL_FIRE_Y  (CHESS_PANEL_MENU_Y - CHESS_STEP)
+#define CHESS_PANEL_THINK_Y (CHESS_PANEL_FIRE_Y - CHESS_STEP)
+
+// Game-over / victory screens.
+#define CHESS_RESULT_Y      (MACO_UI_CENTER_Y - 2 * CHESS_STEP)
+#define CHESS_RESULT_SUB_Y  (CHESS_RESULT_Y + CHESS_STEP)
+#define CHESS_CHAMP_TITLE_Y MACO_UI_CONTENT_Y
+#define CHESS_PORTRAIT_Y    (MACO_UI_CENTER_Y - 12)
+#define CHESS_PORTRAIT_CX   MACO_UI_CENTER_X
+#define CHESS_QUOTE_Y       (MACO_UI_CENTER_Y + 54)
+#define CHESS_RESULT_QUOTE_Y (MACO_UI_CENTER_Y + 45)
+#if MACO_UI_W >= 320
+    #define CHESS_PORTRAIT_X (MACO_UI_CENTER_X + 95)
+#else
+    #define CHESS_PORTRAIT_X (MACO_UI_SAFE_RIGHT - 64)
+#endif
+
+// Tournament standings rows.
+#define CHESS_STAND_TITLE_Y MACO_UI_CONTENT_Y
+#define CHESS_STAND_Y0      (MACO_UI_CONTENT_CENTER_Y - 3 * CHESS_STEP)
+#define CHESS_STAND_Y1      (CHESS_STAND_Y0 + 2 * CHESS_STEP)
+#define CHESS_STAND_Y2      (CHESS_STAND_Y0 + 4 * CHESS_STEP)
+#define CHESS_STAND_Y3      (CHESS_STAND_Y0 + 6 * CHESS_STEP)

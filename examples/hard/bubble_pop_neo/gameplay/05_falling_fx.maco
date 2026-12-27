@@ -32,7 +32,7 @@ ENTITY FallingBubble {
     }
 }
 
-#if BPN_COMPACT
+#if BPN_TILE_COMPACT
 // Single glowing trajectory dot ahead of the cannon arrow on GB, NGPC & GBA.
 ENTITY AimDot {
     ON_CREATE {

@@ -23,6 +23,104 @@
 #define SFX_GEM 30
 #define MUSIC_THEME 31
 
+// Responsive HUD / title / game-over layout derived from MACO_UI_*.
+#if MACO_UI_COLS >= 13
+#define P8_TITLE_TEXT "PLATFORM 8BIT"
+#define P8_TITLE_X ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 12
+// Keep the full ROM marker on 12-column displays, anchored at the edge.
+#define P8_TITLE_TEXT "PLATFORM 8BIT"
+#define P8_TITLE_X MACO_UI_HUD_X
+#elif MACO_UI_COLS >= 8
+#define P8_TITLE_TEXT "PLATFORM"
+#define P8_TITLE_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define P8_TITLE_TEXT "PLAT"
+#define P8_TITLE_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if MACO_UI_COLS >= 11
+#define P8_START_TEXT "PRESS START"
+#define P8_START_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 5
+#define P8_START_TEXT "START"
+#define P8_START_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define P8_START_TEXT "GO"
+#define P8_START_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if MACO_UI_COLS >= 9
+#define P8_OVER_TEXT "GAME OVER"
+#define P8_OVER_X ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#else
+#define P8_OVER_TEXT "OVER"
+#define P8_OVER_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#endif
+
+// Title high-score pair, centered on roomier grids and packed on 4-6 cols.
+#if MACO_UI_COLS >= 12
+#define P8_HI_LABEL_TEXT "HI"
+#define P8_HI_LABEL_X (MACO_UI_CENTER_X - 3 * MACO_UI_CHAR_W)
+#define P8_HI_VALUE_X (MACO_UI_CENTER_X + MACO_UI_CHAR_W)
+#else
+#define P8_HI_LABEL_TEXT "HI"
+#define P8_HI_LABEL_X MACO_UI_HUD_X
+#define P8_HI_VALUE_X (2 * MACO_UI_CHAR_W)
+#endif
+
+// In-game HUD: full labels on 28+ columns, single-letter labels otherwise.
+#if MACO_UI_COLS >= 28
+#define P8_SCORE_LABEL "SCORE"
+#define P8_HI_HUD_LABEL "HI"
+#define P8_HUD_SCORE_LABEL_X MACO_UI_SAFE_X
+#define P8_HUD_SCORE_VAL_X (MACO_UI_SAFE_X + 6 * MACO_UI_CHAR_W)
+#define P8_HUD_HI_LABEL_X MACO_UI_CENTER_X
+#define P8_HUD_HI_VAL_X (MACO_UI_CENTER_X + 3 * MACO_UI_CHAR_W)
+#elif MACO_UI_COLS >= 8
+#define P8_SCORE_LABEL "S"
+#define P8_HI_HUD_LABEL "H"
+#define P8_HUD_SCORE_LABEL_X MACO_UI_SAFE_X
+#define P8_HUD_SCORE_VAL_X (MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W)
+#define P8_HUD_HI_LABEL_X MACO_UI_CENTER_X
+#define P8_HUD_HI_VAL_X (MACO_UI_CENTER_X + 2 * MACO_UI_CHAR_W)
+#else
+#define P8_SCORE_LABEL "S"
+#define P8_HI_HUD_LABEL "H"
+#define P8_HUD_SCORE_LABEL_X MACO_UI_HUD_X
+#define P8_HUD_SCORE_VAL_X MACO_UI_CHAR_W
+#define P8_HUD_HI_LABEL_X (2 * MACO_UI_CHAR_W)
+#define P8_HUD_HI_VAL_X (3 * MACO_UI_CHAR_W)
+#endif
+
+// Title / game-over rows; 4-row views pack into the HUD rows.
+#if MACO_UI_ROWS >= 8
+#define P8_TITLE_Y (MACO_UI_CONTENT_CENTER_Y - 3 * MACO_UI_HUD_STEP)
+#define P8_HISCORE_Y (P8_TITLE_Y + 2 * MACO_UI_HUD_STEP)
+#define P8_START_Y (P8_TITLE_Y + 4 * MACO_UI_HUD_STEP)
+#define P8_OVER_Y (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
+#define P8_OVER_PROMPT_Y (MACO_UI_CONTENT_CENTER_Y + MACO_UI_HUD_STEP)
+#else
+#define P8_TITLE_Y MACO_UI_ROW0
+#define P8_HISCORE_Y MACO_UI_ROW1
+#define P8_START_Y MACO_UI_ROW2
+#define P8_OVER_Y MACO_UI_ROW0
+#define P8_OVER_PROMPT_Y MACO_UI_ROW1
+#endif
+
+// Title-screen actors.
+#if MACO_UI_H >= 128
+#define P8_DEMO_ACTOR_Y (MACO_UI_H - 40)
+#elif MACO_UI_H >= 64
+#define P8_DEMO_ACTOR_Y (MACO_UI_H - 24)
+#else
+#define P8_DEMO_ACTOR_Y (MACO_UI_H / 2)
+#endif
+#define P8_DEMO_MIN_X MACO_UI_SAFE_X
+#define P8_DEMO_MAX_X (MACO_UI_SAFE_RIGHT - MACO_UI_SPRITE)
+#define P8_DEMO_HERO_X (MACO_UI_W / 8)
+#define P8_DEMO_BLOB_X ((MACO_UI_W * 3) / 8)
+
 int score = 0;
 int game_state = 0;
 int high_score = 0;
@@ -227,52 +325,16 @@ ENTITY Controller {
     ON_CREATE {
         v0 = 0;
         v1 = 0;
-#if MACONDO_POCKSTAT
-        spawn(DemoHero, 10, 200);
-        spawn(DemoBlob, 24, 200);
-#elif MACONDO_VMU
-        spawn(DemoHero, 12, 200);
-        spawn(DemoBlob, 36, 200);
-#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
-        spawn(DemoHero, 28, 200);
-        spawn(DemoBlob, 72, 200);
-#else
-        spawn(DemoHero, 40, 200);
-        spawn(DemoBlob, 120, 200);
-#endif
+        spawn(DemoHero, P8_DEMO_HERO_X, P8_DEMO_ACTOR_Y);
+        spawn(DemoBlob, P8_DEMO_BLOB_X, P8_DEMO_ACTOR_Y);
     }
 
     ON_UPDATE {
         if (game_state == 0) {
-#if MACONDO_POCKSTAT
-            draw_text("PLATFORM", 0, 0);
-            draw_text("HI", 0, 26);
-            draw_var(high_score, 12, 26);
-#elif MACONDO_VMU
-            draw_text("PLATFORM", 8, 0);
-            draw_text("HI", 8, 26);
-            draw_var(high_score, 20, 26);
-#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
-            draw_text("PLATFORM 8BIT", 8, 8);
-            draw_text("PRESS START", 16, 24);
-            draw_text("HI", 24, 40);
-            draw_var(high_score, 42, 40);
-#elif MACONDO_COCO
-            draw_text("PLATFORM 8BIT", 28, 48);
-            draw_text("PRESS START", 36, 88);
-            draw_text("HI", 56, 72);
-            draw_var(high_score, 76, 72);
-#elif MACONDO_ASTROCADE
-            draw_text("PLATFORM 8BIT", 56, 48);
-            draw_text("PRESS START", 72, 88);
-            draw_text("HI", 96, 72);
-            draw_var(high_score, 144, 72);
-#else
-            draw_text("PLATFORM 8BIT", 56, 48);
-            draw_text("PRESS START", 72, 96);
-            draw_text("HI", 96, 128);
-            draw_var(high_score, 144, 128);
-#endif
+            draw_text(P8_TITLE_TEXT, P8_TITLE_X, P8_TITLE_Y);
+            draw_text(P8_START_TEXT, P8_START_X, P8_START_Y);
+            draw_text(P8_HI_LABEL_TEXT, P8_HI_LABEL_X, P8_HISCORE_Y);
+            draw_var(high_score, P8_HI_VALUE_X, P8_HISCORE_Y);
             if (key_pressed(BUTTON_START)) {
                 clear_scene();
                 load_resource(tiled, MAP_LEVEL_2);
@@ -299,42 +361,10 @@ ENTITY Controller {
         }
 
         if (game_state == 1) {
-#if MACONDO_POCKSTAT
-            draw_text("S", 0, 0);
-            draw_var(score, 4, 0);
-            draw_text("H", 17, 0);
-            draw_var(high_score, 21, 0);
-#elif MACONDO_VMU
-            draw_text("S", 0, 0);
-            draw_var(score, 4, 0);
-            draw_text("HI", 24, 0);
-            draw_var(high_score, 32, 0);
-#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
-            draw_text("SCORE", 2, 0);
-            draw_var(score, 32, 0);
-            draw_text("HI", 56, 0);
-            draw_var(high_score, 70, 0);
-#elif MACONDO_COCO
-            draw_text("SCORE", 4, 4);
-            draw_var(score, 48, 4);
-            draw_text("HI", 100, 4);
-            draw_var(high_score, 120, 4);
-#elif MACONDO_ASTROCADE
-            draw_text("SCORE", 8, 4);
-            draw_var(score, 96, 4);
-            draw_text("HI", 120, 4);
-            draw_var(high_score, 144, 4);
-#elif MACONDO_UZEBOX
-            draw_text("SCORE", 8, 8);
-            draw_var(score, 56, 8);
-            draw_text("HI", 136, 8);
-            draw_var(high_score, 160, 8);
-#else
-            draw_text("SCORE", 8, 4);
-            draw_var(score, 96, 4);
-            draw_text("HI", 176, 4);
-            draw_var(high_score, 224, 4);
-#endif
+            draw_text(P8_SCORE_LABEL, P8_HUD_SCORE_LABEL_X, MACO_UI_HUD_Y0);
+            draw_var(score, P8_HUD_SCORE_VAL_X, MACO_UI_HUD_Y0);
+            draw_text(P8_HI_HUD_LABEL, P8_HUD_HI_LABEL_X, MACO_UI_HUD_Y0);
+            draw_var(high_score, P8_HUD_HI_VAL_X, MACO_UI_HUD_Y0);
             if (v1 > 0) {
                 v1 -= 1;
             }
@@ -344,26 +374,8 @@ ENTITY Controller {
         }
 
         if (game_state == 2) {
-#if MACONDO_POCKSTAT
-            draw_text("GAME", 8, 4);
-            draw_text("OVER", 8, 10);
-            draw_text("START", 6, 22);
-#elif MACONDO_VMU
-            draw_text("GAME OVER", 6, 6);
-            draw_text("START", 14, 20);
-#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
-            draw_text("GAME OVER", 20, 16);
-            draw_text("PRESS START", 16, 32);
-#elif MACONDO_COCO
-            draw_text("GAME OVER", 44, 80);
-            draw_text("PRESS START", 36, 112);
-#elif MACONDO_ASTROCADE
-            draw_text("GAME OVER", 88, 80);
-            draw_text("PRESS START", 72, 88);
-#else
-            draw_text("GAME OVER", 88, 80);
-            draw_text("PRESS START", 72, 128);
-#endif
+            draw_text(P8_OVER_TEXT, P8_OVER_X, P8_OVER_Y);
+            draw_text(P8_START_TEXT, P8_START_X, P8_OVER_PROMPT_Y);
             if (v0 == 0) {
                 clear_scene();
 #if P8_BG_PARALLAX
@@ -404,19 +416,8 @@ ENTITY Controller {
 #if P8_BG_PARALLAX
                 call(draw_sky);
 #endif
-#if MACONDO_POCKSTAT
-                spawn(DemoHero, 10, 200);
-                spawn(DemoBlob, 24, 200);
-#elif MACONDO_VMU
-                spawn(DemoHero, 12, 200);
-                spawn(DemoBlob, 36, 200);
-#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
-                spawn(DemoHero, 28, 200);
-                spawn(DemoBlob, 72, 200);
-#else
-                spawn(DemoHero, 40, 200);
-                spawn(DemoBlob, 120, 200);
-#endif
+                spawn(DemoHero, P8_DEMO_HERO_X, P8_DEMO_ACTOR_Y);
+                spawn(DemoBlob, P8_DEMO_BLOB_X, P8_DEMO_ACTOR_Y);
                 game_state = 0;
                 game_initialized = 0;
                 v1 = 0;
@@ -442,35 +443,12 @@ ENTITY DemoHero {
                 x -= 1;
                 flip = 1;
             }
-#if MACONDO_POCKSTAT
-            if (x > 24) {
+            if (x > P8_DEMO_MAX_X) {
                 v0 = -1;
             }
-            if (x < 8) {
+            if (x < P8_DEMO_MIN_X) {
                 v0 = 1;
             }
-#elif MACONDO_VMU
-            if (x > 40) {
-                v0 = -1;
-            }
-            if (x < 8) {
-                v0 = 1;
-            }
-#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
-            if (x > 76) {
-                v0 = -1;
-            }
-            if (x < 20) {
-                v0 = 1;
-            }
-#else
-            if (x > 140) {
-                v0 = -1;
-            }
-            if (x < 24) {
-                v0 = 1;
-            }
-#endif
             v1 += 1;
             if (v1 > 11) {
                 v1 = 0;
@@ -501,35 +479,12 @@ ENTITY DemoBlob {
                 x -= 1;
                 flip = 1;
             }
-#if MACONDO_POCKSTAT
-            if (x > 24) {
+            if (x > P8_DEMO_MAX_X) {
                 v0 = -1;
             }
-            if (x < 8) {
+            if (x < P8_DEMO_MIN_X) {
                 v0 = 1;
             }
-#elif MACONDO_VMU
-            if (x > 40) {
-                v0 = -1;
-            }
-            if (x < 8) {
-                v0 = 1;
-            }
-#elif MACONDO_POKEMINI || MACONDO_ARDUBOY
-            if (x > 76) {
-                v0 = -1;
-            }
-            if (x < 20) {
-                v0 = 1;
-            }
-#else
-            if (x > 144) {
-                v0 = -1;
-            }
-            if (x < 20) {
-                v0 = 1;
-            }
-#endif
             v1 += 1;
             if (v1 > 15) {
                 v1 = 0;

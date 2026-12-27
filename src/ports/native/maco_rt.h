@@ -92,6 +92,9 @@
 #ifndef MACO_ENABLE_RESOURCES
 #define MACO_ENABLE_RESOURCES 1
 #endif
+#ifndef MACO_ENABLE_WORLD_SPRITES
+#define MACO_ENABLE_WORLD_SPRITES 0
+#endif
 
 /* Scripted tilemaps. Full mode keeps a writable 40x15 RAM grid; overlay mode
    edits a preloaded Tiled map through a small sparse patch table. */
@@ -102,8 +105,12 @@
 #define MACO_MAP_OVERLAY 0
 #endif
 #if MACO_SCRIPT_MAP
+#ifndef MACO_SCRIPT_MAP_W
 #define MACO_SCRIPT_MAP_W 40
+#endif
+#ifndef MACO_SCRIPT_MAP_H
 #define MACO_SCRIPT_MAP_H 15
+#endif
 extern uint8_t maco_script_map_active;
 extern uint8_t maco_script_map_cells[MACO_SCRIPT_MAP_W * MACO_SCRIPT_MAP_H];
 extern uint8_t maco_script_map_solid[MACO_SCRIPT_MAP_W * MACO_SCRIPT_MAP_H];
@@ -269,6 +276,7 @@ uint8_t maco_key_pressed(uint8_t key);
 void maco_draw_text(MACO_TEXT text, int16_t x, int16_t y);
 void maco_draw_int(int16_t value, int16_t x, int16_t y);
 void maco_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip);
+void maco_draw_sprite_world(uint8_t graph, int16_t x, int16_t y, uint8_t flip);
 void maco_play_sound(uint8_t id);
 void maco_play_music(uint8_t id);
 void maco_stop_music(void);
@@ -313,7 +321,7 @@ void maco_native_frame(void);
    already inside maco_array_cells and needs only the unsigned bound check.
    The runtime keeps the callable functions for other translation units. */
 extern uint8_t maco_script_sprites;
-#ifdef MACO_DIRECT_SPRITE
+#if defined(MACO_DIRECT_SPRITE) && !MACO_ENABLE_WORLD_SPRITES
 #define maco_draw_sprite(graph, x, y, flip) do { \
     if (maco_script_sprites < 255) maco_script_sprites++; \
     plat_draw_sprite((uint8_t)(graph), (x), (y), (uint8_t)(flip)); \

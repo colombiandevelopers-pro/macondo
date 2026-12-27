@@ -14,5 +14,5 @@ if (screen == 3) {
         // Spawn dots first so the physical bodies appear in front of them.
         #include "spawn_bodies.maco"
     }
-    draw_text("PIVOT / PIN / SPRING", 8, 36);
+    draw_text("PIVOT / PIN / SPRING", (MACO_UI_W - 20 * MACO_UI_CHAR_W) / 2, MACO_UI_ROW2 + MACO_UI_MARGIN_Y / 2);
 }

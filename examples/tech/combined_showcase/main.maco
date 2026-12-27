@@ -2,6 +2,28 @@
 // audio capability together in one portable script.
 // Every call is guarded with #if MACONDO_HAS_* so the exact same source builds
 // cleanly on desktop and on consoles with partial or no hardware support.
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+#define SHOW_TITLE_Y   MACO_UI_TITLE_Y
+#define SHOW_PROMPT_Y  MACO_UI_SUBTITLE_Y
+#define SHOW_ROW0      MACO_UI_CONTENT_Y
+#define SHOW_ROW1      (SHOW_ROW0 + MACO_UI_HUD_STEP)
+#define SHOW_ROW2      (SHOW_ROW0 + 2 * MACO_UI_HUD_STEP)
+#define SHOW_ROW3      (SHOW_ROW0 + 3 * MACO_UI_HUD_STEP)
+#define SHOW_ROW4      (SHOW_ROW0 + 4 * MACO_UI_HUD_STEP)
+#define SHOW_LABEL_X   MACO_UI_SAFE_X
+#if MACO_UI_COMPACT
+#define SHOW_VAL_X     (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#else
+#define SHOW_VAL_X     (MACO_UI_SAFE_X + 5 * MACO_UI_CHAR_W)
+#endif
+#if MACO_UI_W > 96
+#define SHOW_STAR_X    (MACO_UI_W - 44)
+#else
+#define SHOW_STAR_X    MACO_UI_SAFE_X
+#endif
 
 #define SPR_SHIP 1
 #define SPR_DRONE 2
@@ -48,10 +70,15 @@ int dy = 0;
 
 ENTITY Showcase {
     ON_CREATE {
-        cx = MACONDO_SCREEN_W / 2;
-        cy = MACONDO_SCREEN_H * 8 / 15;
-        min_x = 24;
-        max_x = MACONDO_SCREEN_W - 24;
+        cx = MACO_UI_HALF_W;
+        cy = MACO_UI_H * 8 / 15;
+#if MACO_UI_W >= 64
+        min_x = MACO_UI_SAFE_X + 16;
+        max_x = MACO_UI_SAFE_RIGHT - 16;
+#else
+        min_x = MACO_UI_SAFE_X;
+        max_x = MACO_UI_SAFE_RIGHT;
+#endif
         max_dx = cx - min_x;
         if (max_dx < 1) {
             max_dx = 1;
@@ -117,7 +144,7 @@ ENTITY Showcase {
             }
 #if MACONDO_HAS_WINDOW
             if (window_on == 1) {
-                set_window(MACONDO_SCREEN_W / 6, MACONDO_SCREEN_H / 7, MACONDO_SCREEN_W * 5 / 6, MACONDO_SCREEN_H * 6 / 7);
+                set_window(MACO_UI_W / 6, MACO_UI_H / 7, MACO_UI_W * 5 / 6, MACO_UI_H * 6 / 7);
             } else {
                 set_window(0, 0, 0, 0);
             }
@@ -177,7 +204,7 @@ ENTITY Showcase {
         set_layer_scroll(2, scroll_x / 4, 0);
 #endif
 #if MACONDO_HAS_AFFINE_BG
-        set_layer_affine(0, scale, scale, angle, cx, MACONDO_SCREEN_H / 2);
+        set_layer_affine(0, scale, scale, angle, cx, MACO_UI_HALF_H);
 #endif
 #if MACONDO_HAS_MOSAIC
         set_mosaic(mosaic);
@@ -214,26 +241,49 @@ ENTITY Showcase {
         draw_sprite_ex(SPR_SHIP, x, y, 0, scale, scale, angle, 220);
         draw_sprite_ex(SPR_DRONE, x + dx, y + dy, 0, 85, 85, angle, 255);
         draw_sprite_ex(SPR_DRONE, x - dx, y - dy, 0, 85, 85, 360 - angle, 255);
-        draw_sprite_ex(SPR_STAR, MACONDO_SCREEN_W - 44, MACONDO_SCREEN_H / 3, 0, 130, 130, 360 - angle, 255);
+        draw_sprite_ex(SPR_STAR, SHOW_STAR_X, MACO_UI_H / 3, 0, 130, 130, 360 - angle, 255);
 #endif
 
-#if MACONDO_SCREEN_W < 240
-        draw_text("TECH: SHOWCASE", 8, 8);
-        draw_text("A:FX B:BL ST:WIN", 8, 22);
+#if MACO_UI_W <= 64
+        // PocketStation/VMU: 4 rows, abbreviated title and raw values.
+        draw_text("SHW", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(fx, MACO_UI_SAFE_X, MACO_UI_ROW1);
+        draw_var(blend_mode, MACO_UI_SAFE_X, MACO_UI_ROW2);
+        draw_var(reverb, MACO_UI_SAFE_X, MACO_UI_ROW3);
 #else
-        draw_text("TECH: COMBINED SHOWCASE", 8, 8);
-        draw_text("A:FX B:BLEND ST:WIN ARROWS", 8, 22);
+#if MACO_UI_COMPACT
+#if MACO_UI_W >= 160
+        draw_text("TECH: SHOWCASE", MACO_UI_SAFE_X, SHOW_TITLE_Y);
+        draw_text("A:FX B:BL ST:WN", MACO_UI_SAFE_X, SHOW_PROMPT_Y);
+#else
+        draw_text("TECH: SHOW", MACO_UI_SAFE_X, SHOW_TITLE_Y);
+        draw_text("A:FX B:BL", MACO_UI_SAFE_X, SHOW_PROMPT_Y);
 #endif
-        draw_text("FX:", 8, 42);
-        draw_var(fx, 48, 42);
-        draw_text("BL:", 8, 56);
-        draw_var(blend_mode, 48, 56);
-        draw_text("WIN:", 8, 70);
-        draw_var(window_on, 48, 70);
-        draw_text("PAN:", 8, 84);
-        draw_var(pan, 48, 84);
-        draw_text("REV:", 8, 98);
-        draw_var(reverb, 48, 98);
+        draw_text("FX:", SHOW_LABEL_X, SHOW_ROW0);
+        draw_var(fx, SHOW_VAL_X, SHOW_ROW0);
+        draw_text("BL:", SHOW_LABEL_X, SHOW_ROW1);
+        draw_var(blend_mode, SHOW_VAL_X, SHOW_ROW1);
+        draw_text("WN:", SHOW_LABEL_X, SHOW_ROW2);
+        draw_var(window_on, SHOW_VAL_X, SHOW_ROW2);
+        draw_text("PN:", SHOW_LABEL_X, SHOW_ROW3);
+        draw_var(pan, SHOW_VAL_X, SHOW_ROW3);
+        draw_text("RV:", SHOW_LABEL_X, SHOW_ROW4);
+        draw_var(reverb, SHOW_VAL_X, SHOW_ROW4);
+#else
+        draw_text("TECH: COMBINED SHOWCASE", MACO_UI_SAFE_X, SHOW_TITLE_Y);
+        draw_text("A:FX B:BLEND ST:WIN ARROWS", MACO_UI_SAFE_X, SHOW_PROMPT_Y);
+        draw_text("FX:", SHOW_LABEL_X, SHOW_ROW0);
+        draw_var(fx, SHOW_VAL_X, SHOW_ROW0);
+        draw_text("BL:", SHOW_LABEL_X, SHOW_ROW1);
+        draw_var(blend_mode, SHOW_VAL_X, SHOW_ROW1);
+        draw_text("WIN:", SHOW_LABEL_X, SHOW_ROW2);
+        draw_var(window_on, SHOW_VAL_X, SHOW_ROW2);
+        draw_text("PAN:", SHOW_LABEL_X, SHOW_ROW3);
+        draw_var(pan, SHOW_VAL_X, SHOW_ROW3);
+        draw_text("REV:", SHOW_LABEL_X, SHOW_ROW4);
+        draw_var(reverb, SHOW_VAL_X, SHOW_ROW4);
+#endif
+#endif
     }
 }
 
@@ -249,5 +299,8 @@ WORLD {
 #if MACONDO_HAS_AUDIO_PAN
     set_audio_pan(sound_handle, pan);
 #endif
-    spawn(Showcase, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H * 8 / 15);
+    spawn(Showcase, MACO_UI_HALF_W, MACO_UI_H * 8 / 15);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

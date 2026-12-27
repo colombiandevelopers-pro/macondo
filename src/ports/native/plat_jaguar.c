@@ -17,7 +17,14 @@ static uint16_t fade_alpha, fade_target, fade_frames, fade_left;
 static uint8_t fade_r, fade_g, fade_b;
 
 #define JAGUAR_MAP_CACHE_BLOCKS 24
-#define JAGUAR_MAP_BLOCK_COLS 10
+#ifndef MACO_LEVEL_BLOCK_COLS
+#define MACO_LEVEL_BLOCK_COLS 10
+#endif
+#ifndef MACO_LEVEL_MAP_WIDTH
+#define MACO_LEVEL_MAP_WIDTH 40
+#endif
+#define JAGUAR_MAP_BLOCK_COLS MACO_LEVEL_BLOCK_COLS
+#define JAGUAR_MAP_WIDTH MACO_LEVEL_MAP_WIDTH
 #define JAGUAR_MAP_BLOCK_ROWS 4
 typedef struct {
     uint32_t last_use;
@@ -84,8 +91,10 @@ static JaguarMapBlock *jaguar_map_block(uint8_t map, uint8_t block) {
 
 static void jaguar_draw_map(uint8_t level, int16_t scroll_x) {
     int scroll = scroll_x;
+    int max_scroll = JAGUAR_MAP_WIDTH * 16 - 320;
+    if (max_scroll < 0) max_scroll = 0;
     if (scroll < 0) scroll = 0;
-    if (scroll > 320) scroll = 320;
+    if (scroll > max_scroll) scroll = max_scroll;
     uint8_t safe_level = level < MACO_MAP_COUNT ? level : 0;
     uint8_t map = maco_level_map_ids[safe_level];
     int first_column = scroll / 64;
@@ -159,10 +168,10 @@ void plat_init(void) {
     console_audio_platform_init();
 }
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
-    if (x < 0 || x >= 640 || y >= 240) return 1;
+    if (x < 0 || x >= JAGUAR_MAP_WIDTH * 16 || y >= 240) return 1;
     if (y < 0) return 0;
     uint8_t safe_level = level < MACO_MAP_COUNT ? level : 0;
-    return maco_meta_solid[maco_maps[safe_level][(y >> 4) * 40 + (x >> 4)]];
+    return maco_meta_solid[maco_maps[safe_level][(y >> 4) * JAGUAR_MAP_WIDTH + (x >> 4)]];
 }
 void plat_begin_frame(void) { sprite_count = text_count = 0; }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
@@ -181,6 +190,7 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
     texts[text_count].x = x; texts[text_count++].y = y;
 }
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
+    if (tiled) maco_world_width = (int16_t)(JAGUAR_MAP_WIDTH * 16);
     console_video_begin();
     if (tiled) jaguar_draw_map(maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0, scroll_x);
     for (unsigned i = 0; i < sprite_count; i++)

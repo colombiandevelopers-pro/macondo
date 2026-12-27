@@ -1,6 +1,22 @@
 // Tech demo: Hardware blending / color math, mosaic transitions, and window
 // clipping / spotlight masks. Guarded with #if MACONDO_HAS_* flags and scaled
-// to MACONDO_SCREEN_W / MACONDO_SCREEN_H so it runs cleanly on handhelds too.
+// to the shared responsive viewport so it runs cleanly on handhelds too.
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+#define FX_TITLE_Y   MACO_UI_TITLE_Y
+#define FX_PROMPT_Y  MACO_UI_SUBTITLE_Y
+#define FX_ROW0      MACO_UI_CONTENT_Y
+#define FX_ROW1      (FX_ROW0 + MACO_UI_HUD_STEP)
+#define FX_ROW2      (FX_ROW0 + 2 * MACO_UI_HUD_STEP)
+#define FX_ROW3      (FX_ROW0 + 3 * MACO_UI_HUD_STEP)
+#define FX_LABEL_X   MACO_UI_SAFE_X
+#if MACO_UI_COMPACT
+#define FX_VAL_X     (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#else
+#define FX_VAL_X     (MACO_UI_SAFE_X + 7 * MACO_UI_CHAR_W)
+#endif
 
 #define SPR_FLAME 1
 #define SPR_BUBBLE 2
@@ -27,9 +43,9 @@ int spread = 0;
 
 ENTITY EffectsDemo {
     ON_CREATE {
-        cx = MACONDO_SCREEN_W / 2;
-        cy = MACONDO_SCREEN_H * 5 / 8;
-        spread = MACONDO_SCREEN_W / 7;
+        cx = MACO_UI_HALF_W;
+        cy = MACO_UI_H * 5 / 8;
+        spread = MACO_UI_W / 7;
         x = cx;
         y = cy;
 #if !MACONDO_HAS_SPRITE_EX
@@ -96,7 +112,7 @@ ENTITY EffectsDemo {
             if (window_on == 0) {
                 window_on = 1;
 #if MACONDO_HAS_WINDOW
-                set_window(MACONDO_SCREEN_W / 5, MACONDO_SCREEN_H / 5, MACONDO_SCREEN_W * 4 / 5, MACONDO_SCREEN_H * 4 / 5);
+                set_window(MACO_UI_W / 5, MACO_UI_H / 5, MACO_UI_W * 4 / 5, MACO_UI_H * 4 / 5);
 #endif
             } else {
                 window_on = 0;
@@ -135,35 +151,53 @@ ENTITY EffectsDemo {
         draw_sprite_ex(SPR_CRYSTAL, cx + spread, cy + bob, 0, 160, 160, 0, draw_alpha);
 #endif
 
-#if MACONDO_SCREEN_W < 240
-        draw_text("TECH: EFFECTS", 8, 8);
-        draw_text("A:BL B:WN L/R:MZ", 8, 22);
+#if MACO_UI_W <= 64
+        // PocketStation/VMU: 4 rows, abbreviated title and raw values.
+        draw_text("EFF", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(blend_mode, MACO_UI_SAFE_X, MACO_UI_ROW1);
+        draw_var(draw_alpha, MACO_UI_SAFE_X, MACO_UI_ROW2);
+        draw_var(mosaic, MACO_UI_SAFE_X, MACO_UI_ROW3);
 #else
-        draw_text("TECH: BLEND AND EFFECTS", 8, 8);
-        draw_text("A:BLEND B:WIN U/D:A L/R:MOS", 8, 22);
+#if MACO_UI_COMPACT
+        draw_text("TECH: FX", MACO_UI_SAFE_X, FX_TITLE_Y);
+        draw_text("A:BL B:WN", MACO_UI_SAFE_X, FX_PROMPT_Y);
+        draw_text("BL:", FX_LABEL_X, FX_ROW0);
+#else
+        draw_text("TECH: BLEND AND EFFECTS", MACO_UI_SAFE_X, FX_TITLE_Y);
+        draw_text("A:BLEND B:WIN U/D:A L/R:MOS", MACO_UI_SAFE_X, FX_PROMPT_Y);
+        draw_text("BLEND:", FX_LABEL_X, FX_ROW0);
 #endif
-        draw_text("BLEND:", 8, 42);
         if (blend_mode == BLEND_NONE) {
-            draw_text("NONE", 64, 42);
+            draw_text("NONE", FX_VAL_X, FX_ROW0);
         }
         if (blend_mode == BLEND_ALPHA) {
-            draw_text("ALPHA", 64, 42);
+            draw_text("ALPHA", FX_VAL_X, FX_ROW0);
         }
         if (blend_mode == BLEND_ADD) {
-            draw_text("ADD", 64, 42);
+            draw_text("ADD", FX_VAL_X, FX_ROW0);
         }
         if (blend_mode == BLEND_SUB) {
-            draw_text("SUB", 64, 42);
+            draw_text("SUB", FX_VAL_X, FX_ROW0);
         }
         if (blend_mode == BLEND_SHADOW) {
-            draw_text("SHADOW", 64, 42);
+            draw_text("SHADOW", FX_VAL_X, FX_ROW0);
         }
-        draw_text("ALPHA:", 8, 56);
-        draw_var(draw_alpha, 64, 56);
-        draw_text("MOSAIC:", 8, 70);
-        draw_var(mosaic, 64, 70);
-        draw_text("WIN:", 8, 84);
-        draw_var(window_on, 64, 84);
+#if MACO_UI_COMPACT
+        draw_text("AL:", FX_LABEL_X, FX_ROW1);
+        draw_var(draw_alpha, FX_VAL_X, FX_ROW1);
+        draw_text("MZ:", FX_LABEL_X, FX_ROW2);
+        draw_var(mosaic, FX_VAL_X, FX_ROW2);
+        draw_text("WN:", FX_LABEL_X, FX_ROW3);
+        draw_var(window_on, FX_VAL_X, FX_ROW3);
+#else
+        draw_text("ALPHA:", FX_LABEL_X, FX_ROW1);
+        draw_var(draw_alpha, FX_VAL_X, FX_ROW1);
+        draw_text("MOSAIC:", FX_LABEL_X, FX_ROW2);
+        draw_var(mosaic, FX_VAL_X, FX_ROW2);
+        draw_text("WIN:", FX_LABEL_X, FX_ROW3);
+        draw_var(window_on, FX_VAL_X, FX_ROW3);
+#endif
+#endif
     }
 }
 
@@ -174,5 +208,8 @@ WORLD {
 #if MACONDO_HAS_BLEND
     set_blend(BLEND_ALPHA, 180);
 #endif
-    spawn(EffectsDemo, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H * 5 / 8);
+    spawn(EffectsDemo, MACO_UI_HALF_W, MACO_UI_H * 5 / 8);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

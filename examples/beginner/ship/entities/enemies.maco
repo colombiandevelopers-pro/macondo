@@ -12,7 +12,7 @@ ENTITY Enemy {
             y += 2;
             if (y > ENEMY_BOTTOM) {
                 y = 10;
-                x = random(16, ENEMY_MAX_X);
+                x = random(ENEMY_RANDOM_MIN, ENEMY_RANDOM_MAX);
             }
         }
     }

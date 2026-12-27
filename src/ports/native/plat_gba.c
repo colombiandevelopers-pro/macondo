@@ -28,9 +28,10 @@ static void gba_load_level_tiles(uint8_t level) {
 }
 #endif
 #if MACO_SCRIPT_MAP || MACO_MAP_OVERLAY
-static uint8_t map_dirty[10];
+/* Up to 255 16px cells = 510 8px columns for streamed wide maps. */
+static uint8_t map_dirty[64];
 static void map_dirty_set(uint8_t col) {
-    if (col < 80) map_dirty[col >> 3] |= (uint8_t)(1u << (col & 7));
+    if (col < 512) map_dirty[col >> 3] |= (uint8_t)(1u << (col & 7));
 }
 void plat_map_dirty(uint8_t tx, uint8_t ty) {
     (void)ty;
@@ -38,7 +39,7 @@ void plat_map_dirty(uint8_t tx, uint8_t ty) {
     map_dirty_set((uint8_t)(tx * 2 + 1));
 }
 void plat_map_dirty_all(void) {
-    for (uint8_t i = 0; i < 10; i++) map_dirty[i] = 0xFF;
+    for (uint8_t i = 0; i < sizeof(map_dirty); i++) map_dirty[i] = 0xFF;
     loaded_level = 255;
 }
 #endif
@@ -121,6 +122,9 @@ void plat_init(void) {
     hud_had_text = 0;
 }
 static inline uint16_t gba_map_w(uint8_t level) {
+#if MACO_SCRIPT_MAP
+    if (maco_script_map_active) return maco_script_map_w;
+#endif
 #ifdef MACO_WIDE_MAPS
     return maco_map_widths[level < MACO_MAP_COUNT ? level : 0];
 #else
@@ -134,17 +138,17 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (y < 0) return 0;
 #if MACO_SCRIPT_MAP
     if (maco_script_map_active) {
-        int cell = (y >> 4) * 40 + (x >> 4);
+        int cell = (y >> 4) * (int)w + (x >> 4);
         if (maco_script_map_solid[cell] != 0xFF) return maco_script_map_solid[cell];
         return maco_meta_solid[maco_script_map_cells[cell]];
     }
 #endif
 #ifdef MACO_GBA_LEVEL_TILESETS
     if (level >= MACO_GBA_LEVEL_COUNT) level = 0;
-    return maco_level_meta_solid[level][maco_level_cells[level][(y >> 4) * 40 + (x >> 4)]];
+    return maco_level_meta_solid[level][maco_level_cells[level][(y >> 4) * (int)w + (x >> 4)]];
 #else
     if (level >= MACO_MAP_COUNT) level = 0;
-    return maco_meta_solid[maco_maps[level][(y >> 4) * w + (x >> 4)]];
+    return maco_meta_solid[maco_maps[level][(y >> 4) * (int)w + (x >> 4)]];
 #endif
 }
 void plat_begin_frame(void) {
@@ -167,8 +171,8 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     o->attr2 = maco_sprite_base[maco_sprite_slot[graph]] | ATTR2_PRIO(1);
 }
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
-    int col = x * 30 / 320, row = y * 20 / 240;
-    if (!text || row < 0 || row >= 20) return;
+    int col = x / 8, row = y / 8;
+    if (!text || y < 0 || row >= 20) return;
     hud_had_text = 1;
     hud_dirty = 1;
     while (*text && col < 30) {
@@ -197,16 +201,16 @@ static void column(int wc, uint8_t level) {
             unsigned meta;
 #if MACO_SCRIPT_MAP
             if (maco_script_map_active)
-                meta = maco_script_map_cells[(row >> 1) * 40 + (wc >> 1)];
+                meta = maco_script_map_cells[(row >> 1) * (unsigned)w + (wc >> 1)];
             else
 #endif
 #if MACO_MAP_OVERLAY
                 meta = (unsigned)maco_map_get((int16_t)(wc >> 1), (int16_t)(row >> 1));
 #else
 #ifdef MACO_GBA_LEVEL_TILESETS
-                meta = maco_level_cells[level < MACO_GBA_LEVEL_COUNT ? level : 0][(row >> 1) * 40 + (wc >> 1)];
+                meta = maco_level_cells[level < MACO_GBA_LEVEL_COUNT ? level : 0][(row >> 1) * (unsigned)w + (wc >> 1)];
 #else
-                meta = maco_maps[level < MACO_MAP_COUNT ? level : 0][(row >> 1) * w + (wc >> 1)];
+                meta = maco_maps[level < MACO_MAP_COUNT ? level : 0][(row >> 1) * (unsigned)w + (wc >> 1)];
 #endif
 #endif
 #ifdef MACO_GBA_LEVEL_TILESETS
@@ -221,10 +225,8 @@ static void column(int wc, uint8_t level) {
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t level = tiled ? maco_platform_level : 255;
     if (!tiled) scroll_x = 0;
-#ifdef MACO_WIDE_MAPS
     /* Let the core camera and actor clamps use the real map width. */
     if (level != 255) maco_world_width = (int16_t)(gba_map_w(level) << 4);
-#endif
     int first = scroll_x >> 3;
     while (REG_VCOUNT >= 160) {}
     while (REG_VCOUNT < 160) {}
@@ -237,12 +239,16 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     else if (first < loaded_col) column(first, level);
     loaded_level = level; loaded_col = first;
 #if MACO_SCRIPT_MAP || MACO_MAP_OVERLAY
-    for (unsigned c = 0; c < 80; c++) {
-        uint8_t mask = (uint8_t)(1u << (c & 7));
-        if (!(map_dirty[c >> 3] & mask)) continue;
-        if (level != 255 && c >= (unsigned)first && c < (unsigned)first + 31)
-            column((int)c, level);
-        map_dirty[c >> 3] &= (uint8_t)~mask;
+    {
+        unsigned dirty_cols = level != 255 ? (unsigned)gba_map_w(level) * 2u : 80u;
+        if (dirty_cols > 512u) dirty_cols = 512u;
+        for (unsigned c = 0; c < dirty_cols; c++) {
+            uint8_t mask = (uint8_t)(1u << (c & 7));
+            if (!(map_dirty[c >> 3] & mask)) continue;
+            if (level != 255 && c >= (unsigned)first && c < (unsigned)first + 31)
+                column((int)c, level);
+            map_dirty[c >> 3] &= (uint8_t)~mask;
+        }
     }
 #endif
     REG_BG0HOFS = scroll_x;

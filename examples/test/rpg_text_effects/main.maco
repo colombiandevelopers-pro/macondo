@@ -23,6 +23,279 @@
 #endif
 #define MUSIC_THEME 1
 
+// ---- Responsive UX derived from MACO_UI_* (examples/common/responsive_ui) ---
+// Text column tiers keep every label inside the viewport on tiny screens.
+#if MACO_UI_W <= 48
+#define RPG_MARGIN_X 0
+#else
+#define RPG_MARGIN_X MACO_UI_SAFE_X
+#endif
+#define RPG_CW MACO_UI_CHAR_W
+
+#if MACO_UI_H <= 40
+#define RPG_TITLE_Y 0
+#define RPG_CHOSEN_Y MACO_UI_LINE_H
+#define RPG_HINT_Y (2 * MACO_UI_LINE_H)
+#define RPG_PRESS_Y (3 * MACO_UI_LINE_H)
+#elif MACO_UI_H <= 80
+#define RPG_TITLE_Y 0
+#define RPG_CHOSEN_Y (3 * MACO_UI_LINE_H)
+#define RPG_HINT_Y (5 * MACO_UI_LINE_H)
+#define RPG_PRESS_Y (7 * MACO_UI_LINE_H)
+#else
+#define RPG_TITLE_Y MACO_UI_CONTENT_Y
+#define RPG_CHOSEN_Y MACO_UI_CONTENT_CENTER_Y
+#define RPG_HINT_Y (MACO_UI_PROMPT_Y - MACO_UI_LINE_H)
+#define RPG_PRESS_Y MACO_UI_PROMPT_Y
+#endif
+
+#if MACO_UI_H <= 40
+#define RPG_DLG_TITLE_Y 0
+#define RPG_DLG_LINE1_Y MACO_UI_LINE_H
+#define RPG_DLG_LINE2_Y (2 * MACO_UI_LINE_H)
+#else
+#define RPG_DLG_TITLE_Y (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
+#define RPG_DLG_LINE1_Y (RPG_DLG_TITLE_Y + MACO_UI_HUD_STEP)
+#define RPG_DLG_LINE2_Y (RPG_DLG_TITLE_Y + 2 * MACO_UI_HUD_STEP)
+#endif
+
+#define RPG_BATTLE_ROW0 MACO_UI_HUD_Y0
+#define RPG_BATTLE_ROW1 MACO_UI_HUD_Y1
+#define RPG_BATTLE_ROW2 MACO_UI_HUD_Y2
+
+#if MACO_UI_H <= 40
+#define RPG_VICTORY_Y 0
+#define RPG_VICTORY_STAT_Y MACO_UI_LINE_H
+#define RPG_VICTORY_STEP MACO_UI_LINE_H
+#elif MACO_UI_H <= 80
+#define RPG_VICTORY_Y 0
+#define RPG_VICTORY_STAT_Y (2 * MACO_UI_LINE_H)
+#define RPG_VICTORY_STEP MACO_UI_LINE_H
+#else
+#define RPG_VICTORY_Y (MACO_UI_CONTENT_Y + MACO_UI_HUD_STEP)
+#define RPG_VICTORY_STAT_Y (RPG_VICTORY_Y + 2 * MACO_UI_HUD_STEP)
+#define RPG_VICTORY_STEP MACO_UI_HUD_STEP
+#endif
+
+// Shared wording tiers (full desktop story, shorter console/tiny labels).
+#if MACO_UI_COLS >= 38
+#define RPG_DIALOG0 "THE OLD MAGE: A SLIME BLOCKS THE PATH.//PRESS ENTER TO LISTEN."
+#define RPG_DIALOG1 "MAGE: PRESS FIRE TO LOOSE AN ARROW.//ATAN2 GUIDES IT TOWARD THE SLIME."
+#define RPG_DIALOG2 "MAGE: THE RUNE READS 25.//TAKE IT AND CLAIM THE TOWER."
+#define RPG_L0A "THE OLD MAGE: A SLIME BLOCKS THE PATH."
+#define RPG_L0P "THE OLD MAGE:"
+#define RPG_L0B "PRESS ENTER TO LISTEN."
+#define RPG_L1A "MAGE: PRESS FIRE TO LOOSE AN ARROW."
+#define RPG_L1P "MAGE: PRESS FIRE"
+#define RPG_L1B "ATAN2 GUIDES IT TOWARD THE SLIME."
+#define RPG_L2A "MAGE: THE RUNE READS 25."
+#define RPG_L2P "MAGE: THE RUNE"
+#define RPG_L2B "TAKE IT AND CLAIM THE TOWER."
+#elif MACO_UI_COLS >= 28
+#define RPG_DIALOG0 "OLD MAGE: SLIME AHEAD.//PRESS ENTER TO LISTEN."
+#define RPG_DIALOG1 "MAGE: PRESS FIRE TO SHOOT.//ATAN2 AIMS AT THE SLIME."
+#define RPG_DIALOG2 "MAGE: THE RUNE IS 25.//TAKE IT, CLAIM THE TOWER."
+#define RPG_L0A "OLD MAGE: SLIME AHEAD."
+#define RPG_L0P "OLD MAGE:"
+#define RPG_L0B "PRESS ENTER TO LISTEN."
+#define RPG_L1A "MAGE: PRESS FIRE TO SHOOT."
+#define RPG_L1P "MAGE: FIRE"
+#define RPG_L1B "ATAN2 AIMS AT THE SLIME."
+#define RPG_L2A "MAGE: THE RUNE IS 25."
+#define RPG_L2P "MAGE: RUNE"
+#define RPG_L2B "TAKE IT, CLAIM THE TOWER."
+#elif MACO_UI_COLS >= 18
+#define RPG_DIALOG0 "MAGE: SLIME AHEAD.//PRESS ENTER."
+#define RPG_DIALOG1 "MAGE: PRESS FIRE.//AIM AT THE SLIME."
+#define RPG_DIALOG2 "RUNE READS 25.//CLAIM THE TOWER."
+#define RPG_L0A "MAGE: SLIME AHEAD."
+#define RPG_L0P "MAGE:"
+#define RPG_L0B "PRESS ENTER."
+#define RPG_L1A "MAGE: PRESS FIRE."
+#define RPG_L1P "MAGE:"
+#define RPG_L1B "AIM AT THE SLIME."
+#define RPG_L2A "RUNE READS 25."
+#define RPG_L2P "RUNE"
+#define RPG_L2B "CLAIM THE TOWER."
+#elif MACO_UI_COLS >= 10
+#define RPG_DIALOG0 "SLIME AHEAD//PRESS ENTER"
+#define RPG_DIALOG1 "PRESS FIRE//AIM SLIME"
+#define RPG_DIALOG2 "RUNE IS 25//TAKE RUNE"
+#define RPG_L0A "SLIME AHEAD"
+#define RPG_L0P "SLIME"
+#define RPG_L0B "PRESS ENTER"
+#define RPG_L1A "PRESS FIRE"
+#define RPG_L1P "FIRE"
+#define RPG_L1B "AIM SLIME"
+#define RPG_L2A "RUNE IS 25"
+#define RPG_L2P "RUNE"
+#define RPG_L2B "TAKE RUNE"
+#else
+#define RPG_DIALOG0 "SLIM//GO!"
+#define RPG_DIALOG1 "FIRE//AIM!"
+#define RPG_DIALOG2 "RUNE//25"
+#define RPG_L0A "SLIM"
+#define RPG_L0P "SL"
+#define RPG_L0B "GO!"
+#define RPG_L1A "FIRE"
+#define RPG_L1P "FI"
+#define RPG_L1B "AIM!"
+#define RPG_L2A "RUNE"
+#define RPG_L2P "RU"
+#define RPG_L2B "25"
+#endif
+
+#if MACO_UI_COLS >= 15
+#define RPG_TITLE "THE RUNE TOWER"
+#define RPG_TITLE_LEN 14
+#elif MACO_UI_COLS >= 11
+#define RPG_TITLE "RUNE TOWER"
+#define RPG_TITLE_LEN 10
+#else
+#define RPG_TITLE "RUNE"
+#define RPG_TITLE_LEN 4
+#endif
+#define RPG_TITLE_X ((MACO_UI_W - RPG_TITLE_LEN * RPG_CW) / 2)
+
+#if MACO_UI_COLS >= 18
+#define RPG_MENU_HINT "LEFT/RIGHT: MENU"
+#define RPG_MENU_HINT_LEN 16
+#elif MACO_UI_COLS >= 10
+#define RPG_MENU_HINT "L/R MENU"
+#define RPG_MENU_HINT_LEN 8
+#else
+#define RPG_MENU_HINT "L/R"
+#define RPG_MENU_HINT_LEN 3
+#endif
+#define RPG_MENU_HINT_X ((MACO_UI_W - RPG_MENU_HINT_LEN * RPG_CW) / 2)
+
+#if MACO_UI_COLS >= 12
+#define RPG_PRESS "PRESS ENTER"
+#define RPG_PRESS_LEN 11
+#define RPG_OPT0 "POTION"
+#define RPG_OPT1 "ETHER"
+#define RPG_OPT2 "RUN"
+#else
+#define RPG_PRESS "GO!"
+#define RPG_PRESS_LEN 3
+#define RPG_OPT0 "POT"
+#define RPG_OPT1 "ETH"
+#define RPG_OPT2 "RUN"
+#endif
+#define RPG_PRESS_X ((MACO_UI_W - RPG_PRESS_LEN * RPG_CW) / 2)
+
+#if MACO_UI_COLS >= 15
+#define RPG_CHOSEN_LABEL "CHOSEN"
+#define RPG_CHOSEN_X ((MACO_UI_W - 13 * RPG_CW) / 2)
+#define RPG_CHOSEN_VAL_X (RPG_CHOSEN_X + 7 * RPG_CW)
+#elif MACO_UI_COLS >= 12
+#define RPG_CHOSEN_LABEL "SEL:"
+#define RPG_CHOSEN_X ((MACO_UI_W - 11 * RPG_CW) / 2)
+#define RPG_CHOSEN_VAL_X (RPG_CHOSEN_X + 5 * RPG_CW)
+#elif MACO_UI_COLS >= 6
+#define RPG_CHOSEN_LABEL "S:"
+#define RPG_CHOSEN_X ((MACO_UI_W - 6 * RPG_CW) / 2)
+#define RPG_CHOSEN_VAL_X (RPG_CHOSEN_X + 3 * RPG_CW)
+#else
+#define RPG_CHOSEN_LABEL ""
+#define RPG_CHOSEN_X ((MACO_UI_W - 3 * RPG_CW) / 2)
+#define RPG_CHOSEN_VAL_X RPG_CHOSEN_X
+#endif
+
+#if MACO_UI_COLS >= 10
+#define RPG_DLG_HEADER "DIALOGUE"
+#define RPG_DLG_HEADER_LEN 8
+#else
+#define RPG_DLG_HEADER "TALK"
+#define RPG_DLG_HEADER_LEN 4
+#endif
+#define RPG_DLG_TITLE_X ((MACO_UI_W - RPG_DLG_HEADER_LEN * RPG_CW) / 2)
+
+#if MACO_UI_COLS >= 15
+#define RPG_HERO_LABEL "HERO"
+#define RPG_HERO_LEN 4
+#define RPG_SLIME_LABEL "SLIME"
+#define RPG_SLIME_LEN 5
+#elif MACO_UI_COLS >= 11
+#define RPG_HERO_LABEL "HERO"
+#define RPG_HERO_LEN 4
+#define RPG_SLIME_LABEL "FOE"
+#define RPG_SLIME_LEN 3
+#else
+#define RPG_HERO_LABEL "H"
+#define RPG_HERO_LEN 1
+#define RPG_SLIME_LABEL "S"
+#define RPG_SLIME_LEN 1
+#endif
+#define RPG_SLIME_X (MACO_UI_W - RPG_MARGIN_X - RPG_SLIME_LEN * RPG_CW)
+#define RPG_ENEMY_VAL_X (MACO_UI_W - RPG_MARGIN_X - 2 * RPG_CW)
+
+#if MACO_UI_COLS >= 10
+#define RPG_DIST_LABEL "DIST"
+#define RPG_DIST_VAL_X (RPG_MARGIN_X + 5 * RPG_CW)
+#else
+#define RPG_DIST_LABEL "D"
+#define RPG_DIST_VAL_X (RPG_MARGIN_X + RPG_CW)
+#endif
+
+#if MACO_UI_COLS >= 12
+#define RPG_BATTLE_HINT "FIRE: ARROW"
+#define RPG_BATTLE_HINT_LEN 11
+#else
+#define RPG_BATTLE_HINT "FIRE"
+#define RPG_BATTLE_HINT_LEN 4
+#endif
+#define RPG_BATTLE_HINT_X ((MACO_UI_W - RPG_BATTLE_HINT_LEN * RPG_CW) / 2)
+
+#if MACO_UI_COLS >= 10
+#define RPG_VICTORY_TEXT "VICTORY!"
+#define RPG_VICTORY_LEN 8
+#else
+#define RPG_VICTORY_TEXT "WIN!"
+#define RPG_VICTORY_LEN 4
+#endif
+#define RPG_VICTORY_X ((MACO_UI_W - RPG_VICTORY_LEN * RPG_CW) / 2)
+#if MACO_UI_COLS >= 24
+#define RPG_VICTORY_STATS_X ((MACO_UI_W - 23 * RPG_CW) / 2)
+#elif MACO_UI_COLS >= 10
+#define RPG_VICTORY_STATS_X ((MACO_UI_W - 11 * RPG_CW) / 2)
+#else
+#define RPG_VICTORY_STATS_X 0
+#endif
+
+// Playfield/actor bounds derived from the shared viewport macros.
+#if MACO_UI_W >= 96
+#define RPG_MIN_X (MACO_UI_SAFE_X + 16)
+#define RPG_MAX_X (MACO_UI_SAFE_RIGHT - 16)
+#else
+#define RPG_MIN_X MACO_UI_SAFE_X
+#define RPG_MAX_X MACO_UI_SAFE_RIGHT
+#endif
+#if MACO_UI_H >= 128
+#define RPG_MIN_Y (MACO_UI_CONTENT_Y + 4 * MACO_UI_HUD_STEP)
+#define RPG_MAX_Y (MACO_UI_H - MACO_UI_SAFE_Y - 32)
+#else
+#define RPG_MIN_Y MACO_UI_SAFE_Y
+#define RPG_MAX_Y (MACO_UI_H - MACO_UI_SAFE_Y - 16)
+#endif
+#if MACO_UI_H >= 128
+#define RPG_HERO_SPAWN_X (MACO_UI_W / 4)
+#define RPG_HERO_SPAWN_Y (MACO_UI_H * 3 / 4)
+#define RPG_SLIME_SPAWN_X (MACO_UI_W * 11 / 16)
+#define RPG_SLIME_SPAWN_Y (MACO_UI_H / 2)
+#else
+#define RPG_HERO_SPAWN_X (MACO_UI_W / 4)
+#define RPG_HERO_SPAWN_Y ((RPG_MIN_Y + RPG_MAX_Y) / 2)
+#define RPG_SLIME_SPAWN_X (MACO_UI_W * 2 / 3)
+#define RPG_SLIME_SPAWN_Y ((RPG_MIN_Y + RPG_MAX_Y) / 2)
+#endif
+#define RPG_MAGE_X (MACO_UI_W * 4 / 5)
+#define RPG_MAGE_Y (MACO_UI_H * 7 / 10)
+#define RPG_ORB_CX MACO_UI_HALF_W
+#define RPG_ORB_CY (MACO_UI_H * 3 / 8)
+#define RPG_ORB_RX (MACO_UI_W / 7)
+#define RPG_ORB_RY (MACO_UI_H / 13)
+
 int game_state=0;   // 0 title, 1 dialogue, 2 battle, 3 victory
 int page=0;
 int frame=0;
@@ -41,10 +314,10 @@ int floor_demo=0;
 int ceil_demo=0;
 int distance=0;
 int marker=0;
-int hero_x=80;
-int hero_y=180;
-int slime_x=220;
-int slime_y=120;
+int hero_x=0;
+int hero_y=0;
+int slime_x=0;
+int slime_y=0;
 int spawn_x=0;
 int spawn_y=0;
 
@@ -52,7 +325,11 @@ string dialog="";
 string line1="";
 string line2="";
 string visible="";
+#if MACO_UI_COLS >= 12
 string menu_csv="POTION|ETHER|RUN";
+#else
+string menu_csv="POT|ETH|RUN";
+#endif
 string option_text="RUN";
 string score_text="";
 string hp_text="";
@@ -103,12 +380,12 @@ ASSET music MUSIC_THEME "assets/theme.wav";
 FUNCTION load_page() {
     chars = 0;
     if (page == 0) {
-        set_var(dialog, "THE OLD MAGE: A SLIME BLOCKS THE PATH.//PRESS ENTER TO LISTEN.");
+        set_var(dialog, RPG_DIALOG0);
     } else {
         if (page == 1) {
-            set_var(dialog, "MAGE: PRESS FIRE TO LOOSE AN ARROW.//ATAN2 GUIDES IT TOWARD THE SLIME.");
+            set_var(dialog, RPG_DIALOG1);
         } else {
-            set_var(dialog, "MAGE: THE RUNE READS 25.//TAKE IT AND CLAIM THE TOWER.");
+            set_var(dialog, RPG_DIALOG2);
         }
     }
 #if MACONDO_HAS_STRINGS
@@ -127,22 +404,22 @@ FUNCTION advance_text() {
 #else
     if (page == 0) {
         if (chars < 18) {
-            set_var(visible, "THE OLD MAGE:");
+            set_var(visible, RPG_L0P);
         } else {
-            set_var(visible, "THE OLD MAGE: A SLIME BLOCKS THE PATH.");
+            set_var(visible, RPG_L0A);
         }
     } else {
         if (page == 1) {
             if (chars < 18) {
-                set_var(visible, "MAGE: PRESS FIRE");
+                set_var(visible, RPG_L1P);
             } else {
-                set_var(visible, "MAGE: PRESS FIRE TO LOOSE AN ARROW.");
+                set_var(visible, RPG_L1A);
             }
         } else {
             if (chars < 18) {
-                set_var(visible, "MAGE: THE RUNE");
+                set_var(visible, RPG_L2P);
             } else {
-                set_var(visible, "MAGE: THE RUNE READS 25.");
+                set_var(visible, RPG_L2A);
             }
         }
     }
@@ -150,22 +427,22 @@ FUNCTION advance_text() {
 }
 
 FUNCTION draw_dialog() {
-    draw_text("DIALOGUE", 16, 144);
+    draw_text(RPG_DLG_HEADER, RPG_DLG_TITLE_X, RPG_DLG_TITLE_Y);
 #if MACONDO_HAS_STRINGS
-    draw_string(visible, 16, 168);
+    draw_string(visible, RPG_MARGIN_X, RPG_DLG_LINE1_Y);
     if (chars >= line_len) {
-        draw_string(line2, 16, 184);
+        draw_string(line2, RPG_MARGIN_X, RPG_DLG_LINE2_Y);
     }
 #else
-    draw_string(visible, 16, 168);
+    draw_string(visible, RPG_MARGIN_X, RPG_DLG_LINE1_Y);
     if (chars >= 18) {
         if (page == 0) {
-            draw_text("PRESS ENTER TO LISTEN.", 16, 184);
+            draw_text(RPG_L0B, RPG_MARGIN_X, RPG_DLG_LINE2_Y);
         } else {
             if (page == 1) {
-                draw_text("ATAN2 GUIDES IT TOWARD THE SLIME.", 16, 184);
+                draw_text(RPG_L1B, RPG_MARGIN_X, RPG_DLG_LINE2_Y);
             } else {
-                draw_text("TAKE IT AND CLAIM THE TOWER.", 16, 184);
+                draw_text(RPG_L2B, RPG_MARGIN_X, RPG_DLG_LINE2_Y);
             }
         }
     }
@@ -183,15 +460,24 @@ FUNCTION start_battle() {
     bar = 300;
     score = 0;
     game_state = 2;
-    spawn(Hero, 80, 180);
-    spawn(Slime, 220, 120);
+    hero_x = RPG_HERO_SPAWN_X;
+    hero_y = RPG_HERO_SPAWN_Y;
+    slime_x = RPG_SLIME_SPAWN_X;
+    slime_y = RPG_SLIME_SPAWN_Y;
+    spawn(Hero, RPG_HERO_SPAWN_X, RPG_HERO_SPAWN_Y);
+    spawn(Slime, RPG_SLIME_SPAWN_X, RPG_SLIME_SPAWN_Y);
     play_music(MUSIC_THEME);
 }
 
 FUNCTION finish_text() {
 #if MACONDO_HAS_STRINGS
+#if MACO_UI_COLS >= 24
     format("SCORE {}", score, score_text);
     format("FLOOR {}/CEIL {}", floor_demo, ceil_demo, formatted);
+#else
+    format("SCORE {}", score, score_text);
+    format("F{} C{}", floor_demo, ceil_demo, formatted);
+#endif
     tostr(floor_demo, number_text);
     tostr(ceil_demo, ceil_text);
 #endif
@@ -205,7 +491,7 @@ FUNCTION back_to_title() {
     page = 0;
     menu_index = 0;
     call(load_page);
-    spawn(TitleOrb, 160, 90);
+    spawn(TitleOrb, RPG_ORB_CX, RPG_ORB_CY);
 }
 
 ENTITY Controller {
@@ -220,9 +506,9 @@ ENTITY Controller {
         }
 
         if (game_state == 0) {
-            draw_text("THE RUNE TOWER", 88, 40);
-            draw_text("LEFT/RIGHT: MENU", 72, 216);
-            draw_text("PRESS ENTER", 96, 232);
+            draw_text(RPG_TITLE, RPG_TITLE_X, RPG_TITLE_Y);
+            draw_text(RPG_MENU_HINT, RPG_MENU_HINT_X, RPG_HINT_Y);
+            draw_text(RPG_PRESS, RPG_PRESS_X, RPG_PRESS_Y);
             if (key_pressed(BUTTON_LEFT)) {
                 menu_index = clamp(menu_index - 1, 0, 2);
             }
@@ -233,17 +519,19 @@ ENTITY Controller {
             split(menu_csv, "|", menu_index, option_text);
 #else
             if (menu_index == 0) {
-                set_var(option_text, "POTION");
+                set_var(option_text, RPG_OPT0);
             } else {
                 if (menu_index == 1) {
-                    set_var(option_text, "ETHER");
+                    set_var(option_text, RPG_OPT1);
                 } else {
-                    set_var(option_text, "RUN");
+                    set_var(option_text, RPG_OPT2);
                 }
             }
 #endif
-            draw_text("CHOSEN", 112, 112);
-            draw_string(option_text, 184, 112);
+#if MACO_UI_COLS >= 6
+            draw_text(RPG_CHOSEN_LABEL, RPG_CHOSEN_X, RPG_CHOSEN_Y);
+#endif
+            draw_string(option_text, RPG_CHOSEN_VAL_X, RPG_CHOSEN_Y);
             if (key_pressed(BUTTON_START)) {
                 game_state = 1;
                 page = 0;
@@ -273,38 +561,47 @@ ENTITY Controller {
         if (game_state == 2) {
             bar = lerp(bar, hp * 10, 20);
             distance = abs(slime_x - hero_x) + abs(slime_y - hero_y);
-            draw_text("HERO", 16, 8);
-            draw_text("SLIME", 208, 8);
+            draw_text(RPG_HERO_LABEL, RPG_MARGIN_X, RPG_BATTLE_ROW0);
+            draw_text(RPG_SLIME_LABEL, RPG_SLIME_X, RPG_BATTLE_ROW0);
 #if MACONDO_HAS_STRINGS
             tostr(hp, hp_text);
             tostr(max(0, enemy_hp), enemy_text);
-            draw_string(hp_text, 16, 24);
-            draw_string(enemy_text, 224, 24);
+            draw_string(hp_text, RPG_MARGIN_X, RPG_BATTLE_ROW1);
+            draw_string(enemy_text, RPG_ENEMY_VAL_X, RPG_BATTLE_ROW1);
 #else
-            draw_var(hp, 16, 24);
-            draw_var(enemy_hp, 224, 24);
+            draw_var(hp, RPG_MARGIN_X, RPG_BATTLE_ROW1);
+            draw_var(enemy_hp, RPG_ENEMY_VAL_X, RPG_BATTLE_ROW1);
 #endif
-            draw_text("DIST", 16, 40);
-            draw_var(distance, 72, 40);
-            draw_text("FIRE: ARROW", 96, 224);
+            draw_text(RPG_DIST_LABEL, RPG_MARGIN_X, RPG_BATTLE_ROW2);
+            draw_var(distance, RPG_DIST_VAL_X, RPG_BATTLE_ROW2);
+            draw_text(RPG_BATTLE_HINT, RPG_BATTLE_HINT_X, MACO_UI_PROMPT_Y);
             if (key_pressed(BUTTON_B)) {
                 call(back_to_title);
             }
         }
 
         if (game_state == 3) {
-            draw_text("VICTORY!", 116, 48);
-#if MACONDO_HAS_STRINGS
-            draw_string(score_text, 16, 88);
-            draw_string(formatted, 16, 104);
-            draw_string(number_text, 16, 120);
-            draw_string(ceil_text, 16, 136);
+            draw_text(RPG_VICTORY_TEXT, RPG_VICTORY_X, RPG_VICTORY_Y);
+#if MACO_UI_H <= 40
+            draw_var(score, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y);
 #else
-            draw_var(score, 16, 88);
-            draw_var(floor_demo, 16, 104);
-            draw_var(ceil_demo, 16, 120);
+#if MACONDO_HAS_STRINGS
+            draw_string(score_text, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y);
+#if MACO_UI_COLS >= 24
+            draw_string(formatted, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y + RPG_VICTORY_STEP);
+            draw_string(number_text, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y + 2 * RPG_VICTORY_STEP);
+            draw_string(ceil_text, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y + 3 * RPG_VICTORY_STEP);
+#else
+            draw_string(number_text, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y + RPG_VICTORY_STEP);
+            draw_string(ceil_text, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y + 2 * RPG_VICTORY_STEP);
 #endif
-            draw_text("PRESS ENTER", 96, 200);
+#else
+            draw_var(score, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y);
+            draw_var(floor_demo, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y + RPG_VICTORY_STEP);
+            draw_var(ceil_demo, RPG_VICTORY_STATS_X, RPG_VICTORY_STAT_Y + 2 * RPG_VICTORY_STEP);
+#endif
+#endif
+            draw_text(RPG_PRESS, RPG_PRESS_X, MACO_UI_PROMPT_Y);
             if (key_pressed(BUTTON_START)) {
                 call(back_to_title);
             }
@@ -320,8 +617,8 @@ ENTITY Mage {
     ON_UPDATE {
         if (game_state == 1) {
             graph = SPR_MAGE;
-            x = 256;
-            y = 168;
+            x = RPG_MAGE_X;
+            y = RPG_MAGE_Y;
         } else {
             graph = 0;
         }
@@ -336,8 +633,8 @@ ENTITY TitleOrb {
     ON_UPDATE {
         if (game_state == 0) {
             graph = SPR_ORB;
-            x = 160 + cos(frame * 2) * 44 / 1000;
-            y = 88 + sin(frame * 3) * 18 / 1000;
+            x = RPG_ORB_CX + cos(frame * 2) * RPG_ORB_RX / 1000;
+            y = RPG_ORB_CY + sin(frame * 3) * RPG_ORB_RY / 1000;
         } else {
             graph = 0;
         }
@@ -348,16 +645,16 @@ ENTITY Hero {
     ON_UPDATE {
         if (game_state == 2) {
             if (key_down(BUTTON_LEFT)) {
-                x = clamp(x - 3, 24, 296);
+                x = clamp(x - 3, RPG_MIN_X, RPG_MAX_X);
             }
             if (key_down(BUTTON_RIGHT)) {
-                x = clamp(x + 3, 24, 296);
+                x = clamp(x + 3, RPG_MIN_X, RPG_MAX_X);
             }
             if (key_down(BUTTON_UP)) {
-                y = clamp(y - 3, 104, 200);
+                y = clamp(y - 3, RPG_MIN_Y, RPG_MAX_Y);
             }
             if (key_down(BUTTON_DOWN)) {
-                y = clamp(y + 3, 104, 200);
+                y = clamp(y + 3, RPG_MIN_Y, RPG_MAX_Y);
             }
             graph = SPR_HERO;
             hero_x = x;
@@ -389,16 +686,16 @@ ENTITY Orb {
         }
         x = x + cos(v0) * 5 / 1000;
         y = y + sin(v0) * 5 / 1000;
-        if (x < 8) {
+        if (x < MACO_UI_SAFE_X) {
             destroy();
         }
-        if (x > 312) {
+        if (x > MACO_UI_SAFE_RIGHT) {
             destroy();
         }
-        if (y < 8) {
+        if (y < MACO_UI_SAFE_Y) {
             destroy();
         }
-        if (y > 232) {
+        if (y > MACO_UI_SAFE_BOTTOM) {
             destroy();
         }
     }
@@ -446,6 +743,10 @@ ENTITY Slime {
 }
 
 WORLD {
+    hero_x = RPG_HERO_SPAWN_X;
+    hero_y = RPG_HERO_SPAWN_Y;
+    slime_x = RPG_SLIME_SPAWN_X;
+    slime_y = RPG_SLIME_SPAWN_Y;
     restore_var(score);
     set_fade_color(12, 14, 32);
     fade_in(30);
@@ -457,8 +758,8 @@ WORLD {
 #if MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_SATURN
     draw_background(SPR_BG);
 #endif
-    spawn(TitleOrb, 160, 90);
-    spawn(Mage, 256, 168);
+    spawn(TitleOrb, RPG_ORB_CX, RPG_ORB_CY);
+    spawn(Mage, RPG_MAGE_X, RPG_MAGE_Y);
     spawn(Controller, 0, 0);
 }
 #else

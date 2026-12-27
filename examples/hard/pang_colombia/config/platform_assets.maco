@@ -16,29 +16,102 @@
 // Ports that draw platforms/ropes with dynamic draw_sprite() instead of map_set overlay.
 #define PC_SPRITE_ARENA (MACONDO_PCE || !PC_COMPACT)
 
-// NES libretro/CRT overscan crops the top 8 scanlines; keep the HUD one row down.
-#if MACONDO_NES
-#define WIDE_HUD_Y 8
+// ---------------------------------------------------------------------------
+// Responsive UI layout (shared MACO_UI_* viewport macros).
+// PC_COMPACT still selects arena/entity/asset budgets above; UI density follows
+// the actual target viewport so Genesis/Loopy and tiny handhelds fit too.
+// ---------------------------------------------------------------------------
+#define PC_UI_COMPACT   (PC_COMPACT || MACO_UI_COMPACT)
+#define PC_UI_TINY      MACO_UI_TINY
+#define PC_SAFE_COLS    (MACO_UI_SAFE_W / MACO_UI_CHAR_W)
+
+// Playing HUD row anchors: compact keeps stats on row 0 and weapon status on
+// row 1; roomy maps place the same stats across the 320px safe width.
+#define PC_HUD_Y0       MACO_UI_HUD_Y0
+#define PC_HUD_Y1       MACO_UI_HUD_Y1
+#define PC_STATUS_Y     MACO_UI_HUD_Y1
+#if PC_UI_COMPACT
+    #if MACO_UI_SAFE_W >= 220
+        #define PC_HUD_L_X   MACO_UI_SAFE_X
+        #define PC_HUD_L_V   (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+        #define PC_HUD_P_X   (MACO_UI_SAFE_X + (MACO_UI_SAFE_W / 3))
+        #define PC_HUD_P_V   (PC_HUD_P_X + MACO_UI_CHAR_W)
+        #define PC_HUD_T_X   (MACO_UI_SAFE_X + (MACO_UI_SAFE_W * 2) / 3)
+        #define PC_HUD_T_V   (PC_HUD_T_X + MACO_UI_CHAR_W)
+        #define PC_HUD_C_X   (MACO_UI_SAFE_RIGHT - 2 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_V   (MACO_UI_SAFE_RIGHT - MACO_UI_CHAR_W)
+    #elif MACO_UI_W >= 160
+        #define PC_HUD_L_X   MACO_UI_SAFE_X
+        #define PC_HUD_L_V   (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+        #define PC_HUD_P_X   (MACO_UI_SAFE_X + 3 * MACO_UI_CHAR_W)
+        #define PC_HUD_P_V   (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+        #define PC_HUD_T_X   (MACO_UI_SAFE_X + 10 * MACO_UI_CHAR_W)
+        #define PC_HUD_T_V   (MACO_UI_SAFE_X + 11 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_X   (MACO_UI_SAFE_X + 14 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_V   (MACO_UI_SAFE_X + 15 * MACO_UI_CHAR_W)
+    #else
+        #define PC_HUD_L_X   MACO_UI_SAFE_X
+        #define PC_HUD_L_V   (MACO_UI_SAFE_X + MACO_UI_CHAR_W)
+        #define PC_HUD_P_X   (MACO_UI_SAFE_X + 3 * MACO_UI_CHAR_W)
+        #define PC_HUD_P_V   (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+        #define PC_HUD_T_X   (MACO_UI_SAFE_X + 6 * MACO_UI_CHAR_W)
+        #define PC_HUD_T_V   (MACO_UI_SAFE_X + 7 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_X   (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_V   (MACO_UI_SAFE_X + 10 * MACO_UI_CHAR_W)
+    #endif
 #else
-#define WIDE_HUD_Y 0
+    #if PC_SAFE_COLS >= 38
+        #define PC_HUD_L_X   MACO_UI_SAFE_X
+        #define PC_HUD_L_V   (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+        #define PC_HUD_L_T   (MACO_UI_SAFE_X + 6 * MACO_UI_CHAR_W)
+        #define PC_HUD_P_X   (MACO_UI_SAFE_X + 12 * MACO_UI_CHAR_W)
+        #define PC_HUD_P_V   (MACO_UI_SAFE_X + 16 * MACO_UI_CHAR_W)
+        #define PC_HUD_T_X   (MACO_UI_SAFE_X + 24 * MACO_UI_CHAR_W)
+        #define PC_HUD_T_V   (MACO_UI_SAFE_X + 28 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_X   (MACO_UI_SAFE_X + 32 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_V   (MACO_UI_SAFE_X + 35 * MACO_UI_CHAR_W)
+    #else
+        #define PC_HUD_L_X   MACO_UI_SAFE_X
+        #define PC_HUD_L_V   (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+        #define PC_HUD_L_T   (MACO_UI_SAFE_X + 6 * MACO_UI_CHAR_W)
+        #define PC_HUD_P_X   (MACO_UI_SAFE_X + 10 * MACO_UI_CHAR_W)
+        #define PC_HUD_P_V   (MACO_UI_SAFE_X + 14 * MACO_UI_CHAR_W)
+        #define PC_HUD_T_X   (MACO_UI_SAFE_X + 20 * MACO_UI_CHAR_W)
+        #define PC_HUD_T_V   (MACO_UI_SAFE_X + 24 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_X   (MACO_UI_SAFE_X + 26 * MACO_UI_CHAR_W)
+        #define PC_HUD_C_V   (MACO_UI_SAFE_X + 29 * MACO_UI_CHAR_W)
+    #endif
 #endif
 
-// Shared destination intro text anchors for the wide 256px/PCE layouts.
-#if PC_TEXT_PCE
-#define INTRO_NAME_X 80
-#define INTRO_NAME_Y 63
-#define INTRO_REG_X  100
-#define INTRO_REG_Y  81
-#elif PC_TEXT_WIDE
-#define INTRO_NAME_X 64
-#define INTRO_NAME_Y 32
-#define INTRO_REG_X  88
-#define INTRO_REG_Y  48
+// Title / intro / game-over rows anchored to the content area.
+#define PC_TITLE_Y          (MACO_UI_CONTENT_CENTER_Y - 4 * MACO_UI_HUD_STEP)
+#define PC_SUBTITLE_Y       (PC_TITLE_Y + MACO_UI_HUD_STEP)
+#define PC_HI_Y             (PC_TITLE_Y + 3 * MACO_UI_HUD_STEP)
+#define PC_STAGE_Y          (PC_HI_Y + 2 * MACO_UI_HUD_STEP)
+#define PC_INTRO_HDR_Y      PC_TITLE_Y
+#define PC_INTRO_NAME_Y     (PC_TITLE_Y + 2 * MACO_UI_HUD_STEP)
+#define PC_INTRO_REG_Y      (PC_INTRO_NAME_Y + MACO_UI_HUD_STEP)
+#define PC_MSG_Y            (MACO_UI_CONTENT_CENTER_Y - MACO_UI_HUD_STEP)
+#define PC_OVER_TITLE_Y     (MACO_UI_CONTENT_CENTER_Y - 3 * MACO_UI_HUD_STEP)
+#define PC_OVER_LINE2_Y     (PC_OVER_TITLE_Y + MACO_UI_HUD_STEP)
+#define PC_OVER_SCORE_Y     (PC_OVER_TITLE_Y + 2 * MACO_UI_HUD_STEP)
+#define PC_OVER_HI_Y        (PC_OVER_SCORE_Y + MACO_UI_HUD_STEP)
+
+// Centered label/value groups sized in character cells.
+#define PC_HI_PAIR_X        ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#define PC_HI_VAL_X         (PC_HI_PAIR_X + 3 * MACO_UI_CHAR_W)
+#define PC_STAGE_START_X    ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#define PC_STAGE_VAL_X      (PC_STAGE_START_X + 6 * MACO_UI_CHAR_W)
+#define PC_STAGE_TOT_X      (PC_STAGE_START_X + 8 * MACO_UI_CHAR_W)
+#define PC_INTRO_START_X    ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#define PC_INTRO_VAL_X      (PC_INTRO_START_X + 8 * MACO_UI_CHAR_W)
+#define PC_INTRO_TOT_X      (PC_INTRO_START_X + 10 * MACO_UI_CHAR_W)
+#if PC_UI_COMPACT
+    #define PC_SCORE_LABEL_X ((MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2)
+    #define PC_SCORE_VAL_X   (PC_SCORE_LABEL_X + 4 * MACO_UI_CHAR_W)
 #else
-#define INTRO_NAME_X 0
-#define INTRO_NAME_Y 0
-#define INTRO_REG_X  0
-#define INTRO_REG_Y  0
+    #define PC_SCORE_LABEL_X ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+    #define PC_SCORE_VAL_X   (PC_SCORE_LABEL_X + 6 * MACO_UI_CHAR_W)
 #endif
 
 #define TOTAL_LEVELS        10

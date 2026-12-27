@@ -1,11 +1,26 @@
 // Re-launch the same game with the same save device: the number increments.
 // It stays at 1 on ports without persistent storage (see
 // documentation/ESTRATEGIA_PENDIENTES.md for the per-port save device).
+#include "../../common/platform_caps.maco"
+
+// Responsive title/value layout derived from the shared MACO_UI_* macros.
+#if MACO_UI_W >= 96
+#define SAVE_TITLE "SAVE COUNTER"
+#define SAVE_TITLE_LEN 12
+#else
+#define SAVE_TITLE "SAVE"
+#define SAVE_TITLE_LEN 4
+#endif
+#define SAVE_TITLE_X ((MACO_UI_W - SAVE_TITLE_LEN * MACO_UI_CHAR_W) / 2)
+#define SAVE_TITLE_Y MACO_UI_HUD_Y0
+#define SAVE_VALUE_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#define SAVE_VALUE_Y MACO_UI_HUD_Y1
+
 int stored=0;
 WORLD {
     restore_var(stored);
     stored += 1;
     save_var(stored);
-    draw_text("SAVE COUNTER", 8, 24);
-    draw_var(stored, 8, 48);
+    draw_text(SAVE_TITLE, SAVE_TITLE_X, SAVE_TITLE_Y);
+    draw_var(stored, SAVE_VALUE_X, SAVE_VALUE_Y);
 }

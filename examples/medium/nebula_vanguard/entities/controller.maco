@@ -1,4 +1,6 @@
 // Menu, HUD, stage flags, life icons, challenging stage & results screen.
+// HUD rows, message rows and centred text X positions come from MACO_UI_*
+// layout constants in config/constants.maco.
 ENTITY Controller {
     ON_CREATE {
         call(show_title);
@@ -11,33 +13,40 @@ ENTITY Controller {
         }
 
         if (game_state == 0) {
+#if MACO_UI_COLS >= 12
             draw_text("1UP", HUD_1UP_X, HUD_1UP_Y);
             draw_var(score, HUD_SCORE_X, HUD_SCORE_Y);
-            draw_text("HI-SCORE", (TEXT_W - 8 * TEXT_CELL_W) / 2, HUD_1UP_Y);
-            draw_var(high_score, (TEXT_W - 5 * TEXT_CELL_W) / 2, HUD_SCORE_Y);
-
-            draw_text("NEBULA VANGUARD", (TEXT_W - 15 * TEXT_CELL_W) / 2, HUD_TITLE_Y);
-
-            // Classic Galaga point table
-#if MACONDO_GBA
-            // Text rows 6/8/10 and 16x16 icons aligned to each row centre.
-            draw_sprite(SPR_COMMANDER1, 80, 52);
-            draw_text("150 / 400", 128, HUD_TITLE_Y + 24);
-            draw_sprite(SPR_DIVER, 80, 68);
-            draw_text(" 80 / 160", 128, HUD_TITLE_Y + 48);
-            draw_sprite(SPR_GRUNT, 80, 84);
-            draw_text(" 50 / 100", 128, HUD_TITLE_Y + 72);
 #else
-            draw_sprite(SPR_COMMANDER1, VIEW_W / 2 - 44, HUD_TITLE_Y + 28 - CAM_BASE);
-            draw_text("150 / 400", VIEW_W / 2 - 20, HUD_TITLE_Y + 24);
-            draw_sprite(SPR_DIVER, VIEW_W / 2 - 44, HUD_TITLE_Y + 48 - CAM_BASE);
-            draw_text(" 80 / 160", VIEW_W / 2 - 20, HUD_TITLE_Y + 44);
-            draw_sprite(SPR_GRUNT, VIEW_W / 2 - 44, HUD_TITLE_Y + 68 - CAM_BASE);
-            draw_text(" 50 / 100", VIEW_W / 2 - 20, HUD_TITLE_Y + 64);
+            draw_var(score, 0, HUD_1UP_Y);
+#endif
+#if MACO_UI_COLS >= 20
+            draw_text("HI-SCORE", HUD_HI_LBL_X, HUD_1UP_Y);
+            draw_var(high_score, HUD_HI_VAL_X, HUD_SCORE_Y);
+#endif
+#if MACO_UI_COLS >= 15
+            draw_text("NEBULA VANGUARD", TXT_TITLE_X, HUD_TITLE_Y);
+#elif MACO_UI_COLS >= 6
+            draw_text("NEBULA", TXT_TITLE_SHORT_X, HUD_TITLE_Y);
+#endif
+
+            // Classic Galaga point table (needs 100px of width and 96px height).
+#if MACO_UI_H >= 96 && MACO_UI_COLS >= 12
+            draw_sprite(SPR_COMMANDER1, POINT_SPRITE_X, POINT_ROW1_Y);
+            draw_text("150 / 400", POINT_TEXT_X, POINT_ROW1_Y);
+            draw_sprite(SPR_DIVER, POINT_SPRITE_X, POINT_ROW2_Y);
+            draw_text(" 80 / 160", POINT_TEXT_X, POINT_ROW2_Y);
+            draw_sprite(SPR_GRUNT, POINT_SPRITE_X, POINT_ROW3_Y);
+            draw_text(" 50 / 100", POINT_TEXT_X, POINT_ROW3_Y);
 #endif
 
             if ((frame / 24) % 2 == 0) {
-                draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 11
+                draw_text("PRESS START", TXT_PROMPT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                draw_text("START", TXT_PROMPT_SHORT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                draw_text("GO", TXT_PROMPT_TINY_X, HUD_PROMPT_Y);
+#endif
             }
             if (key_pressed(BUTTON_START)) {
                 call(start_game);
@@ -46,21 +55,35 @@ ENTITY Controller {
         }
 
         // Shared in-game HUD
+#if MACO_UI_COLS >= 12
         draw_text("1UP", HUD_1UP_X, HUD_1UP_Y);
         draw_var(score, HUD_SCORE_X, HUD_SCORE_Y);
-#if VIEW_W > 176
+#else
+        draw_var(score, 0, HUD_1UP_Y);
+#endif
+#if MACO_UI_COLS >= 28
         draw_text("HI-SCORE", HUD_HI_LBL_X, HUD_1UP_Y);
         draw_var(high_score, HUD_HI_VAL_X, HUD_SCORE_Y);
 #endif
+#if MACO_UI_COLS >= 20
         draw_text("STAGE", HUD_STAGE_X, HUD_STAGE_Y);
         draw_var(stage, HUD_STAGE_VAL_X, HUD_STAGE_Y);
+#elif MACO_UI_COLS >= 12
+        draw_text("S", HUD_STAGE_X, HUD_STAGE_Y);
+        draw_var(stage, HUD_STAGE_VAL_X, HUD_STAGE_Y);
+#else
+        draw_var(stage, 0, HUD_SCORE_Y);
+#endif
 
-        // Draw reserve life icons at bottom-left
+        // Draw reserve life icons at bottom-left (capped to the viewport).
         if (lives > 1) {
             tmp0 = 0;
             tmp1 = lives - 1;
             if (tmp1 > 4) {
                 tmp1 = 4;
+            }
+            if (tmp1 > (PLAY_RIGHT - PLAY_LEFT) / 16) {
+                tmp1 = (PLAY_RIGHT - PLAY_LEFT) / 16;
             }
             tmp0 = 0;
             while (tmp0 < tmp1) {
@@ -69,7 +92,7 @@ ENTITY Controller {
             }
         }
 
-        // Draw Galaga-style stage flags at bottom-right
+        // Draw Galaga-style stage flags at bottom-right (clipped to viewport).
         tmp0 = stage;
         tmp1 = PLAY_RIGHT;
         tmp2 = 0;
@@ -77,32 +100,52 @@ ENTITY Controller {
             if (tmp2 >= 4) {
                 tmp0 = 0;
             } else {
-                draw_sprite(SPR_FLAG_5, tmp1, BOTTOM_HUD_Y - CAM_BASE);
-                tmp1 -= 12;
-                tmp0 -= 5;
-                tmp2 += 1;
+                if (tmp1 < PLAY_LEFT) {
+                    tmp0 = 0;
+                } else {
+                    draw_sprite(SPR_FLAG_5, tmp1, BOTTOM_HUD_Y - CAM_BASE);
+                    tmp1 -= 12;
+                    tmp0 -= 5;
+                    tmp2 += 1;
+                }
             }
         }
         while (tmp0 >= 1) {
             if (tmp2 >= 6) {
                 tmp0 = 0;
             } else {
-                draw_sprite(SPR_FLAG_1, tmp1, BOTTOM_HUD_Y - CAM_BASE);
-                tmp1 -= 10;
-                tmp0 -= 1;
-                tmp2 += 1;
+                if (tmp1 < PLAY_LEFT) {
+                    tmp0 = 0;
+                } else {
+                    draw_sprite(SPR_FLAG_1, tmp1, BOTTOM_HUD_Y - CAM_BASE);
+                    tmp1 -= 10;
+                    tmp0 -= 1;
+                    tmp2 += 1;
+                }
             }
         }
 
         if (game_state == 1) {
             // Stage intro
             if (challenging_mode == 1) {
-                draw_text("CHALLENGING STAGE", (TEXT_W - 17 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y - 12);
+#if MACO_UI_COLS >= 17
+                draw_text("CHALLENGING STAGE", TXT_CHALLENGE_X, HUD_MSG_B);
+#elif MACO_UI_COLS >= 9
+                draw_text("CHALLENGE", TXT_CHALLENGE_SHORT_X, HUD_MSG_B);
+#endif
             } else {
-                draw_text("STAGE", (TEXT_W - 8 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y - 12);
-                draw_var(stage, (TEXT_W + 4 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y - 12);
+#if MACO_UI_COLS >= 9
+                draw_text("STAGE", MSG_STAGE_LBL_X, HUD_MSG_B);
+                draw_var(stage, MSG_STAGE_VAL_X, HUD_MSG_B);
+#else
+                draw_var(stage, TXT_STAGE_VAL_ONLY_X, HUD_MSG_B);
+#endif
             }
-            draw_text("READY", (TEXT_W - 5 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 6);
+#if MACO_UI_COLS >= 5
+            draw_text("READY", TXT_READY_X, HUD_MSG_D);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", TXT_PROMPT_TINY_X, HUD_MSG_D);
+#endif
             state_timer -= 1;
             if (state_timer <= 0) {
                 stop_music();
@@ -132,7 +175,11 @@ ENTITY Controller {
                     // Fighter captured sequence
                     call(update_formation);
                     call(draw_formation);
-                    draw_text("FIGHTER CAPTURED", (TEXT_W - 16 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+#if MACO_UI_COLS >= 16
+                    draw_text("FIGHTER CAPTURED", TXT_CAPTURE_X, HUD_MSG_C);
+#elif MACO_UI_COLS >= 8
+                    draw_text("CAPTURED", TXT_CAPTURE_SHORT_X, HUD_MSG_C);
+#endif
                     state_timer -= 1;
                     if (state_timer <= 0) {
                         lives -= 1;
@@ -147,19 +194,33 @@ ENTITY Controller {
                     }
                 } else {
                     if (game_state == 4) {
-                        draw_text("STAGE CLEAR", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+#if MACO_UI_COLS >= 11
+                        draw_text("STAGE CLEAR", TXT_CLEAR_X, HUD_MSG_C);
+#elif MACO_UI_COLS >= 5
+                        draw_text("CLEAR", TXT_CLEAR_SHORT_X, HUD_MSG_C);
+#endif
                         state_timer -= 1;
                         if (state_timer <= 0) {
                             call(next_stage);
                         }
                     } else {
                         if (game_state == 5) {
-                            draw_text("NUMBER OF HITS", (TEXT_W - 14 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y - 12);
-                            draw_var(stage_hits, (TEXT_W - 2 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 2);
+#if MACO_UI_COLS >= 14
+                            draw_text("NUMBER OF HITS", TXT_HITS_X, HUD_MSG_B);
+#elif MACO_UI_COLS >= 4
+                            draw_text("HITS", TXT_HITS_SHORT_X, HUD_MSG_B);
+#endif
+                            draw_var(stage_hits, TXT_STAGE_VAL_ONLY_X, HUD_MSG_C);
                             if (stage_hits >= FORM_MAX) {
-                                draw_text("PERFECT 10000", (TEXT_W - 13 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 20);
+#if MACO_UI_COLS >= 13
+                                draw_text("PERFECT 10000", TXT_PERFECT_X, HUD_MSG_D);
+#elif MACO_UI_COLS >= 7
+                                draw_text("PERFECT", TXT_PERFECT_SHORT_X, HUD_MSG_D);
+#endif
                             } else {
-                                draw_text("BONUS", (TEXT_W - 5 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 20);
+#if MACO_UI_COLS >= 5
+                                draw_text("BONUS", TXT_BONUS_X, HUD_MSG_D);
+#endif
                             }
                             state_timer -= 1;
                             if (state_timer <= 0) {
@@ -172,15 +233,33 @@ ENTITY Controller {
                                     tmp0 = (shots_hit * 100) / shots_fired;
                                 }
                                 save_var(high_score);
-                                draw_text("GAME OVER", (TEXT_W - 9 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y - 36);
-                                draw_text("RESULTS", (TEXT_W - 7 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y - 16);
-                                draw_text("SHOTS", (TEXT_W - 14 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
-                                draw_var(shots_fired, TEXT_W / 2 + 2 * TEXT_CELL_W, HUD_MESSAGE_Y);
-                                draw_text("HITS", (TEXT_W - 14 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 14);
-                                draw_var(shots_hit, TEXT_W / 2 + 2 * TEXT_CELL_W, HUD_MESSAGE_Y + 14);
-                                draw_text("RATIO", (TEXT_W - 14 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 28);
-                                draw_var(tmp0, TEXT_W / 2 + 2 * TEXT_CELL_W, HUD_MESSAGE_Y + 28);
-                                draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 9
+                                draw_text("GAME OVER", TXT_OVER_X, HUD_MSG_A);
+#elif MACO_UI_COLS >= 4
+                                draw_text("OVER", TXT_OVER_SHORT_X, HUD_MSG_A);
+#endif
+#if MACO_UI_COLS >= 7
+                                draw_text("RESULTS", TXT_RESULTS_X, HUD_MSG_B);
+#endif
+#if MACO_UI_COLS >= 10
+                                draw_text("SHOTS", RESULT_LABEL_X, HUD_MSG_C);
+                                draw_var(shots_fired, RESULT_VALUE_X, HUD_MSG_C);
+                                draw_text("HITS", RESULT_LABEL_X, HUD_MSG_D);
+                                draw_var(shots_hit, RESULT_VALUE_X, HUD_MSG_D);
+                                draw_text("RATIO", RESULT_LABEL_X, HUD_MSG_E);
+                                draw_var(tmp0, RESULT_VALUE_X, HUD_MSG_E);
+#else
+                                draw_var(shots_fired, RESULT_VALUE_ONLY_X, HUD_MSG_C);
+                                draw_var(shots_hit, RESULT_VALUE_ONLY_X, HUD_MSG_D);
+                                draw_var(tmp0, RESULT_VALUE_ONLY_X, HUD_MSG_E);
+#endif
+#if MACO_UI_COLS >= 11
+                                draw_text("PRESS START", TXT_PROMPT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                                draw_text("START", TXT_PROMPT_SHORT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                                draw_text("GO", TXT_PROMPT_TINY_X, HUD_PROMPT_Y);
+#endif
                                 if (key_pressed(BUTTON_START)) {
                                     call(show_title);
                                 }

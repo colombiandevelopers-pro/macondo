@@ -3,5 +3,5 @@ if (screen == 2) {
     if (reset_scene == 1) {
         #include "spawn_bodies.maco"
     }
-    draw_text("PUSH THE BOX STACK", 8, 36);
+    draw_text("PUSH THE BOX STACK", (MACO_UI_W - 18 * MACO_UI_CHAR_W) / 2, MACO_UI_ROW2 + MACO_UI_MARGIN_Y / 2);
 }

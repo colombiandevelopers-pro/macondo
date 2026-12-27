@@ -97,7 +97,7 @@ _NAMES = ('NOP LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSE
           'MAP_CLEAR_EVENTS '
           'SET_VIDEO_MODE SET_LAYER_SCROLL SET_LAYER_AFFINE SET_HDMA_EFFECT '
           'DRAW_SPRITE_EX SET_BLEND SET_MOSAIC SET_WINDOW SET_REVERB SET_AUDIO_PAN '
-          'PLAY_VIDEO PAUSE_VIDEO STOP_VIDEO').split()
+          'PLAY_VIDEO PAUSE_VIDEO STOP_VIDEO DRAW_SPRITE_WORLD PLATFORM_PHYSICS').split()
 OP_NAMES = dict(enumerate(_NAMES))
 
 ASSET_SPRITE, ASSET_SOUND, ASSET_TILE, ASSET_TILED, ASSET_FONT, ASSET_MUSIC, ASSET_VIDEO = 1, 2, 3, 4, 5, 6, 9
@@ -182,11 +182,13 @@ _REG_USE = {
     'KEY_PRESSED': 'a', 'JMP_FALSE': 'a', 'SPAWN': 'bc', 'COLLISION': 'a', 'LOAD_VAR': 'a',
     'STORE_VAR': 'b', 'ARRAY_LOAD': 'ac', 'ARRAY_STORE': 'bc', 'DRAW_TEXT': 'bc', 'DRAW_VAR': 'bc', 'SET_FADE_COLOR': 'abc',
     'SET_POSITION': 'bc', 'RANDOM_PROP': 'bc', 'RANDOM_SEED': 'a', 'DRAW_SPRITE': 'abc',
+    'DRAW_SPRITE_WORLD': 'abc',
     'MATH': 'ac', 'DRAW_STRING': 'bc',
     'STRING_SUB': 'c', 'STRING_TOSTR': 'c', 'STRING_FORMAT': 'c',
     'SET_RENDER_MODE': 'a', 'START_SCROLL': 'c',
     'SET_VIDEO_MODE': 'a', 'SET_LAYER_SCROLL': 'abc', 'SET_HDMA_EFFECT': 'abc',
     'SET_BLEND': 'ab', 'SET_MOSAIC': 'a', 'SET_REVERB': 'a', 'SET_AUDIO_PAN': 'ab',
+    'PLATFORM_PHYSICS': 'a',
 }
 
 
@@ -203,7 +205,8 @@ _MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID'
             'MAP_SOLID_AT'}
 _ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
 SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64', 'msdos', 'portmaster', 'wasm',
-                    'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android'}
+                    'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android',
+                    'ps3', 'xbox360'}
 MAP_OVERLAY_PORTS = {'gb', 'megaduck', 'gbc', 'nes', 'sms', 'gg', 'ngpc', 'ngp',
                      'msx', 'sg1000', 'coleco', 'c64', 'wswan', 'zx'}
 MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
@@ -268,6 +271,7 @@ def feature_defines(translator):
         'RENDER_MODE': used('SET_RENDER_MODE', 'RENDER_INFO'),
         'TILEMAP': used('SET_TILEMAP', 'CLEAR_TILEMAP'),
         'VIDEO': used('PLAY_VIDEO', 'PAUSE_VIDEO', 'STOP_VIDEO'),
+        'WORLD_SPRITES': 'DRAW_SPRITE_WORLD' in ops,
         # The legacy platform level change respawns type-2 "coins"; like the
         # VM, never create an entity of a type the script does not declare.
         'LEGACY_COINS': program is None or (len(program.blueprints) > 2 and bool(program.blueprints[2][2])),
@@ -521,8 +525,19 @@ class Translator:
             dead = text.startswith('goto ') or (text.endswith('return;') and 'if (' not in text)
         if body and body[-1].endswith(':'):
             body.append('    ;')
+        ngpc_guard = self.p.port == PORT_IDS['ngpc']
+        guard_assign = None
         if self.guard_self:
-            lines.append('    uint8_t g = s == MACO_NONE ? 0 : maco_gen[s];' if self.function_context else '    uint8_t g = maco_gen[s];')
+            guard_expr = ('s == MACO_NONE ? 0 : maco_gen[s]' if self.function_context
+                          else 'maco_gen[s]')
+            if ngpc_guard:
+                # The NgpCraft TLCS compiler can lose a local across nested
+                # calls and fail this guard, hiding script sprites. A static
+                # local (events are non-recursive) keeps it in memory.
+                lines.append('    static uint8_t g;')
+                guard_assign = f'    g = {guard_expr};'
+            else:
+                lines.append(f'    uint8_t g = {guard_expr};')
         lut = self._fold_lookup_table(event, body) if (self.function_context and not self.guard_self) else None
         if lut is not None:
             lines.extend(lut)
@@ -533,6 +548,8 @@ class Translator:
             lines.append('    int16_t ' + ', '.join(f'r{n}' for n in used) + ';')
         if self.function_context or event == 'world':
             lines.append('    (void)s;')
+        if guard_assign is not None:
+            lines.append(guard_assign)
         lines += body
         lines.append('}')
         return event, lines
@@ -993,6 +1010,8 @@ class Translator:
                     f'r{c}, {second}, {1 if a & 0x80 else 0});')
         if name == 'DRAW_SPRITE':
             return f'maco_draw_sprite((uint8_t)r{a}, r{b}, r{c}, 0);'
+        if name == 'DRAW_SPRITE_WORLD':
+            return f'maco_draw_sprite_world((uint8_t)r{a}, r{b}, r{c}, 0);'
         if name in ('DRAW_TEXT', 'DRAW_VAR'):
             self.require('text', name, ip)
             if name == 'DRAW_TEXT':
@@ -1242,6 +1261,9 @@ class Translator:
             return f'maco_set_reverb(r{a});'
         if name == 'SET_AUDIO_PAN':
             return f'maco_set_audio_pan(r{a}, r{b});'
+        if name == 'PLATFORM_PHYSICS':
+            # Native AOT always runs platform_physics() from maco_core.c.
+            return ';'
         raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
 
 

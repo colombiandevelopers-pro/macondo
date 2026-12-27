@@ -43,6 +43,10 @@
 #define VRAM_SPRITES 0x2000u
 #define VRAM_SAT 0x7F00u
 #define BAT_WIDTH 128
+#ifndef MACO_MAP_WIDTH
+#define MACO_MAP_WIDTH 40
+#endif
+#define PCE_TILES_PER_ROW (MACO_MAP_WIDTH * 2)
 #define TEXT_COLS 32
 #define TEXT_ROWS 28
 #define HUD_BAT_ROW 2
@@ -209,7 +213,7 @@ static void init_psg(void) {
 
 /* ---- level ------------------------------------------------------------------ */
 static uint8_t level_tile(int16_t wc, uint8_t wr) {
-    if (loaded_level == 0xFF || wc < 0 || wc >= 80 || wr < FIRST_WORLD_ROW) return 0;
+    if (loaded_level == 0xFF || wc < 0 || wc >= PCE_TILES_PER_ROW || wr < FIRST_WORLD_ROW) return 0;
 #ifdef MACO_PCE_BANKED
     {
         uint8_t lvl = loaded_level < MACO_PCE_MAP_COUNT ? loaded_level : 0;
@@ -219,7 +223,7 @@ static uint8_t level_tile(int16_t wc, uint8_t wr) {
 #else
     {
         uint8_t lvl = loaded_level < MACO_MAP_COUNT ? loaded_level : 0;
-        uint8_t meta = maco_level_maps[lvl][pce_row40[wr >> 1] + (uint8_t)(wc >> 1)];
+        uint8_t meta = maco_level_maps[lvl][(wr >> 1) * MACO_MAP_WIDTH + (uint8_t)(wc >> 1)];
         return maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1)];
     }
 #endif
@@ -239,17 +243,17 @@ static void load_level(void) {
     for (wr = FIRST_WORLD_ROW; wr < 30; ++wr) {
         vram_seek((uint16_t)wr * BAT_WIDTH);
         if (loaded_level == 0xFF) {
-            for (wc = 0; wc < 80; ++wc) vram_put(TILE(0));
+            for (wc = 0; wc < PCE_TILES_PER_ROW; ++wc) vram_put(TILE(0));
         } else {
 #ifdef MACO_PCE_BANKED
             const uint8_t *column = column_base + (wr - FIRST_WORLD_ROW);
-            for (wc = 0; wc < 80; ++wc, column += MACO_COL_ROWS) vram_put(TILE(*column));
+            for (wc = 0; wc < PCE_TILES_PER_ROW; ++wc, column += MACO_COL_ROWS) vram_put(TILE(*column));
 #else
             uint8_t lvl = loaded_level < MACO_MAP_COUNT ? loaded_level : 0;
             const uint8_t *cells = maco_level_maps[lvl];
-            uint16_t row_off = pce_row40[wr >> 1];
+            uint16_t row_off = (uint16_t)(wr >> 1) * MACO_MAP_WIDTH;
             uint8_t r_odd = (uint8_t)((wr & 1) << 1);
-            for (wc = 0; wc < 80; ++wc) {
+            for (wc = 0; wc < PCE_TILES_PER_ROW; ++wc) {
                 uint8_t meta = cells[row_off + (uint8_t)(wc >> 1)];
                 vram_put(TILE(maco_meta_tile[(meta << 2) | r_odd | (uint8_t)(wc & 1)]));
             }
@@ -302,20 +306,16 @@ void plat_init(void) {
     vdc_set(5, 0x00CC);                       /* BG + sprites, VBlank + raster IRQ */
 }
 
-static const uint16_t pce_row40[15] = {
-    0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560
-};
-
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     const uint8_t *cells;
-    if (x < 0 || x >= 640 || y >= 240) return 1;
+    if (x < 0 || x >= MACO_MAP_WIDTH * 16 || y >= 240) return 1;
     if (y < 0) return 0;
 #ifdef MACO_PCE_BANKED
     cells = pce_data(&maco_pce_map[level < MACO_PCE_MAP_COUNT ? level : 0]);
 #else
     cells = maco_level_maps[level < MACO_MAP_COUNT ? level : 0];
 #endif
-    return maco_meta_solid[cells[pce_row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+    return maco_meta_solid[cells[(uint8_t)(y >> 4) * MACO_MAP_WIDTH + (uint8_t)(x >> 4)]];
 }
 
 void plat_begin_frame(void) {
@@ -339,15 +339,15 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 }
 
 static uint8_t text_col(int16_t x) {
-    int16_t c = (int16_t)(x * TEXT_COLS) / 320;
-    if (c < 0) return 0;
-    return c >= TEXT_COLS ? TEXT_COLS - 1 : (uint8_t)c;
+    int16_t c = x < 0 ? 0 : (int16_t)(x / 8);
+    if (c >= TEXT_COLS) return TEXT_COLS - 1;
+    return (uint8_t)c;
 }
 
 static uint8_t text_row(int16_t y) {
-    int16_t r = (int16_t)(y * TEXT_ROWS) / 240;
-    if (r < 0) return 0;
-    return r >= TEXT_ROWS ? TEXT_ROWS - 1 : (uint8_t)r;
+    int16_t r = y < 0 ? 0 : (int16_t)(y / 8);
+    if (r >= TEXT_ROWS) return TEXT_ROWS - 1;
+    return (uint8_t)r;
 }
 
 static void queue_text(const char *text, int16_t value, uint8_t is_int, int16_t x, int16_t y) {
@@ -421,6 +421,7 @@ void plat_clear_scene(void) {}
 void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
     uint8_t i, level = has_tiled ? maco_platform_level : 0xFF;
     uint8_t joy;
+    if (has_tiled) maco_world_width = (int16_t)(MACO_MAP_WIDTH << 4);
     for (i = sprite_count; i < sprites_used; ++i) sat[i << 2] = 0;
     waitvsync();
     /* Vertical blank: upload the sprite table (DMA'd to the VDC next frame). */

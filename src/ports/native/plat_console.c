@@ -78,6 +78,28 @@ static uint8_t sprite_image_pm[256];
 #endif
 static uint16_t sprite_image[256];
 static uint16_t fade_alpha, fade_target, fade_frames, fade_left;
+
+/* Decimal formatting without division: the Casio Loopy SH7021 is an SH-1
+ * core, and GCC's SH-2 division-by-constant emits the SH-2-only DMULU.L. */
+static char *maco_format_u16(char *buffer, uint16_t value) {
+    static const uint16_t powers[4] = { 10000u, 1000u, 100u, 10u };
+    int i, length = 0, started = 0;
+    for (i = 0; i < 4; i++) {
+        uint16_t place = powers[i];
+        char digit = '0';
+        while (value >= place) {
+            value = (uint16_t)(value - place);
+            digit++;
+        }
+        if (digit != '0' || started) {
+            buffer[length++] = digit;
+            started = 1;
+        }
+    }
+    buffer[length++] = (char)('0' + value);
+    buffer[length] = '\0';
+    return buffer;
+}
 static uint8_t fade_r, fade_g, fade_b;
 
 static const ConsoleAsset* console_asset(uint8_t id, uint8_t type) {
@@ -259,7 +281,8 @@ static uint16_t script_tile_pixel(uint16_t pixel) {
     return (uint16_t)(0x8000u | (g << 10) | (r << 5) | b);
 #elif MACONDO_TARGET_PORT == 36 || MACONDO_TARGET_PORT == 37 || MACONDO_TARGET_PORT == 38 || \
     MACONDO_TARGET_PORT == 39 || MACONDO_TARGET_PORT == 40 || MACONDO_TARGET_PORT == 42 || \
-    MACONDO_TARGET_PORT == 43 || MACONDO_TARGET_PORT >= 46
+    MACONDO_TARGET_PORT == 43 || (MACONDO_TARGET_PORT >= 46 && MACONDO_TARGET_PORT != 63)
+    /* PS3 (port 63) keeps the canonical RGBA5551 canvas format. */
     unsigned r = pixel >> 11, g = (pixel >> 6) & 31, b = (pixel >> 1) & 31;
     return (uint16_t)((r << 11) | (g << 6) | ((g << 1) & 32) | b);
 #elif MACONDO_TARGET_PORT == 8 || MACONDO_TARGET_PORT == 41 || MACONDO_TARGET_PORT == 44 || MACONDO_TARGET_PORT == 45
@@ -1140,10 +1163,10 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
                 unsigned n = 0;
                 if (is_number) {
                     uint16_t v = value < 0 ? -(uint16_t)value : value;
-                    unsigned j = 6; buf[j] = 0;
-                    do { buf[--j] = '0' + v % 10; v /= 10; } while (v);
-                    if (value < 0) buf[--j] = '-';
-                    str = buf + j;
+                    char *out = buf;
+                    if (value < 0) *out++ = '-';
+                    maco_format_u16(out, v);
+                    str = buf;
                 }
                 while (str[n] && n < sizeof(ti99_text_ram) - 1u) {
                     ti99_text_ram[n] = str[n];
@@ -1157,10 +1180,10 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
                 char buf[7];
                 if (is_number) {
                     uint16_t v = value < 0 ? -(uint16_t)value : value;
-                    unsigned n = 6; buf[n] = 0;
-                    do { buf[--n] = '0' + v % 10; v /= 10; } while (v);
-                    if (value < 0) buf[--n] = '-';
-                    str = buf + n;
+                    char *out = buf;
+                    if (value < 0) *out++ = '-';
+                    maco_format_u16(out, v);
+                    str = buf;
                 }
                 if (font_id) draw_font_text(str, tx, ty);
                 else console_video_text(str, tx, ty, 15);
@@ -1186,12 +1209,18 @@ void plat_clear_scene(void) {
     (MACONDO_TARGET_PORT >= 39 && MACONDO_TARGET_PORT <= 43)
 int main(void) { maco_run(); return 0; }
 #endif
-uint8_t maco_key_down(uint8_t key) { return key < 7 && (keys & (1 << key)) != 0; }
-uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (pressed & (1 << key)) != 0; }
+uint8_t maco_key_down(uint8_t key) { return key < 8 && (keys & (1u << key)) != 0; }
+uint8_t maco_key_pressed(uint8_t key) { return key < 8 && (pressed & (1u << key)) != 0; }
 static void fill_save_name(char* name, uint8_t id) {
+    uint8_t tens = 0, ones = id;
+    while (ones >= 10u) {
+        ones = (uint8_t)(ones - 10u);
+        tens++;
+    }
+    while (tens >= 10u) tens = (uint8_t)(tens - 10u);
     name[0] = 'v';
-    name[1] = (char)('0' + (id / 10u) % 10u);
-    name[2] = (char)('0' + (id % 10u));
+    name[1] = (char)('0' + tens);
+    name[2] = (char)('0' + ones);
     name[3] = '\0';
 }
 static void fill_save_entry(VariableEntry *entry, uint8_t id, int16_t value) {

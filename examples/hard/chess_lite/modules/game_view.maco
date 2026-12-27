@@ -2,6 +2,7 @@
 // Included directly inside Game.ON_UPDATE (see menu_view.maco).
 
 // ---- status line (row 0) ----
+#if MACO_UI_COLS >= 12
 if (game_state == 0) {
     draw_text("YOUR MOVE", HUD_X, HUD_Y1);
 } else {
@@ -21,8 +22,74 @@ if (game_state == 0) {
         }
     }
 }
+#else
+// Ultra-narrow HUD: short status words that fit UI_COLS (VMU/PockStat).
+#if UI_COLS >= 5
+if (game_state == 0) {
+    draw_text("MOVE", HUD_X, HUD_Y1);
+} else {
+    if (game_state == 1) {
+        draw_text("CPU", HUD_X, HUD_Y1);
+        pst_sq = (anim_tick >> 3) & 3;
+        draw_sprite(SPR_THINK1 + pst_sq, SPIN_X, SPIN_Y);
+    } else {
+        if (game_state == 2) {
+            draw_text("WHITE", HUD_X, HUD_Y1);
+        } else {
+            if (game_state == 3) {
+                draw_text("BLACK", HUD_X, HUD_Y1);
+            } else {
+                draw_text("DRAW", HUD_X, HUD_Y1);
+            }
+        }
+    }
+}
+#else
+if (game_state == 0) {
+    draw_text("MOVE", HUD_X, HUD_Y1);
+} else {
+    if (game_state == 1) {
+        draw_text("CPU", HUD_X, HUD_Y1);
+        pst_sq = (anim_tick >> 3) & 3;
+        draw_sprite(SPR_THINK1 + pst_sq, SPIN_X, SPIN_Y);
+    } else {
+        if (game_state == 2) {
+            draw_text("WHT", HUD_X, HUD_Y1);
+        } else {
+            if (game_state == 3) {
+                draw_text("BLK", HUD_X, HUD_Y1);
+            } else {
+                draw_text("DRAW", HUD_X, HUD_Y1);
+            }
+        }
+    }
+}
+#endif
+#endif
 
 // ---- mode / difficulty line (row 1) ----
+#if MACONDO_SNES
+// SNES uses the right sidebar: keep difficulty on its own row so every line
+// stays inside the 12 free columns beside the unscaled board.
+if (game_state >= 2) {
+    draw_text("FIRE=MENU", HUD_X, HUD_Y2);
+} else {
+    if (mode == 0) {
+        draw_text("VS CPU", HUD_X, HUD_Y2);
+    } else {
+        draw_text("CPU/CPU", HUD_X, HUD_Y2);
+    }
+    if (difficulty == 0) {
+        draw_text("EASY", HUD_X, HUD_Y2 + MACO_UI_CHAR_H);
+    } else {
+        if (difficulty == 1) {
+            draw_text("MEDIUM", HUD_X, HUD_Y2 + MACO_UI_CHAR_H);
+        } else {
+            draw_text("HARD", HUD_X, HUD_Y2 + MACO_UI_CHAR_H);
+        }
+    }
+}
+#elif MACO_UI_COLS >= 14
 if (game_state >= 2) {
     draw_text("FIRE=MENU", HUD_X, HUD_Y2);
 } else {
@@ -43,6 +110,44 @@ if (game_state >= 2) {
         }
     }
 }
+#elif MACO_UI_COLS >= 12
+if (game_state >= 2) {
+    draw_text("FIRE=MENU", HUD_X, HUD_Y2);
+} else {
+    if (mode == 0) {
+        draw_text("VS CPU", HUD_X, HUD_Y2);
+    } else {
+        draw_text("CPU/CPU", HUD_X, HUD_Y2);
+    }
+    if (difficulty == 0) {
+        draw_text("EASY", HUD_X + 8 * GX, HUD_Y2);
+    } else {
+        if (difficulty == 1) {
+            draw_text("MED", HUD_X + 8 * GX, HUD_Y2);
+        } else {
+            draw_text("HARD", HUD_X + 8 * GX, HUD_Y2);
+        }
+    }
+}
+#else
+if (game_state >= 2) {
+    draw_text("FIRE", HUD_X, HUD_Y2);
+} else {
+#if UI_COLS >= 6
+    if (mode == 0) {
+        draw_text("VS CPU", HUD_X, HUD_Y2);
+    } else {
+        draw_text("CPU", HUD_X, HUD_Y2);
+    }
+#else
+    if (mode == 0) {
+        draw_text("VS", HUD_X, HUD_Y2);
+    } else {
+        draw_text("CPU", HUD_X, HUD_Y2);
+    }
+#endif
+}
+#endif
 
 // ---- pieces ----
 #if CHESS_TILE_MODE == 0

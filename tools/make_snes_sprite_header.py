@@ -202,7 +202,41 @@ def main():
 
     nontransparent = sorted(palette_colors - {TRANSPARENT_BGR})
     if len(nontransparent) > 15:
-        raise ValueError(f"SNES sprite set uses {len(nontransparent)} opaque colors; maximum is 15")
+        # SNES 4bpp OBJ tiles share one 16-entry palette (15 opaque colors plus
+        # transparency). Merge the least noticeable colors until the set fits,
+        # weighted by how many pixels use each color, then remap the sprites.
+        counts = {}
+        for _sprite_id, _path, pixels in sprites:
+            for row in pixels:
+                for color in row:
+                    if color != TRANSPARENT_BGR:
+                        counts[color] = counts.get(color, 0) + 1
+
+        def distance(a, b):
+            return sum((a[i] - b[i]) ** 2 for i in range(3))
+
+        kept = set(counts)
+        while len(kept) > 15:
+            drop = min(
+                kept,
+                key=lambda color: counts[color] * min(
+                    distance(color, other) for other in kept if other != color
+                ),
+            )
+            kept.remove(drop)
+        palette_colors = sorted(kept)
+        remapped = []
+        for sprite_id, path, pixels in sprites:
+            mapped_rows = []
+            for row in pixels:
+                mapped_rows.append([
+                    TRANSPARENT_BGR if color == TRANSPARENT_BGR else
+                    min(palette_colors, key=lambda candidate: distance(color, candidate))
+                    for color in row
+                ])
+            remapped.append((sprite_id, path, mapped_rows))
+        sprites = remapped
+        nontransparent = palette_colors
     palette = [TRANSPARENT_BGR] + nontransparent
     palette.extend([(0, 0, 0)] * (16 - len(palette)))
 

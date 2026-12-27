@@ -263,6 +263,26 @@ static uint16_t gb_map_w(uint8_t level) {
 #endif
 }
 
+static uint8_t level_meta_at(int16_t wc, uint8_t wr, uint16_t w) {
+    uint8_t meta;
+#ifdef MACO_GB_ASSETS_BANK
+    uint8_t _prev_map_bank = _current_bank;
+    /* Compact maps live in separate MBC5 map banks (gb_mbc_code.py), not in
+       the assets bank.  Reading them through the assets bank returned
+       unrelated bytes, leaving the blank sky tile behind erased text. */
+    SWITCH_ROM(maco_gb_map_banks[loaded_level < MACO_MAP_COUNT ? loaded_level : 0]);
+#endif
+#ifdef MACO_WIDE_MAPS
+    meta = level_cells[(uint16_t)(wr >> 1) * w + (uint8_t)(wc >> 1)];
+#else
+    meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
+#endif
+#ifdef MACO_GB_ASSETS_BANK
+    SWITCH_ROM(_prev_map_bank);
+#endif
+    return meta;
+}
+
 static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
     uint8_t meta, q;
     uint16_t w = gb_map_w(loaded_level);
@@ -271,22 +291,10 @@ static uint8_t level_tile(int16_t wc, uint8_t wr, uint8_t *pal) {
     if (maco_overlay_active) {
         meta = (uint8_t)maco_map_get((uint8_t)(wc >> 1), wr >> 1);
     } else {
-        MACO_ENTER_ASSETS_BANK();
-#ifdef MACO_WIDE_MAPS
-        meta = level_cells[(uint16_t)(wr >> 1) * w + (uint8_t)(wc >> 1)];
-#else
-        meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
-#endif
-        MACO_EXIT_ASSETS_BANK();
+        meta = level_meta_at(wc, wr, w);
     }
 #else
-    MACO_ENTER_ASSETS_BANK();
-#ifdef MACO_WIDE_MAPS
-    meta = level_cells[(uint16_t)(wr >> 1) * w + (uint8_t)(wc >> 1)];
-#else
-    meta = level_cells[row40[wr >> 1] + (uint8_t)(wc >> 1)];
-#endif
-    MACO_EXIT_ASSETS_BANK();
+    meta = level_meta_at(wc, wr, w);
 #endif
     q = (uint8_t)((meta << 2) | ((wr & 1) << 1) | (wc & 1));
     {
@@ -794,23 +802,17 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 }
 
 static uint8_t text_col(int16_t x) {
-    int16_t c;
-#if defined(__TARGET_sms)
-    c = x >> 3;
-#else
-    c = (int16_t)(x * TEXT_COLS) / 320;
-#endif
+    int16_t c = x >> 3;
     if (c < 0) return TEXT_COL0;
     return (uint8_t)((c >= TEXT_COLS ? TEXT_COLS - 1 : c) + TEXT_COL0);
 }
 
 static uint8_t text_row(int16_t y) {
     int16_t r;
-#if defined(__TARGET_sms)
+    /* Top HUD text uses screen coordinates (0..15); map text includes the
+       camera base added by the game scripts. */
+    if (y >= MACO_CAM_Y) y -= MACO_CAM_Y;
     r = y >> 3;
-#else
-    r = (int16_t)(y * TEXT_ROWS) / 240;
-#endif
     if (r < 0) return 0;
     return r >= TEXT_ROWS ? TEXT_ROWS - 1 : (uint8_t)r;
 }

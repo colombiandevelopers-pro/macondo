@@ -63,57 +63,32 @@ ENTITY CatHero {
                     call(select_level_bg);
                 }
             }
-#if PC_TEXT_GB
-            draw_text("PANG COLOMBIA", 48, 42);
-            draw_text("HI", 96, 84);
-            draw_var(high_score, 144, 84);
-            draw_text("STG", 96, 112);
+            // Responsive title layout: centered in the safe content area.
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            // Ultra-tiny fallback (32px PockStat/VMU): safe anchored glyphs.
+            draw_text("PG", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
             tmp_v = current_level + 1;
-            draw_var(tmp_v, 160, 112);
-            draw_text("PRESS A", 96, 154);
-#elif PC_TEXT_PCE
-            draw_text("PANG COLOMBIA", 90, 36);
-            draw_text("HI", 120, 72);
-            draw_var(high_score, 150, 72);
-            draw_text("STG", 120, 90);
-            tmp_v = current_level + 1;
-            draw_var(tmp_v, 160, 90);
-            draw_text("PRESS A", 120, 126);
-#elif PC_TEXT_WIDE
-            draw_text("PANG COLOMBIA", 72, 16);
-            draw_text("HI", 96, 32);
-            draw_var(high_score, 120, 32);
-            draw_text("STG", 96, 40);
-            tmp_v = current_level + 1;
-            draw_var(tmp_v, 128, 40);
-            draw_text("PRESS A", 100, 56);
-#elif PC_COMPACT
-            draw_text("PANG COLOMBIA", 28, 28);
-            draw_text("HI", 48, 52);
-            draw_var(high_score, 72, 52);
-            draw_text("STG", 48, 68);
-            tmp_v = current_level + 1;
-            draw_var(tmp_v, 80, 68);
-            draw_text("PRESS A", 52, 96);
-#elif MACONDO_SNES
-            draw_text("PANG COLOMBIA", 104, 54);
-            draw_text("GATO ARPONERO", 104, 74);
-            draw_text("HI", 120, 108);
-            draw_var(high_score, 148, 108);
-            draw_text("STAGE", 112, 132);
-            tmp_v = current_level + 1;
-            draw_var(tmp_v, 166, 132);
-            draw_text("PRESS A / START", 96, 162);
+            draw_var(tmp_v, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
 #else
-            draw_text("PANG COLOMBIA", 108, 56);
-            draw_text("GATO ARPONERO", 108, 74);
-            draw_text("HI", 124, 108);
-            draw_var(high_score, 150, 108);
-            draw_text("STAGE", 114, 130);
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("PANG COLOMBIA", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, PC_TITLE_Y);
+#else
+            draw_text("PANG", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, PC_TITLE_Y);
+#endif
+#if MACO_UI_W >= 14 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("GATO ARPONERO", (MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2, PC_SUBTITLE_Y);
+#endif
+            draw_text("HI", PC_HI_PAIR_X, PC_HI_Y);
+            draw_var(high_score, PC_HI_VAL_X, PC_HI_Y);
+            draw_text("STAGE", PC_STAGE_START_X, PC_STAGE_Y);
             tmp_v = current_level + 1;
-            draw_var(tmp_v, 166, 130);
-            draw_text("/10", 182, 130);
-            draw_text("PRESS SPACE / ENTER", 84, 162);
+            draw_var(tmp_v, PC_STAGE_VAL_X, PC_STAGE_Y);
+            draw_text("/10", PC_STAGE_TOT_X, PC_STAGE_Y);
+#if PC_UI_COMPACT
+            draw_text("PRESS A", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#else
+            draw_text("PRESS SPACE / ENTER", (MACO_UI_W - 19 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#endif
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {
@@ -139,232 +114,105 @@ ENTITY CatHero {
         if (state_frame == STATE_INTRO) {
             cat_state = CAT_CHEER;
             tmp_v = current_level + 1;
-#if PC_TEXT_GB
-            draw_text("DESTINO", 80, 62);
-            draw_var(tmp_v, 192, 62);
-            draw_text("/10", 208, 62);
-#elif PC_TEXT_PCE
-            draw_text("DESTINO", 90, 36);
-            draw_var(tmp_v, 170, 36);
-            draw_text("/10", 200, 36);
-#elif PC_TEXT_WIDE
-            draw_text("DESTINO", 80, 16);
-            draw_var(tmp_v, 144, 16);
-            draw_text("/10", 168, 16);
-#elif PC_COMPACT
-            draw_text("DESTINO", 36, 48);
-            draw_var(tmp_v, 96, 48);
-            draw_text("/10", 108, 48);
+            // Responsive destination header.
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("D", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(tmp_v, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
 #else
-            draw_text("DESTINO", 108, 82);
-            draw_var(tmp_v, 186, 82);
-            draw_text("/10", 204, 82);
+#if MACO_UI_W >= 13 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("DESTINO", PC_INTRO_START_X, PC_INTRO_HDR_Y);
+            draw_var(tmp_v, PC_INTRO_VAL_X, PC_INTRO_HDR_Y);
+            draw_text("/10", PC_INTRO_TOT_X, PC_INTRO_HDR_Y);
+#else
+            draw_text("DST", (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2, PC_INTRO_HDR_Y);
+            draw_var(tmp_v, (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2 + 4 * MACO_UI_CHAR_W, PC_INTRO_HDR_Y);
+            draw_text("/10", (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2 + 6 * MACO_UI_CHAR_W, PC_INTRO_HDR_Y);
 #endif
-#if PC_TEXT_GB
+            // Destination name / region centered by character length.
+#if MACO_UI_W >= 19 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
             if (current_level == 0) {
-                draw_text("CANO CRISTALES", 48, 98);
-                draw_text("META", 128, 118);
+                draw_text("CANO CRISTALES", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("META", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 1) {
-                draw_text("PIEDRA PENOL", 64, 98);
-                draw_text("ANTIOQUIA", 88, 118);
+                draw_text("PIEDRA DEL PENOL", (MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("ANTIOQUIA", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 2) {
-                draw_text("VALLE COCORA", 64, 98);
-                draw_text("QUINDIO", 104, 118);
+                draw_text("VALLE DE COCORA", (MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("QUINDIO", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 3) {
-                draw_text("MURALLAS", 96, 98);
-                draw_text("CARTAGENA", 88, 118);
+                draw_text("CIUDAD AMURALLADA", (MACO_UI_W - 17 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("CARTAGENA", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 4) {
-                draw_text("LA TATACOA", 80, 98);
-                draw_text("HUILA", 120, 118);
+                draw_text("DESIERTO TATACOA", (MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("HUILA", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 5) {
-                draw_text("CIUDAD PERDIDA", 48, 98);
-                draw_text("SIERRA NEVADA", 56, 118);
+                draw_text("CIUDAD PERDIDA", (MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("SIERRA NEVADA", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 6) {
-                draw_text("LAS LAJAS", 88, 98);
-                draw_text("NARINO", 112, 118);
+                draw_text("SANTUARIO LAS LAJAS", (MACO_UI_W - 19 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("NARINO", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 7) {
-                draw_text("PUNTA GALLINAS", 48, 98);
-                draw_text("LA GUAJIRA", 80, 118);
+                draw_text("PUNTA GALLINAS", (MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("LA GUAJIRA", (MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 8) {
-                draw_text("NEVADO RUIZ", 72, 98);
-                draw_text("CALDAS/TOLIMA", 56, 118);
+                draw_text("NEVADO DEL RUIZ", (MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("CALDAS / TOLIMA", (MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 9) {
-                draw_text("BARICHARA", 88, 98);
-                draw_text("SANTANDER", 88, 118);
-            }
-#elif PC_TEXT_PCE || PC_TEXT_WIDE
-            if (current_level == 0) {
-                draw_text("CANO CRISTALES", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("META", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 1) {
-                draw_text("PIEDRA DEL PENOL", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("ANTIOQUIA", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 2) {
-                draw_text("VALLE DE COCORA", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("QUINDIO", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 3) {
-                draw_text("CIUDAD AMURALLADA", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("CARTAGENA", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 4) {
-                draw_text("DESIERTO TATACOA", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("HUILA", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 5) {
-                draw_text("CIUDAD PERDIDA", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("SIERRA NEVADA", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 6) {
-                draw_text("SANTUARIO LAS LAJAS", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("NARINO", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 7) {
-                draw_text("PUNTA GALLINAS", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("LA GUAJIRA", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 8) {
-                draw_text("NEVADO DEL RUIZ", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("CALDAS / TOLIMA", INTRO_REG_X, INTRO_REG_Y);
-            }
-            if (current_level == 9) {
-                draw_text("BARICHARA", INTRO_NAME_X, INTRO_NAME_Y);
-                draw_text("SANTANDER", INTRO_REG_X, INTRO_REG_Y);
-            }
-#elif PC_COMPACT
-            if (current_level == 0) {
-                draw_text("CANO CRISTALES", 24, 72);
-                draw_text("META", 64, 86);
-            }
-            if (current_level == 1) {
-                draw_text("PIEDRA PENOL", 32, 72);
-                draw_text("ANTIOQUIA", 44, 86);
-            }
-            if (current_level == 2) {
-                draw_text("VALLE COCORA", 32, 72);
-                draw_text("QUINDIO", 52, 86);
-            }
-            if (current_level == 3) {
-                draw_text("MURALLAS", 48, 72);
-                draw_text("CARTAGENA", 44, 86);
-            }
-            if (current_level == 4) {
-                draw_text("LA TATACOA", 40, 72);
-                draw_text("HUILA", 60, 86);
-            }
-            if (current_level == 5) {
-                draw_text("CIUDAD PERDIDA", 24, 72);
-                draw_text("SIERRA NEVADA", 28, 86);
-            }
-            if (current_level == 6) {
-                draw_text("LAS LAJAS", 44, 72);
-                draw_text("NARINO", 56, 86);
-            }
-            if (current_level == 7) {
-                draw_text("PUNTA GALLINAS", 24, 72);
-                draw_text("LA GUAJIRA", 40, 86);
-            }
-            if (current_level == 8) {
-                draw_text("NEVADO RUIZ", 36, 72);
-                draw_text("CALDAS/TOLIMA", 28, 86);
-            }
-            if (current_level == 9) {
-                draw_text("BARICHARA", 44, 72);
-                draw_text("SANTANDER", 44, 86);
-            }
-#elif MACONDO_SNES
-            if (current_level == 0) {
-                draw_text("CANO CRISTALES", 104, 108);
-                draw_text("META", 144, 128);
-            }
-            if (current_level == 1) {
-                draw_text("PIEDRA DEL PENOL", 96, 108);
-                draw_text("ANTIOQUIA", 124, 128);
-            }
-            if (current_level == 2) {
-                draw_text("VALLE DE COCORA", 100, 108);
-                draw_text("QUINDIO", 132, 128);
-            }
-            if (current_level == 3) {
-                draw_text("CIUDAD AMURALLADA", 92, 108);
-                draw_text("CARTAGENA", 124, 128);
-            }
-            if (current_level == 4) {
-                draw_text("DESIERTO TATACOA", 96, 108);
-                draw_text("HUILA", 140, 128);
-            }
-            if (current_level == 5) {
-                draw_text("CIUDAD PERDIDA", 104, 108);
-                draw_text("SIERRA NEVADA", 108, 128);
-            }
-            if (current_level == 6) {
-                draw_text("LAS LAJAS", 124, 108);
-                draw_text("NARINO", 136, 128);
-            }
-            if (current_level == 7) {
-                draw_text("PUNTA GALLINAS", 104, 108);
-                draw_text("LA GUAJIRA", 120, 128);
-            }
-            if (current_level == 8) {
-                draw_text("NEVADO DEL RUIZ", 100, 108);
-                draw_text("CALDAS / TOLIMA", 100, 128);
-            }
-            if (current_level == 9) {
-                draw_text("BARICHARA", 124, 108);
-                draw_text("SANTANDER", 124, 128);
+                draw_text("BARICHARA", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("SANTANDER", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
 #else
+            // Very narrow views: keep names inside the safe width.
             if (current_level == 0) {
-                draw_text("CANO CRISTALES", 104, 112);
-                draw_text("META", 144, 130);
+                draw_text("CANO CRIS", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("META", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 1) {
-                draw_text("PIEDRA DEL PENOL", 96, 112);
-                draw_text("ANTIOQUIA", 124, 130);
+                draw_text("PENOL", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("ANTIOQUIA", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 2) {
-                draw_text("VALLE DE COCORA", 100, 112);
-                draw_text("QUINDIO", 132, 130);
+                draw_text("COCORA", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("QUINDIO", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 3) {
-                draw_text("CIUDAD AMURALLADA", 92, 112);
-                draw_text("CARTAGENA", 124, 130);
+                draw_text("MURALLAS", (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("CARTAGENA", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 4) {
-                draw_text("DESIERTO TATACOA", 96, 112);
-                draw_text("HUILA", 140, 130);
+                draw_text("TATACOA", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("HUILA", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 5) {
-                draw_text("CIUDAD PERDIDA", 104, 112);
-                draw_text("SIERRA NEVADA", 108, 130);
+                draw_text("PERDIDA", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("SIERRA NV", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 6) {
-                draw_text("SANTUARIO LAS LAJAS", 84, 112);
-                draw_text("NARINO", 136, 130);
+                draw_text("LAJAS", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("NARINO", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 7) {
-                draw_text("PUNTA GALLINAS", 104, 112);
-                draw_text("LA GUAJIRA", 120, 130);
+                draw_text("GALLINAS", (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("GUAJIRA", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 8) {
-                draw_text("NEVADO DEL RUIZ", 100, 112);
-                draw_text("CALDAS / TOLIMA", 100, 130);
+                draw_text("RUIZ", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("CALDAS", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
             if (current_level == 9) {
-                draw_text("BARICHARA", 124, 112);
-                draw_text("SANTANDER", 124, 130);
+                draw_text("BARICHARA", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_NAME_Y);
+                draw_text("SANTANDER", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_INTRO_REG_Y);
             }
+#endif
 #endif
             state_timer -= 1;
             if (key_pressed(BUTTON_A)) {
@@ -501,89 +349,65 @@ ENTITY CatHero {
                 state_timer = 100;
             }
 
-#if PC_TEXT_GB
-            draw_text("L", 16, 0);
+            // Responsive HUD: compact uses short labels on row 0, roomy spreads
+            // LVL/PTS/TIME/CAT across the safe width.
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("L", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
             tmp_v = current_level + 1;
-            draw_var(tmp_v, 32, 0);
-            draw_text("P", 64, 0);
-            draw_var(score, 80, 0);
-            draw_text("T", 176, 0);
-            draw_var(stage_timer, 192, 0);
-            draw_text("C", 256, 0);
-            draw_var(lives, 272, 0);
-#elif PC_TEXT_PCE
-            draw_text("L", 20, 0);
-            tmp_v = current_level + 1;
-            draw_var(tmp_v, 40, 0);
-            draw_text("P", 100, 0);
-            draw_var(score, 120, 0);
-            draw_text("T", 180, 0);
-            draw_var(stage_timer, 200, 0);
-            draw_text("C", 260, 0);
-            draw_var(lives, 280, 0);
-#elif PC_TEXT_WIDE
-            draw_text("L", 8, WIDE_HUD_Y);
-            tmp_v = current_level + 1;
-            draw_var(tmp_v, 16, WIDE_HUD_Y);
-            draw_text("P", 48, WIDE_HUD_Y);
-            draw_var(score, 56, WIDE_HUD_Y);
-            draw_text("T", 104, WIDE_HUD_Y);
-            draw_var(stage_timer, 112, WIDE_HUD_Y);
-            draw_text("C", 184, WIDE_HUD_Y);
-            draw_var(lives, 192, WIDE_HUD_Y);
-#elif PC_COMPACT
-            draw_text("L", 0, 0);
-            tmp_v = current_level + 1;
-            draw_var(tmp_v, 8, 0);
-            draw_text("P", 32, 0);
-            draw_var(score, 40, 0);
-            draw_text("T", 92, 0);
-            draw_var(stage_timer, 100, 0);
-            draw_text("C", 132, 0);
-            draw_var(lives, 140, 0);
-#elif MACONDO_SNES
-            draw_text("LVL", 8, 2);
-            tmp_v = current_level + 1;
-            draw_var(tmp_v, 36, 2);
-            draw_text("PTS", 68, 2);
-            draw_var(score, 98, 2);
-            draw_text("TIME", 168, 2);
-            draw_var(stage_timer, 206, 2);
-            draw_text("CAT", 248, 2);
-            draw_var(lives, 278, 2);
-            if (freeze_timer > 0) {
-                draw_text("FREEZE!", 128, 24);
-            } else {
-                if (weapon_type == WPN_DOUBLE) {
-                    draw_text("2X HARP", 124, 24);
-                }
-                if (weapon_type == WPN_HOOK) {
-                    draw_text("HOOK", 138, 24);
-                }
-            }
+            draw_var(tmp_v, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
+            draw_text("P", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+            draw_var(score, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y1);
 #else
-            draw_text("LVL", 42, 10);
+#if PC_UI_COMPACT
+            draw_text("L", PC_HUD_L_X, PC_HUD_Y0);
             tmp_v = current_level + 1;
-            draw_var(tmp_v, 70, 10);
-            draw_text("/10", 86, 10);
-            draw_text("PTS", 118, 10);
-            draw_var(score, 148, 10);
-            draw_text("TIME", 198, 10);
-            draw_var(stage_timer, 234, 10);
-            draw_text("CAT", 258, 10);
-            draw_var(lives, 282, 10);
+            draw_var(tmp_v, PC_HUD_L_V, PC_HUD_Y0);
+            draw_text("P", PC_HUD_P_X, PC_HUD_Y0);
+            draw_var(score, PC_HUD_P_V, PC_HUD_Y0);
+            draw_text("T", PC_HUD_T_X, PC_HUD_Y0);
+            draw_var(stage_timer, PC_HUD_T_V, PC_HUD_Y0);
+            draw_text("C", PC_HUD_C_X, PC_HUD_Y0);
+            draw_var(lives, PC_HUD_C_V, PC_HUD_Y0);
+#else
+            draw_text("LVL", PC_HUD_L_X, PC_HUD_Y0);
+            tmp_v = current_level + 1;
+            draw_var(tmp_v, PC_HUD_L_V, PC_HUD_Y0);
+            draw_text("/10", PC_HUD_L_T, PC_HUD_Y0);
+            draw_text("PTS", PC_HUD_P_X, PC_HUD_Y0);
+            draw_var(score, PC_HUD_P_V, PC_HUD_Y0);
+            draw_text("TIME", PC_HUD_T_X, PC_HUD_Y0);
+            draw_var(stage_timer, PC_HUD_T_V, PC_HUD_Y0);
+            draw_text("CAT", PC_HUD_C_X, PC_HUD_Y0);
+            draw_var(lives, PC_HUD_C_V, PC_HUD_Y0);
+#endif
             if (freeze_timer > 0) {
-                draw_text("FREEZE!", 134, 26);
+#if PC_UI_COMPACT
+                draw_text("FREEZE", (MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2, PC_STATUS_Y);
+#else
+                draw_text("FREEZE!", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, PC_STATUS_Y);
+#endif
             } else {
                 if (weapon_type == WPN_DOUBLE) {
-                    draw_text("2X HARPOON", 122, 26);
+#if PC_UI_COMPACT
+                    draw_text("2X HARP", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, PC_STATUS_Y);
+#else
+                    draw_text("2X HARPOON", (MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2, PC_STATUS_Y);
+#endif
                 }
                 if (weapon_type == WPN_HOOK) {
-                    draw_text("HOOK CLAW", 126, 26);
+#if PC_UI_COMPACT
+                    draw_text("HOOK", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, PC_STATUS_Y);
+#else
+                    draw_text("HOOK CLAW", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_STATUS_Y);
+#endif
                 }
             }
             if (shield_active == 1) {
-                draw_text("SOMBRERO!", 128, 218);
+#if PC_UI_COMPACT
+                draw_text("ESCUDO!", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#else
+                draw_text("SOMBRERO!", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#endif
             }
 #endif
         }
@@ -591,16 +415,14 @@ ENTITY CatHero {
         // ================= LEVEL CLEAR =================
         if (state_frame == STATE_CLEAR) {
             cat_state = CAT_CHEER;
-#if PC_TEXT_GB
-            draw_text("NIVEL LISTO!", 48, 84);
-#elif PC_TEXT_PCE
-            draw_text("NIVEL LISTO!", 100, 54);
-#elif PC_TEXT_WIDE
-            draw_text("NIVEL LISTO!", 80, 32);
-#elif PC_COMPACT
-            draw_text("NIVEL LISTO!", 32, 64);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("OK", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
 #else
-            draw_text("NIVEL COMPLETADO!", 92, 104);
+#if PC_UI_COMPACT
+            draw_text("NIVEL LISTO!", (MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2, PC_MSG_Y);
+#else
+            draw_text("NIVEL COMPLETADO!", (MACO_UI_W - 17 * MACO_UI_CHAR_W) / 2, PC_MSG_Y);
+#endif
 #endif
             state_timer -= 1;
             if (state_timer <= 0) {
@@ -621,16 +443,14 @@ ENTITY CatHero {
         // ================= LOST LIFE =================
         if (state_frame == STATE_LOST_LIFE) {
             cat_state = CAT_HURT;
-#if PC_TEXT_GB
-            draw_text("MIAU!", 112, 84);
-#elif PC_TEXT_PCE
-            draw_text("MIAU!", 130, 54);
-#elif PC_TEXT_WIDE
-            draw_text("MIAU!", 108, 32);
-#elif PC_COMPACT
-            draw_text("MIAU!", 60, 64);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("X", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
 #else
-            draw_text("MIAU! CUIDADO", 108, 104);
+#if PC_UI_COMPACT
+            draw_text("MIAU!", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, PC_MSG_Y);
+#else
+            draw_text("MIAU! CUIDADO", (MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2, PC_MSG_Y);
+#endif
 #endif
             state_timer -= 1;
             if (state_timer <= 0) {
@@ -651,33 +471,24 @@ ENTITY CatHero {
         // ================= GAME OVER =================
         if (state_frame == STATE_GAME_OVER) {
             cat_state = CAT_HURT;
-#if PC_TEXT_GB
-            draw_text("GAME OVER", 80, 72);
-            draw_text("PTS", 96, 106);
-            draw_var(score, 144, 106);
-            draw_text("PRESS A", 96, 144);
-#elif PC_TEXT_PCE
-            draw_text("GAME OVER", 110, 36);
-            draw_text("PTS", 130, 63);
-            draw_var(score, 180, 63);
-            draw_text("PRESS A", 120, 99);
-#elif PC_TEXT_WIDE
-            draw_text("GAME OVER", 92, 16);
-            draw_text("PTS", 104, 32);
-            draw_var(score, 128, 32);
-            draw_text("PRESS A", 100, 48);
-#elif PC_COMPACT
-            draw_text("GAME OVER", 44, 48);
-            draw_text("PTS", 48, 72);
-            draw_var(score, 80, 72);
-            draw_text("PRESS A", 52, 100);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("GO", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(score, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
 #else
-            draw_text("GAME OVER", 122, 86);
-            draw_text("SCORE", 112, 114);
-            draw_var(score, 166, 114);
-            draw_text("HI", 126, 134);
-            draw_var(high_score, 152, 134);
-            draw_text("PRESS A / ENTER", 100, 164);
+            draw_text("GAME OVER", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_OVER_TITLE_Y);
+#if PC_UI_COMPACT
+            draw_text("PTS", PC_SCORE_LABEL_X, PC_OVER_SCORE_Y);
+#else
+            draw_text("SCORE", PC_SCORE_LABEL_X, PC_OVER_SCORE_Y);
+#endif
+            draw_var(score, PC_SCORE_VAL_X, PC_OVER_SCORE_Y);
+            draw_text("HI", PC_HI_PAIR_X, PC_OVER_HI_Y);
+            draw_var(high_score, PC_HI_VAL_X, PC_OVER_HI_Y);
+#if PC_UI_COMPACT
+            draw_text("PRESS A", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#else
+            draw_text("PRESS A / ENTER", (MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#endif
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {
@@ -698,32 +509,31 @@ ENTITY CatHero {
         // ================= VICTORY (10/10 COLOMBIA!) =================
         if (state_frame == STATE_VICTORY) {
             cat_state = CAT_CHEER;
-#if PC_TEXT_GB
-            draw_text("CAMPEON!", 96, 62);
-            draw_text("COLOMBIA 10/10", 48, 92);
-            draw_var(score, 112, 122);
-            draw_text("PRESS A", 96, 152);
-#elif PC_TEXT_PCE
-            draw_text("CAMPEON!", 120, 36);
-            draw_text("COLOMBIA 10/10", 90, 63);
-            draw_var(score, 140, 90);
-            draw_text("PRESS A", 120, 117);
-#elif PC_TEXT_WIDE
-            draw_text("CAMPEON!", 96, 16);
-            draw_text("COLOMBIA 10/10", 72, 32);
-            draw_var(score, 116, 40);
-            draw_text("PRESS A", 100, 56);
-#elif PC_COMPACT
-            draw_text("CAMPEON!", 48, 42);
-            draw_text("COLOMBIA 10/10", 24, 64);
-            draw_var(score, 58, 86);
-            draw_text("PRESS A", 52, 108);
+#if MACO_UI_W < 96 || MACO_UI_H < 48
+            draw_text("EN", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+            draw_var(score, MACO_UI_SAFE_X + MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
 #else
-            draw_text("FELICITACIONES!", 100, 68);
-            draw_text("COLOMBIA 10/10", 104, 96);
-            draw_text("SCORE", 112, 126);
-            draw_var(score, 166, 126);
-            draw_text("PRESS A / ENTER", 100, 162);
+#if PC_UI_COMPACT
+            draw_text("CAMPEON!", (MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2, PC_OVER_TITLE_Y);
+#else
+            draw_text("FELICITACIONES!", (MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2, PC_OVER_TITLE_Y);
+#endif
+#if MACO_UI_W >= 14 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
+            draw_text("COLOMBIA 10/10", (MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2, PC_OVER_LINE2_Y);
+#else
+            draw_text("COL 10/10", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PC_OVER_LINE2_Y);
+#endif
+#if PC_UI_COMPACT
+            draw_text("PTS", PC_SCORE_LABEL_X, PC_OVER_SCORE_Y);
+#else
+            draw_text("SCORE", PC_SCORE_LABEL_X, PC_OVER_SCORE_Y);
+#endif
+            draw_var(score, PC_SCORE_VAL_X, PC_OVER_SCORE_Y);
+#if PC_UI_COMPACT
+            draw_text("PRESS A", (MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#else
+            draw_text("PRESS A / ENTER", (MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2, MACO_UI_PROMPT_Y);
+#endif
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {

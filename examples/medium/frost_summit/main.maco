@@ -218,23 +218,37 @@ ENTITY GameDirector {
 #endif
 #endif
 
-            draw_text("FROST SUMMIT", TX_TITLE, TY_1);
-            draw_text("TOP", TX_MID, TY_2);
-            draw_var(high_score, TX_VAL, TY_2);
-
-            draw_text("MOUNTAIN", TX_MID, TY_3);
-            draw_var(select_mtn, TX_VAL, TY_3);
-
-#if MACONDO_GB || MACONDO_GBC || MACONDO_GG || MACONDO_NGPC
-            draw_text("L/R MTN  UP/B JUMP", TX_HINT, TY_4);
+            // Responsive title and mountain select.
+#if FROST_ULTRA_UI
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W
+            draw_text("FROST", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, TY_1);
 #else
-            draw_text("L/R MTN   UP/B JUMP", TX_HINT, TY_4);
+            draw_text("FS", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, TY_1);
 #endif
-            draw_text("A/Z MALLET", TX_TITLE, TY_5);
+            draw_text("M", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, TY_2);
+            draw_var(select_mtn, (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2 + MACO_UI_CHAR_W, TY_2);
+            if ((frame & 16) == 0) {
+                draw_text("GO", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, TY_6);
+            }
+#else
+            draw_text("FROST SUMMIT", TX_TITLE, TY_1);
+            draw_text("TOP", TX_TOP_X, TY_2);
+            draw_var(high_score, TX_TOP_VX, TY_2);
+
+            draw_text("MOUNTAIN", TX_MTN_X, TY_3);
+            draw_var(select_mtn, TX_MTN_VX, TY_3);
+
+#if MACO_UI_W >= 19 * MACO_UI_CHAR_W
+            draw_text("L/R MTN   UP/B JUMP", TX_HINT_FULL, TY_4);
+#else
+            draw_text("L/R  A/B", TX_HINT_SHORT, TY_4);
+#endif
+            draw_text("A/Z MALLET", TX_MALLET, TY_5);
 
             if ((frame & 16) == 0) {
                 draw_text("PRESS START", TX_PROMPT, TY_6);
             }
+#endif
 
             if (tmp_hit == 1) {
                 fade_out(10);
@@ -251,89 +265,26 @@ ENTITY GameDirector {
             call(render_mountain_floors);
             call(update_camera_and_fx);
 
-#if MACONDO_DESKTOP
-            draw_text("SC", 4, 4);
-            draw_var(score, 20, 4);
-            draw_text("MT", 80, 4);
-            draw_var(mountain_num, 96, 4);
-            draw_text("FL", 136, 4);
-            draw_var(max_floor_reached, 152, 4);
-            draw_text("LV", 204, 4);
-            draw_var(lives, 220, 4);
-#elif MACONDO_SNES
-            draw_text("SC", 8, 4);
-            draw_var(score, 24, 4);
-            draw_text("MT", 80, 4);
-            draw_var(mountain_num, 104, 4);
-            draw_text("FL", 144, 4);
-            draw_var(max_floor_reached, 168, 4);
-            draw_text("LV", 208, 4);
-            draw_var(lives, 224, 4);
-#elif MACONDO_GBA
-            draw_text("SC", 8, 4);
-            draw_var(score, 32, 4);
-            draw_text("MT", 107, 4);
-            draw_var(mountain_num, 139, 4);
-            draw_text("LV", 224, 4);
-            draw_var(lives, 246, 4);
-#elif MACONDO_PS1 || MACONDO_SATURN || MACONDO_JAGUAR
-            /* y=8 keeps the Saturn HUD inside the standard 224-line overscan crop. */
-            draw_text("SC", 8, 8);
-            draw_var(score, 32, 8);
-            draw_text("MT", 96, 8);
-            draw_var(mountain_num, 120, 8);
-            draw_text("FL", 184, 8);
-            draw_var(max_floor_reached, 208, 8);
-            draw_text("LV", 264, 8);
-            draw_var(lives, 288, 8);
-#elif MACONDO_GENESIS
-            draw_text("SC", 8, 4);
-            draw_var(score, 32, 4);
-            draw_text("MT", 96, 4);
-            draw_var(mountain_num, 120, 4);
-            draw_text("FL", 184, 4);
-            draw_var(max_floor_reached, 208, 4);
-            draw_text("LV", 264, 4);
-            draw_var(lives, 288, 4);
-#elif MACONDO_GB || MACONDO_GBC || MACONDO_GG
-            draw_text("SC", 4, 4);
-            draw_var(score, 40, 4);
-            draw_text("MT", 144, 4);
-            draw_var(mountain_num, 180, 4);
-            draw_text("LV", 240, 4);
-            draw_var(lives, 276, 4);
-#elif MACONDO_NGPC
-            draw_text("SC", 2, 2);
-            draw_var(score, 20, 2);
-            draw_text("MT", 72, 2);
-            draw_var(mountain_num, 90, 2);
-            draw_text("LV", 122, 2);
-            draw_var(lives, 140, 2);
-#elif MACONDO_SMS || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_NES
-            draw_text("SC", 8, 8);
-            draw_var(score, 24, 8);
-            draw_text("MT", 80, 8);
-            draw_var(mountain_num, 104, 8);
-            draw_text("FL", 144, 8);
-            draw_var(max_floor_reached, 168, 8);
-            draw_text("LV", 208, 8);
-            draw_var(lives, 224, 8);
-#elif MACONDO_PCE
-            draw_text("SC", 11, 4);
-            draw_var(score, 31, 4);
-            draw_text("MT", 101, 4);
-            draw_var(mountain_num, 131, 4);
-            draw_text("FL", 161, 4);
-            draw_var(max_floor_reached, 191, 4);
-            draw_text("LV", 261, 4);
-            draw_var(lives, 281, 4);
+            // Responsive climb HUD: one or two HUD rows from MACO_UI_*.
+#if FROST_ULTRA_UI
+#if MACO_UI_W >= 8 * MACO_UI_CHAR_W
+            draw_text("S", HUD_SC_X, HUD_SC_Y);
+            draw_var(score, HUD_SC_VX, HUD_SC_Y);
+            draw_text("L", HUD_LV_X, HUD_LV_Y);
+            draw_var(lives, HUD_LV_VX, HUD_LV_Y);
 #else
-            draw_text("SC", 2, 2);
-            draw_var(score, 20, 2);
-            draw_text("MT", 72, 2);
-            draw_var(mountain_num, 90, 2);
-            draw_text("LV", 122, 2);
-            draw_var(lives, 140, 2);
+            draw_text("L", HUD_SC_X, HUD_SC_Y);
+            draw_var(lives, HUD_SC_VX, HUD_SC_Y);
+#endif
+#else
+            draw_text("SC", HUD_SC_X, HUD_SC_Y);
+            draw_var(score, HUD_SC_VX, HUD_SC_Y);
+            draw_text("MT", HUD_MT_X, HUD_MT_Y);
+            draw_var(mountain_num, HUD_MT_VX, HUD_MT_Y);
+            draw_text("FL", HUD_FL_X, HUD_FL_Y);
+            draw_var(max_floor_reached, HUD_FL_VX, HUD_FL_Y);
+            draw_text("LV", HUD_LV_X, HUD_LV_Y);
+            draw_var(lives, HUD_LV_VX, HUD_LV_Y);
 #endif
             x = ENGINE_CENTER_X;
             y = 200;
@@ -375,73 +326,24 @@ ENTITY GameDirector {
 
             tmp_v = bonus_timer;
 
-#if MACONDO_DESKTOP
-            draw_text("SC", 4, 4);
-            draw_var(score, 20, 4);
-            draw_text("BONUS TIME", 88, 4);
-            draw_var(tmp_v, 156, 4);
-            draw_text("VEG", 198, 4);
-            draw_var(veggies_got, 222, 4);
-#elif MACONDO_SNES
-            draw_text("SC", 8, 4);
-            draw_var(score, 24, 4);
-            draw_text("TIME", 96, 4);
-            draw_var(tmp_v, 136, 4);
-            draw_text("VEG", 176, 4);
-            draw_var(veggies_got, 208, 4);
-#elif MACONDO_GBA
-            draw_text("SC", 8, 4);
-            draw_var(score, 32, 4);
-            draw_text("TIME", 128, 4);
-            draw_var(tmp_v, 182, 4);
-            draw_text("VEG", 224, 4);
-            draw_var(veggies_got, 267, 4);
-#elif MACONDO_PS1 || MACONDO_SATURN || MACONDO_JAGUAR
-            draw_text("SC", 8, 8);
-            draw_var(score, 32, 8);
-            draw_text("TIME", 112, 8);
-            draw_var(tmp_v, 144, 8);
-            draw_text("VEG", 208, 8);
-            draw_var(veggies_got, 240, 8);
-#elif MACONDO_GENESIS
-            draw_text("SC", 8, 4);
-            draw_var(score, 32, 4);
-            draw_text("TIME", 112, 4);
-            draw_var(tmp_v, 144, 4);
-            draw_text("VEG", 208, 4);
-            draw_var(veggies_got, 240, 4);
-#elif MACONDO_GB || MACONDO_GBC || MACONDO_GG
-            draw_text("SC", 4, 4);
-            draw_var(score, 40, 4);
-            draw_text("TIME", 136, 4);
-            draw_var(tmp_v, 208, 4);
-            draw_var(veggies_got, 272, 4);
-#elif MACONDO_NGPC
-            draw_text("SC", 2, 2);
-            draw_var(score, 20, 2);
-            draw_text("TIME", 74, 2);
-            draw_var(tmp_v, 110, 2);
-            draw_var(veggies_got, 140, 2);
-#elif MACONDO_SMS || MACONDO_SG1000 || MACONDO_COLECO || MACONDO_MSX || MACONDO_NES
-            draw_text("SC", 8, 8);
-            draw_var(score, 24, 8);
-            draw_text("TIME", 96, 8);
-            draw_var(tmp_v, 136, 8);
-            draw_text("VEG", 176, 8);
-            draw_var(veggies_got, 208, 8);
-#elif MACONDO_PCE
-            draw_text("SC", 11, 4);
-            draw_var(score, 31, 4);
-            draw_text("TIME", 121, 4);
-            draw_var(tmp_v, 171, 4);
-            draw_text("VEG", 221, 4);
-            draw_var(veggies_got, 261, 4);
+            // Responsive bonus HUD.
+#if FROST_ULTRA_UI
+#if MACO_UI_W >= 8 * MACO_UI_CHAR_W
+            draw_text("S", HUD_SC_X, HUD_SC_Y);
+            draw_var(score, HUD_SC_VX, HUD_SC_Y);
+            draw_text("T", HUD_LV_X, HUD_LV_Y);
+            draw_var(tmp_v, HUD_LV_VX, HUD_LV_Y);
 #else
-            draw_text("SC", 2, 2);
-            draw_var(score, 20, 2);
-            draw_text("TIME", 74, 2);
-            draw_var(tmp_v, 110, 2);
-            draw_var(veggies_got, 140, 2);
+            draw_text("T", HUD_SC_X, HUD_SC_Y);
+            draw_var(tmp_v, HUD_SC_VX, HUD_SC_Y);
+#endif
+#else
+            draw_text("SC", BONUS_SC_X, BONUS_SC_Y);
+            draw_var(score, BONUS_SC_VX, BONUS_SC_Y);
+            draw_text("TIME", BONUS_TIME_X, BONUS_TIME_Y);
+            draw_var(tmp_v, BONUS_TIME_VX, BONUS_TIME_Y);
+            draw_text("VEG", BONUS_VEG_X, BONUS_VEG_Y);
+            draw_var(veggies_got, BONUS_VEG_VX, BONUS_VEG_Y);
 #endif
             x = ENGINE_CENTER_X;
             y = 200;
@@ -455,18 +357,29 @@ ENTITY GameDirector {
                 call(cleanup_gameplay_entities);
             }
 
-            draw_text("MOUNTAIN CLEAR", TX_TITLE, TY_1);
-            draw_text("VEGGIES", TX_MID, TY_2);
-            draw_var(veggies_got, TX_VAL, TY_2);
+#if FROST_ULTRA_UI
+#if MACO_UI_W >= 5 * MACO_UI_CHAR_W
+            draw_text("CLEAR", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, TY_1);
+#else
+            draw_text("WIN", (MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2, TY_1);
+#endif
+            draw_text("V", (MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2, TY_2);
+            draw_var(veggies_got, (MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2 + MACO_UI_CHAR_W, TY_2);
+            draw_text("GO", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, TY_6);
+#else
+            draw_text("MOUNTAIN CLEAR", TX_CLEAR, TY_1);
+            draw_text("VEGGIES", TX_VEG_X, TY_2);
+            draw_var(veggies_got, TX_VEG_VX, TY_2);
 
             if (condor_grabbed == 1) {
-                draw_text("CONDOR BONUS", TX_TITLE, TY_3);
-                draw_var(last_bonus_pts, TX_PROMPT, TY_4);
+                draw_text("CONDOR BONUS", TX_CONDOR, TY_3);
+                draw_var(last_bonus_pts, TX_VAL_CENTER, TY_4);
             } else {
-                draw_text("NO CONDOR BONUS", TX_HINT, TY_3);
+                draw_text("NO CONDOR BONUS", TX_NOBONUS, TY_3);
             }
 
-            draw_text("NEXT MOUNTAIN!", TX_TITLE, TY_6);
+            draw_text("NEXT MOUNTAIN!", TX_NEXT, TY_6);
+#endif
 
             if (clear_timer > 0) {
                 clear_timer -= 1;
@@ -497,12 +410,21 @@ ENTITY GameDirector {
                 call(cleanup_gameplay_entities);
             }
 
-            draw_text("GAME OVER", TX_PROMPT, TY_1);
-            draw_text("SCORE", TX_MID, TY_2);
-            draw_var(score, TX_VAL, TY_2);
-            draw_text("MOUNTAIN", TX_MID, TY_3);
-            draw_var(mountain_num, TX_VAL, TY_3);
+#if FROST_ULTRA_UI
+#if MACO_UI_W >= 4 * MACO_UI_CHAR_W
+            draw_text("OVER", (MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2, TY_1);
+#else
+            draw_text("END", (MACO_UI_W - 3 * MACO_UI_CHAR_W) / 2, TY_1);
+#endif
+            draw_text("GO", (MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2, TY_6);
+#else
+            draw_text("GAME OVER", TX_GAMEOVER, TY_1);
+            draw_text("SCORE", TX_SCORE_X, TY_2);
+            draw_var(score, TX_SCORE_VX, TY_2);
+            draw_text("MOUNTAIN", TX_MTN_X, TY_3);
+            draw_var(mountain_num, TX_MTN_VX, TY_3);
             draw_text("PRESS START", TX_PROMPT, TY_6);
+#endif
 
             if (tmp_hit == 1) {
                 select_mtn = ((mountain_num - 1) & 7) + 1;

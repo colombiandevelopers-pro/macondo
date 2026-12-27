@@ -14,7 +14,7 @@ FUNCTION reserve_entity_ids() {
     spawn(NextBubble, 0, 0);
     spawn(FallingBubble, 0, 0);
     spawn(FlyingBubble, 0, 0);
-#if BPN_COMPACT
+#if BPN_TILE_COMPACT
     spawn(AimDot, 0, 0);
 #endif
 }
@@ -85,7 +85,7 @@ FUNCTION grid_get() {
     if (g_col >= GRID_COLS) {
         return;
     }
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
     g_val = cells[g_row * GRID_COLS + g_col];
 #else
     if (g_col < 4) {
@@ -120,7 +120,7 @@ FUNCTION grid_set() {
             return;
         }
     }
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
     cells[g_row * GRID_COLS + g_col] = g_val;
     if (g_val > 0) {
         occ_mask[g_row] = occ_mask[g_row] | (1 << g_col);
@@ -144,7 +144,7 @@ FUNCTION grid_set() {
 
 // SNES & Desktop: mirror the packed level rows into fast cells[64] after load.
 FUNCTION sync_cells() {
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
     g_row = 0;
     while (g_row < GRID_ROWS) {
         occ_mask[g_row] = 0;
@@ -201,7 +201,7 @@ FUNCTION grid_occupied_at() {
     if (tmp_c >= GRID_COLS) {
         return;
     }
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
     if (cells[tmp_r * GRID_COLS + tmp_c] > 0) {
         tmp_ok = 1;
     }
@@ -265,7 +265,7 @@ FUNCTION set_ui() {
 #endif
 }
 
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
 // Simulates the shot trajectory (same velocity/wall bounce as FlyingBubble)
 // and caches up to 8 dotted guide positions for the current aim.
 FUNCTION compute_guide() {
@@ -351,7 +351,7 @@ FUNCTION compute_guide() {
 // Dynamic board renderer: SNES/Genesis/PS1/Desktop draw through the fast cells
 // cache; GBA reads the bit-packed grid and renders the same board with OAM
 // sprites in 240x160 screen coordinates (camera Y = 80).
-#if !BPN_COMPACT || MACONDO_GBA
+#if !BPN_TILE_COMPACT || MACONDO_GBA
 FUNCTION draw_board() {
 #if MACONDO_GBA
     if (ceiling_y > ARENA_TOP_Y) {

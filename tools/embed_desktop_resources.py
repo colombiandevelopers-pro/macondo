@@ -42,7 +42,7 @@ def referenced_asset_keys(program):
     for word in program.words:
         name = OP_NAMES.get(word >> 24)
         a, b, c = (word >> 16) & 255, (word >> 8) & 255, word & 255
-        if name == 'SET_PROP' and a == 2 or name == 'DRAW_SPRITE':
+        if name == 'SET_PROP' and a == 2 or name in ('DRAW_SPRITE', 'DRAW_SPRITE_WORLD'):
             graph_is_dynamic = True
         elif name == 'DRAW_BACKGROUND':
             used.add((a, ASSET_SPRITE))

@@ -29,7 +29,7 @@ FUNCTION start_level() {
     cur_bubble_color = tmp_v;
     call(pick_color);
     next_bubble_color = tmp_v;
-#if !BPN_COMPACT
+#if !BPN_TILE_COMPACT
     guide_ver = -1;
 #endif
     call(render_grid);
@@ -86,7 +86,7 @@ ENTITY CatGunner {
 
     ON_UPDATE {
         cat_anim_timer += 1;
-#if !BPN_COMPACT || MACONDO_GBA
+#if !BPN_TILE_COMPACT || MACONDO_GBA
         call(draw_board);
 #endif
 #if MACONDO_SNES
@@ -95,7 +95,7 @@ ENTITY CatGunner {
             if (ceiling_y > ARENA_TOP_Y) {
                 tmp_y = ((ceiling_y - 1) >> 3) << 3;
                 tmp_y = tmp_y + ((tmp_y * 73 + 985) >> 10);
-                draw_text("================", 80, tmp_y);
+                draw_text("================", (MACO_UI_W - 16 * BPN_CHAR_W) / 2, tmp_y);
             }
         }
 #endif
@@ -103,50 +103,40 @@ ENTITY CatGunner {
 
         if (tmp_r == STATE_TITLE) {
             cat_anim_state = CAT_IDLE;
-#if MACONDO_GB
-            draw_text("BUBBLE POP", 80, 56);
-            draw_text("NEO", 144, 84);
-            draw_text("PRESS A", 96, 140);
-            draw_text("HIGH", 112, 182);
-            draw_var(high_score, 192, 182);
-#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
-            draw_text("BUBBLE POP", 40, 40);
-            draw_text("NEO", 68, 56);
-            draw_text("PRESS A", 52, 88);
-            draw_text("HIGH", 52, 112);
-            draw_var(high_score, 88, 112);
-#elif MACONDO_SNES
-            draw_text("BUBBLE POP NEO", 90, 78);
-            draw_text("PRESS A / START", 80, 120);
-            draw_text("HIGH", 120, 155);
-            draw_var(high_score, 170, 155);
-#elif MACONDO_GENESIS
-            draw_text("BUBBLE POP NEO", 72, 72);
-            draw_text("PRESS A / START", 64, 108);
-            draw_text("HIGH", 112, 153);
-            draw_var(high_score, 152, 153);
-#elif MACONDO_GBA
-            draw_text("BUBBLE POP NEO", 88, 60);
-            draw_text("PRESS A / START", 77, 96);
-            draw_text("HIGH", 132, 144);
-            draw_var(high_score, 187, 144);
+            // Responsive title: centered by text length on every viewport.
+#if MACO_UI_COLS >= 14
+            draw_text("BUBBLE POP NEO", (MACO_UI_W - 14 * BPN_CHAR_W) / 2, BPN_TITLE_Y);
+#elif MACO_UI_COLS >= 10
+            draw_text("BUBBLE POP", (MACO_UI_W - 10 * BPN_CHAR_W) / 2, BPN_TITLE_Y);
+#elif MACO_UI_COLS >= 6
+            draw_text("BUBBLE", (MACO_UI_W - 6 * BPN_CHAR_W) / 2, BPN_TITLE_Y);
+#elif MACO_UI_COLS >= 3
+            draw_text("BPN", (MACO_UI_W - 3 * BPN_CHAR_W) / 2, BPN_TITLE_Y);
+#endif
+#if BPN_TINY
+#if MACO_UI_COLS >= 7
+            draw_text("PRESS A", (MACO_UI_W - 7 * BPN_CHAR_W) / 2, BPN_TITLE_PROMPT_Y);
+#elif MACO_UI_COLS >= 4
+            draw_text("PLAY", (MACO_UI_W - 4 * BPN_CHAR_W) / 2, BPN_TITLE_PROMPT_Y);
 #else
-            tmp_n = 72;
-            tmp_c = 72;
-            call(set_ui);
-            draw_text("BUBBLE POP NEO", tmp_x, tmp_y);
-            tmp_n = 64;
-            tmp_c = 112;
-            call(set_ui);
-            draw_text("PRESS A / START", tmp_x, tmp_y);
-            tmp_n = 96;
-            tmp_c = 144;
-            call(set_ui);
-            draw_text("HIGH", tmp_x, tmp_y);
-            tmp_n = 136;
-            tmp_c = 144;
-            call(set_ui);
-            draw_var(high_score, tmp_x, tmp_y);
+            draw_text("A", (MACO_UI_W - BPN_CHAR_W) / 2, BPN_TITLE_PROMPT_Y);
+#endif
+#else
+#if MACO_UI_COLS >= 15
+            draw_text("PRESS A / START", (MACO_UI_W - 15 * BPN_CHAR_W) / 2, BPN_TITLE_PROMPT_Y);
+#elif MACO_UI_COLS >= 7
+            draw_text("PRESS A", (MACO_UI_W - 7 * BPN_CHAR_W) / 2, BPN_TITLE_PROMPT_Y);
+#else
+            draw_text("PLAY", (MACO_UI_W - 4 * BPN_CHAR_W) / 2, BPN_TITLE_PROMPT_Y);
+#endif
+#endif
+#if MACO_UI_COLS >= 9
+            draw_text("HIGH", (MACO_UI_W - 9 * BPN_CHAR_W) / 2, BPN_TITLE_HIGH_Y);
+            draw_var(high_score, (MACO_UI_W - 9 * BPN_CHAR_W) / 2 + 5 * BPN_CHAR_W, BPN_TITLE_HIGH_Y);
+#elif MACO_UI_COLS >= 4
+            draw_text("HIGH", (MACO_UI_W - 4 * BPN_CHAR_W) / 2, BPN_TITLE_HIGH_Y);
+#else
+            draw_var(high_score, MACO_UI_SAFE_X, BPN_TITLE_HIGH_Y);
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {
@@ -169,39 +159,17 @@ ENTITY CatGunner {
         if (tmp_r == STATE_LEVEL_INTRO) {
             disp_lvl = current_level + 1;
             cat_anim_state = CAT_CHEER;
-#if MACONDO_GB
-            draw_text("ROUND", 96, 84);
-            draw_var(disp_lvl, 176, 84);
-            draw_text("/5", 192, 84);
-#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
-            draw_text("ROUND", 48, 64);
-            draw_var(disp_lvl, 88, 64);
-            draw_text("/5", 96, 64);
-#elif MACONDO_SNES
-            draw_text("ROUND", 120, 103);
-            draw_var(disp_lvl, 170, 103);
-            draw_text("/5", 180, 103);
-#elif MACONDO_GENESIS
-            draw_text("ROUND", 136, 108);
-            draw_var(disp_lvl, 184, 108);
-            draw_text("/5", 192, 108);
-#elif MACONDO_GBA
-            draw_text("ROUND", 99, 60);
-            draw_var(disp_lvl, 165, 60);
-            draw_text("/5", 176, 60);
+            // Responsive round banner.
+#if MACO_UI_COLS >= 8
+            draw_text("ROUND", (MACO_UI_W - 8 * BPN_CHAR_W) / 2, BPN_CENTER_Y);
+            draw_var(disp_lvl, (MACO_UI_W - 8 * BPN_CHAR_W) / 2 + 6 * BPN_CHAR_W, BPN_CENTER_Y);
+            draw_text("/5", (MACO_UI_W - 8 * BPN_CHAR_W) / 2 + 7 * BPN_CHAR_W, BPN_CENTER_Y);
+#elif MACO_UI_COLS >= 4
+            draw_text("R", (MACO_UI_W - 4 * BPN_CHAR_W) / 2, BPN_CENTER_Y);
+            draw_var(disp_lvl, (MACO_UI_W - 4 * BPN_CHAR_W) / 2 + BPN_CHAR_W, BPN_CENTER_Y);
+            draw_text("/5", (MACO_UI_W - 4 * BPN_CHAR_W) / 2 + 2 * BPN_CHAR_W, BPN_CENTER_Y);
 #else
-            tmp_n = 96;
-            tmp_c = 96;
-            call(set_ui);
-            draw_text("ROUND", tmp_x, tmp_y);
-            tmp_n = 136;
-            tmp_c = 96;
-            call(set_ui);
-            draw_var(disp_lvl, tmp_x, tmp_y);
-            tmp_n = 144;
-            tmp_c = 96;
-            call(set_ui);
-            draw_text("/5", tmp_x, tmp_y);
+            draw_var(disp_lvl, MACO_UI_SAFE_X, BPN_CENTER_Y);
 #endif
             state_timer -= 1;
             if (state_timer <= 0) {
@@ -254,21 +222,10 @@ ENTITY CatGunner {
 
         if (tmp_r == STATE_LEVEL_CLEAR) {
             cat_anim_state = CAT_VICTORY;
-#if MACONDO_GB
-            draw_text("CLEAR!", 112, 84);
-#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
-            draw_text("CLEAR!", 56, 64);
-#elif MACONDO_SNES
-            draw_text("CLEAR!", 130, 112);
-#elif MACONDO_GENESIS
-            draw_text("CLEAR!", 136, 108);
-#elif MACONDO_GBA
-            draw_text("CLEAR!", 132, 72);
-#else
-            tmp_n = 104;
-            tmp_c = 104;
-            call(set_ui);
-            draw_text("CLEAR!", tmp_x, tmp_y);
+#if MACO_UI_COLS >= 6
+            draw_text("CLEAR!", (MACO_UI_W - 6 * BPN_CHAR_W) / 2, BPN_CENTER_Y);
+#elif MACO_UI_COLS >= 3
+            draw_text("OK!", (MACO_UI_W - 3 * BPN_CHAR_W) / 2, BPN_CENTER_Y);
 #endif
             state_timer -= 1;
             if (state_timer <= 0) {
@@ -288,30 +245,20 @@ ENTITY CatGunner {
 
         if (tmp_r == STATE_GAME_OVER) {
             cat_anim_state = CAT_DEFEAT;
-#if MACONDO_GB
-            draw_text("GAME OVER", 80, 84);
-            draw_text("PRESS A", 96, 126);
-#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
-            draw_text("GAME OVER", 40, 64);
-            draw_text("PRESS A", 52, 88);
-#elif MACONDO_SNES
-            draw_text("GAME OVER", 110, 103);
-            draw_text("PRESS A", 130, 129);
-#elif MACONDO_GENESIS
-            draw_text("GAME OVER", 120, 108);
-            draw_text("PRESS A", 128, 144);
-#elif MACONDO_GBA
-            draw_text("GAME OVER", 110, 72);
-            draw_text("PRESS A", 121, 108);
+            // Responsive game-over banner + short prompt on narrow views.
+#if MACO_UI_COLS >= 9
+            draw_text("GAME OVER", (MACO_UI_W - 9 * BPN_CHAR_W) / 2, BPN_OVER_Y0);
+#elif MACO_UI_COLS >= 4
+            draw_text("OVER", (MACO_UI_W - 4 * BPN_CHAR_W) / 2, BPN_OVER_Y0);
 #else
-            tmp_n = 88;
-            tmp_c = 96;
-            call(set_ui);
-            draw_text("GAME OVER", tmp_x, tmp_y);
-            tmp_n = 104;
-            tmp_c = 120;
-            call(set_ui);
-            draw_text("PRESS A", tmp_x, tmp_y);
+            draw_text("X", (MACO_UI_W - BPN_CHAR_W) / 2, BPN_OVER_Y0);
+#endif
+#if MACO_UI_COLS >= 7
+            draw_text("PRESS A", (MACO_UI_W - 7 * BPN_CHAR_W) / 2, BPN_OVER_Y1);
+#elif MACO_UI_COLS >= 4
+            draw_text("PLAY", (MACO_UI_W - 4 * BPN_CHAR_W) / 2, BPN_OVER_Y1);
+#else
+            draw_text("A", (MACO_UI_W - BPN_CHAR_W) / 2, BPN_OVER_Y1);
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {
@@ -333,30 +280,20 @@ ENTITY CatGunner {
 
         if (tmp_r == STATE_VICTORY) {
             cat_anim_state = CAT_VICTORY;
-#if MACONDO_GB
-            draw_text("VICTORY!", 96, 84);
-            draw_text("PRESS A", 96, 126);
-#elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
-            draw_text("VICTORY!", 48, 64);
-            draw_text("PRESS A", 52, 88);
-#elif MACONDO_SNES
-            draw_text("VICTORY!", 120, 103);
-            draw_text("PRESS A", 130, 129);
-#elif MACONDO_GENESIS
-            draw_text("VICTORY!", 128, 108);
-            draw_text("PRESS A", 128, 144);
-#elif MACONDO_GBA
-            draw_text("VICTORY!", 121, 72);
-            draw_text("PRESS A", 121, 108);
+            // Responsive victory banner + short prompt on narrow views.
+#if MACO_UI_COLS >= 8
+            draw_text("VICTORY!", (MACO_UI_W - 8 * BPN_CHAR_W) / 2, BPN_OVER_Y0);
+#elif MACO_UI_COLS >= 4
+            draw_text("WIN!", (MACO_UI_W - 4 * BPN_CHAR_W) / 2, BPN_OVER_Y0);
 #else
-            tmp_n = 96;
-            tmp_c = 96;
-            call(set_ui);
-            draw_text("VICTORY!", tmp_x, tmp_y);
-            tmp_n = 104;
-            tmp_c = 120;
-            call(set_ui);
-            draw_text("PRESS A", tmp_x, tmp_y);
+            draw_text("W", (MACO_UI_W - BPN_CHAR_W) / 2, BPN_OVER_Y0);
+#endif
+#if MACO_UI_COLS >= 7
+            draw_text("PRESS A", (MACO_UI_W - 7 * BPN_CHAR_W) / 2, BPN_OVER_Y1);
+#elif MACO_UI_COLS >= 4
+            draw_text("PLAY", (MACO_UI_W - 4 * BPN_CHAR_W) / 2, BPN_OVER_Y1);
+#else
+            draw_text("A", (MACO_UI_W - BPN_CHAR_W) / 2, BPN_OVER_Y1);
 #endif
             tmp_ok = 0;
             if (key_pressed(BUTTON_A)) {
@@ -390,86 +327,45 @@ ENTITY CatGunner {
         }
         if (tmp_n == 1) {
         disp_lvl = current_level + 1;
-    #if MACONDO_GB
-        // GB top HUD row: 20 text columns (x = col * 16), y = 0.
-        draw_text("L", 0, 0);
-        draw_var(disp_lvl, 16, 0);
-        draw_text("S", 48, 0);
-        draw_var(score, 64, 0);
+    #if !BPN_COMPACT
+        // Spacious arcade panels (SNES/Desktop/PS1): labels are baked into
+        // the arena backdrop, so only the dynamic values are drawn.
+        draw_var(disp_lvl, BPN_ARCADE_X0, BPN_ARCADE_Y1);
+        draw_var(high_score, BPN_ARCADE_X0, BPN_ARCADE_Y2);
+        draw_var(score, BPN_ARCADE_X1, BPN_ARCADE_Y1);
+        draw_var(shots_fired, BPN_ARCADE_X1, BPN_ARCADE_Y2);
+        draw_var(shots_needed, BPN_ARCADE_X2, BPN_ARCADE_Y2);
         if (hurry_flag == 1) {
-            draw_text("HURRY", 160, 0);
-            draw_var(hurry_secs, 240, 0);
-        }
-    #elif BPN_COMPACT && !MACONDO_GB && !MACONDO_GBA
-        // NGPC top HUD row: direct 160px screen coordinates (8px columns).
-        draw_text("L", 0, 0);
-        draw_var(disp_lvl, 8, 0);
-        draw_text("S", 40, 0);
-        draw_var(score, 48, 0);
-        if (hurry_flag == 1) {
-            draw_text("HURRY", 104, 0);
-            draw_var(hurry_secs, 144, 0);
-        }
-    #elif MACONDO_GBA
-        // GBA 30x20 BG1 text grid in the free top 16 px (2 rows of 8 px).
-        // x = col*11 maps to column col via the runtime x*30/320 formula.
-        draw_text("LVL", 0, 0);
-        draw_var(disp_lvl, 44, 0);
-        draw_text("/5", 55, 0);
-        draw_text("HIGH", 88, 0);
-        draw_var(high_score, 143, 0);
-        draw_text("SCORE", 209, 0);
-        draw_var(score, 275, 0);
-        draw_text("DROP", 0, 12);
-        draw_var(shots_fired, 55, 12);
-        draw_text("/", 66, 12);
-        draw_var(shots_needed, 77, 12);
-        if (hurry_flag == 1) {
-            draw_text("HURRY!", 176, 12);
-            draw_var(hurry_secs, 242, 12);
-        }
-    #elif MACONDO_GENESIS
-        // Genesis text uses 40x28 8-px cells over 320x224; labels are dynamic
-        // because the Genesis map tileset only needs 10 arena tiles.
-        draw_text("ROUND", 8, 18);
-        draw_var(disp_lvl, 8, 36);
-        draw_text("/5", 16, 36);
-        draw_text("HIGH", 8, 63);
-        draw_var(high_score, 8, 81);
-        draw_text("SCORE", 216, 18);
-        draw_var(score, 216, 36);
-        draw_text("DROP", 216, 63);
-        draw_var(shots_fired, 216, 81);
-        draw_text("/", 232, 81);
-        draw_var(shots_needed, 240, 81);
-        if (hurry_flag == 1) {
-            draw_text("HURRY!", 8, 198);
-            draw_var(hurry_secs, 56, 198);
-        }
-    #elif MACONDO_SNES
-        // SNES arcade panels: static labels are baked into the arena tiles,
-        // so only the 5 dynamic values (+ HURRY countdown) are drawn per frame.
-        draw_var(disp_lvl, 10, 35);
-        draw_var(high_score, 10, 78);
-        draw_var(score, 260, 35);
-        draw_var(shots_fired, 260, 78);
-        draw_var(shots_needed, 290, 78);
-        if (hurry_flag == 1) {
-            draw_text("HURRY!", 10, 189);
-            draw_var(hurry_secs, 70, 189);
+            draw_text("HURRY!", BPN_ARCADE_X0, BPN_ARCADE_HURRY_Y);
+            draw_var(hurry_secs, 7 * BPN_CHAR_W, BPN_ARCADE_HURRY_Y);
         }
     #else
-        // Desktop arcade panels in logical native coordinates (labels baked
-        // into the shared SNES backdrop image).
-        draw_var(disp_lvl, 8, 32);
-        draw_var(high_score, 8, 72);
-        draw_var(score, 208, 32);
-        draw_var(shots_fired, 208, 72);
-        draw_var(shots_needed, 232, 72);
+        // Compact HUD in the free top two 8px rows (GB/NGPC/GBA/Loopy/Genesis).
+#if MACO_UI_COLS >= 12
+        draw_text("L", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(disp_lvl, MACO_UI_SAFE_X + BPN_CHAR_W, MACO_UI_HUD_Y0);
+        draw_text("S", MACO_UI_SAFE_X + 4 * BPN_CHAR_W, MACO_UI_HUD_Y0);
+        draw_var(score, MACO_UI_SAFE_X + 5 * BPN_CHAR_W, MACO_UI_HUD_Y0);
+        draw_text("D", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+        draw_var(shots_fired, MACO_UI_SAFE_X + 2 * BPN_CHAR_W, MACO_UI_HUD_Y1);
+        draw_text("/", MACO_UI_SAFE_X + 4 * BPN_CHAR_W, MACO_UI_HUD_Y1);
+        draw_var(shots_needed, MACO_UI_SAFE_X + 5 * BPN_CHAR_W, MACO_UI_HUD_Y1);
         if (hurry_flag == 1) {
-            draw_text("HURRY!", 8, 176);
-            draw_var(hurry_secs, 56, 176);
+            draw_text("HURRY", MACO_UI_SAFE_RIGHT - 6 * BPN_CHAR_W, MACO_UI_HUD_Y1);
+            draw_var(hurry_secs, MACO_UI_SAFE_RIGHT - BPN_CHAR_W, MACO_UI_HUD_Y1);
         }
+#elif MACO_UI_COLS >= 7
+        draw_text("L", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(disp_lvl, MACO_UI_SAFE_X + BPN_CHAR_W, MACO_UI_HUD_Y0);
+        draw_text("S", MACO_UI_SAFE_X + 4 * BPN_CHAR_W, MACO_UI_HUD_Y0);
+        draw_var(score, MACO_UI_SAFE_X + 5 * BPN_CHAR_W, MACO_UI_HUD_Y0);
+        if (hurry_flag == 1) {
+            draw_var(hurry_secs, MACO_UI_SAFE_RIGHT - BPN_CHAR_W, MACO_UI_HUD_Y1);
+        }
+#else
+        draw_var(disp_lvl, MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(score, MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
+#endif
     #endif
         }
 

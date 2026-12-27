@@ -38,7 +38,8 @@ ENTITY MatchDirector {
         // FUNCTION would be compiled as permanent static HUD entries).
         if (game_state >= STATE_INTRO) {
             if (game_state != STATE_MATCH_END) {
-#if MACONDO_SNES || MACONDO_DESKTOP
+#if MACO_UI_COLS >= 30 && !MACO_UI_TINY
+                // Wide HUD: full fighter names, W: and STG rows.
                 if (p1_id == FIGHTER_KAZE) {
                     draw_text("KAZE", HUD_P1_X, HUD_Y1);
                 } else {
@@ -69,22 +70,43 @@ ENTITY MatchDirector {
                 }
                 draw_var(cpu_hp, HUD_P2_VX, HUD_Y1);
                 draw_text("W:", HUD_P1_X, HUD_Y2);
-                draw_var(p1_rounds, HUD_P1_X + 16, HUD_Y2);
-                draw_text("STG", HUD_TM_X - 8, HUD_Y2);
+                draw_var(p1_rounds, HUD_R1_VX, HUD_Y2);
+                draw_text("STG", HUD_STG_X, HUD_Y2);
                 tmp1 = arcade_stage + 1;
-                draw_var(tmp1, HUD_TM_X + 20, HUD_Y2);
+                draw_var(tmp1, HUD_STG_VX, HUD_Y2);
                 draw_text("W:", HUD_P2_X, HUD_Y2);
-                draw_var(cpu_rounds, HUD_P2_X + 16, HUD_Y2);
-#else
+                draw_var(cpu_rounds, HUD_R2_VX, HUD_Y2);
+#elif MACO_UI_COLS >= 20
+                // 20-column handheld HUD: P1/P2 labels.
                 draw_text("P1", HUD_P1_X, HUD_Y1);
                 draw_var(p1_hp, HUD_P1_VX, HUD_Y1);
                 draw_var(round_timer, HUD_TM_X, HUD_Y1);
                 draw_text("P2", HUD_P2_X, HUD_Y1);
                 draw_var(cpu_hp, HUD_P2_VX, HUD_Y1);
-                draw_text("R", HUD_P1_X, HUD_Y2);
-                draw_var(p1_rounds, HUD_P1_X + 12, HUD_Y2);
-                draw_text("R", HUD_P2_X, HUD_Y2);
-                draw_var(cpu_rounds, HUD_P2_X + 12, HUD_Y2);
+                draw_text("W:", HUD_P1_X, HUD_Y2);
+                draw_var(p1_rounds, HUD_R1_VX, HUD_Y2);
+                draw_text("STG", HUD_STG_X, HUD_Y2);
+                tmp1 = arcade_stage + 1;
+                draw_var(tmp1, HUD_STG_VX, HUD_Y2);
+                draw_text("W:", HUD_P2_X, HUD_Y2);
+                draw_var(cpu_rounds, HUD_R2_VX, HUD_Y2);
+#elif MACO_UI_COLS >= 12
+                // 12-19 column screens: single-character fighter/round labels.
+                draw_text("1", HUD_P1_X, HUD_Y1);
+                draw_var(p1_hp, HUD_P1_VX, HUD_Y1);
+                draw_var(round_timer, HUD_TM_X, HUD_Y1);
+                draw_text("2", HUD_P2_X, HUD_Y1);
+                draw_var(cpu_hp, HUD_P2_VX, HUD_Y1);
+                draw_text("W", HUD_P1_X, HUD_Y2);
+                draw_var(p1_rounds, HUD_R1_VX, HUD_Y2);
+                draw_text("S", HUD_STG_X, HUD_Y2);
+                tmp1 = arcade_stage + 1;
+                draw_var(tmp1, HUD_STG_VX, HUD_Y2);
+                draw_text("W", HUD_P2_X, HUD_Y2);
+                draw_var(cpu_rounds, HUD_R2_VX, HUD_Y2);
+#else
+                // Ultra-tiny viewports: round timer only.
+                draw_var(round_timer, HUD_TM_X, HUD_Y1);
 #endif
             }
         }
@@ -93,11 +115,25 @@ ENTITY MatchDirector {
         // TITLE
         // -------------------------------------------------------------------
         if (game_state == STATE_TITLE) {
+#if MACO_UI_COLS >= 13
             draw_text("KOMBAT SHRINE", TXT_TITLE_X, TXT_TITLE_Y);
-            draw_text("STREAK", TXT_SUB_X, TXT_SUB_Y);
-            draw_var(win_streak, TXT_SUB_X + 56, TXT_SUB_Y);
+#elif MACO_UI_COLS >= 6
+            draw_text("KOMBAT", TXT_KOMBAT_X, TXT_TITLE_Y);
+#endif
+#if MACO_UI_COLS >= 8
+            draw_text("STREAK", TXT_STREAK_X, TXT_SUB_Y);
+            draw_var(win_streak, TXT_STREAK_VAL_X, TXT_SUB_Y);
+#else
+            draw_var(win_streak, TXT_CENTER_VAL_X, TXT_SUB_Y);
+#endif
             if ((frame & 31) < 20) {
+#if MACO_UI_COLS >= 11
                 draw_text("PRESS ENTER", TXT_PROMPT_X, TXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                draw_text("ENTER", TXT_PROMPT_SHORT_X, TXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                draw_text("GO", TXT_PROMPT_TINY_X, TXT_PROMPT_Y);
+#endif
             }
             if (key_pressed(BUTTON_START)) {
                 game_state = STATE_SELECT;
@@ -110,7 +146,11 @@ ENTITY MatchDirector {
         // CHARACTER SELECT
         // -------------------------------------------------------------------
         if (game_state == STATE_SELECT) {
-            draw_text("SELECT FIGHTER", TXT_TITLE_X, TXT_TITLE_Y - 12);
+#if MACO_UI_COLS >= 14
+            draw_text("SELECT FIGHTER", TXT_SELECT_X, TXT_TITLE_Y);
+#elif MACO_UI_COLS >= 6
+            draw_text("SELECT", TXT_SELECT_SHORT_X, TXT_TITLE_Y);
+#endif
             if (key_pressed(BUTTON_LEFT)) {
                 p1_id = (p1_id + 3) & 3;
                 play_sound(SFX_PUNCH);
@@ -120,33 +160,55 @@ ENTITY MatchDirector {
                 play_sound(SFX_PUNCH);
             }
 
+#if MACO_UI_COLS >= 10
             if (p1_id == FIGHTER_KAZE) {
                 draw_text("< KAZE >", TXT_SUB_X, TXT_SUB_Y);
-                draw_text("FIREBALL", TXT_SUB_X, TXT_SUB_Y + 16);
+                draw_text("FIREBALL", TXT_SUB_X, TXT_SPECIAL_Y);
             } else {
                 if (p1_id == FIGHTER_VIPER) {
-                    draw_text("< VIPER >", TXT_SUB_X, TXT_SUB_Y);
-                    draw_text("SPEAR PULL", TXT_SUB_X, TXT_SUB_Y + 16);
+                    draw_text("< VIPER >", TXT_WIDE9_X, TXT_SUB_Y);
+                    draw_text("SPEAR PULL", TXT_SPECIAL_X, TXT_SPECIAL_Y);
                 } else {
                     if (p1_id == FIGHTER_FROST) {
-                        draw_text("< FROST >", TXT_SUB_X, TXT_SUB_Y);
-                        draw_text("ICE FREEZE", TXT_SUB_X, TXT_SUB_Y + 16);
+                        draw_text("< FROST >", TXT_WIDE9_X, TXT_SUB_Y);
+                        draw_text("ICE FREEZE", TXT_SPECIAL_X, TXT_SPECIAL_Y);
                     } else {
-                        draw_text("< GORGON >", TXT_SUB_X, TXT_SUB_Y);
-                        draw_text("HEAVY BOSS", TXT_SUB_X, TXT_SUB_Y + 16);
+                        draw_text("< GORGON >", TXT_SPECIAL_X, TXT_SUB_Y);
+                        draw_text("HEAVY BOSS", TXT_SPECIAL_X, TXT_SPECIAL_Y);
                     }
                 }
             }
-#if MACONDO_SNES || MACONDO_DESKTOP
-            draw_text("HP:", TXT_SUB_X, TXT_SUB_Y + 34);
+#elif MACO_UI_COLS >= 4
+            if (p1_id == FIGHTER_KAZE) {
+                draw_text("KAZE", TXT_NAME4_X, TXT_SUB_Y);
+            } else {
+                if (p1_id == FIGHTER_VIPER) {
+                    draw_text("VIPR", TXT_NAME4_X, TXT_SUB_Y);
+                } else {
+                    if (p1_id == FIGHTER_FROST) {
+                        draw_text("FRST", TXT_NAME4_X, TXT_SUB_Y);
+                    } else {
+                        draw_text("GORG", TXT_NAME4_X, TXT_SUB_Y);
+                    }
+                }
+            }
+#endif
+#if MACO_UI_COLS >= 18
+            draw_text("HP:", TXT_STATS_X, TXT_STATS_Y);
             tmp1 = fighter_stats[p1_id << 2];
-            draw_var(tmp1, TXT_SUB_X + 28, TXT_SUB_Y + 34);
-            draw_text("ATK+", TXT_SUB_X + 68, TXT_SUB_Y + 34);
+            draw_var(tmp1, TXT_HP_VX, TXT_STATS_Y);
+            draw_text("ATK+", TXT_ATK_X, TXT_STATS_Y);
             tmp2 = fighter_stats[(p1_id << 2) + 2];
-            draw_var(tmp2, TXT_SUB_X + 104, TXT_SUB_Y + 34);
+            draw_var(tmp2, TXT_ATK_VX, TXT_STATS_Y);
 #endif
             if ((frame & 31) < 20) {
-                draw_text("ENTER TO FIGHT", TXT_PROMPT_X, TXT_PROMPT_Y);
+#if MACO_UI_COLS >= 14
+                draw_text("ENTER TO FIGHT", TXT_PROMPT14_X, TXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                draw_text("FIGHT", TXT_PROMPT_SHORT_X, TXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                draw_text("GO", TXT_PROMPT_TINY_X, TXT_PROMPT_Y);
+#endif
             }
 
             tmp1 = 0;
@@ -173,10 +235,18 @@ ENTITY MatchDirector {
         // -------------------------------------------------------------------
         if (game_state == STATE_INTRO) {
             if (state_timer > 25) {
-                draw_text("ROUND", BANNER_X, BANNER_Y);
-                draw_var(round_num, BANNER_X + 48, BANNER_Y);
+#if MACO_UI_COLS >= 7
+                draw_text("ROUND", TXT_ROUND_X, BANNER_Y);
+                draw_var(round_num, TXT_ROUND_VAL_X, BANNER_Y);
+#else
+                draw_var(round_num, TXT_CENTER_VAL_X, BANNER_Y);
+#endif
             } else {
-                draw_text("FIGHT!", BANNER_X + 8, BANNER_Y);
+#if MACO_UI_COLS >= 6
+                draw_text("FIGHT!", TXT_FIGHT_X, BANNER_Y);
+#else
+                draw_text("GO", TXT_PROMPT_TINY_X, BANNER_Y);
+#endif
                 if (state_timer == 25) {
                     play_sound(SFX_FIGHT);
                 }
@@ -263,7 +333,13 @@ ENTITY MatchDirector {
         // -------------------------------------------------------------------
         if (game_state == STATE_FINISH_HIM) {
             if ((frame & 15) < 10) {
-                draw_text("FINISH HIM!", BANNER_X - 4, BANNER_Y);
+#if MACO_UI_COLS >= 11
+                draw_text("FINISH HIM!", TXT_FINISH_X, BANNER_Y);
+#elif MACO_UI_COLS >= 7
+                draw_text("FINISH!", TXT_ROUND_X, BANNER_Y);
+#else
+                draw_text("GO", TXT_PROMPT_TINY_X, BANNER_Y);
+#endif
             }
             if (fatal_finish != 0) {
                 p1_rounds += 1;
@@ -296,16 +372,38 @@ ENTITY MatchDirector {
         // -------------------------------------------------------------------
         if (game_state == STATE_ROUND_END) {
             if (fatal_finish != 0) {
-                draw_text("FATAL VICTORY", BANNER_X - 12, BANNER_Y);
+#if MACO_UI_COLS >= 13
+                draw_text("FATAL VICTORY", TXT_FATAL_X, BANNER_Y);
+#elif MACO_UI_COLS >= 8
+                draw_text("VICTORY!", TXT_WIN8_X, BANNER_Y);
+#elif MACO_UI_COLS >= 3
+                draw_text("WIN", TXT_WIN3_X, BANNER_Y);
+#endif
             } else {
                 if (p1_state == FSTATE_VICTORY) {
                     if (flawless_p1 != 0) {
-                        draw_text("FLAWLESS VICTORY", BANNER_X - 16, BANNER_Y);
+#if MACO_UI_COLS >= 16
+                        draw_text("FLAWLESS VICTORY", TXT_FLAWLESS_X, BANNER_Y);
+#elif MACO_UI_COLS >= 8
+                        draw_text("FLAWLESS", TXT_WIN8_X, BANNER_Y);
+#elif MACO_UI_COLS >= 7
+                        draw_text("VICTORY", TXT_ROUND_X, BANNER_Y);
+#elif MACO_UI_COLS >= 3
+                        draw_text("WIN", TXT_WIN3_X, BANNER_Y);
+#endif
                     } else {
-                        draw_text("YOU WIN!", BANNER_X, BANNER_Y);
+#if MACO_UI_COLS >= 8
+                        draw_text("YOU WIN!", TXT_WIN8_X, BANNER_Y);
+#elif MACO_UI_COLS >= 3
+                        draw_text("WIN", TXT_WIN3_X, BANNER_Y);
+#endif
                     }
                 } else {
-                    draw_text("CPU WINS", BANNER_X, BANNER_Y);
+#if MACO_UI_COLS >= 8
+                    draw_text("CPU WINS", TXT_WIN8_X, BANNER_Y);
+#elif MACO_UI_COLS >= 3
+                    draw_text("CPU", TXT_WIN3_X, BANNER_Y);
+#endif
                 }
             }
 
@@ -345,14 +443,34 @@ ENTITY MatchDirector {
         // MATCH END
         // -------------------------------------------------------------------
         if (p1_rounds >= 2) {
-            draw_text("SHRINE CHAMPION!", TXT_TITLE_X - 8, TXT_TITLE_Y);
+#if MACO_UI_COLS >= 16
+            draw_text("SHRINE CHAMPION!", TXT_CHAMP_X, TXT_TITLE_Y);
+#elif MACO_UI_COLS >= 6
+            draw_text("WINNER", TXT_CHAMP_SHORT_X, TXT_TITLE_Y);
+#elif MACO_UI_COLS >= 3
+            draw_text("WIN", TXT_WIN3_X, TXT_TITLE_Y);
+#endif
         } else {
-            draw_text("DEFEATED", TXT_TITLE_X + 12, TXT_TITLE_Y);
+#if MACO_UI_COLS >= 8
+            draw_text("DEFEATED", TXT_WIN8_X, TXT_TITLE_Y);
+#elif MACO_UI_COLS >= 3
+            draw_text("CPU", TXT_WIN3_X, TXT_TITLE_Y);
+#endif
         }
-        draw_text("STREAK", TXT_SUB_X, TXT_SUB_Y);
-        draw_var(win_streak, TXT_SUB_X + 56, TXT_SUB_Y);
+#if MACO_UI_COLS >= 8
+        draw_text("STREAK", TXT_STREAK_X, TXT_SUB_Y);
+        draw_var(win_streak, TXT_STREAK_VAL_X, TXT_SUB_Y);
+#else
+        draw_var(win_streak, TXT_CENTER_VAL_X, TXT_SUB_Y);
+#endif
         if ((frame & 31) < 20) {
+#if MACO_UI_COLS >= 11
             draw_text("PRESS ENTER", TXT_PROMPT_X, TXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("ENTER", TXT_PROMPT_SHORT_X, TXT_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", TXT_PROMPT_TINY_X, TXT_PROMPT_Y);
+#endif
         }
         if (key_pressed(BUTTON_START)) {
             fade_out(10);

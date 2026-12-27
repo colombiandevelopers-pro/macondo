@@ -1,5 +1,79 @@
 // Asset-free VM/video/input bring-up for the five experimental console ports.
 // A/FIRE increments once per press; START resets. D-pad changes the counter.
+#include "../../common/platform_caps.maco"
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+#define SMOKE_TITLE_Y MACO_UI_HUD_Y0
+#define SMOKE_Y0 MACO_UI_MARGIN_Y
+#define SMOKE_Y1 (SMOKE_Y0 + MACO_UI_HUD_STEP)
+#define SMOKE_Y2 (SMOKE_Y0 + 2 * MACO_UI_HUD_STEP)
+#define SMOKE_Y3 (SMOKE_Y0 + 3 * MACO_UI_HUD_STEP)
+#define SMOKE_Y4 (SMOKE_Y0 + 4 * MACO_UI_HUD_STEP)
+#define SMOKE_Y5 (SMOKE_Y0 + 5 * MACO_UI_HUD_STEP)
+#define SMOKE_Y6 (SMOKE_Y0 + 6 * MACO_UI_HUD_STEP)
+#if !MACO_UI_COMPACT
+#define SMOKE_VAL_X (MACO_UI_SAFE_X + 13 * MACO_UI_CHAR_W)
+#define SMOKE_FPS_X (MACO_UI_SAFE_X + 27 * MACO_UI_CHAR_W)
+#elif MACO_UI_W >= 160
+#define SMOKE_VAL_X (MACO_UI_SAFE_X + 10 * MACO_UI_CHAR_W)
+#define SMOKE_FPS_X SMOKE_VAL_X
+#else
+#define SMOKE_VAL_X (MACO_UI_SAFE_X + 5 * MACO_UI_CHAR_W)
+#define SMOKE_FPS_X SMOKE_VAL_X
+#endif
+#if !MACO_UI_COMPACT
+#define SMOKE_TITLE "MACONDO CONSOLE BRING-UP"
+#define SMOKE_TITLE_LEN 24
+#define SMOKE_PROMPT1 "A/FIRE: ADD  START: RESET"
+#define SMOKE_PROMPT1_LEN 25
+#define SMOKE_PROMPT2 "LEFT/RIGHT: HOLD TO COUNT"
+#define SMOKE_PROMPT2_LEN 25
+#define SMOKE_CNT_LABEL "COUNTER"
+#define SMOKE_FPS_LABEL "FPS (-1 IF UNAVAILABLE)"
+#define SMOKE_ENT_LABEL "ENTITIES"
+#define SMOKE_NOTE "TEXT/INPUT ONLY - NO ASSETS YET"
+#define SMOKE_NOTE_LEN 31
+#elif MACO_UI_W >= 160
+#define SMOKE_TITLE "CONSOLE BRING-UP"
+#define SMOKE_TITLE_LEN 16
+#define SMOKE_PROMPT1 "A/FIRE:ADD ST:RST"
+#define SMOKE_PROMPT1_LEN 17
+#define SMOKE_PROMPT2 "LEFT/RIGHT: COUNT"
+#define SMOKE_PROMPT2_LEN 17
+#define SMOKE_CNT_LABEL "COUNTER:"
+#define SMOKE_FPS_LABEL "FPS:"
+#define SMOKE_ENT_LABEL "ENTITIES:"
+#define SMOKE_NOTE "TEXT/INPUT"
+#define SMOKE_NOTE_LEN 10
+#elif MACO_UI_W >= 96
+#define SMOKE_TITLE "MACO SMOKE"
+#define SMOKE_TITLE_LEN 10
+#define SMOKE_PROMPT1 "A:ADD ST:R"
+#define SMOKE_PROMPT1_LEN 10
+#define SMOKE_PROMPT2 "L/R:HOLD"
+#define SMOKE_PROMPT2_LEN 8
+#define SMOKE_CNT_LABEL "CNT:"
+#define SMOKE_FPS_LABEL "FPS:"
+#define SMOKE_ENT_LABEL "ENT:"
+#define SMOKE_NOTE "TEXT+INPUT"
+#define SMOKE_NOTE_LEN 10
+#else
+#define SMOKE_TITLE "SMK"
+#define SMOKE_TITLE_LEN 3
+#define SMOKE_PROMPT1 ""
+#define SMOKE_PROMPT1_LEN 0
+#define SMOKE_PROMPT2 ""
+#define SMOKE_PROMPT2_LEN 0
+#define SMOKE_CNT_LABEL ""
+#define SMOKE_FPS_LABEL ""
+#define SMOKE_ENT_LABEL ""
+#define SMOKE_NOTE ""
+#define SMOKE_NOTE_LEN 0
+#endif
+#define SMOKE_TITLE_X ((MACO_UI_W - SMOKE_TITLE_LEN * MACO_UI_CHAR_W) / 2)
+#define SMOKE_PROMPT1_X ((MACO_UI_W - SMOKE_PROMPT1_LEN * MACO_UI_CHAR_W) / 2)
+#define SMOKE_PROMPT2_X ((MACO_UI_W - SMOKE_PROMPT2_LEN * MACO_UI_CHAR_W) / 2)
+#define SMOKE_NOTE_X ((MACO_UI_W - SMOKE_NOTE_LEN * MACO_UI_CHAR_W) / 2)
 int counter=0;
 int fps=0;
 int entities=0;
@@ -31,15 +105,23 @@ ENTITY Controller {
 
 WORLD {
     clear_tilemap();
-    draw_text("MACONDO CONSOLE BRING-UP", 8, 8);
-    draw_text("A/FIRE: ADD  START: RESET", 8, 32);
-    draw_text("LEFT/RIGHT: HOLD TO COUNT", 8, 56);
-    draw_text("COUNTER", 8, 80);
-    draw_var(counter, 112, 80);
-    draw_text("FPS (-1 IF UNAVAILABLE)", 8, 104);
-    draw_var(fps, 224, 104);
-    draw_text("ENTITIES", 8, 128);
-    draw_var(entities, 112, 128);
-    draw_text("TEXT/INPUT ONLY - NO ASSETS YET", 8, 160);
+#if MACO_UI_W <= 64
+    // PocketStation/VMU: 4 rows, abbreviated title and raw values.
+    draw_text(SMOKE_TITLE, SMOKE_TITLE_X, SMOKE_TITLE_Y);
+    draw_var(counter, MACO_UI_SAFE_X, MACO_UI_ROW1);
+    draw_var(fps, MACO_UI_SAFE_X, MACO_UI_ROW2);
+    draw_var(entities, MACO_UI_SAFE_X, MACO_UI_ROW3);
+#else
+    draw_text(SMOKE_TITLE, SMOKE_TITLE_X, SMOKE_TITLE_Y);
+    draw_text(SMOKE_PROMPT1, SMOKE_PROMPT1_X, SMOKE_Y1);
+    draw_text(SMOKE_PROMPT2, SMOKE_PROMPT2_X, SMOKE_Y2);
+    draw_text(SMOKE_CNT_LABEL, MACO_UI_SAFE_X, SMOKE_Y3);
+    draw_var(counter, SMOKE_VAL_X, SMOKE_Y3);
+    draw_text(SMOKE_FPS_LABEL, MACO_UI_SAFE_X, SMOKE_Y4);
+    draw_var(fps, SMOKE_FPS_X, SMOKE_Y4);
+    draw_text(SMOKE_ENT_LABEL, MACO_UI_SAFE_X, SMOKE_Y5);
+    draw_var(entities, SMOKE_VAL_X, SMOKE_Y5);
+    draw_text(SMOKE_NOTE, SMOKE_NOTE_X, SMOKE_Y6);
+#endif
     spawn(Controller, 0, 0);
 }

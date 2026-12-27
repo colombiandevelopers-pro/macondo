@@ -114,7 +114,7 @@ static bool syntax_event_context(void) {
 
 typedef struct { const char* name; int minimum, maximum; } SyntaxBuiltin;
 static const SyntaxBuiltin syntax_builtins[] = {
-    {"call",1,1},{"native_call",5,5},{"seed_random",1,1},{"draw_sprite",3,3},{"draw_var",3,3},{"set_var",2,2},
+    {"call",1,1},{"native_call",5,5},{"seed_random",1,1},{"draw_sprite",3,3},{"draw_sprite_world",3,3},{"draw_var",3,3},{"set_var",2,2},
     {"save_var",1,1},{"restore_var",1,1},{"load_resource",2,2},{"unload_resource",2,2},
     {"clear_scene",0,0},{"destroy_all_entities",0,0},{"destroy_entities",1,1},{"clear_tilemap",0,0},
     {"clear_background",0,0},{"set_mode",2,2},{"stop_sound_effects",0,0},{"stop_music",0,1},{"stop_sound",1,1},
@@ -133,7 +133,8 @@ static const SyntaxBuiltin syntax_builtins[] = {
     {"map_solid_at",3,3},{"map_enable",0,0},{"map_disable",0,0},{"map_clear_events",0,0},
     {"set_video_mode",1,1},{"set_layer_scroll",3,3},{"set_layer_affine",6,6},
     {"set_hdma_effect",3,3},{"draw_sprite_ex",8,8},{"set_blend",2,2},
-    {"set_mosaic",1,1},{"set_window",4,4},{"set_reverb",1,1},{"set_audio_pan",2,2}
+    {"set_mosaic",1,1},{"set_window",4,4},{"set_reverb",1,1},{"set_audio_pan",2,2},
+    {"platform_physics",1,1}
 };
 static bool syntax_builtin_name(const char* name, size_t length) {
     size_t i;

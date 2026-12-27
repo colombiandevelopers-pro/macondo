@@ -48,7 +48,7 @@ WORLD {
     call(evaluate_chess);
     draw_background(CHESS_BG_MENU);
     spawn(Menu, 0, 0);
-    spawn(Portrait, 255, 108);
+    spawn(Portrait, CHESS_PORTRAIT_X, CHESS_PORTRAIT_Y);
     spawn(BoardView, 0, 0);
 #include "modules/workers.maco"
     spawn(CpuControl, 0, 0);

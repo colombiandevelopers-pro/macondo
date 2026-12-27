@@ -1,5 +1,22 @@
 // Native stress test: controller + at most seven actors. Counts are script
 // state, not fabricated FPS/CPU measurements. START resets the fixed pool.
+// Responsive benchmark HUD derived from the shared MACO_UI_* macros.
+#if MACO_UI_W >= 160
+#define BENCH_TITLE "NATIVE BENCH"
+#define BENCH_TITLE_LEN 12
+#elif MACO_UI_W >= 96
+#define BENCH_TITLE "BENCH"
+#define BENCH_TITLE_LEN 5
+#elif MACO_UI_W >= 48
+#define BENCH_TITLE "BEN"
+#define BENCH_TITLE_LEN 3
+#else
+#define BENCH_TITLE "B"
+#define BENCH_TITLE_LEN 1
+#endif
+#define BENCH_TITLE_X ((MACO_UI_W - BENCH_TITLE_LEN * MACO_UI_CHAR_W) / 2)
+#define BENCH_LEVEL_X (MACO_UI_W - MACO_UI_SAFE_X - MACO_UI_CHAR_W)
+#define BENCH_HUD_Y MACO_UI_HUD_Y0
 int level=0;
 ASSET sprite SPR_COIN_A "assets/16/coin1.bmp";
 ASSET sprite SPR_COIN_B "assets/16/coin2.bmp";
@@ -72,8 +89,8 @@ ENTITY Controller {
         call(reset_benchmark);
     }
     ON_UPDATE {
-        draw_text("NATIVE BENCH", 8, 8);
-        draw_var(level, 224, 8);
+        draw_text(BENCH_TITLE, BENCH_TITLE_X, BENCH_HUD_Y);
+        draw_var(level, BENCH_LEVEL_X, BENCH_HUD_Y);
         if (key_pressed(BUTTON_A)) {
             if (level < 7) {
                 spawn(CoinActor, 48, 48);

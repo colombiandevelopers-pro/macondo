@@ -1,6 +1,22 @@
 // Tech demo: Extended sprite transformations (scale, rotation, flip, alpha).
 // Uses draw_sprite_ex when supported by the target platform, and falls back
 // gracefully on targets without hardware sprite transforms.
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+#define TRN_TITLE_Y   MACO_UI_TITLE_Y
+#define TRN_PROMPT_Y  MACO_UI_SUBTITLE_Y
+#define TRN_ROW0      MACO_UI_CONTENT_Y
+#define TRN_ROW1      (TRN_ROW0 + MACO_UI_HUD_STEP)
+#define TRN_ROW2      (TRN_ROW0 + 2 * MACO_UI_HUD_STEP)
+#define TRN_ROW3      (TRN_ROW0 + 3 * MACO_UI_HUD_STEP)
+#define TRN_LABEL_X   MACO_UI_SAFE_X
+#if MACO_UI_COMPACT
+#define TRN_VAL_X     (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#else
+#define TRN_VAL_X     (MACO_UI_SAFE_X + 7 * MACO_UI_CHAR_W)
+#endif
 
 #define SPR_SPINNER 1
 #define SPR_ORB 2
@@ -26,11 +42,16 @@ int bob = 0;
 
 ENTITY Spinner {
     ON_CREATE {
-        spread = MACONDO_SCREEN_W / 5;
-        min_x = 24;
-        max_x = MACONDO_SCREEN_W - 24;
-        x = MACONDO_SCREEN_W / 2;
-        y = MACONDO_SCREEN_H * 5 / 9;
+        spread = MACO_UI_W / 5;
+#if MACO_UI_W >= 64
+        min_x = MACO_UI_SAFE_X + 16;
+        max_x = MACO_UI_SAFE_RIGHT - 16;
+#else
+        min_x = MACO_UI_SAFE_X;
+        max_x = MACO_UI_SAFE_RIGHT;
+#endif
+        x = MACO_UI_HALF_W;
+        y = MACO_UI_H * 5 / 9;
 #if !MACONDO_HAS_SPRITE_EX
         graph = SPR_SPINNER;
 #endif
@@ -61,8 +82,8 @@ ENTITY Spinner {
             }
         }
         if (key_pressed(BUTTON_START)) {
-            x = MACONDO_SCREEN_W / 2;
-            y = MACONDO_SCREEN_H * 5 / 9;
+            x = MACO_UI_HALF_W;
+            y = MACO_UI_H * 5 / 9;
             flip = 0;
             alpha = 255;
             scale = 100;
@@ -95,32 +116,48 @@ ENTITY Spinner {
         draw_sprite_ex(SPR_GEM, x + spread, y - bob, flip, scale, 100, angle, alpha);
 #endif
 
-#if MACONDO_SCREEN_W < 240
-        draw_text("TECH: TRANSFORMS", 8, 8);
-        draw_text("A:FL L/R:MV U/D:A", 8, 22);
+#if MACO_UI_W <= 64
+        // PocketStation/VMU: 4 rows, abbreviated title and raw values.
+        draw_text("TRN", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(angle, MACO_UI_SAFE_X, MACO_UI_ROW1);
+        draw_var(scale, MACO_UI_SAFE_X, MACO_UI_ROW2);
+        draw_var(alpha, MACO_UI_SAFE_X, MACO_UI_ROW3);
 #else
-        draw_text("TECH: SPRITE TRANSFORMS", 8, 8);
-        draw_text("A:FLIP L/R:MV U/D:ALP ST:RST", 8, 22);
+#if MACO_UI_COMPACT
+        draw_text("TECH: TRANS", MACO_UI_SAFE_X, TRN_TITLE_Y);
+#if MACO_UI_W >= 160
+        draw_text("A:FL L/R:MV U/D:A", MACO_UI_SAFE_X, TRN_PROMPT_Y);
+#else
+        draw_text("A:FL L/R", MACO_UI_SAFE_X, TRN_PROMPT_Y);
 #endif
-        draw_text("ANGLE:", 8, 42);
-        draw_var(angle, 64, 42);
-        draw_text("SCALE:", 8, 56);
-        draw_var(scale, 64, 56);
-        draw_text("ALPHA:", 8, 70);
-        draw_var(alpha, 64, 70);
-        draw_text("FLIP:", 8, 84);
+        draw_text("AN:", TRN_LABEL_X, TRN_ROW0);
+        draw_text("SC:", TRN_LABEL_X, TRN_ROW1);
+        draw_text("AL:", TRN_LABEL_X, TRN_ROW2);
+        draw_text("FL:", TRN_LABEL_X, TRN_ROW3);
+#else
+        draw_text("TECH: SPRITE TRANSFORMS", MACO_UI_SAFE_X, TRN_TITLE_Y);
+        draw_text("A:FLIP L/R:MV U/D:ALP ST:RST", MACO_UI_SAFE_X, TRN_PROMPT_Y);
+        draw_text("ANGLE:", TRN_LABEL_X, TRN_ROW0);
+        draw_text("SCALE:", TRN_LABEL_X, TRN_ROW1);
+        draw_text("ALPHA:", TRN_LABEL_X, TRN_ROW2);
+        draw_text("FLIP:", TRN_LABEL_X, TRN_ROW3);
+#endif
+        draw_var(angle, TRN_VAL_X, TRN_ROW0);
+        draw_var(scale, TRN_VAL_X, TRN_ROW1);
+        draw_var(alpha, TRN_VAL_X, TRN_ROW2);
         if (flip == 0) {
-            draw_text("NONE", 64, 84);
+            draw_text("NONE", TRN_VAL_X, TRN_ROW3);
         }
         if (flip == 1) {
-            draw_text("H", 64, 84);
+            draw_text("H", TRN_VAL_X, TRN_ROW3);
         }
         if (flip == 2) {
-            draw_text("V", 64, 84);
+            draw_text("V", TRN_VAL_X, TRN_ROW3);
         }
         if (flip == 3) {
-            draw_text("HV", 64, 84);
+            draw_text("HV", TRN_VAL_X, TRN_ROW3);
         }
+#endif
     }
 }
 
@@ -128,5 +165,8 @@ WORLD {
 #if MACONDO_HAS_BACKGROUND
     draw_background(BG_RING);
 #endif
-    spawn(Spinner, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H * 5 / 9);
+    spawn(Spinner, MACO_UI_HALF_W, MACO_UI_H * 5 / 9);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

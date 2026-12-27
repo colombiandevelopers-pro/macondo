@@ -3,9 +3,10 @@
 // detection, input hooks, HUD text/variables, math/strings (where supported),
 // and music/SFX audio across every Macondo port.
 //
-// The layout adapts automatically to each target's native viewport via
-// MACONDO_SCREEN_W / MACONDO_SCREEN_H and capability conditionals.
+// The layout adapts automatically to each target's native viewport via the
+// shared MACO_UI_* macros (responsive_ui.maco) and capability conditionals.
 // See README.md, VALIDATION.md, and tools/test_battery.py.
+#include "../../common/platform_caps.maco"
 
 #define SPR_PLAYER  1
 #define SPR_PLAYER2 2
@@ -27,198 +28,14 @@ int math_ok = 0;
 string hud_line = "BOOT";
 #endif
 
-// ---- Resolution-adapted UX geometry ----
-// Sony PocketStation 32x32 monochrome LCD (4-pixel text advance).
-#if MACONDO_POCKSTAT
-#define PLAY_MIN_X  8
-#define PLAY_MAX_X  24
-#define PLAY_MIN_Y  12
-#define PLAY_MAX_Y  20
-#define START_PX    10
-#define START_PY    14
-#define START_OX    22
-#define START_OY    18
-#define HUD_X       0
-#define HUD_Y0      0
-#define HUD_Y1      26
-#define HUD_TICK_X  12
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  12
-#define HUD_HITS_Y  26
-// Sega Dreamcast VMU 48x32 monochrome LCD (4-pixel text advance).
-#elif MACONDO_VMU
-#define PLAY_MIN_X  8
-#define PLAY_MAX_X  40
-#define PLAY_MIN_Y  12
-#define PLAY_MAX_Y  20
-#define START_PX    12
-#define START_PY    14
-#define START_OX    34
-#define START_OY    18
-#define HUD_X       0
-#define HUD_Y0      0
-#define HUD_Y1      26
-#define HUD_TICK_X  28
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  28
-#define HUD_HITS_Y  26
-// Pokemon Mini 96x64 monochrome LCD (6-pixel text advance).
-#elif MACONDO_POKEMINI
-#define PLAY_MIN_X  12
-#define PLAY_MAX_X  84
-#define PLAY_MIN_Y  26
-#define PLAY_MAX_Y  50
-#define START_PX    32
-#define START_PY    36
-#define START_OX    60
-#define START_OY    42
-#define HUD_X       8
-#define HUD_Y0      0
-#define HUD_Y1      8
-#define HUD_TICK_X  72
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  72
-#define HUD_HITS_Y  8
-// Bally Astrocade 160x102 native bitmap viewport.
-#elif MACONDO_ASTROCADE
-#define PLAY_MIN_X  16
-#define PLAY_MAX_X  144
-#define PLAY_MIN_Y  26
-#define PLAY_MAX_Y  92
-#define START_PX    48
-#define START_PY    64
-#define START_OX    104
-#define START_OY    84
-#define HUD_X       8
-#define HUD_Y0      0
-#define HUD_Y1      8
-#define HUD_TICK_X  104
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  104
-#define HUD_HITS_Y  8
-// Tier 1: Ultra-compact height (Atari 7800 160x64, Atari Lynx 160x96)
-#elif MACONDO_SCREEN_H <= 64
-#define PLAY_MIN_X  16
-#define PLAY_MAX_X  144
-#define PLAY_MIN_Y  24
-#define PLAY_MAX_Y  54
-#define START_PX    52
-#define START_PY    36
-#define START_OX    108
-#define START_OY    44
-#define HUD_X       8
-#define HUD_Y0      0
-#define HUD_Y1      8
-#define HUD_TICK_X  104
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  104
-#define HUD_HITS_Y  8
-#elif MACONDO_SCREEN_H <= 96
-#define PLAY_MIN_X  16
-#define PLAY_MAX_X  144
-#define PLAY_MIN_Y  28
-#define PLAY_MAX_Y  84
-#define START_PX    52
-#define START_PY    52
-#define START_OX    108
-#define START_OY    68
-#define HUD_X       8
-#define HUD_Y0      0
-#define HUD_Y1      8
-#define HUD_TICK_X  104
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  104
-#define HUD_HITS_Y  8
-// Tier 2: Compact handheld / micro (GB/GBC/GG 160x144, NGPC 160x152,
-//         Atari 5200 160x128, Atari 8 / BBC 160x192, VIC-20 176x176)
-#elif MACONDO_SCREEN_W <= 176
-#define PLAY_MIN_X  16
-#define PLAY_MAX_X  144
-#define PLAY_MIN_Y  32
-#if MACONDO_SCREEN_H <= 128
-#define PLAY_MAX_Y  114
-#else
-#define PLAY_MAX_Y  130
-#endif
-#define START_PX    56
-#define START_PY    68
-#define START_OX    108
-#define START_OY    92
-#define HUD_X       8
-#define HUD_Y0      0
-#define HUD_Y1      8
-#define HUD_TICK_X  104
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  104
-#define HUD_HITS_Y  8
-// Tier 3a: Tiger Game.com 200x160
-#elif MACONDO_SCREEN_W <= 200
-#define PLAY_MIN_X  16
-#define PLAY_MAX_X  184
-#define PLAY_MIN_Y  32
-#define PLAY_MAX_Y  144
-#define START_PX    70
-#define START_PY    76
-#define START_OX    130
-#define START_OY    104
-#define HUD_X       8
-#define HUD_Y0      0
-#define HUD_Y1      12
-#define HUD_TICK_X  152
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  152
-#define HUD_HITS_Y  12
-// Tier 3: Mid handheld (WonderSwan 224x144, GBA 240x160)
-#elif MACONDO_SCREEN_W <= 240
-#define PLAY_MIN_X  18
-#define PLAY_MAX_X  206
-#define PLAY_MIN_Y  32
-#define PLAY_MAX_Y  132
-#define START_PX    84
-#define START_PY    76
-#define START_OX    152
-#define START_OY    104
-#define HUD_X       8
-#define HUD_Y0      0
-#define HUD_Y1      12
-#define HUD_TICK_X  160
-#define HUD_TICK_Y  0
-#define HUD_HITS_X  160
-#define HUD_HITS_Y  12
-// Tier 4: 256-280px wide consoles/micros (NES, SMS, PCE, SG1000, Coleco, MSX, ZX, Apple II)
-#elif MACONDO_SCREEN_W < 320
-#define PLAY_MIN_X  20
-#define PLAY_MAX_X  236
-#define PLAY_MIN_Y  40
-#if MACONDO_SCREEN_H <= 192
-#define PLAY_MAX_Y  176
-#else
-#define PLAY_MAX_Y  204
-#endif
-#define START_PX    96
-#define START_PY    96
-#define START_OX    176
-#define START_OY    132
-#define HUD_X       8
-#define HUD_Y0      8
-#define HUD_Y1      16
-#define HUD_TICK_X  184
-#define HUD_TICK_Y  8
-#define HUD_HITS_X  184
-#define HUD_HITS_Y  16
-// Tier 5: Full 320px resolution (Desktop, PS1, Dreamcast, Saturn, N64, Jaguar,
-//         Neo Geo, SNES, Genesis, C64, CPC, Nano virtual 320x240)
-#else
+// ---- Resolution-adapted UX geometry (derived from MACO_UI_* macros) ----
+// Nano targets share a 320x240 virtual viewport but reject runtime MUL/DIV
+// instructions, so keep their coordinates as preprocessor literals.
+#if MACO_NANO
 #define PLAY_MIN_X  24
 #define PLAY_MAX_X  296
 #define PLAY_MIN_Y  56
-#if MACONDO_SCREEN_H <= 200
-#define PLAY_MAX_Y  184
-#elif MACONDO_SCREEN_H <= 224
-#define PLAY_MAX_Y  204
-#else
 #define PLAY_MAX_Y  216
-#endif
 #define START_PX    120
 #define START_PY    120
 #define START_OX    200
@@ -230,6 +47,204 @@ string hud_line = "BOOT";
 #define HUD_TICK_Y  40
 #define HUD_HITS_X  72
 #define HUD_HITS_Y  40
+// Sony PocketStation 32x32 monochrome LCD (4-pixel text advance).
+#elif MACONDO_POCKSTAT
+#define PLAY_MIN_X  8
+#define PLAY_MAX_X  24
+#define PLAY_MIN_Y  12
+#define PLAY_MAX_Y  20
+#define START_PX    10
+#define START_PY    14
+#define START_OX    22
+#define START_OY    18
+#define HUD_X       0
+#define HUD_Y0      0
+#define HUD_Y1      (MACO_UI_H - 6)
+#define HUD_TICK_X  (MACO_UI_W - 20)
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  (MACO_UI_W - 20)
+#define HUD_HITS_Y  HUD_Y1
+// Sega Dreamcast VMU 48x32 monochrome LCD (4-pixel text advance).
+#elif MACONDO_VMU
+#define PLAY_MIN_X  8
+#define PLAY_MAX_X  (MACO_UI_W - 8)
+#define PLAY_MIN_Y  12
+#define PLAY_MAX_Y  20
+#define START_PX    12
+#define START_PY    14
+#define START_OX    (MACO_UI_W - 14)
+#define START_OY    18
+#define HUD_X       0
+#define HUD_Y0      0
+#define HUD_Y1      (MACO_UI_H - 6)
+#define HUD_TICK_X  (MACO_UI_W - 20)
+#define HUD_TICK_Y  0
+#define HUD_HITS_X  (MACO_UI_W - 20)
+#define HUD_HITS_Y  HUD_Y1
+// Pokemon Mini 96x64 monochrome LCD (6-pixel text advance).
+#elif MACONDO_POKEMINI
+#define PLAY_MIN_X  12
+#define PLAY_MAX_X  (MACO_UI_W - 12)
+#define PLAY_MIN_Y  26
+#define PLAY_MAX_Y  (MACO_UI_H - 14)
+#define START_PX    (MACO_UI_W / 3)
+#define START_PY    (MACO_UI_H / 2 - 4)
+#define START_OX    (MACO_UI_W - 36)
+#define START_OY    (MACO_UI_H / 2 + 10)
+#define HUD_X       (2 * MACO_UI_MARGIN_X)
+#define HUD_Y0      MACO_UI_HUD_Y0
+#define HUD_Y1      MACO_UI_HUD_Y1
+#define HUD_TICK_X  (MACO_UI_W - 4 * MACO_UI_CHAR_W)
+#define HUD_TICK_Y  HUD_Y0
+#define HUD_HITS_X  HUD_TICK_X
+#define HUD_HITS_Y  HUD_Y1
+// Bally Astrocade 160x102 native bitmap viewport.
+#elif MACONDO_ASTROCADE
+#define PLAY_MIN_X  16
+#define PLAY_MAX_X  (MACO_UI_W - 16)
+#define PLAY_MIN_Y  26
+#define PLAY_MAX_Y  (MACO_UI_H - 10)
+#define START_PX    (MACO_UI_W / 3 - 5)
+#define START_PY    (MACO_UI_H * 5 / 8)
+#define START_OX    (MACO_UI_W - 56)
+#define START_OY    (MACO_UI_H - 18)
+#define HUD_X       (2 * MACO_UI_MARGIN_X)
+#define HUD_Y0      MACO_UI_HUD_Y0
+#define HUD_Y1      MACO_UI_HUD_Y1
+#define HUD_TICK_X  (MACO_UI_W - 7 * MACO_UI_CHAR_W)
+#define HUD_TICK_Y  HUD_Y0
+#define HUD_HITS_X  HUD_TICK_X
+#define HUD_HITS_Y  HUD_Y1
+// Tier 1: Ultra-compact height (Atari 7800 160x64, Arduboy 128x64)
+#elif MACO_UI_H <= 64
+#define PLAY_MIN_X  (MACO_UI_W / 10)
+#define PLAY_MAX_X  (MACO_UI_W - MACO_UI_W / 10)
+#define PLAY_MIN_Y  (MACO_UI_CONTENT_Y + MACO_UI_HUD_Y1)
+#define PLAY_MAX_Y  (MACO_UI_H - 10)
+#define START_PX    (MACO_UI_CENTER_X - 28)
+#define START_PY    (MACO_UI_CONTENT_CENTER_Y - 4)
+#define START_OX    (MACO_UI_CENTER_X + 28)
+#define START_OY    (MACO_UI_CONTENT_CENTER_Y + 4)
+#define HUD_X       (2 * MACO_UI_MARGIN_X)
+#define HUD_Y0      MACO_UI_HUD_Y0
+#define HUD_Y1      MACO_UI_HUD_Y1
+#define HUD_TICK_X  (MACO_UI_W - 7 * MACO_UI_CHAR_W)
+#define HUD_TICK_Y  HUD_Y0
+#define HUD_HITS_X  HUD_TICK_X
+#define HUD_HITS_Y  HUD_Y1
+#elif MACO_UI_H <= 96
+#define PLAY_MIN_X  (MACO_UI_W / 10)
+#define PLAY_MAX_X  (MACO_UI_W - MACO_UI_W / 10)
+#define PLAY_MIN_Y  (MACO_UI_CONTENT_Y + 12)
+#define PLAY_MAX_Y  (MACO_UI_H - 12)
+#define START_PX    (MACO_UI_CENTER_X - 28)
+#define START_PY    (MACO_UI_CONTENT_CENTER_Y - 4)
+#define START_OX    (MACO_UI_CENTER_X + 28)
+#define START_OY    (MACO_UI_CONTENT_CENTER_Y + 12)
+#define HUD_X       (2 * MACO_UI_MARGIN_X)
+#define HUD_Y0      MACO_UI_HUD_Y0
+#define HUD_Y1      MACO_UI_HUD_Y1
+#define HUD_TICK_X  (MACO_UI_W - 7 * MACO_UI_CHAR_W)
+#define HUD_TICK_Y  HUD_Y0
+#define HUD_HITS_X  HUD_TICK_X
+#define HUD_HITS_Y  HUD_Y1
+// Tier 2: Compact handheld / micro (GB/GBC/GG 160x144, NGPC 160x152,
+//         Atari 5200 160x128, Atari 8 / BBC 160x192, VIC-20 176x176)
+#elif MACO_UI_W <= 176
+#define PLAY_MIN_X  (MACO_UI_W / 10)
+#define PLAY_MAX_X  (MACO_UI_W - MACO_UI_W / 10)
+#define PLAY_MIN_Y  (MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_Y1)
+#define PLAY_MAX_Y  (MACO_UI_H - 14)
+#define START_PX    (MACO_UI_CENTER_X - 24)
+#define START_PY    (MACO_UI_HALF_H - 4)
+#define START_OX    (MACO_UI_CENTER_X + 28)
+#define START_OY    (MACO_UI_HALF_H + 20)
+#define HUD_X       (2 * MACO_UI_MARGIN_X)
+#define HUD_Y0      MACO_UI_HUD_Y0
+#define HUD_Y1      MACO_UI_HUD_Y1
+#define HUD_TICK_X  (MACO_UI_W - 7 * MACO_UI_CHAR_W)
+#define HUD_TICK_Y  HUD_Y0
+#define HUD_HITS_X  HUD_TICK_X
+#define HUD_HITS_Y  HUD_Y1
+// Tier 3a: Tiger Game.com 200x160
+#elif MACO_UI_W <= 200
+#define PLAY_MIN_X  (MACO_UI_W / 10)
+#define PLAY_MAX_X  (MACO_UI_W - MACO_UI_W / 10)
+#define PLAY_MIN_Y  (MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_Y1)
+#define PLAY_MAX_Y  (MACO_UI_H - 16)
+#define START_PX    (MACO_UI_HALF_W - 30)
+#define START_PY    (MACO_UI_CONTENT_CENTER_Y - 12)
+#define START_OX    (MACO_UI_HALF_W + 30)
+#define START_OY    (MACO_UI_CONTENT_CENTER_Y + 16)
+#define HUD_X       (2 * MACO_UI_MARGIN_X)
+#define HUD_Y0      MACO_UI_HUD_Y0
+#define HUD_Y1      (MACO_UI_HUD_Y1 + MACO_UI_MARGIN_X)
+#define HUD_TICK_X  (MACO_UI_W - 6 * MACO_UI_CHAR_W)
+#define HUD_TICK_Y  HUD_Y0
+#define HUD_HITS_X  HUD_TICK_X
+#define HUD_HITS_Y  HUD_Y1
+// Tier 3: Mid handheld (WonderSwan 224x144, GBA 240x160)
+#elif MACO_UI_W <= 240
+#define PLAY_MIN_X  (MACO_UI_W / 12)
+#define PLAY_MAX_X  (MACO_UI_W - MACO_UI_W / 12)
+#define PLAY_MIN_Y  (MACO_UI_CONTENT_Y + 2 * MACO_UI_HUD_Y1)
+#define PLAY_MAX_Y  (MACO_UI_H - 12)
+#define START_PX    (MACO_UI_CENTER_X - 28)
+#define START_PY    (MACO_UI_CONTENT_CENTER_Y - 4)
+#define START_OX    (MACO_UI_CENTER_X + 40)
+#define START_OY    (MACO_UI_CONTENT_CENTER_Y + 24)
+#define HUD_X       (2 * MACO_UI_MARGIN_X)
+#define HUD_Y0      MACO_UI_HUD_Y0
+#define HUD_Y1      (MACO_UI_HUD_Y1 + MACO_UI_MARGIN_X)
+#define HUD_TICK_X  (MACO_UI_W - 8 * MACO_UI_CHAR_W)
+#define HUD_TICK_Y  HUD_Y0
+#define HUD_HITS_X  HUD_TICK_X
+#define HUD_HITS_Y  HUD_Y1
+// Tier 4: 256-280px wide consoles/micros (NES, SMS, PCE, SG1000, Coleco, MSX, ZX, Apple II)
+#elif MACO_UI_W < 320
+#define PLAY_MIN_X  (MACO_UI_MARGIN_X + 16)
+#define PLAY_MAX_X  (MACO_UI_W - MACO_UI_MARGIN_X - 16)
+#define PLAY_MIN_Y  (MACO_UI_CONTENT_Y + 3 * MACO_UI_HUD_STEP)
+#if MACO_UI_H <= 192
+#define PLAY_MAX_Y  (MACO_UI_H - 16)
+#else
+#define PLAY_MAX_Y  (MACO_UI_H - 20)
+#endif
+#define START_PX    (MACO_UI_CENTER_X - 32)
+#define START_PY    (MACO_UI_CONTENT_CENTER_Y - 8)
+#define START_OX    (MACO_UI_CENTER_X + 48)
+#define START_OY    (MACO_UI_CONTENT_CENTER_Y + 28)
+#define HUD_X       (2 * MACO_UI_MARGIN_X)
+#define HUD_Y0      (2 * MACO_UI_MARGIN_Y)
+#define HUD_Y1      (HUD_Y0 + MACO_UI_HUD_STEP)
+#define HUD_TICK_X  (MACO_UI_W - 9 * MACO_UI_CHAR_W)
+#define HUD_TICK_Y  HUD_Y0
+#define HUD_HITS_X  HUD_TICK_X
+#define HUD_HITS_Y  HUD_Y1
+// Tier 5: Full 320px resolution (Desktop, PS1, Dreamcast, Saturn, N64, Jaguar,
+//         Neo Geo, SNES, Genesis, C64, CPC, Nano virtual 320x240)
+#else
+#define PLAY_MIN_X  (MACO_UI_SAFE_X + 16)
+#define PLAY_MAX_X  (MACO_UI_W - MACO_UI_SAFE_X - 16)
+#define PLAY_MIN_Y  (MACO_UI_CONTENT_Y + 2 * MACO_UI_MARGIN_Y)
+#if MACO_UI_H <= 200
+#define PLAY_MAX_Y  (MACO_UI_H - 16)
+#elif MACO_UI_H <= 224
+#define PLAY_MAX_Y  (MACO_UI_H - 20)
+#else
+#define PLAY_MAX_Y  (MACO_UI_H - 24)
+#endif
+#define START_PX    (MACO_UI_HALF_W - 40)
+#define START_PY    MACO_UI_CENTER_Y
+#define START_OX    (MACO_UI_HALF_W + 40)
+#define START_OY    (MACO_UI_HALF_H + 28)
+#define HUD_X       MACO_UI_SAFE_X
+#define HUD_Y0      MACO_UI_SAFE_Y
+#define HUD_Y1      (HUD_Y0 + MACO_UI_HUD_STEP)
+#define HUD_TICK_X  MACO_UI_SAFE_X
+#define HUD_TICK_Y  (HUD_Y1 + MACO_UI_HUD_STEP)
+#define HUD_HITS_X  (MACO_UI_SAFE_X + 8 * MACO_UI_CHAR_W)
+#define HUD_HITS_Y  HUD_TICK_Y
 #endif
 
 // ---- Assets (omitted on Nano ports, which have built-in vector/GROM shapes) ----
@@ -433,17 +448,17 @@ ENTITY Controller {
         draw_text("GFX+AUD OK", HUD_X, HUD_Y1);
         draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
         draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
-#elif MACONDO_SCREEN_W <= 176
+#elif MACO_UI_W <= 176
         draw_text("MACO TEST", HUD_X, HUD_Y0);
         draw_text("GFX+AUD OK", HUD_X, HUD_Y1);
         draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
         draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
-#elif MACONDO_SCREEN_W <= 240
+#elif MACO_UI_W <= 240
         draw_text("MACONDO BATTERY", HUD_X, HUD_Y0);
         draw_text("GFX + AUDIO OK", HUD_X, HUD_Y1);
         draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
         draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
-#elif MACONDO_SCREEN_W < 320
+#elif MACO_UI_W < 320
         draw_text("MACONDO TEST BATTERY", HUD_X, HUD_Y0);
         draw_text("RENDER + AUDIO OK", HUD_X, HUD_Y1);
         draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
@@ -459,7 +474,7 @@ ENTITY Controller {
         draw_var(tick, HUD_TICK_X, HUD_TICK_Y);
         draw_var(hits, HUD_HITS_X, HUD_HITS_Y);
 #if MACONDO_HAS_MATH
-        draw_var(math_ok, 136, HUD_HITS_Y);
+        draw_var(math_ok, MACO_UI_SAFE_X + 16 * MACO_UI_CHAR_W, HUD_HITS_Y);
 #endif
 #endif
     }

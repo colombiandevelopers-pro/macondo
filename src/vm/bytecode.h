@@ -328,7 +328,13 @@ typedef enum {
     /* Appended video playback controls. A=declared video asset id, B=loop (0=once, 1=loop). */
     OP_PLAY_VIDEO,       /* start selected video from frame 0 (no-op if active); B=loop */
     OP_PAUSE_VIDEO,      /* toggle pause/resume of selected active video */
-    OP_STOP_VIDEO        /* stop selected video (id 0 stops any active video) */
+    OP_STOP_VIDEO,       /* stop selected video (id 0 stops any active video) */
+    /* Appended world-space sprite drawing (camera/scroll applied by the renderer). */
+    OP_DRAW_SPRITE_WORLD, /* sprite id, world x, world y in registers A, B, C */
+    /* Appended opt-in physics mode: R[A] != 0 matches native maco_core.c
+       platform_physics() (walls, ceilings, +/-4 px jump/floor probes).
+       Native AOT runtimes already use that physics and ignore this opcode. */
+    OP_PLATFORM_PHYSICS
 } OpCode;
 
 /* OP_MATH function selectors. Angles are degrees; trig results use x1000. */

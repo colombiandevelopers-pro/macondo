@@ -73,7 +73,7 @@ ENTITY VictoryQuote {
             v0 = v1;
         }
         if (v1 > 0) {
-            draw_sprite(v1, 160, 165);
+            draw_sprite(v1, MACO_UI_CENTER_X, CHESS_RESULT_QUOTE_Y);
         }
     }
 }

@@ -1,5 +1,7 @@
 // Title, world map, level HUD and progress director.  Type 7, so it survives
 // clear_scene() and keeps the campaign state across map changes.
+// Screen-space HUD/menu rows and centred X positions come from the responsive
+// MACO_UI_* layout constants in config/constants.maco.
 ENTITY Controller {
     ON_CREATE {
         call(show_title);
@@ -12,12 +14,30 @@ ENTITY Controller {
         }
 
         if (game_state == 0) {
-            draw_text("LUMEN LAND", (VIEW_W - 10 * 8) / 2, HUD_TITLE_Y);
-            draw_text("A MOONLIT PLATFORMER", (VIEW_W - 20 * 8) / 2, HUD_SUBTITLE_Y);
-            draw_text("STOMP BLOBS  GET GEMS", (VIEW_W - 21 * 8) / 2, 108);
+#if MACO_UI_COLS >= 10
+            draw_text("LUMEN LAND", HUD_TITLE_X, HUD_TITLE_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("LUMEN", HUD_TITLE_SHORT_X, HUD_TITLE_Y);
+#endif
+#if MACO_UI_COLS >= 20
+            draw_text("A MOONLIT PLATFORMER", HUD_SUBTITLE_X, HUD_SUBTITLE_Y);
+#elif MACO_UI_COLS >= 7
+            draw_text("MOONLIT", HUD_SUBTITLE_SHORT_X, HUD_SUBTITLE_Y);
+#endif
+#if MACO_UI_COLS >= 21
+            draw_text("STOMP BLOBS  GET GEMS", HUD_TAGLINE_X, HUD_TAGLINE_Y);
+#elif MACO_UI_COLS >= 10
+            draw_text("STOMP GEMS", HUD_TAGLINE_MINI_X, HUD_TAGLINE_Y);
+#endif
             draw_text("HI", HUD_HI_X, HUD_HI_Y);
             draw_var(high_score, HUD_HI_VALUE_X, HUD_HI_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 11
+            draw_text("PRESS START", HUD_PROMPT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("START", HUD_PROMPT_SHORT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", HUD_PROMPT_TINY_X, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 lives = START_LIVES;
                 coins = 0;
@@ -31,51 +51,67 @@ ENTITY Controller {
         }
 
         if (game_state == 1) {
-#if VIEW_W <= 176
+#if MACO_UI_COLS >= 30 && !MACO_UI_TINY
+            // Full-width map HUD.
             draw_text("COINS", HUD_X, HUD_LINE_Y);
             draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
             draw_text("LIVES", HUD_LIVES_X, HUD_LINE_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
             draw_text("SCR", HUD_SCORE_X, HUD_SCORE_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
-            draw_text("1-1", 8, 24);
-            draw_var(level1_done, 40, 24);
-            draw_text("1-2", 80, 24);
-            draw_var(level2_done, 112, 24);
-#elif VIEW_W <= 256
+#elif MACO_UI_COLS >= 20
+            // 20-column handheld map HUD.
             draw_text("CN", HUD_X, HUD_LINE_Y);
             draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
             draw_text("LV", HUD_LIVES_X, HUD_LINE_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
             draw_text("SC", HUD_SCORE_X, HUD_SCORE_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
-            draw_text("1-1", 168, 24);
-            draw_var(level1_done, 208, 24);
-            draw_text("1-2", 168, 40);
-            draw_var(level2_done, 208, 40);
-#else
-            draw_text("COINS", HUD_X, HUD_LINE_Y);
+#elif MACO_UI_COLS >= 12
+            // 96-128px screens: single-letter counters.
+            draw_text("C", HUD_X, HUD_LINE_Y);
             draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
-            draw_text("LIVES", HUD_LIVES_X, HUD_LINE_Y);
+            draw_text("L", HUD_LIVES_X, HUD_LINE_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
-            draw_text("SCR", HUD_SCORE_X, HUD_SCORE_Y);
+            draw_text("S", HUD_SCORE_X, HUD_SCORE_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
-            draw_text("1-1", 240, 24);
-            draw_var(level1_done, 288, 24);
-            draw_text("1-2", 240, 40);
-            draw_var(level2_done, 288, 40);
+#else
+            draw_var(coins, 0, HUD_LINE_Y);
+            draw_var(score, 0, HUD_SCORE_Y);
+#endif
+#if MACO_UI_COLS >= 12
+            draw_text("1-1", HUD_MAP_LBL_X, HUD_MAP_Y);
+            draw_var(level1_done, HUD_MAP_VALUE_X, HUD_MAP_Y);
+            draw_text("1-2", HUD_MAP2_LBL_X, HUD_MAP_Y);
+            draw_var(level2_done, HUD_MAP2_VALUE_X, HUD_MAP_Y);
 #endif
             if (near_node == 1) {
-                draw_text("ENTER 1-1", (VIEW_W - 9 * 8) / 2, HUD_HINT_Y);
+#if MACO_UI_COLS >= 9
+                draw_text("ENTER 1-1", HUD_HINT_SHORT_X, HUD_HINT_Y);
+#elif MACO_UI_COLS >= 2
+                draw_text("GO", HUD_HINT_TINY_X, HUD_HINT_Y);
+#endif
             } else {
                 if (near_node == 2) {
-                    draw_text("ENTER 1-2", (VIEW_W - 9 * 8) / 2, HUD_HINT_Y);
+#if MACO_UI_COLS >= 9
+                    draw_text("ENTER 1-2", HUD_HINT_SHORT_X, HUD_HINT_Y);
+#elif MACO_UI_COLS >= 2
+                    draw_text("GO", HUD_HINT_TINY_X, HUD_HINT_Y);
+#endif
                 } else {
-                    draw_text("PICK A NODE", (VIEW_W - 11 * 8) / 2, HUD_HINT_Y);
+#if MACO_UI_COLS >= 11
+                    draw_text("PICK A NODE", HUD_HINT_X, HUD_HINT_Y);
+#elif MACO_UI_COLS >= 4
+                    draw_text("PICK", HUD_HINT_MID_X, HUD_HINT_Y);
+#endif
                 }
             }
             near_node = 0;
-            draw_text("UP TO ENTER", (VIEW_W - 11 * 8) / 2, HUD_HINT2_Y);
+#if MACO_UI_COLS >= 11
+            draw_text("UP TO ENTER", HUD_HINT_X, HUD_HINT2_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", HUD_HINT_TINY_X, HUD_HINT2_Y);
+#endif
             if (node_request == 1) {
                 node_request = 0;
                 call(enter_level);
@@ -83,24 +119,34 @@ ENTITY Controller {
         }
 
         if (game_state == 2) {
-#if VIEW_W <= 256 && VIEW_W > 176
-            draw_text("CN", HUD_X, HUD_LINE_Y);
-            draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
-            draw_text("LV", HUD_LIVES_X, HUD_LINE_Y);
-            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
-            draw_text("ST", HUD_LEVEL_X, HUD_LEVEL_Y);
-            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_LEVEL_Y);
-            draw_text("SC", HUD_SCORE_X, HUD_SCORE_Y);
-            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
-#else
+#if MACO_UI_COLS >= 30 && !MACO_UI_TINY
             draw_text("COINS", HUD_X, HUD_LINE_Y);
             draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
             draw_text("LIVES", HUD_LIVES_X, HUD_LINE_Y);
             draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
             draw_text("LVL", HUD_LEVEL_X, HUD_LEVEL_Y);
             draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_LEVEL_Y);
-            draw_text("SCR", HUD_SCORE_X, HUD_SCORE_Y);
-            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
+            draw_text("SCR", HUD_PLAY_SCORE_X, HUD_PLAY_SCORE_Y);
+            draw_var(score, HUD_PLAY_SCORE_VALUE_X, HUD_PLAY_SCORE_Y);
+#elif MACO_UI_COLS >= 20
+            draw_text("CN", HUD_X, HUD_LINE_Y);
+            draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
+            draw_text("LV", HUD_LIVES_X, HUD_LINE_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
+            draw_text("ST", HUD_LEVEL_X, HUD_LEVEL_Y);
+            draw_var(level_number, HUD_LEVEL_VALUE_X, HUD_LEVEL_Y);
+            draw_text("SC", HUD_PLAY_SCORE_X, HUD_PLAY_SCORE_Y);
+            draw_var(score, HUD_PLAY_SCORE_VALUE_X, HUD_PLAY_SCORE_Y);
+#elif MACO_UI_COLS >= 12
+            draw_text("C", HUD_X, HUD_LINE_Y);
+            draw_var(coins, HUD_VALUE_X, HUD_LINE_Y);
+            draw_text("L", HUD_LIVES_X, HUD_LINE_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_LINE_Y);
+            draw_text("S", HUD_PLAY_SCORE_X, HUD_PLAY_SCORE_Y);
+            draw_var(score, HUD_PLAY_SCORE_VALUE_X, HUD_PLAY_SCORE_Y);
+#else
+            draw_var(coins, 0, HUD_LINE_Y);
+            draw_var(score, 0, HUD_PLAY_SCORE_Y);
 #endif
             if (score > high_score) {
                 high_score = score;
@@ -113,9 +159,17 @@ ENTITY Controller {
         }
 
         if (game_state == 3) {
-            draw_text("LEVEL CLEAR", (VIEW_W - 11 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("SCORE", (VIEW_W - 12 * 8) / 2, 120);
-            draw_var(score, (VIEW_W - 12 * 8) / 2 + 6 * 8, 120);
+#if MACO_UI_COLS >= 11
+            draw_text("LEVEL CLEAR", HUD_HINT_X, HUD_MESSAGE_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("CLEAR", HUD_RESULT_LABEL_X, HUD_MESSAGE_Y);
+#endif
+#if MACO_UI_COLS >= 10
+            draw_text("SCORE", HUD_RESULT_LABEL_X, HUD_RESULT_Y);
+            draw_var(score, HUD_RESULT_VALUE_X, HUD_RESULT_Y);
+#else
+            draw_var(score, HUD_CENTER_VAL_X, HUD_RESULT_Y);
+#endif
             if (clear_timer > 0) {
                 clear_timer -= 1;
             }
@@ -126,8 +180,18 @@ ENTITY Controller {
 
         if (game_state == 4) {
             save_var(high_score);
-            draw_text("GAME OVER", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 9
+            draw_text("GAME OVER", HUD_OVER_X, HUD_MESSAGE_Y);
+#elif MACO_UI_COLS >= 4
+            draw_text("OVER", HUD_OVER_SHORT_X, HUD_MESSAGE_Y);
+#endif
+#if MACO_UI_COLS >= 11
+            draw_text("PRESS START", HUD_PROMPT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("START", HUD_PROMPT_SHORT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", HUD_PROMPT_TINY_X, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 lives = START_LIVES;
                 world_spawn_x = WORLD_SPAWN_X;
@@ -137,10 +201,24 @@ ENTITY Controller {
 
         if (game_state == 5) {
             save_var(high_score);
-            draw_text("ALL CLEAR", (VIEW_W - 9 * 8) / 2, HUD_MESSAGE_Y);
-            draw_text("THE ISLES SHINE", (VIEW_W - 15 * 8) / 2, 112);
-            draw_var(score, (VIEW_W - 5 * 8) / 2, 128);
-            draw_text("PRESS START", (VIEW_W - 11 * 8) / 2, HUD_PROMPT_Y + 12);
+#if MACO_UI_COLS >= 9
+            draw_text("ALL CLEAR", HUD_OVER_X, HUD_MESSAGE_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("CLEAR", HUD_RESULT_LABEL_X, HUD_MESSAGE_Y);
+#endif
+#if MACO_UI_COLS >= 15
+            draw_text("THE ISLES SHINE", HUD_SUBMSG_X, HUD_SUBMSG_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("SHINE", HUD_RESULT_LABEL_X, HUD_SUBMSG_Y);
+#endif
+            draw_var(score, HUD_CENTER_VAL_X, HUD_RESULT_Y);
+#if MACO_UI_COLS >= 11
+            draw_text("PRESS START", HUD_PROMPT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("START", HUD_PROMPT_SHORT_X, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", HUD_PROMPT_TINY_X, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }

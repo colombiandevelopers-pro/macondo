@@ -60,6 +60,7 @@ typedef struct {
     int16_t y;
     int32_t snapshot;
     uint8_t has_snapshot;
+    uint8_t world;
 } VmFrameDraw;
 
 #define VM_BACKGROUND_LAYERS 4
@@ -71,7 +72,7 @@ typedef struct {
 #define VM_SCRIPT_MAP_H 1
 #define VM_HAS_SCRIPT_MAPS 0
 #else
-#define VM_SCRIPT_MAP_W 64
+#define VM_SCRIPT_MAP_W 192
 #define VM_SCRIPT_MAP_H 32
 #define VM_HAS_SCRIPT_MAPS 1
 #endif
@@ -178,6 +179,7 @@ typedef struct {
     bool world_started;
     uint8_t spawn_depth;
     uint8_t platform_level;
+    bool platform_native_physics; /* platform_physics(1): match maco_core.c */
     bool resources_prepared;
     uint8_t resource_loaded[(MAX_ASSETS + 7) / 8];
     bool tilemap_enabled;

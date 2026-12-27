@@ -226,88 +226,88 @@ ENTITY Menu {
         }
 #include "profiles.maco"
         if (screen == 0) {
-            draw_text("AJEDREZ MACONDO", 50, 20);
-            draw_text("AJEDREZ CLASICO", 30, 43);
-            draw_text("ARRIBA / ABAJO: MODO", 20, 72);
-            draw_var(mode_name, 30, 90);
-            draw_text("IZQUIERDA: COLOR", 20, 115);
-            draw_var(color_name, 30, 133);
-            draw_text("DERECHA: DEEP", 20, 158);
-            draw_var(depth, 30, 176);
-            draw_text("START: CONTINUAR", 20, 204);
+            draw_text("AJEDREZ MACONDO", (MACO_UI_W - 15 * CHESS_CHAR_W) / 2, CHESS_L0);
+            draw_text("AJEDREZ CLASICO", (MACO_UI_W - 15 * CHESS_CHAR_W) / 2, CHESS_L1);
+            draw_text("ARRIBA / ABAJO: MODO", CHESS_WIDE_X, CHESS_L2);
+            draw_var(mode_name, CHESS_MODE_X, CHESS_L3);
+            draw_text("IZQUIERDA: COLOR", (MACO_UI_W - 16 * CHESS_CHAR_W) / 2, CHESS_L4);
+            draw_var(color_name, CHESS_MODE_X, CHESS_L5);
+            draw_text("DERECHA: DEEP", (MACO_UI_W - 13 * CHESS_CHAR_W) / 2, CHESS_L6);
+            draw_var(depth, (MACO_UI_W - 13 * CHESS_CHAR_W) / 2, CHESS_L7);
+            draw_text("START: CONTINUAR", (MACO_UI_W - 16 * CHESS_CHAR_W) / 2, CHESS_PROMPT_Y);
         }
         if (screen == 1) {
-            draw_text("OPONENTES", 20, 18);
-            draw_var(profile_name, 20, 45);
-            draw_var(profile_info, 20, 65);
-            draw_var(profile_rank, 20, 85);
-            draw_text("NIVEL:", 20, 105);
-            draw_var(profile_depth, 80, 105);
-            draw_text("VISTA DE PERFIL", 20, 155);
-            draw_text("IZQ/DER: OPONENTE", 20, 178);
-            draw_text("FUEGO: EMOCION", 20, 196);
-            draw_text("START: SELECCIONAR", 20, 214);
+            draw_text("OPONENTES", (MACO_UI_W - 9 * CHESS_CHAR_W) / 2, CHESS_L0);
+            draw_var(profile_name, CHESS_WIDE_X, CHESS_L1);
+            draw_var(profile_info, CHESS_WIDE_X, CHESS_L2);
+            draw_var(profile_rank, CHESS_WIDE_X, CHESS_L3);
+            draw_text("NIVEL:", CHESS_LEVEL_X, CHESS_L4);
+            draw_var(profile_depth, CHESS_LEVEL_X + 7 * CHESS_CHAR_W, CHESS_L4);
+            draw_text("VISTA DE PERFIL", (MACO_UI_W - 15 * CHESS_CHAR_W) / 2, CHESS_L5);
+            draw_text("IZQ/DER: OPONENTE", (MACO_UI_W - 17 * CHESS_CHAR_W) / 2, CHESS_L6);
+            draw_text("FUEGO: EMOCION", (MACO_UI_W - 14 * CHESS_CHAR_W) / 2, CHESS_L7);
+            draw_text("START: SELECCIONAR", (MACO_UI_W - 18 * CHESS_CHAR_W) / 2, CHESS_PROMPT_Y);
         }
         if (screen == 3) {
-            draw_text("TURNO", 210, 30);
+            draw_text("TURNO", CHESS_PANEL_X + (CHESS_PANEL_W - 5 * CHESS_CHAR_W) / 2, CHESS_PANEL_TITLE_Y);
             if (status_scan[0] == 1) {
                 if (ai_state[0] == 1) {
-                    draw_text("PENSANDO", 210, 154);
+                    draw_text("PENSANDO", CHESS_PANEL_X + (CHESS_PANEL_W - 8 * CHESS_CHAR_W) / 2, CHESS_PANEL_THINK_Y);
                 } else {
-                    draw_text("REVISANDO", 210, 154);
+                    draw_text("REVISANDO", CHESS_PANEL_X + (CHESS_PANEL_W - 9 * CHESS_CHAR_W) / 2, CHESS_PANEL_THINK_Y);
                 }
             }
             if (ai_state[0] == 1) {
                 if (ai_state[9] == 1) {
-                    draw_text("BLANCAS", 210, 48);
+                    draw_text("BLANCAS", CHESS_PANEL_X + (CHESS_PANEL_W - 7 * CHESS_CHAR_W) / 2, CHESS_PANEL_SIDE_Y);
                 } else {
-                    draw_text("NEGRAS", 210, 48);
+                    draw_text("NEGRAS", CHESS_PANEL_X + (CHESS_PANEL_W - 6 * CHESS_CHAR_W) / 2, CHESS_PANEL_SIDE_Y);
                 }
             } else {
                 if (chess_side == 1) {
-                    draw_text("BLANCAS", 210, 48);
+                    draw_text("BLANCAS", CHESS_PANEL_X + (CHESS_PANEL_W - 7 * CHESS_CHAR_W) / 2, CHESS_PANEL_SIDE_Y);
                 } else {
-                    draw_text("NEGRAS", 210, 48);
+                    draw_text("NEGRAS", CHESS_PANEL_X + (CHESS_PANEL_W - 6 * CHESS_CHAR_W) / 2, CHESS_PANEL_SIDE_Y);
                 }
             }
-            draw_text("FUEGO", 210, 176);
-            draw_text("START: MENU", 210, 198);
+            draw_text("FUEGO", CHESS_PANEL_X + (CHESS_PANEL_W - 5 * CHESS_CHAR_W) / 2, CHESS_PANEL_FIRE_Y);
+            draw_text("START: MENU", CHESS_PANEL_X + (CHESS_PANEL_W - 11 * CHESS_CHAR_W) / 2, CHESS_PANEL_MENU_Y);
         }
         if (screen == 4) {
             if (game_result == 1) {
-                draw_text("JAQUE MATE", 85, 55);
+                draw_text("JAQUE MATE", (MACO_UI_W - 10 * CHESS_CHAR_W) / 2, CHESS_RESULT_Y);
                 if (chess_side == 1) {
-                    draw_text("GANAN NEGRAS", 70, 90);
+                    draw_text("GANAN NEGRAS", (MACO_UI_W - 12 * CHESS_CHAR_W) / 2, CHESS_RESULT_SUB_Y);
                 } else {
-                    draw_text("GANAN BLANCAS", 70, 90);
+                    draw_text("GANAN BLANCAS", (MACO_UI_W - 13 * CHESS_CHAR_W) / 2, CHESS_RESULT_SUB_Y);
                 }
             }
             if (game_result == 2) {
-                draw_text("TABLAS: AHOGADO", 60, 75);
+                draw_text("TABLAS: AHOGADO", (MACO_UI_W - 15 * CHESS_CHAR_W) / 2, CHESS_RESULT_Y);
             }
             if (game_result == 3) {
-                draw_text("TABLAS: 50 JUGADAS", 50, 75);
+                draw_text("TABLAS: 50 JUGADAS", (MACO_UI_W - 18 * CHESS_CHAR_W) / 2, CHESS_RESULT_Y);
             }
             if (game_result == 4) {
-                draw_text("TABLAS: REPETICION", 50, 75);
+                draw_text("TABLAS: REPETICION", (MACO_UI_W - 18 * CHESS_CHAR_W) / 2, CHESS_RESULT_Y);
             }
             if (game_result == 5) {
-                draw_text("TABLAS: MATERIAL", 50, 75);
+                draw_text("TABLAS: MATERIAL", (MACO_UI_W - 16 * CHESS_CHAR_W) / 2, CHESS_RESULT_Y);
             }
-            draw_text("START: CONTINUAR", 55, 160);
+            draw_text("START: CONTINUAR", (MACO_UI_W - 16 * CHESS_CHAR_W) / 2, CHESS_PROMPT_Y);
         }
 #include "standings.maco"
         if (screen == 6) {
-            draw_text("CAMPEON NACIONAL", 55, 55);
-            draw_sprite(CHESS_PORTRAIT_PLAYER_HAPPY, 160, 120);
-            draw_sprite(CHESS_QUOTE_PLAYER, 160, 174);
-            draw_text("START: MENU", 90, 205);
+            draw_text("CAMPEON NACIONAL", (MACO_UI_W - 16 * CHESS_CHAR_W) / 2, CHESS_CHAMP_TITLE_Y);
+            draw_sprite(CHESS_PORTRAIT_PLAYER_HAPPY, CHESS_PORTRAIT_CX, CHESS_PORTRAIT_Y);
+            draw_sprite(CHESS_QUOTE_PLAYER, MACO_UI_CENTER_X, CHESS_QUOTE_Y);
+            draw_text("START: MENU", (MACO_UI_W - 11 * CHESS_CHAR_W) / 2, CHESS_PROMPT_Y);
         }
         if (screen == 7) {
-            draw_text("CAMPEON NACIONAL", 20, 25);
-            draw_var(profile_name, 20, 50);
-            draw_text("ELIMINADO", 60, 90);
-            draw_text("START: MENU", 90, 205);
+            draw_text("CAMPEON NACIONAL", (MACO_UI_W - 16 * CHESS_CHAR_W) / 2, MACO_UI_CONTENT_Y);
+            draw_var(profile_name, CHESS_WIDE_X, MACO_UI_CONTENT_Y + CHESS_STEP);
+            draw_text("ELIMINADO", (MACO_UI_W - 9 * CHESS_CHAR_W) / 2, MACO_UI_CONTENT_Y + 3 * CHESS_STEP);
+            draw_text("START: MENU", (MACO_UI_W - 11 * CHESS_CHAR_W) / 2, CHESS_PROMPT_Y);
         }
     }
 }

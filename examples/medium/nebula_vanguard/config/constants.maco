@@ -53,73 +53,22 @@
 #endif
 #define MUSIC_THEME 50
 
-// Logical viewport used by the game.
-#if MACONDO_GB || MACONDO_GBC || MACONDO_GG
-#define VIEW_W 160
-#define VIEW_H 144
-#define CAM_BASE 96
-#define STAR_COUNT 1
-#define PLAY_RIGHT 144
-#define STAR_RIGHT 152
-#elif MACONDO_NGPC
-#define VIEW_W 160
-#define VIEW_H 152
-#define CAM_BASE 88
-#define STAR_COUNT 1
-#define PLAY_RIGHT 144
-#define STAR_RIGHT 152
-#elif MACONDO_SMS
-#define VIEW_W 256
-#define VIEW_H 192
-#define CAM_BASE 48
-#define STAR_COUNT 1
-#define PLAY_RIGHT 240
-#define STAR_RIGHT 248
-#elif MACONDO_PCE
-#define VIEW_W 256
-#define VIEW_H 224
-#define CAM_BASE 16
-#define STAR_COUNT 1
-#define PLAY_RIGHT 240
-#define STAR_RIGHT 248
-#elif MACONDO_GENESIS
-#define VIEW_W 320
-#define VIEW_H 224
-#define CAM_BASE 16
-#define STAR_COUNT 1
-#define PLAY_RIGHT 304
-#define STAR_RIGHT 312
-#elif MACONDO_GBA
-#define VIEW_W 240
-#define VIEW_H 160
-#define CAM_BASE 80
+// Logical viewport with responsive aliases and Tiled camera crop.
+// The world stays 240 px tall; the camera base shifts it into the viewport.
+#define VIEW_W MACO_UI_W
+#define VIEW_H MACO_UI_H
+#define CAM_BASE MACO_UI_CAM_Y
+#if MACONDO_GBA || MACONDO_SNES
 #define STAR_COUNT 3
-#define PLAY_RIGHT 224
-#define STAR_RIGHT 232
-#elif MACONDO_NES
-#define VIEW_W 256
-#define VIEW_H 240
-#define CAM_BASE 0
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_GG || MACONDO_NGPC || MACONDO_SMS || MACONDO_PCE || MACONDO_GENESIS || MACONDO_NES
 #define STAR_COUNT 1
-#define PLAY_RIGHT 240
-#define STAR_RIGHT 248
-#elif MACONDO_SNES
-#define VIEW_W 256
-#define VIEW_H 224
-#define CAM_BASE 0
-#define STAR_COUNT 3
-#define PLAY_RIGHT 240
-#define STAR_RIGHT 248
 #else
-#define VIEW_W 320
-#define VIEW_H 240
-#define CAM_BASE 0
 #define STAR_COUNT 0
-#define PLAY_RIGHT 304
-#define STAR_RIGHT 312
 #endif
 
 #define PLAY_LEFT 16
+#define PLAY_RIGHT (VIEW_W - 16)
+#define STAR_RIGHT (VIEW_W - 8)
 #define PLAY_TOP (CAM_BASE + 24)
 #define PLAYER_Y (CAM_BASE + VIEW_H - 22)
 #define BOTTOM_HUD_Y (CAM_BASE + VIEW_H - 10)
@@ -142,7 +91,7 @@
 #define FORM_MAX 12
 #define FORM_LAST 11
 #define FORM_COLS 4
-#if VIEW_W <= 176
+#if MACO_UI_TINY
 #define FORM_STEP_X 24
 #define OAM_DRAW_CAP 4
 #define MAX_ENEMY_SHOTS 1
@@ -162,59 +111,210 @@
 #define START_LIVES 3
 #define INVULN_FRAMES 90
 
-// Text layout canvas and character cell width.  GBA text maps the 320x240
-// virtual canvas onto 30x20 8x8 cells, so centring must use that canvas
-// instead of the 240x160 sprite viewport.
-#if MACONDO_GBA
-#define TEXT_W 320
-#define TEXT_CELL_W 10
+// Text grid aliases: MACO_UI_CHAR_W already accounts for SNES 4/5 scaling.
+#define TEXT_W MACO_UI_W
+#define TEXT_CELL_W MACO_UI_CHAR_W
+#define TEXT_H MACO_UI_H
+#define TEXT_CELL_H MACO_UI_CHAR_H
+
+// ---------------------------------------------------------------------------
+// Responsive HUD and menu layout derived from MACO_UI_*.
+// ---------------------------------------------------------------------------
+#define HUD_1UP_X MACO_UI_SAFE_X
+#define HUD_1UP_Y MACO_UI_HUD_Y0
+#define HUD_SCORE_X MACO_UI_SAFE_X
+#define HUD_SCORE_Y MACO_UI_HUD_Y1
+#if MACO_UI_COLS >= 20
+#define HUD_STAGE_X (MACO_UI_SAFE_RIGHT - 8 * MACO_UI_CHAR_W)
+#define HUD_STAGE_VAL_X (MACO_UI_SAFE_RIGHT - 2 * MACO_UI_CHAR_W)
+#elif MACO_UI_COLS >= 12
+#define HUD_STAGE_X (MACO_UI_SAFE_RIGHT - 4 * MACO_UI_CHAR_W)
+#define HUD_STAGE_VAL_X (MACO_UI_SAFE_RIGHT - 2 * MACO_UI_CHAR_W)
 #else
-#define TEXT_W VIEW_W
-#define TEXT_CELL_W 8
+#define HUD_STAGE_X 0
+#define HUD_STAGE_VAL_X 0
+#endif
+#define HUD_STAGE_Y MACO_UI_HUD_Y0
+
+#define HUD_TITLE_Y MACO_UI_TITLE_Y
+#define HUD_PROMPT_Y MACO_UI_PROMPT_Y
+#define HUD_MESSAGE_Y MACO_UI_CONTENT_CENTER_Y
+#if MACO_UI_H <= 40
+#define HUD_MESSAGE_Y MACO_UI_CONTENT_Y
+#endif
+#if HUD_MESSAGE_Y >= 2 * MACO_UI_HUD_STEP
+#define HUD_MSG_A (HUD_MESSAGE_Y - 2 * MACO_UI_HUD_STEP)
+#else
+#define HUD_MSG_A 0
+#endif
+#if HUD_MESSAGE_Y >= MACO_UI_HUD_STEP
+#define HUD_MSG_B (HUD_MESSAGE_Y - MACO_UI_HUD_STEP)
+#else
+#define HUD_MSG_B 0
+#endif
+#define HUD_MSG_C HUD_MESSAGE_Y
+#if HUD_MESSAGE_Y + MACO_UI_HUD_STEP <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define HUD_MSG_D (HUD_MESSAGE_Y + MACO_UI_HUD_STEP)
+#else
+#define HUD_MSG_D (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
+#endif
+#if HUD_MESSAGE_Y + 2 * MACO_UI_HUD_STEP <= MACO_UI_PROMPT_Y - MACO_UI_CHAR_H
+#define HUD_MSG_E (HUD_MESSAGE_Y + 2 * MACO_UI_HUD_STEP)
+#else
+#define HUD_MSG_E (MACO_UI_PROMPT_Y - MACO_UI_CHAR_H)
 #endif
 
-// HUD coordinates
-#if MACONDO_GBA
-// 30-column virtual text grid (column -> screen x = col * 8).
-#define HUD_1UP_X 0
-#define HUD_1UP_Y 4
-#define HUD_SCORE_X 0
-#define HUD_SCORE_Y 12
-#define HUD_HI_LBL_X 86
-#define HUD_HI_VAL_X 86
-// STAGE cols 21-25, value cols 27-29 (up to three digits).
-#define HUD_STAGE_X 224
-#define HUD_STAGE_Y 4
-#define HUD_STAGE_VAL_X 288
-#elif VIEW_W <= 176
-#define HUD_1UP_X 8
-#define HUD_1UP_Y 2
-#define HUD_SCORE_X 8
-#define HUD_SCORE_Y 10
-#define HUD_HI_LBL_X 80
-#define HUD_HI_VAL_X 104
-#define HUD_STAGE_X 80
-#define HUD_STAGE_Y 10
-#define HUD_STAGE_VAL_X 128
+// Title point table: 16px icon + 8px gap + 9-char score text = 100px group.
+#if MACO_UI_W >= 100
+#define POINT_SPRITE_X ((MACO_UI_W - 100) / 2)
 #else
-#define HUD_1UP_X 16
-#define HUD_1UP_Y 4
-#define HUD_SCORE_X 16
-#define HUD_SCORE_Y 12
-#define HUD_HI_LBL_X (VIEW_W / 2 - 32)
-#define HUD_HI_VAL_X (VIEW_W / 2 - 24)
-#define HUD_STAGE_X (VIEW_W - 64)
-#define HUD_STAGE_Y 4
-#define HUD_STAGE_VAL_X (VIEW_W - 24)
+#define POINT_SPRITE_X 0
 #endif
+#define POINT_TEXT_X (POINT_SPRITE_X + 24)
+#define POINT_ROW1_Y (HUD_TITLE_Y + 24)
+#define POINT_ROW2_Y (HUD_TITLE_Y + 48)
+#define POINT_ROW3_Y (HUD_TITLE_Y + 72)
 
-#if MACONDO_GBA
-// Virtual 320x240 text rows (row = y / 12): title row 4, point rows 6/8/10.
-#define HUD_TITLE_Y 48
-#define HUD_MESSAGE_Y 120
-#define HUD_PROMPT_Y 192
+// Clamped centred X helpers (fall back to x=0 when text is wider than view).
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define HUD_HI_LBL_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
 #else
-#define HUD_TITLE_Y (CAM_BASE + 48)
-#define HUD_MESSAGE_Y (CAM_BASE + VIEW_H / 2 - 8)
-#define HUD_PROMPT_Y (CAM_BASE + VIEW_H - 44)
+#define HUD_HI_LBL_X 0
 #endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define HUD_HI_VAL_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define HUD_HI_VAL_X 0
+#endif
+#if 15 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_TITLE_X ((MACO_UI_W - 15 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_TITLE_X 0
+#endif
+#if 6 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_TITLE_SHORT_X ((MACO_UI_W - 6 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_TITLE_SHORT_X 0
+#endif
+#if 11 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PROMPT_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PROMPT_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PROMPT_SHORT_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PROMPT_SHORT_X 0
+#endif
+#if 2 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PROMPT_TINY_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PROMPT_TINY_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_STAGE_LBL_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_STAGE_LBL_X 0
+#endif
+#if 1 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_STAGE_SHORT_X ((MACO_UI_W - 1 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_STAGE_SHORT_X 0
+#endif
+#if 17 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CHALLENGE_X ((MACO_UI_W - 17 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CHALLENGE_X 0
+#endif
+#if 9 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CHALLENGE_SHORT_X ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CHALLENGE_SHORT_X 0
+#endif
+#if 16 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CAPTURE_X ((MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CAPTURE_X 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CAPTURE_SHORT_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CAPTURE_SHORT_X 0
+#endif
+#if 11 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CLEAR_X ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CLEAR_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_CLEAR_SHORT_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_CLEAR_SHORT_X 0
+#endif
+#if 14 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_HITS_X ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_HITS_X 0
+#endif
+#if 4 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_HITS_SHORT_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_HITS_SHORT_X 0
+#endif
+#if 13 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PERFECT_X ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PERFECT_X 0
+#endif
+#if 7 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_PERFECT_SHORT_X ((MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_PERFECT_SHORT_X 0
+#endif
+#if 9 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_OVER_X ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_OVER_X 0
+#endif
+#if 4 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_OVER_SHORT_X ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_OVER_SHORT_X 0
+#endif
+#if 7 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_RESULTS_X ((MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_RESULTS_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_READY_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_READY_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_BONUS_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_BONUS_X 0
+#endif
+#if 8 * MACO_UI_CHAR_W <= MACO_UI_W
+#define MSG_STAGE_LBL_X ((MACO_UI_W - 8 * MACO_UI_CHAR_W) / 2)
+#else
+#define MSG_STAGE_LBL_X 0
+#endif
+#if 2 * MACO_UI_CHAR_W <= MACO_UI_W
+#define TXT_STAGE_VAL_ONLY_X ((MACO_UI_W - 2 * MACO_UI_CHAR_W) / 2)
+#else
+#define TXT_STAGE_VAL_ONLY_X 0
+#endif
+#if 5 * MACO_UI_CHAR_W <= MACO_UI_W
+#define RESULT_VALUE_ONLY_X ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#else
+#define RESULT_VALUE_ONLY_X 0
+#endif
+#define MSG_STAGE_VAL_X (MSG_STAGE_LBL_X + 6 * MACO_UI_CHAR_W)
+#if 14 * MACO_UI_CHAR_W <= MACO_UI_W
+#define RESULT_LABEL_X ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+#else
+#define RESULT_LABEL_X 0
+#endif
+#define RESULT_VALUE_X (RESULT_LABEL_X + 9 * MACO_UI_CHAR_W)

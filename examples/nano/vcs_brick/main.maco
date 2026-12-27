@@ -1,7 +1,22 @@
+#include "../../common/platform_caps.maco"
 // VCS Brick - a small one-button reflex game for the Atari 2600 Nano port.
 // The 2600 cannot show text, so the README and the IDE note explain it:
 // press FIRE to start, then press FIRE again when the block is in the
 // lower zone. Each hit increases the score bar at the top.
+
+// Literal coordinates for the 320x240 Nano script view (chosen with #if so the
+// generated Nano code contains no multiply/divide expressions).
+#if MACO_UI_W >= 320 && MACO_UI_H >= 240
+#define BRICK_CENTER_X 160
+#define BRICK_START_Y 20
+#define BRICK_RESET_Y 210
+#define BRICK_SCORE_Y 150
+#else
+#define BRICK_CENTER_X 16
+#define BRICK_START_Y 4
+#define BRICK_RESET_Y 16
+#define BRICK_SCORE_Y 8
+#endif
 
 int score = 0;
 int state = 0;
@@ -9,8 +24,8 @@ int state = 0;
 ENTITY Ball {
     ON_CREATE {
         graph = 1;
-        x = 160;
-        y = 20;
+        x = BRICK_CENTER_X;
+        y = BRICK_START_Y;
     }
 
     ON_UPDATE {
@@ -21,19 +36,19 @@ ENTITY Ball {
             }
         } else {
             y = y + 1;
-            if (y > 210) {
-                y = 20;
+            if (y > BRICK_RESET_Y) {
+                y = BRICK_START_Y;
             }
             if (key_pressed(BUTTON_A)) {
-                if (y > 150) {
+                if (y > BRICK_SCORE_Y) {
                     score = score + 1;
                 }
-                y = 20;
+                y = BRICK_START_Y;
             }
         }
     }
 }
 
 WORLD {
-    spawn(Ball, 160, 20);
+    spawn(Ball, BRICK_CENTER_X, BRICK_START_Y);
 }

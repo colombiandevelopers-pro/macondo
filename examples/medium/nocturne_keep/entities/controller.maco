@@ -1,5 +1,6 @@
 // Title, HUD and campaign director.  Survives clear_scene() because every
-// scene change is requested from this entity.
+// scene change is requested from this entity.  Screen-space positions come
+// from MACO_UI_* responsive constants in config/constants.maco.
 
 ENTITY Controller {
     ON_CREATE {
@@ -13,14 +14,41 @@ ENTITY Controller {
         }
 
         if (game_state == 0) {
-            draw_text("NOCTURNE KEEP", (TEXT_W - 13 * TEXT_CELL_W) / 2, HUD_TITLE_Y);
-            draw_text("A GOTHIC QUEST", (TEXT_W - 14 * TEXT_CELL_W) / 2, HUD_SUBTITLE_Y);
-            draw_text("MOVE ARROWS JUMP A", (TEXT_W - 19 * TEXT_CELL_W) / 2, HUD_HINT_Y);
-            draw_text("UP WHIP  DOWN RELIC", (TEXT_W - 19 * TEXT_CELL_W) / 2, HUD_HINT2_Y);
-            draw_text("HI", (TEXT_W - 9 * TEXT_CELL_W) / 2, HUD_HI_Y);
-            draw_var(high_score, (TEXT_W - 9 * TEXT_CELL_W) / 2 + 3 * TEXT_CELL_W, HUD_HI_Y);
+#if MACO_UI_COLS >= 13
+            draw_text("NOCTURNE KEEP", CX13, HUD_TITLE_Y);
+#elif MACO_UI_COLS >= 8
+            draw_text("NOCTURNE", CX8, HUD_TITLE_Y);
+#elif MACO_UI_COLS >= 4
+            draw_text("KEEP", CX4, HUD_TITLE_Y);
+#endif
+#if MACO_UI_COLS >= 14
+            draw_text("A GOTHIC QUEST", CX14, HUD_SUBTITLE_Y);
+#elif MACO_UI_COLS >= 6
+            draw_text("GOTHIC", CX6, HUD_SUBTITLE_Y);
+#endif
+#if MACO_UI_COLS >= 19
+            draw_text("MOVE ARROWS JUMP A", CX19, HUD_HINT_Y);
+            draw_text("UP WHIP  DOWN RELIC", CX19, HUD_HINT2_Y);
+#else
+#if MACO_UI_COLS >= 9
+            draw_text("MOVE/JUMP", CX9, HUD_HINT_Y);
+#endif
+#if MACO_UI_COLS >= 10
+            draw_text("DOWN=RELIC", CX10, HUD_HINT2_Y);
+#elif MACO_UI_COLS >= 7
+            draw_text("UP=WHIP", CX7, HUD_HINT2_Y);
+#endif
+#endif
+            draw_text("HI", HUD_HI_X, HUD_HI_Y);
+            draw_var(high_score, HUD_HI_VALUE_X, HUD_HI_Y);
             if (frame % 64 < 40) {
-                draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 11
+                draw_text("PRESS START", CX11, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                draw_text("START", CX5, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                draw_text("GO", CX2, HUD_PROMPT_Y);
+#endif
             }
             if (key_pressed(BUTTON_START)) {
                 call(start_game);
@@ -30,12 +58,14 @@ ENTITY Controller {
         if (game_state == 1) {
             call(update_spawns);
 
-#if VIEW_W <= 176
+#if MACO_UI_COLS >= 32 && !MACO_UI_TINY
+            // Single-row HUD: all stats fit from 32 columns (SNES included).
+#if MACONDO_NES
+            // NES 8-entry text budget: HP/HRT, subweapon name and lives only.
             draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
             draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
-            draw_text("HRT", HUD_HEART_X, HUD_ROW1_Y);
+            draw_text("HR", HUD_HEART_X, HUD_ROW1_Y);
             draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
-            draw_text("SU", HUD_SUB_X, HUD_ROW1_Y);
             if (subweapon == SUB_DAGGER) {
                 draw_text("DAG", HUD_SUB_VALUE_X, HUD_ROW1_Y);
             } else {
@@ -43,60 +73,12 @@ ENTITY Controller {
                     draw_text("AXE", HUD_SUB_VALUE_X, HUD_ROW1_Y);
                 } else {
                     draw_text("HW", HUD_SUB_VALUE_X, HUD_ROW1_Y);
-                }
-            }
-            draw_text("LIVES", HUD_LIVES_X, HUD_ROW2_Y);
-            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW2_Y);
-#if MACONDO_NGPC
-            // NGPC draws at most 10 text entries; the Warden readout replaces
-            // the score pair during a boss fight.
-            if (boss_active == 0) {
-                draw_text("SC", HUD_SCORE_X, HUD_SCORE_Y);
-                draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
-            }
-#else
-            draw_text("SC", HUD_SCORE_X, HUD_SCORE_Y);
-            draw_var(score, HUD_SCORE_VALUE_X, HUD_SCORE_Y);
-#endif
-#elif MACONDO_NES
-            // NES shows at most 8 text entries: compact stats without the
-            // subweapon label; the score card appears between stages.
-            draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
-            draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
-            draw_text("HR", HUD_HEART_X, HUD_ROW1_Y);
-            draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
-            if (subweapon == SUB_DAGGER) {
-                draw_text("DAG", HUD_SUB_X, HUD_ROW1_Y);
-            } else {
-                if (subweapon == SUB_AXE) {
-                    draw_text("AXE", HUD_SUB_X, HUD_ROW1_Y);
-                } else {
-                    draw_text("HW", HUD_SUB_X, HUD_ROW1_Y);
                 }
             }
             if (boss_active == 0) {
                 draw_text("LV", HUD_LIVES_X, HUD_ROW1_Y);
                 draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
             }
-#elif VIEW_W <= 256
-            draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
-            draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
-            draw_text("HR", HUD_HEART_X, HUD_ROW1_Y);
-            draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
-            draw_text("SU", HUD_SUB_X, HUD_ROW1_Y);
-            if (subweapon == SUB_DAGGER) {
-                draw_text("DAG", HUD_SUB_VALUE_X, HUD_ROW1_Y);
-            } else {
-                if (subweapon == SUB_AXE) {
-                    draw_text("AXE", HUD_SUB_VALUE_X, HUD_ROW1_Y);
-                } else {
-                    draw_text("HW", HUD_SUB_VALUE_X, HUD_ROW1_Y);
-                }
-            }
-            draw_text("LV", HUD_LIVES_X, HUD_ROW1_Y);
-            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW1_Y);
-            draw_text("SC", HUD_SCORE_X, HUD_ROW1_Y);
-            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
 #else
             draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
             draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
@@ -117,29 +99,95 @@ ENTITY Controller {
             draw_text("SC", HUD_SCORE_X, HUD_ROW1_Y);
             draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
 #endif
+#elif MACO_UI_COLS >= 20
+            // Two-row HUD: stats on row 1, lives/score on row 2.
+            draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
+            draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
+            draw_text("HRT", HUD_HEART_X, HUD_ROW1_Y);
+            draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
+            draw_text("SUB", HUD_SUB_X, HUD_ROW1_Y);
+            if (subweapon == SUB_DAGGER) {
+                draw_text("DAG", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+            } else {
+                if (subweapon == SUB_AXE) {
+                    draw_text("AXE", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+                } else {
+                    draw_text("HW", HUD_SUB_VALUE_X, HUD_ROW1_Y);
+                }
+            }
+            draw_text("LIVES", HUD_LIVES_X, HUD_ROW2_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW2_Y);
+#if MACONDO_NGPC
+            // NGPC draws at most 10 text entries; the Warden readout replaces
+            // the score pair during a boss fight.
+            if (boss_active == 0) {
+                draw_text("SC", HUD_SCORE_X, HUD_ROW2_Y);
+                draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y);
+            }
+#else
+            draw_text("SC", HUD_SCORE_X, HUD_ROW2_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y);
+#endif
+#elif MACO_UI_COLS >= 12
+            // 12-19 column screens: abbreviated three-row HUD.
+            draw_text("HP", HUD_HP_X, HUD_ROW1_Y);
+            draw_var(hp, HUD_HP_VALUE_X, HUD_ROW1_Y);
+            draw_text("HR", HUD_HEART_X, HUD_ROW1_Y);
+            draw_var(hearts, HUD_HEART_VALUE_X, HUD_ROW1_Y);
+            draw_text("LV", HUD_LIVES_X, HUD_ROW2_Y);
+            draw_var(lives, HUD_LIVES_VALUE_X, HUD_ROW2_Y);
+            draw_text("SC", HUD_SCORE_X, HUD_ROW2_Y);
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW2_Y);
+            draw_text("SU", HUD_SUB_X, HUD_ROW3_Y);
+            if (subweapon == SUB_DAGGER) {
+                draw_text("DAG", HUD_SUB_VALUE_X, HUD_ROW3_Y);
+            } else {
+                if (subweapon == SUB_AXE) {
+                    draw_text("AXE", HUD_SUB_VALUE_X, HUD_ROW3_Y);
+                } else {
+                    draw_text("HW", HUD_SUB_VALUE_X, HUD_ROW3_Y);
+                }
+            }
+#else
+            // Ultra-tiny viewports: score digits only.
+            draw_var(score, HUD_SCORE_VALUE_X, HUD_ROW1_Y);
+#endif
 
             if (boss_active == 1) {
                 if (boss_intro == 0) {
+#if MACO_UI_COLS >= 12
                     draw_text("WARDEN", HUD_BOSS_LABEL_X, HUD_BOSS_Y);
                     draw_var(boss_hp, HUD_BOSS_VALUE_X, HUD_BOSS_Y);
+#endif
                 }
             }
 
-#if VIEW_W > 176
-            // Keep the header uncluttered on 8-bit families with tiny text
-            // buffers; medium and wide screens show the stage card.
+#if !MACO_UI_TINY
+            // Stage intro card (kept off compact 8-bit text buffers).
             if (intro_timer > 0) {
                 intro_timer -= 1;
                 if (level == 0) {
-                    draw_text("STAGE 1", (TEXT_W - 7 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
-                    draw_text("MARBLE HALL", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + TEXT_ROW_H);
+#if MACO_UI_COLS >= 11
+                    draw_text("STAGE 1", CX7, HUD_MSG_Y0);
+                    draw_text("MARBLE HALL", CX11, HUD_MSG_Y1);
+#else
+                    draw_text("1", CX2, HUD_MSG_Y0);
+#endif
                 } else {
-                    draw_text("STAGE 2", (TEXT_W - 7 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
-                    draw_text("SUNKEN CRYPT", (TEXT_W - 12 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + TEXT_ROW_H);
+#if MACO_UI_COLS >= 12
+                    draw_text("STAGE 2", CX7, HUD_MSG_Y0);
+                    draw_text("SUNKEN CRYPT", CX12, HUD_MSG_Y1);
+#else
+                    draw_text("2", CX2, HUD_MSG_Y0);
+#endif
                 }
             }
             if (boss_intro > 0) {
-                draw_text("BELL WARDEN", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
+#if MACO_UI_COLS >= 11
+                draw_text("BELL WARDEN", CX11, HUD_MSG_Y0);
+#else
+                draw_text("BOSS", CX4, HUD_MSG_Y0);
+#endif
             }
 #endif
 
@@ -159,13 +207,33 @@ ENTITY Controller {
         }
 
         if (game_state == 2) {
-            draw_text("STAGE CLEAR", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
-            draw_text("SCORE", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
-            draw_var(score, (TEXT_W - 11 * TEXT_CELL_W) / 2 + 6 * TEXT_CELL_W, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
+#if MACO_UI_COLS >= 11
+            draw_text("STAGE CLEAR", CX11, HUD_MSG_Y0);
+#elif MACO_UI_COLS >= 5
+            draw_text("CLEAR", CX5, HUD_MSG_Y0);
+#endif
+#if MACO_UI_COLS >= 11
+            draw_text("SCORE", HUD_SCORE_LBL_X, HUD_MSG_Y2);
+            draw_var(score, HUD_SCORE_VAL_X, HUD_MSG_Y2);
+#else
+            draw_var(score, HUD_SCORE_TINY_X, HUD_MSG_Y2);
+#endif
             if (level == 0) {
-                draw_text("NEXT: SUNKEN CRYPT", (TEXT_W - 18 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 4 * TEXT_ROW_H);
+#if MACO_UI_COLS >= 18
+                draw_text("NEXT: SUNKEN CRYPT", CX18, HUD_MSG_Y4);
+#elif MACO_UI_COLS >= 10
+                draw_text("NEXT STAGE", CX10, HUD_MSG_Y4);
+#elif MACO_UI_COLS >= 4
+                draw_text("NEXT", CX4, HUD_MSG_Y4);
+#endif
             } else {
-                draw_text("THE NIGHT IS ENDED", (TEXT_W - 19 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 4 * TEXT_ROW_H);
+#if MACO_UI_COLS >= 19
+                draw_text("THE NIGHT IS ENDED", CX19, HUD_MSG_Y4);
+#elif MACO_UI_COLS >= 10
+                draw_text("NIGHT ENDS", CX10, HUD_MSG_Y4);
+#elif MACO_UI_COLS >= 3
+                draw_text("END", CX3, HUD_MSG_Y4);
+#endif
             }
             if (clear_timer > 0) {
                 clear_timer -= 1;
@@ -177,10 +245,24 @@ ENTITY Controller {
 
         if (game_state == 3) {
             save_var(high_score);
-            draw_text("GAME OVER", (TEXT_W - 9 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
-            draw_text("SCORE", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
-            draw_var(score, (TEXT_W - 11 * TEXT_CELL_W) / 2 + 6 * TEXT_CELL_W, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
-            draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 9
+            draw_text("GAME OVER", CX9, HUD_MSG_Y0);
+#elif MACO_UI_COLS >= 4
+            draw_text("OVER", CX4, HUD_MSG_Y0);
+#endif
+#if MACO_UI_COLS >= 11
+            draw_text("SCORE", HUD_SCORE_LBL_X, HUD_MSG_Y2);
+            draw_var(score, HUD_SCORE_VAL_X, HUD_MSG_Y2);
+#else
+            draw_var(score, HUD_SCORE_TINY_X, HUD_MSG_Y2);
+#endif
+#if MACO_UI_COLS >= 11
+            draw_text("PRESS START", CX11, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+            draw_text("START", CX5, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+            draw_text("GO", CX2, HUD_PROMPT_Y);
+#endif
             if (key_pressed(BUTTON_START)) {
                 call(show_title);
             }
@@ -188,12 +270,28 @@ ENTITY Controller {
 
         if (game_state == 4) {
             save_var(high_score);
-            draw_text("VICTORY", (TEXT_W - 7 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y);
-            draw_text("THE NIGHT IS ENDED", (TEXT_W - 19 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + TEXT_ROW_H);
-            draw_text("HI", (TEXT_W - 9 * TEXT_CELL_W) / 2, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
-            draw_var(high_score, (TEXT_W - 9 * TEXT_CELL_W) / 2 + 3 * TEXT_CELL_W, HUD_MESSAGE_Y + 2 * TEXT_ROW_H);
+#if MACO_UI_COLS >= 7
+            draw_text("VICTORY", CX7, HUD_MSG_Y0);
+#elif MACO_UI_COLS >= 3
+            draw_text("WIN", CX3, HUD_MSG_Y0);
+#endif
+#if MACO_UI_COLS >= 19
+            draw_text("THE NIGHT IS ENDED", CX19, HUD_MSG_Y1);
+#elif MACO_UI_COLS >= 10
+            draw_text("NIGHT ENDS", CX10, HUD_MSG_Y1);
+#elif MACO_UI_COLS >= 3
+            draw_text("END", CX3, HUD_MSG_Y1);
+#endif
+            draw_text("HI", HUD_HI_X, HUD_MSG_Y2);
+            draw_var(high_score, HUD_HI_VALUE_X, HUD_MSG_Y2);
             if (frame % 64 < 40) {
-                draw_text("PRESS START", (TEXT_W - 11 * TEXT_CELL_W) / 2, HUD_PROMPT_Y);
+#if MACO_UI_COLS >= 11
+                draw_text("PRESS START", CX11, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 5
+                draw_text("START", CX5, HUD_PROMPT_Y);
+#elif MACO_UI_COLS >= 2
+                draw_text("GO", CX2, HUD_PROMPT_Y);
+#endif
             }
             if (key_pressed(BUTTON_START)) {
                 call(show_title);

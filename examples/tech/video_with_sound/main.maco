@@ -3,6 +3,19 @@
 // the target resolution and codec (full-res MPEG-1/MP2 on desktop/720p targets,
 // downscaled MPEG-1/MP2 on SD targets, hardware MDEC on PS1, streaming MVID v2
 // on Saturn/N64, and animated sprite + tone fallback elsewhere).
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+#define VID_TITLE_Y   MACO_UI_TITLE_Y
+#define VID_PROMPT_Y  MACO_UI_SUBTITLE_Y
+#define VID_ROW0      MACO_UI_CONTENT_Y
+#define VID_LABEL_X   MACO_UI_SAFE_X
+#if MACO_UI_COMPACT
+#define VID_VAL_X     (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#else
+#define VID_VAL_X     (MACO_UI_SAFE_X + 7 * MACO_UI_CHAR_W)
+#endif
 
 #if MACONDO_WINDOWS || MACONDO_LINUX || MACONDO_MACOS || MACONDO_DREAMCAST || MACONDO_PS2 || MACONDO_PS1 || MACONDO_PSP || MACONDO_XBOX || MACONDO_XBOX360 || MACONDO_PS3 || MACONDO_VITA || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_SATURN || MACONDO_N64 || MACONDO_NDS || MACONDO_3DS || MACONDO_SWITCH || MACONDO_ANDROID || MACONDO_PORTMASTER || MACONDO_WASM || MACONDO_MSDOS || MACONDO_NGAGE || MACONDO_PCFX || MACONDO_GP32 || MACONDO_PIPPIN || MACONDO_FMTOWNS || MACONDO_3DO
 #define VIDEO_MODE 1
@@ -20,8 +33,8 @@ int video_state = 0;
 // once at startup.
 ENTITY VideoPlayer {
     ON_CREATE {
-        x = MACONDO_SCREEN_W / 2;
-        y = MACONDO_SCREEN_H / 2;
+        x = MACO_UI_HALF_W;
+        y = MACO_UI_HALF_H;
     }
 
     ON_UPDATE {
@@ -51,22 +64,43 @@ ENTITY VideoPlayer {
             }
         }
 
-        draw_text("TECH: VIDEO + SOUND", 8, 8);
-#if MACONDO_SCREEN_W < 240
-        draw_text("A:PAUSE ST:STOP", 8, 22);
+#if MACO_UI_W <= 64
+        // PocketStation/VMU: 4 rows, abbreviated title and raw state.
+        draw_text("VID", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(video_state, MACO_UI_SAFE_X, MACO_UI_ROW1);
 #else
-        draw_text("A/SPC: PAUSE  START: STOP/PLAY", 8, 22);
+#if MACO_UI_COMPACT
+        draw_text("TECH: VIDEO", MACO_UI_SAFE_X, VID_TITLE_Y);
+#if MACO_UI_W >= 160
+        draw_text("A:PAUSE ST:STOP", MACO_UI_SAFE_X, VID_PROMPT_Y);
+#else
+        draw_text("A:PSE ST", MACO_UI_SAFE_X, VID_PROMPT_Y);
 #endif
-        draw_text("STATE:", 8, 38);
+        draw_text("ST:", VID_LABEL_X, VID_ROW0);
         if (video_state == 1) {
-            draw_text("PLAYING", 64, 38);
+            draw_text("PLAY", VID_VAL_X, VID_ROW0);
         }
         if (video_state == 2) {
-            draw_text("PAUSED", 64, 38);
+            draw_text("PAUS", VID_VAL_X, VID_ROW0);
         }
         if (video_state == 0) {
-            draw_text("STOPPED", 64, 38);
+            draw_text("STOP", VID_VAL_X, VID_ROW0);
         }
+#else
+        draw_text("TECH: VIDEO + SOUND", MACO_UI_SAFE_X, VID_TITLE_Y);
+        draw_text("A/SPC: PAUSE  START: STOP/PLAY", MACO_UI_SAFE_X, VID_PROMPT_Y);
+        draw_text("STATE:", VID_LABEL_X, VID_ROW0);
+        if (video_state == 1) {
+            draw_text("PLAYING", VID_VAL_X, VID_ROW0);
+        }
+        if (video_state == 2) {
+            draw_text("PAUSED", VID_VAL_X, VID_ROW0);
+        }
+        if (video_state == 0) {
+            draw_text("STOPPED", VID_VAL_X, VID_ROW0);
+        }
+#endif
+#endif
     }
 }
 #else
@@ -95,8 +129,8 @@ int fb_paused = 0;
 
 ENTITY VideoFallback {
     ON_CREATE {
-        x = MACONDO_SCREEN_W / 2;
-        y = MACONDO_SCREEN_H / 2;
+        x = MACO_UI_HALF_W;
+        y = MACO_UI_HALF_H;
         graph = FB_00;
     }
 
@@ -136,15 +170,27 @@ ENTITY VideoFallback {
                 }
             }
         }
-#if MACONDO_SCREEN_W < 240
-        draw_text("TECH: VIDEO DEMO", 8, 8);
-        draw_text("A:PAUSE FALLBK", 8, 22);
+#if MACO_UI_W <= 64
+        // PocketStation/VMU: 4 rows, abbreviated title and raw frame.
+        draw_text("VID", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(fb_frame, MACO_UI_SAFE_X, MACO_UI_ROW1);
 #else
-        draw_text("TECH: VIDEO + SOUND", 8, 8);
-        draw_text("SPRITE FALLBACK  A: PAUSE", 8, 22);
+#if MACO_UI_COMPACT
+        draw_text("TECH: VIDEO", MACO_UI_SAFE_X, VID_TITLE_Y);
+#if MACO_UI_W >= 160
+        draw_text("A:PAUSE FALLBK", MACO_UI_SAFE_X, VID_PROMPT_Y);
+#else
+        draw_text("A:PAUSE", MACO_UI_SAFE_X, VID_PROMPT_Y);
 #endif
-        draw_text("FRAME:", 8, 38);
-        draw_var(fb_frame, 64, 38);
+        draw_text("FR:", VID_LABEL_X, VID_ROW0);
+        draw_var(fb_frame, VID_VAL_X, VID_ROW0);
+#else
+        draw_text("TECH: VIDEO + SOUND", MACO_UI_SAFE_X, VID_TITLE_Y);
+        draw_text("SPRITE FALLBACK  A: PAUSE", MACO_UI_SAFE_X, VID_PROMPT_Y);
+        draw_text("FRAME:", VID_LABEL_X, VID_ROW0);
+        draw_var(fb_frame, VID_VAL_X, VID_ROW0);
+#endif
+#endif
     }
 }
 #endif
@@ -153,9 +199,12 @@ WORLD {
 #if VIDEO_MODE
     play_video(VID_MAIN, 1);
     video_state = 1;
-    spawn(VideoPlayer, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H / 2);
+    spawn(VideoPlayer, MACO_UI_HALF_W, MACO_UI_HALF_H);
 #else
     play_music(VID_MUSIC);
-    spawn(VideoFallback, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H / 2);
+    spawn(VideoFallback, MACO_UI_HALF_W, MACO_UI_HALF_H);
 #endif
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

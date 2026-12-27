@@ -527,7 +527,8 @@ def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
                     if fuzzy:
                         rel = fuzzy[0].relative_to(source_path.parent).as_posix()
         assets.append((ident, kind, rel))
-    raw_assets_h = build_assets(assets, source_path, 'genesis', SKY_DEFAULT, 16)
+    raw_assets_h = build_assets(assets, source_path, 'genesis', SKY_DEFAULT, 16,
+                                map_overlay=translator.uses_map_overlay or translator.uses_script_map)
     ext_assets_h, assets_blob, wordram_offset = _externalize_segacd_assets(raw_assets_h)
     (build_dir / 'maco_assets.h').write_text(ext_assets_h, encoding='ascii')
 

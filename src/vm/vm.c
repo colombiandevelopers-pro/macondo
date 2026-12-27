@@ -460,6 +460,7 @@ static void queue_frame_draw(MacondoVM* vm, uint8_t kind, uint8_t id, int16_t x,
     draw->y = y;
     draw->snapshot = 0;
     draw->has_snapshot = 0;
+    draw->world = 0;
 }
 
 void vm_init(MacondoVM* vm) {
@@ -470,6 +471,7 @@ void vm_init(MacondoVM* vm) {
     vm->world_started = false;
     vm->spawn_depth = 0;
     vm->platform_level = 0;
+    vm->platform_native_physics = false;
     vm->resources_prepared = false;
     memset(vm->resource_loaded, 0, sizeof(vm->resource_loaded));
     vm->background_id = 0;
@@ -1565,11 +1567,13 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 queue_frame_draw(vm, HUD_DRAW_TEXT, a, R[b], R[c]);
                 break;
             case OP_DRAW_SPRITE:
+            case OP_DRAW_SPRITE_WORLD:
 #if MACONDO_ARRAY_CELLS > 0
                 if (a < NUM_REGS && b < NUM_REGS && c < NUM_REGS &&
                     R[a] > 0 && R[a] <= 255 && vm->frame_sprite_count < MAX_FRAME_DRAWS) {
                     VmFrameDraw* draw = &vm->frame_sprites[vm->frame_sprite_count++];
                     draw->id = (uint8_t)R[a]; draw->x = R[b]; draw->y = R[c];
+                    draw->world = (uint8_t)(op == OP_DRAW_SPRITE_WORLD);
                 }
 #endif
                 break;
@@ -1865,6 +1869,9 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 #endif
                 break;
 
+            case OP_PLATFORM_PHYSICS:
+                vm->platform_native_physics = R[a] != 0;
+                break;
             case OP_SET_VIDEO_MODE:
 #if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
                 hal_set_video_mode((int16_t)R[a]);
@@ -2039,38 +2046,81 @@ void vm_step_frame(MacondoVM* vm) {
     }
 
     if (platform_mode && player) {
-#ifdef MACONDO_PVS
-        if (hal_key_down(HAL_KEY_LEFT)) player->props[PROP_X] -= 4;
-        if (hal_key_down(HAL_KEY_RIGHT)) player->props[PROP_X] += 4;
-#else
-        if (hal_key_down(HAL_KEY_LEFT)) player->props[PROP_X] -= 2;
-        if (hal_key_down(HAL_KEY_RIGHT)) player->props[PROP_X] += 2;
-#endif
         int16_t right_edge = vm->map_active ? (int16_t)(vm->map_width * 16 - 8)
                                             : (int16_t)(vm_world_width(vm) - 8);
-        if (player->props[PROP_X] < 8) player->props[PROP_X] = 8;
-        if (player->props[PROP_X] > right_edge) player->props[PROP_X] = right_edge;
+        if (vm->platform_native_physics) {
+            /* Mirrors platform_physics() in src/ports/native/maco_core.c:
+               side blocking at x +/- 6, jump/floor probes at x +/- 4 and
+               ceiling collision (snap below the tile and cancel vy). */
+            int16_t x = player->props[PROP_X];
+            int16_t y = player->props[PROP_Y];
+            int16_t next_x = x, next_y, vy = player->velocity_y;
+            if (hal_key_down(HAL_KEY_LEFT)) next_x = (int16_t)(next_x - 2);
+            if (hal_key_down(HAL_KEY_RIGHT)) next_x = (int16_t)(next_x + 2);
+            if (next_x < 8) next_x = 8;
+            if (next_x > right_edge) next_x = right_edge;
+            if (next_x > x && vm_platform_solid(vm, (int16_t)(next_x + 6), y)) next_x = x;
+            if (next_x < x && vm_platform_solid(vm, (int16_t)(next_x - 6), y)) next_x = x;
+            x = next_x;
+            player->props[PROP_X] = x;
 
-        if (hal_key_pressed(HAL_KEY_FIRE) &&
-            vm_platform_solid(vm, player->props[PROP_X], (int16_t)(player->props[PROP_Y] + 9)))
-            player->velocity_y = -10;
-        if (player->velocity_y < 8) player->velocity_y++;
+            if (hal_key_pressed(HAL_KEY_FIRE) &&
+                (vm_platform_solid(vm, (int16_t)(x - 4), (int16_t)(y + 9)) ||
+                 vm_platform_solid(vm, (int16_t)(x + 4), (int16_t)(y + 9))))
+                vy = -10;
+            if (vy < 8) vy++;
+            next_y = (int16_t)(y + vy);
+            if (vy < 0 &&
+                (vm_platform_solid(vm, (int16_t)(x - 4), (int16_t)(next_y - 8)) ||
+                 vm_platform_solid(vm, (int16_t)(x + 4), (int16_t)(next_y - 8)))) {
+                next_y = (int16_t)(((next_y - 8) & ~15) + 24);
+                vy = 0;
+            } else if (vy >= 0 &&
+                       (vm_platform_solid(vm, (int16_t)(x - 4), (int16_t)(next_y + 8)) ||
+                        vm_platform_solid(vm, (int16_t)(x + 4), (int16_t)(next_y + 8)))) {
+                next_y = (int16_t)(((next_y + 8) & ~15) - 8);
+                vy = 0;
+            }
+            player->velocity_y = vy;
+            player->props[PROP_Y] = next_y;
+            if (next_y > 240) {
+                player->props[PROP_X] = 32;
+                player->props[PROP_Y] = 200;
+                player->velocity_y = 0;
+            }
+        } else {
+#ifdef MACONDO_PVS
+            if (hal_key_down(HAL_KEY_LEFT)) player->props[PROP_X] -= 4;
+            if (hal_key_down(HAL_KEY_RIGHT)) player->props[PROP_X] += 4;
+#else
+            if (hal_key_down(HAL_KEY_LEFT)) player->props[PROP_X] -= 2;
+            if (hal_key_down(HAL_KEY_RIGHT)) player->props[PROP_X] += 2;
+#endif
+            if (player->props[PROP_X] < 8) player->props[PROP_X] = 8;
+            if (player->props[PROP_X] > right_edge) player->props[PROP_X] = right_edge;
 
-        int16_t next_y = (int16_t)(player->props[PROP_Y] + player->velocity_y);
-        if (player->velocity_y >= 0 &&
-            (vm_platform_solid(vm, (int16_t)(player->props[PROP_X] - 4), (int16_t)(next_y + 8)) ||
-             vm_platform_solid(vm, (int16_t)(player->props[PROP_X] + 4), (int16_t)(next_y + 8)))) {
-            next_y = (int16_t)(((next_y + 8) / 16) * 16 - 8);
-            player->velocity_y = 0;
+            if (hal_key_pressed(HAL_KEY_FIRE) &&
+                vm_platform_solid(vm, player->props[PROP_X], (int16_t)(player->props[PROP_Y] + 9)))
+                player->velocity_y = -10;
+            if (player->velocity_y < 8) player->velocity_y++;
+
+            int16_t next_y = (int16_t)(player->props[PROP_Y] + player->velocity_y);
+            if (player->velocity_y >= 0 &&
+                (vm_platform_solid(vm, (int16_t)(player->props[PROP_X] - 4), (int16_t)(next_y + 8)) ||
+                 vm_platform_solid(vm, (int16_t)(player->props[PROP_X] + 4), (int16_t)(next_y + 8)))) {
+                next_y = (int16_t)(((next_y + 8) / 16) * 16 - 8);
+                player->velocity_y = 0;
+            }
+            player->props[PROP_Y] = next_y;
+            if (player->props[PROP_Y] > 240) {
+                player->props[PROP_X] = 32;
+                player->props[PROP_Y] = 200;
+                player->velocity_y = 0;
+            }
         }
-        player->props[PROP_Y] = next_y;
-        if (player->props[PROP_Y] > 240) {
-            player->props[PROP_X] = 32;
-            player->props[PROP_Y] = 200;
-            player->velocity_y = 0;
-        }
 
-        if (!vm->map_active && player->props[PROP_X] >= right_edge) {
+        if ((vm->platform_native_physics || !vm->map_active) &&
+            player->props[PROP_X] >= right_edge) {
             /* Same as the native change_level(): wrap at the number of
                declared Tiled maps (MACO_MAP_COUNT), not at a fixed two. */
             uint16_t k, map_count = 0;
@@ -2112,7 +2162,7 @@ void vm_step_frame(MacondoVM* vm) {
             if (e->type_id == 1) {
                 if (!e->props[PROP_V0]) e->props[PROP_V0] = 1;
 #ifdef MACONDO_PVS
-                e->props[PROP_X] += e->props[PROP_V0] * 2;
+                e->props[PROP_X] += e->props[PROP_V0] * (vm->platform_native_physics ? 1 : 2);
 #else
                 e->props[PROP_X] += e->props[PROP_V0];
 #endif
@@ -2337,21 +2387,28 @@ static uint16_t vm_draw_entities(MacondoVM* vm, bool has_tiled, int16_t scroll_x
 }
 
 #if MACONDO_ARRAY_CELLS > 0
-static void vm_draw_script_sprites(MacondoVM* vm, uint16_t submitted) {
+static void vm_draw_script_sprites(MacondoVM* vm, uint16_t submitted, bool has_tiled,
+                                   int16_t scroll_x) {
     uint8_t i;
     uint16_t limit = hal_max_sprites();
     for (i=0; i<vm->frame_sprite_count; i++) {
         VmFrameDraw* draw=&vm->frame_sprites[i];
+        int16_t x = draw->x;
+        int16_t y = draw->y;
         if (!(vm->sprite_ready[draw->id >> 3] & (1u << (draw->id & 7)))) continue;
-        if (draw->x < -VM_CULL_MARGIN || draw->x > vm_view_w(vm) + VM_CULL_MARGIN ||
-            draw->y < -VM_CULL_MARGIN || draw->y > vm_view_h(vm) + VM_CULL_MARGIN || submitted >= limit) {
+        if (draw->world && has_tiled) {
+            x = (int16_t)(x - scroll_x);
+            y = (int16_t)(y - vm_cam_y(vm));
+        }
+        if (x < -VM_CULL_MARGIN || x > vm_view_w(vm) + VM_CULL_MARGIN ||
+            y < -VM_CULL_MARGIN || y > vm_view_h(vm) + VM_CULL_MARGIN || submitted >= limit) {
             vm->culled_sprites++;
             continue;
         }
 #if VM_HAS_PROFILE
-        if (vm->profile.enabled) vm_profile_count_sprite(vm, draw->y);
+        if (vm->profile.enabled) vm_profile_count_sprite(vm, y);
 #endif
-        hal_draw_sprite(draw->id, draw->x, draw->y, 0);
+        hal_draw_sprite(draw->id, x, y, 0);
         submitted++;
         if (vm->benchmark_started && vm->benchmark_draw_calls < 65535u) vm->benchmark_draw_calls++;
     }
@@ -2463,7 +2520,7 @@ void vm_render_frame(MacondoVM* vm) {
 #else
     if (has_tiled) hal_draw_tilemap(scroll_x, vm->platform_level);
 #if MACONDO_ARRAY_CELLS > 0
-    vm_draw_script_sprites(vm, vm_draw_entities(vm, has_tiled, scroll_x));
+    vm_draw_script_sprites(vm, vm_draw_entities(vm, has_tiled, scroll_x), has_tiled, scroll_x);
 #else
     vm_draw_entities(vm, has_tiled, scroll_x);
 #endif

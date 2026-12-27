@@ -178,7 +178,8 @@ def gba(config, source, pcode, output):
         f'#define MACO_CAM_Y 80\n#define MACO_SAVE_ID 0x{save_id:08x}u\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
         f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
-        f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}\n'
+        + ('#define MACO_SCRIPT_MAP_W 192\n' if translator.uses_script_map else '')
+        + f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}\n'
         + ('#define MACO_MAP_PATCHES 64\n' if translator.uses_map_overlay else '')
         + '#define MACO_HAS_HW_VIDEO_MODE 1\n'
         + '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
@@ -195,7 +196,8 @@ def gba(config, source, pcode, output):
         + feature_defines(translator), encoding='ascii')
     (build / 'maco_assets.h').write_text(
         build_assets(program.assets, source, 'gba', SKY_DEFAULT, 80,
-                     map_overlay=translator.uses_map_overlay), encoding='ascii')
+                     map_overlay=translator.uses_map_overlay or translator.uses_script_map),
+        encoding='ascii')
     elf = build / 'macondo-gba.elf'
     with tempfile.NamedTemporaryFile(prefix='maco-gba-', suffix='.building', dir=build, delete=False) as file:
         staged = Path(file.name)
@@ -285,7 +287,9 @@ def snes(config, source, pcode, output):
         # Full-width 1:1 levels (every map has snes_unscaled) use the native
         # 256x224 view instead of the 320x240 virtual screen.
         snes_view = '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n#define MACO_CAM_Y 0\n'
-        if '#define MACONDO_SNES_FULL_WIDTH 1' in (build / 'game_snes_level.h').read_text(encoding='ascii'):
+        snes_level_text = (build / 'game_snes_level.h').read_text(encoding='ascii')
+        if ('#define MACONDO_SNES_FULL_WIDTH 1' in snes_level_text and
+                '#define MACONDO_SNES_WIDE_SCALED 1' not in snes_level_text):
             snes_view = '#define MACO_VIEW_W 256\n#define MACO_VIEW_H 224\n#define MACO_CAM_Y 0\n'
         (build / 'maco_config.h').write_text(
             '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_TILED_SPRITE_Y_OFFSET 8\n' + snes_view +
@@ -687,6 +691,9 @@ def native_8bit(config, port, source, pcode, output, build_directory=None):
             env = os.environ.copy()
             env['CC65_HOME'] = str(sdk)
             env['PATH'] = str(sdk / 'bin') + os.pathsep + env.get('PATH', '')
+            asset_text = (build / 'maco_assets.h').read_text(encoding='ascii', errors='replace') if (build / 'maco_assets.h').is_file() else ''
+            width_match = re.search(r'^#define MACO_MAP_WIDTH (\d+)', asset_text, re.M)
+            nes_map_width = width_match.group(1) if width_match else '40'
             asm = build / 'game.s'
             run([compiler, '-t', 'nes', '-Oirs', '-DMACONDO_LOW_RESOURCE', '-I', neslib, '-I', build, '-I', config.root / 'src/ports/native', '-o', asm, generated], config.root, env)
             run([assembler, '-t', 'nes', '-o', temp / 'game.o', asm], config.root, env)
@@ -697,7 +704,8 @@ def native_8bit(config, port, source, pcode, output, build_directory=None):
             crt = prepare_neslib_native_audio(neslib, temp, disable_famitone=use_audio)
             include_dir = temp
             run([assembler, '-t', 'nes', '-I', include_dir, '-o', temp / 'crt0.o', crt], config.root, env)
-            run([assembler, '-t', 'nes', '-o', temp / 'support.o', config.root / 'src/ports/nes/support.s'], config.root, env)
+            run([assembler, '-t', 'nes', f'-DMACO_MAP_WIDTH={nes_map_width}',
+                 '-o', temp / 'support.o', config.root / 'src/ports/nes/support.s'], config.root, env)
             nrom = [linker, '-t', 'nes', '-C', config.root / 'src/ports/nes/nrom.cfg',
                     '-vm', '-m', build / 'game.map', '-o', staged,
                     temp / 'crt0.o', temp / 'support.o', temp / 'game.o']
@@ -2600,12 +2608,21 @@ def wasm(config, source, pcode, output):
         wasm_bytes = _extract_single_file_wasm(html_text)
         from console_binary import validate_native_console_artifact
         validate_native_console_artifact(wasm_bytes, 'wasm')
-        os.replace(staged, output)
         from mac_archive import pack_dir_to_mac
         mac_path = output.parent / 'wasm.mac'
         pack_dir_to_mac(build / 'disc' / 'ASSETS', mac_path)
+        # Embed the asset archive as base64 so the exported HTML also runs when
+        # opened directly (file://), where fetch('wasm.mac') is blocked. The
+        # standalone wasm.mac sidecar is still written for old launchers.
+        import base64
+        embedded = base64.b64encode(mac_path.read_bytes()).decode('ascii')
+        marker = '@@MACONDO_MAC_BASE64@@'
+        if marker not in html_text:
+            raise BuildError('wasm: shell is missing the embedded asset placeholder')
+        html_text = html_text.replace(marker, embedded, 1)
+        output.write_text(html_text, encoding='utf-8')
         print(f'WebAssembly: {len(wasm_bytes):,} WASM bytes, {output.stat().st_size:,} HTML bytes, '
-              f'wasm.mac {mac_path.stat().st_size:,} B, '
+              f'wasm.mac {mac_path.stat().st_size:,} B (embedded), '
               f'{resources["graphics_bytes"]:,} gfx bytes, {resources["audio_bytes"]:,} audio bytes, '
               f'{translator.array_cells} array cells')
     print(f'Created native WebAssembly bundle: {output}')

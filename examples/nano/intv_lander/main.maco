@@ -1,6 +1,85 @@
+#include "../../common/platform_caps.maco"
 // INTV Lander - a gravity demo aimed at the Intellivision Nano port.
 // Hold the primary button to thrust. Land softly on the pad (the square
 // below); a hard touchdown crashes the lander. The title explains it.
+
+// Literal coordinates for the 320x240 Nano script view (chosen with #if so the
+// generated Nano code contains no multiply/divide expressions).
+#if MACO_UI_W >= 320 && MACO_UI_H >= 240
+#define LANDER_TITLE_X 116
+#define LANDER_TITLE_Y 34
+#define LANDER_SUBTITLE_Y 56
+#define LANDER_HELP_Y1 96
+#define LANDER_HELP_Y2 116
+#define LANDER_HELP_Y3 136
+#define LANDER_PROMPT_Y 180
+#define LANDER_LANDED_X 136
+#define LANDER_LANDED_Y 90
+#define LANDER_CRASHED_X 132
+#define LANDER_SCORE_X 156
+#define LANDER_SCORE_Y 120
+#define LANDER_AGAIN_X 96
+#define LANDER_AGAIN_Y 160
+#define LANDER_CENTER_X 160
+#define LANDER_START_Y 24
+#define LANDER_MIN_Y 8
+#define LANDER_PAD_Y 200
+#define LANDER_PAD_LEFT 110
+#define LANDER_PAD_RIGHT 210
+#else
+// Compact fallback for non-Nano builds: clamp to a tiny 4-row safe area.
+#define LANDER_TITLE_X 0
+#define LANDER_TITLE_Y 0
+#define LANDER_SUBTITLE_Y 8
+#define LANDER_HELP_Y1 16
+#define LANDER_HELP_Y2 24
+#define LANDER_HELP_Y3 16
+#define LANDER_PROMPT_Y 24
+#define LANDER_LANDED_X 0
+#define LANDER_LANDED_Y 8
+#define LANDER_CRASHED_X 0
+#define LANDER_SCORE_X 0
+#define LANDER_SCORE_Y 0
+#define LANDER_AGAIN_X 0
+#define LANDER_AGAIN_Y 16
+#define LANDER_CENTER_X 16
+#define LANDER_START_Y 4
+#define LANDER_MIN_Y 0
+#define LANDER_PAD_Y 16
+#define LANDER_PAD_LEFT 8
+#define LANDER_PAD_RIGHT 24
+#endif
+
+// Subtitle / help X positions are centered for each label in 320x240 space.
+#if MACO_UI_W >= 320
+#define LANDER_VECTREX_X 132
+#define LANDER_INTV_X 108
+#define LANDER_ATARI_X 120
+#define LANDER_GAMECOM_X 128
+#define LANDER_VSMILE_X 132
+#define LANDER_MACONDO_X 132
+#define LANDER_HOLD_INTV_X 96
+#define LANDER_LAND_SQUARE_X 104
+#define LANDER_SOFTLY_X 100
+#define LANDER_FIRE_START_X 108
+#define LANDER_HOLD_X 84
+#define LANDER_LAND_THE_X 88
+#define LANDER_FIRE_START_LONG_X 84
+#else
+#define LANDER_VECTREX_X 0
+#define LANDER_INTV_X 0
+#define LANDER_ATARI_X 0
+#define LANDER_GAMECOM_X 0
+#define LANDER_VSMILE_X 0
+#define LANDER_MACONDO_X 0
+#define LANDER_HOLD_INTV_X 0
+#define LANDER_LAND_SQUARE_X 0
+#define LANDER_SOFTLY_X 0
+#define LANDER_FIRE_START_X 0
+#define LANDER_HOLD_X 0
+#define LANDER_LAND_THE_X 0
+#define LANDER_FIRE_START_LONG_X 0
+#endif
 
 int state = 0;
 int best  = 0;
@@ -13,40 +92,40 @@ ENTITY Lander {
 
     ON_UPDATE {
         if (state == 0) {
-            draw_text("INTV LANDER", 116, 34);
+            draw_text("INTV LANDER", LANDER_TITLE_X, LANDER_TITLE_Y);
 #if MACONDO_VECTREX
-            draw_text("VECTREX", 140, 56);
+            draw_text("VECTREX", LANDER_VECTREX_X, LANDER_SUBTITLE_Y);
 #elif MACONDO_INTV
-            draw_text("INTELLIVISION", 100, 56);
+            draw_text("INTELLIVISION", LANDER_INTV_X, LANDER_SUBTITLE_Y);
 #elif MACONDO_ATARI2600
-            draw_text("ATARI 2600", 120, 56);
+            draw_text("ATARI 2600", LANDER_ATARI_X, LANDER_SUBTITLE_Y);
 #elif MACONDO_GAMECOM
-            draw_text("GAME.COM", 126, 56);
+            draw_text("GAME.COM", LANDER_GAMECOM_X, LANDER_SUBTITLE_Y);
 #elif MACONDO_VSMILE
-            draw_text("V.SMILE", 132, 56);
+            draw_text("V.SMILE", LANDER_VSMILE_X, LANDER_SUBTITLE_Y);
 #else
-            draw_text("MACONDO", 132, 56);
+            draw_text("MACONDO", LANDER_MACONDO_X, LANDER_SUBTITLE_Y);
 #endif
 #if MACONDO_INTV
-            draw_text("HOLD FIRE THRUST", 32, 96);
-            draw_text("LAND ON SQUARE", 72, 116);
-            draw_text("SOFTLY OR CRASH", 80, 136);
-            draw_text("FIRE TO START", 76, 180);
+            draw_text("HOLD FIRE THRUST", LANDER_HOLD_INTV_X, LANDER_HELP_Y1);
+            draw_text("LAND ON SQUARE", LANDER_LAND_SQUARE_X, LANDER_HELP_Y2);
+            draw_text("SOFTLY OR CRASH", LANDER_SOFTLY_X, LANDER_HELP_Y3);
+            draw_text("FIRE TO START", LANDER_FIRE_START_X, LANDER_PROMPT_Y);
 #elif MACONDO_GAMECOM
-            draw_text("HOLD FIRE THRUST", 64, 96);
-            draw_text("LAND ON SQUARE", 72, 116);
-            draw_text("SOFTLY OR CRASH", 68, 136);
-            draw_text("FIRE TO START", 76, 172);
+            draw_text("HOLD FIRE THRUST", LANDER_HOLD_INTV_X, LANDER_HELP_Y1);
+            draw_text("LAND ON SQUARE", LANDER_LAND_SQUARE_X, LANDER_HELP_Y2);
+            draw_text("SOFTLY OR CRASH", LANDER_SOFTLY_X, LANDER_HELP_Y3);
+            draw_text("FIRE TO START", LANDER_FIRE_START_X, LANDER_PROMPT_Y);
 #else
-            draw_text("HOLD FIRE TO THRUST", 74, 96);
-            draw_text("LAND ON THE SQUARE", 72, 116);
-            draw_text("SOFTLY OR CRASH", 96, 136);
-            draw_text("PRESS FIRE TO START", 76, 180);
+            draw_text("HOLD FIRE TO THRUST", LANDER_HOLD_X, LANDER_HELP_Y1);
+            draw_text("LAND ON THE SQUARE", LANDER_LAND_THE_X, LANDER_HELP_Y2);
+            draw_text("SOFTLY OR CRASH", LANDER_SOFTLY_X, LANDER_HELP_Y3);
+            draw_text("PRESS FIRE TO START", LANDER_FIRE_START_LONG_X, LANDER_PROMPT_Y);
 #endif
             if (key_pressed(BUTTON_A)) {
                 state = 1;
-                x = 160;
-                y = 24;
+                x = LANDER_CENTER_X;
+                y = LANDER_START_Y;
                 v0 = 0;
             }
         }
@@ -63,13 +142,13 @@ ENTITY Lander {
                 v0 = -6;
             }
             y = y + v0;
-            if (y < 8) {
-                y = 8;
+            if (y < LANDER_MIN_Y) {
+                y = LANDER_MIN_Y;
             }
-            if (y > 200) {
+            if (y > LANDER_PAD_Y) {
                 state = 3;
-                if (x > 110) {
-                    if (x < 210) {
+                if (x > LANDER_PAD_LEFT) {
+                    if (x < LANDER_PAD_RIGHT) {
                         if (v0 < 6) {
                             state = 2;
                             best += 1;
@@ -80,24 +159,24 @@ ENTITY Lander {
         }
 
         if (state == 2) {
-            draw_text("LANDED", 136, 90);
-            draw_var(best, 158, 120);
-            draw_text("PRESS FIRE AGAIN", 90, 160);
+            draw_text("LANDED", LANDER_LANDED_X, LANDER_LANDED_Y);
+            draw_var(best, LANDER_SCORE_X, LANDER_SCORE_Y);
+            draw_text("PRESS FIRE AGAIN", LANDER_AGAIN_X, LANDER_AGAIN_Y);
             if (key_pressed(BUTTON_A)) {
                 state = 1;
-                x = 160;
-                y = 24;
+                x = LANDER_CENTER_X;
+                y = LANDER_START_Y;
                 v0 = 0;
             }
         }
 
         if (state == 3) {
-            draw_text("CRASHED", 132, 90);
-            draw_text("PRESS FIRE AGAIN", 90, 160);
+            draw_text("CRASHED", LANDER_CRASHED_X, LANDER_LANDED_Y);
+            draw_text("PRESS FIRE AGAIN", LANDER_AGAIN_X, LANDER_AGAIN_Y);
             if (key_pressed(BUTTON_A)) {
                 state = 1;
-                x = 160;
-                y = 24;
+                x = LANDER_CENTER_X;
+                y = LANDER_START_Y;
                 v0 = 0;
             }
         }
@@ -111,13 +190,13 @@ ENTITY Pad {
 
     ON_UPDATE {
         if (state == 0) {
-            x = 160;
-            y = 200;
+            x = LANDER_CENTER_X;
+            y = LANDER_PAD_Y;
         }
     }
 }
 
 WORLD {
-    spawn(Lander, 160, 24);
-    spawn(Pad, 160, 200);
+    spawn(Lander, LANDER_CENTER_X, LANDER_START_Y);
+    spawn(Pad, LANDER_CENTER_X, LANDER_PAD_Y);
 }

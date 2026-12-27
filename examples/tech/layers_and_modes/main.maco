@@ -2,6 +2,22 @@
 // transforms, and HDMA / raster scanline effects.
 // Every optional feature is guarded with #if MACONDO_HAS_* so the script
 // compiles cleanly on every Macondo target, including 8-bit consoles.
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+
+// Responsive HUD layout derived from the shared MACO_UI_* macros.
+#define MODE_TITLE_Y   MACO_UI_TITLE_Y
+#define MODE_PROMPT_Y  MACO_UI_SUBTITLE_Y
+#define MODE_ROW0      MACO_UI_CONTENT_Y
+#define MODE_ROW1      (MODE_ROW0 + MACO_UI_HUD_STEP)
+#define MODE_ROW2      (MODE_ROW0 + 2 * MACO_UI_HUD_STEP)
+#define MODE_ROW3      (MODE_ROW0 + 3 * MACO_UI_HUD_STEP)
+#define MODE_LABEL_X   MACO_UI_SAFE_X
+#if MACO_UI_COMPACT
+#define MODE_VAL_X     (MACO_UI_SAFE_X + 4 * MACO_UI_CHAR_W)
+#else
+#define MODE_VAL_X     (MACO_UI_SAFE_X + 7 * MACO_UI_CHAR_W)
+#endif
 
 #define BG_WORLD 1
 #define SPR_ORBITER 2
@@ -25,10 +41,10 @@ int ry = 0;
 
 ENTITY Controller {
     ON_CREATE {
-        cx = MACONDO_SCREEN_W / 2;
-        cy = MACONDO_SCREEN_H / 2;
-        rx = MACONDO_SCREEN_W / 4;
-        ry = MACONDO_SCREEN_H / 6;
+        cx = MACO_UI_HALF_W;
+        cy = MACO_UI_HALF_H;
+        rx = MACO_UI_W / 4;
+        ry = MACO_UI_H / 6;
         x = cx;
         y = cy;
 #if !MACONDO_HAS_SPRITE_EX
@@ -111,71 +127,114 @@ ENTITY Controller {
         // An orbiting probe keeps the rotation/affine demo readable.
 #if MACONDO_HAS_MATH
         x = cx + cos(angle) * rx / 1000;
-        y = cy + MACONDO_SCREEN_H / 16 + sin(angle) * ry / 1000;
+        y = cy + MACO_UI_H / 16 + sin(angle) * ry / 1000;
 #else
         if (angle < 180) {
             x = cx - rx + angle * rx / 90;
         } else {
             x = cx + rx - (angle - 180) * rx / 90;
         }
-        y = cy + MACONDO_SCREEN_H / 16;
+        y = cy + MACO_UI_H / 16;
 #endif
 #if MACONDO_HAS_SPRITE_EX
         draw_sprite_ex(SPR_ORBITER, x, y, 0, 100, 100, angle, 255);
 #endif
 
-#if MACONDO_SCREEN_W < 240
-        draw_text("TECH: MODES", 8, 8);
-        draw_text("A:MD B:FX U/D:ZM", 8, 22);
+#if MACO_UI_W <= 64
+        // PocketStation/VMU: 4 rows, abbreviated title and raw values.
+        draw_text("MOD", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
+        draw_var(mode, MACO_UI_SAFE_X, MACO_UI_ROW1);
+        draw_var(fx, MACO_UI_SAFE_X, MACO_UI_ROW2);
+        draw_var(scale, MACO_UI_SAFE_X, MACO_UI_ROW3);
 #else
-        draw_text("TECH: LAYERS AND MODES", 8, 8);
-        draw_text("A:MODE B:FX U/D:ZOOM ST:RST", 8, 22);
+#if MACO_UI_COMPACT
+        draw_text("TECH: MODES", MACO_UI_SAFE_X, MODE_TITLE_Y);
+#if MACO_UI_W >= 160
+        draw_text("A:MD B:FX U/D:ZM", MACO_UI_SAFE_X, MODE_PROMPT_Y);
+#else
+        draw_text("A:MD B:FX", MACO_UI_SAFE_X, MODE_PROMPT_Y);
 #endif
-        draw_text("MODE:", 8, 42);
+        draw_text("MD:", MODE_LABEL_X, MODE_ROW0);
+        draw_text("FX:", MODE_LABEL_X, MODE_ROW1);
+        draw_text("SC:", MODE_LABEL_X, MODE_ROW2);
+        draw_text("AN:", MODE_LABEL_X, MODE_ROW3);
+#else
+        draw_text("TECH: LAYERS AND MODES", MACO_UI_SAFE_X, MODE_TITLE_Y);
+        draw_text("A:MODE B:FX U/D:ZOOM ST:RST", MACO_UI_SAFE_X, MODE_PROMPT_Y);
+        draw_text("MODE:", MODE_LABEL_X, MODE_ROW0);
+        draw_text("FX:", MODE_LABEL_X, MODE_ROW1);
+        draw_text("SCALE:", MODE_LABEL_X, MODE_ROW2);
+        draw_text("ANGLE:", MODE_LABEL_X, MODE_ROW3);
+#endif
+#if MACO_UI_COMPACT
         if (mode == VIDEO_MODE_TILE) {
-            draw_text("TILE", 64, 42);
+            draw_text("TILE", MODE_VAL_X, MODE_ROW0);
         }
         if (mode == VIDEO_MODE_PARALLAX) {
-            draw_text("PARALLAX", 64, 42);
+            draw_text("PARA", MODE_VAL_X, MODE_ROW0);
         }
         if (mode == VIDEO_MODE_AFFINE) {
-            draw_text("AFFINE", 64, 42);
+            draw_text("AFF", MODE_VAL_X, MODE_ROW0);
         }
         if (mode == VIDEO_MODE_HIRES) {
-            draw_text("HIRES", 64, 42);
+            draw_text("HI", MODE_VAL_X, MODE_ROW0);
         }
         if (mode == VIDEO_MODE_BITMAP) {
-            draw_text("BITMAP", 64, 42);
+            draw_text("BMP", MODE_VAL_X, MODE_ROW0);
         }
         if (mode == VIDEO_MODE_256C) {
-            draw_text("256C", 64, 42);
+            draw_text("256", MODE_VAL_X, MODE_ROW0);
         }
         if (mode == VIDEO_MODE_OFFSET_TILE) {
-            draw_text("OFFSET", 64, 42);
+            draw_text("OFF", MODE_VAL_X, MODE_ROW0);
         }
         if (mode == VIDEO_MODE_MODE7) {
-            draw_text("MODE7", 64, 42);
+            draw_text("M7", MODE_VAL_X, MODE_ROW0);
         }
-        draw_text("FX:", 8, 56);
+#else
+        if (mode == VIDEO_MODE_TILE) {
+            draw_text("TILE", MODE_VAL_X, MODE_ROW0);
+        }
+        if (mode == VIDEO_MODE_PARALLAX) {
+            draw_text("PARALLAX", MODE_VAL_X, MODE_ROW0);
+        }
+        if (mode == VIDEO_MODE_AFFINE) {
+            draw_text("AFFINE", MODE_VAL_X, MODE_ROW0);
+        }
+        if (mode == VIDEO_MODE_HIRES) {
+            draw_text("HIRES", MODE_VAL_X, MODE_ROW0);
+        }
+        if (mode == VIDEO_MODE_BITMAP) {
+            draw_text("BITMAP", MODE_VAL_X, MODE_ROW0);
+        }
+        if (mode == VIDEO_MODE_256C) {
+            draw_text("256C", MODE_VAL_X, MODE_ROW0);
+        }
+        if (mode == VIDEO_MODE_OFFSET_TILE) {
+            draw_text("OFFSET", MODE_VAL_X, MODE_ROW0);
+        }
+        if (mode == VIDEO_MODE_MODE7) {
+            draw_text("MODE7", MODE_VAL_X, MODE_ROW0);
+        }
+#endif
         if (fx == FX_NONE) {
-            draw_text("NONE", 64, 56);
+            draw_text("NONE", MODE_VAL_X, MODE_ROW1);
         }
         if (fx == FX_RASTER_WAVE) {
-            draw_text("WAVE", 64, 56);
+            draw_text("WAVE", MODE_VAL_X, MODE_ROW1);
         }
         if (fx == FX_MODE7_ROAD) {
-            draw_text("ROAD", 64, 56);
+            draw_text("ROAD", MODE_VAL_X, MODE_ROW1);
         }
         if (fx == FX_SKY_GRADIENT) {
-            draw_text("SKY", 64, 56);
+            draw_text("SKY", MODE_VAL_X, MODE_ROW1);
         }
         if (fx == FX_SPLIT_SCROLL) {
-            draw_text("SPLIT", 64, 56);
+            draw_text("SPLIT", MODE_VAL_X, MODE_ROW1);
         }
-        draw_text("SCALE:", 8, 70);
-        draw_var(scale, 64, 70);
-        draw_text("ANGLE:", 8, 84);
-        draw_var(angle, 64, 84);
+        draw_var(scale, MODE_VAL_X, MODE_ROW2);
+        draw_var(angle, MODE_VAL_X, MODE_ROW3);
+#endif
     }
 }
 
@@ -186,5 +245,8 @@ WORLD {
 #if MACONDO_HAS_VIDEO_MODES
     set_video_mode(VIDEO_MODE_PARALLAX);
 #endif
-    spawn(Controller, MACONDO_SCREEN_W / 2, MACONDO_SCREEN_H / 2);
+    spawn(Controller, MACO_UI_HALF_W, MACO_UI_HALF_H);
 }
+#else
+#include "../../common/fallback_scene.maco"
+#endif

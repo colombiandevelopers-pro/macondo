@@ -2,17 +2,19 @@ ENTITY Controller {
     ON_CREATE {
         v0 = 0;
         v1 = 0;
-        spawn(DemoPlayer, 48, 192);
-        spawn(DemoEnemy, 192, 192);
-        spawn(DemoEnemy, 368, 192);
+        spawn(DemoPlayer, PLATFORM_DEMO_PLAYER_X, PLATFORM_DEMO_Y);
+        spawn(DemoEnemy, PLATFORM_DEMO_ENEMY_X, PLATFORM_DEMO_Y);
+        spawn(DemoEnemy, PLATFORM_DEMO_ENEMY2_X, PLATFORM_DEMO_Y);
     }
 
     ON_UPDATE {
         if (game_state == 0) {
-            draw_text("MACONDO PLATFORMER", 78, 72);
-            draw_text("PRESS ENTER TO START", 68, 124);
-            draw_text("ARROWS: MOVE  SPACE: JUMP", 48, 196);
-            draw_var(high_score, 90, 158);
+            draw_text(PLATFORM_TITLE_TEXT, PLATFORM_TITLE_X, PLATFORM_TITLE_Y);
+            draw_text(PLATFORM_START_TEXT, PLATFORM_START_X, PLATFORM_START_Y);
+#if MACO_UI_ROWS >= 8
+            draw_text(PLATFORM_HELP_TEXT, PLATFORM_HELP_X, PLATFORM_HELP_Y);
+#endif
+            draw_var(high_score, PLATFORM_HISCORE_X, PLATFORM_HISCORE_Y);
             if (key_pressed(ENTER)) {
                 clear_scene();
                 load_resource(tiled, MAP_PLATFORM_2);
@@ -43,8 +45,8 @@ ENTITY Controller {
         }
 
         if (game_state == 1) {
-            draw_var(score, 10, 10);
-            draw_var(high_score, 10, 26);
+            draw_var(score, HUD_SCORE_X, HUD_SCORE_Y);
+            draw_var(high_score, HUD_HIGH_SCORE_X, HUD_HIGH_SCORE_Y);
             if (v1 > 0) {
                 v1 -= 1;
             }
@@ -54,8 +56,8 @@ ENTITY Controller {
         }
 
         if (game_state == 2) {
-            draw_text("GAME OVER", 112, 90);
-            draw_text("PRESS ENTER TO RETURN", 70, 130);
+            draw_text(PLATFORM_OVER_TEXT, PLATFORM_OVER_X, PLATFORM_OVER_Y);
+            draw_text(PLATFORM_RETURN_TEXT, PLATFORM_RETURN_X, PLATFORM_OVER_PROMPT_Y);
             if (v0 == 0) {
                 clear_scene();
                 unload_resource(tiled, MAP_PLATFORM_2);
@@ -100,9 +102,9 @@ ENTITY Controller {
 #if HAS_BACKGROUND
                 draw_background(SPR_BACKGROUND);
 #endif
-                spawn(DemoPlayer, 48, 192);
-                spawn(DemoEnemy, 192, 192);
-                spawn(DemoEnemy, 368, 192);
+                spawn(DemoPlayer, PLATFORM_DEMO_PLAYER_X, PLATFORM_DEMO_Y);
+                spawn(DemoEnemy, PLATFORM_DEMO_ENEMY_X, PLATFORM_DEMO_Y);
+                spawn(DemoEnemy, PLATFORM_DEMO_ENEMY2_X, PLATFORM_DEMO_Y);
                 game_state = 0;
                 game_initialized = 0;
                 v1 = 0;
