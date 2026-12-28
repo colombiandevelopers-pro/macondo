@@ -1,0 +1,194 @@
+// Super Maco Kart - respawns, bananas, shells, kart bumps and live rankings.
+
+// ---------------------------------------------------------------------------
+// Respawns, bananas, green shells and kart-to-kart bumping
+// ---------------------------------------------------------------------------
+FUNCTION update_hazards() {
+    j = 0;
+    while (j < NUM_COINS) {
+        if (cdata[j + NUM_COINS * 2] > 0) {
+            cdata[j + NUM_COINS * 2] = cdata[j + NUM_COINS * 2] - 1;
+        }
+        j += 1;
+    }
+    j = 0;
+    while (j < NUM_BOXES) {
+        if (bdata[j + NUM_BOXES * 2] > 0) {
+            bdata[j + NUM_BOXES * 2] = bdata[j + NUM_BOXES * 2] - 1;
+        }
+        j += 1;
+    }
+
+    // Bananas (slots 0..3)
+    j = 0;
+    while (j < BANANA_NUM) {
+        if (hazact[j] == 1) {
+            if (hazt[j] > 0) {
+                hazt[j] = hazt[j] - 1;
+            }
+            i = 0;
+            while (i < NUM_KARTS) {
+                if ((hazact[j] == 1) & (klap[i] < TOTAL_LAPS)) {
+                    if ((hazown[j] != i) | (hazt[j] == 0)) {
+                        dx = (kx[i] / 10) - (hazx[j] / 10);
+                        dy = (ky[i] / 10) - (hazy[j] / 10);
+                        if ((abs(dx) < BANANA_HIT_RADIUS) & (abs(dy) < BANANA_HIT_RADIUS)) {
+                            hazact[j] = 0;
+                            if (kstar[i] == 0) {
+                                kspin[i] = BANANA_SPIN_FRAMES;
+                                kspd[i] = 0;
+                                kdrift[i] = 0;
+                                if (kcoin[i] > 0) {
+                                    kcoin[i] = kcoin[i] - 1;
+                                }
+                                if (i == 0) {
+                                    play_sound(SFX_HIT);
+                                }
+                            }
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+        j += 1;
+    }
+
+    // Green shells (slots 4..7)
+    j = SHELL_BASE;
+    while (j < HAZ_COUNT) {
+        if (hazact[j] == 2) {
+            if (hazt[j] > 0) {
+                hazt[j] = hazt[j] - 1;
+            }
+            hazlife[j] = hazlife[j] - 1;
+            if (hazlife[j] <= 0) {
+                hazact[j] = 0;
+            } else {
+                hazx[j] = hazx[j] + ((cos(hazdir[j]) / 10) * SHELL_SPEED) / 100;
+                hazy[j] = hazy[j] + ((sin(hazdir[j]) / 10) * SHELL_SPEED) / 100;
+                if (hazx[j] < SHELL_BOUNCE_MIN) {
+                    hazx[j] = 125;
+                    hazdir[j] = 180 - hazdir[j];
+                }
+                if (hazx[j] > SHELL_BOUNCE_MAX) {
+                    hazx[j] = 4995;
+                    hazdir[j] = 180 - hazdir[j];
+                }
+                if (hazy[j] < SHELL_BOUNCE_MIN) {
+                    hazy[j] = 125;
+                    hazdir[j] = 360 - hazdir[j];
+                }
+                if (hazy[j] > SHELL_BOUNCE_MAX) {
+                    hazy[j] = 4995;
+                    hazdir[j] = 360 - hazdir[j];
+                }
+                while (hazdir[j] < 0) {
+                    hazdir[j] = hazdir[j] + 360;
+                }
+                while (hazdir[j] >= 360) {
+                    hazdir[j] = hazdir[j] - 360;
+                }
+                // Shells slow down and vanish when leaving the road
+                px = hazx[j] / 10;
+                py = hazy[j] / 10;
+                call(check_on_road);
+                if (on_road == 0) {
+                    hazlife[j] = hazlife[j] - SHELL_OFFROAD_DECAY;
+                    if (hazlife[j] <= 0) {
+                        hazact[j] = 0;
+                    }
+                }
+                i = 0;
+                while (i < NUM_KARTS) {
+                    if ((hazact[j] == 2) & (klap[i] < TOTAL_LAPS)) {
+                        if ((hazown[j] != i) | (hazt[j] == 0)) {
+                            dx = (kx[i] / 10) - (hazx[j] / 10);
+                            dy = (ky[i] / 10) - (hazy[j] / 10);
+                            if ((abs(dx) < SHELL_HIT_RADIUS) & (abs(dy) < SHELL_HIT_RADIUS)) {
+                                hazact[j] = 0;
+                                if (kstar[i] == 0) {
+                                    kspin[i] = SHELL_SPIN_FRAMES;
+                                    kspd[i] = 0;
+                                    kdrift[i] = 0;
+                                    if (kcoin[i] > 0) {
+                                        kcoin[i] = kcoin[i] - 1;
+                                    }
+                                    if ((i == 0) | (hazown[j] == 0)) {
+                                        play_sound(SFX_HIT);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    i += 1;
+                }
+            }
+        }
+        j += 1;
+    }
+
+    // Kart-to-kart bumping (star karts knock others into a spin)
+    i = 0;
+    while (i < NUM_KARTS) {
+        j = i + 1;
+        while (j < NUM_KARTS) {
+            if ((klap[i] < TOTAL_LAPS) & (klap[j] < TOTAL_LAPS)) {
+                dx = kx[j] - kx[i];
+                dy = ky[j] - ky[i];
+                if ((abs(dx) < BUMP_DISTANCE) & (abs(dy) < BUMP_DISTANCE)) {
+                    if (dx >= 0) {
+                        kx[i] = kx[i] - BUMP_PUSH;
+                        kx[j] = kx[j] + BUMP_PUSH;
+                    } else {
+                        kx[i] = kx[i] + BUMP_PUSH;
+                        kx[j] = kx[j] - BUMP_PUSH;
+                    }
+                    if (dy >= 0) {
+                        ky[i] = ky[i] - BUMP_PUSH;
+                        ky[j] = ky[j] + BUMP_PUSH;
+                    } else {
+                        ky[i] = ky[i] + BUMP_PUSH;
+                        ky[j] = ky[j] - BUMP_PUSH;
+                    }
+                    if ((kstar[i] > 0) & (kstar[j] == 0)) {
+                        kspin[j] = STAR_BUMP_SPIN_FRAMES;
+                        kspd[j] = 0;
+                        kdrift[j] = 0;
+                    }
+                    if ((kstar[j] > 0) & (kstar[i] == 0)) {
+                        kspin[i] = STAR_BUMP_SPIN_FRAMES;
+                        kspd[i] = 0;
+                        kdrift[i] = 0;
+                    }
+                }
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+FUNCTION update_rankings() {
+    i = 0;
+    while (i < NUM_KARTS) {
+        slot = 1;
+        j = 0;
+        while (j < NUM_KARTS) {
+            if (j != i) {
+                if (kprog[j] > kprog[i]) {
+                    slot = slot + 1;
+                } else {
+                    if ((kprog[j] == kprog[i]) & (j < i)) {
+                        slot = slot + 1;
+                    }
+                }
+            }
+            j += 1;
+        }
+        kplace[i] = slot;
+        i += 1;
+    }
+    player_place = kplace[0];
+    player_lap = clamp(klap[0] + 1, 1, TOTAL_LAPS);
+}

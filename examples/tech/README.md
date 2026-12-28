@@ -15,7 +15,7 @@ audible to exercise.
 | `transforms/` | `draw_sprite_ex` (scale, rotation, flip, alpha) | `MACONDO_HAS_SPRITE_EX` | `ring_field.bmp` + `spinner.bmp`, `orb.bmp`, `gem.bmp` |
 | `blend_and_effects/` | `set_blend`, `set_mosaic`, `set_window` | `MACONDO_HAS_BLEND`, `MACONDO_HAS_MOSAIC`, `MACONDO_HAS_WINDOW` | `test_card.bmp` + `flame.bmp`, `bubble.bmp`, `crystal.bmp` |
 | `audio_advanced/` | `set_reverb`, `set_audio_pan` | `MACONDO_HAS_REVERB`, `MACONDO_HAS_AUDIO_PAN` | `studio.bmp`, `speaker.bmp`, `ping`/`chime` SFX and `echo_theme` loop (`.m8t` + `.wav`) |
-| `combined_showcase/` | All hardware builtins together in one portable demo | All `MACONDO_HAS_*` flags | Tile-based Mode 7 circuit (`circuit.bmp`, `circuit_snes.bmp`), `ship.bmp`/`drone.bmp`/`star.bmp`, `chime` SFX and `theme` loop (`.m8t` + `.wav`) |
+| `combined_showcase/` | Basic Mode 7 demo: rotating floor, parallax sky and projected spinning sprites (`VIDEO_MODE_MODE7`, `set_layer_affine`, `set_layer_scroll`, `draw_sprite_ex`) | `MACONDO_MODE7`, `MACONDO_HAS_BACKGROUND`, `MACONDO_HAS_SPRITE_EX` | Checkered ground (`floor.bmp`), sky strips (`sky.bmp`, `sky_snes.bmp`), `spinner.bmp`, `gem.bmp`, `shadow.bmp` |
 | `video_with_sound/` | `ASSET video`, `play_video`, `pause_video`, `stop_video` (`pl_mpeg` MPEG-1 streaming, PS1 hardware MDEC BS v2, MVID v2 + IMA ADPCM) | Platform macros (`MACONDO_WINDOWS`, `PS2`, `DREAMCAST`, `PS1`, etc.); sprite/tone fallback elsewhere | Source `OVERGROWN - Blender Feature Film (Teaser).mp4` (1:21), full-length `assets/video.mpg` (4.92 MB, MPEG-1/MP2), fallback sprites + `theme` loop. See `video_with_sound/README.md` |
 
 ## Assets
@@ -36,8 +36,7 @@ python examples/tech/make_assets.py
 - Audio uses `.m8t` tone scores on `MACONDO_LOW_RESOURCE` targets and 16 kHz
   mono PCM `.wav` companions everywhere else. The audio demo loops
   `echo_theme`, plays `ping` every 48 frames (and `chime` with `A`) so pan and
-  reverb changes are easy to hear; `combined_showcase` plays its own theme and
-  periodic chime.
+  reverb changes are easy to hear.
 - On targets without `MACONDO_HAS_SPRITE_EX`, the demos fall back to a normal
   entity sprite so the bundled artwork is still visible.
 - `video_with_sound` ships the full `1:21` (`81.09 s`) teaser in

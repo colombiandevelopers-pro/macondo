@@ -1,0 +1,49 @@
+// Basic Mode 7 technical demo - global state and scratch variables.
+
+// ---------------------------------------------------------------------------
+// Camera and animation state
+//   cam_x / cam_y : camera position in 512x512 floor-texture coordinates
+//   cam_a         : camera heading in degrees (0 = +X, matches set_layer_affine)
+//   zoom          : affine scale percentage (100 = default)
+// ---------------------------------------------------------------------------
+int cam_x = 128;
+int cam_y = 128;
+int cam_a = 0;
+int zoom = 100;
+int tour_t = 0;
+int auto_tour = 1;
+int sky_scroll = 0;
+int anim_tick = 0;
+
+// Shared scratch variables for the projection function.
+int px = 0;
+int py = 0;
+int dx = 0;
+int dy = 0;
+int fwd_x = 100;
+int fwd_y = 0;
+int depth = 0;
+int side = 0;
+int proj = 4200;
+int sx = 160;
+int sy = 120;
+int sc = 100;
+int slot = 0;
+
+// World positions of the six rotating sprites (even = spinner, odd = gem).
+// Array lengths are literal integers (the compiler does not expand macros here).
+int obj_x[6];
+int obj_y[6];
+
+// Cached projections used for far-to-near (painter's algorithm) sorting.
+int scr_x[6];
+int scr_y[6];
+int scr_sc[6];
+int visible[6];
+
+// Loop counters and temporaries.
+int i = 0;
+int j = 0;
+int best = 0;
+int tmp = 0;
+int rot = 0;

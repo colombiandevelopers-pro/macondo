@@ -1,0 +1,117 @@
+// Basic Mode 7 technical demo - main controller entity.
+
+ENTITY Mode7Demo {
+    ON_CREATE {
+        // Six sprites arranged in a ring on the 512x512 floor texture.
+        // Even indices use the compass spinner, odd indices use the diamond.
+        obj_x[0] = 128;
+        obj_y[0] = 46;
+        obj_x[1] = 210;
+        obj_y[1] = 86;
+        obj_x[2] = 210;
+        obj_y[2] = 178;
+        obj_x[3] = 128;
+        obj_y[3] = 220;
+        obj_x[4] = 46;
+        obj_y[4] = 178;
+        obj_x[5] = 46;
+        obj_y[5] = 86;
+
+        cam_x = 128;
+        cam_y = 128;
+        cam_a = 0;
+        zoom = 100;
+        tour_t = 0;
+        auto_tour = 1;
+        anim_tick = 0;
+
+#if MACONDO_HAS_VIDEO_MODES
+        // VIDEO_MODE_MODE7 enables the affine/perspective background path.
+        set_video_mode(VIDEO_MODE_MODE7);
+#endif
+#if MACONDO_HAS_HDMA_EFFECTS
+        // Optional raster split used by the SNES Mode 7 road pipeline.
+        set_hdma_effect(FX_MODE7_ROAD, 0, 12);
+#endif
+#if !MACONDO_HAS_SPRITE_EX
+        // Plain-entity fallback for targets without hardware sprite transforms.
+        graph = SPR_SPINNER;
+        x = MACO_UI_HALF_W;
+        y = MACO_UI_H * 2 / 3;
+#endif
+    }
+
+    ON_UPDATE {
+        anim_tick += 1;
+        if (anim_tick >= ANIM_WRAP) {
+            anim_tick = 0;
+        }
+
+        // By default the camera spins slowly while orbiting the floor centre,
+        // so the Mode 7 rotation and perspective are visible immediately.
+        tour_t += 1;
+        if (auto_tour == 1) {
+            cam_a = tour_t;
+            if (cam_a >= 360) {
+                cam_a = cam_a - 360;
+                tour_t = tour_t - 360;
+            }
+#if MACONDO_HAS_MATH
+            // cos()/sin() return +/-1000, so *36/1000 gives a 36 texel radius.
+            cam_x = 128 + (cos(tour_t / 2) * 36) / 1000;
+            cam_y = 128 + (sin(tour_t / 2) * 36) / 1000;
+#else
+            cam_x = 128;
+            cam_y = 128;
+#endif
+        }
+
+        // Manual controls: LEFT/RIGHT rotate the heading, UP/DOWN change zoom,
+        // A toggles the automatic tour, START resets the camera.
+        if (key_down(BUTTON_LEFT)) {
+            cam_a = cam_a - 2;
+            auto_tour = 0;
+        }
+        if (key_down(BUTTON_RIGHT)) {
+            cam_a = cam_a + 2;
+            auto_tour = 0;
+        }
+        while (cam_a < 0) {
+            cam_a = cam_a + 360;
+        }
+        while (cam_a >= 360) {
+            cam_a = cam_a - 360;
+        }
+        if (key_down(BUTTON_UP) && zoom < ZOOM_MAX) {
+            zoom = zoom + 2;
+        }
+        if (key_down(BUTTON_DOWN) && zoom > ZOOM_MIN) {
+            zoom = zoom - 2;
+        }
+        if (key_pressed(BUTTON_A)) {
+            auto_tour = 1 - auto_tour;
+        }
+        if (key_pressed(BUTTON_START)) {
+            cam_a = 0;
+            zoom = 100;
+            tour_t = 0;
+            auto_tour = 1;
+        }
+
+        // Pan the sky strip horizontally with the camera heading.
+        sky_scroll = cam_a * 2;
+
+        call(draw_scene);
+
+#if MACO_UI_W >= 320
+        draw_text("TECH: MODE 7 BASICS", 6, 6);
+        draw_text("L/R:ROT U/D:ZOOM A:AUTO ST:RST", 6, 18);
+#else
+        draw_text("MODE7 BASICS", 4, 4);
+#endif
+        draw_text("ANG:", 6, 32);
+        draw_var(cam_a, 46, 32);
+        draw_text("ZOM:", 6, 44);
+        draw_var(zoom, 46, 44);
+    }
+}

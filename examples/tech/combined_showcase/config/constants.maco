@@ -1,0 +1,28 @@
+// Basic Mode 7 technical demo - asset IDs and projection constants.
+// All comments are in English.
+
+// ---------------------------------------------------------------------------
+// Asset IDs
+//   Layer 0 (BG_FLOOR) is the rotated/scaled Mode 7 ground plane.
+//   Layer 1 (BG_SKY) is the parallax strip above the horizon.
+// ---------------------------------------------------------------------------
+#define BG_FLOOR      1
+#define BG_SKY        2
+#define SPR_SPINNER   3
+#define SPR_GEM       4
+#define SPR_SHADOW    5
+
+// ---------------------------------------------------------------------------
+// Projection and demo tuning constants
+// ---------------------------------------------------------------------------
+#if MACONDO_SNES
+#define HORIZON_Y      78   // SNES perspective Mode 7 horizon row
+#else
+#define HORIZON_Y      84   // desktop horizon row (set_layer_scroll layer 1 Y)
+#endif
+#define DEPTH_NEAR     28     // skip objects closer than this (in floor texels)
+#define DEPTH_FAR      300    // skip objects farther than this
+#define ZOOM_MIN       60     // minimum set_layer_affine scale
+#define ZOOM_MAX       180    // maximum set_layer_affine scale
+#define NUM_OBJECTS    6      // rotating sprites placed on the ground plane
+#define ANIM_WRAP      3600   // keep anim_tick well inside an int16 register

@@ -1,0 +1,146 @@
+// Super Maco Kart - main game loop entity.
+
+// ---------------------------------------------------------------------------
+// Controller entity
+// ---------------------------------------------------------------------------
+ENTITY RaceController {
+    ON_CREATE {
+        call(init_track_data);
+        kx[0] = 1260;
+        ky[0] = 4420;
+        kx[1] = 1490;
+        ky[1] = 4220;
+        kx[2] = 1490;
+        ky[2] = 4420;
+        kx[3] = 1270;
+        ky[3] = 4220;
+        ka[0] = 0;
+        ka[1] = 0;
+        ka[2] = 0;
+        ka[3] = 0;
+        kwp[0] = 1;
+        kwp[1] = 1;
+        kwp[2] = 1;
+        kwp[3] = 1;
+        kplace[0] = 4;
+        kplace[1] = 1;
+        kplace[2] = 2;
+        kplace[3] = 3;
+        game_state = STATE_TITLE;
+        anim_tick = 0;
+
+#if MACONDO_MODE7
+        set_video_mode(VIDEO_MODE_MODE7);
+        set_hdma_effect(FX_MODE7_ROAD, 0, 12);
+#endif
+    }
+
+    ON_UPDATE {
+        anim_tick = anim_tick + 1;
+        if (anim_tick >= ANIM_TICK_MAX) {
+            anim_tick = 0;
+        }
+
+        if (game_state == STATE_TITLE) {
+            if (key_pressed(BUTTON_START) | key_pressed(BUTTON_A)) {
+                call(reset_race);
+            }
+        } else {
+            if (game_state == STATE_COUNTDOWN) {
+                state_timer = state_timer - 1;
+                if (player_hop > 0) {
+                    player_hop = player_hop - 1;
+                }
+#if MACONDO_SNES
+                if (state_timer == READY_CUTOFF_SNES) {
+                    play_sound(SFX_BEEP);
+                }
+                if (state_timer == BEEP_3_SNES) {
+                    play_sound(SFX_BEEP);
+                }
+                if (state_timer == BEEP_2_SNES) {
+                    play_sound(SFX_BEEP);
+                }
+                if (state_timer == BEEP_GO) {
+                    play_sound(SFX_GO);
+                }
+                if (state_timer <= 0) {
+                    game_state = STATE_RACE;
+                    state_timer = GO_BANNER_SNES;
+                    race_time = 0;
+                    lap_time = 0;
+                }
+#else
+                if (state_timer == READY_CUTOFF_DESKTOP) {
+                    play_sound(SFX_BEEP);
+                }
+                if (state_timer == BEEP_3_DESKTOP) {
+                    play_sound(SFX_BEEP);
+                }
+                if (state_timer == BEEP_1_DESKTOP) {
+                    play_sound(SFX_BEEP);
+                }
+                if (state_timer == BEEP_GO) {
+                    play_sound(SFX_GO);
+                }
+                if (state_timer <= 0) {
+                    game_state = STATE_RACE;
+                    state_timer = GO_BANNER_DESKTOP;
+                    race_time = 0;
+                    lap_time = 0;
+                }
+#endif
+            } else {
+                if (game_state == STATE_RACE) {
+                    if (state_timer > 0) {
+                        state_timer = state_timer - 1;
+                    }
+                    if (player_hop > 0) {
+                        player_hop = player_hop - 1;
+                    }
+                    race_time = race_time + 1;
+                    lap_time = lap_time + 1;
+
+                    call(update_player_kart);
+                    i = 1;
+                    while (i < NUM_KARTS) {
+                        call(update_cpu_kart);
+                        i += 1;
+                    }
+                    i = 0;
+                    while (i < NUM_KARTS) {
+                        call(physics_kart);
+                        if (game_state == STATE_RACE) {
+                            call(pickups_kart);
+                        }
+                        i += 1;
+                    }
+                    call(update_hazards);
+                    call(update_rankings);
+                } else {
+                    // STATE_FINISH: CPU racers keep going; player can restart
+                    state_timer = state_timer + 1;
+                    i = 1;
+                    while (i < NUM_KARTS) {
+                        call(update_cpu_kart);
+                        call(physics_kart);
+                        if (klap[i] < TOTAL_LAPS) {
+                            call(pickups_kart);
+                        }
+                        i += 1;
+                    }
+                    call(update_hazards);
+                    call(update_rankings);
+                    if (state_timer > RESULTS_RESTART_DELAY) {
+                        if (key_pressed(BUTTON_START) | key_pressed(BUTTON_A)) {
+                            call(reset_race);
+                        }
+                    }
+                }
+            }
+        }
+
+        call(draw_scene);
+        call(draw_hud);
+    }
+}

@@ -1,0 +1,89 @@
+// Super Maco Kart - all global state (63 variables; engine limit is 64).
+
+// ---------------------------------------------------------------------------
+// Globals: exactly 63 variables (arrays and scalars; engine limit is 64)
+// ---------------------------------------------------------------------------
+// Kart state (index 0 = player Zorro, 1 = Rana, 2 = Conejo, 3 = Pingui)
+int kx[4];
+int ky[4];
+int ka[4];
+int kspd[4];
+int klap[4];
+int kwp[4];
+int kcoin[4];
+int kitem[4];
+int kboost[4];
+int kstar[4];
+int kspin[4];
+int kprog[4];
+int kdrift[4];
+int kroul[4];
+int kplace[4];
+int ktime[4];
+
+// Track waypoints: x at wp[2*n], y at wp[2*n+1]
+int wdata[48];
+// Coins: x at coin[i], y at coin[i+NUM_COINS], respawn at coin[i+2*NUM_COINS]
+int cdata[42];
+// Item boxes: x at box[i], y at box[i+NUM_BOXES], respawn at box[i+2*NUM_BOXES]
+int bdata[24];
+// Hazards (all positions in 10x world pixels): 0..3 bananas, 4..7 shells
+int hazx[8];
+int hazy[8];
+int hazact[8];
+int hazdir[8];
+int hazown[8];
+int hazt[8];
+int hazlife[8];
+
+// Game state
+int game_state = 0;
+int state_timer = 0;
+int anim_tick = 0;
+int race_time = 0;
+int lap_time = 0;
+int best_lap = 0;
+int finish_time = 0;
+int finish_seq = 0;
+int player_place = 4;
+int player_lap = 1;
+int player_hop = 0;
+
+// Camera
+int cam_x = 0;
+int cam_y = 0;
+int cam_a = 0;
+int fwd_x = 100;
+int fwd_y = 0;
+
+// Shared scratch registers
+int i = 0;
+int j = 0;
+int px = 0;
+int py = 0;
+int dx = 0;
+int dy = 0;
+int ang = 0;
+int maxspd = 0;
+int on_road = 0;
+int spr = 0;
+int sc = 0;
+int rot = 0;
+int slot = 0;
+int depth = 0;
+int side = 0;
+int sx = 0;
+int sy = 0;
+int pass_min = 0;
+int pass_max = 0;
+int dist_n = 0;
+int tmp = 0;
+int rng = 13579;
+
+// Deterministic 15-bit LCG used for item roulette and CPU item timing.
+// (The built-in random() only accepts entity properties, so script-level
+// gameplay keeps its own generator.) Result is left in tmp (0..32767).
+FUNCTION next_rand() {
+    rng = (rng * 25173 + 13849) & 32767;
+    tmp = rng;
+}

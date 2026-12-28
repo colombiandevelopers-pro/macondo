@@ -1,0 +1,185 @@
+// Super Maco Kart - asset IDs and gameplay constants.
+
+// ---------------------------------------------------------------------------
+// Asset IDs
+// ---------------------------------------------------------------------------
+#define BG_TRACK        1
+#define BG_SKY          2
+#define SPR_FOX         3
+#define SPR_FROG        4
+#define SPR_BUNNY       5
+#define SPR_PENGUIN     6
+#define SPR_SHADOW      7
+#define SPR_FLAME       8
+#define SPR_COIN        9
+#define SPR_ITEM_BOX    10
+#define SPR_BANANA      11
+#define SPR_SHELL       12
+#define SPR_SHROOM      13
+#define SPR_STAR        14
+#define SPR_HUD_BAR     15
+#define SPR_HUD_ITEM    16
+#define SPR_MINIMAP     17
+#define SPR_DOT_FOX     18
+#define SPR_DOT_FROG    19
+#define SPR_DOT_BUNNY   20
+#define SPR_DOT_PENGUIN 21
+#define SPR_TITLE_LOGO  22
+#define SPR_CTRL_PANEL  23
+#define SPR_COUNT_READY 24
+#define SPR_COUNT_3     25
+#define SPR_COUNT_2     26
+#define SPR_COUNT_1     27
+#define SPR_COUNT_GO    28
+#define SPR_FINISH      29
+#define SPR_PANEL       30
+#define SPR_SMOKE       31
+
+#define SFX_CHIME       1
+#define MUSIC_THEME     1
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+#define ITEM_NONE    0
+#define ITEM_SHROOM  1
+#define ITEM_STAR    2
+#define ITEM_BANANA  3
+#define ITEM_SHELL   4
+
+#define STATE_TITLE     0
+#define STATE_COUNTDOWN 1
+#define STATE_RACE      2
+#define STATE_FINISH    3
+
+#define NUM_KARTS   4
+#define NUM_WP      24
+#define NUM_COINS   14
+#define NUM_BOXES   8
+#define HAZ_COUNT   8
+#define BANANA_NUM  4
+#define SHELL_BASE  4
+#define SHELL_NUM   4
+#define TOTAL_LAPS  5
+#define SEG_PT      250
+#define LAP_PT      6000
+#define ROAD_R      23
+#define HORIZON_Y   84
+#define MAX_COINS   10
+
+// ---------------------------------------------------------------------------
+// Race and countdown timing
+// ---------------------------------------------------------------------------
+#define ANIM_TICK_MAX          3600
+#define COUNTDOWN_SNES         110
+#define COUNTDOWN_DESKTOP      200
+#define READY_CUTOFF_SNES      85
+#define READY_CUTOFF_DESKTOP   160
+#define BEEP_3_SNES            60
+#define BEEP_3_DESKTOP         110
+#define BEEP_2_SNES            35
+#define BEEP_1_DESKTOP         60
+#define BEEP_GO                10
+#define GO_BANNER_SNES         20
+#define GO_BANNER_DESKTOP      45
+#define RESULTS_RESTART_DELAY  50
+
+// ---------------------------------------------------------------------------
+// Kart speed and steering
+// ---------------------------------------------------------------------------
+#define MAX_KART_SPEED         40
+#define PLAYER_BASE_SPEED      25
+#define CPU_BASE_SPEED         24
+#define PLAYER_STAR_SPEED      36
+#define CPU_STAR_SPEED         35
+#define PLAYER_BOOST_SPEED     MAX_KART_SPEED
+#define CPU_BOOST_SPEED        39
+#define OFFROAD_SPEED          11
+#define PLAYER_MIN_SPEED       -10
+#define CPU_MIN_SPEED          -4
+#define SPIN_SPEED_PCT         88
+#define BOOST_ACCEL            2
+#define ACCEL_SNES             2
+#define ACCEL_DESKTOP          1
+#define BRAKE_DECEL            2
+#define COAST_DECEL            1
+#define CPU_TURN_STEP          4
+#define CPU_COIN_CAP           6
+#define RUBBER_BEHIND_PT       1500
+#define RUBBER_BONUS           2
+#define RUBBER_AHEAD_PT        1800
+#define RUBBER_PENALTY         2
+
+// ---------------------------------------------------------------------------
+// Hop / power-slide / mini-turbo
+// ---------------------------------------------------------------------------
+#define DRIFT_MIN_SPEED        8
+#define DRIFT_MAX_CHARGE       60
+#define MINI_TURBO_CHARGE      25
+#define MINI_TURBO_BASE        8
+#define MINI_TURBO_DIV         3
+#define MINI_TURBO_SPEED_BONUS 6
+#define HOP_FRAMES             10
+
+// ---------------------------------------------------------------------------
+// World bounds, boost pads and waypoints
+// ---------------------------------------------------------------------------
+#define WORLD_MIN              120
+#define WORLD_MAX              5000
+#define WAYPOINT_RADIUS        26
+#define PAD_MIN_SPEED          4
+#define PAD_BOOST_FRAMES       30
+#define PAD_MIN_BOOST_SPEED    32
+#define PAD1_X0                402
+#define PAD1_X1                432
+#define PAD1_Y0                228
+#define PAD1_Y1                268
+#define PAD2_X0                66
+#define PAD2_X1                96
+#define PAD2_Y0                252
+#define PAD2_Y1                292
+
+// ---------------------------------------------------------------------------
+// Pickups and item roulette
+// ---------------------------------------------------------------------------
+#define COIN_RESPAWN           100
+#define COIN_HIT_RADIUS        15
+#define BOX_RESPAWN            130
+#define BOX_HIT_RADIUS         17
+#define ROULETTE_FRAMES        45
+#define ROULETTE_MOD           100
+
+// ---------------------------------------------------------------------------
+// Power-ups, hazards and collisions
+// ---------------------------------------------------------------------------
+#define SHROOM_BOOST_FRAMES    75
+#define SHROOM_MIN_SPEED       32
+#define STAR_FRAMES            210
+#define BANANA_DROP_BACK       170
+#define BANANA_ARM_FRAMES      35
+#define BANANA_HIT_RADIUS      14
+#define BANANA_SPIN_FRAMES     48
+#define SHELL_LAUNCH_AHEAD     210
+#define SHELL_ARM_FRAMES       16
+#define SHELL_LIFE             170
+#define SHELL_SPEED            45
+#define SHELL_BOUNCE_MIN       125
+#define SHELL_BOUNCE_MAX       4995
+#define SHELL_OFFROAD_DECAY    2
+#define SHELL_HIT_RADIUS       15
+#define SHELL_SPIN_FRAMES      52
+#define STAR_BUMP_SPIN_FRAMES  46
+#define BUMP_DISTANCE          170
+#define BUMP_PUSH              12
+#define CPU_SHROOM_INTERVAL    90
+#define CPU_HAZARD_ROLL_MOD    140
+
+// ---------------------------------------------------------------------------
+// Depth buckets (painter's algorithm)
+// ---------------------------------------------------------------------------
+#define DEPTH_NEAR             22
+#define DEPTH_FAR              320
+#define DEPTH_FAR_MIN          110
+#define DEPTH_MID_MIN          44
+#define DEPTH_MID_MAX          109
+#define DEPTH_CLOSE_MAX        43

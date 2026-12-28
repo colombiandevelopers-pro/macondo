@@ -1,48 +1,32 @@
-# Super Maco Kart (Mode 7 animal kart racer)
+# Basic Mode 7 Showcase
 
-A Super Mario Kart-style Mode 7 racer built with Macondo that runs on the
-desktop P-code runtime and exports to SNES.
+A minimal technical demo of Macondo's Mode 7 functions, based on the
+`examples/hard/maco_kart` scene setup. It shows the three core ingredients of a
+Mode 7 scene: a rotating perspective floor, a parallax sky, and rotating
+world-space sprites projected onto that floor.
 
-## Features
+All source comments are in English.
 
-- Pseudo-3D Mode 7 circuit with a chase camera, panoramic sky and 24-waypoint
-  capsule track collision (`VIDEO_MODE_MODE7`, `set_layer_affine`,
-  `set_layer_scroll`).
-- Four original animal racers: **Zorro** (player), **Rana**, **Conejo** and
-  **Pingui** (CPU), each with a kart sprite, shadow and boost flames.
-- 5-lap race with starting grid, live positions, lap counter, race timer,
-  best-lap tracking and a final standings screen with finish times.
-- Coins (up to 10, each adds top speed), respawning item boxes with an item
-  roulette, and four power-ups: Mushroom boost, Star invincibility, Banana
-  peel and Green Shell.
-- Two boost pads, red/white curbs, off-road slowdown and a hand-drawn 512x512
-  circuit with pond, trees and mushrooms.
-- Hop / power-slide drifting with charge-based mini-turbo and tyre smoke.
-- Title screen with logo and controls, READY?/3/2/1/GO! countdown, HUD bar,
-  animated item box icon and bottom-right minimap with racer markers.
-- Chiptune music plus separate coin / boost / hit / item / beep / lap / finish
-  sound effects on desktop (low-resource ports alias them to `chime.m8t`).
+## What it demonstrates
 
-## Controls (desktop)
+- `VIDEO_MODE_MODE7` + `set_layer_affine(0, zoom, zoom, cam_a, cam_x, cam_y)`
+  rotate, translate and zoom the 512x512 ground plane (`assets/floor.bmp`).
+- `draw_background(BG_SKY, 1)` + `set_layer_scroll(1, sky_scroll, HORIZON_Y)`
+  draw the sky strip above the horizon and pan it with the camera heading.
+- `draw_sprite_ex` with a hand-written perspective projection (`mode7.maco`)
+  places six spinning sprites (compasses and gems) with ground shadows, scaled
+  by distance and drawn far-to-near with a small painter's-algorithm sort.
+
+## Controls
 
 | Key | Action |
 | --- | --- |
-| `UP` / `W` | Accelerate |
-| `DOWN` / `S` | Brake / reverse |
-| `LEFT` / `RIGHT` / `A` / `D` | Steer |
-| `SPACE` / `Z` / `X` / `C` | Use held power-up |
-| `Q` / `E` | Hop and hold to power-slide; release for a mini-turbo |
-| `ENTER` | Start / restart race |
+| `LEFT` / `RIGHT` | Rotate camera heading (manual mode) |
+| `UP` / `DOWN` | Zoom the affine floor (`set_layer_affine` scale) |
+| `A` | Toggle the automatic camera orbit |
+| `START` | Reset camera angle, zoom and orbit |
 
-## Controls (SNES)
-
-| SNES button | Action |
-| --- | --- |
-| D-pad up/down | Accelerate / brake-reverse |
-| D-pad left/right | Steer |
-| A / B / X | Use held power-up |
-| L / R | Hop; hold while steering to power-slide, release for mini-turbo |
-| Start | Start / restart race |
+The automatic orbit is active on start, so the scene animates without input.
 
 ## Build and run
 
@@ -56,36 +40,30 @@ From the repository root:
 SNES export (requires PVSnesLib in `.toolchain`):
 
 ```powershell
-.\macoc.exe --port snes examples\tech\combined_showcase\main.maco build\mario_kart.sfc
+.\macoc.exe --port snes examples\tech\combined_showcase\main.maco build\tech_combined_snes.sfc
 ```
 
-The exported ROM was checked in RetroArch with both the `bsnes` and `snes9x`
-cores: title screen, countdown, Mode 7 perspective track, sky, HUD, coins,
-item boxes and all four animal karts render correctly during a race.
-
-SNES differences from desktop: output is 256x224 with 16/32 px OBJ sprites
-instead of 48 px karts, the mode 7 track uses a 512x512 tile-friendly variant
-of the circuit, and title/result overlays use the text layer instead of the
-desktop bitmap panels. The SNES game loop is also slower than desktop because
-all race logic runs on the 65816 CPU.
+The SNES build uses `assets/sky_snes.bmp` (256x224 panorama) and the same
+512x512 tile-friendly floor; hardware OBJ sprites ignore `draw_sprite_ex`
+scale/rotation, so sprite rotation is a desktop-only visual effect.
 
 ## Regenerating the assets
 
-All pixel art and sound effects are procedural and generated with the Python
-standard library (no Pillow required):
+All BMPs are generated with the Python standard library (no Pillow required):
 
 ```powershell
 python examples\tech\combined_showcase\make_assets.py
 ```
 
-`make_assets.py` defines the circuit centerline and prints the 24 waypoints
-used by `main.maco` (`wdata[...]`). If you change the track shape, update the
-waypoint table in `main.maco` from the generator output. It also generates the
-trimmed SNES variants under `assets/snes/`.
-
 ## Files
 
-- `main.maco` - game logic, rendering, HUD and overlays.
-- `make_assets.py` - generates every BMP sprite/background and WAV sound in
-  `assets/` plus the SNES assets in `assets/snes/`.
-- `assets/` - generated sprites, music and sound effects.
+- `main.maco` - entry point, module order and `WORLD` setup.
+- `config/constants.maco` - asset IDs and projection constants.
+- `config/assets.maco` - platform-specific `ASSET` declarations (paths are
+  relative to `main.maco`).
+- `config/state.maco` - global variables and script arrays.
+- `render/mode7.maco` - `project_point()`, `draw_world_sprites()` and
+  `draw_scene()`.
+- `entities/controller.maco` - `Mode7Demo` entity: object placement, camera
+  and input.
+- `make_assets.py` - procedural generator for the six BMPs in `assets/`.

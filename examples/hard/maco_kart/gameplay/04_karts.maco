@@ -1,0 +1,240 @@
+// Super Maco Kart - player controls and CPU drivers.
+
+// ---------------------------------------------------------------------------
+// Player (Zorro) controls and speed
+// ---------------------------------------------------------------------------
+FUNCTION update_player_kart() {
+    i = 0;
+    if (kspin[0] > 0) {
+        kspin[0] = kspin[0] - 1;
+        kspd[0] = (kspd[0] * SPIN_SPEED_PCT) / 100;
+        kdrift[0] = 0;
+        return;
+    }
+
+    if ((kroul[0] == 0) & (kitem[0] != ITEM_NONE)) {
+        if (key_pressed(BUTTON_A) | key_pressed(BUTTON_B) | key_pressed(BUTTON_X)) {
+            call(use_item);
+        }
+    }
+
+    // Hop / power-slide (L or R shoulder buttons: Q / E on desktop)
+    if (kdrift[0] > 0) {
+        if (key_down(BUTTON_L) | key_down(BUTTON_R)) {
+            if (kdrift[0] < DRIFT_MAX_CHARGE) {
+                kdrift[0] = kdrift[0] + 1;
+            }
+        } else {
+            if (kdrift[0] >= MINI_TURBO_CHARGE) {
+                kboost[0] = max(kboost[0], MINI_TURBO_BASE + kdrift[0] / MINI_TURBO_DIV);
+                kspd[0] = kspd[0] + MINI_TURBO_SPEED_BONUS;
+                play_sound(SFX_BOOST);
+            }
+            kdrift[0] = 0;
+        }
+    } else {
+        if (kspd[0] > DRIFT_MIN_SPEED) {
+            if (key_pressed(BUTTON_L) | key_pressed(BUTTON_R)) {
+                kdrift[0] = 1;
+                player_hop = HOP_FRAMES;
+            }
+        }
+    }
+
+    px = kx[0] / 10;
+    py = ky[0] / 10;
+#if MACONDO_SNES
+    // SNES: test the road every 4th frame to keep the 65816 frame budget snappy.
+    if ((anim_tick & 3) == 0) {
+        call(check_on_road);
+    }
+#else
+    call(check_on_road);
+#endif
+
+    // Steering: tighter with speed, extra bite while drifting
+#if MACONDO_SNES
+    ang = 4 + kspd[0] / 10;
+    if (kdrift[0] > 0) {
+        ang = ang + 3;
+    }
+    if (ang > 9) {
+        ang = 9;
+    }
+#else
+    ang = 2 + kspd[0] / 12;
+    if (kdrift[0] > 0) {
+        ang = ang + 2;
+    }
+    if (ang > 6) {
+        ang = 6;
+    }
+#endif
+    if (kspd[0] < 0) {
+        ang = 0 - ang;
+    }
+    if (key_down(BUTTON_LEFT)) {
+        ka[0] = ka[0] - ang;
+    }
+    if (key_down(BUTTON_RIGHT)) {
+        ka[0] = ka[0] + ang;
+    }
+    while (ka[0] < 0) {
+        ka[0] = ka[0] + 360;
+    }
+    while (ka[0] >= 360) {
+        ka[0] = ka[0] - 360;
+    }
+
+    maxspd = PLAYER_BASE_SPEED + min(kcoin[0], MAX_COINS);
+    if (kstar[0] > 0) {
+        maxspd = PLAYER_STAR_SPEED;
+    }
+    if (kboost[0] > 0) {
+        maxspd = PLAYER_BOOST_SPEED;
+    } else {
+        if ((kstar[0] == 0) & (on_road == 0)) {
+            maxspd = OFFROAD_SPEED;
+        }
+    }
+
+    if (kboost[0] > 0) {
+        if (kspd[0] < PLAYER_BOOST_SPEED) {
+            kspd[0] = kspd[0] + BOOST_ACCEL;
+        }
+    } else {
+        if (key_down(BUTTON_UP)) {
+            if (kspd[0] < maxspd) {
+#if MACONDO_SNES
+                kspd[0] = kspd[0] + ACCEL_SNES;
+#else
+                kspd[0] = kspd[0] + ACCEL_DESKTOP;
+#endif
+            }
+        } else {
+            if (key_down(BUTTON_DOWN)) {
+                if (kspd[0] > 0) {
+                    kspd[0] = kspd[0] - BRAKE_DECEL;
+                } else {
+                    kspd[0] = kspd[0] - COAST_DECEL;
+                }
+            } else {
+                if (kspd[0] > 0) {
+                    kspd[0] = kspd[0] - COAST_DECEL;
+                }
+                if (kspd[0] < 0) {
+                    kspd[0] = kspd[0] + COAST_DECEL;
+                }
+            }
+        }
+    }
+    if (kspd[0] > maxspd) {
+        kspd[0] = kspd[0] - 1;
+    }
+    kspd[0] = clamp(kspd[0], PLAYER_MIN_SPEED, MAX_KART_SPEED);
+}
+
+// ---------------------------------------------------------------------------
+// CPU karts: follow waypoints, rubber-band, pick and use items
+// ---------------------------------------------------------------------------
+FUNCTION update_cpu_kart() {
+    if (klap[i] >= TOTAL_LAPS) {
+        kspd[i] = 0;
+        return;
+    }
+    if (kspin[i] > 0) {
+        kspin[i] = kspin[i] - 1;
+        kspd[i] = (kspd[i] * SPIN_SPEED_PCT) / 100;
+        return;
+    }
+
+    // Aim at the next waypoint with a small lane offset per racer
+    slot = kwp[i];
+    px = kx[i] / 10;
+    py = ky[i] / 10;
+    dx = wdata[slot * 2] + (i - 2) * 5 - px;
+    dy = wdata[slot * 2 + 1] + (i - 2) * 4 - py;
+    ang = atan2(dy, dx);
+    if (ang < 0) {
+        ang = ang + 360;
+    }
+    rot = ang - ka[i];
+    if (rot > 180) {
+        rot = rot - 360;
+    }
+    if (rot < -180) {
+        rot = rot + 360;
+    }
+    tmp = CPU_TURN_STEP;
+    if (rot > tmp) {
+        ka[i] = ka[i] + tmp;
+    } else {
+        if (rot < 0 - tmp) {
+            ka[i] = ka[i] - tmp;
+        } else {
+            ka[i] = ang;
+        }
+    }
+    while (ka[i] < 0) {
+        ka[i] = ka[i] + 360;
+    }
+    while (ka[i] >= 360) {
+        ka[i] = ka[i] - 360;
+    }
+
+    maxspd = CPU_BASE_SPEED + min(kcoin[i], CPU_COIN_CAP) - i / 2;
+    if (kprog[i] < kprog[0] - RUBBER_BEHIND_PT) {
+        maxspd = maxspd + RUBBER_BONUS;
+    }
+    if (kprog[i] > kprog[0] + RUBBER_AHEAD_PT) {
+        maxspd = maxspd - RUBBER_PENALTY;
+    }
+    if (kstar[i] > 0) {
+        maxspd = CPU_STAR_SPEED;
+    }
+    if (kboost[i] > 0) {
+        maxspd = CPU_BOOST_SPEED;
+    } else {
+#if MACONDO_SNES
+        on_road = 1;
+#else
+        call(check_on_road);
+#endif
+        if ((on_road == 0) & (kstar[i] == 0)) {
+            maxspd = OFFROAD_SPEED;
+        }
+    }
+
+    if (kboost[i] > 0) {
+        if (kspd[i] < CPU_BOOST_SPEED) {
+            kspd[i] = kspd[i] + BOOST_ACCEL;
+        }
+    } else {
+        if (kspd[i] < maxspd) {
+            kspd[i] = kspd[i] + 1;
+        }
+        if (kspd[i] > maxspd) {
+            kspd[i] = kspd[i] - 1;
+        }
+    }
+    kspd[i] = clamp(kspd[i], CPU_MIN_SPEED, MAX_KART_SPEED);
+
+    // Item use: stars immediately, mushrooms on a timer, hazards randomly
+    if ((kroul[i] == 0) & (kitem[i] != ITEM_NONE)) {
+        if (kitem[i] == ITEM_STAR) {
+            call(use_item);
+        }
+        if (kitem[i] == ITEM_SHROOM) {
+            if (((anim_tick + i * 37) % CPU_SHROOM_INTERVAL) == 0) {
+                call(use_item);
+            }
+        }
+        if ((kitem[i] == ITEM_BANANA) | (kitem[i] == ITEM_SHELL)) {
+            call(next_rand);
+            tmp = tmp % CPU_HAZARD_ROLL_MOD;
+            if (tmp == 0) {
+                call(use_item);
+            }
+        }
+    }
+}

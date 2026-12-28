@@ -1,0 +1,266 @@
+// Super Maco Kart - depth-bucketed Mode 7 world rendering.
+
+// ---------------------------------------------------------------------------
+// Draw all sprites inside the current depth bucket [pass_min, pass_max]
+// ---------------------------------------------------------------------------
+FUNCTION draw_bucket() {
+    // Coins
+    i = 0;
+    while (i < NUM_COINS) {
+        if (cdata[i + NUM_COINS * 2] == 0) {
+            px = cdata[i];
+            py = cdata[i + NUM_COINS];
+            call(project_point);
+            if (slot == 1) {
+#if MACONDO_SNES
+                if (depth <= 155) {
+                    draw_sprite_ex(SPR_COIN, sx, sy - 6, 0, 100, 100, 0, 255);
+                }
+#else
+                rot = 65 + (abs(sin(anim_tick * 6 + i * 37)) * 35) / 1000;
+                ang = (sc * rot) / 100;
+                tmp = (sc * 125) / 100;
+                ang = (ang * 125) / 100;
+                draw_sprite_ex(SPR_COIN, sx, sy - (11 * tmp) / 100, 0, ang, tmp, 0, 255);
+#endif
+            }
+        }
+        i += 1;
+    }
+
+    // Item boxes
+    i = 0;
+    while (i < NUM_BOXES) {
+        if (bdata[i + NUM_BOXES * 2] == 0) {
+            px = bdata[i];
+            py = bdata[i + NUM_BOXES];
+            call(project_point);
+            if (slot == 1) {
+#if MACONDO_SNES
+                if (depth <= 165) {
+                    draw_sprite_ex(SPR_ITEM_BOX, sx, sy - 8, 0, 100, 100, 0, 255);
+                }
+#else
+                rot = (sin(anim_tick * 4 + i * 90) * 3) / 1000;
+                draw_sprite_ex(SPR_ITEM_BOX, sx, sy - (15 * sc) / 100 + rot, 0, sc, sc, 0, 255);
+#endif
+            }
+        }
+        i += 1;
+    }
+
+    // Bananas
+    i = 0;
+    while (i < BANANA_NUM) {
+        if (hazact[i] == 1) {
+            px = hazx[i] / 10;
+            py = hazy[i] / 10;
+            call(project_point);
+            if (slot == 1) {
+#if MACONDO_SNES
+                draw_sprite_ex(SPR_BANANA, sx, sy - 8, 0, 100, 100, 0, 255);
+#else
+                draw_sprite_ex(SPR_BANANA, sx, sy - (10 * sc) / 100, 0, sc, sc, 0, 255);
+#endif
+            }
+        }
+        i += 1;
+    }
+
+    // Green shells
+    i = SHELL_BASE;
+    while (i < HAZ_COUNT) {
+        if (hazact[i] == 2) {
+            px = hazx[i] / 10;
+            py = hazy[i] / 10;
+            call(project_point);
+            if (slot == 1) {
+#if MACONDO_SNES
+                draw_sprite_ex(SPR_SHELL, sx, sy - 8, 0, 100, 100, 0, 255);
+#else
+                draw_sprite_ex(SPR_SHELL, sx, sy - (10 * sc) / 100, 0, sc, sc, (anim_tick * 36 + i * 45) % 360, 255);
+#endif
+            }
+        }
+        i += 1;
+    }
+
+    // CPU karts: Rana (1), Conejo (2), Pingui (3)
+    i = 1;
+    while (i < NUM_KARTS) {
+        px = kx[i] / 10;
+        py = ky[i] / 10;
+        call(project_point);
+        if (slot == 1) {
+#if MACONDO_SNES
+            if (depth > 68) {
+                draw_sprite_ex(SPR_FOX_S + i, sx, sy - 8, 0, 100, 100, 0, 255);
+            } else {
+                draw_sprite_ex(SPR_SHADOW, sx, sy - 2, 0, 100, 100, 0, 255);
+                if (kboost[i] > 0) {
+                    draw_sprite_ex(SPR_FLAME, sx, sy + 2, 0, 100, 100, 0, 255);
+                }
+                draw_sprite_ex(SPR_FOX + i, sx, sy - 16, 0, 100, 100, 0, 255);
+            }
+#else
+            draw_sprite_ex(SPR_SHADOW, sx, sy - (5 * sc) / 100, 0, sc, sc, 0, 95);
+            if (kboost[i] > 0) {
+                tmp = sc;
+                if ((anim_tick + i) % 3 == 0) {
+                    tmp = sc + 8;
+                } else {
+                    if ((anim_tick + i) % 3 == 1) {
+                        tmp = sc - 6;
+                    }
+                }
+                draw_sprite_ex(SPR_FLAME, sx, sy + (10 * sc) / 100, 0, tmp, tmp, 0, 255);
+            }
+            spr = SPR_FOX + i;
+            rot = 0;
+            if (kspin[i] > 0) {
+                rot = (kspin[i] * 24) % 360;
+            }
+            tmp = sc;
+            if (kstar[i] > 0) {
+                if ((anim_tick % 4) < 2) {
+                    tmp = sc + 10;
+                }
+            } else {
+                if (kboost[i] > 0) {
+                    if ((anim_tick % 4) < 2) {
+                        tmp = sc + 4;
+                    }
+                }
+            }
+            draw_sprite_ex(spr, sx, sy - (20 * tmp) / 100, 0, tmp, tmp, rot, 255);
+#endif
+        }
+        i += 1;
+    }
+}
+
+FUNCTION draw_player_kart() {
+#if MACONDO_SNES
+    // Fixed 32x32 OBJ; SNES ignores scale/rotation, so centre it on the same
+    // on-screen ground row as the desktop 48x48 sprite.
+    sx = 160;
+    sy = 182;
+    if (player_hop > 0) {
+        sy = sy - (player_hop / 2) - 1;
+    }
+    if (kspd[0] > 6) {
+        if ((anim_tick % 6) < 3) {
+            sy = sy + 1;
+        }
+    }
+    draw_sprite_ex(SPR_SHADOW, 160, 195, 0, 100, 100, 0, 255);
+    if (kboost[0] > 0) {
+        draw_sprite_ex(SPR_FLAME, 160, sy + 18, 0, 100, 100, 0, 255);
+    }
+    draw_sprite_ex(SPR_FOX, 160, sy, 0, 100, 100, 0, 255);
+#else
+
+    sx = 160;
+    sy = 170;
+    sc = 145;
+    rot = 0;
+    if (game_state != STATE_TITLE) {
+        if (key_down(BUTTON_LEFT)) {
+            rot = 352;
+        }
+        if (key_down(BUTTON_RIGHT)) {
+            rot = 8;
+        }
+        if (kdrift[0] > 0) {
+            if (key_down(BUTTON_LEFT)) {
+                rot = 346;
+            }
+            if (key_down(BUTTON_RIGHT)) {
+                rot = 14;
+            }
+        }
+    }
+    if (kspin[0] > 0) {
+        rot = (kspin[0] * 17) % 360;
+    }
+    if (kstar[0] > 0) {
+        if ((anim_tick % 4) < 2) {
+            sc = 152;
+        }
+    } else {
+        if (kboost[0] > 0) {
+            if ((anim_tick % 4) < 2) {
+                sc = 149;
+            }
+        }
+    }
+    if (player_hop > 0) {
+        sy = sy - (player_hop / 2) - 1;
+    }
+    if (kspd[0] > 6) {
+        if ((anim_tick % 6) < 3) {
+            sy = sy + 1;
+        }
+    }
+
+    // Power-slide smoke behind the rear tires
+    if ((kdrift[0] > 0) & (kspd[0] > 8)) {
+        tmp = 95 + ((anim_tick % 4) * 7);
+        draw_sprite_ex(SPR_SMOKE, 130 - ((anim_tick % 3) * 3), 198, 0, tmp, tmp, 0, 175);
+        draw_sprite_ex(SPR_SMOKE, 190 + ((anim_tick % 3) * 3), 198, 0, tmp, tmp, 0, 175);
+    }
+    draw_sprite_ex(SPR_SHADOW, 160, 199, 0, 145, 145, 0, 95);
+    if (kboost[0] > 0) {
+        tmp = 150;
+        if ((anim_tick % 3) == 0) {
+            tmp = 164;
+        } else {
+            if ((anim_tick % 3) == 1) {
+                tmp = 138;
+            }
+        }
+        draw_sprite_ex(SPR_FLAME, 160, sy + (30 * 145) / 100, 0, tmp, 152, 0, 255);
+    }
+    draw_sprite_ex(SPR_FOX, 160, sy, 0, sc, sc, rot, 255);
+#endif
+}
+
+FUNCTION draw_scene() {
+    call(update_camera);
+
+#if MACONDO_MODE7
+    set_layer_scroll(1, cam_x, HORIZON_Y);
+    set_layer_affine(0, 100, 100, cam_a, cam_x, cam_y);
+#endif
+#if MACONDO_HAS_BACKGROUND
+    draw_background(BG_TRACK);
+#endif
+
+#if MACONDO_HAS_SPRITE_EX
+#if MACONDO_SNES
+    // SNES: one far-to-near pass, then the larger player kart on top.
+    pass_min = DEPTH_NEAR;
+    pass_max = DEPTH_FAR;
+    call(draw_bucket);
+    call(draw_player_kart);
+#else
+    // Pass 1: distant (depth 110..320)
+    pass_min = DEPTH_FAR_MIN;
+    pass_max = DEPTH_FAR;
+    call(draw_bucket);
+
+    // Pass 2: mid-range ahead of the player (depth 44..109)
+    pass_min = DEPTH_MID_MIN;
+    pass_max = DEPTH_MID_MAX;
+    call(draw_bucket);
+
+    // Player (Zorro) at the bottom-center of the screen
+    call(draw_player_kart);
+
+    // Pass 3: very close behind / beside the player (depth 22..43)
+    pass_min = DEPTH_NEAR;
+    pass_max = DEPTH_CLOSE_MAX;
+    call(draw_bucket);
+#endif
+#endif
+}

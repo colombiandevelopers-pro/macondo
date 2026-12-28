@@ -1,0 +1,142 @@
+// Basic Mode 7 technical demo - perspective projection and sprite rendering.
+
+// ---------------------------------------------------------------------------
+// Project a world point (px, py) on the 512x512 floor into screen coordinates.
+//
+// The desktop Mode 7 plane uses the same math as the HAL renderer:
+//   forward = (cos(cam_a), sin(cam_a))
+//   right   = (-sin(cam_a), cos(cam_a))
+//   dist    = 4200 * 100 / (zoom * (screen_y - HORIZON_Y + 1))
+//   screen_x = 160 + side * 160 / dist
+//
+// cos()/sin() return +/-1000, so dividing by 10 gives a +/-100 unit vector.
+// Products are divided by 50 before summing because VM registers are int16.
+// On exit slot = 1 when the point is visible, with sx, sy, sc and depth set.
+// ---------------------------------------------------------------------------
+FUNCTION project_point() {
+    slot = 0;
+    dx = px - cam_x;
+    dy = py - cam_y;
+    fwd_x = cos(cam_a) / 10;
+    fwd_y = sin(cam_a) / 10;
+
+    // depth = dot((dx, dy), forward), in floor texels.
+    depth = ((dx / 2) * fwd_x) / 50 + ((dy / 2) * fwd_y) / 50;
+    if (depth < DEPTH_NEAR) {
+        return;
+    }
+    if (depth > DEPTH_FAR) {
+        return;
+    }
+
+    // side = dot((dx, dy), right); skip points outside the 320 px viewport.
+    side = ((dx / 2) * (0 - fwd_y)) / 50 + ((dy / 2) * fwd_x) / 50;
+    if (abs(side) > depth) {
+        return;
+    }
+
+    // Perspective row: closer points appear lower on screen.
+    // Split 420000 / zoom into two steps to avoid int16 overflow.
+    proj = (4200 / zoom) * 100;
+    sy = HORIZON_Y + proj / depth - 1;
+    if (sy > 260) {
+        return;
+    }
+
+    // Equivalent to 160 + side * 160 / depth, scaled down before multiplying
+    // so side * 40 never overflows an int16 register.
+    sx = 160 + ((side * 40) / depth) * 4;
+    if (sx < -24) {
+        return;
+    }
+    if (sx > 344) {
+        return;
+    }
+
+    // A 16 px sprite covers 20 floor texels:
+    // scale% = (20 * 160 / depth) * 100 / 16 = 20000 / depth.
+    sc = 20000 / depth;
+    if (sc > 450) {
+        sc = 450;
+    }
+    if (sc < 12) {
+        sc = 12;
+    }
+    slot = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Draw the six world-space sprites far-to-near (painter's algorithm).
+// Each sprite has a ground shadow and spins around its own centre.
+// ---------------------------------------------------------------------------
+FUNCTION draw_world_sprites() {
+    // Pass 1: project all objects once and cache their screen row/scale.
+    i = 0;
+    while (i < NUM_OBJECTS) {
+        visible[i] = 0;
+        px = obj_x[i];
+        py = obj_y[i];
+        call(project_point);
+        if (slot == 1) {
+            scr_x[i] = sx;
+            scr_y[i] = sy;
+            scr_sc[i] = sc;
+            visible[i] = 1;
+        }
+        i += 1;
+    }
+
+    // Pass 2: repeatedly pick the smallest cached screen row (farthest object).
+    i = 0;
+    while (i < NUM_OBJECTS) {
+        best = -1;
+        tmp = 32767;
+        j = 0;
+        while (j < NUM_OBJECTS) {
+            if (visible[j] == 1) {
+                if (scr_y[j] < tmp) {
+                    tmp = scr_y[j];
+                    best = j;
+                }
+            }
+            j += 1;
+        }
+        if (best < 0) {
+            return;
+        }
+        visible[best] = 0;
+
+        sx = scr_x[best];
+        sy = scr_y[best];
+        sc = scr_sc[best];
+        // Ground shadow anchors the sprite to the Mode 7 floor.
+        draw_sprite_ex(SPR_SHADOW, sx, sy, 0, sc, sc, 0, 110);
+
+        // Even objects spin clockwise, odd objects counter-clockwise.
+        rot = (anim_tick * (2 + best)) % 360;
+        if ((best % 2) == 0) {
+            draw_sprite_ex(SPR_SPINNER, sx, sy - (8 * sc) / 100, 0, sc, sc, rot, 255);
+        } else {
+            draw_sprite_ex(SPR_GEM, sx, sy - (8 * sc) / 100, 0, sc, sc, 360 - rot, 255);
+        }
+        i += 1;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Update the Mode 7 camera and draw sky, floor, then projected sprites.
+// ---------------------------------------------------------------------------
+FUNCTION draw_scene() {
+#if MACONDO_MODE7
+    set_layer_scroll(1, sky_scroll, HORIZON_Y);
+    set_layer_affine(0, zoom, zoom, cam_a, cam_x, cam_y);
+#endif
+#if MACONDO_HAS_BACKGROUND
+    // Layer 1 is the sky strip above the horizon; layer 0 is the floor plane.
+    draw_background(BG_SKY, 1);
+    draw_background(BG_FLOOR);
+#endif
+#if MACONDO_HAS_SPRITE_EX
+    call(draw_world_sprites);
+#endif
+}

@@ -1,0 +1,19 @@
+// Basic Mode 7 technical demo - platform-specific assets.
+// Asset paths are relative to main.maco's directory (not this file).
+
+#if MACONDO_HAS_BACKGROUND
+#if MACONDO_SNES
+// SNES needs a 512x512 Mode 7 tilemap and a 256x224 sky panorama.
+ASSET sprite BG_FLOOR     "assets/floor.bmp";
+ASSET sprite BG_SKY       "assets/sky_snes.bmp";
+#else
+ASSET sprite BG_FLOOR     "assets/floor.bmp";
+ASSET sprite BG_SKY       "assets/sky.bmp";
+#endif
+#endif
+
+#if MACONDO_HAS_SPRITE_EX
+ASSET sprite SPR_SPINNER  "assets/spinner.bmp";
+ASSET sprite SPR_GEM      "assets/gem.bmp";
+ASSET sprite SPR_SHADOW   "assets/shadow.bmp";
+#endif

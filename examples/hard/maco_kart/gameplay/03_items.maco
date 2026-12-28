@@ -1,0 +1,82 @@
+// Super Maco Kart - power-up effects (banana, green shell, mushroom, star).
+
+// ---------------------------------------------------------------------------
+// Power-ups: drop banana / fire green shell / use held item (i = kart index)
+// ---------------------------------------------------------------------------
+FUNCTION drop_banana() {
+    slot = -1;
+    j = 0;
+    while (j < BANANA_NUM) {
+        if ((hazact[j] == 0) & (slot == -1)) {
+            slot = j;
+        }
+        j += 1;
+    }
+    if (slot == -1) {
+        slot = 0;
+    }
+    hazx[slot] = kx[i] - ((cos(ka[i]) / 10) * BANANA_DROP_BACK) / 100;
+    hazy[slot] = ky[i] - ((sin(ka[i]) / 10) * BANANA_DROP_BACK) / 100;
+    hazact[slot] = 1;
+    hazown[slot] = i;
+    hazt[slot] = BANANA_ARM_FRAMES;
+    hazdir[slot] = 0;
+    hazlife[slot] = 0;
+}
+
+FUNCTION fire_shell() {
+    slot = -1;
+    j = SHELL_BASE;
+    while (j < HAZ_COUNT) {
+        if ((hazact[j] == 0) & (slot == -1)) {
+            slot = j;
+        }
+        j += 1;
+    }
+    if (slot == -1) {
+        slot = SHELL_BASE;
+    }
+    hazx[slot] = kx[i] + ((cos(ka[i]) / 10) * SHELL_LAUNCH_AHEAD) / 100;
+    hazy[slot] = ky[i] + ((sin(ka[i]) / 10) * SHELL_LAUNCH_AHEAD) / 100;
+    hazact[slot] = 2;
+    hazown[slot] = i;
+    hazdir[slot] = ka[i];
+    hazt[slot] = SHELL_ARM_FRAMES;
+    hazlife[slot] = SHELL_LIFE;
+}
+
+FUNCTION use_item() {
+    if (kitem[i] == ITEM_SHROOM) {
+        kboost[i] = max(kboost[i], SHROOM_BOOST_FRAMES);
+        kspd[i] = max(kspd[i], SHROOM_MIN_SPEED);
+        kitem[i] = ITEM_NONE;
+        if (i == 0) {
+            play_sound(SFX_BOOST);
+        }
+        return;
+    }
+    if (kitem[i] == ITEM_STAR) {
+        kstar[i] = STAR_FRAMES;
+        kitem[i] = ITEM_NONE;
+        if (i == 0) {
+            play_sound(SFX_ITEM);
+        }
+        return;
+    }
+    if (kitem[i] == ITEM_BANANA) {
+        call(drop_banana);
+        kitem[i] = ITEM_NONE;
+        if (i == 0) {
+            play_sound(SFX_CHIME);
+        }
+        return;
+    }
+    if (kitem[i] == ITEM_SHELL) {
+        call(fire_shell);
+        kitem[i] = ITEM_NONE;
+        if (i == 0) {
+            play_sound(SFX_ITEM);
+        }
+        return;
+    }
+}

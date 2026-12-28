@@ -1,0 +1,62 @@
+// Super Maco Kart - animal kart racer, Super Mario Kart style, for Macondo.
+// Uses VIDEO_MODE_MODE7, set_layer_affine, set_layer_scroll and draw_sprite_ex
+// with real Mode 7 perspective, depth buckets (painter's algorithm), a chase
+// camera, 4 animal racers (Zorro + Rana, Conejo, Pingui), 5 laps, coins,
+// boost pads, drifting with mini-turbo, item roulette and 4 power-ups.
+//
+// Controls (desktop defaults from maco.config):
+//   UP / W          Accelerate
+//   DOWN / S        Brake / Reverse
+//   LEFT / RIGHT    Steer (A / D also work)
+//   SPACE / Z / X / C  Use held power-up
+//   Q / E           Hop and hold to power-slide; release for a mini-turbo
+//   ENTER           Start / Restart race
+//
+// Module layout (all FUNCTION modules must precede ENTITY and WORLD):
+//   config/      asset IDs, gameplay constants, ASSET declarations, globals
+//   data/        circuit waypoints, coins, item boxes and hazard slots
+//   gameplay/    RNG, race reset, camera/projection, items, karts, physics,
+//                pickups, hazards and rankings
+//   render/      depth-bucketed scene and HUD/overlays
+//   entities/    main game loop controller
+
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO
+
+#include "config/constants.maco"
+#include "config/assets.maco"
+#include "config/state.maco"
+
+#include "data/track_data.maco"
+
+// Ordered modules: all FUNCTION blocks must precede ENTITY and WORLD.
+#include "gameplay/01_race_setup.maco"
+#include "gameplay/02_camera.maco"
+#include "gameplay/03_items.maco"
+#include "gameplay/04_karts.maco"
+#include "gameplay/05_physics.maco"
+#include "gameplay/06_pickups.maco"
+#include "gameplay/07_hazards.maco"
+
+#include "render/01_scene.maco"
+#include "render/02_hud.maco"
+
+#include "entities/controller.maco"
+
+WORLD {
+#if MACONDO_MODE7
+    set_video_mode(VIDEO_MODE_MODE7);
+#endif
+#if !MACONDO_SNES && MACONDO_HAS_BACKGROUND
+    draw_background(BG_SKY, 1);
+#endif
+#if MACONDO_HAS_BACKGROUND
+    draw_background(BG_TRACK);
+#endif
+  //  play_music(MUSIC_THEME);
+    spawn(RaceController, 160, 120);
+}
+
+#else
+#include "../../common/fallback_scene.maco"
+#endif
