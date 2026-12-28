@@ -57,6 +57,12 @@ ENTITY Controller {
 
         if (game_state == 1) {
             call(update_spawns);
+            if (combo_timer > 0) {
+                combo_timer -= 1;
+                if (combo_timer == 0) {
+                    combo = 0;
+                }
+            }
 
 #if MACO_UI_COLS >= 32 && !MACO_UI_TINY
             // Single-row HUD: all stats fit from 32 columns (SNES included).
@@ -161,6 +167,12 @@ ENTITY Controller {
 #endif
                 }
             }
+#if MACONDO_DESKTOP
+            if (combo >= 2) {
+                draw_text("CHAIN", 240, 22);
+                draw_var(combo, 294, 22);
+            }
+#endif
 
 #if !MACO_UI_TINY
             // Stage intro card (kept off compact 8-bit text buffers).

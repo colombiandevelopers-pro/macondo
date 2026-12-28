@@ -57,14 +57,29 @@ FUNCTION start_game() {
     score = 0;
     lives = START_LIVES;
     hp = START_HP;
-    hearts = 0;
+    hearts = 5;
     subweapon = SUB_DAGGER;
     whip_level = 0;
+    combo = 0;
+    combo_timer = 0;
     next_life_score = 10000;
     level = 0;
     level_start_x = LEVEL1_START_X;
     checkpoint_x = LEVEL1_START_X;
     call(start_level);
+}
+
+// Award enemy kill points with a chained combo bonus.
+FUNCTION add_kill_score() {
+    combo += 1;
+    if (combo > 6) {
+        combo = 6;
+    }
+    combo_timer = 150;
+    score += kill_points;
+    if (combo > 1) {
+        score += (combo - 1) * 25;
+    }
 }
 
 // Place a candle at (spawn_x, spawn_y) using the already selected candle_kind.
@@ -79,34 +94,44 @@ FUNCTION fire_whip() {
     if (player_facing == 0) {
         if (whip_level == 0) {
             whip_part = 1;
+            whip_offset = 16;
             spawn(Whip, player_x + 16, player_y);
         } else {
             whip_part = 0;
+            whip_offset = 16;
             spawn(Whip, player_x + 16, player_y);
 #if COMPACT_CAST
             whip_part = 1;
+            whip_offset = 28;
             spawn(Whip, player_x + 28, player_y);
 #else
             whip_part = 0;
+            whip_offset = 28;
             spawn(Whip, player_x + 28, player_y);
             whip_part = 1;
+            whip_offset = 40;
             spawn(Whip, player_x + 40, player_y);
 #endif
         }
     } else {
         if (whip_level == 0) {
             whip_part = 1;
+            whip_offset = 16;
             spawn(Whip, player_x - 16, player_y);
         } else {
             whip_part = 0;
+            whip_offset = 16;
             spawn(Whip, player_x - 16, player_y);
 #if COMPACT_CAST
             whip_part = 1;
+            whip_offset = 28;
             spawn(Whip, player_x - 28, player_y);
 #else
             whip_part = 0;
+            whip_offset = 28;
             spawn(Whip, player_x - 28, player_y);
             whip_part = 1;
+            whip_offset = 40;
             spawn(Whip, player_x - 40, player_y);
 #endif
         }
@@ -271,7 +296,7 @@ FUNCTION spawn_wave() {
                     call(put_candle);
 #else
                     next_wave_x = 410;
-                    candle_kind = LOOT_AXE;
+                    candle_kind = LOOT_HOLY;
                     spawn_x = 392;
                     spawn_y = 156;
                     call(put_candle);
@@ -327,9 +352,14 @@ FUNCTION start_level() {
     boss_hit_cd = 0;
     boss_active = 0;
     boss_phase = 0;
+    boss_prev_phase = 0;
     boss_intro = 0;
     clear_timer = 0;
+    combo = 0;
+    combo_timer = 0;
     hp = MAX_HP;
+    set_fade_color(8, 8, 20);
+    fade_in(20);
     if (level == 0) {
         level_start_x = LEVEL1_START_X;
         checkpoint_x = LEVEL1_START_X;

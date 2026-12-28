@@ -26,6 +26,13 @@ ENTITY Candle {
                 pickup_kind = v0;
                 spawn(Pickup, x, y);
                 destroy();
+            } else {
+                if (collision(Shot)) {
+                    play_sound(SFX_HIT);
+                    pickup_kind = v0;
+                    spawn(Pickup, x, y);
+                    destroy();
+                }
             }
         }
     }
@@ -129,6 +136,8 @@ ENTITY Pickup {
                                         }
                                         invuln = INVULN_FRAMES;
                                         score += 500;
+                                        set_fade_color(246, 242, 226);
+                                        fade_in(22);
                                         play_sound(SFX_CLEAR);
                                     } else {
                                         if (v1 == LOOT_POTION) {

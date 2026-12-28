@@ -10,6 +10,7 @@ ENTITY Whip {
             graph = SPR_WHIP_TIP;
         }
         v0 = ATTACK_FRAMES;
+        v1 = whip_offset;
         flip = player_facing;
     }
 
@@ -17,6 +18,15 @@ ENTITY Whip {
         v0 -= 1;
         if (v0 < 1) {
             destroy();
+        } else {
+            // Follow the hunter cleanly during movement and jumps.
+            flip = player_facing;
+            y = player_y;
+            if (player_facing == 0) {
+                x = player_x + v1;
+            } else {
+                x = player_x - v1;
+            }
         }
     }
 }
@@ -47,9 +57,9 @@ ENTITY Shot {
             if (v1 == SUB_DAGGER) {
                 graph = SPR_DAGGER;
                 if (flip == 0) {
-                    x += 4;
+                    x += 5;
                 } else {
-                    x -= 4;
+                    x -= 5;
                 }
                 if (v0 > 64) {
                     destroy();
@@ -159,6 +169,8 @@ ENTITY Bone {
                         destroy();
                     } else {
                         if (collision(Whip)) {
+                            score += 25;
+                            play_sound(SFX_HIT);
                             destroy();
                         } else {
                             if (collision(Shot)) {

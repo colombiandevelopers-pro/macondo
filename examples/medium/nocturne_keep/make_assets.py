@@ -74,48 +74,47 @@ def remap_rows(rows, mapping):
 # Sprites (16x16)
 # ---------------------------------------------------------------------------
 HERO_TOP = [
-    "................",
-    "......KKKK......",
-    ".....KHHHHK.....",
-    "....KHHWWWHK....",
-    "....KHWWWWWK....",
-    "....KWKWWKWK....",
-    "....KWWWWWWK....",
-    ".....KwwwwK.....",
-    "....KKRRRRKK....",
-    "...KBBRRRRBBK...",
-    "..KBBbKRRKbBBK..",
-    "..KBBbKRRKbBBK..",
-    "..KBBbKrrKbBBK..",
-    "...KBbKrrKbBK...",
+    ".....KKKKKK.....",
+    "....KbbbbbbK....",
+    "...KbbRRRbbbK...",
+    "...KbWWWWWbbK...",
+    "...KbWKWKWbbK...",
+    "...KbWWWWWbbK...",
+    "....KwwwwwK.....",
+    "...KKbRRRbKK....",
+    "..KBBbYYYbBBK...",
+    ".KBBBBbRbBBBBK..",
+    ".KBBbBBRBBbBBK..",
+    ".KbKbBRRRBbKbK..",
+    "..KKbBYYYBbKK...",
+    "...KbbR.RbbK....",
 ]
 HERO_LEGS = {
-    'idle': ["....KbK..KbK....", "....KKK..KKK...."],
-    'walk1': ["..KbK......KbK..", "..KKK......KKK.."],
-    'walk2': [".....KbKKbK.....", ".....KKKKKK....."],
-    'jump': ["..KbK.KKKK.KbK..", "..KKK....KKK...."],
+    'idle': ["...KbbK..KbbK...", "...KKKK..KKKK..."],
+    'walk1': [".KbbK.....KbbK..", ".KKKK.....KKKK.."],
+    'walk2': ["....KbbKKbbK....", "....KKKKKKKK...."],
+    'jump': ["..KbbKKKK..KK...", "..KKK....KbbK..."],
 }
 HERO_ATTACK = [
-    "................",
-    "......KKKK......",
-    ".....KHHHHK.....",
-    "....KHHWWWHK....",
-    "....KHWWWWWK....",
-    "....KWKWWKWK....",
-    "....KWWWWWWK....",
-    ".....KwwwwK.....",
-    "....KKRRRRKK....",
-    "...KBBRRRRBBK...",
-    "..KBBbKRRKbBBKK.",
-    "..KBBbKRRKbBBWWK",
-    "..KBBbKrrKbBBKK.",
-    "...KBbKrrKbBK...",
-    "....KbK..KbK....",
-    "....KKK..KKK....",
+    ".....KKKKKK.....",
+    "....KbbbbbbK....",
+    "...KbbRRRbbbK...",
+    "...KbWWWWWbbK...",
+    "...KbWKWKWbbK...",
+    "...KbWWWWWbbK...",
+    "....KwwwwwK.....",
+    "...KKbRRRbKK....",
+    "..KBBbYYYbBBKK..",
+    ".KBBBBbRbBBBRWK.",
+    ".KBBbBBRBBBYOYWK",
+    ".KbKbBRRRBBKKKK.",
+    "..KKbBYYYBbK....",
+    "...KbbR.RbbK....",
+    "...KbbK..KbbK...",
+    "...KKKK..KKKK...",
 ]
-# Straight horizontal lash aligned with the attack pose's hand row (row 11).
-# The repeated 4-pixel colour band tiles seamlessly with the 12-pixel spawn
-# spacing between whip segments, so one- and three-segment lashes stay level.
+# Straight horizontal lash aligned with the attack pose's hand row (row 10).
+# Morning-star tip with bright gold/white glint and metallic chain links.
 WHIP_TIP = [
     "................",
     "................",
@@ -125,13 +124,13 @@ WHIP_TIP = [
     "................",
     "................",
     "................",
-    "................",
-    "................",
-    "KKKKKKKKKKKKKYYK",
-    "YYYOYYYOYYYOYWWK",
-    "KKKKKKKKKKKKKOOK",
-    "................",
-    "................",
+    "............KK..",
+    "...........KYYK.",
+    "KKKKKKKKKKKYWWYK",
+    "wYKwYKwYKwKYWWOK",
+    "KKKKKKKKKKKYOOYK",
+    "...........KYYK.",
+    "............KK..",
     "................",
 ]
 WHIP_CHAIN = [
@@ -146,23 +145,23 @@ WHIP_CHAIN = [
     "................",
     "................",
     "KKKKKKKKKKKKKKKK",
-    "YYYOYYYOYYYOYYYO",
+    "wYKwYKwYKwYKwYKw",
     "KKKKKKKKKKKKKKKK",
     "................",
     "................",
     "................",
 ]
 BAT1 = [
-    "................",
-    "..KK........KK..",
-    ".KPPK......KPPK.",
-    "KPPPPK....KPPPPK",
+    ".K............K.",
+    "KPK..K....K..KPK",
+    "KPPKKPK..KPKKPPK",
     "KPPpPPKKKKPPpPPK",
-    ".KPPPPPPPPPPPPK.",
-    "..KPPKPPPPKPPK..",
-    "...KKK.KK.KKK...",
-    "......KRRK......",
-    ".......KK.......",
+    ".KPPpPPKRKPPpPK.",
+    "..KPPPPWRWPPPPK.",
+    "...KPPPKKKPPPK..",
+    "....KK..K..KK...",
+    "................",
+    "................",
     "................",
     "................",
     "................",
@@ -173,15 +172,15 @@ BAT1 = [
 BAT2 = [
     "................",
     "................",
-    "..KK........KK..",
-    ".KPPK......KPPK.",
-    "KPPPPK....KPPPPK",
-    "KPPPPKKKKKKPPPPK",
-    ".KPPPPPPPPPPPPK.",
-    "..KPPKPPPPKPPK..",
-    "....KKKRRKKK....",
-    ".......KK.......",
     "................",
+    ".....K....K.....",
+    "....KPK..KPK....",
+    "..KKPPKKKKPPKK..",
+    ".KPPpPPKRKPPpPK.",
+    "KPPpPPPWRWPPPpPK",
+    "KPPPPPPKKKPPPPPK",
+    ".KPK.KPK.KPK.KPK",
+    "..K...K...K...K.",
     "................",
     "................",
     "................",
@@ -190,126 +189,126 @@ BAT2 = [
 ]
 GHOUL_BODY = [
     "................",
-    "......KKKK......",
-    ".....KGGGGK.....",
-    "....KGGGGGGK....",
-    "....KGKGGKGK....",
-    "....KGGGGGGK....",
-    ".....KGGGGK.....",
-    "....KKGGGGKK....",
-    "...KGGgGGgGGK...",
-    "..KGGGGGGGGGGK..",
-    "..KGKGGGGGGKGK..",
-    "..KGKGGGGGGKGK..",
-    "...KGGGGGGGGK...",
+    ".....KKKKK......",
+    "....KGGgGGK.....",
+    "...KGGGGGGGK....",
+    "...KGKGGKGKK....",
+    "...KGRGGGRGK....",
+    "....KGGKKGK.....",
+    "...KKgGGGgKKK...",
+    "..KGGgGGgGGGGK..",
+    ".KGK.KGGGgKK.K..",
+    ".KK..KbBbbK.....",
+    ".....KbBBbK.....",
+    "....KKbKKbKK....",
 ]
 GHOUL_LEGS = {
-    'walk1': ["....KGG..GGK....", "....KGK..KGK....", "....KKK..KKK...."],
-    'walk2': ["...KGGK..KGGK...", "...KGK....KGK...", "...KKK....KKK..."],
+    'walk1': ["...KggK..KggK...", "...KGGK..KGGK...", "...KKKK..KKKK..."],
+    'walk2': ["..KggK...KggK...", "..KGGK....KGGK..", "..KKKK....KKKK.."],
 }
 SKELETON = [
-    "................",
-    "......KKKK......",
-    ".....KNNNNK.....",
-    "....KNNNNNNK....",
+    ".....KKKKK......",
+    "....KNNNNNK.....",
+    "...KNNNNNNNK....",
+    "...KNKNNKNKK....",
+    "...KNNNNNNNK....",
+    "....KNKNNKK.....",
+    ".....KKKKK......",
+    "...KK.KNN.KK....",
+    "..KNKKNNNNKKNK..",
+    "..K.KNNKKNNK.K..",
     "....KNKNNKNK....",
-    "....KNNNNNNK....",
     ".....KNNNNK.....",
-    "......KNNK......",
-    ".....KNNNNK.....",
-    "....KNNNNNNK....",
-    "....KNNNNNNK....",
-    "....KNKNNKNK....",
-    "....KNNNNNNK....",
-    ".....KNNNNK.....",
-    "....KNNK.KNNK...",
-    "....KKK...KKK...",
+    "....K.KKKK.K....",
+    "....KNK..KNK....",
+    "...KNNK..KNNK...",
+    "...KKKK..KKKK...",
 ]
 BONE = [
     "................",
     "................",
     "................",
-    "................",
-    "................",
     "..........KKK...",
     ".........KNNNK..",
-    "........KNNNNK..",
-    ".......KNNNNK...",
+    "........KNNNNNK.",
+    "........KNNNNNK.",
+    ".......KNNNNKK..",
     "......KNNNK.....",
     ".....KNNNK......",
-    "....KNNK........",
+    "..KKKNNNK.......",
+    ".KNNNNNK........",
+    ".KNNNNNK........",
+    "..KNNNK.........",
     "...KKK..........",
-    "................",
-    "................",
     "................",
 ]
 CANDLE = [
     "................",
     ".......YY.......",
+    "......YWWY......",
     "......YOOY......",
-    "......YOOY......",
-    ".......YY.......",
+    ".......OO.......",
     ".......KK.......",
     "......KNNK......",
     "......KNNK......",
-    ".....KKNNKK.....",
-    ".....KYYYYK.....",
-    ".....KYOOYK.....",
-    "......KYYK......",
-    "......KYYK......",
-    ".....KYYYYK.....",
+    ".....KNNNNK.....",
     "....KKYYYYKK....",
-    "....KKKKKKKK....",
+    "...KYYOYYOYYK...",
+    ".....KYYYYK.....",
+    "......KYYK......",
+    ".....KYOOYK.....",
+    "...KKYYYYYYKK...",
+    "...KKKKKKKKKK...",
 ]
 CANDLE_RELIC = [
     "................",
-    ".......uu.......",
-    "......uUUu......",
-    "......uUUu......",
-    ".......uu.......",
+    ".......UU.......",
+    "......UWWU......",
+    "......UUUU......",
+    ".......UU.......",
     ".......KK.......",
     "......KNNK......",
     "......KNNK......",
-    ".....KKNNKK.....",
-    ".....KYYYYK.....",
-    ".....KYOOYK.....",
-    "......KYYK......",
-    "......KYYK......",
-    ".....KYYYYK.....",
+    ".....KNNNNK.....",
     "....KKYYYYKK....",
-    "....KKKKKKKK....",
+    "...KYYUYYUYYK...",
+    ".....KYYYYK.....",
+    "......KYYK......",
+    ".....KYOOYK.....",
+    "...KKYYYYYYKK...",
+    "...KKKKKKKKKK...",
 ]
 HEART = [
     "................",
     "................",
-    "....KKK..KKK....",
-    "...KRRRKKRRRK...",
-    "..KRRWWRRRRRRK..",
-    "..KRRWRRRRRRRK..",
-    "..KRRRRRRRRRRK..",
-    "...KRRRRRRRRK...",
-    "....KRRrrRRK....",
-    ".....KRrrRK.....",
+    "...KKKK..KKKK...",
+    "..KRRRRKKRRRRK..",
+    ".KRRWWRRRRRRRRK.",
+    ".KRRWRRRRRRRrrK.",
+    ".KRRRRRRRRRRrrK.",
+    ".KRRRRRRRRRrrK..",
+    "..KRRRRRRRRrrK..",
+    "...KRRRRRRrrK...",
+    "....KRRRRrrK....",
+    ".....KRRrrK.....",
     "......KrrK......",
     ".......KK.......",
-    "................",
-    "................",
     "................",
     "................",
 ]
 POTION = [
     "................",
     "......KKKK......",
-    "......KLLK......",
-    ".......KK.......",
-    "......KLLK......",
-    ".....KGGGGK.....",
-    "....KGuGGGGK....",
-    "....KGGgGGGK....",
-    "....KGGGGGGK....",
-    "....KGgGGGGK....",
-    ".....KGGGGK.....",
     "......KYYK......",
+    "......KOOK......",
+    ".....KKNNKK.....",
+    "....KNGGGGNK....",
+    "...KNGWGGGGNK...",
+    "...KNGGGGGGgK...",
+    "...KNGGGGGGgK...",
+    "...KNGGGGGggK...",
+    "....KNGGGggK....",
+    ".....KYYYYK.....",
     "......KKKK......",
     "................",
     "................",
@@ -320,13 +319,13 @@ DAGGER = [
     "................",
     "................",
     "................",
-    "................",
-    "........KKKKKK..",
-    "..KK...KLLLLLLK.",
-    ".KYYYKKLLWWLLLK.",
-    "..KKK..KLLLLLLK.",
-    "........KKKKKK..",
-    "................",
+    ".....KK.........",
+    "....KYYK.KKKK...",
+    ".KKKKYYKKNNNNKK.",
+    "KYYYYYYKWWWWWWWK",
+    ".KKKKYYKKNNNNKK.",
+    "....KYYK.KKKK...",
+    ".....KK.........",
     "................",
     "................",
     "................",
@@ -335,35 +334,35 @@ DAGGER = [
 ]
 AXE = [
     "................",
-    "......KKKK......",
-    ".....KLLLLK.....",
-    "....KLLWWLLK....",
-    "....KLLWWLLK....",
-    "..KKKKLLLLKKKK..",
-    ".KLLLLKYYKLLLLK.",
-    ".KLLWWKYYKWWLLK.",
-    "..KKKKKYYKKKKK..",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
-    ".......YY.......",
+    "...KKK.KK.KKK...",
+    "..KNNNKKKKNNNK..",
+    ".KNWWWKYYKWWWNK.",
+    ".KNWWWKYYKWWWNK.",
+    ".KNNNNKYYKNNNNK.",
+    "..KwwWKYYKWwwK..",
+    "...KK.KYYK.KK...",
+    "......KOYK......",
+    "......KOYK......",
+    "......KOYK......",
+    "......KOYK......",
+    "......KYYK......",
+    ".......KK.......",
     "................",
     "................",
 ]
 HOLY = [
     "................",
     "......KKKK......",
-    "......KLLK......",
+    "......KYYK......",
     ".......KK.......",
-    "......KLLK......",
-    ".....KuuuuK.....",
-    "....KuuUUuuK....",
-    "....KUUuUUUK....",
-    "....KUUUUUUK....",
-    "....KUUuUUUK....",
-    ".....KUUUUK.....",
-    "......KKKK......",
+    ".....KKNNKK.....",
+    "....KNUWWUNK....",
+    "...KNUUWUUUNK...",
+    "...KNUUUUUUNK...",
+    "...KNUUbUUUNK...",
+    "...KNUUUUUUNK...",
+    "....KNUUUUbK....",
+    ".....KKKKKK.....",
     "................",
     "................",
     "................",
@@ -372,18 +371,18 @@ HOLY = [
 FLAME = [
     "................",
     "................",
-    "................",
-    "................",
-    "................",
-    ".......KK.......",
-    "......KuuK......",
-    ".....KuUUuK.....",
-    "....KuUUUUuK....",
-    "...KuUUuuUUuK...",
-    "..KuUUuuuuUUuK..",
-    "..KUuuUUUUuuUK..",
-    "...KUUUUUUUUK...",
-    "....KKKKKKKK....",
+    ".......K........",
+    "......KUK.......",
+    ".....KUUUK..K...",
+    "....KUWWWU.KUK..",
+    "...KUUWWWUKUUUK.",
+    "...KUWWWWWUUUUUK",
+    "..KUUWWWWWUWWWUK",
+    "..KUUWWWWWWWWWUK",
+    "..KUUUUWWWWUUUUK",
+    "...KUUUUUUUUUUK.",
+    "....KbbUUUUbbK..",
+    ".....KKKKKKKK...",
     "................",
     "................",
 ]
@@ -391,15 +390,15 @@ ROSARY = [
     "................",
     "......KKKK......",
     "......KYYK......",
-    "......KYYK......",
+    "......KYWK......",
     "...KKKKYYKKKK...",
-    "...KYYYYYYYYK...",
+    "..KYYYYWWYYYYK..",
+    "..KYYOYRRYYYYK..",
     "...KKKKYYKKKK...",
     "......KYYK......",
+    "......KYOK......",
     "......KYYK......",
-    "......KYYK......",
-    "......KYYK......",
-    "......KYYK......",
+    "......KYOK......",
     "......KYYK......",
     "......KKKK......",
     "................",
@@ -407,93 +406,93 @@ ROSARY = [
 ]
 CREST = [
     "................",
-    "....KKKKKKKK....",
-    "...KYYYYYYYYK...",
-    "..KYYKuuuuKYYK..",
-    "..KYKuUUUUuKYK..",
-    "..KYKuUWWUuKYK..",
-    "..KYKuUWWUuKYK..",
-    "..KYYKuUUuKYYK..",
-    "...KYYKuuKYYK...",
+    "...KKKKKKKKKK...",
+    "..KYYYYYYYYYYK..",
+    ".KYYOOKWWKOOYYK.",
+    ".KYYKUUUUUUKYYK.",
+    ".KYYKUUWWUUKYYK.",
+    ".KYYKUUWWUUKYYK.",
+    ".KYYKUUUUUUKYYK.",
+    "..KYYKUUUUKYYK..",
+    "...KYYKUUKYYK...",
     "....KYYKKYYK....",
     ".....KYYYYK.....",
     "......KYYK......",
     ".......KK.......",
     "................",
     "................",
-    "................",
 ]
 BOSS = [
-    "................",
-    "..KK........KK..",
-    ".KYYK..KK..KYYK.",
-    ".KYYYKKYYKKYYYK.",
-    "..KYYYYYYYYYYK..",
-    "...KKRRRRRRKK...",
-    "...KRKBBBBKRK...",
-    "...KBBBBBBBBK...",
-    "..KKBBBBBBBBKK..",
-    ".KBBbBBYYBBbBBK.",
-    ".KBBbBBYYBBbBBK.",
-    ".KBBbBBBBBBbBBK.",
-    "..KBBbBBBBbBBK..",
-    "...KKbBBBBbKK...",
-    ".....KKYYKK.....",
-    ".....KK..KK.....",
+    ".KK..........KK.",
+    "KYYK..KKKK..KYYK",
+    "KYYYKKYYYYKKYYYK",
+    ".KYYYRbbbbRYYYK.",
+    "..KKKbRRRRbKKK..",
+    "...KbKRRRRKbK...",
+    "..KbbKRKKRKbbK..",
+    ".KBBbbKKKKbbBBK.",
+    "KBBbBBYYYYBBbBBK",
+    "KBBbBBYWWYBBbBBK",
+    "KBBbBBYYYYBBbBBK",
+    ".KBBbBBbbBBbBBK.",
+    "..KKbBbbbbBbKK..",
+    "..KbKbKbbKbKbK..",
+    "...K..KYYK..K...",
+    ".......KK.......",
 ]
 BOSS2 = [
-    "................",
-    "..KK........KK..",
-    ".KYYK..KK..KYYK.",
-    ".KYYYKKYYKKYYYK.",
-    "..KYYYYYYYYYYK..",
-    "...KKRRRRRRKK...",
-    "...KRKPPPPKRK...",
-    "...KPPPPPPPPK...",
-    "..KKPPPPPPPPKK..",
-    ".KPPpPPuuPPpPPK.",
-    ".KPPpPPuuPPpPPK.",
-    ".KPPpPPPPPPpPPK.",
-    "..KPPpPPPPpPPK..",
-    "...KKpPPPPpKK...",
-    ".....KKYYKK.....",
-    ".....KK..KK.....",
+    ".KK..........KK.",
+    "KYYK..KKKK..KYYK",
+    "KWRRKKYYYYKKRRWK",
+    ".KRRRPRRRRPRRRK.",
+    "..KKKPRRRRPXXX..".replace('X', 'K'),
+    "...KPKWYYWKPK...",
+    "..KPPKRKKRKPPK..",
+    ".KPRPPKKKKPPRPK.",
+    "KPPpPPRWWRPPpPPK",
+    "KPPpPPWWWWPPpPPK",
+    "KPPpPPRWWRPPpPPK",
+    ".KPPpPPRRPPpPPK.",
+    "..KKpPPRRPPpKK..",
+    "..KpKpKPPKpKpK..",
+    "...K..KYYK..K...",
+    ".......KK.......",
 ]
 WRAITH1 = [
     "................",
-    "......KKKK......",
-    ".....KppppK.....",
-    "....KppppppK....",
-    "....KpKKKKpK....",
-    "....KpKuuKpK....",
-    "....KpKuuKpK....",
-    "....KppKKppK....",
-    "...KppppppppK...",
-    "..KpppPppPpppK..",
-    "..KppPppppPppK..",
-    "..KpppPppPpppK..",
-    "...KppppppppK...",
-    "....KppppppK....",
-    "....KpK..KpK....",
-    ".....K....K.....",
+    ".....KKKKKK.....",
+    "....KbbbbbbK....",
+    "...KbbPPPPbbK...",
+    "...KbKKKKKKbK...",
+    "...KbKUUUUKbK...",
+    "...KbKUKKUKbK...",
+    "...KbbKKKKbbK...",
+    "..KbbPPbbPPbbK..",
+    ".KbbPPbbbbPPbbK.",
+    ".KbbPPPPPPPPbbK.",
+    "..KbbPPbbPPbbK..",
+    "...KbbPPPPbbK...",
+    "...KbKbbbbKbK...",
+    "....K..KK..K....",
+    "................",
 ]
 WRAITH2 = [
     "................",
-    "......KKKK......",
-    ".....KppppK.....",
-    "....KppppppK....",
-    "....KpKKKKpK....",
-    "....KpKuuKpK....",
-    "....KpKuuKpK....",
-    "....KppKKppK....",
-    "..KKppppppppKK..",
-    ".KppPppppppPppK.",
-    ".KppPppppppPppK.",
-    "..KppPppppPppK..",
-    "...KppppppppK...",
-    "....KppppppK....",
-    "...KpK....KpK...",
-    "....K......K....",
+    ".....KKKKKK.....",
+    "....KbbbbbbK....",
+    "...KbbPPPPbbK...",
+    "...KbKKKKKKbK...",
+    "...KbKWWWWKbK...",
+    "...KbKUKKUKbK...",
+    "...KbbKKKKbbK...",
+    ".KKbbPPbbPPbbKK.",
+    "KbbPPbbbbbbPPbbK",
+    "KbbPPPPPPPPPPbbK",
+    ".KbbPPbbbbPPbbK.",
+    "..KbbPPPPPPbbK..",
+    "...KbK.KK.KbK...",
+    "..K....K.....K..",
+    "................",
 ]
 SPRITES = {
     'hero_idle.bmp': HERO_TOP + HERO_LEGS['idle'],
@@ -1116,16 +1115,21 @@ def _blend(a, b, t):
 
 def _put(buf, x, y, colour, alpha=255):
     if 0 <= y < len(buf) and 0 <= x < len(buf[0]):
-        if alpha >= 255:
-            buf[y][x] = colour
-        else:
-            old = buf[y][x]
-            if old is None:
-                buf[y][x] = colour + (alpha,)
+        old = buf[y][x]
+        if old is None:
+            # Always keep RGBA 4-tuples for alpha buffers (parallax PNGs)
+            buf[y][x] = (colour[0], colour[1], colour[2], alpha)
+        elif alpha >= 255:
+            if len(old) == 4:
+                buf[y][x] = (colour[0], colour[1], colour[2], 255)
             else:
-                base = old[:3]
-                new = _blend(base, colour, alpha / 255.0)
-                buf[y][x] = new + ((old[3] if len(old) > 3 else 255),)
+                buf[y][x] = colour[:3]
+        else:
+            new = _blend(old[:3], colour[:3], alpha / 255.0)
+            if len(old) == 4:
+                buf[y][x] = new + (max(old[3], alpha),)
+            else:
+                buf[y][x] = new
 
 
 def _alpha_buf(w, h):
@@ -1153,14 +1157,51 @@ def _rect(buf, x0, y0, w, h, colour):
             _put(buf, x, y, colour)
 
 
-def _spire(buf, cx, base_y, half_w, height, colour):
+def _spire(buf, cx, base_y, half_w, height, colour, edge=None):
+    """Draw a pointed gothic spire rising upward from base_y."""
     for i in range(height):
         y = base_y - i
         if y < 0:
             break
-        half = max(0, int(half_w * i / max(1, height - 1)))
+        half = max(0, int(round(half_w * (1.0 - i / max(1, height - 1)))))
         for x in range(cx - half, cx + half + 1):
-            _put(buf, x, y, colour)
+            if edge is not None and x >= cx + half - 1 and half > 0:
+                _put(buf, x, y, edge)
+            else:
+                _put(buf, x, y, colour)
+    # Finial needle at the apex
+    for k in range(1, 5):
+        _put(buf, cx, base_y - height - k, edge if edge is not None else colour)
+
+
+def _stalactite(buf, cx, top_y, half_w, height, colour, rim=None):
+    """Draw a jagged stalactite hanging downward from top_y."""
+    for i in range(height):
+        y = top_y + i
+        if y >= len(buf):
+            break
+        half = max(0, int(round(half_w * (1.0 - i / max(1, height - 1)))))
+        for x in range(cx - half, cx + half + 1):
+            if rim is not None and x == cx + half and half > 0:
+                _put(buf, x, y, rim)
+            else:
+                _put(buf, x, y, colour)
+
+
+def _pointed_arch(buf, cx, spring_y, half_span, arch_h, thick, colour, rim):
+    """Draw a soaring gothic pointed arch curving UP from spring_y."""
+    for dy in range(arch_h + 1):
+        y = spring_y - dy
+        if y < 0:
+            break
+        t = dy / max(1, arch_h)
+        outer = int(round(half_span * math.sqrt(max(0.0, 1.0 - t * t))))
+        inner = max(0, outer - thick)
+        for dx in range(-outer, outer + 1):
+            adx = abs(dx)
+            if inner <= adx <= outer:
+                col = rim if adx >= outer - 2 else colour
+                _put(buf, cx + dx, y, col)
 
 
 def _window_grid(buf, x0, y0, cols, rows, sx, sy, colour, lit=()):
@@ -1207,39 +1248,48 @@ def _night_backdrop(w, h):
         for y in range(hgt, h):
             buf[y][x] = (22, 22, 48) if y < hgt + 18 else (16, 16, 36)
     # main castle silhouette
-    dark, edge, glow = (12, 10, 28), (34, 28, 62), (255, 206, 92)
+    dark, edge, glow = (12, 10, 28), (38, 30, 72), (255, 206, 92)
+    far_tower, far_edge = (20, 18, 44), (44, 36, 78)
     _rect(buf, 104, 148, 112, 92, dark)
     _rect(buf, 120, 124, 80, 30, dark)
     _rect(buf, 140, 108, 40, 24, dark)
     for tx, tw, ty, th in ((86, 26, 134, 106), (122, 22, 104, 136), (174, 22, 94, 146),
                            (196, 30, 128, 112), (146, 18, 76, 164)):
         _rect(buf, tx, ty, tw, th, dark)
-        _spire(buf, tx + tw // 2, ty + 1, tw // 2 + 3, 34, dark)
+        _spire(buf, tx + tw // 2, ty + 1, tw // 2 + 4, 38, dark, edge)
         _rect(buf, tx + tw - 4, ty, 4, th, edge)
     # battlements
     for x in range(104, 216, 8):
         if not (118 <= x < 146 or 170 <= x < 198):
             _rect(buf, x, 144, 4, 6, dark)
+    # flying buttresses
+    for bx in (76, 228):
+        for step in range(12):
+            _rect(buf, bx + (step if bx < 160 else 10 - step), 156 + step * 2, 4, 3, edge)
     # two tall side spires
-    _spire(buf, 64, 208, 12, 62, (18, 16, 40))
-    _rect(buf, 52, 196, 24, 44, (18, 16, 40))
-    _spire(buf, 268, 212, 13, 58, (18, 16, 40))
-    _rect(buf, 255, 202, 26, 38, (18, 16, 40))
-    # lit windows
+    _rect(buf, 52, 172, 24, 68, far_tower)
+    _rect(buf, 72, 172, 4, 68, far_edge)
+    _spire(buf, 64, 173, 15, 58, far_tower, far_edge)
+    _rect(buf, 255, 176, 26, 64, far_tower)
+    _rect(buf, 277, 176, 4, 64, far_edge)
+    _spire(buf, 268, 177, 16, 56, far_tower, far_edge)
+    # warm lit gothic windows
     for wx, wy in ((92, 150), (102, 158), (132, 124), (140, 124), (154, 108), (162, 108),
-                   (180, 116), (188, 116), (202, 146), (214, 154), (150, 90), (168, 70),
-                   (58, 204), (72, 214), (262, 210), (274, 218)):
+                   (180, 116), (188, 116), (202, 146), (214, 154), (150, 90), (160, 72),
+                   (58, 186), (68, 198), (262, 190), (272, 202)):
         _rect(buf, wx, wy, 3, 5, glow)
+        _put(buf, wx + 1, wy - 1, glow)
     # warm central rose window
-    _disc(buf, 160, 150, 10, (42, 28, 56))
-    _disc(buf, 160, 150, 8, (248, 198, 86))
-    _disc(buf, 160, 150, 4, (255, 238, 180))
+    _disc(buf, 160, 150, 11, (48, 28, 62))
+    _disc(buf, 160, 150, 9, (214, 72, 86))
+    _disc(buf, 160, 150, 7, (248, 198, 86))
+    _disc(buf, 160, 150, 3, (255, 244, 200))
     # low mist bands
     for i in range(14):
         y = 188 + i * 3
         x = (i * 37) % 120
-        _ellipse(buf, x + 40, y, 90, 4, (80, 70, 132), 24)
-        _ellipse(buf, w - x - 20, y, 100, 4, (70, 60, 120), 20)
+        _ellipse(buf, x + 40, y, 90, 4, (80, 70, 132), 26)
+        _ellipse(buf, w - x - 20, y, 100, 4, (70, 60, 120), 22)
     return buf
 
 
@@ -1253,30 +1303,28 @@ def _crypt_backdrop(w, h):
     # eerie glow behind the vault
     _disc(buf, int(w * 0.5), 128, 110, (26, 78, 84), 70)
     _disc(buf, int(w * 0.5), 128, 70, (40, 104, 108), 65)
-    # distant columns and arches
-    stone, rim = (12, 30, 42), (26, 56, 68)
+    # distant columns and soaring gothic pointed arches
+    stone, rim = (12, 30, 42), (30, 64, 78)
     for cx in (26, 96, 214, 292):
-        _rect(buf, cx, 34, 22, 190, stone)
-        _rect(buf, cx + 17, 34, 5, 190, rim)
-        _rect(buf, cx - 6, 40, 34, 10, stone)
+        _rect(buf, cx, 44, 22, 180, stone)
+        _rect(buf, cx + 17, 44, 5, 180, rim)
+        _rect(buf, cx - 5, 42, 32, 8, stone)
+        _rect(buf, cx - 5, 42, 32, 2, rim)
         _rect(buf, cx - 4, 190, 30, 12, stone)
-    for cx, cy, r in ((72, 62, 40), (160, 62, 58), (248, 62, 40)):
-        for y in range(cy, cy + r + 1):
-            for x in range(cx - r, cx + r + 1):
-                dist = math.hypot(x - cx, y - cy)
-                if r - 10 <= dist <= r or (y > cy + 20 and r - 40 <= dist <= r - 10):
-                    _put(buf, x, y, rim if dist > r - 3 else stone)
+    # Upper pointed arches overhead
+    _pointed_arch(buf, 72, 74, 42, 48, 9, stone, rim)
+    _pointed_arch(buf, 166, 74, 58, 60, 11, stone, rim)
+    _pointed_arch(buf, 264, 74, 42, 48, 9, stone, rim)
     # hanging chains
     for cx in (150, 176, 68, 262):
         for y in range(0, 96, 4):
             _put(buf, cx, y, (24, 42, 54))
             _put(buf, cx, y + 1, (24, 42, 54))
-            _put(buf, cx, y + 2, (36, 58, 70))
-    # stalactites from the ceiling
+            _put(buf, cx, y + 2, (42, 68, 82))
+    # stalactites hanging downward from the ceiling
     for i, (cx, hh) in enumerate(((14, 34), (58, 22), (118, 40), (136, 18), (188, 32),
                                  (240, 44), (280, 24), (310, 38))):
-        _spire(buf, cx, 0, 9, hh, (8, 22, 32))
-        _rect(buf, cx - 1, 0, 2, hh // 2, (8, 22, 32))
+        _stalactite(buf, cx, 0, 8, hh, (8, 22, 32), (22, 46, 58))
     # tomb slabs in the lower corners
     slab = (14, 26, 36)
     _rect(buf, 0, 198, 80, 42, slab)
@@ -1353,28 +1401,27 @@ def _snes_backdrop(theme: str):
         for tx, tw, ty, th in ((72, 22, 138, 86), (112, 18, 112, 112),
                                (162, 18, 106, 118), (186, 24, 134, 90)):
             _rect(buf, tx, ty, tw, th, dark)
-            _spire(buf, tx + tw // 2, ty + 1, tw // 2 + 2, 24, dark)
+            _spire(buf, tx + tw // 2, ty + 1, tw // 2 + 2, 26, dark, edge)
             _rect(buf, tx + tw - 4, ty, 4, th, edge)
         for wx, wy in ((80, 154), (122, 130), (132, 130), (168, 124), (178, 124), (196, 150)):
             _rect(buf, wx, wy, 3, 5, glow)
         _disc(buf, 132, 156, 8, (248, 198, 86))
-        _spire(buf, 38, 206, 10, 42, (18, 16, 40))
-        _spire(buf, 222, 210, 10, 40, (18, 16, 40))
+        _rect(buf, 28, 178, 20, 46, (18, 16, 40))
+        _spire(buf, 38, 179, 12, 42, (18, 16, 40), edge)
+        _rect(buf, 212, 182, 20, 42, (18, 16, 40))
+        _spire(buf, 222, 183, 12, 40, (18, 16, 40), edge)
     else:
         stone, rim, glow = (12, 30, 42), (26, 56, 68), (130, 236, 226)
         for cx in (16, 80, 168, 232):
-            _rect(buf, cx, 28, 16, 196, stone)
-            _rect(buf, cx + 12, 28, 4, 196, rim)
-        for cx, r in ((48, 32), (128, 48), (208, 32)):
-            for y in range(38, 38 + r + 1):
-                for x in range(cx - r, cx + r + 1):
-                    dist = math.hypot(x - cx, y - 38)
-                    if r - 8 <= dist <= r:
-                        _put(buf, x, y, rim)
-        _spire(buf, 48, 0, 7, 38, (8, 22, 32))
-        _spire(buf, 116, 0, 6, 28, (8, 22, 32))
-        _spire(buf, 150, 0, 7, 44, (8, 22, 32))
-        _spire(buf, 206, 0, 7, 34, (8, 22, 32))
+            _rect(buf, cx, 42, 16, 182, stone)
+            _rect(buf, cx + 12, 42, 4, 182, rim)
+        _pointed_arch(buf, 52, 62, 32, 38, 7, stone, rim)
+        _pointed_arch(buf, 132, 62, 46, 44, 8, stone, rim)
+        _pointed_arch(buf, 208, 62, 32, 38, 7, stone, rim)
+        _stalactite(buf, 48, 0, 7, 34, (8, 22, 32), rim)
+        _stalactite(buf, 116, 0, 6, 24, (8, 22, 32), rim)
+        _stalactite(buf, 150, 0, 7, 38, (8, 22, 32), rim)
+        _stalactite(buf, 206, 0, 7, 30, (8, 22, 32), rim)
         _rect(buf, 0, 196, 56, 28, (14, 26, 36))
         _rect(buf, w - 56, 200, 56, 24, (14, 26, 36))
         _rect(buf, 0, 212, w, 12, (8, 34, 42))
@@ -1400,12 +1447,12 @@ def _strip_spires():
     w, h = 320, 56
     buf = _alpha_buf(w, h)
     col, edge = (15, 12, 34), (32, 26, 64)
-    for cx, hw, hh in ((28, 9, 30), (62, 12, 44), (104, 8, 26), (162, 10, 36),
-                       (220, 12, 48), (262, 8, 28), (302, 12, 42)):
-        _spire(buf, cx, h - 1, hw, hh, col)
+    for cx, hw, hh in ((28, 9, 30), (62, 12, 42), (104, 8, 26), (162, 10, 36),
+                       (220, 12, 46), (262, 8, 28), (302, 12, 40)):
         _rect(buf, cx - hw, h - 12, hw * 2, 12, col)
         _rect(buf, cx + hw - 3, h - 12, 3, 12, edge)
-    # tiny bats
+        _spire(buf, cx, h - 12, hw, hh, col, edge)
+    # tiny silhouetted bats
     for bx, by in ((136, 24), (188, 16), (278, 22), (88, 30)):
         _put(buf, bx - 2, by, col)
         _put(buf, bx - 1, by + 1, col)
@@ -1428,11 +1475,10 @@ def _strip_mist():
 def _strip_arches():
     w, h = 320, 56
     buf = _alpha_buf(w, h)
-    col, rim = (10, 22, 36), (26, 48, 62)
+    col, rim = (10, 22, 36), (28, 56, 72)
     for cx, hw, hh in ((34, 10, 26), (78, 14, 38), (128, 9, 22), (180, 13, 34),
                        (238, 10, 28), (286, 14, 40)):
-        _spire(buf, cx, 0, hw, hh, col)
-        _rect(buf, cx - 1, 0, 2, hh // 2, rim)
+        _stalactite(buf, cx, 0, hw, hh, col, rim)
     for cx in (56, 152, 212, 310):
         for y in range(0, 34, 4):
             _put(buf, cx, y, col)
