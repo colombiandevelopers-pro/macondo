@@ -43,12 +43,13 @@
 #define MACO_PHASE (MACONDO_PLATFORM >= 48)
 
 // --- Script arrays ---------------------------------------------------------
-// Ports that compile script arrays (all non-Nano, non-direct-ASM ports; 64 cells on 8-bit/GBA).
-#define MACO_ARRAYS (MACONDO_PLATFORM <= 32 || (MACONDO_PLATFORM >= 36 && !MACO_DIRECT_ASM))
+// Ports that compile script arrays (all non-Nano, non-direct-ASM ports except
+// the LC86K VMU backend; 64 cells on 8-bit/GBA).
+#define MACO_ARRAYS ((MACONDO_PLATFORM <= 32 || (MACONDO_PLATFORM >= 36 && !MACO_DIRECT_ASM)) && !MACONDO_VMU)
 
 // Ports whose 32/64-bit AOT path accepts full-size arrays and tilemaps and is
 // not capped by the 4096-instruction console limit or a 64-cell array budget.
-#define MACO_FULL_ARRAYS (MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47))
+#define MACO_FULL_ARRAYS (MACONDO_DESKTOP || MACONDO_PS1 || MACONDO_DREAMCAST || MACONDO_SATURN || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47) || MACONDO_XBOX360 || MACONDO_PS3)
 
 // --- Runtime features ------------------------------------------------------
 // Native AOT start_scroll/stop_scroll support (tools/native_aot.py full_features).

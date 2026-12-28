@@ -68,28 +68,7 @@ if (game_state == 0) {
 #endif
 
 // ---- mode / difficulty line (row 1) ----
-#if MACONDO_SNES
-// SNES uses the right sidebar: keep difficulty on its own row so every line
-// stays inside the 12 free columns beside the unscaled board.
-if (game_state >= 2) {
-    draw_text("FIRE=MENU", HUD_X, HUD_Y2);
-} else {
-    if (mode == 0) {
-        draw_text("VS CPU", HUD_X, HUD_Y2);
-    } else {
-        draw_text("CPU/CPU", HUD_X, HUD_Y2);
-    }
-    if (difficulty == 0) {
-        draw_text("EASY", HUD_X, HUD_Y2 + MACO_UI_CHAR_H);
-    } else {
-        if (difficulty == 1) {
-            draw_text("MEDIUM", HUD_X, HUD_Y2 + MACO_UI_CHAR_H);
-        } else {
-            draw_text("HARD", HUD_X, HUD_Y2 + MACO_UI_CHAR_H);
-        }
-    }
-}
-#elif MACO_UI_COLS >= 14
+#if MACO_UI_COLS >= 14
 if (game_state >= 2) {
     draw_text("FIRE=MENU", HUD_X, HUD_Y2);
 } else {

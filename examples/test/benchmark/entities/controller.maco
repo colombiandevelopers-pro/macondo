@@ -1,5 +1,11 @@
 // One controller + 20 scrolling tile sprites + 8 actors initially.
-// Holding FIRE adds eight actors per frame until the platform sprite limit.
+// Holding FIRE adds eight actors per wave until the platform sprite limit.
+// Desktop repeats the wave every frame so 30k+ stress loads ramp in seconds.
+#if MACONDO_DESKTOP
+#define BENCH_WAVES_PER_FRAME 32
+#else
+#define BENCH_WAVES_PER_FRAME 1
+#endif
 // UP cycles the map layer, LEFT cycles the desktop render mode, ENTER resets.
 ENTITY Controller { 
     ON_CREATE {
@@ -40,14 +46,18 @@ ENTITY Controller {
         if (key_down(BUTTON_A)) {
             if (entities < limit) {
                 level += 1;
-                spawn(CoinActor, 30, 95);
-                spawn(EnemyActor, 70, 115);
-                spawn(CoinActor, 110, 135);
-                spawn(EnemyActor, 150, 155);
-                spawn(CoinActor, 190, 95);
-                spawn(EnemyActor, 230, 115);
-                spawn(CoinActor, 270, 135);
-                spawn(EnemyActor, 300, 155);
+                bench_wave = 0;
+                while (bench_wave < BENCH_WAVES_PER_FRAME) {
+                    spawn(CoinActor, 30, 95);
+                    spawn(EnemyActor, 70, 115);
+                    spawn(CoinActor, 110, 135);
+                    spawn(EnemyActor, 150, 155);
+                    spawn(CoinActor, 190, 95);
+                    spawn(EnemyActor, 230, 115);
+                    spawn(CoinActor, 270, 135);
+                    spawn(EnemyActor, 300, 155);
+                    bench_wave += 1;
+                }
             }
         }
         if (key_pressed(BUTTON_A)) {

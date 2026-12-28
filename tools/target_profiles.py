@@ -41,6 +41,7 @@ PS1_CAPS = frozenset({'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'bac
 JAGUAR_CAPS = frozenset({'text', 'tilemap', 'audio', 'fade', 'random', 'strings'})
 CONSOLE_CAPS = frozenset({'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'mode'})
 CONSOLE_BG_CAPS = CONSOLE_CAPS | {'background', 'script_map'}
+HIGH_RES_CAPS = CONSOLE_BG_CAPS | {'video'}
 
 # Ports whose native runtime implements start_scroll/stop_scroll
 # (examples/common/platform_caps.maco, MACO_SCROLL).
@@ -176,10 +177,24 @@ PROFILES: Dict[str, TargetProfile] = {p.port: p for p in [
     _p('saturn', 'Sega Saturn', '32-bit', 32, 4096, (320, 240), 0, CONSOLE_BG_CAPS),
     _p('jaguar', 'Atari Jaguar', '32-bit', 32, 4096, (320, 240), 0, JAGUAR_CAPS,
        notes=[_RAM_SAVE, 'Sin draw_background ni start_scroll.']),
+    _p('msdos', 'MS-DOS', '32-bit', 100, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('wasm', 'WebAssembly', '32-bit', 100, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('gamecube', 'GameCube', '32-bit', 100, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('wii', 'Wii', '32-bit', 100, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('nds', 'Nintendo DS', '32-bit', 100, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('3ds', 'Nintendo 3DS', '32-bit', 100, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('psp', 'PlayStation Portable', '32-bit', 100, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('xbox', 'Xbox', '32-bit', 100, 4096, (320, 240), 0, HIGH_RES_CAPS),
     # 64-bit and later --------------------------------------------------------
-    _p('n64', 'Nintendo 64', '64-bit', 32, 4096, (320, 240), 0, CONSOLE_BG_CAPS),
-    _p('dreamcast', 'Dreamcast', '64-bit', 32, 4096, (320, 240), 0, CONSOLE_BG_CAPS,
+    _p('n64', 'Nintendo 64', '64-bit', 200, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('dreamcast', 'Dreamcast', '64-bit', 200, 4096, (320, 240), 0, HIGH_RES_CAPS,
        hardware_view='640x480 (escalado x2)'),
+    _p('ps3', 'PlayStation 3', '64-bit', 200, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('portmaster', 'PortMaster', '64-bit', 200, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('switch', 'Nintendo Switch', '64-bit', 200, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('ps2', 'PlayStation 2', '64-bit', 200, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('android', 'Android', '64-bit', 200, 4096, (320, 240), 0, HIGH_RES_CAPS),
+    _p('xbox360', 'Xbox 360', '64-bit', 200, 4096, (320, 240), 0, HIGH_RES_CAPS),
 ]}
 
 FAMILIES = ['8-bit', '16-bit', '32-bit', '64-bit']

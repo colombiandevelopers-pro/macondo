@@ -61,11 +61,12 @@ string dest_name = "CANO CRISTALES";
 #endif
 
 // Static fixed-size arrays:
-// Overlay / compact sprite ports: 16 + 16 + 10 = 42 cells (<= 64 budget!).
-// >= 1024-cell sprite ports add packed 14-bit tile tables (320 + 180 = 500; total 542 <= 1024/4096).
+// Overlay / compact sprite ports: 16 + 16 + 10 + 16 = 58 cells (<= 64 budget!).
+// >= 1024-cell sprite ports add packed 14-bit tile tables (320 + 180 = 500; total 558 <= 1024/4096).
 int board[16];
 int goal_board[16];
 int best_moves[10];
+int shown_board[16];
 #if CS_USE_SNES_ARRAYS
 int snes_lvl4[320];
 int snes_lvl3[180];

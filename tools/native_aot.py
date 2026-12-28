@@ -280,6 +280,24 @@ def feature_defines(translator):
                    for name, enabled in features.items())
 
 
+# Entity caps for the high-resource 32/64-bit native framebuffer ports.  The
+# exporters size each game down to the slots it actually needs (up to these
+# caps) so a small script does not reserve the full 100/200-slot pool.
+HIGH_RES_ENTITY_CAPS = {
+    'msdos': 100, 'wasm': 100, 'gamecube': 100, 'wii': 100,
+    'nds': 100, '3ds': 100, 'psp': 100, 'xbox': 100,
+    'portmaster': 200, 'switch': 200, 'ps2': 200, 'android': 200,
+    'xbox360': 200, 'dreamcast': 200, 'n64': 200, 'ps3': 200,
+}
+
+
+def required_entity_slots(program, max_entities):
+    """Entity slots needed by ``program`` at runtime, capped by the target."""
+    translator = Translator(program, set(), max_entities)
+    translator.split_events()
+    return translator.required_entities(max_entities)
+
+
 def required_array_cells(program):
     """Return the highest allocated cell plus one, or one for array-free C builds."""
     required = 0
@@ -465,7 +483,162 @@ class Translator:
                 check(target, stack + (ip,))
         for ip in graph:
             check(ip, ())
+        self.event_ranges = result
+        self.call_graph = graph
         return result
+
+    def required_entities(self, max_entities):
+        """Return the entity slots this script can need, capped by the target.
+
+        Straight-line/acyclic spawns (including helper functions and ON_CREATE
+        children) are sized exactly to their worst-case live population.  A
+        spawn reachable from ON_UPDATE or from a loop can repeat without a
+        static bound, so those scripts keep the full target budget.
+        """
+        cap = max(1, int(max_entities))
+        if not hasattr(self, 'event_ranges'):
+            self.split_events()
+        p = self.p
+        words = p.words
+        ranges = self.event_ranges
+        range_end = {begin: end for _name, begin, end in ranges}
+        op_names = OP_NAMES
+
+        direct_spawn = {}
+        for _name, begin, end in ranges:
+            direct_spawn[begin] = any(
+                op_names.get(words[ip] >> 24) == 'SPAWN' for ip in range(begin, end))
+
+        reaches_spawn = {begin for begin, has in direct_spawn.items() if has}
+        changed = True
+        while changed:
+            changed = False
+            for begin, calls in self.call_graph.items():
+                if begin not in reaches_spawn and calls & reaches_spawn:
+                    reaches_spawn.add(begin)
+                    changed = True
+
+        # Events that run every frame (or helpers they call) may spawn an
+        # unbounded number of entities over the life of the game.
+        for name, begin, _end in ranges:
+            if name.startswith('update_') and begin in reaches_spawn:
+                return cap
+
+        class _RepeatableSpawn(Exception):
+            pass
+
+        active = set()
+        costs = {}
+
+        def eval_create(type_id):
+            if type_id < 0 or type_id >= len(p.blueprints):
+                return 0
+            create, _update, defined = p.blueprints[type_id]
+            if not defined or create == 0xffff:
+                return 0
+            return eval_range(create)
+
+        def eval_range(begin):
+            if begin in costs:
+                return costs[begin]
+            if begin in active:
+                raise _RepeatableSpawn()
+            active.add(begin)
+            try:
+                end = range_end[begin]
+                nodes = {}
+                reach = set()
+                stack = [begin]
+                while stack:
+                    ip = stack.pop()
+                    if ip in reach or not (begin <= ip < end):
+                        continue
+                    reach.add(ip)
+                    word = words[ip]
+                    name = op_names.get(word >> 24, '')
+                    a = (word >> 16) & 0xFF
+                    imm = word & 0xFFFF
+                    succ = []
+                    if name == 'JMP':
+                        if begin <= imm < end:
+                            succ.append(imm)
+                    elif name == 'JMP_FALSE':
+                        if ip + 1 < end:
+                            succ.append(ip + 1)
+                        if begin <= imm < end and imm not in succ:
+                            succ.append(imm)
+                    elif name in ('RET', 'DESTROY'):
+                        pass
+                    elif ip + 1 < end:
+                        succ.append(ip + 1)
+                    weight = 0
+                    trigger = False
+                    if name == 'SPAWN':
+                        trigger = True
+                        weight = 1 + eval_create(a)
+                    elif name == 'CALL' and imm in reaches_spawn:
+                        trigger = True
+                        weight = eval_range(imm)
+                    nodes[ip] = (succ, weight, trigger)
+                    for target in succ:
+                        if target in reach:
+                            continue
+                        stack.append(target)
+
+                triggers = [ip for ip in reach if nodes[ip][2]]
+                if not triggers:
+                    costs[begin] = 0
+                    return 0
+
+                reverse = {ip: [] for ip in reach}
+                for ip in reach:
+                    for target in nodes[ip][0]:
+                        if target in reverse:
+                            reverse[target].append(ip)
+                useful = set(triggers)
+                stack = list(triggers)
+                while stack:
+                    ip = stack.pop()
+                    for prev in reverse.get(ip, ()):
+                        if prev not in useful:
+                            useful.add(prev)
+                            stack.append(prev)
+
+                indegree = {ip: 0 for ip in useful}
+                for ip in useful:
+                    for target in nodes[ip][0]:
+                        if target in useful:
+                            indegree[target] += 1
+                queue = [ip for ip, degree in indegree.items() if degree == 0]
+                order = []
+                while queue:
+                    ip = queue.pop()
+                    order.append(ip)
+                    for target in nodes[ip][0]:
+                        if target in useful:
+                            indegree[target] -= 1
+                            if indegree[target] == 0:
+                                queue.append(target)
+                if len(order) != len(useful):
+                    raise _RepeatableSpawn()
+                best = {}
+                for ip in reversed(order):
+                    tail = 0
+                    for target in nodes[ip][0]:
+                        if target in best and best[target] > tail:
+                            tail = best[target]
+                    best[ip] = nodes[ip][1] + tail
+                cost = best.get(begin, 0)
+                costs[begin] = cost
+                return cost
+            finally:
+                active.discard(begin)
+
+        try:
+            total = eval_range(p.entry) if p.entry != 0xffff else 0
+        except _RepeatableSpawn:
+            return cap
+        return min(cap, max(1, total))
 
     def translate(self):
         p = self.p
@@ -873,11 +1046,13 @@ class Translator:
             k = constants.get(c)
             if k == 0: return f'r{a} = 0;'
             if k == 1: return f'r{a} = r{b};'
+            if k is not None: return f'r{a} = (int16_t)(r{b} / ({k}));'
             return f'r{a} = r{c} ? (int16_t)(r{b} / r{c}) : 0;'
         if name == 'MOD':
             k = constants.get(c)
             if k == 0: return f'r{a} = 0;'
             if k == 1: return f'r{a} = 0;'
+            if k is not None: return f'r{a} = (int16_t)(r{b} % ({k}));'
             return f'r{a} = r{c} ? (int16_t)(r{b} % r{c}) : 0;'
         if name in ('SHL', 'SHR'):
             sym = '<<' if name == 'SHL' else '>>'
@@ -1373,6 +1548,9 @@ def generate(data, port, caps, max_entities, extra_header='', max_array_cells=40
         tr.caps.add('map_overlay')
         tr.uses_map_overlay = True
     events = tr.translate()
+    tr.entity_limit = max_entities
+    tr.entity_slots = tr.required_entities(max_entities)
+    tr.max_entities = tr.entity_slots
     names = {name for name, _ in events}
     function_names = {name for name in names if name.startswith('function_')}
     lines = ['/* Generated by tools/native_aot.py: native C, no P-code interpreter. */',

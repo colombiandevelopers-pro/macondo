@@ -3441,7 +3441,7 @@ FUNCTION gb_pair_l9() {
 
 FUNCTION get_level_tile() {
     // Input: current_level (0..9), tmp_idx (0..63) -> Output: tmp_tile (1-based GID)
-    tmp_p = tmp_idx / 2;
+    tmp_p = tmp_idx >> 1;
     tmp_pair = 0;
     if (current_level == 0) {
         call(gb_pair_l0);
@@ -3473,10 +3473,10 @@ FUNCTION get_level_tile() {
     if (current_level == 9) {
         call(gb_pair_l9);
     }
-    if ((tmp_idx % 2) == 0) {
-        tmp_tile = tmp_pair % 64;
+    if ((tmp_idx & 1) == 0) {
+        tmp_tile = tmp_pair & 63;
     } else {
-        tmp_tile = tmp_pair / 64;
+        tmp_tile = tmp_pair >> 6;
     }
 }
 #endif
@@ -4612,7 +4612,7 @@ FUNCTION ngpc_pair_l9() {
 
 FUNCTION get_level_tile() {
     // Input: current_level (0..9), tmp_idx (0..63) -> Output: tmp_tile (1-based GID)
-    tmp_p = tmp_idx / 2;
+    tmp_p = tmp_idx >> 1;
     tmp_pair = 0;
     if (current_level == 0) {
         call(ngpc_pair_l0);
@@ -4644,10 +4644,10 @@ FUNCTION get_level_tile() {
     if (current_level == 9) {
         call(ngpc_pair_l9);
     }
-    if ((tmp_idx % 2) == 0) {
-        tmp_tile = tmp_pair % 64;
+    if ((tmp_idx & 1) == 0) {
+        tmp_tile = tmp_pair & 63;
     } else {
-        tmp_tile = tmp_pair / 64;
+        tmp_tile = tmp_pair >> 6;
     }
 }
 #endif

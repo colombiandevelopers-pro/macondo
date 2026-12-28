@@ -74,7 +74,7 @@ class ProfileTable(unittest.TestCase):
                                   'pce': (256, 224, 16)}.items():
             self.assertIn(f"'{port}': ({w}, {h}, {cam},", build_port, port)
             self.assertEqual((p[port].view_w, p[port].view_h, p[port].cam_y, p[port].entities), (w, h, cam, 8), port)
-        self.assertIn("(160, 144, 96) if port == 'gb' else (256, 240, 0)", small)
+        self.assertIn("(160, 144, 96) if gb_family else (256, 240, 0)", small)
         self.assertEqual((p['gb'].view_w, p['gb'].cam_y, p['nes'].view_w, p['nes'].view_h), (160, 96, 256, 240))
         for port in ('sg1000', 'coleco'):
             self.assertIn(f"'{port}': (256, 192, 48, 8,", platforms)
@@ -83,9 +83,16 @@ class ProfileTable(unittest.TestCase):
         self.assertEqual(p['msx'].array_cells, 512)
         self.assertIn("array_budget = 512 if port == 'neogeo' else 4096", consoles)
         self.assertIn('entities = 32', consoles)
-        for port in ('dreamcast', 'saturn', 'n64', 'neogeo'):
+        for port in ('saturn', 'neogeo'):
             self.assertEqual(p[port].entities, 32, port)
+        self.assertEqual(p['dreamcast'].entities, 200)
+        self.assertEqual(p['n64'].entities, 200)
         self.assertEqual(p['neogeo'].array_cells, 512)
+        self.assertIn("'msdos': 100", (ROOT / 'tools/native_aot.py').read_text(encoding='utf-8'))
+        for port in ('msdos', 'wasm', 'gamecube', 'wii', 'nds', '3ds', 'psp', 'xbox'):
+            self.assertEqual(p[port].entities, 100, port)
+        for port in ('portmaster', 'switch', 'ps2', 'android', 'xbox360', 'dreamcast', 'n64', 'ps3'):
+            self.assertEqual(p[port].entities, 200, port)
 
     def test_json_is_current(self):
         written = json.loads((ROOT / 'cfg/target_profiles.json').read_text(encoding='utf-8'))

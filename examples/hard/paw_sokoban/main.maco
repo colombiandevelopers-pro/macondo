@@ -1,7 +1,9 @@
 #include "../../common/platform_caps.maco"
-#if !MACO_NANO && !MACO_DIRECT_ASM
+#if !MACO_NANO && !MACO_DIRECT_ASM && MACO_ARRAYS
 // Paw Sokoban - Classic Sokoban clone starring a crate-pushing cat.
-// Targets: all 8/16/32/64-bit Macondo ports (!MACO_NANO && !MACO_DIRECT_ASM).
+// Targets: all 8/16/32/64-bit Macondo ports with script arrays
+// (!MACO_NANO && !MACO_DIRECT_ASM && MACO_ARRAYS). The VMU (48x32 LCD and
+// 256 bytes of RAM) uses the shared portable fallback scene below.
 
 #include "config/platform_assets.maco"
 

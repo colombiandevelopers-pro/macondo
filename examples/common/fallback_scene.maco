@@ -11,7 +11,22 @@
 // `macoc --strict` turns it into an error for release builds.
 #warning "este destino compila la escena portable (common/fallback_scene.maco), no el juego completo"
 
-#if MACONDO_SCREEN_W <= 128
+#if MACONDO_SCREEN_W <= 64 || MACONDO_SCREEN_H <= 40
+// Sega Dreamcast VMU 48x32 monochrome LCD (4-pixel text advance): keep both
+// rows of text and the movable marker inside the tiny viewport.
+#define FB_MIN_X 2
+#define FB_MAX_X 42
+#define FB_MIN_Y 10
+#define FB_MAX_Y 26
+#define FB_START_X 22
+#define FB_START_Y 18
+#define FB_TITLE_X 10
+#define FB_TITLE_Y 2
+#define FB_MSG_X 4
+#define FB_MSG_Y 10
+#define FB_SCORE_X 40
+#define FB_SCORE_Y 2
+#elif MACONDO_SCREEN_W <= 128
 #define FB_MIN_X 12
 #define FB_MAX_X 84
 #define FB_MIN_Y 16
@@ -137,6 +152,14 @@ ENTITY Portable {
             if (key_pressed(BUTTON_A)) {
                 fb_state = 1;
                 fb_score = 0;
+                x = FB_START_X;
+                y = FB_START_Y;
+            }
+            if (key_pressed(BUTTON_START)) {
+                fb_state = 1;
+                fb_score = 0;
+                x = FB_START_X;
+                y = FB_START_Y;
             }
         } else {
             if (key_down(BUTTON_UP)) {
@@ -154,6 +177,9 @@ ENTITY Portable {
             if (key_pressed(BUTTON_A)) {
                 fb_score += 1;
             }
+#if MACONDO_VMU
+            draw_text("O", x, y);
+#endif
 #if !MACO_ATARI2600
             draw_var(fb_score, FB_SCORE_X, FB_SCORE_Y);
 #endif

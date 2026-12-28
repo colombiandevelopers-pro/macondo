@@ -155,7 +155,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
     import json
     import shlex
     from build_port import Config
-    from native_aot import generate, feature_defines, parse_pcode, required_array_cells
+    from native_aot import HIGH_RES_ENTITY_CAPS, generate, feature_defines, parse_pcode, required_array_cells
     from make_console_assets import compile_assets
     from console_font import write_header
 
@@ -183,10 +183,12 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
             'background', 'script_map', 'mode', 'video'}
-    code, program, translator = generate(pcode_bytes, 'xbox360', caps, 32,
-                                         max_array_cells=1024)
+    entities = HIGH_RES_ENTITY_CAPS['xbox360']
+    code, program, translator = generate(pcode_bytes, 'xbox360', caps, entities,
+                                         max_array_cells=4096)
+    entities = translator.entity_slots
     cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
-    if cells > 1024:
+    if cells > 4096:
         raise ValueError(f'Xbox 360 array cell budget exceeded: {cells}')
 
     (ROOT / 'build').mkdir(exist_ok=True)
@@ -195,7 +197,7 @@ def build_xbox360_xex(output_xex: Path, config=None, source_path: Path | None = 
         (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
         (build_dir / 'maco_config.h').write_text(
             '#pragma once\n'
-            '#define MACO_MAX_ENTITIES 32\n'
+            f'#define MACO_MAX_ENTITIES {entities}\n'
             '#define MACO_VIEW_W 320\n'
             '#define MACO_VIEW_H 240\n'
             '#define MACO_CAM_Y 0\n'

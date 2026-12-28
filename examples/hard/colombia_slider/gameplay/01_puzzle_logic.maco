@@ -401,12 +401,6 @@ FUNCTION puzzle_render_overlay() {
             tmp_c = 0;
             while (tmp_c < 3) {
                 tmp_piece = board[tmp_r * 3 + tmp_c];
-                tmp_ox = 0;
-                if (slide_active == 1) {
-                    if ((tmp_r * 3 + tmp_c) == slide_from_idx) {
-                        tmp_ox = 1;
-                    }
-                }
                 tmp_src_x = (tmp_piece % 3) * 2;
                 tmp_src_y = (tmp_piece / 3) * 2;
                 tmp_gy = 0;
@@ -416,18 +410,14 @@ FUNCTION puzzle_render_overlay() {
                         if (tmp_piece == tmp_v) {
                             tmp_tile = TILE_EMPTY;
                         } else {
-                            if (tmp_ox == 1) {
-                                tmp_tile = TILE_EMPTY;
-                            } else {
-                                tmp_v = tmp_src_x + tmp_gx;
-                                call(stride_sample_6);
-                                tmp_j = tmp_v;
-                                tmp_v = tmp_src_y + tmp_gy;
-                                call(stride_sample_6);
-                                tmp_idx = tmp_v * 8 + tmp_j;
-                                tmp_v = 8;
-                                call(get_level_tile);
-                            }
+                            tmp_v = tmp_src_x + tmp_gx;
+                            call(stride_sample_6);
+                            tmp_j = tmp_v;
+                            tmp_v = tmp_src_y + tmp_gy;
+                            call(stride_sample_6);
+                            tmp_idx = tmp_v * 8 + tmp_j;
+                            tmp_v = 8;
+                            call(get_level_tile);
                         }
                         map_set(BOARD_COL0 + 1 + tmp_c * 2 + tmp_gx, BOARD_ROW0 + 1 + tmp_r * 2 + tmp_gy, tmp_tile);
                         tmp_gx += 1;
@@ -446,42 +436,41 @@ FUNCTION puzzle_render_overlay() {
                 tmp_idx = tmp_r * 4 + tmp_c;
                 if (tmp_ok == 1) {
                     tmp_piece = tmp_idx;
+                    tmp_y = current_level * 16 + tmp_piece;
                 } else {
                     tmp_piece = board[tmp_idx];
-                }
-                tmp_ox = 0;
-                if (slide_active == 1) {
-                    if (tmp_ok == 0) {
-                        if (tmp_idx == slide_from_idx) {
-                            tmp_ox = 1;
-                        }
+                    if (tmp_piece == tmp_v) {
+                        tmp_y = -1;
+                    } else {
+                        tmp_y = current_level * 16 + tmp_piece;
                     }
                 }
-                tmp_src_x = (tmp_piece % 4) * 2;
-                tmp_src_y = (tmp_piece / 4) * 2;
-                tmp_gy = 0;
-                while (tmp_gy < 2) {
-                    tmp_gx = 0;
-                    while (tmp_gx < 2) {
-                        if (tmp_ok == 1) {
-                            tmp_idx = (tmp_src_y + tmp_gy) * 8 + (tmp_src_x + tmp_gx);
-                            call(get_level_tile);
-                        } else {
-                            if (tmp_piece == tmp_v) {
-                                tmp_tile = TILE_EMPTY;
+                // Overlay ports only need to re-patch cells that actually
+                // changed (a slide swaps two cells, not the whole board).
+                if (shown_board[tmp_r * 4 + tmp_c] != tmp_y) {
+                    tmp_src_x = (tmp_piece & 3) * 2;
+                    tmp_src_y = (tmp_piece >> 2) * 2;
+                    tmp_gy = 0;
+                    while (tmp_gy < 2) {
+                        tmp_gx = 0;
+                        while (tmp_gx < 2) {
+                            if (tmp_ok == 1) {
+                                tmp_idx = (tmp_src_y + tmp_gy) * 8 + (tmp_src_x + tmp_gx);
+                                call(get_level_tile);
                             } else {
-                                if (tmp_ox == 1) {
+                                if (tmp_piece == tmp_v) {
                                     tmp_tile = TILE_EMPTY;
                                 } else {
                                     tmp_idx = (tmp_src_y + tmp_gy) * 8 + (tmp_src_x + tmp_gx);
                                     call(get_level_tile);
                                 }
                             }
+                            map_set(BOARD_COL0 + tmp_c * 2 + tmp_gx, BOARD_ROW0 + tmp_r * 2 + tmp_gy, tmp_tile);
+                            tmp_gx += 1;
                         }
-                        map_set(BOARD_COL0 + tmp_c * 2 + tmp_gx, BOARD_ROW0 + tmp_r * 2 + tmp_gy, tmp_tile);
-                        tmp_gx += 1;
+                        tmp_gy += 1;
                     }
-                    tmp_gy += 1;
+                    shown_board[tmp_r * 4 + tmp_c] = tmp_y;
                 }
                 tmp_c += 1;
             }

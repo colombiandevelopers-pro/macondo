@@ -1241,10 +1241,13 @@ def _build_ps3_native(output_path: Path, config=None, source_path: Path | None =
             if not tool.is_file():
                 raise ValueError(f'Missing {label} in PS3DK (required for .pkg export): {tool}')
 
+    from native_aot import HIGH_RES_ENTITY_CAPS
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
             'background', 'script_map', 'mode', 'video'}
-    code, program, translator = generate(pcode_bytes, 'ps3', caps, 32,
-                                         max_array_cells=1024)
+    entities = HIGH_RES_ENTITY_CAPS['ps3']
+    code, program, translator = generate(pcode_bytes, 'ps3', caps, entities,
+                                         max_array_cells=4096)
+    entities = translator.entity_slots
 
     with tempfile.TemporaryDirectory(prefix='maco-ps3-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
@@ -1260,7 +1263,7 @@ def _build_ps3_native(output_path: Path, config=None, source_path: Path | None =
         (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
         (build_dir / 'maco_config.h').write_text(
             '#pragma once\n'
-            '#define MACO_MAX_ENTITIES 32\n'
+            f'#define MACO_MAX_ENTITIES {entities}\n'
             '#define MACO_VIEW_W 320\n'
             '#define MACO_VIEW_H 240\n'
             '#define MACO_CAM_Y 0\n'

@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
-from native_aot import generate  # noqa: E402
+from native_aot import generate, parse_pcode  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 CAPS = {'text', 'tilemap', 'background', 'fade', 'save', 'audio', 'random'}
@@ -56,9 +56,9 @@ class NativeAotTests(unittest.TestCase):
     def test_dead_register_elimination_keeps_modulo_condition(self):
         with tempfile.TemporaryDirectory(prefix='maco-aot-', dir=ROOT / 'build') as temp:
             source = Path(temp) / 'modulo.maco'
-            source.write_text('int v = 0;\nint out = 0;\nWORLD {\n'
-                              '    if (v % 2 == 1) {\n        out = 7;\n    }\n'
-                              '    if (v % 4 == 0) {\n        out = 3;\n    }\n}\n',
+            source.write_text('int v = 0;\nint d = 2;\nint out = 0;\nWORLD {\n'
+                              '    if (v % d == 1) {\n        out = 7;\n    }\n'
+                              '    if (v % d == 0) {\n        out = 3;\n    }\n}\n',
                               encoding='ascii')
             data = pcode(source, 'gba')
         code, _, _ = generate(data, 'gba', CAPS, 16)
@@ -67,6 +67,20 @@ class NativeAotTests(unittest.TestCase):
         self.assertEqual(code.count('% r1) : 0;'), 2, code)
         self.assertIn('if (!(r0 == (1))) goto', code)
         self.assertIn('if (!(r0 == (0))) goto', code)
+
+    def test_constant_divisor_folds_division_guard(self):
+        with tempfile.TemporaryDirectory(prefix='maco-aot-', dir=ROOT / 'build') as temp:
+            source = Path(temp) / 'divide.maco'
+            source.write_text('int v = 10;\nint out = 0;\nWORLD {\n'
+                              '    out = v / 2;\n    out = out % 4;\n}\n',
+                              encoding='ascii')
+            data = pcode(source, 'pce')
+        code, _, _ = generate(data, 'pce', CAPS, 16)
+        # Constant divisors must not keep a register guard or a variable
+        # division, so cc65 can reduce the whole expression to a constant.
+        self.assertIn('/ (2)', code)
+        self.assertIn('% (4)', code)
+        self.assertNotIn('? (int16_t)', code)
 
     def test_spawn_inside_an_event_checks_the_caller(self):
         code, _, _ = generate(pcode(ROOT / 'examples/beginner/platform8bitcolor/main.maco', 'pce'), 'pce', CAPS, 16)
@@ -129,6 +143,14 @@ class NativeAotTests(unittest.TestCase):
             data = pcode(source, 'dreamcast')
         with self.assertRaisesRegex(ValueError, 'supports at most 64'):
             generate(data, 'dreamcast', CAPS, 32, max_array_cells=64)
+
+    def test_required_entity_slots_sizes_chess_and_respects_caps(self):
+        from native_aot import required_entity_slots
+        data = pcode(ROOT / 'examples/hard/chess/main.maco', 'msdos')
+        program = parse_pcode(data)
+        self.assertEqual(required_entity_slots(program, 100), 70)
+        self.assertEqual(required_entity_slots(program, 200), 70)
+        self.assertEqual(required_entity_slots(program, 64), 64)
 
     def test_chess_arrays_and_dynamic_sprites_translate_for_dreamcast(self):
         data = pcode(ROOT / 'examples/hard/chess/main.maco', 'dreamcast')

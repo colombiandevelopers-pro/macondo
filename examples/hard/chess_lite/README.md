@@ -102,20 +102,42 @@ estrategia de render por familia de consola:
   hardware de 16×16.
 - En modo sprite (16 bits/escritorio) el mapa base solo contiene las casillas
   vacías y las 32 piezas se dibujan cada frame con `draw_sprite`.
-- Ajustes de layout por consola: NES usa `assets/maps/board_map_nes.json` (tablero en
-  celdas 6..13) y HUD en filas 1-2 para evitar el overscan de 8 líneas; Genesis
-  compensa `MACO_CAM_Y` (16 px) con piezas en y=96 y texto de 9 px por fila;
-  SNES usa `assets/maps/board_map_snes.json` con la propiedad `snes_unscaled` para que
-  el nivel se rasterice 1:1 (celdas de 16x16 px) y el HUD vaya en la columna
-  lateral derecha. SMS, MSX, SG-1000 y ColecoVision usan
-  `assets/maps/board_map_tms.json` (tablero centrado en celdas 4..11), WonderSwan
-  `assets/maps/board_map_wswan.json` (celdas 3..10) y C64 `assets/maps/board_map_c64.json`
-  (celdas 6..13) para centrar el tablero de 128 px en el viewport de cada
-  consola.
+- **Layout responsive (UX/HUD)**: `config/config.maco` deriva la geometría del
+  tablero de `examples/common/responsive_ui.maco` (`MACO_UI_W/H`, `HUD_*`,
+  `MACO_UI_CHAR_*`, `MACO_UI_HUD_STEP`). El tablero de 8×8 celdas de 16 px
+  (128×128) se centra horizontalmente y se centra verticalmente en la banda de
+  juego bajo el HUD, ajustado a la rejilla de celdas de 16 px. `BOARD_TX/TY` y
+  `make_assets.py` comparten la misma fórmula, que genera el mapa Tiled (o el
+  fondo de escritorio) y las coordenadas de sprites de cada target:
+  - **Escritorio (320×240)**: tablero en celdas (6..13, 4..11) = rect
+    x 96..224, y 64..192; HUD en filas 0 y 16; piezas en `BPX=104, BPY=72`.
+  - **NES (256×240)**: tablero centrado en celdas (4..11, 4..11) =
+    x 64..192, y 64..192, debajo del HUD en filas 1-2 (overscan superior) y
+    dentro del área visible 8..232; cursor/selección en `BPX=72, BPY=72`.
+  - **SNES**: como el mapa usa `snes_unscaled`, el runtime nativo trabaja en
+    coordenadas 1:1 de 256×224; `config.maco` remapea los macros `MACO_UI_*` de
+    SNES a esa vista compacta (texto 8×8, 32×28, HUD en filas 0-1) y el tablero
+    queda en celdas (4..11, 3..10) = x 64..192, y 48..176, con HUD superior y
+    spinner arriba a la derecha (`BPX=72, BPY=56`).
+  - **GBA**: mapa `board_map_gba.json` en celdas (3..9, 6..13) =
+    x 48..176, y 16..144; **Genesis/Sega CD**: `board_map_genesis.json` en
+    celdas (6..13, 4..11), que con `MACO_CAM_Y=16` queda en pantalla en
+    x 96..224, y 48..176; **PCE**: `board_map_pce.json` en celdas (4..11, 4..11),
+    con cámara 16 queda en x 64..192, y 48..176. El mapa por defecto
+    (`board_map.json`) usa celdas (6..13, 4..11).
+  - **SMS / MSX / SG-1000 / ColecoVision**: `board_map_sms.json` /
+    `board_map_tms.json` en celdas (4..11, 5..12); con cámara 48 queda en
+    pantalla en x 64..192, y 32..160. **GB/GBC/GG/NGPC/WonderSwan** conservan
+    su rejilla de 160/224 px con el tablero justo bajo el HUD, y **C64/C128/
+    MEGA65** mantienen su playfield de caracteres con origen de sprite propio.
 - El escritorio no tiene renderizador Tiled genérico: usa `board_bg.bmp` como
-  fondo y las mismas 32 piezas como sprites.
-- `CHESS_TILE_MODE` y los recursos se eligen en tiempo de compilación; las ramas
-  inactivas no se empaquetan.
+  fondo (tablero centrado en x 96..224, y 64..192) y las mismas 32 piezas como
+  sprites.
+- En **SMS** (`plat_gbdk` pliega las filas de texto >= 48 sobre la banda HUD
+  de 0..5), el menú usa automáticamente el layout compacto de seis filas para
+  no solapar líneas.
+- `CHESS_TILE_MODE`, los recursos y el mapa Tiled se eligen en tiempo de
+  compilación; las ramas inactivas no se empaquetan.
 
 ## Recursos
 
@@ -132,13 +154,15 @@ Salidas principales:
 - `assets/board_tiles.png`, `assets/gb/board_tiles.png`,
   `assets/4c/board_tiles.png`: hoja de 26 tiles de 16×16;
   `assets/c64/board_tiles.png` es la variante de 2 colores para VIC-II.
-- `assets/maps/board_tiles*.tsj` y `assets/maps/board_map*.json`: mapas Tiled 40×15 con el
-  tablero en las celdas (1..8, 7..14); `board_map_nes.json` lo coloca en las
-  filas 6..13 y `board_map_snes.json` pide rasterizado sin escalar;
-  `board_map_tms.json`, `board_map_sms.json`, `board_map_wswan.json` y
-  `board_map_c64.json` desplazan el tablero horizontalmente para centrarlo en
-  esos viewports.
-- `assets/desktop/board_bg.bmp`: fondo 320×240 con el tablero para escritorio.
+- `assets/maps/board_tiles*.tsj` y `assets/maps/board_map*.json`: mapas Tiled 40×15
+  generados con la posición responsive del tablero (`board_map.json`,
+  `board_map_gb.json`, `board_map_4c.json`, `board_map_nes.json`,
+  `board_map_snes.json`, `board_map_sms.json`, `board_map_tms.json`,
+  `board_map_wswan.json`, `board_map_c64.json`, `board_map_gba.json`,
+  `board_map_genesis.json` y `board_map_pce.json`); `board_map_snes.json` pide
+  rasterizado sin escalar (`snes_unscaled`).
+- `assets/desktop/board_bg.bmp`: fondo 320×240 con el tablero centrado en
+  x 96..224, y 64..192 para escritorio.
 - `assets/move.m8t` y `assets/move.wav`: sonido de jugada.
 
 ## Compilar
@@ -219,9 +243,13 @@ Notas:
   mednafen_wswan) y con el ejecutable de escritorio (`PrintWindow` /
   captura de cliente). En MSX, SG-1000, ColecoVision, SMS, GG, Commodore 64 y
   WonderSwan se comprobó el menú, el tablero centrado con piezas, la selección
-  de piezas y el movimiento del jugador con respuesta de la CPU. Se comprobaron
-  además las correcciones de layout de NES (overscan), Genesis (scroll
-  vertical/HUD), SNES (nivel sin escalar y HUD lateral) y NGPC (overlay de
-  piezas).
+  de piezas y el movimiento del jugador con respuesta de la CPU.
+- **Layout responsive verificado tras el rediseño**: capturas de partida en
+  NES (256×240), SNES (256×224, tablero 1:1 con HUD superior), escritorio
+  (320×240), GBA (240×160), Genesis (320×224), PC Engine (256×224) y menú
+  compacto en SMS (256×192); todos muestran el tablero centrado bajo el HUD
+  dentro del área visible. El pcode preprocesa/compila para GB, GBC, NES, NGPC,
+  SMS, GG, MSX, SG-1000, ColecoVision, C64, WonderSwan, GBA, Genesis, SNES,
+  PCE y escritorio.
 - No se ha probado hardware físico ni se ha medido Elo; los puertos de consola
   de Macondo siguen siendo exportaciones nativas experimentales en su mayoría.

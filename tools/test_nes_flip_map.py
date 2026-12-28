@@ -172,7 +172,7 @@ class ProjectDiagnosticsTest(unittest.TestCase):
         cs = diagnose_project('nes', root / 'examples/hard/colombia_slider/main.maco',
                               folder / 'cs', compiler=compiler)
         self.assertEqual(cs['status'], 'OK')
-        self.assertEqual(cs['metrics']['bg_tiles'], 189)
+        self.assertEqual(cs['metrics']['bg_tiles'], 214)
         self.assertEqual(cs['metrics']['sprite_tiles'], 7)
         self.assertEqual(cs['metrics']['sprite_quadrants'], 28)
         self.assertTrue(cs['metrics']['sprite_quadrant_mode'])

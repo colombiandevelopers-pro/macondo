@@ -464,64 +464,79 @@ def main():
     tileset_json(MAPS / 'board_tiles_c64.tsj', 'board_tiles_c64',
                  '../c64/board_tiles.png', len(c64_tiles))
 
-    # ---- base board maps: empty squares at tx 1..8, ty 7..14 ----
-    data = blank_map()
-    for row in range(8):
-        for col in range(8):
-            gid = 1 + ((row + col) & 1)   # 1 light, 2 dark
-            put(data, 1 + col, 7 + row, gid)
-    tiled_map(MAPS / 'board_map.json', data, 'board_tiles.tsj', layer_name='Board')
-    tiled_map(MAPS / 'board_map_gb.json', data, 'board_tiles_gb.tsj', layer_name='Board')
-    tiled_map(MAPS / 'board_map_4c.json', data, 'board_tiles_4c.tsj', layer_name='Board')
+    # ---- responsive board maps -------------------------------------------
+    # Mirrors BOARD_TX/BOARD_TY in config/config.maco: the 8x8 16px board is
+    # centred horizontally and vertically in the playfield band below the HUD
+    # (view_w, view_h, cam_y, hud_bottom), then snapped to the 16px cell grid.
+    def board_cells(view_w, view_h, cam_y, hud_bottom):
+        board_px = 8 * 16
+        tx = ((view_w - board_px) // 2) // 16
+        free_h = view_h - hud_bottom - board_px
+        ideal_y = hud_bottom if free_h < 0 else hud_bottom + free_h // 2
+        ty = (ideal_y + cam_y) // 16
+        if ty * 16 - cam_y < hud_bottom:
+            ty += 1
+        elif ty * 16 - cam_y + board_px > view_h:
+            ty -= 1
+        return tx, ty
 
-    def shifted_board_map(path, tsj, tx):
+    def board_map(path, tsj, tx, ty, unscaled_snes=False):
         board = blank_map()
         for row in range(8):
             for col in range(8):
-                put(board, tx + col, 7 + row, 1 + ((row + col) & 1))
+                put(board, tx + col, ty + row, 1 + ((row + col) & 1))
         tiled_map(path, board, tsj, layer_name='Board')
+        if unscaled_snes:
+            # SNES native port renders 1:1 in its 256x224 physical viewport
+            # instead of scaling the 40x15 virtual 320x240 map.
+            doc = json.loads(path.read_text(encoding='ascii'))
+            doc['properties'] = [
+                {'name': 'snes_unscaled', 'type': 'bool', 'value': True},
+            ]
+            path.write_text(json.dumps(doc, indent=2) + '\n', encoding='ascii')
 
-    shifted_board_map(MAPS / 'board_map_sms.json', 'board_tiles.tsj', 4)
-    shifted_board_map(MAPS / 'board_map_tms.json', 'board_tiles.tsj', 4)
-    shifted_board_map(MAPS / 'board_map_wswan.json', 'board_tiles.tsj', 3)
-    shifted_board_map(MAPS / 'board_map_c64.json', 'board_tiles_c64.tsj', 6)
-    # SNES: the native port pre-renders Tiled maps with virtual->256x224
-    # scaling, which would shrink 16px cells to 12.8x14.9 px while hardware
-    # sprites stay 16x16.  This variant requests an unscaled 1:1 level and
-    # places the board at cells (1..8, 0..7) = screen (16,0)-(144,128).
-    snes = blank_map()
-    for row in range(8):
-        for col in range(8):
-            put(snes, 1 + col, row, 1 + ((row + col) & 1))
-    tiled_map(MAPS / 'board_map_snes.json', snes, 'board_tiles.tsj', layer_name='Board')
-    snes_path = MAPS / 'board_map_snes.json'
-    snes_doc = json.loads(snes_path.read_text(encoding='ascii'))
-    snes_doc['properties'] = [
-        {'name': 'snes_unscaled', 'type': 'bool', 'value': True},
-    ]
-    snes_path.write_text(json.dumps(snes_doc, indent=2) + '\n', encoding='ascii')
-    # NES: the PPU shows the middle 224 of 240 lines (8px overscan top/bottom).
-    # Place the board one row higher (cells 6..13 = y 96..224) so all squares
-    # stay inside the visible area; GBC/SMS/GG keep the 40x15 map as-is.
-    nes = blank_map()
-    for row in range(8):
-        for col in range(8):
-            put(nes, 1 + col, 6 + row, 1 + ((row + col) & 1))
-    tiled_map(MAPS / 'board_map_nes.json', nes, 'board_tiles.tsj', layer_name='Board')
+    # Default 320x240 targets (desktop background / 32-bit sprite targets).
+    DEFAULT_TX, DEFAULT_TY = board_cells(320, 240, 0, 24)
+    board_map(MAPS / 'board_map.json', 'board_tiles.tsj', DEFAULT_TX, DEFAULT_TY)
+    board_map(MAPS / 'board_map_gb.json', 'board_tiles_gb.tsj',
+              *board_cells(160, 144, 96, 16))
+    board_map(MAPS / 'board_map_4c.json', 'board_tiles_4c.tsj',
+              *board_cells(160, 144, 96, 16))
+    board_map(MAPS / 'board_map_sms.json', 'board_tiles.tsj',
+              *board_cells(256, 192, 48, 16))
+    board_map(MAPS / 'board_map_tms.json', 'board_tiles.tsj',
+              *board_cells(256, 192, 48, 16))
+    board_map(MAPS / 'board_map_wswan.json', 'board_tiles.tsj',
+              *board_cells(224, 144, 96, 16))
+    # C64 keeps its character-cell playfield rows (7..14) with the custom
+    # sprite origin in config.maco.
+    board_map(MAPS / 'board_map_c64.json', 'board_tiles_c64.tsj', 6, 7)
+    # SNES physical viewport is 256x224 (unscaled map); HUD uses rows 0..1.
+    board_map(MAPS / 'board_map_snes.json', 'board_tiles.tsj',
+              *board_cells(256, 224, 0, 16), unscaled_snes=True)
+    board_map(MAPS / 'board_map_nes.json', 'board_tiles.tsj',
+              *board_cells(256, 240, 0, 24))
+    board_map(MAPS / 'board_map_gba.json', 'board_tiles.tsj',
+              *board_cells(240, 160, 80, 16))
+    board_map(MAPS / 'board_map_genesis.json', 'board_tiles.tsj',
+              *board_cells(320, 224, 16, 16))
+    board_map(MAPS / 'board_map_pce.json', 'board_tiles.tsj',
+              *board_cells(256, 224, 16, 16))
 
     # ---- desktop bitmap background (the desktop VM has no arbitrary Tiled
     # map renderer; the board is drawn as a 320x240 background and pieces as
-    # sprites). Board area matches map cells (1..8, 7..14): x 16..144, y 112..240.
+    # sprites). Board rect matches board_map.json cells.
     (ASSETS / 'desktop').mkdir(parents=True, exist_ok=True)
     bg_colors = {'K': (18, 20, 34), 'C': (240, 224, 176),
                  'B': (144, 96, 60), 'D': (28, 28, 44)}
+    board_x, board_y = DEFAULT_TX * 16, DEFAULT_TY * 16
     bg_rows = []
     for y in range(240):
         row = []
         for x in range(320):
             ch = 'K'
-            if 16 <= x < 144 and 112 <= y < 240:
-                bx, by = x - 16, y - 112
+            if board_x <= x < board_x + 128 and board_y <= y < board_y + 128:
+                bx, by = x - board_x, y - board_y
                 col, rw = bx // 16, by // 16
                 lx, ly = bx % 16, by % 16
                 if lx in (0, 15) or ly in (0, 15):

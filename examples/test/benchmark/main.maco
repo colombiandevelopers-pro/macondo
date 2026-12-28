@@ -16,6 +16,7 @@ int limit=0;
 int culled=0;
 int mode=1;
 int layer=0;
+int bench_wave=0;
 
 #if MACONDO_DESKTOP
 ASSET font FONT_BENCH "assets/fonts/default.ttf";

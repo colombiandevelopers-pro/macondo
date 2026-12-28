@@ -16,7 +16,8 @@ Feature set (anything else fails the build with ``unsupported on vmu: ...``):
     pre-shifted/pre-flipped frames, 3x5 font (constant-position texts are
     pre-rendered stamps), ordered-dither fades;
   * entity pool (8 slots), platform physics of the native runtime, collision,
-    spawn/destroy/clear_scene, keys, variables, script functions;
+    spawn/destroy/clear_scene, keys, variables, script functions, deterministic
+    xorshift random numbers (same sequence as the desktop VM);
   * one Timer 1 PWM square-wave channel: music loop + effects with priority.
 """
 from __future__ import annotations
@@ -1051,8 +1052,19 @@ class Compiler:
             raise unsupported('draw_background (no bitmap background layer on the 48x32 LCD)')
         if name == 'CLEAR_BACKGROUND':
             return False
-        if name in ('RANDOM_PROP', 'RANDOM_SEED'):
-            raise unsupported(f'{name.lower()} (random numbers)')
+        if name == 'RANDOM_PROP':
+            self.need_self(name, ip)
+            if a >= 6:
+                raise VmuError(f'vmu: invalid property at instruction {ip}')
+            self.to_pair(b, 'ta_lo', 'ta_hi')
+            self.to_pair(c, 'tb_lo', 'tb_hi')
+            self.emit('callf   random_range')
+            self.store_random_prop(a, live)
+            return False
+        if name == 'RANDOM_SEED':
+            self.to_pair(a, 'ta_lo', 'ta_hi')
+            self.emit('callf   random_seed')
+            return False
         raise unsupported(f'{name} (instruction {ip})')
 
     def var_kind(self, index, ip):
@@ -1114,6 +1126,33 @@ class Compiler:
                 self.emit(f'bz      {skip}')
                 self.emit('set1    self_g,7')
                 self.emit(f'{skip}:')
+
+    def store_random_prop(self, prop, live):
+        """Store the random result in ta to property ``prop``."""
+        if prop in (0, 1, 4, 5):
+            sym = SELF_FIELDS[prop]
+            self.kill_alias(sym, live)
+            self.emit('ld      ta_lo')
+            self.emit(f'st      {sym}')
+            self.emit('ld      ta_hi')
+            self.emit(f'st      {sym}+1')
+            return
+        if prop == 2:
+            self.emit('ld      ta_lo')
+            self.emit('and     #$7f')
+            self.emit('st      t7')
+            self.emit('ld      self_g')
+            self.emit('and     #$80')
+            self.emit('or      t7')
+            self.emit('st      self_g')
+            return
+        skip = self.label()
+        self.emit('clr1    self_g,7')
+        self.emit('ld      ta_lo')
+        self.emit('and     #1')
+        self.emit(f'bz      {skip}')
+        self.emit('set1    self_g,7')
+        self.emit(f'{skip}:')
 
     def arith(self, ip, name, a, b, c, live):
         if name in ('ADDI', 'SUBI'):
@@ -1250,7 +1289,8 @@ def generate(program, source, tick_hz=TICK_HZ):
             ('mus_on', 1), ('mus_lo', 1), ('mus_hi', 1), ('mus_s_lo', 1), ('mus_s_hi', 1),
             ('mus_left', 1), ('mus_per', 1), ('mus_id', 1), ('sfx_on', 1), ('sfx_lo', 1),
             ('sfx_hi', 1), ('sfx_left', 1), ('sfx_per', 1), ('fade_lvl', 1), ('fade_tgt', 1),
-            ('fade_dly', 1), ('fade_cnt', 1), ('self_slot', 1), ('self_gen', 1)]
+            ('fade_dly', 1), ('fade_cnt', 1), ('self_slot', 1), ('self_gen', 1),
+            ('rnd_lo', 1), ('rnd_hi', 1)]
     ram += [(f'res{i}', 1) for i in range((len(comp.managed) + 7) // 8)]
     # union: render-only bytes overlay the step-only loop counters
     union = ['scroll_lo', 'scroll_hi', 'fm0', 'fm1', 'fm2', 'fm3', 'band_y0', 'bg_col', 'bg_shift',
@@ -1301,6 +1341,8 @@ def generate(program, source, tick_hz=TICK_HZ):
             continue
         gen.append(f'        mov     #{v & 0xFF},v{ident}')
         gen.append(f'        mov     #{(v >> 8) & 0xFF},v{ident}+1')
+    gen.append('        mov     #$f5,rnd_lo')
+    gen.append('        mov     #$79,rnd_hi')
     gen.append('        ret')
     # dispatchers
     names = {name for name, _, _ in comp.events}

@@ -63,7 +63,7 @@ def prepare(config, port, source, pcode, project, native=False):
     array_cells = 0
     array_budget = 0
     if native:
-        from native_aot import generate, feature_defines
+        from native_aot import HIGH_RES_ENTITY_CAPS, generate, feature_defines
         caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'mode'}
         # Dreamcast/N64/Saturn have a free bitmap layer for the parallax strip
         # and full writable script_map support via plat_console.c.
@@ -72,6 +72,8 @@ def prepare(config, port, source, pcode, project, native=False):
             caps.add('script_map')
             caps.add('video')
         entities = 32
+        if port in HIGH_RES_ENTITY_CAPS:
+            entities = HIGH_RES_ENTITY_CAPS[port]
         array_budget = 512 if port == 'neogeo' else 4096
         view_w, view_h, cam_y = {
             'dreamcast': (320, 240, 0), 'saturn': (320, 240, 0),
@@ -80,6 +82,7 @@ def prepare(config, port, source, pcode, project, native=False):
         }[port]
         code, _, translator = generate(data, port, caps, entities,
                                        max_array_cells=array_budget)
+        entities = translator.entity_slots
         (project / 'src/game.c').write_text(code, encoding='ascii')
         array_cells = translator.array_cells
         (project / 'maco_config.h').write_text(
@@ -116,6 +119,8 @@ def prepare(config, port, source, pcode, project, native=False):
                      'backend.c': f'src/ports/{port}/backend.c', 'raster.c': 'src/ports/common/raster.c',
                      'audio.c': 'src/ports/common/audio.c', 'video.c': 'src/ports/common/video.c',
                      'save.c': 'src/ports/common/save.c', 'storage.c': f'src/ports/{port}/storage.c'}
+        if port in ('dreamcast', 'n64'):
+            originals['text.c'] = 'src/ports/common/text.c'
     if port=='neogeo':
         originals['audio.c']='src/ports/neogeo/audio.c'
     for name, original in originals.items():
@@ -147,8 +152,8 @@ def prepare(config, port, source, pcode, project, native=False):
                             'KOS_CFLAGS += -O2 -std=gnu99 -I. -DMACONDO_HAS_VIDEO -I' +
                             (config.root / 'src/ports/native').as_posix() + ' -I' +
                             (config.root / 'src/ports/common').as_posix())
-        text = text.replace('OBJECTS := main.o core.o game.o plat.o backend.o raster.o audio.o save.o storage.o',
-                            'OBJECTS := main.o core.o game.o plat.o backend.o raster.o audio.o video.o save.o storage.o')
+        text = text.replace('OBJECTS := main.o core.o game.o plat.o backend.o raster.o audio.o text.o save.o storage.o',
+                            'OBJECTS := main.o core.o game.o plat.o backend.o raster.o audio.o video.o text.o save.o storage.o')
         makefile.write_text(text, encoding='utf-8')
     if native and port == 'saturn':
         (project / 'Makefile').write_text('# Generated Saturn native-AOT Makefile\n# VM/P-code sources are not linked.\ninclude $(YAUL_INSTALL_ROOT)/share/build.pre.mk\nSH_PROGRAM:= macondo\nSH_BUILD_DIR:= build\nSH_SRCS:= src/main.c src/core.c src/game.c src/backend.c src/raster.c src/audio.c src/video.c src/save.c src/storage.c\nSH_CFLAGS+= -O3 -std=gnu99 -ffunction-sections -fdata-sections -I. -DMACONDO_NATIVE_AOT -DMACONDO_NATIVE_SATURN -DMACONDO_DISC_EXTERNAL_ASSETS -DMACONDO_CONSOLE_PCM -DMACONDO_CONSOLE_SAVE -DMACONDO_HAS_VIDEO -DMACONDO_DISABLE_FILE_PCODE -DMACONDO_TARGET_PORT=8\nIP_TITLE:= Macondo Native\nIP_VERSION:= V1.000\nIP_RELEASE_DATE:= 20261204\nIP_AREAS:= JTUBKAEL\nIP_PERIPHERALS:= JAMKST\nIP_MASTER_STACK_ADDR:= 0x06004000\nIP_SLAVE_STACK_ADDR:= 0x06001E00\nIP_1ST_READ_ADDR:= 0x06004000\nIP_1ST_READ_SIZE:= 0\ninclude $(YAUL_INSTALL_ROOT)/share/build.post.iso-cue.mk\n', encoding='utf-8')
@@ -207,8 +212,10 @@ def source_names(project):
     if manifest.get('runtime') != 'native-aot':
         return ('main', 'hal', 'backend', 'vm', 'pcode_memory', 'raster', 'audio', 'save', 'storage')
     if manifest.get('port') == 'dreamcast':
-        return ('main', 'core', 'game', 'plat', 'backend', 'raster', 'audio', 'video', 'save', 'storage')
-    if manifest.get('port') in ('dreamcast', 'saturn', 'n64'):
+        return ('main', 'core', 'game', 'plat', 'backend', 'raster', 'audio', 'video', 'text', 'save', 'storage')
+    if manifest.get('port') == 'n64':
+        return ('main', 'core', 'game', 'backend', 'raster', 'audio', 'video', 'text', 'save', 'storage')
+    if manifest.get('port') in ('saturn',):
         return ('main', 'core', 'game', 'backend', 'raster', 'audio', 'video', 'save', 'storage')
     return ('main', 'core', 'game', 'backend', 'raster', 'audio', 'save', 'storage')
 

@@ -1,78 +1,78 @@
-# Ajedrez Macondo
+# Macondo Chess
 
-Juego de ajedrez escrito en módulos `.maco`, con partidas humano contra humano,
-humano contra CPU, CPU contra CPU y campeonato nacional de ocho participantes
-por eliminación. Hay diez perfiles de rivales, retratos con expresiones,
-fondos, clasificados y frases de victoria. Los cruces del campeonato que no
-incluyen al jugador se **simulan aleatoriamente**; no son partidas de motor.
+Chess game written in `.maco` modules, with human vs human, human vs CPU,
+CPU vs CPU and an eight-player national championship knockout tournament.
+There are ten rival profiles, expressive portraits, backgrounds, standings
+and victory quotes. Tournament pairings that do not include the player are
+**simulated randomly**; they are not engine games.
 
-## Controles
+## Controls
 
-- Menú: arriba/abajo cambia el modo; izquierda cambia el color; derecha cambia
-  la profundidad de CPU entre 1 y 4; START/ENTER continúa.
-- Campeonato: izquierda/derecha elige un rival; fuego/espacio cambia su
-  expresión; START/ENTER confirma. Cada perfil usa su profundidad predefinida.
-- Tablero: las flechas mueven el cursor. Fuego/espacio selecciona la pieza,
-  después el destino y finalmente confirma. Verde indica jugada válida; rojo,
-  inválida. Al apuntar a otra pieza propia se cambia la selección. START/ENTER
-  abandona al menú. Se muestra `PENSANDO` durante el turno de CPU y
-  `REVISANDO` al comprobar el final de una partida.
-- Tras una partida del campeonato, START muestra los clasificados y START
-  avanza por las rondas restantes hasta la pantalla final, incluso si el
-  jugador ha sido eliminado. Una partida en tablas se vuelve a jugar.
+- Menu: up/down change the mode; left changes the color; right changes the
+  CPU depth between 1 and 4; START/ENTER continues.
+- Tournament: left/right choose a rival; fire/space changes their expression;
+  START/ENTER confirms. Each profile uses its preset depth.
+- Board: the arrow keys move the cursor. Fire/space selects the piece, then
+  the destination, and finally confirms. Green marks a legal move; red marks
+  an illegal one. Pointing at another own piece changes the selection.
+  START/ENTER returns to the menu. `THINKING` is shown during the CPU turn and
+  `CHECKING` while checking the end of a game.
+- After a tournament game, START shows the standings and START advances
+  through the remaining rounds up to the final screen, even if the player has
+  been eliminated. A drawn game is replayed.
 
-## Motor y límites
+## Engine and limits
 
-La CPU usa tablero 0x88, tablas posicionales, negamax con poda alfa-beta y
-búsqueda de quietud de hasta cuatro niveles adicionales. La búsqueda se reparte
-entre frames y el tablero visible permanece estable mientras piensa. Las
-profundidades altas pueden tardar **mucho**: en una prueba de escritorio, la
-posición inicial a profundidad 4 necesitó unos 2600 frames; en PS1 puede ser
-más lento. START permite abandonar la partida. No se garantiza ningún Elo.
-Las tablas posicionales y la pila están en memoria de la VM, por lo que esta
-versión no reproduce el presupuesto de 170 bytes propuesto para NES/GB.
+The CPU uses a 0x88 board, positional tables, negamax with alpha-beta pruning
+and quiescence search up to four additional levels. The search is spread
+across frames and the visible board stays stable while it thinks. Higher
+depths can take **a long time**: in a desktop test, the initial position at
+depth 4 needed about 2600 frames; on PS1 it can be slower. START abandons the
+game. No Elo rating is guaranteed. Positional tables and the stack live in VM
+memory, so this version does not match the 170-byte budget proposed for
+NES/GB.
 
-Se validan jaque, mate, ahogado, enroque y captura al paso. La promoción es
-automática a dama, como en el código original. Se detectan tres repeticiones
-comparando la posición completa, incluidos turno, derechos de enroque y captura
-al paso legal. También se reconocen los casos comunes de material insuficiente
-(reyes solos, un único alfil/caballo o solo alfiles de un mismo color); otras
-posiciones muertas poco comunes no se analizan. Las tablas por 50 jugadas y
-repetición se aplican automáticamente, sin exigir reclamación. El límite de
-quietud puede afectar la evaluación de posiciones tácticas extremas.
+Check, mate, stalemate, castling and en passant are validated. Promotion is
+automatic to queen, as in the original code. Threefold repetition is detected
+by comparing the full position, including turn, castling rights and legal en
+passant capture. Common insufficient-material cases are also recognized
+(bare kings, a single bishop/knight or only same-colored bishops); other rare
+dead positions are not analyzed. The 50-move and repetition draws are applied
+automatically without requiring a claim. The quiescence limit can affect the
+evaluation of extreme tactical positions.
 
-Las exportaciones nativas AOT de PS1 y Dreamcast se compilan con sus SDK; las
-pruebas host verifican reglas y búsqueda. En nullDC se ven el menú y el tablero
-inicial de ajedrez, y `platform8bitcolor` llega al juego con HUD y terreno. La
-partida completa de ajedrez no se ha validado en hardware; PS1 tampoco se ha
-probado en DuckStation ni en una consola física. Ambos ports siguen siendo
-experimentales.
+The PS1 and Dreamcast native AOT exports are compiled with their SDKs; host
+tests verify rules and search. In nullDC the menu and the initial chess board
+are visible, and `platform8bitcolor` reaches the game with HUD and terrain.
+The complete chess game has not been validated on hardware; PS1 has not been
+tested in DuckStation or on a physical console either. Both ports remain
+experimental.
 
-## Compilar
+## Building
 
-Desde la raíz del proyecto, en Windows:
+From the project root, on Windows:
 
 ```powershell
 python tools/chess/build_desktop.py
 .\build\chess-prototype.exe
 ```
 
-El script reconstruye el compilador y la VM en `build`, sin reemplazar los
-binarios originales de la raíz, empaqueta los recursos y copia `raylib.dll`
-junto al ejecutable. Para PS1, después de construir el compilador de escritorio:
+The script rebuilds the compiler and the VM in `build` without replacing the
+original binaries at the root, packages the resources and copies `raylib.dll`
+next to the executable. For PS1, after building the desktop compiler:
 
 ```powershell
 .\build\macoc-expanded.exe --port ps1 examples\hard\chess\main.maco build\chess-prototype-ps1.cue
 ```
 
-Distribuir juntos el `.cue` y su `.bin`. Los generadores y el motor C de
-referencia para las pruebas están en `tools/chess`, fuera del directorio del
-juego; no se enlazan al juego. Los scripts de ese directorio regeneran los
-recursos, perfiles, trabajadores y tablas posicionales. Los identificadores de
-sprites están en `constants.maco`; las piezas, retratos y citas usan rangos
-contiguos, por lo que cambiar sus valores requiere conservar esa distribución.
+Distribute the `.cue` and its `.bin` together. The generators and the C
+reference engine for the tests are in `tools/chess`, outside the game
+directory; they are not linked into the game. The scripts in that directory
+regenerate resources, profiles, workers and positional tables. Sprite IDs are
+in `constants.maco`; pieces, portraits and quotes use contiguous ranges, so
+changing their values requires keeping that layout.
 
-## Pruebas
+## Tests
 
 ```powershell
 .\build\macoc-expanded.exe tools\test_chess_rules.maco build\test-chess-rules.pcode
@@ -89,7 +89,7 @@ contiguos, por lo que cambiar sus valores requiere conservar esa distribución.
 .\build\test-chess-search.exe .\build\test-chess-search.pcode
 ```
 
-Para ejercitar el P-code de PS1 en el host, sin emular gráficos ni hardware:
+To exercise the PS1 P-code on the host, without emulating graphics or hardware:
 
 ```powershell
 .\build\macoc-expanded.exe --port ps1 examples\hard\chess\main.maco build\chess-ps1-test.pcode
@@ -99,8 +99,8 @@ Para ejercitar el P-code de PS1 en el host, sin emular gráficos ni hardware:
 .\build\test-chess-ps1vm.exe .\build\chess-ps1-test.pcode tournament
 ```
 
-Las pruebas comparan movimientos MACO con el motor C de referencia en once
-posiciones, cubren finales, repeticiones, tácticas y restauración del tablero.
-También se ejercitan los modos de partida y el cuadro del campeonato con
-`tools/test_maco_arrays.c`. No sustituyen una prueba de juego integral. La
-extensión de lenguaje está documentada en `src/compiler/LANGUAGE_EXTENSIONS.md`.
+The tests compare MACO moves with the C reference engine in eleven positions,
+covering endgames, repetitions, tactics and board restoration. They also
+exercise game modes and the tournament bracket with `tools/test_maco_arrays.c`.
+They do not replace a full play-through test. The language extension is
+documented in `src/compiler/LANGUAGE_EXTENSIONS.md`.

@@ -545,6 +545,89 @@ class VmuBuild(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('.vms', result.stderr)
 
+    def test_sprite_showcase_builds_with_random_properties(self):
+        """The sprite gallery uses x = random(min, max) in a VMU entity."""
+        import build_vmu as vmu
+        source = ROOT / 'examples/beginner/sprite_showcase/main.maco'
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as temporary:
+            out = Path(temporary) / 'showcase.vms'
+            result = subprocess.run([str(COMPILER), '--port', 'vmu', str(source), str(out)],
+                                    cwd=ROOT, capture_output=True, text=True, errors='replace')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertLessEqual(vmu.validate_vms(out.read_bytes()), 128)
+            ram = int(re.search(r'RAM (\d+) of 256', result.stdout).group(1))
+            self.assertLessEqual(ram, 256)
+
+    def test_random_properties_match_the_vm_sequence(self):
+        """Seed, xorshift state, narrow/wide ranges and reversed bounds agree with the VM."""
+        import build_vmu as vmu
+        import vmu_sim_run
+
+        def s16(value):
+            value &= 0xFFFF
+            return value - 0x10000 if value & 0x8000 else value
+
+        def advance(state):
+            state = (state ^ (state << 7)) & 0xFFFF
+            state = (state ^ (state >> 9)) & 0xFFFF
+            return (state ^ (state << 8)) & 0xFFFF
+
+        def random_range(state, low, high):
+            low, high = s16(low), s16(high)
+            if high <= low:
+                return state, low
+            state = advance(state)
+            span = (high - low + 1) & 0xFFFF
+            if span & ((span - 1) & 0xFFFF) == 0:
+                offset = state & ((span - 1) & 0xFFFF)
+            else:
+                offset = state % span
+            return state, s16(low + offset)
+
+        state = (0x79F5 ^ ((1234 * 0x9E37) & 0xFFFF)) & 0xFFFF
+        self.assertNotEqual(state, 0)
+        calls = ((-1000, 1000), (-3, 3), (5, 5), (300, 100), (1, 4), (0, 1))
+        for _ in range(3):
+            expected = []
+            for low, high in calls:
+                state, value = random_range(state, low, high)
+                expected.append(value)
+        source = '''ENTITY E {
+    ON_UPDATE {
+        x = random(-1000, 1000);
+        y = random(-3, 3);
+        v0 = random(5, 5);
+        v1 = random(300, 100);
+        graph = random(1, 4);
+        flip = random(0, 1);
+    }
+}
+WORLD {
+    seed_random(1234);
+    spawn(E, 0, 0);
+}
+'''
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as temporary:
+            temp = Path(temporary)
+            (temp / 'main.maco').write_text(source, encoding='ascii')
+            pcode = temp / 'g.pcode'
+            result = subprocess.run([str(COMPILER), '--port', 'vmu', str(temp / 'main.maco'), str(pcode)],
+                                    cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            data, info = vmu.build(pcode.read_bytes(), temp / 'main.maco', temp / 'g.vms')
+            labels = info['labels']
+            cpu, _, _ = vmu_sim_run.run(data, labels, 3)
+            ram = cpu.ram[(cpu.sfr[1] >> 1) & 1]
+            random_state = ram[labels['rnd_lo']] | (ram[labels['rnd_hi']] << 8)
+            self.assertEqual(random_state, state)
+            base = labels['ent_base']
+            got = [s16(ram[base] | (ram[base + 1] << 8)),
+                   s16(ram[base + 2] | (ram[base + 3] << 8)),
+                   s16(ram[base + 4] | (ram[base + 5] << 8)),
+                   s16(ram[base + 6] | (ram[base + 7] << 8)),
+                   ram[base + 8] & 0x7F, ram[base + 8] >> 7]
+            self.assertEqual(got, expected)
+
     def test_simulated_frames_render_and_fit_the_tick(self):
         """Run the games on the host LC86K simulator: pixels on the LCD and work under 10 ms."""
         import build_vmu as vmu

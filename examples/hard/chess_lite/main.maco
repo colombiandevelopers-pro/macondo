@@ -92,6 +92,12 @@ ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_tms.json";
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_c64.json";
 #elif MACONDO_WSWAN
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_wswan.json";
+#elif MACONDO_GBA
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_gba.json";
+#elif MACONDO_GENESIS || MACONDO_SEGACD
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_genesis.json";
+#elif MACONDO_PCE
+ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_pce.json";
 #else
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map.json";
 #endif

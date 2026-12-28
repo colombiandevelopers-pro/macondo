@@ -1,6 +1,6 @@
 # Colombia Slider (`examples/hard/colombia_slider`)
 
-Juego original de puzle deslizante (**Slider / 15-Puzzle**) con **10 niveles** basados en paisajes icónicos de **Colombia** ilustrados en **pixel-art estilo anime con paleta unificada de 13 colores**. Escrito íntegramente en `.maco` nativo para **Macondo Game Engine** (compilación AOT sin VM ni P-code en ROM) y compilable para **Escritorio**, **Super Nintendo (`snes`)**, **Game Boy (`gb`)** y **Neo Geo Pocket Color (`ngpc`)**.
+Juego original de puzle deslizante (**Slider / 15-Puzzle**) con **10 niveles** basados en paisajes icónicos de **Colombia** ilustrados en **pixel-art estilo anime con paleta unificada de 13 colores**. Escrito íntegramente en `.maco` nativo para **Macondo Game Engine** (compilación AOT sin VM ni P-code en ROM) y compilable para **Escritorio**, **Super Nintendo (`snes`)**, **Game Boy (`gb`)**, **Neo Geo Pocket Color (`ngpc`)**, **GameCube (`gamecube`)** y **MS-DOS (`msdos`)**.
 
 ## Controles
 
@@ -40,13 +40,14 @@ Todos los tableros iniciales (`3x3` y `4x4`) están generados mediante pasos vá
   - `SlidingPiece` (1 entidad: animación de deslizamiento de 4 frames antes de fijar la ficha)
   - `SparkleFX` (2 entidades: destellos orbitales en la revelación limpia y la galería final)
 - **Arreglos estáticos:**
-  - En GB y NGPC: `board[16]` + `goal_board[16]` + `best_moves[10]` = **42 celdas** (`≤ 64` máximo de 8-bit).
-  - En SNES: añade tablas empaquetadas de tiles de 14 bits (`snes_lvl4[320]` + `snes_lvl3[180]` = 500 celdas; total **542 ≤ 4096**).
+  - En GB y NGPC: `board[16]` + `goal_board[16]` + `best_moves[10]` + `shown_board[16]` = **58 celdas** (`≤ 64` máximo de 8-bit).
+  - En SNES: añade tablas empaquetadas de tiles de 14 bits (`snes_lvl4[320]` + `snes_lvl3[180]` = 500 celdas; total **558 ≤ 4096**).
 - **Renderizado adaptado por `#if`:**
   - **Escritorio (`320x240`):** Lienzo completo de **`192x192` px** (`OFFSET_X = 32, OFFSET_Y = 32`, `48x48` en `4x4` y `64x64` en `3x3`) mediante `map_create`/`map_set` sobre el atlas unificado `desktop_tiles.png` (13 colores anime).
   - **Super Nintendo (`256x224`):** Marco de galería de **`192x192` px** en BG1 (`assets/maps/frame_snes.json`, `snes_unscaled`) con puzle continuo de sprites OAM `16x16` (`128x128` en `4x4` = 60 sprites, `96x96` en `3x3` = 32 sprites, muy por debajo del límite hardware de 128 OAM y 96 assets totales de `macoc`). `assets/snes/lvl_01..10.png` también exporta los 10 paisajes completos a `192x192` cuantizados por bloques `16x16` a máximo 4 colores/bloque.
   - **Game Boy (`160x144`):** Lienzo de **`128x128` px** alineado a la banda fija de HUD de 16 px (`OFFSET_X = 16`, mundo `OFFSET_Y = 112` → pantalla `y = 16..144`), usando parcheo `map_set` de 64 celdas exactas y tileset 2bpp monocromático DMG con dithering ordenado Bayer `4x4` (130 tiles `8x8` únicos de fondo; total VRAM `≤ 225/256`).
   - **Neo Geo Pocket Color (`160x152`):** Lienzo de **`128x128` px** (`OFFSET_X = 16`, mundo `OFFSET_Y = 112` → pantalla `y = 24..152`), tileset 2bpp color (`60` metatiles, `192` tiles `8x8` únicos `<< 512` Character RAM) y máximo 4 sprites simultáneos (`≤ 8`).
+  - **GameCube y MS-DOS (`320x240`):** Usan la misma vista 1:1 de sprites `16x16` que PS1 (`128x128` en `4x4` = 60 sprites, `96x96` en `3x3` = 32 sprites) con el marco de galería de 160x160 (`frame_ps1.json`, anillo en columnas 5..14 y filas 2..11) y `frame_tiles.png`. El HUD y los prompts se derivan de `examples/common/responsive_ui.maco` (`MACO_UI_*`): en `320x240` (modo *roomy*, sin compactar) las filas de texto quedan en `y = 0, 16, 32`, el tablero `4x4` en `x = 96, y = 48` (`3x3` en `x = 112, y = 64`, centrado con 16 px de margen) y el prompt inferior en `y = 232`, sin solapes con el marco. El test `tools/test_responsive_ui.py` valida estas posiciones y el mapa para ambos puertos.
 - **Audio chiptune (`.m8t`):** `slide.m8t` (deslizamiento seco), `bump.m8t` (bloqueo), `win.m8t` (fanfarria) y `bgm_colombia.m8t` (loop andino). En SNES/escritorio suenan los cuatro archivos; en GB/NGPC el runtime nativo de un canal SFX reproduce `slide.m8t` y la melodía `bgm_colombia.m8t`.
 
 ## Estructura del proyecto
@@ -86,4 +87,10 @@ python examples/hard/colombia_slider/tools/generate_colombia_slider_assets.py
 
 # Neo Geo Pocket Color (NGPC)
 .\macoc.exe --port ngpc examples/hard/colombia_slider/main.maco build/exports/colombia_slider.ngc
+
+# GameCube (DOL con devkitPPC + libogc)
+.\macoc.exe --port gamecube examples/hard/colombia_slider/main.maco build/exports/colombia_slider_gc.dol
+
+# MS-DOS (EXE DJGPP + Allegro 4; genera también msdos.mac junto al ejecutable)
+.\macoc.exe --port msdos examples/hard/colombia_slider/main.maco build/exports/colombia_slider_dos.exe
 ```

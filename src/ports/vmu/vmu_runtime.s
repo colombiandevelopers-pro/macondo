@@ -204,6 +204,172 @@ mul16:
         st      ta_lo
         ret
 
+; -------------------------------------------------------------- random
+; 16-bit xorshift (7, 9, 8), same sequence as the desktop VM / native runtime.
+random_next:
+        ld      rnd_lo
+        ror
+        and     #$7f
+        st      t0
+        ld      rnd_hi
+        and     #1
+        ror
+        or      t0
+        st      t1
+        ld      rnd_lo
+        and     #1
+        rol
+        rol
+        rol
+        rol
+        rol
+        rol
+        rol
+        xor     rnd_lo
+        st      rnd_lo
+        ld      rnd_hi
+        xor     t1
+        st      rnd_hi
+        ld      rnd_hi
+        ror
+        and     #$7f
+        xor     rnd_lo
+        st      rnd_lo
+        ld      rnd_hi
+        xor     rnd_lo
+        st      rnd_hi
+        ret
+
+; ta = low, tb = high -> ta = random value in [low, high]
+random_range:
+        ; high <= low (signed): return low without advancing the state
+        ld      tb_hi
+        xor     #$80
+        st      t7
+        ld      ta_lo
+        sub     tb_lo
+        ld      ta_hi
+        xor     #$80
+        subc    t7
+        bn      psw,7,rr_ret
+        callf   random_next
+        ; span = high - low + 1
+        ld      tb_lo
+        sub     ta_lo
+        st      t2
+        ld      tb_hi
+        subc    ta_hi
+        st      t3
+        ld      t2
+        add     #1
+        st      t2
+        ld      t3
+        addc    #0
+        st      t3
+        ; span == 0 means the full signed range: low + state
+        ld      t2
+        or      t3
+        bnz     rr_nonzero
+        ld      ta_lo
+        add     rnd_lo
+        st      t4
+        ld      ta_hi
+        addc    rnd_hi
+        st      ta_hi
+        ld      t4
+        st      ta_lo
+        ret
+rr_nonzero:
+        ; span <= 255: one hardware 16 / 8 division gives the remainder
+        ld      t3
+        bnz     rr_wide
+        ld      t2
+        st      b
+        ld      rnd_lo
+        st      c
+        ld      rnd_hi
+        div
+        ld      b
+        add     ta_lo
+        st      t4
+        ld      ta_hi
+        addc    #0
+        st      ta_hi
+        ld      t4
+        st      ta_lo
+        ret
+rr_wide:
+        ; 16-bit restoring division: state % span -> t4:t5 (work on a copy
+        ; of the state in tb so the generated sequence is not disturbed)
+        ld      rnd_lo
+        st      tb_lo
+        ld      rnd_hi
+        st      tb_hi
+        mov     #0,t4
+        mov     #0,t5
+        mov     #16,t6
+rr_wide_loop:
+        ld      tb_lo
+        add     tb_lo
+        st      tb_lo
+        ld      tb_hi
+        addc    tb_hi
+        st      tb_hi
+        ld      t4
+        rolc
+        st      t4
+        ld      t5
+        rolc
+        st      t5
+        bp      psw,7,rr_wide_sub
+        ld      t4
+        sub     t2
+        st      t0
+        ld      t5
+        subc    t3
+        bp      psw,7,rr_wide_next
+        st      t5
+        ld      t0
+        st      t4
+        br      rr_wide_next
+rr_wide_sub:
+        ld      t4
+        sub     t2
+        st      t4
+        ld      t5
+        subc    t3
+        st      t5
+rr_wide_next:
+        dbnz    t6,rr_wide_loop
+        ld      ta_lo
+        add     t4
+        st      t0
+        ld      ta_hi
+        addc    t5
+        st      ta_hi
+        ld      t0
+        st      ta_lo
+rr_ret:
+        ret
+
+; ta = value: mix into the PRNG (state ^= value * $9E37, never zero)
+random_seed:
+        mov     #$37,tb_lo
+        mov     #$9e,tb_hi
+        callf   mul16
+        ld      ta_lo
+        xor     rnd_lo
+        st      rnd_lo
+        ld      ta_hi
+        xor     rnd_hi
+        st      rnd_hi
+        ld      rnd_lo
+        or      rnd_hi
+        bnz     rs_ret
+        mov     #1,rnd_lo
+rs_ret:
+        ret
+
 ; ------------------------------------------------------- self / dispatch
 ; ACC = slot: run the update (or create) event of that entity
 run_update:

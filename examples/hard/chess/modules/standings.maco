@@ -1,7 +1,7 @@
 // Generated from the roster; included inside Menu.ON_UPDATE.
 if (screen == 5) {
-    draw_text("CLASIFICADOS", (MACO_UI_W - 12 * CHESS_CHAR_W) / 2, CHESS_STAND_TITLE_Y);
-    draw_text("START: CONTINUAR", (MACO_UI_W - 16 * CHESS_CHAR_W) / 2, CHESS_PROMPT_Y);
+    draw_text("STANDINGS", (MACO_UI_W - 9 * CHESS_CHAR_W) / 2, CHESS_STAND_TITLE_Y);
+    draw_text("START: CONTINUE", (MACO_UI_W - 15 * CHESS_CHAR_W) / 2, CHESS_PROMPT_Y);
         if (bracket[0] == 0) {
             draw_text("ANA ROJAS", (MACO_UI_W - 9 * CHESS_CHAR_W) / 2, CHESS_STAND_Y0);
         }
@@ -33,7 +33,7 @@ if (screen == 5) {
             draw_text("ANDRES PAZ", (MACO_UI_W - 10 * CHESS_CHAR_W) / 2, CHESS_STAND_Y0);
         }
         if (bracket[0] == 10) {
-            draw_text("JUGADOR", (MACO_UI_W - 7 * CHESS_CHAR_W) / 2, CHESS_STAND_Y0);
+            draw_text("PLAYER", (MACO_UI_W - 6 * CHESS_CHAR_W) / 2, CHESS_STAND_Y0);
         }
     if (bracket[8] < 3) {
         if (bracket[1] == 0) {
@@ -67,7 +67,7 @@ if (screen == 5) {
             draw_text("ANDRES PAZ", (MACO_UI_W - 10 * CHESS_CHAR_W) / 2, CHESS_STAND_Y1);
         }
         if (bracket[1] == 10) {
-            draw_text("JUGADOR", (MACO_UI_W - 7 * CHESS_CHAR_W) / 2, CHESS_STAND_Y1);
+            draw_text("PLAYER", (MACO_UI_W - 6 * CHESS_CHAR_W) / 2, CHESS_STAND_Y1);
         }
     }
     if (bracket[8] == 1) {
@@ -102,7 +102,7 @@ if (screen == 5) {
             draw_text("ANDRES PAZ", (MACO_UI_W - 10 * CHESS_CHAR_W) / 2, CHESS_STAND_Y2);
         }
         if (bracket[2] == 10) {
-            draw_text("JUGADOR", (MACO_UI_W - 7 * CHESS_CHAR_W) / 2, CHESS_STAND_Y2);
+            draw_text("PLAYER", (MACO_UI_W - 6 * CHESS_CHAR_W) / 2, CHESS_STAND_Y2);
         }
         if (bracket[3] == 0) {
             draw_text("ANA ROJAS", (MACO_UI_W - 9 * CHESS_CHAR_W) / 2, CHESS_STAND_Y3);
@@ -135,7 +135,7 @@ if (screen == 5) {
             draw_text("ANDRES PAZ", (MACO_UI_W - 10 * CHESS_CHAR_W) / 2, CHESS_STAND_Y3);
         }
         if (bracket[3] == 10) {
-            draw_text("JUGADOR", (MACO_UI_W - 7 * CHESS_CHAR_W) / 2, CHESS_STAND_Y3);
+            draw_text("PLAYER", (MACO_UI_W - 6 * CHESS_CHAR_W) / 2, CHESS_STAND_Y3);
         }
     }
 }

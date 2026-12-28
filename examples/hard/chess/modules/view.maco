@@ -28,6 +28,13 @@ FUNCTION draw_chess() {
             if (ai_state[0] == 1) {
                 view_piece = think_board[view_square];
             }
+#if !CHESS_FULL_ART
+            if (((view_row + view_col) & 1) == 0) {
+                draw_sprite(CHESS_SQUARE_LIGHT, CHESS_BOARD_X + view_col * CHESS_CELL, CHESS_BOARD_Y + view_row * CHESS_CELL);
+            } else {
+                draw_sprite(CHESS_SQUARE_DARK, CHESS_BOARD_X + view_col * CHESS_CELL, CHESS_BOARD_Y + view_row * CHESS_CELL);
+            }
+#endif
             if (view_piece > 0) {
                 view_graph = (CHESS_WHITE_PAWN - 1) + view_piece;
                 draw_sprite(view_graph, CHESS_BOARD_X + view_col * CHESS_CELL, CHESS_BOARD_Y + view_row * CHESS_CELL);
@@ -66,12 +73,16 @@ ENTITY Adjudicator {
     }
 }
 
-// Keep only the active 320x240 background resident on PS1.
+// Keep only the active background resident on PS1.  On the native 320x240
+// view the baked full-frame art is selected; every other viewport tiles the
+// small seamless background sprite across the real screen size.
 ENTITY ChessBackground {
     ON_CREATE {
         v0 = -1;
+        v1 = 0;
     }
     ON_UPDATE {
+#if CHESS_FULL_ART
         if (v0 != screen) {
             unload_resource(sprite, CHESS_BG_MENU);
             unload_resource(sprite, CHESS_BG_PROFILES);
@@ -113,6 +124,71 @@ ENTITY ChessBackground {
             }
             v0 = screen;
         }
+#else
+        if (v0 != screen) {
+            unload_resource(sprite, CHESS_BG_MENU);
+            unload_resource(sprite, CHESS_BG_BOARD);
+            unload_resource(sprite, CHESS_BG_STANDINGS);
+            unload_resource(sprite, CHESS_BG_VICTORY);
+            v1 = CHESS_BG_MENU;
+            if ((screen == 0) | (screen == 1) | (screen == 2) | (screen == 7)) {
+                load_resource(sprite, CHESS_BG_MENU);
+                v1 = CHESS_BG_MENU;
+#if MACO_SCROLL
+                start_scroll(sprite, CHESS_BG_MENU, 0, 0);
+#endif
+            }
+            if (screen == 3) {
+                load_resource(sprite, CHESS_BG_BOARD);
+                v1 = CHESS_BG_BOARD;
+#if MACO_SCROLL
+                start_scroll(sprite, CHESS_BG_BOARD, 0, 0);
+#endif
+            }
+            if ((screen == 4) & (game_result != 1)) {
+                load_resource(sprite, CHESS_BG_STANDINGS);
+                v1 = CHESS_BG_STANDINGS;
+#if MACO_SCROLL
+                start_scroll(sprite, CHESS_BG_STANDINGS, 0, 0);
+#endif
+            }
+            if ((screen == 4) & (game_result == 1)) {
+                load_resource(sprite, CHESS_BG_VICTORY);
+                v1 = CHESS_BG_VICTORY;
+#if MACO_SCROLL
+                start_scroll(sprite, CHESS_BG_VICTORY, 0, 0);
+#endif
+            }
+            if (screen == 5) {
+                load_resource(sprite, CHESS_BG_STANDINGS);
+                v1 = CHESS_BG_STANDINGS;
+#if MACO_SCROLL
+                start_scroll(sprite, CHESS_BG_STANDINGS, 0, 0);
+#endif
+            }
+            if (screen == 6) {
+                load_resource(sprite, CHESS_BG_VICTORY);
+                v1 = CHESS_BG_VICTORY;
+#if MACO_SCROLL
+                start_scroll(sprite, CHESS_BG_VICTORY, 0, 0);
+#endif
+            }
+            v0 = screen;
+        }
+#if !MACO_SCROLL
+        if (v1 > 0) {
+            view_col = 32;
+            while (view_col < MACO_UI_W + 32) {
+                view_row = 32;
+                while (view_row < MACO_UI_H + 32) {
+                    draw_sprite(v1, view_col, view_row);
+                    view_row += 64;
+                }
+                view_col += 64;
+            }
+        }
+#endif
+#endif
     }
 }
 

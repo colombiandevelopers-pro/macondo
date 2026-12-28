@@ -2,10 +2,12 @@
 
 """Automatic MMC3 code-banked NES build used as the last export fallback.
 
-Constants and resident helpers stay in R6 bank 0; generated AOT events are
-packed into R7 banks and dispatched through generated thunks. Script functions
-stay in the fixed PRG window so an event running from any bank can call them
-directly with the normal cc65 calling convention.
+Constants and resident helpers stay in the R6 bank 0 or fixed PRG windows;
+generated AOT events are packed into R7 banks and dispatched through generated
+thunks. Script functions stay in the fixed PRG window so an event running from
+any bank can call them directly with the normal cc65 calling convention.
+Resident helpers are emitted in their own segments so the linker planner can
+move a subset into fixed PRG whenever both windows compete for room.
 """
 import os
 import re
@@ -21,6 +23,21 @@ from nes_mmc3_thunks import EventThunk, emit_event_thunks
 BANK = 8192
 MAX_BANKS = 64  # MMC3 PRG bank registers cover 512 KiB.
 CAPS = {'text', 'tilemap', 'audio', 'fade', 'random'}
+HELPER_PREFIX = 'NESHELP_'
+
+
+def _helper_segments(sizes):
+    return sorted(name for name, size in sizes.items()
+                  if name.startswith(HELPER_PREFIX) and size > 0)
+
+
+def _helper_subsets(helper_segments, sizes):
+    items = [(sizes[name], name) for name in helper_segments]
+    subsets = []
+    for mask in range(1, 1 << len(items)):
+        chosen = tuple(name for bit, (_, name) in enumerate(items) if mask & (1 << bit))
+        subsets.append((sum(sizes[name] for name in chosen), chosen))
+    return [names for _, names in sorted(subsets, key=lambda item: (item[0], item[1]))]
 
 
 def _tool(directory, name, host):
@@ -84,7 +101,9 @@ def _pack(segments):
     return banks, placement
 
 
-def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
+def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None,
+                 helper_segments=(), fixed_helpers=()):
+    fixed_helpers = set(fixed_helpers)
     lines = [
         '# Generated MMC3 code-banked linker configuration.',
         'SYMBOLS {', '    __STACKSIZE__: type = weak, value = $0080;',
@@ -117,6 +136,12 @@ def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None):
         '    GAMEDATA: load = GAME, type = ro, optional = yes, define = yes;',
         '    GAMECODE: load = GAME, type = ro, optional = yes, define = yes;',
     ]
+    # Resident helpers can be placed in either the switchable R6 window
+    # ($8000-$9FFF) or the fixed window ($C000-$FFFF). The exporter tries
+    # subsets of them when both windows compete for room.
+    for name in sorted(helper_segments):
+        area = 'FIXED' if name in fixed_helpers else 'GAME'
+        lines.append(f'    {name}: load = {area}, type = ro, optional = yes;')
     if gfx_bank is not None:
         lines.append(f'    BANKGFX: load = R7_{gfx_bank}, type = ro, optional = yes, define = yes;')
     if map_bank is not None:
@@ -183,7 +208,7 @@ def _assemble_neslib(folder, neslib, assembler, env, cwd):
 
 
 def _validate(image, map_text, total_banks, placement, sizes, gfx_bank=None,
-              map_bank=None, level_count=0):
+              map_bank=None, level_count=0, helper_segments=(), fixed_helpers=()):
     if len(image) != 16 + total_banks * BANK:
         raise ValueError('NES code banking: PRG image length does not match its header')
     header = bytes((0x4e, 0x45, 0x53, 0x1a, total_banks // 2, 0, 0x41, 0, 1, 0, 0, 0, 0, 0, 0, 0))
@@ -208,6 +233,21 @@ def _validate(image, map_text, total_banks, placement, sizes, gfx_bank=None,
         start, size = areas[name]
         if size and start < 0xc000:
             raise ValueError(f'NES code banking: {name} is not in fixed PRG')
+    fixed_helpers = set(fixed_helpers)
+    fixed_helper_bytes = 0
+    game_helper_bytes = 0
+    for name in helper_segments:
+        if name not in areas:
+            continue
+        start, size = areas[name]
+        if name in fixed_helpers:
+            if size and (start < 0xc000 or start + size > 0xffc0):
+                raise ValueError(f'NES code banking: {name} is outside fixed PRG')
+            fixed_helper_bytes += size
+        else:
+            if size and (start < 0x8000 or start + size > 0xa000):
+                raise ValueError(f'NES code banking: {name} is outside R6 bank 0')
+            game_helper_bytes += size
     nmi = int.from_bytes(image[-6:-4], 'little')
     reset = int.from_bytes(image[-4:-2], 'little')
     irq = int.from_bytes(image[-2:], 'little')
@@ -216,9 +256,9 @@ def _validate(image, map_text, total_banks, placement, sizes, gfx_bank=None,
     fixed_start, fixed_size = areas['STARTUP']
     layout = {'format': 'MMC3 code-banked', 'mapper': 4, 'prg_capacity': total_banks * BANK,
               'event_banks': max((bank for bank, _ in placement.values()), default=0),
-              'fixed_bytes': areas['CODE'][1] + fixed_size,
+              'fixed_bytes': areas['CODE'][1] + fixed_size + fixed_helper_bytes,
               'fixed_capacity': 0x3fc0,
-              'game_bytes': sum(areas.get(name, (0, 0))[1] for name in ('GAMECODE', 'GAMEDATA')),
+              'game_bytes': sum(areas.get(name, (0, 0))[1] for name in ('GAMECODE', 'GAMEDATA')) + game_helper_bytes,
               'game_capacity': BANK}
     if level_count:
         sprites = areas['NESSPR'][1]
@@ -463,7 +503,10 @@ def build_code_banked(config, source, pcode, staged, build_directory):
         if size != all_segments[name] or offset + size > BANK:
             raise ValueError(f'NES code banking: {name} changed size after bank assignment')
     config_path = folder / 'game.cfg'
-    _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank)
+    helper_segments = _helper_segments(final_sizes)
+    fixed_helpers = ()
+    _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank,
+                 helper_segments, fixed_helpers)
     thunks = folder / 'thunks.s'
     thunks.write_text(emit_event_thunks(
         [EventThunk(f'maco_thunk_{event}', f'ev_{event}', placement[f'E_{event}'][0])
@@ -542,7 +585,10 @@ def build_code_banked(config, source, pcode, staged, build_directory):
         _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
              config.root, env, 'NES code banking: compact final assembly failed')
         final_sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
-        _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank)
+        helper_segments = _helper_segments(final_sizes)
+        fixed_helpers = ()
+        _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank,
+                     helper_segments, fixed_helpers)
         thunks.write_text(emit_event_thunks(
             [EventThunk(f'maco_thunk_{event}', f'ev_{event}', placement[f'E_{event}'][0])
              for event in events], segment='CODE'), encoding='ascii')
@@ -555,45 +601,41 @@ def build_code_banked(config, source, pcode, staged, build_directory):
             compact_message = str(compact_error)
             if 'GAME' not in compact_message and 'R6 bank 0' not in compact_message:
                 raise
-            print('NES code banking: GAME overflow with -Ors; retrying with maco_core helpers in FIXED.', flush=True)
-            spill_args = [*compact_args, '-DMACO_NES_GAMECODE_SPILL']
-            _run([*spill_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
-                 'NES code banking: spill C compilation failed')
-            _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
-                 config.root, env, 'NES code banking: spill assembly failed')
-            final_sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
-            all_segments = {name: final_sizes.get(name, 0) for name in all_segments}
-            banks, placement = _pack(all_segments)
-            if level_tilesets:
-                required = len(banks) + 2
-            else:
-                gfx_bank = len(banks) + 1
-                map_bank = len(banks) + 2
-                required = 1 + len(banks) + 2 + 2
-            total_banks = 8
-            while total_banks < required:
-                total_banks *= 2
-            if total_banks > MAX_BANKS:
-                raise ValueError('NES code banking: spill PRG exceeds 512 KiB') from compact_error
-            (folder / 'maco_config.h').write_text(
-                _config_header(translator, gfx_bank or 1, map_bank or 2, map_count, level_tilesets),
-                encoding='ascii')
-            _run([*spill_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
-                 'NES code banking: spill final C compilation failed')
-            _run([assembler, '-t', 'nes', '-o', folder / 'game.o', folder / 'game.s'],
-                 config.root, env, 'NES code banking: spill final assembly failed')
-            final_sizes = _segment_sizes(folder / 'game.o', od65, env, config.root)
-            _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank)
-            thunks.write_text(emit_event_thunks(
-                [EventThunk(f'maco_thunk_{event}', f'ev_{event}', placement[f'E_{event}'][0])
-                 for event in events], segment='CODE'), encoding='ascii')
-            _run([assembler, '-t', 'nes', '-o', folder / 'thunks.o', thunks], config.root, env,
-                 'NES code banking: spill thunk assembly failed')
-            _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
-                  *objects], config.root, env, 'NES code banking: spill link failed')
+            subsets = _helper_subsets(helper_segments, final_sizes)
+            if not subsets:
+                raise
+            print('NES code banking: GAME overflow with -Ors; trying runtime helpers in FIXED.',
+                  flush=True)
+            placed = False
+            last_error = compact_error
+            for fixed in subsets:
+                _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank,
+                             helper_segments, fixed)
+                try:
+                    _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path,
+                          '-o', image_path, *objects], config.root, env,
+                         'NES code banking: helper placement link failed')
+                    fixed_helpers = fixed
+                    placed = True
+                    break
+                except ValueError as placement_error:
+                    placement_message = str(placement_error)
+                    layout_overflow = (
+                        'GAME' in placement_message or 'R6 bank 0' in placement_message
+                        or 'FIXED' in placement_message or 'fixed window' in placement_message)
+                    if not layout_overflow:
+                        raise
+                    last_error = placement_error
+                    if 'FIXED' in placement_message or 'fixed window' in placement_message:
+                        # Subsets are ordered by size, so later ones only add
+                        # more bytes to the fixed window.
+                        break
+            if not placed:
+                raise last_error
     image = image_path.read_bytes()
     map_text = map_path.read_text(encoding='ascii', errors='replace')
     layout = _validate(image, map_text, total_banks, placement, final_sizes, gfx_bank,
-                       map_bank, map_count if level_tilesets else 0)
+                       map_bank, level_count=map_count if level_tilesets else 0,
+                       helper_segments=helper_segments, fixed_helpers=fixed_helpers)
     Path(staged).write_bytes(image)
     return layout

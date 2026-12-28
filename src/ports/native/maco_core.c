@@ -536,18 +536,41 @@ static uint8_t maco_patch_solid[MACO_MAP_PATCHES];
 static uint8_t maco_patch_event[MACO_MAP_PATCHES];
 #endif
 static uint8_t maco_patch_count;
+/* Small direct-mapped lookup cache: attribute generation revisits the same
+   metatiles repeatedly, while a linear scan of 64 patches is very costly on
+   6502-class CPUs. ci=0xFF caches a base-map miss until a new patch arrives. */
+#define MACO_PATCH_CACHE 16
+static uint8_t maco_patch_cx[MACO_PATCH_CACHE], maco_patch_cy[MACO_PATCH_CACHE];
+static uint8_t maco_patch_ci[MACO_PATCH_CACHE];
+static uint16_t maco_patch_mask;
 uint8_t maco_overlay_active = 1;
 
 static void maco_overlay_clear(void) {
     maco_patch_count = 0;
+    maco_patch_mask = 0;
     maco_overlay_active = 1;
 }
 
 static uint8_t maco_patch_find(uint8_t bx, uint8_t by) {
     uint8_t i, n = maco_patch_count;
+    uint8_t slot = (uint8_t)((bx + (by << 2) + by) & (MACO_PATCH_CACHE - 1));
+    uint16_t bit = (uint16_t)(1u << slot);
+    if ((maco_patch_mask & bit) &&
+        maco_patch_cx[slot] == bx && maco_patch_cy[slot] == by)
+        return maco_patch_ci[slot];
     for (i = 0; i < n; ++i) {
-        if (MACO_PATCH_X(i) == bx && MACO_PATCH_Y(i) == by) return i;
+#if MACO_MAP_COMPACT_PATCHES
+        if ((maco_patch_cell[i] & 0x03FFu) == (uint16_t)(((uint16_t)by << 6) | bx)) {
+#else
+        if (MACO_PATCH_X(i) == bx && MACO_PATCH_Y(i) == by) {
+#endif
+            maco_patch_cx[slot] = bx; maco_patch_cy[slot] = by;
+            maco_patch_ci[slot] = i; maco_patch_mask |= bit;
+            return i;
+        }
     }
+    maco_patch_cx[slot] = bx; maco_patch_cy[slot] = by;
+    maco_patch_ci[slot] = 0xFF; maco_patch_mask |= bit;
     return 0xFF;
 }
 
@@ -556,6 +579,7 @@ static uint8_t maco_patch_get(uint8_t bx, uint8_t by) {
     if (i != 0xFF) return i;
     if (maco_patch_count >= MACO_MAP_PATCHES) return 0xFF;
     i = maco_patch_count++;
+    maco_patch_mask = 0;
     MACO_PATCH_INIT(i, bx, by);
 #if MACO_ENABLE_MAP_SOLID_EDIT || MACO_ENABLE_MAP_SOLID
     maco_patch_solid[i] = 0xFF;
@@ -709,11 +733,14 @@ int16_t maco_map_solid_at(int16_t px, int16_t py) {
 }
 #endif
 
-#if defined(MACO_NES_MMC3) && !defined(MACO_NES_GAMECODE_SPILL)
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_CODE_BANKING)
 #pragma code-name(push, "GAMECODE")
 #endif
 #ifdef __CC65__
 #pragma static-locals(push, on)
+#endif
+#ifdef MACO_NES_CODE_BANKING
+#pragma code-name(push, "NESHELP_0")
 #endif
 #ifdef MACO_PLAT_WORLD_WIDTH
 #define MACO_WORLD_W() plat_world_width(maco_platform_level)
@@ -738,6 +765,10 @@ int16_t maco_clamp_y(int16_t y) {
     if (y > 240) return 240;
     return y;
 }
+#ifdef MACO_NES_CODE_BANKING
+#pragma code-name(pop)
+#pragma code-name(push, "NESHELP_1")
+#endif
 #ifdef __CC65__
 #pragma static-locals(pop)
 #endif
@@ -790,6 +821,10 @@ uint8_t maco_collision(uint8_t s, uint8_t type) {
 #ifdef __CC65__
 #pragma static-locals(pop)
 #endif
+#endif
+#ifdef MACO_NES_CODE_BANKING
+#pragma code-name(pop)
+#pragma code-name(push, "NESHELP_2")
 #endif
 
 #if MACO_ENABLE_DESTROY
@@ -886,6 +921,10 @@ void maco_resource_unloaded(uint8_t id, uint8_t type) {
     if (type == 9) maco_stop_video(id);
 }
 #endif
+#ifdef MACO_NES_CODE_BANKING
+#pragma code-name(pop)
+#pragma code-name(push, "NESHELP_3")
+#endif
 
 #if MACO_ENABLE_RANDOM
 int16_t maco_random_range(int16_t low, int16_t high) {
@@ -905,7 +944,10 @@ void maco_random_seed(int16_t value) {
     if (!random_state) random_state = 1;
 }
 #endif
-#if defined(MACO_NES_MMC3) && !defined(MACO_NES_GAMECODE_SPILL)
+#ifdef MACO_NES_CODE_BANKING
+#pragma code-name(pop)
+#endif
+#if defined(MACO_NES_MMC3) && !defined(MACO_NES_CODE_BANKING)
 #pragma code-name(pop)
 #endif
 

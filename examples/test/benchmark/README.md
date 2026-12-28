@@ -1,6 +1,6 @@
 # Macondo benchmark low-spec
 
-Escena interactiva de carga para comparar la VM del motor en escritorio, PS1, SNES y el port experimental de Genesis específico de este benchmark. La VM inicia 20 sprites de «tiles» reciclados, ocho actores animados y un controlador. Cada nivel añade ocho actores mientras `entities < limit`, donde `limit` es el límite de sprites de la plataforma (ver tabla). Los actores prueban posición `x`/`y`, cambio de `graph`, `flip` horizontal y estado `v0`/`v1`. También se utilizan un fondo BMP, un mapa Tiled, fuente, efecto WAV y música en bucle.
+Escena interactiva de carga para comparar la VM del motor en escritorio, PS1, SNES y el port experimental de Genesis específico de este benchmark. La VM inicia 20 sprites de «tiles» reciclados, ocho actores animados y un controlador. Cada nivel añade actores mientras `entities < limit`, donde `limit` es el límite de sprites de la plataforma (ver tabla); en escritorio se repiten 32 oleadas (256 actores) por frame para alcanzar el máximo de 32 767 entidades y más de 30 000 sprites en pocos segundos. Los actores prueban posición `x`/`y`, cambio de `graph`, `flip` horizontal y estado `v0`/`v1`. También se utilizan un fondo BMP, un mapa Tiled, fuente, efecto WAV y música en bucle.
 
 ## Ejecutar y compilar
 
@@ -25,7 +25,7 @@ Las imágenes generadas en este entorno están en `build/exports/benchmark-ps1/m
 
 ## Controles
 
-- **FIRE** mantenido (espacio/Z, PS1 Cross/Circle, SNES A/B, Genesis A/B/C): agrega ocho actores por frame hasta `limit`; al pulsar suena el efecto.
+- **FIRE** mantenido (espacio/Z, PS1 Cross/Circle, SNES A/B, Genesis A/B/C): agrega ocho actores por oleada y frame hasta `limit` (en escritorio se ejecutan 32 oleadas = 256 actores por frame para llegar a los 32 767 en pocos segundos); al pulsar suena el efecto.
 - **ENTER/START**: reinicia entidades, capa y nivel; la música continúa.
 - **Arriba**: cicla la capa `layer`: 0 sin mapa → 1 mapa Tiled finito → 2 mapa Tiled **infinito** (`start_scroll(tiled, MAP_BENCH, 2, 0)`) → 3 bitmap **infinito** (`start_scroll(sprite, SPR_BG, 1, 1)`).
 - **Abajo**: apaga mapa y scroll (`layer` = 0).
@@ -37,7 +37,7 @@ Las imágenes generadas en este entorno están en `build/exports/benchmark-ps1/m
 
 | Plataforma | Entidades VM | `limit` (sprites/frame) | Ruta de dibujo nativa |
 |---|---|---|---|
-| Escritorio | 4096 | 4096 (HAL: 16384) | atlas + lote de raylib o instancing GLSL 330 |
+| Escritorio | 32767 | 32767 (HAL: 32768) | atlas + lote de raylib o instancing GLSL 330 |
 | PS1 | 256 | 256 (HAL: 1024) | `SPRT` + `DR_TPAGE` (24 B) en lugar de `POLY_FT4` (40 B) si no hay escala ni espejo |
 | SNES | 64 | 64 (OAM: 128) | cola OAM con rotación cuando hay más de 17 objetos |
 | Genesis | 80 | 80 (SAT: 80) | frames precargados en VRAM; rotación cuando hay más de 20 |
@@ -50,7 +50,7 @@ Las imágenes generadas en este entorno están en `build/exports/benchmark-ps1/m
 - **culled**: sprites descartados por el culling de cámara (fuera de 320x240 con 32 px de margen) o por superar el límite del HAL.
 - **limit**: `sprite_limit()`, el mínimo entre el límite del HAL y el pool de entidades.
 - **mode** / **layer**: modo de render actual y capa de scroll seleccionada.
-- **level**: oleadas de ocho actores agregadas.
+- **level**: lotes de oleadas agregados (una oleada de 8 actores por frame en consolas; 32 oleadas = 256 actores por frame en escritorio).
 
 Anota FPS y los otros contadores tras estabilizar cada nivel durante varios segundos; repite con el mapa desactivado y activado. El límite de 50/60 Hz y la sincronización vertical impiden interpretar 50/60 FPS como capacidad máxima; un emulador puede no representar fielmente el hardware. No hay métricas de memoria ni tiempos de GPU/CPU individuales.
 

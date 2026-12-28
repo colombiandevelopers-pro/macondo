@@ -4,14 +4,52 @@
 #include "constants.maco"
 #include "modules/state.maco"
 
+#if CHESS_FULL_ART
 ASSET sprite CHESS_BG_MENU "examples/hard/chess/assets/menu.bmp";
 ASSET sprite CHESS_BG_PROFILES "examples/hard/chess/assets/profiles.bmp";
 ASSET sprite CHESS_BG_BOARD "examples/hard/chess/assets/board.bmp";
 ASSET sprite CHESS_BG_STANDINGS "examples/hard/chess/assets/standings.bmp";
 ASSET sprite CHESS_BG_VICTORY "examples/hard/chess/assets/victory.bmp";
 ASSET sprite CHESS_BG_GAMEOVER "examples/hard/chess/assets/gameover.bmp";
+#else
+// Seamless tiles for any viewport other than the baked 320x240 art.  Slots 2
+// and 57 are reused as board square sprites (CHESS_SQUARE_LIGHT/DARK).
+ASSET sprite CHESS_BG_MENU "examples/hard/chess/assets/tiles/menu.bmp";
+#if CHESS_CELL == 16
+ASSET sprite CHESS_BG_PROFILES "examples/hard/chess/assets/squares/light_16.bmp";
+#else
+ASSET sprite CHESS_BG_PROFILES "examples/hard/chess/assets/squares/light_24.bmp";
+#endif
+ASSET sprite CHESS_BG_BOARD "examples/hard/chess/assets/tiles/board.bmp";
+ASSET sprite CHESS_BG_STANDINGS "examples/hard/chess/assets/tiles/standings.bmp";
+ASSET sprite CHESS_BG_VICTORY "examples/hard/chess/assets/tiles/victory.bmp";
+#if CHESS_CELL == 16
+ASSET sprite CHESS_BG_GAMEOVER "examples/hard/chess/assets/squares/dark_16.bmp";
+#else
+ASSET sprite CHESS_BG_GAMEOVER "examples/hard/chess/assets/squares/dark_24.bmp";
+#endif
+#endif
 ASSET sprite CHESS_PORTRAIT_PLAYER_HAPPY "examples/hard/chess/assets/portrait_11_happy.bmp";
+ASSET sprite CHESS_PORTRAIT_PLAYER_NEUTRAL "examples/hard/chess/assets/portrait_11_neutral.bmp";
+ASSET sprite CHESS_PORTRAIT_PLAYER_SAD "examples/hard/chess/assets/portrait_11_sad.bmp";
 ASSET sprite CHESS_QUOTE_PLAYER "examples/hard/chess/assets/quote_11.bmp";
+#if CHESS_CELL == 16
+ASSET sprite CHESS_WHITE_PAWN "examples/hard/chess/assets/compact/white_1.bmp";
+ASSET sprite CHESS_WHITE_KNIGHT "examples/hard/chess/assets/compact/white_2.bmp";
+ASSET sprite CHESS_WHITE_BISHOP "examples/hard/chess/assets/compact/white_3.bmp";
+ASSET sprite CHESS_WHITE_ROOK "examples/hard/chess/assets/compact/white_4.bmp";
+ASSET sprite CHESS_WHITE_QUEEN "examples/hard/chess/assets/compact/white_5.bmp";
+ASSET sprite CHESS_WHITE_KING "examples/hard/chess/assets/compact/white_6.bmp";
+ASSET sprite CHESS_BLACK_PAWN "examples/hard/chess/assets/compact/black_1.bmp";
+ASSET sprite CHESS_BLACK_KNIGHT "examples/hard/chess/assets/compact/black_2.bmp";
+ASSET sprite CHESS_BLACK_BISHOP "examples/hard/chess/assets/compact/black_3.bmp";
+ASSET sprite CHESS_BLACK_ROOK "examples/hard/chess/assets/compact/black_4.bmp";
+ASSET sprite CHESS_BLACK_QUEEN "examples/hard/chess/assets/compact/black_5.bmp";
+ASSET sprite CHESS_BLACK_KING "examples/hard/chess/assets/compact/black_6.bmp";
+ASSET sprite CHESS_CURSOR "examples/hard/chess/assets/compact/cursor.bmp";
+ASSET sprite CHESS_MOVE_VALID "examples/hard/chess/assets/compact/valid.bmp";
+ASSET sprite CHESS_MOVE_INVALID "examples/hard/chess/assets/compact/invalid.bmp";
+#else
 ASSET sprite CHESS_WHITE_PAWN "examples/hard/chess/assets/white_1.bmp";
 ASSET sprite CHESS_WHITE_KNIGHT "examples/hard/chess/assets/white_2.bmp";
 ASSET sprite CHESS_WHITE_BISHOP "examples/hard/chess/assets/white_3.bmp";
@@ -27,6 +65,7 @@ ASSET sprite CHESS_BLACK_KING "examples/hard/chess/assets/black_6.bmp";
 ASSET sprite CHESS_CURSOR "examples/hard/chess/assets/cursor.bmp";
 ASSET sprite CHESS_MOVE_VALID "examples/hard/chess/assets/valid.bmp";
 ASSET sprite CHESS_MOVE_INVALID "examples/hard/chess/assets/invalid.bmp";
+#endif
 #include "modules/portraits_assets.maco"
 
 #include "modules/board.maco"
@@ -46,9 +85,11 @@ WORLD {
     call(init_pst);
     call(history_start);
     call(evaluate_chess);
+#if CHESS_FULL_ART
     draw_background(CHESS_BG_MENU);
+#endif
     spawn(Menu, 0, 0);
-    spawn(Portrait, CHESS_PORTRAIT_X, CHESS_PORTRAIT_Y);
+    spawn(Portrait, 0, 0);
     spawn(BoardView, 0, 0);
 #include "modules/workers.maco"
     spawn(CpuControl, 0, 0);

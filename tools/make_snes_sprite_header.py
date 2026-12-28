@@ -167,6 +167,24 @@ def write_indexed_4bpp_bmp(path: Path, pixels, palette):
     path.write_bytes(header + dib + color_table + image)
 
 
+def encode_tile_4bpp(tile):
+    """Encode an 8x8 list of palette indices (0..15) as a 32-byte SNES tile."""
+    data = bytearray(32)
+    for y in range(8):
+        planes = [0, 0, 0, 0]
+        for x in range(8):
+            value = tile[y][x] & 15
+            mask = 0x80 >> x
+            for bit in range(4):
+                if value & (1 << bit):
+                    planes[bit] |= mask
+        data[y * 2] = planes[0]
+        data[y * 2 + 1] = planes[1]
+        data[16 + y * 2] = planes[2]
+        data[16 + y * 2 + 1] = planes[3]
+    return bytes(data)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
@@ -178,7 +196,6 @@ def main():
     output_dir = args.output.resolve()
     work_dir = output_dir / "snes_sprite_gfx"
     work_dir.mkdir(parents=True, exist_ok=True)
-    gfx4snes = args.gfx4snes.resolve()
     sprites = []
     palette_colors = set()
     seen_paths = set()
@@ -190,7 +207,7 @@ def main():
             continue
         seen_paths.add(path)
         width, height, pixels = read_sprite_image(path)
-        if width != 16 or height != 16:
+        if (width, height) not in ((16, 16), (32, 32)):
             continue
         sprites.append((asset["id"], path, pixels))
         palette_colors.update(color for row in pixels for color in row)
@@ -202,9 +219,9 @@ def main():
 
     nontransparent = sorted(palette_colors - {TRANSPARENT_BGR})
     if len(nontransparent) > 15:
-        # SNES 4bpp OBJ tiles share one 16-entry palette (15 opaque colors plus
-        # transparency). Merge the least noticeable colors until the set fits,
-        # weighted by how many pixels use each color, then remap the sprites.
+        # SNES 4bpp OBJ tiles share one 16-entry palette (15 opaque colours plus
+        # transparency). Merge the least noticeable colours until the set fits,
+        # weighted by how many pixels use each colour, then remap the sprites.
         counts = {}
         for _sprite_id, _path, pixels in sprites:
             for row in pixels:
@@ -239,126 +256,102 @@ def main():
         nontransparent = palette_colors
     palette = [TRANSPARENT_BGR] + nontransparent
     palette.extend([(0, 0, 0)] * (16 - len(palette)))
+    palette_index = {color: index for index, color in enumerate(palette)}
+    palette_data = bytearray()
+    for blue, green, red in palette:
+        # SNES CGRAM little-endian BGR555
+        value = ((red >> 3) & 31) | (((green >> 3) & 31) << 5) | (((blue >> 3) & 31) << 10)
+        palette_data.extend((value & 0xFF, value >> 8))
 
+    def indexed_sprite(pixels):
+        indexed = []
+        for row in pixels:
+            indexed.append([0 if color == TRANSPARENT_BGR else palette_index[color] for color in row])
+        return indexed
+
+    # Platform solid tile support for tilemap examples (optional).
     tile_sources = [
         Path(asset["path"]) for asset in manifest["assets"]
         if asset["type"] in (3, 4) and Path(asset["path"]).suffix.lower() == ".png"
     ]
     tile_sources.sort(key=lambda path: path.name != "platform_tiles.png")
-    # No map means no platform tile. Do not require another example's tileset.
-    platform_tile = read_platform_tile(tile_sources[0]) if tile_sources else [[TRANSPARENT_BGR] * 16 for _ in range(16)]
-    palette_colors = palette[:16]
-    indexed_platform_tile = []
-    for row in platform_tile:
-        indexed_row = []
-        for color in row:
-            nearest = min(palette_colors, key=lambda candidate: sum((candidate[i] - color[i]) ** 2 for i in range(3)))
-            indexed_row.append(nearest)
-        indexed_platform_tile.append(indexed_row)
+    platform_tile = None
+    if tile_sources:
+        raw_tile = read_platform_tile(tile_sources[0])
+        platform_tile = [[palette_index[min(palette, key=lambda candidate: sum((candidate[i] - color[i]) ** 2 for i in range(3)))]
+                          for color in row] for row in raw_tile]
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    # The SNES OBJ name table addresses 512 4bpp tiles (9-bit tile number), and
-    # a 16x16 OBJ at base tile n reads n, n+1, n+16 and n+17 from a 16-tile-wide
-    # tile grid.  gfx4snes pads each 16x16 BMP to 32 tiles, which wastes 28
-    # tiles per frame; appending those full blocks made the 19 chess sprites
-    # reach tile 608, wrapping offsets >=512 onto the cursor/arrow/select tiles
-    # (and setting bogus palette bits).  Pack only the 2x2 active tiles of each
-    # frame into the 16-wide grid, keeping base 0 as a transparent 16x16 OBJ.
-    all_tiles = bytearray(32 * 32)
-    sprite_entries = []
-    frame_offsets = {bytes(128): 0}
-    next_frame_slot = 0
-    shared_palette = None
+    # Split sprites into 32x32 and 16x16 groups so each can be packed compactly.
+    big = [(sid, indexed_sprite(px)) for sid, _p, px in sprites if len(px) == 32]
+    small = [(sid, indexed_sprite(px)) for sid, _p, px in sprites if len(px) == 16]
 
-    def active_frame_bytes(tile_data):
-        if len(tile_data) < 18 * 32:
-            raise ValueError("gfx4snes returned an incomplete 16x16 sprite frame")
-        return (tile_data[0:32] + tile_data[32:64] +
-                tile_data[16 * 32:17 * 32] + tile_data[17 * 32:18 * 32])
+    all_tiles = bytearray(32 * 32)  # tile 0..31 reserved (fallback transparent OBJ)
+    next_tile = 32
+    if platform_tile is not None:
+        # Reserve one 32x32 block for the repeated solid ground tile.
+        big.insert(0, (0xFFFF, [[platform_tile[y & 15][x & 15] for x in range(32)] for y in range(32)]))
+    base_32_region = 0 if big else next_tile
+    big_bases = []
+    for index, (_sid, _px) in enumerate(big):
+        base = base_32_region + (index // 4) * 64 + (index % 4) * 4
+        big_bases.append(base)
+    next_tile = base_32_region + ((len(big) + 3) // 4) * 64
+    if next_tile % 32:
+        next_tile += 32 - (next_tile % 32)
+    small_bases = []
+    for index, (_sid, _px) in enumerate(small):
+        base = next_tile + (index // 8) * 32 + (index % 8) * 2
+        small_bases.append(base)
+    total_tiles = next_tile + ((len(small) + 7) // 8) * 32
+    total_tiles = max(total_tiles, 64)
+    if total_tiles > 512:
+        raise ValueError("SNES sprite set exceeds the 512 OBJ tile limit")
+    all_tiles.extend(bytes((total_tiles - len(all_tiles) // 32) * 32))
 
-    def add_frame(tile_data):
-        nonlocal next_frame_slot
-        frame = active_frame_bytes(tile_data)
-        offset = frame_offsets.get(frame)
-        if offset is not None:
-            return offset
-        slot = next_frame_slot
-        next_frame_slot += 1
-        if slot < 7:
-            # Band 0 keeps tiles 0,1,16,17 free for the transparent fallback.
-            offset = 2 + slot * 2
+    def write_block(base, pixels):
+        size = len(pixels)
+        stride = 16
+        for ty in range(size // 8):
+            for tx in range(size // 8):
+                tile = [[pixels[ty * 8 + y][tx * 8 + x] for x in range(8)] for y in range(8)]
+                tile_index = base + ty * stride + tx
+                start = tile_index * 32
+                all_tiles[start:start + 32] = encode_tile_4bpp(tile)
+
+    platform_tile_offset = 0
+    large_tile_offset = 0
+    entries = []
+    for index, (sid, pixels) in enumerate(big):
+        base = big_bases[index]
+        write_block(base, pixels)
+        if sid == 0xFFFF:
+            large_tile_offset = base
         else:
-            slot -= 7
-            band = 1 + slot // 8
-            offset = band * 32 + (slot % 8) * 2
-        if offset + 17 > 511:
+            entries.append((sid, base, 1))
+    for index, (sid, pixels) in enumerate(small):
+        base = small_bases[index]
+        write_block(base, pixels)
+        if sid == 0xFFFF:
+            platform_tile_offset = base
+        else:
+            entries.append((sid, base, 0))
+    if platform_tile is not None and platform_tile_offset == 0:
+        # Allocate a small 16x16 OBJ for the solid platform tile.
+        base = total_tiles
+        total_tiles += 32
+        if total_tiles > 512:
             raise ValueError("SNES sprite set exceeds the 512 OBJ tile limit")
-        tile_rows = offset // 16 + 2
-        needed = tile_rows * 16 * 32
-        if len(all_tiles) < needed:
-            all_tiles.extend(bytes(needed - len(all_tiles)))
-        all_tiles[offset * 32:(offset + 1) * 32] = frame[0:32]
-        all_tiles[(offset + 1) * 32:(offset + 2) * 32] = frame[32:64]
-        all_tiles[(offset + 16) * 32:(offset + 17) * 32] = frame[64:96]
-        all_tiles[(offset + 17) * 32:(offset + 18) * 32] = frame[96:128]
-        frame_offsets[frame] = offset
-        return offset
-
-    for sprite_id, source_path, pixels in sprites:
-        indexed_path = work_dir / f"sprite_{sprite_id}_{source_path.stem}.bmp"
-        write_indexed_4bpp_bmp(indexed_path, pixels, palette)
-        subprocess.run(
-            [str(gfx4snes), "-s", "16", "-o", "16", "-u", "16", "-t", "bmp", "-i", str(indexed_path)],
-            check=True,
-            cwd=work_dir,
-        )
-        pic_path = indexed_path.with_suffix(".pic")
-        pal_path = indexed_path.with_suffix(".pal")
-        tile_data = pic_path.read_bytes()
-        palette_data = pal_path.read_bytes()
-        if len(tile_data) % 32:
-            raise ValueError(f"gfx4snes returned a partial SNES tile for {source_path}")
-        if shared_palette is None:
-            shared_palette = palette_data
-        elif palette_data != shared_palette:
-            raise ValueError("gfx4snes produced inconsistent palettes for the sprite set")
-        sprite_entries.append((sprite_id, add_frame(tile_data)))
-
-    platform_tile_path = work_dir / "platform_solid_tile.bmp"
-    write_indexed_4bpp_bmp(platform_tile_path, indexed_platform_tile, palette)
-    subprocess.run(
-        [str(gfx4snes), "-s", "16", "-o", "16", "-u", "16", "-t", "bmp", "-i", str(platform_tile_path)],
-        check=True,
-        cwd=work_dir,
-    )
-    platform_tile_data = platform_tile_path.with_suffix(".pic").read_bytes()
-    platform_palette = platform_tile_path.with_suffix(".pal").read_bytes()
-    if not platform_tile_data or len(platform_tile_data) % 32 or platform_palette != shared_palette:
-        raise ValueError("gfx4snes returned invalid platform tile graphics or palette")
-    platform_tile_offset = add_frame(platform_tile_data)
-
-    # Build a 32x32 OBJ tile using the 16x16 ground tile repeated in all quadrants.
-    # Grouping the two solid ground rows into one large OBJ avoids the SNES 32-OBJ
-    # per scanline limit that otherwise makes the floor flicker.
-    large_tile_offset = ((len(all_tiles) // 32 + 63) // 64) * 64
-    if large_tile_offset + 51 > 511:
-        raise ValueError("SNES large OBJ tile exceeds the 512 OBJ tile limit")
-    all_tiles.extend(bytes((large_tile_offset - len(all_tiles) // 32) * 32))
-    large_tile_data = bytearray(64 * 32)
-    for tile_y in range(4):
-        for tile_x in range(4):
-            source_tile = (tile_y & 1) * 16 + (tile_x & 1)
-            destination_tile = tile_y * 16 + tile_x
-            source_start = source_tile * 32
-            destination_start = destination_tile * 32
-            large_tile_data[destination_start:destination_start + 32] = platform_tile_data[source_start:source_start + 32]
-    all_tiles.extend(large_tile_data)
+        all_tiles.extend(bytes(32 * 32))
+        write_block(base, platform_tile)
+        platform_tile_offset = base
+        if large_tile_offset == 0:
+            large_tile_offset = base  # tilemap examples only use small solid OBJ
 
     lines = [
         "#pragma once",
         "#include <stdint.h>",
         "",
-        "typedef struct { uint16_t id; uint16_t tile_offset; } MacondoSnesSpriteInfo;",
+        "typedef struct { uint16_t id; uint16_t tile_offset; uint16_t flags; } MacondoSnesSpriteInfo;",
         "",
         "#ifdef MACONDO_SNES_GFX_EXTERN",
         f"extern const uint8_t macondo_snes_sprite_tiles[{len(all_tiles)}];",
@@ -370,27 +363,27 @@ def main():
         "#endif",
     ]
     for offset in range(0, len(all_tiles), 16):
-        chunk = all_tiles[offset : offset + 16]
+        chunk = all_tiles[offset:offset + 16]
         lines.append("    " + ", ".join(f"0x{value:02X}" for value in chunk) + ",")
     lines.extend([
         "};",
         "#endif",
         "",
         "#ifndef MACONDO_SNES_GFX_DATA_ONLY",
-        f"static const uint8_t macondo_snes_sprite_palette[{len(shared_palette)}] = {{",
+        f"static const uint8_t macondo_snes_sprite_palette[{len(palette_data)}] = {{",
     ])
-    for offset in range(0, len(shared_palette), 16):
-        chunk = shared_palette[offset : offset + 16]
+    for offset in range(0, len(palette_data), 16):
+        chunk = palette_data[offset:offset + 16]
         lines.append("    " + ", ".join(f"0x{value:02X}" for value in chunk) + ",")
-    lines.extend(["};", "", f"static const MacondoSnesSpriteInfo macondo_snes_sprites[{len(sprite_entries)}] = {{"])
-    for sprite_id, tile_offset in sprite_entries:
-        lines.append(f"    {{{sprite_id}, {tile_offset}}},")
+    lines.extend(["};", "", f"static const MacondoSnesSpriteInfo macondo_snes_sprites[{len(entries)}] = {{"])
+    for sprite_id, tile_offset, flags in entries:
+        lines.append(f"    {{{sprite_id}, {tile_offset}, {flags}}},")
     lines.extend([
         "};",
         "#endif",
         f"#define MACONDO_SNES_PLATFORM_TILE_OFFSET {platform_tile_offset}",
         f"#define MACONDO_SNES_PLATFORM_LARGE_TILE_OFFSET {large_tile_offset}",
-        f"#define MACONDO_SNES_SPRITE_COUNT {len(sprite_entries)}",
+        f"#define MACONDO_SNES_SPRITE_COUNT {len(entries)}",
         "",
     ])
     (output_dir / "game_snes_gfx.h").write_text("\n".join(lines), encoding="ascii")

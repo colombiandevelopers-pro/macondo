@@ -5,7 +5,6 @@
  * Maple controller input. */
 #include <kos.h>
 #include <kos/thread.h>
-#include <dc/minifont.h>
 #include <dc/pvr.h>
 #include <dc/sq.h>
 #include <dc/sound/stream.h>
@@ -117,12 +116,6 @@ void console_video_shutdown(void) {
 
 void console_video_begin(void) {
     memset(dc_canvas, 0, sizeof(dc_canvas));
-}
-
-void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
-    (void)color;
-    minifont_set_color(255, 255, 255);
-    minifont_draw_str(dc_canvas + y * DC_CANVAS_W + x, DC_CANVAS_W, s);
 }
 
 void console_video_present(void) {

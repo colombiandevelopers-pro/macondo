@@ -1289,6 +1289,7 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 #if MACONDO_ARRAY_CELLS > 0
                 vm->frame_sprite_count = 0;
 #endif
+                vm->frame_sprite_ex_count = 0;
                 if (vm->scroll_active) hal_scroll_stop();
                 vm->scroll_active = false;
                 vm->scroll_type = 0;
@@ -1895,8 +1896,20 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 break;
             case OP_DRAW_SPRITE_EX:
 #if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
-                hal_draw_sprite_ex((uint16_t)R[1], (int16_t)R[2], (int16_t)R[3], (uint8_t)R[4],
-                                   (int16_t)R[5], (int16_t)R[6], (int16_t)R[7], (uint8_t)R[8]);
+                /* Events run before hal_begin_frame(); queue the call so it is
+                   replayed inside the rendered frame (same as draw_text). */
+                if (vm->frame_sprite_ex_count < MAX_FRAME_DRAWS && R[1] > 0) {
+                    VmFrameSpriteEx* draw =
+                        &vm->frame_sprites_ex[vm->frame_sprite_ex_count++];
+                    draw->id = (uint16_t)R[1];
+                    draw->x = (int16_t)R[2];
+                    draw->y = (int16_t)R[3];
+                    draw->flip = (uint8_t)R[4];
+                    draw->sx = (int16_t)R[5];
+                    draw->sy = (int16_t)R[6];
+                    draw->angle = (int16_t)R[7];
+                    draw->alpha = (uint8_t)R[8];
+                }
 #endif
                 break;
             case OP_SET_BLEND:
@@ -2025,6 +2038,7 @@ void vm_step_frame(MacondoVM* vm) {
 #if MACONDO_ARRAY_CELLS > 0
     vm->frame_sprite_count = 0;
 #endif
+    vm->frame_sprite_ex_count = 0;
     if (!vm->resources_prepared) vm_prepare_resources(vm);
     /* Run the world entry point once before the first frame. */
     if (!vm->world_started) {
@@ -2386,6 +2400,21 @@ static uint16_t vm_draw_entities(MacondoVM* vm, bool has_tiled, int16_t scroll_x
     return submitted;
 }
 
+static void vm_draw_script_sprites_ex(MacondoVM* vm) {
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+    uint8_t i;
+    for (i = 0; i < vm->frame_sprite_ex_count; i++) {
+        const VmFrameSpriteEx* draw = &vm->frame_sprites_ex[i];
+        hal_draw_sprite_ex(draw->id, draw->x, draw->y, draw->flip,
+                           draw->sx, draw->sy, draw->angle, draw->alpha);
+        if (vm->benchmark_started && vm->benchmark_draw_calls < 65535u)
+            vm->benchmark_draw_calls++;
+    }
+#else
+    (void)vm;
+#endif
+}
+
 #if MACONDO_ARRAY_CELLS > 0
 static void vm_draw_script_sprites(MacondoVM* vm, uint16_t submitted, bool has_tiled,
                                    int16_t scroll_x) {
@@ -2525,6 +2554,7 @@ void vm_render_frame(MacondoVM* vm) {
     vm_draw_entities(vm, has_tiled, scroll_x);
 #endif
 #endif
+    vm_draw_script_sprites_ex(vm);
     vm_draw_hud(vm);
     vm_draw_frame_text(vm);
 #ifdef MACONDO_PVS

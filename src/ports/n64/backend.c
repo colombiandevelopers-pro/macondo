@@ -25,11 +25,6 @@ void console_video_begin(void) {
     frame = display_get();
     graphics_fill_screen(frame, graphics_make_color(0, 0, 0, 255));
 }
-void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
-    (void)color;
-    graphics_set_color(graphics_make_color(255, 255, 255, 255), 0);
-    graphics_draw_text(frame, x, y, s);
-}
 void console_video_present(void) { display_show(frame); frame = NULL; }
 uint8_t console_input_poll(void) {
     uint8_t keys = 0;

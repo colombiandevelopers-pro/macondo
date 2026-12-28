@@ -82,6 +82,7 @@ def check_port(port: str, source: Path, folder: Path, compiler: Path = COMPILER,
     try:
         _code, _program, translator = generate(data, port, set(profile.caps), profile.entities,
                                                max_array_cells=profile.array_cells)
+        report['budget']['entity_slots_used'] = getattr(translator, 'entity_slots', profile.entities)
         report['budget']['array_cells_reserved'] = translator.array_cells
         report['budget']['script_map'] = bool(getattr(translator, 'uses_script_map', False))
         report['budget']['map_overlay'] = bool(getattr(translator, 'uses_map_overlay', False))
@@ -114,7 +115,10 @@ def print_report(report: Dict) -> None:
     budget = report.get('budget', {})
     head = f"[{report['port']}] {report['label']} ({report['family']}): {report['status']}"
     if budget:
-        head += (f" | entidades {budget['entity_types']} tipos / {budget['entity_slots']} slots"
+        used = budget.get('entity_slots_used')
+        entity_text = (f"{used}/{budget['entity_slots']} usadas" if used is not None
+                       else f"{budget['entity_types']} tipos / {budget['entity_slots']} slots")
+        head += (f" | entidades {entity_text}"
                  f" | arrays {budget['array_cells']}/{budget['array_cells_max']}"
                  f" | vista {budget['view']} cam_y={budget['cam_y']}")
     print(head)

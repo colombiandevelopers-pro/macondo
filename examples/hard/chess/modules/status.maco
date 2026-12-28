@@ -23,14 +23,25 @@ FUNCTION start_status() {
     attack_side = -chess_side;
     call(square_attacked);
     status_scan[4] = attacked;
+    if (attacked == 1) {
+        // The side to move is in check: that face turns sad, the other happy.
+        if (((color == 0) & (chess_side == 1)) | ((color == 1) & (chess_side == -1))) {
+            emotion = 1 + 4 * 2;
+        } else {
+            emotion = 2 + 4 * 1;
+        }
+    }
     call(insufficient_material);
 }
 
 FUNCTION finish_turn() {
-    if (((mode == 0) | (mode == 3)) & ((move_target != 0) | (move_special == 1))) {
-        emotion = 1;
+    emotion = 0;
+    if ((move_target != 0) | (move_special == 1)) {
+        // Capturing side smiles, the side that lost a piece reacts.
         if (((color == 0) & (chess_side == 1)) | ((color == 1) & (chess_side == -1))) {
-            emotion = 2;
+            emotion = 2 + 4 * 1;
+        } else {
+            emotion = 1 + 4 * 2;
         }
     }
     status_scan[7] = status_scan[7] + 1;
@@ -202,8 +213,15 @@ FUNCTION step_status() {
             } else {
                 status_scan[0] = 0;
                 game_result = 2;
+                emotion = 0;
                 if (status_scan[4] == 1) {
                     game_result = 1;
+                    // chess_side is the mated side; the opposite side wins.
+                    if (((color == 0) & (chess_side == -1)) | ((color == 1) & (chess_side == 1))) {
+                        emotion = 2 + 4 * 1;
+                    } else {
+                        emotion = 1 + 4 * 2;
+                    }
                 }
                 screen = 4;
             }

@@ -21,7 +21,7 @@ Exports:
                      8x8 BG tiles so 65 + 1 + bg + sprites <= 256) +
                      7 UI sprites (<=3 opaque colors per 8x8 quadrant)
   - assets/audio/:   slide.m8t, bump.m8t, win.m8t, bgm_colombia.m8t
-  - frame_snes.json, frame_gb.json, frame_ngpc.json (+ .tsj files)
+  - frame_snes.json, frame_gb.json, frame_ngpc.json, frame_nes.json (+ .tsj files)
   - data/colombia_destinations.maco (generated tile tables & verified seeds)
 """
 
@@ -1780,6 +1780,8 @@ def build_snes_frame_map():
     # Genesis / PS1 draw the same gallery on a native 320-wide screen:
     # ring at cols 5..14, centred, with the 128x128 board slot inside.
     # Genesis BG_A is scrolled down 16 px (row 3 -> screen y 32); PS1 is not.
+    # frame_ps1.json is also the 1:1 320x240 frame for GameCube and MS-DOS
+    # (and any other native sprite target that does not crop the top).
     for name, row0 in (("frame_genesis.json", 3), ("frame_ps1.json", 2)):
         native = [1] * (40 * 15)
         for r in range(row0, row0 + 10):
@@ -1941,16 +1943,16 @@ def build_maco_destinations_file(snes_maps_4, snes_maps_3, gb_maps, ngpc_maps,
             lines.append("")
         lines.append("FUNCTION get_level_tile() {")
         lines.append("    // Input: current_level (0..9), tmp_idx (0..63) -> Output: tmp_tile (1-based GID)")
-        lines.append("    tmp_p = tmp_idx / 2;")
+        lines.append("    tmp_p = tmp_idx >> 1;")
         lines.append("    tmp_pair = 0;")
         for lvl in range(10):
             lines.append(f"    if (current_level == {lvl}) {{")
             lines.append(f"        call({label}_pair_l{lvl});")
             lines.append("    }")
-        lines.append("    if ((tmp_idx % 2) == 0) {")
-        lines.append("        tmp_tile = tmp_pair % 64;")
+        lines.append("    if ((tmp_idx & 1) == 0) {")
+        lines.append("        tmp_tile = tmp_pair & 63;")
         lines.append("    } else {")
-        lines.append("        tmp_tile = tmp_pair / 64;")
+        lines.append("        tmp_tile = tmp_pair >> 6;")
         lines.append("    }")
         lines.append("}")
         lines.append("#endif")
@@ -2138,6 +2140,19 @@ def main():
         "../ngpc/colombia_tiles.png",
         len(ngpc_rgba_tiles),
         ngpc_map,
+    )
+    # NES 256x240: clean backdrop (tile 0), one-metatile gallery frame (tile 2)
+    # around the centred 128x128 board (tile 1) at cols 4..11, rows 4..11.
+    nes_map = [0] * (40 * 15)
+    for r in range(3, 13):
+        for c in range(3, 13):
+            nes_map[r * 40 + c] = 2 if r in (3, 12) or c in (3, 12) else 1
+    write_tiled_json_and_tsj(
+        ROOT / "assets/maps/frame_nes.json",
+        ROOT / "assets/maps/colombia_tiles_ngpc.tsj",
+        "../ngpc/colombia_tiles.png",
+        len(ngpc_rgba_tiles),
+        nes_map,
     )
     print(f"  NGPC: 10 x 128x128 (2bpp exact) + {len(ngpc_dict)} metatiles ({len({q for t in ngpc_dict for q in tile_quadrants(t)})} unique 8x8 BG tiles)")
 

@@ -87,14 +87,14 @@ _Static_assert(sizeof(platform_screen_h) == sizeof(platform_names) / sizeof(plat
    tools/test_target_profiles.py keeps both tables in sync. 0 = not profiled. */
 typedef struct { uint8_t port; uint16_t entities; uint16_t array_cells; uint8_t cam_y; } PlatformBudget;
 static const PlatformBudget platform_budgets[] = {
-    {0, 4096, 4096, 0}, {1, 4096, 4096, 0}, {2, 4096, 4096, 0},
+    {0, 32767, 4096, 0}, {1, 32767, 4096, 0}, {2, 32767, 4096, 0},
     {3, 32, 4096, 80},   /* GBA */
     {4, 32, 1024, 16},   /* Genesis */
     {5, 32, 4096, 0},    /* SNES */
     {6, 80, 4096, 0},    /* PS1 */
-    {7, 32, 4096, 0},    /* Dreamcast */
+    {7, 200, 4096, 0},   /* Dreamcast (64-bit; exporter sizes down) */
     {8, 32, 4096, 0},    /* Saturn */
-    {9, 32, 4096, 0},    /* N64 */
+    {9, 200, 4096, 0},   /* N64 (64-bit; exporter sizes down) */
     {10, 32, 4096, 0},   /* Jaguar */
     {11, 32, 512, 0},    /* Neo Geo */
     {12, 8, 64, 96},     /* GB */
@@ -107,6 +107,20 @@ static const PlatformBudget platform_budgets[] = {
     {19, 8, 64, 48},     /* ColecoVision */
     {20, 8, 512, 48},    /* MSX */
     {32, 8, 64, 88},     /* NGPC */
+    {36, 100, 4096, 0},  /* MS-DOS (32-bit high-res cap; exporter sizes down) */
+    {37, 200, 4096, 0},  /* PortMaster (64-bit) */
+    {38, 100, 4096, 0},  /* WebAssembly (32-bit) */
+    {39, 100, 4096, 0},  /* GameCube (32-bit) */
+    {40, 100, 4096, 0},  /* Wii (32-bit) */
+    {41, 100, 4096, 0},  /* Nintendo DS (32-bit) */
+    {42, 100, 4096, 0},  /* Nintendo 3DS (32-bit) */
+    {43, 200, 4096, 0},  /* Switch (64-bit) */
+    {44, 200, 4096, 0},  /* PlayStation 2 (64-bit) */
+    {45, 100, 4096, 0},  /* PSP (32-bit) */
+    {46, 100, 4096, 0},  /* Xbox (32-bit) */
+    {47, 200, 4096, 0},  /* Android (64-bit) */
+    {55, 200, 4096, 0},  /* Xbox 360 (64-bit) */
+    {63, 200, 4096, 0},  /* PlayStation 3 (64-bit) */
     {52, 32, 1024, 16},  /* Loopy (256x224 view, 640x240 map cropped at y=16) */
     {77, 8, 64, 96},     /* Mega Duck */
     {84, 32, 1024, 16},  /* Sega Pico (Genesis runtime) */
@@ -239,6 +253,8 @@ static void platform_macros(uint8_t port) {
     builtin("MACONDO_HAS_AFFINE_BG",
             port <= 3 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 71 ||
             (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    /* True on targets with built-in Mode 7 perspective rendering (Desktop + SNES). */
+    builtin("MACONDO_MODE7", port <= 2 || port == 5);
     builtin("MACONDO_HAS_HDMA_EFFECTS",
             port <= 9 || port == 11 || port == 13 || port == 17 ||
             (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));

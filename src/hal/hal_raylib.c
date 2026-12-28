@@ -46,8 +46,13 @@
 #endif
 /* Sprites per instanced draw call; the queue flushes when full, so this is
    the batch size rather than a hard cap. */
-#define HAL_MAX_INSTANCES 16384
-#define HAL_DESKTOP_MAX_SPRITES 16384
+/* Desktop runtime accepts asset IDs up to 127 while the compact P-code
+   header keeps its 64-slot VM texture budget. */
+#ifndef HAL_MAX_TEXTURES
+#define HAL_MAX_TEXTURES 128
+#endif
+#define HAL_MAX_INSTANCES 32768
+#define HAL_DESKTOP_MAX_SPRITES 32768
 #define HAL_MAP_WIDTH 640
 #define HAL_MAP_HEIGHT 240
 
@@ -152,7 +157,7 @@ typedef struct {
     char path[HAL_RESOURCE_PATH];
 } RegisteredAsset;
 
-static SpriteSlot sprite_table[MAX_TEXTURES];
+static SpriteSlot sprite_table[HAL_MAX_TEXTURES];
 static SoundSlot  sound_table[MAX_SOUNDS];
 static MusicSlot  music_table[MAX_MUSIC];
 static PackedResource packed_resources[MAX_PACKED_RESOURCES];
@@ -163,7 +168,7 @@ static RegisteredAsset registered_assets[MAX_REGISTERED_ASSETS];
 static uint16_t registered_asset_count = 0;
 static bool audio_ready = false;
 typedef struct { Font font; bool loaded; } FontSlot;
-static FontSlot font_table[MAX_TEXTURES];
+static FontSlot font_table[HAL_MAX_TEXTURES];
 static uint16_t active_font_id;
 static uint8_t hal_text_color = 1;
 static Color fade_color = BLACK;
@@ -614,8 +619,8 @@ static Image load_sprite_image(const char* filepath);
 /* Shelf-pack every loaded sprite into a candidate rectangle array. */
 static bool pack_atlas(int width, int height, Rectangle* rectangles) {
     int x = 1, y = 1, row_height = 0;
-    memset(rectangles, 0, sizeof(Rectangle) * MAX_TEXTURES);
-    for (int i = 0; i < MAX_TEXTURES; i++) {
+    memset(rectangles, 0, sizeof(Rectangle) * HAL_MAX_TEXTURES);
+    for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
         SpriteSlot* slot = &sprite_table[i];
         if (!slot->loaded) continue;
         int w = slot->width, h = slot->height;
@@ -642,7 +647,7 @@ static int compare_atlas_candidates(const void* left, const void* right) {
 
 static void rebuild_atlas(void) {
     atlas_dirty = false;
-    Rectangle* rectangles = (Rectangle*)calloc(MAX_TEXTURES, sizeof(*rectangles));
+    Rectangle* rectangles = (Rectangle*)calloc(HAL_MAX_TEXTURES, sizeof(*rectangles));
     if (!rectangles) return;
     AtlasCandidate candidates[25];
     size_t candidate_count = 0;
@@ -666,7 +671,7 @@ static void rebuild_atlas(void) {
     }
 
     bool can_update_in_place = atlas_ready && selected.width == atlas_width && selected.height == atlas_height;
-    for (int i = 0; i < MAX_TEXTURES && can_update_in_place; i++) {
+    for (int i = 0; i < HAL_MAX_TEXTURES && can_update_in_place; i++) {
         SpriteSlot* slot = &sprite_table[i];
         if (!slot->loaded) continue;
         Rectangle next = rectangles[i];
@@ -678,7 +683,7 @@ static void rebuild_atlas(void) {
     }
     if (can_update_in_place) {
         uint64_t in_place_bytes = (uint64_t)atlas_width * atlas_height * 4;
-        for (int i = 0; i < MAX_TEXTURES; i++) {
+        for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
             SpriteSlot* slot = &sprite_table[i];
             if (!slot->loaded) continue;
             uint64_t bytes = (uint64_t)slot->width * slot->height * 4;
@@ -695,7 +700,7 @@ static void rebuild_atlas(void) {
         rlDrawRenderBatchActive();
         printf("[HAL] Atlas update in place; estimated peak %llu MiB.\n",
                (unsigned long long)((in_place_bytes + 1024 * 1024 - 1) / (1024 * 1024)));
-        for (int i = 0; i < MAX_TEXTURES; i++) {
+        for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
             SpriteSlot* slot = &sprite_table[i];
             if (!slot->loaded) continue;
             if (slot->has_image)
@@ -724,7 +729,7 @@ static void rebuild_atlas(void) {
 
     bool needs_old_image = false;
     uint64_t source_image_bytes = 0, temp_image_bytes = 0, individual_texture_bytes = 0;
-    for (int i = 0; i < MAX_TEXTURES; i++) {
+    for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
         SpriteSlot* slot = &sprite_table[i];
         if (!slot->loaded) continue;
         if (slot->has_image) source_image_bytes += (uint64_t)slot->width * slot->height * 4;
@@ -745,7 +750,7 @@ static void rebuild_atlas(void) {
     /* ImageDraw may allocate a temporary crop/format conversion. Budget one
        additional atlas-sized copy and the largest per-sprite source. */
     uint64_t max_sprite_bytes = 0;
-    for (int i = 0; i < MAX_TEXTURES; i++) {
+    for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
         SpriteSlot* slot = &sprite_table[i];
         if (!slot->loaded) continue;
         uint64_t bytes = (uint64_t)slot->width * slot->height * 4;
@@ -776,7 +781,7 @@ static void rebuild_atlas(void) {
         return;
     }
     bool complete = true;
-    for (int i = 0; i < MAX_TEXTURES; i++) {
+    for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
         SpriteSlot* slot = &sprite_table[i];
         if (!slot->loaded) continue;
         if (slot->has_image) {
@@ -827,7 +832,7 @@ static void rebuild_atlas(void) {
     atlas_height = selected.height;
     atlas_ready = true;
 
-    for (int i = 0; i < MAX_TEXTURES; i++) {
+    for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
         SpriteSlot* slot = &sprite_table[i];
         if (!slot->loaded) continue;
         slot->atlas_rect = rectangles[i];
@@ -882,10 +887,10 @@ void hal_set_render_mode(uint8_t mode) {
             atlas_texture = (Texture2D){0};
             atlas_ready = false;
             atlas_width = atlas_height = 0;
-            for (int i = 0; i < MAX_TEXTURES; i++) sprite_table[i].atlas_member = false;
+            for (int i = 0; i < HAL_MAX_TEXTURES; i++) sprite_table[i].atlas_member = false;
         }
     } else {
-        for (int i = 0; i < MAX_TEXTURES; i++) {
+        for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
             if (scroll_layer.active && scroll_layer.type == 1 && scroll_layer.id == i) continue;
             release_sprite_texture(&sprite_table[i]);
         }
@@ -1012,7 +1017,7 @@ typedef struct {
     bool loop;
     double elapsed;
 } DesktopVideo;
-static DesktopVideo video_table[MAX_TEXTURES];
+static DesktopVideo video_table[HAL_MAX_TEXTURES];
 static int active_video_id;
 
 static bool video_path_suffix(const char* path, const char* suffix) {
@@ -1632,7 +1637,7 @@ static bool update_video_texture(DesktopVideo* video, int id) {
 }
 
 static bool has_active_video(void) {
-    return active_video_id > 0 && active_video_id < MAX_TEXTURES &&
+    return active_video_id > 0 && active_video_id < HAL_MAX_TEXTURES &&
            video_table[active_video_id].loaded && video_table[active_video_id].playing;
 }
 
@@ -1659,7 +1664,7 @@ static void draw_video_fitted(int id, float dst_w, float dst_h) {
 }
 
 void hal_play_video(uint16_t video_id, uint8_t loop) {
-    if (video_id == 0 || video_id >= MAX_TEXTURES || !video_table[video_id].loaded) {
+    if (video_id == 0 || video_id >= HAL_MAX_TEXTURES || !video_table[video_id].loaded) {
         printf("[HAL] Warning: video %u is not loaded\n", (unsigned)video_id);
         return;
     }
@@ -1670,7 +1675,7 @@ void hal_play_video(uint16_t video_id, uint8_t loop) {
         if (cur->has_music) cur->music.looping = cur->loop;
         return; /* play_video may run every frame */
     }
-    if (active_video_id > 0 && active_video_id < MAX_TEXTURES &&
+    if (active_video_id > 0 && active_video_id < HAL_MAX_TEXTURES &&
         video_table[active_video_id].loaded)
         stop_video_playback(&video_table[active_video_id]);
     active_video_id = (int)video_id;
@@ -1680,7 +1685,7 @@ void hal_play_video(uint16_t video_id, uint8_t loop) {
 void hal_pause_video(uint16_t video_id) {
     DesktopVideo* video;
     int target = video_id ? (int)video_id : active_video_id;
-    if (target <= 0 || target >= MAX_TEXTURES || target != active_video_id) return;
+    if (target <= 0 || target >= HAL_MAX_TEXTURES || target != active_video_id) return;
     video = &video_table[target];
     if (!video->loaded || !video->playing) return;
     video->paused = !video->paused;
@@ -1695,7 +1700,7 @@ void hal_pause_video(uint16_t video_id) {
 }
 
 void hal_stop_video(uint16_t video_id) {
-    if (active_video_id <= 0 || active_video_id >= MAX_TEXTURES) return;
+    if (active_video_id <= 0 || active_video_id >= HAL_MAX_TEXTURES) return;
     if (video_id && (int)video_id != active_video_id) return;
     stop_video_playback(&video_table[active_video_id]);
     active_video_id = 0;
@@ -1749,13 +1754,16 @@ void hal_set_mode(int16_t width, int16_t height) {
     SetWindowSize(width, height);
 }
 
+static void mode7_release_cache(void);
+
 void hal_shutdown(void) {
-    for (int i = 0; i < MAX_TEXTURES; i++) if (video_table[i].loaded) release_video_slot(i);
+    mode7_release_cache();
+    for (int i = 0; i < HAL_MAX_TEXTURES; i++) if (video_table[i].loaded) release_video_slot(i);
     active_video_id = 0;
     hal_unload_all_sprites();
     hal_unload_all_sounds();
     hal_unload_all_music();
-    for (int i = 0; i < MAX_TEXTURES; i++) {
+    for (int i = 0; i < HAL_MAX_TEXTURES; i++) {
         if (font_table[i].loaded) UnloadFont(font_table[i].font);
         font_table[i].loaded = false;
     }
@@ -1792,7 +1800,7 @@ bool hal_should_close(void) {
 }
 
 bool hal_load_sprite(uint16_t sprite_id, const char* filepath) {
-    if (sprite_id == 0 || sprite_id >= MAX_TEXTURES || !filepath ||
+    if (sprite_id == 0 || sprite_id >= HAL_MAX_TEXTURES || !filepath ||
         strlen(filepath) >= HAL_RESOURCE_PATH) return false;
 
     release_sprite(sprite_id);
@@ -1828,7 +1836,7 @@ bool hal_load_sprite(uint16_t sprite_id, const char* filepath) {
 }
 
 void hal_unload_all_sprites(void) {
-    for (int i = 0; i < MAX_TEXTURES; i++) release_sprite(i);
+    for (int i = 0; i < HAL_MAX_TEXTURES; i++) release_sprite(i);
 }
 
 bool hal_load_sound(uint16_t sound_id, const char* filepath) {
@@ -2045,26 +2053,196 @@ void hal_unload_all_music(void) {
 static uint16_t background_sprite_id;
 static uint16_t background_layer_ids[HAL_BACKGROUND_LAYERS];
 
+/* Optional hardware-capability state for desktop preview. */
+static int16_t hw_video_mode;
+static int16_t hw_layer_sx[4], hw_layer_sy[4];
+static int16_t hw_affine_sx[4] = {100, 100, 100, 100};
+static int16_t hw_affine_sy[4] = {100, 100, 100, 100};
+static int16_t hw_affine_angle[4], hw_affine_px[4], hw_affine_py[4];
+static uint8_t hw_hdma_type;
+static int16_t hw_hdma_p1, hw_hdma_p2;
+static uint8_t hw_blend_mode, hw_blend_alpha = 255;
+static uint8_t hw_mosaic_level;
+static int16_t hw_win_x1, hw_win_y1, hw_win_x2, hw_win_y2;
+static uint8_t hw_reverb_depth;
+
+/* Desktop software Mode 7 perspective renderer (VIDEO_MODE_MODE7 == 7).
+ * Uses hw_affine_px[0]/py[0] as camera world position, hw_affine_angle[0] as
+ * heading in degrees (0=+X), hw_affine_sx[0] as projection scale (100=default),
+ * hw_layer_sx[1] as horizon parallax scroll, and hw_layer_sy[1] as horizon Y
+ * (defaults to 84). Layer 1 background sprite, if loaded, provides the sky/hills. */
+static Texture2D mode7_tex;
+static bool mode7_tex_ready = false;
+static Color mode7_fb[320 * 240];
+static uint16_t mode7_src_id = 0;
+static Color* mode7_src_px = NULL;
+static int mode7_src_w = 0, mode7_src_h = 0;
+static uint16_t mode7_sky_id = 0;
+static Color* mode7_sky_px = NULL;
+static int mode7_sky_w = 0, mode7_sky_h = 0;
+
+static void mode7_release_cache(void) {
+    if (mode7_src_px) { free(mode7_src_px); mode7_src_px = NULL; }
+    if (mode7_sky_px) { free(mode7_sky_px); mode7_sky_px = NULL; }
+    mode7_src_id = mode7_sky_id = 0;
+    mode7_src_w = mode7_src_h = mode7_sky_w = mode7_sky_h = 0;
+    if (mode7_tex_ready) { UnloadTexture(mode7_tex); mode7_tex_ready = false; }
+}
+
+static bool mode7_cache_sprite(uint16_t sprite_id, uint16_t* cached_id,
+                               Color** cached_px, int* cached_w, int* cached_h) {
+    if (sprite_id == 0 || sprite_id >= HAL_MAX_TEXTURES || !sprite_table[sprite_id].loaded)
+        return false;
+    if (*cached_id == sprite_id && *cached_px && *cached_w > 0 && *cached_h > 0)
+        return true;
+    SpriteSlot* slot = &sprite_table[sprite_id];
+    Image img = {0};
+    bool own_img = false;
+    if (slot->has_image && slot->image.data) {
+        img = ImageCopy(slot->image);
+        own_img = true;
+    } else if (ensure_sprite_texture(slot) && slot->tex.id) {
+        img = LoadImageFromTexture(slot->tex);
+        own_img = true;
+    } else {
+        return false;
+    }
+    if (!img.data || img.width <= 0 || img.height <= 0) {
+        if (own_img && img.data) UnloadImage(img);
+        return false;
+    }
+    ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+    Color* loaded = LoadImageColors(img);
+    size_t count = (size_t)img.width * (size_t)img.height;
+    Color* copy = (Color*)malloc(count * sizeof(Color));
+    if (!loaded || !copy) {
+        if (loaded) UnloadImageColors(loaded);
+        if (copy) free(copy);
+        UnloadImage(img);
+        return false;
+    }
+    memcpy(copy, loaded, count * sizeof(Color));
+    UnloadImageColors(loaded);
+    if (*cached_px) free(*cached_px);
+    *cached_px = copy;
+    *cached_w = img.width;
+    *cached_h = img.height;
+    *cached_id = sprite_id;
+    UnloadImage(img);
+    return true;
+}
+
+static void render_mode7_background(uint16_t ground_id) {
+    if (!mode7_cache_sprite(ground_id, &mode7_src_id, &mode7_src_px, &mode7_src_w, &mode7_src_h))
+        return;
+    if (!mode7_tex_ready) {
+        Image blank = GenImageColor(320, 240, (Color){120, 180, 255, 255});
+        mode7_tex = LoadTextureFromImage(blank);
+        UnloadImage(blank);
+        SetTextureFilter(mode7_tex, TEXTURE_FILTER_POINT);
+        mode7_tex_ready = (mode7_tex.id != 0);
+        if (!mode7_tex_ready) return;
+    }
+
+    int horizon = hw_layer_sy[1] > 0 ? (int)hw_layer_sy[1] : 84;
+    if (horizon < 16) horizon = 16;
+    if (horizon > 180) horizon = 180;
+
+    bool has_sky = false;
+    if (background_layer_ids[1] != 0) {
+        has_sky = mode7_cache_sprite(background_layer_ids[1], &mode7_sky_id,
+                                     &mode7_sky_px, &mode7_sky_w, &mode7_sky_h);
+    }
+
+    /* Sky / distant hills above the horizon */
+    int sky_scroll = (int)hw_layer_sx[1];
+    if (has_sky && mode7_sky_w > 0 && mode7_sky_h > 0) {
+        for (int sy = 0; sy < horizon; sy++) {
+            int row_y = sy * mode7_sky_h / horizon;
+            if (row_y >= mode7_sky_h) row_y = mode7_sky_h - 1;
+            const Color* srow = &mode7_sky_px[row_y * mode7_sky_w];
+            Color* drow = &mode7_fb[sy * 320];
+            for (int sx = 0; sx < 320; sx++) {
+                int tx = (sx + sky_scroll) % mode7_sky_w;
+                if (tx < 0) tx += mode7_sky_w;
+                drow[sx] = srow[tx];
+            }
+        }
+    } else {
+        for (int sy = 0; sy < horizon; sy++) {
+            uint8_t t = (uint8_t)(sy * 60 / horizon);
+            Color sky_c = {(uint8_t)(128 + t / 2), (uint8_t)(184 + t / 3), 255, 255};
+            Color* drow = &mode7_fb[sy * 320];
+            for (int sx = 0; sx < 320; sx++) drow[sx] = sky_c;
+        }
+    }
+
+    /* SNES Mode 7 perspective ground plane below the horizon */
+    float cam_x = (float)hw_affine_px[0];
+    float cam_y = (float)hw_affine_py[0];
+    float rad = (float)hw_affine_angle[0] * 0.0174532925f;
+    float fx = cosf(rad);
+    float fy = sinf(rad);
+    float rx = -fy;
+    float ry = fx;
+    float scale_pct = hw_affine_sx[0] != 0 ? (float)hw_affine_sx[0] : 100.0f;
+    float proj = 4200.0f * (100.0f / scale_pct);
+
+    const Color grass_a = {26, 142, 48, 255};
+    const Color grass_b = {38, 168, 60, 255};
+
+    for (int sy = horizon; sy < 240; sy++) {
+        float dz = (float)(sy - horizon + 1);
+        float dist = proj / dz;
+        float step_x = rx * (dist / 160.0f);
+        float step_y = ry * (dist / 160.0f);
+        float wx = cam_x + fx * dist - step_x * 160.0f;
+        float wy = cam_y + fy * dist - step_y * 160.0f;
+        Color* drow = &mode7_fb[sy * 320];
+        for (int sx = 0; sx < 320; sx++) {
+            int ix = (int)floorf(wx);
+            int iy = (int)floorf(wy);
+            if (ix >= 0 && ix < mode7_src_w && iy >= 0 && iy < mode7_src_h) {
+                drow[sx] = mode7_src_px[iy * mode7_src_w + ix];
+            } else {
+                int ck = (((ix >> 4) + (iy >> 4)) & 1);
+                drow[sx] = ck ? grass_a : grass_b;
+            }
+            wx += step_x;
+            wy += step_y;
+        }
+    }
+
+    UpdateTexture(mode7_tex, mode7_fb);
+    DrawTexture(mode7_tex, 0, 0, WHITE);
+}
+
 void hal_draw_background_layer(uint16_t sprite_id, uint8_t layer) {
     if (layer >= HAL_BACKGROUND_LAYERS) return;
-    if (sprite_id == 0 || sprite_id >= MAX_TEXTURES || !sprite_table[sprite_id].loaded) {
+    if (sprite_id == 0 || sprite_id >= HAL_MAX_TEXTURES || !sprite_table[sprite_id].loaded) {
         background_layer_ids[layer] = 0;
         if (!layer) background_sprite_id = 0;
         return;
     }
     background_layer_ids[layer] = sprite_id;
-    if (layer) return;  /* Extra layers are always parallax strips. */
+    if (layer) return;  /* Extra layers are always parallax strips / sky. */
     background_sprite_id = sprite_id;
     SpriteSlot* slot = &sprite_table[sprite_id];
     if (slot->video) {
         if (active_video_id != sprite_id) {
-            if (active_video_id > 0 && active_video_id < MAX_TEXTURES &&
+            if (active_video_id > 0 && active_video_id < HAL_MAX_TEXTURES &&
                 video_table[active_video_id].loaded)
                 stop_video_playback(&video_table[active_video_id]);
             active_video_id = sprite_id;
             start_video_playback((int)sprite_id, 1);
         }
         draw_video_layer((int)sprite_id);
+        return;
+    }
+    /* Software Mode 7 perspective plane when VIDEO_MODE_MODE7 is active. */
+    if (hw_video_mode == 7) {
+        flush_instances();
+        render_mode7_background(sprite_id);
         return;
     }
     /* Short strips are parallax bands: hal_draw_tilemap places them at a
@@ -2131,7 +2309,7 @@ void hal_begin_frame(void) {
                 UpdateMusicStream(music_table[i].music);
         }
     }
-    if (active_video_id > 0 && active_video_id < MAX_TEXTURES) {
+    if (active_video_id > 0 && active_video_id < HAL_MAX_TEXTURES) {
         DesktopVideo* video = &video_table[active_video_id];
         if (video->loaded && video->playing) {
             if (!video->paused) {
@@ -2166,7 +2344,7 @@ void hal_begin_frame(void) {
 }
 
 void hal_draw_sprite(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip) {
-    if (sprite_id == 0 || sprite_id >= MAX_TEXTURES) return;
+    if (sprite_id == 0 || sprite_id >= HAL_MAX_TEXTURES) return;
     SpriteSlot* slot = &sprite_table[sprite_id];
 
     if (!slot->loaded) {
@@ -2203,25 +2381,12 @@ void hal_draw_sprite(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip) {
 void hal_draw_text(const char* text, int16_t x, int16_t y, uint8_t color_id) {
     flush_instances();
     Color color = get_retro_color(color_id ? color_id : hal_text_color);
-    if (active_font_id < MAX_TEXTURES && font_table[active_font_id].loaded) {
+    if (active_font_id < HAL_MAX_TEXTURES && font_table[active_font_id].loaded) {
         DrawTextEx(font_table[active_font_id].font, text, (Vector2){(float)x, (float)y}, 10.0f, 1.0f, color);
     } else {
         DrawText(text, x, y, 10, color);
     }
 }
-
-/* Optional hardware-capability state for desktop preview. */
-static int16_t hw_video_mode;
-static int16_t hw_layer_sx[4], hw_layer_sy[4];
-static int16_t hw_affine_sx[4] = {100, 100, 100, 100};
-static int16_t hw_affine_sy[4] = {100, 100, 100, 100};
-static int16_t hw_affine_angle[4], hw_affine_px[4], hw_affine_py[4];
-static uint8_t hw_hdma_type;
-static int16_t hw_hdma_p1, hw_hdma_p2;
-static uint8_t hw_blend_mode, hw_blend_alpha = 255;
-static uint8_t hw_mosaic_level;
-static int16_t hw_win_x1, hw_win_y1, hw_win_x2, hw_win_y2;
-static uint8_t hw_reverb_depth;
 
 void hal_set_video_mode(int16_t mode) { hw_video_mode = mode; }
 void hal_set_layer_scroll(uint8_t layer, int16_t scroll_x, int16_t scroll_y) {
@@ -2270,7 +2435,7 @@ void hal_draw_sprite_ex(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip,
     if (hw_blend_mode == 2) BeginBlendMode(BLEND_ADDITIVE);
     else if (hw_blend_mode == 3) BeginBlendMode(BLEND_SUBTRACT_COLORS);
 
-    if (sprite_id == 0 || sprite_id >= MAX_TEXTURES || !sprite_table[sprite_id].loaded) {
+    if (sprite_id == 0 || sprite_id >= HAL_MAX_TEXTURES || !sprite_table[sprite_id].loaded) {
         Color c = get_retro_color(sprite_id);
         c.a = tint.a;
         float w = 16.0f * (sx < 0 ? -sx : sx);
@@ -2419,7 +2584,7 @@ static Color script_tile_color(uint16_t tile) {
 static void draw_background_bands(int16_t scroll_x) {
     for (int layer = HAL_BACKGROUND_LAYERS - 1; layer >= 0; layer--) {
         uint16_t id = background_layer_ids[layer];
-        if (!id || id >= MAX_TEXTURES || !sprite_table[id].loaded ||
+        if (!id || id >= HAL_MAX_TEXTURES || !sprite_table[id].loaded ||
             sprite_table[id].height >= 240) continue;
         if (!ensure_sprite_texture(&sprite_table[id])) continue;
         Texture2D tex = sprite_table[id].tex;
@@ -2443,7 +2608,7 @@ void hal_draw_tilemap(int16_t scroll_x, uint8_t map_id) {
         bool has_bands = false;
         for (int layer = 0; layer < HAL_BACKGROUND_LAYERS; layer++) {
             uint16_t id = background_layer_ids[layer];
-            if (!id || id >= MAX_TEXTURES || !sprite_table[id].loaded) continue;
+            if (!id || id >= HAL_MAX_TEXTURES || !sprite_table[id].loaded) continue;
             if (sprite_table[id].height >= 240) has_full_background = true;
             else has_bands = true;
         }
@@ -2481,7 +2646,7 @@ void hal_draw_tilemap(int16_t scroll_x, uint8_t map_id) {
     bool parallax = false;
     for (int layer = 0; layer < HAL_BACKGROUND_LAYERS; layer++) {
         uint16_t id = background_layer_ids[layer];
-        if (id && id < MAX_TEXTURES && sprite_table[id].loaded &&
+        if (id && id < HAL_MAX_TEXTURES && sprite_table[id].loaded &&
             sprite_table[id].height < 240) parallax = true;
     }
     /* A short strip implies the console-style blue sky behind the procedural
@@ -2511,7 +2676,7 @@ static int32_t wrap_coordinate(int32_t value, int32_t size) {
 
 void hal_scroll_start(uint8_t type, uint16_t id, int16_t speed_x, int16_t speed_y) {
     hal_scroll_stop();
-    if (type == 1 && (id >= MAX_TEXTURES || !ensure_sprite_texture(&sprite_table[id]))) return;
+    if (type == 1 && (id >= HAL_MAX_TEXTURES || !ensure_sprite_texture(&sprite_table[id]))) return;
     scroll_layer.active = true;
     scroll_layer.type = type;
     scroll_layer.id = id;
@@ -2524,7 +2689,7 @@ void hal_scroll_start(uint8_t type, uint16_t id, int16_t speed_x, int16_t speed_
 }
 
 void hal_scroll_stop(void) {
-    if (scroll_layer.active && scroll_layer.type == 1 && scroll_layer.id < MAX_TEXTURES &&
+    if (scroll_layer.active && scroll_layer.type == 1 && scroll_layer.id < HAL_MAX_TEXTURES &&
         sprite_table[scroll_layer.id].loaded) {
         SpriteSlot* slot = &sprite_table[scroll_layer.id];
         if (slot->tex.id) SetTextureWrap(slot->tex, TEXTURE_WRAP_CLAMP);
@@ -2537,7 +2702,7 @@ void hal_scroll_draw(void) {
     if (!scroll_layer.active) return;
     flush_instances();
     if (scroll_layer.type == 1) {
-        if (scroll_layer.id >= MAX_TEXTURES || !sprite_table[scroll_layer.id].loaded) return;
+        if (scroll_layer.id >= HAL_MAX_TEXTURES || !sprite_table[scroll_layer.id].loaded) return;
         Texture2D tex = sprite_table[scroll_layer.id].tex;
         scroll_layer.x = wrap_coordinate(scroll_layer.x + scroll_layer.speed_x, tex.width);
         scroll_layer.y = wrap_coordinate(scroll_layer.y + scroll_layer.speed_y, tex.height);
@@ -2870,7 +3035,7 @@ static bool draw_loaded_tiled_map(int16_t scroll_x, uint8_t map_id) {
 }
 
 static bool load_font_resource(uint16_t id, const char* path) {
-    if (!id || id >= MAX_TEXTURES || !path) return false;
+    if (!id || id >= HAL_MAX_TEXTURES || !path) return false;
     if (font_table[id].loaded) return true;
     PackedResource* entry = find_packed_resource(path);
     PackedResource* packed = entry ? acquire_packed_resource(path) : NULL;
@@ -2887,17 +3052,17 @@ static bool load_font_resource(uint16_t id, const char* path) {
 }
 
 void hal_set_font(uint16_t font_id) {
-    active_font_id = font_id < MAX_TEXTURES && font_table[font_id].loaded ? font_id : 0;
+    active_font_id = font_id < HAL_MAX_TEXTURES && font_table[font_id].loaded ? font_id : 0;
 }
 
 bool hal_load_resource(uint16_t id, uint8_t type, const char* path) {
     switch (type) {
-        case 1: return id < MAX_TEXTURES && (sprite_table[id].loaded || hal_load_sprite(id, path));
+        case 1: return id < HAL_MAX_TEXTURES && (sprite_table[id].loaded || hal_load_sprite(id, path));
         case 2: return id < MAX_SOUNDS && (sound_table[id].loaded || hal_load_sound(id, path));
         case 5: return load_font_resource(id, path);
         case 6: return id < MAX_MUSIC && (music_table[id].loaded || hal_load_music(id, path));
         case 9:
-            if (id == 0 || id >= MAX_TEXTURES || !path) return false;
+            if (id == 0 || id >= HAL_MAX_TEXTURES || !path) return false;
             return video_table[id].loaded || load_video_slot(id, path);
         case 3: {
             if (script_tileset_ready) return true;
@@ -2927,16 +3092,16 @@ bool hal_load_resource(uint16_t id, uint8_t type, const char* path) {
     }
 }
 void hal_unload_resource(uint16_t id, uint8_t type) {
-    if (type == 1 && id < MAX_TEXTURES && sprite_table[id].loaded) {
+    if (type == 1 && id < HAL_MAX_TEXTURES && sprite_table[id].loaded) {
         release_sprite(id);
     } else if (type == 2 && id < MAX_SOUNDS && sound_table[id].loaded) {
         StopSound(sound_table[id].snd); UnloadSound(sound_table[id].snd); sound_table[id].loaded = false;
         sound_table[id].handle = 0;
     } else if (type == 6 && id < MAX_MUSIC && music_table[id].loaded) {
         release_music_slot(&music_table[id]);
-    } else if (type == 9 && id < MAX_TEXTURES && video_table[id].loaded) {
+    } else if (type == 9 && id < HAL_MAX_TEXTURES && video_table[id].loaded) {
         release_video_slot(id);
-    } else if (type == 5 && id < MAX_TEXTURES && font_table[id].loaded) {
+    } else if (type == 5 && id < HAL_MAX_TEXTURES && font_table[id].loaded) {
         UnloadFont(font_table[id].font); font_table[id].loaded = false;
         if (active_font_id == id) active_font_id = 0;
     } else if (type == 3 && script_tileset_ready) {

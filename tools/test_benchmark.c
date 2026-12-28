@@ -42,6 +42,16 @@ uint16_t hal_max_sprites(void) { return 64; }
 void hal_scroll_start(uint8_t t, uint16_t i, int16_t x, int16_t y) { (void)t; (void)i; (void)x; (void)y; scroll_starts++; }
 void hal_scroll_stop(void) { scroll_stops++; }
 void hal_scroll_draw(void) { scroll_draws++; }
+void hal_set_video_mode(int16_t mode) { (void)mode; }
+void hal_set_layer_scroll(uint8_t layer, int16_t x, int16_t y) { (void)layer; (void)x; (void)y; }
+void hal_set_layer_affine(uint8_t l, int16_t a, int16_t b, int16_t c, int16_t d, int16_t e) { (void)l;(void)a;(void)b;(void)c;(void)d;(void)e; }
+void hal_set_hdma_effect(uint8_t t, int16_t a, int16_t b) { (void)t;(void)a;(void)b; }
+void hal_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t f, int16_t sx, int16_t sy, int16_t a, uint8_t al) { (void)id;(void)x;(void)y;(void)f;(void)sx;(void)sy;(void)a;(void)al; }
+void hal_set_blend(uint8_t m, uint8_t a) { (void)m;(void)a; }
+void hal_set_mosaic(uint8_t l) { (void)l; }
+void hal_set_window(int16_t a, int16_t b, int16_t c, int16_t d) { (void)a;(void)b;(void)c;(void)d; }
+void hal_set_reverb(uint8_t d) { (void)d; }
+void hal_set_audio_pan(int16_t h, int16_t p) { (void)h;(void)p; }
 static int value(const char* name) {
     for (int i = 0; i < vm.header.variable_count; i++)
         if (!strcmp(vm.header.variables[i].name, name)) return (int)vm.header.variables[i].value.integer;
@@ -62,17 +72,16 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 51; i++) frame(-1);
     assert(value("fps") == 50 && value("entities") == 29 && value("sprites") == 28);
     assert(value("limit") == 64);
-    for (int stage = 1; stage <= 4; stage++) {
-        frame(HAL_KEY_FIRE); frame(-1);
-        assert(value("level") == stage && active() == 29 + 8 * stage);
-        assert(value("entities") == active() && value("sprites") == active() - 1);
-    }
-    /* entities (61) < limit (64) spawns one more wave; the host pool is larger,
-       so the VM submits only hal_max_sprites() and counts the rest as culled. */
-    frame(HAL_KEY_FIRE); assert(active() == 69 && value("level") == 5);
-    frame(HAL_KEY_FIRE); assert(active() == 69 && value("level") == 5);
-    assert(value("sprites") == 64 && value("culled") == 4);
-    frame(HAL_KEY_UP); assert(vm.tilemap_enabled && active() == 69 && value("layer") == 1);
+    /* Desktop spawns 32 waves (256 actors) per held-FIRE frame; the host
+       hal_max_sprites()=64 submits 64 and counts the rest as culled. */
+    frame(HAL_KEY_FIRE);
+    frame(-1);
+    assert(value("level") == 1 && active() == 285);
+    assert(value("entities") == 285 && value("sprites") == 64 && value("culled") == 220);
+    frame(HAL_KEY_FIRE);
+    frame(-1);
+    assert(value("level") == 1 && active() == 285);
+    frame(HAL_KEY_UP); assert(vm.tilemap_enabled && active() == 285 && value("layer") == 1);
     frame(HAL_KEY_UP); assert(!vm.tilemap_enabled && vm.scroll_active && scroll_starts == 1);
     frame(-1); assert(scroll_draws >= 2);
     frame(HAL_KEY_UP); assert(vm.scroll_active && vm.scroll_type == ASSET_SPRITE && scroll_starts == 2);

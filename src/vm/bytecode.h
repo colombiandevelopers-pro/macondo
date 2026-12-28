@@ -33,7 +33,9 @@
 #elif defined(MACONDO_PS1)
 #define MAX_ENTITIES  256
 #else
-#define MAX_ENTITIES  4096
+/* Desktop VM pool: large enough for 30k+ sprite stress scenes while keeping
+   the script-facing int range (signed 16-bit registers). */
+#define MAX_ENTITIES  32767
 #endif
 #define MAX_TYPES     16
 #define NUM_REGS      16
@@ -230,20 +232,20 @@ typedef enum {
     OP_COLLISION,   /* R[A] = check_collision(self, target_type=B) */
     OP_ADD_SCORE,   /* global_score += R[A] */
     OP_PLAY_SOUND,  /* hal_play_sound(sound_id=A) */
-    OP_SET_FONT,    /* selecciona fuente por asset de tipo font */
-    OP_SET_TEXT_COLOR, /* color de texto retro */
-    OP_DRAW_TEXT,   /* texto literal con coordenadas R[B], R[C] */
+    OP_SET_FONT,    /* select font by asset of type font */
+    OP_SET_TEXT_COLOR, /* retro text color */
+    OP_DRAW_TEXT,   /* literal text at coordinates R[B], R[C] */
     OP_DRAW_SCORE,  /* Draw vm->score at coordinates R[B], R[C]. */
     OP_SET_POSITION, /* self->props[x/y] = R[B]/R[C] */
     OP_INCREMENT_SCORE, /* global_score += R[A] */
-    OP_DRAW_SCORE_TEXT, /* dibuja texto + global_score */
+    OP_DRAW_SCORE_TEXT, /* draw text + global_score */
     OP_LOAD_VAR,       /* R[A] = variable[B] */
     OP_STORE_VAR,      /* variable[A] = R[B] */
-    OP_DRAW_VAR,       /* dibuja variable[A] en R[B], R[C] */
+    OP_DRAW_VAR,       /* draw variable[A] at R[B], R[C] */
     OP_MOVE_LEFT,      /* self->props[x] -= imm8 */
     OP_MOVE_RIGHT,     /* self->props[x] += imm8 */
     OP_MOVE_BY_V0,     /* self->props[x] += self->props[v0] */
-    OP_RET,         /* Fin del evento */
+    OP_RET,         /* End of event */
     OP_PLAY_MUSIC,  /* hal_play_music(track_id=A) */
     OP_DRAW_BACKGROUND,
     OP_SET_FADE_COLOR,
@@ -354,7 +356,7 @@ typedef enum {
 #define RENDER_INFO_MODE         2
 #define RENDER_INFO_FREE_ENTITIES 3 /* free_entities(): unused entity slots of the target */
 
-/* Empaquetado de instruccion de 32 bits: [OP:8][A:8][B:8][C:8] o [OP:8][A:8][IMM16:16] */
+/* 32-bit instruction packing: [OP:8][A:8][B:8][C:8] or [OP:8][A:8][IMM16:16] */
 #define ENCODE_ABC(op, a, b, c) (((uint32_t)(op) << 24) | ((uint32_t)(a) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(c))
 #define ENCODE_AI(op, a, imm16) (((uint32_t)(op) << 24) | ((uint32_t)(a) << 16) | ((uint16_t)(imm16)))
 

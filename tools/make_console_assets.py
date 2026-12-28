@@ -1444,7 +1444,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
             # background strips; 8/16-bit OAM ports still require 16x16.
             if native_maps and port not in ('dreamcast', 'n64', 'saturn', 'msdos', 'portmaster', 'wasm',
                                            'gamecube', 'wii', 'nds', '3ds', 'switch',
-                                           'ps2', 'psp', 'xbox', 'android',
+                                           'ps2', 'psp', 'xbox', 'android', 'ps3',
                                            'ngage', 'vita', 'vb', 'playdate', 'gw_stm32', 'xbox360',
                                            'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88', 'loopy', 'coco') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
                 raise ValueError(f'Native {port} sprites must be 16x16: {path}')

@@ -81,7 +81,10 @@ ENTITY TileCursor {
             draw_text("MAX LVL", CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W, MACO_UI_CONTENT_Y + 6 * MACO_UI_HUD_STEP);
             draw_var(unlocked_level, CS_SIDE_X + ((CS_SIDE_W - 9) / 2) * CS_CHAR_W + 8 * CS_CHAR_W, MACO_UI_CONTENT_Y + 6 * MACO_UI_HUD_STEP);
 #endif
-            // Slowly cycle showcase background landmark every ~4s on Title
+            // Slowly cycle showcase background landmark every ~4s on Title.
+            // NES keeps a static title preview: rebuilding all 64 overlay
+            // cells every cycle causes a visible tile-by-tile redraw flash.
+#if !MACONDO_NES
             if (frame_tick == 0) {
                 v1 += 1;
                 if (v1 >= 4) {
@@ -90,6 +93,7 @@ ENTITY TileCursor {
                     board_dirty = 1;
                 }
             }
+#endif
             tmp_btn = 0;
             if (key_pressed(BUTTON_A)) {
                 tmp_btn = 1;

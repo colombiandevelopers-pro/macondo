@@ -267,6 +267,7 @@ static void load_level(void) {
 void plat_init(void) {
     uint16_t i;
     uint8_t g, slot;
+    (void)maco_map_widths;                    /* PCE uses the uniform MACO_MAP_WIDTH */
     vdc_set(5, 0x0000);
     VCE_CTRL = 0x00;                          /* 5.37 MHz dot clock: 256 px */
     vdc_set(10, 0x0202); vdc_set(11, 0x041F);  /* horizontal: 32 tiles */

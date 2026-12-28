@@ -6,7 +6,7 @@ import math
 import random
 import struct
 
-OUT = Path(__file__).resolve().parents[2] / 'examples/chess/assets'
+OUT = Path(__file__).resolve().parents[2] / 'examples/hard/chess/assets'
 OUT.mkdir(exist_ok=True)
 MAGENTA = (255, 0, 255)
 
@@ -23,15 +23,21 @@ class Image:
             for x in range(max(0, cx - rx), min(self.w, cx + rx + 1)):
                 if ((x-cx)/rx)**2 + ((y-cy)/ry)**2 <= 1:
                     self.data[y][x] = color
-    def save(self, name):
-        stride = (self.w * 3 + 3) & ~3
+    def save(self, name, size=None):
+        rows, w, h = self.data, self.w, self.h
+        if size is not None:
+            nw, nh = size
+            rows = [[self.data[min(h - 1, (y * h) // nh)][min(w - 1, (x * w) // nw)]
+                     for x in range(nw)] for y in range(nh)]
+            w, h = nw, nh
+        stride = (w * 3 + 3) & ~3
         pixels = bytearray()
-        for row in reversed(self.data):
+        for row in reversed(rows):
             for r, g, b in row:
                 pixels.extend((b, g, r))
-            pixels.extend(b'\0' * (stride - self.w * 3))
+            pixels.extend(b'\0' * (stride - w * 3))
         header = struct.pack('<2sIHHI', b'BM', 54 + len(pixels), 0, 0, 54)
-        header += struct.pack('<IiiHHIIiiII', 40, self.w, self.h, 1, 24, 0, len(pixels), 2835, 2835, 0, 0)
+        header += struct.pack('<IiiHHIIiiII', 40, w, h, 1, 24, 0, len(pixels), 2835, 2835, 0, 0)
         (OUT / name).write_bytes(header + pixels)
 
 # Backgrounds reserve a dark central panel for the VM's white text.
@@ -53,11 +59,13 @@ for name, base, trim in [
     im.rect(10, 10, 300, 220, (12, 15, 22))
     im.rect(12, 12, 296, 216, tuple(max(0, v - 5) for v in base))
     if name == 'board':
-        im.rect(5, 21, 198, 198, (183, 142, 86))
+        # Full-frame 320x240 gameplay centres the 192px board between the two
+        # 64px portrait columns (x=64..256, y=24..216).
+        im.rect(61, 21, 198, 198, (183, 142, 86))
         for rank in range(8):
             for file in range(8):
                 color = (212, 188, 143) if (rank + file) % 2 == 0 else (105, 78, 64)
-                im.rect(8 + file * 24, 24 + rank * 24, 24, 24, color)
+                im.rect(64 + file * 24, 24 + rank * 24, 24, 24, color)
     im.save(name + '.bmp')
 
 # Generated with a fixed seed so rebuilding never changes the ten identities.
@@ -92,7 +100,8 @@ for person in range(11):
             im.rect(35, 43, 3, 2, (117, 56, 55))
         else:
             im.rect(27, 42, 10, 2, (117, 56, 55))
-        im.save('portrait_%02d_%s.bmp' % (person + 1, emotion))
+        # 40% smaller on screen than the original 64x80 portraits.
+        im.save('portrait_%02d_%s.bmp' % (person + 1, emotion), size=(38, 48))
 
 # Transparent selection markers and simple chess-piece silhouettes for future board UI.
 for name, color in [('cursor', (255, 214, 75)), ('valid', (65, 230, 120)), ('invalid', (242, 68, 68))]:
@@ -142,10 +151,10 @@ glyphs = {
  '.':['00000','00000','00000','00000','00000','00110','00110'],
  ' ':['00000']*7,
 }
-quotes = ['CADA PEON CUENTA.', 'EL TABLERO HABLO.', 'PACIENCIA Y PRECISION.',
-          'SIEMPRE HAY UN PLAN.', 'UNA IDEA CAMBIA TODO.', 'EL CENTRO ES MIO.',
-          'HOY GANO LA CALMA.', 'UN FINAL PARA RECORDAR.', 'CADA CASILLA IMPORTA.',
-          'EL REY SIGUE EN PIE.', 'GANAR ES SOLO EL COMIENZO.']
+quotes = ['EVERY PAWN COUNTS.', 'THE BOARD SPOKE.', 'PATIENCE AND PRECISION.',
+          'THERE IS ALWAYS A PLAN.', 'ONE IDEA CHANGES ALL.', 'THE CENTER IS MINE.',
+          'TODAY CALM WINS.', 'A FINISH TO REMEMBER.', 'EVERY SQUARE MATTERS.',
+          'THE KING STILL STANDS.', 'WINNING IS ONLY THE START.']
 for i, quote in enumerate(quotes):
     im = Image(224, 18, MAGENTA)
     im.rect(0, 0, 224, 18, (45, 37, 37))
@@ -157,4 +166,76 @@ for i, quote in enumerate(quotes):
             for x, bit in enumerate(row):
                 if bit == '1': im.rect(x0+n*6+x, y+5, 1, 1, (246, 232, 202))
     im.save('quote_%02d.bmp' % (i+1))
+
+# ---------------------------------------------------------------------------
+# Responsive extra assets: compact 16x16 pieces/markers, board square sprites
+# and seamless 64x64 background tiles used outside the baked 320x240 view.
+# ---------------------------------------------------------------------------
+def _load_bmp(path):
+    data = Path(path).read_bytes()
+    off = struct.unpack_from('<I', data, 10)[0]
+    w, h = struct.unpack_from('<ii', data, 18)
+    stride = (w * 3 + 3) & ~3
+    rows = []
+    for y in range(h):
+        base = off + (h - 1 - y) * stride
+        rows.append([(data[base + x * 3 + 2], data[base + x * 3 + 1], data[base + x * 3])
+                     for x in range(w)])
+    return w, h, rows
+
+
+def _save_rows(path, rows):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    h, w = len(rows), len(rows[0])
+    stride = (w * 3 + 3) & ~3
+    pixels = bytearray()
+    for y in range(h - 1, -1, -1):
+        for r, g, b in rows[y]:
+            pixels.extend((b, g, r))
+        pixels.extend(b'\0' * (stride - w * 3))
+    header = struct.pack('<2sIHHI', b'BM', 54 + len(pixels), 0, 0, 54)
+    header += struct.pack('<IiiHHIIiiII', 40, w, h, 1, 24, 0, len(pixels), 2835, 2835, 0, 0)
+    path.write_bytes(header + pixels)
+
+
+def _scale_nearest(rows, nw, nh):
+    h, w = len(rows), len(rows[0])
+    return [[rows[min(h - 1, (y * h) // nh)][min(w - 1, (x * w) // nw)]
+             for x in range(nw)] for y in range(nh)]
+
+
+for size in (24, 16):
+    _save_rows(OUT / 'squares' / ('light_%d.bmp' % size), [[(212, 188, 143)] * size for _ in range(size)])
+    _save_rows(OUT / 'squares' / ('dark_%d.bmp' % size), [[(105, 78, 64)] * size for _ in range(size)])
+for side in ('white', 'black'):
+    for piece in range(1, 7):
+        _, _, rows = _load_bmp(OUT / ('%s_%d.bmp' % (side, piece)))
+        _save_rows(OUT / 'compact' / ('%s_%d.bmp' % (side, piece)), _scale_nearest(rows, 16, 16))
+for name, color in [('cursor', (255, 214, 75)), ('valid', (65, 230, 120)), ('invalid', (242, 68, 68))]:
+    rows = [[color if (x < 2 or x >= 14 or y < 2 or y >= 14) else MAGENTA
+             for x in range(16)] for y in range(16)]
+    _save_rows(OUT / 'compact' / (name + '.bmp'), rows)
+tile_palettes = {
+    'menu': ((24, 30, 42), (166, 127, 68)),
+    'profiles': ((31, 26, 44), (125, 109, 172)),
+    'board': ((28, 37, 34), (132, 108, 76)),
+    'victory': ((47, 39, 21), (210, 178, 75)),
+    'gameover': ((39, 23, 28), (143, 72, 81)),
+    'standings': ((25, 38, 41), (96, 155, 141)),
+}
+for name, (base, trim) in tile_palettes.items():
+    rows = []
+    for y in range(64):
+        row = []
+        for x in range(64):
+            check = ((x // 32) + (y // 32)) & 1
+            color = tuple(min(255, v + 7) for v in base) if check else base
+            if x == 0 or y == 0:
+                color = tuple((color[i] * 3 + trim[i]) // 4 for i in range(3))
+            elif x == 63 or y == 63:
+                color = tuple(max(0, v - 8) for v in color)
+            row.append(color)
+        rows.append(row)
+    _save_rows(OUT / 'tiles' / (name + '.bmp'), rows)
 print('Generated chess prototype art in', OUT)

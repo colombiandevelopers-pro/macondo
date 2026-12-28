@@ -76,10 +76,32 @@
 #define MAP_BOARD 41
 
 // ---------------------------------------------------------------------------
+// Chess Lite's SNES board map sets snes_unscaled, so the native SNES runtime
+// uses identity coordinates in its physical 256x224 viewport (the same
+// 1:1 grid as its Tiled map).  Re-map the shared responsive UI values from
+// the default 320x240 virtual SNES grid to that compact 256x224 viewport so
+// text, menu, HUD, spinner and board share one coordinate system.
+// ---------------------------------------------------------------------------
+#if MACONDO_SNES
+#define MACO_UI_W 256
+#define MACO_UI_H 224
+#define MACO_UI_CHAR_W 8
+#define MACO_UI_CHAR_H 8
+#define MACO_UI_COLS 32
+#define MACO_UI_ROWS 28
+#define MACO_UI_HUD_STEP 8
+#define MACO_UI_HUD_Y0 0
+#define MACO_UI_HUD_Y1 8
+#define MACO_UI_HUD_Y2 16
+#define MACO_UI_TITLE_Y 0
+#define MACO_UI_SAFE_RIGHT 252
+#endif
+
+// ---------------------------------------------------------------------------
 // Text grid derived from examples/common/responsive_ui.maco (MACO_UI_*).
-// Runtime text cells are 8x8 pixels (SNES virtual cells are 10 px wide to
-// compensate its 4/5 x 14/15 text scaling), so GX/GY follow MACO_UI_CHAR_W/H
-// and the usable column/row counts come from the actual viewport.
+// Runtime text cells are 8x8 pixels; SNES uses MACO_UI_CHAR_W=8 after the
+// unscaled full-width remap above, so GX/GY follow MACO_UI_CHAR_W/H and the
+// usable column/row counts come from the actual viewport.
 // ---------------------------------------------------------------------------
 #define GX MACO_UI_CHAR_W
 #define GY MACO_UI_CHAR_H
@@ -105,105 +127,10 @@
 #define MENU_HINT1_Y (MENU_TITLE_Y + 10 * UI_MENU_STEP)
 #define MENU_HINT2_Y (MENU_TITLE_Y + 11 * UI_MENU_STEP)
 
-// Board occupies map cells (1..8, 7..14) = world pixels x 16..144, y 112..240.
-// BPX/BPY are the screen-pixel centre of the first square (col 0, row 0) for
-// draw_sprite coordinates; BDX/BDY are the per-square steps.
-#if MACONDO_SMS || MACONDO_MSX || MACONDO_MSX2 || MACONDO_SG1000 || MACONDO_COLECO
-// 256px-wide TMS/SMS screens centre the 128px board at map cells 4..11.
-#define BOARD_TX 4
-#elif MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
-// 320px C64/C128/MEGA65 viewport centres the board at map cells 6..13.
-#define BOARD_TX 6
-#elif MACONDO_WSWAN
-// 224px WonderSwan viewport centres the board at map cells 3..10.
-#define BOARD_TX 3
-#else
-#define BOARD_TX 1
-#endif
+// ---------------------------------------------------------------------------
+// HUD text anchors (derived from responsive_ui.maco MACO_UI_*).
+// ---------------------------------------------------------------------------
 #if MACONDO_NES
-// NES overscan hides the first/last 8 lines; the NES map shifts the board to
-// cells 6..13 (y 96..224).
-#define BOARD_TY 6
-#else
-#define BOARD_TY 7
-#endif
-
-#if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG
-#define BPX 24
-#define BPY 24
-#define BDX 16
-#define BDY 16
-#elif MACONDO_NGPC
-#define BPX 24
-#define BPY 32
-#define BDX 16
-#define BDY 16
-#elif MACONDO_NES
-#define BPX 24
-#define BPY 104
-#define BDX 16
-#define BDY 16
-#elif MACONDO_SMS
-#define BPX 72
-#define BPY 72
-#define BDX 16
-#define BDY 16
-#elif MACONDO_MSX || MACONDO_MSX2 || MACONDO_SG1000 || MACONDO_COLECO
-#define BPX 72
-#define BPY 72
-#define BDX 16
-#define BDY 16
-#elif MACONDO_WSWAN
-#define BPX 56
-#define BPY 24
-#define BDX 16
-#define BDY 16
-#elif MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
-#define BPX 101
-#define BPY 63
-#define BDX 16
-#define BDY 16
-#elif MACONDO_GBA
-#define BPX 24
-#define BPY 40
-#define BDX 16
-#define BDY 16
-#elif MACONDO_GENESIS || MACONDO_SEGACD
-// Genesis/Sega CD scroll BG_A vertically by MACO_CAM_Y (16 px), so board map
-// rows 7..14 appear at screen y 96..224.  plat_draw_sprite subtracts 8 from
-// (x, y) to centre 16x16 sprites, so square (0,0) is centred at (24, 104).
-#define BPX 24
-#define BPY 104
-#define BDX 16
-#define BDY 16
-#elif MACONDO_PCE
-#define BPX 24
-#define BPY 104
-#define BDX 16
-#define BDY 16
-#elif MACONDO_SNES
-// SNES native sprites scale virtual 320x240 positions (x*4/5, y*14/15).
-// The SNES Tiled map is rendered unscaled (snes_unscaled property) with the
-// board at screen (16,0)-(144,128); virtual (20,1) + (20,17) steps land
-// exactly on the 16x16 cells.  HUD text lives in the right sidebar.
-#define BPX 20
-#define BPY 1
-#define BDX 20
-#define BDY 17
-#else
-#define BPX 24
-#define BPY 120
-#define BDX 16
-#define BDY 16
-#endif
-
-// HUD text anchor derived from the responsive viewport macros.  The SNES
-// places the HUD in the right sidebar next to its unscaled 128px board.
-#if MACONDO_SNES
-#define HUD_X (20 * MACO_UI_CHAR_W)
-#define HUD_Y1 MACO_UI_HUD_Y0
-#define HUD_Y2 MACO_UI_HUD_Y1
-#elif MACONDO_NES
 // Keep HUD lines below the 8-line NES top overscan (rows 1 and 2).
 #define HUD_X 0
 #define HUD_Y1 MACO_UI_CHAR_H
@@ -214,18 +141,85 @@
 #define HUD_Y2 MACO_UI_HUD_Y1
 #endif
 
+// ---------------------------------------------------------------------------
+// Responsive board geometry.
+// The board is 8x8 cells of 16 px (128x128).  It is horizontally centred and
+// vertically centred in the playfield band below the HUD, snapped to the
+// 16 px Tiled cell grid.  BOARD_VIEW_W/H come from MACO_UI_W/H (SNES is
+// remapped to its physical 256x224 viewport above).  BOARD_CAM_Y mirrors the
+// vertical Tiled camera used by the native runtime, so BOARD_TY lands inside
+// the visible band.  BOARD_TX/BOARD_TY are shared with make_assets.py (which
+// bakes the matching per-target Tiled map / desktop background) and with
+// map_set() on tile-overlay targets.
+// ---------------------------------------------------------------------------
+#define BOARD_CELL 16
+#define BOARD_PX (8 * BOARD_CELL)
+#define BOARD_VIEW_W MACO_UI_W
+#define BOARD_VIEW_H MACO_UI_H
+#define BOARD_HUD_BOTTOM (HUD_Y2 + GY)
+
+#if MACONDO_GB || MACONDO_MEGADUCK || MACONDO_GBC || MACONDO_GG || MACONDO_WSWAN
+#define BOARD_CAM_Y 96
+#elif MACONDO_NGPC
+#define BOARD_CAM_Y 88
+#elif MACONDO_SMS || MACONDO_MSX || MACONDO_MSX2 || MACONDO_SG1000 || MACONDO_COLECO
+#define BOARD_CAM_Y 48
+#elif MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
+#define BOARD_CAM_Y 56
+#elif MACONDO_GBA
+#define BOARD_CAM_Y 80
+#elif MACONDO_GENESIS || MACONDO_SEGACD || MACONDO_PCE
+#define BOARD_CAM_Y 16
+#else
+#define BOARD_CAM_Y MACONDO_CAM_Y
+#endif
+
+#define BOARD_TX (((BOARD_VIEW_W - BOARD_PX) / 2) / BOARD_CELL)
+#define BOARD_FREE_H (BOARD_VIEW_H - BOARD_HUD_BOTTOM - BOARD_PX)
+#if BOARD_FREE_H < 0
+#define BOARD_IDEAL_Y BOARD_HUD_BOTTOM
+#else
+#define BOARD_IDEAL_Y (BOARD_HUD_BOTTOM + BOARD_FREE_H / 2)
+#endif
+
+#if MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
+// Preserve the C64 character-cell tile layout (map rows 7..14, custom sprite
+// origin); the character playfield has its own fixed HUD split.
+#define BOARD_TX 6
+#define BOARD_TY 7
+#else
+#define BOARD_TY_RAW ((BOARD_IDEAL_Y + BOARD_CAM_Y) / BOARD_CELL)
+#if ((BOARD_TY_RAW * BOARD_CELL - BOARD_CAM_Y) < BOARD_HUD_BOTTOM)
+#define BOARD_TY (BOARD_TY_RAW + 1)
+#elif (((BOARD_TY_RAW * BOARD_CELL - BOARD_CAM_Y) + BOARD_PX) > BOARD_VIEW_H)
+#define BOARD_TY (BOARD_TY_RAW - 1)
+#else
+#define BOARD_TY BOARD_TY_RAW
+#endif
+#endif
+
+// BPX/BPY are the screen-pixel centre of the first square (col 0, row 0) for
+// draw_sprite coordinates; BDX/BDY are the per-square steps.
+#if MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
+#define BPX 101
+#define BPY 63
+#define BDX 16
+#define BDY 16
+#else
+// draw_sprite takes the 16x16 sprite centre: cell origin plus half a sprite.
+#define BPX (BOARD_TX * BOARD_CELL + 8)
+#define BPY (BOARD_TY * BOARD_CELL - BOARD_CAM_Y + 8)
+#define BDX 16
+#define BDY 16
+#endif
+
 // Menu checkmark horizontal unit follows the viewport character cell.
 #define CHK_X_UNIT MACO_UI_CHAR_W
 
-// Thinking spinner anchor: top-right of the HUD on most targets, sidebar on
-// SNES, always derived from viewport anchors and character cells.
-#if MACONDO_SNES
-#define SPIN_X (MACO_UI_W - 4 * MACO_UI_CHAR_W)
-#define SPIN_Y (HUD_Y2 + 2 * MACO_UI_CHAR_H)
-#else
+// Thinking spinner anchor: top-right of the HUD, derived from the viewport
+// anchors and character cells.
 #define SPIN_X (MACO_UI_SAFE_RIGHT - MACO_UI_CHAR_W)
 #define SPIN_Y (HUD_Y1 + MACO_UI_CHAR_H)
-#endif
 
 // ---------------------------------------------------------------------------
 // Search budgets.  8-bit CPUs advance the resumable search a few iterations

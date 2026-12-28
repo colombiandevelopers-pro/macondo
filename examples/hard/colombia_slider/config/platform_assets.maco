@@ -77,13 +77,24 @@
 #elif CS_TIER_OVERLAY
     // Color overlay targets (GBC, NES, SMS, GG, NGPC, MSX, SG-1000, Coleco,
     // C64, WonderSwan, ZX, GBA): compact 42-cell array budget, 128x128 board
-    // fills cols 1..8, rows 7..14 using the 4-color overlay tileset (<=62 tiles).
+    // using the 4-color overlay tileset (<=62 tiles).
     #define BOARD_PX        128
     #define CELL_PX         32
-    #define OFFSET_X        16
-    #define OFFSET_Y        112
+    #if MACONDO_NES
+    // NES 256x240: centre the 128x128 board (cols 4..11, rows 4..11) on a
+    // clean backdrop with a one-metatile frame and the HUD in rows 0..2.
+    // Even row/col also align each 32x32 piece to one NES attribute block.
+    #define BOARD_COL0      4
+    #define BOARD_ROW0      4
+    #define OFFSET_X        64
+    #define OFFSET_Y        64
+    #else
+    // Compact 160-wide screens: board fills cols 1..8, rows 7..14 below HUD.
     #define BOARD_COL0      1
     #define BOARD_ROW0      7
+    #define OFFSET_X        16
+    #define OFFSET_Y        112
+    #endif
     #define TILE_EMPTY      1
     #define TILE_BORDER     2
     #define TXT_COL_W       8
@@ -93,7 +104,11 @@
     #define SPR_ORIGIN_OFF  8
 
     ASSET tile   TILE_WORLD    "examples/hard/colombia_slider/assets/ngpc/colombia_tiles.png";
+#if MACONDO_NES
+    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_nes.json";
+#else
     ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_ngpc.json";
+#endif
     ASSET sprite SPR_CUR_TL    "examples/hard/colombia_slider/assets/ngpc/cursor_tl.png";
     ASSET sprite SPR_CUR_TR    "examples/hard/colombia_slider/assets/ngpc/cursor_tr.png";
     ASSET sprite SPR_CUR_BL    "examples/hard/colombia_slider/assets/ngpc/cursor_bl.png";
@@ -130,8 +145,9 @@
         #define SPR_SLIDE_X     10
         #define SPR_SLIDE_Y     9
     #else
-        // Genesis / PS1 draw 1:1 at 320x240-ish: 16x16 native tiles, exactly
-        // 32 px per puzzle cell, centred on the 160x160 gallery frame.
+        // Genesis / PS1 / GameCube / MS-DOS and the other 1:1 320x240 sprite
+        // targets use 16x16 native tiles: exactly 32 px per puzzle cell,
+        // centred in the 160x160 gallery frame (x 80..240, y 32..192).
         #define OFFSET_X        96
         #define OFFSET_Y        48
         #define BOARD_COL0      6
@@ -147,12 +163,17 @@
     #endif
 
     ASSET tile   TILE_WORLD    "examples/hard/colombia_slider/assets/snes/frame_tiles.png";
-#if MACONDO_GENESIS
-    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_genesis.json";
-#elif MACONDO_PS1
-    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_ps1.json";
-#else
+#if MACONDO_SNES
+    // SNES 1:1 map: visible 16x14 cells, ring at cols 3..12, rows 2..11.
     ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_snes.json";
+#elif MACONDO_GENESIS
+    // Genesis BG_A scrolls down 16 px: ring at rows 3..12 -> screen y32..192.
+    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_genesis.json";
+#else
+    // 1:1 320x240 view (PS1, GameCube, MS-DOS, ...): ring at cols 5..14,
+    // rows 2..11, matching the 128x128 board slot and all sprite/cursor
+    // coordinates.  The SNES frame map would shift the board 32 px right.
+    ASSET tiled  MAP_FRAME     "examples/hard/colombia_slider/assets/maps/frame_ps1.json";
 #endif
     ASSET sprite SPR_CUR_TL    "examples/hard/colombia_slider/assets/snes/cursor_tl.png";
     ASSET sprite SPR_CUR_TR    "examples/hard/colombia_slider/assets/snes/cursor_tr.png";

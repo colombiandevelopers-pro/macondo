@@ -93,6 +93,8 @@ static uint8_t stream_update_queued;
 static uint8_t text_buffer[132];
 #if MACO_MAP_OVERLAY
 #define NES_OVERLAY_DIRTY_MAX 64
+/* Queue up to 10 overlay cells per VBlank (13 update bytes each + EOF fits
+   text_buffer's 132 bytes) so menu/board transitions never blank the PPU. */
 static uint8_t overlay_dirty_x[NES_OVERLAY_DIRTY_MAX], overlay_dirty_y[NES_OVERLAY_DIRTY_MAX];
 static uint8_t overlay_dirty_count, overlay_dirty_full, overlay_direct_vram;
 static uint8_t make_attribute(uint8_t tiled, int16_t first_col, uint8_t pcol, uint8_t arow, uint8_t hud_top);
@@ -966,9 +968,6 @@ void plat_map_dirty(uint8_t tx, uint8_t ty) {
         return;
     }
     if (overlay_dirty_full) return;
-    for (i = 0; i < overlay_dirty_count; ++i) {
-        if (overlay_dirty_x[i] == tx && overlay_dirty_y[i] == ty) return;
-    }
     if (overlay_dirty_count >= NES_OVERLAY_DIRTY_MAX) {
         overlay_dirty_full = 1;
         overlay_dirty_count = 0;
@@ -1598,11 +1597,11 @@ static void queue_frame_update(uint8_t stream, uint8_t changed, uint8_t update_a
         out = (uint8_t)(out + diff_len);
     }
 #if MACO_MAP_OVERLAY
-    if (!stream && !changed && tiled && overlay_dirty_count > 0) {
-        uint8_t i, batch = overlay_dirty_count > 4 ? 4 : overlay_dirty_count;
-        uint16_t address;
-        for (i = 0; i < batch; ++i) {
-            uint8_t tx = overlay_dirty_x[i], ty = overlay_dirty_y[i];
+    if (!stream && tiled && overlay_dirty_count > 0) {
+        uint8_t i, batch = 0;
+        uint16_t address, last_attr = 0xFFFFu;
+        while (batch < overlay_dirty_count && out <= 118) {
+            uint8_t tx = overlay_dirty_x[batch], ty = overlay_dirty_y[batch];
             uint8_t wc2 = (uint8_t)(tx * 2), r0 = (uint8_t)(ty * 2);
             uint8_t pcol = (uint8_t)(wc2 & 63), tbl = (uint8_t)(pcol >> 5);
             uint8_t arow = (uint8_t)(r0 >> 2), acol = (uint8_t)((pcol & 31) >> 2);
@@ -1646,15 +1645,21 @@ static void queue_frame_update(uint8_t stream, uint8_t changed, uint8_t update_a
             text_buffer[out++] = t2;
             text_buffer[out++] = t3;
             address = (uint16_t)(0x23c0 + ((uint16_t)tbl << 10) + (uint16_t)arow * 8 + acol);
-            text_buffer[out++] = (uint8_t)(address >> 8);
-            text_buffer[out++] = (uint8_t)address;
-            text_buffer[out++] = make_attribute(tiled, camera_col & ~1, (uint8_t)(pcol & ~3), arow, arow == 0 && tbl == 0);
+            if (address != last_attr) {
+                text_buffer[out++] = (uint8_t)(address >> 8);
+                text_buffer[out++] = (uint8_t)address;
+                text_buffer[out++] = make_attribute(tiled, camera_col & ~1, (uint8_t)(pcol & ~3), arow, arow == 0 && tbl == 0);
+                last_attr = address;
+            }
+            batch++;
         }
-        for (i = batch; i < overlay_dirty_count; ++i) {
-            overlay_dirty_x[i - batch] = overlay_dirty_x[i];
-            overlay_dirty_y[i - batch] = overlay_dirty_y[i];
+        if (batch) {
+            for (i = batch; i < overlay_dirty_count; ++i) {
+                overlay_dirty_x[i - batch] = overlay_dirty_x[i];
+                overlay_dirty_y[i - batch] = overlay_dirty_y[i];
+            }
+            overlay_dirty_count = (uint8_t)(overlay_dirty_count - batch);
         }
-        overlay_dirty_count = (uint8_t)(overlay_dirty_count - batch);
     }
 #endif
     text_buffer[out] = NT_UPD_EOF;
@@ -1924,7 +1929,7 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
         ppu_on_all();
     }
 #if MACO_MAP_OVERLAY
-    overlay_queued = !full_reload && !stream_needed && !small_change && tiled && overlay_dirty_count > 0;
+    overlay_queued = !full_reload && !stream_needed && tiled && overlay_dirty_count > 0;
 #endif
     if (stream_needed || small_change || overlay_queued) {
         if (small_change) {

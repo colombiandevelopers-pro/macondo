@@ -9,6 +9,9 @@
 #define SPR_BASE (TILE_BASE + MACO_BG_TILE_COUNT)
 #define GENESIS_SPRITE_CAP 80
 static uint8_t keys, previous, pressed, sprite_count, shown_sprites;
+static uint16_t gen_tile[GENESIS_SPRITE_CAP];
+static int16_t gen_sx[GENESIS_SPRITE_CAP], gen_sy[GENESIS_SPRITE_CAP];
+static uint8_t gen_flip[GENESIS_SPRITE_CAP];
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint8_t loaded_level = 255, loaded_tiled;
 static int16_t loaded_col = -999;
@@ -139,7 +142,13 @@ void plat_begin_frame(void) {
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     uint8_t slot;
     if (sprite_count >= GENESIS_SPRITE_CAP || graph > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[graph]) == 255) return;
-    VDP_setSpriteFull(sprite_count, x - 8, y - 8, SPRITE_SIZE(2,2), TILE_ATTR_FULL(PAL1,1,0,flip & 1,SPR_BASE + maco_sprite_base[slot]), sprite_count + 1);
+    /* Syntax/data are queued and emitted in reverse SAT order at end of frame:
+       on Mega Drive the lower sprite index wins, while Macondo callers draw
+       back-to-front (later sprites, such as the cursor, must stay on top). */
+    gen_tile[sprite_count] = (uint16_t)(SPR_BASE + maco_sprite_base[slot]);
+    gen_sx[sprite_count] = (int16_t)(x - 8);
+    gen_sy[sprite_count] = (int16_t)(y - 8);
+    gen_flip[sprite_count] = flip;
     ++sprite_count;
 }
 void plat_clear_scene(void) {
@@ -237,8 +246,15 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
     for (row = 0; row < 28; ++row) for (col = 0; col < 40; ++col) if (shown[row][col] != texts[row][col]) {
         shown[row][col] = texts[row][col]; VDP_setTileMapXY(BG_B, shown[row][col], col, row);
     }
-    if (sprite_count) VDP_setSpriteLink(sprite_count - 1, 0);
-    else VDP_setSpriteFull(0, 0, 0, SPRITE_SIZE(1,1), 0, 0);
+    if (sprite_count) {
+        for (i = 0; i < sprite_count; ++i) {
+            uint8_t s = (uint8_t)(sprite_count - 1 - i);
+            VDP_setSpriteFull(i, gen_sx[s], gen_sy[s], SPRITE_SIZE(2,2),
+                              TILE_ATTR_FULL(PAL1, 1, 0, gen_flip[s] & 1, gen_tile[s]),
+                              (uint8_t)(i + 1));
+        }
+        VDP_setSpriteLink(sprite_count - 1, 0);
+    } else VDP_setSpriteFull(0, 0, 0, SPRITE_SIZE(1,1), 0, 0);
     for (i = sprite_count; i < shown_sprites; ++i) VDP_setSpritePosition(i, 0, 0);
     shown_sprites = sprite_count; VDP_updateSprites(sprite_count ? sprite_count : 1, CPU);
     if (fade_level != fade_target && (!fade_left || !--fade_left)) {

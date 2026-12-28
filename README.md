@@ -152,7 +152,7 @@ Entity counts are the AOT profiles used by the repository; the exporter prints t
 
 | Platform | `--port` | Output | Entities | Status | Main limits and devices |
 | --- | --- | --- | ---: | --- | --- |
-| Windows / Linux / macOS | `windows`, `linux`, `macos` | `.pcode`, executable | 4096 (VM) | Stable | Free view; WAV/OGG/MP3/M8T; `.sav` file |
+| Windows / Linux / macOS | `windows`, `linux`, `macos` | `.pcode`, executable | 32767 (VM) | Stable | Free view; WAV/OGG/MP3/M8T; `.sav` file |
 | MS-DOS | `msdos`, `dos` | `.exe` | 64 | Experimental | DJGPP + Allegro 4; 320×240 RGB565 (8bpp fallback), 22 kHz PCM, `.SAV` 8.3 file |
 | PortMaster | `portmaster` | `.zip` | 64 | Experimental | aarch64 glibc 2.31, SDL2/GLES2, dynamic scaling, queued 22 kHz PCM, `saves/*.SAV` |
 | WebAssembly | `wasm`, `web`, `emscripten` | `.html` | 64 | Experimental | Emscripten + SDL2 self-contained HTML5 canvas, WebAudio PCM, `localStorage` saves |

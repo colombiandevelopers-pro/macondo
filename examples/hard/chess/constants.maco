@@ -63,40 +63,121 @@
 #define CHESS_QUOTE_10 61
 #define CHESS_PORTRAIT_PLAYER_HAPPY 62
 #define CHESS_QUOTE_PLAYER 63
+#define CHESS_PORTRAIT_PLAYER_NEUTRAL 64
+#define CHESS_PORTRAIT_PLAYER_SAD 65
 
 
 // ---------------------------------------------------------------------------
 // Responsive UI / board anchors derived from MACO_UI_* (responsive_ui.maco).
-// The 8x8 board keeps its logic coordinates and 24px cell system; only its
-// screen origin, center-aligned text rows and side panels adapt to the view.
+// The 8x8 board keeps its logic coordinates but picks a 24px or 16px cell
+// size so it always fits inside the safe area.  Menu / status rows, the side
+// panel and the decorative backgrounds follow the same viewport macros.
 // ---------------------------------------------------------------------------
 #define CHESS_CHAR_W        MACO_UI_CHAR_W
 #define CHESS_CHAR_H        MACO_UI_CHAR_H
 #define CHESS_STEP          MACO_UI_HUD_STEP
-#define CHESS_CELL          24
+#define CHESS_BOARD_GAP     10
+#define CHESS_PANEL_MIN_W   (11 * CHESS_CHAR_W)
+#define CHESS_PANEL_MAX_W   (14 * CHESS_CHAR_W)
+
+// Board cell selection: prefer the native 24px art, then a compact 16px board
+// with the status panel beside it, and finally a centered board with a single
+// status line above/below it on very small screens.
+#if MACO_UI_SAFE_W >= 8 * 24 + CHESS_BOARD_GAP + CHESS_PANEL_MIN_W && MACO_UI_SAFE_H >= 8 * 24
+    #define CHESS_CELL          24
+    #define CHESS_SIDE_PANEL    1
+#elif MACO_UI_SAFE_W >= 8 * 16 + CHESS_BOARD_GAP + CHESS_PANEL_MIN_W && MACO_UI_SAFE_H >= 8 * 16
+    #define CHESS_CELL          16
+    #define CHESS_SIDE_PANEL    1
+#elif MACO_UI_SAFE_W >= 8 * 24 && MACO_UI_SAFE_H >= 8 * 24
+    #define CHESS_CELL          24
+    #define CHESS_SIDE_PANEL    0
+#else
+    #define CHESS_CELL          16
+    #define CHESS_SIDE_PANEL    0
+#endif
 #define CHESS_BOARD_SIZE    (8 * CHESS_CELL)
+#define CHESS_BOARD_PX      CHESS_BOARD_SIZE
 
-// Horizontal board/panel layout: preserve the 320x240 board + right panel on
-// wide targets, otherwise center the board and keep panels in the safe area.
+// Keep the original full-frame backgrounds on the native 320x240 view; any
+// other viewport uses seamless tile backgrounds and dynamically drawn squares.
+#if CHESS_CELL == 24 && CHESS_CHAR_W == 8 && MACO_UI_W == 320 && MACO_UI_H == 240
+    #define CHESS_FULL_ART      1
+#else
+    #define CHESS_FULL_ART      0
+#endif
+
+// Gameplay layout with the centred board and one portrait column on each side.  Available on every viewport at least 320px wide, including
+// desktop and all console targets that run the full game.
 #if MACO_UI_W >= 320
-    #define CHESS_BOARD_X   (MACO_UI_CENTER_X - 140)
-    #define CHESS_PANEL_X   (MACO_UI_CENTER_X + 50)
-#elif MACO_UI_W >= 192 + 2 * MACO_UI_MARGIN_X
-    #define CHESS_BOARD_X   ((MACO_UI_W - 192) / 2)
-    #define CHESS_PANEL_X   MACO_UI_SAFE_X
+    #define CHESS_GAME_SPLIT    1
 #else
-    #define CHESS_BOARD_X   MACO_UI_SAFE_X
-    #define CHESS_PANEL_X   MACO_UI_SAFE_X
+    #define CHESS_GAME_SPLIT    0
 #endif
-#if MACO_UI_H >= 192 + 2 * MACO_UI_MARGIN_Y
-    #define CHESS_BOARD_Y   (MACO_UI_CENTER_Y - 84)
-#else
-    #define CHESS_BOARD_Y   MACO_UI_SAFE_Y
-#endif
-#define CHESS_PANEL_W       (MACO_UI_SAFE_RIGHT - CHESS_PANEL_X)
 
-// Centered menu block (L0..L7) plus bottom action prompt.
+// Full chess declares sprite IDs 1..65.  The desktop HAL exposes 128 texture
+// slots while compact VM headers keep their 64-slot budget.  On non-320x240
+// views the profiles/gameover slots are reused as the two opaque board square
+// sprites (neither background is needed: a shared tile is used).
+#if CHESS_FULL_ART
+    #define CHESS_SQUARE_LIGHT  0
+    #define CHESS_SQUARE_DARK   0
+#else
+    #define CHESS_SQUARE_LIGHT  CHESS_BG_PROFILES
+    #define CHESS_SQUARE_DARK   CHESS_BG_GAMEOVER
+#endif
+
+#if CHESS_GAME_SPLIT
+    // Centre the 192px board between the two portrait columns.
+    #define CHESS_BOARD_LEFT    ((MACO_UI_W - CHESS_BOARD_PX) / 2)
+    #define CHESS_BOARD_TOP     ((MACO_UI_H - CHESS_BOARD_PX) / 2)
+    #define CHESS_PANEL_X       0
+    #define CHESS_PANEL_W       0
+    #define CHESS_HAS_BOTTOM_HINT 0
+    #define CHESS_BOTTOM_Y      0
+#elif CHESS_SIDE_PANEL
+    #define CHESS_AVAIL_PANEL_W (MACO_UI_SAFE_W - CHESS_BOARD_PX - CHESS_BOARD_GAP)
+    #if CHESS_AVAIL_PANEL_W > CHESS_PANEL_MAX_W
+        #define CHESS_PANEL_W   CHESS_PANEL_MAX_W
+        #define CHESS_BOARD_LEFT (MACO_UI_SAFE_X + (MACO_UI_SAFE_W - CHESS_BOARD_PX - CHESS_BOARD_GAP - CHESS_PANEL_MAX_W) / 2)
+    #else
+        #define CHESS_PANEL_W   CHESS_AVAIL_PANEL_W
+        #define CHESS_BOARD_LEFT MACO_UI_SAFE_X
+    #endif
+    #define CHESS_BOARD_TOP     (MACO_UI_SAFE_Y + (MACO_UI_SAFE_H - CHESS_BOARD_PX) / 2)
+    #define CHESS_PANEL_X       (CHESS_BOARD_LEFT + CHESS_BOARD_PX + CHESS_BOARD_GAP)
+    #define CHESS_HAS_BOTTOM_HINT 0
+    #define CHESS_BOTTOM_Y      0
+#else
+    #define CHESS_BOARD_LEFT    ((MACO_UI_W - CHESS_BOARD_SIZE) / 2)
+    #if MACO_UI_SAFE_H >= CHESS_BOARD_SIZE + 2 * CHESS_CHAR_H + 4
+        #define CHESS_HAS_BOTTOM_HINT 1
+        #define CHESS_CONTENT_H (MACO_UI_SAFE_H - 2 * CHESS_CHAR_H)
+        #define CHESS_BOARD_TOP (MACO_UI_SAFE_Y + CHESS_CHAR_H + (CHESS_CONTENT_H - CHESS_BOARD_PX) / 2)
+        #define CHESS_BOTTOM_Y  (MACO_UI_SAFE_BOTTOM - CHESS_CHAR_H)
+    #else
+        #define CHESS_HAS_BOTTOM_HINT 0
+        #define CHESS_CONTENT_H (MACO_UI_SAFE_H - CHESS_CHAR_H)
+        #define CHESS_BOARD_TOP (MACO_UI_SAFE_Y + CHESS_CHAR_H + (CHESS_CONTENT_H - CHESS_BOARD_PX) / 2)
+        #define CHESS_BOTTOM_Y  0
+    #endif
+    #define CHESS_PANEL_W       0
+#endif
+
+#define CHESS_BOARD_BOTTOM  (CHESS_BOARD_TOP + CHESS_BOARD_SIZE)
+#define CHESS_BOARD_X       (CHESS_BOARD_LEFT + CHESS_CELL / 2)
+#define CHESS_BOARD_Y       (CHESS_BOARD_TOP + CHESS_CELL / 2)
+
+// Centered menu block (L0..L7) plus bottom action prompt.  The full-frame
+// 320x240 art has no HUD band, so centre the eight rows inside the framed
+// panel and keep the prompt inside its inner border.
+#if CHESS_FULL_ART
+#define CHESS_BLOCK_Y       ((MACO_UI_H - (7 * CHESS_STEP + CHESS_CHAR_H)) / 2)
+#define CHESS_PROMPT_Y      (MACO_UI_H - 28)
+#else
 #define CHESS_BLOCK_Y       (MACO_UI_CONTENT_CENTER_Y - 4 * CHESS_STEP)
+#define CHESS_PROMPT_Y      MACO_UI_PROMPT_Y
+#endif
 #define CHESS_L0            CHESS_BLOCK_Y
 #define CHESS_L1            (CHESS_BLOCK_Y + 1 * CHESS_STEP)
 #define CHESS_L2            (CHESS_BLOCK_Y + 2 * CHESS_STEP)
@@ -105,7 +186,6 @@
 #define CHESS_L5            (CHESS_BLOCK_Y + 5 * CHESS_STEP)
 #define CHESS_L6            (CHESS_BLOCK_Y + 6 * CHESS_STEP)
 #define CHESS_L7            (CHESS_BLOCK_Y + 7 * CHESS_STEP)
-#define CHESS_PROMPT_Y      MACO_UI_PROMPT_Y
 
 // Wide dynamic text fields stay centered as a block and clamp to safe margin.
 #if MACO_UI_W >= 20 * CHESS_CHAR_W
@@ -114,32 +194,87 @@
     #define CHESS_WIDE_X    MACO_UI_SAFE_X
 #endif
 #if MACO_UI_W >= 16 * CHESS_CHAR_W
-    #define CHESS_MODE_X    ((MACO_UI_W - 16 * CHESS_CHAR_W) / 2)
+    #define CHESS_MODE_X    ((MACO_UI_W - 14 * CHESS_CHAR_W) / 2)
     #define CHESS_LEVEL_X   ((MACO_UI_W - 8 * CHESS_CHAR_W) / 2)
 #else
     #define CHESS_MODE_X    MACO_UI_SAFE_X
     #define CHESS_LEVEL_X   MACO_UI_SAFE_X
 #endif
 
-// Status side-panel rows.
-#define CHESS_PANEL_TITLE_Y MACO_UI_CONTENT_Y
-#define CHESS_PANEL_SIDE_Y  (MACO_UI_CONTENT_Y + CHESS_STEP)
-#define CHESS_PANEL_MENU_Y  (MACO_UI_H - 3 * CHESS_STEP)
-#define CHESS_PANEL_FIRE_Y  (CHESS_PANEL_MENU_Y - CHESS_STEP)
-#define CHESS_PANEL_THINK_Y (CHESS_PANEL_FIRE_Y - CHESS_STEP)
+// Status side-panel / compact status rows.
+#if CHESS_SIDE_PANEL
+    #define CHESS_PANEL_TITLE_Y CHESS_BOARD_TOP
+    #define CHESS_PANEL_SIDE_Y  (CHESS_BOARD_TOP + CHESS_STEP)
+    #define CHESS_PANEL_MENU_Y  (CHESS_BOARD_BOTTOM - (3 * CHESS_STEP) / 2)
+    #define CHESS_PANEL_FIRE_Y  (CHESS_PANEL_MENU_Y - CHESS_STEP)
+    #define CHESS_PANEL_THINK_Y (CHESS_PANEL_FIRE_Y - CHESS_STEP)
+    #define CHESS_STATUS_Y      0
+#else
+    #define CHESS_PANEL_TITLE_Y 0
+    #define CHESS_PANEL_SIDE_Y  0
+    #define CHESS_PANEL_MENU_Y  0
+    #define CHESS_PANEL_FIRE_Y  0
+    #define CHESS_PANEL_THINK_Y 0
+    #define CHESS_STATUS_Y      MACO_UI_SAFE_Y
+#endif
 
 // Game-over / victory screens.
+#if CHESS_GAME_SPLIT
+    #define CHESS_GAME_STATUS_Y 12
+    #define CHESS_GAME_PROMPT_Y (MACO_UI_H - 20)
+#else
+    #define CHESS_GAME_STATUS_Y MACO_UI_SAFE_Y
+    #define CHESS_GAME_PROMPT_Y MACO_UI_PROMPT_Y
+#endif
+
 #define CHESS_RESULT_Y      (MACO_UI_CENTER_Y - 2 * CHESS_STEP)
 #define CHESS_RESULT_SUB_Y  (CHESS_RESULT_Y + CHESS_STEP)
 #define CHESS_CHAMP_TITLE_Y MACO_UI_CONTENT_Y
-#define CHESS_PORTRAIT_Y    (MACO_UI_CENTER_Y - 12)
+#if MACO_UI_COMPACT
+    #define CHESS_PORTRAIT_Y (CHESS_BOARD_TOP + 2 * CHESS_STEP + 40)
+#else
+    #define CHESS_PORTRAIT_Y (MACO_UI_CENTER_Y - 12)
+#endif
 #define CHESS_PORTRAIT_CX   MACO_UI_CENTER_X
 #define CHESS_QUOTE_Y       (MACO_UI_CENTER_Y + 54)
 #define CHESS_RESULT_QUOTE_Y (MACO_UI_CENTER_Y + 45)
-#if MACO_UI_W >= 320
-    #define CHESS_PORTRAIT_X (MACO_UI_CENTER_X + 95)
+#if CHESS_SIDE_PANEL
+    #define CHESS_PORTRAIT_X (MACO_UI_SAFE_RIGHT - 32)
+    #define CHESS_PORTRAIT_ENTITY_X CHESS_PORTRAIT_X
+    #define CHESS_PORTRAIT_ENTITY_Y CHESS_PORTRAIT_Y
+    // Opponent profile text uses the 20-column block left of the portrait.
+    #define CHESS_PROFILE_X          MACO_UI_SAFE_X
+    #define CHESS_PROFILE_TITLE_X    (CHESS_PROFILE_X + ((20 - 9) / 2) * CHESS_CHAR_W)
+    #define CHESS_PROFILE_NIVEL_X    (CHESS_PROFILE_X + ((20 - 8) / 2) * CHESS_CHAR_W)
+    #define CHESS_PROFILE_VIEW_X     (CHESS_PROFILE_X + ((20 - 12) / 2) * CHESS_CHAR_W)
+    #define CHESS_PROFILE_LEFT_X     (CHESS_PROFILE_X + ((20 - 17) / 2) * CHESS_CHAR_W)
+    #define CHESS_PROFILE_EMO_X      (CHESS_PROFILE_X + ((20 - 13) / 2) * CHESS_CHAR_W)
+    #define CHESS_PROFILE_PROMPT_X   (CHESS_PROFILE_X + ((20 - 13) / 2) * CHESS_CHAR_W)
 #else
-    #define CHESS_PORTRAIT_X (MACO_UI_SAFE_RIGHT - 64)
+    #define CHESS_PORTRAIT_X (MACO_UI_CENTER_X)
+    // No room for the opponent portrait on tiny screens: keep the entity
+    // off-screen so it never covers the board or menu text.
+    #define CHESS_PORTRAIT_ENTITY_X -200
+    #define CHESS_PORTRAIT_ENTITY_Y -200
+    #define CHESS_PROFILE_X          CHESS_WIDE_X
+    #define CHESS_PROFILE_TITLE_X    ((MACO_UI_W - 9 * CHESS_CHAR_W) / 2)
+    #define CHESS_PROFILE_NIVEL_X    ((MACO_UI_W - 8 * CHESS_CHAR_W) / 2)
+    #define CHESS_PROFILE_VIEW_X     ((MACO_UI_W - 12 * CHESS_CHAR_W) / 2)
+    #define CHESS_PROFILE_LEFT_X     ((MACO_UI_W - 17 * CHESS_CHAR_W) / 2)
+    #define CHESS_PROFILE_EMO_X      ((MACO_UI_W - 13 * CHESS_CHAR_W) / 2)
+    #define CHESS_PROFILE_PROMPT_X   ((MACO_UI_W - 13 * CHESS_CHAR_W) / 2)
+#endif
+
+// Gameplay/portrait layout.  On every split layout the board is centred and
+// the player and opponent faces flank it on the left and right.
+#if CHESS_GAME_SPLIT
+    #define CHESS_PLAYER_PORTRAIT_X   32
+    #define CHESS_OPPONENT_PORTRAIT_X (MACO_UI_W - 32)
+    #define CHESS_GAME_PORTRAIT_Y     (MACO_UI_H / 2)
+#else
+    #define CHESS_PLAYER_PORTRAIT_X   -200
+    #define CHESS_OPPONENT_PORTRAIT_X CHESS_PORTRAIT_X
+    #define CHESS_GAME_PORTRAIT_Y     CHESS_PORTRAIT_Y
 #endif
 
 // Tournament standings rows.

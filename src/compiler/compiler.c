@@ -369,6 +369,100 @@ static bool compile_int_expr(const char* text, int reg, uint32_t* code, uint16_t
     return true;
 }
 
+/* Compile-time integer evaluator for static WORLD HUD positions.  The
+   preprocessor expands responsive macros into arithmetic expressions, so
+   atoi() would silently place every HUD item at (0, 0). */
+typedef struct {
+    const char* p;
+    bool error;
+} ConstExpr;
+
+static long long const_expr_parse(ConstExpr* e, int min_prec);
+static void const_expr_space(ConstExpr* e) { while (isspace((unsigned char)*e->p)) e->p++; }
+
+static long long const_expr_primary(ConstExpr* e) {
+    long long value;
+    const_expr_space(e);
+    if (*e->p == '+' || *e->p == '-' || *e->p == '~' || *e->p == '!') {
+        char unary = *e->p++;
+        value = const_expr_primary(e);
+        if (e->error) return 0;
+        if (unary == '-') return -value;
+        if (unary == '!') return !value;
+        if (unary == '~') return ~value;
+        return value;
+    }
+    if (*e->p == '(') {
+        e->p++;
+        value = const_expr_parse(e, 1);
+        const_expr_space(e);
+        if (*e->p != ')') { e->error = true; return 0; }
+        e->p++;
+        return value;
+    }
+    if (isdigit((unsigned char)*e->p)) {
+        char* end;
+        value = (long long)strtol(e->p, &end, 0);
+        if (end == e->p) { e->error = true; return 0; }
+        e->p = end;
+        return value;
+    }
+    e->error = true;
+    return 0;
+}
+
+static long long const_expr_parse(ConstExpr* e, int min_prec) {
+    long long lhs = const_expr_primary(e);
+    while (!e->error) {
+        int len = 0, prec;
+        uint8_t op = 0;
+        const_expr_space(e);
+        prec = expr_operator(e->p, &len, &op);
+        if (prec < min_prec) break;
+        e->p += len;
+        long long rhs = const_expr_parse(e, prec + 1);
+        if (e->error) break;
+        switch (op) {
+            case OP_ADD: lhs += rhs; break;
+            case OP_SUB: lhs -= rhs; break;
+            case OP_MUL: lhs *= rhs; break;
+            case OP_DIV:
+                if (!rhs) { e->error = true; return 0; }
+                lhs /= rhs;
+                break;
+            case OP_MOD:
+                if (!rhs) { e->error = true; return 0; }
+                lhs %= rhs;
+                break;
+            case OP_SHL:
+            case OP_SHR:
+                if (rhs < 0 || rhs > 31) { e->error = true; return 0; }
+                lhs = op == OP_SHL ? (lhs << rhs) : (lhs >> rhs);
+                break;
+            case OP_BIT_AND: lhs &= rhs; break;
+            case OP_BIT_OR: lhs |= rhs; break;
+            case OP_BIT_XOR: lhs ^= rhs; break;
+            case OP_CMP_EQ: lhs = lhs == rhs; break;
+            case OP_CMP_NE: lhs = lhs != rhs; break;
+            case OP_CMP_LT: lhs = lhs < rhs; break;
+            case OP_CMP_GT: lhs = lhs > rhs; break;
+            case OP_CMP_LE: lhs = lhs <= rhs; break;
+            case OP_CMP_GE: lhs = lhs >= rhs; break;
+            default: e->error = true; return 0;
+        }
+    }
+    return lhs;
+}
+
+static bool eval_const_int(const char* text, int16_t* out) {
+    ConstExpr e = {text, false};
+    long long value = const_expr_parse(&e, 1);
+    const_expr_space(&e);
+    if (e.error || *e.p) return false;
+    *out = (int16_t)value;
+    return true;
+}
+
 static char* array_closing_bracket(char* open) {
     int nesting=0;
     char* p;
@@ -1291,11 +1385,16 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                         compiler_error("draw_var does not accept arrays\n"); return compiler_failure();
                     }
                     if (current_ent < 0 && !in_function && header.hud_count < MAX_HUD_ENTRIES) {
+                        int16_t hud_x, hud_y;
+                        if (!eval_const_int(x_expr, &hud_x) || !eval_const_int(y_expr, &hud_y)) {
+                            compiler_error("draw_var coordinates must be constant integer expressions\n");
+                            return compiler_failure();
+                        }
                         HudEntry* hud = &header.hud[header.hud_count++];
                         hud->kind = HUD_DRAW_VAR;
                         hud->id = (uint8_t)var_id;
-                        hud->x = (int16_t)atoi(x_expr);
-                        hud->y = (int16_t)atoi(y_expr);
+                        hud->x = hud_x;
+                        hud->y = hud_y;
                     } else {
                         if (!compile_int_expr(x_expr, 1, code, &code_len) ||
                             !compile_int_expr(y_expr, 2, code, &code_len)) return compiler_failure();
@@ -1370,11 +1469,16 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                 return compiler_failure();
             }
             if (current_ent < 0 && !in_function && header.hud_count < MAX_HUD_ENTRIES) {
+                int16_t hud_x, hud_y;
+                if (!eval_const_int(args[1], &hud_x) || !eval_const_int(args[2], &hud_y)) {
+                    compiler_error("draw_string coordinates must be constant integer expressions\n");
+                    return compiler_failure();
+                }
                 HudEntry* hud = &header.hud[header.hud_count++];
                 hud->kind = HUD_DRAW_STRING;
                 hud->id = (uint8_t)variable;
-                hud->x = (int16_t)atoi(args[1]);
-                hud->y = (int16_t)atoi(args[2]);
+                hud->x = hud_x;
+                hud->y = hud_y;
             } else {
                 if (!compile_int_expr(args[1], 1, code, &code_len) ||
                     !compile_int_expr(args[2], 2, code, &code_len)) return compiler_failure();
@@ -1670,11 +1774,16 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                 memcpy(y_expr, comma2 + 1, y_len); y_expr[y_len] = '\0';
                 uint16_t text_id = add_text(&header, text);
                 if (current_ent < 0 && !in_function && header.hud_count < MAX_HUD_ENTRIES) {
+                    int16_t hud_x, hud_y;
+                    if (!eval_const_int(x_expr, &hud_x) || !eval_const_int(y_expr, &hud_y)) {
+                        compiler_error("draw_text coordinates must be constant integer expressions\n");
+                        return compiler_failure();
+                    }
                     HudEntry* hud = &header.hud[header.hud_count++];
                     hud->kind = HUD_DRAW_TEXT;
                     hud->id = (uint8_t)text_id;
-                    hud->x = (int16_t)atoi(x_expr);
-                    hud->y = (int16_t)atoi(y_expr);
+                    hud->x = hud_x;
+                    hud->y = hud_y;
                 } else {
                     if (!compile_int_expr(x_expr, 1, code, &code_len) ||
                         !compile_int_expr(y_expr, 2, code, &code_len)) return compiler_failure();

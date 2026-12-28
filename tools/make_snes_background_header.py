@@ -151,7 +151,7 @@ def convert_background(path: Path):
                         break
                     tile_lookup[encoded] = tile_index
                     tile_data.extend(encoded)
-                tilemap[tile_y * 32 + tile_x] = tile_index | (1 << 10)
+                tilemap[tile_y * 32 + tile_x] = tile_index | (7 << 10)
             if overflow:
                 break
         if not overflow:
@@ -165,6 +165,63 @@ def convert_background(path: Path):
     for red, green, blue in palette:
         snes_palette.append((red >> 3) | ((green >> 3) << 5) | ((blue >> 3) << 10))
     return bytes(tile_data), tilemap, snes_palette
+
+
+MODE7_MAP_SIZE = 128
+MODE7_WORLD = 512
+MODE7_FIRST_COLOR = 32
+MODE7_MAX_COLORS = 96
+
+
+def convert_mode7_background(path: Path):
+    """Convert a 512x512 BMP into a full SNES Mode 7 background.
+
+    The 64x64 block of 8x8 tiles at the top-left of the 128x128 Mode 7 map is
+    encoded with an 8bpp chunky tile set (max 256 unique tiles) and a palette
+    that lives in CGRAM entries 32..127 so the text layer (28..31) and OBJ
+    palette (128..143) stay untouched.  The rest of the map is filled with
+    tile 0 (grass) so world coordinates outside the circuit stay green.
+    """
+    width, height, pixels = read_background_image(path)
+    if width < MODE7_WORLD or height < MODE7_WORLD:
+        raise ValueError(f"Mode 7 background must be at least 512x512: {path}")
+    src = [[pixels[y][x] for x in range(MODE7_WORLD)] for y in range(MODE7_WORLD)]
+    colors = {}
+    for row in src:
+        for color in row:
+            if color not in colors:
+                colors[color] = len(colors)
+                if len(colors) > MODE7_MAX_COLORS:
+                    raise ValueError(f"Mode 7 background has more than {MODE7_MAX_COLORS} colours: {path}")
+    ordered = sorted(colors, key=lambda c: colors[c])
+    index_of = {color: MODE7_FIRST_COLOR + i for i, color in enumerate(ordered)}
+    palette = [0] * 256
+    for color, idx in index_of.items():
+        red, green, blue = color
+        palette[idx] = (red >> 3) | ((green >> 3) << 5) | ((blue >> 3) << 10)
+    tile_data = bytearray()
+    tile_lookup = {}
+    grid = [[0] * 64 for _ in range(64)]
+    for ty in range(64):
+        for tx in range(64):
+            pixels8 = []
+            for y in range(8):
+                row = src[ty * 8 + y]
+                for x in range(8):
+                    pixels8.append(index_of[row[tx * 8 + x]])
+            key = bytes(pixels8)
+            tile_index = tile_lookup.get(key)
+            if tile_index is None:
+                tile_index = len(tile_lookup)
+                if tile_index >= 256:
+                    raise ValueError(f"Mode 7 background needs more than 256 unique 8x8 tiles: {path}")
+                tile_lookup[key] = tile_index
+                tile_data.extend(key)
+            grid[ty][tx] = tile_index
+    m7map = bytearray(MODE7_MAP_SIZE * MODE7_MAP_SIZE)
+    for y in range(64):
+        m7map[y * MODE7_MAP_SIZE:y * MODE7_MAP_SIZE + 64] = bytes(grid[y])
+    return bytes(tile_data), bytes(m7map), palette, len(tile_lookup)
 
 
 def write_array(lines, c_type, name, values, formatter, width=16):
@@ -202,33 +259,52 @@ def main():
         "#pragma once",
         "#include <stdint.h>",
         "",
-        "typedef struct { uint16_t id; uint16_t tile_size; const uint8_t* tiles; const uint16_t* map; const uint16_t* palette; } MacondoSnesBackgroundInfo;",
+        "typedef struct { uint16_t id; uint16_t tile_size; const uint8_t* tiles; const uint16_t* map; const uint16_t* palette; const uint8_t* m7map; uint16_t palette_count; uint16_t m7_tiles; } MacondoSnesBackgroundInfo;",
         "",
     ]
     data_lines = []
     entries = []
     for index, (asset_id, path) in enumerate(sources):
-        tiles, tilemap, palette = convert_background(path)
-        tile_name = f"macondo_snes_background_{index}_tiles"
-        map_name = f"macondo_snes_background_{index}_map"
-        palette_name = f"macondo_snes_background_{index}_palette"
-        write_array(data_lines, "const uint8_t", tile_name, tiles, lambda value: f"0x{value:02X}")
-        write_array(data_lines, "const uint16_t", map_name, tilemap, lambda value: f"0x{value:04X}", 12)
-        write_array(data_lines, "const uint16_t", palette_name, palette, lambda value: f"0x{value:04X}")
-        lines.extend([
-            f"extern const uint8_t {tile_name}[{len(tiles)}];",
-            f"extern const uint16_t {map_name}[{len(tilemap)}];",
-            f"extern const uint16_t {palette_name}[{len(palette)}];",
-            "",
-        ])
-        entries.append((asset_id, len(tiles), tile_name, map_name, palette_name))
+        width, height, _ = read_background_image(path)
+        is_mode7 = width >= 512 and height >= 512
+        if is_mode7:
+            tiles, m7map, palette, tile_count = convert_mode7_background(path)
+            tile_name = f"macondo_snes_background_{index}_tiles"
+            map_name = f"macondo_snes_background_{index}_map"
+            m7_name = f"macondo_snes_background_{index}_m7map"
+            palette_name = f"macondo_snes_background_{index}_palette"
+            write_array(data_lines, "const uint8_t", tile_name, tiles, lambda value: f"0x{value:02X}")
+            write_array(data_lines, "const uint8_t", m7_name, m7map, lambda value: f"0x{value:02X}")
+            write_array(data_lines, "const uint16_t", palette_name, palette, lambda value: f"0x{value:04X}")
+            lines.extend([
+                f"extern const uint8_t {tile_name}[{len(tiles)}];",
+                f"extern const uint8_t {m7_name}[{len(m7map)}];",
+                f"extern const uint16_t {palette_name}[{len(palette)}];",
+                "",
+            ])
+            entries.append((asset_id, len(tiles), tile_name, "0", palette_name, m7_name, 256, tile_count))
+        else:
+            tiles, tilemap, palette = convert_background(path)
+            tile_name = f"macondo_snes_background_{index}_tiles"
+            map_name = f"macondo_snes_background_{index}_map"
+            palette_name = f"macondo_snes_background_{index}_palette"
+            write_array(data_lines, "const uint8_t", tile_name, tiles, lambda value: f"0x{value:02X}")
+            write_array(data_lines, "const uint16_t", map_name, tilemap, lambda value: f"0x{value:04X}", 12)
+            write_array(data_lines, "const uint16_t", palette_name, palette, lambda value: f"0x{value:04X}")
+            lines.extend([
+                f"extern const uint8_t {tile_name}[{len(tiles)}];",
+                f"extern const uint16_t {map_name}[{len(tilemap)}];",
+                f"extern const uint16_t {palette_name}[{len(palette)}];",
+                "",
+            ])
+            entries.append((asset_id, len(tiles), tile_name, map_name, palette_name, "0", 16, 0))
     # C has no empty arrays: a game without backgrounds gets one unused entry.
     table_size = max(1, len(entries))
     data_lines.append(f"const MacondoSnesBackgroundInfo macondo_snes_backgrounds[{table_size}] = {{")
-    for asset_id, tile_size, tile_name, map_name, palette_name in entries:
-        data_lines.append(f"    {{{asset_id}, {tile_size}, {tile_name}, {map_name}, {palette_name}}},")
+    for asset_id, tile_size, tile_name, map_name, palette_name, m7_name, palette_count, tile_count in entries:
+        data_lines.append(f"    {{{asset_id}, {tile_size}, {tile_name}, {map_name}, {palette_name}, {m7_name}, {palette_count}, {tile_count}}},")
     if not entries:
-        data_lines.append("    {0, 0, 0, 0, 0},")
+        data_lines.append("    {0, 0, 0, 0, 0, 0, 0, 0},")
     data_lines.extend(["};", ""])
     lines.extend([
         f"extern const MacondoSnesBackgroundInfo macondo_snes_backgrounds[{table_size}];",

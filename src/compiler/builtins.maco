@@ -45,7 +45,7 @@ FUNCTION set_fade_color(red, green, blue);
 FUNCTION fade_in(frames);
 FUNCTION fade_out(frames);
 FUNCTION random(minimum, maximum);
-FUNCTION seed_random(value); // mezcla entropia en el PRNG de la VM
+FUNCTION seed_random(value); // mix entropy into the VM PRNG
 // Collision respawning belongs in game-defined FUNCTION blocks, not a builtin.
 FUNCTION set_render_mode(mode); // RENDER_IMMEDIATE=0, RENDER_ATLAS=1, RENDER_INSTANCED=2 (desktop)
 FUNCTION set_mode(width, height); // changes the display mode only when the platform supports it

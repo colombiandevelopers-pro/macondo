@@ -7,7 +7,10 @@
 // All coordinates derive from MACO_UI_* via config/config.maco and stay within
 // UI_COLS x UI_ROWS on every target (including narrow/tiny views and SNES).
 
-#if MACO_UI_ROWS >= 12 && UI_COLS >= 19
+// SMS maps the HUD band to name-table rows 0..5 and folds text rows >=48 back
+// into it (plat_gbdk text_row subtracts MACO_CAM_Y=48), so SMS uses the six
+// single-height rows of the compact layout below to stay inside that band.
+#if !MACONDO_SMS && MACO_UI_ROWS >= 12 && UI_COLS >= 19
 // ---- full-width layout ----
 draw_text("CHESS LITE", ((UI_COLS - 10) / 2) * GX, MENU_TITLE_Y);
 #if !MACONDO_NES && !MACONDO_SG1000 && !MACONDO_COLECO
@@ -68,7 +71,7 @@ if (menu_cur == 2) {
 } else {
     draw_text("LEFT/RIGHT: CHANGE", ((UI_COLS - 19) / 2) * GX, MENU_HINT2_Y);
 }
-#elif MACO_UI_ROWS >= 12 && UI_COLS >= 13
+#elif !MACONDO_SMS && MACO_UI_ROWS >= 12 && UI_COLS >= 13
 // ---- medium layout: shorter strings without dash framing ----
 draw_text("CHESS LITE", ((UI_COLS - 10) / 2) * GX, MENU_TITLE_Y);
 draw_text("------------", ((UI_COLS - 12) / 2) * GX, MENU_DIV_Y);

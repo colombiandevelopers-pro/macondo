@@ -2,6 +2,7 @@
 # Macondo Game Engine (copyright) Colombian Developers(c) 2026 GPL V2
 
 """Regression tests for responsive UI macros and world-space sprite drawing."""
+import json
 import os
 import shutil
 import subprocess
@@ -158,6 +159,25 @@ class ResponsiveUiTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn('OK: VM world sprite camera', run.stdout)
 
+    def test_world_hud_positions_evaluate_constant_macros(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
+            folder = Path(name)
+            caps = Path(os.path.relpath(ROOT / 'examples/common/platform_caps.maco',
+                                        folder)).as_posix()
+            source = folder / 'hud.maco'
+            source.write_text(
+                f'#include "{caps}"\n'
+                'int fps = 0;\n'
+                'WORLD {\n'
+                '    draw_text("BENCH", (MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2, MACO_UI_ROW1);\n'
+                '    draw_var(fps, MACO_UI_SAFE_X, MACO_UI_ROW2);\n'
+                '}\n', encoding='ascii')
+            pcode = self.compile_pcode(source, 'windows', folder)
+            program = parse_pcode(pcode.read_bytes())
+            self.assertEqual(len(program.hud), 2)
+            self.assertEqual(program.hud[0][2:], (140, 16))
+            self.assertEqual(program.hud[1][2:], (8, 32))
+
     def test_responsive_ui_header_avoids_per_console_loopy_branch(self):
         assets = (ROOT / 'examples/hard/siege_of_avalon/config/platform_assets.maco').read_text(
             encoding='utf-8')
@@ -166,6 +186,59 @@ class ResponsiveUiTests(unittest.TestCase):
         self.assertIn('draw_sprite_world(', (
             ROOT / 'examples/hard/siege_of_avalon/gameplay/01_castle_grid.maco').read_text(
                 encoding='utf-8'))
+
+    def test_colombia_slider_responsive_layout_gamecube_and_msdos(self):
+        """GameCube and MS-DOS share the roomy 320x240 sprite layout.
+
+        Both ports draw the 128x128 board at (96, 48) in 4x4 and at (112, 64)
+        in 3x3.  They must use the 1:1 gallery frame map (not the SNES
+        256x224 map, which shifts the board 32 px right of its slot) and keep
+        HUD/prompt rows inside the 320x240 safe area.
+        """
+        frame = json.loads((ROOT / 'examples/hard/colombia_slider/assets/maps/frame_ps1.json')
+                           .read_text(encoding='utf-8'))
+        width = frame['width']
+        cells = frame['layers'][0]['data']
+        slot = [(i % width, i // width) for i, tile in enumerate(cells) if tile == 3]
+        xs = [c * 16 for c, _ in slot]
+        ys = [r * 16 for _, r in slot]
+        self.assertEqual((min(xs), min(ys), max(xs) + 16, max(ys) + 16),
+                         (96, 48, 224, 176))
+        # 4x4 board fills the slot; 3x3 board is centred with 16 px margins.
+        self.assertEqual((96, 48, 96 + 128, 48 + 128),
+                         (min(xs), min(ys), max(xs) + 16, max(ys) + 16))
+        self.assertEqual((112 - 16, 64 - 16, 112 + 96 + 16, 64 + 96 + 16),
+                         (min(xs), min(ys), max(xs) + 16, max(ys) + 16))
+
+        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:
+            folder = Path(name)
+            caps = Path(os.path.relpath(ROOT / 'examples/common/platform_caps.maco',
+                                        folder)).as_posix()
+            assets = Path(os.path.relpath(
+                ROOT / 'examples/hard/colombia_slider/config/platform_assets.maco',
+                folder)).as_posix()
+            for port in ('gamecube', 'msdos'):
+                source = folder / f'{port}.maco'
+                output = folder / f'{port}.out'
+                layout_ok = (
+                    'SPR_BOARD_X == 96 && SPR_BOARD_Y == 48 && '
+                    'SPR_BOARD_X3 == 112 && SPR_BOARD_Y3 == 64 && '
+                    'BOARD_PX == 128 && OFFSET_X == 96 && OFFSET_Y == 48 && '
+                    'CS_HUD_Y0 == 0 && CS_HUD_Y1 == 16 && CS_HUD_Y2 == 32 && '
+                    'CS_PROMPT_Y == 232 && CS_CHAR_W == 8 && '
+                    'MACO_UI_W == 320 && MACO_UI_H == 240 && !CS_COMPACT')
+                source.write_text(
+                    f'#include "{caps}"\n#include "{assets}"\n'
+                    f'#if {layout_ok}\nint layout_ok = 1;\n#else\nint layout_ok = 0;\n#endif\n'
+                    'WORLD {\n}\n', encoding='ascii')
+                result = subprocess.run(
+                    [str(COMPILER), '--port', port, '--preprocess', str(source), str(output)],
+                    cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                text = output.read_text(encoding='utf-8')
+                self.assertIn('int layout_ok = 1;', text, port)
+                self.assertIn('frame_ps1.json', text, port)
+                self.assertNotIn('frame_snes.json', text, port)
 
 
 if __name__ == '__main__':

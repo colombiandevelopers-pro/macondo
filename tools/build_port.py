@@ -2196,7 +2196,7 @@ def msdos(config, source, pcode, output):
         raise BuildError(f'Missing Allegro 4 headers in {allegro / "include"}')
     suffix = '.exe' if config.host == 'windows' else ''
     cc = require_file(djgpp / 'bin' / ('i586-pc-msdosdjgpp-gcc' + suffix), 'DJGPP compiler', 'djgpp', config)
-    from native_aot import generate, feature_defines
+    from native_aot import HIGH_RES_ENTITY_CAPS, generate, feature_defines
     from make_console_assets import compile_assets
     from console_font import write_header
     import hashlib
@@ -2207,8 +2207,9 @@ def msdos(config, source, pcode, output):
     build.mkdir(parents=True, exist_ok=True)
     pcode_bytes = pcode.read_bytes()
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'background', 'script_map', 'mode', 'video'}
-    entities = 64
+    entities = HIGH_RES_ENTITY_CAPS['msdos']
     code, program, translator = generate(pcode_bytes, 'msdos', caps, entities, max_array_cells=4096)
+    entities = translator.entity_slots
     (build / 'maco_game.c').write_text(code, encoding='ascii')
     try:
         namespace = source.resolve().relative_to(config.root).as_posix()
@@ -2295,9 +2296,9 @@ def msdos(config, source, pcode, output):
     print(f'Created native MS-DOS executable: {output}')
 
 
-def _prepare_native_framebuffer_build(config, port, source, pcode, build_dir, entities=64):
+def _prepare_native_framebuffer_build(config, port, source, pcode, build_dir, entities=None):
     """Shared AOT, config, save metadata, font and console asset setup for RGB565 ports."""
-    from native_aot import generate, feature_defines
+    from native_aot import HIGH_RES_ENTITY_CAPS, generate, feature_defines
     from make_console_assets import compile_assets
     from console_font import write_header
 
@@ -2307,7 +2308,10 @@ def _prepare_native_framebuffer_build(config, port, source, pcode, build_dir, en
     if port in ('dreamcast', 'saturn', 'n64', 'ps2', 'psp', 'xbox', 'android',
                 'gamecube', 'wii', 'nds', '3ds', 'switch', 'portmaster', 'wasm'):
         caps.add('video')
+    if entities is None:
+        entities = HIGH_RES_ENTITY_CAPS.get(port, 64)
     code, _, translator = generate(pcode_bytes, port, caps, entities, max_array_cells=4096)
+    entities = translator.entity_slots
     (build_dir / 'maco_game.c').write_text(code, encoding='ascii')
     try:
         namespace = source.resolve().relative_to(config.root).as_posix()

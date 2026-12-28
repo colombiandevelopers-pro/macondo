@@ -63,6 +63,19 @@ typedef struct {
     uint8_t world;
 } VmFrameDraw;
 
+/* Deferred extended sprite draw (draw_sprite_ex): script events run before
+   hal_begin_frame, so the call is replayed when the frame is rendered. */
+typedef struct {
+    uint16_t id;
+    int16_t x;
+    int16_t y;
+    uint8_t flip;
+    int16_t sx;
+    int16_t sy;
+    int16_t angle;
+    uint8_t alpha;
+} VmFrameSpriteEx;
+
 #define VM_BACKGROUND_LAYERS 4
 
 /* Scripted tilemaps are a desktop feature. Keep the cells out of the small
@@ -192,6 +205,8 @@ typedef struct {
     VmFrameDraw frame_sprites[MAX_FRAME_DRAWS];
     uint8_t frame_sprite_count;
 #endif
+    VmFrameSpriteEx frame_sprites_ex[MAX_FRAME_DRAWS];
+    uint8_t frame_sprite_ex_count;
     uint32_t random_state;
     uint16_t benchmark_start_tick;
     uint16_t benchmark_frames;
