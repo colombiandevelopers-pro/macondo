@@ -81,9 +81,19 @@ def compiler_path(config=None) -> Path:
             return Path(located)
         raise XisoError(f'Configured xISO compiler not found: {configured}')
     if os.name == 'nt':
-        bundled = root / '.toolchain/mingw/mingw64/bin/gcc.exe'
-        if bundled.is_file():
-            return bundled
+        native = _value(config, 'native_cc')
+        if config is not None and native:
+            bundled = Path(config.path_value('native_cc', native))
+            if bundled.is_file():
+                return bundled
+        else:
+            try:
+                import emulator_paths
+                bundled = emulator_paths.config_path('native_cc')
+                if bundled and bundled.is_file():
+                    return bundled
+            except Exception:
+                pass
     for name in (('gcc', 'cc') if os.name != 'nt' else ('gcc', 'clang', 'cc')):
         located = shutil.which(name)
         if located:

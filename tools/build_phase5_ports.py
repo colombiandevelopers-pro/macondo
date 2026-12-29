@@ -86,9 +86,8 @@ def _pcfx_bios_path(config=None) -> Path | None:
             return candidate
     except Exception:
         pass
-    for candidate in (ROOT / 'pcfx.rom', Path('C:/RetroArch-Win64/system/pcfx.rom')):
-        if candidate.is_file():
-            return candidate
+    if (ROOT / 'pcfx.rom').is_file():
+        return ROOT / 'pcfx.rom'
     return None
 
 

@@ -1121,18 +1121,65 @@ static bool video_resolve_and_transcode(const char* src_path, char* out_path, si
     const char* env_ff = getenv("MACONDO_FFMPEG");
     if (env_ff && *env_ff && video_file_stat(env_ff, NULL, NULL)) {
         snprintf(ffmpeg_path, sizeof(ffmpeg_path), "%s", env_ff);
-    } else if (video_file_stat(".toolchain\\common\\ffmpeg\\windows-x64\\ffmpeg.exe", NULL, NULL)) {
-        snprintf(ffmpeg_path, sizeof(ffmpeg_path), ".toolchain\\common\\ffmpeg\\windows-x64\\ffmpeg.exe");
     } else {
-        char exe_dir[HAL_RESOURCE_PATH];
+        /* Read ffmpeg path from maco.config ([windows] then [common]) next to cwd or exe. */
+        const char* cfg_candidates[2] = { "maco.config", NULL };
+        char exe_cfg[HAL_RESOURCE_PATH] = "";
+        char exe_dir[HAL_RESOURCE_PATH] = "";
         DWORD elen = GetModuleFileNameA(NULL, exe_dir, (DWORD)sizeof(exe_dir));
         if (elen > 0 && elen < sizeof(exe_dir)) {
             char* slash = strrchr(exe_dir, '\\');
             if (slash) *slash = '\0';
-            char probe[HAL_RESOURCE_PATH];
-            int n = snprintf(probe, sizeof(probe), "%s\\.toolchain\\common\\ffmpeg\\windows-x64\\ffmpeg.exe", exe_dir);
-            if (n > 0 && (size_t)n < sizeof(probe) && video_file_stat(probe, NULL, NULL))
-                snprintf(ffmpeg_path, sizeof(ffmpeg_path), "%s", probe);
+            int n = snprintf(exe_cfg, sizeof(exe_cfg), "%s\\maco.config", exe_dir);
+            if (n > 0 && (size_t)n < sizeof(exe_cfg)) cfg_candidates[1] = exe_cfg;
+        }
+        const char* want_sections[2] = { "windows", "common" };
+        for (int si = 0; si < 2 && !*ffmpeg_path; si++) {
+            for (int ci = 0; ci < 2 && !*ffmpeg_path; ci++) {
+                if (!cfg_candidates[ci]) continue;
+                FILE* cf = fopen(cfg_candidates[ci], "r");
+                if (!cf) continue;
+                char line[HAL_RESOURCE_PATH + 64];
+                int in_sec = 0;
+                while (fgets(line, sizeof(line), cf)) {
+                    char* p = line;
+                    while (*p == ' ' || *p == '\t') p++;
+                    if (*p == '#' || *p == ';' || *p == '\r' || *p == '\n' || *p == '\0') continue;
+                    if (*p == '[') {
+                        char* end = strchr(p, ']');
+                        if (end) {
+                            *end = '\0';
+                            in_sec = (strcmp(p + 1, want_sections[si]) == 0);
+                        }
+                        continue;
+                    }
+                    if (!in_sec) continue;
+                    if (strncmp(p, "ffmpeg", 6) == 0 && (p[6] == ' ' || p[6] == '\t' || p[6] == '=')) {
+                        char* eq = strchr(p + 6, '=');
+                        if (!eq) continue;
+                        char* val = eq + 1;
+                        while (*val == ' ' || *val == '\t') val++;
+                        size_t vl = strlen(val);
+                        while (vl > 0 && (val[vl - 1] == '\r' || val[vl - 1] == '\n' || val[vl - 1] == ' ' || val[vl - 1] == '\t'))
+                            val[--vl] = '\0';
+                        if (vl > 0) {
+                            char probe[HAL_RESOURCE_PATH];
+                            if (val[1] == ':' || (val[0] == '\\' && val[1] == '\\')) {
+                                snprintf(probe, sizeof(probe), "%s", val);
+                            } else if (ci == 1 && *exe_dir) {
+                                snprintf(probe, sizeof(probe), "%s\\%s", exe_dir, val);
+                            } else {
+                                snprintf(probe, sizeof(probe), "%s", val);
+                            }
+                            if (video_file_stat(probe, NULL, NULL)) {
+                                snprintf(ffmpeg_path, sizeof(ffmpeg_path), "%s", probe);
+                                break;
+                            }
+                        }
+                    }
+                }
+                fclose(cf);
+            }
         }
     }
     if (!*ffmpeg_path) snprintf(ffmpeg_path, sizeof(ffmpeg_path), "ffmpeg.exe");

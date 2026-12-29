@@ -7,8 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import emulator_paths
+
 ROOT = Path(__file__).resolve().parents[1]
-CC = Path(os.environ.get('MACO_TEST_CC', ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe')) if os.name == 'nt' else Path(os.environ.get('MACO_TEST_CC', '/usr/bin/cc'))
+CC = emulator_paths.config_path('native_cc', env='MACO_TEST_CC', default='gcc' if os.name == 'nt' else '/usr/bin/cc')
 COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
 
 

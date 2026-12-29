@@ -38,11 +38,12 @@ from typing import Dict, List, Optional
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import emulator_paths  # noqa: E402
 import target_profiles  # noqa: E402
 from native_aot import VAR_INT, VAR_LONG, feature_defines, generate, parse_pcode  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
-CC = ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe'
+CC = emulator_paths.config_path('native_cc', default='gcc')
 if not CC.is_file():
     CC = Path('gcc')
 EXE = '.exe' if os.name == 'nt' else ''

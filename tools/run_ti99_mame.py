@@ -105,8 +105,6 @@ def find_ti99_rompath(config=None) -> Path | None:
         if value:
             candidates.append(_resolve(value))
     candidates.extend([
-        Path('C:/retrobat/bios'),
-        Path('C:/retrobat/emulators/mame/roms'),
         Path('roms'),
     ])
     for candidate in candidates:

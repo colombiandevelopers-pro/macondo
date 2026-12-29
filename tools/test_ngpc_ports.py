@@ -16,9 +16,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import emulator_paths
 COMPILER = ROOT / 'macoc.exe' if (ROOT / 'macoc.exe').is_file() else ROOT / 'macoc'
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
-NGPCRAFT = ROOT / '.toolchain/ngpc/ngpcraft/ngpcraft.exe'
+NGPCRAFT = emulator_paths.config_path('ngpcraft', default='.toolchain/ngpc/ngpcraft/ngpcraft.exe')
 
 
 def run(port, output):

@@ -585,7 +585,6 @@ def _v810_toolchain(config=None) -> Path | None:
         ROOT / '.toolchain' / 'llvm-v810',
         ROOT / '.toolchain' / 'v810-llvm',
         Path.home() / 'llvm-v810',
-        Path('C:/llvm-v810'),
     ])
     suffix = '.exe' if os.name == 'nt' else ''
     for root in candidates:
@@ -737,8 +736,6 @@ def _playdate_sdk(config=None) -> Path | None:
             candidates.append(Path(value))
     candidates.extend([
         ROOT / '.toolchain' / 'playdate-sdk',
-        Path('C:/otrosemuladores/playdate-sdk'),
-        Path('C:/otrosemuladores/PlaydateSDK'),
     ])
     for root in candidates:
         if root and (root / 'bin' / 'pdc.exe').is_file() and (root / 'C_API' / 'pd_api.h').is_file():
@@ -779,14 +776,13 @@ def _playdate_simulator(config=None) -> Path | None:
     value = os.environ.get('MACONDO_PLAYDATE_SIMULATOR') or os.environ.get('PLAYDATE_SIMULATOR')
     if value:
         roots.append(Path(value))
+    if config is not None and hasattr(config, 'path_value'):
+        configured = config.path_value('playdate_simulator', '')
+        if configured:
+            roots.append(Path(configured))
     if sdk is not None:
         for name in ('PlaydateSimulator.exe', 'PlaydateSimulator', 'Playdate Simulator'):
             roots.append(sdk / 'bin' / name)
-    roots.extend([
-        Path('C:/otrosemuladores/playdate-sdk/bin/PlaydateSimulator.exe'),
-        Path('C:/otrosemuladores/PlaydateSimulator.exe'),
-        Path('C:/otrosemuladores/PlaydateSimulator/PlaydateSimulator.exe'),
-    ])
     for p in roots:
         if p and p.is_file():
             return p

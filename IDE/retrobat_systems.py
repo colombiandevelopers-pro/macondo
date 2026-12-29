@@ -218,8 +218,18 @@ def _read_ide_settings():
 def locate(retrobat=None):
     """Return the RetroBat root directory."""
     settings = _read_ide_settings()
-    candidates = [retrobat, os.environ.get("RETROBAT"), settings.get("retrobat"),
-                  "C:/retrobat", "C:/RetroBat"]
+    configured = ""
+    cfg = ENGINE_ROOT / "maco.config"
+    if cfg.is_file():
+        import configparser
+        parser = configparser.ConfigParser(interpolation=None)
+        with cfg.open(encoding="utf-8-sig") as stream:
+            parser.read_file(stream)
+        for section in ("windows" if os.name == "nt" else "linux", "common"):
+            if parser.has_section(section) and parser.get(section, "retrobat", fallback="").strip():
+                configured = parser.get(section, "retrobat").strip()
+                break
+    candidates = [retrobat, os.environ.get("RETROBAT"), settings.get("retrobat"), configured]
     for value in candidates:
         if not value:
             continue
@@ -228,7 +238,7 @@ def locate(retrobat=None):
             path = path.parent.parent
         if path.is_dir():
             return path
-    return Path("C:/retrobat")
+    return Path(configured) if configured else Path("retrobat")
 
 
 def _systems_file(retrobat: Path):
@@ -467,7 +477,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--retrobat", metavar="DIR",
-                        help="RetroBat directory; defaults to settings.json, RETROBAT or C:/retrobat")
+                        help="RetroBat directory; defaults to settings.json, RETROBAT or maco.config")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT,
                         help=f"catalogue path (default: {DEFAULT_OUTPUT})")
     parser.add_argument("--verbose", action="store_true")

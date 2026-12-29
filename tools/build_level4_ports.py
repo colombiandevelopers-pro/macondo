@@ -181,14 +181,17 @@ def _cd32_ext_rom(config) -> Path:
     value = config.path_value('cd32_ext_rom', '') if hasattr(config, 'path_value') else ''
     if value:
         candidates.append(Path(value))
-    for system in (Path('C:/RetroArch-Win64/system'), Path('C:/retrobat/bios')):
-        candidates += [system / 'kick40060.CD32.ext', system / 'cd32ext.rom']
+    try:
+        import emulator_paths
+        sysdir = emulator_paths.system_dir()
+        candidates += [sysdir / 'kick40060.CD32.ext', sysdir / 'cd32ext.rom']
+    except Exception:
+        pass
     for candidate in candidates:
         if candidate.is_file() and candidate.stat().st_size == 0x80000:
             return candidate
     raise ValueError('Amiga CD32 needs the CD32 extended ROM (kick40060.CD32.ext, 512 KiB) '
-                     'to unpack the boot trademark; set cd32_ext_rom in maco.config or copy '
-                     'it to C:/RetroArch-Win64/system')
+                     'to unpack the boot trademark; set cd32_ext_rom or retroarch_system in maco.config')
 
 
 def _cd32_tm_tool(config, BuildError) -> Path:
@@ -217,9 +220,8 @@ def _cd32_tm_tool(config, BuildError) -> Path:
 
 
 def _host_cc(config) -> str:
-    mingw = ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe'
-    if os.name == 'nt' and mingw.is_file():
-        return str(mingw)
+    if config is not None and hasattr(config, 'tool'):
+        return config.tool('native_cc', 'cc')
     return 'cc'
 
 

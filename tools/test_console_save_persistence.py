@@ -77,7 +77,7 @@ def build(port: str, output: Path) -> Path:
 @unittest.skipUnless(COMPILER.is_file(), 'compiler not built')
 class ConsoleSavePersistence(unittest.TestCase):
     def test_nds_save_persists_on_the_dldi_sd_card(self):
-        if not (ROOT / '.toolchain/devkitPro/calico').is_dir():
+        if not emulator_paths.config_path('calico', default='.toolchain/devkitPro/calico').is_dir():
             self.skipTest('devkitPro calico/libnds not installed')
         if not emulator_paths.available('melondsds'):
             self.skipTest('melonDS DS libretro core not installed')
@@ -138,7 +138,7 @@ class ConsoleSavePersistence(unittest.TestCase):
     def test_vb_save_persists_in_cartridge_sram(self):
         if not emulator_paths.available('mednafen_vb'):
             self.skipTest('mednafen_vb libretro core not installed')
-        if not (ROOT / '.toolchain/llvm-v810').is_dir():
+        if not emulator_paths.config_path('v810_llvm', default='.toolchain/llvm-v810').is_dir():
             self.skipTest('llvm-v810 toolchain not installed')
         with tempfile.TemporaryDirectory(prefix='maco-save-vb-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
@@ -181,7 +181,7 @@ class ConsoleSavePersistence(unittest.TestCase):
     def test_3do_save_persists_in_nvram(self):
         if not emulator_paths.available('opera'):
             self.skipTest('opera libretro core not installed')
-        if not (ROOT / '.toolchain/3do-devkit').is_dir():
+        if not emulator_paths.config_path('3do_devkit', default='.toolchain/3do-devkit').is_dir():
             self.skipTest('3do-devkit not installed')
         with tempfile.TemporaryDirectory(prefix='maco-save-3do-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)

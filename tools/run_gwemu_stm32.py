@@ -63,8 +63,6 @@ def find_gwemu() -> Path | None:
     candidates.extend([
         ROOT / '.toolchain' / 'gwemu' / 'gwemu-portable.exe',
         ROOT / '.toolchain' / 'gwemu' / 'gwemu.exe',
-        Path('C:/otrosemuladores/gwemu/gwemu-portable.exe'),
-        Path('C:/otrasherramientas/gwemu/gwemu-portable.exe'),
     ])
     for candidate in candidates:
         if candidate.is_file():

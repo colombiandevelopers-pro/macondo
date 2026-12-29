@@ -202,10 +202,12 @@ def build_sega32x_sh2_rom(output_32x: Path, build_dir: Path, source_path: Path,
     native_dir = root / 'src/ports/native'
     common_dir = root / 'src/ports/common'
 
-    sh2_cc = root / '.toolchain/console-ports/yaul-win64/sh2eb-elf/bin/sh2eb-elf-gcc.exe'
-    sh2_objcopy = root / '.toolchain/console-ports/yaul-win64/sh2eb-elf/bin/sh2eb-elf-objcopy.exe'
+    sh2_cc = config.tool('sh2eb_gcc', 'sh2eb-elf-gcc', 'SH-2 big-endian GCC')
+    sh2_cc = Path(sh2_cc)
+    default_objcopy = str(sh2_cc.with_name('sh2eb-elf-objcopy' + ('.exe' if os.name == 'nt' else '')))
+    sh2_objcopy = Path(config.tool('sh2eb_objcopy', default_objcopy, 'SH-2 big-endian objcopy'))
     if not sh2_cc.is_file():
-        raise ValueError(f'Missing sh2eb-elf-gcc: {sh2_cc}')
+        raise ValueError(f'Missing sh2eb-elf-gcc (set sh2eb_gcc in maco.config): {sh2_cc}')
 
     genesis_pcode = bytearray(pcode_bytes)
     genesis_pcode[6] = PORT_IDS['genesis']

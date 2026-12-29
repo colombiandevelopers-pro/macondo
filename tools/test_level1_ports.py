@@ -27,7 +27,7 @@ EXAMPLES = {
     'platform8bitcolor': ROOT / 'examples/beginner/platform8bitcolor/main.maco',
     'test_battery': ROOT / 'examples/test/test_battery/main.maco',
 }
-CC65 = ROOT / '.toolchain/cc65-snapshot'
+CC65 = emulator_paths.config_path('cc65', default='.toolchain/cc65')
 
 
 class SupervisionAssets(unittest.TestCase):
@@ -176,7 +176,7 @@ class PocketStationAssets(unittest.TestCase):
 
 
 def _arm_ready():
-    return COMPILER.is_file() and (ROOT / '.toolchain/devkitPro/devkitARM/bin/arm-none-eabi-gcc.exe').is_file()
+    return COMPILER.is_file() and (emulator_paths.config_path('devkitarm', default='.toolchain/devkitPro/devkitARM') / 'bin/arm-none-eabi-gcc.exe').is_file()
 
 
 # BIOS shell: Right twice opens the executable menu, fire launches, fire = START.
@@ -284,7 +284,7 @@ class PocketStationBuild(unittest.TestCase):
 
 
 def _avr_ready():
-    return COMPILER.is_file() and (ROOT / '.toolchain/avr-gcc/avr/bin/avr-gcc.exe').is_file()
+    return COMPILER.is_file() and (emulator_paths.config_path('avr_gcc', default='.toolchain/avr-gcc/avr') / 'bin/avr-gcc.exe').is_file()
 
 
 @unittest.skipUnless(_avr_ready(), 'macoc or avr-gcc missing')

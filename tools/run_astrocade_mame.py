@@ -88,8 +88,6 @@ def find_mame(config=None) -> Path | None:
     if value:
         candidates.append(_resolve(value))
     candidates.extend([
-        Path('C:/retrobat/emulators/mame/mame.exe'),
-        Path('C:/Users/Incheon/Downloads/emulators/neogeo mame0289b_x64/mame.exe'),
         Path('mame.exe'),
         Path('mame'),
     ])
@@ -117,8 +115,6 @@ def find_astrocade_rompath(config=None) -> Path | None:
     if value:
         candidates.append(_resolve(value))
     candidates.extend([
-        Path('C:/retrobat/bios'),
-        Path('C:/retrobat/emulators/mame/roms'),
         Path('roms'),
     ])
     for candidate in candidates:

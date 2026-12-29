@@ -10,8 +10,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
+import emulator_paths
 COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
-CC = ROOT / ('.toolchain/mingw/mingw64/bin/gcc.exe' if os.name == 'nt' else 'cc')
+CC = emulator_paths.config_path('native_cc', default='cc')
 
 
 @unittest.skipUnless(COMPILER.is_file(), 'build compiler first')

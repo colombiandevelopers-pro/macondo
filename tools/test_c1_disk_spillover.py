@@ -23,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
+import emulator_paths  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if sys.platform == 'win32' else 'macoc')
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
@@ -103,7 +104,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
             self.assertGreater(int(m_tones.group(1).replace(',', '')), 0)
 
     def test_amiga_adf_conditional_spillover(self):
-        if not (ROOT / '.toolchain/sgdk/SGDK-master/bin/gcc.exe').is_file():
+        if not (emulator_paths.config_path('sgdk', default='.toolchain/sgdk/SGDK-master') / 'bin/gcc.exe').is_file():
             self.skipTest('m68k compiler not installed')
         self._assert_bootblock_spill(
             'amiga', '.adf', 901120, 1024,
@@ -111,7 +112,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
         )
 
     def test_atarist_st_conditional_spillover(self):
-        if not (ROOT / '.toolchain/sgdk/SGDK-master/bin/gcc.exe').is_file():
+        if not (emulator_paths.config_path('sgdk', default='.toolchain/sgdk/SGDK-master') / 'bin/gcc.exe').is_file():
             self.skipTest('m68k compiler not installed')
         self._assert_bootblock_spill(
             'atarist', '.st', 737280, 512,
@@ -119,7 +120,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
         )
 
     def test_x68000_xdf_conditional_spillover(self):
-        if not (ROOT / '.toolchain/sgdk/SGDK-master/bin/gcc.exe').is_file():
+        if not (emulator_paths.config_path('sgdk', default='.toolchain/sgdk/SGDK-master') / 'bin/gcc.exe').is_file():
             self.skipTest('m68k compiler not installed')
         self._assert_bootblock_spill(
             'x68000', '.xdf', 1261568, 1024,
@@ -127,7 +128,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
         )
 
     def test_pc98_hdm_conditional_spillover(self):
-        if not (ROOT / '.toolchain/djgpp/djgpp/bin/i586-pc-msdosdjgpp-gcc.exe').is_file():
+        if not (emulator_paths.config_path('djgpp', default='.toolchain/djgpp/djgpp') / 'bin/i586-pc-msdosdjgpp-gcc.exe').is_file():
             self.skipTest('DJGPP toolchain not installed')
         self._assert_bootblock_spill(
             'pc98', '.hdm', 1261568, 1024,
@@ -135,7 +136,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
         )
 
     def test_archimedes_img_conditional_spillover(self):
-        if not (ROOT / '.toolchain/3do-devkit/bin/compiler/win/armcc.exe').is_file():
+        if not (emulator_paths.config_path('3do_devkit', default='.toolchain/3do-devkit') / 'bin/compiler/win/armcc.exe').is_file():
             self.skipTest('Norcroft ARM compiler not installed')
         with tempfile.TemporaryDirectory(prefix='maco-spill-arc-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
@@ -161,7 +162,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
             self.assertGreater(spill_files['TONES'], 0)
 
     def test_pc88_d88_conditional_spillover(self):
-        if not (ROOT / '.toolchain/z88dk/z88dk/bin/zcc.exe').is_file():
+        if not (emulator_paths.config_path('z88dk', default='.toolchain/z88dk/z88dk') / 'bin/zcc.exe').is_file():
             self.skipTest('z88dk toolchain not installed')
         with tempfile.TemporaryDirectory(prefix='maco-spill-pc88-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
@@ -189,7 +190,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
             self.assertIn('GRAPHICS.BIN', spill_log)
 
     def test_apple2_dsk_conditional_spillover(self):
-        if not (ROOT / '.toolchain/cc65-snapshot/bin/cl65.exe').is_file():
+        if not (emulator_paths.config_path('cc65', default='.toolchain/cc65') / 'bin/cl65.exe').is_file():
             self.skipTest('cc65 toolchain not installed')
         with tempfile.TemporaryDirectory(prefix='maco-spill-a2-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
@@ -215,7 +216,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
             self.assertLess(int(m_game.group(1).replace(',', '')), int(m_norm.group(1).replace(',', '')))
 
     def test_cpc_dsk_conditional_spillover(self):
-        if not (ROOT / '.toolchain/z88dk/z88dk/bin/zcc.exe').is_file():
+        if not (emulator_paths.config_path('z88dk', default='.toolchain/z88dk/z88dk') / 'bin/zcc.exe').is_file():
             self.skipTest('z88dk toolchain not installed')
         with tempfile.TemporaryDirectory(prefix='maco-spill-cpc-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
@@ -237,7 +238,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
             self.assertIn('ASSETS.BIN', spill_log)
 
     def test_bbc_ssd_auto_spillover(self):
-        if not (ROOT / '.toolchain/cc65-snapshot/bin/cl65.exe').is_file():
+        if not (emulator_paths.config_path('cc65', default='.toolchain/cc65') / 'bin/cl65.exe').is_file():
             self.skipTest('cc65 toolchain not installed')
         with tempfile.TemporaryDirectory(prefix='maco-spill-bbc-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
@@ -251,7 +252,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
             self.assertIn(b'EXT', data[:256])
 
     def test_samcoupe_mgt_conditional_spillover(self):
-        if not (ROOT / '.toolchain/z88dk/z88dk/bin/zcc.exe').is_file():
+        if not (emulator_paths.config_path('z88dk', default='.toolchain/z88dk/z88dk') / 'bin/zcc.exe').is_file():
             self.skipTest('z88dk toolchain not installed')
         with tempfile.TemporaryDirectory(prefix='maco-spill-sam-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
@@ -270,7 +271,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
             self.assertIn(b'ASSETS    ', spill_data[:4096])
 
     def test_x1_d88_conditional_spillover(self):
-        if not (ROOT / '.toolchain/z88dk/z88dk/bin/zcc.exe').is_file():
+        if not (emulator_paths.config_path('z88dk', default='.toolchain/z88dk/z88dk') / 'bin/zcc.exe').is_file():
             self.skipTest('z88dk toolchain not installed')
         with tempfile.TemporaryDirectory(prefix='maco-spill-x1-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)
@@ -290,7 +291,7 @@ class C1DiskSpilloverTests(unittest.TestCase):
             self.assertFalse(all(b == 0xFF for b in s_data[s_t70 + 16:s_t70 + 272]))
 
     def test_zxnext_nex_conditional_spillover(self):
-        if not (ROOT / '.toolchain/z88dk/z88dk/bin/zcc.exe').is_file():
+        if not (emulator_paths.config_path('z88dk', default='.toolchain/z88dk/z88dk') / 'bin/zcc.exe').is_file():
             self.skipTest('z88dk toolchain not installed')
         with tempfile.TemporaryDirectory(prefix='maco-spill-zxn-', dir=ROOT / 'build') as tmp:
             tmp_dir = Path(tmp)

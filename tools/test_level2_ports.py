@@ -30,7 +30,7 @@ EXAMPLES = {
     'platform8bitcolor': ROOT / 'examples/beginner/platform8bitcolor/main.maco',
     'test_battery': ROOT / 'examples/test/test_battery/main.maco',
 }
-GBDK = ROOT / '.toolchain/gbdk'
+GBDK = emulator_paths.config_path('gbdk', default='.toolchain/gbdk')
 
 
 class Failure(Exception):
@@ -285,7 +285,7 @@ class Plus4Integration(unittest.TestCase):
 
 
 def _cc65_plus4_ready():
-    return COMPILER.is_file() and (ROOT / '.toolchain/cc65-snapshot/lib/plus4.lib').is_file()
+    return COMPILER.is_file() and (emulator_paths.config_path('cc65', default='.toolchain/cc65') / 'lib/plus4.lib').is_file()
 
 
 @unittest.skipUnless(_cc65_plus4_ready(), 'macoc or the cc65 plus4 target missing')
@@ -457,7 +457,7 @@ class OricX16Integration(unittest.TestCase):
 
 
 def _cc65_ready(target):
-    return COMPILER.is_file() and (ROOT / f'.toolchain/cc65-snapshot/lib/{target}.lib').is_file()
+    return COMPILER.is_file() and (emulator_paths.config_path('cc65', default='.toolchain/cc65') / f'lib/{target}.lib').is_file()
 
 
 @unittest.skipUnless(_cc65_ready('atmos') and _cc65_ready('cx16'), 'macoc or the cc65 atmos/cx16 targets missing')
@@ -826,7 +826,7 @@ class UzeboxIntegration(unittest.TestCase):
                 self.assertEqual(dict(zip(names, values)), dict(zip(names, expected)), alias)
 
 
-AVR_GCC = ROOT / '.toolchain/avr-gcc/avr/bin' / ('avr-gcc.exe' if os.name == 'nt' else 'avr-gcc')
+AVR_GCC = emulator_paths.config_path('avr_gcc', default='.toolchain/avr-gcc/avr') / 'bin' / ('avr-gcc.exe' if os.name == 'nt' else 'avr-gcc')
 
 
 @unittest.skipUnless(COMPILER.is_file() and AVR_GCC.is_file(), 'macoc or avr-gcc missing')

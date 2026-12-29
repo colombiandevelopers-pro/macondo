@@ -241,8 +241,8 @@ def build_ps2(config, source, pcode, output, run, error, prepare):
     env['PS2DEV'] = str(root)
     env['PS2SDK'] = str(sdk)
     env['GSKIT'] = str(gskit)
-    paths = [root / 'ee' / 'bin', root / 'bin', sdk / 'bin',
-             config.root / '.toolchain/mingw/mingw64/bin']
+    mingw_dir = config.path_value('mingw', '.toolchain/mingw/mingw64')
+    paths = [root / 'ee' / 'bin', root / 'bin', sdk / 'bin', mingw_dir / 'bin']
     env['PATH'] = os.pathsep.join(str(p) for p in paths) + os.pathsep + env.get('PATH', '')
     objects = _compile_objects(config, run, cc, flags, _sources(config, 'ps2', build), build, env)
 
@@ -346,14 +346,12 @@ def _find_bash(config):
     if configured:
         path = Path(configured).expanduser()
         candidates.append(path if path.is_absolute() else config.root / path)
-    candidates += [config.root / '.toolchain/devkitPro/msys2/usr/bin/bash.exe',
-                   Path(r'C:\Program Files\Git\bin\bash.exe'),
-                   Path(r'C:\Program Files\Git\usr\bin\bash.exe')]
+    candidates.append(config.path_value('bash', 'bash'))
     found = shutil.which('bash')
     if found:
         candidates.append(Path(found))
     for candidate in candidates:
-        if candidate.is_file():
+        if candidate and candidate.is_file():
             return candidate
     return None
 
@@ -437,8 +435,9 @@ def build_xbox(config, source, pcode, output, run, error, prepare):
 
     llvm = config.path_value('llvm', '.toolchain/next/llvm')
     flex = config.path_value('winflexbison', '.toolchain/next/winflexbison')
+    mingw_dir = config.path_value('mingw', '.toolchain/mingw/mingw64')
     env = os.environ.copy()
-    path_parts = [nxdk / 'bin', config.root / '.toolchain/mingw/mingw64/bin', project]
+    path_parts = [nxdk / 'bin', mingw_dir / 'bin', project]
     if llvm and llvm.is_dir():
         path_parts.append(llvm / 'bin')
     if flex and flex.is_dir():
@@ -535,7 +534,7 @@ def _android_keystore(config, error):
         keytool = Path(shutil.which('keytool') or keytool)
     if not keytool.is_file():
         raise error('android: keytool is required to create the debug signing key. Install a JDK or set java in maco.config.')
-    keystore = config.root / '.toolchain/next/android/debug.keystore'
+    keystore = config.path_value('android_keystore', '.toolchain/next/android/debug.keystore')
     if not keystore.is_file():
         keystore.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run([

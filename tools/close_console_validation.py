@@ -66,7 +66,8 @@ def main():
                 except (ValueError,OSError) as error: record.update(returncode=1,error=str(error))
                 extra[f'n64-save-{i}']=record
     probe=folder/'console_z80_probe.exe'
-    extra['z80-probe-build']=command('build-z80-probe',[cc,'-O2','-std=gnu11','-I'+str(ROOT/'.toolchain/console-ports/z80-probe'),ROOT/'tools/console_z80_probe.c','-o',probe])
+    z80_probe_dir=config.path_value('z80_probe','.toolchain/console-ports/z80-probe')
+    extra['z80-probe-build']=command('build-z80-probe',[cc,'-O2','-std=gnu11','-I'+str(z80_probe_dir),ROOT/'tools/console_z80_probe.c','-o',probe])
     if extra['z80-probe-build']['returncode']==0:
         import re
         project=ROOT/'build/exports/neogeo'

@@ -35,7 +35,6 @@ ENGINE_ROOT = SCRIPT_DIR.parent
 DEFAULT_OUTPUT = SCRIPT_DIR / "config" / "retroarch_cores.json"
 DEFAULT_SETTINGS = SCRIPT_DIR / "config" / "settings.json"
 MACO_CONFIG = ENGINE_ROOT / "maco.config"
-DEFAULT_RETROARCH = Path("C:/RetroArch-Win64/retroarch.exe")
 SCHEMA = 1
 
 if str(SCRIPT_DIR) not in sys.path:
@@ -289,8 +288,6 @@ def locate(retroarch=None, cores=None):
         executable = _resolve(_config_value(config, "retroarch"), ENGINE_ROOT)
     elif settings.get("retroarch"):
         executable = _resolve(settings["retroarch"], SCRIPT_DIR)
-    elif DEFAULT_RETROARCH.is_file():
-        executable = DEFAULT_RETROARCH
     else:
         found = shutil.which("retroarch")
         executable = Path(found) if found else Path("retroarch")

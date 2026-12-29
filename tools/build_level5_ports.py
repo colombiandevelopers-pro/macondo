@@ -74,8 +74,8 @@ def _write_headers(build_dir: Path, source_path: Path, pcode_bytes: bytes, aot_p
 # --------------------------------------------------------------------------
 def _m68k_tools(config):
     exe = '.exe' if os.name == 'nt' else ''
-    default_cc = ROOT / '.toolchain/sgdk/SGDK-master/bin' / ('gcc' + exe)
-    cc = Path(str(config.tool('console_m68k_cc', str(default_cc)))) if hasattr(config, 'tool') else default_cc
+    default_cc = str(ROOT / '.toolchain/sgdk/SGDK-master/bin' / ('gcc' + exe))
+    cc = Path(str(config.tool('console_m68k_cc', default_cc))) if hasattr(config, 'tool') else Path(default_cc)
     if not cc.is_absolute():
         cc = ROOT / cc
     if not cc.is_file():
@@ -83,7 +83,10 @@ def _m68k_tools(config):
     cc_dir = cc.parent
     objcopy = cc_dir / ('objcopy' + exe)
     nm = cc_dir / ('nm' + exe)
-    libgcc = ROOT / '.toolchain/sgdk/SGDK-master/lib/libgcc.a'
+    if hasattr(config, 'path_value'):
+        libgcc = Path(config.path_value('console_m68k_libgcc', '.toolchain/sgdk/SGDK-master/lib/libgcc.a'))
+    else:
+        libgcc = ROOT / '.toolchain/sgdk/SGDK-master/lib/libgcc.a'
     env = os.environ.copy()
     env['PATH'] = str(cc_dir) + os.pathsep + env.get('PATH', '')
     cc_cmd = [str(cc), '-B' + str(cc_dir) + os.sep] if os.name == 'nt' else [str(cc)]

@@ -13,10 +13,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
+import emulator_paths  # noqa: E402
 from native_aot import OP_NAMES, feature_defines, generate, parse_pcode  # noqa: E402
 
 COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
-CC = ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe' if os.name == 'nt' else Path('cc')
+CC = emulator_paths.config_path('native_cc', default='cc')
 if not CC.is_file():
     CC = Path(shutil.which('gcc') or shutil.which('cc') or 'gcc')
 

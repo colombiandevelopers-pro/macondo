@@ -3,12 +3,13 @@
 # Copyright (C) 2021 Colombian Developers
 # License: GNU General Public License version 2
 
-CC = .toolchain/mingw/mingw64/bin/gcc.exe
-CFLAGS = -O2 -Wall -Wextra -std=c99 -I.toolchain/mingw/mingw64/include -I.toolchain/mingw/mingw64/x86_64-w64-mingw32/include
-RAYLIB_DIR = .toolchain/raylib/raylib-5.5_win64_mingw-w64
+PYTHON ?= python3
+MINGW_DIR ?= $(shell "$(PYTHON)" -c "import sys; sys.path.insert(0, 'tools'); import emulator_paths; print((emulator_paths.config_path('mingw', default='.toolchain/mingw/mingw64')).as_posix())")
+RAYLIB_DIR ?= $(shell "$(PYTHON)" -c "import sys; sys.path.insert(0, 'tools'); import emulator_paths; print((emulator_paths.config_path('raylib', default='.toolchain/raylib/raylib-5.5_win64_mingw-w64')).as_posix())")
+CC ?= $(MINGW_DIR)/bin/gcc.exe
+CFLAGS ?= -O2 -Wall -Wextra -std=c99 -I$(MINGW_DIR)/include -I$(MINGW_DIR)/x86_64-w64-mingw32/include
 RAYLIB_INCLUDE = -I$(RAYLIB_DIR)/include
 RAYLIB_LIB = -L$(RAYLIB_DIR)/lib -lraylib -lopengl32 -lgdi32 -lwinmm
-PYTHON ?= python3
 
 .PHONY: all compiler runtime game run platform-example ship-example benchmark-example sprite-showcase rpg-example cavern-example render-stress clean wave1 wave2 ngpc msdos portmaster wasm gamecube wii nds 3ds switch ps2 psp xbox android
 

@@ -45,8 +45,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MAIN = ROOT / 'examples/test/test_battery/main.maco'
 COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
 RUNNER = ROOT / 'tools/run_libretro_frame.py'
-CC = os.environ.get('MACO_TEST_CC') or (
-    str(ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe') if os.name == 'nt' else 'cc')
+CC = str(emulator_paths.config_path('native_cc', env='MACO_TEST_CC', default='cc'))
 CORES = emulator_paths.cores_dir()
 SYSTEM = emulator_paths.system_dir()
 OUT = ROOT / 'build/exports/battery-validation'
@@ -426,8 +425,8 @@ def check(port):
     spec = next(s for s in PORTS if s['port'] == port)
     if spec.get('requires_nds_sdk'):
         suffix = '.exe' if os.name == 'nt' else ''
-        nds_cc = (ROOT / '.toolchain/devkitPro/devkitARM/bin' /
-                  f'arm-none-eabi-gcc{suffix}')
+        nds_cc = (emulator_paths.config_path('devkitarm', default='.toolchain/devkitPro/devkitARM')
+                  / 'bin' / f'arm-none-eabi-gcc{suffix}')
     else:
         nds_cc = None
     if nds_cc is not None and not nds_cc.is_file():

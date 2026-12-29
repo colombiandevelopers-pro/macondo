@@ -18,7 +18,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / 'maco.config'
-DEFAULT_WINDOWS = Path('C:/RetroArch-Win64/retroarch.exe')
 
 
 def _host():
@@ -68,8 +67,6 @@ def retroarch() -> Path:
     value = _config_value('retroarch')
     if value:
         return _resolve(value)
-    if sys.platform == 'win32' and DEFAULT_WINDOWS.is_file():
-        return DEFAULT_WINDOWS
     return Path('retroarch' + ('.exe' if os.name == 'nt' else ''))
 
 

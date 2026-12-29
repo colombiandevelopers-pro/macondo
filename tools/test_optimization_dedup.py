@@ -100,7 +100,8 @@ class Ps1TextureDedupTests(unittest.TestCase):
 
 class SnesSpriteDedupTests(unittest.TestCase):
     def test_identical_frames_share_one_gfx4snes_block(self):
-        tool = ROOT / '.toolchain/pvsneslib/pvsneslib/devkitsnes/tools/gfx4snes.exe'
+        import emulator_paths
+        tool = emulator_paths.config_path('pvsneslib', default='.toolchain/pvsneslib/pvsneslib') / 'devkitsnes/tools/gfx4snes.exe'
         if not tool.is_file():
             self.skipTest('gfx4snes is not installed')
         source = ROOT / 'examples/beginner/platform8bitcolor/assets/hero_idle.bmp'

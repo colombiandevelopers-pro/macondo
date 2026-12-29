@@ -13,12 +13,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import emulator_paths
+
 ROOT = Path(__file__).resolve().parent.parent
 COMPILER = ROOT / 'macoc.exe' if (ROOT / 'macoc.exe').is_file() else ROOT / 'macoc'
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
-CC65 = ROOT / '.toolchain/cc65-snapshot'
-Z88DK = ROOT / '.toolchain/z88dk/z88dk'
-APPLE_COMMANDER = ROOT / '.toolchain/applecommander/AppleCommander-ac-1.9.0.jar'
+CC65 = emulator_paths.config_path('cc65', default='.toolchain/cc65')
+Z88DK = emulator_paths.config_path('z88dk', default='.toolchain/z88dk/z88dk')
+APPLE_COMMANDER = emulator_paths.config_path('applecommander', default='.toolchain/applecommander/AppleCommander-ac-1.9.0.jar')
 
 
 def run(port, output):
@@ -71,7 +73,7 @@ class Wave2PortTests(unittest.TestCase):
         data = run('apple2', self.temp / 'game.dsk')
         self.assertEqual(len(data), 143360)
         self.assertTrue(any(data))
-        java = ROOT / '.toolchain/java17/jdk-17.0.21.1+2/bin/java.exe'
+        java = emulator_paths.config_path('java', default='java')
         if java.is_file():
             listing = subprocess.run(
                 [str(java), '-jar', str(APPLE_COMMANDER), '-l', str(self.temp / 'game.dsk')],

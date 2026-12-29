@@ -11,10 +11,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import emulator_paths
 from nes_mmc3_thunks import EventThunk, emit_event_thunks
 
 ROOT = Path(__file__).resolve().parent.parent
-SDK = ROOT / '.toolchain/cc65-snapshot'
+SDK = emulator_paths.config_path('cc65', default='.toolchain/cc65')
 
 LUA = r'''
 local mem = emu.memType.nesMemory

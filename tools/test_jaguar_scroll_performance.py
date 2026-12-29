@@ -67,8 +67,8 @@ def main():
     parser.add_argument('--frames', type=int, default=900)
     parser.add_argument('--core', type=Path, default=CORE)
     suffix = '.exe' if os.name == 'nt' else ''
-    default_cc = (ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe'
-                  if os.name == 'nt' else Path(shutil.which('gcc') or 'gcc'))
+    import emulator_paths
+    default_cc = emulator_paths.config_path('native_cc', default='gcc')
     parser.add_argument('--runner', type=Path, default=ROOT / f'build/console_headless{suffix}')
     parser.add_argument('--compiler', type=Path, default=default_cc)
     args = parser.parse_args()

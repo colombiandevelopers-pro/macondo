@@ -11,10 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import emulator_paths
 COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
-DJGPP_CC = ROOT / ('.toolchain/djgpp/djgpp/bin/i586-pc-msdosdjgpp-gcc' + ('.exe' if os.name == 'nt' else ''))
-ALLEGRO_LIB = ROOT / '.toolchain/allegro4/DOSlegro-main/lib/liballeg.a'
+DJGPP_CC = emulator_paths.config_path('djgpp', default='.toolchain/djgpp/djgpp') / 'bin' / ('i586-pc-msdosdjgpp-gcc' + ('.exe' if os.name == 'nt' else ''))
+ALLEGRO_LIB = emulator_paths.config_path('allegro4', default='.toolchain/allegro4/DOSlegro-main') / 'lib/liballeg.a'
 
 
 def compile_msdos(port, output):

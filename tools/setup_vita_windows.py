@@ -26,14 +26,19 @@ def main() -> int:
         print(f'VitaSDK not found at {VITASDK_DIR}')
         return 1
 
-    # Prefer a real Git/MSYS bash; Windows' WSL launcher stub (WindowsApps)
+    # Prefer configured bash from maco.config; Windows' WSL launcher stub (WindowsApps)
     # prints a misleading "/bin/bash not found" error on hosts without WSL.
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import emulator_paths
     bash = None
-    for candidate in (r'C:\Program Files\Git\bin\bash.exe',
-                      r'C:\Program Files\Git\usr\bin\bash.exe',
-                      shutil.which('bash')):
+    candidates = [
+        emulator_paths.config_path('next_bash'),
+        emulator_paths.config_path('bash'),
+        shutil.which('bash'),
+    ]
+    for candidate in candidates:
         if candidate and Path(candidate).is_file():
-            bash = candidate
+            bash = str(candidate)
             break
     if not bash:
         print('Error: Git Bash or MSYS2 bash is required to bootstrap VitaSDK.', file=sys.stderr)

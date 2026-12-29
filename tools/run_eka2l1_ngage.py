@@ -18,7 +18,7 @@ the NEM-4 firmware already installed with it:
 
 No emulator binary, firmware, BIOS or SDK is stored in the repository.  The
 runner finds the local frontend via ``MACONDO_EKA2L1`` / ``maco.config``
-``eka2l1`` or the known local install in ``C:/otrosemuladores/eka2l1``.
+``eka2l1`` (configured in ``maco.config`` or ``MACONDO_EKA2L1``).
 """
 from __future__ import annotations
 
@@ -91,8 +91,6 @@ def find_eka2l1() -> Path | None:
         candidates.append(path if path.is_absolute() else ROOT / path)
     candidates.extend([
         ROOT / '.toolchain' / 'eka2l1' / 'eka2l1_qt.exe',
-        Path('C:/otrosemuladores/eka2l1/eka2l1_qt.exe'),
-        Path('C:/otrasherramientas/eka2l1/eka2l1_qt.exe'),
     ])
     for candidate in candidates:
         if candidate.is_file():
@@ -106,9 +104,14 @@ def find_firmware(emulator: Path) -> tuple[Path | None, Path | None]:
     """Return (roms directory with nem-4/SYM.ROM, devices.yml)."""
     roots = [
         emulator.parent / 'data',
-        Path('C:/RetroArch-Win64/system/eka2l1'),
-        Path('C:/retrobat/bios/eka2l1/data'),
     ]
+    configured_data = _config_value('eka2l1_data', 'windows' if os.name == 'nt' else 'common')
+    if configured_data:
+        path = Path(os.path.expanduser(configured_data))
+        roots.append(path if path.is_absolute() else ROOT / path)
+    env_data = os.environ.get('MACONDO_EKA2L1_DATA', '').strip()
+    if env_data:
+        roots.insert(0, Path(os.path.expanduser(env_data)))
     for data in roots:
         roms = data / 'roms'
         if (roms / 'nem-4' / 'SYM.ROM').is_file():

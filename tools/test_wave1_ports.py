@@ -13,11 +13,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import emulator_paths
+
 ROOT = Path(__file__).resolve().parent.parent
 COMPILER = ROOT / 'macoc.exe' if (ROOT / 'macoc.exe').is_file() else ROOT / 'macoc'
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
-CC65 = ROOT / '.toolchain/cc65-snapshot'
-GBDK = ROOT / '.toolchain/gbdk'
+CC65 = emulator_paths.config_path('cc65', default='.toolchain/cc65')
+GBDK = emulator_paths.config_path('gbdk', default='.toolchain/gbdk')
 
 
 def run(port, output):
@@ -77,7 +79,7 @@ class Wave1PortTests(unittest.TestCase):
         self.assertGreater(len(data), 4096)
 
     def test_wonderswan_rom(self):
-        wonderful = ROOT / '.toolchain/devkitPro/msys2/opt/wonderful'
+        wonderful = emulator_paths.config_path('wonderful', default='.toolchain/devkitPro/msys2/opt/wonderful')
         if not wonderful.is_dir():
             self.skipTest('Wonderful toolchain not installed')
         data = run('wswan', self.temp / 'game.ws')

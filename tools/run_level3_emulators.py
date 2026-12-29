@@ -12,7 +12,7 @@
 
 Emulators and BIOS/ROM files are read from the paths configured in
 maco.config (``zesarux``, ``mame``, ``xmega65``, ``mega65_rom``,
-``samcoupe_roms``), defaulting to C:/otrosemuladores; nothing is copied into
+``samcoupe_roms``); nothing is copied into
 the repository. Output: ``<out>.png``, ``<out>.ppm``, ``<out>.wav`` and a
 ``non-black pixels N`` / ``audio peak N`` summary on stdout.
 """
@@ -35,11 +35,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULTS = {
-    'zesarux': 'C:/otrosemuladores/zesarux/ZEsarUX_windows-13.1/zesarux.exe',
-    'mame': 'C:/retrobat/emulators/mame/mame.exe',
-    'xmega65': 'C:/otrosemuladores/xemu/xmega65.exe',
-    'mega65_rom': 'C:/otrosemuladores/mega65.rom',
-    'samcoupe_roms': 'C:/otrosemuladores/SamCoupeROMs.zip',
+    'zesarux': 'zesarux',
+    'mame': 'mame',
+    'xmega65': 'xmega65',
+    'mega65_rom': 'mega65.rom',
+    'samcoupe_roms': 'SamCoupeROMs.zip',
 }
 ZX_PALETTE = [(0, 0, 0), (0, 0, 0xD7), (0xD7, 0, 0), (0xD7, 0, 0xD7), (0, 0xD7, 0), (0, 0xD7, 0xD7),
               (0xD7, 0xD7, 0), (0xD7, 0xD7, 0xD7), (0, 0, 0), (0, 0, 0xFF), (0xFF, 0, 0), (0xFF, 0, 0xFF),

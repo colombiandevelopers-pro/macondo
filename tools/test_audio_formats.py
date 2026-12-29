@@ -7,13 +7,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import emulator_paths
 from native_aot import parse_pcode, generate
 from pack_rom_resources import find_assets, resolve
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / 'examples/test/audio_formats/main.maco'
 COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
-CC = Path(os.environ.get('MACO_TEST_CC', ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe')) if os.name == 'nt' else Path(os.environ.get('MACO_TEST_CC', '/usr/bin/cc'))
+CC = emulator_paths.config_path('native_cc', env='MACO_TEST_CC', default='gcc' if os.name == 'nt' else '/usr/bin/cc')
 PORTS = ('windows', 'linux', 'macos', 'ps1', 'dreamcast', 'gba', 'genesis', 'snes',
          'saturn', 'n64', 'jaguar', 'neogeo', 'gb', 'nes', 'gbc', 'sms', 'gg', 'pce', 'sg1000', 'coleco',
          'msx', 'atari8', 'atari5200', 'lynx', 'c64', 'wswan')

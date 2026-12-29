@@ -83,7 +83,6 @@ def find_ffmpeg() -> Path | None:
                         return path
     for candidate in (
         ROOT / '.toolchain/common/ffmpeg/windows-x64/ffmpeg.exe',
-        Path('C:/RetroArch-Win64/ffmpeg.exe'),
     ):
         if candidate.is_file():
             return candidate

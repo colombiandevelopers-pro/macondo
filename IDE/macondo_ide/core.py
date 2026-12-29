@@ -311,17 +311,19 @@ def save_json(path: Path, data) -> None:
 
 def default_retroarch() -> str:
     """Return the RetroArch executable configured for this machine."""
-    if sys.platform == "win32":
-        candidate = Path("C:/RetroArch-Win64/retroarch.exe")
-        if candidate.is_file():
-            return str(candidate)
+    env_value = os.environ.get("MACONDO_RETROARCH", "").strip()
+    if env_value:
+        return env_value
+    configured = _maco_config_value(IDE_ROOT.parent, "retroarch")
+    if configured:
+        return configured
     return "retroarch"
 
 
 def default_retrobat() -> str:
     """Return the RetroBat installation directory configured for this machine."""
-    candidates = [os.environ.get("RETROBAT", ""), "C:/retrobat", "C:/RetroBat"]
-    for value in candidates:
+    for value in (os.environ.get("RETROBAT", ""),
+                  _maco_config_value(IDE_ROOT.parent, "retrobat")):
         if value and Path(value).expanduser().is_dir():
             return str(Path(value).expanduser())
     return ""
@@ -329,8 +331,8 @@ def default_retrobat() -> str:
 
 def default_other_emulators() -> str:
     """Return the extra standalone emulators directory configured for this machine."""
-    candidates = [os.environ.get("MACONDO_OTHER_EMULATORS", ""), "C:/otrosemuladores"]
-    for value in candidates:
+    for value in (os.environ.get("MACONDO_OTHER_EMULATORS", ""),
+                  _maco_config_value(IDE_ROOT.parent, "other_emulators")):
         if value and Path(value).expanduser().is_dir():
             return str(Path(value).expanduser())
     return ""
@@ -593,7 +595,6 @@ def custom_emulator_entry(settings: dict, port: str) -> dict | None:
         retrobat = str(settings.get("retrobat") or default_retrobat()).strip()
         if retrobat:
             candidates.append(Path(retrobat) / "emulators" / "oricutron" / "Oricutron.exe")
-        candidates.append(Path("C:/retrobat/emulators/oricutron/Oricutron.exe"))
         for oricutron in candidates:
             if oricutron.is_file():
                 return {"display": "Oricutron (Oric Atmos)", "command": str(oricutron),
@@ -1010,12 +1011,10 @@ def retrobat_launcher(settings: dict, catalog: dict | None = None) -> Path:
             candidates.append(path)
             if path.parent.name.lower() == "emulationstation":
                 candidates.insert(0, path)
-    candidates.append(Path("C:/retrobat/emulationstation/emulatorLauncher.exe"))
-    candidates.append(Path("C:/RetroBat/emulationstation/emulatorLauncher.exe"))
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    return candidates[0]
+    return candidates[0] if candidates else Path("emulatorLauncher.exe")
 
 
 def retrobat_dolphin_executable(settings: dict, catalog: dict | None = None) -> Path | None:
@@ -1197,9 +1196,14 @@ def _eka2l1_firmware(emulator: Path) -> tuple[Path | None, Path | None]:
     """Return (roms directory with nem-4/SYM.ROM, optional devices.yml)."""
     roots = [
         emulator.parent / "data",
-        Path("C:/RetroArch-Win64/system/eka2l1"),
-        Path("C:/retrobat/bios/eka2l1/data"),
     ]
+    env_data = os.environ.get("MACONDO_EKA2L1_DATA", "").strip()
+    if env_data:
+        roots.insert(0, Path(os.path.expanduser(env_data)))
+    configured_data = _maco_config_value(IDE_ROOT.parent, "eka2l1_data")
+    if configured_data:
+        path = Path(os.path.expanduser(configured_data))
+        roots.append(path if path.is_absolute() else IDE_ROOT.parent / path)
     for data in roots:
         roms = data / "roms"
         if (roms / "nem-4" / "SYM.ROM").is_file():

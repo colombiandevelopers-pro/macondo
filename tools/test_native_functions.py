@@ -5,11 +5,12 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import emulator_paths
 from native_aot import generate
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPILER = ROOT / ('macoc.exe' if __import__('os').name == 'nt' else 'macoc')
-CC = ROOT / '.toolchain/mingw/mingw64/bin/gcc.exe'
+CC = emulator_paths.config_path('native_cc', default='cc')
 CAPS = {'text','tilemap','audio','fade','save','random'}
 
 STUB = r'''

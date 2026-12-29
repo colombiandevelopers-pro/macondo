@@ -41,9 +41,13 @@ def _find_host_cc(root: Path) -> str:
     env_cc = os.environ.get('HOST_CC') or os.environ.get('CC')
     if env_cc:
         return env_cc
-    bundled = root / '.toolchain/mingw/mingw64/bin/gcc.exe'
-    if bundled.is_file():
-        return str(bundled)
+    try:
+        import emulator_paths
+        configured = emulator_paths.config_path('native_cc')
+        if configured and configured.is_file():
+            return str(configured)
+    except Exception:
+        pass
     return 'cc'
 
 

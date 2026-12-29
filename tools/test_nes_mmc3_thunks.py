@@ -8,10 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import emulator_paths
 from nes_mmc3_thunks import EventThunk, emit_event_thunks
 
 ROOT = Path(__file__).resolve().parent.parent
-CA65 = ROOT / '.toolchain/cc65-snapshot/bin' / ('ca65.exe' if os.name == 'nt' else 'ca65')
+CA65 = emulator_paths.config_path('cc65', default='.toolchain/cc65') / 'bin' / ('ca65.exe' if os.name == 'nt' else 'ca65')
 
 
 class ThunkGenerationTests(unittest.TestCase):
@@ -56,7 +57,7 @@ class ThunkGenerationTests(unittest.TestCase):
             asm, obj = folder / 'thunks.s', folder / 'thunks.o'
             asm.write_text(source, encoding='ascii')
             env = os.environ.copy()
-            cc65_home = ROOT / '.toolchain/cc65-snapshot'
+            cc65_home = emulator_paths.config_path('cc65', default='.toolchain/cc65')
             env['CC65_HOME'] = str(cc65_home)
             path = shutil.which('ca65', path=str(CA65.parent)) or str(CA65)
             subprocess.run([path, '-t', 'nes', '-o', str(obj), str(asm)],

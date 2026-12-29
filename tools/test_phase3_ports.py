@@ -28,8 +28,13 @@ EXAMPLES = (
 
 
 def _m68k_compiler_available() -> bool:
+    import emulator_paths
+    cc = emulator_paths.config_path('console_m68k_cc')
+    if cc and cc.is_file():
+        return True
     if sys.platform == 'win32':
-        return (ROOT / '.toolchain/sgdk/SGDK-master/bin/gcc.exe').is_file()
+        sgdk = emulator_paths.config_path('sgdk', default='.toolchain/sgdk/SGDK-master')
+        return (sgdk / 'bin/gcc.exe').is_file()
     return shutil.which('m68k-elf-gcc') is not None
 
 

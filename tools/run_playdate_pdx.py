@@ -99,8 +99,6 @@ def find_playdate_sdk(config=None) -> Path | None:
         candidates.append(path if path.is_absolute() else ROOT / path)
     candidates.extend([
         ROOT / '.toolchain' / 'playdate-sdk',
-        Path('C:/otrosemuladores/playdate-sdk'),
-        Path('C:/otrosemuladores/PlaydateSDK'),
     ])
     for root in candidates:
         if (root / 'bin' / 'pdc.exe').is_file() and (root / 'C_API' / 'pd_api.h').is_file():
@@ -114,6 +112,10 @@ def find_playdate_simulator(sdk: Path | None = None, config=None) -> Path | None
     value = os.environ.get('MACONDO_PLAYDATE_SIMULATOR') or os.environ.get('PLAYDATE_SIMULATOR')
     if value:
         candidates.append(Path(os.path.expanduser(value)))
+    value = _config_value('playdate_simulator', 'windows' if os.name == 'nt' else 'common')
+    if value:
+        path = Path(os.path.expanduser(value))
+        candidates.append(path if path.is_absolute() else ROOT / path)
     sdk = sdk or find_playdate_sdk(config)
     if sdk is not None:
         candidates.extend([
@@ -121,10 +123,6 @@ def find_playdate_simulator(sdk: Path | None = None, config=None) -> Path | None
             sdk / 'bin' / 'PlaydateSimulator',
             sdk / 'bin' / 'Playdate Simulator',
         ])
-    candidates.extend([
-        Path('C:/otrosemuladores/playdate-sdk/bin/PlaydateSimulator.exe'),
-        Path('C:/otrosemuladores/PlaydateSimulator.exe'),
-    ])
     for path in candidates:
         if path.is_file():
             return path

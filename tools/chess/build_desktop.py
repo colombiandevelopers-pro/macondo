@@ -7,10 +7,13 @@ import subprocess
 import sys
 
 root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / 'tools'))
+import emulator_paths
+
 build = root / 'build'
 build.mkdir(exist_ok=True)
-gcc = root / '.toolchain/mingw/mingw64/bin/gcc.exe'
-raylib = root / '.toolchain/raylib/raylib-5.5_win64_mingw-w64'
+gcc = emulator_paths.config_path('native_cc', default='gcc')
+raylib = emulator_paths.config_path('raylib', default='.toolchain/raylib/raylib-5.5_win64_mingw-w64')
 compiler = build / 'macoc-expanded.exe'
 runtime = build / 'macorun-expanded.exe'
 pcode = build / 'chess-prototype.pcode'

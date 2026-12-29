@@ -3,7 +3,8 @@
 # Copyright (C) 2021 Colombian Developers
 # GNU GPL v2
 
-MINGW_DIR = .toolchain/mingw/mingw64
+PYTHON ?= python3
+MINGW_DIR ?= $(shell "$(PYTHON)" -c "import sys; sys.path.insert(0, 'tools'); import emulator_paths; print((emulator_paths.config_path('mingw', default='.toolchain/mingw/mingw64')).as_posix())")
 
 .PHONY: gba genesis compiler clean
 

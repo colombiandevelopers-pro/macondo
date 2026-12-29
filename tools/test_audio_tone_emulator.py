@@ -29,7 +29,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', choices=SUFFIX, required=True)
     parser.add_argument('--core', type=Path, required=True)
-    parser.add_argument('--cc', type=Path, default=ROOT/'.toolchain/mingw/mingw64/bin/gcc.exe' if os.name == 'nt' else Path('/usr/bin/cc'))
+    import emulator_paths
+    parser.add_argument('--cc', type=Path, default=emulator_paths.config_path('native_cc', default='gcc' if os.name == 'nt' else '/usr/bin/cc'))
     parser.add_argument('--frames', type=int, default=600)
     args = parser.parse_args()
     if args.frames < 240: parser.error('use at least 240 frames')

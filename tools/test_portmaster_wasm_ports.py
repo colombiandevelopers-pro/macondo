@@ -14,11 +14,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import emulator_paths
 COMPILER = ROOT / ('macoc.exe' if os.name == 'nt' else 'macoc')
 SOURCE = ROOT / 'examples/beginner/platform8bitcolor/main.maco'
-ZIG_EXE = ROOT / ('.toolchain/zig/zig-windows-x86_64-0.14.0/zig.exe' if os.name == 'nt' else 'zig')
-PM_SDL_H = ROOT / '.toolchain/portmaster/sysroot/usr/include/SDL2/SDL.h'
-EMCC = ROOT / ('.toolchain/emsdk/emsdk-4.0.9/upstream/emscripten/emcc.bat' if os.name == 'nt' else '.toolchain/emsdk/upstream/emscripten/emcc')
+ZIG_EXE = emulator_paths.config_path('zig', default='zig')
+_PM_SYSROOT = emulator_paths.config_path('portmaster_sysroot', default='.toolchain/portmaster/sysroot')
+PM_SDL_H = _PM_SYSROOT / 'usr/include/SDL2/SDL.h'
+_EMSDK = emulator_paths.config_path('emsdk', default='.toolchain/emsdk')
+EMCC = _EMSDK / ('upstream/emscripten/emcc.bat' if os.name == 'nt' else 'upstream/emscripten/emcc')
 
 
 def compile_port(port, output):
@@ -30,14 +33,10 @@ def compile_port(port, output):
 
 
 def find_headless_browser():
-    for candidate in (
-        Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe'),
-        Path(r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'),
-        Path(r'C:\Program Files\Microsoft\Edge\Application\msedge.exe'),
-    ):
-        if candidate.is_file():
-            return candidate
-    for name in ('google-chrome', 'chromium', 'microsoft-edge'):
+    configured = emulator_paths.config_path('browser', env='MACONDO_BROWSER')
+    if configured and configured.is_file():
+        return configured
+    for name in ('chrome', 'google-chrome', 'chromium', 'msedge', 'microsoft-edge'):
         found = shutil.which(name)
         if found:
             return Path(found)
