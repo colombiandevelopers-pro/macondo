@@ -31,13 +31,30 @@ def _helper_segments(sizes):
                   if name.startswith(HELPER_PREFIX) and size > 0)
 
 
-def _helper_subsets(helper_segments, sizes):
-    items = [(sizes[name], name) for name in helper_segments]
-    subsets = []
-    for mask in range(1, 1 << len(items)):
-        chosen = tuple(name for bit, (_, name) in enumerate(items) if mask & (1 << bit))
-        subsets.append((sum(sizes[name] for name in chosen), chosen))
-    return [names for _, names in sorted(subsets, key=lambda item: (item[0], item[1]))]
+def _parse_overflows(text):
+    return {match.group(1): int(match.group(2))
+            for match in re.finditer(
+                r'overflows memory area\s+[\'"‘’]?([A-Za-z0-9_]+)[\'"‘’]?\s+by\s+(\d+)\s+bytes?',
+                text)}
+
+
+def _choose_fixed_helpers(helper_segments, sizes, min_bytes, max_bytes=None):
+    """Choose a smallest subset of movable helpers whose size is in [min_bytes, max_bytes]."""
+    if min_bytes <= 0:
+        return ()
+    items = [(sizes[name], name) for name in helper_segments if sizes.get(name, 0) > 0]
+    reachable = {0: ()}
+    for size, name in items:
+        for total, chosen in list(reachable.items()):
+            new_total = total + size
+            if max_bytes is not None and new_total > max_bytes:
+                continue
+            if new_total not in reachable:
+                reachable[new_total] = chosen + (name,)
+    candidates = [total for total in reachable if total >= min_bytes]
+    if not candidates:
+        return None
+    return reachable[min(candidates)]
 
 
 def _tool(directory, name, host):
@@ -60,18 +77,20 @@ def _run(args, cwd, env, failure):
     if result.stderr:
         print(result.stderr, end='')
     if result.returncode:
+        overflows = _parse_overflows(result.stdout + result.stderr)
         hint = ''
-        match = re.search(r'overflows memory area\s+[\'"‘’]?([A-Za-z0-9_]+)',
-                          result.stdout + result.stderr)
-        if match:
+        if overflows:
             hints = {
                 'FIXED': 'resident code exceeds the 16 KiB fixed window',
                 'GAME': 'R6 bank 0 (events/constants/helpers) exceeds 8 KiB',
                 'GFX': 'graphics exceed one 8 KiB bank',
                 'MAP': 'maps exceed one 8 KiB bank',
             }
-            hint = ': ' + hints.get(match.group(1), f'{match.group(1)} exceeds its window')
-        raise ValueError(f'{failure}{hint}')
+            area = next(iter(overflows))
+            hint = ': ' + hints.get(area, f'{area} exceeds its window')
+        err = ValueError(f'{failure}{hint}')
+        err.overflows = overflows
+        raise err
     return result
 
 
@@ -171,7 +190,8 @@ def _ld65_config(path, total_banks, placement, gfx_bank=None, map_bank=None,
     path.write_text('\n'.join(lines) + '\n', encoding='ascii')
 
 
-def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=False):
+def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=False,
+                   body_code=''):
     lines = ['#ifndef MACO_CONFIG_H', '#define MACO_CONFIG_H', '#define MACO_MAX_ENTITIES 8',
              '#define MACONDO_LOW_RESOURCE 1', '#define MACO_VIEW_W 256', '#define MACO_VIEW_H 240',
              '#define MACO_CAM_Y 0',
@@ -185,7 +205,20 @@ def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=Fal
         lines.append('#define MACO_NES_LEVEL_TILESETS 1')
     else:
         lines += [f'#define MACO_GFX_BANK {gfx_bank}', f'#define MACO_MAP_BANK {map_bank}']
-    lines.append(feature_defines(translator).rstrip())
+    defs = feature_defines(translator).rstrip()
+    if body_code:
+        if 'maco_save_var(' not in body_code and 'maco_restore_var(' not in body_code:
+            defs = re.sub(r'^#define MACO_ENABLE_SAVE 1$', '#define MACO_ENABLE_SAVE 0', defs, flags=re.M)
+        lines.append(f'#define MACO_NES_HAS_MAP_INFO {1 if "maco_map_info(" in body_code else 0}')
+        lines.append(f'#define MACO_NES_HAS_MAP_SOLID {1 if "maco_map_solid_at(" in body_code else 0}')
+        lines.append(f'#define MACO_NES_HAS_STOP_SFX {1 if "maco_stop_sound_effects(" in body_code else 0}')
+        lines.append(f'#define MACO_NES_HAS_ACTIVE_COUNT {1 if "maco_active_count(" in body_code else 0}')
+    else:
+        lines.append('#define MACO_NES_HAS_MAP_INFO 1')
+        lines.append('#define MACO_NES_HAS_MAP_SOLID 1')
+        lines.append('#define MACO_NES_HAS_STOP_SFX 1')
+        lines.append('#define MACO_NES_HAS_ACTIVE_COUNT 1')
+    lines.append(defs)
     lines.append('#endif')
     return '\n'.join(lines) + '\n'
 
@@ -335,8 +368,11 @@ def build_code_banked(config, source, pcode, staged, build_directory):
                     event_list.append(fn_name)
         event_list = sorted(set(event_list))
         init_sig = '\nvoid maco_init_vars(void) {\n    uint16_t i;\n'
-        world_sig = '\n}\nvoid maco_event_world(void) {'
+        world_sig = '\n}\n#endif\nvoid maco_event_world(void) {'
+        if world_sig not in body_text:
+            world_sig = '\n}\nvoid maco_event_world(void) {'
         if init_sig in body_text and world_sig in body_text:
+            endif_line = '#endif\n' if '#endif' in world_sig else ''
             body_text = body_text.replace(
                 init_sig,
                 '\n#pragma code-name(push, "E_init_vars")\nvoid ev_init_vars(uint8_t s) {\n    uint16_t i;\n    (void)s;\n',
@@ -344,7 +380,7 @@ def build_code_banked(config, source, pcode, staged, build_directory):
             ).replace(
                 world_sig,
                 '\n}\n#pragma code-name(pop)\nvoid maco_thunk_init_vars(uint8_t s);\n'
-                'void maco_init_vars(void) { maco_thunk_init_vars(0); }\nvoid maco_event_world(void) {',
+                f'void maco_init_vars(void) {{ maco_thunk_init_vars(0); }}\n{endif_line}void maco_event_world(void) {{',
                 1,
             )
             event_list = sorted(set(event_list) | {'init_vars'})
@@ -372,10 +408,11 @@ def build_code_banked(config, source, pcode, staged, build_directory):
     (folder / 'game.c').write_text(
         '#include "maco_config.h"\n#pragma rodata-name(push, "GAMEDATA")\n'
         '#include "game_body.inc"\n#pragma rodata-name(pop)\n'
-        '#define MACO_USE_AUDIO 1\n#include "maco_core.c"\n#include "plat_nes.c"\n',
+        '#define MACO_USE_AUDIO 1\n#pragma static-locals(push, on)\n'
+        '#include "maco_core.c"\n#include "plat_nes.c"\n#pragma static-locals(pop)\n',
         encoding='ascii')
     (folder / 'maco_config.h').write_text(
-        _config_header(translator, 1, 2, map_count, level_tilesets), encoding='ascii')
+        _config_header(translator, 1, 2, map_count, level_tilesets, code), encoding='ascii')
     compile_args = [cc, '-t', 'nes', '-Oirs', '-DMACONDO_LOW_RESOURCE', '-DMACO_NES_MMC3',
                     '-DMACO_NES_CODE_BANKING', '-I', neslib, '-I', folder,
                     '-I', config.root / 'src/ports/native']
@@ -491,7 +528,7 @@ def build_code_banked(config, source, pcode, staged, build_directory):
         if total_banks > MAX_BANKS:
             raise ValueError('NES code banking: required PRG exceeds 512 KiB')
     (folder / 'maco_config.h').write_text(
-        _config_header(translator, gfx_bank or 1, map_bank or 2, map_count, level_tilesets),
+        _config_header(translator, gfx_bank or 1, map_bank or 2, map_count, level_tilesets, code),
         encoding='ascii')
     _run([*compile_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
          'NES code banking: final C compilation failed')
@@ -578,7 +615,7 @@ def build_code_banked(config, source, pcode, staged, build_directory):
         if total_banks > MAX_BANKS:
             raise ValueError('NES code banking: compact PRG exceeds 512 KiB') from link_error
         (folder / 'maco_config.h').write_text(
-            _config_header(translator, gfx_bank or 1, map_bank or 2, map_count, level_tilesets),
+            _config_header(translator, gfx_bank or 1, map_bank or 2, map_count, level_tilesets, code),
             encoding='ascii')
         _run([*compact_args, '-o', folder / 'game.s', folder / 'game.c'], config.root, env,
              'NES code banking: compact final C compilation failed')
@@ -598,17 +635,24 @@ def build_code_banked(config, source, pcode, staged, build_directory):
             _run([linker, '-t', 'nes', '-C', config_path, '-vm', '-m', map_path, '-o', image_path,
                   *objects], config.root, env, 'NES code banking: compact link failed')
         except ValueError as compact_error:
-            compact_message = str(compact_error)
-            if 'GAME' not in compact_message and 'R6 bank 0' not in compact_message:
+            overflows = getattr(compact_error, 'overflows', {})
+            game_overflow = overflows.get('GAME', 0)
+            fixed_overflow = overflows.get('FIXED', 0)
+            if not game_overflow or fixed_overflow or not helper_segments:
                 raise
-            subsets = _helper_subsets(helper_segments, final_sizes)
-            if not subsets:
-                raise
-            print('NES code banking: GAME overflow with -Ors; trying runtime helpers in FIXED.',
+            print('NES code banking: GAME overflow with -Ors; balancing runtime helpers between GAME and FIXED.',
                   flush=True)
             placed = False
             last_error = compact_error
-            for fixed in subsets:
+            need = game_overflow
+            fixed_cap = None
+            tried = set()
+            for _ in range(len(helper_segments) + 4):
+                fixed = _choose_fixed_helpers(helper_segments, final_sizes, need, fixed_cap)
+                if fixed is None or fixed in tried:
+                    break
+                tried.add(fixed)
+                moved = sum(final_sizes[name] for name in fixed)
                 _ld65_config(config_path, total_banks, placement, gfx_bank, map_bank,
                              helper_segments, fixed)
                 try:
@@ -619,17 +663,15 @@ def build_code_banked(config, source, pcode, staged, build_directory):
                     placed = True
                     break
                 except ValueError as placement_error:
-                    placement_message = str(placement_error)
-                    layout_overflow = (
-                        'GAME' in placement_message or 'R6 bank 0' in placement_message
-                        or 'FIXED' in placement_message or 'fixed window' in placement_message)
-                    if not layout_overflow:
+                    ov = getattr(placement_error, 'overflows', {})
+                    if not ov or set(ov) - {'GAME', 'FIXED'}:
                         raise
                     last_error = placement_error
-                    if 'FIXED' in placement_message or 'fixed window' in placement_message:
-                        # Subsets are ordered by size, so later ones only add
-                        # more bytes to the fixed window.
-                        break
+                    if 'FIXED' in ov:
+                        new_cap = moved - ov['FIXED']
+                        fixed_cap = new_cap if fixed_cap is None else min(fixed_cap, new_cap)
+                    if 'GAME' in ov:
+                        need = max(need, moved + ov['GAME'])
             if not placed:
                 raise last_error
     image = image_path.read_bytes()

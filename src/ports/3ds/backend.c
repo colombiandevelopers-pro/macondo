@@ -71,12 +71,10 @@ static inline u32 ctr_morton_idx(u32 x, u32 y, u32 tiles_w) {
 static void ctr_upload_rgb565(C3D_Tex* tex, const uint16_t* src, u32 w, u32 h) {
     u16* dst = (u16*)tex->data;
     u32 tw = (u32)tex->width >> 3;
-    u32 th = (u32)tex->height;
     for (u32 y = 0; y < h; y++) {
-        u32 dy = th - 1u - y;
         const uint16_t* srow = src + y * w;
         for (u32 x = 0; x < w; x++) {
-            dst[ctr_morton_idx(x, dy, tw)] = srow[x];
+            dst[ctr_morton_idx(x, y, tw)] = srow[x];
         }
     }
     GSPGPU_FlushDataCache(dst, (u32)tex->width * (u32)tex->height * 2u);
@@ -85,16 +83,14 @@ static void ctr_upload_rgb565(C3D_Tex* tex, const uint16_t* src, u32 w, u32 h) {
 static void ctr_upload_spr_rgba5551(C3D_Tex* tex, const uint16_t* src, u32 w, u32 h) {
     u16* dst = (u16*)tex->data;
     u32 tw = (u32)tex->width >> 3;
-    u32 th = (u32)tex->height;
     memset(dst, 0, (u32)tex->width * (u32)tex->height * 2u);
     for (u32 y = 0; y < h; y++) {
-        u32 dy = th - 1u - y;
         const uint16_t* srow = src + y * w;
         for (u32 x = 0; x < w; x++) {
             uint16_t c = srow[x];
             if (!c) continue;
             /* RGB565 -> GPU_RGBA5551 (R5 G5 B5 A1). */
-            dst[ctr_morton_idx(x, dy, tw)] =
+            dst[ctr_morton_idx(x, y, tw)] =
                 (u16)((c & 0xF800u) | (c & 0x07C0u) | ((c & 0x001Fu) << 1) | 1u);
         }
     }

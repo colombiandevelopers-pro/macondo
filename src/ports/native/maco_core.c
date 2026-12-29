@@ -54,11 +54,13 @@ void maco_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     if (maco_script_sprites < 255) maco_script_sprites++;
     plat_draw_sprite(graph, x, y, flip);
 }
+#if !defined(MACO_NES_CODE_BANKING)
 void maco_draw_sprite_world(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     if (maco_script_sprites < 255) maco_script_sprites++;
     if (maco_tilemap_enabled) y = (int16_t)(y - MACO_CAM_Y);
     plat_draw_sprite(graph, x, y, flip);
 }
+#endif
 #else
 /* Script draw_sprite() calls are screen-space.  draw_sprite_world() stores
    world coordinates and the renderer subtracts the active Tiled camera
@@ -622,7 +624,9 @@ int16_t maco_map_get(int16_t x, int16_t y) {
     return plat_map_base_tile((uint8_t)x, (uint8_t)y);
 }
 
+#if !defined(MACO_NES_CODE_BANKING) || MACO_ENABLE_SCRIPT_MAP || MACO_NES_HAS_MAP_INFO
 int16_t maco_map_info(int16_t kind) { return kind == 0 ? 40 : 15; }
+#endif
 
 #if MACO_ENABLE_MAP_EVENTS
 void maco_map_event_set(int16_t x, int16_t y, int16_t event) {
@@ -644,6 +648,7 @@ int16_t maco_map_event_at(int16_t px, int16_t py) {
 }
 #endif
 
+#if !defined(MACO_NES_CODE_BANKING) || MACO_ENABLE_MAP_SOLID || MACO_ENABLE_MAP_SOLID_EDIT || MACO_NES_HAS_MAP_SOLID
 int16_t maco_map_solid_at(int16_t px, int16_t py) {
 #if MACO_ENABLE_MAP_SOLID_EDIT || MACO_ENABLE_MAP_SOLID
     int16_t override = maco_overlay_solid((int16_t)(px / 16), (int16_t)(py / 16));
@@ -651,6 +656,7 @@ int16_t maco_map_solid_at(int16_t px, int16_t py) {
 #endif
     return plat_solid(maco_platform_level, px, py);
 }
+#endif
 
 void maco_map_enable(void) {
     maco_overlay_active = 1;
@@ -678,7 +684,7 @@ int16_t maco_overlay_solid(int16_t tx, int16_t ty) {
     if (i != 0xFF && maco_patch_solid[i] != 0xFF) return maco_patch_solid[i];
     return -1;
 }
-#else
+#elif !defined(MACO_NES_CODE_BANKING)
 int16_t maco_overlay_solid(int16_t tx, int16_t ty) { (void)tx; (void)ty; return -1; }
 #endif
 
@@ -697,10 +703,13 @@ void maco_overlay_apply_column(int16_t wc) {
     }
 }
 
+#if !defined(MACO_NES_CODE_BANKING)
 uint8_t maco_overlay_patch_count(void) {
     return maco_patch_count;
 }
+#endif
 
+#if !defined(MACO_NES_CODE_BANKING)
 uint8_t maco_overlay_patch_has_tile(uint8_t index) {
     if (index >= maco_patch_count) return 0;
     return MACO_PATCH_TILE(index) != MACO_PATCH_UNSET;
@@ -720,6 +729,7 @@ uint16_t maco_overlay_patch_word(uint8_t index) {
     }
 #endif
 }
+#endif
 #ifdef __CC65__
 #pragma static-locals(pop)
 #endif
@@ -1065,12 +1075,14 @@ static void step_frame(void) {
     }
 }
 
+#if !defined(MACO_NES_CODE_BANKING) || MACO_NES_HAS_ACTIVE_COUNT
 uint8_t maco_active_count(void) {
     uint8_t i, count = 0;
     for (i = 0; i < maco_pool_count; ++i)
         if (maco_active[i]) count++;
     return count;
 }
+#endif
 
 uint16_t maco_sprite_limit(void) {
     return MACO_MAX_ENTITIES;
@@ -1182,6 +1194,7 @@ static void render_frame(void) {
 #pragma static-locals(pop)
 #endif
 
+#if !defined(MACO_NES_CODE_BANKING) || MACO_ENABLE_BACKGROUND
 uint8_t maco_background_ready_layer(uint8_t layer) {
     uint8_t id, res;
     if (layer >= MACO_BACKGROUND_LAYERS) return 0;
@@ -1194,6 +1207,7 @@ uint8_t maco_background_ready_layer(uint8_t layer) {
 uint8_t maco_background_ready(void) {
     return maco_background_ready_layer(0);
 }
+#endif
 
 void maco_native_start(void) {
     uint8_t i;

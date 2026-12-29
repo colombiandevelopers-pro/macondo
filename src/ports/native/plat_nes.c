@@ -178,7 +178,9 @@ void maco_play_music(uint8_t id) {
 #endif
 }
 void maco_stop_music(void) { music_on = 0; tone(0, 0); }
+#if !defined(MACO_NES_CODE_BANKING) || MACO_NES_HAS_STOP_SFX
 void maco_stop_sound_effects(void) { sfx_on = 0; tone(1, 0); }
+#endif
 void plat_stop_music_if(uint8_t id) { if (id == MACO_MUSIC_ID) maco_stop_music(); }
 void maco_play_sound(uint8_t id) {
     if (!id || id != MACO_SFX_ID) return;
@@ -212,6 +214,7 @@ static void audio_tick(void) {
     NES_BANK_LEAVE();
 #endif
 }
+#if !defined(MACO_NES_CODE_BANKING)
 /* Hardware capability hook (drives Sprite-0 split-scroll offset cleanly). */
 static uint8_t nes_hdma_type, nes_hdma_tick;
 static int16_t nes_hdma_p1, nes_hdma_p2;
@@ -221,6 +224,7 @@ void maco_nes_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
     nes_hdma_p2 = p2;
     (void)nes_hdma_p1;
 }
+#endif
 #ifndef MACO_DIRECT_KEYS
 uint8_t maco_key_down(uint8_t key) { return key < 8 && (keys & key_masks[key]); }
 uint8_t maco_key_pressed(uint8_t key) { return key < 8 && (pressed & key_masks[key]); }
@@ -312,7 +316,7 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
 }
 #endif
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
-#pragma code-name(push, "GAMECODE")
+#pragma code-name(push, "NESHELP_3")
 #endif
 void maco_set_fade_color(int16_t r, int16_t g, int16_t b) { (void)r; (void)g; (void)b; }
 void maco_set_mode(int16_t width, int16_t height) { (void)width; (void)height; }
@@ -321,7 +325,7 @@ void maco_fade(uint8_t in, uint16_t frames) {
     fade_delay = (uint8_t)(frames > 1020 ? 255 : (frames + 3) / 4); fade_left = 1;
     if (!frames) fade_level = fade_target;
 }
-#ifdef MACO_NES_MMC3
+#if defined(MACO_NES_MMC3) && (!defined(MACO_NES_CODE_BANKING) || MACO_ENABLE_SAVE)
 /* MMC3 battery-backed WRAM save slots at $6000 (readback-safe, 32 int16 vars).
  * Enables PRG-RAM via $A001 = $80 and disables via $A001 = $40 after write. */
 #define NES_WRAM_CTRL (*(volatile uint8_t *)0xA001u)
@@ -353,7 +357,7 @@ void maco_restore_var(uint8_t id, int16_t *value) {
     }
     NES_WRAM_CTRL = 0x40u;
 }
-#else
+#elif !defined(MACO_NES_CODE_BANKING)
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 #endif
@@ -551,7 +555,7 @@ static void draw_hud_attributes(int16_t camera_col, uint8_t hud_text_mask) {
 }
 
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING) && !defined(MACO_NES_LEVEL_TILESETS)
-#pragma code-name(push, "GAMECODE")
+#pragma code-name(push, "NESHELP_4")
 #endif
 static void write_palette(void) {
     uint8_t palette[16], i, k;
@@ -717,7 +721,7 @@ void plat_init(void) {
     ppu_on_all();
 }
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
-#pragma code-name(push, "GAMECODE")
+#pragma code-name(push, "NESHELP_5")
 #endif
 #ifdef __CC65__
 #pragma static-locals(push, on)
@@ -1618,6 +1622,7 @@ static void draw_hud(void) {
 }
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
 #pragma code-name(pop)
+#pragma code-name(push, "GAMECODE")
 #endif
 
 /* The text buffer is reused only after the current text has been snapshotted. */
@@ -1643,8 +1648,12 @@ static void queue_frame_update(uint8_t stream, uint8_t changed, uint8_t update_a
 #if MACO_MAP_OVERLAY
     if (!stream && tiled && overlay_dirty_count > 0) {
         uint8_t i, batch = 0;
+        /* Keep VBlank VRAM updates comfortably inside the NTSC ~1,740-cycle
+           budget remaining after OAM DMA (~514 cycles): each 2x2 overlay cell
+           with attribute byte costs ~225 cycles in _flush_vram_update_nmi. */
+        uint8_t max_batch = (out == 0) ? 4 : 2;
         uint16_t address, last_attr = 0xFFFFu;
-        while (batch < overlay_dirty_count && out <= 118) {
+        while (batch < overlay_dirty_count && batch < max_batch && out <= 92) {
             uint8_t tx = overlay_dirty_x[batch], ty = overlay_dirty_y[batch];
             uint8_t wc2 = (uint8_t)(tx * 2), r0 = (uint8_t)(ty * 2);
             uint8_t pcol = (uint8_t)(wc2 & 63), tbl = (uint8_t)(pcol >> 5);
@@ -1924,6 +1933,7 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
     if (palette_changed) write_palette();
     {
         int16_t split_sx = sx;
+#if !defined(MACO_NES_CODE_BANKING)
         if (nes_hdma_type == 4) { /* FX_SPLIT_SCROLL */
             split_sx = (int16_t)((sx + nes_hdma_p2) & 511);
         } else if (nes_hdma_type == 1) { /* FX_RASTER_WAVE */
@@ -1932,6 +1942,7 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
             nes_hdma_tick++;
             split_sx = (int16_t)((sx + ((int16_t)w16[(nes_hdma_tick >> 1) & 15] * amp) / 6) & 511);
         }
+#endif
         maco_split_next_active = (uint8_t)(tiled && split_sx != 0);
         if (maco_split_next_active) {
             maco_split_next_ctrl = (uint8_t)((get_ppu_ctrl_var() & ~0x01) | (((uint16_t)split_sx >> 8) & 1));
@@ -2026,6 +2037,7 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
 #pragma code-name(pop)
 #endif
+#if !defined(MACO_NES_CODE_BANKING)
 /* Hardware capability hooks (NES PPU: scroll & PPUMASK color emphasis). */
 void maco_nes_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
     (void)layer;
@@ -2039,5 +2051,6 @@ void maco_nes_set_blend(uint8_t mode, uint8_t alpha) {
     else if (mode == 4) mask |= 0xE0u; /* shadow / dim all emphasis bits */
     (*(volatile uint8_t *)0x2001) = mask;
 }
+#endif
 
 void main(void) { maco_run(); }
