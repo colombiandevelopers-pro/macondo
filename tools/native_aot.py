@@ -206,7 +206,7 @@ _MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID'
 _ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
 SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64', 'msdos', 'portmaster', 'wasm',
                     'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android',
-                    'ps3', 'xbox360'}
+                    'ps3', 'xbox360', 'vita'}
 MAP_OVERLAY_PORTS = {'gb', 'megaduck', 'gbc', 'nes', 'sms', 'gg', 'ngpc', 'ngp',
                      'msx', 'sg1000', 'coleco', 'c64', 'wswan', 'zx'}
 MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
@@ -287,7 +287,7 @@ HIGH_RES_ENTITY_CAPS = {
     'msdos': 100, 'wasm': 100, 'gamecube': 100, 'wii': 100,
     'nds': 100, '3ds': 100, 'psp': 100, 'xbox': 100,
     'portmaster': 200, 'switch': 200, 'ps2': 200, 'android': 200,
-    'xbox360': 200, 'dreamcast': 200, 'n64': 200, 'ps3': 200,
+    'xbox360': 200, 'dreamcast': 200, 'n64': 200, 'ps3': 200, 'vita': 200,
 }
 
 

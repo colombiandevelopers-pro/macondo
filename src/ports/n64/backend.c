@@ -488,6 +488,7 @@ void console_video_present(void) {
         data_cache_hit_writeback(cached, (unsigned long)frame->stride * (unsigned long)frame->height);
     }
     if (n64_hw_spr_count && frame && frame->buffer) {
+        n64_ensure_rdpq();
         rdpq_attach(frame, NULL);
         n64_rdpq_frame_open = 1;
         for (uint8_t i = 0; i < n64_hw_spr_count; i++) {

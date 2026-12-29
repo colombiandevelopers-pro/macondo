@@ -41,11 +41,11 @@ FUNCTION draw_board_tiles() {
         while (tmp_gx < GRID_W - 1) {
             call(query_is_wall);
             if (tmp_cell == 1) {
-                spawn(InnerWall, OFFSET_X + tmp_gx * TILE_SIZE, OFFSET_Y + tmp_gy * TILE_SIZE + 8);
+                spawn(InnerWall, OFFSET_X + tmp_gx * TILE_SIZE + SPR_OFF, OFFSET_Y + tmp_gy * TILE_SIZE + 8);
             } else {
                 call(query_is_target);
                 if (tmp_cell == 1) {
-                    spawn(TargetMarker, OFFSET_X + tmp_gx * TILE_SIZE, OFFSET_Y + tmp_gy * TILE_SIZE + 8);
+                    spawn(TargetMarker, OFFSET_X + tmp_gx * TILE_SIZE + SPR_OFF, OFFSET_Y + tmp_gy * TILE_SIZE + 8);
                 }
             }
             tmp_gx += 1;
@@ -163,14 +163,14 @@ FUNCTION load_current_level() {
     cat_pushing = 0;
     call(load_raw_level_data);
     call(recount_boxes_on_target);
-#if USE_ENTITY_BOARD
+#if USE_ENTITY_BOARD && MACONDO_SNES
     // SNES OAM: lower OAM index is in front. Spawn the cat and crates first so
     // they render above InnerWall/TargetMarker sprites spawned afterwards.
     call(spawn_cat_actor);
     call(spawn_crate_entities);
     call(draw_board_tiles);
 #else
-    // Map-based targets: board first, crates next, cat spawned last (on top).
+    // Painter's-order / map-based targets: board first, crates next, cat spawned last (on top).
     call(draw_board_tiles);
     call(spawn_crate_entities);
     call(spawn_cat_actor);

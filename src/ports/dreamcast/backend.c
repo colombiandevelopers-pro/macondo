@@ -63,12 +63,9 @@ int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
         const uint16_t *srow = src + y * image->width;
         for (uint16_t x = 0; x < image->width; x++) {
             uint16_t c = srow[x];
-            if (!c) { drow[x] = 0u; continue; }
-            /* RGB565 -> ARGB1555 (opaque alpha bit 15 set). */
-            drow[x] = (uint16_t)(0x8000u |
-                                 ((c & 0xF800u) >> 1) |
-                                 ((c & 0x07C0u) >> 1) |
-                                 (c & 0x001Fu));
+            if (!(c & 1u)) { drow[x] = 0u; continue; }
+            /* RGBA5551 -> ARGB1555 (opaque alpha bit 15 set). */
+            drow[x] = (uint16_t)(0x8000u | (c >> 1));
         }
     }
     for (uint16_t y = 0; y < image->height; y++) {

@@ -9,10 +9,10 @@
 #include "ngage_platform.h"
 #include "game_console_save.h"
 
-#define NG_FS_SUBCLOSE 28
-#define NG_FS_OPEN     30
-#define NG_FS_READ     34
-#define NG_FS_SIZE     40
+#define NG_FS_SUBCLOSE 26
+#define NG_FS_OPEN     27
+#define NG_FS_READ     31
+#define NG_FS_SIZE     37
 
 #define NG_ASSET_ARENA_BYTES (1536u * 1024u)
 
@@ -112,7 +112,7 @@ static int32_t ng_file_open(const char *path) {
         uint32_t args[4];
         uint32_t status[2];
         if (!len) continue;
-        pdesc.info = len;
+        pdesc.info = (1u << 28) | (len & 0x0FFFFFFFu);
         pdesc.ptr = buf;
         hdesc.info = (2u << 28) | 4u;
         hdesc.max_length = 4u;

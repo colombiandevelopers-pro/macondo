@@ -202,9 +202,15 @@ FUNCTION draw_player_kart() {
     draw_sprite_ex(SPR_FOX_BR, 176, 196 + sy, 0, 100, 100, 0, 255);
 #else
 
+#if MACONDO_NGAGE
+    sx = 88;
+    sy = 166;
+    sc = 100;
+#else
     sx = 160;
     sy = 180;
     sc = 108;
+#endif
     rot = 0;
     if (game_state != STATE_TITLE) {
         if (key_down(BUTTON_LEFT)) {
@@ -248,10 +254,10 @@ FUNCTION draw_player_kart() {
     // Power-slide smoke behind the rear tires
     if ((kdrift[0] > 0) & (kspd[0] > 8)) {
         tmp = 80 + ((anim_tick % 4) * 5);
-        draw_sprite_ex(SPR_SMOKE, 136 - ((anim_tick % 3) * 3), 200, 0, tmp, tmp, 0, 175);
-        draw_sprite_ex(SPR_SMOKE, 184 + ((anim_tick % 3) * 3), 200, 0, tmp, tmp, 0, 175);
+        draw_sprite_ex(SPR_SMOKE, sx - 24 - ((anim_tick % 3) * 3), sy + 20, 0, tmp, tmp, 0, 175);
+        draw_sprite_ex(SPR_SMOKE, sx + 24 + ((anim_tick % 3) * 3), sy + 20, 0, tmp, tmp, 0, 175);
     }
-    draw_sprite_ex(SPR_SHADOW, 160, 202, 0, 108, 108, 0, 95);
+    draw_sprite_ex(SPR_SHADOW, sx, sy + 22, 0, sc, sc, 0, 95);
     if (kboost[0] > 0) {
         tmp = 112;
         if ((anim_tick % 3) == 0) {
@@ -261,9 +267,9 @@ FUNCTION draw_player_kart() {
                 tmp = 102;
             }
         }
-        draw_sprite_ex(SPR_FLAME, 160, sy + (21 * 108) / 100, 0, tmp, 114, 0, 255);
+        draw_sprite_ex(SPR_FLAME, sx, sy + (21 * sc) / 100, 0, tmp, 114, 0, 255);
     }
-    draw_sprite_ex(SPR_FOX, 160, sy, 0, sc, sc, rot, 255);
+    draw_sprite_ex(SPR_FOX, sx, sy, 0, sc, sc, rot, 255);
 #endif
 }
 

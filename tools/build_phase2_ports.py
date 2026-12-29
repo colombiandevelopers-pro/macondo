@@ -64,7 +64,7 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
     """Compile the native AOT game with VitaSDK and package a real .vpk."""
     import hashlib
     import json
-    from native_aot import generate, feature_defines, required_array_cells, parse_pcode
+    from native_aot import HIGH_RES_ENTITY_CAPS, generate, feature_defines, required_array_cells, parse_pcode
     from make_console_assets import compile_assets
     from console_font import write_header
     from build_port import Config
@@ -91,23 +91,23 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
 
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
             'background', 'script_map', 'mode', 'video'}
-    code, program, translator = generate(pcode_bytes, 'vita', caps, 32,
-                                         max_array_cells=1024)
-    if translator.uses_script_map:
-        raise ValueError('Vita native AOT does not support scripted tilemaps yet')
+    max_entities = HIGH_RES_ENTITY_CAPS.get('vita', 200)
+    code, program, translator = generate(pcode_bytes, 'vita', caps, max_entities,
+                                         max_array_cells=4096)
     cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
-    if cells > 1024:
+    if cells > 4096:
         raise ValueError(f'Vita array cell budget exceeded: {cells}')
+    entities = translator.entity_slots
     (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
     (build_dir / 'maco_config.h').write_text(
         '#pragma once\n'
-        '#define MACO_MAX_ENTITIES 32\n'
+        f'#define MACO_MAX_ENTITIES {entities}\n'
         '#define MACO_VIEW_W 320\n'
         '#define MACO_VIEW_H 240\n'
         '#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {cells}\n'
         '#define MACO_USE_STRINGS 1\n'
-        '#define MACO_SCRIPT_MAP 0\n'
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
         '#define MACO_HAS_HW_VIDEO_MODE 1\n'
         '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
         '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
@@ -272,7 +272,27 @@ def _build_ngage_sis(output_sis: Path, build_dir: Path, source_path: Path,
         '#define MACO_CAM_Y 16\n'
         f'#define MACONDO_ARRAY_CELLS {cells}\n'
         '#define MACO_USE_STRINGS 1\n'
-        '#define MACO_SCRIPT_MAP 0\n' +
+        '#define MACO_SCRIPT_MAP 0\n'
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define MACO_HAS_HW_BLEND 1\n'
+        '#define MACO_HAS_HW_MOSAIC 1\n'
+        '#define MACO_HAS_HW_WINDOW 1\n'
+        '#define MACO_HAS_HW_REVERB 1\n'
+        '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+        '#define maco_set_blend maco_console_set_blend\n'
+        '#define maco_set_mosaic maco_console_set_mosaic\n'
+        '#define maco_set_window maco_console_set_window\n'
+        '#define maco_set_reverb maco_console_set_reverb\n'
+        '#define maco_set_audio_pan maco_console_set_audio_pan\n' +
         feature_defines(translator), encoding='ascii')
     try:
         namespace = source_path.relative_to(ROOT).as_posix()

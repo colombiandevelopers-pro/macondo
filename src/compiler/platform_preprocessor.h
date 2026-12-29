@@ -303,7 +303,7 @@ static void platform_macros(uint8_t port) {
     builtin("MACONDO_MODE7",
             port <= 2 || port == 4 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 ||
             (port >= 36 && port <= 47) || port == 49 || port == 55 || port == 57 ||
-            port == 63 || port == 65 || port == 70 || port == 72 || port == 93 || port == 98);
+            port == 63 || port == 64 || port == 65 || port == 70 || port == 72 || port == 93 || port == 98);
     builtin("MACONDO_HAS_HDMA_EFFECTS",
             port <= 9 || port == 11 || port == 13 || port == 17 ||
             (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));

@@ -47,7 +47,7 @@
   "restore_session": true,
   "search_globs": "*.maco;*.h;*.hpp;*.c;*.cpp;*.json;*.xml;*.txt;*.md;*.config;*.tmx;*.tsx;*.tmj;*.tsj",
   "search_max_kb": 2048,
-  "export_port": "ps2",
+  "export_port": "ps1",
   "export_run_emulator": true,
   "test_profile": "desktop"
 }

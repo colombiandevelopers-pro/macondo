@@ -140,26 +140,38 @@ def available() -> bool:
     return roms is not None
 
 
-def _extract_e32(sis_bytes: bytes) -> bytes:
-    """Extract the E32 image from our uncompressed Symbian 6.x old SIS."""
+def _extract_sis_files(sis_bytes: bytes) -> list[tuple[str, bytes]]:
+    """Extract all files from our uncompressed Symbian 6.x old SIS."""
     if len(sis_bytes) < 116:
         raise ValueError('truncated SIS')
-    uid1, uid2 = struct.unpack_from('<II', sis_bytes, 0)
+    _, uid2 = struct.unpack_from('<II', sis_bytes, 0)
     if uid2 not in (0x1000006D, 0x10003A12):
         raise ValueError('unexpected SIS type UID')
     num_files = struct.unpack_from('<H', sis_bytes, 20)[0]
     if num_files < 1:
         raise ValueError('SIS contains no files')
     file_ptr = struct.unpack_from('<I', sis_bytes, 52)[0]
-    # Simple-file record: type/file_type/details then descriptor pairs,
-    # stored length/position/original length, mime length/pointer.
-    stored_len, position, original_len = struct.unpack_from('<III', sis_bytes, file_ptr + 28)
-    if not original_len or stored_len == 0 or position + stored_len > len(sis_bytes):
-        raise ValueError('SIS file record has invalid payload bounds')
-    payload = sis_bytes[position:position + stored_len]
-    if original_len != stored_len:
-        raise ValueError('compressed SIS payloads are not supported')
-    return payload
+    extracted: list[tuple[str, bytes]] = []
+    for index in range(num_files):
+        off = file_ptr + index * 48
+        if off + 48 > len(sis_bytes):
+            raise ValueError('SIS file record table out of bounds')
+        _, _, d_len, d_ptr, stored_len, position, original_len = struct.unpack_from(
+            '<7I', sis_bytes, off + 12)
+        if not original_len or stored_len == 0 or position + stored_len > len(sis_bytes):
+            raise ValueError('SIS file record has invalid payload bounds')
+        if original_len != stored_len:
+            raise ValueError('compressed SIS payloads are not supported')
+        if d_ptr + d_len > len(sis_bytes):
+            raise ValueError('SIS destination path out of bounds')
+        dest = sis_bytes[d_ptr:d_ptr + d_len].decode('utf-16le')
+        extracted.append((dest, sis_bytes[position:position + stored_len]))
+    return extracted
+
+
+def _extract_e32(sis_bytes: bytes) -> bytes:
+    """Extract the E32 image from our uncompressed Symbian 6.x old SIS."""
+    return _extract_sis_files(sis_bytes)[0][1]
 
 
 def _junction(link: Path, target: Path) -> None:
@@ -250,13 +262,16 @@ def prepare_env(env_dir: Path, sis_path: Path | None = None, e32_path: Path | No
         _junction(data / 'drives' / 'z', source_z)
     target = data / 'drives' / 'e' / 'sys' / 'bin' / 'Macondo.exe'
     target.parent.mkdir(parents=True, exist_ok=True)
-    payload = None
     if sis_path is not None:
-        payload = _extract_e32(Path(sis_path).read_bytes())
+        for dest, blob in _extract_sis_files(Path(sis_path).read_bytes()):
+            rel = dest.lstrip('!:').lstrip('\\/')
+            if not rel:
+                continue
+            out = data / 'drives' / 'e' / Path(*re.split(r'[\\/]+', rel))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(blob)
     elif e32_path is not None:
-        payload = Path(e32_path).read_bytes()
-    if payload is not None:
-        target.write_bytes(payload)
+        target.write_bytes(Path(e32_path).read_bytes())
     return data
 
 

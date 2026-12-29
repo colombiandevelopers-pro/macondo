@@ -5,8 +5,10 @@
 #define PS_COMPACT      (PS_OVERLAY || MACONDO_POKEMINI || (MACONDO_PLATFORM >= 12 && MACONDO_PLATFORM <= 32))
 #define PS_ENTITY_BOARD (!PS_DESKTOP && !PS_COMPACT)
 // Responsive UI density follows the shared viewport macros so narrow/short
-// targets (Loopy, Genesis, GBA, handhelds) use the compact text grid.
-#define PS_UI_COMPACT   (PS_COMPACT || MACO_UI_COMPACT)
+// targets (Loopy, GBA, handhelds) use the compact text grid, while 320x224
+// entity-board targets (Genesis/Sega 32X) keep the roomy side panel beside
+// the 8x8 board instead of centering text on top of it.
+#define PS_UI_COMPACT   (PS_COMPACT || (MACO_UI_COMPACT && (MACO_UI_W < 280 || MACO_UI_H < 192)))
 #define PS_UI_TINY      MACO_UI_TINY
 #define TXT_W           MACO_UI_CHAR_W
 #define TXT_H           MACO_UI_CHAR_H
@@ -81,7 +83,11 @@
     #define BOARD_ROW0       3
     #define OFFSET_X         32
     #define OFFSET_Y         48
+#if MACONDO_SNES
     #define SPR_OFF          0
+#else
+    #define SPR_OFF          8
+#endif
     #define USE_ENTITY_BOARD 1
     #define HAS_DUST_FX      0
     #define TITLE_CAT_X      96
@@ -188,24 +194,33 @@
 #define PS_PANEL_OK_X       (PS_PANEL_X + 3 * MACO_UI_CHAR_W)
 #define PS_PANEL_OK_DIV_X   (PS_PANEL_X + 4 * MACO_UI_CHAR_W)
 #define PS_PANEL_OK_TOT_X   (PS_PANEL_X + 5 * MACO_UI_CHAR_W)
-#define PS_PANEL_TITLE_Y    MACO_UI_HUD_Y1
-#define PS_PANEL_STAT_Y0    MACO_UI_CONTENT_Y
-#define PS_PANEL_STAT_Y1    (PS_PANEL_STAT_Y0 + MACO_UI_HUD_STEP)
-#define PS_PANEL_STAT_Y2    (PS_PANEL_STAT_Y0 + 2 * MACO_UI_HUD_STEP)
-#define PS_PANEL_STAT_Y3    (PS_PANEL_STAT_Y0 + 3 * MACO_UI_HUD_STEP)
-#define PS_PANEL_STAT_Y4    (PS_PANEL_STAT_Y0 + 4 * MACO_UI_HUD_STEP)
-#define PS_PANEL_HINT1_Y    (PS_PANEL_STAT_Y0 + 6 * MACO_UI_HUD_STEP)
-#define PS_PANEL_HINT2_Y    (PS_PANEL_STAT_Y0 + 7 * MACO_UI_HUD_STEP)
-#define PS_PANEL_CLEAR_Y    (PS_PANEL_STAT_Y0 + 9 * MACO_UI_HUD_STEP)
+#if MACO_UI_H >= 192
+    #define PS_PANEL_STEP       16
+    #define PS_PANEL_TITLE_Y    16
+    #define PS_PANEL_STAT_Y0    40
+    #define PS_PANEL_MENU_Y0    32
+#else
+    #define PS_PANEL_STEP       MACO_UI_HUD_STEP
+    #define PS_PANEL_TITLE_Y    MACO_UI_HUD_Y1
+    #define PS_PANEL_STAT_Y0    MACO_UI_CONTENT_Y
+    #define PS_PANEL_MENU_Y0    MACO_UI_HUD_Y2
+#endif
+#define PS_PANEL_STAT_Y1    (PS_PANEL_STAT_Y0 + PS_PANEL_STEP)
+#define PS_PANEL_STAT_Y2    (PS_PANEL_STAT_Y0 + 2 * PS_PANEL_STEP)
+#define PS_PANEL_STAT_Y3    (PS_PANEL_STAT_Y0 + 3 * PS_PANEL_STEP)
+#define PS_PANEL_STAT_Y4    (PS_PANEL_STAT_Y0 + 4 * PS_PANEL_STEP)
+#define PS_PANEL_HINT1_Y    (PS_PANEL_STAT_Y0 + 6 * PS_PANEL_STEP)
+#define PS_PANEL_HINT2_Y    (PS_PANEL_STAT_Y0 + 7 * PS_PANEL_STEP)
+#define PS_PANEL_CLEAR_Y    (PS_PANEL_STAT_Y0 + 9 * PS_PANEL_STEP)
 
 // Panel-based menu rows (roomy layout).
-#define PS_MENU_Y0          MACO_UI_HUD_Y2
-#define PS_MENU_INFO_Y      (PS_MENU_Y0 + 2 * MACO_UI_HUD_STEP)
-#define PS_MENU_PICK_Y      (PS_MENU_Y0 + 4 * MACO_UI_HUD_STEP)
-#define PS_MENU_PRESS_Y     (PS_MENU_Y0 + 5 * MACO_UI_HUD_STEP)
-#define PS_MENU_PLAY_Y      (PS_MENU_Y0 + 6 * MACO_UI_HUD_STEP)
-#define PS_MENU_MAX_Y       (PS_MENU_Y0 + 7 * MACO_UI_HUD_STEP)
-#define PS_MENU_BACK_Y      (PS_MENU_Y0 + 8 * MACO_UI_HUD_STEP)
+#define PS_MENU_Y0          PS_PANEL_MENU_Y0
+#define PS_MENU_INFO_Y      (PS_MENU_Y0 + 2 * PS_PANEL_STEP)
+#define PS_MENU_PICK_Y      (PS_MENU_Y0 + 4 * PS_PANEL_STEP)
+#define PS_MENU_PRESS_Y     (PS_MENU_Y0 + 5 * PS_PANEL_STEP)
+#define PS_MENU_PLAY_Y      (PS_MENU_Y0 + 6 * PS_PANEL_STEP)
+#define PS_MENU_MAX_Y       (PS_MENU_Y0 + 7 * PS_PANEL_STEP)
+#define PS_MENU_BACK_Y      (PS_MENU_Y0 + 8 * PS_PANEL_STEP)
 
 // Compact centered rows (top HUD band / full width).
 #define PS_CMP_TITLE_Y      (MACO_UI_CONTENT_CENTER_Y - 4 * MACO_UI_HUD_STEP)

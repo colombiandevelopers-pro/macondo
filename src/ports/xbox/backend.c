@@ -87,10 +87,10 @@ int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
         unsigned total = (unsigned)image->width * image->height;
         for (unsigned i = 0; i < total; i++) {
             uint16_t c = src[i];
-            if (!c) { xbox_spr_argb[i] = 0u; continue; }
-            uint32_t r = (c >> 11) & 31u, g = (c >> 5) & 63u, b = c & 31u;
+            if (!(c & 1u)) { xbox_spr_argb[i] = 0u; continue; }
+            uint32_t r = (c >> 11) & 31u, g = (c >> 6) & 31u, b = (c >> 1) & 31u;
             r = (r << 3) | (r >> 2);
-            g = (g << 2) | (g >> 4);
+            g = (g << 3) | (g >> 2);
             b = (b << 3) | (b >> 2);
             xbox_spr_argb[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
         }

@@ -546,6 +546,11 @@ static void sat_m7_hw_setup(void) {
     /* Use DISPTP bits (0x0011) so palette index 0 is transparent instead of opaque CRAM[0]. */
     vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_RBG0);
     vdp2_sync(); vdp2_sync_wait();
+    /* Work around libyaul _vdp2_scrn_bitmap_size_set bug (shifts 0x04 by 10
+     * instead of 8 into CHCTLB bit 12 instead of bit 10 R0BMSZ). CHCTLB is
+     * write-only, so write 0x1600 directly: R0CHCN=001 (256-col) | R0BMSZ=1
+     * (512x512) | R0BMEN=1 (bitmap). */
+    *(volatile uint16_t *)0x25F8002Au = 0x1600u;
 }
 
 static void sat_m7_upload_floor(const ConsoleImage *floor_img) {
@@ -705,15 +710,17 @@ void maco_saturn_mode7_render(const ConsoleImage *floor_img, const ConsoleImage 
     rp->matrix.param.d = (uint32_t)(( cs_q12 * 32) / 5);
     rp->matrix.param.e = (uint32_t)(( sn_q12 * 32) / 5);
     rp->matrix.param.f = 0;
+    /* VDP2 computes: X = kx*(A*(Xs-Px)+B*(Ys-Py)+Px-Cx) + Cx + Mx.
+     * With Px=Cx=160 and Py=Cy=0, subtract Cx/Cy from Mx/My so screen
+     * center (sx=160) samples exactly (cam_x + kx*64*cos, cam_y + kx*64*sin). */
     rp->px = 160;
     rp->py = 0;
     rp->pz = 0;
-    /* Cancel VDP2's +Px term so screen center (sx=160) samples exactly (cam_x, cam_y). */
     rp->cx = 160;
     rp->cy = 0;
     rp->cz = 0;
-    rp->mx = (uint32_t)(int32_t)((int32_t)cam_x << 16);
-    rp->my = (uint32_t)(int32_t)((int32_t)cam_y << 16);
+    rp->mx = (uint32_t)(int32_t)(((int32_t)cam_x - (int32_t)rp->cx) << 16);
+    rp->my = (uint32_t)(int32_t)(((int32_t)cam_y - (int32_t)rp->cy) << 16);
     rp->kx = (uint32_t)(1u << 16);
     rp->ky = (uint32_t)(1u << 16);
     /* First pass raw VRAM address so Yaul sets KTAOF = (0x25E60100 >> 18) & 7 = 1 (VRAM B). */
@@ -904,6 +911,11 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
 void console_video_present(void) {
     if (sat_m7_active) {
         vdp2_sync(); vdp2_sync_wait();
+    /* Work around libyaul _vdp2_scrn_bitmap_size_set bug (shifts 0x04 by 10
+     * instead of 8 into CHCTLB bit 12 instead of bit 10 R0BMSZ). CHCTLB is
+     * write-only, so write 0x1600 directly: R0CHCN=001 (256-col) | R0BMSZ=1
+     * (512x512) | R0BMEN=1 (bitmap). */
+    *(volatile uint16_t *)0x25F8002Au = 0x1600u;
         /* Burst-copy cached 320x240 8bpp overlay into NBG0 Bank B0 right at VBlank (zero tear). */
         uint8_t *vram = (uint8_t *)VDP2_VRAM_ADDR(2, 0);
         const uint32_t *src = (const uint32_t *)sat_m7_fb;

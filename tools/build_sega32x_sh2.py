@@ -6,6 +6,7 @@ hardware double-buffering (FSWAP), and Master+Slave SH-2 parallel scanline
 Mode 7 rendering. Only invoked when a game contains Mode 7 assets (>16x16).
 """
 import math
+import os
 import struct
 import subprocess
 from collections import Counter

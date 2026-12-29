@@ -132,6 +132,15 @@ FUNCTION project_point() {
     }
     ang = 4200 / depth;
     sy = HORIZON_Y + ang - 1;
+#if MACONDO_NGAGE
+    sx = 88 + (side * 88) / depth;
+    if (sx < -30) {
+        return;
+    }
+    if (sx > 206) {
+        return;
+    }
+#else
     sx = 160 + (side * 160) / depth;
     if (sx < -30) {
         return;
@@ -139,6 +148,7 @@ FUNCTION project_point() {
     if (sx > 350) {
         return;
     }
+#endif
     sc = (ang * 145) / 116;
     if (sc < 12) {
         sc = 12;

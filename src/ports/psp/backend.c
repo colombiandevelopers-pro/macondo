@@ -69,8 +69,22 @@ int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
     uint8_t idx = psp_hw_spr_count++;
     uint16_t *dst = psp_spr_tex[idx];
     const uint16_t *src = (const uint16_t *)image->pixels;
+    /* Sprite images are canonical RGBA5551 (R11..15, G6..10, B1..5, A0).
+     * Convert to PSP GU_PSM_5551 (A15, B10..14, G5..9, R0..4). */
     for (uint16_t y = 0; y < image->height; y++) {
-        memcpy(dst + y * 64u, src + y * image->width, (size_t)image->width * 2u);
+        uint16_t *row = dst + y * 64u;
+        const uint16_t *srow = src + y * image->width;
+        for (uint16_t x = 0; x < image->width; x++) {
+            uint16_t p = srow[x];
+            if (p & 1u) {
+                uint16_t r = (p >> 11) & 31u;
+                uint16_t g = (p >> 6) & 31u;
+                uint16_t b = (p >> 1) & 31u;
+                row[x] = (uint16_t)(0x8000u | (b << 10) | (g << 5) | r);
+            } else {
+                row[x] = 0u;
+            }
+        }
     }
     sceKernelDcacheWritebackRange(dst, 64u * image->height * 2u);
     psp_hw_spr[idx].img = image;

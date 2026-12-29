@@ -60,6 +60,9 @@ FUNCTION draw_title() {
     }
     draw_text("D-PAD:DRIVE  A:ITEM", 84, 48);
     draw_text("B:DRIFT", 132, 64);
+#elif MACONDO_NGAGE
+    draw_sprite_ex(SPR_TITLE_LOGO, 88, 38, 0, 56, 56, 0, 255);
+    draw_sprite_ex(SPR_CTRL_PANEL, 88, 184, 0, 56, 56, 0, 240);
 #else
     draw_sprite_ex(SPR_TITLE_LOGO, 160, 56, 0, 100, 100, 0, 255);
     draw_sprite_ex(SPR_CTRL_PANEL, 160, 192, 0, 100, 100, 0, 240);

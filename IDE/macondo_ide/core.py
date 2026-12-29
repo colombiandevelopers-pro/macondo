@@ -1214,8 +1214,8 @@ def _eka2l1_firmware(emulator: Path) -> tuple[Path | None, Path | None]:
     return None, None
 
 
-def _extract_sis_e32(sis_bytes: bytes) -> bytes:
-    """Extract the E32 executable from an uncompressed Symbian 6.x old SIS."""
+def _extract_sis_files(sis_bytes: bytes) -> list[tuple[str, bytes]]:
+    """Extract all files from an uncompressed Symbian 6.x old SIS."""
     if len(sis_bytes) < 116:
         raise ValueError("truncated SIS")
     _uid1, uid2 = struct.unpack_from("<II", sis_bytes, 0)
@@ -1225,13 +1225,27 @@ def _extract_sis_e32(sis_bytes: bytes) -> bytes:
     if num_files < 1:
         raise ValueError("SIS contains no files")
     file_ptr = struct.unpack_from("<I", sis_bytes, 52)[0]
-    stored_len, position, original_len = struct.unpack_from("<III", sis_bytes, file_ptr + 28)
-    if not original_len or stored_len == 0 or position + stored_len > len(sis_bytes):
-        raise ValueError("SIS file record has invalid payload bounds")
-    payload = sis_bytes[position:position + stored_len]
-    if original_len != stored_len:
-        raise ValueError("compressed SIS payloads are not supported")
-    return payload
+    extracted: list[tuple[str, bytes]] = []
+    for index in range(num_files):
+        off = file_ptr + index * 48
+        if off + 48 > len(sis_bytes):
+            raise ValueError("SIS file record table out of bounds")
+        _s_len, _s_ptr, d_len, d_ptr, stored_len, position, original_len = struct.unpack_from(
+            "<7I", sis_bytes, off + 12)
+        if not original_len or stored_len == 0 or position + stored_len > len(sis_bytes):
+            raise ValueError("SIS file record has invalid payload bounds")
+        if original_len != stored_len:
+            raise ValueError("compressed SIS payloads are not supported")
+        if d_ptr + d_len > len(sis_bytes):
+            raise ValueError("SIS destination path out of bounds")
+        dest = sis_bytes[d_ptr:d_ptr + d_len].decode("utf-16le")
+        extracted.append((dest, sis_bytes[position:position + stored_len]))
+    return extracted
+
+
+def _extract_sis_e32(sis_bytes: bytes) -> bytes:
+    """Extract the E32 executable from an uncompressed Symbian 6.x old SIS."""
+    return _extract_sis_files(sis_bytes)[0][1]
 
 
 def _junction(link: Path, target: Path) -> None:
@@ -1340,7 +1354,7 @@ def _ngage_emulator_command(entry: dict, rom: Path) -> tuple[str, list[str], str
     if rom.suffix.lower() != ".sis":
         raise ValueError("EKA2L1 needs the exported N-Gage .sis package.")
     try:
-        payload = _extract_sis_e32(rom.read_bytes())
+        sis_files = _extract_sis_files(rom.read_bytes())
     except ValueError as error:
         raise ValueError(f"{rom.name} is not a compatible old-format Symbian SIS: {error}")
     roms, devices = _eka2l1_firmware(executable)
@@ -1370,10 +1384,14 @@ def _ngage_emulator_command(entry: dict, rom: Path) -> tuple[str, list[str], str
     source_z = roms.parent / "drives" / "z"
     if source_z.is_dir():
         _junction(data / "drives" / "z", source_z)
-    target = data / "drives" / "e" / "sys" / "bin" / "Macondo.exe"
-    target.parent.mkdir(parents=True, exist_ok=True)
     try:
-        target.write_bytes(payload)
+        for dest, blob in sis_files:
+            rel = dest.lstrip("!:").lstrip("\\/")
+            if not rel:
+                continue
+            target = data / "drives" / "e" / Path(*re.split(r"[\\/]+", rel))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(blob)
     except OSError as error:
         raise ValueError(f"Could not update the EKA2L1 launch environment: {error}")
     args = [*entry.get("args", []), "--run", "E:\\sys\\bin\\Macondo.exe"]
