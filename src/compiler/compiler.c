@@ -180,19 +180,36 @@ static int parse_key(const char* name) {
     while (*name && isspace((unsigned char)*name)) name++;
     while (*name && i + 1 < sizeof(key) && !isspace((unsigned char)*name)) key[i++] = *name++;
     key[i] = '\0';
-    if (strcmp(key, "LEFT") == 0 || strcmp(key, "BUTTON_LEFT") == 0 || strcmp(key, "0") == 0) return 0;
-    if (strcmp(key, "RIGHT") == 0 || strcmp(key, "BUTTON_RIGHT") == 0 || strcmp(key, "1") == 0) return 1;
-    if (strcmp(key, "UP") == 0 || strcmp(key, "BUTTON_UP") == 0 || strcmp(key, "2") == 0) return 2;
-    if (strcmp(key, "DOWN") == 0 || strcmp(key, "BUTTON_DOWN") == 0 || strcmp(key, "3") == 0) return 3;
-    if (strcmp(key, "FIRE") == 0 || strcmp(key, "SPACE") == 0 || strcmp(key, "BUTTON_A") == 0 || strcmp(key, "4") == 0) return 4;
-    if (strcmp(key, "ESC") == 0 || strcmp(key, "BUTTON_B") == 0 || strcmp(key, "5") == 0) return 5;
-    if (strcmp(key, "ENTER") == 0 || strcmp(key, "BUTTON_START") == 0 || strcmp(key, "6") == 0) return 6;
-    if (strcmp(key, "SELECT") == 0 || strcmp(key, "BUTTON_SELECT") == 0 || strcmp(key, "7") == 0) return 7;
-    if (strcmp(key, "BUTTON_X") == 0 || strcmp(key, "8") == 0) return 8;
-    if (strcmp(key, "BUTTON_Y") == 0 || strcmp(key, "9") == 0) return 9;
-    if (strcmp(key, "BUTTON_L") == 0 || strcmp(key, "10") == 0) return 10;
-    if (strcmp(key, "BUTTON_R") == 0 || strcmp(key, "11") == 0) return 11;
-    return 0;
+
+    /* Numeric button ID (0..47 covers P1..P4 with stride 12). */
+    if (key[0] != '\0' && isdigit((unsigned char)key[0])) {
+        char* end = NULL;
+        long val = strtol(key, &end, 10);
+        if (end && *end == '\0' && val >= 0 && val < 48) return (int)val;
+    }
+
+    /* Optional _P2 / _P3 / _P4 suffix for multi-player ports. */
+    int player = 0;
+    if (i > 3 && key[i - 3] == '_' && key[i - 2] == 'P' &&
+        key[i - 1] >= '2' && key[i - 1] <= '4') {
+        player = key[i - 1] - '1';
+        key[i - 3] = '\0';
+    }
+    int base = -1;
+    if (strcmp(key, "LEFT") == 0 || strcmp(key, "BUTTON_LEFT") == 0) base = 0;
+    else if (strcmp(key, "RIGHT") == 0 || strcmp(key, "BUTTON_RIGHT") == 0) base = 1;
+    else if (strcmp(key, "UP") == 0 || strcmp(key, "BUTTON_UP") == 0) base = 2;
+    else if (strcmp(key, "DOWN") == 0 || strcmp(key, "BUTTON_DOWN") == 0) base = 3;
+    else if (strcmp(key, "FIRE") == 0 || strcmp(key, "SPACE") == 0 || strcmp(key, "BUTTON_A") == 0) base = 4;
+    else if (strcmp(key, "ESC") == 0 || strcmp(key, "BUTTON_B") == 0) base = 5;
+    else if (strcmp(key, "ENTER") == 0 || strcmp(key, "BUTTON_START") == 0) base = 6;
+    else if (strcmp(key, "SELECT") == 0 || strcmp(key, "BUTTON_SELECT") == 0) base = 7;
+    else if (strcmp(key, "X") == 0 || strcmp(key, "BUTTON_X") == 0) base = 8;
+    else if (strcmp(key, "Y") == 0 || strcmp(key, "BUTTON_Y") == 0) base = 9;
+    else if (strcmp(key, "L") == 0 || strcmp(key, "BUTTON_L") == 0) base = 10;
+    else if (strcmp(key, "R") == 0 || strcmp(key, "BUTTON_R") == 0) base = 11;
+    if (base < 0) return 0;
+    return base + player * 12;
 }
 
 static void emit(uint32_t* code, uint16_t* len, uint32_t inst) {

@@ -456,7 +456,8 @@ static uint8_t key_mask(uint8_t key) {
         case 3: return JOY_DOWN_MASK;
         case 4: return JOY_BTN_I_MASK;
         case 5: return JOY_BTN_II_MASK;
-        case 6: return JOY_RUN_MASK | JOY_SELECT_MASK;
+        case 6: return JOY_RUN_MASK;
+        case 7: return JOY_SELECT_MASK;
         default: return 0;
     }
 }
@@ -466,7 +467,26 @@ uint8_t maco_key_pressed(uint8_t key) { return (pressed_keys & key_mask(key)) !=
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 
-/* Hardware capability hooks (PC Engine: HuC6270 VDC scroll & PSG stereo pan). */
+/* Hardware capability hooks (PC Engine: HuC6270 VDC scroll, RCR raster IRQ & PSG stereo pan). */
+static uint8_t pce_hdma_type;
+static int16_t pce_hdma_p1, pce_hdma_p2;
+void maco_pce_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
+    pce_hdma_type = type;
+    pce_hdma_p1 = p1;
+    pce_hdma_p2 = p2;
+    if (type == 4 && p1 > 0 && p1 < 240) {
+        /* HuC6270 RCR (reg 6): scanline compare offset is +64. */
+        vdc_set(6, (uint16_t)(64 + p1));
+        vdc_set(7, (uint16_t)p2);
+    } else if (type == 1 && p1 > 0) {
+        static const int8_t sin16[16] = {0, 2, 4, 5, 6, 5, 4, 2, 0, -2, -4, -5, -6, -5, -4, -2};
+        static uint8_t wave_step;
+        wave_step = (uint8_t)(wave_step + (p2 ? (uint8_t)p2 : 1u));
+        vdc_set(7, (uint16_t)(pce_level_x + (int16_t)((sin16[wave_step & 15u] * p1) >> 2)));
+    } else if (type == 0) {
+        vdc_set(6, 0);
+    }
+}
 void maco_pce_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
     (void)layer;
     vdc_set(7, (uint16_t)sx);

@@ -34,8 +34,9 @@ typedef struct {
 static Ps1FrameBuffer frame_buffers[2];
 static uint8_t active_buffer;
 static uint8_t* next_packet;
+static uint32_t* sprite_tail;
 static uint8_t pad_buffer[2][34];
-static Ps1InputState input_state = {0xFFFF, 0xFFFF};
+static Ps1InputState input_state[2] = {{0xFFFF, 0xFFFF}, {0xFFFF, 0xFFFF}};
 static uint8_t text_color = 1;
 static const Ps1Font* active_font;
 static int32_t fade_alpha, fade_start, fade_target;
@@ -92,8 +93,9 @@ static void* read_disc_blob(unsigned archive, uint32_t offset, uint32_t size) {
     return data;
 }
 
-static uint16_t pad_buttons(void) {
-    volatile PADTYPE* pad = (volatile PADTYPE*)pad_buffer[0];
+static uint16_t pad_buttons(int player) {
+    if (player < 0 || player >= 2) return 0xFFFF;
+    volatile PADTYPE* pad = (volatile PADTYPE*)pad_buffer[player];
     return pad->stat == 0 && pad->type != PAD_ID_NONE ? pad->btn : 0xFFFF;
 }
 
@@ -102,6 +104,20 @@ static void* allocate_primitive(uint8_t z, size_t size) {
     uint8_t* primitive = next_packet;
     if ((size_t)(next_packet - buffer->packets) + size > PS1_PACKET_BUFFER) return NULL;
     addPrim(&buffer->ordering_table[z], primitive);
+    next_packet += size;
+    return primitive;
+}
+
+/* Append a sprite primitive to OT bucket 8 in FIFO (painter's) order so that
+   later draw_sprite/draw_sprite_ex calls render on top of earlier ones. */
+static void* allocate_sprite_fifo(size_t size) {
+    Ps1FrameBuffer* buffer = &frame_buffers[active_buffer];
+    uint8_t* primitive = next_packet;
+    if ((size_t)(next_packet - buffer->packets) + size > PS1_PACKET_BUFFER) return NULL;
+    if (!sprite_tail) sprite_tail = &buffer->ordering_table[8];
+    setaddr(primitive, getaddr(sprite_tail));
+    setaddr(sprite_tail, primitive);
+    sprite_tail = (uint32_t*)primitive;
     next_packet += size;
     return primitive;
 }
@@ -130,6 +146,7 @@ void hal_init(int16_t width, int16_t height, const char* title) {
     active_buffer = 0;
     next_packet = frame_buffers[0].packets;
     ClearOTagR(frame_buffers[0].ordering_table, PS1_OT_LENGTH);
+    sprite_tail = &frame_buffers[0].ordering_table[8];
     PutDrawEnv(&frame_buffers[0].draw);
     SetDispMask(1);
     FntLoad(960, 0);
@@ -157,7 +174,8 @@ void hal_init(int16_t width, int16_t height, const char* title) {
     _bu_init();
     StartPAD();
     ChangeClearPAD(0);
-    input_state.current = input_state.previous = 0xFFFF;
+    input_state[0].current = input_state[0].previous = 0xFFFF;
+    input_state[1].current = input_state[1].previous = 0xFFFF;
     SpuInit();
     SpuSetCommonMasterVolume(0x3fff, 0x3fff);
     SpuSetTransferMode(SPU_TRANSFER_BY_DMA);
@@ -761,18 +779,32 @@ static void draw_image(const Ps1Sprite* image, int x, int y, int width, int heig
             int x0 = x + tex->src_x, y0 = y + tex->src_y;
             if (x0 + tex->width <= 0 || y0 + tex->height <= 0 || x0 >= PS1_WIDTH || y0 >= PS1_HEIGHT)
                 continue;
-            SPRT* sprite = (SPRT*)allocate_primitive(z, sizeof(SPRT));
-            if (!sprite) return;
-            setSprt(sprite);
-            setRGB0(sprite, 128, 128, 128);
-            setXY0(sprite, x0, y0);
-            setWH(sprite, tex->width, tex->height);
-            setUV0(sprite, slot->u, slot->v);
-            sprite->clut = 0;
-            /* Linked after the SPRT, so the OT executes this page change first. */
-            DR_TPAGE* page = (DR_TPAGE*)allocate_primitive(z, sizeof(DR_TPAGE));
-            if (!page) return;
-            setDrawTPage(page, 0, 1, getTPage(2, 0, slot->x, slot->y));
+            if (z == 8) {
+                DR_TPAGE* page = (DR_TPAGE*)allocate_sprite_fifo(sizeof(DR_TPAGE));
+                if (!page) return;
+                setDrawTPage(page, 0, 1, getTPage(2, 0, slot->x, slot->y));
+                SPRT* sprite = (SPRT*)allocate_sprite_fifo(sizeof(SPRT));
+                if (!sprite) return;
+                setSprt(sprite);
+                setRGB0(sprite, 128, 128, 128);
+                setXY0(sprite, x0, y0);
+                setWH(sprite, tex->width, tex->height);
+                setUV0(sprite, slot->u, slot->v);
+                sprite->clut = 0;
+            } else {
+                SPRT* sprite = (SPRT*)allocate_primitive(z, sizeof(SPRT));
+                if (!sprite) return;
+                setSprt(sprite);
+                setRGB0(sprite, 128, 128, 128);
+                setXY0(sprite, x0, y0);
+                setWH(sprite, tex->width, tex->height);
+                setUV0(sprite, slot->u, slot->v);
+                sprite->clut = 0;
+                /* Linked after the SPRT, so the OT executes this page change first. */
+                DR_TPAGE* page = (DR_TPAGE*)allocate_primitive(z, sizeof(DR_TPAGE));
+                if (!page) return;
+                setDrawTPage(page, 0, 1, getTPage(2, 0, slot->x, slot->y));
+            }
             continue;
         }
         int sx = (flip & 1) ? image->width - tex->src_x - tex->width : tex->src_x;
@@ -788,7 +820,7 @@ static void draw_image(const Ps1Sprite* image, int x, int y, int width, int heig
             if (flip & 1) { int tmp = u0; u0 = u1; u1 = tmp; }
             if (flip & 2) { int tmp = v0; v0 = v1; v1 = tmp; }
         }
-        POLY_FT4* poly = (POLY_FT4*)allocate_primitive(z, sizeof(POLY_FT4));
+        POLY_FT4* poly = (POLY_FT4*)(z == 8 ? allocate_sprite_fifo(sizeof(POLY_FT4)) : allocate_primitive(z, sizeof(POLY_FT4)));
         if (!poly) return;
         setPolyFT4(poly);
         setRGB0(poly, 128, 128, 128);
@@ -807,11 +839,186 @@ static void draw_image(const Ps1Sprite* image, int x, int y, int width, int heig
     }
 }
 
+static int16_t ps1_hw_mode;
+static int16_t ps1_layer_sx[4], ps1_layer_sy[4];
+static int16_t ps1_aff_sx[4] = {100, 100, 100, 100};
+static int16_t ps1_aff_sy[4] = {100, 100, 100, 100};
+static int16_t ps1_aff_angle[4];
+static int16_t ps1_aff_px[4], ps1_aff_py[4];
+static uint16_t ps1_bg_layer_ids[4];
+
+static const int16_t ps1_sin_q12[91] = {
+       0,   71,  143,  214,  286,  357,  428,  499,  570,  641,
+     711,  782,  852,  921,  991, 1060, 1129, 1197, 1266, 1334,
+    1401, 1468, 1534, 1600, 1666, 1731, 1796, 1859, 1923, 1986,
+    2048, 2109, 2170, 2231, 2290, 2349, 2408, 2465, 2522, 2578,
+    2633, 2687, 2740, 2793, 2845, 2896, 2946, 2996, 3044, 3091,
+    3138, 3183, 3228, 3271, 3314, 3355, 3396, 3435, 3474, 3511,
+    3547, 3582, 3617, 3650, 3681, 3712, 3742, 3770, 3798, 3824,
+    3849, 3873, 3896, 3917, 3937, 3956, 3974, 3991, 4006, 4021,
+    4034, 4046, 4056, 4065, 4074, 4080, 4086, 4090, 4094, 4095,
+    4096
+};
+
+static void ps1_sincos_q12(int16_t angle, int32_t* s_out, int32_t* c_out) {
+    int32_t a = angle % 360;
+    if (a < 0) a += 360;
+    if (a < 90) { *s_out = ps1_sin_q12[a]; *c_out = ps1_sin_q12[90 - a]; }
+    else if (a < 180) { *s_out = ps1_sin_q12[180 - a]; *c_out = -ps1_sin_q12[a - 90]; }
+    else if (a < 270) { *s_out = -ps1_sin_q12[a - 180]; *c_out = -ps1_sin_q12[270 - a]; }
+    else { *s_out = -ps1_sin_q12[360 - a]; *c_out = ps1_sin_q12[a - 270]; }
+}
+
+static const Ps1Texture* ps1_find_tex_chunk(const Ps1Sprite* img, int32_t wx, int32_t wy,
+                                            const Ps1TextureSlot** slot_out) {
+    if (!img || wx < 0 || wy < 0 || wx >= img->width || wy >= img->height) return NULL;
+    for (int i = 0; i < img->count; i++) {
+        unsigned ti = ps1_sprite_textures[img->first + i];
+        const Ps1Texture* tex = &ps1_textures[ti];
+        const Ps1TextureSlot* slot = &texture_slots[ti];
+        if (!slot->allocated) continue;
+        if (wx >= tex->src_x && wx < tex->src_x + tex->width &&
+            wy >= tex->src_y && wy < tex->src_y + tex->height) {
+            *slot_out = slot;
+            return tex;
+        }
+    }
+    return NULL;
+}
+
+static uint8_t ps1_clamp_u8(int32_t v, int32_t lo, int32_t hi) {
+    if (v < lo) return (uint8_t)lo;
+    if (v > hi) return (uint8_t)hi;
+    return (uint8_t)v;
+}
+
+/* Hardware GPU Mode 7 renderer: draws a horizontally wrapped parallax sky strip
+ * and subdivided perspective-mapped POLY_FT4 floor strips in OT slot 15. */
+static void render_ps1_mode7_background(uint16_t ground_id) {
+    const Ps1Sprite* floor_img = find_sprite(ground_id);
+    if (!floor_img || !floor_img->width || !floor_img->height) return;
+
+    int horizon = ps1_layer_sy[1] > 0 ? (int)ps1_layer_sy[1] : 84;
+    if (horizon < 16) horizon = 16;
+    if (horizon > PS1_HEIGHT - 16) horizon = PS1_HEIGHT - 16;
+
+    /* Sky strip above the horizon */
+    const Ps1Sprite* sky = ps1_bg_layer_ids[1] ? find_sprite(ps1_bg_layer_ids[1]) : NULL;
+    if (sky && sky->width > 0 && sky->height > 0) {
+        int off = (int)ps1_layer_sx[1] % sky->width;
+        if (off < 0) off += sky->width;
+        for (int x = -off; x < PS1_WIDTH; x += sky->width) {
+            draw_image(sky, x, 0, sky->width, horizon, 0, 15);
+        }
+    } else {
+        POLY_G4* sky_g = (POLY_G4*)allocate_primitive(15, sizeof(POLY_G4));
+        if (sky_g) {
+            setPolyG4(sky_g);
+            setXY4(sky_g, 0, 0, PS1_WIDTH, 0, 0, horizon, PS1_WIDTH, horizon);
+            setRGB0(sky_g, 64, 136, 232);
+            setRGB1(sky_g, 64, 136, 232);
+            setRGB2(sky_g, 156, 212, 255);
+            setRGB3(sky_g, 156, 212, 255);
+        }
+    }
+
+    /* Perspective Mode 7 ground plane using subdivided GPU POLY_FT4 quads */
+    int32_t s12, c12;
+    ps1_sincos_q12(ps1_aff_angle[0], &s12, &c12);
+    int32_t fx = c12, fy = s12;
+    int32_t rx = -fy, ry = fx;
+    int32_t scale_pct = ps1_aff_sx[0] > 0 ? (int32_t)ps1_aff_sx[0] : 100;
+    if (scale_pct < 30) scale_pct = 30;
+    if (scale_pct > 400) scale_pct = 400;
+    int32_t proj = (4200 * 100) / scale_pct;
+    int32_t cam_x = (int32_t)ps1_aff_px[0];
+    int32_t cam_y = (int32_t)ps1_aff_py[0];
+    int32_t half_w = PS1_WIDTH / 2;
+
+    const int cols = 8;
+    const int quad_w = PS1_WIDTH / cols;
+
+    for (int sy0 = horizon; sy0 < PS1_HEIGHT; ) {
+        int band = sy0 - horizon;
+        int strip_h = band < 24 ? 4 : (band < 56 ? 8 : 12);
+        int sy1 = sy0 + strip_h;
+        if (sy1 > PS1_HEIGHT) sy1 = PS1_HEIGHT;
+        int32_t dz0 = sy0 - horizon + 1;
+        int32_t dz1 = sy1 - horizon + 1;
+        int32_t dist0 = (proj << 4) / dz0;
+        int32_t dist1 = (proj << 4) / dz1;
+        int32_t step0x = (rx * dist0) / half_w;
+        int32_t step0y = (ry * dist0) / half_w;
+        int32_t step1x = (rx * dist1) / half_w;
+        int32_t step1y = (ry * dist1) / half_w;
+        int32_t base0x = (cam_x << 16) + fx * dist0;
+        int32_t base0y = (cam_y << 16) + fy * dist0;
+        int32_t base1x = (cam_x << 16) + fx * dist1;
+        int32_t base1y = (cam_y << 16) + fy * dist1;
+
+        for (int col = 0; col < cols; col++) {
+            int sx0 = col * quad_w;
+            int sx1 = sx0 + quad_w;
+            int32_t dx0 = sx0 - half_w;
+            int32_t dx1 = sx1 - half_w;
+
+            int32_t w00x = (base0x + step0x * dx0) >> 16;
+            int32_t w00y = (base0y + step0y * dx0) >> 16;
+            int32_t w10x = (base0x + step0x * dx1) >> 16;
+            int32_t w10y = (base0y + step0y * dx1) >> 16;
+            int32_t w01x = (base1x + step1x * dx0) >> 16;
+            int32_t w01y = (base1y + step1y * dx0) >> 16;
+            int32_t w11x = (base1x + step1x * dx1) >> 16;
+            int32_t w11y = (base1y + step1y * dx1) >> 16;
+
+            int32_t wcx = (w00x + w10x + w01x + w11x) >> 2;
+            int32_t wcy = (w00y + w10y + w01y + w11y) >> 2;
+            const Ps1TextureSlot* slot = NULL;
+            const Ps1Texture* tex = ps1_find_tex_chunk(floor_img, wcx, wcy, &slot);
+
+            if (tex && slot) {
+                POLY_FT4* poly = (POLY_FT4*)allocate_primitive(15, sizeof(POLY_FT4));
+                if (!poly) return;
+                setPolyFT4(poly);
+                setRGB0(poly, 128, 128, 128);
+                setXY4(poly, sx0, sy0, sx1, sy0, sx0, sy1, sx1, sy1);
+                int32_t u_max = (int32_t)slot->u + (int32_t)tex->width - 1;
+                int32_t v_max = (int32_t)slot->v + (int32_t)tex->height - 1;
+                uint8_t u00 = ps1_clamp_u8((int32_t)slot->u + (w00x - tex->src_x), slot->u, u_max);
+                uint8_t v00 = ps1_clamp_u8((int32_t)slot->v + (w00y - tex->src_y), slot->v, v_max);
+                uint8_t u10 = ps1_clamp_u8((int32_t)slot->u + (w10x - tex->src_x), slot->u, u_max);
+                uint8_t v10 = ps1_clamp_u8((int32_t)slot->v + (w10y - tex->src_y), slot->v, v_max);
+                uint8_t u01 = ps1_clamp_u8((int32_t)slot->u + (w01x - tex->src_x), slot->u, u_max);
+                uint8_t v01 = ps1_clamp_u8((int32_t)slot->v + (w01y - tex->src_y), slot->v, v_max);
+                uint8_t u11 = ps1_clamp_u8((int32_t)slot->u + (w11x - tex->src_x), slot->u, u_max);
+                uint8_t v11 = ps1_clamp_u8((int32_t)slot->v + (w11y - tex->src_y), slot->v, v_max);
+                setUV4(poly, u00, v00, u10, v10, u01, v01, u11, v11);
+                poly->clut = 0;
+                poly->tpage = getTPage(2, 0, slot->x, slot->y);
+            } else {
+                POLY_F4* poly = (POLY_F4*)allocate_primitive(15, sizeof(POLY_F4));
+                if (!poly) return;
+                setPolyF4(poly);
+                setXY4(poly, sx0, sy0, sx1, sy0, sx0, sy1, sx1, sy1);
+                int ck = (((wcx >> 4) + (wcy >> 4)) & 1);
+                if (ck) setRGB0(poly, 38, 168, 60);
+                else setRGB0(poly, 26, 142, 48);
+            }
+        }
+        sy0 = sy1;
+    }
+}
+
 void hal_draw_background(uint16_t sprite_id) {
+    ps1_bg_layer_ids[0] = sprite_id;
+    if (ps1_hw_mode == 7) {
+        render_ps1_mode7_background(sprite_id);
+        return;
+    }
     draw_image(find_sprite(sprite_id), 0, 0, PS1_WIDTH, PS1_HEIGHT, 0, 15);
 }
-/* The PS1 adapter currently composites the classic single background. */
 void hal_draw_background_layer(uint16_t sprite_id, uint8_t layer) {
+    if (layer < 4) ps1_bg_layer_ids[layer] = sprite_id;
     if (!layer) hal_draw_background(sprite_id);
 }
 void hal_clear_background(void) {} /* Redrawn from the VM selection each frame. */
@@ -828,6 +1035,7 @@ void hal_fade_out(uint16_t frames) { fade_to(255, frames); }
 
 void hal_begin_frame(void) {
     ClearOTagR(frame_buffers[active_buffer].ordering_table, PS1_OT_LENGTH);
+    sprite_tail = &frame_buffers[active_buffer].ordering_table[8];
     next_packet = frame_buffers[active_buffer].packets;
     for (int channel = 1; channel < 24; channel++) {
         if (sound_frames_left[channel] && --sound_frames_left[channel] == 0) {
@@ -1110,13 +1318,15 @@ void hal_end_frame(void) {
     active_buffer ^= 1;
     next_packet = display->packets;
     ClearOTagR(display->ordering_table, PS1_OT_LENGTH);
+    sprite_tail = &display->ordering_table[8];
 }
 
 uint16_t hal_benchmark_clock(void) { return (uint16_t)VSync(-1); }
 uint16_t hal_benchmark_clock_hz(void) { return GetVideoMode() == MODE_PAL ? 50 : 60; }
 
 void hal_ps1_poll_input(void) {
-    ps1_input_sample(&input_state, pad_buttons());
+    ps1_input_sample(&input_state[0], pad_buttons(0));
+    ps1_input_sample(&input_state[1], pad_buttons(1));
 }
 
 static uint16_t key_mask(HalKey key) {
@@ -1138,11 +1348,17 @@ static uint16_t key_mask(HalKey key) {
 }
 
 bool hal_key_down(HalKey key) {
-    return ps1_input_down(&input_state, key_mask(key));
+    int player = (int)key / HAL_KEY_PLAYER_STRIDE;
+    HalKey btn = (HalKey)((int)key % HAL_KEY_PLAYER_STRIDE);
+    if (player < 0 || player >= 2) return false;
+    return ps1_input_down(&input_state[player], key_mask(btn));
 }
 
 bool hal_key_pressed(HalKey key) {
-    return ps1_input_pressed(&input_state, key_mask(key));
+    int player = (int)key / HAL_KEY_PLAYER_STRIDE;
+    HalKey btn = (HalKey)((int)key % HAL_KEY_PLAYER_STRIDE);
+    if (player < 0 || player >= 2) return false;
+    return ps1_input_pressed(&input_state[player], key_mask(btn));
 }
 
 static int audio_index(uint16_t id, uint8_t type) {
@@ -1408,11 +1624,19 @@ void hal_unload_resource(uint16_t id, uint8_t type) {
 /* ---- Optional hardware-capability controls (PS1 GPU + SPU) ------------- */
 static uint8_t ps1_blend_mode, ps1_blend_alpha = 255;
 
-void hal_set_video_mode(int16_t mode) { (void)mode; }
-void hal_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) { (void)layer; (void)sx; (void)sy; }
+void hal_set_video_mode(int16_t mode) { ps1_hw_mode = mode; }
+void hal_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    if (layer < 4) { ps1_layer_sx[layer] = sx; ps1_layer_sy[layer] = sy; }
+}
 void hal_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
                           int16_t angle, int16_t px, int16_t py) {
-    (void)layer; (void)sx; (void)sy; (void)angle; (void)px; (void)py;
+    if (layer < 4) {
+        ps1_aff_sx[layer] = sx ? sx : 100;
+        ps1_aff_sy[layer] = sy ? sy : 100;
+        ps1_aff_angle[layer] = angle;
+        ps1_aff_px[layer] = px;
+        ps1_aff_py[layer] = py;
+    }
 }
 void hal_set_hdma_effect(uint8_t effect_type, int16_t p1, int16_t p2) {
     (void)effect_type; (void)p1; (void)p2;
@@ -1456,54 +1680,60 @@ void hal_set_audio_pan(int16_t handle, int16_t pan) {
 
 void hal_draw_sprite_ex(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip,
                         int16_t scale_x, int16_t scale_y, int16_t angle, uint8_t alpha) {
-    static const int16_t sin_q[91] = {
-        0,4,9,13,18,22,27,31,36,40,44,49,53,58,62,66,71,75,79,83,88,92,96,100,104,
-        108,112,116,120,124,128,132,136,139,143,147,150,154,158,161,165,168,171,175,
-        178,181,184,187,190,193,196,199,202,204,207,210,212,215,217,219,222,224,226,
-        228,230,232,234,236,237,239,241,242,243,245,246,247,248,249,250,251,252,253,
-        254,254,255,255,255,256,256,256,256
-    };
-    if (scale_x == 100 && scale_y == 100 && angle == 0 && ps1_blend_mode == 0 && alpha == 255) {
+    const Ps1Sprite* image = find_sprite(sprite_id);
+    if (!image || !image->width || !image->height || alpha == 0) return;
+    if (scale_x == 100 && scale_y == 100 && angle == 0 && ps1_blend_mode == 0 && alpha >= 245) {
         hal_draw_sprite(sprite_id, x, y, flip);
         return;
     }
-    int16_t a = angle % 360;
-    int16_t s, c;
-    if (a < 0) a += 360;
-    if (a < 90) { s = sin_q[a]; c = sin_q[90 - a]; }
-    else if (a < 180) { s = sin_q[180 - a]; c = -sin_q[a - 90]; }
-    else if (a < 270) { s = -sin_q[a - 180]; c = -sin_q[270 - a]; }
-    else { s = -sin_q[360 - a]; c = sin_q[a - 270]; }
+    int32_t s12, c12;
+    ps1_sincos_q12(angle, &s12, &c12);
+    int32_t sx_pct = scale_x ? scale_x : 100;
+    int32_t sy_pct = scale_y ? scale_y : 100;
+    int32_t semi = (ps1_blend_mode != 0 || alpha < 245);
+    uint16_t abr = ps1_blend_mode == 2 ? 1 : (ps1_blend_mode == 3 ? 2 : 0);
+    /* Neutral brightness is 128 on PS1 GPU; scale slightly with alpha. */
+    uint8_t eff_alpha = (alpha < ps1_blend_alpha) ? alpha : ps1_blend_alpha;
+    uint8_t shade = semi ? (uint8_t)(64 + ((uint32_t)eff_alpha * 64u) / 255u) : 128;
 
-    int32_t hw = (8 * (scale_x ? scale_x : 100)) / 100;
-    int32_t hh = (8 * (scale_y ? scale_y : 100)) / 100;
-    if (flip & 1) hw = -hw;
-    if (flip & 2) hh = -hh;
-    int16_t cx0 = (int16_t)(((-hw * c) - (-hh * s)) >> 8);
-    int16_t cy0 = (int16_t)(((-hw * s) + (-hh * c)) >> 8);
-    int16_t cx1 = (int16_t)((( hw * c) - (-hh * s)) >> 8);
-    int16_t cy1 = (int16_t)((( hw * s) + (-hh * c)) >> 8);
-    int16_t cx2 = (int16_t)(((-hw * c) - ( hh * s)) >> 8);
-    int16_t cy2 = (int16_t)(((-hw * s) + ( hh * c)) >> 8);
-    int16_t cx3 = (int16_t)((( hw * c) - ( hh * s)) >> 8);
-    int16_t cy3 = (int16_t)((( hw * s) + ( hh * c)) >> 8);
+    int32_t half_w = (int32_t)image->width * 128;  /* center in Q8 */
+    int32_t half_h = (int32_t)image->height * 128;
 
-    POLY_F4* poly = (POLY_F4*)allocate_primitive(8, sizeof(POLY_F4));
-    if (!poly) return;
-    setPolyF4(poly);
-    setXY4(poly,
-           x + cx0, y + cy0,
-           x + cx1, y + cy1,
-           x + cx2, y + cy2,
-           x + cx3, y + cy3);
-    uint8_t shade = (uint8_t)((alpha < ps1_blend_alpha) ? alpha : ps1_blend_alpha);
-    setRGB0(poly, shade, (uint8_t)(shade >> 1), (uint8_t)((sprite_id * 67u) & 255));
-    if (ps1_blend_mode || alpha < 255) {
-        setSemiTrans(poly, 1);
-        DR_TPAGE* tp = (DR_TPAGE*)allocate_primitive(8, sizeof(DR_TPAGE));
-        if (tp) {
-            uint16_t abr = ps1_blend_mode == 2 ? 1 : (ps1_blend_mode == 3 ? 2 : 0);
-            setDrawTPage(tp, 0, 1, getTPage(0, abr, 0, 0));
-        }
+    for (int i = 0; i < image->count; i++) {
+        unsigned texture_index = ps1_sprite_textures[image->first + i];
+        const Ps1Texture* tex = &ps1_textures[texture_index];
+        const Ps1TextureSlot* slot = &texture_slots[texture_index];
+        if (!slot->allocated) continue;
+
+        int32_t lx0 = (((int32_t)tex->src_x << 8) - half_w) * sx_pct / 100;
+        int32_t ly0 = (((int32_t)tex->src_y << 8) - half_h) * sy_pct / 100;
+        int32_t lx1 = (((int32_t)(tex->src_x + tex->width) << 8) - half_w) * sx_pct / 100;
+        int32_t ly1 = (((int32_t)(tex->src_y + tex->height) << 8) - half_h) * sy_pct / 100;
+        if (flip & 1) { int32_t t = lx0; lx0 = -lx1; lx1 = -t; }
+        if (flip & 2) { int32_t t = ly0; ly0 = -ly1; ly1 = -t; }
+
+        int16_t px0 = (int16_t)(x + ((lx0 * c12 - ly0 * s12) >> 20));
+        int16_t py0 = (int16_t)(y + ((lx0 * s12 + ly0 * c12) >> 20));
+        int16_t px1 = (int16_t)(x + ((lx1 * c12 - ly0 * s12) >> 20));
+        int16_t py1 = (int16_t)(y + ((lx1 * s12 + ly0 * c12) >> 20));
+        int16_t px2 = (int16_t)(x + ((lx0 * c12 - ly1 * s12) >> 20));
+        int16_t py2 = (int16_t)(y + ((lx0 * s12 + ly1 * c12) >> 20));
+        int16_t px3 = (int16_t)(x + ((lx1 * c12 - ly1 * s12) >> 20));
+        int16_t py3 = (int16_t)(y + ((lx1 * s12 + ly1 * c12) >> 20));
+
+        int u0 = slot->u, v0 = slot->v;
+        int u1 = slot->u + tex->width - 1, v1 = slot->v + tex->height - 1;
+        if (flip & 1) { int t = u0; u0 = u1; u1 = t; }
+        if (flip & 2) { int t = v0; v0 = v1; v1 = t; }
+
+        POLY_FT4* poly = (POLY_FT4*)allocate_sprite_fifo(sizeof(POLY_FT4));
+        if (!poly) return;
+        setPolyFT4(poly);
+        setRGB0(poly, shade, shade, shade);
+        setXY4(poly, px0, py0, px1, py1, px2, py2, px3, py3);
+        setUV4(poly, u0, v0, u1, v0, u0, v1, u1, v1);
+        poly->clut = 0;
+        poly->tpage = getTPage(2, abr, slot->x, slot->y);
+        if (semi) setSemiTrans(poly, 1);
     }
 }

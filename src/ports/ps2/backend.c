@@ -37,10 +37,42 @@ static uint16_t frame_pixels[PS2_W * PS2_H] __attribute__((aligned(64)));
 static GSGLOBAL *gs;
 static GSTEXTURE texture;
 static bool video_ready;
+typedef struct {
+    const ConsoleImage *img;
+    int16_t cx, cy, sx, sy;
+    uint8_t flip, alpha, blend;
+} Ps2HwSpr;
+#define PS2_HW_SPR_CAP 16
+static Ps2HwSpr ps2_hw_spr[PS2_HW_SPR_CAP];
+static GSTEXTURE ps2_spr_tex[PS2_HW_SPR_CAP];
+static uint8_t ps2_hw_spr_count;
+static uint32_t ps2_spr_vram_base;
+static uint32_t ps2_spr_slot_bytes;
+
+void console_hw_begin_sprites(void) { ps2_hw_spr_count = 0; }
+int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
+                           uint8_t flip, int16_t sx, int16_t sy, int16_t angle,
+                           uint8_t alpha, uint8_t blend_mode) {
+    if (!video_ready || !ps2_spr_vram_base || !image || !image->pixels || angle != 0) return 0;
+    if (image->width == 0 || image->height == 0 ||
+        image->width > 64 || image->height > 64) return 0;
+    if (ps2_hw_spr_count >= PS2_HW_SPR_CAP) return 0;
+    uint8_t idx = ps2_hw_spr_count++;
+    ps2_hw_spr[idx].img = image;
+    ps2_hw_spr[idx].cx = cx;
+    ps2_hw_spr[idx].cy = cy;
+    ps2_hw_spr[idx].sx = sx ? sx : 100;
+    ps2_hw_spr[idx].sy = sy ? sy : 100;
+    ps2_hw_spr[idx].flip = flip;
+    ps2_hw_spr[idx].alpha = alpha;
+    ps2_hw_spr[idx].blend = blend_mode;
+    return 1;
+}
+void console_hw_end_sprites(void) {}
 static bool audio_ready;
 static bool pad_ready;
 static bool rpc_ready;
-static char pad_buffer[256] __attribute__((aligned(64)));
+static char pad_buffer[2][256] __attribute__((aligned(64)));
 static int16_t audio_buffer[PS2_AUDIO_FRAMES * 2];
 static uint8_t audio_init_stack[0x4000] __attribute__((aligned(16)));
 static ee_thread_t audio_init_thread;
@@ -156,6 +188,9 @@ void console_video_init(void) {
     texture.Vram = gsKit_vram_alloc(gs, gsKit_texture_size(PS2_W, PS2_H, texture.PSM),
                                     GSKIT_ALLOC_USERBUFFER);
     gsKit_texture_upload(gs, &texture);
+    /* Reserve 16 dedicated GS VRAM sprite slots (16 x 8 KiB = 128 KiB of 4 MiB). */
+    ps2_spr_slot_bytes = gsKit_texture_size(64, 64, GS_PSM_CT16);
+    ps2_spr_vram_base = gsKit_vram_alloc(gs, ps2_spr_slot_bytes * PS2_HW_SPR_CAP, GSKIT_ALLOC_USERBUFFER);
     memset(frame_pixels, 0, sizeof(frame_pixels));
     video_ready = true;
 }
@@ -168,6 +203,7 @@ void console_video_shutdown(void) {
 
 void console_video_begin(void) {
     memset(frame_pixels, 0, sizeof(frame_pixels));
+    ps2_hw_spr_count = 0;
 }
 
 void console_video_present(void) {
@@ -183,6 +219,43 @@ void console_video_present(void) {
                               0, 0, 0, 0,
                               gs->Width, gs->Height, PS2_W, PS2_H,
                               1, GS_SETREG_RGBAQ(0x80, 0x80, 0x80, 0x80, 0));
+    /* Hardware GS sprite quads (scaled, flipped, alpha-tinted via GS VRAM slots). */
+    if (ps2_hw_spr_count && ps2_spr_vram_base) {
+        float sx_disp = (float)gs->Width / (float)PS2_W;
+        float sy_disp = (float)gs->Height / (float)PS2_H;
+        for (uint8_t i = 0; i < ps2_hw_spr_count; i++) {
+            const Ps2HwSpr *sp = &ps2_hw_spr[i];
+            GSTEXTURE *st = &ps2_spr_tex[i];
+            uint32_t vram_slot = ps2_spr_vram_base + (uint32_t)i * ps2_spr_slot_bytes;
+            memset(st, 0, sizeof(*st));
+            st->Width = sp->img->width;
+            st->Height = sp->img->height;
+            st->PSM = GS_PSM_CT16;
+            st->TBW = (sp->img->width + 63) / 64;
+            if (st->TBW < 1) st->TBW = 1;
+            st->Clut = GS_CLUT_NONE;
+            st->Filter = GS_FILTER_NEAREST;
+            st->Vram = vram_slot;
+            gsKit_texture_send_inline(gs, (u32 *)sp->img->pixels,
+                                      st->Width, st->Height, vram_slot,
+                                      GS_PSM_CT16, st->TBW, GS_CLUT_NONE);
+            float dw = ((float)sp->img->width * (float)(sp->sx < 0 ? -sp->sx : sp->sx)) / 100.0f;
+            float dh = ((float)sp->img->height * (float)(sp->sy < 0 ? -sp->sy : sp->sy)) / 100.0f;
+            if (dw < 1.0f) dw = 1.0f;
+            if (dh < 1.0f) dh = 1.0f;
+            float x1 = ((float)sp->cx - dw * 0.5f) * sx_disp;
+            float y1 = ((float)sp->cy - dh * 0.5f) * sy_disp;
+            float x2 = x1 + dw * sx_disp;
+            float y2 = y1 + dh * sy_disp;
+            float u1 = (sp->flip & 1u) ? (float)st->Width : 0.0f;
+            float u2 = (sp->flip & 1u) ? 0.0f : (float)st->Width;
+            float v1 = (sp->flip & 2u) ? (float)st->Height : 0.0f;
+            float v2 = (sp->flip & 2u) ? 0.0f : (float)st->Height;
+            u8 ga = (u8)((sp->alpha * 0x80u) / 255u);
+            gsKit_prim_sprite_texture(gs, st, x1, y1, u1, v1, x2, y2, u2, v2,
+                                      1, GS_SETREG_RGBAQ(0x80, 0x80, 0x80, ga, 0));
+        }
+    }
     gsKit_queue_exec(gs);
     gsKit_sync_flip(gs);
 }
@@ -193,21 +266,23 @@ static void ps2_pad_init(void) {
     SifLoadModule("rom0:SIO2MAN", 0, NULL);
     SifLoadModule("rom0:PADMAN", 0, NULL);
     padInit(0);
-    padPortOpen(0, 0, pad_buffer);
+    padPortOpen(0, 0, pad_buffer[0]);
+    padPortOpen(1, 0, pad_buffer[1]);
     pad_ready = true;
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_player(uint8_t player) {
     struct padButtonStatus buttons;
     uint16_t pressed;
-    uint8_t keys = 0;
+    uint16_t keys = 0;
+    if (player >= 2u) return 0;
     ps2_pad_init();
-    if (padGetState(0, 0) != PAD_STATE_STABLE) return 0;
+    if (padGetState(player, 0) != PAD_STATE_STABLE) return 0;
     /* padRead()'s return value is the success flag (as in the PS2SDK pad
      * sample); padman can leave buttons.ok at zero even while filling btns,
      * which previously discarded every input and made static title screens
      * look frozen. */
-    if (!padRead(0, 0, &buttons)) return 0;
+    if (!padRead(player, 0, &buttons)) return 0;
     pressed = (uint16_t)~buttons.btns;
     if (pressed & PAD_LEFT) keys |= 1u << HAL_KEY_LEFT;
     if (pressed & PAD_RIGHT) keys |= 1u << HAL_KEY_RIGHT;
@@ -216,8 +291,22 @@ uint8_t console_input_poll(void) {
     if (pressed & PAD_CROSS) keys |= 1u << HAL_KEY_FIRE;
     if (pressed & (PAD_CIRCLE | PAD_SQUARE)) keys |= 1u << HAL_KEY_ESC;
     if (pressed & PAD_START) keys |= 1u << HAL_KEY_ENTER;
+    if (pressed & PAD_SELECT) keys |= 1u << HAL_KEY_SELECT;
+    if (pressed & PAD_TRIANGLE) keys |= 1u << HAL_KEY_X;
+    if (pressed & PAD_SQUARE) keys |= 1u << HAL_KEY_Y;
+    if (pressed & PAD_L1) keys |= 1u << HAL_KEY_L;
+    if (pressed & PAD_R1) keys |= 1u << HAL_KEY_R;
+    /* DualShock 2 left analog stick */
+    if (buttons.ljoy_h < 64u) keys |= 1u << HAL_KEY_LEFT;
+    else if (buttons.ljoy_h > 192u) keys |= 1u << HAL_KEY_RIGHT;
+    if (buttons.ljoy_v < 64u) keys |= 1u << HAL_KEY_UP;
+    else if (buttons.ljoy_v > 192u) keys |= 1u << HAL_KEY_DOWN;
     return keys;
 }
+
+uint16_t console_input_poll_ex(void) { return console_input_poll_player(0); }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

@@ -393,3 +393,24 @@ void hal_stop_music_handle(int16_t handle) {
 }
 
 void hal_pause_music_handle(int16_t handle) { (void)handle; }
+
+void console_audio_set_pan(int16_t handle, int16_t pan) {
+    int l = 15, r = 15;
+    uint8_t bal;
+    if (pan < -100) pan = -100;
+    else if (pan > 100) pan = 100;
+    if (pan < 0) r = (15 * (100 + pan)) / 100;
+    else if (pan > 0) l = (15 * (100 - pan)) / 100;
+    bal = (uint8_t)(((l & 0x0F) << 4) | (r & 0x0F));
+    if (!ready) return;
+    if (!handle || handle == music_handle) {
+        psg_select(0);
+        PSG_BALANCE = bal;
+    }
+    if (!handle || handle == sfx_handle) {
+        psg_select(1);
+        PSG_BALANCE = bal;
+    }
+}
+
+void hal_set_audio_pan(int16_t handle, int16_t pan) { console_audio_set_pan(handle, pan); }

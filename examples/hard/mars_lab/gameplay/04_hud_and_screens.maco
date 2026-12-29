@@ -1,0 +1,104 @@
+// Mars Lab: Sector 01 - Weapon, screen flashes, radar, HUD & overlay screens
+
+// ---------------------------------------------------------------------------
+// Weapon, screen flashes, compact radar & HUD
+// ---------------------------------------------------------------------------
+FUNCTION render_hud() {
+    if (fire_timer > 0) {
+        draw_sprite_ex(SPR_WEAP_FIRE, 160, 164 + bob_y / 2, 0, 128, 128, 0, 255);
+    } else {
+        draw_sprite_ex(SPR_WEAP_IDLE, 160, 168 + bob_y / 2, 0, 125, 125, 0, 255);
+    }
+
+#if MACONDO_SNES
+    set_hdma_effect(8, hurt_flash, pickup_flash);
+#else
+    if (hurt_flash > 0) {
+        draw_sprite_ex(SPR_FX_RED, 160, 98, 0, 4000, 2500, 0, hurt_flash * 10);
+    }
+    if (pickup_flash > 0) {
+        draw_sprite_ex(SPR_FX_CYAN, 160, 98, 0, 4000, 2500, 0, pickup_flash * 7);
+    }
+#endif
+
+#if !MACONDO_SNES
+    draw_sprite_ex(SPR_HUD, 160, 218, 0, 100, 100, 0, 255);
+#endif
+
+    draw_sprite_ex(SPR_DOT_GRN, 276 + (15 * 2), 202 + (4 * 2), 0, 100, 100, 0, 255);
+    i = 0;
+    while (i < 7) {
+        if (ent_state[i] < 2) {
+            draw_sprite_ex(SPR_DOT_R, 276 + (ent_x[i] / 50), 202 + (ent_y[i] / 50), 0, 75, 75, 0, 255);
+        }
+        i += 1;
+    }
+    if (ent_state[17] == 0) {
+        draw_sprite_ex(SPR_DOT_G, 276 + (ent_x[17] / 50), 202 + (ent_y[17] / 50), 0, 90, 90, 0, 255);
+    }
+    draw_sprite_ex(SPR_DOT_W, 276 + (px / 50), 202 + (py / 50), 0, 95, 95, 0, 255);
+
+    format("HP {}", p_hp, msg_hud);
+    draw_string(msg_hud, 8, 210);
+    format("AMMO {}", p_ammo, msg_hud);
+    draw_string(msg_hud, 76, 210);
+    format("SCR {}", p_score, msg_hud);
+    draw_string(msg_hud, 156, 210);
+    format("G {}/6", p_gold, msg_hud);
+    draw_string(msg_hud, 214, 206);
+    if (p_keys > 0) {
+        msg_hud = "KEY:OK";
+    } else {
+        msg_hud = "KEY:--";
+    }
+    draw_string(msg_hud, 214, 220);
+
+    if (music_paused == 1) {
+        msg_hud = "MUS:OFF";
+    } else {
+        msg_hud = "MUS:ON";
+    }
+    draw_string(msg_hud, 8, 224);
+    format("KO {}/7", p_kills, msg_hud);
+    draw_string(msg_hud, 84, 224);
+
+    if (door_msg_timer > 0) {
+        draw_string(msg_status, 92, 16);
+    }
+    return;
+}
+
+FUNCTION render_title() {
+#if !MACONDO_SNES
+    draw_sprite_ex(SPR_TITLE, 160, 86, 0, 100, 100, 0, 255);
+#endif
+    msg_hud = "MARS LAB: SECTOR 01";
+    draw_string(msg_hud, 76, 68);
+    msg_hud = "SECTOR 01 INFILTRATION";
+    draw_string(msg_hud, 68, 86);
+    msg_hud = "PRESS ENTER TO START";
+    draw_string(msg_hud, 76, 104);
+    msg_hud = "WASD/ARROWS  Q/E STRAFE";
+    draw_string(msg_hud, 64, 152);
+    msg_hud = "SPACE FIRE   X PAUSE MUS";
+    draw_string(msg_hud, 60, 168);
+    return;
+}
+
+FUNCTION render_end_screen() {
+#if !MACONDO_SNES
+    draw_sprite_ex(SPR_TITLE, 160, 92, 0, 100, 100, 0, 255);
+#endif
+    if (game_state == STATE_WIN) {
+        msg_hud = "SECTOR 01 CLEARED!";
+        draw_string(msg_hud, 82, 74);
+    } else {
+        msg_hud = "AGENT DOWN!";
+        draw_string(msg_hud, 112, 74);
+    }
+    format("SCORE: {}", p_score, msg_hud);
+    draw_string(msg_hud, 108, 92);
+    msg_hud = "PRESS ENTER TO RETRY";
+    draw_string(msg_hud, 76, 110);
+    return;
+}

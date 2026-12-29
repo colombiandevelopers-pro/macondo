@@ -54,7 +54,7 @@ static uint8_t fade_level, fade_target, fade_delay, fade_count;
 static uint8_t text_force;
 
 typedef struct { const char *text; int16_t value, x, y; uint8_t is_int, len; } Text;
-typedef struct { uint8_t graph, flip; int16_t x, y; } SpriteDraw;
+typedef struct { uint8_t graph, flip; int16_t x, y, sx, sy, angle; uint8_t alpha, ex; } SpriteDraw;
 static Text texts[8], shown[8];
 static uint8_t text_count, shown_count;
 static SpriteDraw sprites[8], prev_sprites[8];
@@ -155,9 +155,9 @@ static void restore_tile(uint8_t col, uint8_t row) {
     put_tile(col, row, 0, 0);
 }
 
-static void erase_sprite_box(int16_t x, int16_t y) {
-    int16_t x0 = x - 8, y0 = y - 8;
-    int16_t x1 = x + 7, y1 = y + 7;
+static void erase_sprite_box(int16_t x, int16_t y, uint8_t pad) {
+    int16_t x0 = (int16_t)(x - pad), y0 = (int16_t)(y - pad);
+    int16_t x1 = (int16_t)(x + pad - 1), y1 = (int16_t)(y + pad - 1);
     if (loaded_level == 0xFF) {
         int16_t sy0 = y0 + FB_LEVEL_Y, sy1 = y1 + FB_LEVEL_Y;
         uint8_t b0, len, py;
@@ -370,6 +370,9 @@ void plat_init(void) {
     MIKEY.dispctl = 0x0D;                  /* Video DMA, 4bpp, colour. */
     MIKEY.mstereo = 0x00;                  /* all four channels, both sides */
     MIKEY.panning = 0x00;
+    SUZY.suzybusen = 1;                    /* enable Suzy hardware sprite bus */
+    SUZY.sprinit = 0x00;
+    SUZY.sprsys = NO_COLLIDE;
     apply_palette();
 }
 
@@ -387,6 +390,7 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     sprites[sprite_count].x = x;
     sprites[sprite_count].y = y;
     sprites[sprite_count].flip = flip;
+    sprites[sprite_count].ex = 0;
     sprite_count++;
 }
 
@@ -485,6 +489,21 @@ static void lynx_wait_vblank(void) {
     while (*t2 > 2u) {}
 }
 
+static void render_sprite_ex_now(uint8_t id, int16_t x, int16_t y, uint8_t flip,
+                                 int16_t sx, int16_t sy, int16_t angle, uint8_t alpha);
+
+static uint8_t sprite_erase_pad(const SpriteDraw *sp) {
+    int16_t m;
+    if (!sp->ex) return 8;
+    m = sp->sx < 0 ? (int16_t)-sp->sx : sp->sx;
+    if ((sp->sy < 0 ? (int16_t)-sp->sy : sp->sy) > m) m = sp->sy < 0 ? (int16_t)-sp->sy : sp->sy;
+    m = (int16_t)((16L * m) / 100L);
+    if (sp->angle) m = (int16_t)((m * 3) >> 1);
+    m = (int16_t)((m >> 1) + 2);
+    if (m < 8) m = 8; else if (m > 28) m = 28;
+    return (uint8_t)m;
+}
+
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t level = tiled ? maco_platform_level : 0xFF;
     uint8_t text_changed = text_force || text_count != shown_count;
@@ -508,7 +527,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         prev_sprite_count = 0;
     } else if (first != loaded_col) {
         for (i = 0; i < prev_sprite_count; ++i)
-            erase_sprite_box(prev_sprites[i].x, prev_sprites[i].y);
+            erase_sprite_box(prev_sprites[i].x, prev_sprites[i].y, sprite_erase_pad(&prev_sprites[i]));
         prev_sprite_count = 0;
         clear_shown_texts();
         if (first > loaded_col) {
@@ -525,10 +544,15 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     }
     if (!redrew) {
         for (i = 0; i < prev_sprite_count; ++i)
-            erase_sprite_box(prev_sprites[i].x, prev_sprites[i].y);
+            erase_sprite_box(prev_sprites[i].x, prev_sprites[i].y, sprite_erase_pad(&prev_sprites[i]));
     }
     for (i = 0; i < sprite_count; ++i) {
-        render_sprite(sprites[i].graph, sprites[i].x, sprites[i].y, sprites[i].flip);
+        if (sprites[i].ex) {
+            render_sprite_ex_now(sprites[i].graph, sprites[i].x, sprites[i].y, sprites[i].flip,
+                                 sprites[i].sx, sprites[i].sy, sprites[i].angle, sprites[i].alpha);
+        } else {
+            render_sprite(sprites[i].graph, sprites[i].x, sprites[i].y, sprites[i].flip);
+        }
         prev_sprites[i] = sprites[i];
     }
     prev_sprite_count = sprite_count;
@@ -552,6 +576,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (v & BUTTON_OUTER) next |= 16 | 32 | 64;
         if (v & BUTTON_INNER) next |= 16 | 64;
         if (SUZY.switches & BUTTON_PAUSE) next |= 64;
+        if (v & (BUTTON_OPTION1 | BUTTON_OPTION2)) next |= 128;
         maco_pressed = next & (uint8_t)~maco_keys; maco_keys = next;
     }
 }
@@ -559,9 +584,134 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 void plat_clear_scene(void) { loaded_level = 254; prev_sprite_count = 0; }
 
 #ifndef MACO_DIRECT_KEYS
-uint8_t maco_key_down(uint8_t key) { return key < 7 && (maco_keys & (1u << key)) != 0; }
-uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (maco_pressed & (1u << key)) != 0; }
+uint8_t maco_key_down(uint8_t key) { return key < 8 && (maco_keys & (1u << key)) != 0; }
+uint8_t maco_key_pressed(uint8_t key) { return key < 8 && (maco_pressed & (1u << key)) != 0; }
 #endif
+static uint8_t suzy_lit_buf[16 * 9 + 1];
+static SCB_REHV_PAL suzy_scb;
+
+static void render_sprite_suzy_hw(uint8_t base, int16_t x, int16_t y, uint8_t flip,
+                                  int16_t sx, int16_t sy) {
+    uint8_t row, k, o = 0, i;
+    int16_t dw = (int16_t)((16L * (sx < 0 ? -sx : sx)) / 100L);
+    int16_t dh = (int16_t)((16L * (sy < 0 ? -sy : sy)) / 100L);
+    if (dw < 1) dw = 1; else if (dw > 64) dw = 64;
+    if (dh < 1) dh = 1; else if (dh > 64) dh = 64;
+    /* Pack 16x16 4bpp sprite into Suzy literal format: [next_off=9, 8 data bytes] x 16 + 0x00. */
+    for (row = 0; row < 16; ++row) {
+        uint8_t qy = (row >= 8) ? 1u : 0u;
+        uint8_t ry = (uint8_t)((row & 7u) << 2);
+        const uint8_t *tL = maco_sprite_tiles + (uint16_t)(base + qy) * 32u + ry;
+        const uint8_t *tR = maco_sprite_tiles + (uint16_t)(base + 2u + qy) * 32u + ry;
+        suzy_lit_buf[o++] = 9u;
+        for (k = 0; k < 4; ++k) suzy_lit_buf[o++] = tL[k];
+        for (k = 0; k < 4; ++k) suzy_lit_buf[o++] = tR[k];
+    }
+    suzy_lit_buf[o] = 0u;
+    suzy_scb.sprctl0 = (uint8_t)(BPP_4 | TYPE_NORMAL |
+                                 ((flip & 1u) ? HFLIP : 0u) |
+                                 ((flip & 2u) ? VFLIP : 0u));
+    suzy_scb.sprctl1 = (uint8_t)(LITERAL | REHV);
+    suzy_scb.sprcoll = NO_COLLIDE;
+    suzy_scb.next = 0;
+    suzy_scb.data = suzy_lit_buf;
+    suzy_scb.hpos = (signed int)((flip & 1u) ? (x + (dw >> 1) - 1) : (x - (dw >> 1)));
+    suzy_scb.vpos = (signed int)((flip & 2u) ? (y + (dh >> 1) + FB_LEVEL_Y - 1) : (y - (dh >> 1) + FB_LEVEL_Y));
+    suzy_scb.hsize = (unsigned int)(((uint32_t)(sx < 0 ? -sx : sx) * 256u) / 100u);
+    suzy_scb.vsize = (unsigned int)(((uint32_t)(sy < 0 ? -sy : sy) * 256u) / 100u);
+    for (i = 0; i < 8; ++i) {
+        uint8_t lo = (uint8_t)(i ? ((i << 1) | spr_pal_or) : 0u);
+        uint8_t hi = (uint8_t)(((i << 1) + 1u) | spr_pal_or);
+        suzy_scb.penpal[i] = (uint8_t)((lo << 4) | hi);
+    }
+    SUZY.sprsys = NO_COLLIDE;
+    SUZY.hoff = 0;
+    SUZY.voff = 0;
+    SUZY.sprbase = (unsigned char *)MACO_SCREEN_ADDR;
+    SUZY.scbnext = (unsigned char *)&suzy_scb;
+    SUZY.sprgo = SPRITE_GO;
+    while (SUZY.sprsys & SPRITEWORKING) {}
+}
+
+static void render_sprite_ex_now(uint8_t id, int16_t x, int16_t y, uint8_t flip,
+                                 int16_t sx, int16_t sy, int16_t angle, uint8_t alpha) {
+    static const int8_t sin32[32] = {
+        0,12,24,36,45,53,59,63,64,63,59,53,45,36,24,12,
+        0,-12,-24,-36,-45,-53,-59,-63,-64,-63,-59,-53,-45,-36,-24,-12
+    };
+    uint8_t slot, base;
+    int16_t dw, dh, dx, dy, px, py, cs, sn, aidx;
+    if (alpha == 0) return;
+    if (id > MACO_SPRITE_ID_MAX || (slot = maco_sprite_slot[id]) == 0xFF) return;
+    base = maco_sprite_base[slot];
+    if ((angle % 360) == 0) {
+        render_sprite_suzy_hw(base, x, y, flip, sx, sy);
+        return;
+    }
+    dw = (int16_t)((16L * (sx < 0 ? -sx : sx)) / 100L);
+    dh = (int16_t)((16L * (sy < 0 ? -sy : sy)) / 100L);
+    if (dw < 1) dw = 1; else if (dw > 48) dw = 48;
+    if (dh < 1) dh = 1; else if (dh > 48) dh = 48;
+    aidx = (int16_t)(((angle % 360) + 360) % 360);
+    aidx = (int16_t)((aidx * 32) / 360) & 31;
+    sn = sin32[aidx];
+    cs = sin32[(aidx + 8) & 31];
+    dx = (int16_t)(x - (dw >> 1));
+    dy = (int16_t)(y - (dh >> 1) + FB_LEVEL_Y);
+    for (py = 0; py < dh; ++py) {
+        int16_t sy_p = (int16_t)(dy + py);
+        int16_t ry = (int16_t)(py - (dh >> 1));
+        if (sy_p < 0 || sy_p >= 102) continue;
+        for (px = 0; px < dw; ++px) {
+            int16_t sx_p = (int16_t)(dx + px);
+            int16_t rx, src_x, src_y;
+            uint8_t q, byte, val;
+            uint8_t *p;
+            if (sx_p < 0 || sx_p >= FB_W) continue;
+            rx = (int16_t)(px - (dw >> 1));
+            if (aidx) {
+                int16_t ux = (int16_t)((rx * cs + ry * sn) >> 6);
+                int16_t uy = (int16_t)((-rx * sn + ry * cs) >> 6);
+                src_x = (int16_t)(((ux + (dw >> 1)) * 16) / dw);
+                src_y = (int16_t)(((uy + (dh >> 1)) * 16) / dh);
+                if ((uint16_t)src_x >= 16u || (uint16_t)src_y >= 16u) continue;
+            } else {
+                src_x = (int16_t)((px * 16) / dw);
+                src_y = (int16_t)((py * 16) / dh);
+            }
+            if (flip & 1) src_x = (int16_t)(15 - src_x);
+            if (flip & 2) src_y = (int16_t)(15 - src_y);
+            q = (uint8_t)(((src_x >= 8) ? 2u : 0u) | ((src_y >= 8) ? 1u : 0u));
+            byte = maco_sprite_tiles[(uint16_t)(base + q) * 32u + ((uint16_t)(src_y & 7) << 2) + ((uint8_t)(src_x & 7) >> 1)];
+            val = (uint8_t)((src_x & 1) ? (byte & 0x0Fu) : (byte >> 4));
+            if (!val) continue;
+            val |= spr_pal_or;
+            p = FB + row80[sy_p] + ((uint8_t)sx_p >> 1);
+            if (sx_p & 1) *p = (uint8_t)((*p & 0xF0u) | val);
+            else *p = (uint8_t)((*p & 0x0Fu) | (uint8_t)(val << 4));
+        }
+    }
+}
+void maco_lynx_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t flip,
+                              int16_t sx, int16_t sy, int16_t angle, uint8_t alpha) {
+    if (alpha == 0 || sprite_count >= 8) return;
+    if (sx == 0) sx = 100;
+    if (sy == 0) sy = 100;
+    if (sx == 100 && sy == 100 && (angle % 360) == 0) {
+        plat_draw_sprite((uint8_t)id, x, y, flip);
+        return;
+    }
+    sprites[sprite_count].graph = (uint8_t)id;
+    sprites[sprite_count].x = x;
+    sprites[sprite_count].y = y;
+    sprites[sprite_count].flip = flip;
+    sprites[sprite_count].sx = sx;
+    sprites[sprite_count].sy = sy;
+    sprites[sprite_count].angle = angle;
+    sprites[sprite_count].alpha = alpha;
+    sprites[sprite_count].ex = 1;
+    sprite_count++;
+}
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 

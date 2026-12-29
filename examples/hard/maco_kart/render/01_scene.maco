@@ -12,8 +12,8 @@ FUNCTION draw_bucket() {
             py = cdata[i + NUM_COINS];
             call(project_point);
             if (slot == 1) {
-#if MACONDO_SNES
-                if (depth <= 155) {
+#if MACONDO_SNES || MACONDO_GENESIS
+                if (depth <= 120) {
                     draw_sprite_ex(SPR_COIN, sx, sy - 6, 0, 100, 100, 0, 255);
                 }
 #else
@@ -36,8 +36,8 @@ FUNCTION draw_bucket() {
             py = bdata[i + NUM_BOXES];
             call(project_point);
             if (slot == 1) {
-#if MACONDO_SNES
-                if (depth <= 165) {
+#if MACONDO_SNES || MACONDO_GENESIS
+                if (depth <= 132) {
                     draw_sprite_ex(SPR_ITEM_BOX, sx, sy - 8, 0, 100, 100, 0, 255);
                 }
 #else
@@ -57,7 +57,7 @@ FUNCTION draw_bucket() {
             py = hazy[i] / 10;
             call(project_point);
             if (slot == 1) {
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_GENESIS
                 draw_sprite_ex(SPR_BANANA, sx, sy - 8, 0, 100, 100, 0, 255);
 #else
                 draw_sprite_ex(SPR_BANANA, sx, sy - (10 * sc) / 100, 0, sc, sc, 0, 255);
@@ -75,7 +75,7 @@ FUNCTION draw_bucket() {
             py = hazy[i] / 10;
             call(project_point);
             if (slot == 1) {
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_GENESIS
                 draw_sprite_ex(SPR_SHELL, sx, sy - 8, 0, 100, 100, 0, 255);
 #else
                 draw_sprite_ex(SPR_SHELL, sx, sy - (10 * sc) / 100, 0, sc, sc, (anim_tick * 36 + i * 45) % 360, 255);
@@ -85,6 +85,10 @@ FUNCTION draw_bucket() {
         i += 1;
     }
 
+#if MACONDO_SNES || MACONDO_GENESIS
+    // CPU karts are drawn by draw_cpu_karts_snes() so they sort far-to-near.
+    return;
+#else
     // CPU karts: Rana (1), Conejo (2), Pingui (3)
     i = 1;
     while (i < NUM_KARTS) {
@@ -92,17 +96,6 @@ FUNCTION draw_bucket() {
         py = ky[i] / 10;
         call(project_point);
         if (slot == 1) {
-#if MACONDO_SNES
-            if (depth > 68) {
-                draw_sprite_ex(SPR_FOX_S + i, sx, sy - 8, 0, 100, 100, 0, 255);
-            } else {
-                draw_sprite_ex(SPR_SHADOW, sx, sy - 2, 0, 100, 100, 0, 255);
-                if (kboost[i] > 0) {
-                    draw_sprite_ex(SPR_FLAME, sx, sy + 2, 0, 100, 100, 0, 255);
-                }
-                draw_sprite_ex(SPR_FOX + i, sx, sy - 16, 0, 100, 100, 0, 255);
-            }
-#else
             draw_sprite_ex(SPR_SHADOW, sx, sy - (5 * sc) / 100, 0, sc, sc, 0, 95);
             if (kboost[i] > 0) {
                 tmp = sc;
@@ -133,18 +126,44 @@ FUNCTION draw_bucket() {
                 }
             }
             draw_sprite_ex(spr, sx, sy - (20 * tmp) / 100, 0, tmp, tmp, rot, 255);
+        }
+        i += 1;
+    }
 #endif
+}
+
+#if MACONDO_SNES || MACONDO_GENESIS
+FUNCTION draw_cpu_karts_snes() {
+    // Match desktop sprite proportions 1:1 on SNES/Genesis:
+    //   depth <= 95   -> 32x32 OBJ/SAT
+    //   depth 96..180 -> 16x16 OBJ/SAT
+    //   depth > 180   -> culled
+    i = 1;
+    while (i < NUM_KARTS) {
+        px = kx[i] / 10;
+        py = ky[i] / 10;
+        call(project_point);
+        if ((slot == 1) & (depth <= 180)) {
+            if (depth > 95) {
+                draw_sprite_ex(SPR_FOX_S + i, sx, sy - 6, 0, 100, 100, 0, 255);
+            } else {
+                draw_sprite_ex(SPR_SHADOW, sx, sy - 2, 0, 100, 100, 0, 255);
+                if (kboost[i] > 0) {
+                    draw_sprite_ex(SPR_FLAME, sx, sy + 2, 0, 100, 100, 0, 255);
+                }
+                draw_sprite_ex(SPR_FOX + i, sx, sy - 14, 0, 100, 100, 0, 255);
+            }
         }
         i += 1;
     }
 }
+#endif
 
 FUNCTION draw_player_kart() {
 #if MACONDO_SNES
-    // Fixed 32x32 OBJ; SNES ignores scale/rotation, so centre it on the same
-    // on-screen ground row as the desktop 48x48 sprite.
-    sx = 160;
-    sy = 182;
+    // Full 48x48 metasprite (4 seamless 24x24 quadrants inside 32x32 OBJs)
+    // so the player kart matches the desktop 48x48 Zorro kart 1:1.
+    sy = 0;
     if (player_hop > 0) {
         sy = sy - (player_hop / 2) - 1;
     }
@@ -153,16 +172,39 @@ FUNCTION draw_player_kart() {
             sy = sy + 1;
         }
     }
-    draw_sprite_ex(SPR_SHADOW, 160, 195, 0, 100, 100, 0, 255);
+    draw_sprite_ex(SPR_SHADOW, 160, 206, 0, 100, 100, 0, 255);
     if (kboost[0] > 0) {
-        draw_sprite_ex(SPR_FLAME, 160, sy + 18, 0, 100, 100, 0, 255);
+        draw_sprite_ex(SPR_FLAME, 160, 212 + sy, 0, 100, 100, 0, 255);
     }
-    draw_sprite_ex(SPR_FOX, 160, sy, 0, 100, 100, 0, 255);
+    draw_sprite_ex(SPR_FOX_TL, 140, 172 + sy, 0, 100, 100, 0, 255);
+    draw_sprite_ex(SPR_FOX_TR, 180, 172 + sy, 0, 100, 100, 0, 255);
+    draw_sprite_ex(SPR_FOX_BL, 140, 206 + sy, 0, 100, 100, 0, 255);
+    draw_sprite_ex(SPR_FOX_BR, 180, 206 + sy, 0, 100, 100, 0, 255);
+#elif MACONDO_GENESIS
+    // Full 48x48 metasprite (4 seamless 24x24 quadrants inside 32x32 sprites),
+    // anchored directly around screen center (160, 180).
+    sy = 0;
+    if (player_hop > 0) {
+        sy = sy - (player_hop / 2) - 1;
+    }
+    if (kspd[0] > 6) {
+        if ((anim_tick % 6) < 3) {
+            sy = sy + 1;
+        }
+    }
+    draw_sprite_ex(SPR_SHADOW, 160, 200, 0, 100, 100, 0, 255);
+    if (kboost[0] > 0) {
+        draw_sprite_ex(SPR_FLAME, 160, 204 + sy, 0, 100, 100, 0, 255);
+    }
+    draw_sprite_ex(SPR_FOX_TL, 144, 164 + sy, 0, 100, 100, 0, 255);
+    draw_sprite_ex(SPR_FOX_TR, 176, 164 + sy, 0, 100, 100, 0, 255);
+    draw_sprite_ex(SPR_FOX_BL, 144, 196 + sy, 0, 100, 100, 0, 255);
+    draw_sprite_ex(SPR_FOX_BR, 176, 196 + sy, 0, 100, 100, 0, 255);
 #else
 
     sx = 160;
-    sy = 170;
-    sc = 145;
+    sy = 180;
+    sc = 108;
     rot = 0;
     if (game_state != STATE_TITLE) {
         if (key_down(BUTTON_LEFT)) {
@@ -185,12 +227,12 @@ FUNCTION draw_player_kart() {
     }
     if (kstar[0] > 0) {
         if ((anim_tick % 4) < 2) {
-            sc = 152;
+            sc = 114;
         }
     } else {
         if (kboost[0] > 0) {
             if ((anim_tick % 4) < 2) {
-                sc = 149;
+                sc = 111;
             }
         }
     }
@@ -205,21 +247,21 @@ FUNCTION draw_player_kart() {
 
     // Power-slide smoke behind the rear tires
     if ((kdrift[0] > 0) & (kspd[0] > 8)) {
-        tmp = 95 + ((anim_tick % 4) * 7);
-        draw_sprite_ex(SPR_SMOKE, 130 - ((anim_tick % 3) * 3), 198, 0, tmp, tmp, 0, 175);
-        draw_sprite_ex(SPR_SMOKE, 190 + ((anim_tick % 3) * 3), 198, 0, tmp, tmp, 0, 175);
+        tmp = 80 + ((anim_tick % 4) * 5);
+        draw_sprite_ex(SPR_SMOKE, 136 - ((anim_tick % 3) * 3), 200, 0, tmp, tmp, 0, 175);
+        draw_sprite_ex(SPR_SMOKE, 184 + ((anim_tick % 3) * 3), 200, 0, tmp, tmp, 0, 175);
     }
-    draw_sprite_ex(SPR_SHADOW, 160, 199, 0, 145, 145, 0, 95);
+    draw_sprite_ex(SPR_SHADOW, 160, 202, 0, 108, 108, 0, 95);
     if (kboost[0] > 0) {
-        tmp = 150;
+        tmp = 112;
         if ((anim_tick % 3) == 0) {
-            tmp = 164;
+            tmp = 124;
         } else {
             if ((anim_tick % 3) == 1) {
-                tmp = 138;
+                tmp = 102;
             }
         }
-        draw_sprite_ex(SPR_FLAME, 160, sy + (30 * 145) / 100, 0, tmp, 152, 0, 255);
+        draw_sprite_ex(SPR_FLAME, 160, sy + (21 * 108) / 100, 0, tmp, 114, 0, 255);
     }
     draw_sprite_ex(SPR_FOX, 160, sy, 0, sc, sc, rot, 255);
 #endif
@@ -229,7 +271,12 @@ FUNCTION draw_scene() {
     call(update_camera);
 
 #if MACONDO_MODE7
+#if MACONDO_GENESIS
+    // Rotate the seamless 512px sky panorama smoothly with camera heading.
+    set_layer_scroll(1, (cam_a * 10) / 7, HORIZON_Y);
+#else
     set_layer_scroll(1, cam_x, HORIZON_Y);
+#endif
     set_layer_affine(0, 100, 100, cam_a, cam_x, cam_y);
 #endif
 #if MACONDO_HAS_BACKGROUND
@@ -237,12 +284,26 @@ FUNCTION draw_scene() {
 #endif
 
 #if MACONDO_HAS_SPRITE_EX
-#if MACONDO_SNES
-    // SNES: one far-to-near pass, then the larger player kart on top.
+#if MACONDO_SNES || MACONDO_GENESIS
+    // Console: fast 3-band far-to-near depth ordering matching desktop while
+    // keeping projection count low.
     pass_min = DEPTH_NEAR;
     pass_max = DEPTH_FAR;
     call(draw_bucket);
+
+    pass_min = 96;
+    pass_max = 180;
+    call(draw_cpu_karts_snes);
+
+    pass_min = 44;
+    pass_max = 95;
+    call(draw_cpu_karts_snes);
+
     call(draw_player_kart);
+
+    pass_min = DEPTH_NEAR;
+    pass_max = DEPTH_CLOSE_MAX;
+    call(draw_cpu_karts_snes);
 #else
     // Pass 1: distant (depth 110..320)
     pass_min = DEPTH_FAR_MIN;

@@ -558,11 +558,43 @@ static void init_sprite_table(void);
 static uint8_t rom_gfx_buffer[256];
 #endif
 
+#if defined(MACO_TARGET_GB)
+/* Game Boy Color hardware General-Purpose DMA (GDMA, 0xFF51..0xFF55) copies
+ * 16-byte-aligned blocks to VRAM twice as fast as CPU tile loops. */
+static uint8_t gbc_gdma_tiles(uint16_t vram_dst, uint8_t count, const uint8_t *src) {
+#if !defined(MACO_MONO_GB) && !defined(__TARGET_duck)
+    uint16_t s = (uint16_t)src;
+    if (!MACO_COLOR_GB || !count || count > 128u) return 0;
+    if ((s & 15u) != 0u || (vram_dst & 15u) != 0u) return 0;
+    if (s >= 0xE000u) return 0; /* echo/HRAM invalid for GBC DMA */
+    HDMA1_REG = (uint8_t)(s >> 8);
+    HDMA2_REG = (uint8_t)(s & 0xF0u);
+    HDMA3_REG = (uint8_t)((vram_dst >> 8) & 0x1Fu);
+    HDMA4_REG = (uint8_t)(vram_dst & 0xF0u);
+    HDMA5_REG = (uint8_t)(count - 1u); /* bit7=0: immediate GDMA */
+    return 1;
+#else
+    (void)vram_dst; (void)count; (void)src;
+    return 0;
+#endif
+}
+static void gb_upload_bkg(uint8_t tile, uint8_t count, const uint8_t *src) {
+    uint16_t dst = (LCDC_REG & 0x10u) ? (uint16_t)(0x8000u + (uint16_t)tile * 16u)
+                                      : (uint16_t)(0x9000u + (int16_t)(int8_t)tile * 16);
+    if (gbc_gdma_tiles(dst, count, src)) return;
+    set_bkg_data(tile, count, src);
+}
+static void gb_upload_spr(uint8_t tile, uint8_t count, const uint8_t *src) {
+    if (gbc_gdma_tiles((uint16_t)(0x8000u + (uint16_t)tile * 16u), count, src)) return;
+    set_sprite_data(tile, count, src);
+}
+#endif
+
 #if defined(MACO_TARGET_GB) && defined(MACO_GB_LEVEL_TILESETS)
 static void gb_load_level_tiles(uint8_t level) {
     if (level >= MACO_GB_LEVEL_COUNT || level == loaded_tile_level) return;
     MACO_ENTER_ASSETS_BANK();
-    set_bkg_data(0, (uint8_t)maco_level_tile_count[level], maco_level_tiles[level]);
+    gb_upload_bkg(0, (uint8_t)maco_level_tile_count[level], maco_level_tiles[level]);
     MACO_EXIT_ASSETS_BANK();
     loaded_tile_level = level;
     apply_palettes();
@@ -586,7 +618,7 @@ static void upload_bkg_tiles(void) {
         maco_lz_decompress(maco_bg_tiles_lz + chunk->offset, chunk->packed,
                            rom_gfx_buffer, chunk->out);
 #if defined(MACO_TARGET_GB)
-        set_bkg_data(tile, (uint8_t)(chunk->out / MACO_BG_TILE_BYTES), rom_gfx_buffer);
+        gb_upload_bkg(tile, (uint8_t)(chunk->out / MACO_BG_TILE_BYTES), rom_gfx_buffer);
 #else
         set_bkg_4bpp_data(tile, (uint16_t)(chunk->out / MACO_BG_TILE_BYTES), rom_gfx_buffer);
 #endif
@@ -594,7 +626,7 @@ static void upload_bkg_tiles(void) {
     }
 #else
 #if defined(MACO_TARGET_GB)
-    set_bkg_data(0, MACO_BG_TILE_COUNT, maco_bg_tiles);
+    gb_upload_bkg(0, MACO_BG_TILE_COUNT, maco_bg_tiles);
 #else
     set_bkg_4bpp_data(0, MACO_BG_TILE_COUNT, maco_bg_tiles);
 #endif
@@ -613,7 +645,7 @@ static void upload_sprite_tiles(void) {
         maco_lz_decompress(maco_sprite_tiles_lz + chunk->offset, chunk->packed,
                            rom_gfx_buffer, chunk->out);
 #if defined(MACO_TARGET_GB)
-        set_sprite_data(tile, (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES), rom_gfx_buffer);
+        gb_upload_spr(tile, (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES), rom_gfx_buffer);
 #else
         set_sprite_4bpp_data(tile, (uint8_t)(chunk->out / MACO_SPRITE_TILE_BYTES), rom_gfx_buffer);
 #endif
@@ -621,7 +653,7 @@ static void upload_sprite_tiles(void) {
     }
 #else
 #if defined(MACO_TARGET_GB)
-    set_sprite_data(SPR_TILE_BASE, MACO_SPRITE_TILE_COUNT, maco_sprite_tiles);
+    gb_upload_spr(SPR_TILE_BASE, MACO_SPRITE_TILE_COUNT, maco_sprite_tiles);
 #else
     set_sprite_4bpp_data(SPR_TILE_BASE, MACO_SPRITE_TILE_COUNT, maco_sprite_tiles);
 #endif
@@ -1022,14 +1054,50 @@ static uint8_t key_mask(uint8_t key) {
         case 4: return J_A;
         case 5: return J_B;
         case 6: return J_START;
+#ifdef J_SELECT
+        case 7: return J_SELECT;
+#endif
         default: return 0;
     }
 }
 
 uint8_t maco_key_down(uint8_t key) { return (keys & key_mask(key)) != 0; }
 uint8_t maco_key_pressed(uint8_t key) { return (pressed_keys & key_mask(key)) != 0; }
+#if defined(MACO_TARGET_GB)
+/* MBC SRAM battery-backed save slots at 0xA000 (magic-guarded, readback-safe). */
+void maco_save_var(uint8_t id, int16_t *value) {
+    volatile uint8_t *ram = (volatile uint8_t *)0xA000u;
+    uint16_t off;
+    if (!value || id >= 32u) return;
+    ENABLE_RAM;
+    if (ram[0] != 'M' || ram[1] != 'C' || ram[2] != 0x83u || ram[3] != 0xA5u) {
+        uint8_t i;
+        ram[0] = 'M'; ram[1] = 'C'; ram[2] = 0x83u; ram[3] = 0xA5u;
+        if (ram[0] != 'M' || ram[3] != 0xA5u) { DISABLE_RAM; return; }
+        for (i = 0; i < 32u; i++) ram[4u + (uint16_t)i * 3u + 2u] = 0;
+    }
+    off = 4u + (uint16_t)id * 3u;
+    ram[off] = (uint8_t)((uint16_t)*value & 0xFFu);
+    ram[off + 1u] = (uint8_t)((uint16_t)*value >> 8);
+    ram[off + 2u] = 0xA5u;
+    DISABLE_RAM;
+}
+void maco_restore_var(uint8_t id, int16_t *value) {
+    volatile uint8_t *ram = (volatile uint8_t *)0xA000u;
+    uint16_t off;
+    if (!value || id >= 32u) return;
+    ENABLE_RAM;
+    if (ram[0] == 'M' && ram[1] == 'C' && ram[2] == 0x83u && ram[3] == 0xA5u) {
+        off = 4u + (uint16_t)id * 3u;
+        if (ram[off + 2u] == 0xA5u)
+            *value = (int16_t)((uint16_t)ram[off] | ((uint16_t)ram[off + 1u] << 8));
+    }
+    DISABLE_RAM;
+}
+#else
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+#endif
 
 #if defined(MACO_TARGET_GB)
 /* Hardware capability hooks (Game Boy / GBC: window plane & NR51 stereo pan). */
@@ -1057,6 +1125,27 @@ void maco_gbdk_set_audio_pan(int16_t handle, int16_t pan) {
     if (pan < -33) right = 0;
     else if (pan > 33) left = 0;
     NR51_REG = (uint8_t)(left | right);
+}
+#elif defined(MACO_TARGET_SMS) || defined(MACO_TARGET_GG)
+/* Hardware capability hooks (SMS/GG: VDP scroll & Game Gear stereo port 0x06). */
+#if defined(MACO_TARGET_GG)
+static __sfr __at(0x06) gg_stereo_port;
+#endif
+void maco_gbdk_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    if (layer == 0) move_bkg((uint8_t)sx, (uint8_t)sy);
+}
+void maco_gbdk_set_audio_pan(int16_t handle, int16_t pan) {
+    (void)handle;
+#if defined(MACO_TARGET_GG)
+    {
+        uint8_t mask = 0xFFu;
+        if (pan < -33) mask = 0xF0u;      /* Left only */
+        else if (pan > 33) mask = 0x0Fu;  /* Right only */
+        gg_stereo_port = mask;
+    }
+#else
+    (void)pan;
+#endif
 }
 #endif
 

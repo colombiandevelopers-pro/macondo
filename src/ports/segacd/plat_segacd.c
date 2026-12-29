@@ -180,13 +180,36 @@ void VDP_clearPlane(VDPPlane plane, bool wait)
 
 void VDP_loadTileData(const u32 *data, u16 index, u16 num, TransferMethod tm)
 {
-    const u16 *src = (const u16 *)data;
-    u32 words = (u32)num * 16u;
-    u32 i;
-    (void)tm;
-    vdp_vram_address((u32)index * 32u);
-    for (i = 0; i < words; i++)
-        VDP_DATA = src[i];
+    u32 dst = (u32)index * 32u;
+    if (tm == DMA && (((u32)data & 0xFF0000u) >= 0x200000u)) {
+        /* Mega-CD Word RAM DMA pipeline emits 1 dummy word before word 0,
+         * so start 2 bytes earlier (guard tile) and transfer words + 1. */
+        u32 words = (u32)num * 16u + 1u;
+        u32 dma_dst = dst - 2u;
+        u32 src_w = ((u32)data) >> 1;
+        vdp_reg(0x0F, 0x02);
+        vdp_reg(0x13, (u8)(words & 0xFFu));
+        vdp_reg(0x14, (u8)((words >> 8) & 0xFFu));
+        vdp_reg(0x15, (u8)(src_w & 0xFFu));
+        vdp_reg(0x16, (u8)((src_w >> 8) & 0xFFu));
+        vdp_reg(0x17, (u8)((src_w >> 16) & 0x7Fu));
+        vdp_command(((0x4000u + (dma_dst & 0x3FFFu)) << 16) | (((dma_dst >> 14) & 3u) | 0x80u));
+        while (VDP_STATUS & 0x0002u) {}
+        return;
+    }
+    {
+        u32 longs = (u32)num * 8u;
+        volatile u32 *vdp_l = (volatile u32 *)0xC00000u;
+        vdp_vram_address(dst);
+        while (longs >= 8u) {
+            *vdp_l = data[0]; *vdp_l = data[1]; *vdp_l = data[2]; *vdp_l = data[3];
+            *vdp_l = data[4]; *vdp_l = data[5]; *vdp_l = data[6]; *vdp_l = data[7];
+            data += 8;
+            longs -= 8u;
+        }
+        while (longs--)
+            *vdp_l = *data++;
+    }
 }
 
 void PAL_setColors(u16 index, const u16 *pal, u16 count, TransferMethod tm)
@@ -356,4 +379,41 @@ void VDP_setHorizontalScrollLine(VDPPlane plane, u16 line, const s16 *values, u1
         vdp_vram_address(addr);
         VDP_DATA = (u16)values[i];
     }
+}
+
+/* Mega-CD / Sega CD ASIC Gate Array registers (Sub-CPU view 0xFF8058..0xFF8066).
+ * Note: the main-CPU runtime queues Mode 7 parameters into comm registers or
+ * directly configures Word RAM when the sub-CPU owns the ASIC in 2M mode. */
+#define SCD_ASIC_STAMP_SIZE   (*(volatile u16 *)0xFF8058u)
+#define SCD_ASIC_STAMP_MAP    (*(volatile u16 *)0xFF805Au)
+#define SCD_ASIC_IMG_VCELL    (*(volatile u16 *)0xFF805Cu)
+#define SCD_ASIC_IMG_START    (*(volatile u16 *)0xFF805Eu)
+#define SCD_ASIC_IMG_OFFSET   (*(volatile u16 *)0xFF8060u)
+#define SCD_ASIC_IMG_HDOT     (*(volatile u16 *)0xFF8062u)
+#define SCD_ASIC_IMG_VDOT     (*(volatile u16 *)0xFF8064u)
+#define SCD_ASIC_TRACE_VECTOR (*(volatile u16 *)0xFF8066u)
+
+void SCD_asic_set_stamp_config(u16 stamp_map_base, u16 stamp_size_flags)
+{
+    SCD_ASIC_STAMP_MAP = (u16)(stamp_map_base >> 2);
+    SCD_ASIC_STAMP_SIZE = (u16)(stamp_size_flags & 0x0007u);
+}
+
+void SCD_asic_set_image_buffer(u16 img_start, u16 img_offset, u16 h_dots, u16 v_dots)
+{
+    SCD_ASIC_IMG_VCELL = (u16)((v_dots + 7u) >> 3);
+    SCD_ASIC_IMG_START = (u16)(img_start >> 2);
+    SCD_ASIC_IMG_OFFSET = img_offset;
+    SCD_ASIC_IMG_HDOT = h_dots;
+    SCD_ASIC_IMG_VDOT = v_dots;
+}
+
+void SCD_asic_start(u16 trace_vector_addr)
+{
+    SCD_ASIC_TRACE_VECTOR = (u16)(trace_vector_addr >> 2);
+}
+
+bool SCD_asic_busy(void)
+{
+    return (SCD_ASIC_STAMP_SIZE & 0x8000u) != 0;
 }

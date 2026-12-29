@@ -26,8 +26,18 @@ static uint8_t next_sfx;
 static int16_t voice_handle[8];
 static uint8_t voice_asset[8];
 static uint8_t voice_active[8];
+static uint8_t voice_pan[8]; /* RF5C68 reg 0x04F1: high nibble R, low nibble L */
 static uint16_t generation;
 static bool ready;
+
+static uint8_t fmt_pan_reg(int16_t pan) {
+    int l = 15, r = 15;
+    if (pan < -100) pan = -100;
+    else if (pan > 100) pan = 100;
+    if (pan < 0) r = (15 * (100 + pan)) / 100;
+    else if (pan > 0) l = (15 * (100 - pan)) / 100;
+    return (uint8_t)(((r & 0x0F) << 4) | (l & 0x0F));
+}
 static inline void out8(uint16_t port, uint8_t value) {
     __asm__ volatile("outb %0,%1" : : "a"(value), "Nd"(port) : "memory");
 }
@@ -163,6 +173,7 @@ bool console_audio_platform_init(void) {
         voice_active[ch] = 0;
         voice_handle[ch] = 0;
         voice_asset[ch] = 0xFF;
+        voice_pan[ch] = 0xFF;
     }
     ready = true;
     return true;
@@ -276,7 +287,7 @@ static int16_t play_asset(uint16_t id, uint8_t type) {
 
     out8(0x04F7, (uint8_t)(0xC0u | ch)); /* select channel, sound enabled */
     out8(0x04F0, 0xFF);                   /* envelope */
-    out8(0x04F1, 0xFF);                   /* pan left/right */
+    out8(0x04F1, voice_pan[ch]);          /* pan left/right */
     out8(0x04F2, (uint8_t)(p->step & 0xFF));
     out8(0x04F3, (uint8_t)(p->step >> 8));
     out8(0x04F4, (uint8_t)(p->loop_start & 0xFF));
@@ -323,3 +334,19 @@ void hal_stop_sound_handle(int16_t h) {
 void hal_pause_sound_handle(int16_t h) { (void)h; }
 void hal_stop_music_handle(int16_t h) { hal_stop_sound_handle(h); }
 void hal_pause_music_handle(int16_t h) { (void)h; }
+
+void console_audio_set_pan(int16_t handle, int16_t pan) {
+    uint8_t reg = fmt_pan_reg(pan);
+    unsigned ch;
+    for (ch = 0; ch < 8; ch++) {
+        if (!handle || (voice_active[ch] && voice_handle[ch] == handle)) {
+            voice_pan[ch] = reg;
+            if (ready && voice_active[ch]) {
+                out8(0x04F7, (uint8_t)(0xC0u | ch));
+                out8(0x04F1, reg);
+            }
+        }
+    }
+}
+
+void hal_set_audio_pan(int16_t handle, int16_t pan) { console_audio_set_pan(handle, pan); }

@@ -187,18 +187,23 @@ void console_video_present(void) {
     frame_clock++;
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     uint32_t b = PBDAT, e = PEDAT;
-    uint8_t keys = 0;
-    if (!(b & 0x0100u)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (!(b & 0x0400u)) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (!(b & 0x0800u)) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (!(b & 0x0200u)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (!(b & 0x4000u) || !(b & 0x2000u)) keys |= (uint8_t)(1u << HAL_KEY_FIRE);   /* A, B */
-    if (!(e & 0x0040u)) keys |= (uint8_t)(1u << HAL_KEY_ENTER);                    /* START */
-    if (!(e & 0x0080u) || !(b & 0x1000u)) keys |= (uint8_t)(1u << HAL_KEY_ESC);   /* SELECT, L */
+    uint16_t keys = 0;
+    if (!(b & 0x0100u)) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (!(b & 0x0400u)) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (!(b & 0x0800u)) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (!(b & 0x0200u)) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (!(b & 0x4000u) || !(b & 0x2000u)) keys |= (uint16_t)(1u << HAL_KEY_FIRE);   /* A, B */
+    if (!(e & 0x0040u)) keys |= (uint16_t)(1u << HAL_KEY_ENTER);                    /* START */
+    if (!(e & 0x0080u) || !(b & 0x1000u)) keys |= (uint16_t)(1u << HAL_KEY_ESC);    /* SELECT, L */
+    if (!(e & 0x0080u)) keys |= (uint16_t)(1u << HAL_KEY_SELECT);                   /* SELECT */
+    if (!(b & 0x1000u)) keys |= (uint16_t)(1u << HAL_KEY_L);                        /* L (PB12) */
+    if (!(b & 0x8000u)) keys |= (uint16_t)(1u << HAL_KEY_R);                        /* R (PB15) */
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 uint16_t console_clock(void) { return frame_clock; }
 uint16_t console_clock_hz(void) { return 60; }

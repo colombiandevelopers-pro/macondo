@@ -20,10 +20,11 @@
 #include "game_snes_audio.h"
 #include "game_snes_level.h"
 #include "game_snes_spc.h"
+#include "superfx.h"
 
 #define VRAM_LEVEL_GFX 0x0000
 #define VRAM_BG2_MAP 0x2000
-#define VRAM_BG2_GFX 0x2800
+#define VRAM_BG2_GFX 0x3000 /* must be 0x1000-word aligned for BG12NBA ($210B) */
 #define VRAM_OBJ 0x4000
 #define VRAM_FONT 0x6000
 #define VRAM_TEXT_MAP 0x6800
@@ -40,16 +41,17 @@
 static u8 m7_hdma_buf[4][4][424];
 static u8 m7_buf_shown, m7_buf_pending;
 static u8 m7_tables_ready;
-static s16 m7_cam_x, m7_cam_y, m7_angle;
+static s16 m7_cam_x, m7_cam_y, m7_angle, m7_zoom = 100;
 static s16 m7_next_x, m7_next_y;
 static u8 m7_next_valid;
 static volatile u8 m7_building;
-static s16 m7_last_angle;
+static s16 m7_last_angle, m7_last_zoom = 100;
 static s16 m7_sc_s, m7_sc_c;
 static u8 m7_sky_loaded_id;
 
 typedef struct {
     const char *text;
+    char copy[28];
     int16_t value;
     u8 column, row, is_int, length;
 } TextDraw;
@@ -68,6 +70,7 @@ static u8 level_enabled;
 static u8 background_shown;
 static u8 background_enabled;
 static u8 mode7_loaded_id;
+static u8 m7_world_scale;
 static u8 snes_hw_mode = 1;
 static u16 fade_pos = 15u << 8;
 static u16 fade_target = 15u << 8;
@@ -75,6 +78,11 @@ static u16 fade_step;
 static u8 blanked;
 static u8 audio_ready;
 static void spc_upload(void);
+static u8 rc_active;
+static u8 rc_map_dirty;
+#if !MACO_SNES_SUPERFX
+static u16 rc_wram_map[32 * 24];
+#endif
 #if MACONDO_SNES_FULL_WIDTH
 static u16 ring_lo;
 static int16_t pending_col = -1;
@@ -157,6 +165,18 @@ static void vblank(void) {
         pending_col = -1;
     }
 #endif
+    if (rc_active && rc_map_dirty) {
+#if MACO_SNES_SUPERFX
+        u8 *map_ptr = maco_sfx_rc_tilemap_ptr();
+        if (map_ptr) {
+            dmaCopyVram(map_ptr, VRAM_LEVEL_MAP, 32 * 24 * 2);
+            rc_map_dirty = 0;
+        }
+#else
+        dmaCopyVram((u8 *)rc_wram_map, VRAM_LEVEL_MAP, 32 * 24 * 2);
+        rc_map_dirty = 0;
+#endif
+    }
     REG_BG1HOFS = (u8)scroll_hw;
     REG_BG1HOFS = (u8)(scroll_hw >> 8);
     maco_snes_apply_hw();
@@ -237,6 +257,10 @@ static u8 mode7_perspective_active(void) {
 
 static void show_background(u8 id) {
     const MacondoSnesBackgroundInfo *bg;
+    if (rc_active) {
+        if (background_enabled) { bgSetDisable(1); background_enabled = 0; }
+        return;
+    }
     if (snes_hw_mode == 7) {
         if (mode7_perspective_active()) {
             if (m7_sky_loaded_id && !background_enabled) {
@@ -308,6 +332,13 @@ static void upload_mode7_background(u8 id) {
         (void)i; (void)my; (void)mx; (void)t; (void)row; (void)col; (void)tile_count;
         bgInitMapTileSet7((u8 *)bg->tiles, (u8 *)bg->m7map, (u8 *)bg->palette,
                           bg->tile_size, 0x0000);
+        {
+            u8 new_scale = (bg->m7_tiles & 0x8000u) ? 2u : 1u;
+            if (new_scale != m7_world_scale) {
+                m7_world_scale = new_scale;
+                m7_tables_ready = 0;
+            }
+        }
         dmaCopyCGram((u8 *)text_palette, 28, sizeof(text_palette));
         upload_sky_background(id);
         /* Mode 7 palette upload fills all 256 CGRAM colours; restore OBJ palette. */
@@ -358,7 +389,7 @@ static void upload_mode7_background(u8 id) {
         dmaCopyCGram((u8 *)text_palette, 28, sizeof(text_palette));
         if (background_enabled) { bgSetDisable(1); background_enabled = 0; }
     }
-    (*(vuint8 *)0x211A) = 0x00; /* M7SEL: wrap 128x128 tilemap */
+    (*(vuint8 *)0x211A) = bg->m7map ? 0xC0 : 0x00; /* M7SEL: fill outside 128x128 with tile 0 (grass) */
     REG_BG1HOFS = 0;
     REG_BG1HOFS = 0;
     REG_BG1VOFS = 0;
@@ -372,11 +403,13 @@ void plat_init(void) {
     u8 i;
     snes_hw_init();
     consoleInit();
+    maco_sfx_init();
     setScreenOff();
     blanked = 1;
     text_count = shown_count = text_dirty = oam_used = current_oam = 0;
     scroll_hw = 0;
     level_enabled = background_shown = background_enabled = mode7_loaded_id = 0;
+    m7_world_scale = 1;
     fade_pos = fade_target = 15u << 8;
     fade_step = 1;
     music_playing = -1;
@@ -489,9 +522,15 @@ static u8 text_row(int16_t y) {
 
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
     TextDraw *t;
+    u8 k = 0;
     if (text_count >= MAX_TEXTS || !text) return;
     t = &texts[text_count++];
-    t->text = text; t->is_int = 0; t->value = 0;
+    while (k < 27 && text[k]) {
+        t->copy[k] = text[k];
+        k++;
+    }
+    t->copy[k] = 0;
+    t->text = t->copy; t->is_int = 0; t->value = 0;
     t->column = text_column(x); t->row = text_row(y);
 }
 
@@ -530,8 +569,13 @@ static void commit_text(void) {
     u16 cell;
     for (i = 0; same && i < text_count; i++) {
         TextDraw *a = &texts[i], *b = &shown[i];
-        if (a->text != b->text || a->value != b->value || a->column != b->column ||
-            a->row != b->row || a->is_int != b->is_int) same = 0;
+        if (a->is_int != b->is_int || a->column != b->column || a->row != b->row) {
+            same = 0;
+        } else if (a->is_int) {
+            if (a->value != b->value) same = 0;
+        } else if (strcmp(a->copy, b->copy) != 0) {
+            same = 0;
+        }
     }
     if (same) return;
     for (i = 0; i < shown_count; i++) {
@@ -541,6 +585,7 @@ static void commit_text(void) {
     for (i = 0; i < text_count; i++) {
         texts[i].length = write_text(&texts[i]);
         shown[i] = texts[i];
+        shown[i].text = shown[i].copy;
     }
     shown_count = text_count;
     text_dirty = 1;
@@ -588,7 +633,7 @@ void plat_end_frame(uint8_t has_tiled, int16_t scroll_x) {
 #else
         scroll_hw = (u16)macondo_snes_x_scale[scroll_x + 32];
 #endif
-    } else if (level_enabled) {
+    } else if (level_enabled && !rc_active) {
         bgSetDisable(0);
         level_enabled = 0;
     }
@@ -629,8 +674,18 @@ static u16 key_mask(uint8_t key) {
     }
 }
 
-uint8_t maco_key_down(uint8_t key) { return (padsCurrent(0) & key_mask(key)) != 0; }
-uint8_t maco_key_pressed(uint8_t key) { return (padsDown(0) & key_mask(key)) != 0; }
+uint8_t maco_key_down(uint8_t key) {
+    u8 player = (u8)(key / 12u);
+    u8 btn = (u8)(key % 12u);
+    if (player >= 2u) return 0;
+    return (padsCurrent(player) & key_mask(btn)) != 0;
+}
+uint8_t maco_key_pressed(uint8_t key) {
+    u8 player = (u8)(key / 12u);
+    u8 btn = (u8)(key % 12u);
+    if (player >= 2u) return 0;
+    return (padsDown(player) & key_mask(btn)) != 0;
+}
 
 static int16_t audio_index(uint8_t id, uint8_t type) {
     u8 i;
@@ -868,12 +923,21 @@ static const u16 m7_tb[140] = {
     3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
 };
 
-static void m7_build_tables(int16_t angle) {
+static u16 m7_scale_u16_q8(u16 val, u16 scale_q8) {
+    u32 r = ((u32)val * (u32)scale_q8) >> 8;
+    return (r > 65535u) ? 65535u : (u16)r;
+}
+
+static void m7_build_tables(int16_t angle, int16_t zoom) {
     int16_t a = angle % 360;
     int16_t s, c, s7, c7;
+    u16 inv_z_q8 = 256u;
     u8 buf, ch;
     u8 *base;
     u16 line;
+    if (zoom < 50) zoom = 50;
+    if (zoom > 200) zoom = 200;
+    if (zoom != 100) inv_z_q8 = (u16)(25600u / (u16)zoom);
     if (a < 0) a += 360;
     if (a < 90) { s = m7_sin_q[a]; c = m7_sin_q[90 - a]; }
     else if (a < 180) { s = m7_sin_q[180 - a]; c = -m7_sin_q[a - 90]; }
@@ -882,6 +946,7 @@ static void m7_build_tables(int16_t angle) {
     m7_sc_s = s;
     m7_sc_c = c;
     m7_last_angle = angle;
+    m7_last_zoom = zoom;
     buf = (u8)((m7_buf_pending + 1u) & 3u);
     base = m7_hdma_buf[buf][0];
     /* HDMA direct table layout: [84 lines dummy] then a repeat block of 127
@@ -901,15 +966,46 @@ static void m7_build_tables(int16_t angle) {
         for (line = 0; line < M7_LINES; line++) {
             u16 ta = m7_ta[line];
             u16 tb = m7_tb[line];
-            int16_t a_r = (int16_t)((s_abs * ta) >> 4);
-            int16_t c_r = (int16_t)((c_abs * ta) >> 4);
+            if (zoom != 100) {
+                ta = m7_scale_u16_q8(ta, inv_z_q8);
+                tb = m7_scale_u16_q8(tb, inv_z_q8);
+            }
+            u16 a_u, c_u, b_u, d_u;
+            int16_t a_r, c_r, b_r, d_r;
             unsigned int b_lo = m7_hw_mul8((unsigned char)(tb & 0xFF), (unsigned char)c_abs);
             unsigned int b_hi = m7_hw_mul8((unsigned char)(tb >> 8), (unsigned char)c_abs);
             unsigned int d_lo = m7_hw_mul8((unsigned char)(tb & 0xFF), (unsigned char)s_abs);
             unsigned int d_hi = m7_hw_mul8((unsigned char)(tb >> 8), (unsigned char)s_abs);
-            int16_t b_r = (int16_t)(b_hi * 32u + (b_lo >> 3));
-            int16_t d_r = (int16_t)(d_hi * 32u + (d_lo >> 3));
             u16 off;
+            if (m7_world_scale == 2u) {
+                /* 1024x1024 Mode 7: double matrix terms (with 1 extra precision bit)
+                   and saturate the top ~2 horizon lines to fit signed 8.8 registers. */
+                a_u = (u16)((s_abs * ta) >> 3);
+                c_u = (u16)((c_abs * ta) >> 3);
+                b_u = (u16)(b_hi * 64u + (b_lo >> 2));
+                d_u = (u16)(d_hi * 64u + (d_lo >> 2));
+                if (a_u > 32767u) a_u = 32767u;
+                if (c_u > 32767u) c_u = 32767u;
+                if (b_u > 32767u) b_u = 32767u;
+                if (d_u > 32767u) d_u = 32767u;
+                a_r = (int16_t)a_u;
+                c_r = (int16_t)c_u;
+                b_r = (int16_t)b_u;
+                d_r = (int16_t)d_u;
+            } else {
+                a_u = (u16)((s_abs * ta) >> 4);
+                c_u = (u16)((c_abs * ta) >> 4);
+                b_u = (u16)(b_hi * 32u + (b_lo >> 3));
+                d_u = (u16)(d_hi * 32u + (d_lo >> 3));
+                if (a_u > 32767u) a_u = 32767u;
+                if (c_u > 32767u) c_u = 32767u;
+                if (b_u > 32767u) b_u = 32767u;
+                if (d_u > 32767u) d_u = 32767u;
+                a_r = (int16_t)a_u;
+                c_r = (int16_t)c_u;
+                b_r = (int16_t)b_u;
+                d_r = (int16_t)d_u;
+            }
             if (s7 >= 0) a_r = (int16_t)(-a_r);
             if (c7 < 0) c_r = (int16_t)(-c_r);
             if (c7 < 0) b_r = (int16_t)(-b_r);
@@ -1019,6 +1115,7 @@ void maco_snes_apply_hw(void) {
         upload_mode7_background(maco_background_id);
         snes_m7_hud_hdma_update();
         if (mode7_perspective_active()) {
+            if (!m7_tables_ready) m7_build_tables(m7_angle, m7_zoom);
             REG_BGMODE = 0x09; /* HUD + sky rows are Mode 1 (text/sky) */
             REG_TM = 0x16;     /* BG2 sky + BG3 text + OBJ, then HDMA -> Mode 7 */
             m7_update_hdma_channels();
@@ -1089,8 +1186,8 @@ void maco_snes_apply_hw(void) {
     if (snes_hw_mode == 7) {
         int16_t mx, my, ho, vo;
         if (mode7_perspective_active()) {
-            mx = m7_cam_x;
-            my = m7_cam_y;
+            mx = (m7_world_scale == 2u) ? (int16_t)(m7_cam_x << 1) : m7_cam_x;
+            my = (m7_world_scale == 2u) ? (int16_t)(m7_cam_y << 1) : m7_cam_y;
             ho = (int16_t)(mx - 128);
             vo = (int16_t)(my - (M7_HORIZON + 1));
         } else {
@@ -1099,7 +1196,7 @@ void maco_snes_apply_hw(void) {
             ho = (int16_t)(mx - 128);
             vo = (int16_t)(my - 112);
         }
-        (*(vuint8 *)0x211A) = 0x00; /* M7SEL: wrap 128x128 tilemap */
+        (*(vuint8 *)0x211A) = mode7_perspective_active() ? 0xC0 : 0x00; /* M7SEL: fill outside 128x128 with tile 0 (grass) */
         REG_BG1HOFS = (u8)ho;
         REG_BG1HOFS = (u8)(ho >> 8);
         REG_BG1VOFS = (u8)vo;
@@ -1160,14 +1257,19 @@ void maco_snes_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
     else if (a < 270) { s = -sin_q[a - 180]; c = -sin_q[270 - a]; }
     else { s = -sin_q[360 - a]; c = sin_q[a - 270]; }
     if (snes_hw_mode == 7 && mode7_perspective_active()) {
-        /* Perspective Mode 7: build the new per-scanline tables first, then
-           publish the camera + buffer together during VBlank (atomic swap). */
+        /* Perspective Mode 7: build the new per-scanline tables first (with
+           angle and zoom), then publish camera + buffer during VBlank. */
+        int16_t z = sx > 0 ? sx : 100;
+        if (z < 50) z = 50;
+        if (z > 200) z = 200;
         m7_building = 1;
-        if (!m7_tables_ready || a != m7_last_angle) m7_build_tables(a);
+        if (!m7_tables_ready || a != m7_last_angle || z != m7_last_zoom)
+            m7_build_tables(a, z);
         m7_next_x = px;
         m7_next_y = py;
         m7_next_valid = 1;
         m7_angle = a;
+        m7_zoom = z;
         m7_building = 0;
         snes_hw_dirty = 1;
         return;
@@ -1186,6 +1288,305 @@ void maco_snes_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
 static u8 snes_hdma_type;
 static int16_t snes_hdma_p1, snes_hdma_p2;
 static u8 snes_hdma_table[64];
+
+/* ---- Built-in 2.5D raycaster renderer (SuperFX 2 GSU-2 + C fallback) ---- */
+extern int16_t maco_array_cells[];
+static u16 rc_map_base;
+static u16 rc_zbuf_base;
+static int16_t rc_px, rc_py;
+static u8 rc_flash_r, rc_flash_c;
+static u8 rc_hud_uploaded;
+
+static void rc_make_tile_solid(u8 *dst, u8 c) {
+    u8 y;
+    u8 p0 = (c & 1) ? 0xFF : 0x00;
+    u8 p1 = (c & 2) ? 0xFF : 0x00;
+    u8 p2 = (c & 4) ? 0xFF : 0x00;
+    u8 p3 = (c & 8) ? 0xFF : 0x00;
+    for (y = 0; y < 8; y++) {
+        dst[y * 2] = p0; dst[y * 2 + 1] = p1;
+        dst[16 + y * 2] = p2; dst[16 + y * 2 + 1] = p3;
+    }
+}
+
+static void rc_set_px(u8 *tile, u8 x, u8 y, u8 c) {
+    u8 mask = (u8)(0x80u >> x);
+    if (c & 1) tile[y * 2] |= mask; else tile[y * 2] &= (u8)~mask;
+    if (c & 2) tile[y * 2 + 1] |= mask; else tile[y * 2 + 1] &= (u8)~mask;
+    if (c & 4) tile[16 + y * 2] |= mask; else tile[16 + y * 2] &= (u8)~mask;
+    if (c & 8) tile[16 + y * 2 + 1] |= mask; else tile[16 + y * 2 + 1] &= (u8)~mask;
+}
+
+static void rc_build_wall_set(u8 *base, u8 c_main, u8 c_hi, u8 c_dk, u8 c_acc, u8 door) {
+    u8 x, y;
+    /* +0 body */
+    rc_make_tile_solid(base + 0 * 32, c_main);
+    for (y = 0; y < 8; y++) {
+        rc_set_px(base + 0 * 32, 0, y, c_dk);
+        rc_set_px(base + 0 * 32, 7, y, c_hi);
+    }
+    if (door) {
+        for (x = 1; x < 7; x++) rc_set_px(base + 0 * 32, x, 3, c_acc);
+        for (y = 0; y < 8; y++) rc_set_px(base + 0 * 32, 4, y, c_dk);
+    } else {
+        rc_set_px(base + 0 * 32, 2, 2, c_acc);
+        rc_set_px(base + 0 * 32, 3, 2, c_acc);
+        for (x = 2; x <= 5; x++) rc_set_px(base + 0 * 32, x, 5, c_dk);
+    }
+    /* +1 top trim */
+    rc_make_tile_solid(base + 1 * 32, c_main);
+    for (x = 0; x < 8; x++) {
+        rc_set_px(base + 1 * 32, x, 0, c_dk);
+        rc_set_px(base + 1 * 32, x, 1, c_hi);
+    }
+    for (x = 2; x <= 5; x++) rc_set_px(base + 1 * 32, x, 2, c_acc);
+    for (y = 2; y < 8; y++) {
+        rc_set_px(base + 1 * 32, 0, y, c_dk);
+        rc_set_px(base + 1 * 32, 7, y, c_hi);
+    }
+    /* +2 bottom trim */
+    rc_make_tile_solid(base + 2 * 32, c_main);
+    for (x = 0; x < 8; x++) {
+        rc_set_px(base + 2 * 32, x, 5, c_hi);
+        rc_set_px(base + 2 * 32, x, 6, c_dk);
+        rc_set_px(base + 2 * 32, x, 7, c_dk);
+    }
+    for (y = 0; y < 5; y++) {
+        rc_set_px(base + 2 * 32, 0, y, c_dk);
+        rc_set_px(base + 2 * 32, 7, y, c_hi);
+    }
+    /* +3 unused copy of body */
+    memcpy(base + 3 * 32, base + 0 * 32, 32);
+}
+
+#define RGB555(r,g,b) ((u16)(((r)>>3)|(((g)>>3)<<5)|(((b)>>3)<<10)))
+
+static void rc_setup_gpu(void) {
+    static u8 tiles[32 * 32];
+    static u16 pals[6][16];
+    static u16 hud_rows[32 * 4];
+    u8 x, i;
+    memset(tiles, 0, sizeof(tiles));
+    memset(pals, 0, sizeof(pals));
+
+    /* Palette 6: crisp Blake Stone-style neutral ceiling, dark charcoal floor, HUD */
+    pals[5][0] = RGB555(12, 16, 24);
+    pals[5][1] = RGB555(28, 32, 42);   /* ceil far */
+    pals[5][2] = RGB555(44, 48, 60);   /* ceil mid */
+    pals[5][3] = RGB555(60, 64, 78);   /* ceil near */
+    pals[5][4] = RGB555(180, 232, 248);/* ceiling saucer light */
+    pals[5][5] = RGB555(24, 28, 36);   /* floor far A */
+    pals[5][6] = RGB555(36, 40, 50);   /* floor far B */
+    pals[5][7] = RGB555(38, 42, 52);   /* floor near A */
+    pals[5][8] = RGB555(54, 60, 72);   /* floor near B */
+    pals[5][9] = RGB555(12, 16, 26);   /* HUD dark bg */
+    pals[5][10] = RGB555(235, 185, 45);/* HUD gold border */
+
+    /* Palette 1: Cool Silver Titanium (wall 1) — bright X vs ~76% shaded Y */
+    pals[0][1] = RGB555(168, 174, 182); pals[0][2] = RGB555(218, 224, 232);
+    pals[0][3] = RGB555(84, 90, 100);   pals[0][4] = RGB555(160, 156, 56);
+    pals[0][5] = RGB555(124, 130, 138); pals[0][6] = RGB555(164, 170, 178);
+    pals[0][7] = RGB555(62, 66, 74);    pals[0][8] = RGB555(118, 114, 42);
+
+    /* Palette 2: Operations Ribbed Silver / Cyan Glass (wall 2) */
+    pals[1][1] = RGB555(142, 148, 158); pals[1][2] = RGB555(204, 210, 218);
+    pals[1][3] = RGB555(56, 62, 72);    pals[1][4] = RGB555(64, 208, 224);
+    pals[1][5] = RGB555(104, 110, 118); pals[1][6] = RGB555(152, 158, 166);
+    pals[1][7] = RGB555(40, 46, 54);    pals[1][8] = RGB555(48, 156, 168);
+
+    /* Palette 3: Bio-Lab Teal/Glass (wall 3) */
+    pals[2][1] = RGB555(48, 122, 126); pals[2][2] = RGB555(92, 192, 194);
+    pals[2][3] = RGB555(26, 52, 62);   pals[2][4] = RGB555(108, 248, 224);
+    pals[2][5] = RGB555(30, 80, 86);   pals[2][6] = RGB555(60, 128, 132);
+    pals[2][7] = RGB555(16, 34, 40);   pals[2][8] = RGB555(64, 168, 152);
+
+    /* Palette 4: Alien Gold Vault & Gold Door (wall 4, 6) */
+    pals[3][1] = RGB555(142, 102, 46); pals[3][2] = RGB555(232, 184, 64);
+    pals[3][3] = RGB555(62, 40, 22);   pals[3][4] = RGB555(252, 228, 112);
+    pals[3][5] = RGB555(96, 68, 30);   pals[3][6] = RGB555(162, 124, 42);
+    pals[3][7] = RGB555(40, 26, 14);   pals[3][8] = RGB555(184, 162, 74);
+
+    /* Palette 5: Exit Blast Door (wall 5) */
+    pals[4][1] = RGB555(68, 136, 92);  pals[4][2] = RGB555(120, 220, 140);
+    pals[4][3] = RGB555(26, 48, 36);   pals[4][4] = RGB555(112, 252, 160);
+    pals[4][5] = RGB555(44, 92, 62);   pals[4][6] = RGB555(80, 152, 96);
+    pals[4][7] = RGB555(16, 30, 22);   pals[4][8] = RGB555(72, 176, 108);
+
+    /* Ceiling tiles 0..2 (sleek dark panels, subtle horizon rib) */
+    rc_make_tile_solid(tiles + 0 * 32, 1);
+    rc_make_tile_solid(tiles + 1 * 32, 2);
+    for (x = 0; x < 8; x++) rc_set_px(tiles + 1 * 32, x, 7, 1);
+    rc_make_tile_solid(tiles + 2 * 32, 3);
+    for (x = 2; x <= 5; x++) rc_set_px(tiles + 2 * 32, x, 2, 4);
+    /* Floor tiles 3..6 */
+    rc_make_tile_solid(tiles + 3 * 32, 5);
+    rc_make_tile_solid(tiles + 4 * 32, 6);
+    rc_make_tile_solid(tiles + 5 * 32, 7);
+    rc_make_tile_solid(tiles + 6 * 32, 8);
+    /* HUD tiles 7 (dark fill), 8 (gold top border) */
+    rc_make_tile_solid(tiles + 7 * 32, 9);
+    rc_make_tile_solid(tiles + 8 * 32, 9);
+    for (x = 0; x < 8; x++) rc_set_px(tiles + 8 * 32, x, 0, 10);
+
+    /* Wall tiles: 0x10..0x13 (bright), 0x14..0x17 (dark), 0x18..0x1F (door) */
+    rc_build_wall_set(tiles + 16 * 32, 1, 2, 3, 4, 0);
+    rc_build_wall_set(tiles + 20 * 32, 5, 6, 7, 8, 0);
+    rc_build_wall_set(tiles + 24 * 32, 1, 2, 3, 4, 1);
+    rc_build_wall_set(tiles + 28 * 32, 5, 6, 7, 8, 1);
+
+    blanked = 1;
+    REG_INIDISP = 0x80;
+    dmaCopyVram(tiles, VRAM_LEVEL_GFX, sizeof(tiles));
+    dmaCopyCGram((u8 *)pals, 16, sizeof(pals));
+    dmaCopyCGram((u8 *)text_palette, 0, sizeof(text_palette));
+    /* Pre-fill bottom HUD rows 24..27 in BG1 map */
+    for (i = 0; i < 32; i++) {
+        hud_rows[i] = 0x1808;
+        hud_rows[32 + i] = 0x1807;
+        hud_rows[64 + i] = 0x1807;
+        hud_rows[96 + i] = 0x1807;
+    }
+    dmaCopyVram((u8 *)hud_rows, VRAM_LEVEL_MAP + 24 * 32, sizeof(hud_rows));
+    bgSetDisable(1);
+    background_enabled = 0;
+    bgSetEnable(0);
+    level_enabled = 1;
+    REG_INIDISP = (u8)(fade_pos >> 8);
+    blanked = 0;
+    rc_hud_uploaded = 1;
+    maco_sfx_rc_init();
+}
+
+#if !MACO_SNES_SUPERFX
+static const int8_t rc_fb_sin_q[65] = {
+    0, 1, 2, 2, 3, 4, 5, 5, 6, 7, 8, 9, 9, 10, 11, 12,
+    12, 13, 14, 14, 15, 16, 17, 17, 18, 18, 19, 20, 20, 21, 21, 22,
+    23, 23, 24, 24, 25, 25, 26, 26, 26, 27, 27, 28, 28, 28, 29, 29,
+    29, 30, 30, 30, 31, 31, 31, 31, 31, 32, 32, 32, 32, 32, 32, 32, 32
+};
+static const int8_t rc_fb_ray_off[32] = {
+    -23, -22, -20, -19, -17, -16, -14, -13, -11, -10, -8, -7, -5, -4, -2, -1,
+      1,   2,   4,   5,   7,   8,  10,  11,  13,  14, 16, 17, 19, 20, 22, 23
+};
+static const u8 rc_fb_ray_cos[32] = {
+    216, 219, 226, 229, 234, 237, 241, 243, 247, 249, 251, 252, 254, 255, 255, 255,
+    255, 255, 255, 254, 252, 251, 249, 247, 243, 241, 237, 234, 229, 226, 219, 216
+};
+static const u16 rc_fb_wall_attr[8] = {
+    0x0410, 0x0410, 0x0810, 0x0C10, 0x1010, 0x1410, 0x1018, 0x0410
+};
+static int8_t rc_fb_sin(u8 a) {
+    if (a < 64) return rc_fb_sin_q[a];
+    if (a < 128) return rc_fb_sin_q[128 - a];
+    if (a < 192) return (int8_t)(-rc_fb_sin_q[a - 128]);
+    return (int8_t)(-rc_fb_sin_q[256 - a]);
+}
+static void rc_render_c_fallback(int16_t px_m, int16_t py_m, int16_t ang_deg) {
+    /* Exact sub-pixel DDA with camera-plane projection (zero fisheye, crisp 90 deg corners) */
+    u8 col, row, wt, shade, side, top_r, bot_r, perp, hpx, a256;
+    int16_t a = ang_deg % 360;
+    int16_t dir_x, dir_y, plane_x, plane_y;
+    u16 px256, py256, wbody, t;
+    if (a < 0) a += 360;
+    a256 = (u8)(((u32)a * 256u) / 360u);
+    px256 = (u16)(((int32_t)px_m * 256L) / 100L);
+    py256 = (u16)(((int32_t)py_m * 256L) / 100L);
+    dir_x = (int16_t)rc_fb_sin((u8)(a256 + 64)) << 3; /* -256..+256 */
+    dir_y = (int16_t)rc_fb_sin(a256) << 3;
+    /* FOV plane = 0.66 => 169/256 */
+    plane_x = (int16_t)(((int32_t)(-dir_y) * 169L) >> 8);
+    plane_y = (int16_t)(((int32_t)( dir_x) * 169L) >> 8);
+
+    for (col = 0; col < 32; col++) {
+        int16_t cam_x = (int16_t)((((int16_t)col * 2 - 31) * 256) / 32); /* -248..+248 */
+        int16_t rdx = (int16_t)(dir_x + (int16_t)(((int32_t)plane_x * cam_x) >> 8));
+        int16_t rdy = (int16_t)(dir_y + (int16_t)(((int32_t)plane_y * cam_x) >> 8));
+        int16_t abs_x = rdx < 0 ? (int16_t)(-rdx) : rdx;
+        int16_t abs_y = rdy < 0 ? (int16_t)(-rdy) : rdy;
+        u16 delta_x = abs_x < 2 ? 0x7FFFu : (u16)(65536UL / (u16)abs_x);
+        u16 delta_y = abs_y < 2 ? 0x7FFFu : (u16)(65536UL / (u16)abs_y);
+        int8_t mx = (int8_t)(px256 >> 8);
+        int8_t my = (int8_t)(py256 >> 8);
+        int8_t sx_step, sy_step;
+        u32 side_x, side_y, dist_fp;
+        u16 frac_x = (u16)(px256 & 255u);
+        u16 frac_y = (u16)(py256 & 255u);
+        u8 step;
+
+        if (rdx < 0) {
+            sx_step = -1;
+            side_x = ((u32)frac_x * (u32)delta_x) >> 8;
+        } else {
+            sx_step = 1;
+            side_x = ((u32)(256u - frac_x) * (u32)delta_x) >> 8;
+        }
+        if (rdy < 0) {
+            sy_step = -1;
+            side_y = ((u32)frac_y * (u32)delta_y) >> 8;
+        } else {
+            sy_step = 1;
+            side_y = ((u32)(256u - frac_y) * (u32)delta_y) >> 8;
+        }
+
+        wt = 0; side = 0;
+        for (step = 0; step < 32; step++) {
+            if (side_x < side_y) {
+                side_x += delta_x;
+                mx = (int8_t)(mx + sx_step);
+                side = 0;
+            } else {
+                side_y += delta_y;
+                my = (int8_t)(my + sy_step);
+                side = 1;
+            }
+            if (mx < 0 || mx >= 16 || my < 0 || my >= 16) {
+                wt = 1;
+                break;
+            }
+            wt = (u8)(maco_array_cells[rc_map_base + (((u8)my) << 4) + (u8)mx] & 7);
+            if (wt) break;
+        }
+        if (!wt) wt = 1;
+        dist_fp = (side == 0) ? (side_x - delta_x) : (side_y - delta_y);
+        /* Convert 1/256 tile units -> 1/16 tile units matching SuperFX zbuf/half_px */
+        perp = (u8)(dist_fp >> 4 > 127u ? 127u : (dist_fp >> 4));
+        if (perp < 1) perp = 1;
+        maco_array_cells[rc_zbuf_base + col] = (int16_t)(((u32)dist_fp * 100u) >> 8);
+        shade = side ? 4 : 0; /* Y faces ~75% darker for crisp 90 deg corners */
+        wbody = (u16)(rc_fb_wall_attr[wt & 7] + shade);
+        hpx = (perp < 4) ? 96 : (u8)(1760u / perp > 96u ? 96u : (1760u / perp < 6u ? 6u : 1760u / perp));
+        top_r = (u8)((96 - hpx) >> 3);
+        bot_r = (u8)((95 + hpx) >> 3);
+        for (row = 0; row < 24; row++) {
+            if (row < top_r) t = (u16)(0x1800 + (row >> 2));
+            else if (row > bot_r) t = (u16)(0x1803 + ((row ^ col) & 1) + (row >= 18 ? 2 : 0));
+            else {
+                t = wbody;
+                if (row == top_r) t++;
+                else if (row == bot_r) t += 2;
+            }
+            rc_wram_map[(u16)row * 32u + col] = t;
+        }
+    }
+}
+#endif
+
+static void rc_render_frame(int16_t ang_deg) {
+    if (!rc_active) return;
+    if (!rc_hud_uploaded) rc_setup_gpu();
+#if MACO_SNES_SUPERFX
+    if (maco_sfx_available()) {
+        maco_sfx_rc_render(rc_px, rc_py, ang_deg,
+                           &maco_array_cells[rc_map_base],
+                           &maco_array_cells[rc_zbuf_base]);
+        rc_map_dirty = 1;
+        return;
+    }
+#else
+    rc_render_c_fallback(rc_px, rc_py, ang_deg);
+    rc_map_dirty = 1;
+#endif
+}
 
 static void snes_hdma_update(void) {
     u8 i;
@@ -1244,6 +1645,42 @@ static void snes_hdma_update(void) {
 }
 
 void maco_snes_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
+    if (type == 5) {
+        rc_map_base = (u16)p1;
+        rc_zbuf_base = (u16)p2;
+        rc_active = 1;
+        rc_setup_gpu();
+        return;
+    }
+    if (type == 6) {
+        rc_px = p1;
+        rc_py = p2;
+        return;
+    }
+    if (type == 7) {
+        rc_render_frame(p1);
+        return;
+    }
+    if (type == 8) {
+        rc_flash_r = (u8)(p1 > 0 ? p1 : 0);
+        rc_flash_c = (u8)(p2 > 0 ? p2 : 0);
+        if (rc_flash_r) {
+            REG_COLDATA = (u8)(0xE0 | 0);
+            REG_COLDATA = (u8)(0x20 | (rc_flash_r > 15 ? 15 : rc_flash_r));
+            REG_CGWSEL = 0x00;
+            REG_CGADSUB = 0x31; /* add fixed red to BG1 + OBJ */
+        } else if (rc_flash_c) {
+            REG_COLDATA = (u8)(0xE0 | 0);
+            REG_COLDATA = (u8)(0xC0 | (rc_flash_c > 12 ? 12 : rc_flash_c));
+            REG_CGWSEL = 0x00;
+            REG_CGADSUB = 0x31; /* add fixed cyan to BG1 + OBJ */
+        } else {
+            REG_COLDATA = 0xE0;
+            REG_CGWSEL = 0x00;
+            REG_CGADSUB = 0x00;
+        }
+        return;
+    }
     snes_hdma_type = type;
     snes_hdma_p1 = p1;
     snes_hdma_p2 = p2;
@@ -1292,10 +1729,10 @@ static void snes_hw_init(void) {
     m7_buf_shown = 0;
     m7_buf_pending = 0;
     m7_tables_ready = 0;
-    m7_cam_x = 0; m7_cam_y = 0; m7_angle = 0;
+    m7_cam_x = 0; m7_cam_y = 0; m7_angle = 0; m7_zoom = 100;
     m7_next_x = 0; m7_next_y = 0; m7_next_valid = 0;
     m7_building = 0;
-    m7_last_angle = 0;
+    m7_last_angle = 0; m7_last_zoom = 100;
     m7_sc_s = 0; m7_sc_c = 0;
     m7_sky_loaded_id = 0xFF;
     snes_hdma_type = 0;
@@ -1304,6 +1741,15 @@ static void snes_hw_init(void) {
     snes_hdma_p1 = 0;
     snes_hdma_p2 = 0;
     snes_hw_dirty = 0;
+    rc_active = 0;
+    rc_map_dirty = 0;
+    rc_map_base = 0;
+    rc_zbuf_base = 256;
+    rc_px = 250;
+    rc_py = 250;
+    rc_flash_r = 0;
+    rc_flash_c = 0;
+    rc_hud_uploaded = 0;
 }
 
 void maco_snes_set_reverb(uint8_t depth) {

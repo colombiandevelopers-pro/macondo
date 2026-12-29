@@ -904,6 +904,21 @@ def make_tile_sheet(platform):
 # Map files and audio
 # ---------------------------------------------------------------------------
 
+def genesis_level_map(level):
+    """Genesis static layout: the SNES 13x13 board shifted down one tile row.
+
+    The native Genesis runtime crops 16 pixels at the top (MACO_CAM_Y = 16),
+    so shifting the board and side panel down by 16 world pixels keeps the
+    whole 208x208 playfield visible without changing the script coordinates.
+    """
+    snes = snes_level_map(level)
+    data = blank_map(40, 15, 1)
+    for y in range(14):
+        for x in range(40):
+            data[(y + 1) * 40 + x] = snes[y * 40 + x]
+    return data
+
+
 def build_script_maps():
     """Desktop script-map mirror of the SNES static layout (tile IDs 1..13)."""
     lines = []
@@ -938,6 +953,13 @@ def build_maps():
                 data = blank_map(40, 15, 1)  # gid 1 = floor/background tile
                 tiled_map(MAPS / f'level_{level}_{platform}.json', data,
                           f'tiles_{platform}.tsj', layer_name='Field')
+    # Genesis reuses the SNES 13-tile sheet with the board shifted down 16 px.
+    tileset_json(MAPS / 'tiles_genesis.tsj', 'tiles_genesis',
+                 '../snes/tiles.png', 13, solid_ids=())
+    for level in (1, 2):
+        tiled_map(MAPS / f'level_{level}_genesis.json',
+                  genesis_level_map(level), 'tiles_genesis.tsj',
+                  layer_name='Field')
 
 
 MUSIC_THEME = [

@@ -1,0 +1,255 @@
+.include "hdr.asm"
+.accu 16
+.index 16
+.16bit
+.BASE $80
+.define __maco_sfx_init_locals 0
+.define __maco_sfx_available_locals 0
+.define __maco_sfx_clear_locals 0
+.define __maco_sfx_draw_vline_locals 0
+.define __maco_sfx_fill_rect_locals 0
+.define __maco_sfx_present_vram_locals 0
+.define __maco_sfx_rc_init_locals 0
+.define __maco_sfx_rc_render_locals 0
+.define __maco_sfx_rc_tilemap_ptr_locals 0
+
+.SECTION ".maco_sfx_inittext_0x0" SUPERFREE
+
+.define __maco_sfx_init_ret 0
+maco_sfx_init:
+; sub sp,#__maco_sfx_init_locals
+.ifgr __maco_sfx_init_locals 0
+tsa
+sec
+sbc #__maco_sfx_init_locals
+tas
+.endif
+; gsym_addr t 0 a 202 ind 202
+; ERROR no jump found to patch
+; add sp, #__maco_sfx_init_locals
+.ifgr __maco_sfx_init_locals 0
+tsa
+clc
+adc #__maco_sfx_init_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_sfx_availabletext_0x1" SUPERFREE
+
+.define __maco_sfx_available_ret 1
+maco_sfx_available:
+; sub sp,#__maco_sfx_available_locals
+.ifgr __maco_sfx_available_locals 0
+tsa
+sec
+sbc #__maco_sfx_available_locals
+tas
+.endif
+; load 0
+; type 17 reg 0xf0 extra 0x0
+; ld1 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+; gjmp_addr 0 at 695
+jmp.w __local_0
+; gsym_addr t 695 a 0 ind 732
+__local_0:
+; gsym_addr t 695 a 762 ind 762
+; add sp, #__maco_sfx_available_locals
+.ifgr __maco_sfx_available_locals 0
+tsa
+clc
+adc #__maco_sfx_available_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_sfx_cleartext_0x2" SUPERFREE
+
+.define __maco_sfx_clear_ret 0
+maco_sfx_clear:
+; sub sp,#__maco_sfx_clear_locals
+.ifgr __maco_sfx_clear_locals 0
+tsa
+sec
+sbc #__maco_sfx_clear_locals
+tas
+.endif
+; gsym_addr t 0 a 1139 ind 1139
+; ERROR no jump found to patch
+; add sp, #__maco_sfx_clear_locals
+.ifgr __maco_sfx_clear_locals 0
+tsa
+clc
+adc #__maco_sfx_clear_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_sfx_draw_vlinetext_0x3" SUPERFREE
+
+.define __maco_sfx_draw_vline_ret 0
+maco_sfx_draw_vline:
+; sub sp,#__maco_sfx_draw_vline_locals
+.ifgr __maco_sfx_draw_vline_locals 0
+tsa
+sec
+sbc #__maco_sfx_draw_vline_locals
+tas
+.endif
+; gsym_addr t 0 a 1565 ind 1565
+; ERROR no jump found to patch
+; add sp, #__maco_sfx_draw_vline_locals
+.ifgr __maco_sfx_draw_vline_locals 0
+tsa
+clc
+adc #__maco_sfx_draw_vline_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_sfx_fill_recttext_0x4" SUPERFREE
+
+.define __maco_sfx_fill_rect_ret 0
+maco_sfx_fill_rect:
+; sub sp,#__maco_sfx_fill_rect_locals
+.ifgr __maco_sfx_fill_rect_locals 0
+tsa
+sec
+sbc #__maco_sfx_fill_rect_locals
+tas
+.endif
+; gsym_addr t 0 a 2000 ind 2000
+; ERROR no jump found to patch
+; add sp, #__maco_sfx_fill_rect_locals
+.ifgr __maco_sfx_fill_rect_locals 0
+tsa
+clc
+adc #__maco_sfx_fill_rect_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_sfx_present_vramtext_0x5" SUPERFREE
+
+.define __maco_sfx_present_vram_ret 0
+maco_sfx_present_vram:
+; sub sp,#__maco_sfx_present_vram_locals
+.ifgr __maco_sfx_present_vram_locals 0
+tsa
+sec
+sbc #__maco_sfx_present_vram_locals
+tas
+.endif
+; gsym_addr t 0 a 2450 ind 2450
+; ERROR no jump found to patch
+; add sp, #__maco_sfx_present_vram_locals
+.ifgr __maco_sfx_present_vram_locals 0
+tsa
+clc
+adc #__maco_sfx_present_vram_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_sfx_rc_inittext_0x6" SUPERFREE
+
+.define __maco_sfx_rc_init_ret 0
+maco_sfx_rc_init:
+; sub sp,#__maco_sfx_rc_init_locals
+.ifgr __maco_sfx_rc_init_locals 0
+tsa
+sec
+sbc #__maco_sfx_rc_init_locals
+tas
+.endif
+; gsym_addr t 0 a 2879 ind 2879
+; ERROR no jump found to patch
+; add sp, #__maco_sfx_rc_init_locals
+.ifgr __maco_sfx_rc_init_locals 0
+tsa
+clc
+adc #__maco_sfx_rc_init_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_sfx_rc_rendertext_0x7" SUPERFREE
+
+.define __maco_sfx_rc_render_ret 0
+maco_sfx_rc_render:
+; sub sp,#__maco_sfx_rc_render_locals
+.ifgr __maco_sfx_rc_render_locals 0
+tsa
+sec
+sbc #__maco_sfx_rc_render_locals
+tas
+.endif
+; gsym_addr t 0 a 3305 ind 3305
+; ERROR no jump found to patch
+; add sp, #__maco_sfx_rc_render_locals
+.ifgr __maco_sfx_rc_render_locals 0
+tsa
+clc
+adc #__maco_sfx_rc_render_locals
+tas
+.endif
+rtl
+.ENDS
+
+.SECTION ".maco_sfx_rc_tilemap_ptrtext_0x8" SUPERFREE
+
+.define __maco_sfx_rc_tilemap_ptr_ret 2
+maco_sfx_rc_tilemap_ptr:
+; sub sp,#__maco_sfx_rc_tilemap_ptr_locals
+.ifgr __maco_sfx_rc_tilemap_ptr_locals 0
+tsa
+sec
+sbc #__maco_sfx_rc_tilemap_ptr_locals
+tas
+.endif
+; load 0
+; type 4 reg 0xf0 extra 0x0
+; ld4 #0,tcc__r0
+lda.w #0
+sta.b tcc__r0
+lda.w #0
+sta.b tcc__r0h
+; gjmp_addr 0 at 3868
+jmp.w __local_1
+; gsym_addr t 3868 a 0 ind 3906
+__local_1:
+; gsym_addr t 3868 a 3938 ind 3938
+; add sp, #__maco_sfx_rc_tilemap_ptr_locals
+.ifgr __maco_sfx_rc_tilemap_ptr_locals 0
+tsa
+clc
+adc #__maco_sfx_rc_tilemap_ptr_locals
+tas
+.endif
+rtl
+.ENDS
+.BASE $00
+.RAMSECTION "ram{WLA_FILENAME}.data" APPENDTO "globram.data"
+
+.ENDS
+
+.SECTION "{WLA_FILENAME}.data" APPENDTO "glob.data"
+
+.ENDS
+
+.SECTION ".rodata" SUPERFREE
+
+.ENDS
+
+.BASE $00
+.RAMSECTION ".bss" BANK $7e SLOT 2
+.ENDS

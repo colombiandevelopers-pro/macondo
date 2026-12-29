@@ -61,6 +61,9 @@ typedef struct {
     int32_t snapshot;
     uint8_t has_snapshot;
     uint8_t world;
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+    char text_snapshot[64];
+#endif
 } VmFrameDraw;
 
 /* Deferred extended sprite draw (draw_sprite_ex): script events run before

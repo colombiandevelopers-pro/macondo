@@ -1138,6 +1138,13 @@ void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 #pragma static-locals(pop)
 #endif
 
+/* Hardware capability hook (C64 VIC-II fine scroll $D016/$D011). */
+void maco_c64_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    (void)layer;
+    (*(volatile uint8_t *)0xD016u) = (uint8_t)(((*(volatile uint8_t *)0xD016u) & 0xF8u) | ((uint8_t)sx & 0x07u));
+    (*(volatile uint8_t *)0xD011u) = (uint8_t)(((*(volatile uint8_t *)0xD011u) & 0xF8u) | ((uint8_t)sy & 0x07u));
+}
+
 void main(void) {
     maco_run();
 }

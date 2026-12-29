@@ -1646,7 +1646,9 @@ def generate(data, port, caps, max_entities, extra_header='', max_array_cells=40
             v = (int(round(value * 100)) + 32768) % 65536 - 32768
             init_lines.append(f'    maco_v{ident} = {v};')
     init_lines += ['}']
+    lines.append('#ifndef MACO_NO_INIT_VARS')
     lines += init_lines
+    lines.append('#endif')
     lines += ['void maco_event_world(void) {'] + [f'    {call}world(MACO_NONE);' if 'world' in names else '', '}']
     # HUD entries are compiled into a fixed draw list.
     lines += ['void maco_draw_hud(void) {']

@@ -286,7 +286,9 @@ def _write_aot(config, port, source, pcode, build, entities, view_w, view_h, cam
         f'#define MACO_VIEW_W {view_w}\n#define MACO_VIEW_H {view_h}\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
-        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n'
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_x16_set_layer_scroll\n'
+           if port == 'x16' else '')
+        + f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n'
         + feature_defines(translator), encoding='ascii')
     (build / 'maco_assets.h').write_text(
         build_assets(program.assets, source, port, SKY_DEFAULT, cam_y), encoding='ascii')
@@ -550,7 +552,9 @@ def _write_6809_aot(config, port, source, pcode, build, entities, view_w, view_h
         f'#define MACO_VIEW_W {view_w}\n#define MACO_VIEW_H {view_h}\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
-        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n'
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_x16_set_layer_scroll\n'
+           if port == 'x16' else '')
+        + f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n'
         + feature_defines(translator), encoding='ascii')
     (build / 'maco_assets.h').write_text(
         make_6809_assets.build(program.assets, source, port, SKY_DEFAULT, cam_y), encoding='ascii')
@@ -702,9 +706,14 @@ def build_thomson(config, source, pcode, output, run, BuildError):
     extra = os.environ.get('MACO_THOMSON_DEFS', '').split()
     for stale in ('game.bin', 'game.map'):
         (build / stale).unlink(missing_ok=True)
+    # The tape image always loads at fixed $3000, so absolute addressing
+    # (--no-relocate) is safe and saves both code and runtime init.
+    thomson_flags = ['--no-relocate', '-DMACO_NO_INLINE_ARRAYS', '-DMACO_NO_INIT_VARS',
+                     '-fomit-frame-pointer', '--switch=ifelse', *extra]
     _run_cmoc(config, tools, env, build, '--thommo', 'game.bin',
               ['maco_game.c', 'maco_core.c', 'plat_thomson.c', 'thomson_fast.s'],
-              [f'--org={THOMSON_LOAD_ADDRESS:X}', f'--initial-s={THOMSON_STACK_TOP:X}', *extra], run)
+              [f'--org={THOMSON_LOAD_ADDRESS:X}', f'--initial-s={THOMSON_STACK_TOP:X}',
+               *thomson_flags], run)
     bin_path = build / 'game.bin'
     if not bin_path.is_file():
         raise BuildError('CMOC did not produce game.bin for the Thomson build')
@@ -816,7 +825,9 @@ def build_uzebox(config, source, pcode, output, run, BuildError):
         f'#define MACO_VIEW_W {UZE_VIEW_W}\n#define MACO_VIEW_H {UZE_VIEW_H}\n'
         f'#define MACO_CAM_Y {UZE_CAM_Y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
-        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n'
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_x16_set_layer_scroll\n'
+           if port == 'x16' else '')
+        + f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n'
         + feature_defines(translator), encoding='ascii')
     header, info = make_uzebox_assets.build(program.assets, source, SKY_DEFAULT, UZE_CAM_Y, UZE_NRAM)
     (build / 'maco_assets.h').write_text(header, encoding='ascii')

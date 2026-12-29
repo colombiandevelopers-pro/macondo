@@ -21,8 +21,12 @@ static void sound_service(void) {
     unsigned refill_half = sound_half;
     sound_half = playing_half;
     console_audio_mix(mix_buffer, 4096, 32000);
-    volatile int16_t* destination = (volatile int16_t*)(0x25a10000u+refill_half*8192);
-    for (unsigned i = 0; i < 4096; i++) destination[i] = mix_buffer[i*2];
+    volatile int16_t* dst_l = (volatile int16_t*)(0x25a10000u + refill_half * 8192u);
+    volatile int16_t* dst_r = (volatile int16_t*)(0x25a14000u + refill_half * 8192u);
+    for (unsigned i = 0; i < 4096; i++) {
+        dst_l[i] = mix_buffer[i * 2];
+        dst_r[i] = mix_buffer[i * 2 + 1];
+    }
 }
 static void vblank_out(void* work) {
     (void)work; vblanks++; sound_service(); smpc_peripheral_intback_issue();
@@ -32,27 +36,48 @@ bool console_audio_platform_init(void) {
     SOUND_REG(0x41e) = SOUND_REG(0x42a) = 0;
     SOUND_REG(0x422) = SOUND_REG(0x42e) = 0x7ff;
     for (unsigned slot = 0; slot < 32; slot++) SOUND_REG(slot*32) = 0x1000;
-    volatile int16_t* destination = (volatile int16_t*)0x25a10000;
-    for (unsigned i = 0; i < 8192; i++) destination[i] = 0;
-    SOUND_REG(0) = 0x21;    /* 16-bit forward loop, SA=0x10000 */
-    SOUND_REG(2) = 0;       /* SA low */
-    SOUND_REG(4) = 0;       /* LSA: loop start (sample 0) */
-    SOUND_REG(6) = 8191;    /* LEA: loop end (sample 8191) */
-    SOUND_REG(8) = 0x001f;  /* AR=31 (instant attack), D1R=0, D2R=0 */
-    SOUND_REG(10) = 0;      /* DL=0, RR=0 */
-    SOUND_REG(12) = 0x0100; /* SDIR=1 (direct output), TL=0 (full volume) */
-    SOUND_REG(14) = 0;      /* MDL/MDXSL/MDYSL=0 */
-    SOUND_REG(16) = 0x79ce; /* OCT=-1, FNS=462: approximately 32 kHz */
-    SOUND_REG(18) = 0;      /* LFO off */
-    SOUND_REG(20) = 0;      /* ISEL/IMXL=0 */
-    SOUND_REG(22) = 0xe000; /* DISDL=7 (max), DIPAN=0 (center) */
+    volatile int16_t* dst_l = (volatile int16_t*)0x25a10000u;
+    volatile int16_t* dst_r = (volatile int16_t*)0x25a14000u;
+    for (unsigned i = 0; i < 8192; i++) { dst_l[i] = 0; dst_r[i] = 0; }
+    /* Slot 0: Left channel (SA=0x10000, DIPAN=0x1F full left). */
+    SOUND_REG(0)  = 0x0021; /* 16-bit forward loop, SA high = 0x01 */
+    SOUND_REG(2)  = 0x0000; /* SA low = 0x0000 */
+    SOUND_REG(4)  = 0;      /* LSA */
+    SOUND_REG(6)  = 8191;   /* LEA */
+    SOUND_REG(8)  = 0x001f; /* AR=31 */
+    SOUND_REG(10) = 0;
+    SOUND_REG(12) = 0x0100; /* SDIR=1, TL=0 */
+    SOUND_REG(14) = 0;
+    SOUND_REG(16) = 0x79ce; /* ~32 kHz */
+    SOUND_REG(18) = 0;
+    SOUND_REG(20) = 0;
+    SOUND_REG(22) = 0xe01f; /* DISDL=7, DIPAN=left */
+    /* Slot 1: Right channel (SA=0x14000, DIPAN=0x0F full right). */
+    SOUND_REG(32 + 0)  = 0x0021; /* 16-bit forward loop, SA high = 0x01 */
+    SOUND_REG(32 + 2)  = 0x4000; /* SA low = 0x4000 */
+    SOUND_REG(32 + 4)  = 0;
+    SOUND_REG(32 + 6)  = 8191;
+    SOUND_REG(32 + 8)  = 0x001f;
+    SOUND_REG(32 + 10) = 0;
+    SOUND_REG(32 + 12) = 0x0100;
+    SOUND_REG(32 + 14) = 0;
+    SOUND_REG(32 + 16) = 0x79ce;
+    SOUND_REG(32 + 18) = 0;
+    SOUND_REG(32 + 20) = 0;
+    SOUND_REG(32 + 22) = 0xe00f; /* DISDL=7, DIPAN=right */
     SOUND_REG(0x408) = 0;   /* monitor slot zero */
     sound_half = 0;
     sound_ready = true;
-    SOUND_REG(0) = 0x1821;
+    /* Phase-locked key-on: arm slot 0, then trigger slots 0+1 with KYONEX. */
+    SOUND_REG(0)  = 0x0821;
+    SOUND_REG(32) = 0x1821;
     return true;
 }
-void console_audio_platform_shutdown(void) { sound_ready = false; SOUND_REG(0) = 0x1021; }
+void console_audio_platform_shutdown(void) {
+    sound_ready = false;
+    SOUND_REG(0)  = 0x0021;
+    SOUND_REG(32) = 0x1021;
+}
 void console_audio_platform_pump(void) {} /* VBlank refills the inactive SCSP ring half. */
 void user_init(void) {
     /* Stop the BIOS 68EC000 driver before installing INTBACK's callback;
@@ -74,6 +99,7 @@ static const ConsoleImage *buf_bg[2];
 static SaturnRect buf_dirty[2][SATURN_MAX_DIRTY];
 static uint8_t buf_dirty_count[2];
 static uint8_t buf_prepared;
+static uint8_t sat_m7_active;
 static const ConsoleImage *const BUF_UNKNOWN = (const ConsoleImage *)1;
 
 static uint16_t *saturn_vram_buf(unsigned idx) {
@@ -152,6 +178,10 @@ static void saturn_prepare_buffer(const ConsoleImage *target_bg) {
 }
 
 ConsoleCanvas console_video_canvas(void) {
+    if (sat_m7_active) {
+        ConsoleCanvas canvas = {(uint16_t *)VDP2_VRAM_ADDR(2, 0), 320, 240, 512, CONSOLE_BGR555};
+        return canvas;
+    }
     ConsoleCanvas canvas = {saturn_vram_buf(drawing), 320, 240, 512, CONSOLE_BGR555};
     /* Direct canvas writes (tiled maps / fades) invalidate the dirty-rect cache. */
     if (!buf_prepared) saturn_prepare_buffer(NULL);
@@ -170,7 +200,7 @@ void console_video_init(void) {
     format.palette_base = 0;
     format.bitmap_base = VDP2_VRAM_ADDR(0, 0);
     vdp2_scrn_bitmap_format_set(&format);
-    vdp2_scrn_priority_set(VDP2_SCRN_NBG0, 7);
+    vdp2_scrn_priority_set(VDP2_SCRN_NBG0, 4);
     vdp2_scrn_display_set(VDP2_SCRN_DISP_NBG0);
     vdp2_vram_cycp_t cycles = {0};
     for (unsigned bank = 0; bank < 4; bank++) {
@@ -201,9 +231,646 @@ void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
         console_raster_image(canvas, image, sx, sy, width, height, x, y, flip);
     }
 }
+void console_video_image_ex(const ConsoleImage* image, int16_t cx, int16_t cy,
+                            uint8_t flip, int16_t scale_x, int16_t scale_y, uint8_t alpha) {
+    if (!image || !image->pixels || !image->width || !image->height || alpha == 0) return;
+    int32_t sx_pct = scale_x == 0 ? 100 : (scale_x < 0 ? -scale_x : scale_x);
+    int32_t sy_pct = scale_y == 0 ? 100 : (scale_y < 0 ? -scale_y : scale_y);
+    int32_t dw = ((int32_t)image->width * sx_pct + 50) / 100;
+    int32_t dh = ((int32_t)image->height * sy_pct + 50) / 100;
+    if (!buf_prepared) saturn_prepare_buffer(NULL);
+    saturn_record_dirty((int16_t)(cx - (dw >> 1)), (int16_t)(cy - (dh >> 1)),
+                        (int16_t)(dw > 320 ? 320 : dw), (int16_t)(dh > 240 ? 240 : dh));
+    {
+        ConsoleCanvas canvas = {saturn_vram_buf(drawing), 320, 240, 512, CONSOLE_BGR555};
+        console_raster_image_ex(canvas, image, cx, cy, flip, scale_x, scale_y, alpha);
+    }
+}
+/* =========================================================================
+ * Hardware Sega Saturn VDP2 RBG0 Mode 7 renderer
+ * VRAM layout while Mode 7 is active:
+ *   Banks A0+A1 (256 KiB): RBG0 512x512 8bpp paletted floor (CRAM bank 0)
+ *   Bank  B0    (128 KiB): NBG0 512x256 8bpp overlay: sky/sprites/HUD (CRAM bank 1, index 0 = transparent)
+ *   Bank  B1    (128 KiB): RP_TABLE (0x0000) + KAST coeff table (0x0100)
+ * ========================================================================= */
+/* Integer Q12 (4096 = 1.0) sine/cosine table for SH-2 (no FPU, no libm dependency). */
+static const int16_t sat_sin91[91] = {
+       0,   71,  143,  214,  286,  357,  428,  499,  570,  641,
+     711,  782,  852,  921,  991, 1060, 1129, 1198, 1266, 1334,
+    1401, 1468, 1534, 1600, 1666, 1731, 1796, 1860, 1923, 1986,
+    2048, 2110, 2171, 2231, 2290, 2349, 2408, 2465, 2522, 2578,
+    2633, 2687, 2741, 2793, 2845, 2896, 2946, 2996, 3044, 3091,
+    3138, 3183, 3228, 3271, 3314, 3355, 3396, 3435, 3474, 3511,
+    3547, 3582, 3617, 3650, 3681, 3712, 3741, 3770, 3797, 3823,
+    3848, 3872, 3894, 3916, 3936, 3955, 3973, 3989, 4005, 4019,
+    4032, 4044, 4054, 4064, 4072, 4079, 4085, 4090, 4094, 4095,
+    4096
+};
+static int32_t sat_sin_q12(int16_t deg) {
+    int d = deg % 360;
+    if (d < 0) d += 360;
+    if (d <= 90) return sat_sin91[d];
+    if (d <= 180) return sat_sin91[180 - d];
+    if (d <= 270) return -sat_sin91[d - 180];
+    return -sat_sin91[360 - d];
+}
+static int32_t sat_cos_q12(int16_t deg) { return sat_sin_q12((int16_t)(deg + 90)); }
+
+/* =========================================================================
+ * Hardware Sega Saturn VDP1 RGB1555 sprite acceleration (2D modes)
+ * 16 dedicated 64x64 texture slots = 128 KiB in VDP1 VRAM (CM_RGB_32768).
+ * Supports HW scale, H/V flip, 360-degree distorted quad rotation, and
+ * half-transparency color calculation.
+ * ========================================================================= */
+#define SAT_VDP1_SPR_CAP  16u
+#define SAT_VDP1_SLOT_SZ  (64u * 64u * 2u) /* 8192 B per slot */
+#define SAT_VDP1_CMDT_MAX (2u + SAT_VDP1_SPR_CAP + 1u)
+static uint8_t sat_vdp1_ready;
+static uint8_t sat_vdp1_had_sprites;
+static uint8_t sat_vdp1_count;
+static vdp1_vram_t sat_vdp1_tex_base;
+static vdp1_cmdt_t sat_vdp1_cmdts[SAT_VDP1_CMDT_MAX] __attribute__((aligned(32)));
+
+static void sat_vdp1_ensure(void) {
+    if (sat_vdp1_ready) return;
+    vdp1_env_t env;
+    memset(&env, 0, sizeof(env));
+    env.bpp = VDP1_ENV_BPP_16;
+    env.rotation = VDP1_ENV_ROTATION_0;
+    env.color_mode = VDP1_ENV_COLOR_MODE_RGB_PALETTE;
+    env.sprite_type = 0;
+    env.erase_color = RGB1555(0, 0, 0, 0);
+    env.erase_points[0].x = 0;   env.erase_points[0].y = 0;
+    env.erase_points[1].x = 320; env.erase_points[1].y = 240;
+    vdp1_env_set(&env);
+    vdp1_vram_partitions_set(36u, SAT_VDP1_SPR_CAP * SAT_VDP1_SLOT_SZ, 0u, 0u);
+    vdp1_vram_partitions_t parts;
+    vdp1_vram_partitions_get(&parts);
+    sat_vdp1_tex_base = (vdp1_vram_t)parts.texture_base;
+    vdp2_sprite_priority_set(0, 7);
+    vdp1_sync_mode_set(VDP1_SYNC_MODE_ERASE_CHANGE);
+    vdp1_sync_interval_set(0);
+    sat_vdp1_ready = 1;
+}
+
+void console_hw_begin_sprites(void) {
+    sat_vdp1_count = 0;
+}
+
+int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
+                           uint8_t flip, int16_t sx, int16_t sy, int16_t angle,
+                           uint8_t alpha, uint8_t blend_mode) {
+    (void)blend_mode;
+    if (sat_m7_active || !image || !image->pixels) return 0;
+    uint16_t w = image->width, h = image->height;
+    if (!w || !h || w > 64u || h > 64u) return 0;
+    if (sat_vdp1_count >= SAT_VDP1_SPR_CAP) return 0;
+    if (!alpha) return 1;
+    sat_vdp1_ensure();
+    uint8_t idx = sat_vdp1_count;
+    uint16_t tw = (uint16_t)((w + 7u) & ~7u);
+    vdp1_vram_t slot_addr = sat_vdp1_tex_base + (vdp1_vram_t)idx * SAT_VDP1_SLOT_SZ;
+    volatile uint16_t *dst = (volatile uint16_t *)slot_addr;
+    const uint16_t *src = image->pixels;
+    for (uint16_t y = 0; y < h; y++) {
+        const uint16_t *srow = src + (uint32_t)y * w;
+        volatile uint16_t *drow = dst + (uint32_t)y * tw;
+        for (uint16_t x = 0; x < w; x++) {
+            uint16_t p = srow[x];
+            if (p & 1u) {
+                unsigned r = p >> 11, g = (p >> 6) & 31u, b = (p >> 1) & 31u;
+                drow[x] = (uint16_t)(0x8000u | (b << 10) | (g << 5) | r);
+            } else {
+                drow[x] = 0u;
+            }
+        }
+        for (uint16_t x = w; x < tw; x++) drow[x] = 0u;
+    }
+
+    int32_t sxp = sx ? (int32_t)sx : 100;
+    int32_t syp = sy ? (int32_t)sy : 100;
+    if (sxp < 0) { flip ^= 1u; sxp = -sxp; }
+    if (syp < 0) { flip ^= 2u; syp = -syp; }
+    int32_t dw = ((int32_t)w * sxp + 50) / 100;
+    int32_t dh = ((int32_t)h * syp + 50) / 100;
+    if (dw < 1) dw = 1;
+    if (dh < 1) dh = 1;
+
+    vdp1_cmdt_t *cmd = &sat_vdp1_cmdts[2u + idx];
+    memset(cmd, 0, sizeof(*cmd));
+    vdp1_cmdt_draw_mode_t dm;
+    dm.raw = 0;
+    dm.end_code_disable = 1;
+    dm.color_mode = VDP1_CMDT_CM_RGB_32768;
+    dm.cc_mode = (alpha < 200u) ? VDP1_CMDT_CC_HALF_TRANSPARENT : VDP1_CMDT_CC_REPLACE;
+
+    if (angle == 0) {
+        int16_vec2_t ul = { (int16_t)(cx - (dw >> 1)), (int16_t)(cy - (dh >> 1)) };
+        int16_vec2_t lr = { (int16_t)(ul.x + dw - 1), (int16_t)(ul.y + dh - 1) };
+        vdp1_cmdt_scaled_sprite_set(cmd);
+        vdp1_cmdt_vtx_scale_set(cmd, ul, lr);
+    } else {
+        int32_t cs = sat_cos_q12(angle);
+        int32_t sn = sat_sin_q12(angle);
+        int32_t hw = dw >> 1, hh = dh >> 1;
+        int32_t x_c = (hw * cs) >> 12, x_s = (hw * sn) >> 12;
+        int32_t y_c = (hh * cs) >> 12, y_s = (hh * sn) >> 12;
+        int16_vec2_t vtx[4] = {
+            { (int16_t)(cx - x_c + y_s), (int16_t)(cy - x_s - y_c) },
+            { (int16_t)(cx + x_c + y_s), (int16_t)(cy + x_s - y_c) },
+            { (int16_t)(cx + x_c - y_s), (int16_t)(cy + x_s + y_c) },
+            { (int16_t)(cx - x_c - y_s), (int16_t)(cy - x_s + y_c) }
+        };
+        vdp1_cmdt_distorted_sprite_set(cmd);
+        vdp1_cmdt_vtx_set(cmd, vtx);
+    }
+    vdp1_cmdt_draw_mode_set(cmd, dm);
+    vdp1_cmdt_char_base_set(cmd, slot_addr);
+    vdp1_cmdt_char_size_set(cmd, tw, h);
+    vdp1_cmdt_char_flip_t cf = VDP1_CMDT_CHAR_FLIP_NONE;
+    if (flip & 1u) cf = (vdp1_cmdt_char_flip_t)(cf | VDP1_CMDT_CHAR_FLIP_H);
+    if (flip & 2u) cf = (vdp1_cmdt_char_flip_t)(cf | VDP1_CMDT_CHAR_FLIP_V);
+    vdp1_cmdt_char_flip_set(cmd, cf);
+    vdp1_cmdt_jump_next(cmd);
+    sat_vdp1_count++;
+    return 1;
+}
+
+void console_hw_end_sprites(void) {
+    if (!sat_vdp1_ready || sat_m7_active) return;
+    if (sat_vdp1_count == 0 && !sat_vdp1_had_sprites) return;
+    vdp1_cmdt_t *c0 = &sat_vdp1_cmdts[0];
+    vdp1_cmdt_t *c1 = &sat_vdp1_cmdts[1];
+    memset(c0, 0, sizeof(*c0));
+    memset(c1, 0, sizeof(*c1));
+    vdp1_cmdt_system_clip_coord_set(c0);
+    vdp1_cmdt_vtx_system_clip_coord_set(c0, (int16_vec2_t){ 320, 240 });
+    vdp1_cmdt_jump_next(c0);
+    vdp1_cmdt_local_coord_set(c1);
+    vdp1_cmdt_vtx_local_coord_set(c1, (int16_vec2_t){ 0, 0 });
+    vdp1_cmdt_jump_next(c1);
+    uint16_t end_idx = (uint16_t)(2u + sat_vdp1_count);
+    memset(&sat_vdp1_cmdts[end_idx], 0, sizeof(vdp1_cmdt_t));
+    vdp1_cmdt_end_set(&sat_vdp1_cmdts[end_idx]);
+    vdp1_sync_cmdt_put(sat_vdp1_cmdts, (uint16_t)(end_idx + 1u), 0u);
+    vdp1_sync_render();
+    vdp1_sync();
+    sat_vdp1_had_sprites = (sat_vdp1_count > 0);
+}
+
+static uint8_t sat_m7_hw_ready;
+static const void *sat_m7_floor_ptr;
+static const void *sat_m7_sky_ptr;
+static int16_t sat_m7_last_sky_scroll = -32767;
+static int16_t sat_m7_last_horizon = -1;
+static uint16_t sat_m7_nbg_pal[256];
+static uint16_t sat_m7_nbg_pal_count = 1;
+static uint16_t sat_m7_rbg_pal[256];
+static uint16_t sat_m7_rbg_pal_count = 1;
+/* Fast direct 15-bit->8-bit index cache for NBG0 overlay (32 KiB? Too big; small hash table!). */
+#define SAT_PAL_HASH_SZ 1024u
+static uint16_t sat_nbg_hash_key[SAT_PAL_HASH_SZ];
+static uint8_t  sat_nbg_hash_val[SAT_PAL_HASH_SZ];
+static uint16_t sat_rbg_hash_key[SAT_PAL_HASH_SZ];
+static uint8_t  sat_rbg_hash_val[SAT_PAL_HASH_SZ];
+
+static inline uint16_t sat_rgba5551_to_rgb1555(uint16_t p) {
+    unsigned r = p >> 11, g = (p >> 6) & 31u, b = (p >> 1) & 31u;
+    return (uint16_t)(0x8000u | (b << 10) | (g << 5) | r);
+}
+
+static uint8_t sat_pal_lookup(uint16_t rgb1555, uint16_t *pal, uint16_t *count,
+                              uint16_t *hkey, uint8_t *hval, uint16_t max_entries) {
+    uint32_t h = ((uint32_t)(rgb1555 * 2654435761u)) >> 22;
+    for (uint32_t probe = 0; probe < 8; probe++) {
+        uint32_t slot = (h + probe) & (SAT_PAL_HASH_SZ - 1u);
+        if (hval[slot] && hkey[slot] == rgb1555) return hval[slot];
+        if (!hval[slot]) {
+            if (*count < max_entries) {
+                uint8_t idx = (uint8_t)(*count)++;
+                pal[idx] = rgb1555;
+                hkey[slot] = rgb1555;
+                hval[slot] = idx;
+                return idx;
+            }
+            break;
+        }
+    }
+    /* Nearest-color fallback when > max_entries unique colors. */
+    uint8_t best = 1;
+    int best_d = 0x7fffffff;
+    int r0 = rgb1555 & 31, g0 = (rgb1555 >> 5) & 31, b0 = (rgb1555 >> 10) & 31;
+    for (uint16_t i = 1; i < *count; i++) {
+        uint16_t c = pal[i];
+        int dr = (c & 31) - r0, dg = ((c >> 5) & 31) - g0, db = ((c >> 10) & 31) - b0;
+        int d = dr * dr + dg * dg + db * db;
+        if (d < best_d) { best_d = d; best = (uint8_t)i; if (d == 0) break; }
+    }
+    return best;
+}
+
+static void sat_m7_hw_setup(void) {
+    if (sat_m7_hw_ready) return;
+    sat_m7_hw_ready = 1;
+    sat_m7_floor_ptr = NULL;
+    sat_m7_sky_ptr = NULL;
+    sat_m7_last_sky_scroll = -32767;
+    sat_m7_last_horizon = -1;
+
+    vdp2_cram_mode_set(1); /* 2048 RGB1555 colors: bank 0 = RBG0, bank 1 = NBG0 */
+    vdp2_scrn_back_color_set(VDP2_VRAM_ADDR(3, 0x1FFFE), RGB1555(1, 3, 19, 6));
+
+    vdp2_vram_ctl_t vctl = {
+        .coeff_table = VDP2_VRAM_CTL_COEFF_TABLE_VRAM,
+        .vram_mode   = VDP2_VRAM_CTL_MODE_NO_PART_BANK_A | VDP2_VRAM_CTL_MODE_PART_BANK_B
+    };
+    vdp2_vram_control_set(&vctl);
+
+    vdp2_vram_usage_t usage = {
+        .a0 = VDP2_VRAM_USAGE_TYPE_CPD_BPD,
+        .a1 = VDP2_VRAM_USAGE_TYPE_CPD_BPD,
+        .b0 = VDP2_VRAM_USAGE_TYPE_NONE,
+        .b1 = VDP2_VRAM_USAGE_TYPE_COEFF_TBL
+    };
+    vdp2_vram_usage_set(&usage);
+
+    vdp2_vram_cycp_t cycles = {0};
+    cycles.pt[0].raw = 0xFFFFFFFFu;
+    cycles.pt[1].raw = 0xFFFFFFFFu;
+    cycles.pt[2].t0 = VDP2_VRAM_CYCP_CHPNDR_NBG0;
+    cycles.pt[2].t1 = VDP2_VRAM_CYCP_CHPNDR_NBG0;
+    cycles.pt[2].t2 = VDP2_VRAM_CYCP_NO_ACCESS;
+    cycles.pt[2].t3 = VDP2_VRAM_CYCP_NO_ACCESS;
+    cycles.pt[2].t4 = VDP2_VRAM_CYCP_NO_ACCESS;
+    cycles.pt[2].t5 = VDP2_VRAM_CYCP_NO_ACCESS;
+    cycles.pt[2].t6 = VDP2_VRAM_CYCP_NO_ACCESS;
+    cycles.pt[2].t7 = VDP2_VRAM_CYCP_NO_ACCESS;
+    cycles.pt[3].raw = 0xFFFFFFFFu;
+    vdp2_vram_cycp_set(&cycles);
+
+    /* NBG0: 512x256 8bpp paletted overlay in Bank B0, CRAM bank 1 */
+    vdp2_scrn_bitmap_format_t nbg_fmt = {
+        .scroll_screen = VDP2_SCRN_NBG0,
+        .ccc           = VDP2_SCRN_CCC_PALETTE_256,
+        .bitmap_size   = VDP2_SCRN_BITMAP_SIZE_512X256,
+        .palette_base  = VDP2_CRAM_MODE_1_OFFSET(1, 0, 0),
+        .bitmap_base   = VDP2_VRAM_ADDR(2, 0)
+    };
+    vdp2_scrn_bitmap_format_set(&nbg_fmt);
+
+    /* RBG0: 512x512 8bpp paletted Mode 7 floor in Banks A0+A1, CRAM bank 0 */
+    vdp2_scrn_bitmap_format_t rbg_fmt = {
+        .scroll_screen = VDP2_SCRN_RBG0_PA,
+        .ccc           = VDP2_SCRN_CCC_PALETTE_256,
+        .bitmap_size   = VDP2_SCRN_BITMAP_SIZE_512X512,
+        .palette_base  = VDP2_CRAM_MODE_1_OFFSET(0, 0, 0),
+        .bitmap_base   = VDP2_VRAM_ADDR(0, 0)
+    };
+    vdp2_scrn_bitmap_format_set(&rbg_fmt);
+
+    /* Reset NBG0 palette: 0=transparent, 255=white HUD text */
+    memset(sat_m7_nbg_pal, 0, sizeof(sat_m7_nbg_pal));
+    memset(sat_nbg_hash_key, 0, sizeof(sat_nbg_hash_key));
+    memset(sat_nbg_hash_val, 0, sizeof(sat_nbg_hash_val));
+    sat_m7_nbg_pal[255] = 0xFFFFu;
+    sat_m7_nbg_pal_count = 1;
+    volatile uint16_t *ncram = (volatile uint16_t *)VDP2_CRAM_MODE_1_OFFSET(1, 0, 0);
+    for (unsigned i = 0; i < 256; i++) ncram[i] = sat_m7_nbg_pal[i];
+
+    /* Clear NBG0 overlay VRAM (Bank B0) */
+    volatile uint32_t *nbg32 = (volatile uint32_t *)VDP2_VRAM_ADDR(2, 0);
+    for (unsigned i = 0; i < 240u * 128u; i++) nbg32[i] = 0;
+
+    vdp2_scrn_priority_set(VDP2_SCRN_RBG0, 4);
+    vdp2_scrn_priority_set(VDP2_SCRN_NBG0, 7);
+    /* Use DISPTP bits (0x0011) so palette index 0 is transparent instead of opaque CRAM[0]. */
+    vdp2_scrn_display_set(VDP2_SCRN_DISPTP_NBG0 | VDP2_SCRN_DISPTP_RBG0);
+    vdp2_sync(); vdp2_sync_wait();
+}
+
+static void sat_m7_upload_floor(const ConsoleImage *floor_img) {
+    if (!floor_img || !floor_img->pixels || sat_m7_floor_ptr == floor_img->pixels) return;
+    sat_m7_floor_ptr = floor_img->pixels;
+    memset(sat_m7_rbg_pal, 0, sizeof(sat_m7_rbg_pal));
+    memset(sat_rbg_hash_key, 0, sizeof(sat_rbg_hash_key));
+    memset(sat_rbg_hash_val, 0, sizeof(sat_rbg_hash_val));
+    sat_m7_rbg_pal[0] = (uint16_t)(0x8000u | (6u << 10) | (19u << 5) | 3u); /* grass out-of-bounds */
+    sat_m7_rbg_pal_count = 1;
+
+    uint8_t *vram = (uint8_t *)VDP2_VRAM_ADDR(0, 0);
+    unsigned fw = floor_img->width;
+    unsigned fh = floor_img->height;
+    if (fw > 512) fw = 512;
+    if (fh > 512) fh = 512;
+    for (unsigned y = 0; y < 512; y++) {
+        uint32_t *dst32 = (uint32_t *)(vram + y * 512u);
+        if (y >= fh) {
+            for (unsigned x = 0; x < 128; x++) dst32[x] = 0;
+            continue;
+        }
+        const uint16_t *src = floor_img->pixels + y * floor_img->width;
+        for (unsigned x = 0; x < 512; x += 4) {
+            uint32_t pack = 0;
+            for (unsigned k = 0; k < 4; k++) {
+                uint8_t idx = 0;
+                if (x + k < fw) {
+                    uint16_t sp = src[x + k];
+                    if (sp & 1u) {
+                        uint16_t rgb = sat_rgba5551_to_rgb1555(sp);
+                        idx = sat_pal_lookup(rgb, sat_m7_rbg_pal, &sat_m7_rbg_pal_count,
+                                             sat_rbg_hash_key, sat_rbg_hash_val, 255);
+                    }
+                }
+                pack = (pack << 8) | idx;
+            }
+            dst32[x >> 2] = pack;
+        }
+    }
+    volatile uint16_t *rcram = (volatile uint16_t *)VDP2_CRAM_MODE_1_OFFSET(0, 0, 0);
+    for (unsigned i = 0; i < 256; i++) rcram[i] = sat_m7_rbg_pal[i];
+}
+
+static void sat_m7_sync_nbg_pal(void) {
+    volatile uint16_t *ncram = (volatile uint16_t *)VDP2_CRAM_MODE_1_OFFSET(1, 0, 0);
+    for (uint16_t i = 0; i < 256; i++) ncram[i] = sat_m7_nbg_pal[i];
+}
+
+/* Cached 320x240 8bpp overlay buffer in High Work RAM so sky/sprites/text never
+ * stall on uncached VDP2 VRAM and burst-copy cleanly to Bank B0 during VBlank (zero tearing). */
+static uint8_t sat_m7_fb[320u * 240u] __attribute__((aligned(4)));
+
+static void sat_m7_draw_sky(const ConsoleImage *sky_img, int horizon, int sky_scroll) {
+    uint16_t prev_count = sat_m7_nbg_pal_count;
+    if (sky_img && sky_img->pixels && sky_img->width > 0 && sky_img->height > 0) {
+        int sw = (int)sky_img->width;
+        int sh = (int)sky_img->height;
+        int base_tx = sky_scroll % sw;
+        if (base_tx < 0) base_tx += sw;
+        uint16_t last_sp = 0;
+        uint8_t last_idx = 0;
+        for (int sy = 0; sy < horizon; sy++) {
+            int ry = (sy * sh) / horizon;
+            if (ry >= sh) ry = sh - 1;
+            const uint16_t *srow = sky_img->pixels + (uint32_t)ry * (uint32_t)sw;
+            uint8_t *drow = sat_m7_fb + (uint32_t)sy * 320u;
+            for (int sx = 0; sx < 320; sx++) {
+                int tx = base_tx + sx;
+                if (tx >= sw) tx -= sw;
+                uint16_t sp = srow[tx];
+                if (sp != last_sp) {
+                    last_sp = sp;
+                    last_idx = sat_pal_lookup(sat_rgba5551_to_rgb1555(sp),
+                                              sat_m7_nbg_pal, &sat_m7_nbg_pal_count,
+                                              sat_nbg_hash_key, sat_nbg_hash_val, 254);
+                }
+                drow[sx] = last_idx;
+            }
+        }
+    } else {
+        uint8_t sky_idx = sat_pal_lookup((uint16_t)(0x8000u | (31u << 10) | (24u << 5) | 16u),
+                                         sat_m7_nbg_pal, &sat_m7_nbg_pal_count,
+                                         sat_nbg_hash_key, sat_nbg_hash_val, 254);
+        memset(sat_m7_fb, sky_idx, (size_t)horizon * 320u);
+    }
+    if (sat_m7_nbg_pal_count != prev_count) sat_m7_sync_nbg_pal();
+    sat_m7_sky_ptr = sky_img ? sky_img->pixels : NULL;
+    sat_m7_last_sky_scroll = (int16_t)sky_scroll;
+    sat_m7_last_horizon = (int16_t)horizon;
+}
+
+void maco_saturn_set_video_mode(int16_t mode) {
+    if (mode == 7) {
+        sat_m7_active = 1;
+        sat_m7_hw_setup();
+    } else if (sat_m7_active) {
+        sat_m7_active = 0;
+        sat_m7_hw_ready = 0;
+        console_video_init();
+    }
+}
+
+uint8_t maco_saturn_mode7_is_active(void) { return sat_m7_active; }
+
+/* Update VDP2 RBG0 hardware rotation parameters + KAST coefficient table for this frame,
+ * and prepare NBG0 overlay (sky + transparent ground) with minimal SH-2 writes. */
+void maco_saturn_mode7_render(const ConsoleImage *floor_img, const ConsoleImage *sky_img,
+                              int16_t cam_x, int16_t cam_y, int16_t cam_a,
+                              int16_t zoom, int16_t sky_scroll, int16_t horizon_y) {
+    if (!sat_m7_active) return;
+    sat_m7_hw_setup();
+    sat_m7_upload_floor(floor_img);
+
+    int horizon = horizon_y > 0 ? (int)horizon_y : 84;
+    if (horizon < 16) horizon = 16;
+    if (horizon > 224) horizon = 224;
+
+    /* Clear cached NBG0 ground area (0x00 = transparent so hardware RBG0 shows through). */
+    memset(sat_m7_fb + (size_t)horizon * 320u, 0, (size_t)(240 - horizon) * 320u);
+    sat_m7_draw_sky(sky_img, horizon, (int)sky_scroll);
+
+    /* Write per-scanline KAST coefficient table in Bank B1 (0x25E60100) using Q16.16 integer math. */
+    int32_t scale_pct = zoom > 0 ? (int32_t)zoom : 100;
+    if (scale_pct < 30) scale_pct = 30;
+    if (scale_pct > 400) scale_pct = 400;
+    /* proj / 64 in Q16.16 = (4200 * 100 * 1024) / scale_pct */
+    int32_t proj_k_q16 = (4200 * 100 * 1024) / scale_pct;
+    volatile uint32_t *kast = (volatile uint32_t *)VDP2_VRAM_ADDR(3, 0x0100);
+    for (int y = 0; y < 240; y++) {
+        if (y < horizon) {
+            kast[y] = 0x80000000u; /* transparent above horizon */
+        } else {
+            int32_t dy = y - (horizon - 1);
+            int32_t k = proj_k_q16 / dy;
+            if (k > 0x007F0000) k = 0x007F0000;
+            kast[y] = (uint32_t)k & 0x00FFFFFFu;
+        }
+    }
+
+    /* Populate VDP2 RBG0 Rotation Parameter Table A in Bank B1 (0x25E60000).
+     * m_scale = 64 / 160 = 2 / 5; cs, sn in Q12 -> Q16.16 = (val * 2 * 16) / 5. */
+    int32_t cs_q12 = sat_cos_q12(cam_a);
+    int32_t sn_q12 = sat_sin_q12(cam_a);
+    vdp2_scrn_rp_table_t *rp = (vdp2_scrn_rp_table_t *)VDP2_VRAM_ADDR(3, 0x0000);
+    memset(rp, 0, sizeof(*rp));
+    rp->xst = 0;
+    rp->yst = (uint32_t)(160u << 16);
+    rp->zst = 0;
+    rp->delta_xst = 0;
+    rp->delta_yst = 0;
+    rp->delta_x = (uint32_t)(1u << 16);
+    rp->delta_y = 0;
+    rp->matrix.param.a = (uint32_t)((-sn_q12 * 32) / 5);
+    rp->matrix.param.b = (uint32_t)(( cs_q12 * 32) / 5);
+    rp->matrix.param.c = 0;
+    rp->matrix.param.d = (uint32_t)(( cs_q12 * 32) / 5);
+    rp->matrix.param.e = (uint32_t)(( sn_q12 * 32) / 5);
+    rp->matrix.param.f = 0;
+    rp->px = 160;
+    rp->py = 0;
+    rp->pz = 0;
+    /* Cancel VDP2's +Px term so screen center (sx=160) samples exactly (cam_x, cam_y). */
+    rp->cx = 160;
+    rp->cy = 0;
+    rp->cz = 0;
+    rp->mx = (uint32_t)(int32_t)((int32_t)cam_x << 16);
+    rp->my = (uint32_t)(int32_t)((int32_t)cam_y << 16);
+    rp->kx = (uint32_t)(1u << 16);
+    rp->ky = (uint32_t)(1u << 16);
+    /* First pass raw VRAM address so Yaul sets KTAOF = (0x25E60100 >> 18) & 7 = 1 (VRAM B). */
+    rp->kast = VDP2_VRAM_ADDR(3, 0x0100);
+    rp->delta_kast = 1u << 16; /* 1 coefficient entry (2 words / 4 bytes) per scanline */
+    rp->delta_kax = 0;
+
+    static const vdp2_scrn_rotation_params_t rparams = {
+        .rp_mode = VDP2_SCRN_RP_MODE_0,
+        .rsop_type = VDP2_SCRN_RSOP_TYPE_TRANSPARENT,
+        .coeff_params = {
+            .usage = VDP2_SCRN_COEFF_USAGE_KX_KY,
+            .word_size = VDP2_SCRN_COEFF_WORD_SIZE_2,
+            .xst_read_enable = 0,
+            .yst_read_enable = 0,
+            .kast_read_enable = 0,
+            .lncl_enable = 0,
+            .enable = 1
+        },
+        .rp_table = NULL,
+        .rp_table_base = VDP2_VRAM_ADDR(3, 0x0000)
+    };
+    vdp2_scrn_rotation_params_t rp_cfg = rparams;
+    rp_cfg.rp_table = rp;
+    vdp2_scrn_rotation_rp_mode_set(&rp_cfg);
+    vdp2_scrn_rotation_sop_set(&rp_cfg);
+    vdp2_scrn_rotation_rp_table_set(&rp_cfg);
+    vdp2_scrn_rotation_coeff_params_set(&rp_cfg);
+    vdp2_scrn_rotation_coeff_table_set(&rp_cfg);
+    vdp2_scrn_rotation_rp_read_set(&rp_cfg);
+    /* Write hardware KAST entry index within VRAM B (0x20100 / 4 = 0x8040). */
+    rp->kast = ((0x020100u >> 2) << 16);
+}
+
+/* Pre-quantize unrotated/scaled Mode 7 overlay sprites? Fast per-frame draw with
+ * skip-zero early-out and last-pixel cache to avoid redundant hash lookups on solid runs. */
+void maco_saturn_mode7_sprite(const ConsoleImage *img, int16_t cx, int16_t cy,
+                              uint8_t flip, int16_t scale_x, int16_t scale_y,
+                              int16_t angle_deg, uint8_t alpha) {
+    if (!sat_m7_active || !img || !img->pixels || !img->width || !img->height || alpha == 0) return;
+    int sxp = scale_x ? (int)scale_x : 100;
+    int syp = scale_y ? (int)scale_y : 100;
+    if (sxp < 0) { flip ^= 1u; sxp = -sxp; }
+    if (syp < 0) { flip ^= 2u; syp = -syp; }
+    int32_t dw = ((int32_t)img->width * sxp + 50) / 100;
+    int32_t dh = ((int32_t)img->height * syp + 50) / 100;
+    if (dw <= 0 || dh <= 0) return;
+
+    uint8_t *nbg = sat_m7_fb;
+    uint16_t prev_count = sat_m7_nbg_pal_count;
+    uint8_t dither = (alpha < 200u);
+    uint16_t last_sp = 0;
+    uint8_t last_idx = 0;
+
+    if (angle_deg == 0) {
+        int32_t x0 = (int32_t)cx - (dw >> 1);
+        int32_t y0 = (int32_t)cy - (dh >> 1);
+        int32_t cx0 = x0 < 0 ? 0 : x0;
+        int32_t cy0 = y0 < 0 ? 0 : y0;
+        int32_t cx1 = (x0 + dw > 320) ? 320 : (x0 + dw);
+        int32_t cy1 = (y0 + dh > 240) ? 240 : (y0 + dh);
+        if (cx0 >= cx1 || cy0 >= cy1) return;
+        uint32_t du = ((uint32_t)img->width << 16) / (uint32_t)dw;
+        uint32_t dv = ((uint32_t)img->height << 16) / (uint32_t)dh;
+        uint32_t v = (uint32_t)(cy0 - y0) * dv;
+        for (int32_t y = cy0; y < cy1; y++, v += dv) {
+            uint32_t sy = v >> 16;
+            if (sy >= img->height) sy = img->height - 1;
+            if (flip & 2u) sy = img->height - 1 - sy;
+            const uint16_t *srow = img->pixels + sy * img->width;
+            uint8_t *drow = nbg + (uint32_t)y * 320u;
+            uint32_t u = (uint32_t)(cx0 - x0) * du;
+            for (int32_t x = cx0; x < cx1; x++, u += du) {
+                if (dither && ((x ^ y) & 1)) continue;
+                uint32_t sx = u >> 16;
+                if (sx >= img->width) sx = img->width - 1;
+                if (flip & 1u) sx = img->width - 1 - sx;
+                uint16_t sp = srow[sx];
+                if (sp & 1u) {
+                    if (sp != last_sp) {
+                        last_sp = sp;
+                        last_idx = sat_pal_lookup(sat_rgba5551_to_rgb1555(sp),
+                                                  sat_m7_nbg_pal, &sat_m7_nbg_pal_count,
+                                                  sat_nbg_hash_key, sat_nbg_hash_val, 254);
+                    }
+                    drow[x] = last_idx;
+                }
+            }
+        }
+    } else {
+        int32_t cs = sat_cos_q12(angle_deg);
+        int32_t sn = sat_sin_q12(angle_deg);
+        int32_t half_ext = (dw > dh ? dw : dh);
+        int32_t x0 = (int32_t)cx - half_ext; if (x0 < 0) x0 = 0;
+        int32_t y0 = (int32_t)cy - half_ext; if (y0 < 0) y0 = 0;
+        int32_t x1 = (int32_t)cx + half_ext; if (x1 > 320) x1 = 320;
+        int32_t y1 = (int32_t)cy + half_ext; if (y1 > 240) y1 = 240;
+        /* Fixed-point Q16.16 inverse step: (img_dim * 100 / scale_pct) * cs / 4096. */
+        int32_t inv_x_q4 = ((int32_t)img->width << 16) / dw;
+        int32_t inv_y_q4 = ((int32_t)img->height << 16) / dh;
+        int32_t dux = (cs * inv_x_q4) >> 12;
+        int32_t dvx = (-sn * inv_y_q4) >> 12;
+        int32_t duy = (sn * inv_x_q4) >> 12;
+        int32_t dvy = (cs * inv_y_q4) >> 12;
+        int32_t dx0 = x0 - cx, dy0 = y0 - cy;
+        int32_t u_row = (int32_t)(img->width << 15) + dx0 * dux + dy0 * duy;
+        int32_t v_row = (int32_t)(img->height << 15) + dx0 * dvx + dy0 * dvy;
+        for (int32_t y = y0; y < y1; y++, u_row += duy, v_row += dvy) {
+            int32_t u = u_row, v = v_row;
+            uint8_t *drow = nbg + (uint32_t)y * 320u;
+            for (int32_t x = x0; x < x1; x++, u += dux, v += dvx) {
+                if (dither && ((x ^ y) & 1)) continue;
+                uint32_t sx = (uint32_t)(u >> 16);
+                uint32_t sy = (uint32_t)(v >> 16);
+                if (sx < img->width && sy < img->height) {
+                    uint16_t sp = img->pixels[sy * img->width + sx];
+                    if (sp & 1u) {
+                        if (sp != last_sp) {
+                            last_sp = sp;
+                            last_idx = sat_pal_lookup(sat_rgba5551_to_rgb1555(sp),
+                                                      sat_m7_nbg_pal, &sat_m7_nbg_pal_count,
+                                                      sat_nbg_hash_key, sat_nbg_hash_val, 254);
+                        }
+                        drow[x] = last_idx;
+                    }
+                }
+            }
+        }
+    }
+    if (sat_m7_nbg_pal_count != prev_count) sat_m7_sync_nbg_pal();
+}
+
 void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
     (void)color;
     if (!s || y <= -8 || y >= 240) return;
+    if (sat_m7_active) {
+        while (*s && x + 8 <= 320) {
+            const unsigned char* glyph = console_font[(unsigned char)*s++ & 127];
+            if (x >= 0) {
+                uint8_t *dst = sat_m7_fb + (uint32_t)y * 320u + (uint16_t)x;
+                for (unsigned row = 0; row < 8; row++, dst += 320) {
+                    uint8_t bits = glyph[row];
+                    if (!bits || y + (int)row < 0 || y + (int)row >= 240) continue;
+                    if (bits & 0x80u) dst[0] = 255;
+                    if (bits & 0x40u) dst[1] = 255;
+                    if (bits & 0x20u) dst[2] = 255;
+                    if (bits & 0x10u) dst[3] = 255;
+                    if (bits & 0x08u) dst[4] = 255;
+                    if (bits & 0x04u) dst[5] = 255;
+                    if (bits & 0x02u) dst[6] = 255;
+                    if (bits & 0x01u) dst[7] = 255;
+                }
+            }
+            x += 8;
+        }
+        return;
+    }
     if (!buf_prepared) saturn_prepare_buffer(NULL);
     {
         uint16_t *vram = saturn_vram_buf(drawing);
@@ -235,18 +902,36 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
 }
 
 void console_video_present(void) {
+    if (sat_m7_active) {
+        vdp2_sync(); vdp2_sync_wait();
+        /* Burst-copy cached 320x240 8bpp overlay into NBG0 Bank B0 right at VBlank (zero tear). */
+        uint8_t *vram = (uint8_t *)VDP2_VRAM_ADDR(2, 0);
+        const uint32_t *src = (const uint32_t *)sat_m7_fb;
+        for (unsigned y = 0; y < 240u; y++) {
+            uint32_t *dst = (uint32_t *)(vram + y * 512u);
+            for (unsigned x = 0; x < 80u; x += 4u) {
+                dst[x + 0] = src[0];
+                dst[x + 1] = src[1];
+                dst[x + 2] = src[2];
+                dst[x + 3] = src[3];
+                src += 4u;
+            }
+        }
+        return;
+    }
     if (!buf_prepared) saturn_prepare_buffer(NULL);
     format.bitmap_base = VDP2_VRAM_ADDR(drawing ? 2 : 0, 0);
     vdp2_scrn_bitmap_format_set(&format);
     vdp2_sync(); vdp2_sync_wait();
 }
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_player(uint8_t player) {
     smpc_peripheral_digital_t pad;
-    uint8_t keys = 0;
-    smpc_peripheral_process();
-    const smpc_peripheral_port_t* port = smpc_peripheral_raw_port(1);
+    uint16_t keys = 0;
+    if (player >= 2u) return 0;
+    if (player == 0u) smpc_peripheral_process();
+    const smpc_peripheral_port_t* port = smpc_peripheral_raw_port((uint8_t)(player + 1u));
     if (!port->peripheral) return 0;
-    smpc_peripheral_digital_port(1, &pad);
+    smpc_peripheral_digital_port((uint8_t)(player + 1u), &pad);
     if (!pad.connected) return 0;
     if (pad.pressed.button.left) keys |= 1u << HAL_KEY_LEFT;
     if (pad.pressed.button.right) keys |= 1u << HAL_KEY_RIGHT;
@@ -255,8 +940,15 @@ uint8_t console_input_poll(void) {
     if (pad.pressed.button.a) keys |= 1u << HAL_KEY_FIRE;
     if (pad.pressed.button.b) keys |= 1u << HAL_KEY_ESC;
     if (pad.pressed.button.start) keys |= 1u << HAL_KEY_ENTER;
+    if (pad.pressed.button.z || pad.pressed.button.c) keys |= 1u << HAL_KEY_SELECT;
+    if (pad.pressed.button.x) keys |= 1u << HAL_KEY_X;
+    if (pad.pressed.button.y) keys |= 1u << HAL_KEY_Y;
+    if (pad.pressed.button.l) keys |= 1u << HAL_KEY_L;
+    if (pad.pressed.button.r) keys |= 1u << HAL_KEY_R;
     return keys;
 }
+uint16_t console_input_poll_ex(void) { return console_input_poll_player(0); }
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 uint16_t console_clock(void) { return vblanks; }
 uint16_t console_clock_hz(void) { return vdp2_tvmd_tv_standard_get() == VDP2_TVMD_TV_STANDARD_PAL ? 50 : 60; }
 

@@ -1,0 +1,132 @@
+// Mars Lab: Sector 01 - Asset declarations (45 sprites, 8 SFX, 1 ambient music track)
+
+#define BG_CORRIDOR     1
+#define SPR_W_METAL     2   // 2..5
+#define SPR_W_HAZARD    6   // 6..9
+#define SPR_W_BIOLAB    10  // 10..13
+#define SPR_W_GOLD      14  // 14..17
+#define SPR_D_EXIT      18  // 18..19
+#define SPR_D_GOLD      20  // 20..21
+#define SPR_GUARD       22
+#define SPR_GUARD_FIRE  23
+#define SPR_TROOPER     24
+#define SPR_TROOPER_F   25
+#define SPR_ALIEN       26
+#define SPR_ALIEN_FIRE  27
+#define SPR_CORPSE      28
+#define SPR_GOLD        29
+#define SPR_AMMO        30
+#define SPR_MED         31
+#define SPR_KEY         32
+#define SPR_TANK        33
+#define SPR_LAMP        34
+#define SPR_CRATE       35
+#define SPR_WEAP_IDLE   36
+#define SPR_WEAP_FIRE   37
+#define SPR_HUD         38
+#define SPR_TITLE       39
+#define SPR_DOT_W       40
+#define SPR_DOT_G       41
+#define SPR_DOT_R       42
+#define SPR_DOT_GRN     43
+#define SPR_FX_RED      44
+#define SPR_FX_CYAN     45
+
+#define SFX_LASER       1
+#define SFX_HIT         2
+#define SFX_DOWN        3
+#define SFX_GOLD        4
+#define SFX_ITEM        5
+#define SFX_KEY         6
+#define SFX_HURT        7
+#define SFX_WIN         8
+#define MUSIC_AMBIENT   1
+
+#if MACONDO_SNES
+ASSET sprite 1  "assets/bg_corridor_snes.bmp";
+#else
+ASSET sprite 1  "assets/bg_corridor.bmp";
+#endif
+ASSET sprite 2  "assets/wall_metal_0.bmp";
+ASSET sprite 3  "assets/wall_metal_1.bmp";
+ASSET sprite 4  "assets/wall_metal_2.bmp";
+ASSET sprite 5  "assets/wall_metal_3.bmp";
+ASSET sprite 6  "assets/wall_hazard_0.bmp";
+ASSET sprite 7  "assets/wall_hazard_1.bmp";
+ASSET sprite 8  "assets/wall_hazard_2.bmp";
+ASSET sprite 9  "assets/wall_hazard_3.bmp";
+ASSET sprite 10 "assets/wall_biolab_0.bmp";
+ASSET sprite 11 "assets/wall_biolab_1.bmp";
+ASSET sprite 12 "assets/wall_biolab_2.bmp";
+ASSET sprite 13 "assets/wall_biolab_3.bmp";
+ASSET sprite 14 "assets/wall_gold_0.bmp";
+ASSET sprite 15 "assets/wall_gold_1.bmp";
+ASSET sprite 16 "assets/wall_gold_2.bmp";
+ASSET sprite 17 "assets/wall_gold_3.bmp";
+ASSET sprite 18 "assets/door_exit_0.bmp";
+ASSET sprite 19 "assets/door_exit_1.bmp";
+ASSET sprite 20 "assets/door_gold_0.bmp";
+ASSET sprite 21 "assets/door_gold_1.bmp";
+#if MACONDO_SNES
+ASSET sprite 22 "assets/snes/enemy_guard.bmp";
+ASSET sprite 23 "assets/snes/enemy_guard_fire.bmp";
+ASSET sprite 24 "assets/snes/enemy_trooper.bmp";
+ASSET sprite 25 "assets/snes/enemy_trooper_fire.bmp";
+ASSET sprite 26 "assets/snes/enemy_alien.bmp";
+ASSET sprite 27 "assets/snes/enemy_alien_fire.bmp";
+ASSET sprite 28 "assets/snes/enemy_down.bmp";
+ASSET sprite 29 "assets/snes/item_gold.bmp";
+ASSET sprite 30 "assets/snes/item_ammo.bmp";
+ASSET sprite 31 "assets/snes/item_med.bmp";
+ASSET sprite 32 "assets/snes/item_key.bmp";
+ASSET sprite 33 "assets/snes/decor_tank.bmp";
+ASSET sprite 34 "assets/snes/decor_lamp.bmp";
+ASSET sprite 35 "assets/snes/decor_crate.bmp";
+ASSET sprite 36 "assets/snes/weapon_idle.bmp";
+ASSET sprite 37 "assets/snes/weapon_fire.bmp";
+ASSET sprite 38 "assets/hud_bar.bmp";
+ASSET sprite 39 "assets/title_panel.bmp";
+ASSET sprite 40 "assets/snes/dot_white.bmp";
+ASSET sprite 41 "assets/snes/dot_gold.bmp";
+ASSET sprite 42 "assets/snes/dot_red.bmp";
+ASSET sprite 43 "assets/snes/dot_green.bmp";
+#else
+ASSET sprite 22 "assets/enemy_guard.bmp";
+ASSET sprite 23 "assets/enemy_guard_fire.bmp";
+ASSET sprite 24 "assets/enemy_trooper.bmp";
+ASSET sprite 25 "assets/enemy_trooper_fire.bmp";
+ASSET sprite 26 "assets/enemy_alien.bmp";
+ASSET sprite 27 "assets/enemy_alien_fire.bmp";
+ASSET sprite 28 "assets/enemy_down.bmp";
+ASSET sprite 29 "assets/item_gold.bmp";
+ASSET sprite 30 "assets/item_ammo.bmp";
+ASSET sprite 31 "assets/item_med.bmp";
+ASSET sprite 32 "assets/item_key.bmp";
+ASSET sprite 33 "assets/decor_tank.bmp";
+ASSET sprite 34 "assets/decor_lamp.bmp";
+ASSET sprite 35 "assets/decor_crate.bmp";
+ASSET sprite 36 "assets/weapon_idle.bmp";
+ASSET sprite 37 "assets/weapon_fire.bmp";
+ASSET sprite 38 "assets/hud_bar.bmp";
+ASSET sprite 39 "assets/title_panel.bmp";
+ASSET sprite 40 "assets/dot_white.bmp";
+ASSET sprite 41 "assets/dot_gold.bmp";
+ASSET sprite 42 "assets/dot_red.bmp";
+ASSET sprite 43 "assets/dot_green.bmp";
+#endif
+ASSET sprite 44 "assets/fx_red.bmp";
+ASSET sprite 45 "assets/fx_cyan.bmp";
+
+ASSET sound 1 "assets/sfx_laser.wav";
+ASSET sound 2 "assets/sfx_hit.wav";
+ASSET sound 3 "assets/sfx_down.wav";
+ASSET sound 4 "assets/sfx_gold.wav";
+ASSET sound 5 "assets/sfx_item.wav";
+ASSET sound 6 "assets/sfx_key.wav";
+ASSET sound 7 "assets/sfx_hurt.wav";
+ASSET sound 8 "assets/sfx_win.wav";
+#if MACONDO_SNES || MACONDO_SATURN
+ASSET music 1 "assets/music_ambient_snes.wav";
+#else
+ASSET music 1 "assets/music_ambient.wav";
+#endif

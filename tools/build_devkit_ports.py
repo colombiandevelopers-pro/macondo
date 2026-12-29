@@ -266,7 +266,7 @@ def build_3ds(config, port, source, pcode, output, run, error, prepare):
     run([
         str(cc), '-specs=3dsx.specs', *arch, '-Wl,-Map=' + str(build / 'macondo.map'), '-o', str(elf),
         *map(str, objects),
-        '-L' + str(libctru / 'lib'), '-lctru', '-lm',
+        '-L' + str(libctru / 'lib'), '-lcitro2d', '-lcitro3d', '-lctru', '-lm',
     ], config.root)
 
     from console_binary import validate_3dsx, validate_native_console_artifact

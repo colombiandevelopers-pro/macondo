@@ -71,6 +71,42 @@ static void c2p_init(void) {
     }
 }
 
+#ifdef MACONDO_AMIGA_CD32
+#define AKIKO_C2P (*(volatile uint32_t *)0x00B80038u)
+static void convert_screen(void) {
+    /* Hardware Akiko chunky-to-planar on CD32: 10 groups of 32 px per row.
+     * Note: all 8 reads must execute to reset Akiko's internal counter. */
+    const uint32_t *src32 = (const uint32_t *)(const void *)chunky;
+    uint32_t *prev32 = (uint32_t *)(void *)chunky_prev;
+    for (unsigned y = 0; y < AMI_H; y++) {
+        uint32_t *p0 = (uint32_t *)(void *)&screen_planes[0][y * AMI_PLANE_STRIDE_WORDS];
+        uint32_t *p1 = (uint32_t *)(void *)&screen_planes[1][y * AMI_PLANE_STRIDE_WORDS];
+        uint32_t *p2 = (uint32_t *)(void *)&screen_planes[2][y * AMI_PLANE_STRIDE_WORDS];
+        uint32_t *p3 = (uint32_t *)(void *)&screen_planes[3][y * AMI_PLANE_STRIDE_WORDS];
+        for (unsigned g = 0; g < AMI_PLANE_STRIDE_WORDS / 2u; g++) {
+            uint32_t c0 = src32[0], c1 = src32[1], c2 = src32[2], c3 = src32[3];
+            if (c0 != prev32[0] || c1 != prev32[1] || c2 != prev32[2] || c3 != prev32[3]) {
+                const uint8_t *s = (const uint8_t *)(const void *)src32;
+                for (unsigned k = 0; k < 16u; k += 2u) {
+                    uint8_t b0 = s[k], b1 = s[k + 1u];
+                    AKIKO_C2P = ((uint32_t)(b0 & 0x0Fu) << 24) |
+                                ((uint32_t)(b0 >> 4)     << 16) |
+                                ((uint32_t)(b1 & 0x0Fu) <<  8) |
+                                ((uint32_t)(b1 >> 4));
+                }
+                p0[g] = AKIKO_C2P;
+                p1[g] = AKIKO_C2P;
+                p2[g] = AKIKO_C2P;
+                p3[g] = AKIKO_C2P;
+                (void)AKIKO_C2P; (void)AKIKO_C2P; (void)AKIKO_C2P; (void)AKIKO_C2P;
+                prev32[0] = c0; prev32[1] = c1; prev32[2] = c2; prev32[3] = c3;
+            }
+            src32 += 4;
+            prev32 += 4;
+        }
+    }
+}
+#else
 static void convert_screen(void) {
     const uint32_t *src32 = (const uint32_t *)(const void *)chunky;
     uint32_t *prev32 = (uint32_t *)(void *)chunky_prev;
@@ -103,6 +139,7 @@ static void convert_screen(void) {
         }
     }
 }
+#endif
 
 void console_video_init(void) {
 #ifdef MACONDO_AMIGA_CD32_DEBUG
@@ -165,16 +202,39 @@ void console_video_init(void) {
 #ifdef MACONDO_AMIGA_CD32_DEBUG
     CUSTOM_REG(0x180) = 0x0FF0u; /* debug: yellow = copper list ready */
 #endif
-    /* Master DMA + bitplane DMA + copper DMA. */
-    DMACON = 0x8380u;
+    /* Master DMA + blitter DMA + bitplane DMA + copper DMA. */
+    DMACON = 0x83C0u;
 }
 
 void console_video_shutdown(void) {
     DMACON = 0x7FFFu;
 }
 
+#define DMACONR CUSTOM_REG(0x002)
+#define BLTCON0 CUSTOM_REG(0x040)
+#define BLTCON1 CUSTOM_REG(0x042)
+#define BLTAFWM CUSTOM_REG(0x044)
+#define BLTALWM CUSTOM_REG(0x046)
+#define BLTAPT  (*(volatile uint32_t *)(0x00DFF050u))
+#define BLTDPT  (*(volatile uint32_t *)(0x00DFF054u))
+#define BLTSIZE CUSTOM_REG(0x058)
+#define BLTAMOD CUSTOM_REG(0x064)
+#define BLTDMOD CUSTOM_REG(0x066)
+
 void console_video_begin(void) {
     use_palette();
+    /* Use real Amiga Blitter clear when chunky buffer resides in Chip RAM. */
+    if ((uint32_t)(uintptr_t)chunky < 0x00200000u && (DMACONR & 0x0040u)) {
+        while (DMACONR & 0x4000u) {} /* BBUSY */
+        BLTCON0 = 0x0100u;           /* DEST only, minterm 0 (clear) */
+        BLTCON1 = 0x0000u;
+        BLTDMOD = 0x0000u;
+        BLTDPT  = (uint32_t)(uintptr_t)chunky;
+        /* AMI_SCREEN_BYTES = 32000 bytes = 16000 words = 500 rows x 32 words. */
+        BLTSIZE = (uint16_t)(((AMI_SCREEN_BYTES / 64u) << 6) | 32u);
+        while (DMACONR & 0x4000u) {}
+        return;
+    }
     uint32_t *words = (uint32_t *)(void *)chunky;
     for (unsigned i = 0; i < AMI_SCREEN_BYTES / 32; i++) {
         words[0] = 0; words[1] = 0; words[2] = 0; words[3] = 0;
@@ -190,6 +250,34 @@ void console_video_map(const ConsoleImage *image, int16_t scroll) {
     int s = scroll;
     if (s < 0) s = 0;
     if (s > (int)image->width - AMI_W) s = (int)image->width - AMI_W;
+    /* Hardware Amiga Blitter A->D full-map copy when both buffers are in Chip RAM
+     * and the horizontal offset is word-aligned (multiple of 4 pixels = 2 bytes). */
+    if ((s & 3) == 0 && (int)AMI_VIEW_Y >= 0 &&
+        (int)AMI_VIEW_Y + AMI_H <= (int)image->height &&
+        (stride & 1u) == 0u &&
+        ((uint32_t)(uintptr_t)src & 1u) == 0u &&
+        (uint32_t)(uintptr_t)src < 0x00200000u &&
+        (uint32_t)(uintptr_t)chunky < 0x00200000u &&
+        (DMACONR & 0x0040u)) {
+        const uint8_t *sbase = src + (uint32_t)AMI_VIEW_Y * stride + (unsigned)(s >> 1);
+        while (DMACONR & 0x4000u) {}
+        BLTCON0 = 0x09F0u; /* USEA + USED, minterm D = A */
+        BLTCON1 = 0x0000u;
+        BLTAFWM = 0xFFFFu;
+        BLTALWM = 0xFFFFu;
+        /* AMI_ROW_BYTES = 160 B (80 words > 63-word BLTSIZE width limit): 2 passes of 40 words. */
+        BLTAMOD = (uint16_t)(stride - 80u);
+        BLTDMOD = 80u;
+        BLTAPT  = (uint32_t)(uintptr_t)sbase;
+        BLTDPT  = (uint32_t)(uintptr_t)chunky;
+        BLTSIZE = (uint16_t)((AMI_H << 6) | 40u);
+        while (DMACONR & 0x4000u) {}
+        BLTAPT  = (uint32_t)(uintptr_t)(sbase + 80u);
+        BLTDPT  = (uint32_t)(uintptr_t)(chunky + 80u);
+        BLTSIZE = (uint16_t)((AMI_H << 6) | 40u);
+        while (DMACONR & 0x4000u) {}
+        return;
+    }
     for (unsigned row = 0; row < AMI_H; row++) {
         int sy = (int)AMI_VIEW_Y + (int)row;
         uint8_t *dst = chunky + row * AMI_ROW_BYTES;
@@ -359,32 +447,37 @@ static uint8_t cd32_pad_buttons(void) {
 }
 #endif
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
 #ifdef MACONDO_AMIGA_CD32
     uint8_t pad = cd32_pad_buttons();
 #endif
     uint16_t joy = JOY1DAT;
     uint8_t pra = CIA_PRA;
     uint16_t potgor = POTGOR;
-    uint8_t keys = 0;
-    if (joy & 0x0002u) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    else if (joy & 0x0001u) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (joy & 0x0200u) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    else if (joy & 0x0100u) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (!(pra & 0x80u)) keys |= (uint8_t)(1u << HAL_KEY_FIRE); /* B / first fire */
-    if (!(potgor & 0x4000u)) keys |= (uint8_t)(1u << HAL_KEY_ENTER); /* A / START (2nd fire) */
-    if (!(pra & 0x40u)) keys |= (uint8_t)(1u << HAL_KEY_ESC); /* L2 / mouse left */
+    uint16_t keys = 0;
+    if (joy & 0x0002u) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    else if (joy & 0x0001u) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (joy & 0x0200u) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    else if (joy & 0x0100u) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (!(pra & 0x80u)) keys |= (uint16_t)(1u << HAL_KEY_FIRE); /* B / first fire */
+    if (!(potgor & 0x4000u)) keys |= (uint16_t)(1u << HAL_KEY_ENTER); /* A / START (2nd fire) */
+    if (!(pra & 0x40u)) keys |= (uint16_t)(1u << HAL_KEY_ESC); /* L2 / mouse left */
 #ifdef MACONDO_AMIGA_CD32
     /* While the pad is being clocked the fire/pot lines are not plain
      * buttons, so the pad bits are authoritative for buttons on CD32. */
-    keys &= (uint8_t)~((1u << HAL_KEY_FIRE) | (1u << HAL_KEY_ENTER) | (1u << HAL_KEY_ESC));
-    if (pad & 0x20u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);  /* Red    (RetroPad B) */
-    if (pad & 0x10u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);  /* Yellow (RetroPad Y) */
-    if (pad & 0x01u) keys |= (uint8_t)(1u << HAL_KEY_ENTER); /* Play   (RetroPad START) */
-    if (pad & 0x40u) keys |= (uint8_t)(1u << HAL_KEY_ESC);   /* Blue   (RetroPad A) */
+    keys &= (uint16_t)~((1u << HAL_KEY_FIRE) | (1u << HAL_KEY_ENTER) | (1u << HAL_KEY_ESC));
+    if (pad & 0x20u) keys |= (uint16_t)(1u << HAL_KEY_FIRE);  /* Red     */
+    if (pad & 0x10u) keys |= (uint16_t)(1u << HAL_KEY_FIRE | 1u << HAL_KEY_Y); /* Yellow */
+    if (pad & 0x08u) keys |= (uint16_t)(1u << HAL_KEY_X);     /* Green   */
+    if (pad & 0x04u) keys |= (uint16_t)(1u << HAL_KEY_L);     /* Reverse */
+    if (pad & 0x02u) keys |= (uint16_t)(1u << HAL_KEY_R);     /* Forward */
+    if (pad & 0x01u) keys |= (uint16_t)(1u << HAL_KEY_ENTER); /* Play    */
+    if (pad & 0x40u) keys |= (uint16_t)(1u << HAL_KEY_ESC);   /* Blue    */
 #endif
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

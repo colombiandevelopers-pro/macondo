@@ -183,16 +183,22 @@ def gba(config, source, pcode, output):
         + ('#define MACO_MAP_PATCHES 64\n' if translator.uses_map_overlay else '')
         + '#define MACO_HAS_HW_VIDEO_MODE 1\n'
         + '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        + '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        + '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
         + '#define MACO_HAS_HW_SPRITE_EX 1\n'
         + '#define MACO_HAS_HW_BLEND 1\n'
         + '#define MACO_HAS_HW_MOSAIC 1\n'
         + '#define MACO_HAS_HW_WINDOW 1\n'
+        + '#define MACO_HAS_HW_AUDIO_PAN 1\n'
         + '#define maco_set_video_mode maco_gba_set_video_mode\n'
         + '#define maco_set_layer_scroll maco_gba_set_layer_scroll\n'
+        + '#define maco_set_layer_affine maco_gba_set_layer_affine\n'
+        + '#define maco_set_hdma_effect maco_gba_set_hdma_effect\n'
         + '#define maco_draw_sprite_ex maco_gba_draw_sprite_ex\n'
         + '#define maco_set_blend maco_gba_set_blend\n'
         + '#define maco_set_mosaic maco_gba_set_mosaic\n'
         + '#define maco_set_window maco_gba_set_window\n'
+        + '#define maco_set_audio_pan maco_gba_set_audio_pan\n'
         + feature_defines(translator), encoding='ascii')
     (build / 'maco_assets.h').write_text(
         build_assets(program.assets, source, 'gba', SKY_DEFAULT, 80,
@@ -269,10 +275,18 @@ def snes(config, source, pcode, output):
         native_error = error
     if native_error is None:
         py(config, 'make_snes_native_level.py', build / 'game_rom_manifest.json', build / 'game_snes_level.h')
+        py(config, 'make_snes_superfx.py', build / 'game_snes_sfx.h')
         import re
-        sizes = re.findall(r'_tiles\[(\d+)\]', (build / 'game_snes_bg.h').read_text(encoding='ascii'))
-        if any(int(size) > 8192 for size in sizes):
-            raise BuildError('SNES native port: each background may use at most 256 unique 4bpp tiles (8 KiB)')
+        bg_header = (build / 'game_snes_bg.h').read_text(encoding='ascii')
+        for idx_s, size_s in re.findall(r'macondo_snes_background_(\d+)_tiles\[(\d+)\]', bg_header):
+            is_m7 = f'macondo_snes_background_{idx_s}_m7map[' in bg_header
+            limit = 16384 if is_m7 else 8192
+            if int(size_s) > limit:
+                label = '256 unique 8bpp Mode 7 tiles (16 KiB)' if is_m7 else '256 unique 4bpp tiles (8 KiB)'
+                raise BuildError(f'SNES native port: each background may use at most {label}')
+        superfx_env = os.environ.get('MACO_SNES_SUPERFX', '').strip() == '1'
+        superfx_src = 'MACO_USE_SUPERFX' in source.read_text(encoding='utf-8', errors='ignore') if source.exists() else False
+        use_superfx = 1 if (superfx_env or superfx_src) else 0
         (build / 'maco_game.c').write_text(code, encoding='ascii')
         snes_map_count = sum(1 for _ident, kind, _rel in translator.program.assets if kind == 4) if hasattr(translator, 'program') else 0
         if not snes_map_count:
@@ -294,6 +308,7 @@ def snes(config, source, pcode, output):
         (build / 'maco_config.h').write_text(
             '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_TILED_SPRITE_Y_OFFSET 8\n' + snes_view +
             f'#define MACO_MAP_COUNT {snes_map_count}\n'
+            f'#define MACO_SNES_SUPERFX {use_superfx}\n'
             f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
             '#define MACO_HAS_HW_VIDEO_MODE 1\n'
             '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
@@ -342,13 +357,13 @@ def snes(config, source, pcode, output):
         if any(c.isspace() for c in sdk_path + port_path + build_path):
             raise BuildError('PVSnesLib Makefiles do not support spaces in SDK or project paths.')
         env['PVSNESLIB_HOME'] = sdk_path
-        run([bash, '-c', 'set -e; cd "$1"; rm -f src/*.ps src/*.asp src/*.obj; make clean; make -j1 buildActual GENERATED_DIR="$2"', 'maco', port_path, build_path], config.root, env)
+        run([bash, '-c', 'set -e; cd "$1"; rm -f src/*.ps src/*.asp src/*.obj; make clean; make -j1 buildActual GENERATED_DIR="$2" SUPERFX="$3"', 'maco', port_path, build_path, str(use_superfx)], config.root, env)
     else:
         if any(c.isspace() for c in str(sdk) + str(port) + str(build)):
             raise BuildError('PVSnesLib Makefiles do not support spaces in SDK or project paths.')
         env['PVSNESLIB_HOME'] = str(sdk)
         run([make, '-C', port, 'clean'], config.root, env)
-        run([make, '-C', port, 'buildActual', 'GENERATED_DIR=' + str(build)], config.root, env)
+        run([make, '-C', port, 'buildActual', 'GENERATED_DIR=' + str(build), f'SUPERFX={use_superfx}'], config.root, env)
     rom = port / 'macondo_snes.sfc'
     validate_rom(config, 'check', 'snes', '--file', rom)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -387,12 +402,22 @@ def ps1(config, source, pcode, output):
         '#pragma once\n#define MACO_MAX_ENTITIES 80\n#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
         f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
         '#define MACO_HAS_HW_SPRITE_EX 1\n'
         '#define MACO_HAS_HW_BLEND 1\n'
+        '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+        '#define MACO_HAS_HW_WINDOW 1\n'
         '#define MACO_HAS_HW_REVERB 1\n'
         '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_set_video_mode maco_ps1_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_ps1_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_ps1_set_layer_affine\n'
         '#define maco_draw_sprite_ex maco_ps1_draw_sprite_ex\n'
         '#define maco_set_blend maco_ps1_set_blend\n'
+        '#define maco_set_hdma_effect maco_ps1_set_hdma_effect\n'
+        '#define maco_set_window maco_ps1_set_window\n'
         '#define maco_set_reverb maco_ps1_set_reverb\n'
         '#define maco_set_audio_pan maco_ps1_set_audio_pan\n' + feature_defines(translator), encoding='ascii')
     run([cmake, '-S', config.root / 'src/ports/ps1', '-B', build, '-G', 'Ninja', '-Wno-dev',
@@ -815,13 +840,18 @@ def native_console(config, port, source, pcode, output):
         f'#define MACO_MAP_COUNT {map_count}\n'
         f'#define MACO_MAP_OVERLAY {1 if port in ("gbc", "sms", "gg") and translator.uses_map_overlay else 0}\n'
         + ('#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n' if port in ("gbc", "sms", "gg") and translator.uses_map_overlay else '')
-        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_HDMA_EFFECT 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
            '#define maco_set_layer_scroll maco_pce_set_layer_scroll\n'
+           '#define maco_set_hdma_effect maco_pce_set_hdma_effect\n'
            '#define maco_set_audio_pan maco_pce_set_audio_pan\n' if port == 'pce' else '')
         + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
            '#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n'
            '#define maco_set_window maco_gbdk_set_window\n'
-           '#define maco_set_audio_pan maco_gbdk_set_audio_pan\n' if port == 'gbc' else '') +
+           '#define maco_set_audio_pan maco_gbdk_set_audio_pan\n' if port == 'gbc' else '')
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n' if port == 'sms' else '')
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+           '#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n'
+           '#define maco_set_audio_pan maco_gbdk_set_audio_pan\n' if port == 'gg' else '') +
         '#endif\n' + feature_defines(translator), encoding='ascii')
     bank_file = build / 'pce_banks.bin' if port == 'pce' else None
     (build / 'maco_assets.h').write_text(
@@ -979,6 +1009,8 @@ def msx(config, source, pcode, output, variant='msx', defines=()):
         f'#define MACO_MAP_COUNT {map_count}\n'
         '#define MACO_DIRECT_KEYS 1\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
+        ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_msx2_set_layer_scroll\n'
+         if variant == 'msx2' else '') +
         (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
          if translator.uses_map_overlay else '') +
         feature_defines(translator), encoding='ascii')
@@ -1115,6 +1147,7 @@ def c64(config, source, pcode, output, variant='c64', defines=()):
         '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
         '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 200\n#define MACO_CAM_Y 56\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_c64_set_layer_scroll\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
         (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
          if translator.uses_map_overlay else '') +
@@ -1241,6 +1274,8 @@ def lynx(config, source, pcode, output):
         '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 96\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define maco_draw_sprite_ex maco_lynx_draw_sprite_ex\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
     (build / 'maco_assets.h').write_text(
         build_assets(program.assets, source, 'lynx', SKY_DEFAULT, cam_y), encoding='ascii')
@@ -2156,6 +2191,10 @@ def ngpc(config, source, pcode, output):
         f'#define MACO_MAP_COUNT {map_count}\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
         f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}\n'
         + ('#define MACO_MAP_PATCHES 64\n' if translator.uses_map_overlay else '') +
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_set_layer_scroll maco_ngpc_set_layer_scroll\n'
+        '#define maco_set_window maco_ngpc_set_window\n'
+        '#define maco_set_audio_pan maco_ngpc_set_audio_pan\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n' + feature_defines(translator), encoding='ascii')
     (include / 'maco_assets.h').write_text(
         build_assets(program.assets, source, 'ngpc', SKY_DEFAULT, cam_y), encoding='ascii')
@@ -2222,7 +2261,27 @@ def msdos(config, source, pcode, output):
         '#define MACO_VIEW_W 320\n#define MACO_VIEW_H 240\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         '#define MACO_USE_STRINGS 1\n'
-        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator),
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define MACO_HAS_HW_BLEND 1\n'
+        '#define MACO_HAS_HW_MOSAIC 1\n'
+        '#define MACO_HAS_HW_WINDOW 1\n'
+        '#define MACO_HAS_HW_REVERB 1\n'
+        '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+        '#define maco_set_blend maco_console_set_blend\n'
+        '#define maco_set_mosaic maco_console_set_mosaic\n'
+        '#define maco_set_window maco_console_set_window\n'
+        '#define maco_set_reverb maco_console_set_reverb\n'
+        '#define maco_set_audio_pan maco_console_set_audio_pan\n' + feature_defines(translator),
         encoding='ascii')
     (build / 'game_console_save.h').write_text(
         f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n#define MACONDO_SAVE_NAME "MC{save_id:08X}"\n'
@@ -2332,7 +2391,27 @@ def _prepare_native_framebuffer_build(config, port, source, pcode, build_dir, en
         f'#define MACO_MAP_COUNT {sum(1 for _i, kind, _r in translator.p.assets if kind == 4)}\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         '#define MACO_USE_STRINGS 1\n'
-        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' + feature_defines(translator),
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define MACO_HAS_HW_BLEND 1\n'
+        '#define MACO_HAS_HW_MOSAIC 1\n'
+        '#define MACO_HAS_HW_WINDOW 1\n'
+        '#define MACO_HAS_HW_REVERB 1\n'
+        '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+        '#define maco_set_blend maco_console_set_blend\n'
+        '#define maco_set_mosaic maco_console_set_mosaic\n'
+        '#define maco_set_window maco_console_set_window\n'
+        '#define maco_set_reverb maco_console_set_reverb\n'
+        '#define maco_set_audio_pan maco_console_set_audio_pan\n' + feature_defines(translator),
         encoding='ascii',
     )
     (build_dir / 'game_console_save.h').write_text(

@@ -488,24 +488,45 @@ def _externalize_segacd_assets(header: str) -> tuple[str, bytes, int]:
     return ''.join(out), bytes(blob), wordram_offset
 
 
-def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes, config) -> tuple[bytes, bytes, int]:
-    """Compile the native Genesis AOT game as a freestanding Sega CD payload."""
+def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes, config) -> tuple[bytes, bytes, int, bytes, bool]:
+    """Compile the native Genesis AOT game as a freestanding Sega CD payload.
+    Returns (payload, assets_blob, wordram_offset, stamps_blob, is_asic_mode7)."""
     from native_aot import generate, feature_defines, PORT_IDS
     from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    from make_genesis_mode7_assets import has_mode7_assets, build_mode7_assets
 
     genesis_pcode = bytearray(pcode_bytes)
     genesis_pcode[6] = PORT_IDS['genesis']
     code, program, translator = generate(
         bytes(genesis_pcode), 'genesis',
-        {'text', 'tilemap', 'audio', 'fade', 'random', 'strings', 'script_map'},
+        {'text', 'tilemap', 'background', 'audio', 'fade', 'random', 'strings', 'script_map'},
         32, max_array_cells=1024)
+    is_asic = has_mode7_assets(program.assets, source_path)
     (build_dir / 'game.c').write_text(code, encoding='ascii')
     (build_dir / 'maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n'
         '#define MACO_VIEW_H 224\n#define MACO_CAM_Y 16\n#define MACONDO_LOW_RESOURCE 1\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
-        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' +
-        feature_defines(translator), encoding='ascii')
+        f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+        + ('#define MACO_GEN_MODE7 1\n'
+           '#define MACO_SCD_ASIC 1\n'
+           '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+           '#define MACO_HAS_HW_SPRITE_EX 1\n'
+           '#define maco_set_layer_affine maco_gen_set_layer_affine\n'
+           '#define maco_draw_sprite_ex maco_gen_draw_sprite_ex\n'
+           '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+           '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+           '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+           '#define MACO_HAS_HW_BLEND 1\n'
+           '#define MACO_HAS_HW_WINDOW 1\n'
+           '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+           '#define maco_set_video_mode maco_gen_set_video_mode\n'
+           '#define maco_set_layer_scroll maco_gen_set_layer_scroll\n'
+           '#define maco_set_hdma_effect maco_gen_set_hdma_effect\n'
+           '#define maco_set_blend maco_gen_set_blend\n'
+           '#define maco_set_window maco_gen_set_window\n'
+           '#define maco_set_audio_pan maco_genesis_set_audio_pan\n' if is_asic else '')
+        + feature_defines(translator), encoding='ascii')
     local_tones = sorted((source_path.parent / 'assets').rglob('*.m8t')) \
         if (source_path.parent / 'assets').is_dir() else []
     assets = []
@@ -527,8 +548,12 @@ def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
                     if fuzzy:
                         rel = fuzzy[0].relative_to(source_path.parent).as_posix()
         assets.append((ident, kind, rel))
-    raw_assets_h = build_assets(assets, source_path, 'genesis', SKY_DEFAULT, 16,
-                                map_overlay=translator.uses_map_overlay or translator.uses_script_map)
+    if is_asic:
+        raw_assets_h, stamps_blob = build_mode7_assets(assets, source_path, segacd_asic=True)
+    else:
+        raw_assets_h = build_assets(assets, source_path, 'genesis', SKY_DEFAULT, 16,
+                                    map_overlay=translator.uses_map_overlay or translator.uses_script_map)
+        stamps_blob = b''
     ext_assets_h, assets_blob, wordram_offset = _externalize_segacd_assets(raw_assets_h)
     (build_dir / 'maco_assets.h').write_text(ext_assets_h, encoding='ascii')
 
@@ -587,9 +612,10 @@ def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
         raise ValueError('Sega CD startup assemble failed:\n' +
                          result.stderr.decode('utf-8', 'replace') + result.stdout.decode('utf-8', 'replace'))
     elf = build_dir / 'macondo.elf'
+    ld_script = segacd / ('payload_asic.ld' if is_asic else 'payload.ld')
     link = [*cc_cmd, '-m68000', '-nostdlib',
             '-Wl,--gc-sections,-Map=' + str(build_dir / 'macondo.map'),
-            '-Wl,-T' + str(segacd / 'payload.ld'), '-o', str(elf),
+            '-Wl,-T' + str(ld_script), '-o', str(elf),
             str(startup), *map(str, objects)]
     if libgcc.is_file():
         link.append(str(libgcc))
@@ -603,9 +629,10 @@ def _build_segacd_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
     if result.returncode:
         raise ValueError('Sega CD objcopy failed:\n' + result.stderr.decode('utf-8', 'replace'))
     payload = payload_path.read_bytes()
-    if len(payload) > wordram_offset:
-        raise ValueError(f'Sega CD payload ({len(payload):,} B) overlaps ASSETS.BIN at 0x{wordram_offset:X}')
-    return payload, assets_blob, wordram_offset
+    payload_base = 0x0E000 if is_asic else 0
+    if payload_base + len(payload) > wordram_offset:
+        raise ValueError(f'Sega CD payload ({len(payload):,} B at 0x{payload_base:X}) overlaps ASSETS.BIN at 0x{wordram_offset:X}')
+    return payload, assets_blob, wordram_offset, stamps_blob, is_asic
 
 
 def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
@@ -626,12 +653,15 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
     blob = _extract_segacd_security_blob(_segacd_bios_bytes(config))
     region = {0x64: 'E', 0xA1: 'J'}.get(blob[0x0B], 'U') if len(blob) > 0x0B else 'U'
 
-    payload, assets_blob, wordram_offset = _build_segacd_payload(build_dir, source_path, pcode_bytes, config)
+    payload, assets_blob, wordram_offset, stamps_blob, is_asic = _build_segacd_payload(build_dir, source_path, pcode_bytes, config)
     (build_dir / 'MACONDO.BIN').write_bytes(payload)
     iso_inputs = ['MACONDO.BIN']
     if assets_blob:
         (build_dir / 'ASSETS.BIN').write_bytes(assets_blob)
         iso_inputs.append('ASSETS.BIN')
+    if stamps_blob:
+        (build_dir / 'STAMPS.BIN').write_bytes(stamps_blob)
+        iso_inputs.append('STAMPS.BIN')
 
     xorriso = Path(config.path_value(
         'xorrisofs', '.toolchain/console-ports/yaul-win64/msys2/usr/bin/xorrisofs.exe'))
@@ -663,14 +693,24 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
         assets_sectors = (len(assets_blob) + 2047) // 2048
     else:
         assets_lba, assets_sectors = 0, 0
+    if stamps_blob:
+        stamps_lba, stamps_size = _iso9660_find_file(bytes(iso), 'STAMPS.BIN')
+        if stamps_size != len(stamps_blob):
+            raise ValueError(f'ISO9660 STAMPS.BIN size mismatch: {stamps_size} != {len(stamps_blob)}')
+        stamps_sectors = (len(stamps_blob) + 2047) // 2048
+    else:
+        stamps_lba, stamps_sectors = 0, 0
     assets_sub_addr = 0x080000 + wordram_offset
 
-    sp_source = (ROOT / 'src/ports/segacd/sp_loader.asm').read_text(encoding='ascii')
+    sp_name = 'sp_loader_asic.asm' if is_asic else 'sp_loader.asm'
+    sp_source = (ROOT / 'src/ports/segacd' / sp_name).read_text(encoding='ascii')
     sp_source = (sp_source.replace('__PAYLOAD_LBA__', str(payload_lba))
                           .replace('__PAYLOAD_SECTORS__', str(payload_sectors))
                           .replace('__ASSETS_LBA__', str(assets_lba))
                           .replace('__ASSETS_SECTORS__', str(assets_sectors))
-                          .replace('__ASSETS_SUB_ADDR__', f'0x{assets_sub_addr:06X}'))
+                          .replace('__ASSETS_SUB_ADDR__', f'0x{assets_sub_addr:06X}')
+                          .replace('__STAMPS_LBA__', str(stamps_lba))
+                          .replace('__STAMPS_SECTORS__', str(stamps_sectors)))
     sp_asm = build_dir / 'segacd_sp.asm'
     sp_asm.write_text(sp_source, encoding='ascii')
     sp_bytes = _naken_assemble(sp_asm, build_dir, config=config)
@@ -678,8 +718,10 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
         raise ValueError(f'Sega CD SP loader exceeds 28 KiB ({len(sp_bytes)} bytes)')
 
     ip_org = 0xFF0000 + len(blob)
+    entry_addr = 0x20E000 if is_asic else 0x200000
     ip_source = (ROOT / 'src/ports/segacd/ip_loader.asm').read_text(encoding='ascii')
-    ip_source = ip_source.replace('__IP_ORG__', f'0x{ip_org:06X}')
+    ip_source = (ip_source.replace('__IP_ORG__', f'0x{ip_org:06X}')
+                          .replace('__ENTRY_ADDR__', f'0x{entry_addr:06X}'))
     ip_asm = build_dir / 'segacd_ip.asm'
     ip_asm.write_text(ip_source, encoding='ascii')
     ip_bytes = _naken_assemble(ip_asm, build_dir, config=config)
@@ -960,13 +1002,22 @@ def _build_sega32x_rom(output_32x: Path, build_dir: Path, source_path: Path,
     """
     from build_port import Config
     from build_native_genesis import build as build_native_genesis
-    from native_aot import PORT_IDS
+    from native_aot import generate, PORT_IDS
+    from make_genesis_mode7_assets import has_mode7_assets
     if config is None:
         config = Config(ROOT / 'maco.config')
     # The Genesis AOT translator validates that the intermediate target id is
     # Genesis; rewrite the header byte (offset 6) only for this sub-build.
     genesis_pcode = bytearray(pcode_bytes)
     genesis_pcode[6] = PORT_IDS['genesis']
+    # Mode 7 games run natively on Dual Hitachi SH-2 @ 23 MHz (256-color 8bpp MARS framebuffer).
+    _, probe_prog, _ = generate(
+        bytes(genesis_pcode), 'genesis',
+        {'text', 'tilemap', 'background', 'audio', 'fade', 'random', 'strings', 'script_map'},
+        32, max_array_cells=1024)
+    if has_mode7_assets(probe_prog.assets, source_path):
+        from build_sega32x_sh2 import build_sega32x_sh2_rom
+        return build_sega32x_sh2_rom(output_32x, build_dir, source_path, pcode_bytes, config)
     pcode_file = build_dir / 'sega32x.pcode'
     pcode_file.write_bytes(bytes(genesis_pcode))
     genesis_rom = build_dir / 'sega32x_genesis.bin'

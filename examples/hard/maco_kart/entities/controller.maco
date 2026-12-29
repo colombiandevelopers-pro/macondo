@@ -51,7 +51,7 @@ ENTITY RaceController {
                 if (player_hop > 0) {
                     player_hop = player_hop - 1;
                 }
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_GENESIS
                 if (state_timer == READY_CUTOFF_SNES) {
                     play_sound(SFX_BEEP);
                 }

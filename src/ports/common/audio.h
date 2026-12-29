@@ -19,4 +19,6 @@ void console_audio_mix(int16_t* stereo, unsigned frames, unsigned rate);
 bool console_audio_platform_init(void);
 void console_audio_platform_shutdown(void);
 void console_audio_platform_pump(void);
+void console_audio_set_reverb(uint8_t depth);
+void console_audio_set_pan(int16_t handle, int16_t pan);
 #endif

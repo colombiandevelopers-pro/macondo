@@ -283,23 +283,29 @@ void console_video_present(void) {
     frame_clock++;
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     /* Hardware button read: set K-Int-Inh, trigger HW-SI, wait for SI-Stat
      * to clear, then combine SDHR:SDLR. */
     HW_SCR = (uint8_t)(SCR_INTDIS | SCR_HW);
     unsigned timeout = 20000u;
     while ((HW_SCR & SCR_STAT) && --timeout) { }
     uint16_t pad = (uint16_t)(HW_SDLR | ((uint16_t)HW_SDHR << 8));
-    uint8_t keys = 0;
-    if (pad & (PAD_LU | PAD_RU)) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (pad & (PAD_LD | PAD_RD)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (pad & (PAD_LL | PAD_RL)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (pad & (PAD_LR | PAD_RR)) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (pad & (PAD_A | PAD_B | PAD_LT | PAD_RT)) keys |= (uint8_t)(1u << HAL_KEY_FIRE);
-    if (pad & PAD_STA) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
-    if (pad & PAD_SEL) keys |= (uint8_t)(1u << HAL_KEY_ESC);
+    uint16_t keys = 0;
+    if (pad & (PAD_LU | PAD_RU)) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (pad & (PAD_LD | PAD_RD)) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (pad & (PAD_LL | PAD_RL)) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (pad & (PAD_LR | PAD_RR)) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (pad & (PAD_A | PAD_B | PAD_LT | PAD_RT)) keys |= (uint16_t)(1u << HAL_KEY_FIRE);
+    if (pad & PAD_STA) keys |= (uint16_t)(1u << HAL_KEY_ENTER);
+    if (pad & PAD_SEL) keys |= (uint16_t)(1u << HAL_KEY_ESC | 1u << HAL_KEY_SELECT);
+    if (pad & PAD_RU)  keys |= (uint16_t)(1u << HAL_KEY_X);
+    if (pad & PAD_RL)  keys |= (uint16_t)(1u << HAL_KEY_Y);
+    if (pad & PAD_LT)  keys |= (uint16_t)(1u << HAL_KEY_L);
+    if (pad & PAD_RT)  keys |= (uint16_t)(1u << HAL_KEY_R);
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

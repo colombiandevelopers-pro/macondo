@@ -13,6 +13,7 @@
 #define _GNU_SOURCE
 #endif
 #include "hal_gfx.h"
+#include "hal_raycast.h"
 #include "hal_raylib_profile.h"
 #include "raylib.h"
 #include "rlgl.h"
@@ -1755,9 +1756,18 @@ void hal_set_mode(int16_t width, int16_t height) {
 }
 
 static void mode7_release_cache(void);
+static void rc_release_cache(void);
+
+static bool reverb_attached;
+static void raylib_reverb_processor(void* buffer, unsigned int frames);
 
 void hal_shutdown(void) {
+    if (reverb_attached) {
+        DetachAudioMixedProcessor(raylib_reverb_processor);
+        reverb_attached = false;
+    }
     mode7_release_cache();
+    rc_release_cache();
     for (int i = 0; i < HAL_MAX_TEXTURES; i++) if (video_table[i].loaded) release_video_slot(i);
     active_video_id = 0;
     hal_unload_all_sprites();
@@ -1836,6 +1846,7 @@ bool hal_load_sprite(uint16_t sprite_id, const char* filepath) {
 }
 
 void hal_unload_all_sprites(void) {
+    rc_release_cache();
     for (int i = 0; i < HAL_MAX_TEXTURES; i++) release_sprite(i);
 }
 
@@ -2255,7 +2266,24 @@ void hal_draw_background_layer(uint16_t sprite_id, uint8_t layer) {
         return;
     }
     if (!ensure_sprite_texture(slot)) return;
-    DrawTexturePro(slot->tex, (Rectangle){0, 0, (float)slot->tex.width, (float)slot->tex.height},
+    /* Apply VIDEO_MODE_AFFINE (2) rotation/scale/pivot or layer 0 scroll offset. */
+    if (hw_video_mode == 2) {
+        float sx = (hw_affine_sx[0] ? hw_affine_sx[0] : 100.0f) / 100.0f;
+        float sy = (hw_affine_sy[0] ? hw_affine_sy[0] : 100.0f) / 100.0f;
+        float px = hw_affine_px[0] ? (float)hw_affine_px[0] : 160.0f;
+        float py = hw_affine_py[0] ? (float)hw_affine_py[0] : 120.0f;
+        float dw = 320.0f * sx, dh = 240.0f * sy;
+        DrawTexturePro(slot->tex,
+                       (Rectangle){(float)hw_layer_sx[0], (float)hw_layer_sy[0],
+                                   (float)slot->tex.width, (float)slot->tex.height},
+                       (Rectangle){px, py, dw, dh},
+                       (Vector2){dw * 0.5f, dh * 0.5f},
+                       (float)hw_affine_angle[0], WHITE);
+        return;
+    }
+    DrawTexturePro(slot->tex,
+                   (Rectangle){(float)hw_layer_sx[0], (float)hw_layer_sy[0],
+                               (float)slot->tex.width, (float)slot->tex.height},
                    (Rectangle){0, 0, 320, 240}, (Vector2){0, 0}, 0.0f, WHITE);
 }
 
@@ -2402,6 +2430,140 @@ void hal_set_layer_affine(uint8_t layer, int16_t scale_x, int16_t scale_y,
         hw_affine_py[layer] = pivot_y;
     }
 }
+static RcState rc_state;
+static Texture2D rc_tex;
+static bool rc_tex_ready = false;
+
+static void rc_release_cache(void) {
+    if (rc_tex_ready) {
+        UnloadTexture(rc_tex);
+        rc_tex = (Texture2D){0};
+        rc_tex_ready = false;
+    }
+    rc_state.active = 0;
+    rc_state.textures_ready = 0;
+    memset(rc_state.tex_loaded, 0, sizeof(rc_state.tex_loaded));
+}
+
+static bool rc_fetch_sprite_rgba(uint16_t id, Image* out_img, bool* out_own) {
+    *out_own = false;
+    if (id == 0 || id >= HAL_MAX_TEXTURES || !sprite_table[id].loaded) return false;
+    SpriteSlot* slot = &sprite_table[id];
+    if (slot->has_image && slot->image.data) {
+        *out_img = slot->image;
+        return true;
+    }
+    if (slot->path[0]) {
+        Image img = load_sprite_image(slot->path);
+        if (img.data) {
+            *out_img = img;
+            *out_own = true;
+            return true;
+        }
+    }
+    if (ensure_sprite_texture(slot) && slot->tex.id) {
+        Image img = LoadImageFromTexture(slot->tex);
+        if (img.data) {
+            ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+            *out_img = img;
+            *out_own = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void rc_load_wall_group(int wall_idx, const uint16_t* ids, int count) {
+    Image imgs[4];
+    bool owns[4];
+    const uint8_t* ptrs[4];
+    int ws[4], hs[4];
+    int i;
+    bool ok = true;
+    memset(imgs, 0, sizeof(imgs));
+    memset(owns, 0, sizeof(owns));
+    for (i = 0; i < count; i++) {
+        if (!rc_fetch_sprite_rgba(ids[i], &imgs[i], &owns[i])) {
+            ok = false;
+            break;
+        }
+        ptrs[i] = (const uint8_t*)imgs[i].data;
+        ws[i] = imgs[i].width;
+        hs[i] = imgs[i].height;
+    }
+    if (ok) {
+        rc_set_wall_from_strips(&rc_state, wall_idx, ptrs, ws, hs, count);
+    }
+    for (i = 0; i < count; i++) {
+        if (owns[i] && imgs[i].data) UnloadImage(imgs[i]);
+    }
+}
+
+static void rc_ensure_textures(void) {
+    static const uint16_t w1[4] = {2, 3, 4, 5};
+    static const uint16_t w2[4] = {6, 7, 8, 9};
+    static const uint16_t w3[4] = {10, 11, 12, 13};
+    static const uint16_t w4[4] = {14, 15, 16, 17};
+    static const uint16_t d5[2] = {18, 19};
+    static const uint16_t d6[2] = {20, 21};
+    if (rc_state.textures_ready) return;
+    rc_load_wall_group(0, w1, 4);
+    rc_load_wall_group(1, w2, 4);
+    rc_load_wall_group(2, w3, 4);
+    rc_load_wall_group(3, w4, 4);
+    rc_load_wall_group(4, d5, 2);
+    rc_load_wall_group(5, d6, 2);
+    rc_state.textures_ready = 1;
+}
+
+void hal_raycast_event(uint8_t effect_type, int16_t p1, int16_t p2,
+                       int16_t* array_cells, int32_t max_cells) {
+    rc_init(&rc_state);
+    if (effect_type == 5) {
+        rc_state.map_base = p1;
+        rc_state.zbuf_base = p2;
+        rc_state.active = 1;
+        rc_state.textures_ready = 0;
+        memset(rc_state.tex_loaded, 0, sizeof(rc_state.tex_loaded));
+        return;
+    }
+    if (effect_type == 6) {
+        rc_state.px_maco = p1;
+        rc_state.py_maco = p2;
+        return;
+    }
+    if (effect_type == 7) {
+        if (!rc_state.active) return;
+        rc_state.ang_deg = p1;
+        rc_state.bob_y = p2;
+        rc_ensure_textures();
+        if (array_cells && max_cells > 0) {
+            rc_sync_map(&rc_state, array_cells, rc_state.map_base, max_cells);
+        }
+        rc_render(&rc_state, array_cells, rc_state.zbuf_base, max_cells);
+        return;
+    }
+}
+
+void hal_raycast_present(void) {
+    if (!rc_state.active || !rc_state.initialized) return;
+    flush_instances();
+    if (!rc_tex_ready) {
+        Image blank = GenImageColor(RC_W, RC_H, (Color){10, 14, 22, 255});
+        ImageFormat(&blank, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        rc_tex = LoadTextureFromImage(blank);
+        UnloadImage(blank);
+        if (rc_tex.id) {
+            SetTextureFilter(rc_tex, TEXTURE_FILTER_POINT);
+            rc_tex_ready = true;
+        }
+    }
+    if (rc_tex_ready) {
+        UpdateTexture(rc_tex, rc_state.fb);
+        DrawTexture(rc_tex, 0, 0, WHITE);
+    }
+}
+
 void hal_set_hdma_effect(uint8_t effect_type, int16_t param1, int16_t param2) {
     hw_hdma_type = effect_type;
     hw_hdma_p1 = param1;
@@ -2417,9 +2579,60 @@ void hal_set_mosaic(uint8_t level) {
 void hal_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
     hw_win_x1 = x1; hw_win_y1 = y1; hw_win_x2 = x2; hw_win_y2 = y2;
 }
-void hal_set_reverb(uint8_t depth) { hw_reverb_depth = depth; }
+#define HAL_REVERB_FRAMES 4410
+static float reverb_ring[HAL_REVERB_FRAMES * 2];
+static unsigned reverb_pos;
+
+static void raylib_reverb_processor(void* buffer, unsigned int frames) {
+    if (!hw_reverb_depth || !buffer) return;
+    float* samples = (float*)buffer;
+    float wet = (float)hw_reverb_depth / 255.0f * 0.45f;
+    float fb = 0.25f + (float)hw_reverb_depth / 255.0f * 0.35f;
+    for (unsigned int i = 0; i < frames; i++) {
+        unsigned idx = reverb_pos * 2;
+        float dl = reverb_ring[idx];
+        float dr = reverb_ring[idx + 1];
+        float il = samples[i * 2];
+        float ir = samples[i * 2 + 1];
+        reverb_ring[idx]     = il + dl * fb;
+        reverb_ring[idx + 1] = ir + dr * fb;
+        samples[i * 2]     = il + dl * wet;
+        samples[i * 2 + 1] = ir + dr * wet;
+        if (++reverb_pos >= HAL_REVERB_FRAMES) reverb_pos = 0;
+    }
+}
+
+void hal_set_reverb(uint8_t depth) {
+    hw_reverb_depth = depth;
+    if (depth && audio_ready && !reverb_attached) {
+        memset(reverb_ring, 0, sizeof(reverb_ring));
+        reverb_pos = 0;
+        AttachAudioMixedProcessor(raylib_reverb_processor);
+        reverb_attached = true;
+    } else if (!depth && reverb_attached) {
+        DetachAudioMixedProcessor(raylib_reverb_processor);
+        reverb_attached = false;
+    }
+}
+
 void hal_set_audio_pan(int16_t handle, int16_t pan) {
-    (void)handle; (void)pan;
+    if (!audio_ready || handle <= 0) return;
+    if (pan < -100) pan = -100;
+    if (pan > 100) pan = 100;
+    /* Raylib pan: 0.0 = right, 0.5 = center, 1.0 = left. */
+    float rpan = (100.0f - (float)pan) / 200.0f;
+    for (int i = 1; i < MAX_SOUNDS; i++) {
+        if (sound_table[i].loaded && sound_table[i].handle == handle) {
+            SetSoundPan(sound_table[i].snd, rpan);
+            return;
+        }
+    }
+    for (int i = 1; i < MAX_MUSIC; i++) {
+        if (music_table[i].loaded && music_table[i].handle == handle) {
+            SetMusicPan(music_table[i].music, rpan);
+            return;
+        }
+    }
 }
 
 void hal_draw_sprite_ex(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip,
@@ -2460,6 +2673,17 @@ void hal_draw_sprite_ex(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip,
 
 void hal_end_frame(void) {
     flush_instances();
+    /* Preview HDMA sky gradient overlay when active (FX_SKY_GRADIENT = 3). */
+    if (hw_hdma_type == 3) {
+        int band_h = hw_hdma_p1 > 0 ? hw_hdma_p1 : virtual_height / 2;
+        if (band_h > virtual_height) band_h = virtual_height;
+        uint8_t alpha = (uint8_t)(hw_hdma_p2 > 0 ? (hw_hdma_p2 > 160 ? 160 : hw_hdma_p2) : 64);
+        for (int y = 0; y < band_h; y += 2) {
+            float t = (float)y / (float)band_h;
+            Color grad = {(uint8_t)(40 + t * 120), (uint8_t)(100 + t * 110), 255, (uint8_t)(alpha * (1.0f - t))};
+            DrawRectangle(0, y, virtual_width, 2, grad);
+        }
+    }
     /* Preview hardware window mask when enabled (non-empty rect). */
     if (hw_win_x2 > hw_win_x1 && hw_win_y2 > hw_win_y1) {
         Color mask = {0, 0, 0, 210};
@@ -2517,10 +2741,27 @@ void hal_end_frame(void) {
         EndDrawing();
         return;
     }
-    DrawTexturePro(screen_target.texture,
-                   (Rectangle){0, 0, (float)virtual_width, -(float)virtual_height},
-                   (Rectangle){(sw - dw) * 0.5f, (sh - dh) * 0.5f, dw, dh},
-                   (Vector2){0, 0}, 0.0f, WHITE);
+    if (hw_hdma_type == 1 || hw_hdma_type == 4) {
+        float amp = hw_hdma_p1 ? (float)hw_hdma_p1 : 4.0f;
+        float split_y = hw_hdma_p1 > 0 && hw_hdma_p1 < virtual_height ? (float)hw_hdma_p1 : (float)(virtual_height / 2);
+        float shift = (float)hw_hdma_p2;
+        float phase = (float)GetTime() * (hw_hdma_p2 ? (float)hw_hdma_p2 * 0.2f : 4.0f);
+        float ox = (sw - dw) * 0.5f, oy = (sh - dh) * 0.5f;
+        for (int y = 0; y < virtual_height; y++) {
+            float dx = 0.0f;
+            if (hw_hdma_type == 1) dx = sinf((float)y * 0.12f + phase) * amp;
+            else if ((float)y >= split_y) dx = shift;
+            DrawTexturePro(screen_target.texture,
+                           (Rectangle){0, (float)(virtual_height - 1 - y), (float)virtual_width, -1.0f},
+                           (Rectangle){ox + dx * scale, oy + (float)y * scale, dw, scale},
+                           (Vector2){0, 0}, 0.0f, WHITE);
+        }
+    } else {
+        DrawTexturePro(screen_target.texture,
+                       (Rectangle){0, 0, (float)virtual_width, -(float)virtual_height},
+                       (Rectangle){(sw - dw) * 0.5f, (sh - dh) * 0.5f, dw, dh},
+                       (Vector2){0, 0}, 0.0f, WHITE);
+    }
     if (fade_alpha > 0.0f && video_active) {
         Color overlay = fade_color;
         overlay.a = (unsigned char)(fade_alpha < 255.0f ? fade_alpha : 255.0f);
@@ -3119,10 +3360,11 @@ void hal_set_text_color(uint8_t color_id) {
     hal_text_color = color_id;
 }
 
-/* Customizable desktop keyboard bindings (loaded from [controls] in maco.config). */
+/* Customizable desktop keyboard bindings (loaded from [controls] in maco.config).
+   P1..P4 share stride HAL_KEY_PLAYER_STRIDE (12). Gamepads 0..3 map automatically. */
 #define HAL_MAX_KEY_BINDINGS 4
-static int button_keys[HAL_KEY_COUNT][HAL_MAX_KEY_BINDINGS];
-static int button_key_count[HAL_KEY_COUNT];
+static int button_keys[HAL_KEY_TOTAL][HAL_MAX_KEY_BINDINGS];
+static int button_key_count[HAL_KEY_TOTAL];
 static bool button_keys_initialized = false;
 
 static void reset_default_controls(void) {
@@ -3192,19 +3434,31 @@ static int parse_raylib_key_name(const char* raw) {
 }
 
 static int parse_control_button(const char* name) {
-    if (str_eq_ci(name, "BUTTON_LEFT")   || str_eq_ci(name, "LEFT"))   return HAL_KEY_LEFT;
-    if (str_eq_ci(name, "BUTTON_RIGHT")  || str_eq_ci(name, "RIGHT"))  return HAL_KEY_RIGHT;
-    if (str_eq_ci(name, "BUTTON_UP")     || str_eq_ci(name, "UP"))     return HAL_KEY_UP;
-    if (str_eq_ci(name, "BUTTON_DOWN")   || str_eq_ci(name, "DOWN"))   return HAL_KEY_DOWN;
-    if (str_eq_ci(name, "BUTTON_A")      || str_eq_ci(name, "BUTTON_FIRE")  || str_eq_ci(name, "FIRE"))  return HAL_KEY_FIRE;
-    if (str_eq_ci(name, "BUTTON_B")      || str_eq_ci(name, "BUTTON_ESC")   || str_eq_ci(name, "ESC"))   return HAL_KEY_ESC;
-    if (str_eq_ci(name, "BUTTON_START")  || str_eq_ci(name, "BUTTON_ENTER") || str_eq_ci(name, "ENTER")) return HAL_KEY_ENTER;
-    if (str_eq_ci(name, "BUTTON_SELECT") || str_eq_ci(name, "SELECT")) return HAL_KEY_SELECT;
-    if (str_eq_ci(name, "BUTTON_X")) return HAL_KEY_X;
-    if (str_eq_ci(name, "BUTTON_Y")) return HAL_KEY_Y;
-    if (str_eq_ci(name, "BUTTON_L")) return HAL_KEY_L;
-    if (str_eq_ci(name, "BUTTON_R")) return HAL_KEY_R;
-    return -1;
+    char buf[48];
+    size_t len = strlen(name);
+    if (len >= sizeof(buf)) return -1;
+    memcpy(buf, name, len + 1);
+    int player = 0;
+    if (len > 3 && buf[len - 3] == '_' && (buf[len - 2] == 'p' || buf[len - 2] == 'P') &&
+        buf[len - 1] >= '2' && buf[len - 1] <= '4') {
+        player = buf[len - 1] - '1';
+        buf[len - 3] = '\0';
+    }
+    int base = -1;
+    if (str_eq_ci(buf, "BUTTON_LEFT")   || str_eq_ci(buf, "LEFT"))   base = HAL_KEY_LEFT;
+    else if (str_eq_ci(buf, "BUTTON_RIGHT")  || str_eq_ci(buf, "RIGHT"))  base = HAL_KEY_RIGHT;
+    else if (str_eq_ci(buf, "BUTTON_UP")     || str_eq_ci(buf, "UP"))     base = HAL_KEY_UP;
+    else if (str_eq_ci(buf, "BUTTON_DOWN")   || str_eq_ci(buf, "DOWN"))   base = HAL_KEY_DOWN;
+    else if (str_eq_ci(buf, "BUTTON_A")      || str_eq_ci(buf, "BUTTON_FIRE")  || str_eq_ci(buf, "FIRE"))  base = HAL_KEY_FIRE;
+    else if (str_eq_ci(buf, "BUTTON_B")      || str_eq_ci(buf, "BUTTON_ESC")   || str_eq_ci(buf, "ESC"))   base = HAL_KEY_ESC;
+    else if (str_eq_ci(buf, "BUTTON_START")  || str_eq_ci(buf, "BUTTON_ENTER") || str_eq_ci(buf, "ENTER")) base = HAL_KEY_ENTER;
+    else if (str_eq_ci(buf, "BUTTON_SELECT") || str_eq_ci(buf, "SELECT")) base = HAL_KEY_SELECT;
+    else if (str_eq_ci(buf, "BUTTON_X")) base = HAL_KEY_X;
+    else if (str_eq_ci(buf, "BUTTON_Y")) base = HAL_KEY_Y;
+    else if (str_eq_ci(buf, "BUTTON_L")) base = HAL_KEY_L;
+    else if (str_eq_ci(buf, "BUTTON_R")) base = HAL_KEY_R;
+    if (base < 0) return -1;
+    return base + player * HAL_KEY_PLAYER_STRIDE;
 }
 
 static FILE* open_controls_config(void) {
@@ -3270,7 +3524,7 @@ static void load_controls_from_config(void) {
         if (!eq) continue;
         *eq = '\0';
         int btn = parse_control_button(trim_ws(s));
-        if (btn < 0 || btn >= HAL_KEY_COUNT) continue;
+        if (btn < 0 || btn >= HAL_KEY_TOTAL) continue;
         int parsed[HAL_MAX_KEY_BINDINGS];
         int count = 0;
         char* val = trim_ws(eq + 1);
@@ -3293,22 +3547,52 @@ static void load_controls_from_config(void) {
 /* Alt+Enter toggles fullscreen and must not reach the game as ENTER. */
 static bool alt_held(void) { return IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT); }
 
+static int raylib_gamepad_button(int btn) {
+    switch (btn) {
+        case HAL_KEY_LEFT:   return GAMEPAD_BUTTON_LEFT_FACE_LEFT;
+        case HAL_KEY_RIGHT:  return GAMEPAD_BUTTON_LEFT_FACE_RIGHT;
+        case HAL_KEY_UP:     return GAMEPAD_BUTTON_LEFT_FACE_UP;
+        case HAL_KEY_DOWN:   return GAMEPAD_BUTTON_LEFT_FACE_DOWN;
+        case HAL_KEY_FIRE:   return GAMEPAD_BUTTON_RIGHT_FACE_DOWN;
+        case HAL_KEY_ESC:    return GAMEPAD_BUTTON_RIGHT_FACE_RIGHT;
+        case HAL_KEY_ENTER:  return GAMEPAD_BUTTON_MIDDLE_RIGHT;
+        case HAL_KEY_SELECT: return GAMEPAD_BUTTON_MIDDLE_LEFT;
+        case HAL_KEY_X:      return GAMEPAD_BUTTON_RIGHT_FACE_UP;
+        case HAL_KEY_Y:      return GAMEPAD_BUTTON_RIGHT_FACE_LEFT;
+        case HAL_KEY_L:      return GAMEPAD_BUTTON_LEFT_TRIGGER_1;
+        case HAL_KEY_R:      return GAMEPAD_BUTTON_RIGHT_TRIGGER_1;
+        default:             return -1;
+    }
+}
+
 bool hal_key_down(HalKey key) {
-    if (key < 0 || key >= HAL_KEY_COUNT) return false;
+    if (key < 0 || key >= HAL_KEY_TOTAL) return false;
     if (!button_keys_initialized) load_controls_from_config();
+    int player = (int)key / HAL_KEY_PLAYER_STRIDE;
+    int btn = (int)key % HAL_KEY_PLAYER_STRIDE;
     if (key == HAL_KEY_ENTER && alt_held()) return false;
     for (int i = 0; i < button_key_count[key]; i++) {
         if (IsKeyDown(button_keys[key][i])) return true;
+    }
+    if (IsGamepadAvailable(player)) {
+        int gbtn = raylib_gamepad_button(btn);
+        if (gbtn >= 0 && IsGamepadButtonDown(player, gbtn)) return true;
     }
     return false;
 }
 
 bool hal_key_pressed(HalKey key) {
-    if (key < 0 || key >= HAL_KEY_COUNT) return false;
+    if (key < 0 || key >= HAL_KEY_TOTAL) return false;
     if (!button_keys_initialized) load_controls_from_config();
+    int player = (int)key / HAL_KEY_PLAYER_STRIDE;
+    int btn = (int)key % HAL_KEY_PLAYER_STRIDE;
     if (key == HAL_KEY_ENTER && alt_held()) return false;
     for (int i = 0; i < button_key_count[key]; i++) {
         if (IsKeyPressed(button_keys[key][i])) return true;
+    }
+    if (IsGamepadAvailable(player)) {
+        int gbtn = raylib_gamepad_button(btn);
+        if (gbtn >= 0 && IsGamepadButtonPressed(player, gbtn)) return true;
     }
     return false;
 }

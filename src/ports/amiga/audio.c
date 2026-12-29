@@ -28,6 +28,18 @@ static uint16_t music_pos, music_left, sfx_pos, sfx_left;
 static int16_t music_handle, sfx_handle;
 static uint16_t generation;
 static bool ready;
+static int16_t paula_pan; /* -100 (left/AUD0) .. 0 (center) .. +100 (right/AUD1) */
+
+static uint8_t paula_vol_left(uint8_t base) {
+    if (paula_pan <= 0) return base;
+    int p = paula_pan > 100 ? 100 : paula_pan;
+    return (uint8_t)((base * (100 - p)) / 100);
+}
+static uint8_t paula_vol_right(uint8_t base) {
+    if (paula_pan >= 0) return base;
+    int p = -paula_pan > 100 ? 100 : -paula_pan;
+    return (uint8_t)((base * (100 - p)) / 100);
+}
 
 static void channel_init(volatile uint16_t *aud) {
     uint32_t address = (uint32_t)(uintptr_t)square_wave;
@@ -133,14 +145,14 @@ static int16_t play_asset(uint16_t id, uint8_t type) {
         music_pos = 0;
         music_left = tone->frames[0];
         music_handle = (int16_t)generation;
-        start_note(AUD0, tone, 0, 40);
+        start_note(AUD0, tone, 0, paula_vol_left(40));
         return music_handle;
     }
     sfx_index = (int16_t)index;
     sfx_pos = 0;
     sfx_left = tone->frames[0];
     sfx_handle = (int16_t)generation;
-    start_note(AUD1, tone, 0, 36);
+    start_note(AUD1, tone, 0, paula_vol_right(36));
     return sfx_handle;
 }
 
@@ -157,7 +169,7 @@ void console_audio_platform_pump(void) {
             }
             if (music_index >= 0) {
                 music_left = tone->frames[music_pos];
-                start_note(AUD0, tone, music_pos, 40);
+                start_note(AUD0, tone, music_pos, paula_vol_left(40));
             }
         }
     }
@@ -170,7 +182,7 @@ void console_audio_platform_pump(void) {
                 sfx_index = -1; sfx_handle = 0; silence_channel(AUD1);
             } else {
                 sfx_left = tone->frames[sfx_pos];
-                start_note(AUD1, tone, sfx_pos, 36);
+                start_note(AUD1, tone, sfx_pos, paula_vol_right(36));
             }
         }
     }
@@ -229,3 +241,16 @@ void hal_stop_music_handle(int16_t handle) {
 }
 
 void hal_pause_music_handle(int16_t handle) { (void)handle; }
+
+void console_audio_set_pan(int16_t handle, int16_t pan) {
+    if (pan < -100) pan = -100;
+    else if (pan > 100) pan = 100;
+    paula_pan = pan;
+    if (!ready) return;
+    if ((!handle || handle == music_handle) && music_index >= 0)
+        set_volume(AUD0, paula_vol_left(40));
+    if ((!handle || handle == sfx_handle) && sfx_index >= 0)
+        set_volume(AUD1, paula_vol_right(36));
+}
+
+void hal_set_audio_pan(int16_t handle, int16_t pan) { console_audio_set_pan(handle, pan); }

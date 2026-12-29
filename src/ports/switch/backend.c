@@ -26,7 +26,7 @@ typedef struct {
 static Framebuffer framebuffer;
 static bool framebuffer_ready;
 static uint16_t* staging;
-static PadState pad;
+static PadState pads[4];
 static SwitchAudioBuffer audio_buffers[NX_AUDIO_BUFFERS];
 static bool audio_ready;
 
@@ -92,8 +92,11 @@ void console_video_init(void) {
         &framebuffer, nwindowGetDefault(), 1280, 720, PIXEL_FORMAT_RGB_565, 2));
     if (framebuffer_ready && R_FAILED(framebufferMakeLinear(&framebuffer)))
         framebuffer_ready = false;
-    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
-    padInitializeDefault(&pad);
+    padConfigureInput(4, HidNpadStyleSet_NpadStandard);
+    padInitializeDefault(&pads[0]);
+    padInitialize(&pads[1], HidNpadIdType_No2);
+    padInitialize(&pads[2], HidNpadIdType_No3);
+    padInitialize(&pads[3], HidNpadIdType_No4);
     staging = (uint16_t*)memalign(0x1000, 320 * 240 * sizeof(uint16_t));
     if (staging) memset(staging, 0, 320 * 240 * sizeof(uint16_t));
 #ifdef MACONDO_HAS_VIDEO
@@ -194,10 +197,11 @@ void console_video_present(void) {
     }
 }
 
-uint8_t console_input_poll(void) {
-    uint8_t keys = 0;
+uint16_t console_input_poll_player(uint8_t player) {
+    uint16_t keys = 0;
     u64 buttons;
-    if (!appletMainLoop()) {
+    if (player >= 4u) return 0;
+    if (player == 0u && !appletMainLoop()) {
         /* appletMainLoop() returns false when the OS wants the applet to
          * terminate (HOME menu close, power, etc.).  The shared event loop
          * has no exit condition, so shut down here instead of spinning in
@@ -206,8 +210,8 @@ uint8_t console_input_poll(void) {
         console_video_shutdown();
         exit(0);
     }
-    padUpdate(&pad);
-    buttons = padGetButtons(&pad);
+    padUpdate(&pads[player]);
+    buttons = padGetButtons(&pads[player]);
     if (buttons & HidNpadButton_Left) keys |= 1u << HAL_KEY_LEFT;
     if (buttons & HidNpadButton_Right) keys |= 1u << HAL_KEY_RIGHT;
     if (buttons & HidNpadButton_Up) keys |= 1u << HAL_KEY_UP;
@@ -215,8 +219,24 @@ uint8_t console_input_poll(void) {
     if (buttons & HidNpadButton_A) keys |= 1u << HAL_KEY_FIRE;
     if (buttons & HidNpadButton_B) keys |= 1u << HAL_KEY_ESC;
     if (buttons & HidNpadButton_Plus) keys |= 1u << HAL_KEY_ENTER;
+    if (buttons & HidNpadButton_Minus) keys |= 1u << HAL_KEY_SELECT;
+    if (buttons & HidNpadButton_X) keys |= 1u << HAL_KEY_X;
+    if (buttons & HidNpadButton_Y) keys |= 1u << HAL_KEY_Y;
+    if (buttons & HidNpadButton_L) keys |= 1u << HAL_KEY_L;
+    if (buttons & HidNpadButton_R) keys |= 1u << HAL_KEY_R;
+    {
+        HidAnalogStickState stick = padGetStickPos(&pads[player], 0);
+        if (stick.x < -10000) keys |= 1u << HAL_KEY_LEFT;
+        else if (stick.x > 10000) keys |= 1u << HAL_KEY_RIGHT;
+        if (stick.y > 10000) keys |= 1u << HAL_KEY_UP;
+        else if (stick.y < -10000) keys |= 1u << HAL_KEY_DOWN;
+    }
     return keys;
 }
+
+uint16_t console_input_poll_ex(void) { return console_input_poll_player(0); }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

@@ -94,10 +94,30 @@
 #define SPR_PU_SHIELD 38
 #define SPR_PU_LIFE 39
 
-#if MACONDO_SNES || (!(MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACO_MAP_OVERLAY)
+#define USE_BIG_BOARD (MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA || MACONDO_GENESIS)
+
+// Genesis's 320x224 view crops 16 pixels at the top (MACO_CAM_Y = 16), so its
+// static Tiled map and script board coordinates are both shifted down 16 px.
+#if MACONDO_GENESIS
+#define BOARD_Y0 16
+#else
+#define BOARD_Y0 0
+#endif
+
+#if MACONDO_SNES || MACONDO_GENESIS || (!(MACONDO_DESKTOP || MACO_SCRIPT_MAP) && !MACO_MAP_OVERLAY)
 #define USE_TERRAIN_ENTITIES 1
 #else
 #define USE_TERRAIN_ENTITIES 0
+#endif
+
+// GBA has a script-map capable native runtime, but its P-code budget cannot
+// hold the generated 13x13 script maps.  It keeps the static Tiled floor map
+// and repaints the destructible 8x8 cells with lightweight draw_sprite calls
+// instead of map_create/map_set/map_enable, so the AOT translator leaves the
+// preloaded Tiled map active.
+#define MACO_TERRAIN_SPRITE_OVERLAY MACONDO_GBA
+#if MACONDO_GBA
+#define GBA_CAM_Y 80
 #endif
 
 #if USE_TERRAIN_ENTITIES
@@ -110,10 +130,10 @@
 #endif
 
 // ---------------------------------------------------------------------------
-// Entity and bullet pools: 8 entities on GB/NGPC/NES, 12 on SNES/Vita.
+// Entity and bullet pools: 8 entities on GB/NGPC/NES, 12 on SNES/Vita/Genesis.
 //   1 Base + 1 Player + MAX_ENEMIES + MAX_BULLETS + 1 PowerUp
 // ---------------------------------------------------------------------------
-#if MACONDO_SNES || MACONDO_VITA
+#if MACONDO_SNES || MACONDO_VITA || MACONDO_GENESIS
 #define MAX_ENEMIES 5
 #define MAX_BULLETS 4
 #define POOL_LIMIT 12
@@ -763,6 +783,87 @@ ASSET sound SFX_POWER "assets/power.wav";
 ASSET sound SFX_START "assets/start.wav";
 ASSET sound SFX_CLEAR "assets/clear.wav";
 ASSET music MUSIC_THEME "assets/theme.wav";
+
+// ---------------------------------------------------------------------------
+// Mega Drive / Genesis (320x224, MACO_CAM_Y=16, 13x13 packed board)
+// Uses the SNES tile sheet and sprites with a static Tiled map shifted down
+// 16 world pixels so the whole 208x208 board stays visible below the crop.
+// Destructible cells are mirrored with lightweight Terrain overlay sprites.
+// ---------------------------------------------------------------------------
+#elif MACONDO_GENESIS
+#define GRID_W 13
+#define GRID_H 13
+#define PLAY_X 0
+#define PLAY_Y 0
+#define MAP_X0 0
+#define MAP_Y0 0
+#define CELL_W 16
+#define CELL_H 16
+#define ACTOR_ORIGIN_X 8
+#define ACTOR_ORIGIN_Y (8 + BOARD_Y0)
+#define MIN_X 8
+#define MAX_X 200
+#define MIN_Y (8 + BOARD_Y0)
+#define MAX_Y (200 + BOARD_Y0)
+#define BASE_X 104
+#define BASE_Y (200 + BOARD_Y0)
+#define PLAYER_SPAWN_X 72
+#define PLAYER_SPAWN_Y (200 + BOARD_Y0)
+
+#define SFX_SHOOT 1
+#define SFX_HIT 2
+#define SFX_EXPLODE 3
+#define SFX_POWER 4
+#define SFX_START 5
+#define SFX_CLEAR 6
+
+ASSET sprite SPR_PLAYER_UP "assets/snes/player_up.bmp";
+ASSET sprite SPR_PLAYER_DOWN "assets/snes/player_down.bmp";
+ASSET sprite SPR_PLAYER_LEFT "assets/snes/player_left.bmp";
+ASSET sprite SPR_PLAYER_RIGHT "assets/snes/player_right.bmp";
+ASSET sprite SPR_E_BASIC_UP "assets/snes/enemy_basic_up.bmp";
+ASSET sprite SPR_E_BASIC_DOWN "assets/snes/enemy_basic_down.bmp";
+ASSET sprite SPR_E_BASIC_LEFT "assets/snes/enemy_basic_left.bmp";
+ASSET sprite SPR_E_BASIC_RIGHT "assets/snes/enemy_basic_right.bmp";
+ASSET sprite SPR_E_FAST_UP "assets/snes/enemy_fast_up.bmp";
+ASSET sprite SPR_E_FAST_DOWN "assets/snes/enemy_fast_down.bmp";
+ASSET sprite SPR_E_FAST_LEFT "assets/snes/enemy_fast_left.bmp";
+ASSET sprite SPR_E_FAST_RIGHT "assets/snes/enemy_fast_right.bmp";
+ASSET sprite SPR_E_POWER_UP "assets/snes/enemy_power_up.bmp";
+ASSET sprite SPR_E_POWER_DOWN "assets/snes/enemy_power_down.bmp";
+ASSET sprite SPR_E_POWER_LEFT "assets/snes/enemy_power_left.bmp";
+ASSET sprite SPR_E_POWER_RIGHT "assets/snes/enemy_power_right.bmp";
+ASSET sprite SPR_E_ARMOR_UP "assets/snes/enemy_armor_up.bmp";
+ASSET sprite SPR_E_ARMOR_DOWN "assets/snes/enemy_armor_down.bmp";
+ASSET sprite SPR_E_ARMOR_LEFT "assets/snes/enemy_armor_left.bmp";
+ASSET sprite SPR_E_ARMOR_RIGHT "assets/snes/enemy_armor_right.bmp";
+ASSET sprite SPR_BULLET_P "assets/snes/bullet_player.bmp";
+ASSET sprite SPR_BULLET_E "assets/snes/bullet_enemy.bmp";
+ASSET sprite SPR_BASE "assets/snes/base_eagle.bmp";
+ASSET sprite SPR_PU_STAR "assets/snes/pu_star.bmp";
+ASSET sprite SPR_PU_GRENADE "assets/snes/pu_grenade.bmp";
+ASSET sprite SPR_PU_CLOCK "assets/snes/pu_clock.bmp";
+ASSET sprite SPR_PU_SHOVEL "assets/snes/pu_shovel.bmp";
+ASSET sprite SPR_PU_SHIELD "assets/snes/pu_shield.bmp";
+ASSET sprite SPR_PU_LIFE "assets/snes/pu_life.bmp";
+ASSET sprite SPR_T_BRICK "assets/snes/terrain_brick.bmp";
+ASSET sprite SPR_T_STEEL "assets/snes/terrain_steel.bmp";
+ASSET sprite SPR_T_WATER "assets/snes/terrain_water.bmp";
+ASSET sprite SPR_T_FOREST "assets/snes/terrain_forest.bmp";
+ASSET sprite SPR_T_ICE "assets/snes/terrain_ice.bmp";
+ASSET sprite SPR_T_FLOOR "assets/snes/terrain_floor.bmp";
+
+ASSET tile TILE_ID "assets/snes/tiles.png";
+ASSET tiled MAP_LEVEL_1 "assets/maps/level_1_genesis.json";
+ASSET tiled MAP_LEVEL_2 "assets/maps/level_2_genesis.json";
+
+ASSET sound SFX_SHOOT "assets/snes/shot.m8t";
+ASSET sound SFX_HIT "assets/snes/hit.m8t";
+ASSET sound SFX_EXPLODE "assets/snes/explode.m8t";
+ASSET sound SFX_POWER "assets/snes/power.m8t";
+ASSET sound SFX_START "assets/snes/start.m8t";
+ASSET sound SFX_CLEAR "assets/snes/clear.m8t";
+ASSET music MUSIC_THEME "assets/snes/theme.m8t";
 
 // Desktop P-code target and generic fallback: 256x224 unscaled layout using
 // the SNES tile sheet and sprites.  Desktop draws the board with the Tiled

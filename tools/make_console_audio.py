@@ -173,6 +173,45 @@ def _parse_m8t_frequencies(path: Path):
     return notes
 
 
+def _wav_to_frequency_notes(path: Path, frame_hz: int = 50, max_notes: int = 512):
+    """Best-effort dominant-frequency tone extraction from a PCM WAV file."""
+    with wave.open(str(path), 'rb') as wav:
+        rate = wav.getframerate()
+        channels = wav.getnchannels()
+        width = wav.getsampwidth()
+        nframes = wav.getnframes()
+        raw = wav.readframes(nframes)
+    if width == 2:
+        samples = struct.unpack('<' + 'h' * (len(raw) // 2), raw)[::channels]
+        silence = 250.0
+    elif width == 1:
+        samples = [((b - 128) * 256) for b in raw[::channels]]
+        silence = 250.0
+    else:
+        return [(0, 1)]
+    step = max(1, rate // frame_hz)
+    notes = []
+    for start in range(0, len(samples), step):
+        chunk = samples[start:start + step]
+        if len(chunk) < 2:
+            break
+        mean = sum(chunk) / len(chunk)
+        rms = (sum((s - mean) ** 2 for s in chunk) / len(chunk)) ** 0.5
+        if rms < silence:
+            freq = 0
+        else:
+            crossings = sum(1 for a, b in zip(chunk, chunk[1:]) if (a - mean) < 0 <= (b - mean))
+            freq = int(round(crossings * rate / len(chunk)))
+            freq = max(60, min(4000, freq))
+        if notes and notes[-1][0] == freq and notes[-1][1] < 255:
+            notes[-1] = (freq, notes[-1][1] + 1)
+        else:
+            notes.append((freq, 1))
+            if len(notes) >= max_notes:
+                break
+    return notes or [(0, 1)]
+
+
 def _compile_frequency_tones(declarations, project, header_path, source, type_name, prefix,
                              disc=False, endian='<'):
     try:
@@ -180,11 +219,22 @@ def _compile_frequency_tones(declarations, project, header_path, source, type_na
     except ValueError:
         header_include = Path(header_path).as_posix()
     tones = []
+    unsupported = []
     for ident, kind, path in declarations:
         if kind not in (2, 6):
             continue
-        tone_path = _find_atarist_tone(Path(path), source)
-        tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
+        p = Path(path)
+        try:
+            tone_path = _find_atarist_tone(p, source)
+            tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
+        except ValueError:
+            if prefix == 'amiga' and p.suffix.lower() == '.wav' and p.is_file():
+                try:
+                    tones.append((ident, kind, _wav_to_frequency_notes(p)))
+                except (wave.Error, EOFError, OSError, struct.error):
+                    unsupported.append(str(p))
+            else:
+                raise
     if disc:
         blob = bytearray()
         offsets = []
@@ -224,7 +274,7 @@ def _compile_frequency_tones(declarations, project, header_path, source, type_na
             lines.append(f'    console_tones[{index}].frames = (const uint16_t *)(console_disc_tones + {fr_off}u);')
         lines += ['    return 1;', '}', '']
         (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
-        return [], len(blob)
+        return unsupported, len(blob)
     lines = ['#pragma once', '#include "' + header_include + '"',
              f'typedef struct {{ uint16_t id, type, count, loop; '
              f'const uint16_t *freqs; const uint16_t *frames; }} {type_name};']
@@ -246,7 +296,7 @@ def _compile_frequency_tones(declarations, project, header_path, source, type_na
                      f'{prefix}_tone_{index}_freqs,{prefix}_tone_{index}_frames}},')
     lines += ['    {0,0,0,0,NULL,NULL}', '};', '']
     (project / 'game_console_audio.h').write_text('\n'.join(lines), encoding='ascii')
-    return [], total_bytes
+    return unsupported, total_bytes
 
 
 def _compile_vb_tones(declarations, project, header_path, source=None):

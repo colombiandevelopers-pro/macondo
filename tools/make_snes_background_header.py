@@ -117,8 +117,11 @@ def convert_background(path: Path):
     # Painted PNG backgrounds can need more than 256 unique 8x8 tiles at full
     # 16-colour quantisation. Reduce palette depth until the BG2 tile budget
     # is met instead of rejecting or silently dropping the image.
-    for palette_colors in range(16, 1, -1):
-        palette = median_cut(histogram, palette_colors)
+    # SNES 4bpp backgrounds treat colour index 0 as transparent (shows backdrop).
+    # Reserve index 0 and pack the image's opaque colours into indices 1..15 so
+    # sky/top bands never collapse into a black transparent bar.
+    for palette_colors in range(15, 0, -1):
+        palette = [(0, 0, 0)] + median_cut(histogram, palette_colors)
         quantized = []
         palette_cache = {}
         for row in sampled:
@@ -126,7 +129,7 @@ def convert_background(path: Path):
             for color in row:
                 if color not in palette_cache:
                     palette_cache[color] = min(
-                        range(len(palette)),
+                        range(1, len(palette)),
                         key=lambda index: sum((palette[index][channel] - color[channel]) ** 2 for channel in range(3)),
                     )
                 indexes.append(palette_cache[color])
@@ -174,18 +177,26 @@ MODE7_MAX_COLORS = 96
 
 
 def convert_mode7_background(path: Path):
-    """Convert a 512x512 BMP into a full SNES Mode 7 background.
+    """Convert a 512x512 or 1024x1024 BMP into a full SNES Mode 7 background.
 
-    The 64x64 block of 8x8 tiles at the top-left of the 128x128 Mode 7 map is
-    encoded with an 8bpp chunky tile set (max 256 unique tiles) and a palette
-    that lives in CGRAM entries 32..127 so the text layer (28..31) and OBJ
-    palette (128..143) stay untouched.  The rest of the map is filled with
-    tile 0 (grass) so world coordinates outside the circuit stay green.
+    A 1024x1024 source fills the entire 128x128 tile hardware Mode 7 map
+    (matching Super Mario Kart's real world resolution for 4x sharper texels).
+    A legacy 512x512 source fills the top-left 64x64 quadrant. The palette lives
+    in CGRAM entries 32..127 so the text layer (28..31) and OBJ palette
+    (128..143) stay untouched.
     """
     width, height, pixels = read_background_image(path)
-    if width < MODE7_WORLD or height < MODE7_WORLD:
+    if width >= 1024 and height >= 1024:
+        world = 1024
+        grid_dim = 128
+        m7_scale = 2
+    elif width >= MODE7_WORLD and height >= MODE7_WORLD:
+        world = MODE7_WORLD
+        grid_dim = 64
+        m7_scale = 1
+    else:
         raise ValueError(f"Mode 7 background must be at least 512x512: {path}")
-    src = [[pixels[y][x] for x in range(MODE7_WORLD)] for y in range(MODE7_WORLD)]
+    src = [[pixels[y][x] for x in range(world)] for y in range(world)]
     colors = {}
     for row in src:
         for color in row:
@@ -201,14 +212,16 @@ def convert_mode7_background(path: Path):
         palette[idx] = (red >> 3) | ((green >> 3) << 5) | ((blue >> 3) << 10)
     tile_data = bytearray()
     tile_lookup = {}
-    grid = [[0] * 64 for _ in range(64)]
-    for ty in range(64):
-        for tx in range(64):
+    grid = [[0] * grid_dim for _ in range(grid_dim)]
+    for ty in range(grid_dim):
+        y0 = ty * 8
+        for tx in range(grid_dim):
+            x0 = tx * 8
             pixels8 = []
             for y in range(8):
-                row = src[ty * 8 + y]
+                row = src[y0 + y]
                 for x in range(8):
-                    pixels8.append(index_of[row[tx * 8 + x]])
+                    pixels8.append(index_of[row[x0 + x]])
             key = bytes(pixels8)
             tile_index = tile_lookup.get(key)
             if tile_index is None:
@@ -219,9 +232,10 @@ def convert_mode7_background(path: Path):
                 tile_data.extend(key)
             grid[ty][tx] = tile_index
     m7map = bytearray(MODE7_MAP_SIZE * MODE7_MAP_SIZE)
-    for y in range(64):
-        m7map[y * MODE7_MAP_SIZE:y * MODE7_MAP_SIZE + 64] = bytes(grid[y])
-    return bytes(tile_data), bytes(m7map), palette, len(tile_lookup)
+    for y in range(grid_dim):
+        m7map[y * MODE7_MAP_SIZE:y * MODE7_MAP_SIZE + grid_dim] = bytes(grid[y])
+    meta_tiles = len(tile_lookup) | (0x8000 if m7_scale == 2 else 0)
+    return bytes(tile_data), bytes(m7map), palette, meta_tiles
 
 
 def write_array(lines, c_type, name, values, formatter, width=16):

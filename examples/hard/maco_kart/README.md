@@ -49,25 +49,37 @@ desktop P-code runtime and exports to SNES.
 From the repository root:
 
 ```powershell
-.\macoc.exe examples\tech\combined_showcase\main.maco examples\tech\combined_showcase\main.pcode
-.\macorun.exe examples\tech\combined_showcase\main.pcode
+.\macoc.exe examples\hard\maco_kart\main.maco examples\hard\maco_kart\main.pcode
+.\macorun.exe examples\hard\maco_kart\main.pcode
 ```
 
 SNES export (requires PVSnesLib in `.toolchain`):
 
 ```powershell
-.\macoc.exe --port snes examples\tech\combined_showcase\main.maco build\mario_kart.sfc
+.\macoc.exe --port snes examples\hard\maco_kart\main.maco build\maco_kart.snes.pcode
+python tools\build_port.py snes examples\hard\maco_kart\main.maco build\maco_kart.snes.pcode build\maco_kart.sfc
 ```
 
 The exported ROM was checked in RetroArch with both the `bsnes` and `snes9x`
 cores: title screen, countdown, Mode 7 perspective track, sky, HUD, coins,
 item boxes and all four animal karts render correctly during a race.
 
+To preview the SNES build from the IDE instead of the desktop build, select
+**SNES** in the *Test profile* dropdown before pressing F5 (`export_port` only
+affects the Export command).
+
 SNES differences from desktop: output is 256x224 with 16/32 px OBJ sprites
-instead of 48 px karts, the mode 7 track uses a 512x512 tile-friendly variant
-of the circuit, and title/result overlays use the text layer instead of the
-desktop bitmap panels. The SNES game loop is also slower than desktop because
-all race logic runs on the 65816 CPU.
+instead of 48 px karts (the same 30-32 px racer / 16 px item proportions as
+Super Mario Kart), the Mode 7 track uses a 1024x1024 bitmap of the circuit
+inspired by the original Super Mario Kart: vivid low-contrast textured turf
+with no large checker squares, grey aggregate asphalt with crisp white edge
+lines, wide sandy run-off, a thin multicoloured roadside strip, chunky 32 px
+Mode 7 trees/bushes/mushrooms, tiled chevron boost pads and a checker
+start/finish line with grid brackets. It fits in 252 unique tiles with a
+shared palette, plus a black HUD strip; items are hand-pixelled 16x16 OBJ,
+and title/result overlays use the text layer instead of the desktop bitmap
+panels. The SNES game loop is also slower than desktop because all race
+logic runs on the 65816 CPU.
 
 ## Regenerating the assets
 
@@ -75,7 +87,7 @@ All pixel art and sound effects are procedural and generated with the Python
 standard library (no Pillow required):
 
 ```powershell
-python examples\tech\combined_showcase\make_assets.py
+python examples\hard\maco_kart\make_assets.py
 ```
 
 `make_assets.py` defines the circuit centerline and prints the 24 waypoints

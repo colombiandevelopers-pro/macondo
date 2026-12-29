@@ -1,0 +1,290 @@
+// Mars Lab: Sector 01 - Map layout, entity spawns & level reset
+
+FUNCTION build_level() {
+    // Clear map to open space
+    i = 0;
+    while (i < 256) {
+        map_grid[i] = 0;
+        i += 1;
+    }
+
+    // Outer perimeter (North = Titanium/Gold, West = Hazard, South/East = BioLab)
+    i = 0;
+    while (i < 16) {
+        if (i < 8) {
+            map_grid[i] = 1;
+        } else {
+            map_grid[i] = 4;
+        }
+        map_grid[240 + i] = 3;
+        i += 1;
+    }
+    i = 0;
+    while (i < 16) {
+        if (i < 5) {
+            map_grid[i * 16] = 1;
+            map_grid[i * 16 + 15] = 4;
+        } else {
+            if (i < 10) {
+                map_grid[i * 16] = 2;
+            } else {
+                map_grid[i * 16] = 3;
+            }
+            map_grid[i * 16 + 15] = 3;
+        }
+        i += 1;
+    }
+
+    // Row 1..4: Titanium Entry Bay & Alien Gold Vault wall
+    map_grid[1 * 16 + 7] = 1;
+    map_grid[1 * 16 + 8] = 4;
+    map_grid[2 * 16 + 8] = 4;
+    map_grid[3 * 16 + 7] = 1;
+    map_grid[3 * 16 + 8] = 4;
+    map_grid[3 * 16 + 11] = 4;
+    map_grid[3 * 16 + 12] = 4;
+
+    map_grid[4 * 16 + 1] = 1;
+    map_grid[4 * 16 + 3] = 1;
+    map_grid[4 * 16 + 4] = 1;
+    map_grid[4 * 16 + 5] = 1;
+    map_grid[4 * 16 + 7] = 1;
+    map_grid[4 * 16 + 8] = 4;
+    map_grid[4 * 16 + 15] = 5; // EXIT ELEVATOR BLAST DOOR!
+
+    // Row 5: Hazard wing divider & LOCKED GOLD SECURITY DOOR at (10,5)
+    map_grid[5 * 16 + 4] = 2;
+    map_grid[5 * 16 + 7] = 2;
+    map_grid[5 * 16 + 8] = 4;
+    map_grid[5 * 16 + 9] = 4;
+    map_grid[5 * 16 + 10] = 6; // LOCKED GOLD DOOR!
+    map_grid[5 * 16 + 11] = 4;
+    map_grid[5 * 16 + 12] = 4;
+    map_grid[5 * 16 + 13] = 4;
+    map_grid[5 * 16 + 14] = 4;
+
+    // Row 7..9: West Hazard cover & Bio-Lab chamber
+    map_grid[7 * 16 + 3] = 2;
+    map_grid[8 * 16 + 6] = 3;
+    map_grid[8 * 16 + 7] = 3;
+    map_grid[8 * 16 + 8] = 3;
+    map_grid[8 * 16 + 11] = 3;
+    map_grid[8 * 16 + 12] = 3;
+
+    map_grid[9 * 16 + 1] = 2;
+    map_grid[9 * 16 + 3] = 2;
+    map_grid[9 * 16 + 6] = 3;
+    map_grid[9 * 16 + 12] = 3;
+
+    map_grid[10 * 16 + 6] = 3;
+    map_grid[10 * 16 + 12] = 3;
+
+    map_grid[12 * 16 + 3] = 3;
+    map_grid[12 * 16 + 6] = 3;
+    map_grid[12 * 16 + 12] = 3;
+
+    map_grid[13 * 16 + 6] = 3;
+    map_grid[13 * 16 + 12] = 3;
+
+    map_grid[14 * 16 + 6] = 3;
+    return;
+}
+
+FUNCTION add_entity() {
+    // Expects t1=idx, nx, ny, t2=et, t3=hp
+    ent_x[t1] = nx;
+    ent_y[t1] = ny;
+    ent_type[t1] = t2;
+    ent_hp[t1] = t3;
+    ent_state[t1] = 0;
+    ent_cd[t1] = 35;
+    ent_order[t1] = t1;
+    ent_dist[t1] = 9999;
+    return;
+}
+
+FUNCTION spawn_level_entities() {
+    // 7 Enemies (indices 0..6)
+    t1 = 0;
+    nx = 650;
+    ny = 250;
+    t2 = ET_GUARD;
+    t3 = 3;
+    call(add_entity);
+    t1 = 1;
+    nx = 250;
+    ny = 650;
+    t2 = ET_GUARD;
+    t3 = 3;
+    call(add_entity);
+    t1 = 2;
+    nx = 1050;
+    ny = 650;
+    t2 = ET_GUARD;
+    t3 = 3;
+    call(add_entity);
+    t1 = 3;
+    nx = 550;
+    ny = 1050;
+    t2 = ET_TROOPER;
+    t3 = 5;
+    call(add_entity);
+    t1 = 4;
+    nx = 950;
+    ny = 1050;
+    t2 = ET_TROOPER;
+    t3 = 5;
+    call(add_entity);
+    t1 = 5;
+    nx = 1050;
+    ny = 250;
+    t2 = ET_ALIEN;
+    t3 = 6;
+    call(add_entity);
+    t1 = 6;
+    nx = 1350;
+    ny = 350;
+    t2 = ET_ALIEN;
+    t3 = 6;
+    call(add_entity);
+
+    // 11 Bonuses / Pickups (indices 7..17)
+    // 6 Alien Gold bar stashes
+    t1 = 7;
+    nx = 550;
+    ny = 150;
+    t2 = ET_GOLD;
+    t3 = 1;
+    call(add_entity);
+    t1 = 8;
+    nx = 150;
+    ny = 750;
+    t2 = ET_GOLD;
+    t3 = 1;
+    call(add_entity);
+    t1 = 9;
+    nx = 1350;
+    ny = 1050;
+    t2 = ET_GOLD;
+    t3 = 1;
+    call(add_entity);
+    t1 = 10;
+    nx = 250;
+    ny = 1350;
+    t2 = ET_GOLD;
+    t3 = 1;
+    call(add_entity);
+    t1 = 11;
+    nx = 950;
+    ny = 150;
+    t2 = ET_GOLD;
+    t3 = 1;
+    call(add_entity);
+    t1 = 12;
+    nx = 1350;
+    ny = 150;
+    t2 = ET_GOLD;
+    t3 = 1;
+    call(add_entity);
+    // 2 Energy Cells (Ammo)
+    t1 = 13;
+    nx = 550;
+    ny = 750;
+    t2 = ET_AMMO;
+    t3 = 1;
+    call(add_entity);
+    t1 = 14;
+    nx = 1350;
+    ny = 1350;
+    t2 = ET_AMMO;
+    t3 = 1;
+    call(add_entity);
+    // 2 Med-Kits
+    t1 = 15;
+    nx = 150;
+    ny = 1150;
+    t2 = ET_MED;
+    t3 = 1;
+    call(add_entity);
+    t1 = 16;
+    nx = 850;
+    ny = 1350;
+    t2 = ET_MED;
+    t3 = 1;
+    call(add_entity);
+    // 1 Gold Keycard (in Bio-Lab!)
+    t1 = 17;
+    nx = 950;
+    ny = 1150;
+    t2 = ET_KEY;
+    t3 = 1;
+    call(add_entity);
+
+    // 6 Decorations (indices 18..23)
+    t1 = 18;
+    nx = 350;
+    ny = 150;
+    t2 = ET_LAMP;
+    t3 = 0;
+    call(add_entity);
+    t1 = 19;
+    nx = 750;
+    ny = 950;
+    t2 = ET_TANK;
+    t3 = 0;
+    call(add_entity);
+    t1 = 20;
+    nx = 1150;
+    ny = 950;
+    t2 = ET_TANK;
+    t3 = 0;
+    call(add_entity);
+    t1 = 21;
+    nx = 550;
+    ny = 1350;
+    t2 = ET_LAMP;
+    t3 = 0;
+    call(add_entity);
+    t1 = 22;
+    nx = 950;
+    ny = 450;
+    t2 = ET_CRATE;
+    t3 = 0;
+    call(add_entity);
+    t1 = 23;
+    nx = 1250;
+    ny = 450;
+    t2 = ET_CRATE;
+    t3 = 0;
+    call(add_entity);
+    return;
+}
+
+FUNCTION reset_game() {
+    call(build_level);
+    call(spawn_level_entities);
+    px = 250;
+    py = 250;
+    p_ang = 0;
+    p_hp = 100;
+    p_ammo = 24;
+    p_score = 0;
+    p_gold = 0;
+    p_keys = 0;
+    p_kills = 0;
+    bob_phase = 0;
+    bob_y = 0;
+    fire_timer = 0;
+    fire_cd = 0;
+    hurt_flash = 0;
+    pickup_flash = 0;
+    door_msg_timer = 0;
+    msg_status = "";
+    game_state = STATE_PLAY;
+    if (music_started == 0) {
+        play_music(MUSIC_AMBIENT);
+        music_started = 1;
+        music_paused = 0;
+    }
+    return;
+}

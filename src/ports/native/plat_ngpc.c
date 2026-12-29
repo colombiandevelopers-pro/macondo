@@ -742,7 +742,17 @@ uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (maco_pressed & (1u <<
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 
-/* Hardware capability hooks (NGPC: dual-layer SCR1/SCR2 scroll & K2GE window). */
+/* Hardware capability hooks (NGPC: dual-layer SCR1/SCR2 scroll, K2GE window, T6W28 pan). */
+void maco_ngpc_set_audio_pan(int16_t handle, int16_t pan)
+{
+    int16_t p = pan < -100 ? -100 : pan > 100 ? 100 : pan;
+    uint8_t att_l = (uint8_t)(p > 0 ? (p * 15 / 100) : 0);
+    uint8_t att_r = (uint8_t)(p < 0 ? ((-p) * 15 / 100) : 0);
+    (void)handle;
+    /* T6W28 dual PSG ports: 0x4000 right / 0x4001 left channel 0 volume. */
+    *(volatile uint8_t *)0x4000u = (uint8_t)(0x90u | (att_r & 0x0Fu));
+    *(volatile uint8_t *)0x4001u = (uint8_t)(0x90u | (att_l & 0x0Fu));
+}
 void maco_ngpc_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy)
 {
     if (layer == 0) {

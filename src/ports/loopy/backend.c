@@ -224,21 +224,24 @@ void console_video_present(void)
     frame_clock++;
 }
 
-uint8_t console_input_poll(void)
+uint16_t console_input_poll_ex(void)
 {
-    uint8_t keys = 0;
+    uint16_t keys = 0;
     uint16_t pad0 = V16(VDP_GAMEPAD0);
     uint16_t pad1 = V16(VDP_GAMEPAD1);
-    if (pad1 & 0x0001u) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (pad1 & 0x0002u) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (pad1 & 0x0004u) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (pad1 & 0x0008u) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (pad0 & 0x0100u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);   /* A */
-    if (pad0 & 0x0800u) keys |= (uint8_t)(1u << HAL_KEY_ESC);    /* B */
-    if (pad0 & 0x0002u) keys |= (uint8_t)(1u << HAL_KEY_ENTER);  /* Start */
-    if (pad0 & 0x0400u) keys |= (uint8_t)(1u << HAL_KEY_SELECT); /* C */
+    if (pad1 & 0x0001u) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (pad1 & 0x0002u) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (pad1 & 0x0004u) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (pad1 & 0x0008u) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (pad0 & 0x0100u) keys |= (uint16_t)(1u << HAL_KEY_FIRE);   /* A */
+    if (pad0 & 0x0800u) keys |= (uint16_t)(1u << HAL_KEY_ESC);    /* B */
+    if (pad0 & 0x0002u) keys |= (uint16_t)(1u << HAL_KEY_ENTER);  /* Start */
+    if (pad0 & 0x0400u) keys |= (uint16_t)(1u << HAL_KEY_SELECT); /* C */
+    if (pad0 & 0x0200u) keys |= (uint16_t)(1u << HAL_KEY_X);      /* D */
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) { (void)console_input_poll(); }
 uint16_t console_clock(void) { return frame_clock; }

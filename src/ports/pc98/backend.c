@@ -35,7 +35,7 @@ static uint32_t text_mask[256];
  * group: the 4 doubled bits it sets in the 32-bit little-endian plane word. */
 static uint32_t c2p[4][8][256];
 static uint16_t frame_clock;
-static uint8_t key_state;
+static uint16_t key_state;
 
 static volatile uint8_t *const plane_base[4] = {
     (volatile uint8_t *)0x000A8000u, (volatile uint8_t *)0x000B0000u,
@@ -107,8 +107,14 @@ void console_video_init(void) {
     }
     memset(chunky, 0, sizeof(chunky));
     memset(chunky_prev, 0, sizeof(chunky_prev));
-    for (unsigned plane = 0; plane < 4; plane++)
-        memset((void *)plane_base[plane], 0, 32000);
+    /* Clear all four GVRAM planes simultaneously via PC-98 GRCG TDW mode. */
+    out8(0x7C, 0x80u); /* GRCG enable, TDW mode, all 4 planes enabled */
+    out8(0x7E, 0x00u);
+    out8(0x7E, 0x00u);
+    out8(0x7E, 0x00u);
+    out8(0x7E, 0x00u);
+    memset((void *)plane_base[0], 0, 32000);
+    out8(0x7C, 0x00u); /* disable GRCG */
     for (unsigned i = 0; i < 16; i++) palette_shown[i] = 0xFFFFu;
     use_palette();
     write_palette();
@@ -291,26 +297,33 @@ void console_video_present(void) {
 
 /* PC-98 keyboard scan codes (bit 7 = release). */
 static void key_event(uint8_t code) {
-    uint8_t bit;
+    uint16_t bit;
     switch (code & 0x7Fu) {
-    case 0x3A: bit = (uint8_t)(1u << HAL_KEY_UP); break;      /* up    */
-    case 0x3D: bit = (uint8_t)(1u << HAL_KEY_DOWN); break;    /* down  */
-    case 0x3B: bit = (uint8_t)(1u << HAL_KEY_LEFT); break;    /* left  */
-    case 0x3C: bit = (uint8_t)(1u << HAL_KEY_RIGHT); break;   /* right */
-    case 0x29: case 0x34: bit = (uint8_t)(1u << HAL_KEY_FIRE); break;  /* Z, SPACE */
-    case 0x1C: bit = (uint8_t)(1u << HAL_KEY_ENTER); break;   /* RETURN */
-    case 0x00: case 0x2A: bit = (uint8_t)(1u << HAL_KEY_ESC); break;   /* ESC, X */
+    case 0x3A: bit = (uint16_t)(1u << HAL_KEY_UP); break;      /* up    */
+    case 0x3D: bit = (uint16_t)(1u << HAL_KEY_DOWN); break;    /* down  */
+    case 0x3B: bit = (uint16_t)(1u << HAL_KEY_LEFT); break;    /* left  */
+    case 0x3C: bit = (uint16_t)(1u << HAL_KEY_RIGHT); break;   /* right */
+    case 0x29: case 0x34: bit = (uint16_t)(1u << HAL_KEY_FIRE); break;  /* Z, SPACE */
+    case 0x1C: bit = (uint16_t)(1u << HAL_KEY_ENTER); break;   /* RETURN */
+    case 0x00: case 0x2A: bit = (uint16_t)(1u << HAL_KEY_ESC); break;   /* ESC, X */
+    case 0x0F: bit = (uint16_t)(1u << HAL_KEY_SELECT); break;  /* TAB */
+    case 0x2B: bit = (uint16_t)(1u << HAL_KEY_X); break;       /* C */
+    case 0x2C: bit = (uint16_t)(1u << HAL_KEY_Y); break;       /* V */
+    case 0x1D: bit = (uint16_t)(1u << HAL_KEY_L); break;       /* A */
+    case 0x1E: bit = (uint16_t)(1u << HAL_KEY_R); break;       /* S */
     default: return;
     }
-    if (code & 0x80u) key_state = (uint8_t)(key_state & ~bit);
-    else key_state = (uint8_t)(key_state | bit);
+    if (code & 0x80u) key_state = (uint16_t)(key_state & (uint16_t)~bit);
+    else key_state = (uint16_t)(key_state | bit);
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     for (unsigned guard = 0; guard < 32 && (in8(0x43) & 0x02u); guard++)
         key_event(in8(0x41));
     return key_state;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) { (void)console_input_poll(); }
 uint16_t console_clock(void) { return frame_clock; }

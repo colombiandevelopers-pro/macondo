@@ -59,11 +59,16 @@
 
 /* thomson_fast.s parameters. */
 const uint8_t *mo_tbase;
+const uint8_t *mo_ctbase;
+const uint8_t *mo_ttable;
+const uint8_t *mo_srows;
+const uint8_t *mo_revmap;
+const uint8_t *mo_sp;
 uint8_t *mo_dst;
 const uint8_t *mo_src;
 uint8_t *mo_shd;
 uint8_t *mo_save;
-uint8_t mo_tile, mo_rows, mo_fac, mo_flags, mo_cnt, mo_fillb, mo_kbd, mo_waited, mo_burst;
+uint8_t mo_tile, mo_rows, mo_fac, mo_flags, mo_cnt, mo_fillb, mo_kbd, mo_waited, mo_burst, mo_flip;
 uint8_t mo_v[4];
 uint16_t mo_period;
 extern void mo_di(void);
@@ -74,17 +79,14 @@ extern void mo_unsprite(void);
 extern void mo_fill(void);
 extern void mo_wait_vsync(void);
 
+#ifndef MACO_MAP_UNIFORM
 #define maps maco_level_maps
+#endif
 static uint8_t col_buf[LEVEL_ROWS];
 static const uint16_t row40[15] = {0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560};
 static const uint16_t p10[4] = {10000, 1000, 100, 10};
 static const uint8_t fac_tab[8] = {1, 128, 64, 32, 16, 8, 4, 2};
 static uint8_t shadow[TCOLS * LEVEL_ROWS];   /* tile shown in each playfield cell, column-major */
-static uint8_t blank_column[LEVEL_ROWS];
-static uint16_t col_offset[80];
-static uint16_t cell_addr[CELL_H];
-static uint16_t line_addr[LINES];
-static uint16_t frame_off[MACO_SPRITE_FRAME_COUNT];
 
 uint8_t maco_keys, maco_pressed;
 static uint8_t loaded_level = 255;
@@ -101,7 +103,7 @@ static uint8_t text_count, shown_count;
 typedef struct { uint8_t graph, flip; int16_t x, y; } QueuedSprite;
 static QueuedSprite queue[8];
 static uint8_t queue_count;
-typedef struct { uint8_t *dst; uint8_t rows, flags, qi; uint8_t bytes[144]; } SavedSprite;
+typedef struct { uint8_t *dst; uint8_t rows, flags, qi; uint8_t bytes[96]; } SavedSprite;
 static SavedSprite saved[8];
 static uint8_t saved_count;
 
@@ -114,7 +116,7 @@ static void copy_text(Text *to, const Text *from) {
 }
 
 static void draw_tile(uint8_t col, uint8_t row, uint8_t tile) {
-    mo_dst = (uint8_t *)(cell_addr[row] + col);
+    mo_dst = (uint8_t *)((uint16_t)row * 320u + col);
     mo_tile = tile;
     mo_cell();
 }
@@ -124,7 +126,11 @@ static void write_cell(uint8_t col, uint8_t row) {
     uint8_t tile = 0;
     if (row >= LEVEL_ROW0 && loaded_level < MACO_MAP_COUNT && wc >= 0 && wc < 80) {
         uint8_t wr = (uint8_t)((30 - LEVEL_ROWS) + (row - LEVEL_ROW0));
+#ifdef MACO_MAP_UNIFORM
+        uint8_t meta = MACO_MAP_UNIFORM;
+#else
         uint8_t meta = maps[loaded_level][row40[wr >> 1] + (uint8_t)(wc >> 1)];
+#endif
         tile = maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1)];
     }
     if (row >= LEVEL_ROW0) shadow[(uint16_t)col * LEVEL_ROWS + (uint8_t)(row - LEVEL_ROW0)] = tile;
@@ -139,19 +145,27 @@ static void sync_view(int16_t first) {
     for (col = 0; col < TCOLS; ++col, shd += LEVEL_ROWS) {
         int16_t wc = first + col;
         if (loaded_level < MACO_MAP_COUNT && wc >= 0 && wc < 80) {
+#ifndef MACO_MAP_UNIFORM
             const uint8_t *cells = maps[loaded_level];
+#endif
             uint8_t wx = (uint8_t)(wc >> 1), odd = (uint8_t)(wc & 1), r;
             for (r = 0; r < LEVEL_ROWS; ++r) {
                 uint8_t wr = (uint8_t)((30 - LEVEL_ROWS) + r);
+#ifdef MACO_MAP_UNIFORM
+                uint8_t meta = MACO_MAP_UNIFORM;
+#else
                 uint8_t meta = cells[row40[wr >> 1] + wx];
+#endif
                 col_buf[r] = maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | odd];
             }
             mo_src = col_buf;
         } else {
-            mo_src = (const uint8_t *)blank_column;
+            uint8_t r;
+            for (r = 0; r < LEVEL_ROWS; ++r) col_buf[r] = 0;
+            mo_src = col_buf;
         }
         mo_shd = shd;
-        mo_dst = (uint8_t *)(cell_addr[LEVEL_ROW0] + col);
+        mo_dst = (uint8_t *)(LEVEL_ROW0 * 320u + col);
         mo_sync_col();
     }
 }
@@ -343,19 +357,17 @@ static void audio_tick(void) {
 }
 
 void plat_init(void) {
-    uint16_t i;
     mo_di();
-    mo_tbase = maco_mo5_planes;
+    mo_tbase = maco_mo5_formes;
+    mo_ctbase = maco_mo5_colours;
+    mo_ttable = maco_mo5_tiles;
+    mo_srows = maco_mo5_sprite_rows;
+    mo_revmap = maco_mo5_sprite_rev;
     PIA_A = 0x00;                                    /* couleur bank, black border */
     mo_kbd = 0;
     PIA_B = 0;
     EXT_CRA = 0x04;                                  /* joystick ports: data registers */
     EXT_CRB = 0x04;
-    for (i = 0; i < 80; ++i) col_offset[i] = (uint16_t)(i * LEVEL_ROWS);
-    for (i = 0; i < CELL_H; ++i) cell_addr[i] = (uint16_t)(i * 320u);
-    for (i = 0; i < LINES; ++i) line_addr[i] = (uint16_t)(i * 40u);
-    for (i = 0; i < MACO_SPRITE_FRAME_COUNT; ++i) frame_off[i] = (uint16_t)(i * 96u);
-    for (i = 0; i < LEVEL_ROWS; ++i) blank_column[i] = 0;
     maco_unpack_rom();
     blanked = 0;
     fill_screen((uint8_t)((MACO_SKY_INDEX << 4) | MACO_SKY_INDEX));
@@ -374,7 +386,12 @@ void plat_init(void) {
 uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
     if (x < 0 || x >= 640 || y >= 240) return 1;
     if (y < 0) return 0;
+#ifdef MACO_MAP_UNIFORM
+    (void)level;
+    return maco_meta_solid[MACO_MAP_UNIFORM];
+#else
     return maco_meta_solid[maps[level < MACO_MAP_COUNT ? level : 0][row40[(uint8_t)y >> 4] + (uint8_t)(x >> 4)]];
+#endif
 }
 
 void plat_begin_frame(void) {
@@ -425,7 +442,7 @@ static void draw_sprites(void) {
         rows = 16;
         if (top < LEVEL_LINE0) { first = (uint8_t)(LEVEL_LINE0 - (uint8_t)top); rows = (uint8_t)(16 - first); }
         else if ((uint8_t)top > LINES - 16) rows = (uint8_t)(LINES - (uint8_t)top);
-        s->dst = (uint8_t *)(line_addr[(uint8_t)top + first] + c);
+        s->dst = (uint8_t *)((uint16_t)((uint8_t)top + first) * 40u + (int16_t)c);
         s->rows = rows;
         s->flags = flags;
         s->qi = qi;
@@ -433,7 +450,8 @@ static void draw_sprites(void) {
         mo_rows = rows;
         mo_flags = flags;
         mo_save = s->bytes;
-        mo_src = maco_mo5_sprites + frame_off[maco_sprite_base[slot]] + (qs->flip ? 48u : 0u) + first + first + first;
+        mo_src = maco_mo5_sprite_index + ((uint16_t)maco_sprite_base[slot] << 4) + first;
+        mo_flip = qs->flip ? 1 : 0;
         mo_sprite();
         ++s;
         ++saved_count;

@@ -1,0 +1,251 @@
+// Mars Lab: Sector 01 - Player input, movement, line of sight & combat
+// Uses cross-platform virtual button constants (BUTTON_*) for console & desktop parity.
+
+// ---------------------------------------------------------------------------
+// Player collision & movement
+// ---------------------------------------------------------------------------
+FUNCTION try_move() {
+    // Expects candidate nx, ny
+    tx = nx / TILE_SZ;
+    ty = ny / TILE_SZ;
+    t1 = 0; // blocked
+    if (tx < 0) {
+        t1 = 1;
+    }
+    if (tx >= MAP_W) {
+        t1 = 1;
+    }
+    if (ty < 0) {
+        t1 = 1;
+    }
+    if (ty >= MAP_H) {
+        t1 = 1;
+    }
+
+    if (t1 == 0) {
+        t2 = map_grid[ty * MAP_W + tx];
+        if (t2 > 0) {
+            if (t2 == 6) {
+                if (p_keys > 0) {
+                    map_grid[ty * MAP_W + tx] = 0;
+                    play_sound(SFX_KEY);
+                    p_score += 250;
+                    door_msg_timer = 75;
+                    msg_status = "GOLD VAULT UNLOCKED!";
+                    pickup_flash = 8;
+                } else {
+                    t1 = 1;
+                    door_msg_timer = 60;
+                    msg_status = "NEED GOLD KEYCARD!";
+                }
+            } else {
+                if (t2 == 5) {
+                    play_sound(SFX_WIN);
+                    p_score += 1000 + p_gold * 200;
+                    game_state = STATE_WIN;
+                    t1 = 1;
+                } else {
+                    t1 = 1;
+                }
+            }
+        }
+    }
+
+    if (t1 == 0) {
+        px = nx;
+        py = ny;
+    }
+    return;
+}
+
+// ---------------------------------------------------------------------------
+// Line of sight check between (px,py) and (nx,ny) using 8-step march
+// Output: t7 (1=clear, 0=blocked)
+// ---------------------------------------------------------------------------
+FUNCTION check_los() {
+    t7 = 1;
+    t6 = 1;
+    while (t6 < 8) {
+        tx = (px + ((nx - px) * t6) / 8) / TILE_SZ;
+        ty = (py + ((ny - py) * t6) / 8) / TILE_SZ;
+        if (tx >= 0) {
+            if (tx < MAP_W) {
+                if (ty >= 0) {
+                    if (ty < MAP_H) {
+                        if (map_grid[ty * MAP_W + tx] > 0) {
+                            t7 = 0;
+                            t6 = 99;
+                        }
+                    }
+                }
+            }
+        }
+        t6 += 1;
+    }
+    return;
+}
+
+// ---------------------------------------------------------------------------
+// Player fires plasma blaster (hitscan along facing cone)
+// ---------------------------------------------------------------------------
+FUNCTION fire_weapon() {
+    if (p_ammo <= 0) {
+        return;
+    }
+    p_ammo -= 1;
+    fire_timer = FIRE_ANIM_TICKS;
+    fire_cd = FIRE_COOLDOWN;
+    play_sound(SFX_LASER);
+
+    t4 = -1;   // best_idx
+    t5 = 9999; // best_dist
+    i = 0;
+    while (i < NUM_ENTS) {
+        t1 = ent_type[i];
+        if (t1 <= 3) {
+            if (ent_state[i] < 2) {
+                dx = ent_x[i] - px;
+                dy = ent_y[i] - py;
+                t2 = abs(dx) + abs(dy); // dist
+                if (t2 < 950) {
+                    t3 = atan2(dy, dx) - p_ang;
+                    while (t3 > 180) {
+                        t3 -= 360;
+                    }
+                    while (t3 < -180) {
+                        t3 += 360;
+                    }
+                    if (abs(t3) < 16) {
+                        nx = ent_x[i];
+                        ny = ent_y[i];
+                        call(check_los);
+                        if (t7 == 1) {
+                            if (t2 < t5) {
+                                t5 = t2;
+                                t4 = i;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+
+    if (t4 >= 0) {
+        ent_hp[t4] = ent_hp[t4] - 2;
+        ent_state[t4] = 1;
+        ent_cd[t4] = 8;
+        if (ent_hp[t4] <= 0) {
+            ent_state[t4] = 2;
+            p_kills += 1;
+            p_score += 200 * ent_type[t4];
+            play_sound(SFX_DOWN);
+            pickup_flash = 4;
+        } else {
+            play_sound(SFX_HIT);
+            p_score += 40;
+        }
+    }
+    return;
+}
+
+// ---------------------------------------------------------------------------
+// Pause / Resume calm ambient music (BUTTON_X or BUTTON_SELECT)
+// ---------------------------------------------------------------------------
+FUNCTION handle_music_toggle() {
+    t1 = 0;
+    if (key_pressed(BUTTON_X)) {
+        t1 = 1;
+    }
+    if (key_pressed(BUTTON_SELECT)) {
+        t1 = 1;
+    }
+    if (t1 == 1) {
+        if (music_paused == 0) {
+            stop_music();
+            music_paused = 1;
+        } else {
+            play_music(MUSIC_AMBIENT);
+            music_paused = 0;
+        }
+    }
+    return;
+}
+
+// ---------------------------------------------------------------------------
+// Player timers, movement, strafing, head-bob & firing
+// ---------------------------------------------------------------------------
+FUNCTION update_player_timers() {
+    if (fire_timer > 0) {
+        fire_timer -= 1;
+    }
+    if (fire_cd > 0) {
+        fire_cd -= 1;
+    }
+    if (hurt_flash > 0) {
+        hurt_flash -= 1;
+    }
+    if (pickup_flash > 0) {
+        pickup_flash -= 1;
+    }
+    if (door_msg_timer > 0) {
+        door_msg_timer -= 1;
+    }
+    return;
+}
+
+FUNCTION update_player_input() {
+    if (key_down(BUTTON_LEFT)) {
+        p_ang -= TURN_STEP;
+    }
+    if (key_down(BUTTON_RIGHT)) {
+        p_ang += TURN_STEP;
+    }
+    if (p_ang < 0) {
+        p_ang += 360;
+    }
+    if (p_ang >= 360) {
+        p_ang -= 360;
+    }
+
+    t8 = 0;
+    if (key_down(BUTTON_UP)) {
+        nx = px + (cos(p_ang) * MOVE_FWD_STEP) / 1000;
+        ny = py + (sin(p_ang) * MOVE_FWD_STEP) / 1000;
+        call(try_move);
+        t8 = 1;
+    }
+    if (key_down(BUTTON_DOWN)) {
+        nx = px - (cos(p_ang) * MOVE_BACK_STEP) / 1000;
+        ny = py - (sin(p_ang) * MOVE_BACK_STEP) / 1000;
+        call(try_move);
+        t8 = 1;
+    }
+    if (key_down(BUTTON_L)) {
+        nx = px + (cos(p_ang - 90) * MOVE_STRAFE_STP) / 1000;
+        ny = py + (sin(p_ang - 90) * MOVE_STRAFE_STP) / 1000;
+        call(try_move);
+        t8 = 1;
+    }
+    if (key_down(BUTTON_R)) {
+        nx = px + (cos(p_ang + 90) * MOVE_STRAFE_STP) / 1000;
+        ny = py + (sin(p_ang + 90) * MOVE_STRAFE_STP) / 1000;
+        call(try_move);
+        t8 = 1;
+    }
+
+    if (t8 == 1) {
+        bob_phase += BOB_STEP;
+        bob_y = (sin(bob_phase) * 3) / 1000;
+    } else {
+        bob_y = 0;
+    }
+
+    if (key_down(BUTTON_A)) {
+        if (fire_cd <= 0) {
+            call(fire_weapon);
+        }
+    }
+    return;
+}

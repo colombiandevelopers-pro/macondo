@@ -33,7 +33,21 @@ static char ti99_text_ram[33];
 uint16_t *gw_stm32_map_cache(void);
 #endif
 
-static uint8_t keys, pressed, sprite_count, text_count, music_id;
+static uint16_t keys, pressed;
+static uint16_t keys_mp[4], pressed_mp[4];
+static uint8_t sprite_count, text_count, music_id;
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_VITA)
+__attribute__((weak)) uint16_t console_input_poll_ex(void) { return (uint16_t)console_input_poll(); }
+__attribute__((weak)) uint16_t console_input_poll_player(uint8_t player) {
+    return player == 0 ? console_input_poll_ex() : 0u;
+}
+#endif
+#ifdef MACONDO_NATIVE_VITA
+extern uint16_t vita_input_poll_ex(void);
+static uint16_t vita_keys, vita_pressed;
+#include "../../hal/hal_raycast.h"
+static RcState vita_rc_state;
+#endif
 static int16_t render_mode;
 static uint8_t font_id;
 static uint8_t scroll_active, scroll_type, scroll_id;
@@ -55,9 +69,57 @@ static uint8_t graphics_ready;
  * and dynamic element-size multiplies on 8-bit targets. */
 static uint8_t sprite_graph_queue[CONSOLE_SPRITE_CAP], sprite_flip_queue[CONSOLE_SPRITE_CAP];
 static int16_t sprite_x_queue[CONSOLE_SPRITE_CAP], sprite_y_queue[CONSOLE_SPRITE_CAP];
+#if !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_TI99)
+static int16_t sprite_sx_queue[CONSOLE_SPRITE_CAP], sprite_sy_queue[CONSOLE_SPRITE_CAP];
+static int16_t sprite_angle_queue[CONSOLE_SPRITE_CAP];
+static uint8_t sprite_alpha_queue[CONSOLE_SPRITE_CAP];
+static int16_t hw_console_mode;
+static int16_t hw_console_sx[4], hw_console_sy[4];
+static int16_t hw_console_aff_sx[4], hw_console_aff_sy[4];
+static int16_t hw_console_aff_ang[4], hw_console_aff_px[4], hw_console_aff_py[4];
+#if !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_TI99)
+static uint8_t hw_console_hdma_type;
+static int16_t hw_console_hdma_p1, hw_console_hdma_p2;
+static uint8_t hw_console_blend_mode, hw_console_blend_alpha = 255;
+
+#if !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NATIVE_VB) && !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_PC88)
+#if defined(MACONDO_NATIVE_3DO)
+extern void console_hw_begin_sprites(void);
+extern int console_hw_draw_sprite(const ConsoleImage *image,
+                                  int16_t cx, int16_t cy,
+                                  uint8_t flip, int16_t sx,
+                                  int16_t sy, int16_t angle,
+                                  uint8_t alpha, uint8_t blend_mode);
+extern void console_hw_end_sprites(void);
+#elif !defined(MACONDO_NATIVE_ARCHIMEDES)
+__attribute__((weak)) void console_hw_begin_sprites(void) {}
+__attribute__((weak)) int console_hw_draw_sprite(const ConsoleImage *image,
+                                                  int16_t cx, int16_t cy,
+                                                  uint8_t flip, int16_t sx,
+                                                  int16_t sy, int16_t angle,
+                                                  uint8_t alpha, uint8_t blend_mode) {
+    (void)image; (void)cx; (void)cy; (void)flip; (void)sx; (void)sy;
+    (void)angle; (void)alpha; (void)blend_mode;
+    return 0;
+}
+__attribute__((weak)) void console_hw_end_sprites(void) {}
+#endif
+#endif
+static uint8_t hw_console_mosaic;
+static int16_t hw_console_win_x1, hw_console_win_y1, hw_console_win_x2, hw_console_win_y2;
+static uint8_t hw_console_reverb;
+#endif
+#endif
+#ifdef MACONDO_NATIVE_SATURN
+extern void console_video_image_ex(const ConsoleImage* image, int16_t cx, int16_t cy,
+                                   uint8_t flip, int16_t scale_x, int16_t scale_y, uint8_t alpha);
+#endif
 static uint8_t *sprite_graph_cursor, *sprite_flip_cursor;
 static int16_t *sprite_x_cursor, *sprite_y_cursor;
 static const char *text_string_queue[16];
+#if !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_ASTROCADE)
+static char text_copy_queue[16][40];
+#endif
 static int16_t text_value_queue[16], text_x_queue[16], text_y_queue[16];
 static uint8_t text_number_queue[16];
 static const char **text_string_cursor;
@@ -77,6 +139,84 @@ static uint8_t sprite_image_pm[256];
 #define SPRITE_IMAGE_MISSING(g) (sprite_image[(g)] == 0xffffu)
 #endif
 static uint16_t sprite_image[256];
+#ifdef MACONDO_NATIVE_VITA
+static void vita_rc_load_wall_group(int wall_idx, const uint16_t *ids, int count) {
+    const ConsoleImage *imgs[4];
+    int s, total_w = 0, tx, ty;
+    if (wall_idx < 0 || wall_idx >= RC_NUM_WALLS || count <= 0 || count > 4) return;
+    for (s = 0; s < count; s++) {
+        uint16_t id = ids[s];
+        if (id >= 256u || SPRITE_IMAGE_MISSING(id)) return;
+        imgs[s] = &console_images[SPRITE_IMAGE_LOOKUP(id)];
+        if (!imgs[s]->pixels || !imgs[s]->width || !imgs[s]->height) return;
+        total_w += (int)imgs[s]->width;
+    }
+    if (total_w <= 0) return;
+    for (tx = 0; tx < RC_TEX_SZ; tx++) {
+        int gx = (tx * total_w) / RC_TEX_SZ;
+        int sw, sh;
+        const uint16_t *src;
+        s = 0;
+        while (s < count - 1 && gx >= (int)imgs[s]->width) {
+            gx -= (int)imgs[s]->width;
+            s++;
+        }
+        sw = (int)imgs[s]->width;
+        sh = (int)imgs[s]->height;
+        src = imgs[s]->pixels;
+        if (gx >= sw) gx = sw - 1;
+        for (ty = 0; ty < RC_TEX_SZ; ty++) {
+            int gy = (ty * sh) / RC_TEX_SZ;
+            uint16_t sp = src[gy * sw + gx];
+            unsigned r5 = sp >> 11;
+            unsigned g5 = (sp >> 6) & 31u;
+            unsigned b5 = (sp >> 1) & 31u;
+            RcPixel p;
+            p.r = (uint8_t)((r5 << 3) | (r5 >> 2));
+            p.g = (uint8_t)((g5 << 3) | (g5 >> 2));
+            p.b = (uint8_t)((b5 << 3) | (b5 >> 2));
+            p.a = 255;
+            vita_rc_state.wall_tex[wall_idx][tx * RC_TEX_SZ + ty] = p;
+        }
+    }
+    vita_rc_state.tex_loaded[wall_idx] = 1;
+}
+
+static void vita_rc_ensure_textures(void) {
+    static const uint16_t w1[4] = {2, 3, 4, 5};
+    static const uint16_t w2[4] = {6, 7, 8, 9};
+    static const uint16_t w3[4] = {10, 11, 12, 13};
+    static const uint16_t w4[4] = {14, 15, 16, 17};
+    static const uint16_t d5[2] = {18, 19};
+    static const uint16_t d6[2] = {20, 21};
+    if (vita_rc_state.textures_ready) return;
+    vita_rc_load_wall_group(0, w1, 4);
+    vita_rc_load_wall_group(1, w2, 4);
+    vita_rc_load_wall_group(2, w3, 4);
+    vita_rc_load_wall_group(3, w4, 4);
+    vita_rc_load_wall_group(4, d5, 2);
+    vita_rc_load_wall_group(5, d6, 2);
+    vita_rc_state.textures_ready = 1;
+}
+
+static void vita_rc_present(void) {
+    ConsoleCanvas c;
+    int y, x, max_h, max_w;
+    if (!vita_rc_state.active || !vita_rc_state.initialized) return;
+    c = console_video_canvas();
+    if (!c.pixels || c.format != CONSOLE_RGB565) return;
+    max_h = RC_H < (int)c.height ? RC_H : (int)c.height;
+    max_w = RC_W < (int)c.width ? RC_W : (int)c.width;
+    for (y = 0; y < max_h; y++) {
+        const RcPixel *src = &vita_rc_state.fb[y * RC_W];
+        uint16_t *dst = c.pixels + (uint32_t)y * c.stride;
+        for (x = 0; x < max_w; x++) {
+            RcPixel p = src[x];
+            dst[x] = (uint16_t)(((p.r >> 3) << 11) | ((p.g >> 2) << 5) | (p.b >> 3));
+        }
+    }
+}
+#endif
 static uint16_t fade_alpha, fade_target, fade_frames, fade_left;
 
 /* Decimal formatting without division: the Casio Loopy SH7021 is an SH-1
@@ -464,6 +604,12 @@ void plat_begin_frame(void) {
 }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     if (SPRITE_IMAGE_MISSING(graph) || sprite_count >= CONSOLE_SPRITE_CAP) return;
+#if !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_TI99)
+    sprite_sx_queue[sprite_count] = 100;
+    sprite_sy_queue[sprite_count] = 100;
+    sprite_angle_queue[sprite_count] = 0;
+    sprite_alpha_queue[sprite_count] = 255;
+#endif
     *sprite_graph_cursor++ = graph;
     *sprite_flip_cursor++ = flip;
     *sprite_x_cursor++ = x;
@@ -472,7 +618,19 @@ void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
 }
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
     if (!text || text_count == 16) return;
+#if !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_ASTROCADE)
+    {
+        unsigned k = 0;
+        while (k < 39 && text[k]) {
+            text_copy_queue[text_count][k] = text[k];
+            k++;
+        }
+        text_copy_queue[text_count][k] = '\0';
+        *text_string_cursor++ = text_copy_queue[text_count];
+    }
+#else
     *text_string_cursor++ = text;
+#endif
     *text_value_cursor++ = 0;
     *text_number_cursor++ = 0;
     *text_x_cursor++ = x;
@@ -1026,7 +1184,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     uint8_t layer;
 #endif
     unsigned i;
-    uint8_t next;
+    uint16_t next;
 #ifndef MACONDO_NATIVE_POKEMINI
     if (fade_left) {
         fade_left--;
@@ -1072,7 +1230,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     /* Transparent tiles show the script's backdrop color (set_fade_color),
      * matching the SNES/PS1 and 8-bit backends. */
 #if !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_PC88) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_VB)
-    if (fade_r || fade_g || fade_b)
+    if (hw_console_mode != 7 && (fade_r || fade_g || fade_b))
         console_raster_clear(console_video_canvas(), fade_r, fade_g, fade_b);
 #endif
 #if defined(MACONDO_DREAMCAST_EXTERNAL_MAPS) || defined(MACONDO_DISC_EXTERNAL_ASSETS)
@@ -1085,6 +1243,57 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     if (maco_background_count) {
 #endif
     background = background_image();
+#if !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NATIVE_VB) && !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_PC88)
+    if (hw_console_mode == 7 && background) {
+        ConsoleCanvas m7c = console_video_canvas();
+        if (m7c.pixels) {
+            const ConsoleImage *sky = background_image_layer(1);
+            int16_t m7_zoom = hw_console_aff_sx[0] ? hw_console_aff_sx[0] : 100;
+#ifdef N64
+            {
+                extern void n64_mode7_rdpq_begin(const ConsoleImage* floor_img,
+                                                 const ConsoleImage* sky_img,
+                                                 int16_t cam_x, int16_t cam_y, int16_t cam_a,
+                                                 int16_t zoom, int16_t sky_scroll,
+                                                 int16_t horizon_y);
+                n64_mode7_rdpq_begin(background, sky,
+                                     hw_console_aff_px[0], hw_console_aff_py[0],
+                                     hw_console_aff_ang[0], m7_zoom,
+                                     hw_console_sx[1], hw_console_sy[1]);
+            }
+#elif defined(MACONDO_NATIVE_SATURN)
+            {
+                extern uint8_t maco_saturn_mode7_is_active(void);
+                extern void maco_saturn_mode7_render(const ConsoleImage *floor_img,
+                                                     const ConsoleImage *sky_img,
+                                                     int16_t cam_x, int16_t cam_y, int16_t cam_a,
+                                                     int16_t zoom, int16_t sky_scroll,
+                                                     int16_t horizon_y);
+                if (maco_saturn_mode7_is_active()) {
+                    maco_saturn_mode7_render(background, sky,
+                                             hw_console_aff_px[0], hw_console_aff_py[0],
+                                             hw_console_aff_ang[0], m7_zoom,
+                                             hw_console_sx[1], hw_console_sy[1]);
+                } else {
+                    console_raster_mode7(m7c, background, sky,
+                                         hw_console_aff_px[0], hw_console_aff_py[0],
+                                         hw_console_aff_ang[0], m7_zoom,
+                                         hw_console_sx[1], hw_console_sy[1]);
+                }
+            }
+#else
+            console_raster_mode7(m7c, background, sky,
+                                 hw_console_aff_px[0], hw_console_aff_py[0],
+                                 hw_console_aff_ang[0], m7_zoom,
+                                 hw_console_sx[1], hw_console_sy[1]);
+#endif
+#if defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_NATIVE_PIPPIN)
+            console_video_dirty(0, 0, m7c.width, m7c.height);
+#endif
+        }
+    } else
+#endif
+    {
     /* Short images are parallax strips; 320x240 images keep the historical
      * full-frame background behavior. */
     for (layer = 0; layer < MACO_BACKGROUND_LAYERS; ++layer) {
@@ -1093,6 +1302,7 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     }
     if (background && !(scroll_active && scroll_type == 1) && (!tiled || background->height >= 240))
         console_video_image(background, 0, 0, background->width, background->height, 0, 0, 0);
+    }
 #ifdef MACONDO_NATIVE_POKEMINI
     }
 #endif
@@ -1118,6 +1328,12 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 #if !defined(MACONDO_NATIVE_TI99) || MACO_ENABLE_BACKGROUND
     if (tiled && parallax) draw_parallax(scroll_x);
 #endif
+#ifdef MACONDO_NATIVE_VITA
+    vita_rc_present();
+#endif
+#if !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NATIVE_VB) && !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_PC88) && !defined(MACONDO_NATIVE_ARCHIMEDES)
+    console_hw_begin_sprites();
+#endif
     {
         const uint8_t *pg = sprite_graph_queue;
         const uint8_t *pf = sprite_flip_queue;
@@ -1134,6 +1350,63 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
             const ConsoleImage *image = &console_images[SPRITE_IMAGE_LOOKUP(graph)];
 #ifdef MACONDO_NATIVE_POKEMINI
             console_video_sprite_pm(image, sx, sy, sflip);
+#elif defined(MACONDO_NATIVE_SATURN)
+            {
+                extern uint8_t maco_saturn_mode7_is_active(void);
+                extern void maco_saturn_mode7_sprite(const ConsoleImage *img, int16_t cx, int16_t cy,
+                                                     uint8_t flip, int16_t scale_x, int16_t scale_y,
+                                                     int16_t angle_deg, uint8_t alpha);
+                if (maco_saturn_mode7_is_active()) {
+                    maco_saturn_mode7_sprite(image, sx, sy, sflip,
+                                             sprite_sx_queue[i], sprite_sy_queue[i],
+                                             sprite_angle_queue[i], sprite_alpha_queue[i]);
+                } else if (sprite_angle_queue[i] != 0) {
+                    console_raster_image_rotscale(console_video_canvas(), image, sx, sy, sflip,
+                                                  sprite_sx_queue[i], sprite_sy_queue[i],
+                                                  sprite_angle_queue[i], sprite_alpha_queue[i]);
+                } else if (sprite_sx_queue[i] != 100 || sprite_sy_queue[i] != 100 || sprite_alpha_queue[i] != 255) {
+                    console_video_image_ex(image, sx, sy, sflip,
+                                           sprite_sx_queue[i], sprite_sy_queue[i], sprite_alpha_queue[i]);
+                } else {
+                    console_video_image(image, 0, 0, image->width, image->height,
+                                        sx - (image->width / 2),
+                                        sy - (image->height / 2), sflip);
+                }
+            }
+#elif !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NATIVE_VB) && !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_PC88)
+#ifdef N64
+            extern bool n64_mode7_rdpq_is_open(void);
+            extern void n64_mode7_rdpq_sprite(const ConsoleImage* img, int16_t cx, int16_t cy,
+                                              uint8_t flip, int16_t sx_pct, int16_t sy_pct,
+                                              int16_t angle_deg, uint8_t alpha);
+            if (n64_mode7_rdpq_is_open()) {
+                n64_mode7_rdpq_sprite(image, sx, sy, sflip,
+                                      sprite_sx_queue[i], sprite_sy_queue[i],
+                                      sprite_angle_queue[i], sprite_alpha_queue[i]);
+            } else
+#endif
+#if !defined(MACONDO_NATIVE_ARCHIMEDES)
+            if (console_hw_draw_sprite(image, sx, sy, sflip,
+                                       sprite_sx_queue[i], sprite_sy_queue[i],
+                                       sprite_angle_queue[i], sprite_alpha_queue[i],
+                                       hw_console_blend_mode)) {
+                continue;
+            }
+#endif
+            if (sprite_angle_queue[i] != 0 || sprite_sx_queue[i] != 100 ||
+                sprite_sy_queue[i] != 100 || sprite_alpha_queue[i] != 255) {
+                ConsoleCanvas scv = console_video_canvas();
+                console_raster_image_rotscale(scv, image, sx, sy, sflip,
+                                              sprite_sx_queue[i], sprite_sy_queue[i],
+                                              sprite_angle_queue[i], sprite_alpha_queue[i]);
+#if defined(MACONDO_NATIVE_FMTOWNS) || defined(MACONDO_NATIVE_GP32) || defined(MACONDO_NATIVE_PIPPIN)
+                console_video_dirty(0, 0, scv.width, scv.height);
+#endif
+            } else {
+                console_video_image(image, 0, 0, image->width, image->height,
+                                    sx - (image->width / 2),
+                                    sy - (image->height / 2), sflip);
+            }
 #else
             console_video_image(image, 0, 0, image->width, image->height,
                                 sx - (image->width / 2),
@@ -1142,6 +1415,9 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
 #endif
         }
     }
+#if !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NATIVE_VB) && !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_PC88) && !defined(MACONDO_NATIVE_ARCHIMEDES)
+    console_hw_end_sprites();
+#endif
     {
         const uint8_t *pn = text_number_queue;
         const int16_t *pv = text_value_queue;
@@ -1186,20 +1462,178 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
                     str = buf;
                 }
                 if (font_id) draw_font_text(str, tx, ty);
+#ifdef N64
+                else {
+                    extern bool n64_mode7_rdpq_is_open(void);
+                    extern void n64_mode7_rdpq_text(const char* s, int16_t x, int16_t y);
+                    if (n64_mode7_rdpq_is_open()) n64_mode7_rdpq_text(str, tx, ty);
+                    else console_video_text(str, tx, ty, 15);
+                }
+#else
                 else console_video_text(str, tx, ty, 15);
+#endif
             }
 #endif
         }
     }
+#if !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_3DO) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_CDI) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_PC88) && !defined(MACONDO_NATIVE_COCO) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_VB)
+    /* Hardware-capability post-pass for linear 16bpp framebuffer ports:
+     * HDMA effects (raster wave, sky gradient, split scroll), mosaic, and window mask. */
+    if (hw_console_mosaic > 0 || (hw_console_win_x2 > hw_console_win_x1 && hw_console_win_y2 > hw_console_win_y1) ||
+        hw_console_hdma_type == 1 || hw_console_hdma_type == 3 || hw_console_hdma_type == 4) {
+        ConsoleCanvas fx_cv = console_video_canvas();
+        if (fx_cv.pixels && fx_cv.width > 0 && fx_cv.height > 0 && fx_cv.stride >= fx_cv.width) {
+            if (hw_console_hdma_type == 1) {
+                static const int8_t sin64[64] = {
+                    0, 3, 6, 9, 12, 15, 18, 21, 23, 25, 27, 29, 30, 31, 32, 32,
+                    32, 31, 30, 29, 27, 25, 23, 21, 18, 15, 12, 9, 6, 3, 0, -3,
+                    -6, -9, -12, -15, -18, -21, -23, -25, -27, -29, -30, -31, -32, -32, -32, -31,
+                    -30, -29, -27, -25, -23, -21, -18, -15, -12, -9, -6, -3, 0, 0, 0, 0
+                };
+                static uint16_t wave_tmp[320];
+                static uint8_t wave_phase;
+                int amp = hw_console_hdma_p1 > 0 ? (hw_console_hdma_p1 > 16 ? 16 : hw_console_hdma_p1) : 4;
+                int w = fx_cv.width <= 320 ? fx_cv.width : 320;
+                wave_phase = (uint8_t)(wave_phase + (hw_console_hdma_p2 ? (uint8_t)hw_console_hdma_p2 : 2u));
+                for (int y = 0; y < fx_cv.height; y++) {
+                    int shift = (sin64[(uint8_t)(y + wave_phase) & 63u] * amp) >> 5;
+                    shift %= w;
+                    if (shift < 0) shift += w;
+                    if (!shift) continue;
+                    uint16_t *row = fx_cv.pixels + (uint32_t)y * fx_cv.stride;
+                    for (int x = 0; x < w; x++) wave_tmp[x] = row[x];
+                    for (int x = 0; x < w; x++) {
+                        int sx = x - shift;
+                        if (sx < 0) sx += w;
+                        row[x] = wave_tmp[sx];
+                    }
+                }
+            }
+            if (hw_console_hdma_type == 4 && hw_console_hdma_p2 != 0) {
+                int split_y = (hw_console_hdma_p1 > 0 && hw_console_hdma_p1 < fx_cv.height) ? hw_console_hdma_p1 : (fx_cv.height / 2);
+                int shift = hw_console_hdma_p2;
+                int w = fx_cv.width;
+                shift %= w;
+                if (shift < 0) shift += w;
+                if (shift > 0 && shift < w) {
+                    static uint16_t row_tmp[320];
+                    int copy_w = w <= 320 ? w : 320;
+                    for (int y = split_y; y < fx_cv.height; y++) {
+                        uint16_t *row = fx_cv.pixels + (uint32_t)y * fx_cv.stride;
+                        for (int x = 0; x < copy_w; x++) row_tmp[x] = row[x];
+                        for (int x = 0; x < copy_w; x++) {
+                            int sx = x - shift;
+                            if (sx < 0) sx += copy_w;
+                            row[x] = row_tmp[sx];
+                        }
+                    }
+                }
+            }
+            if (hw_console_hdma_type == 3) {
+                int band_h = hw_console_hdma_p1 > 0 ? hw_console_hdma_p1 : fx_cv.height / 2;
+                if (band_h > fx_cv.height) band_h = fx_cv.height;
+                uint8_t fmt = fx_cv.format;
+                for (int y = 0; y < band_h; y++) {
+                    uint16_t *row = fx_cv.pixels + (uint32_t)y * fx_cv.stride;
+                    unsigned add_b = 8u - (unsigned)(y * 8 / (band_h ? band_h : 1));
+                    if (!add_b) continue;
+                    if (fmt == CONSOLE_RGB565 || fmt == CONSOLE_GRB555 || fmt == CONSOLE_RGB555) {
+                        for (int x = 0; x < fx_cv.width; x++) {
+                            uint16_t p = row[x];
+                            unsigned b = (p & 31u) + add_b;
+                            if (b > 31u) b = 31u;
+                            row[x] = (uint16_t)((p & ~31u) | b);
+                        }
+                    } else if (fmt == CONSOLE_RGBA5551) {
+                        for (int x = 0; x < fx_cv.width; x++) {
+                            uint16_t p = row[x];
+                            unsigned b = ((p >> 1) & 31u) + add_b;
+                            if (b > 31u) b = 31u;
+                            row[x] = (uint16_t)((p & ~0x003Eu) | (b << 1));
+                        }
+                    } else if (fmt == CONSOLE_BGR555) {
+                        for (int x = 0; x < fx_cv.width; x++) {
+                            uint16_t p = row[x];
+                            unsigned b = ((p >> 10) & 31u) + add_b;
+                            if (b > 31u) b = 31u;
+                            row[x] = (uint16_t)((p & ~0x7C00u) | (b << 10));
+                        }
+                    } else if (fmt == CONSOLE_RBG556) {
+                        for (int x = 0; x < fx_cv.width; x++) {
+                            uint16_t p = row[x];
+                            unsigned b = ((p >> 6) & 31u) + add_b;
+                            if (b > 31u) b = 31u;
+                            row[x] = (uint16_t)((p & ~0x07C0u) | (b << 6));
+                        }
+                    }
+                }
+            }
+            if (hw_console_mosaic > 0) {
+                int blk = (int)hw_console_mosaic + 1;
+                for (int y = 0; y < fx_cv.height; y += blk) {
+                    uint16_t *srow = fx_cv.pixels + (uint32_t)y * fx_cv.stride;
+                    for (int x = 0; x < fx_cv.width; x += blk) {
+                        uint16_t c = srow[x];
+                        int xe = x + blk; if (xe > fx_cv.width) xe = fx_cv.width;
+                        int ye = y + blk; if (ye > fx_cv.height) ye = fx_cv.height;
+                        for (int yy = y; yy < ye; yy++) {
+                            uint16_t *drow = fx_cv.pixels + (uint32_t)yy * fx_cv.stride;
+                            for (int xx = x; xx < xe; xx++) drow[xx] = c;
+                        }
+                    }
+                }
+            }
+            if (hw_console_win_x2 > hw_console_win_x1 && hw_console_win_y2 > hw_console_win_y1) {
+                int x1 = hw_console_win_x1 < 0 ? 0 : hw_console_win_x1;
+                int y1 = hw_console_win_y1 < 0 ? 0 : hw_console_win_y1;
+                int x2 = hw_console_win_x2 > fx_cv.width ? fx_cv.width : hw_console_win_x2;
+                int y2 = hw_console_win_y2 > fx_cv.height ? fx_cv.height : hw_console_win_y2;
+                for (int y = 0; y < fx_cv.height; y++) {
+                    uint16_t *row = fx_cv.pixels + (uint32_t)y * fx_cv.stride;
+                    if (y < y1 || y >= y2) {
+                        for (int x = 0; x < fx_cv.width; x++) row[x] = 0;
+                    } else {
+                        for (int x = 0; x < x1; x++) row[x] = 0;
+                        for (int x = x2; x < fx_cv.width; x++) row[x] = 0;
+                    }
+                }
+            }
+        }
+    }
+#endif
 #ifndef MACONDO_NATIVE_POKEMINI
     overlay();
 #endif
     console_audio_update(); console_video_present();
-    next = console_input_poll();
-    pressed = next & ~keys; keys = next;
+#ifdef MACONDO_NATIVE_VITA
+    {
+        uint16_t next16 = vita_input_poll_ex();
+        vita_pressed = (uint16_t)(next16 & (uint16_t)~vita_keys);
+        vita_keys = next16;
+        next = next16;
+        pressed = vita_pressed;
+        keys = next;
+    }
+#elif (defined(__GNUC__) || defined(__clang__)) && !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_CDI)
+    for (uint8_t p = 0; p < 4u; p++) {
+        uint16_t n16 = console_input_poll_player(p);
+        pressed_mp[p] = (uint16_t)(n16 & (uint16_t)~keys_mp[p]);
+        keys_mp[p] = n16;
+    }
+    next = keys_mp[0];
+    pressed = pressed_mp[0];
+    keys = next;
+#else
+    next = (uint16_t)console_input_poll();
+    pressed = (uint16_t)(next & (uint16_t)~keys); keys = next;
+    pressed_mp[0] = pressed; keys_mp[0] = keys;
+#endif
 }
 void plat_clear_scene(void) {
     scroll_active = 0;
+#ifdef MACONDO_NATIVE_VITA
+    vita_rc_state.active = 0;
+#endif
     hal_stop_sound_effects();
 #ifdef MACONDO_HAS_VIDEO
     macondo_video_stop(0);
@@ -1209,8 +1643,23 @@ void plat_clear_scene(void) {
     (MACONDO_TARGET_PORT >= 39 && MACONDO_TARGET_PORT <= 43)
 int main(void) { maco_run(); return 0; }
 #endif
-uint8_t maco_key_down(uint8_t key) { return key < 8 && (keys & (1u << key)) != 0; }
-uint8_t maco_key_pressed(uint8_t key) { return key < 8 && (pressed & (1u << key)) != 0; }
+#ifdef MACONDO_NATIVE_VITA
+uint8_t maco_key_down(uint8_t key) { return key < 16 && (vita_keys & (1u << key)) != 0; }
+uint8_t maco_key_pressed(uint8_t key) { return key < 16 && (vita_pressed & (1u << key)) != 0; }
+#else
+uint8_t maco_key_down(uint8_t key) {
+    uint8_t player = (uint8_t)(key / 12u);
+    uint8_t btn = (uint8_t)(key % 12u);
+    if (player == 0) return (keys & (1u << btn)) != 0;
+    return player < 4u && (keys_mp[player] & (1u << btn)) != 0;
+}
+uint8_t maco_key_pressed(uint8_t key) {
+    uint8_t player = (uint8_t)(key / 12u);
+    uint8_t btn = (uint8_t)(key % 12u);
+    if (player == 0) return (pressed & (1u << btn)) != 0;
+    return player < 4u && (pressed_mp[player] & (1u << btn)) != 0;
+}
+#endif
 static void fill_save_name(char* name, uint8_t id) {
     uint8_t tens = 0, ones = id;
     while (ones >= 10u) {
@@ -1272,18 +1721,21 @@ void maco_restore_string(uint8_t id, char* value) {
  * (N64, Dreamcast, Saturn, Neo Geo, Jaguar, PS2, PSP, Xbox, GC, Wii, Switch,
  * 3DS, NDS, MS-DOS, PortMaster, WASM, Android). Backends can query or extend
  * these hooks when enabling native GPU/VDP/RDP/PVR2 rendering paths. */
-static int16_t hw_console_mode;
-static int16_t hw_console_sx[4], hw_console_sy[4];
-static int16_t hw_console_aff_sx[4], hw_console_aff_sy[4];
-static int16_t hw_console_aff_ang[4], hw_console_aff_px[4], hw_console_aff_py[4];
-static uint8_t hw_console_hdma_type;
-static int16_t hw_console_hdma_p1, hw_console_hdma_p2;
-static uint8_t hw_console_blend_mode, hw_console_blend_alpha = 255;
-static uint8_t hw_console_mosaic;
-static int16_t hw_console_win_x1, hw_console_win_y1, hw_console_win_x2, hw_console_win_y2;
-static uint8_t hw_console_reverb;
 
-void maco_console_set_video_mode(int16_t mode) { hw_console_mode = mode; }
+void maco_console_set_video_mode(int16_t mode) {
+    hw_console_mode = mode;
+#ifdef N64
+    {
+        extern uint8_t maco_n64_mode7_active;
+        maco_n64_mode7_active = (mode == 7) ? 1u : 0u;
+    }
+#elif defined(MACONDO_NATIVE_SATURN)
+    {
+        extern void maco_saturn_set_video_mode(int16_t mode);
+        maco_saturn_set_video_mode(mode);
+    }
+#endif
+}
 void maco_console_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
     if (layer < 4) { hw_console_sx[layer] = sx; hw_console_sy[layer] = sy; }
 }
@@ -1297,11 +1749,47 @@ void maco_console_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
 }
 void maco_console_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
     hw_console_hdma_type = type; hw_console_hdma_p1 = p1; hw_console_hdma_p2 = p2;
+#ifdef MACONDO_NATIVE_VITA
+    if (type == 5) {
+        rc_init(&vita_rc_state);
+        vita_rc_state.map_base = p1;
+        vita_rc_state.zbuf_base = p2;
+        vita_rc_state.active = 1;
+        vita_rc_state.textures_ready = 0;
+        memset(vita_rc_state.tex_loaded, 0, sizeof(vita_rc_state.tex_loaded));
+    } else if (type == 6) {
+        vita_rc_state.px_maco = p1;
+        vita_rc_state.py_maco = p2;
+    } else if (type == 7 && vita_rc_state.active) {
+        vita_rc_state.ang_deg = p1;
+        vita_rc_state.bob_y = p2;
+        vita_rc_ensure_textures();
+        rc_sync_map(&vita_rc_state, maco_array_cells, vita_rc_state.map_base, MACONDO_ARRAY_CELLS);
+        rc_render(&vita_rc_state, maco_array_cells, vita_rc_state.zbuf_base, MACONDO_ARRAY_CELLS);
+    }
+#endif
 }
 void maco_console_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t flip,
                                  int16_t sx, int16_t sy, int16_t angle, uint8_t alpha) {
+#if !defined(MACONDO_NEOGEO) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_LOOPY) && !defined(MACONDO_NATIVE_PLAYDATE) && !defined(MACONDO_NATIVE_ATARIST) && !defined(MACONDO_NATIVE_AMIGA) && !defined(MACONDO_NATIVE_X68000) && !defined(MACONDO_NATIVE_VB) && !defined(MACONDO_NATIVE_PCFX) && !defined(MACONDO_NATIVE_PC88)
+    if (SPRITE_IMAGE_MISSING((uint8_t)id) || sprite_count >= CONSOLE_SPRITE_CAP) return;
+    sprite_sx_queue[sprite_count] = sx ? sx : 100;
+    sprite_sy_queue[sprite_count] = sy ? sy : 100;
+    sprite_angle_queue[sprite_count] = angle;
+    if (hw_console_blend_mode == 1 && hw_console_blend_alpha < alpha)
+        alpha = hw_console_blend_alpha;
+    else if (hw_console_blend_mode == 4 && alpha > 128)
+        alpha = 128;
+    sprite_alpha_queue[sprite_count] = alpha;
+    *sprite_graph_cursor++ = (uint8_t)id;
+    *sprite_flip_cursor++ = flip;
+    *sprite_x_cursor++ = x;
+    *sprite_y_cursor++ = y;
+    sprite_count++;
+#else
     (void)sx; (void)sy; (void)angle; (void)alpha;
     plat_draw_sprite((uint8_t)id, x, y, flip);
+#endif
 }
 void maco_console_set_blend(uint8_t mode, uint8_t alpha) {
     hw_console_blend_mode = mode; hw_console_blend_alpha = alpha;
@@ -1313,6 +1801,21 @@ void maco_console_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
     hw_console_win_x1 = x1; hw_console_win_y1 = y1;
     hw_console_win_x2 = x2; hw_console_win_y2 = y2;
 }
-void maco_console_set_reverb(uint8_t depth) { hw_console_reverb = depth; }
-void maco_console_set_audio_pan(int16_t handle, int16_t pan) { (void)handle; (void)pan; }
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((weak)) void console_audio_set_reverb(uint8_t depth) { (void)depth; }
+__attribute__((weak)) void console_audio_set_pan(int16_t handle, int16_t pan) { (void)handle; (void)pan; }
+#endif
+void maco_console_set_reverb(uint8_t depth) {
+    hw_console_reverb = depth;
+#if defined(__GNUC__) || defined(__clang__)
+    console_audio_set_reverb(depth);
+#endif
+}
+void maco_console_set_audio_pan(int16_t handle, int16_t pan) {
+#if defined(__GNUC__) || defined(__clang__)
+    console_audio_set_pan(handle, pan);
+#else
+    (void)handle; (void)pan;
+#endif
+}
 #endif

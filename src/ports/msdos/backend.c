@@ -203,8 +203,8 @@ void console_video_present(void) {
     }
 }
 
-uint8_t console_input_poll(void) {
-    uint8_t keys = 0;
+uint16_t console_input_poll_ex(void) {
+    uint16_t keys = 0;
     if (keyboard_needs_poll()) poll_keyboard();
     if ((key[KEY_ALT] && key[KEY_X]) || ((key[KEY_LCONTROL] || key[KEY_RCONTROL]) && key[KEY_Q])) {
         console_audio_platform_shutdown();
@@ -218,6 +218,11 @@ uint8_t console_input_poll(void) {
     if (key[KEY_SPACE] || key[KEY_Z] || key[KEY_LCONTROL]) keys |= 1u << HAL_KEY_FIRE;
     if (key[KEY_ESC] || key[KEY_X]) keys |= 1u << HAL_KEY_ESC;
     if (key[KEY_ENTER] || key[KEY_ENTER_PAD]) keys |= 1u << HAL_KEY_ENTER;
+    if (key[KEY_RSHIFT] || key[KEY_TAB]) keys |= 1u << HAL_KEY_SELECT;
+    if (key[KEY_C]) keys |= 1u << HAL_KEY_X;
+    if (key[KEY_V]) keys |= 1u << HAL_KEY_Y;
+    if (key[KEY_Q]) keys |= 1u << HAL_KEY_L;
+    if (key[KEY_E]) keys |= 1u << HAL_KEY_R;
 
     if (joy_ready) {
         poll_joystick();
@@ -226,10 +231,17 @@ uint8_t console_input_poll(void) {
         if (joy[0].stick[0].axis[1].d1) keys |= 1u << HAL_KEY_UP;
         if (joy[0].stick[0].axis[1].d2) keys |= 1u << HAL_KEY_DOWN;
         if (joy[0].num_buttons > 0 && joy[0].button[0].b) keys |= 1u << HAL_KEY_FIRE;
-        if (joy[0].num_buttons > 1 && joy[0].button[1].b) keys |= 1u << HAL_KEY_ENTER;
+        if (joy[0].num_buttons > 1 && joy[0].button[1].b) keys |= 1u << HAL_KEY_ESC;
+        if (joy[0].num_buttons > 2 && joy[0].button[2].b) keys |= 1u << HAL_KEY_X;
+        if (joy[0].num_buttons > 3 && joy[0].button[3].b) keys |= 1u << HAL_KEY_Y;
+        if (joy[0].num_buttons > 4 && joy[0].button[4].b) keys |= 1u << HAL_KEY_L;
+        if (joy[0].num_buttons > 5 && joy[0].button[5].b) keys |= 1u << HAL_KEY_R;
+        if (joy[0].num_buttons > 6 && joy[0].button[6].b) keys |= 1u << HAL_KEY_SELECT;
+        if (joy[0].num_buttons > 7 && joy[0].button[7].b) keys |= 1u << HAL_KEY_ENTER;
     }
     return keys;
 }
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

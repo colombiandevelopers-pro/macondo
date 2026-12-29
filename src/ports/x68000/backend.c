@@ -33,6 +33,7 @@ static uint16_t frame_clock;
 #define GVRAM_BASE 0x00C00000u
 #define GPAL ((volatile uint16_t *)0x00E82000u)
 #define PIA_PORTA (*(volatile uint8_t *)0x00E9A001u)
+#define PIA_PORTB (*(volatile uint8_t *)0x00E9A003u)
 #define MFP_GPIP  (*(volatile uint8_t *)0x00E88001u)
 
 static void iocs_crtmod4(void) {
@@ -251,17 +252,26 @@ void console_video_present(void) {
     frame_clock++;
 }
 
-uint8_t console_input_poll(void) {
-    uint8_t pia = PIA_PORTA;
-    uint8_t keys = 0;
-    if (!(pia & 0x01u)) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (!(pia & 0x02u)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (!(pia & 0x04u)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (!(pia & 0x08u)) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (!(pia & 0x20u)) keys |= (uint8_t)(1u << HAL_KEY_ENTER); /* A / TRG2 */
-    if (!(pia & 0x40u)) keys |= (uint8_t)(1u << HAL_KEY_FIRE);  /* B / TRG1 */
+static uint16_t decode_x68_joy(uint8_t pia) {
+    uint16_t keys = 0;
+    if (!(pia & 0x01u)) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (!(pia & 0x02u)) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (!(pia & 0x04u)) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (!(pia & 0x08u)) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (!(pia & 0x20u)) keys |= (uint16_t)(1u << HAL_KEY_ENTER); /* A / TRG2 */
+    if (!(pia & 0x40u)) keys |= (uint16_t)(1u << HAL_KEY_FIRE);  /* B / TRG1 */
     return keys;
 }
+
+uint16_t console_input_poll_player(uint8_t player) {
+    if (player == 0) return decode_x68_joy(PIA_PORTA);
+    if (player == 1) return decode_x68_joy(PIA_PORTB);
+    return 0;
+}
+
+uint16_t console_input_poll_ex(void) { return console_input_poll_player(0); }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_player(0); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

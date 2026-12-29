@@ -309,32 +309,42 @@ void console_video_present(void)
     frame_clock++;
 }
 
-uint8_t console_input_poll(void)
+uint16_t console_input_poll_player(uint8_t player)
 {
     INPUT_STATE input;
-    uint8_t keys = 0;
+    uint16_t keys = 0;
     uint16_t buttons;
+    if (player >= 4u)
+        return 0;
     memset(&input, 0, sizeof(input));
-    if (XamInputGetState(0, 0, &input) != ERROR_SUCCESS)
+    if (XamInputGetState(player, 0, &input) != ERROR_SUCCESS)
         return 0;
     buttons = input.gamepad.buttons;
-    if (buttons & INPUT_GAMEPAD_DPAD_LEFT) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (buttons & INPUT_GAMEPAD_DPAD_RIGHT) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (buttons & INPUT_GAMEPAD_DPAD_UP) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (buttons & INPUT_GAMEPAD_DPAD_DOWN) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (input.gamepad.thumb_lx < -0x4000) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (input.gamepad.thumb_lx > 0x4000) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (input.gamepad.thumb_ly > 0x4000) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (input.gamepad.thumb_ly < -0x4000) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
+    if (buttons & INPUT_GAMEPAD_DPAD_LEFT) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (buttons & INPUT_GAMEPAD_DPAD_RIGHT) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (buttons & INPUT_GAMEPAD_DPAD_UP) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (buttons & INPUT_GAMEPAD_DPAD_DOWN) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (input.gamepad.thumb_lx < -0x4000) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (input.gamepad.thumb_lx > 0x4000) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (input.gamepad.thumb_ly > 0x4000) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (input.gamepad.thumb_ly < -0x4000) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
     if (buttons & (INPUT_GAMEPAD_A | INPUT_GAMEPAD_Y))
-        keys |= (uint8_t)(1u << HAL_KEY_FIRE);
+        keys |= (uint16_t)(1u << HAL_KEY_FIRE);
     if (buttons & (INPUT_GAMEPAD_B | INPUT_GAMEPAD_LEFT_SHOULDER))
-        keys |= (uint8_t)(1u << HAL_KEY_ESC);
+        keys |= (uint16_t)(1u << HAL_KEY_ESC);
     if (buttons & (INPUT_GAMEPAD_X | INPUT_GAMEPAD_BACK))
-        keys |= (uint8_t)(1u << HAL_KEY_SELECT);
-    if (buttons & INPUT_GAMEPAD_START) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
+        keys |= (uint16_t)(1u << HAL_KEY_SELECT);
+    if (buttons & INPUT_GAMEPAD_START) keys |= (uint16_t)(1u << HAL_KEY_ENTER);
+    if (buttons & INPUT_GAMEPAD_X) keys |= (uint16_t)(1u << HAL_KEY_X);
+    if (buttons & INPUT_GAMEPAD_Y) keys |= (uint16_t)(1u << HAL_KEY_Y);
+    if (buttons & INPUT_GAMEPAD_LEFT_SHOULDER) keys |= (uint16_t)(1u << HAL_KEY_L);
+    if (buttons & INPUT_GAMEPAD_RIGHT_SHOULDER) keys |= (uint16_t)(1u << HAL_KEY_R);
     return keys;
 }
+
+uint16_t console_input_poll_ex(void) { return console_input_poll_player(0); }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void)
 {

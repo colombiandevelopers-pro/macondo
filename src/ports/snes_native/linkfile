@@ -6,6 +6,7 @@ src/game.obj
 src/level_assets.obj
 src/platform.obj
 src/sprite_assets.obj
+src/superfx.obj
 hdr.obj
 src/audio_assets.obj
 src/background_assets.obj

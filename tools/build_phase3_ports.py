@@ -1270,7 +1270,27 @@ def _build_ps3_native(output_path: Path, config=None, source_path: Path | None =
             f'#define MACONDO_PS3_TITLE_ID "{title_id}"\n'
             f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
             '#define MACO_USE_STRINGS 1\n'
-            f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n' +
+            f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+            '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+            '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+            '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+            '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+            '#define MACO_HAS_HW_SPRITE_EX 1\n'
+            '#define MACO_HAS_HW_BLEND 1\n'
+            '#define MACO_HAS_HW_MOSAIC 1\n'
+            '#define MACO_HAS_HW_WINDOW 1\n'
+            '#define MACO_HAS_HW_REVERB 1\n'
+            '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+            '#define maco_set_video_mode maco_console_set_video_mode\n'
+            '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+            '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+            '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+            '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+            '#define maco_set_blend maco_console_set_blend\n'
+            '#define maco_set_mosaic maco_console_set_mosaic\n'
+            '#define maco_set_window maco_console_set_window\n'
+            '#define maco_set_reverb maco_console_set_reverb\n'
+            '#define maco_set_audio_pan maco_console_set_audio_pan\n' +
             feature_defines(translator), encoding='ascii')
         (build_dir / 'game_console_save.h').write_text(
             f'#pragma once\n#define MACONDO_SAVE_ID 0x{save_id:08x}u\n'

@@ -502,18 +502,25 @@ static uint16_t read_pad(void) {
     return (uint16_t)~value;
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     uint16_t pad = read_pad();
-    uint8_t keys = 0;
-    if (pad & 0x0800u) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (pad & 0x0400u) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (pad & 0x0200u) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (pad & 0x0100u) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (pad & 0xC000u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);     /* A, B */
-    if (pad & 0x2000u) keys |= (uint8_t)(1u << HAL_KEY_ENTER);    /* START */
-    if (pad & 0x00C0u) keys |= (uint8_t)(1u << HAL_KEY_ESC);      /* X, Y */
+    uint16_t keys = 0;
+    if (pad & 0x0800u) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (pad & 0x0400u) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (pad & 0x0200u) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (pad & 0x0100u) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (pad & 0xC000u) keys |= (uint16_t)(1u << HAL_KEY_FIRE);   /* A, B */
+    if (pad & 0x2000u) keys |= (uint16_t)(1u << HAL_KEY_ENTER);  /* START */
+    if (pad & 0x1000u) keys |= (uint16_t)(1u << HAL_KEY_SELECT); /* SELECT */
+    if (pad & 0x00C0u) keys |= (uint16_t)(1u << HAL_KEY_ESC);    /* X, Y */
+    if (pad & 0x0080u) keys |= (uint16_t)(1u << HAL_KEY_X);      /* X */
+    if (pad & 0x0040u) keys |= (uint16_t)(1u << HAL_KEY_Y);      /* Y */
+    if (pad & 0x0020u) keys |= (uint16_t)(1u << HAL_KEY_L);      /* L */
+    if (pad & 0x0010u) keys |= (uint16_t)(1u << HAL_KEY_R);      /* R */
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) { (void)console_input_poll(); }
 uint16_t console_clock(void) { return sc_vblank_count; }

@@ -42,6 +42,7 @@
 #define RCC_PLL1DIVR    (*(volatile uint32_t *)(uintptr_t)(RCC_BASE + 0x30u))
 #define RCC_PLL2DIVR    (*(volatile uint32_t *)(uintptr_t)(RCC_BASE + 0x38u))
 #define RCC_PLL3DIVR    (*(volatile uint32_t *)(uintptr_t)(RCC_BASE + 0x40u))
+#define RCC_AHB3ENR     (*(volatile uint32_t *)(uintptr_t)(RCC_BASE + 0xD4u))
 #define RCC_AHB4ENR     (*(volatile uint32_t *)(uintptr_t)(RCC_BASE + 0xE0u))
 #define RCC_APB3ENR     (*(volatile uint32_t *)(uintptr_t)(RCC_BASE + 0xE4u))
 #define RCC_CR_PLL3ON   (1u << 28)
@@ -85,6 +86,28 @@
 #define LTDC_SRCR_IMR   1u
 #define LTDC_SRCR_VBR   2u
 #define LTDC_PF_RGB565  2u
+
+/* DMA2D (Chrom-ART, 0x52001000) for hardware RGB565 framebuffer clear. */
+#define DMA2D_BASE      0x52001000u
+#define DMA2D_CR        (*(volatile uint32_t *)(uintptr_t)(DMA2D_BASE + 0x00u))
+#define DMA2D_OPFCCR    (*(volatile uint32_t *)(uintptr_t)(DMA2D_BASE + 0x34u))
+#define DMA2D_OCOLR     (*(volatile uint32_t *)(uintptr_t)(DMA2D_BASE + 0x38u))
+#define DMA2D_OMAR      (*(volatile uint32_t *)(uintptr_t)(DMA2D_BASE + 0x3Cu))
+#define DMA2D_OOR       (*(volatile uint32_t *)(uintptr_t)(DMA2D_BASE + 0x40u))
+#define DMA2D_NLR       (*(volatile uint32_t *)(uintptr_t)(DMA2D_BASE + 0x44u))
+
+static void gw_dma2d_fill(uint16_t color)
+{
+    while (DMA2D_CR & 1u) { }          /* wait if previous transfer active */
+    DMA2D_CR = 0x00030000u;            /* mode 11: register-to-memory fill */
+    DMA2D_OPFCCR = 2u;                 /* RGB565 */
+    DMA2D_OCOLR = color;
+    DMA2D_OMAR = GW_FRAMEBUFFER_ADDR;
+    DMA2D_OOR = 0u;
+    DMA2D_NLR = (GW_SCREEN_W << 16) | GW_SCREEN_H;
+    DMA2D_CR = 0x00030001u;            /* START */
+    while (DMA2D_CR & 1u) { }
+}
 
 static uint16_t *const canvas = (uint16_t *)(uintptr_t)GW_FRAMEBUFFER_ADDR;
 static uint16_t frame_clock;
@@ -130,7 +153,8 @@ static void gw_clock_init(void)
     RCC_CR = value;
     while ((RCC_CR & RCC_CR_PLL3RDY) == 0u) {
     }
-    /* GPIOA..E clocks for the button ports and the LTDC APB3 clock. */
+    /* GPIOA..E clocks, DMA2D AHB3 clock (bit 4), and LTDC APB3 clock. */
+    RCC_AHB3ENR = RCC_AHB3ENR | (1u << 4u);
     RCC_AHB4ENR = RCC_AHB4ENR | 0x1Fu;
     RCC_APB3ENR = RCC_APB3ENR | (1u << 3u);
 }
@@ -149,8 +173,8 @@ static void gw_gpio_init(void)
 
 static void gw_ltdc_init(void)
 {
-    /* Clear the buffer before enabling the panel. */
-    memset(canvas, 0, GW_SCREEN_W * GW_SCREEN_H * sizeof(uint16_t));
+    /* Clear the buffer via DMA2D before enabling the panel. */
+    gw_dma2d_fill(0u);
     /* 392x255 total, active 380x247, sync 9x1, back porch 60x7.
        STM32H7 LTDC registers place horizontal in bits [27:16] and vertical in [10:0]. */
     LTDC_SSCR = ((9u - 1u) << 16) | (1u - 1u);
@@ -188,7 +212,7 @@ void console_video_shutdown(void)
 
 void console_video_begin(void)
 {
-    memset(canvas, 0, GW_SCREEN_W * GW_SCREEN_H * sizeof(uint16_t));
+    gw_dma2d_fill(0u);
 }
 
 ConsoleCanvas console_video_canvas(void)
@@ -218,25 +242,27 @@ void console_video_present(void)
     frame_clock++;
 }
 
-uint8_t console_input_poll(void)
+uint16_t console_input_poll_ex(void)
 {
     uint32_t d = GPIOD_IDR;
     uint32_t c = GPIOC_IDR;
-    uint8_t keys = 0;
-    if ((d & (1u << 11)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if ((d & (1u << 15)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if ((d & (1u << 0)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if ((d & (1u << 14)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if ((d & (1u << 9)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);   /* A */
-    if ((d & (1u << 5)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);   /* B */
-    if ((c & (1u << 1)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_ENTER);  /* GAME */
-    if ((c & (1u << 11)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_ENTER); /* START */
-    if ((c & (1u << 5)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_ESC);    /* TIME */
-    if ((c & (1u << 12)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_ESC);   /* SELECT */
-    if ((c & (1u << 13)) == 0u) keys |= (uint8_t)(1u << HAL_KEY_ESC);   /* PAUSE */
-    held_keys = keys;
+    uint16_t keys = 0;
+    if ((d & (1u << 11)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if ((d & (1u << 15)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if ((d & (1u << 0)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if ((d & (1u << 14)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if ((d & (1u << 9)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_FIRE);   /* A */
+    if ((d & (1u << 5)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_FIRE);   /* B */
+    if ((c & (1u << 1)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_ENTER);  /* GAME */
+    if ((c & (1u << 11)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_ENTER); /* START */
+    if ((c & (1u << 5)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_ESC);    /* TIME */
+    if ((c & (1u << 12)) == 0u) keys |= (uint16_t)((1u << HAL_KEY_ESC) | (1u << HAL_KEY_SELECT)); /* SELECT */
+    if ((c & (1u << 13)) == 0u) keys |= (uint16_t)(1u << HAL_KEY_ESC);   /* PAUSE */
+    held_keys = (uint8_t)keys;
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void)
 {

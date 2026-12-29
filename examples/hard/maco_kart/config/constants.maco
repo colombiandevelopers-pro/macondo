@@ -63,7 +63,7 @@
 #define TOTAL_LAPS  5
 #define SEG_PT      250
 #define LAP_PT      6000
-#define ROAD_R      23
+#define ROAD_R      26
 #define HORIZON_Y   84
 #define MAX_COINS   10
 

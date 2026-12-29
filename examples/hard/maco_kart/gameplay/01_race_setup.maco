@@ -37,7 +37,7 @@ FUNCTION reset_race() {
     kplace[3] = 3;
 
     game_state = STATE_COUNTDOWN;
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_GENESIS
     state_timer = COUNTDOWN_SNES;
 #else
     state_timer = COUNTDOWN_DESKTOP;

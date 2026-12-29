@@ -84,14 +84,24 @@ void maco_play_sound(uint8_t id) { hal_play_sound(id); }
 void maco_play_music(uint8_t id) { hal_play_music(id); }
 void maco_stop_music(void) { hal_stop_music(); }
 void maco_stop_sound_effects(void) { hal_stop_sound_effects(); }
-uint8_t maco_key_down(uint8_t key) { return key < 7 && hal_key_down((HalKey)key); }
-uint8_t maco_key_pressed(uint8_t key) { return key < 7 && hal_key_pressed((HalKey)key); }
+uint8_t maco_key_down(uint8_t key) { return key < (HAL_KEY_PLAYER_STRIDE * 2) && hal_key_down((HalKey)key); }
+uint8_t maco_key_pressed(uint8_t key) { return key < (HAL_KEY_PLAYER_STRIDE * 2) && hal_key_pressed((HalKey)key); }
 
+void maco_ps1_set_video_mode(int16_t mode) { hal_set_video_mode(mode); }
+void maco_ps1_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    hal_set_layer_scroll(layer, sx, sy);
+}
+void maco_ps1_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
+                               int16_t angle, int16_t px, int16_t py) {
+    hal_set_layer_affine(layer, sx, sy, angle, px, py);
+}
 void maco_ps1_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t flip,
                              int16_t sx, int16_t sy, int16_t angle, uint8_t alpha) {
     hal_draw_sprite_ex(id, x, y, flip, sx, sy, angle, alpha);
 }
 void maco_ps1_set_blend(uint8_t mode, uint8_t alpha) { hal_set_blend(mode, alpha); }
+void maco_ps1_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) { hal_set_hdma_effect(type, p1, p2); }
+void maco_ps1_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) { hal_set_window(x1, y1, x2, y2); }
 void maco_ps1_set_reverb(uint8_t depth) { hal_set_reverb(depth); }
 void maco_ps1_set_audio_pan(int16_t handle, int16_t pan) { hal_set_audio_pan(handle, pan); }
 #if defined(MACO_ENABLE_VIDEO) && MACO_ENABLE_VIDEO

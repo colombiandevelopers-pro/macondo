@@ -607,31 +607,36 @@ void console_video_present(void) {
 
 static int key_down(const uint8_t *map, unsigned code) { return (map[code >> 3] >> (code & 7)) & 1; }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     uint8_t map[16];
-    uint8_t keys = 0;
+    uint16_t keys = 0;
     for (unsigned i = 0; i < sizeof(map); i++) map[i] = LM_U8(LM_KEYMAP + i);
-    if (key_down(map, 0x7B)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (key_down(map, 0x7C)) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (key_down(map, 0x7E)) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (key_down(map, 0x7D)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
+    if (key_down(map, 0x7B)) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (key_down(map, 0x7C)) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (key_down(map, 0x7E)) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (key_down(map, 0x7D)) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
     if (key_down(map, 0x31) || key_down(map, 0x06) || key_down(map, 0x07))
-        keys |= (uint8_t)(1u << HAL_KEY_FIRE);
-    if (key_down(map, 0x24) || key_down(map, 0x4C)) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
-    if (key_down(map, 0x35)) keys |= (uint8_t)(1u << HAL_KEY_ESC);
+        keys |= (uint16_t)(1u << HAL_KEY_FIRE);
+    if (key_down(map, 0x24) || key_down(map, 0x4C)) keys |= (uint16_t)(1u << HAL_KEY_ENTER);
+    if (key_down(map, 0x35)) keys |= (uint16_t)(1u << HAL_KEY_ESC);
     if (maco_pippin_pad.installed) {
         uint16_t b = pad_buttons();
-        if (b & (1u << AJ_LEFT)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-        if (b & (1u << AJ_RIGHT)) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-        if (b & (1u << AJ_UP)) keys |= (uint8_t)(1u << HAL_KEY_UP);
-        if (b & (1u << AJ_DOWN)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
+        if (b & (1u << AJ_LEFT)) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+        if (b & (1u << AJ_RIGHT)) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+        if (b & (1u << AJ_UP)) keys |= (uint16_t)(1u << HAL_KEY_UP);
+        if (b & (1u << AJ_DOWN)) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
         if ((b & ((1u << AJ_RED) | (1u << AJ_GREEN) | (1u << AJ_YELLOW) | (1u << AJ_BLUE))) || pad_triggers())
-            keys |= (uint8_t)(1u << HAL_KEY_FIRE);
-        if (b & ((1u << AJ_FRONT_RIGHT) | (1u << AJ_FRONT_MIDDLE))) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
-        if (b & (1u << AJ_FRONT_LEFT)) keys |= (uint8_t)(1u << HAL_KEY_ESC);
+            keys |= (uint16_t)(1u << HAL_KEY_FIRE);
+        if (b & (1u << AJ_BLUE)) keys |= (uint16_t)(1u << HAL_KEY_X);
+        if (b & (1u << AJ_YELLOW)) keys |= (uint16_t)(1u << HAL_KEY_Y);
+        if (b & ((1u << AJ_FRONT_RIGHT) | (1u << AJ_FRONT_MIDDLE))) keys |= (uint16_t)(1u << HAL_KEY_ENTER);
+        if (b & (1u << AJ_FRONT_LEFT)) keys |= (uint16_t)((1u << HAL_KEY_ESC) | (1u << HAL_KEY_SELECT));
+        if (pad_triggers()) keys |= (uint16_t)((1u << HAL_KEY_L) | (1u << HAL_KEY_R));
     }
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 uint16_t console_clock(void) { return frame_clock; }
 uint16_t console_clock_hz(void) { return 60; }

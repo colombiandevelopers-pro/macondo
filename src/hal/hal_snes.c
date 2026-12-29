@@ -8,6 +8,10 @@
 #include "game_snes_bg.h"
 #include "game_snes_audio.h"
 
+#ifdef MACONDO_FX_ENABLE
+#include "../fx/fx_hal.h"
+#endif
+
 #define HAL_AUDIO_SOUND 2
 #define HAL_AUDIO_MUSIC 6
 #define HAL_AUDIO_MAX MACONDO_SNES_AUDIO_COUNT
@@ -217,6 +221,9 @@ void hal_init(int16_t width, int16_t height, const char* title) {
                   sizeof(macondo_snes_sprite_palette),
                   0, 0x0000, OBJ_SIZE16_L32);
     oam_index = 0;
+#ifdef MACONDO_FX_ENABLE
+    fx_hal_init(FX_VIDEO_SCANLINE);
+#endif
     nmiSet(hal_vblank);
     setScreenOn();
 }
@@ -319,6 +326,9 @@ void hal_begin_frame(void) {
     oamClear(0, 0);
     sprite_queue_count = 0;
     sprite_queue_flushed = false;
+#ifdef MACONDO_FX_ENABLE
+    fx_hal_begin_frame();
+#endif
     current_text_count = 0;
     memset(current_text_flags, 0, sizeof(current_text_flags));
 }
@@ -550,7 +560,11 @@ void hal_end_frame(void) {
     }
     previous_text_count = current_text_count;
     memcpy(previous_text_cells, current_text_cells, (size_t)current_text_count * sizeof(u16));
+#ifdef MACONDO_FX_ENABLE
+    fx_hal_end_frame();
+#else
     WaitForVBlank();
+#endif
 }
 
 uint16_t hal_benchmark_clock(void) { return snes_vblank_count; }
@@ -575,10 +589,16 @@ static u16 key_mask(HalKey key) {
 }
 
 bool hal_key_down(HalKey key) {
-    return (padsCurrent(0) & key_mask(key)) != 0;
+    u8 player = (u8)((int)key / HAL_KEY_PLAYER_STRIDE);
+    HalKey btn = (HalKey)((int)key % HAL_KEY_PLAYER_STRIDE);
+    if (player >= 2) return false;
+    return (padsCurrent(player) & key_mask(btn)) != 0;
 }
 bool hal_key_pressed(HalKey key) {
-    return (padsDown(0) & key_mask(key)) != 0;
+    u8 player = (u8)((int)key / HAL_KEY_PLAYER_STRIDE);
+    HalKey btn = (HalKey)((int)key % HAL_KEY_PLAYER_STRIDE);
+    if (player >= 2) return false;
+    return (padsDown(player) & key_mask(btn)) != 0;
 }
 
 bool hal_load_sound(uint16_t id, const char* path) {

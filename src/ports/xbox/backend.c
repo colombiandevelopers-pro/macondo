@@ -40,14 +40,86 @@ static SDL_Texture *video_texture;
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
+typedef struct {
+    const void *src;
+    SDL_Texture *tex;
+    uint16_t w, h;
+} XboxTexCache;
+typedef struct {
+    SDL_Texture *tex;
+    int16_t cx, cy, sx, sy, angle;
+    uint16_t w, h;
+    uint8_t flip, alpha;
+} XboxHwSpr;
+#define XBOX_HW_SPR_CAP 32
+static XboxTexCache xbox_tex_cache[XBOX_HW_SPR_CAP];
+static XboxHwSpr xbox_hw_spr[XBOX_HW_SPR_CAP];
+static uint32_t xbox_spr_argb[64 * 64];
+static uint8_t xbox_hw_spr_count;
+
+void console_hw_begin_sprites(void) { xbox_hw_spr_count = 0; }
+int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
+                           uint8_t flip, int16_t sx, int16_t sy, int16_t angle,
+                           uint8_t alpha, uint8_t blend_mode) {
+    (void)blend_mode;
+    if (!renderer || !image || !image->pixels) return 0;
+    if (image->width == 0 || image->height == 0 ||
+        image->width > 64 || image->height > 64) return 0;
+    if (xbox_hw_spr_count >= XBOX_HW_SPR_CAP) return 0;
+    SDL_Texture *st = NULL;
+    int slot = -1;
+    for (int k = 0; k < XBOX_HW_SPR_CAP; k++) {
+        if (xbox_tex_cache[k].src == image->pixels &&
+            xbox_tex_cache[k].w == image->width &&
+            xbox_tex_cache[k].h == image->height) {
+            st = xbox_tex_cache[k].tex;
+            break;
+        }
+        if (slot < 0 && !xbox_tex_cache[k].tex) slot = k;
+    }
+    if (!st) {
+        if (slot < 0) return 0;
+        st = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                               SDL_TEXTUREACCESS_STATIC,
+                               image->width, image->height);
+        if (!st) return 0;
+        const uint16_t *src = (const uint16_t *)image->pixels;
+        unsigned total = (unsigned)image->width * image->height;
+        for (unsigned i = 0; i < total; i++) {
+            uint16_t c = src[i];
+            if (!c) { xbox_spr_argb[i] = 0u; continue; }
+            uint32_t r = (c >> 11) & 31u, g = (c >> 5) & 63u, b = c & 31u;
+            r = (r << 3) | (r >> 2);
+            g = (g << 2) | (g >> 4);
+            b = (b << 3) | (b >> 2);
+            xbox_spr_argb[i] = 0xFF000000u | (r << 16) | (g << 8) | b;
+        }
+        SDL_UpdateTexture(st, NULL, xbox_spr_argb, (int)image->width * 4);
+        SDL_SetTextureBlendMode(st, SDL_BLENDMODE_BLEND);
+        xbox_tex_cache[slot].src = image->pixels;
+        xbox_tex_cache[slot].tex = st;
+        xbox_tex_cache[slot].w = image->width;
+        xbox_tex_cache[slot].h = image->height;
+    }
+    SDL_SetTextureAlphaMod(st, alpha);
+    uint8_t idx = xbox_hw_spr_count++;
+    xbox_hw_spr[idx].tex = st;
+    xbox_hw_spr[idx].cx = cx; xbox_hw_spr[idx].cy = cy;
+    xbox_hw_spr[idx].sx = sx ? sx : 100; xbox_hw_spr[idx].sy = sy ? sy : 100;
+    xbox_hw_spr[idx].angle = angle;
+    xbox_hw_spr[idx].w = image->width; xbox_hw_spr[idx].h = image->height;
+    xbox_hw_spr[idx].flip = flip; xbox_hw_spr[idx].alpha = alpha;
+    return 1;
+}
+void console_hw_end_sprites(void) {}
 static SDL_GameController *controller;
 static SDL_Joystick *joystick;
 static uint8_t *audio_buffers[XBOX_AUDIO_BUFFERS];
 static bool audio_ready;
 static bool video_ready;
 static bool quit_requested;
-static uint8_t held_keys;
-static uint8_t axis_keys;
+static uint16_t held_keys;
+static uint16_t axis_keys;
 static uint32_t last_frame_ms;
 
 /* Drive MCPX AC97 directly via a 16-buffer contiguous DMA ring (~300 ms
@@ -302,6 +374,26 @@ void console_video_present(void) {
         SDL_UpdateTexture(texture, NULL, frame_pixels, XBOX_W * sizeof(uint16_t));
         SDL_RenderClear(renderer);
         SDL_RenderCopy(renderer, texture, NULL, NULL);
+        if (xbox_hw_spr_count) {
+            int out_w = 640, out_h = 480;
+            SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
+            float sx_d = (float)out_w / (float)XBOX_W;
+            float sy_d = (float)out_h / (float)XBOX_H;
+            for (uint8_t i = 0; i < xbox_hw_spr_count; i++) {
+                const XboxHwSpr *sp = &xbox_hw_spr[i];
+                if (!sp->tex) continue;
+                int dw = (int)(((float)sp->w * (float)(sp->sx < 0 ? -sp->sx : sp->sx) * sx_d) / 100.0f);
+                int dh = (int)(((float)sp->h * (float)(sp->sy < 0 ? -sp->sy : sp->sy) * sy_d) / 100.0f);
+                if (dw < 1) dw = 1;
+                if (dh < 1) dh = 1;
+                SDL_Rect dst = { (int)((float)sp->cx * sx_d) - dw / 2,
+                                 (int)((float)sp->cy * sy_d) - dh / 2, dw, dh };
+                SDL_RendererFlip rf = SDL_FLIP_NONE;
+                if (sp->flip & 1u) rf = (SDL_RendererFlip)(rf | SDL_FLIP_HORIZONTAL);
+                if (sp->flip & 2u) rf = (SDL_RendererFlip)(rf | SDL_FLIP_VERTICAL);
+                SDL_RenderCopyEx(renderer, sp->tex, NULL, &dst, (double)sp->angle, NULL, rf);
+            }
+        }
         SDL_RenderPresent(renderer);
     }
     /* The nxdk software renderer presents without waiting for VBlank.  Without
@@ -316,12 +408,12 @@ void console_video_present(void) {
     last_frame_ms = now;
 }
 
-static void button_state(uint8_t bit, bool down) {
+static void button_state(uint16_t bit, bool down) {
     if (down) held_keys |= bit;
-    else held_keys &= (uint8_t)~bit;
+    else held_keys &= (uint16_t)~bit;
 }
 
-static void axis_state(uint8_t bit, bool active) {
+static void axis_state(uint16_t bit, bool active) {
     if (active) axis_keys |= bit;
 }
 
@@ -358,7 +450,11 @@ static void poll_events(void) {
                     case SDL_CONTROLLER_BUTTON_A: button_state(1u << HAL_KEY_FIRE, down); break;
                     case SDL_CONTROLLER_BUTTON_B: button_state(1u << HAL_KEY_ESC, down); break;
                     case SDL_CONTROLLER_BUTTON_START: button_state(1u << HAL_KEY_ENTER, down); break;
-                    case SDL_CONTROLLER_BUTTON_BACK: button_state(1u << HAL_KEY_ESC, down); break;
+                    case SDL_CONTROLLER_BUTTON_BACK: button_state(1u << HAL_KEY_ESC, down); button_state(1u << HAL_KEY_SELECT, down); break;
+                    case SDL_CONTROLLER_BUTTON_X: button_state(1u << HAL_KEY_X, down); break;
+                    case SDL_CONTROLLER_BUTTON_Y: button_state(1u << HAL_KEY_Y, down); break;
+                    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: button_state(1u << HAL_KEY_L, down); break;
+                    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: button_state(1u << HAL_KEY_R, down); break;
                     default: break;
                 }
                 break;
@@ -391,9 +487,13 @@ static void poll_events(void) {
     }
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     poll_events();
-    return held_keys | axis_keys;
+    return (uint16_t)(held_keys | axis_keys);
+}
+
+uint8_t console_input_poll(void) {
+    return (uint8_t)console_input_poll_ex();
 }
 
 void console_hal_poll(void) {

@@ -13,14 +13,24 @@ FUNCTION update_player_kart() {
     }
 
     if ((kroul[0] == 0) & (kitem[0] != ITEM_NONE)) {
+#if MACONDO_GENESIS
+        if (key_pressed(BUTTON_A)) {
+            call(use_item);
+        }
+#else
         if (key_pressed(BUTTON_A) | key_pressed(BUTTON_B) | key_pressed(BUTTON_X)) {
             call(use_item);
         }
+#endif
     }
 
-    // Hop / power-slide (L or R shoulder buttons: Q / E on desktop)
+    // Hop / power-slide (L/R shoulder buttons; B/C on Genesis)
     if (kdrift[0] > 0) {
+#if MACONDO_GENESIS
+        if (key_down(BUTTON_B) | key_down(BUTTON_L) | key_down(BUTTON_R)) {
+#else
         if (key_down(BUTTON_L) | key_down(BUTTON_R)) {
+#endif
             if (kdrift[0] < DRIFT_MAX_CHARGE) {
                 kdrift[0] = kdrift[0] + 1;
             }
@@ -34,7 +44,11 @@ FUNCTION update_player_kart() {
         }
     } else {
         if (kspd[0] > DRIFT_MIN_SPEED) {
+#if MACONDO_GENESIS
+            if (key_pressed(BUTTON_B) | key_pressed(BUTTON_L) | key_pressed(BUTTON_R)) {
+#else
             if (key_pressed(BUTTON_L) | key_pressed(BUTTON_R)) {
+#endif
                 kdrift[0] = 1;
                 player_hop = HOP_FRAMES;
             }
@@ -43,8 +57,8 @@ FUNCTION update_player_kart() {
 
     px = kx[0] / 10;
     py = ky[0] / 10;
-#if MACONDO_SNES
-    // SNES: test the road every 4th frame to keep the 65816 frame budget snappy.
+#if MACONDO_SNES || MACONDO_GENESIS
+    // Console: test the road every 4th frame to keep the frame budget snappy.
     if ((anim_tick & 3) == 0) {
         call(check_on_road);
     }
@@ -53,7 +67,7 @@ FUNCTION update_player_kart() {
 #endif
 
     // Steering: tighter with speed, extra bite while drifting
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_GENESIS
     ang = 4 + kspd[0] / 10;
     if (kdrift[0] > 0) {
         ang = ang + 3;
@@ -105,7 +119,7 @@ FUNCTION update_player_kart() {
     } else {
         if (key_down(BUTTON_UP)) {
             if (kspd[0] < maxspd) {
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_GENESIS
                 kspd[0] = kspd[0] + ACCEL_SNES;
 #else
                 kspd[0] = kspd[0] + ACCEL_DESKTOP;
@@ -195,7 +209,7 @@ FUNCTION update_cpu_kart() {
     if (kboost[i] > 0) {
         maxspd = CPU_BOOST_SPEED;
     } else {
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_GENESIS
         on_road = 1;
 #else
         call(check_on_road);

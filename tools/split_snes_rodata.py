@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-LABEL_RE = re.compile(r'^(macondo_snes_level_map_\d+):$')
+LABEL_RE = re.compile(r'^(macondo_snes_(?:level_map_\d+|background_\d+_[a-z0-9_]+)):$')
 
 
 def main() -> None:

@@ -38,6 +38,84 @@ static ScreenContext sc;
 static Item vbl_ioreq;
 static uint8_t video_ok;
 static int cur_screen;
+#define DO_HW_SPR_CAP 16
+static CCB do_cels[DO_HW_SPR_CAP];
+static uint16_t do_cel_pix[DO_HW_SPR_CAP][64 * 64];
+static uint8_t do_hw_spr_count;
+
+void console_hw_begin_sprites(void) {
+    do_hw_spr_count = 0;
+}
+int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
+                           uint8_t flip, int16_t sx, int16_t sy, int16_t angle,
+                           uint8_t alpha, uint8_t blend_mode) {
+    uint8_t idx;
+    uint16_t y, x, w, h;
+    int32_t sxp, syp, dw, dh, x0, y0;
+    uint32_t hdx, vdy;
+    const uint16_t *src;
+    uint16_t *dst;
+    CCB *c;
+    (void)blend_mode;
+    if (!video_ok || !image || !image->pixels || angle != 0) return 0;
+    w = image->width;
+    h = image->height;
+    if (w == 0 || h == 0 || w > 64 || h > 64) return 0;
+    if (do_hw_spr_count >= DO_HW_SPR_CAP) return 0;
+    if (!alpha) return 1;
+    idx = do_hw_spr_count;
+    src = (const uint16_t *)image->pixels;
+    dst = do_cel_pix[idx];
+    for (y = 0; y < h; y++) {
+        const uint16_t *srow = src + (uint32_t)y * w;
+        uint16_t *drow = dst + (uint32_t)y * 64u;
+        for (x = 0; x < w; x++) drow[x] = (uint16_t)(srow[x] & 0x7FFFu);
+        for (x = w; x < 64u; x++) drow[x] = 0u;
+    }
+    sxp = sx ? (int32_t)sx : 100;
+    syp = sy ? (int32_t)sy : 100;
+    if (sxp < 0) { flip ^= 1u; sxp = -sxp; }
+    if (syp < 0) { flip ^= 2u; syp = -syp; }
+    dw = ((int32_t)w * sxp) / 100;
+    dh = ((int32_t)h * syp) / 100;
+    if (dw < 1) dw = 1;
+    if (dh < 1) dh = 1;
+    x0 = (int32_t)cx - (dw / 2);
+    y0 = (int32_t)cy - (dh / 2);
+    hdx = (uint32_t)(((int32_t)sxp * (1 << 12)) / 100) << 8; /* 12.20 fixed */
+    vdy = (uint32_t)(((int32_t)syp * (1 << 12)) / 100) << 4; /* 16.16 fixed */
+    c = &do_cels[idx];
+    memset(c, 0, sizeof(*c));
+    c->ccb_Flags = CCB_NPABS | CCB_SPABS | CCB_LDSIZE | CCB_LDPPMP |
+                   CCB_YOXY | CCB_ACW | CCB_ACCW | CCB_LAST;
+    c->ccb_NextPtr = NULL;
+    c->ccb_SourcePtr = (CelData *)dst;
+    if (flip & 1u) {
+        c->ccb_XPos = (x0 + dw) << 16;
+        c->ccb_HDX = -(int32_t)hdx;
+    } else {
+        c->ccb_XPos = x0 << 16;
+        c->ccb_HDX = (int32_t)hdx;
+    }
+    if (flip & 2u) {
+        c->ccb_YPos = (y0 + dh) << 16;
+        c->ccb_VDY = -(int32_t)vdy;
+    } else {
+        c->ccb_YPos = y0 << 16;
+        c->ccb_VDY = (int32_t)vdy;
+    }
+    c->ccb_PIXC = (alpha < 200u) ? 0x1F801F80u : 0x1F001F00u;
+    /* 16bpp uncoded linear CEL, fixed 64-pixel (128-byte) row stride -> WOFFSET10 = 30. */
+    c->ccb_PRE0 = PRE0_LINEAR | PRE0_BPP_16 | (((uint32_t)h - 1u) << PRE0_VCNT_SHIFT);
+    c->ccb_PRE1 = PRE1_TLLSB_PDC0 | (30u << PRE1_WOFFSET10_SHIFT) | (((uint32_t)w - 1u) << PRE1_TLHPCNT_SHIFT);
+    if (idx > 0u) {
+        do_cels[idx - 1u].ccb_Flags &= ~CCB_LAST;
+        do_cels[idx - 1u].ccb_NextPtr = c;
+    }
+    do_hw_spr_count++;
+    return 1;
+}
+void console_hw_end_sprites(void) {}
 static union {
     uint32_t words[DO_PIXELS / 2u];
     uint16_t pix[DO_PIXELS];
@@ -208,6 +286,7 @@ void console_video_begin(void) {
     frame_nontext = 0u;
     text_rendered = 0u;
     canvas_cleared = 0u;
+    do_hw_spr_count = 0u;
 }
 
 void console_video_map(const ConsoleImage *image, int16_t scroll) {
@@ -599,28 +678,37 @@ void console_video_present(void) {
             dst[x + 3u] = ((uint32_t)a3 << 16) | (uint32_t)b3;
         }
     }
+    if (do_hw_spr_count > 0u) {
+        DrawCels(sc.sc_BitmapItems[cur_screen], &do_cels[0]);
+    }
     DisplayScreen(sc.sc_ScreenItems[cur_screen], 0);
     cur_screen ^= 1;
     frame_clock++;
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     u32 buttons = 0;
-    uint8_t keys = 0;
+    uint16_t keys = 0;
     /* Continuous bits return the held state every frame instead of edges. */
     if (DoControlPad(1, &buttons,
                      ControlUp | ControlDown | ControlLeft | ControlRight |
-                     ControlA | ControlB | ControlC | ControlStart | ControlX) < 0)
+                     ControlA | ControlB | ControlC | ControlStart | ControlX |
+                     ControlLeftShift | ControlRightShift) < 0)
         buttons = 0;
-    if (buttons & ControlUp) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (buttons & ControlDown) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (buttons & ControlLeft) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (buttons & ControlRight) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (buttons & (ControlB | ControlC)) keys |= (uint8_t)(1u << HAL_KEY_FIRE);
-    if (buttons & (ControlStart | ControlA)) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
-    if (buttons & ControlX) keys |= (uint8_t)(1u << HAL_KEY_ESC);
+    if (buttons & ControlUp) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (buttons & ControlDown) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (buttons & ControlLeft) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (buttons & ControlRight) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (buttons & (ControlB | ControlC)) keys |= (uint16_t)(1u << HAL_KEY_FIRE);
+    if (buttons & (ControlStart | ControlA)) keys |= (uint16_t)(1u << HAL_KEY_ENTER);
+    if (buttons & ControlX) keys |= (uint16_t)(1u << HAL_KEY_ESC);
+    if (buttons & ControlC) keys |= (uint16_t)(1u << HAL_KEY_X);
+    if (buttons & ControlLeftShift) keys |= (uint16_t)(1u << HAL_KEY_L);
+    if (buttons & ControlRightShift) keys |= (uint16_t)(1u << HAL_KEY_R);
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

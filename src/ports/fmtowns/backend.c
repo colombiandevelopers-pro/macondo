@@ -286,28 +286,30 @@ void console_video_present(void) {
     vblank_count++;
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     uint8_t raw = in8(0x04D0);
-    uint8_t keys = 0;
+    uint16_t keys = 0;
     /* RUN (libretro START) pulls both horizontal direction lines; SELECT
        pulls both vertical lines.  Detect those combinations before treating
        them as opposing directions. */
     if ((raw & 0x0C) == 0) {
-        keys |= (uint8_t)(1u << HAL_KEY_ENTER);
+        keys |= (uint16_t)(1u << HAL_KEY_ENTER);
     } else {
-        if (!(raw & 0x04)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-        if (!(raw & 0x08)) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
+        if (!(raw & 0x04)) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+        if (!(raw & 0x08)) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
     }
     if ((raw & 0x03) == 0) {
-        keys |= (uint8_t)(1u << HAL_KEY_ESC);
+        keys |= (uint16_t)((1u << HAL_KEY_ESC) | (1u << HAL_KEY_SELECT));
     } else {
-        if (!(raw & 0x01)) keys |= (uint8_t)(1u << HAL_KEY_UP);
-        if (!(raw & 0x02)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
+        if (!(raw & 0x01)) keys |= (uint16_t)(1u << HAL_KEY_UP);
+        if (!(raw & 0x02)) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
     }
-    if (!(raw & 0x10)) keys |= (uint8_t)(1u << HAL_KEY_FIRE);
-    if (!(raw & 0x20)) keys |= (uint8_t)(1u << HAL_KEY_ESC);
+    if (!(raw & 0x10)) keys |= (uint16_t)(1u << HAL_KEY_FIRE);
+    if (!(raw & 0x20)) keys |= (uint16_t)(1u << HAL_KEY_ESC);
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 uint16_t console_clock(void) { return vblank_count; }
 uint16_t console_clock_hz(void) { return 60; }

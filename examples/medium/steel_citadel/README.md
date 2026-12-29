@@ -4,8 +4,9 @@ Juego original de defensa de tanques con vista cenital, inspirado en la fórmula
 clásica de Battle City (NES, 1985), escrito íntegramente en `.maco` y pensado
 para los ports nativos **Game Boy**, **Game Boy Color**, **Neo Geo Pocket
 Color**, **Master System**, **Game Gear**, **SG-1000**, **ColecoVision**,
-**MSX1**, **WonderSwan Color**, **ZX Spectrum**, **NES**, **Super Nintendo**,
-**PlayStation Vita** y **escritorio (P-code)** de Macondo Game Engine.
+**MSX1**, **WonderSwan Color**, **ZX Spectrum**, **NES**, **Mega Drive /
+Genesis**, **Super Nintendo**, **PlayStation Vita** y **escritorio (P-code)**
+de Macondo Game Engine.
 
 ## Controles
 
@@ -104,6 +105,7 @@ python examples/medium/steel_citadel/make_assets.py
 .\macoc.exe --port wswan  examples/medium/steel_citadel/main.maco build/exports/steel_citadel.ws
 .\macoc.exe --port zx     examples/medium/steel_citadel/main.maco build/exports/steel_citadel.tap
 .\macoc.exe --port nes    examples/medium/steel_citadel/main.maco build/exports/steel_citadel.nes
+.\macoc.exe --port genesis examples/medium/steel_citadel/main.maco build/exports/steel_citadel.bin
 .\macoc.exe --port snes   examples/medium/steel_citadel/main.maco build/exports/steel_citadel.sfc
 .\macoc.exe --port vita   examples/medium/steel_citadel/main.maco build/exports/steel_citadel.vpk
 ```
@@ -145,6 +147,13 @@ SNES y el audio WAV del proyecto. Las celdas destructibles que cambian se
 superponen con entidades `Terrain` ligeras (como en SNES), con el mismo
 presupuesto de 12 entidades de juego dentro del límite de 32 del runtime.
 
+En Mega Drive / Genesis (320×224, `MACO_CAM_Y = 16`) se usa el mismo tablero
+empaquetado 13×13 y el panel lateral, con mapas estáticos propios
+(`assets/maps/level_*_genesis.json`) que desplazan una fila de 16 píxeles el
+diseño SNES para que el recorte superior de la cámara no oculte la primera fila.
+Las celdas destructibles se actualizan con entidades `Terrain` ligeras, del
+mismo modo que en SNES y Vita.
+
 Los recursos se seleccionan con `#if` por plataforma desde
 `config/platform_assets.maco`:
 
@@ -158,7 +167,8 @@ Los recursos se seleccionan con `#if` por plataforma desde
   sprites de superposición de terreno, mapa estático sin escalar
   (`snes_unscaled` con el tablero inicial y el panel de etiquetas) y audio
   `.m8t` convertido a BRR. PlayStation Vita reutiliza estos sprites y mapas,
-  pero con el audio WAV del proyecto.
+  pero con el audio WAV del proyecto; Genesis reutiliza los sprites y la hoja
+  de tiles con los mapas desplazados `level_*_genesis.json`.
 * `assets/nes/*` y `assets/maps/*_nes.json`: sprites 16×16 en cuatro paletas de 3
   colores + transparencia, hoja de 13 tiles (terrenos, panel y etiquetas),
   mapas de 40×15 con el tablero 13×13 y audio `.m8t` convertido a tonos APU.
@@ -179,6 +189,7 @@ Los recursos se seleccionan con `#if` por plataforma desde
 | MSX1 / ZX (`msx`, `zx`) | 8×8 | 8 | 3 | 2 | `grid[64]` | 1 fila superior compacta |
 | WonderSwan Color (`wswan`) | 8×8 | 8 | 3 | 2 | `grid[64]` | 1 fila superior compacta |
 | NES (`nes`) | 13×13 | 8 | 3 | 2 | `grid[43]` empaquetado | panel lateral derecho clásico |
+| Mega Drive / Genesis (`genesis`) | 13×13 | 12 (de 32) | 5 | 4 | `grid[64]` empaquetado | panel lateral derecho clásico |
 | SNES (`snes`) | 13×13 | 12 (de 32) | 5 | 4 | `grid[64]` empaquetado | panel lateral derecho clásico |
 | PlayStation Vita (`vita`) | 13×13 | 12 (de 32) | 5 | 4 | `grid[64]` empaquetado | panel lateral derecho clásico |
 | Escritorio | 13×13 | 12 | 5 | 4 | `grid[64]` empaquetado | panel lateral derecho clásico |

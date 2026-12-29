@@ -695,7 +695,7 @@ void console_video_present(void) {
     frame_clock++;
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     uint16_t pad = 0;
     /* Clear the trigger bit before setting it so the latch edge fires even if
      * the BIOS left the pad control register armed. */
@@ -710,18 +710,23 @@ uint8_t console_input_poll(void) {
      *   0=I, 1=II, 2=III, 3=IV, 4=V, 5=VI, 6=SELECT, 7=RUN,
      *   8=UP, 9=RIGHT, 10=DOWN, 11=LEFT, 12=MODE1, 14=MODE2.
      * Beetle maps RetroPad A->I, B->II, X->III, Y->IV, L->V, R->VI. */
-    uint8_t keys = 0;
-    if (pad & (1u << 8))  keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (pad & (1u << 10)) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (pad & (1u << 11)) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (pad & (1u << 9))  keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (pad & (1u << 0))  keys |= (uint8_t)(1u << HAL_KEY_FIRE);   /* I: jump */
-    if (pad & (1u << 1))  keys |= (uint8_t)(1u << HAL_KEY_ESC);    /* II: run/fire */
-    if (pad & (1u << 7))  keys |= (uint8_t)(1u << HAL_KEY_ENTER);  /* RUN */
-    if (pad & (1u << 6))  keys |= (uint8_t)(1u << HAL_KEY_SELECT); /* SELECT */
-    /* HAL_KEY_X/Y/L/R (bits 8-11) do not fit the 8-bit console input word. */
+    uint16_t keys = 0;
+    if (pad & (1u << 8))  keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (pad & (1u << 10)) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (pad & (1u << 11)) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (pad & (1u << 9))  keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (pad & (1u << 0))  keys |= (uint16_t)(1u << HAL_KEY_FIRE);   /* I: jump */
+    if (pad & (1u << 1))  keys |= (uint16_t)(1u << HAL_KEY_ESC);    /* II: run/fire */
+    if (pad & (1u << 7))  keys |= (uint16_t)(1u << HAL_KEY_ENTER);  /* RUN */
+    if (pad & (1u << 6))  keys |= (uint16_t)(1u << HAL_KEY_SELECT); /* SELECT */
+    if (pad & (1u << 2))  keys |= (uint16_t)(1u << HAL_KEY_X);      /* III */
+    if (pad & (1u << 3))  keys |= (uint16_t)(1u << HAL_KEY_Y);      /* IV */
+    if (pad & (1u << 4))  keys |= (uint16_t)(1u << HAL_KEY_L);      /* V */
+    if (pad & (1u << 5))  keys |= (uint16_t)(1u << HAL_KEY_R);      /* VI */
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

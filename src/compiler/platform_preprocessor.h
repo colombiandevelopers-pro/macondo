@@ -224,26 +224,70 @@ static void platform_macros(uint8_t port) {
     }
     /* Same rules as examples/common/platform_caps.maco (MACO_BACKGROUND,
        MACO_SCROLL) and the "save" capability of the native exporters. */
-    builtin("MACONDO_HAS_BACKGROUND", port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 ||
-            port == 9 || (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    builtin("MACONDO_HAS_BACKGROUND", port <= 2 || port == 4 || port == 5 || port == 6 || port == 7 || port == 8 ||
+            port == 9 || (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_SCROLL", port <= 2 || port == 7 || port == 8 || port == 9 || port == 11 ||
-            (port >= 36 && port != 53 && port != 54 && port != 72 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
-    /* Genesis (4) and Jaguar (10) exports have no "save" capability; the
-       8-bit ports keep save_var/restore_var in RAM only. */
-    builtin("MACONDO_HAS_SAVE", port <= 3 || (port >= 5 && port <= 9) || port == 11 || (port >= 36 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
-    /* Cross-platform virtual button constants (match HalKey order). */
-    builtin("BUTTON_LEFT",   0);
-    builtin("BUTTON_RIGHT",  1);
-    builtin("BUTTON_UP",     2);
-    builtin("BUTTON_DOWN",   3);
-    builtin("BUTTON_A",      4);
-    builtin("BUTTON_B",      5);
-    builtin("BUTTON_START",  6);
-    builtin("BUTTON_SELECT", 7);
-    builtin("BUTTON_X",      8);
-    builtin("BUTTON_Y",      9);
-    builtin("BUTTON_L",      10);
-    builtin("BUTTON_R",      11);
+            (port >= 36 && port != 53 && port != 54 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    /* Genesis (4), GB (12), GBC (14), Arduboy (74) and Uzebox (83) now provide
+       battery-backed SRAM or internal MCU EEPROM persistence. */
+    builtin("MACONDO_HAS_SAVE", port <= 9 || port == 11 || port == 12 || port == 14 ||
+            own_port == 74 || own_port == 83 ||
+            (port >= 36 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    /* Cross-platform virtual button constants (match HalKey order).
+       P1: 0..11, P2: 12..23, P3: 24..35, P4: 36..47 (stride = 12). */
+    builtin("BUTTON_PLAYER_STRIDE", 12);
+    builtin("BUTTON_MAX_PLAYERS",   4);
+    builtin("BUTTON_LEFT",      0);
+    builtin("BUTTON_RIGHT",     1);
+    builtin("BUTTON_UP",        2);
+    builtin("BUTTON_DOWN",      3);
+    builtin("BUTTON_A",         4);
+    builtin("BUTTON_B",         5);
+    builtin("BUTTON_START",     6);
+    builtin("BUTTON_SELECT",    7);
+    builtin("BUTTON_X",         8);
+    builtin("BUTTON_Y",         9);
+    builtin("BUTTON_L",         10);
+    builtin("BUTTON_R",         11);
+    /* Player 2 */
+    builtin("BUTTON_LEFT_P2",   12);
+    builtin("BUTTON_RIGHT_P2",  13);
+    builtin("BUTTON_UP_P2",     14);
+    builtin("BUTTON_DOWN_P2",   15);
+    builtin("BUTTON_A_P2",      16);
+    builtin("BUTTON_B_P2",      17);
+    builtin("BUTTON_START_P2",  18);
+    builtin("BUTTON_SELECT_P2", 19);
+    builtin("BUTTON_X_P2",      20);
+    builtin("BUTTON_Y_P2",      21);
+    builtin("BUTTON_L_P2",      22);
+    builtin("BUTTON_R_P2",      23);
+    /* Player 3 */
+    builtin("BUTTON_LEFT_P3",   24);
+    builtin("BUTTON_RIGHT_P3",  25);
+    builtin("BUTTON_UP_P3",     26);
+    builtin("BUTTON_DOWN_P3",   27);
+    builtin("BUTTON_A_P3",      28);
+    builtin("BUTTON_B_P3",      29);
+    builtin("BUTTON_START_P3",  30);
+    builtin("BUTTON_SELECT_P3", 31);
+    builtin("BUTTON_X_P3",      32);
+    builtin("BUTTON_Y_P3",      33);
+    builtin("BUTTON_L_P3",      34);
+    builtin("BUTTON_R_P3",      35);
+    /* Player 4 */
+    builtin("BUTTON_LEFT_P4",   36);
+    builtin("BUTTON_RIGHT_P4",  37);
+    builtin("BUTTON_UP_P4",     38);
+    builtin("BUTTON_DOWN_P4",   39);
+    builtin("BUTTON_A_P4",      40);
+    builtin("BUTTON_B_P4",      41);
+    builtin("BUTTON_START_P4",  42);
+    builtin("BUTTON_SELECT_P4", 43);
+    builtin("BUTTON_X_P4",      44);
+    builtin("BUTTON_Y_P4",      45);
+    builtin("BUTTON_L_P4",      46);
+    builtin("BUTTON_R_P4",      47);
 
     /* Hardware capability flags for optional advanced graphics/audio builtins.
        Scripts guard calls with #if MACONDO_HAS_* so the same source runs cleanly
@@ -251,31 +295,36 @@ static void platform_macros(uint8_t port) {
     builtin("MACONDO_HAS_VIDEO_MODES",
             port <= 10 || (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_AFFINE_BG",
-            port <= 3 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 71 ||
-            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
-    /* True on targets with built-in Mode 7 perspective rendering (Desktop + SNES). */
-    builtin("MACONDO_MODE7", port <= 2 || port == 5);
+            port <= 9 || port == 71 ||
+            (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+    /* True on targets with built-in Mode 7 perspective rendering:
+       Desktop, SNES (PPU Mode 7 + HDMA), Genesis (68k Mode 7), Sega CD (ASIC),
+       Sega 32X (Dual SH-2 256-color), PS1 (GPU POLY_FT4 strips), and 32/64-bit native consoles. */
+    builtin("MACONDO_MODE7",
+            port <= 2 || port == 4 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 ||
+            (port >= 36 && port <= 47) || port == 49 || port == 55 || port == 57 ||
+            port == 63 || port == 65 || port == 70 || port == 72 || port == 93 || port == 98);
     builtin("MACONDO_HAS_HDMA_EFFECTS",
             port <= 9 || port == 11 || port == 13 || port == 17 ||
             (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_SPRITE_EX",
-            port <= 3 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 11 || port == 23 ||
-            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+            port <= 9 || port == 11 || port == 23 ||
+            (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_BLEND",
             port <= 9 ||
-            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+            (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_MOSAIC",
             port <= 3 || port == 5 ||
             (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_WINDOW",
             port <= 5 || port == 12 || port == 14 || port == 25 || port == 32 ||
-            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+            (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_REVERB",
             port <= 2 || port == 5 || port == 6 || port == 7 || port == 8 || port == 49 ||
             (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_AUDIO_PAN",
-            port <= 3 || (port >= 5 && port <= 9) || port == 12 || port == 14 || port == 17 || port == 25 || port == 32 ||
-            (port >= 36 && port != 72 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+            port <= 9 || port == 12 || port == 14 || port == 16 || port == 17 || port == 25 || port == 32 ||
+            (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
 
     /* Symbolic constants for common hardware video modes, blending and effects. */
     builtin("VIDEO_MODE_TILE",        0);

@@ -35,6 +35,8 @@ typedef enum
 
 #define PAL0 0
 #define PAL1 1
+#define PAL2 2
+#define PAL3 3
 
 #define JOY_1 0
 #define BUTTON_UP 0x0001
@@ -85,6 +87,12 @@ void VDP_setWindowHPos(bool right, u16 pos);
 void VDP_setWindowVPos(bool down, u16 pos);
 void VDP_setScrollingMode(u16 hscroll, u16 vscroll);
 void VDP_setHorizontalScrollLine(VDPPlane plane, u16 line, const s16 *values, u16 len, TransferMethod tm);
+
+/* Mega-CD / Sega CD Gate Array ASIC rotation/scaling helper API (Word RAM 2M mode). */
+void SCD_asic_set_stamp_config(u16 stamp_map_base, u16 stamp_size_flags);
+void SCD_asic_set_image_buffer(u16 img_start, u16 img_offset, u16 h_dots, u16 v_dots);
+void SCD_asic_start(u16 trace_vector_addr);
+bool SCD_asic_busy(void);
 
 void PSG_reset(void);
 void PSG_setEnvelope(u8 channel, u8 value);

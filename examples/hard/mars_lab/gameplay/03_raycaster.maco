@@ -1,0 +1,322 @@
+// Mars Lab: Sector 01 - Exact integer DDA 2.5D raycaster & billboard sprites
+
+// ---------------------------------------------------------------------------
+// Exact integer DDA 2.5D raycaster (32 columns x 10 px across 320px)
+// ---------------------------------------------------------------------------
+FUNCTION render_walls() {
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_VITA
+    // Native exact 16.16 fixed-point raycaster (Desktop/PS Vita: 320x196 sub-pixel DDA
+    // + scanline floor/ceiling; SNES: SuperFX 2 GSU-2 or C sub-pixel DDA fallback).
+    // Updates zbuf[0..31] immediately for accurate billboard sprite occlusion.
+    set_hdma_effect(6, px, py);
+    set_hdma_effect(7, p_ang, bob_y);
+    return;
+#endif
+    col = 0;
+    while (col < NUM_RAYS) {
+        // Exact camera-plane ray direction (zero fisheye, linear spacing)
+        t2 = (200 * col) / NUM_RAYS - 100; // cameraX in -100..+100
+        dx = cos(p_ang) / 10 - (((sin(p_ang) / 10) * 66) / 100 * t2) / 100;
+        dy = sin(p_ang) / 10 + (((cos(p_ang) / 10) * 66) / 100 * t2) / 100;
+
+        t2 = abs(dx);
+        t3 = abs(dy);
+        if (t2 < 1) {
+            t2 = 1;
+        }
+        if (t3 < 1) {
+            t3 = 1;
+        }
+        ddx = 10000 / t2;
+        ddy = 10000 / t3;
+
+        tx = px / TILE_SZ;
+        ty = py / TILE_SZ;
+
+        if (dx < 0) {
+            nx = -1;
+            sdx = ((px - tx * TILE_SZ) * (ddx / 10)) / 10;
+        } else {
+            nx = 1;
+            sdx = (((tx + 1) * TILE_SZ - px) * (ddx / 10)) / 10;
+        }
+
+        if (dy < 0) {
+            ny = -1;
+            sdy = ((py - ty * TILE_SZ) * (ddy / 10)) / 10;
+        } else {
+            ny = 1;
+            sdy = (((ty + 1) * TILE_SZ - py) * (ddy / 10)) / 10;
+        }
+
+        t2 = 0;
+        t3 = 1;
+        t4 = 0;
+        t5 = 0;
+        while (t2 == 0) {
+            if (sdx < sdy) {
+                sdx += ddx;
+                tx += nx;
+                t4 = 0;
+            } else {
+                sdy += ddy;
+                ty += ny;
+                t4 = 1;
+            }
+            t5 += 1;
+            if (tx < 0) {
+                t2 = 1;
+                t3 = 1;
+            }
+            if (tx >= MAP_W) {
+                t2 = 1;
+                t3 = 1;
+            }
+            if (ty < 0) {
+                t2 = 1;
+                t3 = 1;
+            }
+            if (ty >= MAP_H) {
+                t2 = 1;
+                t3 = 1;
+            }
+            if (t2 == 0) {
+                t3 = map_grid[ty * MAP_W + tx];
+                if (t3 > 0) {
+                    t2 = 1;
+                }
+            }
+            if (t5 >= 22) {
+                t2 = 1;
+            }
+        }
+
+        if (t4 == 0) {
+            t6 = sdx - ddx;
+        } else {
+            t6 = sdy - ddy;
+        }
+        if (t6 < 10) {
+            t6 = 10;
+        }
+        // Perpendicular distance directly from camera-plane DDA (zero fisheye!)
+        t7 = t6;
+        if (t7 < 16) {
+            t7 = 16;
+        }
+
+        zbuf[col] = t7;
+
+        // Texture horizontal coordinate u (0..3) with mirroring symmetry fix
+        if (t4 == 0) {
+            t8 = py + (t6 * dy) / 100;
+        } else {
+            t8 = px + (t6 * dx) / 100;
+        }
+        t8 = t8 % TILE_SZ;
+        if (t8 < 0) {
+            t8 += TILE_SZ;
+        }
+        t8 = (t8 * 4) / TILE_SZ;
+        if (t8 > 3) {
+            t8 = 3;
+        }
+        if (t4 == 0) {
+            if (dx < 0) {
+                t8 = 3 - t8;
+            }
+        } else {
+            if (dy > 0) {
+                t8 = 3 - t8;
+            }
+        }
+
+        if (t3 == 1) {
+            t5 = SPR_W_METAL + t8;
+        }
+        if (t3 == 2) {
+            t5 = SPR_W_HAZARD + t8;
+        }
+        if (t3 == 3) {
+            t5 = SPR_W_BIOLAB + t8;
+        }
+        if (t3 == 4) {
+            t5 = SPR_W_GOLD + t8;
+        }
+        if (t3 == 5) {
+            t5 = SPR_D_EXIT + (t8 & 1);
+        }
+        if (t3 == 6) {
+            t5 = SPR_D_GOLD + (t8 & 1);
+        }
+
+        t6 = 15200 / t7;
+        if (t6 > VIEW_H + 64) {
+            t6 = VIEW_H + 64;
+        }
+
+        t8 = 255 - t7 / 5;
+        if (t4 == 1) {
+            t8 -= 38;
+        }
+        t8 = clamp(t8, 85, 255);
+
+        sx = col * COL_W + (COL_W / 2);
+        sy = HALF_H + bob_y;
+        t6 = (t6 * 100) / 64;
+        draw_sprite_ex(t5, sx, sy, 0, 68, t6, 0, t8);
+
+        col += 1;
+    }
+    return;
+}
+
+// ---------------------------------------------------------------------------
+// Depth-sorted 3D billboard sprites (enemies, bonuses, decorations)
+// ---------------------------------------------------------------------------
+FUNCTION render_sprites() {
+    i = 0;
+    while (i < NUM_ENTS) {
+        ent_order[i] = i;
+        if (ent_state[i] == 3) {
+            ent_dist[i] = -1;
+        } else {
+            dx = ent_x[i] - px;
+            dy = ent_y[i] - py;
+            ent_dist[i] = abs(dx) + abs(dy);
+        }
+        i += 1;
+    }
+
+    i = 0;
+    while (i < NUM_ENTS - 1) {
+        j = i + 1;
+        while (j < NUM_ENTS) {
+            if (ent_dist[ent_order[j]] > ent_dist[ent_order[i]]) {
+                t1 = ent_order[i];
+                ent_order[i] = ent_order[j];
+                ent_order[j] = t1;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+
+    i = 0;
+    while (i < NUM_ENTS) {
+        t1 = ent_order[i]; // idx
+        t2 = ent_dist[t1]; // dist
+        if (t2 > 28) {
+            if (t2 < 1300) {
+                dx = ent_x[t1] - px;
+                dy = ent_y[t1] - py;
+                t3 = atan2(dy, dx) - p_ang;
+                while (t3 > 180) {
+                    t3 -= 360;
+                }
+                while (t3 < -180) {
+                    t3 += 360;
+                }
+
+                if (abs(t3) < 42) {
+                    // Exact 16-bit safe inverse camera-matrix projection (FOV plane = 0.66)
+                    t4 = ((dx / 4) * (cos(p_ang) / 25) + (dy / 4) * (sin(p_ang) / 25)) / 10;
+                    if (t4 > 20) {
+                        t6 = ((-dx / 4) * (sin(p_ang) / 25) + (dy / 4) * (cos(p_ang) / 25)) / 10;
+#if MACONDO_DESKTOP
+                        sx = 160 + (t6 * 242) / max(t4, 1);
+#else
+                        sx = 160 + (t6 * 24) / max(t4 / 10, 1);
+#endif
+                        t5 = sx / COL_W; // col_idx
+                        if (t5 >= 0) {
+                            if (t5 < NUM_RAYS) {
+                                if (t4 < zbuf[t5] + 18) {
+                                    t6 = ent_type[t1];  // et
+                                    t7 = ent_state[t1]; // es
+                                    t5 = clamp(12800 / t4, 18, 220); // scale
+                                    sy = HALF_H + bob_y + (t5 / 7);
+#if MACONDO_DESKTOP || MACONDO_VITA
+                                    t8 = 255; // solid opaque sprites on desktop & PS Vita
+#else
+                                    t8 = clamp(265 - t4 / 5, 110, 255); // alpha
+#endif
+
+                                    t2 = SPR_GOLD; // sprite_id
+                                    if (t6 == ET_GUARD) {
+                                        if (t7 == 2) {
+                                            t2 = SPR_CORPSE;
+                                            sy = HALF_H + bob_y + (t5 / 3);
+                                        }
+                                        if (t7 == 1) {
+                                            t2 = SPR_GUARD_FIRE;
+                                        }
+                                        if (t7 == 0) {
+                                            t2 = SPR_GUARD;
+                                        }
+                                    }
+                                    if (t6 == ET_TROOPER) {
+                                        if (t7 == 2) {
+                                            t2 = SPR_CORPSE;
+                                            sy = HALF_H + bob_y + (t5 / 3);
+                                        }
+                                        if (t7 == 1) {
+                                            t2 = SPR_TROOPER_F;
+                                        }
+                                        if (t7 == 0) {
+                                            t2 = SPR_TROOPER;
+                                        }
+                                    }
+                                    if (t6 == ET_ALIEN) {
+                                        if (t7 == 2) {
+                                            t2 = SPR_CORPSE;
+                                            sy = HALF_H + bob_y + (t5 / 3);
+                                        }
+                                        if (t7 == 1) {
+                                            t2 = SPR_ALIEN_FIRE;
+                                        }
+                                        if (t7 == 0) {
+                                            t2 = SPR_ALIEN;
+                                        }
+                                    }
+                                    if (t6 == ET_GOLD) {
+                                        t2 = SPR_GOLD;
+                                        sy = HALF_H + bob_y + (t5 / 3);
+                                    }
+                                    if (t6 == ET_AMMO) {
+                                        t2 = SPR_AMMO;
+                                        sy = HALF_H + bob_y + (t5 / 3);
+                                    }
+                                    if (t6 == ET_MED) {
+                                        t2 = SPR_MED;
+                                        sy = HALF_H + bob_y + (t5 / 3);
+                                    }
+                                    if (t6 == ET_KEY) {
+                                        t2 = SPR_KEY;
+                                        sy = HALF_H + bob_y + (t5 / 4) + (sin(tick * 8) * 3) / 1000;
+                                    }
+                                    if (t6 == ET_TANK) {
+                                        t2 = SPR_TANK;
+                                        sy = HALF_H + bob_y + (t5 / 7);
+                                    }
+                                    if (t6 == ET_LAMP) {
+                                        t2 = SPR_LAMP;
+                                        sy = HALF_H + bob_y + (t5 / 4);
+                                    }
+                                    if (t6 == ET_CRATE) {
+                                        t2 = SPR_CRATE;
+                                        sy = HALF_H + bob_y + (t5 / 3);
+                                    }
+
+                                    draw_sprite_ex(t2, sx, sy, 0, t5, t5, 0, t8);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    return;
+}

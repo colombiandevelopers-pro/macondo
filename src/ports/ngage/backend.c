@@ -38,7 +38,7 @@ static volatile uint16_t *screen_pixels;
 static uint16_t frame_clock;
 static bool video_ok;
 static uint32_t last_tick;
-static uint8_t held_keys;
+static uint16_t held_keys;
 
 /* Raw EKA1 descriptor helpers. Layouts match EKA1L1's desc_base/des8: a
  * TPtrC8 is info followed by the data pointer (8 bytes); a TPtr8 adds the
@@ -193,35 +193,35 @@ static void ng_ws_open(void)
     ws_ready = true;
 }
 
-static uint8_t ng_key_bit(uint32_t key)
+static uint16_t ng_key_bit(uint32_t key)
 {
     switch (key) {
     case 0x0eu: /* left arrow */
     case 0xa8u: /* device_4 */
     case '4':
-        return (uint8_t)(1u << HAL_KEY_LEFT);
+        return (uint16_t)(1u << HAL_KEY_LEFT);
     case 0x0fu: /* right arrow */
     case 0xaau: /* device_6 */
     case '6':
-        return (uint8_t)(1u << HAL_KEY_RIGHT);
+        return (uint16_t)(1u << HAL_KEY_RIGHT);
     case 0x10u: /* up arrow */
     case 0xa6u: /* device_2 */
     case '2':
-        return (uint8_t)(1u << HAL_KEY_UP);
+        return (uint16_t)(1u << HAL_KEY_UP);
     case 0x11u: /* down arrow */
     case 0xacu: /* device_8 */
     case '8':
-        return (uint8_t)(1u << HAL_KEY_DOWN);
+        return (uint16_t)(1u << HAL_KEY_DOWN);
     case 0x03u: /* std_key_enter */
     case 0xa7u: /* ok / device_3 (EKA2L1 control API "ok"/Return) */
     case 0xa9u: /* device_5 / keypad centre */
     case '5':
-        return (uint8_t)(1u << HAL_KEY_ENTER);
+        return (uint16_t)(1u << HAL_KEY_ENTER);
     case 0xa4u: /* device_0 / left softkey */
     case '1':
     case 'a':
     case 'A':
-        return (uint8_t)(1u << HAL_KEY_FIRE);
+        return (uint16_t)(1u << HAL_KEY_FIRE);
     case 0xa5u: /* device_1 / right softkey (EKA2L1 "back" binding) */
     case 0xafu: /* device_b */
     case '0':
@@ -229,7 +229,17 @@ static uint8_t ng_key_bit(uint32_t key)
     case 'B':
     case 0x04u: /* std_key_escape */
     case 0x1bu:
-        return (uint8_t)(1u << HAL_KEY_ESC);
+        return (uint16_t)(1u << HAL_KEY_ESC);
+    case '3':
+        return (uint16_t)(1u << HAL_KEY_X);
+    case '7':
+        return (uint16_t)(1u << HAL_KEY_Y);
+    case '9':
+        return (uint16_t)(1u << HAL_KEY_L);
+    case '*':
+        return (uint16_t)(1u << HAL_KEY_R);
+    case '#':
+        return (uint16_t)(1u << HAL_KEY_SELECT);
     default:
         return 0;
     }
@@ -248,7 +258,7 @@ static void ng_ws_poll_events(void)
     for (drained = 0; drained < 32u; ++drained) {
         int32_t rc;
         uint32_t type, code, scan;
-        uint8_t bit;
+        uint16_t bit;
 
         memset(reply, 0, sizeof(reply));
         rc = ng_ws_command(cmd, sizeof(cmd), reply, sizeof(reply));
@@ -261,8 +271,8 @@ static void ng_ws_poll_events(void)
         bit = ng_key_bit(scan);
         if (!bit) bit = ng_key_bit(code);
         if (!bit) continue;
-        if (type == 2u) held_keys = (uint8_t)(held_keys & (uint8_t)~bit);
-        else held_keys = (uint8_t)(held_keys | bit);
+        if (type == 2u) held_keys = (uint16_t)(held_keys & (uint16_t)~bit);
+        else held_keys = (uint16_t)(held_keys | bit);
     }
 }
 
@@ -372,10 +382,15 @@ void console_video_present(void)
     }
 }
 
-uint8_t console_input_poll(void)
+uint16_t console_input_poll_ex(void)
 {
     ng_ws_poll_events();
     return held_keys;
+}
+
+uint8_t console_input_poll(void)
+{
+    return (uint8_t)console_input_poll_ex();
 }
 
 void console_hal_poll(void)

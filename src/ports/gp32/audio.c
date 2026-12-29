@@ -44,26 +44,43 @@ static uint16_t music_pos, music_left, sfx_pos, sfx_left;
 static int16_t music_handle, sfx_handle;
 static uint16_t generation;
 static bool ready;
+static uint8_t gp_lg[2] = { 255, 255 }, gp_rg[2] = { 255, 255 };
+static uint8_t gp_reverb;
+static int16_t gp_rev_l[1024], gp_rev_r[1024];
+static unsigned gp_rev_pos;
 
 void gp32_irq(void) {
-    int32_t s = 0;
     uint32_t i;
+    int32_t sl = 0, sr = 0;
     for (i = 0; i < 2; i++) {
         if (step[i]) {
             phase[i] += step[i];
-            s += (phase[i] & 0x80000000u) ? AMPLITUDE : -AMPLITUDE;
+            int32_t v = (phase[i] & 0x80000000u) ? AMPLITUDE : -AMPLITUDE;
+            sl += (v * gp_lg[i]) >> 8;
+            sr += (v * gp_rg[i]) >> 8;
         }
     }
 #ifdef MACONDO_HAS_VIDEO
     {
         int16_t lr[2] = {0, 0};
         macondo_video_audio_mix(lr, 1u, SAMPLE_RATE);
-        s += lr[0];
-        if (s > 32767) s = 32767;
-        else if (s < -32768) s = -32768;
+        sl += lr[0]; sr += lr[1];
     }
 #endif
-    IISFIFO = ((uint32_t)(uint16_t)s << 16) | (uint16_t)s;
+    if (gp_reverb) {
+        int32_t dl = gp_rev_l[gp_rev_pos], dr = gp_rev_r[gp_rev_pos];
+        sl += (dl * gp_reverb) >> 8;
+        sr += (dr * gp_reverb) >> 8;
+        if (sl > 32767) sl = 32767; else if (sl < -32768) sl = -32768;
+        if (sr > 32767) sr = 32767; else if (sr < -32768) sr = -32768;
+        gp_rev_l[gp_rev_pos] = (int16_t)((sl + (dl >> 1)) >> 1);
+        gp_rev_r[gp_rev_pos] = (int16_t)((sr + (dr >> 1)) >> 1);
+        gp_rev_pos = (gp_rev_pos + 1u) & 1023u;
+    } else {
+        if (sl > 32767) sl = 32767; else if (sl < -32768) sl = -32768;
+        if (sr > 32767) sr = 32767; else if (sr < -32768) sr = -32768;
+    }
+    IISFIFO = ((uint32_t)(uint16_t)sl << 16) | (uint16_t)sr;
     SRCPND = INT_TIMER0;
     INTPND = INT_TIMER0;
 }
@@ -206,3 +223,21 @@ void hal_stop_sound_handle(int16_t handle) { if (handle && sfx_handle == handle)
 void hal_pause_sound_handle(int16_t handle) { (void)handle; }
 void hal_stop_music_handle(int16_t handle) { if (handle && music_handle == handle) stop_music_channel(); }
 void hal_pause_music_handle(int16_t handle) { (void)handle; }
+
+void console_audio_set_pan(int16_t handle, int16_t pan) {
+    uint8_t lg = 255, rg = 255;
+    if (pan < -100) pan = -100;
+    else if (pan > 100) pan = 100;
+    if (pan < 0) rg = (uint8_t)((255 * (100 + pan)) / 100);
+    else if (pan > 0) lg = (uint8_t)((255 * (100 - pan)) / 100);
+    if (!handle || handle == music_handle) { gp_lg[0] = lg; gp_rg[0] = rg; }
+    if (!handle || handle == sfx_handle)   { gp_lg[1] = lg; gp_rg[1] = rg; }
+}
+
+void hal_set_audio_pan(int16_t handle, int16_t pan) { console_audio_set_pan(handle, pan); }
+
+void console_audio_set_reverb(uint8_t depth) {
+    gp_reverb = depth > 200u ? 200u : depth;
+}
+
+void hal_set_reverb(uint8_t depth) { console_audio_set_reverb(depth); }

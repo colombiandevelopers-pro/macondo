@@ -6,7 +6,8 @@
 // 16/32 px 4bpp OBJ sprites sharing one 15-colour palette.
 ASSET sprite 1  "assets/snes/track_snes.bmp";
 ASSET sprite 2  "assets/snes/sky_snes.bmp";
-ASSET sprite 3  "assets/snes/kart_fox.bmp";
+// Player kart uses 48x48 metasprite quadrants (19..22); skip unused 32x32
+// sprite 3 and 16x16 sprite 15 so all OBJ tiles stay within 0..255.
 ASSET sprite 4  "assets/snes/kart_frog.bmp";
 ASSET sprite 5  "assets/snes/kart_bunny.bmp";
 ASSET sprite 6  "assets/snes/kart_penguin.bmp";
@@ -22,10 +23,53 @@ ASSET sprite 14 "assets/snes/star.bmp";
 #define SPR_FROG_S      16
 #define SPR_BUNNY_S     17
 #define SPR_PENGUIN_S   18
-ASSET sprite 15 "assets/snes/kart_fox_s.bmp";
 ASSET sprite 16 "assets/snes/kart_frog_s.bmp";
 ASSET sprite 17 "assets/snes/kart_bunny_s.bmp";
 ASSET sprite 18 "assets/snes/kart_penguin_s.bmp";
+#define SPR_FOX_TL      19
+#define SPR_FOX_TR      20
+#define SPR_FOX_BL      21
+#define SPR_FOX_BR      22
+ASSET sprite 19 "assets/snes/kart_fox_tl.bmp";
+ASSET sprite 20 "assets/snes/kart_fox_tr.bmp";
+ASSET sprite 21 "assets/snes/kart_fox_bl.bmp";
+ASSET sprite 22 "assets/snes/kart_fox_br.bmp";
+ASSET sprite 25 "assets/snes/count_3.bmp";
+ASSET sprite 26 "assets/snes/count_2.bmp";
+ASSET sprite 27 "assets/snes/count_1.bmp";
+ASSET sprite 28 "assets/snes/count_go.bmp";
+#elif MACONDO_GENESIS
+// Sega Genesis build: crisp 1:1 256x256 Mode 7 circuit, seamless 512x88 sky,
+// 48x48 Fox player metasprite quadrants, 32x32/16x16 CPU karts and 16x16 items
+// sharing one dedicated 15-colour sprite palette (no crushed desktop banners).
+ASSET sprite 1  "assets/genesis/track_gen.bmp";
+ASSET sprite 2  "assets/genesis/sky_gen.bmp";
+ASSET sprite 4  "assets/snes/kart_frog.bmp";
+ASSET sprite 5  "assets/snes/kart_bunny.bmp";
+ASSET sprite 6  "assets/snes/kart_penguin.bmp";
+ASSET sprite 7  "assets/snes/shadow.bmp";
+ASSET sprite 8  "assets/snes/flame.bmp";
+ASSET sprite 9  "assets/snes/coin.bmp";
+ASSET sprite 10 "assets/snes/item_box.bmp";
+ASSET sprite 11 "assets/snes/banana.bmp";
+ASSET sprite 12 "assets/snes/shell.bmp";
+ASSET sprite 13 "assets/snes/shroom.bmp";
+ASSET sprite 14 "assets/snes/star.bmp";
+#define SPR_FOX_S       15
+#define SPR_FROG_S      16
+#define SPR_BUNNY_S     17
+#define SPR_PENGUIN_S   18
+ASSET sprite 16 "assets/snes/kart_frog_s.bmp";
+ASSET sprite 17 "assets/snes/kart_bunny_s.bmp";
+ASSET sprite 18 "assets/snes/kart_penguin_s.bmp";
+#define SPR_FOX_TL      19
+#define SPR_FOX_TR      20
+#define SPR_FOX_BL      21
+#define SPR_FOX_BR      22
+ASSET sprite 19 "assets/snes/kart_fox_tl.bmp";
+ASSET sprite 20 "assets/snes/kart_fox_tr.bmp";
+ASSET sprite 21 "assets/snes/kart_fox_bl.bmp";
+ASSET sprite 22 "assets/snes/kart_fox_br.bmp";
 ASSET sprite 25 "assets/snes/count_3.bmp";
 ASSET sprite 26 "assets/snes/count_2.bmp";
 ASSET sprite 27 "assets/snes/count_1.bmp";

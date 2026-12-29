@@ -47,10 +47,19 @@ FUNCTION draw_title() {
 #if MACONDO_SNES
     // Text overlays live in the upper sky band above the Mode 7 ground.
     draw_text("SUPER MACO KART", 80, 10);
-    draw_text("ANIMAL KART GP", 90, 24);
+    draw_text("ANIMAL KART GP", 90, 20);
     draw_text("PRESS START", 100, 42);
     draw_text("D-PAD:DRIVE A:ITEM", 65, 60);
     draw_text("L/R:DRIFT", 110, 72);
+#elif MACONDO_GENESIS
+    // Crisp drop-shadowed HUD text centered in the 320x88 sky band.
+    draw_text("SUPER MACO KART", 96, 0);
+    draw_text("ANIMAL KART GP", 104, 16);
+    if ((anim_tick % 40) < 30) {
+        draw_text("PRESS START", 116, 32);
+    }
+    draw_text("D-PAD:DRIVE  A:ITEM", 84, 48);
+    draw_text("B:DRIFT", 132, 64);
 #else
     draw_sprite_ex(SPR_TITLE_LOGO, 160, 56, 0, 100, 100, 0, 255);
     draw_sprite_ex(SPR_CTRL_PANEL, 160, 192, 0, 100, 100, 0, 240);
@@ -58,6 +67,133 @@ FUNCTION draw_title() {
 #endif
 }
 
+#if MACONDO_GENESIS
+FUNCTION draw_hud_genesis() {
+    if (game_state == STATE_TITLE) {
+        call(draw_title);
+        return;
+    }
+    if (game_state == STATE_FINISH) {
+        draw_text("FINISH!", 132, 0);
+        draw_text("RESULTS", 132, 8);
+        slot = 1;
+        while (slot <= NUM_KARTS) {
+            spr = -1;
+            j = 0;
+            while (j < NUM_KARTS) {
+                if ((kplace[j] == slot) & (spr == -1)) {
+                    spr = j;
+                }
+                j += 1;
+            }
+            if (spr >= 0) {
+                sy = 16 + slot * 8;
+                draw_var(slot, 64, sy);
+                if (spr == 0) {
+                    draw_text("ZORRO", 88, sy);
+                }
+                if (spr == 1) {
+                    draw_text("RANA", 88, sy);
+                }
+                if (spr == 2) {
+                    draw_text("CONEJO", 88, sy);
+                }
+                if (spr == 3) {
+                    draw_text("PINGUI", 88, sy);
+                }
+                if (ktime[spr] > 0) {
+                    tmp = ktime[spr];
+                    sx = 160;
+                    call(draw_time_at);
+                } else {
+                    draw_text("--:--.--", 160, sy);
+                }
+            }
+            slot += 1;
+        }
+        draw_text("START: RACE AGAIN", 92, 64);
+        return;
+    }
+
+    draw_text("LAP", 8, 0);
+    draw_var(player_lap, 8, 8);
+    draw_text("/5", 16, 8);
+
+    draw_text("COIN", 64, 0);
+    spr = kcoin[0];
+    draw_var(spr, 64, 8);
+
+    draw_text("TIME", 128, 0);
+    tmp = race_time;
+    sx = 128;
+    sy = 8;
+    call(draw_time_at);
+
+    draw_text("POS", 216, 0);
+    draw_var(player_place, 216, 8);
+    if (player_place == 1) {
+        draw_text("ST", 224, 8);
+    } else {
+        if (player_place == 2) {
+            draw_text("ND", 224, 8);
+        } else {
+            if (player_place == 3) {
+                draw_text("RD", 224, 8);
+            } else {
+                draw_text("TH", 224, 8);
+            }
+        }
+    }
+
+    // Held item icon (16x16 SAT sprite) in the top-right sky corner
+    draw_text("ITEM", 272, 0);
+    spr = 0;
+    if ((kroul[0] > 0) & (klap[0] < TOTAL_LAPS)) {
+        spr = 1 + ((anim_tick / 4) % 4);
+    } else {
+        if (kitem[0] != ITEM_NONE) {
+            spr = kitem[0];
+        }
+    }
+    if (spr == ITEM_SHROOM) {
+        draw_sprite_ex(SPR_SHROOM, 288, 18, 0, 100, 100, 0, 255);
+    }
+    if (spr == ITEM_STAR) {
+        draw_sprite_ex(SPR_STAR, 288, 18, 0, 100, 100, 0, 255);
+    }
+    if (spr == ITEM_BANANA) {
+        draw_sprite_ex(SPR_BANANA, 288, 18, 0, 100, 100, 0, 255);
+    }
+    if (spr == ITEM_SHELL) {
+        draw_sprite_ex(SPR_SHELL, 288, 18, 0, 100, 100, 0, 255);
+    }
+
+    if (game_state == STATE_COUNTDOWN) {
+        if (state_timer > READY_CUTOFF_SNES) {
+            draw_text("READY?", 136, 48);
+        } else {
+            if (state_timer > BEEP_3_SNES) {
+                draw_sprite_ex(SPR_COUNT_3, 160, 56, 0, 100, 100, 0, 255);
+            } else {
+                if (state_timer > BEEP_2_SNES) {
+                    draw_sprite_ex(SPR_COUNT_2, 160, 56, 0, 100, 100, 0, 255);
+                } else {
+                    if (state_timer > BEEP_GO) {
+                        draw_sprite_ex(SPR_COUNT_1, 160, 56, 0, 100, 100, 0, 255);
+                    } else {
+                        draw_sprite_ex(SPR_COUNT_GO, 160, 56, 0, 100, 100, 0, 255);
+                    }
+                }
+            }
+        }
+    }
+    if ((game_state == STATE_RACE) & (state_timer > 0)) {
+        draw_sprite_ex(SPR_COUNT_GO, 160, 56, 0, 100, 100, 0, 255);
+    }
+}
+#endif
+
+#if MACONDO_SNES
 FUNCTION draw_hud_snes() {
     if (game_state == STATE_TITLE) {
         call(draw_title);
@@ -105,32 +241,32 @@ FUNCTION draw_hud_snes() {
         return;
     }
 
-    draw_text("LAP", 0, 2);
-    draw_var(player_lap, 0, 11);
-    draw_text("/5", 10, 11);
+    draw_text("LAP", 10, 4);
+    draw_var(player_lap, 10, 13);
+    draw_text("/5", 20, 13);
 
-    draw_text("COIN", 50, 2);
+    draw_text("COIN", 60, 4);
     spr = kcoin[0];
-    draw_var(spr, 50, 11);
+    draw_var(spr, 60, 13);
 
-    draw_text("TIME", 110, 2);
+    draw_text("TIME", 120, 4);
     tmp = race_time;
-    sx = 110;
-    sy = 11;
+    sx = 120;
+    sy = 13;
     call(draw_time_at);
 
-    draw_text("POS", 210, 2);
-    draw_var(player_place, 210, 11);
+    draw_text("POS", 210, 4);
+    draw_var(player_place, 210, 13);
     if (player_place == 1) {
-        draw_text("ST", 220, 11);
+        draw_text("ST", 220, 13);
     } else {
         if (player_place == 2) {
-            draw_text("ND", 220, 11);
+            draw_text("ND", 220, 13);
         } else {
             if (player_place == 3) {
-                draw_text("RD", 220, 11);
+                draw_text("RD", 220, 13);
             } else {
-                draw_text("TH", 220, 11);
+                draw_text("TH", 220, 13);
             }
         }
     }
@@ -180,10 +316,13 @@ FUNCTION draw_hud_snes() {
         draw_sprite_ex(SPR_COUNT_GO, 160, 62, 0, 100, 100, 0, 255);
     }
 }
+#endif
 
 FUNCTION draw_hud() {
 #if MACONDO_SNES
     call(draw_hud_snes);
+#elif MACONDO_GENESIS
+    call(draw_hud_genesis);
 #else
     if (game_state == STATE_TITLE) {
         call(draw_title);

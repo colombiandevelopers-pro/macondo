@@ -14,24 +14,29 @@ FUNCTION check_on_road() {
             dx = wdata[0] - wdata[spr * 2];
             dy = wdata[1] - wdata[spr * 2 + 1];
         }
-        ang = (px - wdata[spr * 2]) / 2;
-        slot = (py - wdata[spr * 2 + 1]) / 2;
-        tmp = dx * dx + dy * dy;
-        rot = (ang * dx + slot * dy) / (tmp / 10 + 1);
-        if (rot < 0) {
-            rot = 0;
-        }
-        if (rot > 10) {
-            rot = 10;
-        }
-        sx = wdata[spr * 2] + (dx * rot) / 10;
-        sy = wdata[spr * 2 + 1] + (dy * rot) / 10;
-        depth = px - sx;
-        side = py - sy;
-        if ((abs(depth) <= ROAD_R) & (abs(side) <= ROAD_R)) {
-            if (depth * depth + side * side <= ROAD_R * ROAD_R) {
-                on_road = 1;
-                return;
+        // Fast bounding-box reject skips ~90% of segment divisions.
+        sx = wdata[spr * 2];
+        sy = wdata[spr * 2 + 1];
+        if ((abs(px - sx) <= abs(dx) + ROAD_R) & (abs(py - sy) <= abs(dy) + ROAD_R)) {
+            ang = (px - sx) / 2;
+            slot = (py - sy) / 2;
+            tmp = dx * dx + dy * dy;
+            rot = (ang * dx + slot * dy) / (tmp / 10 + 1);
+            if (rot < 0) {
+                rot = 0;
+            }
+            if (rot > 10) {
+                rot = 10;
+            }
+            sx = sx + (dx * rot) / 10;
+            sy = sy + (dy * rot) / 10;
+            depth = px - sx;
+            side = py - sy;
+            if ((abs(depth) <= ROAD_R) & (abs(side) <= ROAD_R)) {
+                if (depth * depth + side * side <= ROAD_R * ROAD_R) {
+                    on_road = 1;
+                    return;
+                }
             }
         }
         spr += 1;
@@ -96,7 +101,7 @@ FUNCTION project_point() {
     slot = 0;
     dx = px - cam_x;
     dy = py - cam_y;
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_GENESIS
     if (abs(dx) > 190) {
         return;
     }

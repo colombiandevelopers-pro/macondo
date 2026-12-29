@@ -1,0 +1,37 @@
+// Mars Lab: Sector 01 - Game constants & entity type IDs
+
+#define MAP_W       16
+#define MAP_H       16
+#define TILE_SZ     100
+#define NUM_RAYS    32
+#define COL_W       10
+#define VIEW_H      196
+#define HALF_H      98
+#define FOV         64
+#define NUM_ENTS    24
+
+#define STATE_TITLE 0
+#define STATE_PLAY  1
+#define STATE_WIN   2
+#define STATE_DEAD  3
+
+// Entity types
+#define ET_GUARD    1
+#define ET_TROOPER  2
+#define ET_ALIEN    3
+#define ET_GOLD     4
+#define ET_AMMO     5
+#define ET_MED      6
+#define ET_KEY      7
+#define ET_TANK     8
+#define ET_LAMP     9
+#define ET_CRATE    10
+
+// Player movement & combat tuning
+#define TURN_STEP       4
+#define MOVE_FWD_STEP   9
+#define MOVE_BACK_STEP  7
+#define MOVE_STRAFE_STP 7
+#define BOB_STEP        18
+#define FIRE_ANIM_TICKS 7
+#define FIRE_COOLDOWN   12

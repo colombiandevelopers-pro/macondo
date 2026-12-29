@@ -281,7 +281,7 @@ def gradient_fill(top, bottom, mid=None):
 # Track design
 # ---------------------------------------------------------------------------
 TRACK_W = TRACK_H = 512
-ROAD_HALF = 23          # script must use the same value (ROAD_RADIUS)
+ROAD_HALF = 26          # script must use the same value (ROAD_R)
 KERB = 5
 SHOULDER = 4
 NUM_WP = 24
@@ -365,7 +365,7 @@ BOOST_PADS = [
 
 def make_track(wps):
     W = H = 512
-    cv = Canvas(W, H, (34, 156, 54))
+    cv = Canvas(W, H, (38, 158, 56))
     # Precompute distance/along fields
     dist = [[0.0] * W for _ in range(H)]
     along = [[0.0] * W for _ in range(H)]
@@ -374,69 +374,77 @@ def make_track(wps):
             d, a = nearest_track(x + 0.5, y + 0.5, wps)
             dist[y][x] = d
             along[y][x] = a
-    grass_a = (26, 142, 48)
-    grass_b = (38, 168, 60)
-    grass_c = (46, 178, 68)
-    road_base = (199, 148, 88)
-    road_alt = (188, 136, 78)
-    road_mortar = (158, 108, 62)
-    road_hi = (222, 176, 112)
-    road_edge = (112, 74, 44)
-    sand = (226, 196, 128)
-    sand_dark = (190, 156, 96)
-    kerb_red = (220, 48, 48)
-    kerb_white = (246, 244, 236)
+    grass_a = (32, 148, 50)
+    grass_b = (44, 172, 62)
+    grass_c = (56, 188, 72)
+    road_base = (206, 168, 118)
+    road_mid = (196, 156, 108)
+    road_grain = (182, 142, 96)
+    road_hi = (222, 186, 138)
+    road_edge = (116, 84, 52)
+    road_line = (242, 224, 182)
+    sand = (228, 200, 140)
+    sand_dark = (204, 172, 112)
+    kerb_red = (224, 42, 42)
+    kerb_red_d = (176, 28, 32)
+    kerb_white = (248, 246, 240)
+    kerb_white_d = (212, 206, 194)
     for y in range(H):
         for x in range(W):
             d = dist[y][x]
-            # Base grass with 16px checker and fine blades
+            # Bright Mario Circuit-style lawn checker (32px subtle bands reduce shimmer)
             ck = ((x >> 4) + (y >> 4)) & 1
-            c = grass_b if ck else grass_a
+            stripe = (y >> 5) & 1
+            if ck:
+                c = grass_c if stripe else grass_b
+            else:
+                c = grass_b if stripe else grass_a
             hsh = (x * 73856093 ^ y * 19349663) & 0xffff
-            if hsh < 1200:
-                c = grass_c if ck else (32, 152, 55)
-            elif hsh < 2200:
-                c = (22, 130, 44)
-            # small flower patches (deterministic)
-            if (hsh % 997) < 26 and d > ROAD_HALF + 12:
+            if hsh < 900:
+                c = shade(c, 1.07)
+            elif hsh < 1500:
+                c = shade(c, 0.93)
+            # subtle flower clusters away from road
+            if (hsh % 1031) < 18 and d > ROAD_HALF + KERB + SHOULDER + 10:
                 fx, fy = (x // 4) * 4, (y // 4) * 4
                 h2 = (fx * 31 + fy * 17) & 0xff
-                petal = (250, 226, 70) if h2 < 90 else ((250, 250, 250) if h2 < 150 else (248, 120, 170))
-                if (x - fx, y - fy) in ((1, 1), (2, 1), (1, 2), (2, 2)):
-                    c = petal
-                if (x - fx, y - fy) == (1, 1) and h2 < 40:
+                petal = (252, 228, 72) if h2 < 95 else ((252, 252, 252) if h2 < 170 else (248, 128, 178))
+                if (x - fx, y - fy) in ((1, 1), (2, 1), (1, 2)):
                     c = petal
             if d <= ROAD_HALF + KERB + SHOULDER:
                 if d <= ROAD_HALF:
-                    # cobble road: offset brick tiles
-                    tx = x & 15; ty = y & 15
-                    row = (y >> 3) & 1
-                    bx = (x + row * 8) & 15
-                    c = road_base if (((x + row * 8) >> 3) + (y >> 3)) & 1 else road_alt
-                    if tx in (0, 15) or ty in (0, 15):
-                        c = road_mortar
-                    elif (y & 7) == 0 or ((x + row * 8) & 7) == 0:
-                        c = road_mortar
-                    elif (y & 7) == 1 or ((x + row * 8) & 7) == 1:
-                        if ((y & 7) == 1 and tx not in (0, 15)) or (((x + row * 8) & 7) == 1 and ty not in (0, 15)):
-                            c = road_hi
-                    if d > ROAD_HALF - 2:
+                    # Smooth warm Mario Circuit 1 asphalt/sandstone (no harsh grid lines!)
+                    c = road_base
+                    if (hsh & 7) == 0:
+                        c = road_mid
+                    elif (hsh & 31) == 1:
+                        c = road_grain
+                    elif (hsh & 63) == 2:
+                        c = road_hi
+                    # Subtle worn racing groove near center of road
+                    if d < 10.0:
+                        c = shade(c, 0.97)
+                    # Crisp faint dashed centerline guide (helps read corners in Mode 7)
+                    if d <= 1.1 and (int(along[y][x] / 12.0) & 1) == 0:
+                        c = road_line
+                    # Crisp outer edge darkening right beside curbs
+                    if d > ROAD_HALF - 1.5:
                         c = road_edge
-                    elif d > ROAD_HALF - 4:
-                        c = shade(road_base, 0.82)
+                    elif d > ROAD_HALF - 3.0:
+                        c = shade(road_mid, 0.90)
                 elif d <= ROAD_HALF + KERB:
-                    # red / white curb blocks along the track
-                    block = int(along[y][x] / 9.0) & 1
-                    c = kerb_red if block else kerb_white
-                    if d > ROAD_HALF + KERB - 1:
-                        c = shade(c, 0.70)
-                    elif d < ROAD_HALF + 1:
-                        c = shade(c, 1.18)
+                    # Clean alternating red / white racing curbs
+                    block = int(along[y][x] / 11.0) & 1
+                    outer = d > ROAD_HALF + KERB - 1.2
+                    if block:
+                        c = kerb_red_d if outer else kerb_red
+                    else:
+                        c = kerb_white_d if outer else kerb_white
                 else:
-                    # sandy run-off shoulder
+                    # Clean sandy run-off shoulder
                     c = sand if ((x + y) & 3) else sand_dark
-                    if d > ROAD_HALF + KERB + SHOULDER - 1:
-                        c = (40, 102, 48)
+                    if d > ROAD_HALF + KERB + SHOULDER - 1.0:
+                        c = (32, 114, 46)
             cv.set(x, y, c)
 
     # ---------------- water pond in the infield ---------------------------
@@ -448,54 +456,60 @@ def make_track(wps):
                 if dist[y][x] < ROAD_HALF + KERB + SHOULDER + 10:
                     continue
                 q = ((x - cx) / float(rx)) ** 2 + ((y - cy) / float(ry)) ** 2
-                # wobbly shore
-                wob = 0.08 * math.sin(math.atan2(y - cy, x - cx) * 5.0 + 1.3)
+                wob = 0.06 * math.sin(math.atan2(y - cy, x - cx) * 5.0 + 1.3)
                 if q <= 1.0:
-                    c = (36, 110, 214)
-                    h = (x * 37 + y * 71) & 0xff
-                    if h < 20 and ((x + y) & 3) == 0:
-                        c = (86, 164, 244)
-                    elif h < 9:
-                        c = (176, 226, 255)
-                    elif q > 0.86:
-                        c = (56, 138, 230)
+                    if q < 0.50:
+                        c = (30, 102, 206)
+                    elif q < 0.80:
+                        c = (46, 128, 228)
+                    else:
+                        c = (78, 166, 246)
+                    if ((x + y * 3) & 31) == 0 and q < 0.88:
+                        c = (182, 232, 255)
                     cv.set(x, y, c)
-                elif q <= 1.0 + wob + 0.10:
-                    cv.set(x, y, (234, 208, 144) if ((x + y) & 1) else (206, 174, 112))
-                elif q <= 1.0 + wob + 0.14:
-                    cv.set(x, y, (24, 128, 46))
-    pond(252, 252, 65, 46)
-    pond(170, 300, 26, 18)
-    # lily pads + sparkles
+                elif q <= 1.0 + wob + 0.09:
+                    cv.set(x, y, (236, 210, 148) if ((x + y) & 1) else (210, 178, 116))
+                elif q <= 1.0 + wob + 0.13:
+                    cv.set(x, y, (28, 128, 46))
+    pond(252, 252, 62, 44)
+    pond(170, 300, 24, 17)
     for (lx, ly) in ((238, 246), (262, 262), (276, 240), (168, 298)):
-        cv.ellipse(lx, ly, 5, 3, (42, 158, 62))
-        cv.ellipse(lx - 1, ly - 1, 2, 1, (86, 200, 88))
-        cv.rect(lx + 4, ly, lx + 5, ly, (36, 110, 214))
+        cv.ellipse(lx, ly, 5, 3, (42, 162, 62))
+        cv.ellipse(lx - 1, ly - 1, 2, 1, (94, 210, 92))
+        cv.rect(lx + 4, ly, lx + 5, ly, (46, 128, 228))
 
-    # ---------------- start / finish checker --------------------------------
-    for yy in range(432 - ROAD_HALF, 432 + ROAD_HALF):
-        for xx in range(154, 166):
+    # ---------------- start / finish checker (single line at y~432) --------
+    for yy in range(432 - ROAD_HALF, 432 + ROAD_HALF + 1):
+        for xx in range(154, 167):
             if dist[yy][xx] <= ROAD_HALF:
-                cb = ((xx // 3) + (yy // 3)) & 1
-                cv.set(xx, yy, (250, 250, 250) if cb else (18, 18, 24))
-    # ---------------- boost pads --------------------------------------------
+                cb = ((xx // 4) + (yy // 4)) & 1
+                cv.set(xx, yy, (252, 252, 252) if cb else (20, 20, 28))
+    # White start-line trim stripes
+    for yy in range(432 - ROAD_HALF, 432 + ROAD_HALF + 1):
+        if dist[yy][153] <= ROAD_HALF:
+            cv.set(153, yy, (252, 252, 252))
+        if dist[yy][167] <= ROAD_HALF:
+            cv.set(167, yy, (252, 252, 252))
+
+    # ---------------- boost pads (sleek glowing chevrons) ------------------
     for (x0, y0, x1, y1, d) in BOOST_PADS:
-        cv.rect(x0, y0, x1, y1, (30, 74, 190))
-        cv.frame(x0, y0, x1, y1, (250, 250, 255))
-        cv.frame(x0 + 2, y0 + 2, x1 - 2, y1 - 2, (255, 170, 32))
-        # chevrons inside
+        cv.rect(x0, y0, x1, y1, (26, 68, 186))
+        cv.frame(x0, y0, x1, y1, (250, 252, 255))
+        cv.frame(x0 + 2, y0 + 2, x1 - 2, y1 - 2, (255, 182, 36))
         cx = (x0 + x1) // 2
         for j in range(3):
             if d == 0:
-                base = y1 - 4 - j * 11
-                for k in range(7):
-                    cv.rect(cx - k * 2 - 1, base - k, cx - k * 2, base - k + 1, (255, 226, 74))
-                    cv.rect(cx + k * 2, base - k, cx + k * 2 + 1, base - k + 1, (255, 226, 74))
+                base = y1 - 5 - j * 11
+                for k in range(8):
+                    col = (255, 236, 92) if j != 1 else (255, 252, 200)
+                    cv.rect(cx - k * 2 + 1, base - k, cx - k * 2 + 2, base - k + 1, col)
+                    cv.rect(cx + k * 2 - 2, base - k, cx + k * 2 - 1, base - k + 1, col)
             else:
-                base = y0 + 4 + j * 11
-                for k in range(7):
-                    cv.rect(cx - k * 2 - 1, base + k, cx - k * 2, base + k + 1, (255, 226, 74))
-                    cv.rect(cx + k * 2, base + k, cx + k * 2 + 1, base + k + 1, (255, 226, 74))
+                base = y0 + 5 + j * 11
+                for k in range(8):
+                    col = (255, 236, 92) if j != 1 else (255, 252, 200)
+                    cv.rect(cx - k * 2 + 1, base + k, cx - k * 2 + 2, base + k + 1, col)
+                    cv.rect(cx + k * 2 - 2, base + k, cx + k * 2 - 1, base + k + 1, col)
 
     # ---------------- decorations -------------------------------------------
     def tree(tx, ty, r):
@@ -503,35 +517,30 @@ def make_track(wps):
             return
         if dist[ty][tx] < ROAD_HALF + KERB + SHOULDER + r + 2:
             return
-        # shadow
-        cv.ellipse(tx + 4, ty + 5, r, int(r * 0.75), (18, 96, 38))
-        cv.ellipse(tx + 3, ty + 4, r - 1, int(r * 0.68), (12, 74, 30))
-        # canopy
+        cv.ellipse(tx + 4, ty + 5, r, int(r * 0.72), (18, 96, 38))
         cv.ellipse(tx, ty, r, r, (14, 92, 36))
-        cv.ellipse(tx, ty - 1, r - 2, r - 2, (30, 138, 48))
-        cv.ellipse(tx - 2, ty - 3, r - 4, r - 4, (58, 174, 66))
-        cv.ellipse(tx - 3, ty - 4, max(1, r - 7), max(1, r - 7), (104, 208, 88))
-        cv.rect(tx - 1, ty - r - 1, tx + 1, ty - r + 1, (42, 146, 56))
+        cv.ellipse(tx, ty - 1, r - 2, r - 2, (34, 144, 52))
+        cv.ellipse(tx - 2, ty - 3, r - 4, r - 4, (64, 182, 70))
+        cv.ellipse(tx - 3, ty - 4, max(1, r - 7), max(1, r - 7), (116, 218, 94))
 
     def mushroom(mx, my):
         if dist[my][mx] < ROAD_HALF + KERB + SHOULDER + 10:
             return
-        cv.ellipse(mx + 2, my + 5, 7, 4, (22, 112, 44))  # shadow
+        cv.ellipse(mx + 2, my + 5, 7, 4, (22, 112, 44))
         cv.rect(mx - 2, my, mx + 2, my + 6, (244, 232, 206))
         cv.rect(mx - 2, my + 4, mx + 2, my + 6, (212, 196, 168))
         cv.ellipse(mx, my - 2, 8, 5, (34, 24, 32))
-        cv.ellipse(mx, my - 3, 7, 4, (224, 46, 46))
+        cv.ellipse(mx, my - 3, 7, 4, (226, 44, 44))
         for (sx, sy) in ((-4, -4), (3, -5), (0, -2), (-1, -6)):
             cv.ellipse(mx + sx, my + sy, 1.4, 1.4, (252, 248, 240))
-        cv.rect(mx - 5, my - 5, mx - 3, my - 5, (255, 128, 108))
 
     def bush(bx, by):
         if dist[by][bx] < ROAD_HALF + KERB + SHOULDER + 10:
             return
         cv.ellipse(bx, by + 1, 10, 6, (18, 106, 40))
-        cv.ellipse(bx, by, 9, 5, (38, 152, 58))
-        cv.ellipse(bx - 3, by - 2, 4, 2, (82, 194, 78))
-        cv.ellipse(bx + 3, by - 1, 3, 2, (66, 178, 70))
+        cv.ellipse(bx, by, 9, 5, (40, 158, 60))
+        cv.ellipse(bx - 3, by - 2, 4, 2, (88, 202, 82))
+        cv.ellipse(bx + 3, by - 1, 3, 2, (72, 184, 72))
 
     for (tx, ty, r) in [
         (52, 44, 12), (104, 46, 10), (230, 42, 11), (356, 46, 12), (448, 52, 11),
@@ -618,188 +627,180 @@ def rounded_rect(cv, x0, y0, x1, y1, c, cut=1):
 
 
 def draw_tire(cv, side):
-    # side 0 = left, 1 = right
-    x0 = 3 if side == 0 else 33
-    x1 = x0 + 11
-    y0, y1 = 27, 46
-    rounded_rect(cv, x0, y0, x1, y1, (20, 20, 28), cut=2)
-    cv.frame(x0 + 1, y0 + 1, x1 - 1, y1 - 1, (42, 42, 56))
-    # treads
-    for yy in range(y0 + 4, y1 - 2, 4):
-        cv.rect(x0 + 2, yy, x1 - 2, yy + 1, (54, 54, 72))
-        cv.rect(x0 + 2, yy + 2, x1 - 2, yy + 2, (12, 12, 18))
-    # side highlight
-    if side == 0:
-        cv.rect(x0 + 2, y0 + 3, x0 + 3, y1 - 4, (74, 74, 96))
-    else:
-        cv.rect(x1 - 3, y0 + 3, x1 - 2, y1 - 4, (74, 74, 96))
-    # hub
-    cv.rect(x0 + 4, y0 + 8, x1 - 4, y0 + 10, (110, 110, 132))
+    # Rounded, chunky rear slick racing tire (side 0 = left, 1 = right)
+    x0 = 4 if side == 0 else 33
+    x1 = x0 + 10
+    y0, y1 = 29, 45
+    OUT = (18, 16, 26)
+    RUB = (42, 42, 56)
+    HI  = (82, 84, 108)
+    SH  = (24, 24, 34)
+    # Outer dark rounded silhouette
+    rounded_rect(cv, x0, y0, x1, y1, OUT, cut=3)
+    # Inner rubber body
+    rounded_rect(cv, x0 + 1, y0 + 1, x1 - 1, y1 - 1, RUB, cut=2)
+    # Curved top sheen & bottom contact shadow
+    cv.rect(x0 + 2, y0 + 1, x1 - 2, y0 + 3, HI)
+    cv.rect(x0 + 1, y1 - 3, x1 - 1, y1 - 1, SH)
+    # Subtle slick groove bands
+    for yy in (y0 + 5, y0 + 9, y0 + 12):
+        cv.rect(x0 + 2, yy, x1 - 2, yy, SH)
+    # Inner rim highlight facing center of kart
+    rx = x1 - 2 if side == 0 else x0 + 2
+    cv.rect(rx, y0 + 4, rx, y1 - 4, (108, 112, 136))
 
 
 def draw_kart_base(cv, main, dark, light, accent, emblem=None):
-    # exhaust pipes
-    for ex in (13, 28):
-        cv.rect(ex, 39, ex + 6, 46, (28, 28, 36))
-        cv.rect(ex + 1, 40, ex + 5, 45, (150, 152, 168))
-        cv.rect(ex + 2, 42, ex + 4, 45, (64, 66, 82))
-        cv.rect(ex + 1, 40, ex + 5, 40, (222, 224, 236))
-    # main bumper / engine block
-    rounded_rect(cv, 11, 28, 36, 42, (26, 20, 30), cut=2)
-    rounded_rect(cv, 12, 29, 35, 40, main, cut=2)
-    cv.rect(13, 29, 34, 31, light)
-    cv.rect(12, 38, 35, 40, dark)
-    cv.rect(14, 33, 33, 35, accent)
-    cv.rect(14, 33, 33, 33, shade(accent, 1.25))
-    # license / emblem plate
-    cv.rect(20, 34, 27, 38, (246, 246, 250))
-    cv.frame(20, 34, 27, 38, (30, 30, 42))
-    if emblem:
-        cv.rect(23, 35, 24, 37, emblem)
-    # tail lights
-    cv.rect(13, 36, 15, 37, (255, 226, 80))
-    cv.rect(32, 36, 34, 37, (255, 226, 80))
+    # Rear tires first (wider stance, low-slung)
     draw_tire(cv, 0)
     draw_tire(cv, 1)
-    # seat back behind driver
-    rounded_rect(cv, 16, 19, 31, 30, (32, 26, 44), cut=2)
-    cv.rect(18, 20, 29, 21, (62, 52, 82))
+    # Twin chrome exhaust pipes tucked under rear bumper
+    for ex in (14, 29):
+        rounded_rect(cv, ex, 39, ex + 5, 46, (20, 20, 30), cut=1)
+        cv.rect(ex + 1, 40, ex + 4, 44, (162, 166, 184))
+        cv.rect(ex + 1, 40, ex + 4, 41, (232, 236, 248))
+        cv.rect(ex + 2, 43, ex + 3, 45, (48, 48, 62))
+    # Rear bumper bar
+    rounded_rect(cv, 12, 39, 35, 42, (22, 20, 30), cut=1)
+    cv.rect(13, 40, 34, 41, (182, 186, 202))
+    # Sculpted rounded chassis cowling
+    rounded_rect(cv, 11, 28, 36, 40, (24, 18, 28), cut=3)
+    rounded_rect(cv, 12, 29, 35, 39, main, cut=2)
+    # Top highlight & lower shade
+    cv.rect(14, 29, 33, 31, light)
+    cv.rect(13, 37, 34, 39, dark)
+    # Side racing stripe band
+    cv.rect(13, 33, 34, 35, accent)
+    cv.rect(14, 33, 33, 33, shade(accent, 1.25))
+    # Center emblem / number plate
+    rounded_rect(cv, 20, 32, 27, 37, (24, 22, 32), cut=1)
+    cv.rect(21, 33, 26, 36, (250, 250, 252))
+    if emblem:
+        cv.rect(23, 34, 24, 35, emblem)
+    # Compact tail lights
+    cv.rect(14, 34, 16, 35, (255, 228, 76))
+    cv.rect(31, 34, 33, 35, (255, 228, 76))
+    # Curved seat backrest
+    rounded_rect(cv, 16, 22, 31, 30, (26, 22, 36), cut=2)
+    cv.rect(18, 23, 29, 25, (64, 56, 84))
 
 
 def draw_driver_body(cv, shirt, shirt_dark, shirt_light, overall=None):
-    # torso seen from behind
-    rounded_rect(cv, 16, 17, 31, 27, (24, 18, 28), cut=2)
-    rounded_rect(cv, 17, 18, 30, 26, shirt, cut=2)
-    cv.rect(18, 18, 29, 19, shirt_light)
-    cv.rect(17, 24, 30, 26, shirt_dark)
+    # Compact rounded shoulders & racing jacket seen from behind
+    rounded_rect(cv, 15, 19, 32, 28, (24, 18, 28), cut=3)
+    rounded_rect(cv, 16, 20, 31, 27, shirt, cut=2)
+    cv.rect(18, 20, 29, 21, shirt_light)
+    cv.rect(17, 25, 30, 27, shirt_dark)
     if overall:
-        cv.rect(20, 21, 27, 26, overall)
-        cv.rect(19, 21, 20, 23, overall)
-        cv.rect(27, 21, 28, 23, overall)
-        cv.rect(21, 22, 22, 22, shirt_light)
-        cv.rect(25, 22, 26, 22, shirt_light)
+        cv.rect(21, 21, 26, 26, overall)
+        cv.rect(22, 21, 25, 22, (255, 255, 255))
 
 
-def outline_head_ellipse(cv, cx, cy, rx, ry, fill, outline=(28, 18, 24)):
+def outline_head_ellipse(cv, cx, cy, rx, ry, fill, outline=(26, 18, 24)):
     cv.ellipse(cx, cy, rx + 1, ry + 1, outline)
     cv.ellipse(cx, cy, rx, ry, fill)
-    # highlight at top-left
-    cv.ellipse(cx - max(1, rx // 3), cy - max(1, ry // 3), max(1, rx // 3), max(1, ry // 4), shade(fill, 1.3))
+    cv.ellipse(cx, cy + max(1, ry // 2), max(1, rx - 2), max(1, ry // 3), shade(fill, 0.82))
+    cv.ellipse(cx - max(1, rx // 3), cy - max(1, ry // 3), max(1, rx // 3), max(1, ry // 4), shade(fill, 1.28))
 
 
 def make_kart_fox():
     cv = Canvas(48, 48)
-    main, dark, light, accent = (232, 58, 48), (150, 28, 34), (255, 122, 92), (252, 220, 96)
-    # big fluffy tail behind the right side
-    cv.ellipse(39, 28, 6, 4, (32, 18, 22))
-    cv.ellipse(41, 20, 5, 8, (32, 18, 22))
-    cv.ellipse(41, 20, 4, 7, (240, 134, 38))
-    cv.ellipse(42, 15, 3, 4, (255, 250, 240))
-    cv.ellipse(39, 22, 2, 3, (255, 178, 72))
-    draw_kart_base(cv, main, dark, light, accent, emblem=(232, 58, 48))
-    draw_driver_body(cv, (232, 58, 48), (150, 28, 34), (255, 122, 92), overall=(244, 240, 228))
-    # fox head
-    orange = (242, 136, 42); odark = (176, 74, 24); cream = (255, 246, 228)
-    # ears
-    for ex in (15, 33):
-        cv.poly([(ex - 4, 10), (ex, -1), (ex + 4, 10)], (28, 18, 24))
-        cv.poly([(ex - 2, 9), (ex, 1), (ex + 2, 9)], orange)
-        cv.poly([(ex - 1, 8), (ex, 4), (ex + 1, 8)], (56, 30, 28))
-        cv.rect(ex - 3, 8, ex + 2, 9, (28, 18, 24))
-    outline_head_ellipse(cv, 24, 12, 9, 8, orange)
-    # forehead stripe / cheek fluff
-    cv.rect(23, 5, 25, 9, odark)
-    cv.ellipse(17, 14, 4, 4, (28, 18, 24))
-    cv.ellipse(17, 14, 3, 3, cream)
-    cv.ellipse(31, 14, 4, 4, (28, 18, 24))
-    cv.ellipse(31, 14, 3, 3, cream)
-    cv.rect(21, 16, 27, 18, odark)
-    cv.rect(22, 16, 26, 17, cream)
-    # little tuft
-    cv.rect(21, 3, 22, 5, orange)
-    cv.rect(26, 3, 27, 5, orange)
+    main, dark, light, accent = (230, 54, 44), (146, 24, 30), (255, 118, 86), (252, 222, 92)
+    # Tucked fluffy fox tail curving gracefully behind right fender
+    cv.ellipse(37, 27, 5, 4, (28, 18, 22))
+    cv.ellipse(39, 23, 4, 5, (28, 18, 22))
+    cv.ellipse(37, 27, 4, 3, (238, 128, 34))
+    cv.ellipse(39, 23, 3, 4, (244, 146, 48))
+    cv.ellipse(40, 20, 2, 2, (255, 248, 234))
+    draw_kart_base(cv, main, dark, light, accent, emblem=(230, 54, 44))
+    draw_driver_body(cv, (230, 54, 44), (146, 24, 30), (255, 118, 86), overall=(250, 244, 224))
+    orange = (242, 134, 36); odark = (172, 74, 20); cream = (255, 246, 228); ear_dark = (52, 28, 26)
+    # Symmetrical pointed fox ears
+    for ex, tilt in ((16, -2), (32, 2)):
+        cv.poly([(ex - 4, 13), (ex + tilt, 2), (ex + 4, 13)], (26, 18, 24))
+        cv.poly([(ex - 2, 12), (ex + tilt, 4), (ex + 2, 12)], orange)
+        cv.poly([(ex - 1, 7), (ex + tilt, 4), (ex + 1, 7)], ear_dark)
+    # Rounded back-of-head (warm orange with soft lower cheek fluff so he
+    # clearly faces away from the camera, never like backward eyes)
+    outline_head_ellipse(cv, 24, 14, 9, 7, orange)
+    cv.ellipse(15, 17, 2, 2, (26, 18, 24))
+    cv.ellipse(15, 17, 1, 1, cream)
+    cv.ellipse(33, 17, 2, 2, (26, 18, 24))
+    cv.ellipse(33, 17, 1, 1, cream)
+    cv.rect(23, 8, 25, 13, odark)
+    cv.rect(20, 18, 28, 20, cream)
     return cv
 
 
 def make_kart_frog():
     cv = Canvas(48, 48)
-    main, dark, light, accent = (46, 120, 226), (26, 70, 156), (112, 176, 255), (250, 226, 74)
-    draw_kart_base(cv, main, dark, light, accent, emblem=(46, 120, 226))
-    draw_driver_body(cv, (46, 120, 226), (26, 70, 156), (112, 176, 255), overall=(250, 240, 200))
-    green = (88, 196, 76); gdark = (38, 122, 58); gbell = (218, 240, 156)
-    # wide frog head
-    outline_head_ellipse(cv, 24, 13, 11, 7, green, (20, 52, 36))
-    cv.ellipse(24, 16, 8, 3, gbell)
-    cv.ellipse(19, 12, 2, 1, gdark)
-    cv.ellipse(29, 12, 2, 1, gdark)
-    # two eye bumps on top with eyes looking forward (peek from behind)
-    for ex in (17, 31):
-        cv.ellipse(ex, 6, 4, 4, (20, 52, 36))
-        cv.ellipse(ex, 6, 3, 3, green)
-        cv.ellipse(ex, 6, 2, 2, (255, 252, 240))
-        cv.ellipse(ex + (1 if ex > 24 else -1), 6, 1, 1, (24, 24, 30))
-        cv.set(ex - 1, 5, (255, 255, 255))
-    # nostrils
-    cv.set(22, 10, gdark); cv.set(26, 10, gdark)
+    main, dark, light, accent = (44, 118, 228), (24, 68, 154), (108, 174, 255), (252, 226, 74)
+    draw_kart_base(cv, main, dark, light, accent, emblem=(44, 118, 228))
+    draw_driver_body(cv, (44, 118, 228), (24, 68, 154), (108, 174, 255), overall=(252, 232, 92))
+    green = (84, 194, 72); gdark = (36, 116, 52); gbell = (214, 242, 152)
+    # Clean round dome eye bumps behind head
+    for ex in (18, 30):
+        cv.ellipse(ex, 8, 4, 4, (20, 48, 32))
+        cv.ellipse(ex, 8, 3, 3, green)
+        cv.ellipse(ex, 7, 1, 1, (168, 236, 136))
+    # Wide cute frog head
+    outline_head_ellipse(cv, 24, 14, 10, 6, green, (20, 48, 32))
+    cv.ellipse(24, 17, 7, 2, gbell)
+    # Small subtle dorsal spots
+    cv.ellipse(20, 12, 1, 1, gdark)
+    cv.ellipse(28, 12, 1, 1, gdark)
+    # Cute red racing scarf trailing slightly
+    cv.rect(20, 19, 28, 21, (224, 52, 48))
+    cv.rect(21, 20, 27, 20, (255, 112, 96))
     return cv
 
 
 def make_kart_bunny():
     cv = Canvas(48, 48)
-    main, dark, light, accent = (236, 104, 172), (158, 46, 108), (255, 170, 212), (255, 240, 248)
-    # fluffy tail pom-pom poking out at bottom
-    cv.ellipse(39, 41, 5, 5, (30, 20, 32))
-    cv.ellipse(39, 41, 4, 4, (250, 246, 242))
-    cv.ellipse(38, 40, 2, 2, (255, 255, 255))
-    draw_kart_base(cv, main, dark, light, accent, emblem=(236, 104, 172))
-    draw_driver_body(cv, (236, 104, 172), (158, 46, 108), (255, 170, 212), overall=(255, 246, 252))
-    white = (248, 244, 238); pink = (252, 160, 196); wdark = (196, 184, 192)
-    # long upright ears
-    for ex, lean in ((18, -1), (30, 1)):
-        cv.ellipse(ex, 7, 4, 10, (28, 20, 28))
-        cv.ellipse(ex, 7, 3, 9, white)
-        cv.ellipse(ex, 8, 1.6, 6, pink)
-        cv.ellipse(ex + lean, 4, 1, 2, (255, 255, 255))
-    outline_head_ellipse(cv, 24, 15, 8, 7, white, (28, 20, 28))
-    cv.ellipse(19, 18, 2, 2, wdark)
-    cv.ellipse(29, 18, 2, 2, wdark)
-    cv.rect(22, 17, 26, 19, pink)
-    cv.set(23, 17, (255, 220, 232)); cv.set(25, 17, (255, 220, 232))
-    # bow at the base of one ear
-    cv.rect(29, 10, 31, 12, (228, 44, 96))
-    cv.rect(32, 9, 34, 11, (228, 44, 96))
-    cv.rect(30, 11, 31, 12, (255, 130, 160))
+    main, dark, light, accent = (236, 98, 168), (154, 42, 104), (255, 166, 210), (255, 242, 248)
+    draw_kart_base(cv, main, dark, light, accent, emblem=(236, 98, 168))
+    draw_driver_body(cv, (236, 98, 168), (154, 42, 104), (255, 166, 210), overall=(255, 248, 252))
+    white = (248, 244, 240); pink = (252, 152, 192); wdark = (196, 182, 190)
+    # Cute tall rounded bunny ears (stay cleanly inside 48x48!)
+    for ex, lean in ((19, -1), (29, 1)):
+        cv.ellipse(ex + lean, 8, 4, 7, (28, 20, 28))
+        cv.ellipse(ex + lean, 8, 3, 6, white)
+        cv.ellipse(ex + lean, 8, 1, 4, pink)
+    outline_head_ellipse(cv, 24, 15, 8, 6, white, (28, 20, 28))
+    cv.ellipse(24, 18, 5, 2, wdark)
+    # Cute pink ribbon bow on back of right ear
+    cv.rect(28, 11, 30, 13, (228, 44, 96))
+    cv.rect(31, 10, 33, 12, (228, 44, 96))
+    cv.set(30, 12, (255, 224, 88))
+    # Fluffy cotton tail pom-pom centered at seat base
+    cv.ellipse(24, 26, 4, 3, (28, 20, 28))
+    cv.ellipse(24, 26, 3, 2, (252, 250, 248))
     return cv
 
 
 def make_kart_penguin():
     cv = Canvas(48, 48)
-    main, dark, light, accent = (252, 184, 32), (186, 112, 14), (255, 226, 112), (34, 42, 66)
-    draw_kart_base(cv, main, dark, light, accent, emblem=(34, 42, 66))
-    draw_driver_body(cv, (46, 58, 92), (24, 30, 52), (92, 112, 160), overall=(246, 248, 252))
-    navy = (34, 44, 72); ndark = (16, 20, 36); white = (250, 250, 252); orange = (255, 148, 34)
-    # round head with white cheeks
-    outline_head_ellipse(cv, 24, 12, 9, 9, navy, (12, 14, 26))
-    cv.ellipse(17, 15, 3, 4, white)
-    cv.ellipse(31, 15, 3, 4, white)
-    cv.ellipse(24, 18, 4, 2, white)
-    # cute tuft on top
-    cv.rect(23, 1, 24, 4, navy)
-    cv.rect(25, 2, 26, 4, navy)
-    # little crest highlight
-    cv.ellipse(20, 8, 3, 1, (92, 112, 160))
-    # wing flippers at the sides
-    cv.ellipse(11, 23, 3, 6, (12, 14, 26))
-    cv.ellipse(11, 23, 2, 5, navy)
-    cv.ellipse(36, 23, 3, 6, (12, 14, 26))
-    cv.ellipse(36, 23, 2, 5, navy)
-    # turn head a little: orange beak peeking on right
-    cv.poly([(32, 13), (39, 15), (32, 17)], (12, 14, 26))
-    cv.poly([(33, 14), (37, 15), (33, 16)], orange)
-    # one eye on the right side (3/4 view) for charm
-    cv.ellipse(29, 10, 2, 2, (12, 14, 26))
-    cv.ellipse(29, 10, 1, 1, white)
-    cv.set(29, 10, (12, 14, 26))
+    main, dark, light, accent = (250, 186, 32), (182, 112, 12), (255, 228, 112), (34, 42, 68)
+    draw_kart_base(cv, main, dark, light, accent, emblem=(34, 42, 68))
+    draw_driver_body(cv, (38, 50, 82), (18, 24, 44), (82, 102, 148), overall=(250, 250, 252))
+    navy = (34, 44, 74); white = (250, 250, 252); orange = (255, 148, 34)
+    # Cute round navy flippers tucked neatly at driver sides
+    cv.ellipse(14, 23, 3, 5, (14, 16, 28))
+    cv.ellipse(14, 23, 2, 4, navy)
+    cv.ellipse(34, 23, 3, 5, (14, 16, 28))
+    cv.ellipse(34, 23, 2, 4, navy)
+    # Round head with clean white collar wrap
+    outline_head_ellipse(cv, 24, 14, 8, 7, navy, (14, 16, 28))
+    cv.ellipse(24, 18, 6, 2, white)
+    cv.ellipse(20, 11, 3, 1, (92, 114, 164))
+    # Cute tiny tuft on top
+    cv.rect(23, 5, 24, 7, navy)
+    # Small orange beak peeking slightly right (subtle 3/4 charm)
+    cv.poly([(31, 14), (36, 15), (31, 16)], (14, 16, 28))
+    cv.poly([(32, 14), (35, 15), (32, 16)], orange)
+    # Red scarf band across back
+    cv.rect(19, 19, 29, 21, (226, 52, 48))
+    cv.rect(20, 20, 28, 20, (255, 116, 98))
     return cv
 
 
@@ -1195,267 +1196,610 @@ SNES_SPR_PALETTE = [
 ]
 
 SNES_TILE_COLORS = {
-    'a': (44, 168, 58), 'b': (36, 148, 48), 'c': (64, 186, 72),
+    # Vivid Super Mario Kart turf with very low-contrast fine grain (no harsh
+    # large checkerboard squares that alias badly in Mode 7 perspective).
+    'a': (44, 184, 56), 'b': (38, 170, 50), 'c': (64, 198, 66),
+    # Flower accents
     'y': (252, 224, 68), 'w': (250, 250, 250), 'p': (248, 120, 170),
-    'r': (196, 152, 98), 'o': (184, 140, 88), 'm': (176, 134, 84),
-    'l': (210, 166, 112), 'R': (228, 44, 44), 'W': (250, 248, 242),
-    'd': (180, 32, 32), 's': (204, 198, 178), 'S': (226, 200, 138),
-    't': (208, 176, 114), 'B': (40, 120, 224), 'C': (84, 168, 248),
-    'I': (176, 228, 255), 'T': (20, 102, 42), 'G': (38, 152, 54),
-    'L': (100, 204, 84), 'k': (104, 64, 30), 'M': (224, 48, 48),
-    'n': (250, 246, 238), 'e': (244, 230, 200), 'P': (36, 104, 228),
-    'Y': (255, 228, 72), 'X': (248, 252, 255), 'K': (24, 24, 32),
-}
-
-SNES_TILES = {
-    'G0': ["aabaaaba", "abaaaaba", "aaabaaab", "aabaaaba",
-           "abaaaaba", "aaabaaab", "aabaaaba", "abaaabaa"],
-    'G1': ["abaaaaba", "aabaaaba", "aaabacaa", "aabaaaba",
-           "acaaaaba", "aaabaaab", "aabaaaba", "abaaabaa"],
-    'FL': ["aabaaaba", "aayyaaba", "abwywaba", "aabaaaba",
-           "abaaaaba", "aaabaaab", "aabapaba", "abaaabaa"],
-    'R0': ["rrrlrror", "rrrrrrrr", "orrrlrrr", "rrrrrrrr",
-           "rrrorrrr", "lrrrrrrr", "rrrrrrrr", "rrlrrror"],
-    'R1': ["rrrrrrrr", "rrrorrrl", "rrrrrrrr", "lrrrrrrr",
-           "rrlrrrrr", "rrrrrrrr", "rrrrrorr", "rrmrrrrr"],
-    'KR': ["RRRRRRRR", "RRRRRRRR", "RRlRRlRR", "RRRRRRRR",
-           "RRRRRRRR", "dRRRRRRd", "RRRRRRRR", "dddddddd"],
-    'KW': ["WWWWWWWW", "WWWWWWWW", "WWsWWsWW", "WWWWWWWW",
-           "WWWWWWWW", "sWWWWWWs", "WWWWWWWW", "ssssssss"],
-    'S0': ["SStSSStS", "SSStSSSS", "StSSSSSt", "SSSStSSS",
-           "SStSSSSS", "SSSStSSt", "StSSSSSS", "SSStStSS"],
-    'S1': ["SSSStSSS", "StSSStSS", "SSSSStSS", "SSStSSSS",
-           "SStSSStS", "SSSSSSSt", "StSSStSS", "SSStSSSS"],
-    'W0': ["BBBBBBBB", "BCBBBBBB", "BBBBIBBB", "BBBBBBBB",
-           "BBBBBBBC", "IBBBBBBB", "BBBBBBBB", "BBBICBBB"],
-    'W1': ["BBBBBBBB", "BBBICBBB", "BBBBBBIB", "CBBBBBBB",
-           "BBBBBBBB", "BBIBBBBC", "BBBBBBBB", "BBBBBBIB"],
-    'WS': ["SStSStSS", "StSSStSS", "tSSBtStS", "SSBBtSSS",
-           "SBBBBCSS", "tBBBBSSt", "SSBBSStS", "StSSStSS"],
-    'T0': ["GGTTTTGG", "GTTLLTTG", "TTLLLTTT", "TTLLLLTT",
-           "GTTLLTTG", "GGTTTTGG", "GGGkkGGG", "GGGkkGGG"],
-    'T1': ["GGGGGGGG", "GGTGTTGG", "GTTLLTTG", "GTTLLTTG",
-           "GGTTTTGG", "GGGGGGGG", "GGGGGGGG", "GGGGGGGG"],
-    'M0': ["GGGMMMMG", "GGMMWMMG", "GMMMWMMM", "GMMMMWMM",
-           "GGMMWMMG", "GGGeMeGG", "GGGeMeGG", "GGGeMeGG"],
-    'CF1': ["KKKKKKKK", "KKKKKKKK", "KKKKKKKK", "KKKKKKKK",
-            "WWWWWWWW", "WWWWWWWW", "WWWWWWWW", "WWWWWWWW"],
-    'CF2': ["WWWWWWWW", "WWWWWWWW", "WWWWWWWW", "WWWWWWWW",
-            "KKKKKKKK", "KKKKKKKK", "KKKKKKKK", "KKKKKKKK"],
-    'PU': ["PPPPPPPP", "PXXPPXXP", "PPXXPPXX", "PPPXXPPP",
-           "PPPXXPPP", "PPXXPPXX", "PXXPPXXP", "PPPPPPPP"],
-    'PD': ["PPPPPPPP", "PPXXPPXX", "PXXPPXXP", "XXPPPPXX",
-           "XXPPPPXX", "PXXPPXXP", "PPXXPPXX", "PPPPPPPP"],
-    'PF': ["YYYYYYYY", "PXXPPXXP", "PPXXPPXX", "PPPXXPPP",
-           "PPPXXPPP", "PPXXPPXX", "PXXPPXXP", "YYYYYYYY"],
-    'PD2': ["YYYYYYYY", "PPXXPPXX", "PXXPPXXP", "XXPPPPXX",
-            "XXPPPPXX", "PXXPPXXP", "PPXXPPXX", "YYYYYYYY"],
+    # Classic SMK grey asphalt with subtle aggregate flecks
+    'r': (104, 108, 120), 'o': (88, 92, 106), 'm': (72, 76, 90),
+    'l': (128, 132, 146), 'h': (152, 156, 168),
+    # Rainbow roadside blocks, white edge lines and red highlights
+    'R': (228, 48, 48), 'W': (248, 248, 244), 'd': (172, 28, 36),
+    # Warm sandy run-off with fine diagonal rake marks
+    's': (216, 188, 132), 't': (200, 174, 120), 'u': (232, 208, 156),
+    # Infield pond
+    'B': (36, 120, 228), 'C': (72, 164, 248), 'I': (168, 224, 255),
+    # Trees, mushrooms and bushes
+    'T': (18, 96, 40), 'D': (24, 124, 48), 'G': (44, 164, 56),
+    'L': (108, 212, 88), 'k': (96, 60, 32), 'q': (166, 124, 72),
+    'M': (224, 48, 48), 'n': (250, 246, 238), 'e': (244, 230, 200),
+    # Boost pads and start/finish checker
+    'P': (36, 96, 224), 'Y': (255, 224, 72), 'X': (248, 252, 255),
+    'O': (240, 164, 36), 'K': (20, 20, 28),
 }
 
 
 def make_snes_track(wps):
-    """Render a smooth per-pixel 512x512 Mode 7 circuit quantized to <= 256 tiles.
+    """Render a full-resolution 1024x1024 (128x128 tile) SNES Mode 7 circuit.
 
-    Pure interior regions (grass, road, sand, water, finish line, boost pads)
-    reuse crisp constant tiles; the remaining tile budget goes to smooth
-    curved boundary tiles along the curbs, sand shoulders and pond shore so
-    Mode 7 curves read like Super Mario Kart instead of 8x8 stair-steps.
+    Follows Super Mario Kart's Mario Circuit visual language: smooth grey
+    asphalt with fine aggregate grain, crisp white edge lines, broad sandy
+    run-off with diagonal rake marks, a narrow rainbow roadside strip, solid
+    vivid turf with subtle 1px speckles (no large high-contrast checkers that
+    shimmer in perspective), and chunky 32x32 roadside trees.
     """
     palette = dict(SNES_TILE_COLORS)
-    tiles = {}
-    for name, rows in SNES_TILES.items():
-        tiles[name] = [[palette[ch] for ch in row] for row in rows]
 
-    W = H = 512
-    # Clean, smooth surface colors (low-contrast speckle avoids Mode 7 shimmer)
+    W = H = 1024
+    G = 128  # 128x128 tiles of 8x8 pixels
+    ROAD_H2 = ROAD_HALF * 2.0  # 52 px half-width -> 104 px wide road
+    EDGE_W2 = 1.25             # crisp 1px white edge line inside the road
+    SAND_W2 = 18.0             # wide sandy run-off (original SMK look)
+    BORDER_W2 = 3.0            # thin multicoloured boundary band
+    wps2 = [(x * 2.0, y * 2.0) for (x, y) in wps]
+    # Precompute segment bounds for fast tile-level distance queries
+    segs = []
+    n_wp = len(wps2)
+    for idx in range(n_wp):
+        ax, ay = wps2[idx]
+        bx, by = wps2[(idx + 1) % n_wp]
+        segs.append((ax, ay, bx, by, min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)))
+    cum_len = [0.0]
+    for idx in range(n_wp):
+        ax, ay, bx, by = segs[idx][:4]
+        cum_len.append(cum_len[-1] + math.hypot(bx - ax, by - ay))
+
+    def near_track_fast(px, py):
+        best_d2 = 1e18
+        best_along = 0.0
+        for idx in range(n_wp):
+            ax, ay, bx, by, x0, x1, y0, y1 = segs[idx]
+            # Fast bounding-box reject against current best distance
+            if best_d2 < 1e17:
+                dx_b = 0.0 if x0 <= px <= x1 else (x0 - px if px < x0 else px - x1)
+                dy_b = 0.0 if y0 <= py <= y1 else (y0 - py if py < y0 else py - y1)
+                if dx_b * dx_b + dy_b * dy_b >= best_d2:
+                    continue
+            sx = bx - ax
+            sy = by - ay
+            l2 = sx * sx + sy * sy
+            t = ((px - ax) * sx + (py - ay) * sy) / l2 if l2 else 0.0
+            if t < 0.0:
+                t = 0.0
+            elif t > 1.0:
+                t = 1.0
+            qx = ax + sx * t
+            qy = ay + sy * t
+            d2 = (px - qx) ** 2 + (py - qy) ** 2
+            if d2 < best_d2:
+                best_d2 = d2
+                best_along = cum_len[idx] + (cum_len[idx + 1] - cum_len[idx]) * t
+        return math.sqrt(best_d2), best_along
+
+    # Classic SMK palette: vivid turf, cool grey asphalt, warm sand.
     C_GRASS = palette['a']
-    C_GRASS2 = palette['b']
+    C_GRASS_DK = palette['b']
+    C_GRASS_LT = palette['c']
     C_ROAD = palette['r']
-    C_ROAD2 = palette['o']
+    C_ROAD_DK = palette['o']
+    C_ROAD_EDGE = palette['m']
+    C_ROAD_LT = palette['l']
+    C_ROAD_HI = palette['h']
     C_CURB_R = palette['R']
     C_CURB_W = palette['W']
-    C_SAND = palette['S']
+    C_SAND = palette['s']
     C_SAND2 = palette['t']
+    C_SAND_LT = palette['u']
     C_WATER = palette['B']
     C_WATER2 = palette['C']
+    C_CYAN = palette['I']
     C_WHITE = palette['W']
+    C_BLACK = palette['K']
+    C_BLUE = palette['P']
+    C_YELLOW = palette['Y']
+    C_ORANGE = palette['O']
 
-    # Pre-render a smooth per-pixel 512x512 canvas using exact track distance.
-    # For pure interior cells we drop straight into our crisp base tiles.
-    raw_tiles = {}
-    tile_grid = [[None] * 64 for _ in range(64)]
+    def texture_variant(tx, ty, salt=0):
+        h = ((tx * 73856093) ^ (ty * 19349663) ^ (salt * 83492791)) & 0xffffffff
+        return (h >> 7) & 3
+
+    def make_grain_tiles(base, dark, light, salt, dark_bias=2, light_mod=47):
+        """Four seamless 8x8 grain variants; low contrast so Mode 7 stays calm."""
+        out = []
+        for v in range(4):
+            t = []
+            for y in range(8):
+                row = []
+                for x in range(8):
+                    h = (x * 73 + y * 151 + x * y * 29 + v * 197 + salt * 89) & 0xff
+                    if (h & 15) < dark_bias:
+                        row.append(dark)
+                    elif (h % light_mod) == 5:
+                        row.append(light)
+                    else:
+                        row.append(base)
+                t.append(row)
+            out.append(t)
+        return out
+
+    grass_tiles = make_grain_tiles(C_GRASS, C_GRASS_DK, C_GRASS_LT, 1, dark_bias=2)
+    road_tiles = make_grain_tiles(C_ROAD, C_ROAD_DK, C_ROAD_LT, 2, dark_bias=2, light_mod=59)
+    water_tiles = make_grain_tiles(C_WATER, C_WATER2, C_CYAN, 3, dark_bias=2, light_mod=43)
+
+    # Sandy shoulder grain: low-contrast fine sand speckle (no coarse hatch)
+    sand_tiles = make_grain_tiles(C_SAND, C_SAND2, C_SAND_LT, 4, dark_bias=4, light_mod=31)
+
+    def make_boost_pad_tiles(direction):
+        """Tiled SMK-style boost pad: 1px frame + wide mirrored gold chevrons.
+
+        All interior cells reuse the same two seamless diagonal tiles, so each
+        64x80 pad costs only a handful of unique Mode 7 tiles instead of 80
+        one-off tiles.  That frees tile budget for scenery and boundary detail.
+        """
+        rows = []
+        for ly in range(10):
+            row = []
+            for lx in range(8):
+                t = [[C_BLUE] * 8 for _ in range(8)]
+                # Wide mirrored chevrons spanning the whole 64px pad.  Left
+                # cells rise toward the centre, right cells mirror them; all
+                # interior cells reuse the same two seamless diagonal tiles.
+                for y in range(8):
+                    yy = y if direction == 0 else (7 - y)
+                    for x in range(8):
+                        mx = x if lx < 4 else (7 - x)
+                        band = (mx + yy) & 7
+                        if band == 0:
+                            t[y][x] = C_CURB_W   # bright leading edge
+                        elif band == 1:
+                            t[y][x] = C_YELLOW
+                        elif band == 2:
+                            t[y][x] = C_ORANGE   # warm shadow edge
+                # Fillet the four corners
+                for y in range(8):
+                    for x in range(8):
+                        gx = lx * 8 + x
+                        gy = ly * 8 + y
+                        if gx < 2 or gx >= 62 or gy < 2 or gy >= 78:
+                            t[y][x] = C_WHITE
+                        elif gx < 4 or gx >= 60 or gy < 4 or gy >= 76:
+                            t[y][x] = C_YELLOW
+                        elif gx < 5 or gx >= 59 or gy < 5 or gy >= 75:
+                            t[y][x] = C_ORANGE
+                row.append(t)
+            rows.append(row)
+        return rows
+
+    boost_pad_up = make_boost_pad_tiles(0)
+    boost_pad_dn = make_boost_pad_tiles(1)
+
+    # Crisp 8x8 checker tiles for the start/finish line
+    chk_a = [[C_BLACK if ((x // 4 + y // 4) & 1) == 0 else C_WHITE for x in range(8)] for y in range(8)]
+    chk_b = [[C_WHITE if ((x // 4 + y // 4) & 1) == 0 else C_BLACK for x in range(8)] for y in range(8)]
+
+    # Small flower accent on a matching grain tile (only 1 unique tile)
+    flower_8 = [[grass_tiles[0][y][x] for x in range(8)] for y in range(8)]
+    for (fx, fy), col in {
+        (2, 1): C_WHITE, (1, 2): C_WHITE, (2, 2): C_YELLOW, (3, 2): C_WHITE, (2, 3): C_WHITE,
+        (6, 5): palette['p'], (5, 6): palette['p'], (6, 6): C_WHITE,
+    }.items():
+        flower_8[fy][fx] = col
+
+    def split_canvas(cv, size):
+        out = []
+        for by in range(0, size, 8):
+            for bx in range(0, size, 8):
+                out.append([[cv.get(bx + x, by + y) for x in range(8)] for y in range(8)])
+        return out
+
+    def make_tree_16():
+        c = Canvas(16, 16, C_GRASS)
+        c.ellipse(9, 14, 4, 2, palette['T'])
+        c.rect(6, 10, 9, 13, palette['k'])
+        c.rect(7, 10, 7, 12, palette['q'])
+        c.ellipse(8, 6, 7, 5, palette['T'])
+        c.ellipse(8, 6, 6, 4, palette['D'])
+        c.ellipse(8, 5, 5, 3, palette['G'])
+        c.ellipse(6, 4, 2, 2, palette['L'])
+        c.set(10, 6, palette['L'])
+        return split_canvas(c, 16)
+
+    def make_tree_32():
+        c = Canvas(32, 32, C_GRASS)
+        # Soft ground shadow
+        c.ellipse(18, 28, 11, 4, palette['T'])
+        c.ellipse(18, 28, 8, 2, C_GRASS_DK)
+        # Trunk with sunlit edge
+        c.rect(14, 19, 17, 28, palette['k'])
+        c.rect(15, 20, 15, 27, palette['q'])
+        c.rect(17, 21, 17, 28, palette['T'])
+        # Rounded multi-lobe canopy with dark outline
+        c.ellipse(16, 13, 14, 12, palette['T'])
+        c.ellipse(9, 15, 8, 8, palette['D'])
+        c.ellipse(23, 15, 8, 8, palette['D'])
+        c.ellipse(16, 9, 10, 9, palette['D'])
+        # Mid green foliage volume
+        c.ellipse(16, 13, 11, 9, palette['G'])
+        c.ellipse(9, 11, 6, 5, palette['G'])
+        c.ellipse(22, 11, 5, 4, palette['G'])
+        # Sunlit upper-left clumps
+        c.ellipse(11, 9, 5, 4, palette['L'])
+        c.ellipse(19, 10, 3, 2, palette['L'])
+        c.ellipse(16, 6, 3, 2, palette['L'])
+        # Leafy dark notches & glints for pixel-art texture
+        for (x, y) in ((14, 12), (19, 16), (7, 16), (23, 13), (12, 18), (17, 8)):
+            c.set(x, y, palette['D'])
+        for (x, y) in ((8, 10), (13, 7), (20, 9), (25, 13), (10, 15)):
+            c.set(x, y, palette['L'])
+        return split_canvas(c, 32)
+
+    def make_shroom_16():
+        c = Canvas(16, 16, C_GRASS)
+        c.ellipse(8, 14, 5, 2, palette['T'])
+        c.rect(5, 9, 10, 13, palette['K'])
+        c.rect(6, 9, 9, 12, palette['e'])
+        c.rect(7, 12, 9, 13, palette['q'])
+        c.ellipse(8, 6, 7, 5, palette['K'])
+        c.ellipse(8, 6, 6, 4, palette['d'])
+        c.ellipse(8, 5, 6, 4, palette['M'])
+        for (sx, sy) in ((5, 4), (10, 4), (8, 6), (12, 6)):
+            c.rect(sx, sy, sx + 1, sy + 1, palette['n'])
+        c.rect(4, 9, 4, 9, palette['n'])
+        return split_canvas(c, 16)
+
+    def make_bush_16():
+        c = Canvas(16, 16, C_GRASS)
+        c.ellipse(8, 12, 7, 3, palette['T'])
+        c.ellipse(8, 9, 7, 5, palette['D'])
+        c.ellipse(5, 8, 4, 4, palette['G'])
+        c.ellipse(10, 7, 4, 4, palette['G'])
+        c.ellipse(4, 7, 2, 2, palette['L'])
+        c.ellipse(9, 5, 2, 2, palette['L'])
+        c.set(12, 9, palette['T'])
+        return split_canvas(c, 16)
+
+    tree_16 = make_tree_16()
+    tree_32 = make_tree_32()
+    shroom_16 = make_shroom_16()
+    bush_16 = make_bush_16()
+
+    # Precompute pond ellipse parameters (exact 2x scale of desktop pond)
+    PCX, PCY, PRX, PRY = 504.0, 504.0, 124.0, 88.0
+
+    def grass_pixel(px, py):
+        ix = int(px); iy = int(py)
+        tx = ix >> 3; ty = iy >> 3
+        t = grass_tiles[texture_variant(tx, ty, 1)]
+        return t[iy & 7][ix & 7]
+
+    def road_pixel(px, py):
+        ix = int(px); iy = int(py)
+        tx = ix >> 3; ty = iy >> 3
+        t = road_tiles[texture_variant(tx, ty, 2)]
+        return t[iy & 7][ix & 7]
+
+    def sand_pixel(px, py):
+        ix = int(px); iy = int(py)
+        tx = ix >> 3; ty = iy >> 3
+        t = sand_tiles[texture_variant(tx, ty, 4) & 3]
+        return t[iy & 7][ix & 7]
+
+    def water_pixel(px, py):
+        ix = int(px); iy = int(py)
+        tx = ix >> 3; ty = iy >> 3
+        t = water_tiles[texture_variant(tx, ty, 3)]
+        return t[iy & 7][ix & 7]
+
+    BORDER_COLS = (C_CURB_R, C_CURB_W)
 
     def pixel_color(px, py):
-        d, along = nearest_track(px, py, wps)
-        if d <= ROAD_HALF:
+        d, along = near_track_fast(px, py)
+        if d <= ROAD_H2 - EDGE_W2:
             return C_ROAD
-        elif d <= ROAD_HALF + 6.5:
-            return C_CURB_R if (int(along / 12.0) & 1) else C_CURB_W
-        elif d <= ROAD_HALF + 13.0:
+        if d <= ROAD_H2:
+            return C_WHITE          # crisp SMK road edge line
+        if d <= ROAD_H2 + SAND_W2:
             return C_SAND
-        else:
-            q = ((px - 252.0) / 65.0) ** 2 + ((py - 252.0) / 46.0) ** 2
-            if q <= 0.80:
-                return C_WATER
-            elif q <= 1.08:
-                return C_SAND
-            return C_GRASS
+        if d <= ROAD_H2 + SAND_W2 + BORDER_W2:
+            # Crisp alternating red/white curb matching desktop SMK style
+            return BORDER_COLS[int(along / 12.0) & 1]
+        q = ((px - PCX) / PRX) ** 2 + ((py - PCY) / PRY) ** 2
+        if q <= 0.74:
+            return C_WATER
+        elif q <= 0.90:
+            return C_WATER2 if ((int(px) + int(py)) & 1) == 0 else C_WATER
+        elif q <= 1.00:
+            return C_CYAN
+        elif q <= 1.10:
+            return C_SAND
+        return C_GRASS
 
     def tile_key(t):
         return tuple(c for row in t for c in row)
 
-    # First pass: classify each 8x8 tile
+    raw_tiles = {}
+    tile_grid = [[None] * G for _ in range(G)]
     freq = {}
     road_cells = 0
-    for ty in range(64):
-        for tx in range(64):
+
+    for ty in range(G):
+        cy = ty * 8 + 4.0
+        for tx in range(G):
             cx = tx * 8 + 4.0
-            cy = ty * 8 + 4.0
-            d, along = nearest_track(cx, cy, wps)
-            # Special flat/striped tiles (finish line, boost pads)
-            if tx == 20 and d <= ROAD_HALF + 8.0:
-                t = tiles['CF1' if (ty & 1) else 'CF2']
-            elif 402 <= cx <= 432 and 228 <= cy <= 268:
-                t = tiles['PU' if (tx & 1) else 'PF']
-            elif 66 <= cx <= 96 and 252 <= cy <= 292:
-                t = tiles['PD' if (tx & 1) else 'PD2']
+            d, _ = near_track_fast(cx, cy)
+            var = texture_variant(tx, ty, 0)
+            # Crisp checkered start/finish line on the bottom straight
+            if (tx == 39 or tx == 40) and cy > 700 and d <= ROAD_H2 - 2.0:
+                t = chk_a if ((tx + ty) & 1) == 0 else chk_b
+                road_cells += 1
+            elif 100 <= tx <= 107 and 57 <= ty <= 66:
+                t = boost_pad_up[ty - 57][tx - 100]
+                road_cells += 1
+            elif 16 <= tx <= 23 and 63 <= ty <= 72:
+                t = boost_pad_dn[ty - 63][tx - 16]
+                road_cells += 1
             else:
-                q_c = ((cx - 252.0) / 65.0) ** 2 + ((cy - 252.0) / 46.0) ** 2
-                # Fast pure-interior check (far from any curve/shore boundary)
-                if d <= ROAD_HALF - 6.0:
-                    t = tiles['R0' if ((tx + ty) & 1) else 'R1']
+                q_c = ((cx - PCX) / PRX) ** 2 + ((cy - PCY) / PRY) ** 2
+                if d <= ROAD_H2 - 11.0:
+                    t = road_tiles[texture_variant(tx, ty, 2)]
                     road_cells += 1
-                elif d > ROAD_HALF + 19.0 and q_c > 1.35:
-                    t = tiles['G0' if ((tx + ty) & 1) else 'G1']
-                elif d > ROAD_HALF + 19.0 and q_c < 0.62:
-                    t = tiles['W0' if ((tx + ty) & 1) else 'W1']
+                elif d > ROAD_H2 + SAND_W2 + BORDER_W2 + 9.0 and q_c > 1.28:
+                    # Vivid grain turf; no giant checkerboard blocks
+                    t = grass_tiles[texture_variant(tx, ty, 1)]
+                elif d > ROAD_H2 + SAND_W2 + BORDER_W2 + 9.0 and q_c < 0.58:
+                    t = water_tiles[texture_variant(tx, ty, 3)]
                 else:
-                    # Boundary tile: render per-pixel for silky-smooth curves!
-                    # Snap edge coordinates to a 2x2 sub-block? No, full 1px for
-                    # maximum smoothness, then merge rare tiles into <= 256.
-                    t = [[pixel_color(tx * 8 + x, ty * 8 + y) for x in range(8)]
+                    # Full 1x1 crisp pixel boundary tile
+                    t = [[pixel_color(tx * 8 + x + 0.5, ty * 8 + y + 0.5) for x in range(8)]
                          for y in range(8)]
-                    if d <= ROAD_HALF:
+                    if d <= ROAD_H2:
                         road_cells += 1
             k = tile_key(t)
             tile_grid[ty][tx] = k
             raw_tiles[k] = t
             freq[k] = freq.get(k, 0) + 1
 
-    # Place decorative grass tiles only on pure interior grass cells
-    for (tx, ty, n) in [
-        (2, 2, 'T0'), (5, 2, 'T0'), (10, 2, 'T0'), (16, 3, 'T1'), (22, 2, 'T0'),
-        (30, 2, 'T0'), (40, 2, 'T0'), (48, 3, 'T0'), (58, 4, 'T0'), (60, 12, 'T0'),
-        (60, 24, 'T1'), (59, 36, 'T0'), (56, 48, 'T0'), (48, 58, 'T0'),
-        (36, 58, 'T1'), (24, 59, 'T0'), (12, 58, 'T0'), (4, 56, 'T0'),
-        (2, 46, 'T0'), (2, 34, 'T0'), (3, 20, 'T0'),
-        (24, 24, 'M0'), (26, 20, 'M0'), (44, 24, 'FL'), (43, 22, 'FL'),
-        (16, 32, 'T0'), (34, 46, 'T1'), (46, 40, 'FL'),
-        (28, 42, 'FL'), (14, 50, 'FL'), (38, 50, 'FL'),
-    ]:
-        cx, cy = tx * 8 + 4.0, ty * 8 + 4.0
-        d, _ = nearest_track(cx, cy, wps)
-        q_c = ((cx - 252.0) / 65.0) ** 2 + ((cy - 252.0) / 46.0) ** 2
-        if d > ROAD_HALF + 20.0 and q_c > 1.4:
-            old_k = tile_grid[ty][tx]
-            freq[old_k] -= 1
-            if freq[old_k] <= 0:
-                del freq[old_k]
-            t = tiles[n]
-            k = tile_key(t)
-            tile_grid[ty][tx] = k
-            raw_tiles[k] = t
-            freq[k] = freq.get(k, 0) + 1
+    # Paint crisp starting-grid brackets behind the finish line (matching reset_race!)
+    def set_tile_block(tx, ty, t):
+        old_k = tile_grid[ty][tx]
+        freq[old_k] -= 1
+        if freq[old_k] <= 0:
+            del freq[old_k]
+        k = tile_key(t)
+        tile_grid[ty][tx] = k
+        raw_tiles[k] = t
+        freq[k] = freq.get(k, 0) + 1
 
-    # Reduce unique tiles to <= 250 (safe under SNES Mode 7's 256-tile cap).
-    # Keep the most frequent tiles plus all base/special tiles, and remap rare
-    # edge tiles to the closest kept tile using fast 4x4 downsampled RGB error.
-    MAX_TILES = 128
+    # Grid tile: thin white bracket marking front of each starting slot
+    grid_tile = [[road_tiles[0][y][x] for x in range(8)] for y in range(8)]
+    for y in range(8):
+        grid_tile[y][6] = C_WHITE
+        grid_tile[y][7] = C_WHITE
+    for x in range(8):
+        grid_tile[0][x] = C_WHITE
+        grid_tile[7][x] = C_WHITE
+    for (gx, gy) in ((37, 104), (37, 109), (32, 104), (32, 109)):
+        set_tile_block(gx, gy, grid_tile)
+
+    # Landmarks are protected from the 256-tile budget clusterer.
+    protected_landmarks = [
+        chk_a, chk_b, grid_tile, flower_8,
+    ]
+    protected_landmarks.extend(grass_tiles)
+    protected_landmarks.extend(road_tiles)
+    protected_landmarks.extend(water_tiles)
+    for _row in boost_pad_up:
+        protected_landmarks.extend(_row)
+    for _row in boost_pad_dn:
+        protected_landmarks.extend(_row)
+    protected_landmarks.extend(tree_16)
+    protected_landmarks.extend(tree_32)
+    protected_landmarks.extend(shroom_16)
+    protected_landmarks.extend(bush_16)
+
+    def spot_clear(cx, cy, radius):
+        lim = ROAD_H2 + SAND_W2 + BORDER_W2 + 3.0
+        if near_track_fast(cx, cy)[0] <= lim + radius:
+            return False
+        for (ox, oy) in ((radius, 0), (-radius, 0), (0, radius), (0, -radius)):
+            if near_track_fast(cx + ox, cy + oy)[0] <= lim:
+                return False
+        q_c = ((cx - PCX) / (PRX + radius + 3.0)) ** 2 + ((cy - PCY) / (PRY + radius + 3.0)) ** 2
+        return q_c > 1.0
+
+    def place_landmark(tx, ty, parts, size_tiles):
+        if tx < 1 or ty < 1 or tx + size_tiles >= G - 1 or ty + size_tiles >= G - 1:
+            return False
+        cx = tx * 8 + size_tiles * 4.0
+        cy = ty * 8 + size_tiles * 4.0
+        if not spot_clear(cx, cy, size_tiles * 4.0):
+            return False
+        for oy in range(size_tiles):
+            for ox in range(size_tiles):
+                set_tile_block(tx + ox, ty + oy, parts[oy * size_tiles + ox])
+        return True
+
+    # Chunky 32x32 trees along the main straight and infield (original SMK scale)
+    big_tree_sites = [
+        (38, 117), (56, 117), (72, 117), (88, 117),   # below the start straight
+        (35, 88), (36, 40), (82, 40), (84, 73),
+        (72, 88), (88, 42), (118, 38), (118, 84),
+        (8, 108), (8, 16), (50, 8),
+    ]
+    big_tree_count = 0
+    for (tx, ty) in big_tree_sites:
+        if place_landmark(tx, ty, tree_32, 4):
+            big_tree_count += 1
+
+    small_16_sites = [
+        (6, 6), (18, 8), (32, 6), (52, 6), (92, 6), (110, 10),
+        (118, 28), (120, 52), (118, 82), (110, 108), (18, 114),
+        (4, 68), (6, 38), (62, 16), (100, 38), (102, 88),
+        (22, 60), (26, 110), (46, 112), (96, 98),
+    ]
+    small_tree_count = 0
+    for (tx, ty) in small_16_sites:
+        if place_landmark(tx, ty, tree_16, 2):
+            small_tree_count += 1
+
+    shroom_16_placed = 0
+    for (tx, ty) in [(48, 30), (92, 58), (32, 74), (72, 100), (14, 102), (104, 22),
+                     (42, 100), (80, 100)]:
+        if place_landmark(tx, ty, shroom_16, 2):
+            shroom_16_placed += 1
+    bush_16_placed = 0
+    for (tx, ty) in [(26, 20), (62, 16), (100, 38), (102, 88), (22, 60),
+                     (46, 88), (84, 30), (52, 108), (98, 108)]:
+        if place_landmark(tx, ty, bush_16, 2):
+            bush_16_placed += 1
+
+    flower_count = 0
+    for (tx, ty) in [(28, 32), (84, 52), (44, 72), (68, 76), (30, 96), (96, 96),
+                     (41, 100), (48, 104), (74, 104), (94, 112), (58, 112)]:
+        if 0 <= tx < G and 0 <= ty < G:
+            cx, cy = tx * 8 + 4.0, ty * 8 + 4.0
+            if spot_clear(cx, cy, 4.0):
+                set_tile_block(tx, ty, flower_8)
+                flower_count += 1
+
+    # Cluster any excess unique boundary tiles down to 252 (full 16 KiB budget)
+    protected_set = set()
+    for t in protected_landmarks:
+        k = tile_key(t)
+        if k in freq:
+            protected_set.add(k)
+    print('SNES track landmarks: big trees=%d small trees=%d shrooms=%d bushes=%d flowers=%d' %
+          (big_tree_count, small_tree_count, shroom_16_placed, bush_16_placed, flower_count))
+    print('SNES track tiles before cap: unique=%d protected=%d' % (len(freq), len(protected_set)))
+
+    MAX_TILES = 252
     if len(freq) > MAX_TILES:
-        # Always preserve the base/special tiles
-        protected = set()
-        for n in ('G0', 'G1', 'R0', 'R1', 'W0', 'W1', 'CF1', 'CF2',
-                  'PU', 'PF', 'PD', 'PD2', 'T0', 'T1', 'M0', 'FL'):
-            if n in tiles:
-                k = tile_key(tiles[n])
-                if k in freq:
-                    protected.add(k)
-        # Signature: 2x2 averaged RGB (16 * 3 = 48 ints) for fast similarity
         def tile_sig(k):
+            """Per-2x2-cell colour mean + spread.  Keeping the spread preserves
+            thin 1px details (white edge line, rainbow strip, grid brackets)
+            that a plain downsampled average would erase."""
             sig = []
             for by in range(0, 8, 2):
                 for bx in range(0, 8, 2):
-                    r = g = b = 0
+                    r0 = g0 = b0 = 0
+                    rs = []; gs = []; bs = []
                     for dy in (0, 1):
                         base = (by + dy) * 8 + bx
                         for dx in (0, 1):
                             c = k[base + dx]
-                            r += c[0]; g += c[1]; b += c[2]
-                    sig.append(r >> 2); sig.append(g >> 2); sig.append(b >> 2)
+                            r0 += c[0]; g0 += c[1]; b0 += c[2]
+                            rs.append(c[0]); gs.append(c[1]); bs.append(c[2])
+                    spread = ((max(rs) - min(rs)) + (max(gs) - min(gs)) +
+                              (max(bs) - min(bs))) >> 2
+                    sig.append((r0 >> 2) + spread)
+                    sig.append((g0 >> 2) + spread)
+                    sig.append((b0 >> 2) + spread)
             return tuple(sig)
 
         sigs = {k: tile_sig(k) for k in freq}
-        # Greedily select kept tiles: protected first, then highest-error/frequent
-        kept = list(protected)
+        flats = {k: tuple(ch for p in k for ch in p) for k in freq}
+
+        def sig_dist(a, b):
+            return sum((x - y) * (x - y) for x, y in zip(a, b))
+
+        kept = list(protected_set)
         kept_sigs = [sigs[k] for k in kept]
-        candidates = sorted((k for k in freq if k not in protected),
-                            key=lambda k: -freq[k])
-        # Build a diverse palette of edge tiles using farthest-point + frequency
+        candidates = [k for k in freq if k not in protected_set]
+        # Farthest-first k-centre selection: unbiased, naturally covers every
+        # edge orientation / straight-run / colour combination.
+        nearest = []
+        for k in candidates:
+            sk = sigs[k]
+            md = 10 ** 12
+            for ks in kept_sigs:
+                d = sig_dist(sk, ks)
+                if d < md:
+                    md = d
+            nearest.append(md)
+
         while len(kept) < MAX_TILES and candidates:
-            # Score a fast window of remaining candidates for diversity
-            sample = candidates[:80]
-            best_k = None
+            best_i = 0
             best_score = -1
-            for k in sample:
-                sk = sigs[k]
-                # Min distance to already kept tiles (fast Manhattan on 4x4 RGB)
-                md = 10 ** 9
-                for ks in kept_sigs:
-                    dist = sum(abs(a - b) for a, b in zip(sk, ks))
-                    if dist < md:
-                        md = dist
-                        if md == 0:
-                            break
-                # Favor frequent tiles and visually distinct edge angles
-                score = md * (1 + freq[k])
+            for i in range(len(candidates)):
+                score = nearest[i] * (1.0 + min(freq[candidates[i]] - 1, 3) * 0.35)
                 if score > best_score:
                     best_score = score
-                    best_k = k
-            if best_k is None:
-                best_k = candidates[0]
-            candidates.remove(best_k)
-            kept.append(best_k)
-            kept_sigs.append(sigs[best_k])
+                    best_i = i
+            k = candidates.pop(best_i)
+            nearest.pop(best_i)
+            kept.append(k)
+            sk = sigs[k]
+            kept_sigs.append(sk)
+            for i in range(len(candidates)):
+                d = sig_dist(sigs[candidates[i]], sk)
+                if d < nearest[i]:
+                    nearest[i] = d
 
         kept_set = set(kept)
+        # Never remap regular curb/road boundary tiles onto landmark sprites
+        # (trees, shrooms, bushes, boost pads, flowers, checker) or pond water.
+        reserved_colors = (C_BLUE, C_YELLOW, C_CYAN, C_WATER, C_WATER2)
+        landmark_keys = set()
+        for _t in (chk_a, chk_b, grid_tile, flower_8):
+            landmark_keys.add(tile_key(_t))
+        for _grp in (tree_16, tree_32, shroom_16, bush_16):
+            for _t in _grp:
+                landmark_keys.add(tile_key(_t))
+        for _row in boost_pad_up:
+            for _t in _row:
+                landmark_keys.add(tile_key(_t))
+        for _row in boost_pad_dn:
+            for _t in _row:
+                landmark_keys.add(tile_key(_t))
+        remap_indices = [
+            i for i, k in enumerate(kept)
+            if k not in landmark_keys and not any(c in reserved_colors for c in k)
+        ]
+        if not remap_indices:
+            remap_indices = list(range(len(kept)))
         remap = {}
         for k in freq:
             if k in kept_set:
                 remap[k] = k
-            else:
-                sk = sigs[k]
-                best_idx = 0
-                best_d = 10 ** 9
-                for i, ks in enumerate(kept_sigs):
-                    dist = sum(abs(a - b) for a, b in zip(sk, ks))
-                    if dist < best_d:
-                        best_d = dist
-                        best_idx = i
-                remap[k] = kept[best_idx]
-        for ty in range(64):
-            for tx in range(64):
+                continue
+            sk = sigs[k]
+            # Shortlist the closest signatures, then pick the exact per-pixel
+            # best match so 1px lines and tiny coloured blocks stay intact.
+            shortlist = []
+            for i in remap_indices:
+                d = sig_dist(sk, kept_sigs[i])
+                if len(shortlist) < 6:
+                    shortlist.append((d, i))
+                    shortlist.sort(key=lambda p: p[0])
+                elif d < shortlist[-1][0]:
+                    shortlist[-1] = (d, i)
+                    shortlist.sort(key=lambda p: p[0])
+            fk = flats[k]
+            best_k = None
+            best_err = 10 ** 12
+            for _sd, i in shortlist:
+                err = 0
+                for a, b in zip(fk, flats[kept[i]]):
+                    e = a - b
+                    err += e * e
+                if err < best_err:
+                    best_err = err
+                    best_k = kept[i]
+            remap[k] = best_k
+        for ty in range(G):
+            for tx in range(G):
                 tile_grid[ty][tx] = remap[tile_grid[ty][tx]]
 
     cv = Canvas(W, H, C_GRASS)
     used = set()
-    for ty in range(64):
-        for tx in range(64):
+    for ty in range(G):
+        for tx in range(G):
             k = tile_grid[ty][tx]
             used.add(k)
             cv.blit_tile(raw_tiles[k], tx * 8, ty * 8)
-    print('SNES track: %d road cells, %d unique tiles (smooth Mode 7)' % (road_cells, len(used)))
+    print('SNES track 1024x1024: %d road cells, %d unique tiles (real SMK Mode 7)' % (road_cells, len(used)))
     return cv
-
 
 def _blit_tile(self, tile, x0, y0):
     for y in range(8):
@@ -1468,57 +1812,69 @@ Canvas.blit_tile = _blit_tile
 
 def make_snes_sky():
     W, H = 256, 224
+    # Keep palette strictly <= 14 opaque colours + 1 reserved transparent key
+    # so neither the sky blue band nor the green hills merge into index 0.
+    # Matches the desktop sky's smooth blue gradient, clean fluffy clouds,
+    # layered mountains and rolling green hills without harsh yellow bands.
     cols = {
-        '1': (48, 120, 232), '2': (72, 152, 244), '3': (108, 180, 248),
-        '4': (148, 208, 252), '5': (188, 228, 254), 'w': (248, 250, 255),
-        'c': (196, 220, 248), 's': (255, 244, 174), 'S': (255, 252, 226),
-        'm': (84, 124, 200), 'n': (116, 156, 220), 'h': (52, 172, 68),
-        'H': (32, 132, 52), 't': (20, 96, 40),
+        '1': (52, 128, 236), '2': (78, 152, 242), '3': (108, 178, 248),
+        '4': (144, 206, 254), '5': (176, 224, 255), 'w': (248, 250, 255),
+        'c': (198, 224, 250), 's': (255, 238, 144), 'S': (255, 252, 226),
+        'm': (92, 132, 206), 'n': (124, 166, 226), 'h': (52, 166, 66),
+        'H': (32, 126, 48), 't': (20, 96, 40),
     }
     cv = Canvas(W, H, cols['h'])
     for y in range(H):
         for x in range(W):
             c = cols['h']
             if y < 84:
-                t = y / 83.0
-                if t < 0.24: c = cols['1']
-                elif t < 0.46: c = cols['2']
-                elif t < 0.66: c = cols['3']
-                elif t < 0.84: c = cols['4']
-                else: c = cols['5']
+                if y < 25:
+                    c = cols['1']
+                else:
+                    t = (y - 25) / 58.0
+                    if t < 0.24: c = cols['1']
+                    elif t < 0.46: c = cols['2']
+                    elif t < 0.66: c = cols['3']
+                    elif t < 0.84: c = cols['4']
+                    else: c = cols['5']
             cv.set(x, y, c)
-    # clouds (wrapped horizontally so 256px BG2 scrolls seamlessly)
-    def cloud(cx, cy, s):
+    # SMK-style dark HUD strip + soft sky divider
+    cv.rect(0, 0, W - 1, 23, (8, 8, 8))
+    cv.rect(0, 24, W - 1, 24, cols['2'])
+    # Clean fluffy clouds without vertical rounding spikes
+    def cloud(cx, cy, rx, ry):
         for ox in (0, -W, W):
-            for (dx, dy, rx, ry, col) in ((0, 0, 20, 6, 'c'), (-10, 1, 12, 5, 'w'),
-                                          (2, -3, 14, 6, 'w'), (13, 1, 12, 5, 'w'),
-                                          (-2, -4, 8, 4, 'w')):
-                cv.ellipse(int(cx + ox + dx * s), int(cy + dy * s), max(1, int(rx * s)),
-                           max(1, int(ry * s)), cols[col])
-    cloud(46, 28, 1.0)
-    cloud(128, 20, 0.75)
-    cloud(192, 34, 0.85)
-    # sun
-    cv.ellipse(226, 22, 11, 11, cols['s'])
-    cv.ellipse(226, 22, 8, 8, cols['S'])
-    # seamless distant mountains & foreground hills
+            x = cx + ox
+            cv.ellipse(x, cy + 1, rx, ry, cols['c'])
+            cv.ellipse(x - rx // 2, cy + 1, max(2, rx // 2), max(2, ry - 1), cols['w'])
+            cv.ellipse(x + 1, cy - 1, max(2, rx * 2 // 3), ry, cols['w'])
+            cv.ellipse(x + rx // 2, cy + 1, max(2, rx // 2), max(2, ry - 1), cols['w'])
+            cv.ellipse(x - 1, cy - 2, max(2, rx // 2), max(1, ry - 2), cols['w'])
+    cloud(48, 39, 17, 5)
+    cloud(134, 33, 13, 4)
+    cloud(190, 44, 14, 4)
+    # Sun with soft pale halo
+    cv.ellipse(226, 36, 12, 12, cols['5'])
+    cv.ellipse(226, 36, 9, 9, cols['s'])
+    cv.ellipse(226, 36, 6, 6, cols['S'])
+    # Seamless distant blue mountains & foreground green hills
     for x in range(W):
         a = x / 256.0 * math.pi * 2.0
         h1 = 12 + 8 * math.sin(a * 2 + 0.4) + 4 * math.sin(a * 4 + 1.1)
-        top1 = int(64 - h1)
+        top1 = int(66 - h1)
         for y in range(top1, 84):
-            cv.set(x, y, cols['m'] if y < top1 + 9 else cols['n'])
-        h2 = 8 + 5 * math.sin(a * 3 + 2.2) + 3 * math.sin(a * 6 + 0.3)
-        top2 = int(75 - h2)
+            cv.set(x, y, cols['m'] if y < top1 + 3 else cols['n'])
+        h2 = 7 + 5 * math.sin(a * 3 + 2.2) + 2 * math.sin(a * 6 + 0.3)
+        top2 = int(76 - h2)
         for y in range(top2, 84):
-            cv.set(x, y, cols['H'] if y < top2 + 3 else cols['h'])
-    # rounded bush/tree silhouettes along the horizon (seamless)
-    for tx, rx, ry in ((14, 10, 7), (30, 8, 5), (72, 11, 7), (108, 9, 6),
-                       (146, 12, 8), (186, 10, 7), (218, 9, 6), (246, 10, 7)):
+            cv.set(x, y, cols['H'] if y < top2 + 2 else cols['h'])
+    # Rounded tree/bush silhouettes along the horizon (seamless)
+    for tx, rx, ry in ((14, 9, 6), (34, 7, 4), (72, 10, 6), (108, 8, 5),
+                       (146, 10, 6), (186, 8, 5), (218, 8, 5), (246, 9, 5)):
         for ox in (0, -W, W):
-            cv.ellipse(tx + ox, 81, rx, ry, cols['t'])
-            cv.ellipse(tx + ox, 82, max(1, rx - 2), max(1, ry - 2), cols['H'])
-    # grass rows below horizon (not displayed under Mode 7, but keeps VRAM valid)
+            cv.ellipse(tx + ox, 82, rx, ry, cols['t'])
+            cv.ellipse(tx + ox, 83, max(1, rx - 2), max(1, ry - 2), cols['H'])
+    # Grass rows below horizon (not displayed under Mode 7, but keeps VRAM valid)
     for y in range(84, H):
         for x in range(W):
             cv.set(x, y, cols['h'] if ((x + y) & 1) else cols['H'])
@@ -1542,17 +1898,29 @@ def snes_downscale(src, w, h):
             sy0 = y * src.h // h
             sx1 = max(sx0 + 1, (x + 1) * src.w // w)
             sy1 = max(sy0 + 1, (y + 1) * src.h // h)
-            # area average of opaque pixels keeps the sprite silhouette readable
-            rs = gs = bs = n = 0
+            counts = {}
+            total = 0
+            dark = 0
+            rs = gs = bs = 0
             for yy in range(sy0, sy1):
                 for xx in range(sx0, sx1):
                     c = src.get(xx, yy)
                     if c != MAGENTA:
-                        rs += c[0]; gs += c[1]; bs += c[2]; n += 1
-            if n == 0:
+                        mc = snes_map_color(c)
+                        counts[mc] = counts.get(mc, 0) + 1
+                        total += 1
+                        if mc == (20, 20, 30):
+                            dark += 1
+                        rs += c[0]; gs += c[1]; bs += c[2]
+            if total == 0:
                 continue
-            avg = (rs // n, gs // n, bs // n)
-            dst.set(x, y, snes_map_color(avg))
+            # Keep crisp outlines instead of blurring them into muddy colors
+            if dark * 3 >= total:
+                dst.set(x, y, (20, 20, 30))
+            else:
+                # Pick dominant quantized color in the block for razor-sharp pixel art
+                best = max(counts.items(), key=lambda kv: kv[1])[0]
+                dst.set(x, y, best)
     return dst
 
 
@@ -1581,6 +1949,126 @@ def make_snes_shadow():
     return dst
 
 
+# ---------------------------------------------------------------------------
+# Hand-pixelled 16x16 SNES item OBJ (crisp 1px outlines, shared 15-colour
+# sprite palette, no downscale blur).
+# ---------------------------------------------------------------------------
+def make_snes_item_box():
+    cv = Canvas(16, 16)
+    D = (20, 20, 30); W = (248, 248, 252); H = (176, 180, 200)
+    R = (232, 56, 48); O = (248, 136, 36); Y = (252, 216, 64)
+    G = (80, 192, 72); B = (52, 120, 232); P = (248, 152, 196)
+    cv.rect(0, 1, 15, 14, D)
+    cv.rect(1, 0, 14, 15, D)
+    # rainbow frame
+    frame = [R, O, Y, G, B, P, R, O, Y, G, B, P]
+    for y in range(2, 14):
+        for x in range(2, 14):
+            if x in (2, 13) or y in (2, 13):
+                cv.set(x, y, frame[(x + y) % len(frame)])
+            elif x in (3, 12) or y in (3, 12):
+                cv.set(x, y, W if (x + y) & 1 else H)
+            else:
+                cv.set(x, y, W if ((y - 4) // 3) & 1 else (248, 248, 252))
+    # bold '?' with dark outline
+    q = [(5, 4), (6, 4), (7, 4), (8, 4), (9, 4), (10, 4),
+         (4, 5), (10, 5), (10, 6), (9, 7), (8, 8), (8, 9),
+         (8, 11), (7, 11)]
+    for (x, y) in q:
+        cv.rect(x - 1, y - 1, x + 1, y + 1, D)
+    for (x, y) in q:
+        cv.set(x, y, Y if y < 8 else O)
+    cv.rect(7, 9, 8, 10, Y)
+    cv.set(8, 12, W); cv.set(8, 13, W)
+    return cv
+
+
+def make_snes_coin():
+    cv = Canvas(16, 16)
+    D = (20, 20, 30); O = (248, 136, 36); Y = (252, 216, 64); C = (255, 240, 188)
+    cv.ellipse(8, 8, 7, 7, D)
+    cv.ellipse(8, 8, 6, 6, O)
+    cv.ellipse(8, 8, 5, 5, Y)
+    cv.rect(7, 4, 9, 12, O)
+    cv.rect(7, 5, 8, 11, Y)
+    cv.set(4, 4, C); cv.set(5, 3, C); cv.set(4, 5, C)
+    return cv
+
+
+def make_snes_banana():
+    cv = Canvas(16, 16)
+    D = (20, 20, 30); K = (104, 64, 30); Y = (252, 216, 64); C = (255, 240, 188)
+    cv.poly([(2, 2), (5, 2), (5, 7), (9, 11), (13, 12), (14, 14),
+             (11, 15), (6, 14), (2, 10), (1, 5)], D)
+    cv.poly([(3, 3), (4, 3), (4, 7), (8, 11), (12, 12), (12, 13),
+             (10, 13), (6, 12), (3, 9), (2, 5)], Y)
+    cv.line(4, 5, 8, 10, C, 1)
+    cv.rect(2, 2, 4, 3, K)
+    cv.rect(12, 12, 14, 14, K)
+    return cv
+
+
+def make_snes_shell():
+    cv = Canvas(16, 16)
+    D = (20, 20, 30); G = (24, 104, 44); g2 = (80, 192, 72)
+    g3 = (168, 236, 136); W = (248, 248, 252)
+    cv.ellipse(8, 8, 7, 6, D)
+    cv.ellipse(8, 8, 6, 5, G)
+    cv.ellipse(8, 7, 5, 4, g2)
+    cv.ellipse(6, 5, 2, 1, g3)
+    cv.ellipse(10, 9, 1, 1, G); cv.ellipse(6, 9, 1, 1, G)
+    cv.rect(2, 12, 13, 13, D)
+    cv.rect(3, 12, 12, 12, W)
+    return cv
+
+
+def make_snes_shroom():
+    cv = Canvas(16, 16)
+    D = (20, 20, 30); R = (232, 56, 48); r2 = (140, 24, 32)
+    W = (248, 248, 252); C = (255, 240, 188); K = (104, 64, 30)
+    cv.rect(4, 11, 11, 14, D)
+    cv.rect(5, 10, 10, 13, C)
+    cv.set(6, 12, D); cv.set(9, 12, D)
+    cv.ellipse(8, 7, 7, 5, D)
+    cv.ellipse(8, 7, 6, 4, r2)
+    cv.ellipse(8, 6, 6, 4, R)
+    cv.ellipse(5, 5, 2, 1, W); cv.ellipse(11, 6, 2, 2, W)
+    cv.set(8, 4, W)
+    cv.rect(3, 14, 12, 14, K)
+    return cv
+
+
+def make_snes_star():
+    cv = Canvas(16, 16)
+    D = (20, 20, 30); O = (248, 136, 36); Y = (252, 216, 64)
+    C = (255, 240, 188); W = (248, 248, 252)
+    cx, cy = 8.0, 8.0
+    pts = []
+    for i in range(10):
+        a = -math.pi / 2 + i * math.pi / 5
+        r = 7.2 if i % 2 == 0 else 3.4
+        pts.append((cx + math.cos(a) * r, cy + math.sin(a) * r))
+    cv.poly([(p[0], p[1] + 0.8) for p in pts], D)
+    cv.poly(pts, O)
+    cv.poly([(cx + (p[0] - cx) * 0.84, cy + (p[1] - cy) * 0.84) for p in pts], Y)
+    cv.poly([(cx + (p[0] - cx) * 0.55, cy + (p[1] - cy) * 0.55) for p in pts], C)
+    cv.rect(6, 7, 6, 8, D); cv.rect(10, 7, 10, 8, D)
+    cv.set(6, 7, W); cv.set(10, 7, W)
+    return cv
+
+
+def make_snes_flame():
+    cv = Canvas(16, 16)
+    D = (20, 20, 30); R = (140, 24, 32); O = (248, 136, 36)
+    Y = (252, 216, 64); C = (255, 240, 188)
+    cv.poly([(3, 1), (13, 1), (12, 8), (8, 15), (4, 8)], D)
+    cv.poly([(4, 2), (12, 2), (11, 8), (8, 13), (5, 8)], R)
+    cv.poly([(5, 2), (11, 2), (10, 8), (8, 12), (6, 8)], O)
+    cv.poly([(6, 2), (10, 2), (9, 7), (8, 10), (7, 7)], Y)
+    cv.rect(7, 2, 9, 5, C)
+    return cv
+
+
 def make_snes_assets():
     os.makedirs(SNES_DIR, exist_ok=True)
     wps, _ = build_waypoints()
@@ -1595,11 +2083,28 @@ def make_snes_assets():
         write_bmp(os.path.join(SNES_DIR, name + ".bmp"), out)
         return out
 
+    def write_snes_16(name, cv):
+        write_bmp(os.path.join(SNES_DIR, name + ".bmp"), cv)
+
     fox_cv = make_kart_fox()
     frog_cv = make_kart_frog()
     bunny_cv = make_kart_bunny()
     penguin_cv = make_kart_penguin()
     save_snes_sprite("kart_fox", fox_cv, 32, 32)
+    # Full 48x48 player kart metasprite split into four 32x32 quadrants
+    # (24x24 pixels anchored to the inner corner) so SNES matches desktop 1:1.
+    def write_fox_quad(name, sx0, sy0, dx0, dy0):
+        q = Canvas(32, 32)
+        for y in range(24):
+            for x in range(24):
+                c = fox_cv.get(sx0 + x, sy0 + y)
+                if c != MAGENTA:
+                    q.set(dx0 + x, dy0 + y, snes_map_color(c))
+        write_bmp(os.path.join(SNES_DIR, name + ".bmp"), q)
+    write_fox_quad("kart_fox_tl", 0, 0, 8, 8)
+    write_fox_quad("kart_fox_tr", 24, 0, 0, 8)
+    write_fox_quad("kart_fox_bl", 0, 24, 8, 0)
+    write_fox_quad("kart_fox_br", 24, 24, 0, 0)
     save_snes_sprite("kart_frog", frog_cv, 32, 32)
     save_snes_sprite("kart_bunny", bunny_cv, 32, 32)
     save_snes_sprite("kart_penguin", penguin_cv, 32, 32)
@@ -1607,14 +2112,14 @@ def make_snes_assets():
     save_snes_sprite("kart_frog_s", frog_cv, 16, 16)
     save_snes_sprite("kart_bunny_s", bunny_cv, 16, 16)
     save_snes_sprite("kart_penguin_s", penguin_cv, 16, 16)
-    save_snes_sprite("item_box", make_item_box(), 16, 16)
+    write_snes_16("item_box", make_snes_item_box())
     write_bmp(os.path.join(SNES_DIR, "shadow.bmp"), make_snes_shadow())
-    save_snes_sprite("flame", make_flame(), 16, 16)
-    save_snes_sprite("coin", make_coin(), 16, 16)
-    save_snes_sprite("banana", make_banana(), 16, 16)
-    save_snes_sprite("shell", make_shell(), 16, 16)
-    save_snes_sprite("shroom", make_shroom(), 16, 16)
-    save_snes_sprite("star", make_star(), 16, 16)
+    write_snes_16("flame", make_snes_flame())
+    write_snes_16("coin", make_snes_coin())
+    write_snes_16("banana", make_snes_banana())
+    write_snes_16("shell", make_snes_shell())
+    write_snes_16("shroom", make_snes_shroom())
+    write_snes_16("star", make_snes_star())
     save_snes_sprite("count_3", make_snes_count_digit("3"), 32, 32)
     save_snes_sprite("count_2", make_snes_count_digit("2"), 32, 32)
     save_snes_sprite("count_1", make_snes_count_digit("1"), 32, 32)
@@ -1630,6 +2135,247 @@ def track_snes_palette_check(cv):
     print("SNES track unique colours:", len(colors))
     if len(colors) > 96:
         raise ValueError("SNES track palette exceeds 96 colours")
+
+
+# ---------------------------------------------------------------------------
+# Sega Genesis dedicated 1:1 assets (256x256 floor + 512x88 wrapping sky)
+# ---------------------------------------------------------------------------
+GEN_DIR = os.path.join(ASSETS, "genesis")
+
+
+def make_genesis_track(wps):
+    """Render a crisp 1:1 256x256 Sega Genesis Mode 7 circuit using exact
+    9-bit Mega Drive BGR colors (<=15 colors) with zero downscale artifacts."""
+    W = H = 256
+    GRASS = (0x24, 0x91, 0x24)
+    GRASS_HI = (0x24, 0xB6, 0x24)
+    TREE_DK = (0x00, 0x6D, 0x00)
+    TREE_HI = (0x48, 0xDA, 0x48)
+    ROAD = (0x6D, 0x6D, 0x6D)
+    ROAD_DK = (0x48, 0x48, 0x48)
+    ROAD_HI = (0x91, 0x91, 0x91)
+    WHITE = (0xFF, 0xFF, 0xFF)
+    RED = (0xDA, 0x24, 0x24)
+    SAND = (0xDA, 0xB6, 0x6D)
+    SAND_DK = (0xB6, 0x91, 0x48)
+    WATER = (0x24, 0x6D, 0xDA)
+    WATER_HI = (0x6D, 0xB6, 0xFF)
+    YELLOW = (0xFF, 0xDA, 0x24)
+    BLACK = (0x00, 0x00, 0x00)
+
+    cv = Canvas(W, H, GRASS)
+    wps2 = [(x * 0.5, y * 0.5) for (x, y) in wps]
+    ROAD_H2 = ROAD_HALF * 0.5   # 13 px half-width
+    KERB_W2 = 2.5
+    SAND_W2 = 5.5
+
+    segs = []
+    n_wp = len(wps2)
+    for idx in range(n_wp):
+        ax, ay = wps2[idx]
+        bx, by = wps2[(idx + 1) % n_wp]
+        segs.append((ax, ay, bx, by, bx - ax, by - ay))
+    cum = [0.0]
+    for idx in range(n_wp):
+        cum.append(cum[-1] + math.hypot(segs[idx][4], segs[idx][5]))
+
+    dist = [[999.0] * W for _ in range(H)]
+    for y in range(H):
+        py = y + 0.5
+        for x in range(W):
+            px = x + 0.5
+            best_d2 = 1e9
+            best_along = 0.0
+            for idx, (ax, ay, bx, by, sdx, sdy) in enumerate(segs):
+                l2 = sdx * sdx + sdy * sdy
+                t = ((px - ax) * sdx + (py - ay) * sdy) / l2 if l2 else 0.0
+                if t < 0.0:
+                    t = 0.0
+                elif t > 1.0:
+                    t = 1.0
+                qx = ax + sdx * t
+                qy = ay + sdy * t
+                d2 = (px - qx) ** 2 + (py - qy) ** 2
+                if d2 < best_d2:
+                    best_d2 = d2
+                    best_along = cum[idx] + (cum[idx + 1] - cum[idx]) * t
+            d = math.sqrt(best_d2)
+            dist[y][x] = d
+            h = (x * 73 + y * 139 + (x * y & 31)) & 63
+            if d <= ROAD_H2 - 1.1:
+                if h < 7:
+                    cv.set(x, y, ROAD_DK)
+                elif h == 63 or h == 31:
+                    cv.set(x, y, ROAD_HI)
+                else:
+                    cv.set(x, y, ROAD)
+            elif d <= ROAD_H2:
+                cv.set(x, y, WHITE)
+            elif d <= ROAD_H2 + KERB_W2:
+                stripe = int(best_along / 5.0) & 1
+                cv.set(x, y, RED if stripe else WHITE)
+            elif d <= ROAD_H2 + KERB_W2 + SAND_W2:
+                rake = ((x + y) % 5 == 0)
+                cv.set(x, y, SAND_DK if rake else SAND)
+            else:
+                # Vivid grass with subtle organic speckles (no checkerboard shimmer)
+                if h in (3, 19, 41):
+                    cv.set(x, y, GRASS_HI)
+                elif h == 11:
+                    cv.set(x, y, TREE_DK)
+
+    # Central water pond with sandy shore and lily pads
+    for y in range(H):
+        for x in range(W):
+            ex = (x - 125.0) / 30.0
+            ey = (y - 126.0) / 21.0
+            r = math.sqrt(ex * ex + ey * ey)
+            if r <= 1.0:
+                if ((x * 5 + y * 9) % 29 == 0) or (abs(x - 118) < 6 and abs(y - 119) < 3):
+                    cv.set(x, y, WATER_HI)
+                else:
+                    cv.set(x, y, WATER)
+            elif r <= 1.14 and dist[y][x] > ROAD_H2 + KERB_W2 + 1.0:
+                cv.set(x, y, SAND)
+    for (lx, ly) in ((119, 123), (131, 131), (138, 120)):
+        cv.ellipse(lx, ly, 2.5, 1.5, GRASS_HI)
+
+    # Start/finish checkerboard & starting grid brackets at x~80, y~216
+    for yy in range(int(216 - ROAD_H2), int(216 + ROAD_H2) + 1):
+        for xx in range(77, 83):
+            if 0 <= yy < H and dist[yy][xx] <= ROAD_H2:
+                cb = ((xx // 2) + (yy // 2)) & 1
+                cv.set(xx, yy, WHITE if cb else BLACK)
+    for (gx, gy) in ((63, 211), (63, 221), (73, 211), (73, 221)):
+        cv.rect(gx, gy - 2, gx + 1, gy + 2, WHITE)
+        cv.rect(gx - 2, gy - 2, gx, gy - 2, WHITE)
+        cv.rect(gx - 2, gy + 2, gx, gy + 2, WHITE)
+
+    # Boost pads with crisp chunky yellow chevrons
+    for (x0, y0, x1, y1, d) in BOOST_PADS:
+        px0, py0, px1, py1 = x0 // 2, y0 // 2, x1 // 2, y1 // 2
+        cv.rect(px0, py0, px1, py1, WATER)
+        cv.frame(px0, py0, px1, py1, WHITE)
+        cx = (px0 + px1) // 2
+        for j in range(3):
+            base = (py1 - 2 - j * 6) if d == 0 else (py0 + 2 + j * 6)
+            sgn = -1 if d == 0 else 1
+            for k in range(5):
+                yy = base + sgn * k
+                if py0 < yy < py1:
+                    cv.rect(max(px0 + 1, cx - k - 1), yy, max(px0 + 1, cx - k), yy, YELLOW)
+                    cv.rect(min(px1 - 1, cx + k), yy, min(px1 - 1, cx + k + 1), yy, YELLOW)
+
+    # Trees and red mushrooms
+    def tree(tx, ty, r):
+        if not (r + 2 < tx < W - r - 2 and r + 2 < ty < H - r - 2):
+            return
+        if dist[ty][tx] < ROAD_H2 + KERB_W2 + SAND_W2 + r + 1:
+            return
+        cv.ellipse(tx + 2, ty + 2, r, r * 0.72, TREE_DK)
+        cv.ellipse(tx, ty, r, r, TREE_DK)
+        cv.ellipse(tx, ty, r - 1, r - 1, GRASS)
+        cv.ellipse(tx - 1, ty - 1, max(1, r - 2.5), max(1, r - 2.5), TREE_HI)
+
+    def mush(mx, my):
+        if dist[my][mx] < ROAD_H2 + KERB_W2 + SAND_W2 + 5:
+            return
+        cv.rect(mx - 1, my, mx + 1, my + 2, WHITE)
+        cv.ellipse(mx, my - 1, 3.5, 2.2, RED)
+        cv.set(mx - 1, my - 2, WHITE)
+        cv.set(mx + 2, my - 1, WHITE)
+
+    for (tx, ty, r) in [
+        (26, 22, 6), (52, 23, 5), (115, 21, 5.5), (178, 23, 6), (224, 26, 5.5),
+        (237, 66, 6), (237, 125, 5), (235, 178, 6), (219, 223, 5.5),
+        (171, 235, 6), (125, 237, 5), (80, 239, 5.5), (32, 231, 5.5),
+        (20, 180, 6), (19, 125, 5), (21, 75, 5.5),
+        (90, 99, 5.5), (165, 93, 6), (176, 150, 5.5), (96, 176, 5), (155, 169, 5),
+    ]:
+        tree(tx, ty, r)
+    for (mx, my) in [(102, 66), (186, 120), (70, 172), (149, 205), (30, 206), (210, 46)]:
+        mush(mx, my)
+    return cv
+
+
+def make_genesis_sky():
+    """Render a seamless 512x88 (64x11 tiles) Sega Genesis wrapping sky panorama
+    in exact 9-bit BGR colors with zero diagonal stripe artifacts."""
+    W, H = 512, 88
+    SKY1 = (0x24, 0x6D, 0xDA)
+    SKY2 = (0x48, 0x91, 0xFF)
+    SKY3 = (0x6D, 0xB6, 0xFF)
+    SKY4 = (0x91, 0xDA, 0xFF)
+    HALO = (0xB6, 0xDA, 0xFF)
+    WHITE = (0xFF, 0xFF, 0xFF)
+    CSHADE = (0xDA, 0xDA, 0xFF)
+    SUN_O = (0xFF, 0xDA, 0x6D)
+    SUN_I = (0xFF, 0xFF, 0xB6)
+    MTN_D = (0x48, 0x6D, 0xB6)
+    MTN_L = (0x6D, 0x91, 0xDA)
+    HILL_L = (0x24, 0x91, 0x24)
+    HILL_D = (0x00, 0x6D, 0x24)
+    BUSH = (0x00, 0x48, 0x00)
+
+    cv = Canvas(W, H, SKY2)
+    for y in range(H):
+        if y < 22:
+            c = SKY1
+        elif y < 44:
+            c = SKY2
+        elif y < 60:
+            c = SKY3
+        else:
+            c = SKY4
+        cv.rect(0, y, W - 1, y, c)
+
+    # Round sun with clean halo
+    sx, sy = 408, 22
+    for r, col in ((17, HALO), (13, SUN_O), (9, SUN_I)):
+        cv.ellipse(sx, sy, r, r, col)
+
+    # Fluffy wrapped clouds
+    def cloud(cx, cy, s):
+        for dx in (-W, 0, W):
+            x = cx + dx
+            cv.ellipse(x, cy + 2 * s, 21 * s, 5 * s, CSHADE)
+            cv.ellipse(x - 11 * s, cy + 1 * s, 13 * s, 5 * s, WHITE)
+            cv.ellipse(x + 2 * s, cy - 2 * s, 14 * s, 6.5 * s, WHITE)
+            cv.ellipse(x + 13 * s, cy + 1 * s, 11 * s, 5 * s, WHITE)
+    cloud(88, 30, 1.0)
+    cloud(224, 24, 0.8)
+    cloud(328, 36, 0.9)
+    cloud(476, 28, 0.65)
+
+    # Smooth tileable mountains (zero diagonal noise)
+    for x in range(W):
+        a = x * math.pi * 2.0 / W
+        h1 = 16 + 10 * math.sin(a * 2 + 0.4) + 5 * math.sin(a * 5 + 1.1)
+        top1 = int(H - 18 - max(0, h1))
+        for y in range(max(0, top1), H):
+            cv.set(x, y, MTN_L if y < top1 + 3 else MTN_D)
+
+    # Smooth rolling green hills
+    for x in range(W):
+        a = x * math.pi * 2.0 / W
+        hill = 12 + 6 * math.sin(a * 3 + 0.2) + 3 * math.sin(a * 2 + 1.7)
+        top = int(H - 4 - hill)
+        for y in range(max(0, top), H):
+            cv.set(x, y, HILL_L if y < top + 6 else HILL_D)
+
+    # Distant rounded bushes along the horizon seam
+    for bx in (28, 86, 144, 212, 268, 324, 388, 448, 496):
+        cv.ellipse(bx, H - 5, 9, 4, BUSH)
+        cv.ellipse(bx - 1, H - 6, 6, 2.5, HILL_D)
+    return cv
+
+
+def make_genesis_assets():
+    os.makedirs(GEN_DIR, exist_ok=True)
+    wps, _ = build_waypoints()
+    write_bmp(os.path.join(GEN_DIR, "track_gen.bmp"), make_genesis_track(wps))
+    write_bmp(os.path.join(GEN_DIR, "sky_gen.bmp"), make_genesis_sky())
+    print("Genesis assets written to", GEN_DIR)
 
 
 # ---------------------------------------------------------------------------
@@ -1685,6 +2431,7 @@ def main():
     save("panel", make_panel(240, 154))
     make_sounds()
     make_snes_assets()
+    make_genesis_assets()
     print("Assets written to", ASSETS)
 
 

@@ -50,5 +50,5 @@ ip_r_nopoke:
   beq.s ip_wait_ret
   move #0x2700, sr
   movea.l #0xFFFD00, a7
-  movea.l #0x200000, a3
+  movea.l #__ENTRY_ADDR__, a3
   jmp (a3)

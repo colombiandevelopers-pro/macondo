@@ -65,16 +65,21 @@ static void acia_send(uint8_t value) {
     ACIA_DATA = value;
 }
 
-static uint8_t scancode_hal(uint8_t code) {
+static uint16_t scancode_hal(uint8_t code) {
     switch (code) {
-        case 0x4B: return (uint8_t)(1u << HAL_KEY_LEFT);
-        case 0x4D: return (uint8_t)(1u << HAL_KEY_RIGHT);
-        case 0x48: return (uint8_t)(1u << HAL_KEY_UP);
-        case 0x50: return (uint8_t)(1u << HAL_KEY_DOWN);
-        case 0x1C: return (uint8_t)(1u << HAL_KEY_ENTER); /* Return */
-        case 0x39: return (uint8_t)(1u << HAL_KEY_ENTER); /* Space (RetroPad Y) */
-        case 0x01: return (uint8_t)(1u << HAL_KEY_ESC);
-        case 0x1D: return (uint8_t)(1u << HAL_KEY_FIRE);  /* Left Ctrl */
+        case 0x4B: return (uint16_t)(1u << HAL_KEY_LEFT);
+        case 0x4D: return (uint16_t)(1u << HAL_KEY_RIGHT);
+        case 0x48: return (uint16_t)(1u << HAL_KEY_UP);
+        case 0x50: return (uint16_t)(1u << HAL_KEY_DOWN);
+        case 0x1C: return (uint16_t)(1u << HAL_KEY_ENTER); /* Return */
+        case 0x39: return (uint16_t)(1u << HAL_KEY_ENTER); /* Space (RetroPad Y) */
+        case 0x01: return (uint16_t)(1u << HAL_KEY_ESC);
+        case 0x1D: return (uint16_t)(1u << HAL_KEY_FIRE);  /* Left Ctrl */
+        case 0x0F: return (uint16_t)(1u << HAL_KEY_SELECT);/* Tab */
+        case 0x2C: return (uint16_t)(1u << HAL_KEY_X);     /* Z */
+        case 0x2D: return (uint16_t)(1u << HAL_KEY_Y);     /* X */
+        case 0x1E: return (uint16_t)(1u << HAL_KEY_L);     /* A */
+        case 0x1F: return (uint16_t)(1u << HAL_KEY_R);     /* S */
         default: return 0;
     }
 }
@@ -400,24 +405,41 @@ void console_video_present(void) {
     }
 }
 
-uint8_t console_input_poll(void) {
-    poll_acia_once();
-    uint8_t keys = 0;
-    if (key_state[0x4B]) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (key_state[0x4D]) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (key_state[0x48]) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (key_state[0x50]) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (key_state[0x1C] || key_state[0x39]) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
-    if (key_state[0x01]) keys |= (uint8_t)(1u << HAL_KEY_ESC);
-    if (key_state[0x1D]) keys |= (uint8_t)(1u << HAL_KEY_FIRE);
-    uint8_t joy = (uint8_t)(joy_state[0] | joy_state[1]);
-    if (joy & 0x01u) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (joy & 0x02u) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (joy & 0x04u) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (joy & 0x08u) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (joy & 0x80u) keys |= (uint8_t)(1u << HAL_KEY_FIRE);
+static uint16_t decode_st_joy(uint8_t joy) {
+    uint16_t keys = 0;
+    if (joy & 0x01u) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (joy & 0x02u) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (joy & 0x04u) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (joy & 0x08u) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (joy & 0x80u) keys |= (uint16_t)(1u << HAL_KEY_FIRE);
     return keys;
 }
+
+uint16_t console_input_poll_player(uint8_t player) {
+    poll_acia_once();
+    if (player == 1) return decode_st_joy(joy_state[0]);
+    if (player != 0) return 0;
+    uint16_t keys = decode_st_joy(joy_state[1]);
+    if (key_state[0x4B]) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (key_state[0x4D]) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (key_state[0x48]) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (key_state[0x50]) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (key_state[0x1C] || key_state[0x39]) keys |= (uint16_t)(1u << HAL_KEY_ENTER);
+    if (key_state[0x01]) keys |= (uint16_t)(1u << HAL_KEY_ESC);
+    if (key_state[0x1D]) keys |= (uint16_t)(1u << HAL_KEY_FIRE);
+    if (key_state[0x0F]) keys |= (uint16_t)(1u << HAL_KEY_SELECT);
+    if (key_state[0x2C]) keys |= (uint16_t)(1u << HAL_KEY_X);
+    if (key_state[0x2D]) keys |= (uint16_t)(1u << HAL_KEY_Y);
+    if (key_state[0x1E]) keys |= (uint16_t)(1u << HAL_KEY_L);
+    if (key_state[0x1F]) keys |= (uint16_t)(1u << HAL_KEY_R);
+    return keys;
+}
+
+uint16_t console_input_poll_ex(void) {
+    return (uint16_t)(console_input_poll_player(0) | decode_st_joy(joy_state[0]));
+}
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

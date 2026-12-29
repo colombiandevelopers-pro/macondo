@@ -20,6 +20,7 @@ static bool ready;
 static int16_t active_index = -1;
 static uint16_t active_pos;
 static uint8_t active_kind;
+static uint8_t opm_rl = 0xC0; /* YM2151 reg 0x20 bits 7..6: R=0x80, L=0x40 */
 
 static void opm_write(uint8_t reg, uint8_t value) {
     *(volatile uint8_t *)0x00E90001u = reg;
@@ -43,7 +44,7 @@ static void opm_init(void) {
     opm_write(0x18, 0x00);
     opm_write(0x19, 0x80);
     opm_write(0x1B, 0x00);
-    opm_write(0x20, 0xC7); /* both outputs, FB=0, algorithm 7 */
+    opm_write(0x20, (uint8_t)(opm_rl | 0x07u)); /* FB=0, algorithm 7, RL pan */
     for (unsigned slot = 0; slot < 4; slot++) {
         unsigned base = (unsigned)slot * 8u;
         opm_write((uint8_t)(0x40u + base), 0x01); /* DT1=0, MUL=1 */
@@ -210,3 +211,14 @@ void hal_stop_music_handle(int16_t handle) {
     if (handle && music_handle == handle) { music_index = -1; music_handle = 0; }
 }
 void hal_pause_music_handle(int16_t handle) { (void)handle; }
+
+void console_audio_set_pan(int16_t handle, int16_t pan) {
+    (void)handle;
+    /* YM2151 hardware supports discrete L/R output enables in reg 0x20. */
+    if (pan < -33) opm_rl = 0x40;      /* Left only  */
+    else if (pan > 33) opm_rl = 0x80;  /* Right only */
+    else opm_rl = 0xC0;                /* Center L+R */
+    if (ready) opm_write(0x20, (uint8_t)(opm_rl | 0x07u));
+}
+
+void hal_set_audio_pan(int16_t handle, int16_t pan) { console_audio_set_pan(handle, pan); }

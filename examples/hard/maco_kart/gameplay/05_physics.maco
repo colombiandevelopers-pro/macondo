@@ -17,6 +17,11 @@ FUNCTION physics_kart() {
 
     dx = ((cos(ka[i]) / 10) * kspd[i]) / 100;
     dy = ((sin(ka[i]) / 10) * kspd[i]) / 100;
+#if MACONDO_SNES || MACONDO_GENESIS
+    // Match desktop's brisk real-world race pace on 16-bit console CPUs.
+    dx = (dx * 3) / 2;
+    dy = (dy * 3) / 2;
+#endif
     kx[i] = kx[i] + dx;
     ky[i] = ky[i] + dy;
     if (kx[i] < WORLD_MIN) {

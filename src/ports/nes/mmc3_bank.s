@@ -20,6 +20,7 @@
 .setcpu "6502"
 .export _maco_mmc3_init, _maco_mmc3_call, _maco_mmc3_set_data
 .export _maco_nes_mmc3_init
+.export _maco_mmc3_irq_arm, _maco_mmc3_irq_disable, _maco_mmc3_irq_ack
 .export _maco_mmc3_current_code_bank, _maco_mmc3_depth
 .export _maco_mmc3_overflow, _maco_mmc3_switching
 .ifdef MACO_NES_CODE_BANKING
@@ -219,3 +220,22 @@ _maco_mmc3_call_event:
     tax
     rts
 .endif
+
+; MMC3 scanline IRQ helpers (fixed bank).
+; _maco_mmc3_irq_arm: A=scanline latch value (fires after A+1 rising A12 edges).
+_maco_mmc3_irq_arm:
+    sta $C000
+    sta $C001
+    sta $E001
+    rts
+
+; _maco_mmc3_irq_disable: disables and acknowledges any pending MMC3 IRQ.
+_maco_mmc3_irq_disable:
+    sta $E000
+    rts
+
+; _maco_mmc3_irq_ack: acknowledges an active MMC3 IRQ and re-enables next frame.
+_maco_mmc3_irq_ack:
+    sta $E000
+    sta $E001
+    rts

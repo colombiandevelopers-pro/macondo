@@ -57,6 +57,7 @@ volatile uint8_t uze_prof_compose_lines;   /* most vblank lines one composition 
 volatile uint8_t uze_prof_busy_lines;      /* most vblank lines composition + game logic took */
 
 uint8_t maco_keys, maco_pressed;
+static uint16_t uze_keys16, uze_pressed16;
 
 #define maps maco_level_maps
 static const __flash uint16_t row40[15] = {0,40,80,120,160,200,240,280,320,360,400,440,480,520,560};
@@ -405,21 +406,75 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     if (pad & (1u << 7)) next |= 2;                     /* RIGHT */
     if (pad & (1u << 4)) next |= 4;                     /* UP */
     if (pad & (1u << 5)) next |= 8;                     /* DOWN */
-    /* B Y A X START = FIRE + ENTER, SELECT = ESC (same as the X16 port). */
+    /* B Y A X START = FIRE + ENTER, SELECT = ESC (legacy aliases preserved). */
     if (pad & ((1u << 0) | (1u << 1) | (1u << 8) | (1u << 9) | (1u << 3))) next |= 16 | 64;
-    if (pad & (1u << 2)) next |= 32;
+    if (pad & (1u << 2)) next |= 32 | 128;
     maco_pressed = next & (uint8_t)~maco_keys;
     maco_keys = next;
+    {
+        uint16_t n16 = next;
+        if (pad & (1u << 9))  n16 |= 1u << 8;  /* SNES X */
+        if (pad & (1u << 1))  n16 |= 1u << 9;  /* SNES Y */
+        if (pad & (1u << 10)) n16 |= 1u << 10; /* SNES L */
+        if (pad & (1u << 11)) n16 |= 1u << 11; /* SNES R */
+        uze_pressed16 = (uint16_t)(n16 & (uint16_t)~uze_keys16);
+        uze_keys16 = n16;
+    }
 }
 
 void plat_clear_scene(void) {}
 
 #ifndef MACO_DIRECT_KEYS
-uint8_t maco_key_down(uint8_t key) { return key < 7 && (maco_keys & (1u << key)) != 0; }
-uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (maco_pressed & (1u << key)) != 0; }
+uint8_t maco_key_down(uint8_t key) { return key < 12 && (uze_keys16 & (1u << key)) != 0; }
+uint8_t maco_key_pressed(uint8_t key) { return key < 12 && (uze_pressed16 & (1u << key)) != 0; }
 #endif
-void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
-void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+/* ATmega644 internal EEPROM save slots (starts at 0x0200, 32 int16 vars). */
+#define UZE_EE_BASE 0x0200u
+static uint8_t uze_ee_read(uint16_t addr) {
+    while (EECR & _BV(EEPE)) {}
+    EEAR = addr;
+    EECR |= _BV(EERE);
+    return EEDR;
+}
+static void uze_ee_write(uint16_t addr, uint8_t val) {
+    uint8_t sreg;
+    while (EECR & _BV(EEPE)) {}
+    if (uze_ee_read(addr) == val) return;
+    sreg = SREG;
+    __asm__ __volatile__("cli" ::: "memory");
+    EEAR = addr;
+    EEDR = val;
+    EECR |= _BV(EEMPE);
+    EECR |= _BV(EEPE);
+    SREG = sreg;
+}
+void maco_save_var(uint8_t id, int16_t *value) {
+    uint16_t base;
+    if (!value || id >= 32u) return;
+    if (uze_ee_read(UZE_EE_BASE) != 'M' || uze_ee_read(UZE_EE_BASE + 1u) != 'C' ||
+        uze_ee_read(UZE_EE_BASE + 2u) != 0x64u || uze_ee_read(UZE_EE_BASE + 3u) != 0xA5u) {
+        uint8_t i;
+        uze_ee_write(UZE_EE_BASE, 'M');
+        uze_ee_write(UZE_EE_BASE + 1u, 'C');
+        uze_ee_write(UZE_EE_BASE + 2u, 0x64u);
+        uze_ee_write(UZE_EE_BASE + 3u, 0xA5u);
+        for (i = 0; i < 32u; i++) uze_ee_write(UZE_EE_BASE + 4u + i * 3u + 2u, 0);
+    }
+    base = UZE_EE_BASE + 4u + (uint16_t)id * 3u;
+    uze_ee_write(base, (uint8_t)((uint16_t)*value & 0xFFu));
+    uze_ee_write(base + 1u, (uint8_t)((uint16_t)*value >> 8));
+    uze_ee_write(base + 2u, 0xA5u);
+}
+void maco_restore_var(uint8_t id, int16_t *value) {
+    uint16_t base;
+    if (!value || id >= 32u) return;
+    if (uze_ee_read(UZE_EE_BASE) != 'M' || uze_ee_read(UZE_EE_BASE + 1u) != 'C' ||
+        uze_ee_read(UZE_EE_BASE + 2u) != 0x64u || uze_ee_read(UZE_EE_BASE + 3u) != 0xA5u) return;
+    base = UZE_EE_BASE + 4u + (uint16_t)id * 3u;
+    if (uze_ee_read(base + 2u) == 0xA5u) {
+        *value = (int16_t)((uint16_t)uze_ee_read(base) | ((uint16_t)uze_ee_read(base + 1u) << 8));
+    }
+}
 
 int main(void) {
     maco_run();

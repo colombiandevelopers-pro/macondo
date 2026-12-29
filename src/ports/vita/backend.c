@@ -92,7 +92,7 @@ void console_video_init(void)
     framebuffer[0] = NULL;
     framebuffer[1] = NULL;
     cur_fb = 0;
-    pad_ready = (sceCtrlSetSamplingMode(SCE_CTRL_MODE_DIGITAL) >= 0);
+    pad_ready = (sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG) >= 0);
     was_video_frame = false;
     /* Raise Vita clocks from default 333 MHz for smooth software MPEG-1 decode. */
     (void)scePowerSetArmClockFrequency(444);
@@ -331,24 +331,40 @@ void console_video_present(void)
     frame_clock++;
 }
 
-uint8_t console_input_poll(void)
+uint16_t vita_input_poll_ex(void)
 {
     SceCtrlData pad;
-    uint8_t keys = 0;
+    uint16_t keys = 0;
     if (!pad_ready)
         return 0;
     memset(&pad, 0, sizeof(pad));
     if (sceCtrlPeekBufferPositive(0, &pad, 1) <= 0)
         return 0;
-    if (pad.buttons & SCE_CTRL_LEFT) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (pad.buttons & SCE_CTRL_RIGHT) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (pad.buttons & SCE_CTRL_UP) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (pad.buttons & SCE_CTRL_DOWN) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (pad.buttons & SCE_CTRL_CROSS) keys |= (uint8_t)(1u << HAL_KEY_FIRE);
+    if (pad.buttons & SCE_CTRL_LEFT) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (pad.buttons & SCE_CTRL_RIGHT) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (pad.buttons & SCE_CTRL_UP) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (pad.buttons & SCE_CTRL_DOWN) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (pad.buttons & SCE_CTRL_CROSS) keys |= (uint16_t)(1u << HAL_KEY_FIRE);
     if (pad.buttons & (SCE_CTRL_CIRCLE | SCE_CTRL_SQUARE))
-        keys |= (uint8_t)(1u << HAL_KEY_ESC);
-    if (pad.buttons & SCE_CTRL_START) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
+        keys |= (uint16_t)(1u << HAL_KEY_ESC);
+    if (pad.buttons & SCE_CTRL_START) keys |= (uint16_t)(1u << HAL_KEY_ENTER);
+    if (pad.buttons & SCE_CTRL_SELECT) keys |= (uint16_t)(1u << HAL_KEY_SELECT);
+    if (pad.buttons & SCE_CTRL_TRIANGLE) keys |= (uint16_t)(1u << HAL_KEY_X);
+    if (pad.buttons & SCE_CTRL_SQUARE) keys |= (uint16_t)(1u << HAL_KEY_Y);
+    if (pad.buttons & SCE_CTRL_LTRIGGER) keys |= (uint16_t)(1u << HAL_KEY_L);
+    if (pad.buttons & SCE_CTRL_RTRIGGER) keys |= (uint16_t)(1u << HAL_KEY_R);
+    if (pad.lx < 64u) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    else if (pad.lx > 192u) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (pad.ly < 64u) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    else if (pad.ly > 192u) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
     return keys;
+}
+
+uint16_t console_input_poll_ex(void) { return vita_input_poll_ex(); }
+
+uint8_t console_input_poll(void)
+{
+    return (uint8_t)vita_input_poll_ex();
 }
 
 void console_hal_poll(void)

@@ -1446,7 +1446,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
                                            'gamecube', 'wii', 'nds', '3ds', 'switch',
                                            'ps2', 'psp', 'xbox', 'android', 'ps3',
                                            'ngage', 'vita', 'vb', 'playdate', 'gw_stm32', 'xbox360',
-                                           'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88', 'loopy', 'coco') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
+                                           'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88', 'loopy', 'coco', 'amiga') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
                 raise ValueError(f'Native {port} sprites must be 16x16: {path}')
             assets.append({'id': ident, 'type': kind, 'image': image(rows), 'advances': None})
         elif kind == 5:
@@ -1920,8 +1920,15 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
                       f'    size_t size = {len(blob)}u;',
                       '    if (size == 0) return 1;',
                       f'    console_disc_graphics = (unsigned char *)malloc({max(1, len(blob))}u);',
+                      '    /* Large Mode 7 packs (e.g. 512x512 floor + sprites > 700 KiB) do not fit in',
+                      '     * Saturn High Work RAM alongside code/BSS; fall back to cached Low Work RAM. */',
+                      '    unsigned char sat_lram = 0;',
+                      '    if (!console_disc_graphics && size <= 0x000F8000u) {',
+                      '        console_disc_graphics = (unsigned char *)0x00200000u;',
+                      '        sat_lram = 1;',
+                      '    }',
                       '    if (!console_disc_graphics) return 0;',
-                      f'    if (macondo_saturn_file_size("ASSETS/GRAPHICS.BIN") < size || !macondo_saturn_read_range("ASSETS/GRAPHICS.BIN", 0, console_disc_graphics, (unsigned)size)) {{ free(console_disc_graphics); console_disc_graphics = NULL; return 0; }}']
+                      f'    if (macondo_saturn_file_size("ASSETS/GRAPHICS.BIN") < size || !macondo_saturn_read_range("ASSETS/GRAPHICS.BIN", 0, console_disc_graphics, (unsigned)size)) {{ if (!sat_lram) free(console_disc_graphics); console_disc_graphics = NULL; return 0; }}']
             lines += graphics_bindings()
             lines += ['    return 1;', '}',
                       '#else',

@@ -1,0 +1,148 @@
+// Mars Lab: Sector 01 - Original 2.5D sci-fi corridor FPS for Macondo Engine
+// Uses integer-only DDA raycasting, depth-sorted sprite occlusion (zbuf[]),
+// 3 enemy archetypes, bonuses, locked security door, exit elevator,
+// calm/pausable ambient music & SFX.
+//
+// Cross-platform virtual buttons (BUTTON_*):
+//   BUTTON_UP / BUTTON_DOWN       Move forward / backward
+//   BUTTON_LEFT / BUTTON_RIGHT    Turn left / right
+//   BUTTON_L / BUTTON_R           Strafe left / right
+//   BUTTON_A                      Fire Plasma Blaster
+//   BUTTON_X / BUTTON_SELECT      Pause / Resume calm ambient music
+//   BUTTON_START                  Start / Restart sector
+
+#include "../../common/platform_caps.maco"
+#include "config/platform_assets.maco"
+#include "config/constants.maco"
+
+// ---------------------------------------------------------------------------
+// Global arrays (total: 256 + 32 + 192 = 480 cells, limit 4096)
+// ---------------------------------------------------------------------------
+int map_grid[256];
+int zbuf[32];
+int ent_x[24];
+int ent_y[24];
+int ent_type[24];
+int ent_hp[24];
+int ent_state[24];
+int ent_cd[24];
+int ent_dist[24];
+int ent_order[24];
+
+// ---------------------------------------------------------------------------
+// Global scalar state (32-bit signed integers in VM)
+// ---------------------------------------------------------------------------
+int game_state = 0;
+int px = 250;
+int py = 250;
+int p_ang = 0;
+int p_hp = 100;
+int p_ammo = 24;
+int p_score = 0;
+int p_gold = 0;
+int p_keys = 0;
+int p_kills = 0;
+
+int bob_phase = 0;
+int bob_y = 0;
+int fire_timer = 0;
+int fire_cd = 0;
+int hurt_flash = 0;
+int pickup_flash = 0;
+int door_msg_timer = 0;
+int music_paused = 0;
+int music_started = 0;
+int tick = 0;
+
+// Shared scratch registers (stays well within Macondo's 64-variable limit)
+int i = 0;
+int j = 0;
+int col = 0;
+int dx = 0;
+int dy = 0;
+int sx = 0;
+int sy = 0;
+int tx = 0;
+int ty = 0;
+int nx = 0;
+int ny = 0;
+int ddx = 0;
+int ddy = 0;
+int sdx = 0;
+int sdy = 0;
+int t1 = 0;
+int t2 = 0;
+int t3 = 0;
+int t4 = 0;
+int t5 = 0;
+int t6 = 0;
+int t7 = 0;
+int t8 = 0;
+
+string msg_hud = "";
+string msg_status = "";
+
+// ---------------------------------------------------------------------------
+// Ordered modules: all FUNCTION blocks must precede ENTITY blocks.
+// ---------------------------------------------------------------------------
+#include "data/level_data.maco"
+#include "gameplay/01_player.maco"
+#include "gameplay/02_entities_ai.maco"
+#include "gameplay/03_raycaster.maco"
+#include "gameplay/04_hud_and_screens.maco"
+
+// ---------------------------------------------------------------------------
+// Main Game Controller Entity
+// ---------------------------------------------------------------------------
+ENTITY GameController {
+    ON_CREATE {
+        call(build_level);
+        call(spawn_level_entities);
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_VITA
+        set_hdma_effect(5, 0, 256);
+#endif
+        game_state = STATE_TITLE;
+        play_music(MUSIC_AMBIENT);
+        music_started = 1;
+        music_paused = 0;
+    }
+
+    ON_UPDATE {
+        tick += 1;
+        call(update_player_timers);
+        call(handle_music_toggle);
+
+        if (game_state == STATE_TITLE) {
+            p_ang = (sin(tick * 2) * 18) / 1000;
+            call(render_walls);
+            call(render_sprites);
+            call(render_title);
+            if (key_pressed(BUTTON_START)) {
+                call(reset_game);
+            }
+            return;
+        }
+
+        if (game_state != STATE_PLAY) {
+            call(render_walls);
+            call(render_sprites);
+            call(render_end_screen);
+            if (key_pressed(BUTTON_START)) {
+                call(reset_game);
+            }
+            return;
+        }
+
+        call(update_player_input);
+        call(update_entities);
+        call(render_walls);
+        call(render_sprites);
+        call(render_hud);
+    }
+}
+
+WORLD {
+    set_mode(320, 240);
+    draw_background(BG_CORRIDOR);
+    spawn(GameController, 160, 120);
+}

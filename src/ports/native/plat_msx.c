@@ -543,4 +543,14 @@ uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (pressed & (1 << key))
 #endif
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+#ifdef MACO_MSX2
+/* Hardware capability hook (MSX2 V9938 R#26 horizontal / R#23 vertical scroll). */
+void maco_msx2_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    (void)layer;
+    vdp_cmd = (uint8_t)((uint16_t)sx >> 3);
+    vdp_cmd = (uint8_t)(0x80u | 26u);
+    vdp_cmd = (uint8_t)(sy & 0xFFu);
+    vdp_cmd = (uint8_t)(0x80u | 23u);
+}
+#endif
 void main(void) { maco_run(); }

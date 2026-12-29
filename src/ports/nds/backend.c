@@ -45,6 +45,71 @@ u32 __stacksize__ = 0x8000;
 static uint16_t* staging;
 static uint16_t* screen;
 static unsigned frame_count;
+#define NDS_HW_SPR_CAP 16
+static u16* nds_spr_gfx[NDS_HW_SPR_CAP];
+static uint8_t nds_hw_spr_count;
+static uint8_t nds_oam_ready;
+
+void console_hw_begin_sprites(void) {
+    nds_hw_spr_count = 0;
+}
+int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
+                           uint8_t flip, int16_t sx, int16_t sy, int16_t angle,
+                           uint8_t alpha, uint8_t blend_mode) {
+    (void)blend_mode;
+    if (!nds_oam_ready || !image || !image->pixels) return 0;
+    if (image->width == 0 || image->height == 0 ||
+        image->width > 32 || image->height > 32) return 0;
+    if (nds_hw_spr_count >= NDS_HW_SPR_CAP) return 0;
+    if (!alpha) return 1;
+    uint8_t idx = nds_hw_spr_count++;
+    u16 *dst = nds_spr_gfx[idx];
+    if (!dst) return 0;
+    const uint16_t *src = (const uint16_t *)image->pixels;
+    /* Copy into 32x32 A1B5G5R5 BMP OAM slot (bit15=1 opaque, 0=transparent). */
+    for (unsigned y = 0; y < 32u; y++) {
+        u16 *drow = dst + y * 32u;
+        if (y < image->height) {
+            const uint16_t *srow = src + y * image->width;
+            for (unsigned x = 0; x < image->width; x++) {
+                uint16_t c = srow[x];
+                drow[x] = c ? (u16)(0x8000u | (c & 0x7FFFu)) : 0u;
+            }
+            for (unsigned x = image->width; x < 32u; x++) drow[x] = 0u;
+        } else {
+            memset(drow, 0, 32u * sizeof(u16));
+        }
+    }
+    /* Map 320x240 game coords -> 256x192 LCD (4:5 scale matching BG3 matrix). */
+    int ox = ((int)cx * 4) / 5 - 16;
+    int oy = ((int)cy * 4) / 5 - 16;
+    int oam_alpha = ((int)alpha * 15 + 127) / 255;
+    if (oam_alpha < 1) oam_alpha = 1;
+    if (sx <= 0) sx = 100;
+    if (sy <= 0) sy = 100;
+    bool use_affine = (angle != 0 || sx != 100 || sy != 100);
+    if (use_affine) {
+        int brads = (angle * 32768) / 360;
+        int inv_sx = (256 * 125) / sx; /* include 1.25x (4:5) display scale */
+        int inv_sy = (256 * 125) / sy;
+        oamRotateScale(&oamMain, idx, brads, inv_sx, inv_sy);
+        oamSet(&oamMain, idx, ox - 16, oy - 16, 0, oam_alpha,
+               SpriteSize_32x32, SpriteColorFormat_Bmp, dst,
+               idx, true, false, false, false, false);
+    } else {
+        /* Normal (non-affine) BMP OAM sprite: exact H/V flip in hardware. */
+        oamSet(&oamMain, idx, ox, oy, 0, oam_alpha,
+               SpriteSize_32x32, SpriteColorFormat_Bmp, dst,
+               -1, false, false, (flip & 1u) != 0, (flip & 2u) != 0, false);
+    }
+    return 1;
+}
+void console_hw_end_sprites(void) {
+    if (!nds_oam_ready) return;
+    for (int i = nds_hw_spr_count; i < NDS_HW_SPR_CAP; i++) {
+        oamSetHidden(&oamMain, i, true);
+    }
+}
 
 void maco_nds_early_init(void) {
     /* libnds systemStartup() enables the VBlank IRQ, but calico's IRQ vector
@@ -145,7 +210,7 @@ void console_audio_platform_pump(void) {
 }
 
 void console_video_init(void) {
-    videoSetMode(MODE_5_2D);
+    videoSetMode(MODE_5_2D | DISPLAY_SPR_ACTIVE);
     /* The game uses the main (top) screen; keep the sub screen black instead
      * of leaving its default white backdrop visible. */
     videoSetModeSub(MODE_0_2D);
@@ -153,6 +218,13 @@ void console_video_init(void) {
     BG_PALETTE_SUB[0] = 0;
     vramSetBankA(VRAM_A_MAIN_BG_0x06000000);
     vramSetBankB(VRAM_B_MAIN_BG_0x06020000);
+    vramSetBankE(VRAM_E_MAIN_SPRITE);
+    oamInit(&oamMain, SpriteMapping_Bmp_1D_128, false);
+    for (unsigned i = 0; i < NDS_HW_SPR_CAP; i++) {
+        nds_spr_gfx[i] = oamAllocateGfx(&oamMain, SpriteSize_32x32, SpriteColorFormat_Bmp);
+        oamSetHidden(&oamMain, (int)i, true);
+    }
+    nds_oam_ready = 1u;
     (void)bgInit(3, BgType_Bmp16, BgSize_B16_512x256, 0, 0);
     /* Hardware scales the 320x240 staging area down to the 256x192 LCD using
      * the BG affine matrix (320/256 = 240/192 = 1.25 = 0x140 in 24.8). */
@@ -305,11 +377,12 @@ void console_video_present(void) {
      * avoids running two frames inside one vertical blank. */
     while (REG_VCOUNT >= 192) {}
     while (REG_VCOUNT < 192) {}
+    if (nds_oam_ready) oamUpdate(&oamMain);
     frame_count++;
 }
 
-uint8_t console_input_poll(void) {
-    uint8_t keys = 0;
+uint16_t console_input_poll_ex(void) {
+    uint16_t keys = 0;
     uint32_t buttons;
     scanKeys();
     buttons = keysHeld();
@@ -322,8 +395,20 @@ uint8_t console_input_poll(void) {
     /* A also confirms, so the usual action button starts the game from the
      * "PRESS START" title screen. */
     if (buttons & (KEY_A | KEY_START)) keys |= 1u << HAL_KEY_ENTER;
+    if (buttons & KEY_SELECT) keys |= 1u << HAL_KEY_SELECT;
+    if (buttons & KEY_X) keys |= 1u << HAL_KEY_X;
+    if (buttons & KEY_Y) keys |= 1u << HAL_KEY_Y;
+    if (buttons & KEY_L) keys |= 1u << HAL_KEY_L;
+    if (buttons & KEY_R) keys |= 1u << HAL_KEY_R;
+    if (buttons & KEY_TOUCH) {
+        touchPosition touch;
+        touchRead(&touch);
+        if (touch.px || touch.py) keys |= 1u << HAL_KEY_FIRE;
+    }
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

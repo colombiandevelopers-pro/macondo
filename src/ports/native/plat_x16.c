@@ -527,4 +527,21 @@ void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 #pragma static-locals(pop)
 #endif
 
+/* Hardware capability hook (Commander X16 VERA Layer 0/1 12-bit hardware scroll). */
+void maco_x16_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    uint16_t x = (uint16_t)sx & 0x0FFFu;
+    uint16_t y = (uint16_t)sy & 0x0FFFu;
+    if (layer == 0u) {
+        (*(volatile uint8_t *)0x9F30u) = (uint8_t)(x & 0xFFu);
+        (*(volatile uint8_t *)0x9F31u) = (uint8_t)(x >> 8);
+        (*(volatile uint8_t *)0x9F32u) = (uint8_t)(y & 0xFFu);
+        (*(volatile uint8_t *)0x9F33u) = (uint8_t)(y >> 8);
+    } else if (layer == 1u) {
+        (*(volatile uint8_t *)0x9F37u) = (uint8_t)(x & 0xFFu);
+        (*(volatile uint8_t *)0x9F38u) = (uint8_t)(x >> 8);
+        (*(volatile uint8_t *)0x9F39u) = (uint8_t)(y & 0xFFu);
+        (*(volatile uint8_t *)0x9F3Au) = (uint8_t)(y >> 8);
+    }
+}
+
 void main(void) { maco_run(); }

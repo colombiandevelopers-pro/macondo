@@ -47,6 +47,10 @@ static uint16_t music_pos, music_left, sfx_pos, sfx_left;
 static int16_t music_handle, sfx_handle;
 static uint16_t generation;
 static bool ready;
+static uint8_t voice_lg[2] = { 255, 255 }, voice_rg[2] = { 255, 255 };
+static uint8_t pip_reverb;
+static int16_t pip_rev_l[1024], pip_rev_r[1024];
+static unsigned pip_rev_pos;
 
 static void put_le16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static void put_le32(uint8_t *p, uint32_t v) {
@@ -56,14 +60,26 @@ static void put_le32(uint8_t *p, uint32_t v) {
 static void synth(unsigned seg) {
     int16_t *out = ring[seg];
     for (unsigned i = 0; i < SEG_FRAMES; i++) {
-        int32_t s = 0;
+        int32_t sl = 0, sr = 0;
         for (unsigned v = 0; v < 2; v++) {
             if (!step[v]) continue;
             phase[v] += step[v];
-            s += (phase[v] & 0x80000000u) ? -level[v] : level[v];
+            int32_t s = (phase[v] & 0x80000000u) ? -level[v] : level[v];
+            sl += (s * voice_lg[v]) >> 8;
+            sr += (s * voice_rg[v]) >> 8;
         }
-        out[2 * i] = (int16_t)s;                 /* big-endian samples, left */
-        out[2 * i + 1] = (int16_t)s;             /* right */
+        if (pip_reverb) {
+            int32_t dl = pip_rev_l[pip_rev_pos], dr = pip_rev_r[pip_rev_pos];
+            sl += (dl * pip_reverb) >> 8;
+            sr += (dr * pip_reverb) >> 8;
+            if (sl > 32767) sl = 32767; else if (sl < -32768) sl = -32768;
+            if (sr > 32767) sr = 32767; else if (sr < -32768) sr = -32768;
+            pip_rev_l[pip_rev_pos] = (int16_t)((sl + (dl >> 1)) >> 1);
+            pip_rev_r[pip_rev_pos] = (int16_t)((sr + (dr >> 1)) >> 1);
+            pip_rev_pos = (pip_rev_pos + 1u) & 1023u;
+        }
+        out[2 * i] = (int16_t)sl;                 /* big-endian samples, left */
+        out[2 * i + 1] = (int16_t)sr;             /* right */
     }
 #ifdef MACONDO_HAS_VIDEO
     macondo_video_audio_mix(out, SEG_FRAMES, SAMPLE_RATE);
@@ -233,3 +249,21 @@ void hal_stop_sound_handle(int16_t handle) { if (handle && sfx_handle == handle)
 void hal_pause_sound_handle(int16_t handle) { (void)handle; }
 void hal_stop_music_handle(int16_t handle) { if (handle && music_handle == handle) stop_music_channel(); }
 void hal_pause_music_handle(int16_t handle) { (void)handle; }
+
+void console_audio_set_pan(int16_t handle, int16_t pan) {
+    uint8_t lg = 255, rg = 255;
+    if (pan < -100) pan = -100;
+    else if (pan > 100) pan = 100;
+    if (pan < 0) rg = (uint8_t)((255 * (100 + pan)) / 100);
+    else if (pan > 0) lg = (uint8_t)((255 * (100 - pan)) / 100);
+    if (!handle || handle == music_handle) { voice_lg[0] = lg; voice_rg[0] = rg; }
+    if (!handle || handle == sfx_handle)   { voice_lg[1] = lg; voice_rg[1] = rg; }
+}
+
+void hal_set_audio_pan(int16_t handle, int16_t pan) { console_audio_set_pan(handle, pan); }
+
+void console_audio_set_reverb(uint8_t depth) {
+    pip_reverb = depth > 200u ? 200u : depth;
+}
+
+void hal_set_reverb(uint8_t depth) { console_audio_set_reverb(depth); }

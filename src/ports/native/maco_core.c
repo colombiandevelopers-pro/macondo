@@ -268,8 +268,8 @@ static void maco_str_append_int(char* destination, int* used, int16_t value) {
         }
     }
     digits[count++] = (char)('0' + magnitude);
-    while (count && *used < MACO_STRING_MAX - 1)
-        destination[(*used)++] = digits[--count];
+    for (i = 0; i < count && *used < MACO_STRING_MAX - 1; i++)
+        destination[(*used)++] = digits[i];
     destination[*used] = '\0';
 }
 
@@ -1218,7 +1218,9 @@ void maco_native_start(void) {
 #if MACO_ENABLE_RANDOM && (defined(MACONDO_NATIVE_COCO) || defined(MACONDO_NATIVE_POKEMINI) || defined(MACONDO_NATIVE_TI99))
     random_state = 0x79F5u;
 #endif
+#ifndef MACO_NO_INIT_VARS
     maco_init_vars();
+#endif
     plat_init();
     for (i = 0; i < maco_asset_count; ++i)
         if (maco_res[i]) maco_load_resource(i);
@@ -1259,7 +1261,9 @@ void maco_run(void) {
 #if MACO_ENABLE_RANDOM && (defined(MACONDO_NATIVE_COCO) || defined(MACONDO_NATIVE_POKEMINI) || defined(MACONDO_NATIVE_TI99))
     random_state = 0x79F5u;
 #endif
+#ifndef MACO_NO_INIT_VARS
     maco_init_vars();
+#endif
     plat_init();
     for (i = 0; i < maco_asset_count; ++i)
         if (maco_res[i]) maco_load_resource(i);

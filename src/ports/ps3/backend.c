@@ -467,49 +467,48 @@ void console_video_present(void)
     frame_clock++;
 }
 
-uint8_t console_input_poll(void)
+uint16_t console_input_poll_player(uint8_t player)
 {
-    static padData held;
-    static u32 port;
-    static bool port_ready;
+    static padData held[4];
     padData fresh;
-    uint8_t keys = 0;
-    if (!pad_ready)
+    uint16_t keys = 0;
+    if (!pad_ready || player >= 4u)
         return 0;
-    if (!port_ready) {
-        padInfo info;
-        u32 i;
-        memset(&info, 0, sizeof(info));
-        if (ioPadGetInfo(&info) == 0) {
-            for (i = 0; i < MAX_PADS; ++i) {
-                if (info.status[i]) {
-                    port = i;
-                    break;
-                }
-            }
-        }
-        port_ready = true;
-    }
     memset(&fresh, 0, sizeof(fresh));
-    if (ioPadGetData(port, &fresh) == 0) {
+    if (ioPadGetData(player, &fresh) == 0) {
         /* PS3 ioPadGetData only fills padData when an input changed
            (len != 0); otherwise it zero-fills the structure. Keep the
            last changed state so held buttons stay down. */
         if (fresh.len != 0)
-            held = fresh;
+            held[player] = fresh;
     } else {
-        memset(&held, 0, sizeof(held));
+        memset(&held[player], 0, sizeof(held[player]));
     }
-    if (held.BTN_LEFT) keys |= (uint8_t)(1u << HAL_KEY_LEFT);
-    if (held.BTN_RIGHT) keys |= (uint8_t)(1u << HAL_KEY_RIGHT);
-    if (held.BTN_UP) keys |= (uint8_t)(1u << HAL_KEY_UP);
-    if (held.BTN_DOWN) keys |= (uint8_t)(1u << HAL_KEY_DOWN);
-    if (held.BTN_CROSS) keys |= (uint8_t)(1u << HAL_KEY_FIRE);
-    if (held.BTN_CIRCLE || held.BTN_SQUARE) keys |= (uint8_t)(1u << HAL_KEY_ESC);
-    if (held.BTN_START) keys |= (uint8_t)(1u << HAL_KEY_ENTER);
-    if (held.BTN_SELECT || held.BTN_TRIANGLE) keys |= (uint8_t)(1u << HAL_KEY_SELECT);
+    const padData *h = &held[player];
+    if (h->BTN_LEFT) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+    if (h->BTN_RIGHT) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+    if (h->BTN_UP) keys |= (uint16_t)(1u << HAL_KEY_UP);
+    if (h->BTN_DOWN) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    if (h->BTN_CROSS) keys |= (uint16_t)(1u << HAL_KEY_FIRE);
+    if (h->BTN_CIRCLE || h->BTN_SQUARE) keys |= (uint16_t)(1u << HAL_KEY_ESC);
+    if (h->BTN_START) keys |= (uint16_t)(1u << HAL_KEY_ENTER);
+    if (h->BTN_SELECT || h->BTN_TRIANGLE) keys |= (uint16_t)(1u << HAL_KEY_SELECT);
+    if (h->BTN_TRIANGLE) keys |= (uint16_t)(1u << HAL_KEY_X);
+    if (h->BTN_SQUARE) keys |= (uint16_t)(1u << HAL_KEY_Y);
+    if (h->BTN_L1) keys |= (uint16_t)(1u << HAL_KEY_L);
+    if (h->BTN_R1) keys |= (uint16_t)(1u << HAL_KEY_R);
+    if (h->len != 0) {
+        if (h->ANA_L_H < 64u) keys |= (uint16_t)(1u << HAL_KEY_LEFT);
+        else if (h->ANA_L_H > 192u) keys |= (uint16_t)(1u << HAL_KEY_RIGHT);
+        if (h->ANA_L_V < 64u) keys |= (uint16_t)(1u << HAL_KEY_UP);
+        else if (h->ANA_L_V > 192u) keys |= (uint16_t)(1u << HAL_KEY_DOWN);
+    }
     return keys;
 }
+
+uint16_t console_input_poll_ex(void) { return console_input_poll_player(0); }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void)
 {

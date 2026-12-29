@@ -26,11 +26,37 @@ static int16_t music_index = -1, sfx_index = -1;
 static uint16_t music_pos, music_left, sfx_pos, sfx_left;
 static int16_t music_handle, sfx_handle;
 static uint16_t generation;
+static int16_t voice_pan[2]; /* -100 (left) .. 0 (center) .. +100 (right) */
 static bool ready;
 
 static void chip_write(uint8_t reg, uint8_t value) {
     SNDIO8(0x420) = reg;
     SNDIO8(0x422) = value;
+}
+
+static uint8_t pan_to_lr(int16_t pan, uint8_t base_vol) {
+    uint32_t l = base_vol, r = base_vol;
+    if (pan < 0) {
+        int32_t p = -pan > 100 ? 100 : -pan;
+        r = ((uint32_t)base_vol * (uint32_t)(100 - p)) / 100u;
+    } else if (pan > 0) {
+        int32_t p = pan > 100 ? 100 : pan;
+        l = ((uint32_t)base_vol * (uint32_t)(100 - p)) / 100u;
+    }
+    return (uint8_t)(((l & 0x0Fu) << 4) | (r & 0x0Fu));
+}
+
+void console_audio_set_pan(int16_t handle, int16_t pan) {
+    if (pan < -100) pan = -100;
+    else if (pan > 100) pan = 100;
+    if (!handle || handle == music_handle) {
+        voice_pan[MUSIC_VOICE] = pan;
+        if (ready) chip_write((uint8_t)(0xE0u + MUSIC_VOICE), pan_to_lr(pan, 0x0Bu));
+    }
+    if (!handle || handle == sfx_handle) {
+        voice_pan[SFX_VOICE] = pan;
+        if (ready) chip_write((uint8_t)(0xE0u + SFX_VOICE), pan_to_lr(pan, 0x0Eu));
+    }
 }
 
 static void voice_off(unsigned voice) { chip_write(0x17, (uint8_t)voice); }
@@ -58,7 +84,7 @@ bool console_audio_platform_init(void) {
         chip_write((uint8_t)(0x60u + voice), (uint8_t)((WAVE_ADDR >> 6) >> 8));
         chip_write((uint8_t)(0x70u + voice), (uint8_t)((WAVE_ADDR >> 6) & 0xFFu));
         chip_write((uint8_t)(0x90u + voice), 0x00);
-        chip_write((uint8_t)(0xE0u + voice), voice == MUSIC_VOICE ? 0xBB : 0xEE);
+        chip_write((uint8_t)(0xE0u + voice), pan_to_lr(voice_pan[voice], voice == MUSIC_VOICE ? 0x0Bu : 0x0Eu));
     }
     for (unsigned i = 0; i < sizeof(loaded); i++) loaded[i] = 0;
     music_index = sfx_index = -1;

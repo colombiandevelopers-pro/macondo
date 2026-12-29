@@ -393,8 +393,53 @@ void plat_clear_scene(void) {}
 uint8_t maco_key_down(uint8_t key) { return key < 7 && (maco_keys & (1u << key)) != 0; }
 uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (maco_pressed & (1u << key)) != 0; }
 #endif
-void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
-void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+/* ATmega32u4 internal EEPROM save slots (starts at 0x0100 to avoid Arduboy system bytes). */
+#define ARD_EE_BASE 0x0100u
+static uint8_t ard_ee_read(uint16_t addr) {
+    while (EECR & _BV(EEPE)) {}
+    EEAR = addr;
+    EECR |= _BV(EERE);
+    return EEDR;
+}
+static void ard_ee_write(uint16_t addr, uint8_t val) {
+    uint8_t sreg;
+    while (EECR & _BV(EEPE)) {}
+    if (ard_ee_read(addr) == val) return;
+    sreg = SREG;
+    __asm__ __volatile__("cli" ::: "memory");
+    EEAR = addr;
+    EEDR = val;
+    EECR |= _BV(EEMPE);
+    EECR |= _BV(EEPE);
+    SREG = sreg;
+}
+void maco_save_var(uint8_t id, int16_t *value) {
+    uint16_t base;
+    if (!value || id >= 32u) return;
+    if (ard_ee_read(ARD_EE_BASE) != 'M' || ard_ee_read(ARD_EE_BASE + 1u) != 'C' ||
+        ard_ee_read(ARD_EE_BASE + 2u) != 0x32u || ard_ee_read(ARD_EE_BASE + 3u) != 0xA5u) {
+        uint8_t i;
+        ard_ee_write(ARD_EE_BASE, 'M');
+        ard_ee_write(ARD_EE_BASE + 1u, 'C');
+        ard_ee_write(ARD_EE_BASE + 2u, 0x32u);
+        ard_ee_write(ARD_EE_BASE + 3u, 0xA5u);
+        for (i = 0; i < 32u; i++) ard_ee_write(ARD_EE_BASE + 4u + i * 3u + 2u, 0);
+    }
+    base = ARD_EE_BASE + 4u + (uint16_t)id * 3u;
+    ard_ee_write(base, (uint8_t)((uint16_t)*value & 0xFFu));
+    ard_ee_write(base + 1u, (uint8_t)((uint16_t)*value >> 8));
+    ard_ee_write(base + 2u, 0xA5u);
+}
+void maco_restore_var(uint8_t id, int16_t *value) {
+    uint16_t base;
+    if (!value || id >= 32u) return;
+    if (ard_ee_read(ARD_EE_BASE) != 'M' || ard_ee_read(ARD_EE_BASE + 1u) != 'C' ||
+        ard_ee_read(ARD_EE_BASE + 2u) != 0x32u || ard_ee_read(ARD_EE_BASE + 3u) != 0xA5u) return;
+    base = ARD_EE_BASE + 4u + (uint16_t)id * 3u;
+    if (ard_ee_read(base + 2u) == 0xA5u) {
+        *value = (int16_t)((uint16_t)ard_ee_read(base) | ((uint16_t)ard_ee_read(base + 1u) << 8));
+    }
+}
 
 int main(void) {
     maco_run();

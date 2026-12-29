@@ -38,6 +38,7 @@ static uint8_t compact_tile(uint8_t level, int16_t wc, uint8_t row) {
     return maco_meta_tile[(meta << 2) | ((wr & 1) << 1) | (uint8_t)(wc & 1)];
 }
 uint8_t maco_keys, maco_pressed;
+static uint16_t ws_keys16, ws_pressed16;
 static uint8_t loaded_level = 255;
 static int16_t loaded_col = -1;
 static uint8_t fade_level, fade_target, fade_delay, fade_count;
@@ -412,14 +413,23 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (pad & WS_KEY_B) next |= 32;
         if (pad & WS_KEY_START) next |= 64;
         maco_pressed = next & (uint8_t)~maco_keys; maco_keys = next;
+        {
+            uint16_t n16 = next;
+            if (pad & WS_KEY_Y1) n16 |= 1u << 8;  /* Y1 -> X */
+            if (pad & WS_KEY_Y2) n16 |= 1u << 9;  /* Y2 -> Y */
+            if (pad & WS_KEY_Y3) n16 |= 1u << 10; /* Y3 -> L */
+            if (pad & WS_KEY_Y4) n16 |= 1u << 11; /* Y4 -> R */
+            ws_pressed16 = (uint16_t)(n16 & (uint16_t)~ws_keys16);
+            ws_keys16 = n16;
+        }
     }
 }
 
 void plat_clear_scene(void) { loaded_level = 254; }
 
 #ifndef MACO_DIRECT_KEYS
-uint8_t maco_key_down(uint8_t key) { return key < 7 && (maco_keys & (1u << key)) != 0; }
-uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (maco_pressed & (1u << key)) != 0; }
+uint8_t maco_key_down(uint8_t key) { return key < 12 && (ws_keys16 & (1u << key)) != 0; }
+uint8_t maco_key_pressed(uint8_t key) { return key < 12 && (ws_pressed16 & (1u << key)) != 0; }
 #endif
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }

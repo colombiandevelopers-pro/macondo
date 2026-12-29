@@ -89,27 +89,33 @@ void console_video_present(void) {
     while (vblanks == last_frame) { __asm__ volatile("nop"); }
     last_frame = vblanks;
 }
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
 #ifdef MACONDO_NATIVE_AOT
     /* The AOT runtime owns VBlank and polls the ports directly. BIOS input
        processing also writes display RAM, which must not race our map strips. */
-    uint8_t b = (uint8_t)~REG8(0x300000), keys = 0;
+    uint8_t b = (uint8_t)~REG8(0x300000);
 #else
-    uint8_t b = REG8(0x10fd96), keys = 0;
+    uint8_t b = REG8(0x10fd96);
 #endif
+    uint16_t keys = 0;
     if (b & 4) keys |= 1u << HAL_KEY_LEFT;
     if (b & 8) keys |= 1u << HAL_KEY_RIGHT;
     if (b & 1) keys |= 1u << HAL_KEY_UP;
     if (b & 2) keys |= 1u << HAL_KEY_DOWN;
     if (b & 16) keys |= 1u << HAL_KEY_FIRE;
     if (b & 32) keys |= 1u << HAL_KEY_ESC;
+    if (b & 64) keys |= 1u << HAL_KEY_X;   /* Neo Geo C button */
+    if (b & 128) keys |= 1u << HAL_KEY_Y;  /* Neo Geo D button */
 #ifdef MACONDO_NATIVE_AOT
     if (~REG8(0x380000) & 1) keys |= 1u << HAL_KEY_ENTER;
+    if (~REG8(0x380000) & 2) keys |= 1u << HAL_KEY_SELECT;
 #else
     if (REG8(0x10fdac) & 1) keys |= 1u << HAL_KEY_ENTER;
+    if (REG8(0x10fdac) & 2) keys |= 1u << HAL_KEY_SELECT;
 #endif
     return keys;
 }
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 void console_video_image(const ConsoleImage* image, uint16_t sx, uint16_t sy,
                          uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip) {
     if (!image || !width || !height || x >= 320 || y >= 240 || x+(int)width <= 0 || y+(int)height <= 0 ||

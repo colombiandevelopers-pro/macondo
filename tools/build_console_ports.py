@@ -243,7 +243,8 @@ def build_n64(config, project, output, run):
     objects = []
     for name in source_names(project):
         obj = project / (name + '.o')
-        run([compiler, *flags, '-c', project / 'src' / (name + '.c'), '-o', obj], project)
+        src_flags = [*flags, '-O3'] if name in ('raster', 'backend', 'game', 'core') else flags
+        run([compiler, *src_flags, '-c', project / 'src' / (name + '.c'), '-o', obj], project)
         objects.append(obj)
     if 'game' in source_names(project):
         for name, source in [('compat-startup', config.root / 'src/ports/n64/compat_startup.S'),

@@ -41,7 +41,9 @@
 #define MAX_MUSIC    32
 #define MAX_PACKED_RESOURCES 256
 
-/* Cross-platform virtual keys */
+/* Cross-platform virtual keys.
+   Players 1..4 share the same 12-button layout with stride HAL_KEY_PLAYER_STRIDE:
+   P1 = 0..11, P2 = 12..23, P3 = 24..35, P4 = 36..47. */
 typedef enum {
     HAL_KEY_LEFT = 0,
     HAL_KEY_RIGHT,
@@ -57,6 +59,10 @@ typedef enum {
     HAL_KEY_R,
     HAL_KEY_COUNT
 } HalKey;
+
+#define HAL_KEY_PLAYER_STRIDE HAL_KEY_COUNT
+#define HAL_KEY_MAX_PLAYERS   4
+#define HAL_KEY_TOTAL         (HAL_KEY_PLAYER_STRIDE * HAL_KEY_MAX_PLAYERS)
 
 /* Video and audio initialization and shutdown */
 void hal_init(int16_t width, int16_t height, const char* title);

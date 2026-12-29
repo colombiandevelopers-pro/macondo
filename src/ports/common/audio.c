@@ -12,23 +12,35 @@ typedef struct {
     const ConsolePcm* volatile sample;
     volatile uint32_t position, fraction;
     volatile int16_t handle;
+    volatile int8_t pan; /* -100 left .. 0 center .. +100 right */
     volatile bool active, paused;
 } Voice;
 static Voice voices[VOICES];
 static uint8_t loaded[CONSOLE_PCM_COUNT+1];
 static uint16_t generation;
 static bool ready;
+static volatile uint8_t reverb_depth;
+#define CONSOLE_REVERB_FRAMES 2048
+#if !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_COCO)
+static int16_t reverb_ring[CONSOLE_REVERB_FRAMES * 2];
+static uint16_t reverb_pos;
+#endif
 static int find(uint16_t id, uint8_t type) {
     for (unsigned i = 0; i != CONSOLE_PCM_COUNT; i++)
         if (console_pcm[i].id == id && console_pcm[i].type == type) return (int)i;
     return -1;
 }
 void console_audio_initialize(void) {
-    for (unsigned i = 0; i < VOICES; i++) voices[i].active = false;
+    for (unsigned i = 0; i < VOICES; i++) { voices[i].active = false; voices[i].pan = 0; }
     for (unsigned i = 0; i < sizeof(loaded); i++) loaded[i] = 0;
     generation = 0;
+    reverb_depth = 0;
+#if !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_COCO)
+    for (unsigned i = 0; i < CONSOLE_REVERB_FRAMES * 2; i++) reverb_ring[i] = 0;
+    reverb_pos = 0;
+#endif
 #if MACONDO_TARGET_PORT == 7 || defined(MACONDO_DISC_EXTERNAL_ASSETS)
-#ifdef MACONDO_NATIVE_NGAGE
+#if defined(MACONDO_NATIVE_NGAGE) || defined(MACONDO_NATIVE_SATURN)
     if (!console_disc_audio_init()) {
         ready = false;
         return;
@@ -93,6 +105,7 @@ static int16_t play(uint16_t id, uint8_t type) {
     voice->handle = generation;
     voice->sample = &console_pcm[index];
     voice->position = voice->fraction = 0;
+    voice->pan = 0;
     voice->paused = false; voice->active = true;
     return voice->handle;
 }
@@ -100,19 +113,26 @@ void console_audio_mix(int16_t* stereo, unsigned frames, unsigned rate) {
     uint32_t steps[VOICES];
     uint32_t positions[VOICES], fractions[VOICES], counts[VOICES];
     const int16_t* pcm[VOICES];
+    uint16_t gain_l[VOICES], gain_r[VOICES];
     bool loop[VOICES];
     Voice* active[VOICES];
     unsigned count = 0;
+    uint8_t rdepth = reverb_depth;
     /* Snapshot volatile voice fields once per mixing block so the inner loop
        runs in registers without per-sample volatile reloads or divisions. */
     if (rate) for (unsigned i = 0; i < VOICES; i++) if (voices[i].active && !voices[i].paused) {
         const ConsolePcm* sample = voices[i].sample;
         if (!sample || !sample->count) continue;
+        int16_t p = voices[i].pan;
+        if (p < -100) p = -100;
+        if (p > 100) p = 100;
         active[count] = &voices[i];
         positions[count] = voices[i].position;
         fractions[count] = voices[i].fraction;
         counts[count] = sample->count;
         pcm[count] = sample->samples;
+        gain_l[count] = (uint16_t)((100 - p) * 128 / 100);
+        gain_r[count] = (uint16_t)((100 + p) * 128 / 100);
         loop[count] = (sample->type == ASSET_MUSIC);
         steps[count] = (sample->rate << 16) / rate;
         count++;
@@ -125,21 +145,42 @@ void console_audio_mix(int16_t* stereo, unsigned frames, unsigned rate) {
         return;
     }
     for (unsigned frame = 0; frame < frames; frame++) {
-        int32_t mixed = 0;
+        int32_t mix_l = 0, mix_r = 0;
         for (unsigned i = 0; i < count; i++) {
             uint32_t pos = positions[i];
             if (pos >= counts[i]) {
                 if (!loop[i]) continue;
                 while (pos >= counts[i]) pos -= counts[i];
             }
-            mixed += pcm[i][pos] >> 1;
+            int32_t s = pcm[i][pos] >> 1;
+            mix_l += (s * (int32_t)gain_l[i]) >> 7;
+            mix_r += (s * (int32_t)gain_r[i]) >> 7;
             uint32_t frac = fractions[i] + steps[i];
             positions[i] = pos + (frac >> 16);
             fractions[i] = frac & 65535u;
         }
-        if (mixed > 32767) mixed = 32767;
-        if (mixed < -32768) mixed = -32768;
-        stereo[frame * 2] = stereo[frame * 2 + 1] = (int16_t)mixed;
+#if !defined(MACONDO_NATIVE_TI99) && !defined(MACONDO_NATIVE_POKEMINI) && !defined(MACONDO_NATIVE_ASTROCADE) && !defined(MACONDO_NATIVE_COCO)
+        if (rdepth) {
+            unsigned idx = (unsigned)reverb_pos * 2u;
+            int32_t dl = reverb_ring[idx];
+            int32_t dr = reverb_ring[idx + 1u];
+            int32_t wl = mix_l + ((dl * (int32_t)rdepth) >> 9);
+            int32_t wr = mix_r + ((dr * (int32_t)rdepth) >> 9);
+            int32_t fl = mix_l + ((dl * 96) >> 8);
+            int32_t fr = mix_r + ((dr * 96) >> 8);
+            if (fl > 32767) fl = 32767; else if (fl < -32768) fl = -32768;
+            if (fr > 32767) fr = 32767; else if (fr < -32768) fr = -32768;
+            reverb_ring[idx] = (int16_t)fl;
+            reverb_ring[idx + 1u] = (int16_t)fr;
+            if (++reverb_pos >= CONSOLE_REVERB_FRAMES) reverb_pos = 0;
+            mix_l = wl;
+            mix_r = wr;
+        }
+#endif
+        if (mix_l > 32767) mix_l = 32767; else if (mix_l < -32768) mix_l = -32768;
+        if (mix_r > 32767) mix_r = 32767; else if (mix_r < -32768) mix_r = -32768;
+        stereo[frame * 2] = (int16_t)mix_l;
+        stereo[frame * 2 + 1] = (int16_t)mix_r;
     }
 #ifdef MACONDO_HAS_VIDEO
     macondo_video_audio_mix(stereo, frames, rate);
@@ -185,3 +226,17 @@ void hal_stop_sound_handle(int16_t h) { control(h, ASSET_SOUND, false); }
 void hal_pause_sound_handle(int16_t h) { control(h, ASSET_SOUND, true); }
 void hal_stop_music_handle(int16_t h) { control(h, ASSET_MUSIC, false); }
 void hal_pause_music_handle(int16_t h) { control(h, ASSET_MUSIC, true); }
+void console_audio_set_reverb(uint8_t depth) { reverb_depth = depth; }
+void console_audio_set_pan(int16_t handle, int16_t pan) {
+    if (handle <= 0) return;
+    if (pan < -100) pan = -100;
+    if (pan > 100) pan = 100;
+    for (unsigned i = 0; i < VOICES; i++) {
+        if (voices[i].active && voices[i].handle == handle) {
+            voices[i].pan = (int8_t)pan;
+            return;
+        }
+    }
+}
+void hal_set_reverb(uint8_t depth) { console_audio_set_reverb(depth); }
+void hal_set_audio_pan(int16_t handle, int16_t pan) { console_audio_set_pan(handle, pan); }

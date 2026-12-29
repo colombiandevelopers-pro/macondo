@@ -3,8 +3,9 @@
 *
 * Video RAM $0000-$1F3F, 40 bytes per line: $A7C0 bit 0 = 1 maps the forme
 * bank (pixels), 0 the couleur bank (high nybble = set-bit colour, low
-* nybble = clear-bit colour).  Tiles are 16 bytes: 8 forme rows then 8
-* colour rows.  Parameters travel in C globals (plat_thomson.c).
+* nybble = clear-bit colour).  Tiles are looked up in a 2-byte index table:
+* 8-byte forme blocks and 8-byte colour blocks deduplicated by the asset
+* generator.  Parameters travel in C globals (plat_thomson.c).
 
         SECTION code
 
@@ -13,14 +14,39 @@ _mo_di:
         ORCC    #$50
         RTS
 
-* Draw tile mo_tile (16 bytes at mo_tbase + tile * 16) at mo_dst.
+* Draw tile mo_tile at mo_dst.  Tiles are stored as 2-byte indices into
+* 8-byte forme and colour blocks (deduplicated by make_thomson_assets.py).
         EXPORT _mo_cell
 _mo_cell:
         PSHS    A,B,X,Y
-        LDB     _mo_tile
+        LDY     _mo_dst
+        LDA     _mo_tile
+        JSR     mo_draw_tile
+        PULS    A,B,X,Y
+        RTS
+
+* A = tile index, Y = top-left cell address.  Preserves U, Y; clobbers A,B,X.
+mo_draw_tile:
+        PSHS    U
+        TFR     A,B
+        CLRA
+        LSLB
+        ROLA
+        ADDD    _mo_ttable
+        TFR     D,X
+        LDD     ,X
+        PSHS    A
         CLRA
         ASLB
         ROLA
+        ASLB
+        ROLA
+        ASLB
+        ROLA
+        ADDD    _mo_ctbase
+        TFR     D,U
+        PULS    B
+        CLRA
         ASLB
         ROLA
         ASLB
@@ -29,42 +55,36 @@ _mo_cell:
         ROLA
         ADDD    _mo_tbase
         TFR     D,X
-        LDY     _mo_dst
-        BSR     mo_put_cell
-        PULS    A,B,X,Y
-        RTS
-
-* X = tile data, Y = cell address; X advances 16, Y unchanged.
-mo_put_cell:
         LDA     #1
         STA     $A7C0
-        LDD     ,X++
+        LDD     ,X
         STA     ,Y
         STB     40,Y
-        LDD     ,X++
+        LDD     2,X
         STA     80,Y
         STB     120,Y
         LEAY    160,Y
-        LDD     ,X++
+        LDD     4,X
         STA     ,Y
         STB     40,Y
-        LDD     ,X++
+        LDD     6,X
         STA     80,Y
         STB     120,Y
         CLR     $A7C0
-        LDD     ,X++
-        STB     -120,Y
+        LDD     ,U
         STA     -160,Y
-        LDD     ,X++
+        STB     -120,Y
+        LDD     2,U
         STA     -80,Y
         STB     -40,Y
-        LDD     ,X++
+        LDD     4,U
         STA     ,Y
         STB     40,Y
-        LDD     ,X++
+        LDD     6,U
         STA     80,Y
         STB     120,Y
         LEAY    -160,Y
+        PULS    U
         RTS
 
 * Bring one view column up to date (see dragon_fast.s drg_sync_col): mo_rows
@@ -83,19 +103,7 @@ ms_row:
         BEQ     ms_next
         STA     -1,U
         PSHS    X
-        TFR     A,B
-        CLRA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ASLB
-        ROLA
-        ADDD    _mo_tbase
-        TFR     D,X
-        BSR     mo_put_cell
+        JSR     mo_draw_tile
         PULS    X
 ms_next:
         LEAY    320,Y
@@ -105,16 +113,35 @@ ms_next:
         PULS    A,B,X,Y,U
         RTS
 
+* Advance the sprite row-index stream (_mo_sp) and return X = 3-byte row
+* data pointer.  mo_flip selects the mirrored row via mo_revmap.
+* Preserves U, Y; clobbers A,B,X.
+mo_row_ptr:
+        LDX     _mo_sp
+        LDB     ,X+
+        STX     _mo_sp
+        TST     _mo_flip
+        BEQ     mrp_nf
+        LDX     _mo_revmap
+        LDB     B,X
+mrp_nf:
+        LDX     _mo_srows
+        LEAX    B,X
+        LEAX    B,X
+        LEAX    B,X
+        RTS
+
 * OR-drawn sprite with pixel-exact horizontal placement.
-*   mo_src   first row: 3 bytes per row (data hi, data lo, ink << 4)
+*   mo_sp    row-index stream (one byte per row, advanced by mo_row_ptr)
+*   mo_srows 3 bytes per row (data hi, data lo, ink << 4)
 *   mo_dst   video address of byte column c (first of three) on the top row
-*   mo_save  6 bytes per row (3 forme, 3 couleur) receive the bytes underneath
+*   mo_save  6 bytes per row: 3 forme bytes saved in pass 1, then scratch
+*            shifted bytes in offsets 3..5 (replaced by saved couleur bytes
+*            in pass 2)
 *   mo_rows, mo_fac = 1 << (8 - shift), mo_flags bit k = column c+k on screen
-* Pass 1 (forme bank) ORs the shifted pixels and keeps them in mo_t (3 per
-* row); pass 2 (couleur bank) gives every covered byte the row's ink as its
-* set-bit colour and keeps the background colour.
-* Save area: 9 bytes per row = 3 forme, 3 couleur, 3 shifted pixel bytes
-* (the last three are only scratch for pass 2).
+* Pass 1 (forme bank) ORs the shifted pixels and keeps them in offsets 3..5;
+* pass 2 (couleur bank) tests those bytes, then saves the bytes underneath
+* and gives every covered byte with pixels the row's ink as set-bit colour.
         EXPORT _mo_sprite
 _mo_sprite:
         PSHS    A,B,X,Y,U
@@ -123,112 +150,129 @@ _mo_sprite:
         STB     mof2+1
         LDA     #1
         STA     $A7C0
-        LDU     _mo_src
+        LDU     _mo_save
         LDY     _mo_dst
-        LDX     _mo_save
         LDB     _mo_rows
         STB     _mo_cnt
         LDA     _mo_flags
         STA     _mo_v+3
+        LDD     _mo_src
+        STD     _mo_sp
 msp_row:
-        LDA     ,U
+        JSR     mo_row_ptr
+        LDA     ,X
 mof1:   LDB     #0
         MUL
-        STA     6,X
-        STB     7,X
-        LDA     1,U
+        STA     _mo_v
+        STB     _mo_v+1
+        LDA     1,X
 mof2:   LDB     #0
         MUL
-        ORA     7,X
-        STA     7,X
-        STB     8,X
-        LEAU    3,U
+        ORA     _mo_v+1
+        STA     _mo_v+1
+        STB     _mo_v+2
+        LDA     _mo_v
+        STA     3,U
+        LDA     _mo_v+1
+        STA     4,U
+        LDA     _mo_v+2
+        STA     5,U
         LDA     _mo_v+3
         CMPA    #7
         BNE     msp_clip
         LDB     ,Y
-        STB     ,X
-        ORB     6,X
+        STB     ,U
+        ORB     _mo_v
         STB     ,Y
         LDB     1,Y
-        STB     1,X
-        ORB     7,X
+        STB     1,U
+        ORB     _mo_v+1
         STB     1,Y
         LDB     2,Y
-        STB     2,X
-        ORB     8,X
+        STB     2,U
+        ORB     _mo_v+2
         STB     2,Y
         BRA     msp_k3
 msp_clip:
         BITA    #1
         BEQ     msp_k1
         LDB     ,Y
-        STB     ,X
-        ORB     6,X
+        STB     ,U
+        ORB     _mo_v
         STB     ,Y
 msp_k1:
         BITA    #2
         BEQ     msp_k2
         LDB     1,Y
-        STB     1,X
-        ORB     7,X
+        STB     1,U
+        ORB     _mo_v+1
         STB     1,Y
 msp_k2:
         BITA    #4
         BEQ     msp_k3
         LDB     2,Y
-        STB     2,X
-        ORB     8,X
+        STB     2,U
+        ORB     _mo_v+2
         STB     2,Y
 msp_k3:
         LEAY    40,Y
-        LEAX    9,X
+        LEAU    6,U
         DEC     _mo_cnt
         BNE     msp_row
 * pass 2: couleur bank
         CLR     $A7C0
-        LDU     _mo_src
+        LDU     _mo_save
         LDY     _mo_dst
-        LDX     _mo_save
         LDB     _mo_rows
         STB     _mo_cnt
+        LDD     _mo_src
+        STD     _mo_sp
 msc_row:
-        LDA     2,U
+        JSR     mo_row_ptr
+        LDA     2,X
         STA     _mo_v
-        LEAU    3,U
         LDA     _mo_v+3
         BITA    #1
         BEQ     msc_k1
         LDB     ,Y
-        STB     3,X
-        TST     6,X
-        BEQ     msc_k1
+        TST     3,U
+        BEQ     msc_s1
+        STB     3,U
         ANDB    #$0F
         ORB     _mo_v
         STB     ,Y
+        BRA     msc_k1
+msc_s1:
+        STB     3,U
 msc_k1:
         BITA    #2
         BEQ     msc_k2
         LDB     1,Y
-        STB     4,X
-        TST     7,X
-        BEQ     msc_k2
+        TST     4,U
+        BEQ     msc_s2
+        STB     4,U
         ANDB    #$0F
         ORB     _mo_v
         STB     1,Y
+        BRA     msc_k2
+msc_s2:
+        STB     4,U
 msc_k2:
         BITA    #4
         BEQ     msc_k3
         LDB     2,Y
-        STB     5,X
-        TST     8,X
-        BEQ     msc_k3
+        TST     5,U
+        BEQ     msc_s3
+        STB     5,U
         ANDB    #$0F
         ORB     _mo_v
         STB     2,Y
+        BRA     msc_k3
+msc_s3:
+        STB     5,U
 msc_k3:
         LEAY    40,Y
-        LEAX    9,X
+        LEAU    6,U
         DEC     _mo_cnt
         BNE     msc_row
         PULS    A,B,X,Y,U
@@ -261,7 +305,7 @@ mu_f2:
         LDB     2,X
         STB     2,Y
 mu_f3:
-        LEAX    9,X
+        LEAX    6,X
         LEAY    40,Y
         DEC     _mo_cnt
         BNE     mu_f
@@ -286,7 +330,7 @@ mu_c2:
         LDB     5,X
         STB     2,Y
 mu_c3:
-        LEAX    9,X
+        LEAX    6,X
         LEAY    40,Y
         DEC     _mo_cnt
         BNE     mu_c
@@ -379,6 +423,8 @@ mw_done:
 
         IMPORT _mo_tile
         IMPORT _mo_tbase
+        IMPORT _mo_ctbase
+        IMPORT _mo_ttable
         IMPORT _mo_dst
         IMPORT _mo_src
         IMPORT _mo_shd
@@ -393,4 +439,8 @@ mw_done:
         IMPORT _mo_kbd
         IMPORT _mo_waited
         IMPORT _mo_burst
+        IMPORT _mo_flip
+        IMPORT _mo_sp
+        IMPORT _mo_srows
+        IMPORT _mo_revmap
         END

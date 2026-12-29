@@ -4,6 +4,7 @@
  * staging canvas that is centred in the 400x240 top framebuffer. Audio uses
  * libctru's NDSP stream. GPL-2.0. */
 #include <3ds.h>
+#include <citro2d.h>
 #include <string.h>
 #include "../common/console_backend.h"
 #include "../common/raster.h"
@@ -34,6 +35,122 @@ static uint32_t csnd_write_pos;
 static uint64_t csnd_start_ms;
 static uint64_t csnd_total_fed;
 static uint8_t bottom_cleared;
+static C3D_RenderTarget* ctr_top_target;
+static C3D_Tex ctr_bg_tex;
+static Tex3DS_SubTexture ctr_bg_sub;
+static C2D_Image ctr_bg_img;
+static bool ctr_gpu_ready;
+
+typedef struct {
+    const void* src;
+    C3D_Tex tex;
+    Tex3DS_SubTexture sub;
+    C2D_Image img;
+    uint16_t w, h;
+    bool used;
+} CtrTexCache;
+typedef struct {
+    C2D_Image img;
+    int16_t cx, cy, sx, sy, angle;
+    uint8_t flip, alpha;
+} CtrHwSpr;
+#define CTR_HW_SPR_CAP 32
+static CtrTexCache ctr_tex_cache[CTR_HW_SPR_CAP];
+static CtrHwSpr ctr_hw_spr[CTR_HW_SPR_CAP];
+static uint8_t ctr_hw_spr_count;
+
+static inline u32 ctr_morton_idx(u32 x, u32 y, u32 tiles_w) {
+    u32 bx = x >> 3, by = y >> 3;
+    u32 tx = x & 7u, ty = y & 7u;
+    u32 p = (tx & 1u) | ((ty & 1u) << 1) |
+            ((tx & 2u) << 1) | ((ty & 2u) << 2) |
+            ((tx & 4u) << 2) | ((ty & 4u) << 3);
+    return (bx + by * tiles_w) * 64u + p;
+}
+
+static void ctr_upload_rgb565(C3D_Tex* tex, const uint16_t* src, u32 w, u32 h) {
+    u16* dst = (u16*)tex->data;
+    u32 tw = (u32)tex->width >> 3;
+    u32 th = (u32)tex->height;
+    for (u32 y = 0; y < h; y++) {
+        u32 dy = th - 1u - y;
+        const uint16_t* srow = src + y * w;
+        for (u32 x = 0; x < w; x++) {
+            dst[ctr_morton_idx(x, dy, tw)] = srow[x];
+        }
+    }
+    GSPGPU_FlushDataCache(dst, (u32)tex->width * (u32)tex->height * 2u);
+}
+
+static void ctr_upload_spr_rgba5551(C3D_Tex* tex, const uint16_t* src, u32 w, u32 h) {
+    u16* dst = (u16*)tex->data;
+    u32 tw = (u32)tex->width >> 3;
+    u32 th = (u32)tex->height;
+    memset(dst, 0, (u32)tex->width * (u32)tex->height * 2u);
+    for (u32 y = 0; y < h; y++) {
+        u32 dy = th - 1u - y;
+        const uint16_t* srow = src + y * w;
+        for (u32 x = 0; x < w; x++) {
+            uint16_t c = srow[x];
+            if (!c) continue;
+            /* RGB565 -> GPU_RGBA5551 (R5 G5 B5 A1). */
+            dst[ctr_morton_idx(x, dy, tw)] =
+                (u16)((c & 0xF800u) | (c & 0x07C0u) | ((c & 0x001Fu) << 1) | 1u);
+        }
+    }
+    GSPGPU_FlushDataCache(dst, (u32)tex->width * (u32)tex->height * 2u);
+}
+
+void console_hw_begin_sprites(void) { ctr_hw_spr_count = 0; }
+int console_hw_draw_sprite(const ConsoleImage* image, int16_t cx, int16_t cy,
+                           uint8_t flip, int16_t sx, int16_t sy, int16_t angle,
+                           uint8_t alpha, uint8_t blend_mode) {
+    (void)blend_mode;
+    if (!ctr_gpu_ready || !image || !image->pixels) return 0;
+    if (image->width == 0 || image->height == 0 ||
+        image->width > 64 || image->height > 64) return 0;
+    if (ctr_hw_spr_count >= CTR_HW_SPR_CAP) return 0;
+    int slot = -1;
+    for (int k = 0; k < CTR_HW_SPR_CAP; k++) {
+        if (ctr_tex_cache[k].used &&
+            ctr_tex_cache[k].src == image->pixels &&
+            ctr_tex_cache[k].w == image->width &&
+            ctr_tex_cache[k].h == image->height) {
+            slot = k;
+            break;
+        }
+    }
+    if (slot < 0) {
+        for (int k = 0; k < CTR_HW_SPR_CAP; k++) {
+            if (!ctr_tex_cache[k].used) { slot = k; break; }
+        }
+        if (slot < 0) return 0;
+        if (!C3D_TexInit(&ctr_tex_cache[slot].tex, 64, 64, GPU_RGBA5551)) return 0;
+        C3D_TexSetFilter(&ctr_tex_cache[slot].tex, GPU_NEAREST, GPU_NEAREST);
+        ctr_upload_spr_rgba5551(&ctr_tex_cache[slot].tex,
+                                (const uint16_t*)image->pixels,
+                                image->width, image->height);
+        ctr_tex_cache[slot].sub.width = image->width;
+        ctr_tex_cache[slot].sub.height = image->height;
+        ctr_tex_cache[slot].sub.left = 0.0f;
+        ctr_tex_cache[slot].sub.right = (float)image->width / 64.0f;
+        ctr_tex_cache[slot].sub.top = 1.0f;
+        ctr_tex_cache[slot].sub.bottom = 1.0f - ((float)image->height / 64.0f);
+        ctr_tex_cache[slot].img.tex = &ctr_tex_cache[slot].tex;
+        ctr_tex_cache[slot].img.subtex = &ctr_tex_cache[slot].sub;
+        ctr_tex_cache[slot].src = image->pixels;
+        ctr_tex_cache[slot].w = image->width;
+        ctr_tex_cache[slot].h = image->height;
+        ctr_tex_cache[slot].used = true;
+    }
+    CtrHwSpr* sp = &ctr_hw_spr[ctr_hw_spr_count++];
+    sp->img = ctr_tex_cache[slot].img;
+    sp->cx = cx; sp->cy = cy;
+    sp->sx = sx ? sx : 100; sp->sy = sy ? sy : 100;
+    sp->angle = angle; sp->flip = flip; sp->alpha = alpha;
+    return 1;
+}
+void console_hw_end_sprites(void) {}
 #ifdef MACONDO_HAS_VIDEO
 static u8 top_video_cache[CTR_TOP_WIDTH * CTR_TOP_HEIGHT * 3];
 static u8 top_cache_clean[CTR_TOP_WIDTH * CTR_TOP_HEIGHT * 3];
@@ -221,12 +338,40 @@ void console_video_init(void) {
 #endif
     staging = (uint16_t*)linearAlloc(320 * 240 * sizeof(uint16_t));
     if (staging) memset(staging, 0, 320 * 240 * sizeof(uint16_t));
+    if (C3D_Init(C3D_DEFAULT_CMDBUF_SIZE) && C2D_Init(C2D_DEFAULT_MAX_OBJECTS)) {
+        C2D_Prepare();
+        ctr_top_target = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+        if (ctr_top_target && C3D_TexInit(&ctr_bg_tex, 512, 256, GPU_RGB565)) {
+            C3D_TexSetFilter(&ctr_bg_tex, GPU_NEAREST, GPU_NEAREST);
+            ctr_bg_sub.width = 320;
+            ctr_bg_sub.height = 240;
+            ctr_bg_sub.left = 0.0f;
+            ctr_bg_sub.right = 320.0f / 512.0f;
+            ctr_bg_sub.top = 1.0f;
+            ctr_bg_sub.bottom = 1.0f - (240.0f / 256.0f);
+            ctr_bg_img.tex = &ctr_bg_tex;
+            ctr_bg_img.subtex = &ctr_bg_sub;
+            ctr_gpu_ready = true;
+        }
+    }
 #ifdef MACONDO_HAS_VIDEO
     macondo_video_set_direct(1);
 #endif
 }
 
 void console_video_shutdown(void) {
+    if (ctr_gpu_ready) {
+        for (int k = 0; k < CTR_HW_SPR_CAP; k++) {
+            if (ctr_tex_cache[k].used) {
+                C3D_TexDelete(&ctr_tex_cache[k].tex);
+                ctr_tex_cache[k].used = false;
+            }
+        }
+        C3D_TexDelete(&ctr_bg_tex);
+        C2D_Fini();
+        C3D_Fini();
+        ctr_gpu_ready = false;
+    }
     if (staging) linearFree(staging);
     staging = NULL;
     gfxExit();
@@ -234,6 +379,7 @@ void console_video_shutdown(void) {
 
 void console_video_begin(void) {
     if (staging) memset(staging, 0, 320 * 240 * sizeof(uint16_t));
+    ctr_hw_spr_count = 0;
 }
 
 void console_video_present(void) {
@@ -358,6 +504,33 @@ void console_video_present(void) {
             prev_hud_valid = 0;
         }
 #endif
+        /* Hardware PICA200 (citro2d/citro3d) presentation + GPU sprites. */
+        if (ctr_gpu_ready) {
+            ctr_upload_rgb565(&ctr_bg_tex, staging, 320, 240);
+            C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+            C2D_TargetClear(ctr_top_target, C2D_Color32(0, 0, 0, 255));
+            C2D_SceneBegin(ctr_top_target);
+            C2D_DrawImageAt(ctr_bg_img, (float)CTR_LEFT, 0.0f, 0.0f, NULL, 1.0f, 1.0f);
+            for (uint8_t i = 0; i < ctr_hw_spr_count; i++) {
+                const CtrHwSpr* sp = &ctr_hw_spr[i];
+                float sx_f = (float)sp->sx * 0.01f;
+                float sy_f = (float)sp->sy * 0.01f;
+                if (sp->flip & 1u) sx_f = -sx_f;
+                if (sp->flip & 2u) sy_f = -sy_f;
+                float rad = (float)sp->angle * 0.0174532925f;
+                if (sp->alpha < 255u) {
+                    C2D_ImageTint tint;
+                    C2D_AlphaImageTint(&tint, (float)sp->alpha / 255.0f);
+                    C2D_DrawImageAtRotated(sp->img, (float)(CTR_LEFT + sp->cx),
+                                           (float)sp->cy, 0.5f, rad, &tint, sx_f, sy_f);
+                } else {
+                    C2D_DrawImageAtRotated(sp->img, (float)(CTR_LEFT + sp->cx),
+                                           (float)sp->cy, 0.5f, rad, NULL, sx_f, sy_f);
+                }
+            }
+            C3D_FrameEnd(0);
+            return;
+        }
         /* The 3DS framebuffer is stored column-major as BGR8 and bottom-up:
          * row 0 of the screen lives at the end of each column. */
         for (unsigned x = 0; x < CTR_TOP_WIDTH; x++) {
@@ -390,8 +563,8 @@ void console_video_present(void) {
     gspWaitForVBlank();
 }
 
-uint8_t console_input_poll(void) {
-    uint8_t keys = 0;
+uint16_t console_input_poll_ex(void) {
+    uint16_t keys = 0;
     u32 buttons;
     if (!aptMainLoop()) keys |= 1u << HAL_KEY_ESC;
     hidScanInput();
@@ -403,8 +576,28 @@ uint8_t console_input_poll(void) {
     if (buttons & KEY_A) keys |= 1u << HAL_KEY_FIRE;
     if (buttons & KEY_B) keys |= 1u << HAL_KEY_ESC;
     if (buttons & KEY_START) keys |= 1u << HAL_KEY_ENTER;
+    if (buttons & KEY_SELECT) keys |= 1u << HAL_KEY_SELECT;
+    if (buttons & KEY_X) keys |= 1u << HAL_KEY_X;
+    if (buttons & KEY_Y) keys |= 1u << HAL_KEY_Y;
+    if (buttons & KEY_L) keys |= 1u << HAL_KEY_L;
+    if (buttons & KEY_R) keys |= 1u << HAL_KEY_R;
+    {
+        circlePosition cp;
+        hidCircleRead(&cp);
+        if (cp.dx < -48) keys |= 1u << HAL_KEY_LEFT;
+        else if (cp.dx > 48) keys |= 1u << HAL_KEY_RIGHT;
+        if (cp.dy > 48) keys |= 1u << HAL_KEY_UP;
+        else if (cp.dy < -48) keys |= 1u << HAL_KEY_DOWN;
+    }
+    if (buttons & KEY_TOUCH) {
+        touchPosition tp;
+        hidTouchRead(&tp);
+        if (tp.px || tp.py) keys |= 1u << HAL_KEY_FIRE;
+    }
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

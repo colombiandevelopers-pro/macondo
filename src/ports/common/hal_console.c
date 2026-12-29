@@ -6,7 +6,9 @@
 #include "../../vm/bytecode.h"
 #include "game_console_assets.h"
 
-static uint8_t keys, previous, text_color;
+static uint16_t keys, previous;
+static uint16_t keys_mp[HAL_KEY_MAX_PLAYERS], previous_mp[HAL_KEY_MAX_PLAYERS];
+static uint8_t text_color;
 static uint8_t loaded[CONSOLE_ASSET_COUNT + CONSOLE_MAP_COUNT + 1];
 static const ConsoleAsset* font;
 static uint8_t fade_r, fade_g, fade_b, fade_alpha;
@@ -30,7 +32,27 @@ static const ConsoleImage* ready_image(uint16_t id) {
     int index = find_asset(id, ASSET_SPRITE);
     return index >= 0 && loaded[index] ? &console_images[console_assets[index].image] : NULL;
 }
-void console_hal_poll(void) { previous = keys; keys = console_input_poll(); }
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((weak)) uint16_t console_input_poll_ex(void) { return (uint16_t)console_input_poll(); }
+__attribute__((weak)) uint16_t console_input_poll_player(uint8_t player) {
+    return player == 0 ? console_input_poll_ex() : 0u;
+}
+void console_hal_poll(void) {
+    for (uint8_t p = 0; p < HAL_KEY_MAX_PLAYERS; p++) {
+        previous_mp[p] = keys_mp[p];
+        keys_mp[p] = console_input_poll_player(p);
+    }
+    previous = keys_mp[0];
+    keys = keys_mp[0];
+}
+#else
+void console_hal_poll(void) {
+    previous = keys;
+    keys = (uint16_t)console_input_poll();
+    previous_mp[0] = previous;
+    keys_mp[0] = keys;
+}
+#endif
 void hal_init(int16_t w, int16_t h, const char* title) {
     (void)w; (void)h; (void)title;
     keys = previous = text_color = 0;
@@ -56,8 +78,16 @@ void hal_shutdown(void) {
     console_video_shutdown();
 }
 bool hal_should_close(void) { return false; }
-bool hal_key_down(HalKey key) { return key >= 0 && key < HAL_KEY_COUNT && (keys & (1u << key)) != 0; }
-bool hal_key_pressed(HalKey key) { return key >= 0 && key < HAL_KEY_COUNT && (keys & ~previous & (1u << key)) != 0; }
+bool hal_key_down(HalKey key) {
+    int player = (int)key / HAL_KEY_PLAYER_STRIDE;
+    int btn = (int)key % HAL_KEY_PLAYER_STRIDE;
+    return key >= 0 && player < HAL_KEY_MAX_PLAYERS && (keys_mp[player] & (1u << btn)) != 0;
+}
+bool hal_key_pressed(HalKey key) {
+    int player = (int)key / HAL_KEY_PLAYER_STRIDE;
+    int btn = (int)key % HAL_KEY_PLAYER_STRIDE;
+    return key >= 0 && player < HAL_KEY_MAX_PLAYERS && (keys_mp[player] & ~previous_mp[player] & (1u << btn)) != 0;
+}
 void hal_begin_frame(void) {
     console_video_begin();
     if (fade_elapsed < fade_frames) {

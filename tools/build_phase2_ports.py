@@ -107,7 +107,27 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
         '#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {cells}\n'
         '#define MACO_USE_STRINGS 1\n'
-        '#define MACO_SCRIPT_MAP 0\n' +
+        '#define MACO_SCRIPT_MAP 0\n'
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define MACO_HAS_HW_BLEND 1\n'
+        '#define MACO_HAS_HW_MOSAIC 1\n'
+        '#define MACO_HAS_HW_WINDOW 1\n'
+        '#define MACO_HAS_HW_REVERB 1\n'
+        '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+        '#define maco_set_blend maco_console_set_blend\n'
+        '#define maco_set_mosaic maco_console_set_mosaic\n'
+        '#define maco_set_window maco_console_set_window\n'
+        '#define maco_set_reverb maco_console_set_reverb\n'
+        '#define maco_set_audio_pan maco_console_set_audio_pan\n' +
         feature_defines(translator), encoding='ascii')
     try:
         namespace = source_path.relative_to(ROOT).as_posix()
@@ -154,7 +174,7 @@ def _build_vita_vpk(output_vpk: Path, build_dir: Path, source_path: Path,
     objects = []
     for index, source in enumerate(sources):
         obj = build_dir / f'vita-{index}.o'
-        src_flags = [*flags, '-O3', '-marm', '-mfpu=neon', '-fno-math-errno'] if source.name in ('video.c', 'backend.c') else flags
+        src_flags = [*flags, '-O3', '-marm', '-mfpu=neon', '-fno-math-errno'] if source.name in ('video.c', 'backend.c', 'raster.c', 'plat_console.c') else flags
         result = subprocess.run([str(gcc), *src_flags, '-c', str(source), '-o', str(obj)],
                                 cwd=build_dir, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE)

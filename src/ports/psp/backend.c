@@ -42,11 +42,48 @@ typedef struct {
 } PspVertex;
 
 static uint16_t frame_pixels[PSP_TEX_W * PSP_TEX_H] __attribute__((aligned(64)));
+typedef struct {
+    const ConsoleImage *img;
+    int16_t cx, cy, sx, sy;
+    uint8_t flip, alpha, blend;
+} PspHwSpr;
+#define PSP_HW_SPR_CAP 64
+static PspHwSpr psp_hw_spr[PSP_HW_SPR_CAP];
+static uint8_t psp_hw_spr_count;
+/* Scratch texture buffer for non-POT sprite uploads (up to 64x64). */
+static uint16_t psp_spr_tex[PSP_HW_SPR_CAP][64 * 64] __attribute__((aligned(64)));
 #ifdef MACONDO_HAS_VIDEO
 static uint16_t *video_tex;
 #endif
 static unsigned int __attribute__((aligned(16))) gu_list[262144];
 static bool video_ready;
+
+void console_hw_begin_sprites(void) { psp_hw_spr_count = 0; }
+int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
+                           uint8_t flip, int16_t sx, int16_t sy, int16_t angle,
+                           uint8_t alpha, uint8_t blend_mode) {
+    if (!video_ready || !image || !image->pixels || angle != 0) return 0;
+    if (image->width == 0 || image->height == 0 ||
+        image->width > 64 || image->height > 64) return 0;
+    if (psp_hw_spr_count >= PSP_HW_SPR_CAP) return 0;
+    uint8_t idx = psp_hw_spr_count++;
+    uint16_t *dst = psp_spr_tex[idx];
+    const uint16_t *src = (const uint16_t *)image->pixels;
+    for (uint16_t y = 0; y < image->height; y++) {
+        memcpy(dst + y * 64u, src + y * image->width, (size_t)image->width * 2u);
+    }
+    sceKernelDcacheWritebackRange(dst, 64u * image->height * 2u);
+    psp_hw_spr[idx].img = image;
+    psp_hw_spr[idx].cx = cx;
+    psp_hw_spr[idx].cy = cy;
+    psp_hw_spr[idx].sx = sx ? sx : 100;
+    psp_hw_spr[idx].sy = sy ? sy : 100;
+    psp_hw_spr[idx].flip = flip;
+    psp_hw_spr[idx].alpha = alpha;
+    psp_hw_spr[idx].blend = blend_mode;
+    return 1;
+}
+void console_hw_end_sprites(void) {}
 static bool audio_ready;
 static volatile bool audio_stop;
 static SceUID audio_thread = -1;
@@ -144,6 +181,7 @@ void console_video_begin(void) {
      * GCC reuse the imported memset() return value as the row pointer, which
      * hangs if the host/HLE stub returns 0; the padding rows are unused. */
     memset(frame_pixels, 0, sizeof(frame_pixels));
+    psp_hw_spr_count = 0;
 }
 
 void console_video_present(void) {
@@ -233,28 +271,83 @@ void console_video_present(void) {
                    GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D,
                    2, NULL, vertices);
     if (hud_overlay) sceGuDisable(GU_ALPHA_TEST);
+    /* Hardware GE sprite quads (scaled, flipped, alpha-blended on GPU). */
+    if (psp_hw_spr_count) {
+        int ox = (PSP_SCREEN_W - PSP_W) / 2;
+        int oy = (PSP_SCREEN_H - PSP_H) / 2;
+        sceGuEnable(GU_ALPHA_TEST);
+        sceGuAlphaFunc(GU_GREATER, 0, 0xff);
+        sceGuEnable(GU_BLEND);
+        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+        sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+        for (uint8_t i = 0; i < psp_hw_spr_count; i++) {
+            const PspHwSpr *sp = &psp_hw_spr[i];
+            int dw = ((int)sp->img->width * (sp->sx < 0 ? -sp->sx : sp->sx)) / 100;
+            int dh = ((int)sp->img->height * (sp->sy < 0 ? -sp->sy : sp->sy)) / 100;
+            if (dw < 1) dw = 1;
+            if (dh < 1) dh = 1;
+            int x0 = ox + sp->cx - (dw / 2);
+            int y0 = oy + sp->cy - (dh / 2);
+            uint16_t u0 = (sp->flip & 1u) ? sp->img->width : 0u;
+            uint16_t u1 = (sp->flip & 1u) ? 0u : sp->img->width;
+            uint16_t v0 = (sp->flip & 2u) ? sp->img->height : 0u;
+            uint16_t v1 = (sp->flip & 2u) ? 0u : sp->img->height;
+            uint32_t col = ((uint32_t)sp->alpha << 24) | 0x00FFFFFFu;
+            PspVertex *sv = (PspVertex *)sceGuGetMemory(2 * sizeof(PspVertex));
+            sceGuTexImage(0, 64, 64, 64, psp_spr_tex[i]);
+            sceGuTexFlush();
+            sv[0].u = u0; sv[0].v = v0; sv[0].color = col;
+            sv[0].x = (short)x0; sv[0].y = (short)y0; sv[0].z = 0;
+            sv[1].u = u1; sv[1].v = v1; sv[1].color = col;
+            sv[1].x = (short)(x0 + dw); sv[1].y = (short)(y0 + dh); sv[1].z = 0;
+            sceGuDrawArray(GU_SPRITES,
+                           GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D,
+                           2, NULL, sv);
+        }
+        sceGuDisable(GU_BLEND);
+        sceGuDisable(GU_ALPHA_TEST);
+        sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    }
     sceGuFinish();
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();
     sceGuSwapBuffers();
 }
 
-uint8_t console_input_poll(void) {
-    static uint8_t keys;
+uint16_t console_input_poll_ex(void) {
+    static uint16_t keys;
+    static bool analog_init;
     SceCtrlData pad;
-    uint8_t next = 0;
+    uint16_t next = 0;
+    if (!analog_init) {
+        sceCtrlSetSamplingCycle(0);
+        sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
+        analog_init = true;
+    }
     if (sceCtrlPeekBufferPositive(&pad, 1) > 0) {
         if (pad.Buttons & PSP_CTRL_LEFT) next |= 1u << HAL_KEY_LEFT;
         if (pad.Buttons & PSP_CTRL_RIGHT) next |= 1u << HAL_KEY_RIGHT;
         if (pad.Buttons & PSP_CTRL_UP) next |= 1u << HAL_KEY_UP;
         if (pad.Buttons & PSP_CTRL_DOWN) next |= 1u << HAL_KEY_DOWN;
+        if (pad.Lx < 64u) next |= 1u << HAL_KEY_LEFT;
+        else if (pad.Lx > 192u) next |= 1u << HAL_KEY_RIGHT;
+        if (pad.Ly < 64u) next |= 1u << HAL_KEY_UP;
+        else if (pad.Ly > 192u) next |= 1u << HAL_KEY_DOWN;
         if (pad.Buttons & PSP_CTRL_CROSS) next |= 1u << HAL_KEY_FIRE;
         if (pad.Buttons & (PSP_CTRL_CIRCLE | PSP_CTRL_SQUARE)) next |= 1u << HAL_KEY_ESC;
         if (pad.Buttons & PSP_CTRL_START) next |= 1u << HAL_KEY_ENTER;
+        if (pad.Buttons & PSP_CTRL_SELECT) next |= 1u << HAL_KEY_SELECT;
+        if (pad.Buttons & PSP_CTRL_TRIANGLE) next |= 1u << HAL_KEY_X;
+        if (pad.Buttons & PSP_CTRL_SQUARE) next |= 1u << HAL_KEY_Y;
+        if (pad.Buttons & PSP_CTRL_LTRIGGER) next |= 1u << HAL_KEY_L;
+        if (pad.Buttons & PSP_CTRL_RTRIGGER) next |= 1u << HAL_KEY_R;
     }
     keys = next;
     return keys;
 }
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 void console_hal_poll(void) {
     (void)console_input_poll();

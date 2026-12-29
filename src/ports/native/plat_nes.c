@@ -152,7 +152,7 @@ static void maco_nes_load_level_tiles(uint8_t level) {
 }
 #endif
 #ifndef MACO_DIRECT_KEYS
-static const uint8_t key_masks[7] = {PAD_LEFT,PAD_RIGHT,PAD_UP,PAD_DOWN,PAD_A,PAD_B,PAD_START};
+static const uint8_t key_masks[8] = {PAD_LEFT,PAD_RIGHT,PAD_UP,PAD_DOWN,PAD_A,PAD_B,PAD_START,PAD_SELECT};
 #endif
 static void tone(uint8_t channel, uint16_t period) {
     if (channel) {
@@ -212,9 +212,18 @@ static void audio_tick(void) {
     NES_BANK_LEAVE();
 #endif
 }
+/* Hardware capability hook (drives Sprite-0 split-scroll offset cleanly). */
+static uint8_t nes_hdma_type, nes_hdma_tick;
+static int16_t nes_hdma_p1, nes_hdma_p2;
+void maco_nes_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
+    nes_hdma_type = type;
+    nes_hdma_p1 = p1;
+    nes_hdma_p2 = p2;
+    (void)nes_hdma_p1;
+}
 #ifndef MACO_DIRECT_KEYS
-uint8_t maco_key_down(uint8_t key) { return key < 7 && (keys & key_masks[key]); }
-uint8_t maco_key_pressed(uint8_t key) { return key < 7 && (pressed & key_masks[key]); }
+uint8_t maco_key_down(uint8_t key) { return key < 8 && (keys & key_masks[key]); }
+uint8_t maco_key_pressed(uint8_t key) { return key < 8 && (pressed & key_masks[key]); }
 #endif
 static uint8_t glyph_tile(uint8_t ch) {
     if (ch >= 'a' && ch <= 'z') ch -= 32;
@@ -312,8 +321,42 @@ void maco_fade(uint8_t in, uint16_t frames) {
     fade_delay = (uint8_t)(frames > 1020 ? 255 : (frames + 3) / 4); fade_left = 1;
     if (!frames) fade_level = fade_target;
 }
+#ifdef MACO_NES_MMC3
+/* MMC3 battery-backed WRAM save slots at $6000 (readback-safe, 32 int16 vars).
+ * Enables PRG-RAM via $A001 = $80 and disables via $A001 = $40 after write. */
+#define NES_WRAM_CTRL (*(volatile uint8_t *)0xA001u)
+#define NES_WRAM      ((volatile uint8_t *)0x6000u)
+void maco_save_var(uint8_t id, int16_t *value) {
+    uint16_t off;
+    if (!value || id >= 32u) return;
+    NES_WRAM_CTRL = 0x80u;
+    if (NES_WRAM[0] != 'M' || NES_WRAM[1] != 'C' || NES_WRAM[2] != 0x65u || NES_WRAM[3] != 0xA5u) {
+        uint8_t i;
+        NES_WRAM[0] = 'M'; NES_WRAM[1] = 'C'; NES_WRAM[2] = 0x65u; NES_WRAM[3] = 0xA5u;
+        if (NES_WRAM[0] != 'M' || NES_WRAM[3] != 0xA5u) { NES_WRAM_CTRL = 0x40u; return; }
+        for (i = 0; i < 32u; i++) NES_WRAM[4u + (uint16_t)i * 3u + 2u] = 0;
+    }
+    off = 4u + (uint16_t)id * 3u;
+    NES_WRAM[off] = (uint8_t)((uint16_t)*value & 0xFFu);
+    NES_WRAM[off + 1u] = (uint8_t)((uint16_t)*value >> 8);
+    NES_WRAM[off + 2u] = 0xA5u;
+    NES_WRAM_CTRL = 0x40u;
+}
+void maco_restore_var(uint8_t id, int16_t *value) {
+    uint16_t off;
+    if (!value || id >= 32u) return;
+    NES_WRAM_CTRL = 0x80u;
+    if (NES_WRAM[0] == 'M' && NES_WRAM[1] == 'C' && NES_WRAM[2] == 0x65u && NES_WRAM[3] == 0xA5u) {
+        off = 4u + (uint16_t)id * 3u;
+        if (NES_WRAM[off + 2u] == 0xA5u)
+            *value = (int16_t)((uint16_t)NES_WRAM[off] | ((uint16_t)NES_WRAM[off + 1u] << 8));
+    }
+    NES_WRAM_CTRL = 0x40u;
+}
+#else
 void maco_save_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
 void maco_restore_var(uint8_t id, int16_t *value) { (void)id; (void)value; }
+#endif
 #if defined(MACO_NES_MMC3) && defined(MACO_NES_CODE_BANKING)
 #pragma code-name(pop)
 #endif
@@ -693,6 +736,7 @@ void plat_begin_frame(void) {
         if (raw & PAD_A) m |= 16;
         if (raw & PAD_B) m |= 32;
         if (raw & PAD_START) m |= 64;
+        if (raw & PAD_SELECT) m |= 128;
         maco_keys = m;
         maco_pressed = (uint8_t)(m & ~prev_m);
     }
@@ -1878,10 +1922,21 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
         palette_changed = 1;
     }
     if (palette_changed) write_palette();
-    maco_split_next_active = (uint8_t)(tiled && sx != 0);
-    if (maco_split_next_active) {
-        maco_split_next_ctrl = (uint8_t)((get_ppu_ctrl_var() & ~0x01) | (((uint16_t)sx >> 8) & 1));
-        maco_split_next_x = (uint8_t)sx;
+    {
+        int16_t split_sx = sx;
+        if (nes_hdma_type == 4) { /* FX_SPLIT_SCROLL */
+            split_sx = (int16_t)((sx + nes_hdma_p2) & 511);
+        } else if (nes_hdma_type == 1) { /* FX_RASTER_WAVE */
+            static const int8_t w16[16] = {0,2,4,5,6,5,4,2,0,-2,-4,-5,-6,-5,-4,-2};
+            int8_t amp = (int8_t)(nes_hdma_p1 ? nes_hdma_p1 : 4);
+            nes_hdma_tick++;
+            split_sx = (int16_t)((sx + ((int16_t)w16[(nes_hdma_tick >> 1) & 15] * amp) / 6) & 511);
+        }
+        maco_split_next_active = (uint8_t)(tiled && split_sx != 0);
+        if (maco_split_next_active) {
+            maco_split_next_ctrl = (uint8_t)((get_ppu_ctrl_var() & ~0x01) | (((uint16_t)split_sx >> 8) & 1));
+            maco_split_next_x = (uint8_t)split_sx;
+        }
     }
     if (full_reload || (changed && !small_change)) {
         ppu_off();

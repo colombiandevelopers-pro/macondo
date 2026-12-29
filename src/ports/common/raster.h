@@ -20,6 +20,16 @@ typedef struct {
 ConsoleCanvas console_video_canvas(void);
 void console_raster_image(ConsoleCanvas canvas, const ConsoleImage* image, uint16_t sx, uint16_t sy,
                           uint16_t width, uint16_t height, int16_t x, int16_t y, uint8_t flip);
+void console_raster_image_ex(ConsoleCanvas canvas, const ConsoleImage* image, int16_t cx, int16_t cy,
+                             uint8_t flip, int16_t scale_x, int16_t scale_y, uint8_t alpha);
+void console_raster_image_rotscale(ConsoleCanvas canvas, const ConsoleImage* image,
+                                   int16_t cx, int16_t cy, uint8_t flip,
+                                   int16_t scale_x, int16_t scale_y,
+                                   int16_t angle, uint8_t alpha);
+void console_raster_mode7(ConsoleCanvas canvas, const ConsoleImage* floor_img,
+                          const ConsoleImage* sky_img, int16_t cam_x, int16_t cam_y,
+                          int16_t cam_a, int16_t zoom, int16_t sky_scroll,
+                          int16_t horizon_y);
 void console_raster_overlay(ConsoleCanvas canvas, uint8_t r, uint8_t g, uint8_t b, uint8_t alpha);
 void console_raster_clear(ConsoleCanvas canvas, uint8_t r, uint8_t g, uint8_t b);
 #endif

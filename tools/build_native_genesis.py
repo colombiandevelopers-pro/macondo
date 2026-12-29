@@ -20,29 +20,43 @@ def build(config, source, pcode, output, run, variant='genesis', defines=()):
     for sub in ('src', 'inc', 'res'):
         (project / sub).mkdir(parents=True, exist_ok=True)
     code, program, translator = generate(pcode.read_bytes(), 'genesis',
-                                        {'text', 'tilemap', 'audio', 'fade', 'random', 'strings', 'script_map'}, 32,
+                                        {'text', 'tilemap', 'background', 'audio', 'fade', 'random', 'strings', 'script_map'}, 32,
                                         max_array_cells=1024)
+    from make_genesis_mode7_assets import has_mode7_assets, build_mode7_assets
+    gen_mode7 = has_mode7_assets(program.assets, source)
     (project / 'src/game.c').write_text(code, encoding='ascii')
     (project / 'inc/maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n#define MACO_VIEW_H 224\n#define MACO_CAM_Y 16\n#define MACONDO_LOW_RESOURCE 1\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
         f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
         + ('#define MACO_SCRIPT_MAP_W 192\n' if translator.uses_script_map else '')
+        + ('#define MACO_GEN_MODE7 1\n'
+           '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+           '#define MACO_HAS_HW_SPRITE_EX 1\n'
+           '#define maco_set_layer_affine maco_gen_set_layer_affine\n'
+           '#define maco_draw_sprite_ex maco_gen_draw_sprite_ex\n' if gen_mode7 else '')
         + '#define MACO_HAS_HW_VIDEO_MODE 1\n'
         '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
         '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
         '#define MACO_HAS_HW_BLEND 1\n'
         '#define MACO_HAS_HW_WINDOW 1\n'
-        '#define maco_set_video_mode maco_gen_set_video_mode\n'
+        + ('#define MACO_HAS_HW_AUDIO_PAN 1\n'
+           '#define maco_set_audio_pan maco_genesis_set_audio_pan\n'
+           if 'MACO_PICO' not in defines else '')
+        + '#define maco_set_video_mode maco_gen_set_video_mode\n'
         '#define maco_set_layer_scroll maco_gen_set_layer_scroll\n'
         '#define maco_set_hdma_effect maco_gen_set_hdma_effect\n'
         '#define maco_set_blend maco_gen_set_blend\n'
         '#define maco_set_window maco_gen_set_window\n' + feature_defines(translator)
         + ''.join(f'#define {name} 1\n' for name in defines), encoding='ascii')
-    (project / 'inc/maco_assets.h').write_text(
-        build_assets(program.assets, source, 'genesis', SKY_DEFAULT, 16,
-                     map_overlay=translator.uses_map_overlay or translator.uses_script_map),
-        encoding='ascii')
+    if gen_mode7:
+        (project / 'inc/maco_assets.h').write_text(
+            build_mode7_assets(program.assets, source), encoding='ascii')
+    else:
+        (project / 'inc/maco_assets.h').write_text(
+            build_assets(program.assets, source, 'genesis', SKY_DEFAULT, 16,
+                         map_overlay=translator.uses_map_overlay or translator.uses_script_map),
+            encoding='ascii')
     (project / 'inc/stdint.h').write_text('#ifndef MACO_GENESIS_STDINT_H\n#define MACO_GENESIS_STDINT_H\n#include <types.h>\n#endif\n', encoding='ascii')
     for name in ('maco_rt.h',):
         shutil.copy2(config.root / 'src/ports/native' / name, project / 'inc' / name)

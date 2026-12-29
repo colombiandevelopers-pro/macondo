@@ -17,6 +17,12 @@
 
 static char vm_render_text[160];
 
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+void hal_raycast_event(uint8_t effect_type, int16_t p1, int16_t p2,
+                       int16_t* array_cells, int32_t max_cells);
+void hal_raycast_present(void);
+#endif
+
 #if VM_HAS_PROFILE
 #include <stdio.h>
 #include <stdarg.h>
@@ -1189,10 +1195,11 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
             case OP_KEY_DOWN:
                 if (a >= NUM_REGS) break;
-                R[a] = (b < HAL_KEY_COUNT) && hal_key_down((HalKey)b) ? 1 : 0;
+                R[a] = (b < HAL_KEY_TOTAL) && hal_key_down((HalKey)b) ? 1 : 0;
                 break;
             case OP_KEY_PRESSED:
-                R[a] = hal_key_pressed((HalKey)b) ? 1 : 0;
+                if (a >= NUM_REGS) break;
+                R[a] = (b < HAL_KEY_TOTAL) && hal_key_pressed((HalKey)b) ? 1 : 0;
                 break;
 
             case OP_ARRAY_LOAD:
@@ -1856,6 +1863,15 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
 
             case OP_DRAW_STRING:
                 queue_frame_draw(vm, HUD_DRAW_STRING, a, R[b], R[c]);
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                if (vm->frame_draw_count > 0 && a < vm->header.variable_count &&
+                    vm->header.variables[a].type == VAR_STRING) {
+                    VmFrameDraw* draw = &vm->frame_draws[vm->frame_draw_count - 1];
+                    strncpy(draw->text_snapshot, vm->header.variables[a].value.string, sizeof(draw->text_snapshot) - 1);
+                    draw->text_snapshot[sizeof(draw->text_snapshot) - 1] = '\0';
+                    draw->has_snapshot = 1;
+                }
+#endif
                 break;
 
             case OP_SET_MODE:
@@ -1891,7 +1907,17 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 break;
             case OP_SET_HDMA_EFFECT:
 #if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
-                hal_set_hdma_effect((uint8_t)R[a], (int16_t)R[b], (int16_t)R[c]);
+                if ((uint8_t)R[a] >= 5 && (uint8_t)R[a] <= 7) {
+#if MACONDO_ARRAY_CELLS > 0
+                    hal_raycast_event((uint8_t)R[a], (int16_t)R[b], (int16_t)R[c],
+                                      vm->array_cells, MACONDO_ARRAY_CELLS);
+#else
+                    hal_raycast_event((uint8_t)R[a], (int16_t)R[b], (int16_t)R[c],
+                                      NULL, 0);
+#endif
+                } else {
+                    hal_set_hdma_effect((uint8_t)R[a], (int16_t)R[b], (int16_t)R[c]);
+                }
 #endif
                 break;
             case OP_DRAW_SPRITE_EX:
@@ -2476,8 +2502,14 @@ static void vm_draw_frame_text(MacondoVM* vm) {
             }
             hal_draw_text(vm_render_text, draw->x, draw->y, 0);
         } else if (draw->kind == HUD_DRAW_STRING && draw->id < vm->header.variable_count &&
-                   vm->header.variables[draw->id].type == VAR_STRING)
+                   vm->header.variables[draw->id].type == VAR_STRING) {
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+            hal_draw_text(draw->has_snapshot ? draw->text_snapshot : vm->header.variables[draw->id].value.string,
+                          draw->x, draw->y, 0);
+#else
             hal_draw_text(vm->header.variables[draw->id].value.string, draw->x, draw->y, 0);
+#endif
+        }
     }
 }
 
@@ -2553,6 +2585,9 @@ void vm_render_frame(MacondoVM* vm) {
 #else
     vm_draw_entities(vm, has_tiled, scroll_x);
 #endif
+#endif
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+    hal_raycast_present();
 #endif
     vm_draw_script_sprites_ex(vm);
     vm_draw_hud(vm);

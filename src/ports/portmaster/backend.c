@@ -4,6 +4,7 @@
  * gamecontrollerdb.txt mappings, queued SDL2 stereo PCM). GPL-2.0. */
 #include <SDL.h>
 #include <GLES2/gl2.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -46,6 +47,69 @@ static GLint attr_pos = -1;
 static GLint attr_uv = -1;
 static GLint unif_tex = -1;
 static GLint unif_colorkey = -1;
+static GLint unif_alpha = -1;
+
+typedef struct {
+    const void *src;
+    GLuint tex;
+    uint16_t w, h;
+} PmGlTexCache;
+typedef struct {
+    GLuint tex;
+    int16_t cx, cy, sx, sy, angle;
+    uint16_t w, h;
+    uint8_t flip, alpha;
+} PmHwSpr;
+#define PM_HW_SPR_CAP 32
+static PmGlTexCache pm_tex_cache[PM_HW_SPR_CAP];
+static PmHwSpr pm_hw_spr[PM_HW_SPR_CAP];
+static uint8_t pm_hw_spr_count;
+
+void console_hw_begin_sprites(void) { pm_hw_spr_count = 0; }
+int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
+                           uint8_t flip, int16_t sx, int16_t sy, int16_t angle,
+                           uint8_t alpha, uint8_t blend_mode) {
+    (void)blend_mode;
+    if (!gl_ctx || !gl_program || !image || !image->pixels) return 0;
+    if (image->width == 0 || image->height == 0 ||
+        image->width > 128 || image->height > 128) return 0;
+    if (pm_hw_spr_count >= PM_HW_SPR_CAP) return 0;
+    GLuint tx = 0;
+    int slot = -1;
+    for (int k = 0; k < PM_HW_SPR_CAP; k++) {
+        if (pm_tex_cache[k].src == image->pixels &&
+            pm_tex_cache[k].w == image->width &&
+            pm_tex_cache[k].h == image->height) {
+            tx = pm_tex_cache[k].tex;
+            break;
+        }
+        if (slot < 0 && !pm_tex_cache[k].tex) slot = k;
+    }
+    if (!tx) {
+        if (slot < 0) return 0;
+        glGenTextures(1, &tx);
+        if (!tx) return 0;
+        glBindTexture(GL_TEXTURE_2D, tx);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 2);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, image->width, image->height, 0,
+                     GL_RGB, GL_UNSIGNED_SHORT_5_6_5, image->pixels);
+        pm_tex_cache[slot].src = image->pixels;
+        pm_tex_cache[slot].tex = tx;
+        pm_tex_cache[slot].w = image->width;
+        pm_tex_cache[slot].h = image->height;
+    }
+    PmHwSpr *sp = &pm_hw_spr[pm_hw_spr_count++];
+    sp->tex = tx; sp->cx = cx; sp->cy = cy;
+    sp->sx = sx ? sx : 100; sp->sy = sy ? sy : 100;
+    sp->angle = angle; sp->w = image->width; sp->h = image->height;
+    sp->flip = flip; sp->alpha = alpha;
+    return 1;
+}
+void console_hw_end_sprites(void) {}
 
 static SDL_AudioDeviceID audio_dev = 0;
 static int16_t mix_buffer[PM_AUDIO_FRAMES * 2];
@@ -88,10 +152,11 @@ static bool init_gles2(void) {
         "varying vec2 v_uv;\n"
         "uniform sampler2D u_tex;\n"
         "uniform float u_colorkey;\n"
+        "uniform float u_alpha;\n"
         "void main() {\n"
         "    vec4 c = texture2D(u_tex, v_uv);\n"
         "    if (u_colorkey > 0.5 && (c.r + c.g + c.b) < 0.004) discard;\n"
-        "    gl_FragColor = c;\n"
+        "    gl_FragColor = vec4(c.rgb, c.a * u_alpha);\n"
         "}\n";
 
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vs_src);
@@ -120,6 +185,7 @@ static bool init_gles2(void) {
     attr_uv = glGetAttribLocation(gl_program, "a_uv");
     unif_tex = glGetUniformLocation(gl_program, "u_tex");
     unif_colorkey = glGetUniformLocation(gl_program, "u_colorkey");
+    unif_alpha = glGetUniformLocation(gl_program, "u_alpha");
 
     glGenTextures(1, &gl_tex);
     glBindTexture(GL_TEXTURE_2D, gl_tex);
@@ -334,6 +400,7 @@ void console_video_shutdown(void) {
 
 void console_video_begin(void) {
     memset(frame_pixels, 0, sizeof(frame_pixels));
+    pm_hw_spr_count = 0;
 }
 
 void console_video_text(const char *text, int16_t x, int16_t y, uint8_t color) {
@@ -438,6 +505,7 @@ void console_video_present(void) {
             }
             glViewport((draw_w - vvp_w) / 2, (draw_h - vvp_h) / 2, vvp_w, vvp_h);
             glUniform1f(unif_colorkey, 0.0f);
+            glUniform1f(unif_alpha, 1.0f);
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
             hud_overlay = true;
         } else {
@@ -462,7 +530,41 @@ void console_video_present(void) {
             hud_tex_valid = true;
         }
         glUniform1f(unif_colorkey, hud_overlay ? 1.0f : 0.0f);
+        glUniform1f(unif_alpha, 1.0f);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        /* Hardware GLES2 sprite quads (colorkey, alpha blend, scale, flip, 360-deg rot). */
+        if (pm_hw_spr_count) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glUniform1f(unif_colorkey, 1.0f);
+            for (uint8_t i = 0; i < pm_hw_spr_count; i++) {
+                const PmHwSpr *sp = &pm_hw_spr[i];
+                float hw = ((float)sp->w * (float)(sp->sx < 0 ? -sp->sx : sp->sx)) * (0.01f / (float)PM_WIDTH);
+                float hh = ((float)sp->h * (float)(sp->sy < 0 ? -sp->sy : sp->sy)) * (0.01f / (float)PM_HEIGHT);
+                float px = ((float)sp->cx / ((float)PM_WIDTH * 0.5f)) - 1.0f;
+                float py = 1.0f - ((float)sp->cy / ((float)PM_HEIGHT * 0.5f));
+                float rad = (float)sp->angle * 0.0174532925f;
+                float cs = cosf(rad), sn = sinf(rad);
+                GLfloat spos[8] = {
+                    px + (-hw * cs -   hh  * sn), py + (-hw * sn +   hh  * cs),
+                    px + ( hw * cs -   hh  * sn), py + ( hw * sn +   hh  * cs),
+                    px + (-hw * cs - (-hh) * sn), py + (-hw * sn + (-hh) * cs),
+                    px + ( hw * cs - (-hh) * sn), py + ( hw * sn + (-hh) * cs),
+                };
+                float u0 = (sp->flip & 1u) ? 1.0f : 0.0f;
+                float u1 = (sp->flip & 1u) ? 0.0f : 1.0f;
+                float v0 = (sp->flip & 2u) ? 1.0f : 0.0f;
+                float v1 = (sp->flip & 2u) ? 0.0f : 1.0f;
+                GLfloat suv[8] = { u0, v0, u1, v0, u0, v1, u1, v1 };
+                glBindTexture(GL_TEXTURE_2D, sp->tex);
+                glUniform1f(unif_alpha, (float)sp->alpha / 255.0f);
+                glVertexAttribPointer((GLuint)attr_pos, 2, GL_FLOAT, GL_FALSE, 0, spos);
+                glVertexAttribPointer((GLuint)attr_uv, 2, GL_FLOAT, GL_FALSE, 0, suv);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            }
+            glDisable(GL_BLEND);
+            glUniform1f(unif_alpha, 1.0f);
+        }
         glDisableVertexAttribArray((GLuint)attr_pos);
         glDisableVertexAttribArray((GLuint)attr_uv);
 
@@ -565,7 +667,7 @@ void console_video_present(void) {
     last_frame_ms = now;
 }
 
-uint8_t console_input_poll(void) {
+uint16_t console_input_poll_ex(void) {
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_QUIT) {
@@ -575,7 +677,7 @@ uint8_t console_input_poll(void) {
         }
     }
 
-    uint8_t keys = 0;
+    uint16_t keys = 0;
     const Uint8 *kb = SDL_GetKeyboardState(NULL);
     if (kb) {
         if ((kb[SDL_SCANCODE_LCTRL] || kb[SDL_SCANCODE_RCTRL]) && kb[SDL_SCANCODE_Q]) {
@@ -588,6 +690,11 @@ uint8_t console_input_poll(void) {
         if (kb[SDL_SCANCODE_SPACE] || kb[SDL_SCANCODE_Z] || kb[SDL_SCANCODE_LCTRL]) keys |= 1u << HAL_KEY_FIRE;
         if (kb[SDL_SCANCODE_ESCAPE] || kb[SDL_SCANCODE_X]) keys |= 1u << HAL_KEY_ESC;
         if (kb[SDL_SCANCODE_RETURN] || kb[SDL_SCANCODE_KP_ENTER]) keys |= 1u << HAL_KEY_ENTER;
+        if (kb[SDL_SCANCODE_RSHIFT] || kb[SDL_SCANCODE_TAB]) keys |= 1u << HAL_KEY_SELECT;
+        if (kb[SDL_SCANCODE_C]) keys |= 1u << HAL_KEY_X;
+        if (kb[SDL_SCANCODE_V]) keys |= 1u << HAL_KEY_Y;
+        if (kb[SDL_SCANCODE_Q]) keys |= 1u << HAL_KEY_L;
+        if (kb[SDL_SCANCODE_E]) keys |= 1u << HAL_KEY_R;
     }
 
     for (int i = 0; i < PM_MAX_PADS; i++) {
@@ -620,6 +727,11 @@ uint8_t console_input_poll(void) {
             if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START)) {
                 keys |= 1u << HAL_KEY_ENTER;
             }
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) keys |= 1u << HAL_KEY_SELECT;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X)) keys |= 1u << HAL_KEY_X;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_Y)) keys |= 1u << HAL_KEY_Y;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) keys |= 1u << HAL_KEY_L;
+            if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) keys |= 1u << HAL_KEY_R;
             continue;
         }
         SDL_Joystick *joy = joysticks[i];
@@ -633,11 +745,65 @@ uint8_t console_input_poll(void) {
             if (ay > 8000 || (hat & SDL_HAT_DOWN)) keys |= 1u << HAL_KEY_DOWN;
             if (SDL_JoystickGetButton(joy, 0)) keys |= 1u << HAL_KEY_FIRE;
             if (SDL_JoystickGetButton(joy, 1)) keys |= 1u << HAL_KEY_ESC;
+            if (SDL_JoystickGetButton(joy, 2)) keys |= 1u << HAL_KEY_X;
+            if (SDL_JoystickGetButton(joy, 3)) keys |= 1u << HAL_KEY_Y;
+            if (SDL_JoystickGetButton(joy, 4)) keys |= 1u << HAL_KEY_L;
+            if (SDL_JoystickGetButton(joy, 5)) keys |= 1u << HAL_KEY_R;
+            if (SDL_JoystickGetButton(joy, 6) || SDL_JoystickGetButton(joy, 8)) keys |= 1u << HAL_KEY_SELECT;
             if (SDL_JoystickGetButton(joy, 7) || SDL_JoystickGetButton(joy, 9)) keys |= 1u << HAL_KEY_ENTER;
         }
     }
     return keys;
 }
+
+uint16_t console_input_poll_player(uint8_t player) {
+    if (player >= PM_MAX_PADS) return 0;
+    if (player == 0u) return console_input_poll_ex();
+    uint16_t keys = 0;
+    SDL_GameController *pad = controllers[player];
+    if (pad) {
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT)) keys |= 1u << HAL_KEY_LEFT;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) keys |= 1u << HAL_KEY_RIGHT;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP)) keys |= 1u << HAL_KEY_UP;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN)) keys |= 1u << HAL_KEY_DOWN;
+        Sint16 ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
+        Sint16 ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
+        if (ax < -8000) keys |= 1u << HAL_KEY_LEFT;
+        if (ax > 8000) keys |= 1u << HAL_KEY_RIGHT;
+        if (ay < -8000) keys |= 1u << HAL_KEY_UP;
+        if (ay > 8000) keys |= 1u << HAL_KEY_DOWN;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A)) keys |= 1u << HAL_KEY_FIRE;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B)) keys |= 1u << HAL_KEY_ESC;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START)) keys |= 1u << HAL_KEY_ENTER;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK)) keys |= 1u << HAL_KEY_SELECT;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X)) keys |= 1u << HAL_KEY_X;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_Y)) keys |= 1u << HAL_KEY_Y;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER)) keys |= 1u << HAL_KEY_L;
+        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)) keys |= 1u << HAL_KEY_R;
+        return keys;
+    }
+    SDL_Joystick *joy = joysticks[player];
+    if (joy) {
+        Sint16 ax = SDL_JoystickGetAxis(joy, 0);
+        Sint16 ay = SDL_JoystickGetAxis(joy, 1);
+        Uint8 hat = SDL_JoystickGetHat(joy, 0);
+        if (ax < -8000 || (hat & SDL_HAT_LEFT)) keys |= 1u << HAL_KEY_LEFT;
+        if (ax > 8000 || (hat & SDL_HAT_RIGHT)) keys |= 1u << HAL_KEY_RIGHT;
+        if (ay < -8000 || (hat & SDL_HAT_UP)) keys |= 1u << HAL_KEY_UP;
+        if (ay > 8000 || (hat & SDL_HAT_DOWN)) keys |= 1u << HAL_KEY_DOWN;
+        if (SDL_JoystickGetButton(joy, 0)) keys |= 1u << HAL_KEY_FIRE;
+        if (SDL_JoystickGetButton(joy, 1)) keys |= 1u << HAL_KEY_ESC;
+        if (SDL_JoystickGetButton(joy, 2)) keys |= 1u << HAL_KEY_X;
+        if (SDL_JoystickGetButton(joy, 3)) keys |= 1u << HAL_KEY_Y;
+        if (SDL_JoystickGetButton(joy, 4)) keys |= 1u << HAL_KEY_L;
+        if (SDL_JoystickGetButton(joy, 5)) keys |= 1u << HAL_KEY_R;
+        if (SDL_JoystickGetButton(joy, 6) || SDL_JoystickGetButton(joy, 8)) keys |= 1u << HAL_KEY_SELECT;
+        if (SDL_JoystickGetButton(joy, 7) || SDL_JoystickGetButton(joy, 9)) keys |= 1u << HAL_KEY_ENTER;
+    }
+    return keys;
+}
+
+uint8_t console_input_poll(void) { return (uint8_t)console_input_poll_ex(); }
 
 uint16_t console_clock(void) {
     return (uint16_t)SDL_GetTicks();

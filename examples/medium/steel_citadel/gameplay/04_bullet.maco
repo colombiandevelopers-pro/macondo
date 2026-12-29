@@ -16,7 +16,7 @@ ENTITY Bullet {
         qx = x;
         qy = y;
         call(point_to_cell);
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
+#if USE_BIG_BOARD
         flip = 0;
 #else
         flip = ((qrow << 3) + qcol) << 2;
@@ -69,7 +69,7 @@ ENTITY Bullet {
                         if (qrow < 0) {
                             tmp1 = 1;
                         } else {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
+#if USE_BIG_BOARD
                             ti = (qrow << 3) + (qrow << 2) + qrow + qcol;
                             call(grid_get);
 #else
@@ -78,7 +78,7 @@ ENTITY Bullet {
 #endif
                             if (qtile == TERRAIN_BRICK) {
                                 qtile = TERRAIN_EMPTY;
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
+#if USE_BIG_BOARD
                                 call(grid_put);
 #else
                                 grid[tmp3] = TERRAIN_EMPTY;
@@ -94,7 +94,7 @@ ENTITY Bullet {
                                     if (graph == SPR_BULLET_P) {
                                         if (player_tier >= 4) {
                                             qtile = TERRAIN_EMPTY;
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
+#if USE_BIG_BOARD
                                             call(grid_put);
 #else
                                             grid[tmp3] = TERRAIN_EMPTY;
@@ -123,7 +123,7 @@ ENTITY Bullet {
                                         x = qx;
                                         y = qy;
 #endif
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_NES || MACONDO_VITA
+#if USE_BIG_BOARD
                                         flip = 0;
 #else
                                         flip = tmp3 << 2;
