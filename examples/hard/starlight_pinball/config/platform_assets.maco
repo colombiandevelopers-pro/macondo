@@ -287,8 +287,13 @@
     ASSET sprite SPR_LADY           "assets/ngpc/lady.png";
 #else
     ASSET tile   TILE_PINBALL       "assets/ngpc/pinball_tiles.png";
+#if MACONDO_NES
+    ASSET tiled  MAP_A              "assets/maps/table_a_nes.json";
+    ASSET tiled  MAP_B              "assets/maps/table_b_nes.json";
+#else
     ASSET tiled  MAP_A              "assets/maps/table_a_ngpc.json";
     ASSET tiled  MAP_B              "assets/maps/table_b_ngpc.json";
+#endif
 #if !MACONDO_SUPRACAN && !MACONDO_NES && !MACO_TMS
     ASSET tiled  MAP_C              "assets/maps/table_c_ngpc.json";
 #endif

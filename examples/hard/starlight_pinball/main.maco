@@ -298,40 +298,40 @@ ENTITY Controller {
 #else
                 // Compact table tiers use the top two HUD rows (same anchors on
                 // GBA, GB/NGPC, PC Engine/Lynx and other 160-256px views).
-                draw_text("S", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
-                draw_var(score, MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
-                draw_text("B", PIN_HUD_RIGHT_LBL, MACO_UI_HUD_Y0);
-                draw_var(balls_left, PIN_HUD_RIGHT_VAL, MACO_UI_HUD_Y0);
+                draw_text("S", MACO_UI_SAFE_X, PIN_HUD_Y0);
+                draw_var(score, MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, PIN_HUD_Y0);
+                draw_text("B", PIN_HUD_RIGHT_LBL, PIN_HUD_Y0);
+                draw_var(balls_left, PIN_HUD_RIGHT_VAL, PIN_HUD_Y0);
                 if (scene == SCENE_A) {
-                    draw_text("TOP", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
-                    draw_text("C", PIN_HUD_C_LBL, MACO_UI_HUD_Y1);
+                    draw_text("TOP", MACO_UI_SAFE_X, PIN_HUD_Y1);
+                    draw_text("C", PIN_HUD_C_LBL, PIN_HUD_Y1);
                     tmp_g = counter_val * 100;
-                    draw_var(tmp_g, PIN_HUD_C_VAL, MACO_UI_HUD_Y1);
-                    draw_text("L", PIN_HUD_RIGHT_LBL, MACO_UI_HUD_Y1);
-                    draw_var(lane_lights, PIN_HUD_RIGHT_VAL, MACO_UI_HUD_Y1);
+                    draw_var(tmp_g, PIN_HUD_C_VAL, PIN_HUD_Y1);
+                    draw_text("L", PIN_HUD_RIGHT_LBL, PIN_HUD_Y1);
+                    draw_var(lane_lights, PIN_HUD_RIGHT_VAL, PIN_HUD_Y1);
                 } else {
                     if (scene == SCENE_B) {
-                        draw_text("BOT", MACO_UI_SAFE_X, MACO_UI_HUD_Y1);
-                        draw_text("C", PIN_HUD_C_LBL, MACO_UI_HUD_Y1);
+                        draw_text("BOT", MACO_UI_SAFE_X, PIN_HUD_Y1);
+                        draw_text("C", PIN_HUD_C_LBL, PIN_HUD_Y1);
                         tmp_a = cards_mask;
                         call(count_bits);
-                        draw_var(tmp_b, PIN_HUD_C_VAL, MACO_UI_HUD_Y1);
-                        draw_text("T", PIN_HUD_RIGHT_LBL, MACO_UI_HUD_Y1);
+                        draw_var(tmp_b, PIN_HUD_C_VAL, PIN_HUD_Y1);
+                        draw_text("T", PIN_HUD_RIGHT_LBL, PIN_HUD_Y1);
                         tmp_a = b_targets_mask;
                         call(count_bits);
-                        draw_var(tmp_b, PIN_HUD_RIGHT_VAL, MACO_UI_HUD_Y1);
+                        draw_var(tmp_b, PIN_HUD_RIGHT_VAL, PIN_HUD_Y1);
                     } else {
 #if MACO_UI_W >= 160
-                        draw_text("BONUS", PIN_BONUS_LBL, MACO_UI_HUD_Y1);
-                        draw_text("GAME", PIN_GAME_LBL, MACO_UI_HUD_Y1);
+                        draw_text("BONUS", PIN_BONUS_LBL, PIN_HUD_Y1);
+                        draw_text("GAME", PIN_GAME_LBL, PIN_HUD_Y1);
 #else
-                        draw_text("BNS", PIN_BONUS_LBL, MACO_UI_HUD_Y1);
-                        draw_text("GM", PIN_GAME_LBL, MACO_UI_HUD_Y1);
+                        draw_text("BNS", PIN_BONUS_LBL, PIN_HUD_Y1);
+                        draw_text("GM", PIN_GAME_LBL, PIN_HUD_Y1);
 #endif
                         if (game_mode == 0) {
-                            draw_text("A", PIN_GAME_VAL, MACO_UI_HUD_Y1);
+                            draw_text("A", PIN_GAME_VAL, PIN_HUD_Y1);
                         } else {
-                            draw_text("B", PIN_GAME_VAL, MACO_UI_HUD_Y1);
+                            draw_text("B", PIN_GAME_VAL, PIN_HUD_Y1);
                         }
                     }
                 }
@@ -354,10 +354,10 @@ ENTITY Controller {
 #endif
                     draw_var(balls_left, PIN_PANEL_X, PIN_PANEL_Y4);
 #else
-                    draw_text("S", MACO_UI_SAFE_X, MACO_UI_HUD_Y0);
-                    draw_var(score, MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, MACO_UI_HUD_Y0);
-                    draw_text("B", PIN_HUD_RIGHT_LBL, MACO_UI_HUD_Y0);
-                    draw_var(balls_left, PIN_HUD_RIGHT_VAL, MACO_UI_HUD_Y0);
+                    draw_text("S", MACO_UI_SAFE_X, PIN_HUD_Y0);
+                    draw_var(score, MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W, PIN_HUD_Y0);
+                    draw_text("B", PIN_HUD_RIGHT_LBL, PIN_HUD_Y0);
+                    draw_var(balls_left, PIN_HUD_RIGHT_VAL, PIN_HUD_Y0);
 #endif
 #if MACO_UI_W >= 9 * MACO_UI_CHAR_W + 2 * MACO_UI_MARGIN_X
                     draw_text("BALL LOST", (MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2, PIN_CENTER_Y);
@@ -378,15 +378,7 @@ ENTITY Controller {
                             game_state = STATE_GAME_OVER;
                             clear_scene();
                             scene = SCENE_A;
-#if WIDE_VIEW
                             clear_tilemap();
-#elif MACONDO_GB
-                            clear_tilemap();
-#elif MACONDO_GBA
-                            clear_tilemap();
-#else
-                            set_tilemap(MAP_C);
-#endif
                         }
                     }
                 } else {
@@ -448,15 +440,7 @@ WORLD {
     }
     set_fade_color(8, 10, 24);
     scene = SCENE_A;
-#if WIDE_VIEW
-    clear_tilemap();
-#elif MACONDO_GB
-    clear_tilemap();
-#elif MACONDO_GBA
-    clear_tilemap();
-#else
-    set_tilemap(MAP_C);
-#endif
+                            clear_tilemap();
     fade_in(16);
     play_music(MUSIC_THEME);
     spawn(Controller, 0, 0);

@@ -1128,17 +1128,53 @@ def build_narrow_map(scene):
     return data
 
 
-def shift_map_right(data, columns):
+def shift_map_xy(data, dx_cols, dy_rows, clear_hud_rows=False):
     out = blank_map()
     for y in range(15):
+        sy = y - dy_rows
+        if sy < 0 or sy >= 15:
+            continue
+        if clear_hud_rows and sy < 7:
+            continue
         for x in range(40):
-            if x >= columns:
-                out[y * 40 + x] = data[y * 40 + x - columns]
+            sx = x - dx_cols
+            if 0 <= sx < 40:
+                out[y * 40 + x] = data[sy * 40 + sx]
     return out
 
 
+def shift_map_right(data, columns):
+    return shift_map_xy(data, columns, 0)
+
+
+# NES: 256x240 with cam_y=0. Shift the 160x128 narrow board right 3 tiles
+# (+48 px) and up 3 tiles (-48 px) so it sits centered at x=48..208, y=64..192
+# below the overscan-safe top HUD (y=8..24).
+NES_SHIFT_X = 48
+NES_SHIFT_Y = -48
+NES_X_KEYS = GBA_X_KEYS
+NES_Y_KEYS = (
+    "PF_T", "PF_B", "LANE_SENSOR_Y", "LANE_LOCK_OFF_Y",
+    "A_LIGHT_Y0", "A_LIGHT_ZT", "A_LIGHT_ZB", "A_TGT_Y0", "A_CNT_Y",
+    "A_GREEN_Y0", "A_GREEN_Y1", "A_REEL_Y", "SLOT_TGT_Y", "A_KICK_Y",
+    "FL_PIV_LY", "FL_PIV_RY",
+    "FL_L_BASE_DOWN_Y", "FL_L_BASE_UP_Y", "FL_R_BASE_DOWN_Y", "FL_R_BASE_UP_Y",
+    "FL_L_TIP_DOWN_Y", "FL_L_TIP_UP_Y", "FL_R_TIP_DOWN_Y", "FL_R_TIP_UP_Y",
+    "SLING_L_Y", "SLING_R_Y", "B_CARD_Y", "B_TGT_Y0", "B_TGT_Y2",
+    "B_CHICK_Y", "B_POST_Y", "B_HOLE_Y", "B_EXIT_Y", "B_STOP_L_Y", "B_STOP_R_Y",
+    "DIV_TOP", "LANE_SPAWN_Y", "LANE_TOP_Y", "PLUNGER_Y",
+    "A_ENTRY_Y", "B_ENTRY_Y", "B_EXIT_UP_Y", "A_FROM_B_Y",
+    "C_LAMP_Y0", "C_FLOOR_Y", "C_LADY_Y", "C_PLAYER_Y",
+    "C_EXIT_Y0", "C_EXIT_Y1", "C_TOP", "C_BOTTOM", "C_BALL_Y",
+    "C_BMP_L_Y", "C_BMP_R_Y", "A_BMP_Y",
+    "B_BMP0_Y", "B_BMP1_Y", "B_BMP2_Y",
+    "CELL_B_EXIT_Y", "CELL_B_POST_Y", "CELL_B_HOLE_Y",
+)
+
+
 def write_tiled_files():
-    for port in ("snes", "gb", "ngpc", "gba"):
+    for port in ("snes", "gb", "ngpc", "gba", "nes"):
+        img_dir = "ngpc" if port in ("gba", "nes") else port
         tsj = {
             "type": "tileset",
             "name": f"pinball_tiles_{port}",
@@ -1146,7 +1182,7 @@ def write_tiled_files():
             "tileheight": 16,
             "columns": len(TILE_BUILDERS),
             "tilecount": len(TILE_BUILDERS),
-            "image": f"../{'ngpc' if port == 'gba' else port}/pinball_tiles.png",
+            "image": f"../{img_dir}/pinball_tiles.png",
             "imagewidth": len(TILE_BUILDERS) * 16,
             "imageheight": 16,
             "tiles": [
@@ -1163,6 +1199,8 @@ def write_tiled_files():
                 data = build_widescreen_map(scene, blank_dynamic=True)
             elif port == "gba":
                 data = shift_map_right(build_narrow_map(scene), GBA_SHIFT_X // 16)
+            elif port == "nes":
+                data = shift_map_xy(build_narrow_map(scene), NES_SHIFT_X // 16, NES_SHIFT_Y // 16, clear_hud_rows=True)
             else:
                 data = build_narrow_map(scene)
             doc = {

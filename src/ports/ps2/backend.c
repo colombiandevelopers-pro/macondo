@@ -278,6 +278,7 @@ uint16_t console_input_poll_player(uint8_t player) {
     if (player >= 2u) return 0;
     ps2_pad_init();
     if (padGetState(player, 0) != PAD_STATE_STABLE) return 0;
+    memset(&buttons, 0, sizeof(buttons));
     /* padRead()'s return value is the success flag (as in the PS2SDK pad
      * sample); padman can leave buttons.ok at zero even while filling btns,
      * which previously discarded every input and made static title screens
@@ -296,11 +297,14 @@ uint16_t console_input_poll_player(uint8_t player) {
     if (pressed & PAD_SQUARE) keys |= 1u << HAL_KEY_Y;
     if (pressed & PAD_L1) keys |= 1u << HAL_KEY_L;
     if (pressed & PAD_R1) keys |= 1u << HAL_KEY_R;
-    /* DualShock 2 left analog stick */
-    if (buttons.ljoy_h < 64u) keys |= 1u << HAL_KEY_LEFT;
-    else if (buttons.ljoy_h > 192u) keys |= 1u << HAL_KEY_RIGHT;
-    if (buttons.ljoy_v < 64u) keys |= 1u << HAL_KEY_UP;
-    else if (buttons.ljoy_v > 192u) keys |= 1u << HAL_KEY_DOWN;
+    /* DualShock 2 left analog stick (only valid in analog mode 0x7x; digital
+     * pads leave ljoy_h/ljoy_v at 0, which previously held LEFT/UP forever). */
+    if ((buttons.mode & 0xF0u) == 0x70u) {
+        if (buttons.ljoy_h < 64u) keys |= 1u << HAL_KEY_LEFT;
+        else if (buttons.ljoy_h > 192u) keys |= 1u << HAL_KEY_RIGHT;
+        if (buttons.ljoy_v < 64u) keys |= 1u << HAL_KEY_UP;
+        else if (buttons.ljoy_v > 192u) keys |= 1u << HAL_KEY_DOWN;
+    }
     return keys;
 }
 
