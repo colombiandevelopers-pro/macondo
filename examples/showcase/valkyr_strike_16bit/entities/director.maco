@@ -1,0 +1,401 @@
+// Entity 3: Director (FSM, parallax, HW FX, sub-pools, responsive HUD)
+// Entity 4: Wyvern (aerial sine-wave flyer + plasma orb attack)
+// Entity 5: CoreEye (pulsing weak point on the BG-baked Valkyr Dreadnought)
+
+ENTITY Director {
+    ON_CREATE {
+        graph = 0;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        frame_tick = frame_tick + 1;
+
+        // --- Title Screen ---
+        if (game_state == 0) {
+            #if VS_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if VS_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if VS_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if VS_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(VS_TITLE_TEXT, VS_TITLE_X, VS_TITLE_Y);
+            draw_text("HI", (VS_HUD_W / 2) - 3 * MACO_UI_CHAR_W, VS_HI_Y);
+            draw_var(high_score, (VS_HUD_W / 2) + MACO_UI_CHAR_W, VS_HI_Y);
+            draw_text(VS_START_TEXT, VS_START_X, VS_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                call(vs_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                call(vs_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_B)) {
+                call(vs_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Game Over ---
+        if (game_state == 2) {
+            #if VS_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if VS_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if VS_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if VS_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(VS_OVER_TEXT, VS_OVER_X, VS_TITLE_Y);
+            draw_text("S", (VS_HUD_W / 2) - 3 * MACO_UI_CHAR_W, VS_HI_Y);
+            draw_var(score, (VS_HUD_W / 2) + MACO_UI_CHAR_W, VS_HI_Y);
+            draw_text(VS_START_TEXT, VS_START_X, VS_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                #if VS_USE_SAVE
+                    save_var(high_score);
+                #endif
+                call(vs_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                #if VS_USE_SAVE
+                    save_var(high_score);
+                #endif
+                call(vs_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Victory ---
+        if (game_state == 3) {
+            #if VS_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if VS_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if VS_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if VS_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(VS_CLEAR_TEXT, VS_CLEAR_X, VS_TITLE_Y);
+            draw_var(score, (VS_HUD_W / 2) - MACO_UI_CHAR_W, VS_HI_Y);
+            draw_text(VS_START_TEXT, VS_START_X, VS_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                call(vs_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                call(vs_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Responsive Gameplay HUD ---
+        draw_text("S", VS_SCORE_LBL_X, MACO_UI_ROW1);
+        draw_var(score, VS_SCORE_VAL_X, MACO_UI_ROW1);
+        draw_text("H", VS_HP_LBL_X, MACO_UI_ROW1);
+        draw_var(player_hp, VS_HP_VAL_X, MACO_UI_ROW1);
+        #if VS_SHOW_SECTOR
+            draw_text("L", VS_SEC_LBL_X, MACO_UI_ROW1);
+            draw_var(sector, VS_SEC_VAL_X, MACO_UI_ROW1);
+        #endif
+        #if VS_SHOW_TELEM
+            free_entities(free_slots);
+            draw_text("T", VS_TIER_LBL_X, MACO_UI_ROW1);
+            draw_var(tier_id, VS_TIER_VAL_X, MACO_UI_ROW1);
+            draw_text("E", VS_FREE_LBL_X, MACO_UI_ROW1);
+            draw_var(free_slots, VS_FREE_VAL_X, MACO_UI_ROW1);
+        #endif
+
+        // Subtle objective cue while still at the start of Sector 1
+        if (sector == 1) {
+            if (player_x < 104) {
+                if ((frame_tick % 32) < 20) {
+                    draw_text(">>", VS_HUD_W - 24, 96);
+                }
+            }
+        }
+
+        // Camera tracking clamped to 640px wide sector
+        cam_x = player_x - (VS_HUD_W / 2);
+        if (cam_x < 0) {
+            cam_x = 0;
+        }
+        if (cam_x > 640 - VS_HUD_W) {
+            cam_x = 640 - VS_HUD_W;
+        }
+
+        // Sector transition: swap to Sector 2 (Citadela Core + BG-baked Dreadnought!)
+        if (level_dirty == 1) {
+            level_dirty = 0;
+            clear_scene();
+            call(vs_clear_pools);
+            set_tilemap(MAP_SECTOR_2);
+            #if VS_PARALLAX_BITMAP
+                draw_background(SPR_SKY_FAR, 0);
+                draw_background(SPR_SKY_MID, 1);
+            #endif
+            spawn(Director, 0, 0);
+            spawn(Player, 40, 200);
+            spawn(Gem, 148, 128);
+            spawn(CoreEye, 464, 128);
+            #if VS_EXTRA_KNIGHTS >= 1
+                spawn(Knight, 250, 200);
+            #endif
+            #if VS_EXTRA_WYVERNS >= 1
+                spawn(Wyvern, 290, 96);
+            #endif
+            #if VS_USE_REVERB
+                set_reverb(110);
+            #endif
+            #if VS_USE_HDMA
+                set_hdma_effect(FX_SKY_GRADIENT, 6, 0);
+            #endif
+            #if VS_USE_BLEND
+                #if VS_GEN_FAMILY
+                    set_blend(BLEND_SHADOW, 128);
+                #else
+                    set_blend(BLEND_SUB, 48);
+                #endif
+            #endif
+            fade_in(10);
+            return;
+        }
+
+        // Per-frame parallax & hardware FX (ONLY independent sky/color layers, NEVER desyncing tilemap/HUD!)
+        #if VS_USE_LAYER_SCR
+            #if MACONDO_SNES
+                set_layer_scroll(1, cam_x / 2, 0);
+            #elif VS_WSWAN
+                set_layer_scroll(1, cam_x / 2, 0);
+            #endif
+        #endif
+        #if VS_USE_HDMA
+            if (sector == 1) {
+                set_hdma_effect(FX_NONE, 0, 0);
+            } else {
+                set_hdma_effect(FX_SKY_GRADIENT, 6, 0);
+            }
+        #endif
+        #if VS_USE_WINDOW
+            if (sector == 2) {
+                win_x = player_x - cam_x;
+                win_l = win_x - 68;
+                win_r = win_x + 68;
+                if (win_l < 0) {
+                    win_l = 0;
+                }
+                if (win_r > VS_HUD_W) {
+                    win_r = VS_HUD_W;
+                }
+                set_window(win_l, 0, win_r, MACO_UI_H);
+            } else {
+                set_window(0, 0, 0, 0);
+            }
+        #endif
+
+        // Hitstop & mosaic / damage flash feedback
+        if (hitstop > 0) {
+            hitstop = hitstop - 1;
+            #if VS_USE_MOSAIC
+                set_mosaic(hitstop / 2 + 1);
+            #endif
+            #if VS_USE_BLEND
+                if (invuln > 40) {
+                    #if VS_GEN_FAMILY
+                        set_blend(BLEND_SHADOW, 160);
+                    #else
+                        set_blend(BLEND_ADD, 128);
+                    #endif
+                }
+            #endif
+        } else {
+            #if VS_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if VS_USE_BLEND
+                if (sector == 2) {
+                    #if VS_GEN_FAMILY
+                        set_blend(BLEND_SHADOW, 128);
+                    #else
+                        set_blend(BLEND_SUB, 48);
+                    #endif
+                } else {
+                    set_blend(BLEND_NONE, 0);
+                }
+            #endif
+        }
+
+        // Player thruster afterimage on transform-capable ports
+        #if VS_USE_SPRITE_EX
+            if (invuln > 0) {
+                if ((frame_tick % 4) < 2) {
+                    draw_sprite_ex(SPR_PLAYER_BOOST, player_x - cam_x, player_y, facing, 118, 118, 0, 120);
+                }
+            }
+        #endif
+
+        // Update zero-slot sub-pools
+        call(vs_update_player_bullets);
+        call(vs_update_enemy_bullets);
+        call(vs_update_sparks);
+        #if VS_MAX_EMBERS > 0
+            call(vs_update_embers);
+        #endif
+
+        // Victory check after CoreEye falls
+        if (boss_defeated == 1) {
+            boss_defeated = 0;
+            score = score + 1000;
+            if (score > high_score) {
+                high_score = score;
+            }
+            #if VS_USE_SAVE
+                save_var(high_score);
+            #endif
+            loop_count = loop_count + 1;
+            game_state = 3;
+        }
+    }
+}
+
+ENTITY Wyvern {
+    ON_CREATE {
+        graph = SPR_WYVERN_1;
+        v0 = y;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        v1 = v1 + 1;
+        if ((v1 % 14) < 7) {
+            graph = SPR_WYVERN_1;
+        } else {
+            graph = SPR_WYVERN_2;
+        }
+        // Smooth sine-wave patrol flight
+        x = x - 1;
+        if (x < 40) {
+            x = 580;
+        }
+        y = v0 + (sin(v1 * 5) * 18 / 1000);
+
+        // Periodic plasma orb aimed left
+        if ((v1 % 96) == 48) {
+            f_arg0 = x;
+            f_arg1 = y;
+            call(vs_spawn_enemy_bullet);
+        }
+
+        // Hit check against player Lance Bolts
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 200;
+        call(vs_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            #if VS_USE_PAN
+                pan_tmp = ((x - cam_x) - (VS_HUD_W / 2)) * 100 / (VS_HUD_W / 2);
+                if (pan_tmp < -100) {
+                    pan_tmp = -100;
+                }
+                if (pan_tmp > 100) {
+                    pan_tmp = 100;
+                }
+                set_audio_pan(0, pan_tmp);
+            #endif
+            play_sound(SFX_HIT);
+            hitstop = 4;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(vs_spawn_spark);
+            destroy();
+            return;
+        }
+
+        if (invuln == 0) {
+            if (collision(Player)) {
+                player_hp = player_hp - 1;
+                invuln = 48;
+                hitstop = 6;
+                play_sound(SFX_HIT);
+                if (player_hp <= 0) {
+                    #if VS_USE_SAVE
+                        save_var(high_score);
+                    #endif
+                    game_state = 2;
+                }
+            }
+        }
+    }
+}
+
+ENTITY CoreEye {
+    ON_CREATE {
+        graph = SPR_CORE_EYE;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        v0 = v0 + 1;
+        // Pulsing/rotating reactor core over the BG-baked Valkyr Dreadnought
+        #if VS_USE_SPRITE_EX
+            vs_sc = 100 + (sin(v0 * 6) * 18 / 1000);
+            #if VS_USE_ROTATE_EX
+                vs_ang = (v0 * 4) % 360;
+                draw_sprite_ex(SPR_CORE_EYE, x - cam_x, y, 0, vs_sc, vs_sc, vs_ang, 255);
+            #else
+                draw_sprite_ex(SPR_CORE_EYE, x - cam_x, y, 0, vs_sc, vs_sc, 0, 255);
+            #endif
+        #endif
+
+        // Fire plasma bursts
+        if ((v0 % 44) == 22) {
+            f_arg0 = x - 8;
+            f_arg1 = y + (sin(v0 * 7) * 20 / 1000);
+            call(vs_spawn_enemy_bullet);
+        }
+
+        // Hit check against player Lance Bolts
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 250;
+        call(vs_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            boss_hp = boss_hp - 1;
+            hitstop = 5;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(vs_spawn_spark);
+            play_sound(SFX_HIT);
+            if (boss_hp <= 0) {
+                boss_defeated = 1;
+                destroy();
+            }
+        }
+    }
+}

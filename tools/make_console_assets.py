@@ -28,7 +28,7 @@ EXTERNAL_ASSET_PORTS = (
 )
 BIG_ENDIAN_EXTERNAL_PORTS = ('ps3', '3do', 'pippin', 'gamecube', 'wii', 'xbox360', 'cdi', 'cd32', 'saturn')
 _RGB565_MAP_PORTS = (
-    'android', 'portmaster', 'xbox', 'switch', '3ds', 'vita',
+    'dreamcast', 'android', 'portmaster', 'xbox', 'switch', '3ds', 'vita',
     'gamecube', 'wii', 'xbox360', 'msdos', 'wasm',
 )
 _BGR555_MAP_PORTS = ('ps2', 'psp', 'nds')

@@ -419,7 +419,7 @@ static uint16_t script_tile_pixel(uint16_t pixel) {
 #if MACONDO_TARGET_PORT == 57
     unsigned r = pixel >> 11, g = (pixel >> 6) & 31, b = (pixel >> 1) & 31;
     return (uint16_t)(0x8000u | (g << 10) | (r << 5) | b);
-#elif MACONDO_TARGET_PORT == 36 || MACONDO_TARGET_PORT == 37 || MACONDO_TARGET_PORT == 38 || \
+#elif MACONDO_TARGET_PORT == 7 || MACONDO_TARGET_PORT == 36 || MACONDO_TARGET_PORT == 37 || MACONDO_TARGET_PORT == 38 || \
     MACONDO_TARGET_PORT == 39 || MACONDO_TARGET_PORT == 40 || MACONDO_TARGET_PORT == 42 || \
     MACONDO_TARGET_PORT == 43 || (MACONDO_TARGET_PORT >= 46 && MACONDO_TARGET_PORT != 63)
     /* PS3 (port 63) keeps the canonical RGBA5551 canvas format. */

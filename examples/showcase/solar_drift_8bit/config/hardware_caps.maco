@@ -84,8 +84,15 @@
   #define SD_MAX_SPARKS     0
 #endif
 
-// --- Parallax strategy -----------------------------------------------------
-#if MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47)
+// --- Effective viewport width (SNES 1:1 native PPU runs at 256x224) --------
+#if MACONDO_SNES
+  #define SD_HUD_W        256
+#else
+  #define SD_HUD_W        MACO_UI_W
+#endif
+
+// --- Parallax strategy (auto-scales cleanly to 16/32/64-bit targets!) ------
+#if MACONDO_HAS_BACKGROUND && !MACONDO_8BIT && !MACONDO_GENESIS && !MACONDO_PICO && !MACONDO_SEGACD && !MACONDO_SEGA32X && !MACONDO_GBA && !MACONDO_JAGUAR && !MACONDO_3DO && !MACONDO_GW_STM32 && !MACONDO_POCKSTAT && !MACONDO_PLAYDATE && !MACONDO_VB && !MACONDO_WSWAN && !MACONDO_TI99
   #define SD_PARALLAX_BITMAP 1
 #elif MACONDO_HAS_HDMA_EFFECTS && (MACONDO_PCE || MACONDO_GB || MACONDO_GBC || MACONDO_MEGADUCK || MACONDO_SMS || MACONDO_GG || MACONDO_NES)
   #define SD_PARALLAX_RASTER 1
@@ -97,55 +104,62 @@
 
 // --- Optional hardware effects guarded by platform capability macros -------
 // Note: GB/GBC Window plane is an opaque overlay rectangle (not a clip cutout),
-// so only enable spotlight window on NGPC/WSwan where it clips cleanly.
+// so keep spotlight window disabled to preserve boss visibility.
 #define SD_USE_WINDOW     0
-#define SD_USE_BLEND      (MACONDO_HAS_BLEND && (MACONDO_NES || MACONDO_DESKTOP))
-#define SD_USE_PAN        (MACONDO_HAS_AUDIO_PAN && (MACONDO_GB || MACONDO_GBC || MACONDO_MEGADUCK || MACONDO_GG || MACONDO_PCE || MACONDO_NGPC || MACONDO_WSWAN))
-#define SD_USE_OVERLAY    (MACONDO_HAS_MAP_OVERLAY && !MACONDO_SG1000 && !MACONDO_COLECO)
-#define SD_USE_SAVE       (MACONDO_HAS_SAVE)
+#define SD_USE_BLEND      (MACONDO_HAS_BLEND && (MACONDO_NES || MACONDO_DESKTOP || MACONDO_SNES || MACONDO_64BIT || (MACONDO_32BIT && !MACONDO_PLAYDATE && !MACONDO_VB && !MACONDO_POCKSTAT && !MACONDO_JAGUAR && !MACONDO_SEGA32X)))
+#define SD_USE_PAN        (MACONDO_HAS_AUDIO_PAN && !MACONDO_PICO && !MACONDO_SEGA32X && !MACONDO_JAGUAR && !MACONDO_PLAYDATE && !MACONDO_POCKSTAT && (MACONDO_GB || MACONDO_GBC || MACONDO_MEGADUCK || MACONDO_GG || MACONDO_PCE || MACONDO_NGPC || MACONDO_WSWAN || MACONDO_SNES || MACONDO_GENESIS || MACONDO_SEGACD || MACONDO_32BIT || MACONDO_64BIT))
+#define SD_USE_OVERLAY    ((MACONDO_HAS_MAP_OVERLAY && !MACONDO_SG1000 && !MACONDO_COLECO) || MACONDO_DESKTOP || MACONDO_GENESIS || MACONDO_PICO || MACONDO_SEGACD || MACONDO_GBA || MACONDO_PS1 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_PSP || MACONDO_XBOX || MACONDO_VITA || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_PORTMASTER || MACONDO_SWITCH || MACONDO_PS2 || MACONDO_ANDROID || MACONDO_XBOX360 || MACONDO_PS3)
+#define SD_USE_SAVE       (MACONDO_HAS_SAVE && !MACONDO_XBOX360 && !MACONDO_POCKSTAT && !MACONDO_JAGUAR && !MACONDO_SEGA32X)
 #define SD_USE_SEPARATE_FIRE (!MACONDO_LOW_RESOURCE)
 
 // --- Responsive HUD layout derived from MACO_UI_* --------------------------
 #if MACO_UI_COLS >= 16
   #define SD_TITLE_TEXT   "SOLAR DRIFT 8BIT"
-  #define SD_TITLE_X      ((MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2)
+  #define SD_TITLE_X      ((SD_HUD_W - 16 * MACO_UI_CHAR_W) / 2)
 #elif MACO_UI_COLS >= 11
   #define SD_TITLE_TEXT   "SOLAR DRIFT"
-  #define SD_TITLE_X      ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+  #define SD_TITLE_X      ((SD_HUD_W - 11 * MACO_UI_CHAR_W) / 2)
 #else
   #define SD_TITLE_TEXT   "SOLAR"
-  #define SD_TITLE_X      ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+  #define SD_TITLE_X      ((SD_HUD_W - 5 * MACO_UI_CHAR_W) / 2)
 #endif
 
 #if MACO_UI_COLS >= 11
   #define SD_START_TEXT   "PRESS START"
-  #define SD_START_X      ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+  #define SD_START_X      ((SD_HUD_W - 11 * MACO_UI_CHAR_W) / 2)
 #else
   #define SD_START_TEXT   "START"
-  #define SD_START_X      ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+  #define SD_START_X      ((SD_HUD_W - 5 * MACO_UI_CHAR_W) / 2)
 #endif
 
 #if MACO_UI_COLS >= 9
   #define SD_OVER_TEXT    "GAME OVER"
-  #define SD_OVER_X       ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+  #define SD_OVER_X       ((SD_HUD_W - 9 * MACO_UI_CHAR_W) / 2)
 #else
   #define SD_OVER_TEXT    "OVER"
-  #define SD_OVER_X       ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+  #define SD_OVER_X       ((SD_HUD_W - 4 * MACO_UI_CHAR_W) / 2)
 #endif
 
 #define SD_SCORE_LBL_X    MACO_UI_SAFE_X
 #define SD_SCORE_VAL_X    (MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W)
-#define SD_HP_LBL_X       (MACO_UI_CENTER_X)
-#define SD_HP_VAL_X       (MACO_UI_CENTER_X + 2 * MACO_UI_CHAR_W)
+#define SD_HP_LBL_X       (SD_HUD_W / 2)
+#define SD_HP_VAL_X       ((SD_HUD_W / 2) + 2 * MACO_UI_CHAR_W)
 #if MACO_UI_COLS >= 18
   #define SD_SHOW_SECTOR  1
-  #define SD_SEC_LBL_X    (MACO_UI_SAFE_RIGHT - 4 * MACO_UI_CHAR_W)
-  #define SD_SEC_VAL_X    (MACO_UI_SAFE_RIGHT - 2 * MACO_UI_CHAR_W)
+  #define SD_SEC_LBL_X    (SD_HUD_W - 4 * MACO_UI_CHAR_W)
+  #define SD_SEC_VAL_X    (SD_HUD_W - 2 * MACO_UI_CHAR_W)
 #else
   #define SD_SHOW_SECTOR  0
 #endif
 
-// Title demo band positions (kept strictly < MACO_CAM_Y=96 on GB/GBC/GG/NGPC!)
-#define SD_TITLE_Y        40
-#define SD_HI_Y           56
-#define SD_START_Y        72
+// Title demo band positions (kept strictly < MACO_CAM_Y=96 on GB/GBC/GG/NGPC
+// and inside short CRT screens such as Atari 7800 h=64!)
+#if MACONDO_SCREEN_H <= 80
+  #define SD_TITLE_Y      12
+  #define SD_HI_Y         28
+  #define SD_START_Y      44
+#else
+  #define SD_TITLE_Y      40
+  #define SD_HI_Y         56
+  #define SD_START_Y      72
+#endif

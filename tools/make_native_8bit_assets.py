@@ -250,6 +250,20 @@ def _quantize_nes(color):
     return index, NES_PALETTE[index]
 
 
+@lru_cache(maxsize=4096)
+def _quantize_nes_avoid_sky(color, sky):
+    index, rgb = _quantize_nes(color)
+    if rgb != sky:
+        return index, rgb
+    # Avoid making sprite pixels disappear into the universal sky background.
+    skip = {0x0E, 0x0F, 0x1D, 0x1E, 0x1F, 0x2D, 0x2E, 0x2F, 0x3E, 0x3F}
+    best = min(
+        (i for i in range(64) if i not in skip and NES_PALETTE[i] != sky),
+        key=lambda i: sum((a - b) ** 2 for a, b in zip(color, NES_PALETTE[i])),
+    )
+    return best, NES_PALETTE[best]
+
+
 def _limit_nes_colors(grid, zero, limit=3):
     """Reduce a hardware tile to three visible colors plus its shared zero."""
     from collections import Counter
@@ -1855,9 +1869,24 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
 
     nes_sprite_plan = None
     if port == 'nes':
+        sky_avoid_logged = set()
         groups = {}
         for _ident, image in sprites:
-            q = [[None if c is None else quantize(c, port)[1] for c in row] for row in image]
+            q = []
+            for row in image:
+                qrow = []
+                for c in row:
+                    if c is None:
+                        qrow.append(None)
+                    else:
+                        _ni, rgb = _quantize_nes_avoid_sky(c, sky)
+                        _, raw_rgb = _quantize_nes(c)
+                        if rgb != raw_rgb and (c, rgb) not in sky_avoid_logged:
+                            sky_avoid_logged.add((c, rgb))
+                            spr_pal.conversions.append(
+                                f'sprite colour {c} shifted from sky {raw_rgb} -> {rgb}')
+                        qrow.append(rgb)
+                q.append(qrow)
             for qx in (0, 8):
                 for qy in (0, 8):
                     colors = [row[qx:qx + 8] for row in q[qy:qy + 8]]
@@ -1875,7 +1904,9 @@ def build(program_assets, source, port, sky, cam_y=96, level_tilesets=False, ban
             nes_sprite_plan[key] = (palette, mapping)
 
     for ident, image in sprites:
-        q = [[None if c is None else quantize(c, port)[1] for c in row] for row in image]
+        q = ([[None if c is None else _quantize_nes_avoid_sky(c, sky)[1] for c in row] for row in image]
+             if port == 'nes' else
+             [[None if c is None else quantize(c, port)[1] for c in row] for row in image])
         if port == 'c64':
             # VIC-II hardware sprites are 24x21, one colour per sprite, and
             # cannot be mirrored by the chip. Emit 16x16 masks centred in the

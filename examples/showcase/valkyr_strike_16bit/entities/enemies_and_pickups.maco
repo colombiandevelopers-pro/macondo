@@ -1,0 +1,108 @@
+// Entities 1 & 2: Iron Knight (ground patrol) & Rune Gem (collectible pickup)
+
+ENTITY Knight {
+    ON_CREATE {
+        graph = SPR_KNIGHT_1;
+        v0 = 1;
+        v1 = 2;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if ((frame_tick % 16) < 8) {
+            graph = SPR_KNIGHT_1;
+        } else {
+            graph = SPR_KNIGHT_2;
+        }
+
+        // Check player Lance Bolt hits
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 100;
+        call(vs_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            #if VS_USE_PAN
+                pan_tmp = ((x - cam_x) - (VS_HUD_W / 2)) * 100 / (VS_HUD_W / 2);
+                if (pan_tmp < -100) {
+                    pan_tmp = -100;
+                }
+                if (pan_tmp > 100) {
+                    pan_tmp = 100;
+                }
+                set_audio_pan(0, pan_tmp);
+            #endif
+            play_sound(SFX_HIT);
+            hitstop = 4;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(vs_spawn_spark);
+            v1 = v1 - 1;
+            if (v1 <= 0) {
+                destroy();
+            }
+            return;
+        }
+
+        // Contact damage against Player
+        if (invuln == 0) {
+            if (collision(Player)) {
+                player_hp = player_hp - 1;
+                invuln = 48;
+                hitstop = 6;
+                play_sound(SFX_HIT);
+                if (player_hp <= 0) {
+                    #if VS_USE_SAVE
+                        save_var(high_score);
+                    #endif
+                    game_state = 2;
+                }
+            }
+        }
+    }
+}
+
+ENTITY Gem {
+    ON_CREATE {
+        graph = SPR_GEM_0;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if ((frame_tick % 18) < 9) {
+            graph = SPR_GEM_0;
+        } else {
+            graph = SPR_GEM_1;
+        }
+        #if VS_USE_SPRITE_EX
+            vs_sc = 92 + (abs(sin(frame_tick * 5)) * 22 / 1000);
+            draw_sprite_ex(graph, x - cam_x, y, 0, vs_sc, vs_sc, 0, 220);
+        #endif
+        if (collision(Player)) {
+            score = score + 150;
+            if (score > high_score) {
+                high_score = score;
+            }
+            #if VS_USE_PAN
+                pan_tmp = ((x - cam_x) - (VS_HUD_W / 2)) * 100 / (VS_HUD_W / 2);
+                if (pan_tmp < -100) {
+                    pan_tmp = -100;
+                }
+                if (pan_tmp > 100) {
+                    pan_tmp = 100;
+                }
+                set_audio_pan(0, pan_tmp);
+            #endif
+            play_sound(SFX_HIT);
+            f_arg0 = x;
+            f_arg1 = y;
+            call(vs_spawn_spark);
+            destroy();
+        }
+    }
+}

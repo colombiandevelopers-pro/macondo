@@ -1,0 +1,168 @@
+// HYPERION CORE 64-BIT: real backend-verified hardware tiers for all 8 64-bit
+// console ports (dreamcast, n64, portmaster, switch, ps2, android, xbox360, ps3)
+// plus Desktop (windows, linux, macos).
+//
+// Every 64-bit console shares MACO_MAX_ENTITIES=200, MACONDO_ARRAY_BUDGET=4096
+// and a 320x240 logical viewport, yet their real C backends differ sharply in:
+//   - HW sprite acceleration slots & rotation support
+//   - Pixel format (RGB565 / RGBA5551 / BGR555)
+//   - Audio subsystem & sample rate (22.05 / 32 / 44.1 / 48 kHz)
+//   - Persistent save backend (xbox360/storage.c is currently a stub!)
+
+#define SPR_PLAYER_IDLE    10
+#define SPR_PLAYER_BOOST   11
+#define SPR_PLAYER_JUMP    12
+#define SPR_WALKER_1       13
+#define SPR_WALKER_2       14
+#define SPR_INTERCEPTOR_1  15
+#define SPR_INTERCEPTOR_2  16
+#define SPR_CELL_0         17
+#define SPR_CELL_1         18
+#define SPR_BULLET_P       19
+#define SPR_BULLET_E       20
+#define SPR_SPARK_0        21
+#define SPR_SPARK_1        22
+#define SPR_BOSS_CORE      23
+#define SPR_SKY_FAR        24
+#define SPR_SKY_MID        25
+#define TILE_HYPERION      30
+#define MAP_SECTOR_1       31
+#define MAP_SECTOR_2       32
+#define SFX_HIT            40
+#define SFX_FIRE           41
+#define MUSIC_THEME        42
+
+// --- Hardware Tier Classification inside 64-bit family ----------------------
+// T1: Gen-5/6 Tight HW (Dreamcast PVR2 16-slot / N64 RDPQ 32-slot, 32 kHz AI/AICA)
+// T2: Gen-6 GS Quad (PS2 gsKit 16-slot, angle!=0 falls back to SW, BGR555)
+// T3: Modern GLES2 Handheld/Mobile (PortMaster / Android 32-slot 128x128 GL cache)
+// T4: Multi-Core HD & Desktop (Switch, PS3, Xbox 360, Desktop: max pool + wave!)
+#if MACONDO_DREAMCAST || MACONDO_N64
+  #define HC_TIER              1
+  #define HC_MAX_PBULLETS      12
+  #define HC_MAX_EBULLETS      8
+  #define HC_MAX_SPARKS        10
+  #define HC_MAX_EMBERS        6
+  #define HC_EXTRA_WALKERS     2
+  #define HC_EXTRA_INTER       1
+  #define HC_EXTRA_CELLS       2
+  #define HC_FIRE_CD           8
+#elif MACONDO_PS2
+  #define HC_TIER              2
+  #define HC_MAX_PBULLETS      16
+  #define HC_MAX_EBULLETS      10
+  #define HC_MAX_SPARKS        12
+  #define HC_MAX_EMBERS        8
+  #define HC_EXTRA_WALKERS     3
+  #define HC_EXTRA_INTER       2
+  #define HC_EXTRA_CELLS       2
+  #define HC_FIRE_CD           7
+#elif MACONDO_PORTMASTER || MACONDO_ANDROID
+  #define HC_TIER              3
+  #define HC_MAX_PBULLETS      20
+  #define HC_MAX_EBULLETS      14
+  #define HC_MAX_SPARKS        16
+  #define HC_MAX_EMBERS        12
+  #define HC_EXTRA_WALKERS     4
+  #define HC_EXTRA_INTER       3
+  #define HC_EXTRA_CELLS       3
+  #define HC_FIRE_CD           6
+#else
+  // Switch, PS3, Xbox 360 & Desktop (maximum 64-bit budget!)
+  #define HC_TIER              4
+  #define HC_MAX_PBULLETS      24
+  #define HC_MAX_EBULLETS      18
+  #define HC_MAX_SPARKS        20
+  #define HC_MAX_EMBERS        16
+  #define HC_EXTRA_WALKERS     5
+  #define HC_EXTRA_INTER       4
+  #define HC_EXTRA_CELLS       4
+  #define HC_FIRE_CD           5
+#endif
+
+// --- Real Backend Feature Gates (audited against src/ports/*/*.c) -----------
+// Dual 320x88 parallax strips (draw_parallax scrolls layer 1 @ 1/4x, layer 0 @ 1/2x).
+#define HC_USE_BACKGROUND    MACONDO_HAS_BACKGROUND
+// plat_console.c draw_scroll() shares scroll_x with draw_map(); reserve for desktop.
+#define HC_USE_SCROLL        0
+// Destructible script tilemap (tile 8 -> map_set / map_set_solid) verified on all 8 ports.
+#define HC_USE_SCRIPT_MAP    MACONDO_HAS_SCRIPT_MAPS
+// draw_sprite_ex (scale/alpha pulsing halo around BossCore).
+#define HC_USE_SPRITE_EX     MACONDO_HAS_SPRITE_EX
+// PS2 gsKit console_hw_draw_sprite() returns 0 when angle != 0 (forces SW fallback!).
+// Keep angle=0 on PS2 so 100% of sprites stay on the hardware GS quad path.
+#define HC_USE_ROTATE_EX     (HC_USE_SPRITE_EX && !MACONDO_PS2)
+// Safe HDMA effects: FX_SKY_GRADIENT (S1) and gentle FX_RASTER_WAVE (S2).
+// Avoid FX_SPLIT_SCROLL in plat_console.c because it shifts bottom ground vs hitboxes!
+#define HC_USE_HDMA          MACONDO_HAS_HDMA_EFFECTS
+#define HC_USE_BLEND         MACONDO_HAS_BLEND
+#define HC_USE_MOSAIC        MACONDO_HAS_MOSAIC
+// Wide tactical visor framing in Sector 2 (192px wide so arena & HUD stay crisp).
+#define HC_USE_WINDOW        MACONDO_HAS_WINDOW
+#define HC_USE_REVERB        MACONDO_HAS_REVERB
+#define HC_USE_PAN           MACONDO_HAS_AUDIO_PAN
+// xbox360/storage.c currently returns capacity 0 (unimplemented save package).
+#define HC_USE_SAVE          (MACONDO_HAS_SAVE && !MACONDO_XBOX360)
+#define HC_USE_FADE          1
+#define HC_USE_WAV           MACONDO_SOUND_WAV
+
+// --- Tier Label Strings for Title Screen ------------------------------------
+#if HC_TIER == 1
+  #if MACONDO_DREAMCAST
+    #define HC_PORT_TAG      "DC PVR2 16HW"
+    #define HC_PORT_TAG_X    ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+  #else
+    #define HC_PORT_TAG      "N64 RDPQ 32HW"
+    #define HC_PORT_TAG_X    ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+  #endif
+#elif HC_TIER == 2
+  #define HC_PORT_TAG        "PS2 GS QUAD"
+  #define HC_PORT_TAG_X      ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#elif HC_TIER == 3
+  #if MACONDO_PORTMASTER
+    #define HC_PORT_TAG      "PM GLES2 32HW"
+    #define HC_PORT_TAG_X    ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+  #else
+    #define HC_PORT_TAG      "AND GLES2 32HW"
+    #define HC_PORT_TAG_X    ((MACO_UI_W - 14 * MACO_UI_CHAR_W) / 2)
+  #endif
+#else
+  #if MACONDO_SWITCH
+    #define HC_PORT_TAG      "NX A57 HD 3X"
+    #define HC_PORT_TAG_X    ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+  #elif MACONDO_PS3
+    #define HC_PORT_TAG      "PS3 CELL RSX"
+    #define HC_PORT_TAG_X    ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+  #elif MACONDO_XBOX360
+    #define HC_PORT_TAG      "X360 XENON HD"
+    #define HC_PORT_TAG_X    ((MACO_UI_W - 13 * MACO_UI_CHAR_W) / 2)
+  #else
+    #define HC_PORT_TAG      "DESKTOP MAX"
+    #define HC_PORT_TAG_X    ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+  #endif
+#endif
+
+// --- Responsive HUD anchors (320x240 logical across all 8 64-bit ports) -----
+#define HC_TITLE_TEXT        "HYPERION CORE 64"
+#define HC_TITLE_X           ((MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2)
+#define HC_TITLE_Y           96
+#define HC_TAG_Y             108
+#define HC_HI_Y              120
+#define HC_START_TEXT        "PRESS START"
+#define HC_START_X           ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#define HC_START_Y           134
+#define HC_OVER_TEXT         "GAME OVER"
+#define HC_OVER_X            ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#define HC_CLEAR_TEXT        "CORE CLEARED"
+#define HC_CLEAR_X           ((MACO_UI_W - 12 * MACO_UI_CHAR_W) / 2)
+
+#define HC_SCORE_LBL_X       MACO_UI_SAFE_X
+#define HC_SCORE_VAL_X       (MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W)
+#define HC_HP_LBL_X          (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define HC_HP_VAL_X          (MACO_UI_SAFE_X + 11 * MACO_UI_CHAR_W)
+#define HC_SEC_LBL_X         (MACO_UI_SAFE_X + 15 * MACO_UI_CHAR_W)
+#define HC_SEC_VAL_X         (MACO_UI_SAFE_X + 17 * MACO_UI_CHAR_W)
+#define HC_TIER_LBL_X        (MACO_UI_SAFE_RIGHT - 11 * MACO_UI_CHAR_W)
+#define HC_TIER_VAL_X        (MACO_UI_SAFE_RIGHT - 10 * MACO_UI_CHAR_W)
+#define HC_FREE_LBL_X        (MACO_UI_SAFE_RIGHT - 6 * MACO_UI_CHAR_W)
+#define HC_FREE_VAL_X        (MACO_UI_SAFE_RIGHT - 4 * MACO_UI_CHAR_W)

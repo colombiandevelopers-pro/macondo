@@ -1,0 +1,383 @@
+// Entity 3: Invisible Director orchestrating dual parallax, HW FX, sub-pools & HUD
+// Entity 4: Aerial Interceptor drone (sine-wave flight + plasma orb barrage)
+// Entity 5: BossCore weak point mounted on the BG-baked HYPERION COLOSSUS
+
+ENTITY Director {
+    ON_CREATE {
+        graph = 0;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        frame_tick = frame_tick + 1;
+
+        // --- Title Screen ---
+        if (game_state == 0) {
+            #if HC_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if HC_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if HC_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if HC_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(HC_TITLE_TEXT, HC_TITLE_X, HC_TITLE_Y);
+            draw_text(HC_PORT_TAG, HC_PORT_TAG_X, HC_TAG_Y);
+            draw_text("HI", MACO_UI_CENTER_X - 3 * MACO_UI_CHAR_W, HC_HI_Y);
+            draw_var(high_score, MACO_UI_CENTER_X + MACO_UI_CHAR_W, HC_HI_Y);
+            draw_text(HC_START_TEXT, HC_START_X, HC_START_Y);
+            // Animated showcase preview sprites framing the title block cleanly
+            #if HC_USE_ROTATE_EX
+                hc_ang = (frame_tick * 3) % 360;
+                hc_sc = 115 + (sin(frame_tick * 5) / 48);
+                draw_sprite_ex(SPR_CELL_0, 48, 118, 0, hc_sc, hc_sc, hc_ang, 255);
+                draw_sprite_ex(SPR_BOSS_CORE, MACO_UI_W - 48, 118, 0, hc_sc, hc_sc, 360 - hc_ang, 255);
+                draw_sprite_ex(SPR_PLAYER_BOOST, 48, 194, 0, 125, 125, 0, 255);
+            #elif HC_USE_SPRITE_EX
+                hc_sc = 115 + (sin(frame_tick * 5) / 48);
+                draw_sprite_ex(SPR_CELL_0, 48, 118, 0, hc_sc, hc_sc, 0, 255);
+                draw_sprite_ex(SPR_BOSS_CORE, MACO_UI_W - 48, 118, 0, hc_sc, hc_sc, 0, 255);
+                draw_sprite_ex(SPR_PLAYER_BOOST, 48, 194, 0, 125, 125, 0, 255);
+            #endif
+            if (key_pressed(BUTTON_START)) {
+                call(hc_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                call(hc_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_B)) {
+                call(hc_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Game Over ---
+        if (game_state == 2) {
+            #if HC_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if HC_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if HC_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if HC_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(HC_OVER_TEXT, HC_OVER_X, HC_TITLE_Y);
+            draw_text("S", MACO_UI_CENTER_X - 3 * MACO_UI_CHAR_W, HC_HI_Y);
+            draw_var(score, MACO_UI_CENTER_X + MACO_UI_CHAR_W, HC_HI_Y);
+            draw_text(HC_START_TEXT, HC_START_X, HC_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                #if HC_USE_SAVE
+                    save_var(high_score);
+                #endif
+                call(hc_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                #if HC_USE_SAVE
+                    save_var(high_score);
+                #endif
+                call(hc_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Victory / Loop ---
+        if (game_state == 3) {
+            #if HC_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if HC_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if HC_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if HC_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(HC_CLEAR_TEXT, HC_CLEAR_X, HC_TITLE_Y);
+            draw_var(score, MACO_UI_CENTER_X - MACO_UI_CHAR_W, HC_HI_Y);
+            draw_text(HC_START_TEXT, HC_START_X, HC_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                call(hc_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                call(hc_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Gameplay HUD (Row 1 + live entity-pool telemetry) ---
+        draw_text("S", HC_SCORE_LBL_X, MACO_UI_ROW1);
+        draw_var(score, HC_SCORE_VAL_X, MACO_UI_ROW1);
+        draw_text("H", HC_HP_LBL_X, MACO_UI_ROW1);
+        draw_var(player_hp, HC_HP_VAL_X, MACO_UI_ROW1);
+        draw_text("L", HC_SEC_LBL_X, MACO_UI_ROW1);
+        draw_var(sector, HC_SEC_VAL_X, MACO_UI_ROW1);
+        free_entities(free_slots);
+        draw_text("T", HC_TIER_LBL_X, MACO_UI_ROW1);
+        draw_var(tier_id, HC_TIER_VAL_X, MACO_UI_ROW1);
+        draw_text("F", HC_FREE_LBL_X, MACO_UI_ROW1);
+        draw_var(free_slots, HC_FREE_VAL_X, MACO_UI_ROW1);
+
+        // Track camera X (matches maco_core.c clamping on 640x240 world)
+        cam_x = player_x - (MACO_UI_W / 2);
+        if (cam_x < 0) {
+            cam_x = 0;
+        }
+        if (cam_x > 640 - MACO_UI_W) {
+            cam_x = 640 - MACO_UI_W;
+        }
+
+        // --- Safe HDMA Effects (NO FX_SPLIT_SCROLL so ground stays aligned!) -
+        #if HC_USE_HDMA
+            if (sector == 2) {
+                set_hdma_effect(FX_RASTER_WAVE, 2, frame_tick / 3);
+            } else {
+                set_hdma_effect(FX_SKY_GRADIENT, 96, 0);
+            }
+        #endif
+
+        // --- Tactical Visor Spotlight Window (Sector 2 only, wide 192px) -----
+        #if HC_USE_WINDOW
+            if (sector == 2) {
+                win_x = player_x - cam_x;
+                win_l = clamp(win_x - 96, 0, MACO_UI_W);
+                win_r = clamp(win_x + 96, 0, MACO_UI_W);
+                set_window(win_l, 16, win_r, MACO_UI_H - 8);
+            } else {
+                set_window(0, 0, 0, 0);
+            }
+        #endif
+
+        // --- Reactor Atmosphere & Hit-Flash Blend ---------------------------
+        #if HC_USE_BLEND
+            set_blend(BLEND_NONE, 0);
+            if (sector == 2) {
+                set_blend(BLEND_SUB, 56);
+            }
+            if (invuln > 38) {
+                set_blend(BLEND_ADD, 128);
+            }
+        #endif
+
+        // --- Impact Hitstop Mosaic Pulse ------------------------------------
+        #if HC_USE_MOSAIC
+            if (hitstop > 0) {
+                hitstop = hitstop - 1;
+                set_mosaic(hitstop);
+            } else {
+                set_mosaic(0);
+            }
+        #else
+            if (hitstop > 0) {
+                hitstop = hitstop - 1;
+            }
+        #endif
+
+        // --- Update zero-slot projectile, spark & ember sub-pools -----------
+        call(hc_update_player_bullets);
+        call(hc_update_enemy_bullets);
+        call(hc_update_sparks);
+        call(hc_update_embers);
+
+        // --- Sector transition (Orbital Deck -> Core Sanctum Boss) ----------
+        if (level_dirty == 1) {
+            level_dirty = 0;
+            #if HC_USE_FADE
+                fade_out(10);
+            #endif
+            call(hc_clear_pools);
+            clear_scene();
+            set_tilemap(MAP_SECTOR_2);
+            call(hc_apply_scene_bg);
+            #if HC_USE_REVERB
+                set_reverb(140);
+            #endif
+            spawn(Player, 40, 192);
+            spawn(Walker, 250, 192);
+            spawn(EnergyCell, 152, 140);
+            spawn(Interceptor, 320, 118);
+            spawn(BossCore, 548, 134);
+            #if HC_EXTRA_WALKERS >= 2
+                spawn(Walker, 390, 192);
+            #endif
+            #if HC_EXTRA_INTER >= 1
+                spawn(Interceptor, 220, 108);
+            #endif
+            #if HC_EXTRA_CELLS >= 1
+                spawn(EnergyCell, 288, 128);
+            #endif
+            #if HC_USE_FADE
+                fade_in(10);
+            #endif
+            return;
+        }
+
+        if (boss_defeated == 1) {
+            boss_defeated = 0;
+            score = score + 1500;
+            if (score > high_score) {
+                high_score = score;
+            }
+            sector = 1;
+            loop_count = loop_count + 1;
+            #if HC_USE_REVERB
+                set_reverb(0);
+            #endif
+            #if HC_USE_SAVE
+                save_var(high_score);
+            #endif
+            game_state = 3;
+        }
+    }
+}
+
+ENTITY Interceptor {
+    ON_CREATE {
+        graph = SPR_INTERCEPTOR_1;
+        v0 = y;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        v1 = v1 + 5;
+        y = v0 + (sin(v1) / 64);
+        if (y < 104) {
+            y = 104;
+        }
+        x = x - 1;
+        if (x < 24) {
+            x = 590;
+        }
+        if ((frame_tick % 10) < 5) {
+            graph = SPR_INTERCEPTOR_1;
+        } else {
+            graph = SPR_INTERCEPTOR_2;
+        }
+
+        // Fire plasma orb into zero-slot sub-pool when visible
+        if ((frame_tick % 78) == 12) {
+            if (x > cam_x) {
+                if (x < cam_x + MACO_UI_W) {
+                    f_arg0 = x - 8;
+                    f_arg1 = y;
+                    call(hc_spawn_enemy_bullet);
+                }
+            }
+        }
+
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 150;
+        call(hc_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            hit_flag = 0;
+            hitstop = 3;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(hc_spawn_spark);
+            #if HC_USE_PAN
+                pan_tmp = ((x - cam_x) * 200) / MACO_UI_W - 100;
+                play_sound(SFX_HIT);
+                set_audio_pan(0, clamp(pan_tmp, -100, 100));
+            #else
+                play_sound(SFX_HIT);
+            #endif
+            x = 576;
+            return;
+        }
+
+        if (collision(Player)) {
+            if (invuln == 0) {
+                player_hp = player_hp - 1;
+                invuln = 48;
+                hitstop = 4;
+                f_arg0 = player_x;
+                f_arg1 = player_y;
+                call(hc_spawn_spark);
+                play_sound(SFX_HIT);
+                if (player_hp <= 0) {
+                    game_state = 2;
+                }
+            }
+        }
+    }
+}
+
+ENTITY BossCore {
+    ON_CREATE {
+        graph = SPR_BOSS_CORE;
+        v0 = y;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if (sector != 2) {
+            return;
+        }
+        v1 = v1 + 4;
+        y = v0 + (sin(v1) / 112);
+
+        // Adaptive energy halo: rotating+scaling on PVR2/RDPQ/GLES2/CPU;
+        // scale+alpha only (angle=0) on PS2 to stay on the GS HW quad path!
+        #if HC_USE_SPRITE_EX
+            hc_sc = 122 + (sin(frame_tick * 6) / 36);
+            if (x > cam_x - 24) {
+                if (x < cam_x + MACO_UI_W + 24) {
+                    #if HC_USE_ROTATE_EX
+                        hc_ang = (frame_tick * 5) % 360;
+                        draw_sprite_ex(SPR_CELL_0, x - cam_x, y - MACO_UI_CAM_Y, 0, hc_sc, hc_sc, hc_ang, 192);
+                    #else
+                        draw_sprite_ex(SPR_CELL_0, x - cam_x, y - MACO_UI_CAM_Y, 0, hc_sc, hc_sc, 0, 192);
+                    #endif
+                }
+            }
+        #endif
+
+        if ((frame_tick % 44) == 0) {
+            f_arg0 = x - 12;
+            f_arg1 = y;
+            call(hc_spawn_enemy_bullet);
+        }
+
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 250;
+        call(hc_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            hit_flag = 0;
+            boss_hp = boss_hp - 1;
+            hitstop = 4;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(hc_spawn_spark);
+            play_sound(SFX_HIT);
+            if (boss_hp <= 0) {
+                boss_defeated = 1;
+                destroy();
+            }
+        }
+    }
+}

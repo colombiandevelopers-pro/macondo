@@ -1,0 +1,654 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM && !MACONDO_VMU
+// VALKYR STRIKE 16-BIT
+// Single-source adaptive showcase designed for ALL 15 16-bit Macondo ports:
+//   - Nano 16-bit (Intellivision, V.Smile): fallback_scene.maco
+//   - Tier 0 (TI-99/4A: 16 KiB banked ROM, TMS9918A VDP): zero-array ultra-lean tier
+//   - Tier 1 (WonderSwan Color: 16 ent, 224x144): dual SCR1/SCR2 scroll, HW window,
+//     stereo pan, AND destructible rune pylons via MAP_OVERLAY!
+//   - Tier 2 (Genesis, Pico, Sega CD, Neo Geo, Neo Geo CD, Atari ST, X68000,
+//     PC-98, Super A'Can, CD-i: 32 ent): HScroll split/wave, Highlight/Shadow,
+//     script_map destructible pylons, LSPC2/console scroll & parallax strips
+//   - Tier 3 (SNES flagship 256x224 1:1 & Desktop): dual 4bpp BG parallax,
+//     HDMA split/wave, BLEND_SUB/ADD, REG_MOSAIC hitstop, HW window,
+//     SPC700 reverb echo & stereo pan, SRAM save, ambient embers & telemetry!
+#include "config/hardware_caps.maco"
+
+#if VS_TI99
+// --- TIER 0: TI-99/4A (TMS9900 16-bit + TMS9918A VDP, 16 KiB ROM, 32 KiB RAM) ---
+int vs_state = 0;
+int vs_score = 0;
+int vs_hp = 3;
+int vs_px = 40;
+int vs_py = 192;
+int vs_facing = 0;
+int vs_shot = 0;
+int vs_sx = 0;
+int vs_sy = 0;
+int vs_vx = 5;
+int vs_vy = 0;
+
+ASSET tile TILE_VALKYR "assets/tiles.png";
+ASSET tiled MAP_SECTOR_1 "assets/sector1_ti99.json";
+ASSET sprite SPR_PLAYER_IDLE "assets/player_idle.bmp";
+ASSET sprite SPR_KNIGHT_1 "assets/knight1.bmp";
+ASSET sprite SPR_GEM_0 "assets/gem0.bmp";
+ASSET sprite SPR_BULLET_P "assets/bullet_p.bmp";
+ASSET sound SFX_HIT "assets/hit.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_PLAYER_IDLE;
+        flip = 0;
+    }
+    ON_UPDATE {
+        if (vs_state != 1) {
+            return;
+        }
+        vs_px = x;
+        vs_py = y;
+        if (key_down(BUTTON_LEFT)) {
+            vs_facing = 1;
+            flip = 1;
+        }
+        if (key_down(BUTTON_RIGHT)) {
+            vs_facing = 0;
+            flip = 0;
+        }
+        if (key_down(BUTTON_B)) {
+            if (vs_shot == 0) {
+                vs_shot = 1;
+                vs_vx = 0;
+                vs_vy = 0;
+                if (key_down(BUTTON_LEFT)) {
+                    vs_vx = -1;
+                }
+                if (key_down(BUTTON_RIGHT)) {
+                    vs_vx = 1;
+                }
+                if (key_down(BUTTON_UP)) {
+                    vs_vy = -1;
+                }
+                if (key_down(BUTTON_DOWN)) {
+                    vs_vy = 1;
+                }
+                if (vs_vx == 0) {
+                    if (vs_vy == 0) {
+                        if (vs_facing == 1) {
+                            vs_vx = -1;
+                        } else {
+                            vs_vx = 1;
+                        }
+                    }
+                }
+                vs_sx = x + vs_vx * 4;
+                vs_sy = y + vs_vy * 4;
+                if (vs_vx != 0) {
+                    if (vs_vy != 0) {
+                        vs_vx = vs_vx * 4;
+                        vs_vy = vs_vy * 4;
+                    } else {
+                        vs_vx = vs_vx * 5;
+                    }
+                } else {
+                    vs_vy = vs_vy * 5;
+                }
+                play_sound(SFX_HIT);
+            }
+        }
+    }
+}
+
+ENTITY Knight {
+    ON_CREATE {
+        graph = SPR_KNIGHT_1;
+        v0 = 1;
+    }
+    ON_UPDATE {
+        if (vs_state != 1) {
+            return;
+        }
+        if (vs_shot == 1) {
+            if (vs_sx > x - 14) {
+                if (vs_sx < x + 14) {
+                    if (vs_sy > y - 14) {
+                        if (vs_sy < y + 14) {
+                            vs_shot = 0;
+                            vs_score = vs_score + 100;
+                            play_sound(SFX_HIT);
+                            x = 520;
+                        }
+                    }
+                }
+            }
+        }
+        if (collision(Player)) {
+            vs_hp = vs_hp - 1;
+            play_sound(SFX_HIT);
+            x = 520;
+            if (vs_hp <= 0) {
+                vs_state = 2;
+            }
+        }
+    }
+}
+
+ENTITY Gem {
+    ON_CREATE {
+        graph = SPR_GEM_0;
+    }
+    ON_UPDATE {
+        if (vs_state != 1) {
+            return;
+        }
+        if (collision(Player)) {
+            vs_score = vs_score + 50;
+            play_sound(SFX_HIT);
+            destroy();
+        }
+    }
+}
+
+ENTITY Director {
+    ON_CREATE {
+        graph = 0;
+    }
+    ON_UPDATE {
+        if (vs_state == 0) {
+            draw_text(VS_TITLE_TEXT, VS_TITLE_X, VS_TITLE_Y);
+            draw_text(VS_START_TEXT, VS_START_X, VS_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                vs_score = 0;
+                vs_hp = 3;
+                vs_shot = 0;
+                clear_scene();
+                set_tilemap(MAP_SECTOR_1);
+                spawn(Player, 40, 200);
+                spawn(Knight, 200, 200);
+                spawn(Gem, 132, 160);
+                vs_state = 1;
+            }
+            if (vs_state == 0) {
+                if (key_pressed(BUTTON_A)) {
+                    vs_score = 0;
+                    vs_hp = 3;
+                    vs_shot = 0;
+                    clear_scene();
+                    set_tilemap(MAP_SECTOR_1);
+                    spawn(Player, 40, 200);
+                    spawn(Knight, 200, 200);
+                    spawn(Gem, 132, 160);
+                    vs_state = 1;
+                }
+            }
+            return;
+        }
+        if (vs_state == 2) {
+            draw_text(VS_OVER_TEXT, VS_OVER_X, VS_TITLE_Y);
+            draw_var(vs_score, MACO_UI_CENTER_X, VS_HI_Y);
+            if (key_pressed(BUTTON_START)) {
+                vs_state = 0;
+            }
+            if (key_pressed(BUTTON_A)) {
+                vs_state = 0;
+            }
+            return;
+        }
+        draw_text("S", VS_SCORE_LBL_X, MACO_UI_ROW1);
+        draw_var(vs_score, VS_SCORE_VAL_X, MACO_UI_ROW1);
+        draw_text("H", VS_HP_LBL_X, MACO_UI_ROW1);
+        draw_var(vs_hp, VS_HP_VAL_X, MACO_UI_ROW1);
+        if (vs_shot == 1) {
+            vs_sx = vs_sx + vs_vx;
+            vs_sy = vs_sy + vs_vy;
+            if (vs_sx < -8) {
+                vs_shot = 0;
+            }
+            if (vs_sx > 648) {
+                vs_shot = 0;
+            }
+            if (vs_sy < -8) {
+                vs_shot = 0;
+            }
+            if (vs_sy > 248) {
+                vs_shot = 0;
+            }
+            if (vs_shot == 1) {
+                draw_sprite_world(SPR_BULLET_P, vs_sx, vs_sy);
+            }
+        }
+    }
+}
+
+WORLD {
+    set_tilemap(MAP_SECTOR_1);
+    play_music(MUSIC_THEME);
+    spawn(Director, 0, 0);
+}
+
+#else
+// --- TIERS 1..3: Full Adaptive 16-bit Showcase ------------------------------
+
+// Global state
+int game_state = 0;    // 0=title, 1=playing, 2=game over, 3=victory
+int score = 0;
+int high_score = 0;
+int player_hp = 4;
+int player_x = 40;
+int player_y = 200;
+int facing = 0;
+int cam_x = 0;
+int sector = 1;
+int loop_count = 1;
+int boss_hp = 10;
+int boss_defeated = 0;
+int level_dirty = 0;
+int invuln = 0;
+int fire_cd = 0;
+int hitstop = 0;
+int frame_tick = 0;
+int hit_flag = 0;
+int free_slots = 0;
+int tier_id = VS_TIER;
+int tile_id = 0;
+int pan_tmp = 0;
+int win_x = 0;
+int win_l = 0;
+int win_r = 0;
+int vs_i = 0;
+int vs_j = 0;
+int vs_dx = 0;
+int vs_dy = 0;
+int vs_ang = 0;
+int vs_sc = 100;
+int aim_dx = 0;
+int aim_dy = 0;
+int f_arg0 = 0;
+int f_arg1 = 0;
+int f_arg2 = 0;
+
+// Zero-slot sub-pool arrays (scaled by hardware budget!)
+int pb_x[VS_MAX_PBULLETS];
+int pb_y[VS_MAX_PBULLETS];
+int pb_vx[VS_MAX_PBULLETS];
+int pb_vy[VS_MAX_PBULLETS];
+int pb_on[VS_MAX_PBULLETS];
+
+int eb_x[VS_MAX_EBULLETS];
+int eb_y[VS_MAX_EBULLETS];
+int eb_on[VS_MAX_EBULLETS];
+
+int sp_x[VS_MAX_SPARKS];
+int sp_y[VS_MAX_SPARKS];
+int sp_life[VS_MAX_SPARKS];
+
+#if VS_MAX_EMBERS > 0
+int em_x[VS_MAX_EMBERS];
+int em_y[VS_MAX_EMBERS];
+int em_spd[VS_MAX_EMBERS];
+#endif
+
+// Core assets (shared across Tiers 1..3)
+ASSET tile TILE_VALKYR "assets/tiles.png";
+ASSET tiled MAP_SECTOR_1 "assets/sector1.json";
+ASSET tiled MAP_SECTOR_2 "assets/sector2.json";
+ASSET sprite SPR_PLAYER_IDLE "assets/player_idle.bmp";
+ASSET sprite SPR_PLAYER_BOOST "assets/player_boost.bmp";
+ASSET sprite SPR_PLAYER_JUMP "assets/player_jump.bmp";
+ASSET sprite SPR_KNIGHT_1 "assets/knight1.bmp";
+ASSET sprite SPR_KNIGHT_2 "assets/knight2.bmp";
+ASSET sprite SPR_WYVERN_1 "assets/wyvern1.bmp";
+ASSET sprite SPR_WYVERN_2 "assets/wyvern2.bmp";
+ASSET sprite SPR_GEM_0 "assets/gem0.bmp";
+ASSET sprite SPR_GEM_1 "assets/gem1.bmp";
+ASSET sprite SPR_BULLET_P "assets/bullet_p.bmp";
+ASSET sprite SPR_BULLET_E "assets/bullet_e.bmp";
+ASSET sprite SPR_SPARK_0 "assets/spark0.bmp";
+ASSET sprite SPR_SPARK_1 "assets/spark1.bmp";
+ASSET sprite SPR_CORE_EYE "assets/core_eye.bmp";
+
+// Dual-layer parallax strips compiled only on targets that draw bitmap BGs
+#if VS_PARALLAX_BITMAP
+ASSET sprite SPR_SKY_FAR "assets/sky_far.png";
+ASSET sprite SPR_SKY_MID "assets/sky_mid.png";
+#endif
+
+// Audio format selected per port (.wav PCM/BRR/ADPCM vs .m8t tone driver)
+#if VS_USE_WAV
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_FIRE "assets/fire.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#else
+ASSET sound SFX_HIT "assets/hit.m8t";
+ASSET sound SFX_FIRE "assets/fire.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#endif
+
+// --- Sub-pool helpers (zero entity slots consumed) --------------------------
+FUNCTION vs_clear_pools {
+    vs_i = 0;
+    while (vs_i < VS_MAX_PBULLETS) {
+        pb_on[vs_i] = 0;
+        vs_i = vs_i + 1;
+    }
+    vs_i = 0;
+    while (vs_i < VS_MAX_EBULLETS) {
+        eb_on[vs_i] = 0;
+        vs_i = vs_i + 1;
+    }
+    vs_i = 0;
+    while (vs_i < VS_MAX_SPARKS) {
+        sp_life[vs_i] = 0;
+        vs_i = vs_i + 1;
+    }
+    #if VS_MAX_EMBERS > 0
+    vs_i = 0;
+    while (vs_i < VS_MAX_EMBERS) {
+        em_x[vs_i] = (vs_i * 79) % 620;
+        em_y[vs_i] = 32 + ((vs_i * 37) % 168);
+        em_spd[vs_i] = 1 + (vs_i % 2);
+        vs_i = vs_i + 1;
+    }
+    #endif
+}
+
+FUNCTION vs_spawn_player_bullet {
+    vs_i = 0;
+    while (vs_i < VS_MAX_PBULLETS) {
+        if (pb_on[vs_i] == 0) {
+            pb_on[vs_i] = 1;
+            pb_x[vs_i] = f_arg0;
+            pb_y[vs_i] = f_arg1;
+            if (aim_dx != 0) {
+                if (aim_dy != 0) {
+                    pb_vx[vs_i] = aim_dx * 4;
+                    pb_vy[vs_i] = aim_dy * 4;
+                } else {
+                    pb_vx[vs_i] = aim_dx * 6;
+                    pb_vy[vs_i] = 0;
+                }
+            } else {
+                pb_vx[vs_i] = 0;
+                pb_vy[vs_i] = aim_dy * 6;
+            }
+            return;
+        }
+        vs_i = vs_i + 1;
+    }
+}
+
+FUNCTION vs_spawn_enemy_bullet {
+    vs_i = 0;
+    while (vs_i < VS_MAX_EBULLETS) {
+        if (eb_on[vs_i] == 0) {
+            eb_on[vs_i] = 1;
+            eb_x[vs_i] = f_arg0;
+            eb_y[vs_i] = f_arg1;
+            return;
+        }
+        vs_i = vs_i + 1;
+    }
+}
+
+FUNCTION vs_spawn_spark {
+    vs_j = 0;
+    while (vs_j < VS_MAX_SPARKS) {
+        if (sp_life[vs_j] == 0) {
+            sp_x[vs_j] = f_arg0;
+            sp_y[vs_j] = f_arg1;
+            sp_life[vs_j] = 12;
+            return;
+        }
+        vs_j = vs_j + 1;
+    }
+}
+
+FUNCTION vs_check_bullet_hit_xy {
+    vs_i = 0;
+    hit_flag = 0;
+    while (vs_i < VS_MAX_PBULLETS) {
+        if (pb_on[vs_i] == 1) {
+            vs_dx = abs(pb_x[vs_i] - f_arg0);
+            vs_dy = abs(pb_y[vs_i] - f_arg1);
+            if (vs_dx < 14) {
+                if (vs_dy < 14) {
+                    pb_on[vs_i] = 0;
+                    score = score + f_arg2;
+                    if (score > high_score) {
+                        high_score = score;
+                    }
+                    hit_flag = 1;
+                    return;
+                }
+            }
+        }
+        vs_i = vs_i + 1;
+    }
+}
+
+FUNCTION vs_update_player_bullets {
+    vs_i = 0;
+    while (vs_i < VS_MAX_PBULLETS) {
+        if (pb_on[vs_i] == 1) {
+            pb_x[vs_i] = pb_x[vs_i] + pb_vx[vs_i];
+            pb_y[vs_i] = pb_y[vs_i] + pb_vy[vs_i];
+            if (pb_x[vs_i] < cam_x - 10) {
+                pb_on[vs_i] = 0;
+            }
+            if (pb_x[vs_i] > cam_x + VS_HUD_W + 10) {
+                pb_on[vs_i] = 0;
+            }
+            if (pb_y[vs_i] < -8) {
+                pb_on[vs_i] = 0;
+            }
+            if (pb_y[vs_i] > 248) {
+                pb_on[vs_i] = 0;
+            }
+            if (pb_on[vs_i] == 1) {
+                #if VS_USE_DESTRUCT
+                tile_id = 0;
+                if (pb_x[vs_i] >= 0) {
+                    if (pb_x[vs_i] < 640) {
+                        if (pb_y[vs_i] >= 0) {
+                            if (pb_y[vs_i] < 240) {
+                                map_get(pb_x[vs_i] / 16, pb_y[vs_i] / 16, tile_id);
+                            }
+                        }
+                    }
+                }
+                if (tile_id == 8) {
+                    map_set(pb_x[vs_i] / 16, pb_y[vs_i] / 16, 0);
+                    map_set_solid(pb_x[vs_i] / 16, pb_y[vs_i] / 16, 0);
+                    pb_on[vs_i] = 0;
+                    score = score + 50;
+                    if (score > high_score) {
+                        high_score = score;
+                    }
+                    hitstop = 4;
+                    f_arg0 = pb_x[vs_i];
+                    f_arg1 = pb_y[vs_i];
+                    call(vs_spawn_spark);
+                    #if VS_USE_PAN
+                        pan_tmp = ((pb_x[vs_i] - cam_x) - (VS_HUD_W / 2)) * 100 / (VS_HUD_W / 2);
+                        if (pan_tmp < -100) {
+                            pan_tmp = -100;
+                        }
+                        if (pan_tmp > 100) {
+                            pan_tmp = 100;
+                        }
+                        set_audio_pan(0, pan_tmp);
+                    #endif
+                    play_sound(SFX_HIT);
+                } else {
+                    draw_sprite_world(SPR_BULLET_P, pb_x[vs_i], pb_y[vs_i]);
+                }
+                #else
+                draw_sprite_world(SPR_BULLET_P, pb_x[vs_i], pb_y[vs_i]);
+                #endif
+            }
+        }
+        vs_i = vs_i + 1;
+    }
+}
+
+FUNCTION vs_update_enemy_bullets {
+    vs_i = 0;
+    while (vs_i < VS_MAX_EBULLETS) {
+        if (eb_on[vs_i] == 1) {
+            eb_x[vs_i] = eb_x[vs_i] - 3;
+            if (eb_x[vs_i] < cam_x - 12) {
+                eb_on[vs_i] = 0;
+            }
+            if (eb_on[vs_i] == 1) {
+                vs_dx = abs(eb_x[vs_i] - player_x);
+                vs_dy = abs(eb_y[vs_i] - player_y);
+                if (invuln == 0) {
+                    if (vs_dx < 12) {
+                        if (vs_dy < 12) {
+                            eb_on[vs_i] = 0;
+                            player_hp = player_hp - 1;
+                            invuln = 48;
+                            hitstop = 6;
+                            play_sound(SFX_HIT);
+                            if (player_hp <= 0) {
+                                #if VS_USE_SAVE
+                                    save_var(high_score);
+                                #endif
+                                game_state = 2;
+                            }
+                        }
+                    }
+                }
+                if (eb_on[vs_i] == 1) {
+                    draw_sprite_world(SPR_BULLET_E, eb_x[vs_i], eb_y[vs_i]);
+                }
+            }
+        }
+        vs_i = vs_i + 1;
+    }
+}
+
+FUNCTION vs_update_sparks {
+    vs_i = 0;
+    while (vs_i < VS_MAX_SPARKS) {
+        if (sp_life[vs_i] > 0) {
+            sp_life[vs_i] = sp_life[vs_i] - 1;
+            if (sp_life[vs_i] > 6) {
+                draw_sprite_world(SPR_SPARK_0, sp_x[vs_i], sp_y[vs_i]);
+            } else {
+                draw_sprite_world(SPR_SPARK_1, sp_x[vs_i], sp_y[vs_i]);
+            }
+        }
+        vs_i = vs_i + 1;
+    }
+}
+
+#if VS_MAX_EMBERS > 0
+FUNCTION vs_update_embers {
+    vs_i = 0;
+    while (vs_i < VS_MAX_EMBERS) {
+        em_x[vs_i] = em_x[vs_i] - em_spd[vs_i];
+        em_y[vs_i] = em_y[vs_i] - 1;
+        if (em_x[vs_i] < 0) {
+            em_x[vs_i] = 620;
+        }
+        if (em_y[vs_i] < 24) {
+            em_y[vs_i] = 196;
+        }
+        draw_sprite_world(SPR_SPARK_1, em_x[vs_i], em_y[vs_i]);
+        vs_i = vs_i + 1;
+    }
+}
+#endif
+
+FUNCTION vs_start_game {
+    score = 0;
+    player_hp = 4;
+    player_x = 40;
+    player_y = 200;
+    facing = 0;
+    sector = 1;
+    boss_hp = 8 + VS_TIER * 2;
+    boss_defeated = 0;
+    level_dirty = 0;
+    invuln = 0;
+    fire_cd = 0;
+    hitstop = 0;
+    clear_scene();
+    call(vs_clear_pools);
+    set_tilemap(MAP_SECTOR_1);
+    #if VS_PARALLAX_BITMAP
+        draw_background(SPR_SKY_FAR, 0);
+        draw_background(SPR_SKY_MID, 1);
+    #endif
+    #if VS_USE_SCROLL
+        start_scroll(sprite, SPR_SKY_FAR, -1, 0);
+    #endif
+    #if VS_USE_REVERB
+        set_reverb(0);
+    #endif
+    #if VS_USE_WINDOW
+        set_window(0, 0, 0, 0);
+    #endif
+    #if VS_USE_BLEND
+        set_blend(BLEND_NONE, 0);
+    #endif
+    #if VS_USE_MOSAIC
+        set_mosaic(0);
+    #endif
+    // CRITICAL: first spawn() order sets macoc's entity type IDs!
+    // 0=Player (physics + camera scroll!), 1=Knight (patrol), 2=Gem, 3=Director, 4=Wyvern.
+    spawn(Player, 40, 200);
+    spawn(Knight, 220, 200);
+    spawn(Gem, 128, 144);
+    spawn(Director, 0, 0);
+    #if VS_EXTRA_KNIGHTS >= 1
+        spawn(Knight, 340, 200);
+    #endif
+    #if VS_EXTRA_KNIGHTS >= 2
+        spawn(Knight, 460, 200);
+    #endif
+    #if VS_EXTRA_KNIGHTS >= 3
+        spawn(Knight, 540, 200);
+    #endif
+    #if VS_EXTRA_WYVERNS >= 1
+        spawn(Wyvern, 280, 96);
+    #endif
+    #if VS_EXTRA_WYVERNS >= 2
+        spawn(Wyvern, 480, 80);
+    #endif
+    #if VS_EXTRA_GEMS >= 1
+        spawn(Gem, 272, 128);
+    #endif
+    #if VS_EXTRA_GEMS >= 2
+        spawn(Gem, 504, 128);
+    #endif
+    play_music(MUSIC_THEME);
+    fade_in(10);
+    game_state = 1;
+}
+
+// Entities (0=Player, 1=Knight, 2=Gem, 3=Director, 4=Wyvern, 5=CoreEye)
+#include "entities/player.maco"
+#include "entities/enemies_and_pickups.maco"
+#include "entities/director.maco"
+
+WORLD {
+    set_fade_color(0, 0, 0);
+    #if VS_USE_SAVE
+        restore_var(high_score);
+    #endif
+    set_tilemap(MAP_SECTOR_1);
+    #if VS_PARALLAX_BITMAP
+        draw_background(SPR_SKY_FAR, 0);
+        draw_background(SPR_SKY_MID, 1);
+    #endif
+    play_music(MUSIC_THEME);
+    spawn(Director, 0, 0);
+    fade_in(10);
+}
+#endif
+#else
+#include "../../common/fallback_scene.maco"
+#endif

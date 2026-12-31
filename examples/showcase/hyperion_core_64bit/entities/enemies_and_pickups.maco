@@ -1,0 +1,98 @@
+// Entity 1: Armored Orbital Walker (ground patrol)
+ENTITY Walker {
+    ON_CREATE {
+        graph = SPR_WALKER_1;
+        flip = 0;
+        v0 = 1;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if ((frame_tick % 14) < 7) {
+            graph = SPR_WALKER_1;
+        } else {
+            graph = SPR_WALKER_2;
+        }
+        if (v0 < 0) {
+            flip = 1;
+        } else {
+            flip = 0;
+        }
+
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 100;
+        call(hc_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            hit_flag = 0;
+            hitstop = 2;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(hc_spawn_spark);
+            #if HC_USE_PAN
+                pan_tmp = ((x - cam_x) * 200) / MACO_UI_W - 100;
+                play_sound(SFX_HIT);
+                set_audio_pan(0, clamp(pan_tmp, -100, 100));
+            #else
+                play_sound(SFX_HIT);
+            #endif
+            x = random(240, 560);
+            return;
+        }
+
+        if (collision(Player)) {
+            if (invuln == 0) {
+                player_hp = player_hp - 1;
+                invuln = 48;
+                hitstop = 4;
+                f_arg0 = player_x;
+                f_arg1 = player_y;
+                call(hc_spawn_spark);
+                play_sound(SFX_HIT);
+                if (player_hp <= 0) {
+                    game_state = 2;
+                }
+            }
+        }
+    }
+}
+
+// Entity 2: Hyperion Energy Cell pickup
+ENTITY EnergyCell {
+    ON_CREATE {
+        graph = SPR_CELL_0;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if ((frame_tick % 12) < 6) {
+            graph = SPR_CELL_0;
+        } else {
+            graph = SPR_CELL_1;
+        }
+        if (collision(Player)) {
+            score = score + 100;
+            if (score > high_score) {
+                high_score = score;
+            }
+            f_arg0 = x;
+            f_arg1 = y;
+            call(hc_spawn_spark);
+            #if HC_USE_PAN
+                pan_tmp = ((x - cam_x) * 200) / MACO_UI_W - 100;
+                play_sound(SFX_HIT);
+                set_audio_pan(0, clamp(pan_tmp, -100, 100));
+            #else
+                play_sound(SFX_HIT);
+            #endif
+            destroy();
+        }
+    }
+}

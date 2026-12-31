@@ -103,12 +103,12 @@ ENTITY Director {
         #endif
 
         // Track camera X identically to maco_core.c for world->screen effects
-        cam_x = player_x - (MACO_UI_W / 2);
+        cam_x = player_x - (SD_HUD_W / 2);
         if (cam_x < 0) {
             cam_x = 0;
         }
-        if (cam_x > 640 - MACO_UI_W) {
-            cam_x = 640 - MACO_UI_W;
+        if (cam_x > 640 - SD_HUD_W) {
+            cam_x = 640 - SD_HUD_W;
         }
 
         // --- Hardware parallax & raster effects (auto-selected by #if) ----
@@ -157,7 +157,7 @@ ENTITY Director {
             clear_scene();
             set_tilemap(MAP_SECTOR_2);
             #if SD_PARALLAX_BITMAP
-                draw_background(SPR_SKY_FAR, 2);
+                draw_background(SPR_SKY_FAR, 0);
                 draw_background(SPR_SKY_MID, 1);
             #endif
             spawn(Player, 40, 192);

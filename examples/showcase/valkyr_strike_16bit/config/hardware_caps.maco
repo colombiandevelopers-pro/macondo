@@ -1,0 +1,212 @@
+// Valkyr Strike 16-Bit: adaptive hardware-capability tiers for all 15 16-bit ports.
+// Scales entity wave density, zero-slot array sub-pools, parallax/scroll method,
+// real hardware FX (HDMA/HScroll, blend, mosaic, spotlight window, sprite_ex),
+// destructible rune pylons (script_map & WonderSwan map_overlay), stereo audio pan,
+// SPC700/console reverb, battery/RAM save, and responsive HUD layout.
+
+#define SPR_PLAYER_IDLE   10
+#define SPR_PLAYER_BOOST  11
+#define SPR_PLAYER_JUMP   12
+#define SPR_KNIGHT_1      13
+#define SPR_KNIGHT_2      14
+#define SPR_WYVERN_1      15
+#define SPR_WYVERN_2      16
+#define SPR_GEM_0         17
+#define SPR_GEM_1         18
+#define SPR_BULLET_P      19
+#define SPR_BULLET_E      20
+#define SPR_SPARK_0       21
+#define SPR_SPARK_1       22
+#define SPR_CORE_EYE      23
+#define SPR_SKY_FAR       24
+#define SPR_SKY_MID       25
+#define TILE_VALKYR       30
+#define MAP_SECTOR_1      31
+#define MAP_SECTOR_2      32
+#define SFX_HIT           40
+#define SFX_FIRE          41
+#define MUSIC_THEME       42
+
+// --- Extreme 16-bit CPU + 8-bit VDP target (TI-99/4A: 16 KiB ROM, TMS9918A) -
+#define VS_TI99           MACONDO_TI99
+
+// --- Hardware family shortcuts ----------------------------------------------
+#define VS_GEN_FAMILY     (MACONDO_GENESIS || MACONDO_PICO || MACONDO_SEGACD)
+#define VS_NEO_FAMILY     (MACONDO_NEOGEO || MACONDO_NEOGEOCD)
+#define VS_WSWAN          MACONDO_WSWAN
+
+// --- Adaptive entity wave density (driven by MACONDO_MAX_ENTITIES) ----------
+#if VS_TI99
+  #define VS_TIER           0
+  #define VS_EXTRA_KNIGHTS  0
+  #define VS_EXTRA_WYVERNS  0
+  #define VS_EXTRA_GEMS     0
+#elif MACONDO_DESKTOP || MACONDO_64BIT
+  // Desktop & 64-bit reference: full budget showcase
+  #define VS_TIER           3
+  #define VS_EXTRA_KNIGHTS  3
+  #define VS_EXTRA_WYVERNS  2
+  #define VS_EXTRA_GEMS     2
+#elif MACONDO_32BIT && !MACONDO_POCKSTAT && !MACONDO_FMTOWNS && !MACONDO_AMIGA
+  // 32-bit targets (except tight-RAM/micro ports): high-budget showcase
+  #define VS_TIER           3
+  #define VS_EXTRA_KNIGHTS  2
+  #define VS_EXTRA_WYVERNS  2
+  #define VS_EXTRA_GEMS     2
+#elif MACONDO_SNES
+  // SNES flagship (32 entities, 4096 array cells, full PPU/SPC700 FX!)
+  #define VS_TIER           3
+  #define VS_EXTRA_KNIGHTS  2
+  #define VS_EXTRA_WYVERNS  2
+  #define VS_EXTRA_GEMS     2
+#elif VS_WSWAN
+  // WonderSwan Color (16 entities, 224x144, tight handheld budget)
+  #define VS_TIER           1
+  #define VS_EXTRA_KNIGHTS  1
+  #define VS_EXTRA_WYVERNS  0
+  #define VS_EXTRA_GEMS     1
+#else
+  // Genesis, Pico, Sega CD, Neo Geo, Neo Geo CD, Atari ST, X68000, PC-98,
+  // Super A'Can, CD-i (32 entities)
+  #define VS_TIER           2
+  #define VS_EXTRA_KNIGHTS  2
+  #define VS_EXTRA_WYVERNS  1
+  #define VS_EXTRA_GEMS     2
+#endif
+
+// --- Zero-slot projectile / spark / ember sub-pools (int[] arrays) ----------
+#if VS_TI99
+  #define VS_MAX_PBULLETS   0
+  #define VS_MAX_EBULLETS   0
+  #define VS_MAX_SPARKS     0
+  #define VS_MAX_EMBERS     0
+#elif VS_WSWAN
+  // Compact handheld pool (50 cells total)
+  #define VS_MAX_PBULLETS   6
+  #define VS_MAX_EBULLETS   4
+  #define VS_MAX_SPARKS     4
+  #define VS_MAX_EMBERS     0
+#elif VS_NEO_FAMILY
+  // Neo Geo / Neo Geo CD: 512-cell array budget (68 cells total)
+  #define VS_MAX_PBULLETS   8
+  #define VS_MAX_EBULLETS   6
+  #define VS_MAX_SPARKS     6
+  #define VS_MAX_EMBERS     0
+#elif MACONDO_DESKTOP
+  // Desktop reference: maximum showcase density (no misleading sky explosion embers!)
+  #define VS_MAX_PBULLETS   16
+  #define VS_MAX_EBULLETS   12
+  #define VS_MAX_SPARKS     12
+  #define VS_MAX_EMBERS     0
+#elif MACONDO_SNES
+  // SNES: 4096-cell array budget (no misleading sky explosion embers!)
+  #define VS_MAX_PBULLETS   14
+  #define VS_MAX_EBULLETS   10
+  #define VS_MAX_SPARKS     10
+  #define VS_MAX_EMBERS     0
+#else
+  // 1024-cell 16-bit tier: Genesis, Pico, Sega CD, ST, X68k, PC-98, A'Can, CD-i (96 cells)
+  #define VS_MAX_PBULLETS   12
+  #define VS_MAX_EBULLETS   8
+  #define VS_MAX_SPARKS     8
+  #define VS_MAX_EMBERS     0
+#endif
+
+// --- Exact runtime feature gates (verified against builders & C backends!) --
+// Bitmap dual-layer parallax (SNES BG2, Neo Geo/CD, ST, X68k, PC-98, A'Can, CD-i,
+// and higher 32/64-bit targets with real background layers!)
+#define VS_PARALLAX_BITMAP (MACONDO_DESKTOP || MACONDO_SNES || VS_NEO_FAMILY || MACONDO_ATARIST || MACONDO_X68000 || MACONDO_PC98 || MACONDO_SUPRACAN || MACONDO_CDI || (MACONDO_HAS_BACKGROUND && (MACONDO_32BIT || MACONDO_64BIT) && !MACONDO_GBA && !MACONDO_JAGUAR && !MACONDO_SEGA32X && !MACONDO_3DO && !MACONDO_GW_STM32 && !MACONDO_POCKSTAT && !MACONDO_PLAYDATE && !MACONDO_VB))
+// Continuous hardware start_scroll() (Neo Geo cartridge only; Desktop uses static BG behind real camera scroll)
+#define VS_USE_SCROLL      (MACONDO_NEOGEO)
+// Per-layer hardware scroll register ONLY where layer 1 is an independent sky plane (SNES BG2, WSwan SCR2)
+// (On Genesis BG_A=tilemap & BG_B=HUD text, so scrolling either breaks HUD/hitboxes!)
+#define VS_USE_LAYER_SCR   (VS_WSWAN || MACONDO_SNES)
+// Destructible rune pylons: script_map on Genesis family, verified 32/64-bit & Desktop; MAP_OVERLAY on WonderSwan!
+#define VS_USE_DESTRUCT    (MACONDO_DESKTOP || VS_GEN_FAMILY || VS_WSWAN || MACONDO_GBA || MACONDO_PS1 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_PSP || MACONDO_XBOX || MACONDO_VITA || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_PORTMASTER || MACONDO_SWITCH || MACONDO_PS2 || MACONDO_ANDROID || MACONDO_XBOX360 || MACONDO_PS3)
+// Real draw_sprite_ex transform (plat_console.c skips Neo Geo, Atari ST & X68000)
+#define VS_USE_SPRITE_EX   (MACONDO_DESKTOP || MACONDO_PC98 || MACONDO_SUPRACAN || MACONDO_CDI || MACONDO_64BIT || MACONDO_GBA || MACONDO_PS1 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_PSP || MACONDO_XBOX || MACONDO_LOOPY || MACONDO_VITA || MACONDO_3DO || MACONDO_GW_STM32 || MACONDO_CD32 || MACONDO_ARCHIMEDES || MACONDO_GP32 || MACONDO_PIPPIN || MACONDO_FMTOWNS || MACONDO_NGAGE)
+// PS2 gsKit falls back to SW when angle != 0; keep angle=0 on PS2 for HW quads!
+#define VS_USE_ROTATE_EX   (VS_USE_SPRITE_EX && !MACONDO_PS2)
+// Subtle HDMA atmospheric sky gradient ONLY (never FX_SPLIT_SCROLL/FX_RASTER_WAVE on tilemap planes!)
+#define VS_USE_HDMA        (MACONDO_DESKTOP || MACONDO_SNES || (MACONDO_HAS_HDMA_EFFECTS && (MACONDO_64BIT || (MACONDO_32BIT && !MACONDO_PLAYDATE && !MACONDO_VB && !MACONDO_POCKSTAT && !MACONDO_JAGUAR && !MACONDO_SEGA32X))))
+// Real color/shadow blend FX (Mega Drive uses BLEND_SHADOW hilight/shadow!)
+#define VS_USE_BLEND       (MACONDO_DESKTOP || MACONDO_SNES || VS_GEN_FAMILY || MACONDO_PC98 || MACONDO_SUPRACAN || (MACONDO_HAS_BLEND && (MACONDO_64BIT || (MACONDO_32BIT && !MACONDO_PLAYDATE && !MACONDO_VB && !MACONDO_POCKSTAT && !MACONDO_JAGUAR && !MACONDO_SEGA32X))))
+// Real mosaic hitstop FX
+#define VS_USE_MOSAIC      (MACONDO_DESKTOP || MACONDO_SNES || MACONDO_PC98 || MACONDO_SUPRACAN || (MACONDO_HAS_MOSAIC && (MACONDO_64BIT || (MACONDO_32BIT && !MACONDO_PLAYDATE && !MACONDO_VB && !MACONDO_POCKSTAT && !MACONDO_JAGUAR && !MACONDO_SEGA32X))))
+// Spotlight window disabled so the giant Sector 2 Valkyr Dreadnought boss stays 100% visible!
+#define VS_USE_WINDOW      0
+// Real cavern/reactor echo reverb (SNES SPC700 echo buffer + console mixer)
+#define VS_USE_REVERB      (MACONDO_DESKTOP || MACONDO_SNES || MACONDO_PC98 || MACONDO_SUPRACAN || (MACONDO_HAS_REVERB && !MACONDO_POCKSTAT && !MACONDO_SEGA32X && !MACONDO_GBA && !MACONDO_JAGUAR && !MACONDO_PLAYDATE))
+// Real stereo audio pan (Genesis/Sega CD YM2612, WSwan, SNES SPC700; NOT Sega Pico!)
+#define VS_USE_PAN         (MACONDO_DESKTOP || MACONDO_SNES || MACONDO_GENESIS || MACONDO_SEGACD || VS_WSWAN || MACONDO_PC98 || MACONDO_SUPRACAN || (MACONDO_HAS_AUDIO_PAN && !MACONDO_POCKSTAT && !MACONDO_SEGA32X && !MACONDO_JAGUAR && !MACONDO_PLAYDATE))
+// Persistent save (SRAM / console save; disabled on xbox360 stub!)
+#define VS_USE_SAVE        ((MACONDO_DESKTOP || MACONDO_SNES || MACONDO_GENESIS || VS_NEO_FAMILY || MACONDO_ATARIST || MACONDO_X68000 || MACONDO_PC98 || MACONDO_SUPRACAN || MACONDO_CDI || MACONDO_HAS_SAVE) && !MACONDO_XBOX360 && !MACONDO_POCKSTAT && !MACONDO_JAGUAR && !MACONDO_SEGA32X)
+// Audio format: PCM .wav vs compact tone .m8t
+#define VS_USE_WAV         (MACONDO_DESKTOP || MACONDO_SNES || VS_NEO_FAMILY || MACONDO_ATARIST || MACONDO_X68000 || MACONDO_PC98 || MACONDO_SUPRACAN || MACONDO_CDI || (MACONDO_SOUND_WAV && !MACONDO_POCKSTAT && !MACONDO_SEGA32X && !MACONDO_GBA && !MACONDO_JAGUAR))
+
+// --- Responsive HUD (handles 224x144 WSwan, 256x192 TI-99, 256x224 SNES 1:1, 320x200..240) ---
+#if MACONDO_SNES
+  // snes_unscaled=true runs SNES at sharp 256x224 native PPU resolution!
+  #define VS_HUD_W        256
+  #define VS_HUD_COLS     32
+#else
+  #define VS_HUD_W        MACO_UI_W
+  #define VS_HUD_COLS     MACO_UI_COLS
+#endif
+
+#if VS_HUD_COLS >= 19
+  #define VS_TITLE_TEXT   "VALKYR STRIKE 16BIT"
+  #define VS_TITLE_X      ((VS_HUD_W - 19 * MACO_UI_CHAR_W) / 2)
+#elif VS_HUD_COLS >= 13
+  #define VS_TITLE_TEXT   "VALKYR STRIKE"
+  #define VS_TITLE_X      ((VS_HUD_W - 13 * MACO_UI_CHAR_W) / 2)
+#else
+  #define VS_TITLE_TEXT   "VALKYR"
+  #define VS_TITLE_X      ((VS_HUD_W - 6 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if VS_HUD_COLS >= 11
+  #define VS_START_TEXT   "PRESS START"
+  #define VS_START_X      ((VS_HUD_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+  #define VS_START_TEXT   "START"
+  #define VS_START_X      ((VS_HUD_W - 5 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#define VS_OVER_TEXT      "GAME OVER"
+#define VS_OVER_X         ((VS_HUD_W - 9 * MACO_UI_CHAR_W) / 2)
+#define VS_CLEAR_TEXT     "VICTORY"
+#define VS_CLEAR_X        ((VS_HUD_W - 7 * MACO_UI_CHAR_W) / 2)
+
+#if VS_WSWAN
+  #define VS_TITLE_Y      28
+  #define VS_HI_Y         46
+  #define VS_START_Y      66
+#else
+  #define VS_TITLE_Y      38
+  #define VS_HI_Y         56
+  #define VS_START_Y      74
+#endif
+
+#define VS_SCORE_LBL_X    MACO_UI_SAFE_X
+#define VS_SCORE_VAL_X    (MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W)
+#define VS_HP_LBL_X       (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define VS_HP_VAL_X       (MACO_UI_SAFE_X + 11 * MACO_UI_CHAR_W)
+
+#if VS_HUD_COLS >= 26
+  #define VS_SHOW_SECTOR  1
+  #define VS_SEC_LBL_X    (MACO_UI_SAFE_X + 15 * MACO_UI_CHAR_W)
+  #define VS_SEC_VAL_X    (MACO_UI_SAFE_X + 17 * MACO_UI_CHAR_W)
+#else
+  #define VS_SHOW_SECTOR  0
+#endif
+
+#if VS_HUD_COLS >= 36
+  #define VS_SHOW_TELEM   1
+  #define VS_TIER_LBL_X   (VS_HUD_W - 11 * MACO_UI_CHAR_W)
+  #define VS_TIER_VAL_X   (VS_HUD_W - 10 * MACO_UI_CHAR_W)
+  #define VS_FREE_LBL_X   (VS_HUD_W - 6 * MACO_UI_CHAR_W)
+  #define VS_FREE_VAL_X   (VS_HUD_W - 4 * MACO_UI_CHAR_W)
+#else
+  #define VS_SHOW_TELEM   0
+#endif

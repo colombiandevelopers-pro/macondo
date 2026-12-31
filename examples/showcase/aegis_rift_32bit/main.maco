@@ -1,0 +1,660 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM && !MACONDO_VMU
+// AEGIS RIFT 32-BIT
+// Single-source adaptive showcase designed for all 28 32-bit Macondo ports:
+//   - Tier 0 (PocketStation 32x32 1-bit, 1,280 B RAM): zero-array ultra-lean tier
+//   - Tier 1 (GBA, Jaguar, Sega 32X, N-Gage, VB, Playdate, Amiga, FM Towns):
+//     tighter pools, HBlank raster FX & OBJ_AFFINE on GBA, portrait HUD on N-Gage
+//   - Tier 2 (Saturn, PC-FX, 3DO, GW_STM32, CD32, Archimedes, GP32, Pippin):
+//     dual parallax backgrounds, scroll, rotating sprites, blend/window/mosaic
+//   - Tier 3-4 (PS1 80 ent, MSDOS/WASM/GC/Wii/NDS/3DS/PSP/Xbox 100 ent,
+//     Loopy/Vita 200 ent): massive wave scaling, 50 zero-slot pool items,
+//     ambient embers, destructible script tilemaps, stereo pan, cavern reverb
+//     and live free_entities() HUD telemetry.
+#include "config/hardware_caps.maco"
+
+#if AR_POCKSTAT
+// --- TIER 0: PocketStation (ARM7TDMI @ 4 MHz, 32x32 1-bit LCD, 1,280 B RAM) ---
+int ar_state = 0;
+int ar_score = 0;
+int ar_hp = 3;
+int ar_px = 40;
+int ar_py = 192;
+int ar_facing = 0;
+int ar_shot = 0;
+int ar_sx = 0;
+int ar_sy = 0;
+int ar_vx = 5;
+int ar_vy = 0;
+
+ASSET tile TILE_AEGIS "assets/tiles.png";
+ASSET tiled MAP_SECTOR_1 "assets/sector1.json";
+ASSET sprite SPR_PLAYER_IDLE "assets/player_idle.bmp";
+ASSET sprite SPR_ROVER_1 "assets/rover1.bmp";
+ASSET sprite SPR_SHARD_0 "assets/shard0.bmp";
+ASSET sprite SPR_BULLET_P "assets/bullet_p.bmp";
+ASSET sound SFX_HIT "assets/hit.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_PLAYER_IDLE;
+        flip = 0;
+    }
+    ON_UPDATE {
+        if (ar_state != 1) {
+            return;
+        }
+        ar_px = x;
+        ar_py = y;
+        if (key_down(BUTTON_LEFT)) {
+            ar_facing = 1;
+            flip = 1;
+        }
+        if (key_down(BUTTON_RIGHT)) {
+            ar_facing = 0;
+            flip = 0;
+        }
+        if (key_down(BUTTON_B)) {
+            if (ar_shot == 0) {
+                ar_shot = 1;
+                ar_vx = 0;
+                ar_vy = 0;
+                if (key_down(BUTTON_LEFT)) {
+                    ar_vx = -1;
+                }
+                if (key_down(BUTTON_RIGHT)) {
+                    ar_vx = 1;
+                }
+                if (key_down(BUTTON_UP)) {
+                    ar_vy = -1;
+                }
+                if (key_down(BUTTON_DOWN)) {
+                    ar_vy = 1;
+                }
+                if (ar_vx == 0) {
+                    if (ar_vy == 0) {
+                        if (ar_facing == 1) {
+                            ar_vx = -1;
+                        } else {
+                            ar_vx = 1;
+                        }
+                    }
+                }
+                ar_sx = x + ar_vx * 4;
+                ar_sy = y + ar_vy * 4;
+                if (ar_vx != 0) {
+                    if (ar_vy != 0) {
+                        ar_vx = ar_vx * 4;
+                        ar_vy = ar_vy * 4;
+                    } else {
+                        ar_vx = ar_vx * 5;
+                    }
+                } else {
+                    ar_vy = ar_vy * 5;
+                }
+                play_sound(SFX_HIT);
+            }
+        }
+    }
+}
+
+ENTITY Rover {
+    ON_CREATE {
+        graph = SPR_ROVER_1;
+        v0 = 1;
+    }
+    ON_UPDATE {
+        if (ar_state != 1) {
+            return;
+        }
+        if (ar_shot == 1) {
+            if (ar_sx > x - 14) {
+                if (ar_sx < x + 14) {
+                    if (ar_sy > y - 14) {
+                        if (ar_sy < y + 14) {
+                            ar_shot = 0;
+                            ar_score = ar_score + 10;
+                            play_sound(SFX_HIT);
+                            x = 520;
+                        }
+                    }
+                }
+            }
+        }
+        if (collision(Player)) {
+            ar_hp = ar_hp - 1;
+            play_sound(SFX_HIT);
+            x = 520;
+            if (ar_hp <= 0) {
+                ar_state = 2;
+            }
+        }
+    }
+}
+
+ENTITY RiftShard {
+    ON_CREATE {
+        graph = SPR_SHARD_0;
+    }
+    ON_UPDATE {
+        if (ar_state != 1) {
+            return;
+        }
+        if (collision(Player)) {
+            ar_score = ar_score + 5;
+            play_sound(SFX_HIT);
+            destroy();
+        }
+    }
+}
+
+ENTITY Director {
+    ON_CREATE {
+        graph = 0;
+    }
+    ON_UPDATE {
+        if (ar_state == 0) {
+            draw_text("AR32", 2, 4);
+            draw_text("GO", 8, 18);
+            if (key_pressed(BUTTON_START)) {
+                ar_score = 0;
+                ar_hp = 3;
+                ar_shot = 0;
+                clear_scene();
+                set_tilemap(MAP_SECTOR_1);
+                spawn(Player, 40, 192);
+                spawn(Rover, 200, 192);
+                spawn(RiftShard, 132, 160);
+                ar_state = 1;
+            }
+            if (ar_state == 0) {
+                if (key_pressed(BUTTON_A)) {
+                    ar_score = 0;
+                    ar_hp = 3;
+                    ar_shot = 0;
+                    clear_scene();
+                    set_tilemap(MAP_SECTOR_1);
+                    spawn(Player, 40, 192);
+                    spawn(Rover, 200, 192);
+                    spawn(RiftShard, 132, 160);
+                    ar_state = 1;
+                }
+            }
+            return;
+        }
+        if (ar_state == 2) {
+            draw_text("END", 4, 4);
+            draw_var(ar_score, 8, 18);
+            if (key_pressed(BUTTON_START)) {
+                ar_state = 0;
+            }
+            if (key_pressed(BUTTON_A)) {
+                ar_state = 0;
+            }
+            return;
+        }
+        draw_var(ar_score, 0, 0);
+        draw_var(ar_hp, 24, 0);
+        if (ar_shot == 1) {
+            ar_sx = ar_sx + ar_vx;
+            ar_sy = ar_sy + ar_vy;
+            if (ar_sx < -8) {
+                ar_shot = 0;
+            }
+            if (ar_sx > 648) {
+                ar_shot = 0;
+            }
+            if (ar_sy < -8) {
+                ar_shot = 0;
+            }
+            if (ar_sy > 248) {
+                ar_shot = 0;
+            }
+            if (ar_shot == 1) {
+                draw_sprite_world(SPR_BULLET_P, ar_sx, ar_sy);
+            }
+        }
+    }
+}
+
+WORLD {
+    set_tilemap(MAP_SECTOR_1);
+    play_music(MUSIC_THEME);
+    spawn(Director, 0, 0);
+}
+
+#else
+// --- TIERS 1..4: Full Adaptive 32-bit Showcase ------------------------------
+
+// Global state
+int game_state = 0;    // 0=title, 1=playing, 2=game over, 3=victory
+int score = 0;
+int high_score = 0;
+int player_hp = 4;
+int player_x = 40;
+int player_y = 192;
+int facing = 0;
+int cam_x = 0;
+int sector = 1;
+int loop_count = 1;
+int boss_hp = 10;
+int boss_defeated = 0;
+int level_dirty = 0;
+int invuln = 0;
+int fire_cd = 0;
+int hitstop = 0;
+int frame_tick = 0;
+int hit_flag = 0;
+int free_slots = 0;
+int tier_id = AR_TIER;
+int tile_id = 0;
+int pan_tmp = 0;
+int win_x = 0;
+int win_l = 0;
+int win_r = 0;
+int ar_i = 0;
+int ar_j = 0;
+int ar_dx = 0;
+int ar_dy = 0;
+int ar_ang = 0;
+int ar_sc = 100;
+int aim_dx = 0;
+int aim_dy = 0;
+int f_arg0 = 0;
+int f_arg1 = 0;
+int f_arg2 = 0;
+
+// Zero-slot sub-pool arrays (scaled by target capability!)
+int pb_x[AR_MAX_PBULLETS];
+int pb_y[AR_MAX_PBULLETS];
+int pb_vx[AR_MAX_PBULLETS];
+int pb_vy[AR_MAX_PBULLETS];
+int pb_on[AR_MAX_PBULLETS];
+
+int eb_x[AR_MAX_EBULLETS];
+int eb_y[AR_MAX_EBULLETS];
+int eb_on[AR_MAX_EBULLETS];
+
+int sp_x[AR_MAX_SPARKS];
+int sp_y[AR_MAX_SPARKS];
+int sp_life[AR_MAX_SPARKS];
+
+#if AR_MAX_EMBERS > 0
+int em_x[AR_MAX_EMBERS];
+int em_y[AR_MAX_EMBERS];
+int em_spd[AR_MAX_EMBERS];
+#endif
+
+// Core assets (shared across Tiers 1..4)
+ASSET tile TILE_AEGIS "assets/tiles.png";
+ASSET tiled MAP_SECTOR_1 "assets/sector1.json";
+ASSET tiled MAP_SECTOR_2 "assets/sector2.json";
+ASSET sprite SPR_PLAYER_IDLE "assets/player_idle.bmp";
+ASSET sprite SPR_PLAYER_BOOST "assets/player_boost.bmp";
+ASSET sprite SPR_PLAYER_JUMP "assets/player_jump.bmp";
+ASSET sprite SPR_ROVER_1 "assets/rover1.bmp";
+ASSET sprite SPR_ROVER_2 "assets/rover2.bmp";
+ASSET sprite SPR_DRONE_1 "assets/drone1.bmp";
+ASSET sprite SPR_DRONE_2 "assets/drone2.bmp";
+ASSET sprite SPR_SHARD_0 "assets/shard0.bmp";
+ASSET sprite SPR_SHARD_1 "assets/shard1.bmp";
+ASSET sprite SPR_BULLET_P "assets/bullet_p.bmp";
+ASSET sprite SPR_BULLET_E "assets/bullet_e.bmp";
+ASSET sprite SPR_SPARK_0 "assets/spark0.bmp";
+ASSET sprite SPR_SPARK_1 "assets/spark1.bmp";
+ASSET sprite SPR_BOSS_EYE "assets/boss_eye.bmp";
+
+// Dual-layer parallax strips compiled only on ports that draw backgrounds
+#if AR_USE_BACKGROUND
+ASSET sprite SPR_SKY_FAR "assets/sky_far.png";
+ASSET sprite SPR_SKY_MID "assets/sky_mid.png";
+#endif
+
+// Audio format selected per port (.wav PCM vs .m8t tone driver)
+#if AR_USE_WAV
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_FIRE "assets/fire.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#else
+ASSET sound SFX_HIT "assets/hit.m8t";
+ASSET sound SFX_FIRE "assets/fire.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#endif
+
+// --- Sub-pool helpers (zero entity slots consumed) --------------------------
+FUNCTION ar_clear_pools {
+    ar_i = 0;
+    while (ar_i < AR_MAX_PBULLETS) {
+        pb_on[ar_i] = 0;
+        ar_i = ar_i + 1;
+    }
+    ar_i = 0;
+    while (ar_i < AR_MAX_EBULLETS) {
+        eb_on[ar_i] = 0;
+        ar_i = ar_i + 1;
+    }
+    ar_i = 0;
+    while (ar_i < AR_MAX_SPARKS) {
+        sp_life[ar_i] = 0;
+        ar_i = ar_i + 1;
+    }
+    #if AR_MAX_EMBERS > 0
+    ar_i = 0;
+    while (ar_i < AR_MAX_EMBERS) {
+        em_x[ar_i] = (ar_i * 79) % 620;
+        em_y[ar_i] = 32 + ((ar_i * 37) % 168);
+        em_spd[ar_i] = 1 + (ar_i % 2);
+        ar_i = ar_i + 1;
+    }
+    #endif
+}
+
+FUNCTION ar_spawn_player_bullet {
+    ar_i = 0;
+    while (ar_i < AR_MAX_PBULLETS) {
+        if (pb_on[ar_i] == 0) {
+            pb_on[ar_i] = 1;
+            pb_x[ar_i] = f_arg0;
+            pb_y[ar_i] = f_arg1;
+            if (aim_dx != 0) {
+                if (aim_dy != 0) {
+                    pb_vx[ar_i] = aim_dx * 4;
+                    pb_vy[ar_i] = aim_dy * 4;
+                } else {
+                    pb_vx[ar_i] = aim_dx * 6;
+                    pb_vy[ar_i] = 0;
+                }
+            } else {
+                pb_vx[ar_i] = 0;
+                pb_vy[ar_i] = aim_dy * 6;
+            }
+            return;
+        }
+        ar_i = ar_i + 1;
+    }
+}
+
+FUNCTION ar_spawn_enemy_bullet {
+    ar_i = 0;
+    while (ar_i < AR_MAX_EBULLETS) {
+        if (eb_on[ar_i] == 0) {
+            eb_on[ar_i] = 1;
+            eb_x[ar_i] = f_arg0;
+            eb_y[ar_i] = f_arg1;
+            return;
+        }
+        ar_i = ar_i + 1;
+    }
+}
+
+FUNCTION ar_spawn_spark {
+    ar_j = 0;
+    while (ar_j < AR_MAX_SPARKS) {
+        if (sp_life[ar_j] == 0) {
+            sp_x[ar_j] = f_arg0;
+            sp_y[ar_j] = f_arg1;
+            sp_life[ar_j] = 12;
+            return;
+        }
+        ar_j = ar_j + 1;
+    }
+}
+
+FUNCTION ar_check_bullet_hit_xy {
+    ar_i = 0;
+    hit_flag = 0;
+    while (ar_i < AR_MAX_PBULLETS) {
+        if (pb_on[ar_i] == 1) {
+            ar_dx = abs(pb_x[ar_i] - f_arg0);
+            ar_dy = abs(pb_y[ar_i] - f_arg1);
+            if (ar_dx < 14) {
+                if (ar_dy < 14) {
+                    pb_on[ar_i] = 0;
+                    score = score + f_arg2;
+                    if (score > high_score) {
+                        high_score = score;
+                    }
+                    hit_flag = 1;
+                    return;
+                }
+            }
+        }
+        ar_i = ar_i + 1;
+    }
+}
+
+FUNCTION ar_update_player_bullets {
+    ar_i = 0;
+    while (ar_i < AR_MAX_PBULLETS) {
+        if (pb_on[ar_i] == 1) {
+            pb_x[ar_i] = pb_x[ar_i] + pb_vx[ar_i];
+            pb_y[ar_i] = pb_y[ar_i] + pb_vy[ar_i];
+            if (pb_x[ar_i] < cam_x - 10) {
+                pb_on[ar_i] = 0;
+            }
+            if (pb_x[ar_i] > cam_x + MACO_UI_W + 10) {
+                pb_on[ar_i] = 0;
+            }
+            if (pb_y[ar_i] < -8) {
+                pb_on[ar_i] = 0;
+            }
+            if (pb_y[ar_i] > 248) {
+                pb_on[ar_i] = 0;
+            }
+            if (pb_on[ar_i] == 1) {
+                #if AR_USE_SCRIPT_MAP
+                tile_id = 0;
+                if (pb_x[ar_i] >= 0) {
+                    if (pb_x[ar_i] < 640) {
+                        if (pb_y[ar_i] >= 0) {
+                            if (pb_y[ar_i] < 240) {
+                                map_get(pb_x[ar_i] / 16, pb_y[ar_i] / 16, tile_id);
+                            }
+                        }
+                    }
+                }
+                if (tile_id == 8) {
+                    map_set(pb_x[ar_i] / 16, pb_y[ar_i] / 16, 0);
+                    map_set_solid(pb_x[ar_i] / 16, pb_y[ar_i] / 16, 0);
+                    pb_on[ar_i] = 0;
+                    score = score + 50;
+                    if (score > high_score) {
+                        high_score = score;
+                    }
+                    hitstop = 4;
+                    f_arg0 = pb_x[ar_i];
+                    f_arg1 = pb_y[ar_i];
+                    call(ar_spawn_spark);
+                    play_sound(SFX_HIT);
+                } else {
+                    draw_sprite_world(SPR_BULLET_P, pb_x[ar_i], pb_y[ar_i]);
+                }
+                #else
+                draw_sprite_world(SPR_BULLET_P, pb_x[ar_i], pb_y[ar_i]);
+                #endif
+            }
+        }
+        ar_i = ar_i + 1;
+    }
+}
+
+FUNCTION ar_update_enemy_bullets {
+    ar_i = 0;
+    while (ar_i < AR_MAX_EBULLETS) {
+        if (eb_on[ar_i] == 1) {
+            eb_x[ar_i] = eb_x[ar_i] - 3;
+            if (eb_x[ar_i] < cam_x - 12) {
+                eb_on[ar_i] = 0;
+            }
+            if (eb_x[ar_i] < 0) {
+                eb_on[ar_i] = 0;
+            }
+            if (eb_on[ar_i] == 1) {
+                draw_sprite_world(SPR_BULLET_E, eb_x[ar_i], eb_y[ar_i]);
+                if (invuln == 0) {
+                    ar_dx = abs(eb_x[ar_i] - player_x);
+                    ar_dy = abs(eb_y[ar_i] - player_y);
+                    if (ar_dx < 11) {
+                        if (ar_dy < 11) {
+                            eb_on[ar_i] = 0;
+                            player_hp = player_hp - 1;
+                            invuln = 48;
+                            hitstop = 6;
+                            f_arg0 = player_x;
+                            f_arg1 = player_y;
+                            call(ar_spawn_spark);
+                            play_sound(SFX_HIT);
+                            if (player_hp <= 0) {
+                                game_state = 2;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ar_i = ar_i + 1;
+    }
+}
+
+FUNCTION ar_update_sparks {
+    ar_i = 0;
+    while (ar_i < AR_MAX_SPARKS) {
+        if (sp_life[ar_i] > 0) {
+            sp_life[ar_i] = sp_life[ar_i] - 1;
+            if (sp_life[ar_i] > 6) {
+                draw_sprite_world(SPR_SPARK_0, sp_x[ar_i], sp_y[ar_i]);
+            } else {
+                draw_sprite_world(SPR_SPARK_1, sp_x[ar_i], sp_y[ar_i]);
+            }
+        }
+        ar_i = ar_i + 1;
+    }
+}
+
+FUNCTION ar_update_embers {
+    #if AR_MAX_EMBERS > 0
+    ar_i = 0;
+    while (ar_i < AR_MAX_EMBERS) {
+        em_x[ar_i] = em_x[ar_i] - em_spd[ar_i];
+        if (em_x[ar_i] < 0) {
+            em_x[ar_i] = 630;
+        }
+        em_y[ar_i] = em_y[ar_i] + (sin(frame_tick * 4 + ar_i * 45) / 480);
+        if (em_y[ar_i] < 32) {
+            em_y[ar_i] = 196;
+        }
+        if (em_y[ar_i] > 200) {
+            em_y[ar_i] = 36;
+        }
+        if (em_x[ar_i] > cam_x - 16) {
+            if (em_x[ar_i] < cam_x + MACO_UI_W + 16) {
+                draw_sprite_world(SPR_SPARK_1, em_x[ar_i], em_y[ar_i]);
+            }
+        }
+        ar_i = ar_i + 1;
+    }
+    #endif
+}
+
+FUNCTION ar_apply_scene_bg {
+    #if AR_USE_BACKGROUND
+        // Layer 0 = full 320x240 sky drawn behind tilemap on ALL 32/64-bit consoles!
+        draw_background(SPR_SKY_FAR, 0);
+        draw_background(SPR_SKY_MID, 1);
+    #endif
+    #if AR_USE_SCROLL
+        start_scroll(sprite, SPR_SKY_FAR, -1, 0);
+    #endif
+}
+
+FUNCTION ar_start_game {
+    score = 0;
+    player_hp = 4;
+    player_x = 40;
+    player_y = 192;
+    facing = 0;
+    sector = 1;
+    boss_hp = 8 + AR_TIER * 2;
+    boss_defeated = 0;
+    level_dirty = 0;
+    invuln = 30;
+    fire_cd = 0;
+    hitstop = 0;
+    call(ar_clear_pools);
+    clear_scene();
+    set_tilemap(MAP_SECTOR_1);
+    call(ar_apply_scene_bg);
+    #if AR_USE_REVERB
+        set_reverb(0);
+    #endif
+
+    // Base wave (fits every Tier 1..4 target)
+    spawn(Player, 40, 192);
+    spawn(Rover, 210, 192);
+    spawn(RiftShard, 128, 160);
+    spawn(Drone, 340, 96);
+
+    // Budget-adaptive extra waves (scales automatically up to 200 entities!)
+    #if AR_EXTRA_ROVERS >= 1
+        spawn(Rover, 380, 192);
+    #endif
+    #if AR_EXTRA_ROVERS >= 2
+        spawn(Rover, 470, 192);
+    #endif
+    #if AR_EXTRA_ROVERS >= 3
+        spawn(Rover, 540, 192);
+    #endif
+    #if AR_EXTRA_ROVERS >= 4
+        spawn(Rover, 290, 192);
+    #endif
+
+    #if AR_EXTRA_DRONES >= 1
+        spawn(Drone, 460, 118);
+    #endif
+    #if AR_EXTRA_DRONES >= 2
+        spawn(Drone, 260, 88);
+    #endif
+    #if AR_EXTRA_DRONES >= 3
+        spawn(Drone, 540, 108);
+    #endif
+
+    #if AR_EXTRA_SHARDS >= 1
+        spawn(RiftShard, 216, 136);
+    #endif
+    #if AR_EXTRA_SHARDS >= 2
+        spawn(RiftShard, 444, 120);
+    #endif
+    #if AR_EXTRA_SHARDS >= 3
+        spawn(RiftShard, 572, 160);
+    #endif
+
+    play_music(MUSIC_THEME);
+    #if AR_USE_FADE
+        fade_in(10);
+    #endif
+    game_state = 1;
+}
+
+// Entities (order is significant for maco_core platform_physics: 0=Player, 1=Rover, 2=Shard)
+#include "entities/player.maco"
+#include "entities/enemies_and_pickups.maco"
+#include "entities/director.maco"
+
+WORLD {
+    set_fade_color(0, 0, 0);
+    #if AR_USE_SAVE
+        restore_var(high_score);
+    #endif
+    set_tilemap(MAP_SECTOR_1);
+    call(ar_apply_scene_bg);
+    play_music(MUSIC_THEME);
+    spawn(Director, 0, 0);
+    #if AR_USE_FADE
+        fade_in(10);
+    #endif
+}
+#endif
+#else
+#include "../../common/fallback_scene.maco"
+#endif

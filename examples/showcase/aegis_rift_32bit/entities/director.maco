@@ -1,0 +1,369 @@
+// Entity 3: Invisible Director orchestrating parallax, HW FX, sub-pools & HUD
+// Entity 4: Aerial Rift Drone (sine-wave flight + periodic plasma orb)
+// Entity 5: BossEye weak point mounted over the BG-baked AEGIS COLOSSUS
+
+ENTITY Director {
+    ON_CREATE {
+        graph = 0;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        frame_tick = frame_tick + 1;
+
+        // --- Title Screen ---
+        if (game_state == 0) {
+            #if AR_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if AR_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if AR_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if AR_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(AR_TITLE_TEXT, AR_TITLE_X, AR_TITLE_Y);
+            draw_text("HI", MACO_UI_CENTER_X - 3 * MACO_UI_CHAR_W, AR_HI_Y);
+            draw_var(high_score, MACO_UI_CENTER_X + MACO_UI_CHAR_W, AR_HI_Y);
+            draw_text(AR_START_TEXT, AR_START_X, AR_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                call(ar_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                call(ar_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_B)) {
+                call(ar_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Game Over ---
+        if (game_state == 2) {
+            #if AR_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if AR_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if AR_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if AR_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(AR_OVER_TEXT, AR_OVER_X, AR_TITLE_Y);
+            draw_text("S", MACO_UI_CENTER_X - 3 * MACO_UI_CHAR_W, AR_HI_Y);
+            draw_var(score, MACO_UI_CENTER_X + MACO_UI_CHAR_W, AR_HI_Y);
+            draw_text(AR_START_TEXT, AR_START_X, AR_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                #if AR_USE_SAVE
+                    save_var(high_score);
+                #endif
+                call(ar_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                #if AR_USE_SAVE
+                    save_var(high_score);
+                #endif
+                call(ar_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Victory / Loop ---
+        if (game_state == 3) {
+            #if AR_USE_HDMA
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if AR_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            #if AR_USE_MOSAIC
+                set_mosaic(0);
+            #endif
+            #if AR_USE_WINDOW
+                set_window(0, 0, 0, 0);
+            #endif
+            draw_text(AR_CLEAR_TEXT, AR_CLEAR_X, AR_TITLE_Y);
+            draw_var(score, MACO_UI_CENTER_X - MACO_UI_CHAR_W, AR_HI_Y);
+            draw_text(AR_START_TEXT, AR_START_X, AR_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                call(ar_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                call(ar_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Responsive Gameplay HUD (Row 1: safe inside overscan & split) ---
+        draw_text("S", AR_SCORE_LBL_X, MACO_UI_ROW1);
+        draw_var(score, AR_SCORE_VAL_X, MACO_UI_ROW1);
+        draw_text("H", AR_HP_LBL_X, MACO_UI_ROW1);
+        draw_var(player_hp, AR_HP_VAL_X, MACO_UI_ROW1);
+        #if AR_SHOW_SECTOR
+            draw_text("L", AR_SEC_LBL_X, MACO_UI_ROW1);
+            draw_var(sector, AR_SEC_VAL_X, MACO_UI_ROW1);
+        #endif
+        free_entities(free_slots);
+        #if AR_SHOW_TELEM
+            draw_text("T", AR_TIER_LBL_X, MACO_UI_ROW1);
+            draw_var(tier_id, AR_TIER_VAL_X, MACO_UI_ROW1);
+            draw_text("F", AR_FREE_LBL_X, MACO_UI_ROW1);
+            draw_var(free_slots, AR_FREE_VAL_X, MACO_UI_ROW1);
+        #endif
+
+        // Sync camera X with maco_core.c for world->screen effects
+        cam_x = player_x - (MACO_UI_W / 2);
+        if (cam_x < 0) {
+            cam_x = 0;
+        }
+        if (cam_x > 640 - MACO_UI_W) {
+            cam_x = 640 - MACO_UI_W;
+        }
+
+        // --- Safe HDMA Effects (NO FX_SPLIT_SCROLL so ground stays aligned!) -
+        #if AR_USE_HDMA
+            if (sector == 2) {
+                set_hdma_effect(FX_RASTER_WAVE, 2, frame_tick / 3);
+            } else {
+                set_hdma_effect(FX_SKY_GRADIENT, 96, 0);
+            }
+        #endif
+
+        // --- Tactical Visor Spotlight Window (Sector 2 only, wide 192px) ----
+        #if AR_USE_WINDOW
+            if (sector == 2) {
+                win_x = player_x - cam_x;
+                win_l = clamp(win_x - 96, 0, MACO_UI_W);
+                win_r = clamp(win_x + 96, 0, MACO_UI_W);
+                set_window(win_l, 16, win_r, MACO_UI_H - 8);
+            } else {
+                set_window(0, 0, 0, 0);
+            }
+        #endif
+
+        // --- Storm Tint & Hit-Flash Blend -----------------------------------
+        #if AR_USE_BLEND
+            set_blend(BLEND_NONE, 0);
+            if (sector == 2) {
+                set_blend(BLEND_SUB, 72);
+            }
+            if (invuln > 38) {
+                set_blend(BLEND_ADD, 128);
+            }
+        #endif
+
+        // --- Impact Hitstop Mosaic Pulse ------------------------------------
+        #if AR_USE_MOSAIC
+            if (hitstop > 0) {
+                hitstop = hitstop - 1;
+                set_mosaic(hitstop);
+            } else {
+                set_mosaic(0);
+            }
+        #else
+            if (hitstop > 0) {
+                hitstop = hitstop - 1;
+            }
+        #endif
+
+        // --- Advance & draw zero-slot pools ---------------------------------
+        call(ar_update_player_bullets);
+        call(ar_update_enemy_bullets);
+        call(ar_update_sparks);
+        call(ar_update_embers);
+
+        // --- Sector transition (Rift Canyon -> Core Sanctum Boss) -----------
+        if (level_dirty == 1) {
+            level_dirty = 0;
+            #if AR_USE_FADE
+                fade_out(10);
+            #endif
+            clear_scene();
+            set_tilemap(MAP_SECTOR_2);
+            call(ar_apply_scene_bg);
+            #if AR_USE_REVERB
+                set_reverb(140);
+            #endif
+            spawn(Player, 40, 192);
+            spawn(Rover, 260, 192);
+            spawn(RiftShard, 152, 140);
+            spawn(Drone, 320, 108);
+            spawn(BossEye, 540, 124);
+            #if AR_EXTRA_ROVERS >= 1
+                spawn(Rover, 400, 192);
+            #endif
+            #if AR_EXTRA_DRONES >= 1
+                spawn(Drone, 220, 96);
+            #endif
+            #if AR_EXTRA_SHARDS >= 1
+                spawn(RiftShard, 288, 128);
+            #endif
+            #if AR_USE_FADE
+                fade_in(10);
+            #endif
+            return;
+        }
+
+        if (boss_defeated == 1) {
+            boss_defeated = 0;
+            score = score + 1000;
+            if (score > high_score) {
+                high_score = score;
+            }
+            sector = 1;
+            loop_count = loop_count + 1;
+            #if AR_USE_REVERB
+                set_reverb(0);
+            #endif
+            #if AR_USE_SAVE
+                save_var(high_score);
+            #endif
+            game_state = 3;
+        }
+    }
+}
+
+ENTITY Drone {
+    ON_CREATE {
+        graph = SPR_DRONE_1;
+        v0 = y;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        v1 = v1 + 5;
+        y = v0 + (sin(v1) / 48);
+        x = x - 1;
+        if (x < 24) {
+            x = 590;
+        }
+        if ((frame_tick % 10) < 5) {
+            graph = SPR_DRONE_1;
+        } else {
+            graph = SPR_DRONE_2;
+        }
+
+        // Fire plasma orb into zero-slot sub-pool when visible
+        if ((frame_tick % 84) == 12) {
+            if (x > cam_x) {
+                if (x < cam_x + MACO_UI_W) {
+                    f_arg0 = x - 8;
+                    f_arg1 = y;
+                    call(ar_spawn_enemy_bullet);
+                }
+            }
+        }
+
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 150;
+        call(ar_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            hit_flag = 0;
+            hitstop = 3;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(ar_spawn_spark);
+            #if AR_USE_PAN
+                pan_tmp = ((x - cam_x) * 200) / MACO_UI_W - 100;
+                play_sound(SFX_HIT);
+                set_audio_pan(0, clamp(pan_tmp, -100, 100));
+            #else
+                play_sound(SFX_HIT);
+            #endif
+            x = 576;
+            return;
+        }
+
+        if (collision(Player)) {
+            if (invuln == 0) {
+                player_hp = player_hp - 1;
+                invuln = 48;
+                hitstop = 5;
+                f_arg0 = player_x;
+                f_arg1 = player_y;
+                call(ar_spawn_spark);
+                play_sound(SFX_HIT);
+                if (player_hp <= 0) {
+                    game_state = 2;
+                }
+            }
+        }
+    }
+}
+
+ENTITY BossEye {
+    ON_CREATE {
+        graph = SPR_BOSS_EYE;
+        v0 = y;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if (sector != 2) {
+            return;
+        }
+        v1 = v1 + 4;
+        y = v0 + (sin(v1) / 96);
+
+        // On affine/ex-capable ports, draw pulsing energy halo around the eye!
+        // Keep angle=0 on PS2 so sprites remain on the GS hardware quad path.
+        #if AR_USE_SPRITE_EX
+            ar_sc = 115 + (sin(frame_tick * 6) / 36);
+            if (x > cam_x - 24) {
+                if (x < cam_x + MACO_UI_W + 24) {
+                    #if AR_USE_ROTATE_EX
+                        ar_ang = (frame_tick * 5) % 360;
+                        draw_sprite_ex(SPR_SHARD_0, x - cam_x, y - MACO_UI_CAM_Y, 0, ar_sc, ar_sc, ar_ang, 192);
+                    #else
+                        draw_sprite_ex(SPR_SHARD_0, x - cam_x, y - MACO_UI_CAM_Y, 0, ar_sc, ar_sc, 0, 192);
+                    #endif
+                }
+            }
+        #endif
+
+        if ((frame_tick % 50) == 0) {
+            f_arg0 = x - 12;
+            f_arg1 = y;
+            call(ar_spawn_enemy_bullet);
+        }
+
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 200;
+        call(ar_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            hit_flag = 0;
+            boss_hp = boss_hp - 1;
+            hitstop = 4;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(ar_spawn_spark);
+            play_sound(SFX_HIT);
+            if (boss_hp <= 0) {
+                boss_defeated = 1;
+                destroy();
+            }
+        }
+    }
+}

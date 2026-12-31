@@ -558,13 +558,21 @@ def make_sky_strip(path: Path, w: int, h: int, color_a, color_b, dot_color, seed
         r = int(color_a[0] * (1 - t) + color_b[0] * t)
         g = int(color_a[1] * (1 - t) + color_b[1] * t)
         b = int(color_a[2] * (1 - t) + color_b[2] * t)
-        row = [(r, g, b, 255) for _ in range(w)]
-        # Crisp horizon ridge or star dots
-        for x in range(w):
-            if ((x * 37 + y * 17 + seed * 13) % 197) == 0 and y < h // 2:
-                row[x] = dot_color + (255,)
-            if seed == 1 and y > h - 38 + ((x * 5) % 21) - 10:
-                row[x] = (48, 36, 84, 255)
+        if seed == 1:
+            # Transparent upper sky so sky_far shows cleanly behind the distant ridges
+            row = [None for _ in range(w)]
+            for x in range(w):
+                ridge = h - 52 + ((x * 5) % 21) - 10
+                if y == ridge:
+                    row[x] = (128, 84, 152, 255)
+                elif y > ridge:
+                    row[x] = (48, 36, 84, 255)
+        else:
+            row = [(r, g, b, 255) for _ in range(w)]
+            # Crisp horizon glow and star dots
+            for x in range(w):
+                if ((x * 37 + y * 17 + seed * 13) % 197) == 0 and y < h // 2:
+                    row[x] = dot_color + (255,)
         rows.append(row)
     png(path, rows)
 

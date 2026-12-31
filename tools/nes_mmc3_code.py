@@ -213,11 +213,18 @@ def _config_header(translator, gfx_bank, map_bank, map_count, level_tilesets=Fal
         lines.append(f'#define MACO_NES_HAS_MAP_SOLID {1 if "maco_map_solid_at(" in body_code else 0}')
         lines.append(f'#define MACO_NES_HAS_STOP_SFX {1 if "maco_stop_sound_effects(" in body_code else 0}')
         lines.append(f'#define MACO_NES_HAS_ACTIVE_COUNT {1 if "maco_active_count(" in body_code else 0}')
+        if 'maco_set_blend(' in body_code:
+            lines.append('#define MACO_NES_HAS_BLEND 1')
+            lines.append('#define MACO_HAS_HW_BLEND 1')
+            lines.append('#define maco_set_blend maco_nes_set_blend')
+        else:
+            lines.append('#define MACO_NES_HAS_BLEND 0')
     else:
         lines.append('#define MACO_NES_HAS_MAP_INFO 1')
         lines.append('#define MACO_NES_HAS_MAP_SOLID 1')
         lines.append('#define MACO_NES_HAS_STOP_SFX 1')
         lines.append('#define MACO_NES_HAS_ACTIVE_COUNT 1')
+        lines.append('#define MACO_NES_HAS_BLEND 0')
     lines.append(defs)
     lines.append('#endif')
     return '\n'.join(lines) + '\n'

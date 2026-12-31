@@ -1,0 +1,172 @@
+// Aegis Rift 32-Bit: adaptive hardware-capability tiers for all 28 32-bit ports.
+// Scales entity wave density, zero-slot array sub-pools (bullets, sparks,
+// ambient embers), parallax/scroll method, hardware FX (HDMA, blend, mosaic,
+// spotlight window, sprite rotation/scale), destructible script tilemaps,
+// stereo audio pan, cavern reverb, save persistence and responsive HUD layout.
+
+#define SPR_PLAYER_IDLE   10
+#define SPR_PLAYER_BOOST  11
+#define SPR_PLAYER_JUMP   12
+#define SPR_ROVER_1       13
+#define SPR_ROVER_2       14
+#define SPR_DRONE_1       15
+#define SPR_DRONE_2       16
+#define SPR_SHARD_0       17
+#define SPR_SHARD_1       18
+#define SPR_BULLET_P      19
+#define SPR_BULLET_E      20
+#define SPR_SPARK_0       21
+#define SPR_SPARK_1       22
+#define SPR_BOSS_EYE      23
+#define SPR_SKY_FAR       24
+#define SPR_SKY_MID       25
+#define TILE_AEGIS        30
+#define MAP_SECTOR_1      31
+#define MAP_SECTOR_2      32
+#define SFX_HIT           40
+#define SFX_FIRE          41
+#define MUSIC_THEME       42
+
+// --- Extreme micro 32-bit target (PocketStation: 32x32 1-bit, 1,280 B RAM) ---
+#define AR_POCKSTAT       MACONDO_POCKSTAT
+
+// --- Hardware constraint groups within 32-bit -------------------------------
+#define AR_LOW_32         (MACONDO_GBA || MACONDO_JAGUAR || MACONDO_SEGA32X)
+#define AR_NO_FX_PORT     (MACONDO_PLAYDATE || MACONDO_VB || MACONDO_POCKSTAT)
+#define AR_TIGHT_ARRAYS   (MACONDO_FMTOWNS || MACONDO_AMIGA)
+
+// --- Adaptive entity wave density (driven by MACONDO_MAX_ENTITIES) ----------
+#if AR_POCKSTAT
+  #define AR_TIER           0
+  #define AR_EXTRA_ROVERS   0
+  #define AR_EXTRA_DRONES   0
+  #define AR_EXTRA_SHARDS   0
+#elif MACONDO_MAX_ENTITIES >= 150
+  // Vita / Loopy (200 ent) & Desktop
+  #define AR_TIER           4
+  #define AR_EXTRA_ROVERS   4
+  #define AR_EXTRA_DRONES   3
+  #define AR_EXTRA_SHARDS   3
+#elif MACONDO_MAX_ENTITIES >= 80
+  // PS1 (80) & MSDOS/WASM/GC/Wii/NDS/3DS/PSP/Xbox (100)
+  #define AR_TIER           3
+  #define AR_EXTRA_ROVERS   3
+  #define AR_EXTRA_DRONES   2
+  #define AR_EXTRA_SHARDS   2
+#elif AR_LOW_32 || AR_TIGHT_ARRAYS || MACONDO_NGAGE || MACONDO_VB || MACONDO_PLAYDATE
+  // GBA, Jaguar, Sega 32X, Amiga, FM Towns, N-Gage, VB, Playdate
+  #define AR_TIER           1
+  #define AR_EXTRA_ROVERS   1
+  #define AR_EXTRA_DRONES   0
+  #define AR_EXTRA_SHARDS   1
+#else
+  // Saturn, PC-FX, 3DO, GW_STM32, CD32, Archimedes, GP32, Pippin (32..64 ent)
+  #define AR_TIER           2
+  #define AR_EXTRA_ROVERS   2
+  #define AR_EXTRA_DRONES   1
+  #define AR_EXTRA_SHARDS   2
+#endif
+
+// --- Zero-slot projectile / particle / ember sub-pools (int[] arrays) -------
+#if AR_POCKSTAT
+  #define AR_MAX_PBULLETS   0
+  #define AR_MAX_EBULLETS   0
+  #define AR_MAX_SPARKS     0
+  #define AR_MAX_EMBERS     0
+#elif AR_TIGHT_ARRAYS
+  // Respect FM Towns 512-cell array budget and Amiga 512 KiB Chip RAM.
+  #define AR_MAX_PBULLETS   6
+  #define AR_MAX_EBULLETS   4
+  #define AR_MAX_SPARKS     4
+  #define AR_MAX_EMBERS     0
+#elif AR_TIER >= 3
+  // High-tier 32-bit: 16 PB + 12 EB + 14 sparks + 8 ambient embers (142 cells!)
+  #define AR_MAX_PBULLETS   16
+  #define AR_MAX_EBULLETS   12
+  #define AR_MAX_SPARKS     14
+  #define AR_MAX_EMBERS     8
+#elif AR_TIER == 2
+  #define AR_MAX_PBULLETS   10
+  #define AR_MAX_EBULLETS   8
+  #define AR_MAX_SPARKS     8
+  #define AR_MAX_EMBERS     4
+#else
+  #define AR_MAX_PBULLETS   8
+  #define AR_MAX_EBULLETS   6
+  #define AR_MAX_SPARKS     6
+  #define AR_MAX_EMBERS     0
+#endif
+
+// --- Exact runtime feature gates (verified against port builders!) ----------
+// 3DO: 12.5 MHz ARM60 per-pixel software blit stalls on dual full-width strips.
+// GW_STM32: internal Flash overflows by ~197 KB with dual RGB565 sky bitmaps.
+#define AR_USE_BACKGROUND (MACONDO_HAS_BACKGROUND && !AR_POCKSTAT && !MACONDO_SEGA32X && !MACONDO_GBA && !MACONDO_JAGUAR && !MACONDO_3DO && !MACONDO_GW_STM32)
+#define AR_USE_SCROLL     (MACONDO_DESKTOP)
+#define AR_USE_FADE       (!MACONDO_3DO && !MACONDO_SATURN)
+// Loopy's freestanding SH-1 libc omits malloc(), required by _script_map_init.
+// Include all verified 64-bit ports so 32-bit -> 64-bit scaling keeps destructible crates!
+#define AR_USE_SCRIPT_MAP (MACONDO_DESKTOP || MACONDO_GBA || MACONDO_PS1 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_PSP || MACONDO_XBOX || MACONDO_VITA || MACONDO_DREAMCAST || MACONDO_N64 || MACONDO_PORTMASTER || MACONDO_SWITCH || MACONDO_PS2 || MACONDO_ANDROID || MACONDO_XBOX360 || MACONDO_PS3)
+#define AR_USE_SPRITE_EX  (!AR_NO_FX_PORT && (MACONDO_DESKTOP || MACONDO_64BIT || MACONDO_GBA || MACONDO_PS1 || MACONDO_SATURN || MACONDO_MSDOS || MACONDO_WASM || MACONDO_GAMECUBE || MACONDO_WII || MACONDO_NDS || MACONDO_3DS || MACONDO_PSP || MACONDO_XBOX || MACONDO_LOOPY || MACONDO_VITA || MACONDO_3DO || MACONDO_GW_STM32 || MACONDO_CD32 || MACONDO_ARCHIMEDES || MACONDO_GP32 || MACONDO_PIPPIN || MACONDO_FMTOWNS || MACONDO_NGAGE))
+// PS2 gsKit falls back to SW when angle != 0; keep angle=0 on PS2 for HW quads!
+#define AR_USE_ROTATE_EX  (AR_USE_SPRITE_EX && !MACONDO_PS2)
+#define AR_USE_HDMA       (MACONDO_HAS_HDMA_EFFECTS && !AR_NO_FX_PORT && !MACONDO_JAGUAR && !MACONDO_SEGA32X)
+#define AR_USE_BLEND      (MACONDO_HAS_BLEND && !AR_NO_FX_PORT && !MACONDO_JAGUAR && !MACONDO_SEGA32X)
+#define AR_USE_MOSAIC     (MACONDO_HAS_MOSAIC && !AR_NO_FX_PORT && !MACONDO_JAGUAR && !MACONDO_SEGA32X)
+#define AR_USE_WINDOW     (MACONDO_HAS_WINDOW && !AR_NO_FX_PORT && !MACONDO_JAGUAR && !MACONDO_SEGA32X)
+#define AR_USE_REVERB     (MACONDO_HAS_REVERB && !AR_POCKSTAT && !MACONDO_SEGA32X && !MACONDO_GBA && !MACONDO_JAGUAR && !MACONDO_PLAYDATE)
+#define AR_USE_PAN        (MACONDO_HAS_AUDIO_PAN && !AR_POCKSTAT && !MACONDO_SEGA32X && !MACONDO_JAGUAR && !MACONDO_PLAYDATE)
+// xbox360/storage.c currently returns capacity 0 (unimplemented save package).
+#define AR_USE_SAVE       (MACONDO_HAS_SAVE && !MACONDO_XBOX360 && !AR_POCKSTAT && !MACONDO_SEGA32X && !MACONDO_JAGUAR)
+#define AR_USE_WAV        (MACONDO_SOUND_WAV && !AR_POCKSTAT && !MACONDO_SEGA32X && !MACONDO_GBA && !MACONDO_JAGUAR)
+
+// --- Responsive HUD derived from MACO_UI_* (handles 176x208 .. 320x240) -----
+#if MACO_UI_COLS >= 16
+  #define AR_TITLE_TEXT   "AEGIS RIFT 32BIT"
+  #define AR_TITLE_X      ((MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 10
+  #define AR_TITLE_TEXT   "AEGIS RIFT"
+  #define AR_TITLE_X      ((MACO_UI_W - 10 * MACO_UI_CHAR_W) / 2)
+#else
+  #define AR_TITLE_TEXT   "AEGIS"
+  #define AR_TITLE_X      ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if MACO_UI_COLS >= 11
+  #define AR_START_TEXT   "PRESS START"
+  #define AR_START_X      ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+  #define AR_START_TEXT   "START"
+  #define AR_START_X      ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#define AR_OVER_TEXT      "GAME OVER"
+#define AR_OVER_X         ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#define AR_CLEAR_TEXT     "VICTORY"
+#define AR_CLEAR_X        ((MACO_UI_W - 7 * MACO_UI_CHAR_W) / 2)
+
+#define AR_TITLE_Y        36
+#define AR_HI_Y           54
+#define AR_START_Y        72
+
+#define AR_SCORE_LBL_X    MACO_UI_SAFE_X
+#define AR_SCORE_VAL_X    (MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W)
+#define AR_HP_LBL_X       (MACO_UI_SAFE_X + 9 * MACO_UI_CHAR_W)
+#define AR_HP_VAL_X       (MACO_UI_SAFE_X + 11 * MACO_UI_CHAR_W)
+
+#if MACO_UI_COLS >= 26
+  #define AR_SHOW_SECTOR  1
+  #define AR_SEC_LBL_X    (MACO_UI_SAFE_X + 15 * MACO_UI_CHAR_W)
+  #define AR_SEC_VAL_X    (MACO_UI_SAFE_X + 17 * MACO_UI_CHAR_W)
+#else
+  #define AR_SHOW_SECTOR  0
+#endif
+
+#if MACO_UI_COLS >= 36
+  #define AR_SHOW_TELEM   1
+  #define AR_TIER_LBL_X   (MACO_UI_SAFE_RIGHT - 11 * MACO_UI_CHAR_W)
+  #define AR_TIER_VAL_X   (MACO_UI_SAFE_RIGHT - 10 * MACO_UI_CHAR_W)
+  #define AR_FREE_LBL_X   (MACO_UI_SAFE_RIGHT - 6 * MACO_UI_CHAR_W)
+  #define AR_FREE_VAL_X   (MACO_UI_SAFE_RIGHT - 4 * MACO_UI_CHAR_W)
+#else
+  #define AR_SHOW_TELEM   0
+#endif

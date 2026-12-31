@@ -22,9 +22,12 @@ int score = 0;
 int player_hp = 3;
 int px = 40;
 int py = 192;
+int facing_ut = 0;
 int shot_on = 0;
 int shot_x = 0;
 int shot_y = 0;
+int shot_vx = 5;
+int shot_vy = 0;
 
 #if MACONDO_TI99
 ASSET tile TILE_SOLAR "assets/tiles.png";
@@ -51,11 +54,52 @@ ENTITY Player {
         }
         px = x;
         py = y;
+        if (key_down(BUTTON_LEFT)) {
+            facing_ut = 1;
+            flip = 1;
+        }
+        if (key_down(BUTTON_RIGHT)) {
+            facing_ut = 0;
+            flip = 0;
+        }
         if (key_down(BUTTON_B)) {
             if (shot_on == 0) {
                 shot_on = 1;
-                shot_x = x;
-                shot_y = y;
+                shot_vx = 0;
+                shot_vy = 0;
+                if (key_down(BUTTON_LEFT)) {
+                    shot_vx = -1;
+                }
+                if (key_down(BUTTON_RIGHT)) {
+                    shot_vx = 1;
+                }
+                if (key_down(BUTTON_UP)) {
+                    shot_vy = -1;
+                }
+                if (key_down(BUTTON_DOWN)) {
+                    shot_vy = 1;
+                }
+                if (shot_vx == 0) {
+                    if (shot_vy == 0) {
+                        if (facing_ut == 1) {
+                            shot_vx = -1;
+                        } else {
+                            shot_vx = 1;
+                        }
+                    }
+                }
+                shot_x = x + shot_vx * 4;
+                shot_y = y + shot_vy * 4;
+                if (shot_vx != 0) {
+                    if (shot_vy != 0) {
+                        shot_vx = shot_vx * 4;
+                        shot_vy = shot_vy * 4;
+                    } else {
+                        shot_vx = shot_vx * 5;
+                    }
+                } else {
+                    shot_vy = shot_vy * 5;
+                }
                 play_sound(SFX_HIT);
             }
         }
@@ -162,10 +206,21 @@ ENTITY Director {
         draw_text("H", SD_HP_LBL_X, MACO_UI_ROW1);
         draw_var(player_hp, SD_HP_VAL_X, MACO_UI_ROW1);
         if (shot_on == 1) {
-            shot_x = shot_x + 5;
-            if (shot_x > 630) {
+            shot_x = shot_x + shot_vx;
+            shot_y = shot_y + shot_vy;
+            if (shot_x < -8) {
                 shot_on = 0;
-            } else {
+            }
+            if (shot_x > 648) {
+                shot_on = 0;
+            }
+            if (shot_y < -8) {
+                shot_on = 0;
+            }
+            if (shot_y > 248) {
+                shot_on = 0;
+            }
+            if (shot_on == 1) {
                 #if MACONDO_ATARI7800 || MACONDO_BBC
                     draw_sprite(SPR_BULLET_P, shot_x - px + MACO_UI_HALF_W, shot_y);
                 #else
@@ -214,14 +269,17 @@ int hit_flag = 0;
 int sd_i = 0;
 int sd_dx = 0;
 int sd_dy = 0;
+int aim_dx = 0;
+int aim_dy = 0;
 int f_arg0 = 0;
 int f_arg1 = 0;
 int f_arg2 = 0;
 
-// Compact sub-pool arrays (max 45 cells even on 64-cell 8-bit targets!)
+// Compact sub-pool arrays (max 57 cells even on 512+ cell targets!)
 int pb_x[SD_MAX_PBULLETS];
 int pb_y[SD_MAX_PBULLETS];
 int pb_vx[SD_MAX_PBULLETS];
+int pb_vy[SD_MAX_PBULLETS];
 int pb_on[SD_MAX_PBULLETS];
 
 #if SD_MAX_EBULLETS > 0
@@ -317,10 +375,17 @@ FUNCTION sd_spawn_player_bullet {
             pb_on[sd_i] = 1;
             pb_x[sd_i] = f_arg0;
             pb_y[sd_i] = f_arg1;
-            if (f_arg2 == 1) {
-                pb_vx[sd_i] = -5;
+            if (aim_dx != 0) {
+                if (aim_dy != 0) {
+                    pb_vx[sd_i] = aim_dx * 4;
+                    pb_vy[sd_i] = aim_dy * 4;
+                } else {
+                    pb_vx[sd_i] = aim_dx * 5;
+                    pb_vy[sd_i] = 0;
+                }
             } else {
-                pb_vx[sd_i] = 5;
+                pb_vx[sd_i] = 0;
+                pb_vy[sd_i] = aim_dy * 5;
             }
             return;
         }
@@ -386,15 +451,31 @@ FUNCTION sd_update_player_bullets {
     while (sd_i < SD_MAX_PBULLETS) {
         if (pb_on[sd_i] == 1) {
             pb_x[sd_i] = pb_x[sd_i] + pb_vx[sd_i];
+            pb_y[sd_i] = pb_y[sd_i] + pb_vy[sd_i];
             if (pb_x[sd_i] < cam_x - 8) {
                 pb_on[sd_i] = 0;
             }
-            if (pb_x[sd_i] > cam_x + MACO_UI_W + 8) {
+            if (pb_x[sd_i] > cam_x + SD_HUD_W + 8) {
+                pb_on[sd_i] = 0;
+            }
+            if (pb_y[sd_i] < -8) {
+                pb_on[sd_i] = 0;
+            }
+            if (pb_y[sd_i] > 248) {
                 pb_on[sd_i] = 0;
             }
             if (pb_on[sd_i] == 1) {
-                #if SD_USE_OVERLAY
-                map_get(pb_x[sd_i] / 16, pb_y[sd_i] / 16, tile_id);
+                #if SD_USE_OVERLAY && !SD_MICRO_BUILD
+                tile_id = 0;
+                if (pb_x[sd_i] >= 0) {
+                    if (pb_x[sd_i] < 640) {
+                        if (pb_y[sd_i] >= 0) {
+                            if (pb_y[sd_i] < 240) {
+                                map_get(pb_x[sd_i] / 16, pb_y[sd_i] / 16, tile_id);
+                            }
+                        }
+                    }
+                }
                 if (tile_id == 8) {
                     map_set(pb_x[sd_i] / 16, pb_y[sd_i] / 16, 0);
                     map_set_solid(pb_x[sd_i] / 16, pb_y[sd_i] / 16, 0);
@@ -488,7 +569,7 @@ FUNCTION sd_start_game {
     clear_scene();
     set_tilemap(MAP_SECTOR_1);
     #if SD_PARALLAX_BITMAP
-        draw_background(SPR_SKY_FAR, 2);
+        draw_background(SPR_SKY_FAR, 0);
         draw_background(SPR_SKY_MID, 1);
     #endif
     spawn(Player, 40, 192);
@@ -528,7 +609,7 @@ WORLD {
     #endif
     set_tilemap(MAP_SECTOR_1);
     #if SD_PARALLAX_BITMAP
-        draw_background(SPR_SKY_FAR, 2);
+        draw_background(SPR_SKY_FAR, 0);
         draw_background(SPR_SKY_MID, 1);
     #endif
     play_music(MUSIC_THEME);

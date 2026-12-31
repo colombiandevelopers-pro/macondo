@@ -3383,7 +3383,10 @@ static void draw_background_bands(int16_t scroll_x) {
 
 void hal_draw_tilemap(int16_t scroll_x, uint8_t map_id) {
     flush_instances();
-    if (!script_map_cells && draw_loaded_tiled_map(scroll_x, map_id)) return;
+    if (!script_map_cells && draw_loaded_tiled_map(scroll_x, map_id)) {
+        draw_background_bands(scroll_x);
+        return;
+    }
     if (script_map_cells) {
         bool has_full_background = false;
         bool has_bands = false;

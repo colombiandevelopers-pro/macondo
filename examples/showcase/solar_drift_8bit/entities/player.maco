@@ -41,12 +41,34 @@ ENTITY Player {
             invuln = invuln - 1;
         }
 
-        // Fire plasma bolt into the lightweight array sub-pool (0 entity slots!)
+        // Fire plasma bolt in 8 directions (L/R/U/D + diagonals) into sub-pool!
         if (key_down(BUTTON_B)) {
             if (fire_cd == 0) {
-                f_arg0 = x;
-                f_arg1 = y;
-                f_arg2 = facing;
+                aim_dx = 0;
+                aim_dy = 0;
+                if (key_down(BUTTON_LEFT)) {
+                    aim_dx = -1;
+                }
+                if (key_down(BUTTON_RIGHT)) {
+                    aim_dx = 1;
+                }
+                if (key_down(BUTTON_UP)) {
+                    aim_dy = -1;
+                }
+                if (key_down(BUTTON_DOWN)) {
+                    aim_dy = 1;
+                }
+                if (aim_dx == 0) {
+                    if (aim_dy == 0) {
+                        if (facing == 1) {
+                            aim_dx = -1;
+                        } else {
+                            aim_dx = 1;
+                        }
+                    }
+                }
+                f_arg0 = x + aim_dx * 4;
+                f_arg1 = y + aim_dy * 4;
                 call(sd_spawn_player_bullet);
                 fire_cd = 10;
                 #if SD_USE_SEPARATE_FIRE

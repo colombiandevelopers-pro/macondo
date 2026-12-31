@@ -1,0 +1,91 @@
+// Entity 0: AEGIS-32 Runner (camera anchor + platform physics + plasma fire)
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_PLAYER_IDLE;
+        flip = 0;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        player_x = x;
+        player_y = y;
+
+        // Thruster cycle & facing
+        if ((frame_tick % 12) < 6) {
+            graph = SPR_PLAYER_IDLE;
+        } else {
+            graph = SPR_PLAYER_BOOST;
+        }
+        if (key_down(BUTTON_LEFT)) {
+            facing = 1;
+            flip = 1;
+            graph = SPR_PLAYER_BOOST;
+        }
+        if (key_down(BUTTON_RIGHT)) {
+            facing = 0;
+            flip = 0;
+            graph = SPR_PLAYER_BOOST;
+        }
+        if (key_down(BUTTON_A)) {
+            graph = SPR_PLAYER_JUMP;
+        }
+
+        if (fire_cd > 0) {
+            fire_cd = fire_cd - 1;
+        }
+        if (invuln > 0) {
+            invuln = invuln - 1;
+        }
+
+        // Fire plasma bolt in 8 directions (L/R/U/D + diagonals) into sub-pool
+        if (key_down(BUTTON_B)) {
+            if (fire_cd == 0) {
+                aim_dx = 0;
+                aim_dy = 0;
+                if (key_down(BUTTON_LEFT)) {
+                    aim_dx = -1;
+                }
+                if (key_down(BUTTON_RIGHT)) {
+                    aim_dx = 1;
+                }
+                if (key_down(BUTTON_UP)) {
+                    aim_dy = -1;
+                }
+                if (key_down(BUTTON_DOWN)) {
+                    aim_dy = 1;
+                }
+                if (aim_dx == 0) {
+                    if (aim_dy == 0) {
+                        if (facing == 1) {
+                            aim_dx = -1;
+                        } else {
+                            aim_dx = 1;
+                        }
+                    }
+                }
+                f_arg0 = x + aim_dx * 4;
+                f_arg1 = y + aim_dy * 4;
+                call(ar_spawn_player_bullet);
+                #if AR_TIER >= 3
+                    fire_cd = 7;
+                #else
+                    fire_cd = 9;
+                #endif
+                play_sound(SFX_FIRE);
+            }
+        }
+
+        // Advance to Sector 2 (Core Sanctum + BG-baked AEGIS COLOSSUS)
+        if (sector == 1) {
+            if (x >= 604) {
+                sector = 2;
+                boss_hp = 8 + AR_TIER * 2;
+                level_dirty = 1;
+            }
+        }
+    }
+}
