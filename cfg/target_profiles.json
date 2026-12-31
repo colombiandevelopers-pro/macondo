@@ -11,7 +11,7 @@
       "port": "gb",
       "label": "Game Boy",
       "family": "8-bit",
-      "entities": 8,
+      "entities": 16,
       "array_cells": 64,
       "view_w": 160,
       "view_h": 144,
@@ -37,13 +37,13 @@
       "scroll": false,
       "map_overlay": true,
       "persistent_save": false,
-      "runtime_spec": "name=gb;entities=8;arrays=64;view=160x144;cam_y=96;hz=60;spl=10;sprites=40;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
+      "runtime_spec": "name=gb;entities=16;arrays=64;view=160x144;cam_y=96;hz=60;spl=10;sprites=40;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
     },
     {
       "port": "gbc",
       "label": "Game Boy Color",
       "family": "8-bit",
-      "entities": 8,
+      "entities": 16,
       "array_cells": 64,
       "view_w": 160,
       "view_h": 144,
@@ -69,7 +69,7 @@
       "scroll": false,
       "map_overlay": true,
       "persistent_save": false,
-      "runtime_spec": "name=gbc;entities=8;arrays=64;view=160x144;cam_y=96;hz=60;spl=10;sprites=40;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
+      "runtime_spec": "name=gbc;entities=16;arrays=64;view=160x144;cam_y=96;hz=60;spl=10;sprites=40;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
     },
     {
       "port": "nes",
@@ -107,7 +107,7 @@
       "port": "sms",
       "label": "Master System",
       "family": "8-bit",
-      "entities": 8,
+      "entities": 16,
       "array_cells": 64,
       "view_w": 256,
       "view_h": 192,
@@ -132,13 +132,13 @@
       "scroll": false,
       "map_overlay": true,
       "persistent_save": false,
-      "runtime_spec": "name=sms;entities=8;arrays=64;view=256x192;cam_y=48;hz=60;spl=8;sprites=64;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
+      "runtime_spec": "name=sms;entities=16;arrays=64;view=256x192;cam_y=48;hz=60;spl=8;sprites=64;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
     },
     {
       "port": "gg",
       "label": "Game Gear",
       "family": "8-bit",
-      "entities": 8,
+      "entities": 16,
       "array_cells": 64,
       "view_w": 160,
       "view_h": 144,
@@ -163,13 +163,13 @@
       "scroll": false,
       "map_overlay": true,
       "persistent_save": false,
-      "runtime_spec": "name=gg;entities=8;arrays=64;view=160x144;cam_y=96;hz=60;spl=8;sprites=64;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
+      "runtime_spec": "name=gg;entities=16;arrays=64;view=160x144;cam_y=96;hz=60;spl=8;sprites=64;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
     },
     {
       "port": "pce",
       "label": "PC Engine",
       "family": "8-bit",
-      "entities": 8,
+      "entities": 16,
       "array_cells": 64,
       "view_w": 256,
       "view_h": 224,
@@ -195,7 +195,7 @@
       "scroll": false,
       "map_overlay": false,
       "persistent_save": false,
-      "runtime_spec": "name=pce;entities=8;arrays=64;view=256x224;cam_y=16;hz=60;spl=16;sprites=64;ops=3000;features=audio,fade,random,text,tilemap"
+      "runtime_spec": "name=pce;entities=16;arrays=64;view=256x224;cam_y=16;hz=60;spl=16;sprites=64;ops=3000;features=audio,fade,random,text,tilemap"
     },
     {
       "port": "sg1000",
@@ -297,7 +297,7 @@
       "port": "ngpc",
       "label": "Neo Geo Pocket Color",
       "family": "8-bit",
-      "entities": 8,
+      "entities": 16,
       "array_cells": 64,
       "view_w": 160,
       "view_h": 152,
@@ -322,7 +322,39 @@
       "scroll": false,
       "map_overlay": true,
       "persistent_save": false,
-      "runtime_spec": "name=ngpc;entities=8;arrays=64;view=160x152;cam_y=88;hz=60;spl=64;sprites=64;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
+      "runtime_spec": "name=ngpc;entities=16;arrays=64;view=160x152;cam_y=88;hz=60;spl=64;sprites=64;ops=3000;features=audio,fade,map_overlay,random,text,tilemap"
+    },
+    {
+      "port": "wswan",
+      "label": "WonderSwan Color",
+      "family": "16-bit",
+      "entities": 16,
+      "array_cells": 1024,
+      "view_w": 224,
+      "view_h": 144,
+      "cam_y": 96,
+      "caps": [
+        "audio",
+        "fade",
+        "random",
+        "text",
+        "tilemap"
+      ],
+      "hz": 60,
+      "ops_per_frame": 12000,
+      "sprites_per_line": 32,
+      "sprites_per_frame": 128,
+      "hardware_view": null,
+      "notes": [
+        "save_var/restore_var solo guardan en RAM: se pierden al apagar.",
+        "Sin funciones de cadena: usa textos literales y draw_var.",
+        "2 planos HW y 128 entradas OAM."
+      ],
+      "bits": 16,
+      "scroll": false,
+      "map_overlay": true,
+      "persistent_save": false,
+      "runtime_spec": "name=wswan;entities=16;arrays=1024;view=224x144;cam_y=96;hz=60;spl=32;sprites=128;ops=12000;features=audio,fade,map_overlay,random,text,tilemap"
     },
     {
       "port": "genesis",

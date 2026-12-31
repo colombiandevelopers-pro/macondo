@@ -84,6 +84,33 @@ def _quantize(img, subpal, base_idx, transparent_zero=False):
     return out
 
 
+def _resize_box(img, out_w, out_h):
+    ih = len(img)
+    iw = len(img[0]) if ih else 0
+    if iw == out_w and ih == out_h:
+        return img
+    if iw < out_w or ih < out_h:
+        return _resize_nn(img, out_w, out_h)
+    out = []
+    for y in range(out_h):
+        y0 = (y * ih) // out_h
+        y1 = max(y0 + 1, ((y + 1) * ih) // out_h)
+        row = []
+        for x in range(out_w):
+            x0 = (x * iw) // out_w
+            x1 = max(x0 + 1, ((x + 1) * iw) // out_w)
+            cnt = Counter()
+            for sy in range(y0, y1):
+                srow = img[sy]
+                for sx in range(x0, x1):
+                    p = srow[sx]
+                    if p is not None:
+                        cnt[p] += 1
+            row.append(cnt.most_common(1)[0][0] if cnt else None)
+        out.append(row)
+    return out
+
+
 def build_mars_assets_h(program_assets, source):
     sprites = []
     audio = {}
@@ -105,8 +132,10 @@ def build_mars_assets_h(program_assets, source):
     if floor_img is None:
         floor_id, floor_img = sprites[0]
 
-    floor_256 = _resize_nn(floor_img, 256, 256)
-    sky_320 = _resize_nn(sky_img, 320, 88) if sky_img else [[(132, 196, 255)] * 320 for _ in range(88)]
+    floor_orig_w = len(floor_img[0])
+    floor_256 = _resize_box(floor_img, 256, 256)
+    world_shift = 2 if floor_orig_w >= 1024 else (1 if floor_orig_w >= 512 else 0)
+    sky_320 = _resize_box(sky_img, 320, 88) if sky_img else [[(132, 196, 255)] * 320 for _ in range(88)]
 
     spr_entries = []
     for ident, img in sprites:
@@ -172,6 +201,7 @@ def build_mars_assets_h(program_assets, source):
         '#pragma once',
         '#include <stdint.h>',
         f'#define MARS_SPR_ID_MAX {max_id}',
+        f'#define MARS_M7_WORLD_SHIFT {world_shift}',
         f'#define MARS_MUSIC_ID {mus_id}',
         f'#define MARS_MUSIC_LEN {len(mus_p)}',
         f'#define MARS_SFX_ID {sfx_id}',

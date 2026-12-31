@@ -842,6 +842,26 @@ ConsoleCanvas console_video_canvas(void) {
     return c;
 }
 
+#include "../common/mode7_4bpp.h"
+
+void console_video_mode7(const ConsoleImage *floor_img, const ConsoleImage *sky_img,
+                         int16_t cam_x, int16_t cam_y, int16_t cam_a,
+                         int16_t zoom, int16_t sky_scroll, int16_t sky_sy) {
+    cached_map = NULL;
+    cached_bg = NULL;
+    m7_4bpp_render_linear(chunky, CDI_W, CDI_H, floor_img, sky_img,
+                          cam_x, cam_y, cam_a, zoom, sky_scroll, sky_sy);
+    add_dirty_rect(0, 0, CDI_W, CDI_H);
+}
+
+void console_video_image_ex(const ConsoleImage *image, int16_t cx, int16_t cy,
+                            uint8_t flip, int16_t sx_pct, int16_t sy_pct,
+                            int16_t angle_deg, uint8_t alpha) {
+    m7_4bpp_sprite_ex_linear(chunky, CDI_W, CDI_H, image, cx, cy, flip,
+                             sx_pct, sy_pct, angle_deg, alpha);
+    add_dirty_rect(0, 0, CDI_W, CDI_H);
+}
+
 #ifdef MACONDO_DISC_EXTERNAL_ASSETS
 void *macondo_asset_alloc(unsigned size) {
     if (!size) return NULL;

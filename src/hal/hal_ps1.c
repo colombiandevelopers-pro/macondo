@@ -938,6 +938,12 @@ static void render_ps1_mode7_background(uint16_t ground_id) {
     const int cols = 8;
     const int quad_w = PS1_WIDTH / cols;
 
+    int32_t orig_w = (floor_img->orig_w > floor_img->width) ? (int32_t)floor_img->orig_w : (int32_t)floor_img->width;
+    int32_t orig_h = (floor_img->orig_h > floor_img->height) ? (int32_t)floor_img->orig_h : (int32_t)floor_img->height;
+    int32_t tex_w = (int32_t)floor_img->width;
+    int32_t tex_h = (int32_t)floor_img->height;
+    bool scale_uv = (orig_w != tex_w || orig_h != tex_h);
+
     for (int sy0 = horizon; sy0 < PS1_HEIGHT; ) {
         int band = sy0 - horizon;
         int strip_h = band < 24 ? 4 : (band < 56 ? 8 : 12);
@@ -970,6 +976,12 @@ static void render_ps1_mode7_background(uint16_t ground_id) {
             int32_t w01y = (base1y + step1y * dx0) >> 16;
             int32_t w11x = (base1x + step1x * dx1) >> 16;
             int32_t w11y = (base1y + step1y * dx1) >> 16;
+            if (scale_uv) {
+                w00x = (w00x * tex_w) / orig_w; w00y = (w00y * tex_h) / orig_h;
+                w10x = (w10x * tex_w) / orig_w; w10y = (w10y * tex_h) / orig_h;
+                w01x = (w01x * tex_w) / orig_w; w01y = (w01y * tex_h) / orig_h;
+                w11x = (w11x * tex_w) / orig_w; w11y = (w11y * tex_h) / orig_h;
+            }
 
             int32_t wcx = (w00x + w10x + w01x + w11x) >> 2;
             int32_t wcy = (w00y + w10y + w01y + w11y) >> 2;

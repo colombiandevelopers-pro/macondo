@@ -259,6 +259,17 @@ void console_video_text(const char *text, int16_t x, int16_t y, uint8_t color) {
     while (*text && x < ARC_W) {
         const unsigned char *glyph = console_font[(unsigned char)*text++ & 127];
         int row, col;
+        for (row = 0; row < 8; row++) {
+            int sy = y + row + 1;
+            uint8_t bits = glyph[row];
+            uint8_t *srow;
+            if (!bits || sy < 0 || sy >= ARC_H) continue;
+            srow = chunky + (unsigned)sy * ARC_ROW_BYTES;
+            for (col = 0; col < 8; col++) {
+                int sx = x + col + 1;
+                if (sx >= 0 && sx < ARC_W && (bits & (0x80u >> col))) put_pixel(srow, (unsigned)sx, 0);
+            }
+        }
         if ((x & 7) == 0 && x >= 0 && x + 8 <= ARC_W && y >= 0 && y + 8 <= ARC_H) {
             for (row = 0; row < 8; row++) {
                 uint8_t bits = glyph[row];
@@ -338,6 +349,22 @@ ConsoleCanvas console_video_canvas(void) {
     canvas.pixels = NULL; canvas.width = 0; canvas.height = 0; canvas.stride = 0;
     canvas.format = CONSOLE_RGBA5551;
     return canvas;
+}
+
+#include "../common/mode7_4bpp.h"
+
+void console_video_mode7(const ConsoleImage *floor_img, const ConsoleImage *sky_img,
+                         int16_t cam_x, int16_t cam_y, int16_t cam_a,
+                         int16_t zoom, int16_t sky_scroll, int16_t sky_sy) {
+    m7_4bpp_render_linear(chunky, ARC_W, ARC_H, floor_img, sky_img,
+                          cam_x, cam_y, cam_a, zoom, sky_scroll, sky_sy);
+}
+
+void console_video_image_ex(const ConsoleImage *image, int16_t cx, int16_t cy,
+                            uint8_t flip, int16_t sx_pct, int16_t sy_pct,
+                            int16_t angle_deg, uint8_t alpha) {
+    m7_4bpp_sprite_ex_linear(chunky, ARC_W, ARC_H, image, cx, cy, flip,
+                             sx_pct, sy_pct, angle_deg, alpha);
 }
 
 #ifdef MACONDO_DISC_EXTERNAL_ASSETS

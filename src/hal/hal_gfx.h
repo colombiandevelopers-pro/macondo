@@ -162,6 +162,12 @@ void hal_set_mosaic(uint8_t level);
 void hal_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2);
 void hal_set_reverb(uint8_t depth);
 void hal_set_audio_pan(int16_t handle, int16_t pan);
+/* Mode 7 helpers (shared spec in src/ports/common/mode7.h). */
+void hal_mode7_set_options(uint8_t oob_mode, uint8_t fog_strength, uint8_t fog_rows);
+int16_t hal_mode7_horizon(void);
+void hal_mode7_project(int16_t wx, int16_t wy, int16_t* sx, int16_t* sy,
+                       int16_t* depth, int16_t* vis);
+int16_t hal_mode7_unproject(int16_t sx, int16_t sy, int16_t* wx, int16_t* wy);
 /* Video asset playback (ASSET video): the active clip is drawn automatically
    each frame by hal_begin_frame(); hal_play_video() is a no-op while the same
    video is already active, hal_pause_video() toggles pause/resume.

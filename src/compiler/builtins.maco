@@ -112,3 +112,8 @@ FUNCTION set_mosaic(level); // hardware mosaic block size (0=off, 1..15)
 FUNCTION set_window(x1, y1, x2, y2); // clip/spotlight rectangle (0,0,0,0 disables)
 FUNCTION set_reverb(depth); // hardware echo/reverb depth (0=off, 1..255)
 FUNCTION set_audio_pan(handle, pan); // stereo pan (-100 left .. 0 center .. 100 right)
+// Mode 7 projection & rendering helpers (shared math with the renderer).
+FUNCTION set_mode7_options(oob_mode, fog_strength, fog_rows); // M7_OOB_* (CHECKER, WRAP, COLOR), fog 0..100%, fog rows
+FUNCTION mode7_horizon(int_variable); // writes the active Mode 7 horizon row Y
+FUNCTION mode7_project(world_x, world_y, sx_var, sy_var, depth_var, vis_var); // exact world -> screen projection
+FUNCTION mode7_unproject(screen_x, screen_y, wx_var, wy_var); // exact screen -> floor world projection

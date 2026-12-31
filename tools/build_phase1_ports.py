@@ -116,11 +116,22 @@ def _build_neogeocd_cue(output_cue: Path, build_dir: Path, source_path: Path,
     code, program, translator = generate(pcode_bytes, 'neogeocd', caps, 32,
                                           max_array_cells=512)
     (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    hw_defs = (
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+    )
     (build_dir / 'maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n'
         '#define MACO_VIEW_H 240\n#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
         '#define MACO_USE_STRINGS 1\n#define MACO_SCRIPT_MAP 0\n' +
+        hw_defs +
         feature_defines(translator), encoding='ascii')
     resources = compile_assets(source_path, pcode_bytes, build_dir, 'neogeocd',
                                 native_maps=True)
@@ -195,7 +206,11 @@ def _build_neogeocd_cue(output_cue: Path, build_dir: Path, source_path: Path,
     prg_path.write_bytes(bytes(prg))
 
     # FIX tile data (128 KiB) and SPR tile data from the shared C-ROM packer.
-    c1, c2, tile_maps = crom_images(resources['images'], include_maps=True)
+    has_m7 = any(img.get('m7_floor_only') for img in resources['images'])
+    if has_m7:
+        c1, c2, tile_maps, _ = crom_images(resources['images'], include_maps=True, include_m7_dict=True)
+    else:
+        c1, c2, tile_maps = crom_images(resources['images'], include_maps=True)
     for image, tile_map in zip(resources['images'], tile_maps):
         expected = image.get('native_tile_map')
         if expected is not None and expected != tile_map:
@@ -703,6 +718,9 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
     assets_sub_addr = 0x080000 + wordram_offset
 
     sp_name = 'sp_loader_asic.asm' if is_asic else 'sp_loader.asm'
+    assets_h_text = (build_dir / 'maco_assets.h').read_text(encoding='ascii') if (build_dir / 'maco_assets.h').is_file() else ''
+    scd_h32 = is_asic and ('#define MACO_GEN_SKY_TILE_W 32' in assets_h_text)
+    asic_hdot, asic_vdot, asic_vcell = (256, 72, 8) if scd_h32 else (320, 136, 16)
     sp_source = (ROOT / 'src/ports/segacd' / sp_name).read_text(encoding='ascii')
     sp_source = (sp_source.replace('__PAYLOAD_LBA__', str(payload_lba))
                           .replace('__PAYLOAD_SECTORS__', str(payload_sectors))
@@ -710,7 +728,10 @@ def _build_segacd_cue(output_cue: Path, build_dir: Path, source_path: Path,
                           .replace('__ASSETS_SECTORS__', str(assets_sectors))
                           .replace('__ASSETS_SUB_ADDR__', f'0x{assets_sub_addr:06X}')
                           .replace('__STAMPS_LBA__', str(stamps_lba))
-                          .replace('__STAMPS_SECTORS__', str(stamps_sectors)))
+                          .replace('__STAMPS_SECTORS__', str(stamps_sectors))
+                          .replace('__ASIC_HDOT__', str(asic_hdot))
+                          .replace('__ASIC_VDOT__', str(asic_vdot))
+                          .replace('__ASIC_VCELL__', str(asic_vcell)))
     sp_asm = build_dir / 'segacd_sp.asm'
     sp_asm.write_text(sp_source, encoding='ascii')
     sp_bytes = _naken_assemble(sp_asm, build_dir, config=config)

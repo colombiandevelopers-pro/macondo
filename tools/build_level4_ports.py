@@ -360,11 +360,36 @@ def _write_common_headers(build_dir: Path, source_path: Path, pcode_bytes: bytes
     if translator.uses_script_map:
         raise ValueError(f'{aot_port} native AOT does not support scripted tilemaps yet')
     (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    hw_defs = ''
+    if aot_port in ('gp32', 'amiga', 'cd32', 'pc98', 'archimedes'):
+        hw_defs = (
+            '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+            '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+            '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+            '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+            '#define MACO_HAS_HW_SPRITE_EX 1\n'
+            '#define MACO_HAS_HW_BLEND 1\n'
+            '#define MACO_HAS_HW_MOSAIC 1\n'
+            '#define MACO_HAS_HW_WINDOW 1\n'
+            '#define MACO_HAS_HW_REVERB 1\n'
+            '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+            '#define maco_set_video_mode maco_console_set_video_mode\n'
+            '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+            '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+            '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+            '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+            '#define maco_set_blend maco_console_set_blend\n'
+            '#define maco_set_mosaic maco_console_set_mosaic\n'
+            '#define maco_set_window maco_console_set_window\n'
+            '#define maco_set_reverb maco_console_set_reverb\n'
+            '#define maco_set_audio_pan maco_console_set_audio_pan\n'
+        )
     (build_dir / 'maco_config.h').write_text(
         '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n'
         f'#define MACO_VIEW_H {view_h}\n#define MACO_CAM_Y {cam_y}\n'
         f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
         '#define MACO_USE_STRINGS 1\n#define MACO_SCRIPT_MAP 0\n' +
+        hw_defs +
         feature_defines(translator), encoding='ascii')
     try:
         namespace = source_path.relative_to(ROOT).as_posix()
@@ -858,6 +883,7 @@ def build_gp32(config, source: Path, pcode: Path, output: Path, run, BuildError)
         flags = [*cpu, '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing',
                  '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_GP32', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_NO_MODE7_MIPS',
                  '-DMACONDO_DISC_EXTERNAL_ASSETS',
                  '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
                  '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',

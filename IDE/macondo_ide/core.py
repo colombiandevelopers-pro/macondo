@@ -1040,11 +1040,11 @@ def retrobat_dolphin_executable(settings: dict, catalog: dict | None = None) -> 
 DOLPHIN_LAUNCH_DIR = "macondo-dolphin-user"
 DOLPHIN_WIIMOTE1_SECTION = """[Wiimote1]
 Device = DInput/0/Keyboard Mouse
-Buttons/A = `X`
-Buttons/B = `Z`
-Buttons/1 = `1`
-Buttons/2 = `C`
-Buttons/- = Q
+Buttons/A = `Z` | `SPACE`
+Buttons/B = `X`
+Buttons/1 = `C`
+Buttons/2 = `V`
+Buttons/- = `RSHIFT`
 Buttons/+ = `RETURN`
 Buttons/Home = `HOME`
 D-Pad/Up = `UP`
@@ -1054,13 +1054,22 @@ D-Pad/Right = `RIGHT`
 Extension = None"""
 DOLPHIN_GCPAD1_SECTION = """[GCPad1]
 Device = DInput/0/Keyboard Mouse
-Buttons/A = `X`
-Buttons/B = `Z`
+Buttons/A = `Z` | `SPACE`
+Buttons/B = `X`
+Buttons/X = `C`
+Buttons/Y = `V`
+Buttons/Z = `RSHIFT`
 Buttons/Start = `RETURN`
+Triggers/L = `Q`
+Triggers/R = `E`
 D-Pad/Up = `UP`
 D-Pad/Down = `DOWN`
 D-Pad/Left = `LEFT`
-D-Pad/Right = `RIGHT`"""
+D-Pad/Right = `RIGHT`
+Main Stick/Up = `W`
+Main Stick/Down = `S`
+Main Stick/Left = `A`
+Main Stick/Right = `D`"""
 
 
 def _set_ini_key(text: str, section: str, key: str, value: str) -> str:
@@ -1161,9 +1170,9 @@ def dolphin_launch_user_dir(dolphin: Path) -> Path:
 
 def _dolphin_homebrew_command(settings: dict, port: str, rom: Path,
                               catalog: dict) -> tuple[str, list[str], str] | None:
-    """Launch a DOL in standalone Dolphin without focus pause or missing keys."""
+    """Launch a DOL or ISO in standalone Dolphin without focus pause or missing keys."""
     rom = Path(rom).expanduser()
-    if port not in ("gamecube", "wii") or rom.suffix.lower() != ".dol":
+    if port not in ("gamecube", "wii") or rom.suffix.lower() not in (".dol", ".iso"):
         return None
     choice = selected_retrobat(settings, catalog, port)
     if not choice or choice["emulator"].lower() not in ("dolphin", "dolphin-emu"):

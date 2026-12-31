@@ -4,7 +4,7 @@
 // Exact integer DDA 2.5D raycaster (32 columns x 10 px across 320px)
 // ---------------------------------------------------------------------------
 FUNCTION render_walls() {
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_VITA
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_VITA || MACONDO_PIPPIN
     // Native exact 16.16 fixed-point raycaster (Desktop/PS Vita: 320x196 sub-pixel DDA
     // + scanline floor/ceiling; SNES: SuperFX 2 GSU-2 or C sub-pixel DDA fallback).
     // Updates zbuf[0..31] immediately for accurate billboard sprite occlusion.
@@ -236,7 +236,7 @@ FUNCTION render_sprites() {
                                     t7 = ent_state[t1]; // es
                                     t5 = clamp(12800 / t4, 18, 220); // scale
                                     sy = HALF_H + bob_y + (t5 / 7);
-#if MACONDO_DESKTOP || MACONDO_VITA
+#if MACONDO_DESKTOP || MACONDO_VITA || MACONDO_PIPPIN
                                     t8 = 255; // solid opaque sprites on desktop & PS Vita
 #else
                                     t8 = clamp(265 - t4 / 5, 110, 255); // alpha

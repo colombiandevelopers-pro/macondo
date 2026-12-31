@@ -346,7 +346,7 @@ int main(int argc, char** argv) {
                         (port == PCODE_PORT_MSDOS && !ends_with(output, ".exe") && !ends_with(output, ".EXE")) ||
                         (port == PCODE_PORT_PORTMASTER && !ends_with(output, ".zip")) ||
                         (port == PCODE_PORT_WASM && !ends_with(output, ".html")) ||
-                        ((port == PCODE_PORT_GAMECUBE || port == PCODE_PORT_WII) && !ends_with(output, ".dol")) ||
+                        ((port == PCODE_PORT_GAMECUBE || port == PCODE_PORT_WII) && !ends_with(output, ".dol") && !ends_with(output, ".iso")) ||
                         (port == PCODE_PORT_NDS && !ends_with(output, ".nds")) ||
                         (port == PCODE_PORT_3DS && !ends_with(output, ".3dsx")) ||
                         (port == PCODE_PORT_SWITCH && !ends_with(output, ".nro")) ||
@@ -416,7 +416,7 @@ int main(int argc, char** argv) {
                                 port == PCODE_PORT_VECTREX ? ".vec" : port == PCODE_PORT_INTV ? ".int" :
                                 port == PCODE_PORT_ATARI2600 ? ".a26" : port == PCODE_PORT_MSDOS ? ".exe" :
                                 port == PCODE_PORT_PORTMASTER ? ".zip" : port == PCODE_PORT_WASM ? ".html" :
-                                port == PCODE_PORT_GAMECUBE || port == PCODE_PORT_WII ? ".dol" :
+                                port == PCODE_PORT_GAMECUBE || port == PCODE_PORT_WII ? ".dol or .iso" :
                                 port == PCODE_PORT_NDS ? ".nds" : port == PCODE_PORT_3DS ? ".3dsx" :
                                 port == PCODE_PORT_SWITCH ? ".nro" : port == PCODE_PORT_PS2 ? ".iso" :
                                 port == PCODE_PORT_PSP ? ".pbp" : port == PCODE_PORT_XBOX ? ".xbe" :

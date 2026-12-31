@@ -23,11 +23,17 @@ ENTITY Mode7Demo {
         zoom = 100;
         tour_t = 0;
         auto_tour = 1;
+        oob_mode = 0;
+        horizon_y = HORIZON_Y;
         anim_tick = 0;
 
 #if MACONDO_HAS_VIDEO_MODES
         // VIDEO_MODE_MODE7 enables the affine/perspective background path.
         set_video_mode(VIDEO_MODE_MODE7);
+#endif
+#if MACONDO_HAS_MODE7_API && MACONDO_DESKTOP
+        set_mode7_options(oob_mode, 42, 22);
+        mode7_horizon(horizon_y);
 #endif
 #if MACONDO_HAS_HDMA_EFFECTS
         // Optional raster split used by the SNES Mode 7 road pipeline.
@@ -91,11 +97,21 @@ ENTITY Mode7Demo {
         if (key_pressed(BUTTON_A)) {
             auto_tour = 1 - auto_tour;
         }
+#if MACONDO_HAS_MODE7_API && MACONDO_DESKTOP
+        if (key_pressed(BUTTON_B)) {
+            oob_mode = (oob_mode + 1) % 3;
+            set_mode7_options(oob_mode, 42, 22);
+        }
+#endif
         if (key_pressed(BUTTON_START)) {
             cam_a = 0;
             zoom = 100;
             tour_t = 0;
             auto_tour = 1;
+            oob_mode = 0;
+#if MACONDO_HAS_MODE7_API && MACONDO_DESKTOP
+            set_mode7_options(oob_mode, 42, 22);
+#endif
         }
 
         // Pan the sky strip horizontally with the camera heading.
@@ -105,7 +121,7 @@ ENTITY Mode7Demo {
 
 #if MACO_UI_W >= 320
         draw_text("TECH: MODE 7 BASICS", 6, 6);
-        draw_text("L/R:ROT U/D:ZOOM A:AUTO ST:RST", 6, 18);
+        draw_text("L/R:ROT U/D:ZOOM A:AUTO B:OOB ST:RST", 6, 18);
 #else
         draw_text("MODE7 BASICS", 4, 4);
 #endif
@@ -113,5 +129,16 @@ ENTITY Mode7Demo {
         draw_var(cam_a, 46, 32);
         draw_text("ZOM:", 6, 44);
         draw_var(zoom, 46, 44);
+#if MACONDO_HAS_MODE7_API && MACONDO_DESKTOP
+        if (oob_mode == 0) {
+            draw_text("OOB:CHK", 6, 56);
+        } else {
+            if (oob_mode == 1) {
+                draw_text("OOB:WRP", 6, 56);
+            } else {
+                draw_text("OOB:COL", 6, 56);
+            }
+        }
+#endif
     }
 }

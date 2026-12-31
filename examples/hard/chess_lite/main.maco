@@ -80,7 +80,7 @@ ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/c64/board_tiles.png";
 #else
 ASSET tile TILE_BOARD "examples/hard/chess_lite/assets/board_tiles.png";
 #endif
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_LOOPY
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_snes.json";
 #elif MACONDO_NES
 ASSET tiled MAP_BOARD "examples/hard/chess_lite/assets/maps/board_map_nes.json";

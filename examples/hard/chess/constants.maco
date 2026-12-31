@@ -174,10 +174,6 @@
 #if CHESS_FULL_ART
 #define CHESS_BLOCK_Y       ((MACO_UI_H - (7 * CHESS_STEP + CHESS_CHAR_H)) / 2)
 #define CHESS_PROMPT_Y      (MACO_UI_H - 28)
-#else
-#define CHESS_BLOCK_Y       (MACO_UI_CONTENT_CENTER_Y - 4 * CHESS_STEP)
-#define CHESS_PROMPT_Y      MACO_UI_PROMPT_Y
-#endif
 #define CHESS_L0            CHESS_BLOCK_Y
 #define CHESS_L1            (CHESS_BLOCK_Y + 1 * CHESS_STEP)
 #define CHESS_L2            (CHESS_BLOCK_Y + 2 * CHESS_STEP)
@@ -186,6 +182,35 @@
 #define CHESS_L5            (CHESS_BLOCK_Y + 5 * CHESS_STEP)
 #define CHESS_L6            (CHESS_BLOCK_Y + 6 * CHESS_STEP)
 #define CHESS_L7            (CHESS_BLOCK_Y + 7 * CHESS_STEP)
+#else
+// Responsive non-320x240 menu block: distribute title, mode, color, depth and
+// bottom prompt evenly across any viewport height with safe top/bottom margins.
+#define CHESS_MENU_TOP      (MACO_UI_SAFE_Y + CHESS_CHAR_H)
+#define CHESS_PROMPT_Y      (MACO_UI_SAFE_BOTTOM - CHESS_CHAR_H - 4)
+#define CHESS_MENU_SPAN     (CHESS_PROMPT_Y - CHESS_MENU_TOP - CHESS_CHAR_H * 2)
+#define CHESS_ROW_STEP      (CHESS_MENU_SPAN / 8)
+#if CHESS_ROW_STEP < CHESS_CHAR_H + 2
+#define CHESS_BLOCK_Y       MACO_UI_SAFE_Y
+#define CHESS_L0            CHESS_BLOCK_Y
+#define CHESS_L1            (CHESS_BLOCK_Y + CHESS_STEP)
+#define CHESS_L2            (CHESS_BLOCK_Y + 2 * CHESS_STEP)
+#define CHESS_L3            (CHESS_BLOCK_Y + 3 * CHESS_STEP)
+#define CHESS_L4            (CHESS_BLOCK_Y + 4 * CHESS_STEP)
+#define CHESS_L5            (CHESS_BLOCK_Y + 5 * CHESS_STEP)
+#define CHESS_L6            (CHESS_BLOCK_Y + 6 * CHESS_STEP)
+#define CHESS_L7            (CHESS_BLOCK_Y + 7 * CHESS_STEP)
+#else
+#define CHESS_BLOCK_Y       CHESS_MENU_TOP
+#define CHESS_L0            CHESS_MENU_TOP
+#define CHESS_L1            (CHESS_MENU_TOP + CHESS_ROW_STEP)
+#define CHESS_L2            (CHESS_MENU_TOP + 2 * CHESS_ROW_STEP + 4)
+#define CHESS_L3            (CHESS_MENU_TOP + 3 * CHESS_ROW_STEP + 4)
+#define CHESS_L4            (CHESS_MENU_TOP + 4 * CHESS_ROW_STEP + 8)
+#define CHESS_L5            (CHESS_MENU_TOP + 5 * CHESS_ROW_STEP + 8)
+#define CHESS_L6            (CHESS_MENU_TOP + 6 * CHESS_ROW_STEP + 12)
+#define CHESS_L7            (CHESS_MENU_TOP + 7 * CHESS_ROW_STEP + 12)
+#endif
+#endif
 
 // Wide dynamic text fields stay centered as a block and clamp to safe margin.
 #if MACO_UI_W >= 20 * CHESS_CHAR_W
@@ -204,10 +229,10 @@
 // Status side-panel / compact status rows.
 #if CHESS_SIDE_PANEL
     #define CHESS_PANEL_TITLE_Y CHESS_BOARD_TOP
-    #define CHESS_PANEL_SIDE_Y  (CHESS_BOARD_TOP + CHESS_STEP)
-    #define CHESS_PANEL_MENU_Y  (CHESS_BOARD_BOTTOM - (3 * CHESS_STEP) / 2)
-    #define CHESS_PANEL_FIRE_Y  (CHESS_PANEL_MENU_Y - CHESS_STEP)
-    #define CHESS_PANEL_THINK_Y (CHESS_PANEL_FIRE_Y - CHESS_STEP)
+    #define CHESS_PANEL_SIDE_Y  (CHESS_BOARD_TOP + CHESS_STEP + 2)
+    #define CHESS_PANEL_MENU_Y  (CHESS_BOARD_BOTTOM - CHESS_CHAR_H)
+    #define CHESS_PANEL_FIRE_Y  (CHESS_PANEL_MENU_Y - CHESS_STEP - 2)
+    #define CHESS_PANEL_THINK_Y (CHESS_PANEL_SIDE_Y + CHESS_STEP + 2)
     #define CHESS_STATUS_Y      0
 #else
     #define CHESS_PANEL_TITLE_Y 0

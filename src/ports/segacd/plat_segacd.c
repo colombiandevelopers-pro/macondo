@@ -23,6 +23,7 @@ static u16 sprite_table = 0xAC00;
 static u16 plane_width = 128;
 static u16 plane_height = 32;
 static u16 plane_shift = 7;
+static u16 sky_hscroll_rows = 11;
 static u16 sprite_cache[80 * 4];
 
 static void vdp_reg(u8 reg, u8 value)
@@ -90,7 +91,7 @@ static void segacd_hal_init(void)
     vdp_reg(0x05, (u8)(sprite_table >> 9));
     vdp_reg(0x07, 0x00);
     vdp_reg(0x0A, 0x01);
-    vdp_reg(0x0B, 0x00);
+    vdp_reg(0x0B, 0x02); /* per-tile-row (8px cell) HScroll for multi-band parallax sky */
     vdp_reg(0x0C, 0x81);
     vdp_reg(0x0D, (u8)(hscroll_table >> 10));
     vdp_reg(0x0F, 0x02);
@@ -123,7 +124,32 @@ void segacd_entry(void)
 
 void VDP_setScreenWidth320(void)
 {
+    sky_hscroll_rows = 11;
     vdp_reg(0x0C, 0x81);
+}
+
+void VDP_setScreenWidth256(void)
+{
+    sky_hscroll_rows = 10;
+    vdp_reg(0x0C, 0x00);
+}
+
+void segacd_set_vram_layout(u16 pa, u16 pb, u16 sat, u16 hs)
+{
+    plane_a = pa;
+    plane_b = pb;
+    sprite_table = sat;
+    hscroll_table = hs;
+    vdp_reg(0x02, (u8)(plane_a >> 10));
+    vdp_reg(0x04, (u8)(plane_b >> 13));
+    vdp_reg(0x05, (u8)(sprite_table >> 9));
+    vdp_reg(0x0D, (u8)(hscroll_table >> 10));
+}
+
+void segacd_set_plane_a(u16 pa)
+{
+    plane_a = pa;
+    vdp_reg(0x02, (u8)(plane_a >> 10));
 }
 
 void VDP_setPlaneSize(u16 w, u16 h, bool setupVram)
@@ -281,6 +307,39 @@ void VDP_updateSprites(u16 num, TransferMethod tm)
         VDP_DATA = sprite_cache[i];
 }
 
+void segacd_set_sky_hscroll(s16 base_sx)
+{
+    /* HSCROLL_TILE (R11=0x02) reads one BG_B word per 8-pixel tile row at
+     * offset +2 with 32-byte stride, so R15=0x20 updates all sky bands in
+     * 10-11 writes instead of 448. */
+    u16 row;
+    u16 rows = sky_hscroll_rows;
+    vdp_reg(0x0F, 0x20);
+    vdp_vram_address(hscroll_table + 2u);
+    if (rows == 10u) {
+        /* 256x80 sky_solaris layout: 0..3 clouds/sun, 4..6 mountains,
+         * 7..8 coastal hills/villas/lighthouse, 9 ocean horizon. */
+        for (row = 0; row < 10u; row++) {
+            s16 s;
+            if (row < 4u)       s = (s16)(base_sx >> 3);
+            else if (row < 7u)  s = (s16)(base_sx >> 2);
+            else if (row < 9u)  s = (s16)(base_sx >> 1);
+            else                s = base_sx;
+            VDP_DATA = (u16)s;
+        }
+    } else {
+        for (row = 0; row < 11u; row++) {
+            s16 s;
+            if (row < 5u)       s = (s16)(base_sx >> 3);
+            else if (row < 9u)  s = (s16)(base_sx >> 2);
+            else if (row == 9u) s = (s16)(base_sx >> 1);
+            else                s = base_sx;
+            VDP_DATA = (u16)s;
+        }
+    }
+    vdp_reg(0x0F, 0x02);
+}
+
 void VDP_setHorizontalScroll(VDPPlane plane, s16 value)
 {
     u32 addr = (u32)hscroll_table + (plane == BG_B ? 2u : 0u);
@@ -416,4 +475,10 @@ void SCD_asic_start(u16 trace_vector_addr)
 bool SCD_asic_busy(void)
 {
     return (SCD_ASIC_STAMP_SIZE & 0x8000u) != 0;
+}
+
+void YM2612_reset(void) {}
+void YM2612_writeReg(u16 part, u8 reg, u8 data)
+{
+    (void)part; (void)reg; (void)data;
 }

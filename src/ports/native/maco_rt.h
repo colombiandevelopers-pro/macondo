@@ -363,6 +363,31 @@ void maco_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
 #else
 void maco_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2);
 #endif
+#ifndef MACO_HAS_HW_MODE7_API
+#define maco_mode7_set_options(oob, fog_str, fog_rows) \
+    ((void)(oob), (void)(fog_str), (void)(fog_rows))
+#define maco_mode7_horizon() ((int16_t)84)
+#define maco_mode7_project(wx, wy, sx, sy, depth, vis) \
+    do { (void)(wx); (void)(wy); *(sx) = 0; *(sy) = 0; *(depth) = 0; *(vis) = 0; } while (0)
+#define maco_mode7_unproject(sx, sy, wx, wy) \
+    do { (void)(sx); (void)(sy); *(wx) = 0; *(wy) = 0; } while (0)
+#else
+void maco_mode7_set_options(uint8_t oob, uint8_t fog_str, uint8_t fog_rows);
+int16_t maco_mode7_horizon(void);
+void maco_mode7_project(int16_t wx, int16_t wy, int16_t* sx, int16_t* sy,
+                        int16_t* depth, int16_t* vis);
+int16_t maco_mode7_unproject(int16_t sx, int16_t sy, int16_t* wx, int16_t* wy);
+#endif
+#ifndef MACO_HAS_HW_FRAME_DELTA
+#define maco_frame_delta() ((int16_t)1)
+#else
+int16_t maco_frame_delta(void);
+#endif
+#ifndef MACO_HAS_HW_MODE7_SUBPX
+#define maco_mode7_subpx(fx_q4, fy_q4) ((void)(fx_q4), (void)(fy_q4))
+#else
+void maco_mode7_subpx(int16_t fx_q4, int16_t fy_q4);
+#endif
 #ifndef MACO_HAS_HW_SPRITE_EX
 #define maco_draw_sprite_ex(id, x, y, flip, sx, sy, angle, alpha) \
     do { (void)(sx); (void)(sy); (void)(angle); (void)(alpha); \

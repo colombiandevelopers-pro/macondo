@@ -584,6 +584,166 @@ void console_video_overlay(uint8_t red, uint8_t green, uint8_t blue, uint8_t alp
     (void)red; (void)green; (void)blue; (void)alpha;
 }
 
+static const int16_t pcfx_m7_sin_q12[91] = {
+       0,   71,  143,  214,  286,  357,  428,  499,  570,  641,
+     711,  782,  852,  921,  991, 1060, 1129, 1197, 1266, 1334,
+    1401, 1468, 1534, 1600, 1666, 1731, 1796, 1859, 1923, 1986,
+    2048, 2109, 2170, 2231, 2290, 2349, 2408, 2465, 2522, 2578,
+    2633, 2687, 2740, 2793, 2845, 2896, 2946, 2996, 3044, 3091,
+    3138, 3183, 3228, 3271, 3314, 3355, 3396, 3435, 3474, 3511,
+    3547, 3582, 3617, 3650, 3681, 3712, 3742, 3770, 3798, 3824,
+    3849, 3873, 3896, 3917, 3937, 3956, 3974, 3989, 4005, 4019,
+    4032, 4044, 4054, 4064, 4072, 4079, 4085, 4090, 4094, 4095,
+    4096
+};
+
+static int32_t pcfx_m7_sin12(int32_t deg) {
+    deg %= 360;
+    if (deg < 0) deg += 360;
+    if (deg <= 90)  return pcfx_m7_sin_q12[deg];
+    if (deg <= 180) return pcfx_m7_sin_q12[180 - deg];
+    if (deg <= 270) return -pcfx_m7_sin_q12[deg - 180];
+    return -pcfx_m7_sin_q12[360 - deg];
+}
+
+static const ConsoleImage *m7_cached_floor;
+static uint8_t m7_floor8[512u * 512u];
+static uint16_t m7_inv_dz_q12[PCFX_H];
+static uint8_t m7_inv_dz_ready;
+
+static void m7_ensure_floor8(const ConsoleImage *floor_img) {
+    if (m7_cached_floor == floor_img) return;
+    m7_cached_floor = floor_img;
+    uint32_t count = (uint32_t)floor_img->width * (uint32_t)floor_img->height;
+    if (count > 512u * 512u) count = 512u * 512u;
+    const uint16_t *src = floor_img->pixels;
+    for (uint32_t i = 0; i < count; i++)
+        m7_floor8[i] = rgb555_to_index(src[i]);
+}
+
+void console_video_mode7(const ConsoleImage *floor_img, const ConsoleImage *sky_img,
+                         int16_t cam_x, int16_t cam_y, int16_t cam_a,
+                         int16_t zoom, int16_t sky_scroll, int16_t sky_sy) {
+    if (!floor_img || !floor_img->pixels || !floor_img->width || !floor_img->height) return;
+    int32_t fw = (int32_t)floor_img->width;
+    int32_t fh = (int32_t)floor_img->height;
+    int32_t horizon = (sky_sy > 0 && sky_sy < (int16_t)(PCFX_MAX_ROWS - 16u))
+        ? (int32_t)sky_sy : (int32_t)(PCFX_MAX_ROWS * 7u / 20u);
+    if (horizon < 16) horizon = 16;
+    if (horizon > (int32_t)PCFX_MAX_ROWS - 16) horizon = (int32_t)PCFX_MAX_ROWS - 16;
+
+    /* Fill top border rows with sky base color for clean alignment with sprites. */
+    uint8_t top_sky = 0x57u;
+    if (sky_img && sky_img->pixels && sky_img->width > 0 && sky_img->height > 0) {
+        int32_t sw = (int32_t)sky_img->width;
+        int32_t sh = (int32_t)sky_img->height;
+        const uint16_t *sky_px = sky_img->pixels;
+        top_sky = rgb555_to_index(sky_px[0]);
+        for (uint32_t i = 0; i < (PCFX_Y_OFFSET * PCFX_W); i++) fb[i] = top_sky;
+        int32_t base_tx = (int32_t)sky_scroll % sw;
+        if (base_tx < 0) base_tx += sw;
+        for (int32_t y = 0; y < horizon; y++) {
+            int32_t row_y = (y * sh) / horizon;
+            if (row_y >= sh) row_y = sh - 1;
+            const uint16_t *srow = sky_px + (uint32_t)row_y * (uint32_t)sw;
+            uint8_t *drow = fb + (uint32_t)(y + (int32_t)PCFX_Y_OFFSET) * PCFX_W;
+            int32_t tx = base_tx;
+            for (int32_t x = 0; x < (int32_t)PCFX_W; x++) {
+                drow[x] = rgb555_to_index(srow[tx]);
+                if (++tx >= sw) tx = 0;
+            }
+        }
+    } else {
+        uint32_t sky32 = (uint32_t)top_sky * 0x01010101u;
+        uint32_t *d32 = (uint32_t *)(void *)fb;
+        uint32_t rows = (uint32_t)(horizon + (int32_t)PCFX_Y_OFFSET);
+        for (uint32_t i = 0; i < (rows * PCFX_W) / 4u; i++) d32[i] = sky32;
+    }
+
+    /* Fast 2x2 chunky Mode 7 perspective floor using cached 8-bit 3-3-2 texture. */
+    m7_ensure_floor8(floor_img);
+    if (!m7_inv_dz_ready) {
+        for (uint32_t k = 1; k < PCFX_H; k++)
+            m7_inv_dz_q12[k] = (uint16_t)(4096u / k);
+        m7_inv_dz_ready = 1u;
+    }
+    uint8_t world_shift = (floor_img->native_tile <= 3u)
+        ? (uint8_t)floor_img->native_tile : 0u;
+    int32_t fx = pcfx_m7_sin12((int32_t)cam_a + 90); /* cos */
+    int32_t fy = pcfx_m7_sin12((int32_t)cam_a);      /* sin */
+    int32_t rx = -fy;
+    int32_t ry = fx;
+    int32_t scale_pct = zoom > 0 ? (int32_t)zoom : 100;
+    if (scale_pct < 30) scale_pct = 30;
+    if (scale_pct > 400) scale_pct = 400;
+    int32_t proj = ((4200 * 100) / scale_pct) >> world_shift;
+    int32_t cx_q16 = ((int32_t)cam_x << 16) >> world_shift;
+    int32_t cy_q16 = ((int32_t)cam_y << 16) >> world_shift;
+    uint8_t grass_px = m7_floor8[0] ? m7_floor8[0] : m7_floor8[((uint32_t)fw * (uint32_t)fh) >> 1];
+    uint32_t grass32 = (uint32_t)grass_px * 0x01010101u;
+    int is_512 = (fw == 512 && fh == 512);
+    int32_t fy_start = horizon;
+    int32_t fy_end = (int32_t)PCFX_MAX_ROWS;
+    for (int32_t y = fy_start; y < fy_end; y += 2) {
+        int32_t dz = (y - horizon) + 1;
+        int32_t dist_q4 = (proj * (int32_t)m7_inv_dz_q12[dz]) >> 8;
+        int32_t step_x = (rx * dist_q4) >> 7;
+        int32_t step_y = (ry * dist_q4) >> 7;
+        int32_t step_x2 = step_x << 1;
+        int32_t step_y2 = step_y << 1;
+        int32_t wx = cx_q16 + fx * dist_q4 - (step_x << 7);
+        int32_t wy = cy_q16 + fy * dist_q4 - (step_y << 7);
+        uint8_t *drow = fb + (uint32_t)(y + (int32_t)PCFX_Y_OFFSET) * PCFX_W;
+        uint16_t *drow16 = (uint16_t *)(void *)drow;
+        if (is_512) {
+            int32_t wx_end = wx + step_x * (int32_t)(PCFX_W - 2u);
+            int32_t wy_end = wy + step_y * (int32_t)(PCFX_W - 2u);
+            int32_t tx0 = wx >> 16, ty0 = wy >> 16;
+            int32_t tx1 = wx_end >> 16, ty1 = wy_end >> 16;
+            if ((uint32_t)tx0 < 512u && (uint32_t)tx1 < 512u &&
+                (uint32_t)ty0 < 512u && (uint32_t)ty1 < 512u) {
+                for (uint32_t x = 0; x < (PCFX_W >> 1); x++) {
+                    uint8_t px = m7_floor8[(((uint32_t)wy >> 16) << 9) + ((uint32_t)wx >> 16)];
+                    drow16[x] = (uint16_t)(((uint16_t)px << 8) | px);
+                    wx += step_x2;
+                    wy += step_y2;
+                }
+            } else if ((tx0 < 0 && tx1 < 0) || (tx0 >= 512 && tx1 >= 512) ||
+                       (ty0 < 0 && ty1 < 0) || (ty0 >= 512 && ty1 >= 512)) {
+                uint32_t *d32 = (uint32_t *)(void *)drow;
+                for (uint32_t x = 0; x < (PCFX_W >> 2); x++) d32[x] = grass32;
+            } else {
+                for (uint32_t x = 0; x < (PCFX_W >> 1); x++) {
+                    int32_t tx = wx >> 16;
+                    int32_t ty = wy >> 16;
+                    uint8_t px = ((uint32_t)tx < 512u && (uint32_t)ty < 512u)
+                        ? m7_floor8[((uint32_t)ty << 9) + (uint32_t)tx]
+                        : grass_px;
+                    drow16[x] = (uint16_t)(((uint16_t)px << 8) | px);
+                    wx += step_x2;
+                    wy += step_y2;
+                }
+            }
+        } else {
+            for (uint32_t x = 0; x < (PCFX_W >> 1); x++) {
+                int32_t tx = wx >> 16;
+                int32_t ty = wy >> 16;
+                uint8_t px = ((uint32_t)tx < (uint32_t)fw && (uint32_t)ty < (uint32_t)fh)
+                    ? m7_floor8[(uint32_t)ty * (uint32_t)fw + (uint32_t)tx]
+                    : grass_px;
+                drow16[x] = (uint16_t)(((uint16_t)px << 8) | px);
+                wx += step_x2;
+                wy += step_y2;
+            }
+        }
+        if (y + 1 < fy_end) {
+            const uint32_t *s32 = (const uint32_t *)(const void *)drow;
+            uint32_t *n32 = (uint32_t *)(void *)(drow + PCFX_W);
+            for (uint32_t x = 0; x < (PCFX_W >> 2); x++) n32[x] = s32[x];
+        }
+    }
+}
+
 static uint8_t vid_hud_uploaded;
 #ifdef MACONDO_HAS_VIDEO
 static uint32_t vid_last_frame_gen;

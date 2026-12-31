@@ -12,6 +12,8 @@ int cam_a = 0;
 int zoom = 100;
 int tour_t = 0;
 int auto_tour = 1;
+int oob_mode = 0;
+int horizon_y = 84;
 int sky_scroll = 0;
 int anim_tick = 0;
 

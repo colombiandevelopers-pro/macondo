@@ -100,12 +100,13 @@ def encode_tile(indices):
     return bytes(tile)
 
 
-def convert_background(path: Path):
+def convert_background(path: Path, sky_strip: bool = False):
     width, height, source = read_background_image(path)
+    out_h = 88 if sky_strip else OUTPUT_HEIGHT
     sampled = []
     histogram = {}
-    for y in range(OUTPUT_HEIGHT):
-        source_y = min(height - 1, y * height // OUTPUT_HEIGHT)
+    for y in range(out_h):
+        source_y = min(height - 1, y * height // out_h)
         row = []
         for x in range(OUTPUT_WIDTH):
             source_x = min(width - 1, x * width // OUTPUT_WIDTH)
@@ -139,7 +140,7 @@ def convert_background(path: Path):
         tile_lookup = {}
         tilemap = [0] * (32 * 32)
         overflow = False
-        for tile_y in range(OUTPUT_HEIGHT // 8):
+        for tile_y in range(out_h // 8):
             for tile_x in range(OUTPUT_WIDTH // 8):
                 indices = [
                     quantized[tile_y * 8 + y][tile_x * 8 + x]
@@ -200,41 +201,221 @@ def convert_mode7_background(path: Path):
     colors = {}
     for row in src:
         for color in row:
-            if color not in colors:
-                colors[color] = len(colors)
-                if len(colors) > MODE7_MAX_COLORS:
-                    raise ValueError(f"Mode 7 background has more than {MODE7_MAX_COLORS} colours: {path}")
-    ordered = sorted(colors, key=lambda c: colors[c])
-    index_of = {color: MODE7_FIRST_COLOR + i for i, color in enumerate(ordered)}
+            colors[color] = colors.get(color, 0) + 1
+    if len(colors) > MODE7_MAX_COLORS:
+        ranked = sorted(colors, key=lambda c: colors[c], reverse=True)
+        chosen = ranked[:MODE7_MAX_COLORS]
+        nearest_cache = {}
+        def _nearest_color(col):
+            hit = nearest_cache.get(col)
+            if hit is not None:
+                return hit
+            cr, cg, cb = col
+            best = chosen[0]
+            bd = 10**9
+            for cand in chosen:
+                dr = cr - cand[0]; dg = cg - cand[1]; db = cb - cand[2]
+                d = dr * dr + dg * dg + db * db
+                if d < bd:
+                    bd = d
+                    best = cand
+            nearest_cache[col] = best
+            return best
+        ordered = sorted(chosen)
+        index_of = {color: MODE7_FIRST_COLOR + i for i, color in enumerate(ordered)}
+        for color in colors:
+            if color not in index_of:
+                index_of[color] = index_of[_nearest_color(color)]
+    else:
+        ordered = sorted(colors, key=lambda c: colors[c])
+        index_of = {color: MODE7_FIRST_COLOR + i for i, color in enumerate(ordered)}
     palette = [0] * 256
     for color, idx in index_of.items():
         red, green, blue = color
         palette[idx] = (red >> 3) | ((green >> 3) << 5) | ((blue >> 3) << 10)
-    tile_data = bytearray()
-    tile_lookup = {}
-    grid = [[0] * grid_dim for _ in range(grid_dim)]
+    # Build raw 8x8 tile list and deduplicate; if > 256 unique tiles, select the
+    # 256 most frequent/representative tiles and map remaining tiles by RGB error.
+    tile_freq = {}
+    raw_tiles = []
     for ty in range(grid_dim):
         y0 = ty * 8
         for tx in range(grid_dim):
             x0 = tx * 8
-            pixels8 = []
+            pixels8 = bytearray(64)
+            pos = 0
             for y in range(8):
                 row = src[y0 + y]
                 for x in range(8):
-                    pixels8.append(index_of[row[x0 + x]])
+                    pixels8[pos] = index_of[row[x0 + x]]
+                    pos += 1
             key = bytes(pixels8)
-            tile_index = tile_lookup.get(key)
-            if tile_index is None:
-                tile_index = len(tile_lookup)
-                if tile_index >= 256:
-                    raise ValueError(f"Mode 7 background needs more than 256 unique 8x8 tiles: {path}")
-                tile_lookup[key] = tile_index
-                tile_data.extend(key)
-            grid[ty][tx] = tile_index
+            raw_tiles.append(key)
+            tile_freq[key] = tile_freq.get(key, 0) + 1
+    unique_tiles = sorted(tile_freq, key=lambda k: tile_freq[k], reverse=True)
+    if len(unique_tiles) <= 256:
+        rep_tiles = unique_tiles
+        tile_lookup = {k: i for i, k in enumerate(rep_tiles)}
+    else:
+        # Bisecting weighted vector quantization (O(N log K)) using 4x4 grid of
+        # 2x2 RGB sub-block means, then per-pixel weighted RGB mean snapped to
+        # the quantized Mode 7 palette + exact Voronoi reassignment.
+        # Minimizes total screen-area error instead of letting rare high-contrast
+        # boost/curb variants starve asphalt, grass, sand, and water.
+        import heapq
+        def _tile_rgb_m16(tbytes):
+            acc = [0] * 48
+            oi = 0
+            for qy in (0, 2, 4, 6):
+                for qx in (0, 2, 4, 6):
+                    sr = sg = sb = 0
+                    for dy in (0, 1):
+                        base = (qy + dy) * 8 + qx
+                        c0 = ordered[tbytes[base] - MODE7_FIRST_COLOR]
+                        c1 = ordered[tbytes[base + 1] - MODE7_FIRST_COLOR]
+                        sr += c0[0] + c1[0]
+                        sg += c0[1] + c1[1]
+                        sb += c0[2] + c1[2]
+                    acc[oi] = sr >> 2
+                    acc[oi + 1] = sg >> 2
+                    acc[oi + 2] = sb >> 2
+                    oi += 3
+            return acc
+        def _dist48(a, b):
+            s = 0
+            for idx in range(48):
+                d = a[idx] - b[idx]
+                s += d * d
+            return s
+        tile_means = {k: _tile_rgb_m16(k) for k in unique_tiles}
+        def _cluster_stats(keys):
+            tot_w = 0
+            acc = [0] * 48
+            for k in keys:
+                wk = tile_freq[k]
+                tot_w += wk
+                v = tile_means[k]
+                for idx in range(48):
+                    acc[idx] += v[idx] * wk
+            mean = [x / tot_w for x in acc]
+            sse = 0.0
+            vars_d = [0.0] * 48
+            for k in keys:
+                wk = tile_freq[k]
+                v = tile_means[k]
+                for idx in range(48):
+                    d = v[idx] - mean[idx]
+                    dd = wk * d * d
+                    sse += dd
+                    vars_d[idx] += dd
+            max_dim = 0
+            max_var = -1.0
+            for idx in range(48):
+                if vars_d[idx] > max_var:
+                    max_var = vars_d[idx]
+                    max_dim = idx
+            return sse, max_dim, mean[max_dim]
+        st0 = _cluster_stats(unique_tiles)
+        heap = [(-st0[0], 0, unique_tiles, st0)]
+        nid = 1
+        while len(heap) < 256:
+            nsse, cid, keys, st = heapq.heappop(heap)
+            if len(keys) <= 1 or -nsse <= 0.0:
+                heapq.heappush(heap, (nsse, cid, keys, st))
+                break
+            _, dim, thr = st
+            left = [k for k in keys if tile_means[k][dim] <= thr]
+            right = [k for k in keys if tile_means[k][dim] > thr]
+            if not left or not right:
+                half = len(keys) // 2
+                left = keys[:half]
+                right = keys[half:]
+            stl = _cluster_stats(left)
+            str_ = _cluster_stats(right)
+            heapq.heappush(heap, (-stl[0], nid, left, stl)); nid += 1
+            heapq.heappush(heap, (-str_[0], nid, right, str_)); nid += 1
+        # Synthesize each representative 8x8 tile via weighted per-pixel RGB mean
+        # snapped to the closest Mode 7 palette entry (preserves crisp edges & lines!).
+        nearest_rgb_cache = {}
+        def _snap_rgb(mr, mg, mb):
+            key = (int(mr + 0.5), int(mg + 0.5), int(mb + 0.5))
+            hit = nearest_rgb_cache.get(key)
+            if hit is not None:
+                return hit
+            kr, kg, kb = key
+            best = MODE7_FIRST_COLOR
+            bd = 10**9
+            for ci, (cr, cg, cb) in enumerate(ordered):
+                d = (kr - cr) * (kr - cr) + (kg - cg) * (kg - cg) + (kb - cb) * (kb - cb)
+                if d < bd:
+                    bd = d
+                    best = MODE7_FIRST_COLOR + ci
+            nearest_rgb_cache[key] = best
+            return best
+        rep_tiles = []
+        for _, _, keys, _ in heap:
+            if len(keys) == 1:
+                rep_tiles.append(keys[0])
+                continue
+            tb = bytearray(64)
+            tot = sum(tile_freq[k] for k in keys)
+            for p in range(64):
+                sr = sg = sb = 0
+                for k in keys:
+                    wk = tile_freq[k]
+                    c = ordered[k[p] - MODE7_FIRST_COLOR]
+                    sr += c[0] * wk
+                    sg += c[1] * wk
+                    sb += c[2] * wk
+                tb[p] = _snap_rgb(sr / tot, sg / tot, sb / tot)
+            rep_tiles.append(bytes(tb))
+        rep_means = [_tile_rgb_m16(t) for t in rep_tiles]
+        # Place a clean SOLID green (grass) tile at index 0 so M7SEL=0xC0
+        # fills outside the 128x128 Mode 7 map with smooth solid grass (no dots!).
+        grass_idx = None
+        for i, k in enumerate(rep_tiles):
+            if len(set(k)) == 1:
+                c0 = ordered[k[0] - MODE7_FIRST_COLOR]
+                if c0[1] > c0[0] + 40 and c0[1] > c0[2] + 40:
+                    grass_idx = i
+                    break
+        if grass_idx is None:
+            for i, k in enumerate(rep_tiles):
+                m = rep_means[i]
+                sr = sum(m[j] for j in range(0, 48, 3))
+                sg = sum(m[j] for j in range(1, 48, 3))
+                sb = sum(m[j] for j in range(2, 48, 3))
+                if sg > sr + 640 and sg > sb + 640:
+                    grass_idx = i
+                    break
+        if grass_idx is not None and grass_idx != 0:
+            rep_tiles[0], rep_tiles[grass_idx] = rep_tiles[grass_idx], rep_tiles[0]
+            rep_means[0], rep_means[grass_idx] = rep_means[grass_idx], rep_means[0]
+        tile_lookup = {k: i for i, k in enumerate(rep_tiles)}
+        for k in unique_tiles:
+            if k in tile_lookup:
+                continue
+            m = tile_means[k]
+            best_i = 0
+            best_d = 10**9
+            for i, rm in enumerate(rep_means):
+                d = _dist48(m, rm)
+                if d < best_d:
+                    best_d = d
+                    best_i = i
+            tile_lookup[k] = best_i
+    tile_data = bytearray()
+    for t in rep_tiles:
+        tile_data.extend(t)
+    grid = [[0] * grid_dim for _ in range(grid_dim)]
+    idx = 0
+    for ty in range(grid_dim):
+        for tx in range(grid_dim):
+            grid[ty][tx] = tile_lookup[raw_tiles[idx]]
+            idx += 1
     m7map = bytearray(MODE7_MAP_SIZE * MODE7_MAP_SIZE)
     for y in range(grid_dim):
         m7map[y * MODE7_MAP_SIZE:y * MODE7_MAP_SIZE + grid_dim] = bytes(grid[y])
-    meta_tiles = len(tile_lookup) | (0x8000 if m7_scale == 2 else 0)
+    meta_tiles = len(rep_tiles) | (0x8000 if m7_scale == 2 else 0)
     return bytes(tile_data), bytes(m7map), palette, meta_tiles
 
 
@@ -263,7 +444,9 @@ def main():
             width, height, _ = read_background_image(path)
         except (OSError, ValueError):
             continue
-        if width >= OUTPUT_WIDTH and height >= OUTPUT_HEIGHT:
+        is_full_bg = width >= OUTPUT_WIDTH and height >= OUTPUT_HEIGHT
+        is_sky_strip = width >= OUTPUT_WIDTH and 48 <= height <= 128 and width > height * 2
+        if is_full_bg or is_sky_strip:
             backgrounds.setdefault(path.resolve(), (asset["id"], path))
     sources = sorted(backgrounds.values(), key=lambda item: item[0])
     if len(sources) > MAX_BACKGROUNDS:
@@ -298,7 +481,7 @@ def main():
             ])
             entries.append((asset_id, len(tiles), tile_name, "0", palette_name, m7_name, 256, tile_count))
         else:
-            tiles, tilemap, palette = convert_background(path)
+            tiles, tilemap, palette = convert_background(path, sky_strip=(48 <= height <= 128 and width > height * 2))
             tile_name = f"macondo_snes_background_{index}_tiles"
             map_name = f"macondo_snes_background_{index}_map"
             palette_name = f"macondo_snes_background_{index}_palette"

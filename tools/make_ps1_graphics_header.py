@@ -98,6 +98,29 @@ def color16(pixel):
     return ((r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10)) or 0x8000
 
 
+def box_downsample_rgba(rows, out_w, out_h):
+    ih, iw = len(rows), len(rows[0])
+    out = []
+    for y in range(out_h):
+        y0 = (y * ih) // out_h
+        y1 = max(y0 + 1, ((y + 1) * ih) // out_h)
+        row = []
+        for x in range(out_w):
+            x0 = (x * iw) // out_w
+            x1 = max(x0 + 1, ((x + 1) * iw) // out_w)
+            sr = sg = sb = sa = n = 0
+            for sy in range(y0, y1):
+                srow = rows[sy]
+                for sx in range(x0, x1):
+                    p = srow[sx]
+                    sr += p[0]; sg += p[1]; sb += p[2]
+                    sa += p[3] if len(p) == 4 else 255
+                    n += 1
+            row.append((sr // n, sg // n, sb // n, sa // n))
+        out.append(row)
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('source', type=Path)
@@ -109,9 +132,16 @@ def main():
     script_tiles = None
 
     def add_image(rows, asset_id, is_tile=False):
-        height, width = len(rows), len(rows[0])
-        if width <= 0 or height <= 0 or width > 1024 or height > 512:
+        orig_h, orig_w = len(rows), len(rows[0])
+        height, width = orig_h, orig_w
+        if width <= 0 or height <= 0:
             raise ValueError('unsupported image size')
+        if width > 1024 or height > 512:
+            if width == height and width >= 512:
+                rows = box_downsample_rgba(rows, 512, 512)
+                height, width = 512, 512
+            else:
+                raise ValueError('unsupported image size')
         first = len(sprite_textures)
         for sy in range(0, height, 256):
             for sx in range(0, width, 256):
@@ -134,7 +164,7 @@ def main():
                     texture_lookup[key] = index
                     textures.append((w, h, upload_w, sx, sy, pixels))
                 sprite_textures.append(index)
-        sprites.append((asset_id, width, height, first, len(sprite_textures) - first, is_tile))
+        sprites.append((asset_id, width, height, first, len(sprite_textures) - first, is_tile, orig_w, orig_h))
         return len(sprites) - 1
 
     for kind, asset_id, rel in declarations:
@@ -242,7 +272,7 @@ def main():
         raise ValueError('PS1 texture table exceeds the 16-bit sprite index range')
     lines = ['#pragma once', '#include <stdint.h>', '',
              'typedef struct { uint16_t width, height, upload_width, src_x, src_y; uint32_t offset; } Ps1Texture;',
-             'typedef struct { uint16_t id, width, height, first, count; uint8_t tile; } Ps1Sprite;',
+             'typedef struct { uint16_t id, width, height, first, count; uint8_t tile; uint16_t orig_w, orig_h; } Ps1Sprite;',
              'typedef struct { uint16_t width, height; uint8_t layers; uint8_t visible[6]; uint32_t offset; } Ps1Map;',
              'typedef struct { uint16_t id, sprite; uint8_t widths[95]; } Ps1Font;', '']
     def append_blob(archive, data):

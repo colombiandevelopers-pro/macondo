@@ -34,6 +34,8 @@ extern void mars_m7_row_asm(volatile uint32_t *dst32, const uint8_t *floor,
 /* Hot texture copies in fast 32X SDRAM (0x0600xxxx) to avoid slow ROM wait states. */
 static uint8_t mars_floor_sdram[65536] __attribute__((aligned(4)));
 static uint8_t mars_sky_sdram[320 * 88] __attribute__((aligned(4)));
+static int mars_sky_cut1 = -1;
+static int mars_sky_ocean = -1;
 
 #define MARS_VDP_MODE  (*(volatile uint16_t *)0x20004100u)
 #define MARS_VDP_SHIFT (*(volatile uint16_t *)0x20004102u)
@@ -46,6 +48,9 @@ static uint8_t mars_sky_sdram[320 * 88] __attribute__((aligned(4)));
 #define M7_H 224
 #define M7_HORIZON_Y 88
 #define M7_GROUND_H (M7_H - M7_HORIZON_Y) /* 136 */
+#ifndef MARS_M7_WORLD_SHIFT
+#define MARS_M7_WORLD_SHIFT 1
+#endif
 
 /* Shared Master <-> Slave job struct (cache-through SDRAM via | 0x20000000). */
 typedef struct {
@@ -195,6 +200,30 @@ static void mars_hw_init(void) {
     /* Copy floor (64 KiB) and sky (28 KiB) from ROM into fast 32X SDRAM (byte-safe). */
     memcpy(mars_floor_sdram, mars_m7_floor, sizeof(mars_floor_sdram));
     memcpy(mars_sky_sdram, mars_sky, sizeof(mars_sky_sdram));
+    /* Detect flat sky/mountain split and bottom ocean horizon strip once at boot. */
+    mars_sky_cut1 = -1;
+    mars_sky_ocean = -1;
+    for (int y = 22; y <= 48; y++) {
+        const uint8_t *row = mars_sky_sdram + (uint32_t)y * 320u;
+        uint8_t ref = row[0], flat = 1;
+        for (int x = 1; x < 320; x++) {
+            if (row[x] != ref) { flat = 0; break; }
+        }
+        if (flat) { mars_sky_cut1 = y; break; }
+    }
+    {
+        int best_diff = 0, best_y = -1;
+        for (int y = 66; y <= 82; y++) {
+            const uint8_t *prev = mars_sky_sdram + (uint32_t)(y - 1) * 320u;
+            const uint8_t *curr = mars_sky_sdram + (uint32_t)y * 320u;
+            int diff = 0;
+            for (int x = 0; x < 320; x += 4) {
+                if (curr[x] != prev[x]) diff++;
+            }
+            if (diff > best_diff) { best_diff = diff; best_y = y; }
+        }
+        if (best_y > 0 && best_diff > 56) mars_sky_ocean = best_y;
+    }
     /* Load 256-color BGR555 CRAM palette. */
     for (int i = 0; i < 256; i++) {
         MARS_CRAM[i] = mars_palette[i];
@@ -264,32 +293,25 @@ static void psg_tick(void) {
 void maco_32x_pwm_sample(int16_t sample) { pwm_write_stereo(sample); }
 
 static void draw_sky(volatile uint8_t *fb) {
-    int sx = m7_sky_sx % 320;
-    if (sx < 0) sx += 320;
-    if (!mars_hdma_type && (sx & 3) == 0) {
-        int part1 = 320 - sx;
-        int w1 = part1 >> 2;
-        int w2 = sx >> 2;
-        for (int y = 0; y < M7_HORIZON_Y; y++) {
-            const uint32_t *src32 = (const uint32_t *)(mars_sky_sdram + (uint32_t)y * 320u);
-            volatile uint32_t *dst32 = (volatile uint32_t *)(fb + (uint32_t)y * M7_W);
-            const uint32_t *s1 = src32 + w2;
-            for (int x = 0; x < w1; x++) dst32[x] = s1[x];
-            for (int x = 0; x < w2; x++) dst32[w1 + x] = src32[x];
-        }
-        return;
-    }
+    int base_sx = (m7_sky_sx != 0) ? (int)m7_sky_sx : (((int)m7_cam_a * 10) / 7);
     for (int y = 0; y < M7_HORIZON_Y; y++) {
-        int row_sx = sx;
+        int band_sx = base_sx;
+        if (mars_sky_ocean >= 0 && y >= mars_sky_ocean) {
+            band_sx = base_sx;
+        } else if (mars_sky_cut1 >= 0) {
+            band_sx = (y < mars_sky_cut1) ? (base_sx >> 3) : (base_sx >> 2);
+        } else {
+            band_sx = base_sx >> 1;
+        }
         if (mars_hdma_type == 1) { /* FX_RASTER_WAVE */
             int32_t amp = mars_hdma_p1 ? mars_hdma_p1 : 4;
             int32_t phase = (y * 8 + (int)m7_frame * (mars_hdma_p2 ? mars_hdma_p2 : 4)) % 360;
-            row_sx = (sx + (int)((m7_sin_q12((int16_t)phase) * amp) >> 12)) % 320;
-            if (row_sx < 0) row_sx += 320;
+            band_sx += (int)((m7_sin_q12((int16_t)phase) * amp) >> 12);
         } else if (mars_hdma_type == 4 && y >= mars_hdma_p1) { /* FX_SPLIT_SCROLL */
-            row_sx = (sx + mars_hdma_p2) % 320;
-            if (row_sx < 0) row_sx += 320;
+            band_sx += mars_hdma_p2;
         }
+        int row_sx = band_sx % 320;
+        if (row_sx < 0) row_sx += 320;
         const uint8_t *src = mars_sky_sdram + (uint32_t)y * 320u;
         volatile uint32_t *dst32 = (volatile uint32_t *)(fb + (uint32_t)y * M7_W);
         int i = 0;
@@ -451,9 +473,11 @@ void plat_end_frame(uint8_t tiled, int16_t sx) {
         int32_t zoom = m7_zoom > 0 ? m7_zoom : 100;
         if (zoom < 30) zoom = 30;
         if (zoom > 400) zoom = 400;
-        int32_t inv_zoom_q8 = 25600 / zoom;
-        M7_JOB_UC->cx_q16 = ((int32_t)m7_cam_x) << 15;
-        M7_JOB_UC->cy_q16 = ((int32_t)m7_cam_y) << 15;
+        int32_t inv_zoom_q8;
+        if (MARS_M7_WORLD_SHIFT == 0) inv_zoom_q8 = (25600 * 2) / zoom;
+        else inv_zoom_q8 = (25600 / zoom) >> (MARS_M7_WORLD_SHIFT - 1);
+        M7_JOB_UC->cx_q16 = ((int32_t)m7_cam_x << 16) >> MARS_M7_WORLD_SHIFT;
+        M7_JOB_UC->cy_q16 = ((int32_t)m7_cam_y << 16) >> MARS_M7_WORLD_SHIFT;
         M7_JOB_UC->fx_q12 = c12;
         M7_JOB_UC->fy_q12 = s12;
         M7_JOB_UC->rx_q12 = -s12;

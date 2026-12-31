@@ -83,7 +83,7 @@ def _compile(config, run, compiler, flags, sources, build, port=None):
     objects = []
     for index, source in enumerate(sources):
         obj = build / f'native-{index}.o'
-        if source.name == 'video.c':
+        if source.name in ('video.c', 'raster.c'):
             src_flags = [*flags, '-O3', '-fno-math-errno']
             if port == 'nds':
                 src_flags = [f for f in src_flags if f != '-mthumb'] + ['-marm', '-mthumb-interwork']

@@ -73,9 +73,10 @@ class ProfileTable(unittest.TestCase):
         for port, (w, h, cam) in {'gbc': (160, 144, 96), 'sms': (256, 192, 48), 'gg': (160, 144, 96),
                                   'pce': (256, 224, 16)}.items():
             self.assertIn(f"'{port}': ({w}, {h}, {cam},", build_port, port)
-            self.assertEqual((p[port].view_w, p[port].view_h, p[port].cam_y, p[port].entities), (w, h, cam, 8), port)
+            self.assertEqual((p[port].view_w, p[port].view_h, p[port].cam_y, p[port].entities), (w, h, cam, 16), port)
         self.assertIn("(160, 144, 96) if gb_family else (256, 240, 0)", small)
-        self.assertEqual((p['gb'].view_w, p['gb'].cam_y, p['nes'].view_w, p['nes'].view_h), (160, 96, 256, 240))
+        self.assertEqual((p['gb'].view_w, p['gb'].cam_y, p['gb'].entities, p['nes'].view_w, p['nes'].view_h, p['nes'].entities),
+                         (160, 96, 16, 256, 240, 8))
         for port in ('sg1000', 'coleco'):
             self.assertIn(f"'{port}': (256, 192, 48, 8,", platforms)
         self.assertIn("'jaguar': (320, 240, 0, 32,", platforms)
@@ -101,7 +102,7 @@ class ProfileTable(unittest.TestCase):
 
     def test_runtime_spec_round_trip(self):
         spec = target_profiles.get('gb').runtime_spec()
-        self.assertIn('entities=8', spec)
+        self.assertIn('entities=16', spec)
         self.assertIn('view=160x144', spec)
         self.assertIn('cam_y=96', spec)
         self.assertNotIn('save', spec.split('features=')[1].split(','))
@@ -142,8 +143,10 @@ class FamilyMacros(unittest.TestCase):
                 self.assertIn(f'int bits = {bits};', text, port)
                 self.assertIn(f'int family = {bits};', text, port)
             gb = self.preprocess('gb', Path(name))
-            self.assertIn('int entities = 8;', gb)
+            self.assertIn('int entities = 16;', gb)
             self.assertIn('int cells = 64;', gb)
+            nes = self.preprocess('nes', Path(name))
+            self.assertIn('int entities = 8;', nes)
 
     def test_warning_and_strict(self):
         with tempfile.TemporaryDirectory(dir=ROOT / 'build') as name:

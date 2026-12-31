@@ -15,6 +15,7 @@
 #include "hal_gfx.h"
 #include "hal_raycast.h"
 #include "hal_raylib_profile.h"
+#include "../ports/common/mode7.h"
 #include "raylib.h"
 #include "rlgl.h"
 #include "raymath.h"
@@ -2124,27 +2125,337 @@ static uint8_t hw_mosaic_level;
 static int16_t hw_win_x1, hw_win_y1, hw_win_x2, hw_win_y2;
 static uint8_t hw_reverb_depth;
 
-/* Desktop software Mode 7 perspective renderer (VIDEO_MODE_MODE7 == 7).
+/* Desktop Mode 7 perspective renderer (VIDEO_MODE_MODE7 == 7).
+ * Uses shared specification from src/ports/common/mode7.h:
+ *   - Primary path: GLSL 330 GPU fragment shader (any resolution, zero per-frame
+ *     framebuffer upload, analytic derivative trilinear mipmaps, horizon haze)
+ *   - Fallback path: CPU fixed-point 16.16 mipmapped scanline rasterizer
+ *     (auto-used if shader compilation fails or MACONDO_MODE7_CPU=1 is set)
+ *   - Automatic 6-level power-of-2 box-filtered mipmap pyramid + seam-free
+ *     multi-band parallax skyline + matching checkerboard polarity
  * Uses hw_affine_px[0]/py[0] as camera world position, hw_affine_angle[0] as
  * heading in degrees (0=+X), hw_affine_sx[0] as projection scale (100=default),
  * hw_layer_sx[1] as horizon parallax scroll, and hw_layer_sy[1] as horizon Y
- * (defaults to 84). Layer 1 background sprite, if loaded, provides the sky/hills. */
+ * (defaults to 35% of height). Layer 1 background sprite provides the sky/hills. */
+#define MODE7_MAX_W     640
+#define MODE7_MAX_H     480
+#define MODE7_MAX_MIPS  6
+
+typedef struct {
+    Color* px;
+    int w;
+    int h;
+} Mode7MipLevel;
+
+static uint8_t mode7_opt_oob = M7_OOB_CHECKER;
+static uint8_t mode7_opt_fog_strength = M7_DEFAULT_FOG_STRENGTH;
+static uint8_t mode7_opt_fog_rows = M7_DEFAULT_FOG_ROWS;
+
 static Texture2D mode7_tex;
 static bool mode7_tex_ready = false;
-static Color mode7_fb[320 * 240];
+static int mode7_tex_w = 0, mode7_tex_h = 0;
+static Color mode7_fb[MODE7_MAX_W * MODE7_MAX_H];
 static uint16_t mode7_src_id = 0;
-static Color* mode7_src_px = NULL;
+static Mode7MipLevel mode7_mips[MODE7_MAX_MIPS];
+static int mode7_mip_count = 0;
 static int mode7_src_w = 0, mode7_src_h = 0;
 static uint16_t mode7_sky_id = 0;
 static Color* mode7_sky_px = NULL;
 static int mode7_sky_w = 0, mode7_sky_h = 0;
+static int mode7_sky_cut1 = -1;
+static int mode7_sky_ocean = -1;
+static Color mode7_sky_fog = {176, 212, 248, 255};
+
+/* GPU shader state */
+static bool mode7_gpu_tried = false;
+static bool mode7_gpu_ready = false;
+static Shader mode7_shader;
+static Texture2D mode7_quad_tex;
+static Texture2D mode7_gpu_floor_tex;
+static uint16_t mode7_gpu_floor_id = 0;
+static uint8_t mode7_gpu_floor_oob = 255;
+static Texture2D mode7_gpu_sky_tex;
+static uint16_t mode7_gpu_sky_id = 0;
+static int m7_loc_res = -1, m7_loc_horizon = -1, m7_loc_cam = -1, m7_loc_fwd = -1;
+static int m7_loc_proj = -1, m7_loc_fsize = -1, m7_loc_sscroll = -1, m7_loc_ssize = -1;
+static int m7_loc_sbands = -1, m7_loc_hassky = -1, m7_loc_oob = -1;
+static int m7_loc_fogp = -1, m7_loc_fogc = -1, m7_loc_ftex = -1, m7_loc_stex = -1;
+
+static const char* mode7_vs =
+    "#version 330\n"
+    "in vec3 vertexPosition;\n"
+    "in vec2 vertexTexCoord;\n"
+    "uniform mat4 mvp;\n"
+    "out vec2 fragTexCoord;\n"
+    "void main() {\n"
+    "    fragTexCoord = vertexTexCoord;\n"
+    "    gl_Position = mvp * vec4(vertexPosition, 1.0);\n"
+    "}\n";
+
+static const char* mode7_fs =
+    "#version 330\n"
+    "in vec2 fragTexCoord;\n"
+    "uniform sampler2D uFloorTex;\n"
+    "uniform sampler2D uSkyTex;\n"
+    "uniform vec2 uRes;\n"
+    "uniform float uHorizon;\n"
+    "uniform vec2 uCamPos;\n"
+    "uniform vec2 uFwd;\n"
+    "uniform float uProj;\n"
+    "uniform vec2 uFloorSize;\n"
+    "uniform float uSkyScroll;\n"
+    "uniform vec2 uSkySize;\n"
+    "uniform vec2 uSkyBands;\n"
+    "uniform int uHasSky;\n"
+    "uniform int uOobMode;\n"
+    "uniform vec2 uFogParams;\n"
+    "uniform vec3 uFogColor;\n"
+    "out vec4 finalColor;\n"
+    "void main() {\n"
+    "    float sx = floor(fragTexCoord.x * uRes.x);\n"
+    "    float sy = floor(fragTexCoord.y * uRes.y);\n"
+    "    float halfW = uRes.x * 0.5;\n"
+    "    if (sy < uHorizon) {\n"
+    "        if (uHasSky != 0 && uSkySize.x > 0.0 && uSkySize.y > 0.0) {\n"
+    "            float rowY = min(floor(sy * uSkySize.y / uHorizon), uSkySize.y - 1.0);\n"
+    "            float bandScroll = uSkyScroll * 0.5;\n"
+    "            if (uSkyBands.y >= 0.0 && rowY >= uSkyBands.y) bandScroll = uSkyScroll;\n"
+    "            else if (uSkyBands.x >= 0.0) bandScroll = (rowY < uSkyBands.x) ? floor(uSkyScroll / 8.0) : floor(uSkyScroll / 4.0);\n"
+    "            float tx = mod(bandScroll + sx, uSkySize.x);\n"
+    "            if (tx < 0.0) tx += uSkySize.x;\n"
+    "            vec2 suv = vec2((tx + 0.5) / uSkySize.x, (rowY + 0.5) / uSkySize.y);\n"
+    "            finalColor = texture(uSkyTex, suv);\n"
+    "        } else {\n"
+    "            float t = (sy * 60.0) / uHorizon;\n"
+    "            finalColor = vec4((128.0 + t * 0.5) / 255.0, (184.0 + t * 0.3333) / 255.0, 1.0, 1.0);\n"
+    "        }\n"
+    "        return;\n"
+    "    }\n"
+    "    float dz = sy - uHorizon + 1.0;\n"
+    "    float dist = uProj / dz;\n"
+    "    float dxNorm = (sx - halfW) / halfW;\n"
+    "    float side = dist * dxNorm;\n"
+    "    vec2 right = vec2(-uFwd.y, uFwd.x);\n"
+    "    vec2 world = uCamPos + uFwd * dist + right * side;\n"
+    "    vec2 uv = world / uFloorSize;\n"
+    "    float dDistDy = uProj / (dz * dz);\n"
+    "    vec2 duDx = right * (dist / halfW) / uFloorSize;\n"
+    "    vec2 duDy = -(uFwd + right * dxNorm) * dDistDy / uFloorSize;\n"
+    "    float hLen = length(duDx);\n"
+    "    float vLen = length(duDy);\n"
+    "    if (vLen > hLen * 3.0 && vLen > 0.0) duDy *= (hLen * 3.0) / vLen;\n"
+    "    vec3 col;\n"
+    "    if (uOobMode == 1) {\n"
+    "        col = textureGrad(uFloorTex, uv, duDx, duDy).rgb;\n"
+    "    } else if (world.x >= 0.0 && world.x < uFloorSize.x && world.y >= 0.0 && world.y < uFloorSize.y) {\n"
+    "        col = textureGrad(uFloorTex, uv, duDx, duDy).rgb;\n"
+    "    } else if (uOobMode == 2) {\n"
+    "        col = vec3(26.0/255.0, 142.0/255.0, 48.0/255.0);\n"
+    "    } else {\n"
+    "        int cx = int(floor(world.x / 16.0));\n"
+    "        int cy = int(floor(world.y / 16.0));\n"
+    "        bool isB = (((cx + cy) & 1) != 0);\n"
+    "        col = isB ? vec3(38.0/255.0, 168.0/255.0, 60.0/255.0) : vec3(26.0/255.0, 142.0/255.0, 48.0/255.0);\n"
+    "    }\n"
+    "    if (uFogParams.x > 0.0 && dz <= uFogParams.y) {\n"
+    "        float rem = (uFogParams.y - dz + 1.0) / uFogParams.y;\n"
+    "        float fa = clamp(rem * rem * uFogParams.x, 0.0, 1.0);\n"
+    "        col = mix(col, uFogColor, fa);\n"
+    "    }\n"
+    "    finalColor = vec4(col, 1.0);\n"
+    "}\n";
+
+void hal_mode7_set_options(uint8_t oob_mode, uint8_t fog_strength, uint8_t fog_rows) {
+    mode7_opt_oob = (oob_mode <= M7_OOB_COLOR) ? oob_mode : M7_OOB_CHECKER;
+    mode7_opt_fog_strength = (fog_strength > 100u) ? 100u : fog_strength;
+    mode7_opt_fog_rows = (fog_rows > 120u) ? 120u : fog_rows;
+}
+
+static void mode7_init_gpu(void) {
+    if (mode7_gpu_tried) return;
+    mode7_gpu_tried = true;
+    const char* cpu_env = getenv("MACONDO_MODE7_CPU");
+    if (cpu_env && cpu_env[0] && cpu_env[0] != '0') return;
+    mode7_shader = LoadShaderFromMemory(mode7_vs, mode7_fs);
+    if (!IsShaderValid(mode7_shader) || mode7_shader.id == rlGetShaderIdDefault()) {
+        printf("[HAL] Mode 7 GPU shader unavailable; using CPU fallback.\n");
+        return;
+    }
+    Image white = GenImageColor(1, 1, WHITE);
+    mode7_quad_tex = LoadTextureFromImage(white);
+    UnloadImage(white);
+    if (!mode7_quad_tex.id) {
+        UnloadShader(mode7_shader);
+        mode7_shader = (Shader){0};
+        return;
+    }
+    m7_loc_ftex = GetShaderLocation(mode7_shader, "uFloorTex");
+    m7_loc_stex = GetShaderLocation(mode7_shader, "uSkyTex");
+    m7_loc_res = GetShaderLocation(mode7_shader, "uRes");
+    m7_loc_horizon = GetShaderLocation(mode7_shader, "uHorizon");
+    m7_loc_cam = GetShaderLocation(mode7_shader, "uCamPos");
+    m7_loc_fwd = GetShaderLocation(mode7_shader, "uFwd");
+    m7_loc_proj = GetShaderLocation(mode7_shader, "uProj");
+    m7_loc_fsize = GetShaderLocation(mode7_shader, "uFloorSize");
+    m7_loc_sscroll = GetShaderLocation(mode7_shader, "uSkyScroll");
+    m7_loc_ssize = GetShaderLocation(mode7_shader, "uSkySize");
+    m7_loc_sbands = GetShaderLocation(mode7_shader, "uSkyBands");
+    m7_loc_hassky = GetShaderLocation(mode7_shader, "uHasSky");
+    m7_loc_oob = GetShaderLocation(mode7_shader, "uOobMode");
+    m7_loc_fogp = GetShaderLocation(mode7_shader, "uFogParams");
+    m7_loc_fogc = GetShaderLocation(mode7_shader, "uFogColor");
+    mode7_gpu_ready = true;
+}
+
+static void mode7_free_mips(void) {
+    for (int i = 0; i < MODE7_MAX_MIPS; i++) {
+        if (mode7_mips[i].px) {
+            free(mode7_mips[i].px);
+            mode7_mips[i].px = NULL;
+        }
+        mode7_mips[i].w = 0;
+        mode7_mips[i].h = 0;
+    }
+    mode7_mip_count = 0;
+}
 
 static void mode7_release_cache(void) {
-    if (mode7_src_px) { free(mode7_src_px); mode7_src_px = NULL; }
+    mode7_free_mips();
     if (mode7_sky_px) { free(mode7_sky_px); mode7_sky_px = NULL; }
     mode7_src_id = mode7_sky_id = 0;
     mode7_src_w = mode7_src_h = mode7_sky_w = mode7_sky_h = 0;
-    if (mode7_tex_ready) { UnloadTexture(mode7_tex); mode7_tex_ready = false; }
+    mode7_sky_cut1 = mode7_sky_ocean = -1;
+    mode7_sky_fog = (Color){176, 212, 248, 255};
+    if (mode7_tex_ready) {
+        UnloadTexture(mode7_tex);
+        mode7_tex_ready = false;
+        mode7_tex_w = mode7_tex_h = 0;
+    }
+    if (mode7_gpu_floor_tex.id) {
+        UnloadTexture(mode7_gpu_floor_tex);
+        mode7_gpu_floor_tex = (Texture2D){0};
+        mode7_gpu_floor_id = 0;
+        mode7_gpu_floor_oob = 255;
+    }
+    if (mode7_gpu_sky_tex.id) {
+        UnloadTexture(mode7_gpu_sky_tex);
+        mode7_gpu_sky_tex = (Texture2D){0};
+        mode7_gpu_sky_id = 0;
+    }
+    if (mode7_quad_tex.id) {
+        UnloadTexture(mode7_quad_tex);
+        mode7_quad_tex = (Texture2D){0};
+    }
+    if (mode7_gpu_ready && mode7_shader.id) {
+        UnloadShader(mode7_shader);
+        mode7_shader = (Shader){0};
+    }
+    mode7_gpu_ready = false;
+    mode7_gpu_tried = false;
+}
+
+static void mode7_build_mips(void) {
+    if (!mode7_mips[0].px || mode7_mips[0].w <= 0 || mode7_mips[0].h <= 0) return;
+    mode7_mip_count = 1;
+    for (int lvl = 1; lvl < MODE7_MAX_MIPS; lvl++) {
+        const Mode7MipLevel* prev = &mode7_mips[lvl - 1];
+        if (prev->w < 2 || prev->h < 2) break;
+        int nw = prev->w >> 1;
+        int nh = prev->h >> 1;
+        if (nw < 8 || nh < 8) break;
+        Color* dst = (Color*)malloc((size_t)nw * (size_t)nh * sizeof(Color));
+        if (!dst) break;
+        for (int y = 0; y < nh; y++) {
+            const Color* r0 = &prev->px[(y * 2) * prev->w];
+            const Color* r1 = &prev->px[(y * 2 + 1) * prev->w];
+            Color* out = &dst[y * nw];
+            for (int x = 0; x < nw; x++) {
+                int sx = x * 2;
+                Color a = r0[sx], b = r0[sx + 1], c = r1[sx], d = r1[sx + 1];
+                out[x].r = (uint8_t)((a.r + b.r + c.r + d.r + 2) >> 2);
+                out[x].g = (uint8_t)((a.g + b.g + c.g + d.g + 2) >> 2);
+                out[x].b = (uint8_t)((a.b + b.b + c.b + d.b + 2) >> 2);
+                out[x].a = 255;
+            }
+        }
+        mode7_mips[lvl].px = dst;
+        mode7_mips[lvl].w = nw;
+        mode7_mips[lvl].h = nh;
+        mode7_mip_count = lvl + 1;
+    }
+}
+
+static void mode7_analyze_sky_bands(void) {
+    mode7_sky_cut1 = -1;
+    mode7_sky_ocean = -1;
+    if (!mode7_sky_px || mode7_sky_w < 16 || mode7_sky_h < 24) return;
+    /* Find a clean flat sky row (between 25% and 55% height) so clouds/sun
+     * parallax independently without slicing mountain peaks. */
+    int y0 = mode7_sky_h / 4;
+    int y1 = (mode7_sky_h * 55) / 100;
+    for (int y = y0; y <= y1; y++) {
+        const Color* row = &mode7_sky_px[y * mode7_sky_w];
+        Color ref = row[0];
+        bool flat = true;
+        for (int x = 1; x < mode7_sky_w; x++) {
+            int dr = (int)row[x].r - (int)ref.r;
+            int dg = (int)row[x].g - (int)ref.g;
+            int db = (int)row[x].b - (int)ref.b;
+            if (dr < -M7_SKY_FLAT_TOL_8 || dr > M7_SKY_FLAT_TOL_8 ||
+                dg < -M7_SKY_FLAT_TOL_8 || dg > M7_SKY_FLAT_TOL_8 ||
+                db < -M7_SKY_FLAT_TOL_8 || db > M7_SKY_FLAT_TOL_8) {
+                flat = false;
+                break;
+            }
+        }
+        if (flat) {
+            mode7_sky_cut1 = y;
+            break;
+        }
+    }
+    /* Detect a sharp horizon water strip near the bottom (75%..94% height). */
+    int oy0 = (mode7_sky_h * 3) / 4;
+    int oy1 = (mode7_sky_h * 94) / 100;
+    int best_diff = 0;
+    int best_y = -1;
+    for (int y = oy0; y <= oy1; y++) {
+        const Color* prev = &mode7_sky_px[(y - 1) * mode7_sky_w];
+        const Color* curr = &mode7_sky_px[y * mode7_sky_w];
+        int diff = 0;
+        for (int x = 0; x < mode7_sky_w; x += 4) {
+            int dr = (int)curr[x].r - (int)prev[x].r;
+            int dg = (int)curr[x].g - (int)prev[x].g;
+            int db = (int)curr[x].b - (int)prev[x].b;
+            if (dr < 0) dr = -dr;
+            if (dg < 0) dg = -dg;
+            if (db < 0) db = -db;
+            diff += dr + dg + db;
+        }
+        if (diff > best_diff) {
+            best_diff = diff;
+            best_y = y;
+        }
+    }
+    int samples = (mode7_sky_w + 3) / 4;
+    if (best_y > 0 && best_diff > samples * M7_SKY_OCEAN_MIN_DIFF_8) {
+        mode7_sky_ocean = best_y;
+    }
+    /* Compute atmospheric horizon haze tint from the flat sky band above the hills
+     * (or upper-third sky row when no flat band is detected). */
+    {
+        int fog_y = (mode7_sky_cut1 >= 0) ? mode7_sky_cut1 : (mode7_sky_h / 3);
+        const Color* frow = &mode7_sky_px[fog_y * mode7_sky_w];
+        uint32_t sr = 0, sg = 0, sb = 0, cnt = 0;
+        for (int x = 0; x < mode7_sky_w; x += 2) {
+            sr += frow[x].r; sg += frow[x].g; sb += frow[x].b; cnt++;
+        }
+        if (cnt > 0) {
+            mode7_sky_fog.r = (uint8_t)(sr / cnt);
+            mode7_sky_fog.g = (uint8_t)(sg / cnt);
+            mode7_sky_fog.b = (uint8_t)(sb / cnt);
+            mode7_sky_fog.a = 255;
+        }
+    }
 }
 
 static bool mode7_cache_sprite(uint16_t sprite_id, uint16_t* cached_id,
@@ -2191,83 +2502,228 @@ static bool mode7_cache_sprite(uint16_t sprite_id, uint16_t* cached_id,
 }
 
 static void render_mode7_background(uint16_t ground_id) {
-    if (!mode7_cache_sprite(ground_id, &mode7_src_id, &mode7_src_px, &mode7_src_w, &mode7_src_h))
+    uint16_t prev_src_id = mode7_src_id;
+    if (!mode7_cache_sprite(ground_id, &mode7_src_id, &mode7_mips[0].px,
+                            &mode7_src_w, &mode7_src_h))
         return;
-    if (!mode7_tex_ready) {
-        Image blank = GenImageColor(320, 240, (Color){120, 180, 255, 255});
+    if (prev_src_id != mode7_src_id || mode7_mip_count == 0) {
+        Color* base = mode7_mips[0].px;
+        mode7_mips[0].px = NULL;
+        mode7_free_mips();
+        mode7_mips[0].px = base;
+        mode7_mips[0].w = mode7_src_w;
+        mode7_mips[0].h = mode7_src_h;
+        mode7_build_mips();
+    }
+
+    int vw = virtual_width > 0 ? virtual_width : 320;
+    int vh = virtual_height > 0 ? virtual_height : 240;
+    int horizon = (int)m7_clamp_horizon((int32_t)hw_layer_sy[1], vh);
+
+    bool has_sky = false;
+    if (background_layer_ids[1] != 0) {
+        uint16_t prev_sky_id = mode7_sky_id;
+        has_sky = mode7_cache_sprite(background_layer_ids[1], &mode7_sky_id,
+                                     &mode7_sky_px, &mode7_sky_w, &mode7_sky_h);
+        if (has_sky && prev_sky_id != mode7_sky_id) {
+            mode7_analyze_sky_bands();
+        }
+    }
+
+    int32_t clamped_zoom = m7_clamp_zoom((int32_t)hw_affine_sx[0]);
+    float rad = (float)hw_affine_angle[0] * 0.0174532925f;
+    float fx = cosf(rad);
+    float fy = sinf(rad);
+    float proj = (float)M7_PROJ_BASE * (100.0f / (float)clamped_zoom);
+    int sky_scroll = (int)hw_layer_sx[1];
+
+    /* Primary path: GPU GLSL 330 shader (any resolution, zero per-frame upload,
+     * analytic derivative trilinear mipmaps, matching checkerboard & haze). */
+    mode7_init_gpu();
+    if (mode7_gpu_ready) {
+        if (mode7_gpu_floor_id != mode7_src_id || !mode7_gpu_floor_tex.id) {
+            if (mode7_gpu_floor_tex.id) UnloadTexture(mode7_gpu_floor_tex);
+            Image fimg = {mode7_mips[0].px, mode7_src_w, mode7_src_h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+            mode7_gpu_floor_tex = LoadTextureFromImage(fimg);
+            if (mode7_gpu_floor_tex.id) {
+                GenTextureMipmaps(&mode7_gpu_floor_tex);
+                SetTextureFilter(mode7_gpu_floor_tex, TEXTURE_FILTER_TRILINEAR);
+                mode7_gpu_floor_id = mode7_src_id;
+                mode7_gpu_floor_oob = 255;
+            }
+        }
+        if (mode7_gpu_floor_tex.id && mode7_gpu_floor_oob != mode7_opt_oob) {
+            SetTextureWrap(mode7_gpu_floor_tex,
+                           mode7_opt_oob == M7_OOB_WRAP ? TEXTURE_WRAP_REPEAT : TEXTURE_WRAP_CLAMP);
+            mode7_gpu_floor_oob = mode7_opt_oob;
+        }
+        if (has_sky && (mode7_gpu_sky_id != mode7_sky_id || !mode7_gpu_sky_tex.id)) {
+            if (mode7_gpu_sky_tex.id) UnloadTexture(mode7_gpu_sky_tex);
+            Image simg = {mode7_sky_px, mode7_sky_w, mode7_sky_h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+            mode7_gpu_sky_tex = LoadTextureFromImage(simg);
+            if (mode7_gpu_sky_tex.id) {
+                SetTextureFilter(mode7_gpu_sky_tex, TEXTURE_FILTER_POINT);
+                SetTextureWrap(mode7_gpu_sky_tex, TEXTURE_WRAP_CLAMP);
+                mode7_gpu_sky_id = mode7_sky_id;
+            }
+        }
+        if (mode7_gpu_floor_tex.id) {
+            float res[2] = {(float)vw, (float)vh};
+            float fhoriz = (float)horizon;
+            float cam[2] = {(float)hw_affine_px[0], (float)hw_affine_py[0]};
+            float fwd[2] = {fx, fy};
+            float fsize[2] = {(float)mode7_src_w, (float)mode7_src_h};
+            float fscroll = (float)sky_scroll;
+            float ssize[2] = {(float)mode7_sky_w, (float)mode7_sky_h};
+            float sbands[2] = {(float)mode7_sky_cut1, (float)mode7_sky_ocean};
+            int i_hassky = (has_sky && mode7_gpu_sky_tex.id) ? 1 : 0;
+            int i_oob = (int)mode7_opt_oob;
+            float fogp[2] = {(float)mode7_opt_fog_strength * 0.01f, (float)mode7_opt_fog_rows};
+            float fogc[3] = {
+                (float)mode7_sky_fog.r / 255.0f,
+                (float)mode7_sky_fog.g / 255.0f,
+                (float)mode7_sky_fog.b / 255.0f
+            };
+            SetShaderValue(mode7_shader, m7_loc_res, res, SHADER_UNIFORM_VEC2);
+            SetShaderValue(mode7_shader, m7_loc_horizon, &fhoriz, SHADER_UNIFORM_FLOAT);
+            SetShaderValue(mode7_shader, m7_loc_cam, cam, SHADER_UNIFORM_VEC2);
+            SetShaderValue(mode7_shader, m7_loc_fwd, fwd, SHADER_UNIFORM_VEC2);
+            SetShaderValue(mode7_shader, m7_loc_proj, &proj, SHADER_UNIFORM_FLOAT);
+            SetShaderValue(mode7_shader, m7_loc_fsize, fsize, SHADER_UNIFORM_VEC2);
+            SetShaderValue(mode7_shader, m7_loc_sscroll, &fscroll, SHADER_UNIFORM_FLOAT);
+            SetShaderValue(mode7_shader, m7_loc_ssize, ssize, SHADER_UNIFORM_VEC2);
+            SetShaderValue(mode7_shader, m7_loc_sbands, sbands, SHADER_UNIFORM_VEC2);
+            SetShaderValue(mode7_shader, m7_loc_hassky, &i_hassky, SHADER_UNIFORM_INT);
+            SetShaderValue(mode7_shader, m7_loc_oob, &i_oob, SHADER_UNIFORM_INT);
+            SetShaderValue(mode7_shader, m7_loc_fogp, fogp, SHADER_UNIFORM_VEC2);
+            SetShaderValue(mode7_shader, m7_loc_fogc, fogc, SHADER_UNIFORM_VEC3);
+            BeginShaderMode(mode7_shader);
+            SetShaderValueTexture(mode7_shader, m7_loc_ftex, mode7_gpu_floor_tex);
+            if (i_hassky) SetShaderValueTexture(mode7_shader, m7_loc_stex, mode7_gpu_sky_tex);
+            DrawTexturePro(mode7_quad_tex, (Rectangle){0, 0, 1, 1},
+                           (Rectangle){0, 0, (float)vw, (float)vh},
+                           (Vector2){0, 0}, 0.0f, WHITE);
+            EndShaderMode();
+            return;
+        }
+    }
+
+    /* Fallback path: CPU fixed-point 16.16 mipmapped rasterizer. */
+    if (vw > MODE7_MAX_W) vw = MODE7_MAX_W;
+    if (vh > MODE7_MAX_H) vh = MODE7_MAX_H;
+    horizon = (int)m7_clamp_horizon((int32_t)hw_layer_sy[1], vh);
+
+    if (!mode7_tex_ready || mode7_tex_w != vw || mode7_tex_h != vh) {
+        if (mode7_tex_ready) UnloadTexture(mode7_tex);
+        Image blank = GenImageColor(vw, vh, (Color){120, 180, 255, 255});
         mode7_tex = LoadTextureFromImage(blank);
         UnloadImage(blank);
         SetTextureFilter(mode7_tex, TEXTURE_FILTER_POINT);
         mode7_tex_ready = (mode7_tex.id != 0);
+        mode7_tex_w = vw;
+        mode7_tex_h = vh;
         if (!mode7_tex_ready) return;
     }
 
-    int horizon = hw_layer_sy[1] > 0 ? (int)hw_layer_sy[1] : 84;
-    if (horizon < 16) horizon = 16;
-    if (horizon > 180) horizon = 180;
-
-    bool has_sky = false;
-    if (background_layer_ids[1] != 0) {
-        has_sky = mode7_cache_sprite(background_layer_ids[1], &mode7_sky_id,
-                                     &mode7_sky_px, &mode7_sky_w, &mode7_sky_h);
-    }
-
-    /* Sky / distant hills above the horizon */
-    int sky_scroll = (int)hw_layer_sx[1];
+    /* Multi-band seam-free parallax skyline above the horizon */
     if (has_sky && mode7_sky_w > 0 && mode7_sky_h > 0) {
         for (int sy = 0; sy < horizon; sy++) {
             int row_y = sy * mode7_sky_h / horizon;
             if (row_y >= mode7_sky_h) row_y = mode7_sky_h - 1;
+            int band_scroll;
+            if (mode7_sky_ocean >= 0 && row_y >= mode7_sky_ocean) {
+                band_scroll = sky_scroll;           /* ocean shimmer horizon (1x) */
+            } else if (mode7_sky_cut1 >= 0) {
+                band_scroll = (row_y < mode7_sky_cut1)
+                    ? (sky_scroll >> 3)             /* sky, clouds & sun (0.125x) */
+                    : (sky_scroll >> 2);            /* mountains & hills (0.25x)  */
+            } else {
+                band_scroll = sky_scroll >> 1;      /* unified silhouette (0.5x)  */
+            }
             const Color* srow = &mode7_sky_px[row_y * mode7_sky_w];
-            Color* drow = &mode7_fb[sy * 320];
-            for (int sx = 0; sx < 320; sx++) {
-                int tx = (sx + sky_scroll) % mode7_sky_w;
-                if (tx < 0) tx += mode7_sky_w;
+            Color* drow = &mode7_fb[sy * vw];
+            int tx = band_scroll % mode7_sky_w;
+            if (tx < 0) tx += mode7_sky_w;
+            for (int sx = 0; sx < vw; sx++) {
                 drow[sx] = srow[tx];
+                if (++tx >= mode7_sky_w) tx = 0;
             }
         }
     } else {
         for (int sy = 0; sy < horizon; sy++) {
             uint8_t t = (uint8_t)(sy * 60 / horizon);
             Color sky_c = {(uint8_t)(128 + t / 2), (uint8_t)(184 + t / 3), 255, 255};
-            Color* drow = &mode7_fb[sy * 320];
-            for (int sx = 0; sx < 320; sx++) drow[sx] = sky_c;
+            Color* drow = &mode7_fb[sy * vw];
+            for (int sx = 0; sx < vw; sx++) drow[sx] = sky_c;
         }
     }
 
-    /* SNES Mode 7 perspective ground plane below the horizon */
+    /* Fixed-point 16.16 mipmapped Mode 7 perspective floor */
     float cam_x = (float)hw_affine_px[0];
     float cam_y = (float)hw_affine_py[0];
-    float rad = (float)hw_affine_angle[0] * 0.0174532925f;
-    float fx = cosf(rad);
-    float fy = sinf(rad);
     float rx = -fy;
     float ry = fx;
-    float scale_pct = hw_affine_sx[0] != 0 ? (float)hw_affine_sx[0] : 100.0f;
-    float proj = 4200.0f * (100.0f / scale_pct);
+    float half_w = (float)vw * 0.5f;
+    float inv_half_w = 1.0f / half_w;
+    float prev_dist = 0.0f;
 
-    const Color grass_a = {26, 142, 48, 255};
-    const Color grass_b = {38, 168, 60, 255};
+    const Color grass_a = {M7_GRASS_A_R, M7_GRASS_A_G, M7_GRASS_A_B, 255};
+    const Color grass_b = {M7_GRASS_B_R, M7_GRASS_B_G, M7_GRASS_B_B, 255};
 
-    for (int sy = horizon; sy < 240; sy++) {
-        float dz = (float)(sy - horizon + 1);
+    for (int sy = horizon; sy < vh; sy++) {
+        int dz_i = sy - horizon + 1;
+        float dz = (float)dz_i;
         float dist = proj / dz;
-        float step_x = rx * (dist / 160.0f);
-        float step_y = ry * (dist / 160.0f);
-        float wx = cam_x + fx * dist - step_x * 160.0f;
-        float wy = cam_y + fy * dist - step_y * 160.0f;
-        Color* drow = &mode7_fb[sy * 320];
-        for (int sx = 0; sx < 320; sx++) {
-            int ix = (int)floorf(wx);
-            int iy = (int)floorf(wy);
-            if (ix >= 0 && ix < mode7_src_w && iy >= 0 && iy < mode7_src_h) {
-                drow[sx] = mode7_src_px[iy * mode7_src_w + ix];
+        float step = dist * inv_half_w;
+        float step_v = (prev_dist > dist) ? (prev_dist - dist) : dist;
+        prev_dist = dist;
+        int32_t step_h_q16 = (int32_t)(step * 65536.0f);
+        int32_t step_v_q16 = (step_v < 32767.0f) ? (int32_t)(step_v * 65536.0f) : 0x7FFFFFFF;
+        int lvl = m7_select_mip_aniso(step_h_q16, step_v_q16, mode7_mip_count);
+        const Mode7MipLevel* m = &mode7_mips[lvl];
+        const Color* mip_px = m->px;
+        int mw = m->w;
+        int mh = m->h;
+        float inv_scale = 1.0f / (float)(1 << lvl);
+
+        float step_x = rx * step;
+        float step_y = ry * step;
+        float wx0 = cam_x + fx * dist - step_x * half_w;
+        float wy0 = cam_y + fy * dist - step_y * half_w;
+
+        int64_t wx_fp = (int64_t)(wx0 * inv_scale * 65536.0f);
+        int64_t wy_fp = (int64_t)(wy0 * inv_scale * 65536.0f);
+        int64_t dx_fp = (int64_t)(step_x * inv_scale * 65536.0f);
+        int64_t dy_fp = (int64_t)(step_y * inv_scale * 65536.0f);
+        int chk_shift = (lvl < 4) ? (4 - lvl) : 0;
+        uint8_t fog_a = m7_fog_alpha_q8(dz_i, (int32_t)mode7_opt_fog_rows,
+                                        (int32_t)mode7_opt_fog_strength);
+        unsigned inv_fog = 255u - (unsigned)fog_a;
+
+        Color* drow = &mode7_fb[sy * vw];
+        for (int sx = 0; sx < vw; sx++) {
+            int ix = (int)(wx_fp >> 16);
+            int iy = (int)(wy_fp >> 16);
+            Color c;
+            if (mode7_opt_oob == M7_OOB_WRAP) {
+                ix %= mw; if (ix < 0) ix += mw;
+                iy %= mh; if (iy < 0) iy += mh;
+                c = mip_px[iy * mw + ix];
+            } else if ((unsigned)ix < (unsigned)mw && (unsigned)iy < (unsigned)mh) {
+                c = mip_px[iy * mw + ix];
+            } else if (mode7_opt_oob == M7_OOB_COLOR) {
+                c = grass_a;
             } else {
-                int ck = (((ix >> 4) + (iy >> 4)) & 1);
-                drow[sx] = ck ? grass_a : grass_b;
+                c = m7_checker_is_b(ix, iy, chk_shift) ? grass_b : grass_a;
             }
-            wx += step_x;
-            wy += step_y;
+            if (fog_a > 0u) {
+                c.r = (uint8_t)(((unsigned)c.r * inv_fog + (unsigned)mode7_sky_fog.r * (unsigned)fog_a) >> 8);
+                c.g = (uint8_t)(((unsigned)c.g * inv_fog + (unsigned)mode7_sky_fog.g * (unsigned)fog_a) >> 8);
+                c.b = (uint8_t)(((unsigned)c.b * inv_fog + (unsigned)mode7_sky_fog.b * (unsigned)fog_a) >> 8);
+            }
+            drow[sx] = c;
+            wx_fp += dx_fp;
+            wy_fp += dy_fp;
         }
     }
 
@@ -2456,9 +2912,14 @@ void hal_draw_sprite(uint16_t sprite_id, int16_t x, int16_t y, uint8_t flip) {
 void hal_draw_text(const char* text, int16_t x, int16_t y, uint8_t color_id) {
     flush_instances();
     Color color = get_retro_color(color_id ? color_id : hal_text_color);
+    Color shadow = {10, 14, 28, 220};
     if (active_font_id < HAL_MAX_TEXTURES && font_table[active_font_id].loaded) {
+        if (hw_video_mode == 7)
+            DrawTextEx(font_table[active_font_id].font, text, (Vector2){(float)(x + 1), (float)(y + 1)}, 10.0f, 1.0f, shadow);
         DrawTextEx(font_table[active_font_id].font, text, (Vector2){(float)x, (float)y}, 10.0f, 1.0f, color);
     } else {
+        if (hw_video_mode == 7)
+            DrawText(text, x + 1, y + 1, 10, shadow);
         DrawText(text, x, y, 10, color);
     }
 }
@@ -2476,6 +2937,38 @@ void hal_set_layer_affine(uint8_t layer, int16_t scale_x, int16_t scale_y,
         hw_affine_px[layer] = pivot_x;
         hw_affine_py[layer] = pivot_y;
     }
+}
+int16_t hal_mode7_horizon(void) {
+    int32_t vh = virtual_height > 0 ? virtual_height : 240;
+    return (int16_t)m7_clamp_horizon((int32_t)hw_layer_sy[1], vh);
+}
+void hal_mode7_project(int16_t wx, int16_t wy, int16_t* sx, int16_t* sy,
+                       int16_t* depth, int16_t* vis) {
+    int32_t vw = virtual_width > 0 ? virtual_width : 320;
+    int32_t vh = virtual_height > 0 ? virtual_height : 240;
+    int32_t osx = 0, osy = 0, odepth = 0, ovis = 0;
+    m7_project_point((int32_t)hw_affine_px[0], (int32_t)hw_affine_py[0],
+                     (int32_t)hw_affine_angle[0], (int32_t)hw_affine_sx[0],
+                     (int32_t)hw_layer_sy[1], vw, vh,
+                     (int32_t)wx, (int32_t)wy,
+                     &osx, &osy, &odepth, &ovis);
+    if (sx) *sx = (int16_t)osx;
+    if (sy) *sy = (int16_t)osy;
+    if (depth) *depth = (int16_t)(odepth > 32767 ? 32767 : (odepth < -32768 ? -32768 : odepth));
+    if (vis) *vis = (int16_t)ovis;
+}
+int16_t hal_mode7_unproject(int16_t sx, int16_t sy, int16_t* wx, int16_t* wy) {
+    int32_t vw = virtual_width > 0 ? virtual_width : 320;
+    int32_t vh = virtual_height > 0 ? virtual_height : 240;
+    int32_t owx = 0, owy = 0;
+    int ok = m7_unproject_point((int32_t)hw_affine_px[0], (int32_t)hw_affine_py[0],
+                                (int32_t)hw_affine_angle[0], (int32_t)hw_affine_sx[0],
+                                (int32_t)hw_layer_sy[1], vw, vh,
+                                (int32_t)sx, (int32_t)sy,
+                                &owx, &owy);
+    if (wx) *wx = (int16_t)(owx > 32767 ? 32767 : (owx < -32768 ? -32768 : owx));
+    if (wy) *wy = (int16_t)(owy > 32767 ? 32767 : (owy < -32768 ? -32768 : owy));
+    return (int16_t)ok;
 }
 static RcState rc_state;
 static Texture2D rc_tex;

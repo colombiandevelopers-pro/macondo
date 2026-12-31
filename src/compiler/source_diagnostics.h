@@ -134,7 +134,10 @@ static const SyntaxBuiltin syntax_builtins[] = {
     {"set_video_mode",1,1},{"set_layer_scroll",3,3},{"set_layer_affine",6,6},
     {"set_hdma_effect",3,3},{"draw_sprite_ex",8,8},{"set_blend",2,2},
     {"set_mosaic",1,1},{"set_window",4,4},{"set_reverb",1,1},{"set_audio_pan",2,2},
-    {"platform_physics",1,1}
+    {"platform_physics",1,1},
+    {"set_mode7_options",3,3},{"mode7_horizon",1,1},
+    {"mode7_project",6,6},{"mode7_unproject",4,4},
+    {"frame_delta",1,1},{"mode7_subpx",2,2}
 };
 static bool syntax_builtin_name(const char* name, size_t length) {
     size_t i;

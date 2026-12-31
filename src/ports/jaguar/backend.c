@@ -146,6 +146,9 @@ static bool blitter_width(unsigned width, uint32_t* flags) {
     *flags=((exponent<<2)|(mantissa-4))<<9;
     return true;
 }
+void console_video_begin_noclear(void) {
+    drawing = visible ^ 1u;
+}
 void console_video_begin(void) {
     drawing = visible ^ 1u;
     blitter_wait();

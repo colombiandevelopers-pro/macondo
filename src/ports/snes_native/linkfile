@@ -12,6 +12,7 @@ src/audio_assets.obj
 src/background_assets.obj
 src/core.obj
 src/level_assets.obj
+src/m7_fast.obj
 src/spc_ipl.obj
 src/sprite_assets.obj
 d:\proyectos\macondo\macondo\.toolchain\pvsneslib\pvsneslib\pvsneslib\lib\LoROM_FastROM/crt0_snes.obj

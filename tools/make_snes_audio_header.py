@@ -15,6 +15,7 @@ SOUND_ASSET_TYPE = 2
 MUSIC_ASSET_TYPE = 6
 MAX_AUDIO_ASSETS = 16
 TARGET_SAMPLE_RATE = 8000
+MAX_LOROM_BANK_BYTES = 32760  # 3640 BRR blocks; safely fits a 32 KiB LoROM bank
 
 
 def prepare_wav(source_path: Path, destination: Path):
@@ -139,29 +140,46 @@ def main():
         "#include <stdint.h>",
         "",
         "#define MACONDO_SNES_AUDIO_REGION_BLOCKS " + str(region_blocks) + "u",
-        "typedef struct { uint16_t id; uint16_t length; uint8_t type; uint8_t pitch; const uint8_t* data; } MacondoSnesAudioInfo;",
+        "typedef struct { uint16_t id; uint16_t length; uint8_t type; uint8_t pitch; const uint8_t* data; uint16_t part_len; const uint8_t* data2; } MacondoSnesAudioInfo;",
         "",
     ]
     data_lines = []
+    asm_lines = ["; Auto-generated SNES BRR audio sections (split per LoROM 32 KiB bank).", ""]
+    chunks = []
     for index, (_asset_id, _kind, _pitch, _name, data) in enumerate(arrays):
         symbol = f"macondo_snes_audio_{index}"
         lines.append(f"extern const uint8_t {symbol}[{len(data)}];")
-        data_lines.append(f"const uint8_t {symbol}[{len(data)}] = {{")
-        for offset in range(0, len(data), 16):
-            data_lines.append("    " + ", ".join(f"0x{value:02X}" for value in data[offset:offset + 16]) + ",")
-        data_lines.extend(["};", ""])
+        part1 = data[:MAX_LOROM_BANK_BYTES]
+        part2 = data[MAX_LOROM_BANK_BYTES:]
+        sym2 = f"{symbol}_p2" if part2 else "0"
+        if part2:
+            data_lines.append(f"extern const uint8_t {sym2}[{len(part2)}];")
+        chunks.append((symbol, len(part1), sym2))
+        parts = [(symbol, part1)] + ([(sym2, part2)] if part2 else [])
+        for part_sym, part_bytes in parts:
+            asm_lines.append(f'.SECTION ".rodata.{part_sym}" SUPERFREE')
+            asm_lines.append(f"{part_sym}:")
+            for offset in range(0, len(part_bytes), 16):
+                asm_lines.append("    .db " + ",".join(f"${value:02x}" for value in part_bytes[offset:offset + 16]))
+            asm_lines.append(".ENDS")
+            asm_lines.append("")
+    if any(part2_sym != "0" for _, _, part2_sym in chunks):
+        data_lines.append("")
     lines.extend(["", f"extern const MacondoSnesAudioInfo macondo_snes_audio[{max(1, len(arrays))}];"])
     data_lines.append(f"const MacondoSnesAudioInfo macondo_snes_audio[{max(1, len(arrays))}] = {{")
     if not arrays:
-        data_lines.append('    {0,0,0,0,0},')
+        data_lines.append('    {0, 0, 0, 0, 0, 0, 0},')
     for index, (asset_id, kind, pitch, _name, data) in enumerate(arrays):
-        data_lines.append(f"    {{{asset_id}, {len(data)}, {kind}, {pitch}, macondo_snes_audio_{index}}},")
+        symbol, part1_len, sym2 = chunks[index]
+        data_lines.append(f"    {{{asset_id}, {len(data)}, {kind}, {pitch}, {symbol}, {part1_len}, {sym2}}},")
     data_lines.extend(["};", ""])
     lines.extend([f"#define MACONDO_SNES_AUDIO_COUNT {len(arrays)}", ""])
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text("\n".join(lines), encoding="ascii")
     data_path = args.output.with_name("game_snes_audio_data.inc")
     data_path.write_text("\n".join(data_lines), encoding="ascii")
+    asm_path = args.output.with_name("game_snes_audio_data.asm")
+    asm_path.write_text("\n".join(asm_lines), encoding="ascii")
 
 
 if __name__ == "__main__":

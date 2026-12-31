@@ -18,7 +18,9 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef MACONDO_NATIVE_PIPPIN
 #include <math.h>
+#endif
 
 #define RC_W          320
 #define RC_H          196
@@ -185,6 +187,39 @@ static void rc_init(RcState* rc) {
     int i;
     if (rc->initialized) return;
     memset(rc, 0, sizeof(*rc));
+#ifdef MACONDO_NATIVE_PIPPIN
+    /* Quarter-wave sine table in 16.16 fixed-point (avoids libm in freestanding builds). */
+    static const uint16_t sin_q[91] = {
+        0, 1144, 2287, 3430, 4572, 5712, 6850, 7987, 9121, 10252,
+        11380, 12505, 13626, 14742, 15855, 16962, 18064, 19161, 20252, 21336,
+        22415, 23486, 24550, 25607, 26656, 27697, 28729, 29753, 30767, 31772,
+        32768, 33754, 34729, 35693, 36647, 37590, 38521, 39441, 40348, 41243,
+        42126, 42995, 43852, 44695, 45525, 46341, 47143, 47930, 48703, 49461,
+        50203, 50931, 51643, 52339, 53020, 53684, 54332, 54963, 55578, 56175,
+        56756, 57319, 57865, 58393, 58903, 59396, 59870, 60326, 60764, 61183,
+        61584, 61966, 62328, 62672, 62997, 63303, 63589, 63856, 64104, 64332,
+        64540, 64729, 64898, 65048, 65177, 65287, 65376, 65446, 65496, 65526,
+        65535
+    };
+    for (i = 0; i < 360; i++) {
+        int s, c;
+        if (i <= 90)       { s =  sin_q[i];        c =  sin_q[90 - i]; }
+        else if (i <= 180) { s =  sin_q[180 - i];  c = -sin_q[i - 90]; }
+        else if (i <= 270) { s = -sin_q[i - 180];  c = -sin_q[270 - i]; }
+        else               { s = -sin_q[360 - i];  c =  sin_q[i - 270]; }
+        rc->sin_lut[i] = (int32_t)(i == 90 ? RC_FP_ONE : (i == 270 ? -RC_FP_ONE : s));
+        rc->cos_lut[i] = (int32_t)(i == 0 ? RC_FP_ONE : (i == 180 ? -RC_FP_ONE : c));
+    }
+    /* Smooth distance depth-cueing LUT (integer equivalent of 1/(1+0.16*d+0.018*d^2)). */
+    for (i = 0; i < 64; i++) {
+        uint32_t num = 256u * 1000u;
+        uint32_t den = 1000u + (uint32_t)(i * 40) + (uint32_t)((i * i * 9) / 8);
+        int s = (int)((num + den / 2u) / den);
+        if (s > 256) s = 256;
+        if (s < 28) s = 28;
+        rc->shade_lut[i] = (uint16_t)s;
+    }
+#else
     for (i = 0; i < 360; i++) {
         double rad = (double)i * 3.14159265358979323846 / 180.0;
         rc->cos_lut[i] = (int32_t)llround(cos(rad) * (double)RC_FP_ONE);
@@ -199,6 +234,7 @@ static void rc_init(RcState* rc) {
         if (s < 28) s = 28;
         rc->shade_lut[i] = (uint16_t)s;
     }
+#endif
     rc_gen_floor_ceil(rc);
     rc->initialized = 1;
 }

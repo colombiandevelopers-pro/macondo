@@ -1,0 +1,328 @@
+// Entity 3: Invisible Director driving parallax/FX/sub-pool/sector flow.
+// Entity 4: Sine-wave aerial Drone.
+// Entity 5: BossEye weak point over the BG-baked giant boss in Sector 2.
+
+ENTITY Director {
+    ON_CREATE {
+        graph = 0;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        frame_tick = frame_tick + 1;
+
+        // --- Title / Game Over / Clear screens (run EVERY frame!) ---------
+        if (game_state == 0) {
+            #if MACONDO_HAS_HDMA_EFFECTS && SD_PARALLAX_RASTER
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if SD_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            draw_text(SD_TITLE_TEXT, SD_TITLE_X, SD_TITLE_Y);
+            draw_text("HI", MACO_UI_CENTER_X - 3 * MACO_UI_CHAR_W, SD_HI_Y);
+            draw_var(high_score, MACO_UI_CENTER_X + MACO_UI_CHAR_W, SD_HI_Y);
+            draw_text(SD_START_TEXT, SD_START_X, SD_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                call(sd_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                call(sd_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_B)) {
+                call(sd_start_game);
+                return;
+            }
+            return;
+        }
+
+        if (game_state == 2) {
+            #if MACONDO_HAS_HDMA_EFFECTS && SD_PARALLAX_RASTER
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if SD_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            draw_text(SD_OVER_TEXT, SD_OVER_X, SD_TITLE_Y);
+            draw_text("S", MACO_UI_CENTER_X - 3 * MACO_UI_CHAR_W, SD_HI_Y);
+            draw_var(score, MACO_UI_CENTER_X + MACO_UI_CHAR_W, SD_HI_Y);
+            draw_text(SD_START_TEXT, SD_START_X, SD_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                #if SD_USE_SAVE
+                    save_var(high_score);
+                #endif
+                call(sd_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                #if SD_USE_SAVE
+                    save_var(high_score);
+                #endif
+                call(sd_start_game);
+                return;
+            }
+            return;
+        }
+
+        if (game_state == 3) {
+            #if MACONDO_HAS_HDMA_EFFECTS && SD_PARALLAX_RASTER
+                set_hdma_effect(FX_NONE, 0, 0);
+            #endif
+            #if SD_USE_BLEND
+                set_blend(BLEND_NONE, 0);
+            #endif
+            draw_text("CLEAR", SD_OVER_X, SD_TITLE_Y);
+            draw_var(score, MACO_UI_CENTER_X, SD_HI_Y);
+            draw_text(SD_START_TEXT, SD_START_X, SD_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                call(sd_start_game);
+                return;
+            }
+            if (key_pressed(BUTTON_A)) {
+                call(sd_start_game);
+                return;
+            }
+            return;
+        }
+
+        // --- Active gameplay HUD on row 1 (y=8..15): safe inside top 16 px
+        // hardware split AND clear of NES/CRT top overscan! ---------------
+        draw_text("S", SD_SCORE_LBL_X, MACO_UI_ROW1);
+        draw_var(score, SD_SCORE_VAL_X, MACO_UI_ROW1);
+        draw_text("H", SD_HP_LBL_X, MACO_UI_ROW1);
+        draw_var(player_hp, SD_HP_VAL_X, MACO_UI_ROW1);
+        #if SD_SHOW_SECTOR
+            draw_text("L", SD_SEC_LBL_X, MACO_UI_ROW1);
+            draw_var(sector, SD_SEC_VAL_X, MACO_UI_ROW1);
+        #endif
+        #if !SD_MICRO_BUILD
+        free_entities(free_slots);
+        #endif
+
+        // Track camera X identically to maco_core.c for world->screen effects
+        cam_x = player_x - (MACO_UI_W / 2);
+        if (cam_x < 0) {
+            cam_x = 0;
+        }
+        if (cam_x > 640 - MACO_UI_W) {
+            cam_x = 640 - MACO_UI_W;
+        }
+
+        // --- Hardware parallax & raster effects (auto-selected by #if) ----
+        #if SD_PARALLAX_RASTER
+            if (sector == 2) {
+                set_hdma_effect(FX_RASTER_WAVE, 3, 2);
+            } else {
+                set_hdma_effect(FX_SPLIT_SCROLL, 56, cam_x / 3);
+            }
+        #elif SD_PARALLAX_DUAL
+            set_layer_scroll(1, cam_x / 2, 0);
+        #endif
+
+        // --- Storm visor spotlight window on GB/GBC/MegaDuck/NGPC/WSwan ---
+        #if SD_USE_WINDOW
+            if (sector == 2) {
+                win_x = player_x - cam_x;
+                win_l = clamp(win_x - 44, 0, MACO_UI_W);
+                win_r = clamp(win_x + 44, 0, MACO_UI_W);
+                set_window(win_l, 16, win_r, MACO_UI_H - 8);
+            } else {
+                set_window(0, 0, 0, 0);
+            }
+        #endif
+
+        // --- NES PPUMASK emphasis / desktop tint in storm sector ----------
+        #if SD_USE_BLEND
+            set_blend(BLEND_NONE, 0);
+            if (sector == 2) {
+                set_blend(BLEND_SUB, 96);
+            }
+            if (invuln > 34) {
+                set_blend(BLEND_ADD, 128);
+            }
+        #endif
+
+        // --- Advance & draw lightweight projectile/particle sub-pools -----
+        call(sd_update_player_bullets);
+        call(sd_update_enemy_bullets);
+        call(sd_update_sparks);
+
+        // --- Sector transition (Dawn Canyon -> Solar Core Boss Tunnel) ----
+        if (level_dirty == 1) {
+            level_dirty = 0;
+            fade_out(10);
+            clear_scene();
+            set_tilemap(MAP_SECTOR_2);
+            #if SD_PARALLAX_BITMAP
+                draw_background(SPR_SKY_FAR, 2);
+                draw_background(SPR_SKY_MID, 1);
+            #endif
+            spawn(Player, 40, 192);
+            spawn(Rover, 260, 200);
+            spawn(SolarCore, 150, 150);
+            spawn(Drone, 320, 112);
+            spawn(BossEye, 540, 124);
+            #if SD_EXTRA_ROVERS >= 1
+                spawn(Rover, 400, 200);
+            #endif
+            #if SD_EXTRA_CORES >= 1
+                spawn(SolarCore, 290, 136);
+            #endif
+            fade_in(10);
+            return;
+        }
+
+        if (boss_defeated == 1) {
+            boss_defeated = 0;
+            score = score + 500;
+            if (score > high_score) {
+                high_score = score;
+            }
+            sector = 1;
+            #if !SD_MICRO_BUILD
+            loop_count = loop_count + 1;
+            #endif
+            #if SD_USE_SAVE
+                save_var(high_score);
+            #endif
+            game_state = 3;
+        }
+    }
+}
+
+ENTITY Drone {
+    ON_CREATE {
+        graph = SPR_DRONE_1;
+        v0 = y;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        v1 = v1 + 6;
+        #if SD_USE_SIN
+            y = v0 + (sin(v1) / 48);
+        #else
+            if (v1 > 180) {
+                v1 = 0;
+            }
+            if (v1 < 90) {
+                y = v0 + 6;
+            } else {
+                y = v0 - 6;
+            }
+        #endif
+        x = x - 1;
+        if (x < 24) {
+            x = 580;
+        }
+        if ((frame_tick % 10) < 5) {
+            graph = SPR_DRONE_1;
+        } else {
+            graph = SPR_DRONE_2;
+        }
+
+        // Fire aimed-horizontal orb periodically into sub-pool
+        if ((frame_tick % 90) == 10) {
+            if (x > cam_x) {
+                if (x < cam_x + MACO_UI_W) {
+                    f_arg0 = x - 8;
+                    f_arg1 = y;
+                    call(sd_spawn_enemy_bullet);
+                }
+            }
+        }
+
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 150;
+        call(sd_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            hit_flag = 0;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(sd_spawn_spark);
+            play_sound(SFX_HIT);
+            x = 560;
+            return;
+        }
+
+        if (collision(Player)) {
+            if (invuln == 0) {
+                player_hp = player_hp - 1;
+                invuln = 45;
+                f_arg0 = player_x;
+                f_arg1 = player_y;
+                call(sd_spawn_spark);
+                play_sound(SFX_HIT);
+                if (player_hp <= 0) {
+                    game_state = 2;
+                }
+            }
+        }
+    }
+}
+
+ENTITY BossEye {
+    ON_CREATE {
+        graph = SPR_CORE_1;
+        v0 = y;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if (sector != 2) {
+            return;
+        }
+        // Bob slightly over the BG-baked giant boss torso (torso costs 0 sprites!)
+        v1 = v1 + 4;
+        #if SD_USE_SIN
+            y = v0 + (sin(v1) / 96);
+        #else
+            if (v1 > 120) {
+                v1 = 0;
+            }
+            if (v1 < 60) {
+                y = v0 + 4;
+            } else {
+                y = v0 - 4;
+            }
+        #endif
+        if ((frame_tick % 12) < 6) {
+            graph = SPR_CORE_1;
+        } else {
+            graph = SPR_DRONE_2;
+        }
+
+        if ((frame_tick % 56) == 0) {
+            f_arg0 = x - 10;
+            f_arg1 = y;
+            call(sd_spawn_enemy_bullet);
+        }
+
+        f_arg0 = x;
+        f_arg1 = y;
+        f_arg2 = 120;
+        call(sd_check_bullet_hit_xy);
+        if (hit_flag == 1) {
+            hit_flag = 0;
+            boss_hp = boss_hp - 1;
+            f_arg0 = x;
+            f_arg1 = y;
+            call(sd_spawn_spark);
+            play_sound(SFX_HIT);
+            if (boss_hp <= 0) {
+                boss_defeated = 1;
+                destroy();
+            }
+        }
+    }
+}

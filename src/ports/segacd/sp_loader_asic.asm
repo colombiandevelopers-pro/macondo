@@ -112,13 +112,13 @@ sp_wait_wram:
 
   ; Program Mega-CD ASIC Gate Array registers (0xFF8058..0xFF8066)
   movea.l #0xFF8058, a0
-  move.w #0x0001, (a0)       ; 0xFF8058: 16x16 stamps, 256x256 map, repeat ON
+  move.w #0x0000, (a0)       ; 0xFF8058: 16x16 stamps, 256x256 map, repeat OFF (outside = Stamp 0 grass)
   move.w #0x2080, (2,a0)     ; 0xFF805A: Stamp map base (0x08200 >> 2)
-  move.w #16, (4,a0)         ; 0xFF805C: Image buffer VCell size - 1 (17 - 1)
+  move.w #__ASIC_VCELL__, (4,a0)  ; 0xFF805C: Image buffer VCell size - 1
   move.w #0x2100, (6,a0)     ; 0xFF805E: Image buffer start (0x08400 >> 2)
   move.w #0, (8,a0)          ; 0xFF8060: Image buffer offset (0)
-  move.w #320, (10,a0)       ; 0xFF8062: Horizontal dots (320)
-  move.w #136, (12,a0)       ; 0xFF8064: Vertical dots (136)
+  move.w #__ASIC_HDOT__, (10,a0)  ; 0xFF8062: Horizontal dots
+  move.w #__ASIC_VDOT__, (12,a0)  ; 0xFF8064: Vertical dots
   move.w #0x3680, (14,a0)    ; 0xFF8066: Trace vector base (0x0DA00 >> 2) -> START!
 
 sp_wait_asic:

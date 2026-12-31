@@ -14,6 +14,30 @@
 // On exit slot = 1 when the point is visible, with sx, sy, sc and depth set.
 // ---------------------------------------------------------------------------
 FUNCTION project_point() {
+#if MACONDO_HAS_MODE7_API && MACONDO_DESKTOP
+    // Exact engine projection matching the Mode 7 floor plane at any resolution.
+    mode7_project(px, py, sx, sy, depth, slot);
+    if (slot == 0) {
+        return;
+    }
+    if (depth < DEPTH_NEAR) {
+        slot = 0;
+        return;
+    }
+    if (depth > DEPTH_FAR) {
+        slot = 0;
+        return;
+    }
+    // A 16 px sprite covers 20 floor texels: scale% = 20000 / depth.
+    sc = 20000 / depth;
+    if (sc > 450) {
+        sc = 450;
+    }
+    if (sc < 12) {
+        sc = 12;
+    }
+    return;
+#else
     slot = 0;
     dx = px - cam_x;
     dy = py - cam_y;
@@ -63,6 +87,7 @@ FUNCTION project_point() {
         sc = 12;
     }
     slot = 1;
+#endif
 }
 
 // ---------------------------------------------------------------------------

@@ -82,7 +82,7 @@
 // the default 320x240 virtual SNES grid to that compact 256x224 viewport so
 // text, menu, HUD, spinner and board share one coordinate system.
 // ---------------------------------------------------------------------------
-#if MACONDO_SNES
+#if MACONDO_SNES || MACONDO_LOOPY
 #define MACO_UI_W 256
 #define MACO_UI_H 224
 #define MACO_UI_CHAR_W 8
@@ -200,7 +200,15 @@
 
 // BPX/BPY are the screen-pixel centre of the first square (col 0, row 0) for
 // draw_sprite coordinates; BDX/BDY are the per-square steps.
-#if MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
+#if MACONDO_LOOPY
+// board_map_snes.json places the 8x8 board at tile (4,3) -> pixel (64,48);
+// after MACO_CAM_Y=16 the visible origin is (64,32), so square (0,0) center
+// is (72,40).
+#define BPX 72
+#define BPY 40
+#define BDX 16
+#define BDY 16
+#elif MACONDO_C64 || MACONDO_C128 || MACONDO_MEGA65
 #define BPX 101
 #define BPY 63
 #define BDX 16

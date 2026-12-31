@@ -48,6 +48,18 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
                         if (!(pattern & (0x10u >> col))) continue;
                         px = ox + (int)col;
                         if (px < 0 || px >= out_width) continue;
+                        if (px + 1 < out_width && py + 1 < out_height) {
+                            int sy = py + 1;
+                            int sx = px + 1;
+                            canvas.pixels[(uint32_t)(sy + sy / 4) * canvas.stride +
+                                          (uint32_t)(sx + sx / 4)] = 0x8000u;
+                        }
+                    }
+                    for (unsigned col = 0; col < 5; col++) {
+                        int px;
+                        if (!(pattern & (0x10u >> col))) continue;
+                        px = ox + (int)col;
+                        if (px < 0 || px >= out_width) continue;
                         canvas.pixels[(uint32_t)(py + py / 4) * canvas.stride +
                                       (uint32_t)(px + px / 4)] = white;
                     }
@@ -58,6 +70,10 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
         return;
     }
 #endif
+    /* Crisp 1px opaque black shadow behind white glyph for readability over bright skies. */
+    uint16_t shadow = (canvas.format == CONSOLE_BGR555) ? 0x8000u
+                    : (canvas.format == CONSOLE_RGBA5551) ? 0x0001u
+                    : 0x0000u;
     while (*s && x < (int16_t)canvas.width) {
         const unsigned char* glyph = console_font[(unsigned char)*s++ & 127];
         int start = x < 0 ? -x : 0;
@@ -68,6 +84,14 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
                 uint16_t* dst;
                 if (!bits || py < 0 || py >= (int16_t)canvas.height) continue;
                 dst = canvas.pixels + (uint32_t)py * canvas.stride + x + start;
+                if (py + 1 < (int16_t)canvas.height) {
+                    uint16_t* sd = canvas.pixels + (uint32_t)(py + 1) * canvas.stride + x + start;
+                    for (int bit = start; bit < 8; bit++) {
+                        int16_t px = (int16_t)(x + bit + 1);
+                        if (px < 0 || px >= (int16_t)canvas.width) continue;
+                        if (bits & (0x80u >> bit)) sd[bit - start + 1] = shadow;
+                    }
+                }
                 for (int bit = start; bit < 8; bit++) {
                     int16_t px = (int16_t)(x + bit);
                     if (px < 0 || px >= (int16_t)canvas.width) continue;

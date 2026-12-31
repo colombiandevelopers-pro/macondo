@@ -479,10 +479,12 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
     if (pad & 0x01u) next |= 2;
     if (pad & 0x08u) next |= 4;
     if (pad & 0x04u) next |= 8;
-    /* Key bits (compiler.c parse_key): 16 fire, 32 escape, 64 enter. */
-    if (pad & 0xC0C0u) next |= 16 | 64;      /* A, B, X, Y */
-    if (pad & 0x0010u) next |= 16 | 64;      /* START */
-    if (pad & 0x0020u) next |= 32;           /* SELECT */
+    /* Key bits (compiler.c parse_key): 16 A, 32 B, 64 START, 128 SELECT.
+       x16_joy(): low byte B Y SEL START U D L R; high byte A X L R. */
+    if (pad & 0xC000u) next |= 16;           /* A, X */
+    if (pad & 0x00C0u) next |= 32;           /* B, Y */
+    if (pad & 0x0010u) next |= 64;           /* START */
+    if (pad & 0x0020u) next |= 128;          /* SELECT */
     next |= maco_auto_keys();
     maco_pressed = next & (uint8_t)~maco_keys;
     maco_keys = next;

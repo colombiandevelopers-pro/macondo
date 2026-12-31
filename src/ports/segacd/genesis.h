@@ -39,6 +39,7 @@ typedef enum
 #define PAL3 3
 
 #define JOY_1 0
+#define JOY_2 1
 #define BUTTON_UP 0x0001
 #define BUTTON_DOWN 0x0002
 #define BUTTON_LEFT 0x0004
@@ -47,6 +48,10 @@ typedef enum
 #define BUTTON_C 0x0020
 #define BUTTON_A 0x0040
 #define BUTTON_START 0x0080
+#define BUTTON_Z 0x0100
+#define BUTTON_Y 0x0200
+#define BUTTON_X 0x0400
+#define BUTTON_MODE 0x0800
 
 #define TILE_ATTR_HFLIP_SFT 11
 #define TILE_ATTR_VFLIP_SFT 12
@@ -58,6 +63,9 @@ typedef enum
 #define SPRITE_SIZE(w, h) ((((w) - 1) << 2) | ((h) - 1))
 
 void VDP_setScreenWidth320(void);
+void VDP_setScreenWidth256(void);
+void segacd_set_vram_layout(u16 pa, u16 pb, u16 sat, u16 hs);
+void segacd_set_plane_a(u16 pa);
 void VDP_setPlaneSize(u16 w, u16 h, bool setupVram);
 void VDP_clearPlane(VDPPlane plane, bool wait);
 void VDP_loadTileData(const u32 *data, u16 index, u16 num, TransferMethod tm);
@@ -97,6 +105,8 @@ bool SCD_asic_busy(void);
 void PSG_reset(void);
 void PSG_setEnvelope(u8 channel, u8 value);
 void PSG_setTone(u8 channel, u16 value);
+void YM2612_reset(void);
+void YM2612_writeReg(u16 part, u8 reg, u8 data);
 
 void JOY_init(void);
 u16 JOY_readJoypad(u16 joy);

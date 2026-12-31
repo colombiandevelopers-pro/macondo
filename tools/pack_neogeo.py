@@ -34,7 +34,101 @@ def null_sound_driver():
     return bytes(data)
 
 
-def crom_images(images, include_maps=False):
+M7_DICT_K = 12
+
+
+def _m7_half_row_bytes(color):
+    """Return 4-byte Neo Geo (bp0, bp1, bp2, bp3) pattern for 8 solid pixels."""
+    return (
+        0xFF if (color & 1) else 0x00,
+        0xFF if (color & 2) else 0x00,
+        0xFF if (color & 4) else 0x00,
+        0xFF if (color & 8) else 0x00,
+    )
+
+
+def _append_m7_dict(planes):
+    """Append K^4 (12^4 = 20,736) 2x2-quadrant 16x16 Mode 7 dictionary tiles.
+
+    Each tile holds four 8x8 quadrants (tl=c0, tr=c1, bl=c2, br=c3), which align
+    with Neo Geo SCB2 H-shrink = 0x3 (samples columns 2, 4, 8, 12) and vertical
+    shrinking to render crisp 2x2 macro-pixels in 80 strips x 32 tiles.
+    """
+    dict_base = len(planes[0]) // 64
+    c1_out = planes[0]
+    c2_out = planes[1]
+    # Precompute 16-byte (8 rows x 2 bp) solid quadrant blocks per color.
+    q_c1 = []
+    q_c2 = []
+    for c in range(1, M7_DICT_K + 1):
+        b0, b1, b2, b3 = _m7_half_row_bytes(c)
+        q_c1.append(bytes((b0, b1)) * 8)
+        q_c2.append(bytes((b2, b3)) * 8)
+    # Neo Geo 16x16 tile block order: (8,0), (8,8), (0,0), (0,8)
+    #                               = TR,    BR,    TL,    BL
+    # Index 0 is ALWAYS hardware-transparent on Neo Geo sprites, so the K
+    # quantized floor colors occupy opaque indices 1..M7_DICT_K.
+    for c3 in range(1, M7_DICT_K + 1):      # br
+        tr_c1_br = q_c1[c3 - 1]
+        tr_c2_br = q_c2[c3 - 1]
+        for c2 in range(1, M7_DICT_K + 1):  # bl
+            bl_c1 = q_c1[c2 - 1]
+            bl_c2 = q_c2[c2 - 1]
+            for c1 in range(1, M7_DICT_K + 1):  # tr
+                tr_c1 = q_c1[c1 - 1]
+                tr_c2 = q_c2[c1 - 1]
+                for c0 in range(1, M7_DICT_K + 1):  # tl
+                    tl_c1 = q_c1[c0 - 1]
+                    tl_c2 = q_c2[c0 - 1]
+                    c1_out.extend(tr_c1)
+                    c1_out.extend(tr_c1_br)
+                    c1_out.extend(tl_c1)
+                    c1_out.extend(bl_c1)
+                    c2_out.extend(tr_c2)
+                    c2_out.extend(tr_c2_br)
+                    c2_out.extend(tl_c2)
+                    c2_out.extend(bl_c2)
+    return dict_base
+
+
+def quantize_m7_floor(pixels, k=M7_DICT_K):
+    """Quantize RGBA5551 floor pixels to k opaque colors (0..k-1)."""
+    from collections import Counter
+    opaque = [p | 1 for p in pixels if p & 1]
+    if not opaque:
+        return [0x0001] * 16, bytes(len(pixels))
+    counts = Counter(opaque)
+    palette = [c for c, _ in counts.most_common(k)]
+    while len(palette) < k:
+        palette.append(palette[-1])
+
+    def rgb(p):
+        return ((p >> 11) & 31, (p >> 6) & 31, (p >> 1) & 31)
+
+    pal_rgb = [rgb(c) for c in palette]
+    cache = {}
+    out = bytearray(len(pixels))
+    for i, p in enumerate(pixels):
+        key = p | 1 if (p & 1) else (palette[0])
+        idx = cache.get(key)
+        if idx is None:
+            pr, pg, pb = rgb(key)
+            best = 0
+            best_d = 10**9
+            for ci, (cr, cg, cb) in enumerate(pal_rgb):
+                dr, dg, db = pr - cr, pg - cg, pb - cb
+                d = dr * dr + dg * dg + db * db
+                if d < best_d:
+                    best_d = d
+                    best = ci
+            idx = best
+            cache[key] = idx
+        out[i] = idx + 1
+    padded_pal = [0] + palette + [0] * (15 - len(palette))
+    return padded_pal, bytes(out)
+
+
+def crom_images(images, include_maps=False, include_m7_dict=False):
     """Encode images, deduplicating identical 16x16 hardware tiles globally.
 
     The optional mapping result is in each image's native tile order and must
@@ -45,6 +139,9 @@ def crom_images(images, include_maps=False):
     tile_ids = {}
     image_maps = []
     for image in images:
+        if image.get('m7_floor_only'):
+            image_maps.append([])
+            continue
         _, pixels = quantize(image['pixels'])
         width, height = image['width'], image['height']
         rows = (height + 15) // 16
@@ -74,16 +171,24 @@ def crom_images(images, include_maps=False):
                 image_map.append(tile_id)
         image_maps.append(image_map)
 
+    dict_base = 0
+    if include_m7_dict:
+        if len(planes[0]) + (M7_DICT_K ** 4) * 64 > 4 * 1024 * 1024:
+            raise ValueError('Neo Geo C-ROMs + Mode 7 dictionary exceed 4 MiB per plane.')
+        dict_base = _append_m7_dict(planes)
+
     size = 128 * 1024
     while size < len(planes[0]):
         size *= 2
     if size > 4 * 1024 * 1024:
         raise ValueError('Neo Geo C-ROMs exceed the non-banked tile address range.')
     result = [bytes(data).ljust(size, b'\0') for data in planes]
+    if include_m7_dict:
+        return (*result, image_maps, dict_base) if include_maps else (*result, dict_base)
     return (*result, image_maps) if include_maps else result
 
 
-def pack(program, output, name='macondo', images=(), m1=None, v1=None):
+def pack(program, output, name='macondo', images=(), m1=None, v1=None, include_m7_dict=None):
     if len(program) > 1024 * 1024 or program[0x100:0x108] != b'NEO-GEO\0':
         raise ValueError('Invalid or oversized Neo Geo program ROM.')
     chip_size = max(64 * 1024, 1 << (len(program) - 1).bit_length())
@@ -96,7 +201,12 @@ def pack(program, output, name='macondo', images=(), m1=None, v1=None):
     program[0x10A:0x10E] = chip_size.to_bytes(4, 'big')
     swapped = bytearray(len(program))
     swapped[0::2], swapped[1::2] = program[1::2], program[0::2]
-    c1, c2, tile_maps = crom_images(images, include_maps=True)
+    if include_m7_dict is None:
+        include_m7_dict = any(img.get('m7_floor_only') for img in images)
+    if include_m7_dict:
+        c1, c2, tile_maps, _ = crom_images(images, include_maps=True, include_m7_dict=True)
+    else:
+        c1, c2, tile_maps = crom_images(images, include_maps=True)
     for image, tile_map in zip(images, tile_maps):
         expected = image.get('native_tile_map')
         if expected is not None and expected != tile_map:

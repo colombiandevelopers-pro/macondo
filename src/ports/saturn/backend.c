@@ -565,21 +565,23 @@ static void sat_m7_upload_floor(const ConsoleImage *floor_img) {
     uint8_t *vram = (uint8_t *)VDP2_VRAM_ADDR(0, 0);
     unsigned fw = floor_img->width;
     unsigned fh = floor_img->height;
-    if (fw > 512) fw = 512;
-    if (fh > 512) fh = 512;
+    int scale_down = (fw > 512u || fh > 512u);
     for (unsigned y = 0; y < 512; y++) {
         uint32_t *dst32 = (uint32_t *)(vram + y * 512u);
-        if (y >= fh) {
+        if (!scale_down && y >= fh) {
             for (unsigned x = 0; x < 128; x++) dst32[x] = 0;
             continue;
         }
-        const uint16_t *src = floor_img->pixels + y * floor_img->width;
+        unsigned sy = scale_down ? (y * fh) / 512u : y;
+        const uint16_t *src = floor_img->pixels + sy * fw;
         for (unsigned x = 0; x < 512; x += 4) {
             uint32_t pack = 0;
             for (unsigned k = 0; k < 4; k++) {
                 uint8_t idx = 0;
-                if (x + k < fw) {
-                    uint16_t sp = src[x + k];
+                unsigned dx = x + k;
+                if (scale_down || dx < fw) {
+                    unsigned sx = scale_down ? (dx * fw) / 512u : dx;
+                    uint16_t sp = src[sx];
                     if (sp & 1u) {
                         uint16_t rgb = sat_rgba5551_to_rgb1555(sp);
                         idx = sat_pal_lookup(rgb, sat_m7_rbg_pal, &sat_m7_rbg_pal_count,
@@ -673,12 +675,16 @@ void maco_saturn_mode7_render(const ConsoleImage *floor_img, const ConsoleImage 
     memset(sat_m7_fb + (size_t)horizon * 320u, 0, (size_t)(240 - horizon) * 320u);
     sat_m7_draw_sky(sky_img, horizon, (int)sky_scroll);
 
-    /* Write per-scanline KAST coefficient table in Bank B1 (0x25E60100) using Q16.16 integer math. */
+    /* Write per-scanline KAST coefficient table in Bank B1 (0x25E60100) using Q16.16 integer math.
+     * Downscaled floor bitmaps (e.g. 1024x1024 -> 512x512) store their power-of-2
+     * shift in floor_img->native_tile so cam_x, cam_y and proj stay in world units. */
+    uint8_t world_shift = (floor_img && floor_img->native_tile <= 3u)
+        ? (uint8_t)floor_img->native_tile : 0u;
     int32_t scale_pct = zoom > 0 ? (int32_t)zoom : 100;
     if (scale_pct < 30) scale_pct = 30;
     if (scale_pct > 400) scale_pct = 400;
-    /* proj / 64 in Q16.16 = (4200 * 100 * 1024) / scale_pct */
-    int32_t proj_k_q16 = (4200 * 100 * 1024) / scale_pct;
+    /* proj / 64 in Q16.16 = (4200 * 100 * 1024) / scale_pct, scaled to bitmap size */
+    int32_t proj_k_q16 = ((4200 * 100 * 1024) / scale_pct) >> world_shift;
     volatile uint32_t *kast = (volatile uint32_t *)VDP2_VRAM_ADDR(3, 0x0100);
     for (int y = 0; y < 240; y++) {
         if (y < horizon) {
@@ -719,8 +725,10 @@ void maco_saturn_mode7_render(const ConsoleImage *floor_img, const ConsoleImage 
     rp->cx = 160;
     rp->cy = 0;
     rp->cz = 0;
-    rp->mx = (uint32_t)(int32_t)(((int32_t)cam_x - (int32_t)rp->cx) << 16);
-    rp->my = (uint32_t)(int32_t)(((int32_t)cam_y - (int32_t)rp->cy) << 16);
+    int32_t cam_x_q16 = ((int32_t)cam_x << 16) >> world_shift;
+    int32_t cam_y_q16 = ((int32_t)cam_y << 16) >> world_shift;
+    rp->mx = (uint32_t)(cam_x_q16 - ((int32_t)rp->cx << 16));
+    rp->my = (uint32_t)(cam_y_q16 - ((int32_t)rp->cy << 16));
     rp->kx = (uint32_t)(1u << 16);
     rp->ky = (uint32_t)(1u << 16);
     /* First pass raw VRAM address so Yaul sets KTAOF = (0x25E60100 >> 18) & 7 = 1 (VRAM B). */

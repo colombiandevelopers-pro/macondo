@@ -1,0 +1,69 @@
+// Entity 0: DRIFT-08 (camera anchor + native floor/wall collision + fire)
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_PLAYER_IDLE;
+        flip = 0;
+        v0 = 0;
+        v1 = 0;
+    }
+
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        player_x = x;
+        player_y = y;
+
+        // Track facing direction and thruster animation
+        if ((frame_tick % 12) < 6) {
+            graph = SPR_PLAYER_IDLE;
+        } else {
+            graph = SPR_PLAYER_BOOST;
+        }
+        if (key_down(BUTTON_LEFT)) {
+            facing = 1;
+            flip = 1;
+            graph = SPR_PLAYER_BOOST;
+        }
+        if (key_down(BUTTON_RIGHT)) {
+            facing = 0;
+            flip = 0;
+            graph = SPR_PLAYER_BOOST;
+        }
+        if (key_down(BUTTON_A)) {
+            graph = SPR_PLAYER_JUMP;
+        }
+
+        if (fire_cd > 0) {
+            fire_cd = fire_cd - 1;
+        }
+        if (invuln > 0) {
+            invuln = invuln - 1;
+        }
+
+        // Fire plasma bolt into the lightweight array sub-pool (0 entity slots!)
+        if (key_down(BUTTON_B)) {
+            if (fire_cd == 0) {
+                f_arg0 = x;
+                f_arg1 = y;
+                f_arg2 = facing;
+                call(sd_spawn_player_bullet);
+                fire_cd = 10;
+                #if SD_USE_SEPARATE_FIRE
+                    play_sound(SFX_FIRE);
+                #else
+                    play_sound(SFX_HIT);
+                #endif
+            }
+        }
+
+        // Trigger sector 2 transition when crossing the right gate
+        if (sector == 1) {
+            if (x >= 604) {
+                sector = 2;
+                boss_hp = 6 + SD_ENTITY_TIER * 2;
+                level_dirty = 1;
+            }
+        }
+    }
+}

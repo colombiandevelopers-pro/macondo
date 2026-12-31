@@ -1,17 +1,14 @@
-# Kombat Shrine main theme: frequency_hz duration_frames
-110 8
-131 8
-147 8
-131 8
-165 8
-147 8
-131 8
-98 8
-110 8
-220 8
-196 8
-165 8
-147 8
-165 8
-131 8
-110 8
+# calma_pausada: original Macondo slow calm lullaby loop
+# C major, 60 BPM, 4/4, 8.00 s loop; gentle square-wave melody
+# Generated for every example music slot; free to use in Macondo projects.
+330 60
+392 30
+440 30
+392 60
+330 60
+294 60
+330 30
+392 30
+523 60
+440 30
+392 30

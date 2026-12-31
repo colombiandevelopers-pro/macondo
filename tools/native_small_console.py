@@ -11,14 +11,15 @@ from make_native_8bit_assets import build, SKY_DEFAULT
 
 def write_program(data, port, source, output):
     root = Path(__file__).resolve().parent.parent
-    code, program, translator = generate(data, port, {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
-                                         max_array_cells=64)
     gb_family = port in ('gb', 'megaduck')
+    entities = 16 if gb_family else 8
+    code, program, translator = generate(data, port, {'text', 'tilemap', 'audio', 'fade', 'random'}, entities,
+                                         max_array_cells=64)
     asset_port = 'gb' if gb_family else port
     width, height, cam_y = (160, 144, 96) if gb_family else (256, 240, 0)
     map_count = sum(1 for _ident, kind, _rel in program.assets if kind == 4)
     (output.parent / 'maco_config.h').write_text(
-        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        f'#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES {entities}\n'
         '#define MACONDO_LOW_RESOURCE 1\n'
         f'#define MACO_VIEW_W {width}\n#define MACO_VIEW_H {height}\n#define MACO_CAM_Y {cam_y}\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
@@ -26,12 +27,14 @@ def write_program(data, port, source, output):
         f'#define MACO_MAP_OVERLAY {1 if (gb_family or port in ("gbc", "nes")) and getattr(translator, "uses_map_overlay", False) else 0}\n' +
         ('#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n' if getattr(translator, "uses_map_overlay", False) else '') +
         ('#define MACO_DIRECT_KEYS 1\n' if port == 'nes' else '') +
-        ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_BLEND 1\n'
+        ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_HDMA_EFFECT 1\n#define MACO_HAS_HW_BLEND 1\n'
          '#define maco_set_layer_scroll maco_nes_set_layer_scroll\n'
+         '#define maco_set_hdma_effect maco_nes_set_hdma_effect\n'
          '#define maco_set_blend maco_nes_set_blend\n' if port == 'nes' else '') +
-        ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_HDMA_EFFECT 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
          '#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n'
          '#define maco_set_window maco_gbdk_set_window\n'
+         '#define maco_set_hdma_effect maco_gbdk_set_hdma_effect\n'
          '#define maco_set_audio_pan maco_gbdk_set_audio_pan\n' if gb_family else '') +
         ('#define MACO_MONO_GB 1\n' if gb_family else '') + '#endif\n' + feature_defines(translator), encoding='ascii')
     sky = (255, 255, 255) if gb_family else SKY_DEFAULT

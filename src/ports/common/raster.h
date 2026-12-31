@@ -30,6 +30,8 @@ void console_raster_mode7(ConsoleCanvas canvas, const ConsoleImage* floor_img,
                           const ConsoleImage* sky_img, int16_t cam_x, int16_t cam_y,
                           int16_t cam_a, int16_t zoom, int16_t sky_scroll,
                           int16_t horizon_y);
+void console_raster_mode7_set_options(uint8_t oob_mode, uint8_t fog_strength, uint8_t fog_rows);
+void console_raster_mode7_get_options(uint8_t* oob_mode, uint8_t* fog_strength, uint8_t* fog_rows);
 void console_raster_overlay(ConsoleCanvas canvas, uint8_t r, uint8_t g, uint8_t b, uint8_t alpha);
 void console_raster_clear(ConsoleCanvas canvas, uint8_t r, uint8_t g, uint8_t b);
 #endif

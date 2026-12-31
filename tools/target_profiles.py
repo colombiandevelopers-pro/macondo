@@ -47,7 +47,7 @@ HIGH_RES_CAPS = CONSOLE_BG_CAPS | {'video'}
 # (examples/common/platform_caps.maco, MACO_SCROLL).
 SCROLL_PORTS = frozenset({'dreamcast', 'saturn', 'n64', 'neogeo'})
 # Ports that can edit a preloaded Tiled map (MACONDO_HAS_MAP_OVERLAY).
-MAP_OVERLAY_PORTS = frozenset({'gb', 'nes', 'gbc', 'sms', 'gg', 'sg1000', 'coleco', 'msx', 'ngpc'})
+MAP_OVERLAY_PORTS = frozenset({'gb', 'nes', 'gbc', 'sms', 'gg', 'sg1000', 'coleco', 'msx', 'c64', 'wswan', 'zx', 'ngpc'})
 
 
 @dataclass(frozen=True)
@@ -141,17 +141,17 @@ _NO_STRINGS = 'Sin funciones de cadena: usa textos literales y draw_var.'
 
 PROFILES: Dict[str, TargetProfile] = {p.port: p for p in [
     # 8-bit -----------------------------------------------------------------
-    _p('gb', 'Game Boy', '8-bit', 8, 64, (160, 144), 96, SMALL_CAPS,
+    _p('gb', 'Game Boy', '8-bit', 16, 64, (160, 144), 96, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS, '4 tonos de gris; 3 colores opacos por tile 8x8.']),
-    _p('gbc', 'Game Boy Color', '8-bit', 8, 64, (160, 144), 96, SMALL_CAPS,
+    _p('gbc', 'Game Boy Color', '8-bit', 16, 64, (160, 144), 96, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS, '3 colores opacos por tile 8x8.']),
     _p('nes', 'NES', '8-bit', 8, 64, (256, 240), 0, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS, '3 colores opacos por sprite 8x8; NTSC.']),
-    _p('sms', 'Master System', '8-bit', 8, 64, (256, 192), 48, SMALL_CAPS,
+    _p('sms', 'Master System', '8-bit', 16, 64, (256, 192), 48, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS]),
-    _p('gg', 'Game Gear', '8-bit', 8, 64, (160, 144), 96, SMALL_CAPS,
+    _p('gg', 'Game Gear', '8-bit', 16, 64, (160, 144), 96, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS]),
-    _p('pce', 'PC Engine', '8-bit', 8, 64, (256, 224), 16, SMALL_CAPS,
+    _p('pce', 'PC Engine', '8-bit', 16, 64, (256, 224), 16, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS, 'HuCard sin bancos de 32 KiB.']),
     _p('sg1000', 'SG-1000', '8-bit', 8, 64, (256, 192), 48, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS, 'TMS9918: 4 sprites por linea.']),
@@ -159,9 +159,11 @@ PROFILES: Dict[str, TargetProfile] = {p.port: p for p in [
        notes=[_RAM_SAVE, _NO_STRINGS, 'TMS9918: 4 sprites por linea.']),
     _p('msx', 'MSX', '8-bit', 8, 512, (256, 192), 48, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS, 'TMS9918: 4 sprites por linea.']),
-    _p('ngpc', 'Neo Geo Pocket Color', '8-bit', 8, 64, (160, 152), 88, SMALL_CAPS,
+    _p('ngpc', 'Neo Geo Pocket Color', '8-bit', 16, 64, (160, 152), 88, SMALL_CAPS,
        notes=[_RAM_SAVE, _NO_STRINGS]),
     # 16-bit ----------------------------------------------------------------
+    _p('wswan', 'WonderSwan Color', '16-bit', 16, 1024, (224, 144), 96, SMALL_CAPS,
+       notes=[_RAM_SAVE, _NO_STRINGS, '2 planos HW y 128 entradas OAM.']),
     _p('genesis', 'Mega Drive / Genesis', '16-bit', 32, 1024, (320, 224), 16, GENESIS_CAPS,
        notes=[_RAM_SAVE, 'Sin draw_background ni start_scroll.']),
     _p('snes', 'Super Nintendo', '16-bit', 32, 4096, (320, 240), 0, SNES_CAPS,

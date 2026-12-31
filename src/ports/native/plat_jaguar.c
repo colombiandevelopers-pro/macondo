@@ -4,13 +4,22 @@
  * Reuses the established OP/video/SSI backend, never the Macondo VM. */
 #include "maco_rt.h"
 #include "console_backend.h"
+#include "raster.h"
 #include "audio.h"
 #include "maco_assets.h"
 
 static uint8_t keys, pressed, sprite_count, text_count;
 #define JAGUAR_SPRITE_CAP (MACO_MAX_ENTITIES < 128 ? 128 : MACO_MAX_ENTITIES)
-static struct { uint8_t graph, flip; int16_t x, y; } sprites[JAGUAR_SPRITE_CAP];
+static struct {
+    uint8_t graph, flip;
+    int16_t x, y;
+    int16_t sx, sy;
+} sprites[JAGUAR_SPRITE_CAP];
 static struct { const char *text; int16_t value, x, y; uint8_t number; } texts[16];
+static int16_t hw_console_mode;
+static int16_t hw_console_sx[4], hw_console_sy[4];
+static int16_t hw_console_aff_sx[4], hw_console_aff_sy[4], hw_console_aff_ang[4];
+static int16_t hw_console_aff_px[4], hw_console_aff_py[4];
 static uint8_t music_on, music_pos, music_left, sfx_on, sfx_pos, sfx_left;
 static uint32_t phase[2], step[2];
 static uint16_t fade_alpha, fade_target, fade_frames, fade_left;
@@ -157,6 +166,229 @@ void maco_set_mode(int16_t width, int16_t height) {
     (void)width;
     (void)height;
 }
+void maco_console_set_video_mode(int16_t mode) { hw_console_mode = mode; }
+void maco_console_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
+    if (layer < 4) { hw_console_sx[layer] = sx; hw_console_sy[layer] = sy; }
+}
+void maco_console_set_layer_affine(uint8_t layer, int16_t sx, int16_t sy,
+                                   int16_t angle, int16_t px, int16_t py) {
+    if (layer < 4) {
+        hw_console_aff_sx[layer] = sx;
+        hw_console_aff_sy[layer] = sy;
+        hw_console_aff_ang[layer] = angle;
+        hw_console_aff_px[layer] = px;
+        hw_console_aff_py[layer] = py;
+    }
+}
+void maco_console_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
+    (void)type; (void)p1; (void)p2;
+}
+void maco_console_set_blend(uint8_t mode, uint8_t alpha) { (void)mode; (void)alpha; }
+void maco_console_set_mosaic(uint8_t level) { (void)level; }
+void maco_console_set_window(int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+    (void)x1; (void)y1; (void)x2; (void)y2;
+}
+
+static const int16_t jag_m7_sin_q12[91] = {
+       0,   71,  143,  214,  286,  357,  428,  499,  570,  641,
+     711,  782,  852,  921,  991, 1060, 1129, 1197, 1266, 1334,
+    1401, 1468, 1534, 1600, 1666, 1731, 1796, 1859, 1923, 1986,
+    2048, 2109, 2170, 2231, 2290, 2349, 2408, 2465, 2522, 2578,
+    2633, 2687, 2740, 2793, 2845, 2896, 2946, 2996, 3044, 3091,
+    3138, 3183, 3228, 3271, 3314, 3355, 3396, 3435, 3474, 3511,
+    3547, 3582, 3617, 3650, 3681, 3712, 3742, 3770, 3798, 3824,
+    3849, 3873, 3896, 3917, 3937, 3956, 3974, 3989, 4005, 4019,
+    4032, 4044, 4054, 4064, 4072, 4079, 4085, 4090, 4094, 4095,
+    4096
+};
+static int32_t jag_m7_sin12(int32_t deg) {
+    deg %= 360;
+    if (deg < 0) deg += 360;
+    if (deg <= 90)  return jag_m7_sin_q12[deg];
+    if (deg <= 180) return jag_m7_sin_q12[180 - deg];
+    if (deg <= 270) return -jag_m7_sin_q12[deg - 180];
+    return -jag_m7_sin_q12[360 - deg];
+}
+static uint16_t jag_m7_inv_dz_q12[240];
+static uint8_t jag_m7_inv_dz_ready;
+
+static const ConsoleImage *jag_bg_image(uint8_t layer) {
+    if (layer >= MACO_BACKGROUND_LAYERS) return NULL;
+    uint16_t id = maco_background_ids[layer];
+    if (!id || id > MACO_SPRITE_ID_MAX) return NULL;
+    uint8_t slot = maco_sprite_slot[id];
+    if (slot == 255) return NULL;
+    return &maco_sprites[slot][0];
+}
+
+static void jag_mode7_render(ConsoleCanvas c, const ConsoleImage *floor_img,
+                             const ConsoleImage *sky_img,
+                             int16_t cam_x, int16_t cam_y, int16_t cam_a,
+                             int16_t zoom, int16_t sky_scroll, int16_t sky_sy) {
+    int32_t w = (int32_t)c.width;
+    int32_t h = (int32_t)c.height;
+    int32_t fw = (int32_t)floor_img->width;
+    int32_t fh = (int32_t)floor_img->height;
+    const uint16_t *fpx = floor_img->pixels;
+    int32_t horizon = (sky_sy > 0 && sky_sy < h - 16) ? (int32_t)sky_sy : (h * 7 / 20);
+    if (horizon < 16) horizon = 16;
+    if (horizon > h - 16) horizon = h - 16;
+
+    if (sky_img && sky_img->pixels && sky_img->width && sky_img->height) {
+        int32_t sw = (int32_t)sky_img->width;
+        int32_t sh = (int32_t)sky_img->height;
+        const uint16_t *sky_px = sky_img->pixels;
+        int32_t base_tx = (int32_t)sky_scroll % sw;
+        if (base_tx < 0) base_tx += sw;
+        uint32_t v_step = ((uint32_t)sh << 16) / (uint32_t)horizon;
+        uint32_t v = 0;
+        for (int32_t y = 0; y < horizon; y++, v += v_step) {
+            int32_t row_y = (int32_t)(v >> 16);
+            if (row_y >= sh) row_y = sh - 1;
+            const uint16_t *srow = sky_px + (uint32_t)row_y * (uint32_t)sw;
+            uint16_t *drow = c.pixels + (uint32_t)y * c.stride;
+            int32_t tx = base_tx;
+            int32_t rem = w;
+            while (rem > 0) {
+                int32_t chunk = sw - tx;
+                if (chunk > rem) chunk = rem;
+                const uint16_t *sp = srow + tx;
+                if (!(((uintptr_t)drow | (uintptr_t)sp) & 3u)) {
+                    uint32_t *d32 = (uint32_t *)(void *)drow;
+                    const uint32_t *s32 = (const uint32_t *)(const void *)sp;
+                    int32_t pairs = chunk >> 1;
+                    for (int32_t i = 0; i < pairs; i++) d32[i] = s32[i];
+                    if (chunk & 1) drow[chunk - 1] = sp[chunk - 1];
+                } else {
+                    for (int32_t i = 0; i < chunk; i++) drow[i] = sp[i];
+                }
+                drow += chunk;
+                rem -= chunk;
+                tx = 0;
+            }
+        }
+    } else {
+        uint32_t *d32 = (uint32_t *)(void *)c.pixels;
+        uint32_t sky_pair = ((uint32_t)MACO_SKY_COLOR << 16) | (uint32_t)MACO_SKY_COLOR;
+        uint32_t words = ((uint32_t)horizon * c.stride) >> 1;
+        for (uint32_t i = 0; i < words; i++) d32[i] = sky_pair;
+    }
+
+    if (!jag_m7_inv_dz_ready) {
+        for (uint32_t k = 1; k < 240u; k++)
+            jag_m7_inv_dz_q12[k] = (uint16_t)(4096u / k);
+        jag_m7_inv_dz_ready = 1u;
+    }
+    uint8_t world_shift = (floor_img->native_tile <= 3u)
+        ? (uint8_t)floor_img->native_tile : 0u;
+    int32_t fx = jag_m7_sin12((int32_t)cam_a + 90);
+    int32_t fy = jag_m7_sin12((int32_t)cam_a);
+    int32_t rx = -fy;
+    int32_t ry = fx;
+    int32_t scale_pct = zoom > 0 ? (int32_t)zoom : 100;
+    if (scale_pct < 30) scale_pct = 30;
+    if (scale_pct > 400) scale_pct = 400;
+    int32_t proj = ((4200 * 100) / scale_pct) >> world_shift;
+    int32_t cx_q16 = ((int32_t)cam_x << 16) >> world_shift;
+    int32_t cy_q16 = ((int32_t)cam_y << 16) >> world_shift;
+    uint16_t grass_p = fpx[0] ? fpx[0] : fpx[((uint32_t)fw * (uint32_t)fh) >> 1];
+    uint32_t grass32 = ((uint32_t)grass_p << 16) | (uint32_t)grass_p;
+    int is_512 = (fw == 512 && fh == 512);
+    int32_t half_w = w >> 1;
+    int32_t qtr_w = w >> 2;
+    /* Optimized 4x2 chunky floor (80 unique texels per row pair).
+     * Writes both scanlines directly in one pass to eliminate the RAM re-read copy. */
+    for (int32_t y = horizon; y < h; y += 2) {
+        int32_t dz = (y - horizon) + 1;
+        int32_t dist_q4 = (proj * (int32_t)jag_m7_inv_dz_q12[dz]) >> 8;
+        int32_t step_x = (rx * dist_q4) >> 7;
+        int32_t step_y = (ry * dist_q4) >> 7;
+        int32_t step_x4 = step_x << 2;
+        int32_t step_y4 = step_y << 2;
+        int32_t wx = cx_q16 + fx * dist_q4 - step_x * half_w;
+        int32_t wy = cy_q16 + fy * dist_q4 - step_y * half_w;
+        uint32_t *dp = (uint32_t *)(void *)(c.pixels + (uint32_t)y * c.stride);
+        uint32_t *dp2 = (y + 1 < h) ? (uint32_t *)(void *)(c.pixels + (uint32_t)(y + 1) * c.stride) : dp;
+        if (is_512) {
+            int32_t wx_end = wx + step_x * (w - 4);
+            int32_t wy_end = wy + step_y * (w - 4);
+            int32_t tx0 = wx >> 16, ty0 = wy >> 16;
+            int32_t tx1 = wx_end >> 16, ty1 = wy_end >> 16;
+            if ((uint32_t)tx0 < 512u && (uint32_t)tx1 < 512u &&
+                (uint32_t)ty0 < 512u && (uint32_t)ty1 < 512u) {
+                for (int32_t x = 0; x < qtr_w; x++) {
+                    uint16_t p = fpx[(((uint32_t)wy >> 16) << 9) + ((uint32_t)wx >> 16)];
+                    uint32_t p32 = ((uint32_t)p << 16) | p;
+                    dp[0] = p32; dp[1] = p32; dp += 2;
+                    dp2[0] = p32; dp2[1] = p32; dp2 += 2;
+                    wx += step_x4;
+                    wy += step_y4;
+                }
+            } else if ((tx0 < 0 && tx1 < 0) || (tx0 >= 512 && tx1 >= 512) ||
+                       (ty0 < 0 && ty1 < 0) || (ty0 >= 512 && ty1 >= 512)) {
+                for (int32_t x = 0; x < half_w; x += 4) {
+                    dp[0] = grass32; dp[1] = grass32; dp[2] = grass32; dp[3] = grass32; dp += 4;
+                    dp2[0] = grass32; dp2[1] = grass32; dp2[2] = grass32; dp2[3] = grass32; dp2 += 4;
+                }
+            } else {
+                for (int32_t x = 0; x < qtr_w; x++) {
+                    int32_t tx = wx >> 16;
+                    int32_t ty = wy >> 16;
+                    uint16_t p = ((uint32_t)tx < 512u && (uint32_t)ty < 512u)
+                        ? fpx[((uint32_t)ty << 9) + (uint32_t)tx]
+                        : grass_p;
+                    uint32_t p32 = ((uint32_t)p << 16) | p;
+                    dp[0] = p32; dp[1] = p32; dp += 2;
+                    dp2[0] = p32; dp2[1] = p32; dp2 += 2;
+                    wx += step_x4;
+                    wy += step_y4;
+                }
+            }
+        } else {
+            for (int32_t x = 0; x < qtr_w; x++) {
+                int32_t tx = wx >> 16;
+                int32_t ty = wy >> 16;
+                uint16_t p = ((uint32_t)tx < (uint32_t)fw && (uint32_t)ty < (uint32_t)fh)
+                    ? fpx[(uint32_t)ty * (uint32_t)fw + (uint32_t)tx]
+                    : grass_p;
+                uint32_t p32 = ((uint32_t)p << 16) | p;
+                dp[0] = p32; dp[1] = p32; dp += 2;
+                dp2[0] = p32; dp2[1] = p32; dp2 += 2;
+                wx += step_x4;
+                wy += step_y4;
+            }
+        }
+    }
+}
+
+static void jag_draw_sprite_scaled(ConsoleCanvas c, const ConsoleImage *img,
+                                   int16_t cx, int16_t cy, int16_t sx, int16_t sy) {
+    if (!img || !img->pixels || !img->width || !img->height) return;
+    int32_t dw = ((int32_t)img->width * sx) / 100;
+    int32_t dh = ((int32_t)img->height * sy) / 100;
+    if (dw <= 0 || dh <= 0) return;
+    int32_t x0 = (int32_t)cx - (dw >> 1);
+    int32_t y0 = (int32_t)cy - (dh >> 1);
+    int32_t w = (int32_t)c.width;
+    int32_t h = (int32_t)c.height;
+    int32_t left = x0 < 0 ? -x0 : 0;
+    int32_t top = y0 < 0 ? -y0 : 0;
+    int32_t right = x0 + dw > w ? w - x0 : dw;
+    int32_t bottom = y0 + dh > h ? h - y0 : dh;
+    if (left >= right || top >= bottom) return;
+    uint32_t u_step = ((uint32_t)img->width << 16) / (uint32_t)dw;
+    uint32_t v_step = ((uint32_t)img->height << 16) / (uint32_t)dh;
+    uint32_t v = (uint32_t)top * v_step;
+    for (int32_t dy = top; dy < bottom; dy++, v += v_step) {
+        const uint16_t *srow = img->pixels + (v >> 16) * (uint32_t)img->width;
+        uint16_t *drow = c.pixels + (uint32_t)(y0 + dy) * c.stride + x0;
+        uint32_t u = (uint32_t)left * u_step;
+        for (int32_t dx = left; dx < right; dx++, u += u_step) {
+            uint16_t p = srow[u >> 16];
+            if (p) drow[dx] = p;
+        }
+    }
+}
 void maco_fade(uint8_t in, uint16_t frames) {
     fade_target = in ? 0 : 255;
     if (in) fade_alpha = 255;
@@ -176,8 +408,22 @@ uint8_t plat_solid(uint8_t level, int16_t x, int16_t y) {
 void plat_begin_frame(void) { sprite_count = text_count = 0; }
 void plat_draw_sprite(uint8_t graph, int16_t x, int16_t y, uint8_t flip) {
     if (graph > MACO_SPRITE_ID_MAX || maco_sprite_slot[graph] == 255 || sprite_count >= JAGUAR_SPRITE_CAP) return;
+    const ConsoleImage *img = &maco_sprites[maco_sprite_slot[graph]][0];
     sprites[sprite_count].graph = graph; sprites[sprite_count].flip = flip;
-    sprites[sprite_count].x = x - 8; sprites[sprite_count++].y = y - 8;
+    sprites[sprite_count].sx = 100; sprites[sprite_count].sy = 100;
+    sprites[sprite_count].x = (int16_t)(x - (int16_t)(img->width >> 1));
+    sprites[sprite_count++].y = (int16_t)(y - (int16_t)(img->height >> 1));
+}
+void maco_console_draw_sprite_ex(uint16_t id, int16_t x, int16_t y, uint8_t flip,
+                                 int16_t sx, int16_t sy, int16_t angle, uint8_t alpha) {
+    (void)angle; (void)alpha;
+    if (id > MACO_SPRITE_ID_MAX || maco_sprite_slot[id] == 255 || sprite_count >= JAGUAR_SPRITE_CAP) return;
+    sprites[sprite_count].graph = (uint8_t)id;
+    sprites[sprite_count].flip = flip;
+    sprites[sprite_count].x = x;
+    sprites[sprite_count].y = y;
+    sprites[sprite_count].sx = sx ? sx : 100;
+    sprites[sprite_count++].sy = sy ? sy : 100;
 }
 void maco_draw_text(const char *text, int16_t x, int16_t y) {
     if (!text || text_count == 16) return;
@@ -190,12 +436,34 @@ void maco_draw_int(int16_t value, int16_t x, int16_t y) {
     texts[text_count].x = x; texts[text_count++].y = y;
 }
 void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
+    extern void console_video_begin_noclear(void);
+    const ConsoleImage *m7_floor = (hw_console_mode == 7) ? jag_bg_image(0) : NULL;
     if (tiled) maco_world_width = (int16_t)(JAGUAR_MAP_WIDTH * 16);
-    console_video_begin();
-    if (tiled) jaguar_draw_map(maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0, scroll_x);
-    for (unsigned i = 0; i < sprite_count; i++)
-        console_video_image(&maco_sprites[maco_sprite_slot[sprites[i].graph]][sprites[i].flip & 1],
-                            0, 0, 16, 16, sprites[i].x, sprites[i].y, 0);
+    if (m7_floor) {
+        console_video_begin_noclear();
+        ConsoleCanvas c = console_video_canvas();
+        if (c.pixels) {
+            jag_mode7_render(c, m7_floor, jag_bg_image(1),
+                             hw_console_aff_px[0], hw_console_aff_py[0],
+                             hw_console_aff_ang[0],
+                             hw_console_aff_sx[0] ? hw_console_aff_sx[0] : 100,
+                             hw_console_sx[1], hw_console_sy[1]);
+        }
+    } else {
+        console_video_begin();
+        if (tiled) jaguar_draw_map(maco_platform_level < MACO_MAP_COUNT ? maco_platform_level : 0, scroll_x);
+    }
+    for (unsigned i = 0; i < sprite_count; i++) {
+        const ConsoleImage *img = &maco_sprites[maco_sprite_slot[sprites[i].graph]][sprites[i].flip & 1];
+        if (sprites[i].sx != 100 || sprites[i].sy != 100) {
+            jag_draw_sprite_scaled(console_video_canvas(), img,
+                                   sprites[i].x, sprites[i].y,
+                                   sprites[i].sx, sprites[i].sy);
+        } else {
+            console_video_image(img, 0, 0, img->width, img->height,
+                                sprites[i].x, sprites[i].y, 0);
+        }
+    }
     for (unsigned i = 0; i < text_count; i++) {
         char buf[7]; const char *str = texts[i].text;
         if (texts[i].number) {

@@ -525,29 +525,72 @@ uint16_t gb_prof_frames, gb_prof_late, gb_prof_last;
 const uint8_t gb_prof_magic[4] = {0x4D, 0x50, 0x52, 0x46};
 #endif
 
-/* ---- interrupts: HUD band split ----------------------------------------- */
+/* ---- interrupts: HUD band split + optional parallax band split -------- */
+static uint8_t gbdk_hdma_type, gbdk_hdma_tick, gbdk_band_stage;
+static uint8_t gbdk_split_line, gbdk_band_scroll;
+
 static void vbl_isr(void) {
 #ifdef MACO_DUCK_PROFILE
     gb_prof_vbl++;
 #endif
+    gbdk_band_stage = 0;
 #if defined(MACO_TARGET_GB)
     SCX_REG = hud_scroll;
+    LYC_REG = 15;
 #else
     __WRITE_VDP_REG_UNSAFE(VDP_RSCX, hud_scroll);
-    /* Re-arm the single line interrupt for the next frame. */
+    /* Re-arm the first line interrupt (end of HUD) for the next frame. */
     __WRITE_VDP_REG_UNSAFE(VDP_R10, SPLIT_LINE);
 #endif
 }
 
 static void line_isr(void) {
 #if defined(MACO_TARGET_GB)
+    if (gbdk_hdma_type && !gbdk_band_stage && gbdk_split_line > 16 && gbdk_split_line < 136) {
+        gbdk_band_stage = 1;
+        SCX_REG = gbdk_band_scroll;
+        LYC_REG = gbdk_split_line;
+        return;
+    }
+    gbdk_band_stage = 0;
     SCX_REG = level_scroll;
+    LYC_REG = 15;
 #else
+    if (gbdk_hdma_type && !gbdk_band_stage && gbdk_split_line > (SPLIT_LINE + 4) && gbdk_split_line < 176) {
+        gbdk_band_stage = 1;
+        __WRITE_VDP_REG_UNSAFE(VDP_RSCX, gbdk_band_scroll);
+        __WRITE_VDP_REG_UNSAFE(VDP_R10, (uint8_t)(gbdk_split_line - SPLIT_LINE));
+        return;
+    }
+    gbdk_band_stage = 0;
     __WRITE_VDP_REG_UNSAFE(VDP_RSCX, level_scroll);
     /* The VDP reloads its line counter after each interrupt; disable further
        ones this frame so none coincides with the VBlank interrupt. */
     __WRITE_VDP_REG_UNSAFE(VDP_R10, R10_INT_OFF);
 #endif
+}
+
+void maco_gbdk_set_hdma_effect(uint8_t type, int16_t p1, int16_t p2) {
+    gbdk_hdma_type = type;
+    if (type == 4) { /* FX_SPLIT_SCROLL: p1 = horizon scanline, p2 = upper band X */
+        gbdk_split_line = (uint8_t)(p1 < 24 ? 24 : (p1 > 128 ? 128 : p1));
+#if defined(MACO_TARGET_GB)
+        gbdk_band_scroll = (uint8_t)p2;
+#elif defined(__TARGET_gg)
+        gbdk_band_scroll = (uint8_t)(48 - p2);
+#else
+        gbdk_band_scroll = (uint8_t)(-p2);
+#endif
+    } else if (type == 1) { /* FX_RASTER_WAVE: p1 = amplitude, p2 = speed */
+        static const int8_t sin16[16] = {0, 2, 4, 5, 6, 5, 4, 2, 0, -2, -4, -5, -6, -5, -4, -2};
+        uint8_t amp = (uint8_t)(p1 > 0 ? (p1 > 8 ? 8 : p1) : 3);
+        gbdk_hdma_tick = (uint8_t)(gbdk_hdma_tick + (p2 > 0 ? (uint8_t)p2 : 1u));
+        gbdk_split_line = 72;
+        gbdk_band_scroll = (uint8_t)(level_scroll + (uint8_t)((sin16[(gbdk_hdma_tick >> 1) & 15u] * amp) >> 2));
+    } else {
+        gbdk_hdma_type = 0;
+        gbdk_split_line = 0;
+    }
 }
 
 static void init_sprite_table(void);
@@ -1126,9 +1169,9 @@ void maco_gbdk_set_audio_pan(int16_t handle, int16_t pan) {
     else if (pan > 33) left = 0;
     NR51_REG = (uint8_t)(left | right);
 }
-#elif defined(MACO_TARGET_SMS) || defined(MACO_TARGET_GG)
+#elif defined(__TARGET_sms) || defined(__TARGET_gg)
 /* Hardware capability hooks (SMS/GG: VDP scroll & Game Gear stereo port 0x06). */
-#if defined(MACO_TARGET_GG)
+#if defined(__TARGET_gg)
 static __sfr __at(0x06) gg_stereo_port;
 #endif
 void maco_gbdk_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
@@ -1136,7 +1179,7 @@ void maco_gbdk_set_layer_scroll(uint8_t layer, int16_t sx, int16_t sy) {
 }
 void maco_gbdk_set_audio_pan(int16_t handle, int16_t pan) {
     (void)handle;
-#if defined(MACO_TARGET_GG)
+#if defined(__TARGET_gg)
     {
         uint8_t mask = 0xFFu;
         if (pan < -33) mask = 0xF0u;      /* Left only */

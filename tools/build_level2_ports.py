@@ -552,8 +552,6 @@ def _write_6809_aot(config, port, source, pcode, build, entities, view_w, view_h
         f'#define MACO_VIEW_W {view_w}\n#define MACO_VIEW_H {view_h}\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
-        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_x16_set_layer_scroll\n'
-           if port == 'x16' else '')
         + f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n'
         + feature_defines(translator), encoding='ascii')
     (build / 'maco_assets.h').write_text(
@@ -825,8 +823,6 @@ def build_uzebox(config, source, pcode, output, run, BuildError):
         f'#define MACO_VIEW_W {UZE_VIEW_W}\n#define MACO_VIEW_H {UZE_VIEW_H}\n'
         f'#define MACO_CAM_Y {UZE_CAM_Y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
-        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_x16_set_layer_scroll\n'
-           if port == 'x16' else '')
         + f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#endif\n'
         + feature_defines(translator), encoding='ascii')
     header, info = make_uzebox_assets.build(program.assets, source, SKY_DEFAULT, UZE_CAM_Y, UZE_NRAM)

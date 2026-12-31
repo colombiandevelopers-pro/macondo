@@ -276,21 +276,22 @@ static void ng_ws_poll_events(void)
     }
 }
 
-static uint16_t ngage_convert_pixel(uint16_t p)
-{
-    unsigned r = (p >> 11) & 31u;
-    unsigned g = (p >> 5) & 63u;
-    unsigned b = p & 31u;
-    return (uint16_t)(((r >> 1) << 8) | ((g >> 2) << 4) | (b >> 1));
-}
-
 static void ngage_draw_frame(void)
 {
     unsigned i;
+    const uint32_t *src32;
+    volatile uint32_t *dst32;
 
     if (!screen_pixels) return;
-    for (i = 0; i < NGAGE_CANVAS_W * NGAGE_CANVAS_H; ++i)
-        screen_pixels[i] = ngage_convert_pixel(canvas[i]);
+    src32 = (const uint32_t *)(const void *)canvas;
+    dst32 = (volatile uint32_t *)(volatile void *)screen_pixels;
+    /* Convert 2 RGB565 pixels/word directly to EKA1 RGB444 (0x0RGB). */
+    for (i = 0; i < (NGAGE_CANVAS_W * NGAGE_CANVAS_H) / 2u; ++i) {
+        uint32_t p = src32[i];
+        dst32[i] = ((p & 0xF000F000u) >> 4) |
+                   ((p & 0x07800780u) >> 3) |
+                   ((p & 0x001E001Eu) >> 1);
+    }
 }
 
 void console_video_init(void)

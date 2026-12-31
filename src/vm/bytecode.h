@@ -20,7 +20,7 @@
 #elif defined(MACONDO_PVS) || defined(MACONDO_SGDK) || defined(MACONDO_GBA)
 #define MAX_CODE_SIZE 4096
 #else
-#define MAX_CODE_SIZE 8192
+#define MAX_CODE_SIZE 16384
 #endif
 /* Entity pool size per platform. Consoles are bounded by RAM and by the
    hardware sprite tables (SNES OAM: 128, Genesis SAT: 80). */
@@ -336,7 +336,15 @@ typedef enum {
     /* Appended opt-in physics mode: R[A] != 0 matches native maco_core.c
        platform_physics() (walls, ceilings, +/-4 px jump/floor probes).
        Native AOT runtimes already use that physics and ignore this opcode. */
-    OP_PLATFORM_PHYSICS
+    OP_PLATFORM_PHYSICS,
+    /* Appended Mode 7 helper opcodes (shared math via common/mode7.h). */
+    OP_MODE7_OPTIONS,    /* R[A]=oob_mode (0=checker,1=wrap,2=color), R[B]=fog_strength (0..100), R[C]=fog_rows */
+    OP_MODE7_HORIZON,    /* int var A = effective Mode 7 horizon Y */
+    OP_MODE7_PROJECT,    /* R[1]=wx, R[2]=wy -> R[3]=sx, R[4]=sy, R[5]=depth, R[6]=vis */
+    OP_MODE7_UNPROJECT,  /* R[1]=sx, R[2]=sy -> R[3]=wx, R[4]=wy, R[5]=ok */
+    /* Appended framerate-independent timing & Q4 sub-pixel Mode 7 camera hooks. */
+    OP_FRAME_DELTA,      /* int var A = elapsed VBlanks/ticks since previous frame (clamped 1..6) */
+    OP_MODE7_SUBPX       /* R[A]=cam_x fractional 1/16 px (0..15), R[B]=cam_y fractional 1/16 px (0..15) */
 } OpCode;
 
 /* OP_MATH function selectors. Angles are degrees; trig results use x1000. */

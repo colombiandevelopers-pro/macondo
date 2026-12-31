@@ -1,0 +1,542 @@
+#include "../../common/platform_caps.maco"
+#if !MACO_NANO && !MACO_DIRECT_ASM && !MACONDO_VMU
+// SOLAR DRIFT 8-BIT
+// Single-source adaptive showcase pushing every 8-bit Macondo port to its
+// hardware limit using compile-time #if capability tiers:
+//   - Raised 16-entity budgets on GB, GBC, SMS, GG, PCE, NGPC, WSwan and X16
+//   - Array sub-pools for bullets and sparks (0 entity slots spent!)
+//   - Multi-band raster split parallax (PCE, GB/GBC, SMS/GG, NES)
+//   - Dual-plane hardware scroll (NGPC, WSwan, X16)
+//   - Hardware window spotlight (GB, GBC, Mega Duck, NGPC, WSwan)
+//   - PPUMASK color emphasis tint (NES) & positional stereo pan
+//   - Destructible terrain crates (MACONDO_HAS_MAP_OVERLAY)
+//   - Giant boss rendered in BG tiles (0 sprites consumed for the torso!)
+#include "config/hardware_caps.maco"
+
+#if SD_ULTRA_TINY
+// SOLAR DRIFT 8-BIT (Ultra-Tiny playable tier for 4 KiB RAM / tight micros):
+// Same canyon, sprites, music, title/HUD/restart, and 1-shot arcade loop with
+// zero arrays, zero sin LUT, and zero modulo helpers.
+int game_state = 0;
+int score = 0;
+int player_hp = 3;
+int px = 40;
+int py = 192;
+int shot_on = 0;
+int shot_x = 0;
+int shot_y = 0;
+
+#if MACONDO_TI99
+ASSET tile TILE_SOLAR "assets/tiles.png";
+ASSET tiled MAP_SECTOR_1 "assets/sector1_ti99.json";
+#else
+ASSET tile TILE_SOLAR "assets/tiles.png";
+ASSET tiled MAP_SECTOR_1 "assets/sector1.json";
+#endif
+ASSET sprite SPR_PLAYER_IDLE "assets/player_idle.bmp";
+ASSET sprite SPR_ROVER_1 "assets/rover1.bmp";
+ASSET sprite SPR_CORE_0 "assets/core0.bmp";
+ASSET sprite SPR_BULLET_P "assets/bullet_p.bmp";
+ASSET sound SFX_HIT "assets/hit.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+
+ENTITY Player {
+    ON_CREATE {
+        graph = SPR_PLAYER_IDLE;
+        flip = 0;
+    }
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        px = x;
+        py = y;
+        if (key_down(BUTTON_B)) {
+            if (shot_on == 0) {
+                shot_on = 1;
+                shot_x = x;
+                shot_y = y;
+                play_sound(SFX_HIT);
+            }
+        }
+    }
+}
+
+ENTITY Rover {
+    ON_CREATE {
+        graph = SPR_ROVER_1;
+        v0 = 1;
+    }
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if (shot_on == 1) {
+            if (shot_x > x - 14) {
+                if (shot_x < x + 14) {
+                    if (shot_y > y - 14) {
+                        if (shot_y < y + 14) {
+                            shot_on = 0;
+                            score = score + 100;
+                            play_sound(SFX_HIT);
+                            x = 520;
+                        }
+                    }
+                }
+            }
+        }
+        if (collision(Player)) {
+            player_hp = player_hp - 1;
+            play_sound(SFX_HIT);
+            x = 520;
+            if (player_hp <= 0) {
+                game_state = 2;
+            }
+        }
+    }
+}
+
+ENTITY SolarCore {
+    ON_CREATE {
+        graph = SPR_CORE_0;
+    }
+    ON_UPDATE {
+        if (game_state != 1) {
+            return;
+        }
+        if (collision(Player)) {
+            score = score + 50;
+            play_sound(SFX_HIT);
+            destroy();
+        }
+    }
+}
+
+ENTITY Director {
+    ON_CREATE {
+        graph = 0;
+    }
+    ON_UPDATE {
+        if (game_state == 0) {
+            draw_text(SD_TITLE_TEXT, SD_TITLE_X, SD_TITLE_Y);
+            draw_text(SD_START_TEXT, SD_START_X, SD_START_Y);
+            if (key_pressed(BUTTON_START)) {
+                score = 0;
+                player_hp = 3;
+                shot_on = 0;
+                clear_scene();
+                set_tilemap(MAP_SECTOR_1);
+                spawn(Player, 40, 192);
+                spawn(Rover, 200, 200);
+                spawn(SolarCore, 132, 160);
+                game_state = 1;
+            }
+            if (game_state == 0) {
+                if (key_pressed(BUTTON_A)) {
+                    score = 0;
+                    player_hp = 3;
+                    shot_on = 0;
+                    clear_scene();
+                    set_tilemap(MAP_SECTOR_1);
+                    spawn(Player, 40, 192);
+                    spawn(Rover, 200, 200);
+                    spawn(SolarCore, 132, 160);
+                    game_state = 1;
+                }
+            }
+            return;
+        }
+        if (game_state == 2) {
+            draw_text(SD_OVER_TEXT, SD_OVER_X, SD_TITLE_Y);
+            draw_var(score, MACO_UI_CENTER_X, SD_HI_Y);
+            if (key_pressed(BUTTON_START)) {
+                game_state = 0;
+            }
+            if (key_pressed(BUTTON_A)) {
+                game_state = 0;
+            }
+            return;
+        }
+        draw_text("S", SD_SCORE_LBL_X, MACO_UI_ROW1);
+        draw_var(score, SD_SCORE_VAL_X, MACO_UI_ROW1);
+        draw_text("H", SD_HP_LBL_X, MACO_UI_ROW1);
+        draw_var(player_hp, SD_HP_VAL_X, MACO_UI_ROW1);
+        if (shot_on == 1) {
+            shot_x = shot_x + 5;
+            if (shot_x > 630) {
+                shot_on = 0;
+            } else {
+                #if MACONDO_ATARI7800 || MACONDO_BBC
+                    draw_sprite(SPR_BULLET_P, shot_x - px + MACO_UI_HALF_W, shot_y);
+                #else
+                    draw_sprite_world(SPR_BULLET_P, shot_x, shot_y);
+                #endif
+            }
+        }
+    }
+}
+
+WORLD {
+    set_tilemap(MAP_SECTOR_1);
+    play_music(MUSIC_THEME);
+    spawn(Director, 0, 0);
+}
+#else
+
+// Global state
+int game_state = 0;   // 0=title, 1=playing, 2=game over, 3=sector clear loop
+int score = 0;
+int high_score = 0;
+int player_hp = 3;
+int player_x = 48;
+int player_y = 192;
+int facing = 0;
+int cam_x = 0;
+int sector = 1;
+#if !SD_MICRO_BUILD
+int loop_count = 1;
+int pan_tmp = 0;
+int win_x = 0;
+int win_l = 0;
+int win_r = 0;
+int tile_id = 0;
+int free_slots = 0;
+int menu_built = 0;
+int sd_j = 0;
+#endif
+int boss_hp = 6;
+int boss_defeated = 0;
+int level_dirty = 0;
+int invuln = 0;
+int fire_cd = 0;
+int frame_tick = 0;
+int hit_flag = 0;
+int sd_i = 0;
+int sd_dx = 0;
+int sd_dy = 0;
+int f_arg0 = 0;
+int f_arg1 = 0;
+int f_arg2 = 0;
+
+// Compact sub-pool arrays (max 45 cells even on 64-cell 8-bit targets!)
+int pb_x[SD_MAX_PBULLETS];
+int pb_y[SD_MAX_PBULLETS];
+int pb_vx[SD_MAX_PBULLETS];
+int pb_on[SD_MAX_PBULLETS];
+
+#if SD_MAX_EBULLETS > 0
+int eb_x[SD_MAX_EBULLETS];
+int eb_y[SD_MAX_EBULLETS];
+int eb_on[SD_MAX_EBULLETS];
+#endif
+
+#if SD_MAX_SPARKS > 0
+int sp_x[SD_MAX_SPARKS];
+int sp_y[SD_MAX_SPARKS];
+int sp_life[SD_MAX_SPARKS];
+#endif
+
+// Target-specific assets (selected before compilation; zero dead ROM bytes)
+#if MACONDO_GB || MACONDO_MEGADUCK
+ASSET tile TILE_SOLAR "assets/gb/tiles.png";
+ASSET tiled MAP_SECTOR_1 "assets/gb/sector1.json";
+ASSET tiled MAP_SECTOR_2 "assets/gb/sector2.json";
+ASSET sprite SPR_PLAYER_IDLE "assets/gb/player_idle.bmp";
+ASSET sprite SPR_PLAYER_BOOST "assets/gb/player_boost.bmp";
+ASSET sprite SPR_PLAYER_JUMP "assets/gb/player_jump.bmp";
+ASSET sprite SPR_ROVER_1 "assets/gb/rover1.bmp";
+ASSET sprite SPR_ROVER_2 "assets/gb/rover2.bmp";
+ASSET sprite SPR_DRONE_1 "assets/gb/drone1.bmp";
+ASSET sprite SPR_DRONE_2 "assets/gb/drone2.bmp";
+ASSET sprite SPR_CORE_0 "assets/gb/core0.bmp";
+ASSET sprite SPR_CORE_1 "assets/gb/core1.bmp";
+ASSET sprite SPR_BULLET_P "assets/gb/bullet_p.bmp";
+ASSET sprite SPR_BULLET_E "assets/gb/bullet_e.bmp";
+ASSET sprite SPR_SPARK_0 "assets/gb/spark0.bmp";
+ASSET sprite SPR_SPARK_1 "assets/gb/spark1.bmp";
+#else
+ASSET tile TILE_SOLAR "assets/tiles.png";
+ASSET tiled MAP_SECTOR_1 "assets/sector1.json";
+ASSET tiled MAP_SECTOR_2 "assets/sector2.json";
+ASSET sprite SPR_PLAYER_IDLE "assets/player_idle.bmp";
+ASSET sprite SPR_PLAYER_BOOST "assets/player_boost.bmp";
+ASSET sprite SPR_PLAYER_JUMP "assets/player_jump.bmp";
+ASSET sprite SPR_ROVER_1 "assets/rover1.bmp";
+ASSET sprite SPR_ROVER_2 "assets/rover2.bmp";
+ASSET sprite SPR_DRONE_1 "assets/drone1.bmp";
+ASSET sprite SPR_DRONE_2 "assets/drone2.bmp";
+ASSET sprite SPR_CORE_0 "assets/core0.bmp";
+ASSET sprite SPR_CORE_1 "assets/core1.bmp";
+ASSET sprite SPR_BULLET_P "assets/bullet_p.bmp";
+ASSET sprite SPR_BULLET_E "assets/bullet_e.bmp";
+ASSET sprite SPR_SPARK_0 "assets/spark0.bmp";
+ASSET sprite SPR_SPARK_1 "assets/spark1.bmp";
+#endif
+
+#if SD_PARALLAX_BITMAP
+ASSET sprite SPR_SKY_FAR "assets/sky_far.png";
+ASSET sprite SPR_SKY_MID "assets/sky_mid.png";
+#endif
+
+#if SD_USE_SEPARATE_FIRE
+ASSET sound SFX_HIT "assets/hit.wav";
+ASSET sound SFX_FIRE "assets/fire.wav";
+ASSET music MUSIC_THEME "assets/theme.wav";
+#else
+ASSET sound SFX_HIT "assets/hit.m8t";
+ASSET music MUSIC_THEME "assets/theme.m8t";
+#endif
+
+// --- Sub-pool helpers (zero dynamic allocation) ----------------------------
+FUNCTION sd_clear_pools {
+    sd_i = 0;
+    while (sd_i < SD_MAX_PBULLETS) {
+        pb_on[sd_i] = 0;
+        sd_i = sd_i + 1;
+    }
+    #if SD_MAX_EBULLETS > 0
+    sd_i = 0;
+    while (sd_i < SD_MAX_EBULLETS) {
+        eb_on[sd_i] = 0;
+        sd_i = sd_i + 1;
+    }
+    #endif
+    #if SD_MAX_SPARKS > 0
+    sd_i = 0;
+    while (sd_i < SD_MAX_SPARKS) {
+        sp_life[sd_i] = 0;
+        sd_i = sd_i + 1;
+    }
+    #endif
+}
+
+FUNCTION sd_spawn_player_bullet {
+    sd_i = 0;
+    while (sd_i < SD_MAX_PBULLETS) {
+        if (pb_on[sd_i] == 0) {
+            pb_on[sd_i] = 1;
+            pb_x[sd_i] = f_arg0;
+            pb_y[sd_i] = f_arg1;
+            if (f_arg2 == 1) {
+                pb_vx[sd_i] = -5;
+            } else {
+                pb_vx[sd_i] = 5;
+            }
+            return;
+        }
+        sd_i = sd_i + 1;
+    }
+}
+
+FUNCTION sd_spawn_enemy_bullet {
+    #if SD_MAX_EBULLETS > 0
+    sd_i = 0;
+    while (sd_i < SD_MAX_EBULLETS) {
+        if (eb_on[sd_i] == 0) {
+            eb_on[sd_i] = 1;
+            eb_x[sd_i] = f_arg0;
+            eb_y[sd_i] = f_arg1;
+            return;
+        }
+        sd_i = sd_i + 1;
+    }
+    #endif
+}
+
+FUNCTION sd_spawn_spark {
+    #if SD_MAX_SPARKS > 0
+    sd_j = 0;
+    while (sd_j < SD_MAX_SPARKS) {
+        if (sp_life[sd_j] == 0) {
+            sp_x[sd_j] = f_arg0;
+            sp_y[sd_j] = f_arg1;
+            sp_life[sd_j] = 10;
+            return;
+        }
+        sd_j = sd_j + 1;
+    }
+    #endif
+}
+
+FUNCTION sd_check_bullet_hit_xy {
+    sd_i = 0;
+    hit_flag = 0;
+    while (sd_i < SD_MAX_PBULLETS) {
+        if (pb_on[sd_i] == 1) {
+            sd_dx = abs(pb_x[sd_i] - f_arg0);
+            sd_dy = abs(pb_y[sd_i] - f_arg1);
+            if (sd_dx < 14) {
+                if (sd_dy < 14) {
+                    pb_on[sd_i] = 0;
+                    score = score + f_arg2;
+                    if (score > high_score) {
+                        high_score = score;
+                    }
+                    hit_flag = 1;
+                    return;
+                }
+            }
+        }
+        sd_i = sd_i + 1;
+    }
+}
+
+FUNCTION sd_update_player_bullets {
+    sd_i = 0;
+    while (sd_i < SD_MAX_PBULLETS) {
+        if (pb_on[sd_i] == 1) {
+            pb_x[sd_i] = pb_x[sd_i] + pb_vx[sd_i];
+            if (pb_x[sd_i] < cam_x - 8) {
+                pb_on[sd_i] = 0;
+            }
+            if (pb_x[sd_i] > cam_x + MACO_UI_W + 8) {
+                pb_on[sd_i] = 0;
+            }
+            if (pb_on[sd_i] == 1) {
+                #if SD_USE_OVERLAY
+                map_get(pb_x[sd_i] / 16, pb_y[sd_i] / 16, tile_id);
+                if (tile_id == 8) {
+                    map_set(pb_x[sd_i] / 16, pb_y[sd_i] / 16, 0);
+                    map_set_solid(pb_x[sd_i] / 16, pb_y[sd_i] / 16, 0);
+                    pb_on[sd_i] = 0;
+                    score = score + 25;
+                    f_arg0 = pb_x[sd_i];
+                    f_arg1 = pb_y[sd_i];
+                    call(sd_spawn_spark);
+                    play_sound(SFX_HIT);
+                } else {
+                    draw_sprite_world(SPR_BULLET_P, pb_x[sd_i], pb_y[sd_i]);
+                }
+                #else
+                draw_sprite_world(SPR_BULLET_P, pb_x[sd_i], pb_y[sd_i]);
+                #endif
+            }
+        }
+        sd_i = sd_i + 1;
+    }
+}
+
+FUNCTION sd_update_enemy_bullets {
+    #if SD_MAX_EBULLETS > 0
+    sd_i = 0;
+    while (sd_i < SD_MAX_EBULLETS) {
+        if (eb_on[sd_i] == 1) {
+            eb_x[sd_i] = eb_x[sd_i] - 3;
+            if (eb_x[sd_i] < cam_x - 12) {
+                eb_on[sd_i] = 0;
+            }
+            if (eb_x[sd_i] < 0) {
+                eb_on[sd_i] = 0;
+            }
+            if (eb_on[sd_i] == 1) {
+                draw_sprite_world(SPR_BULLET_E, eb_x[sd_i], eb_y[sd_i]);
+                if (invuln == 0) {
+                    sd_dx = abs(eb_x[sd_i] - player_x);
+                    sd_dy = abs(eb_y[sd_i] - player_y);
+                    if (sd_dx < 11) {
+                        if (sd_dy < 11) {
+                            eb_on[sd_i] = 0;
+                            player_hp = player_hp - 1;
+                            invuln = 45;
+                            f_arg0 = player_x;
+                            f_arg1 = player_y;
+                            call(sd_spawn_spark);
+                            play_sound(SFX_HIT);
+                            if (player_hp <= 0) {
+                                game_state = 2;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        sd_i = sd_i + 1;
+    }
+    #endif
+}
+
+FUNCTION sd_update_sparks {
+    #if SD_MAX_SPARKS > 0
+    sd_i = 0;
+    while (sd_i < SD_MAX_SPARKS) {
+        if (sp_life[sd_i] > 0) {
+            sp_life[sd_i] = sp_life[sd_i] - 1;
+            if (sp_life[sd_i] > 5) {
+                draw_sprite_world(SPR_SPARK_0, sp_x[sd_i], sp_y[sd_i]);
+            } else {
+                draw_sprite_world(SPR_SPARK_1, sp_x[sd_i], sp_y[sd_i]);
+            }
+        }
+        sd_i = sd_i + 1;
+    }
+    #endif
+}
+
+FUNCTION sd_start_game {
+    score = 0;
+    player_hp = 3;
+    player_x = 40;
+    player_y = 192;
+    facing = 0;
+    sector = 1;
+    boss_hp = 6;
+    boss_defeated = 0;
+    level_dirty = 0;
+    invuln = 30;
+    fire_cd = 0;
+    call(sd_clear_pools);
+    clear_scene();
+    set_tilemap(MAP_SECTOR_1);
+    #if SD_PARALLAX_BITMAP
+        draw_background(SPR_SKY_FAR, 2);
+        draw_background(SPR_SKY_MID, 1);
+    #endif
+    spawn(Player, 40, 192);
+    spawn(Rover, 200, 200);
+    spawn(SolarCore, 132, 160);
+    spawn(Drone, 360, 96);
+    // Raised entity tiers automatically add richer waves & pickups!
+    #if SD_EXTRA_ROVERS >= 1
+        spawn(Rover, 380, 200);
+    #endif
+    #if SD_EXTRA_ROVERS >= 2
+        spawn(Rover, 510, 200);
+    #endif
+    #if SD_EXTRA_DRONES >= 1
+        spawn(Drone, 480, 128);
+    #endif
+    #if SD_EXTRA_CORES >= 1
+        spawn(SolarCore, 276, 128);
+    #endif
+    #if SD_EXTRA_CORES >= 2
+        spawn(SolarCore, 456, 144);
+    #endif
+    play_music(MUSIC_THEME);
+    fade_in(12);
+    game_state = 1;
+}
+
+// Entities (order is significant for maco_core platform_physics)
+#include "entities/player.maco"
+#include "entities/pickups_and_rovers.maco"
+#include "entities/director_and_boss.maco"
+
+WORLD {
+    set_fade_color(0, 0, 0);
+    #if SD_USE_SAVE
+        restore_var(high_score);
+    #endif
+    set_tilemap(MAP_SECTOR_1);
+    #if SD_PARALLAX_BITMAP
+        draw_background(SPR_SKY_FAR, 2);
+        draw_background(SPR_SKY_MID, 1);
+    #endif
+    play_music(MUSIC_THEME);
+    // Director runs every frame: polls buttons, renders HUD, drives parallax & sub-pools!
+    spawn(Director, 0, 0);
+    fade_in(12);
+}
+#endif
+#else
+#include "../../common/fallback_scene.maco"
+#endif

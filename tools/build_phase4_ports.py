@@ -789,6 +789,7 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
                  '-fno-pic', '-fno-pie', '-fno-asynchronous-unwind-tables',
                  '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_FMTOWNS', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_NO_MODE7_MIPS',
                  '-DMACONDO_DISC_EXTERNAL_ASSETS',
                  '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
                  '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
@@ -823,7 +824,12 @@ def build_fmtowns_iso(output_iso: Path, source_path: Path | None = None,
                                  c_res.stdout.decode('utf-8', 'replace'))
             objects.append(obj)
         elf = build_dir / 'payload.elf'
-        link_result = subprocess.run([str(ld), '-T', str(port_dir / 'link.ld'), '-o', str(elf), *map(str, objects)],
+        libgcc = subprocess.check_output([str(gcc), '-m32', '-print-libgcc-file-name'],
+                                         cwd=build_dir, env=env, text=True).strip()
+        link_cmd = [str(ld), '-T', str(port_dir / 'link.ld'), '-o', str(elf), *map(str, objects)]
+        if libgcc and Path(libgcc).is_file():
+            link_cmd.append(libgcc)
+        link_result = subprocess.run(link_cmd,
                        cwd=build_dir, env=env,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         if link_result.returncode:
@@ -966,6 +972,16 @@ def _build_cdi_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
     if translator.uses_script_map:
         raise ValueError('CD-i native AOT does not support scripted tilemaps yet')
     (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    hw_defs_cdi = (
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+    )
     (build_dir / 'maco_config.h').write_text(
         '#pragma once\n'
         '#define MACO_MAX_ENTITIES 32\n'
@@ -974,7 +990,9 @@ def _build_cdi_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         '#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
         '#define MACO_USE_STRINGS 1\n'
-        '#define MACO_SCRIPT_MAP 0\n' + feature_defines(translator),
+        '#define MACO_SCRIPT_MAP 0\n' +
+        hw_defs_cdi +
+        feature_defines(translator),
         encoding='ascii')
     try:
         namespace = source_path.relative_to(ROOT).as_posix()

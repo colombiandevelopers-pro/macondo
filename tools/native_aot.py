@@ -97,7 +97,8 @@ _NAMES = ('NOP LOADI MOV ADD SUB ADDI SUBI GET_PROP SET_PROP KEY_DOWN KEY_PRESSE
           'MAP_CLEAR_EVENTS '
           'SET_VIDEO_MODE SET_LAYER_SCROLL SET_LAYER_AFFINE SET_HDMA_EFFECT '
           'DRAW_SPRITE_EX SET_BLEND SET_MOSAIC SET_WINDOW SET_REVERB SET_AUDIO_PAN '
-          'PLAY_VIDEO PAUSE_VIDEO STOP_VIDEO DRAW_SPRITE_WORLD PLATFORM_PHYSICS').split()
+          'PLAY_VIDEO PAUSE_VIDEO STOP_VIDEO DRAW_SPRITE_WORLD PLATFORM_PHYSICS '
+          'MODE7_OPTIONS MODE7_HORIZON MODE7_PROJECT MODE7_UNPROJECT FRAME_DELTA MODE7_SUBPX').split()
 OP_NAMES = dict(enumerate(_NAMES))
 
 ASSET_SPRITE, ASSET_SOUND, ASSET_TILE, ASSET_TILED, ASSET_FONT, ASSET_MUSIC, ASSET_VIDEO = 1, 2, 3, 4, 5, 6, 9
@@ -189,6 +190,10 @@ _REG_USE = {
     'SET_VIDEO_MODE': 'a', 'SET_LAYER_SCROLL': 'abc', 'SET_HDMA_EFFECT': 'abc',
     'SET_BLEND': 'ab', 'SET_MOSAIC': 'a', 'SET_REVERB': 'a', 'SET_AUDIO_PAN': 'ab',
     'PLATFORM_PHYSICS': 'a',
+    'MODE7_OPTIONS': 'abc',
+    'MODE7_PROJECT': 'ab',
+    'MODE7_UNPROJECT': 'ab',
+    'MODE7_SUBPX': 'ab',
 }
 
 
@@ -206,7 +211,7 @@ _MAP_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL', 'MAP_SET', 'MAP_SET_SOLID'
 _ALL_MAP_OPS = _MAP_OPS | {'MAP_ENABLE', 'MAP_DISABLE', 'MAP_CLEAR_EVENTS'}
 SCRIPT_MAP_PORTS = {'gba', 'genesis', 'ps1', 'dreamcast', 'saturn', 'n64', 'msdos', 'portmaster', 'wasm',
                     'gamecube', 'wii', 'nds', '3ds', 'switch', 'ps2', 'psp', 'xbox', 'android',
-                    'ps3', 'xbox360', 'vita'}
+                    'loopy', 'ps3', 'xbox360', 'vita', 'pippin'}
 MAP_OVERLAY_PORTS = {'gb', 'megaduck', 'gbc', 'nes', 'sms', 'gg', 'ngpc', 'ngp',
                      'msx', 'sg1000', 'coleco', 'c64', 'wswan', 'zx'}
 MAP_GENERATE_OPS = {'MAP_CREATE', 'MAP_GENERATE', 'MAP_FILL'}
@@ -287,7 +292,7 @@ HIGH_RES_ENTITY_CAPS = {
     'msdos': 100, 'wasm': 100, 'gamecube': 100, 'wii': 100,
     'nds': 100, '3ds': 100, 'psp': 100, 'xbox': 100,
     'portmaster': 200, 'switch': 200, 'ps2': 200, 'android': 200,
-    'xbox360': 200, 'dreamcast': 200, 'n64': 200, 'ps3': 200, 'vita': 200,
+    'xbox360': 200, 'dreamcast': 200, 'n64': 200, 'loopy': 200, 'ps3': 200, 'vita': 200, 'pippin': 200,
 }
 
 
@@ -1439,6 +1444,20 @@ class Translator:
         if name == 'PLATFORM_PHYSICS':
             # Native AOT always runs platform_physics() from maco_core.c.
             return ';'
+        if name == 'MODE7_OPTIONS':
+            return f'maco_mode7_set_options(r{a}, r{b}, r{c});'
+        if name == 'MODE7_HORIZON':
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            return f'maco_v{a} = maco_mode7_horizon();'
+        if name == 'MODE7_PROJECT':
+            return 'maco_mode7_project(r1, r2, &r3, &r4, &r5, &r6);'
+        if name == 'MODE7_UNPROJECT':
+            return 'maco_mode7_unproject(r1, r2, &r3, &r4);'
+        if name == 'FRAME_DELTA':
+            if self.var_kind(a, ip) not in (VAR_INT, VAR_LONG): return ';'
+            return f'maco_v{a} = maco_frame_delta();'
+        if name == 'MODE7_SUBPX':
+            return f'maco_mode7_subpx(r{a}, r{b});'
         raise ValueError(f'native AOT: {name} at instruction {ip} is not supported on this console')
 
 

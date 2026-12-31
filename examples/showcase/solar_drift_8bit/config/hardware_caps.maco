@@ -1,0 +1,151 @@
+// Solar Drift 8-Bit: adaptive hardware-capability tiers.
+// Scales entity density, sub-pool projectiles/particles, parallax method,
+// destructible tilemap edits, window spotlight, blend tint and stereo audio
+// automatically from Macondo's built-in target macros.
+
+#define SPR_PLAYER_IDLE   10
+#define SPR_PLAYER_BOOST  11
+#define SPR_PLAYER_JUMP   12
+#define SPR_ROVER_1       13
+#define SPR_ROVER_2       14
+#define SPR_DRONE_1       15
+#define SPR_DRONE_2       16
+#define SPR_CORE_0        17
+#define SPR_CORE_1        18
+#define SPR_BULLET_P      19
+#define SPR_BULLET_E      20
+#define SPR_SPARK_0       21
+#define SPR_SPARK_1       22
+#define SPR_SKY_FAR       23
+#define SPR_SKY_MID       24
+#define TILE_SOLAR        30
+#define MAP_SECTOR_1      31
+#define MAP_SECTOR_2      32
+#define SFX_HIT           40
+#define SFX_FIRE          41
+#define MUSIC_THEME       42
+
+// --- Entity tier (raised to 16 on GB/GBC/SMS/GG/PCE/NGPC/WSwan/X16) --------
+#if MACONDO_MAX_ENTITIES >= 32
+  #define SD_ENTITY_TIER    3
+  #define SD_EXTRA_ROVERS   3
+  #define SD_EXTRA_DRONES   2
+  #define SD_EXTRA_CORES    3
+#elif MACONDO_MAX_ENTITIES >= 16
+  #define SD_ENTITY_TIER    2
+  #define SD_EXTRA_ROVERS   2
+  #define SD_EXTRA_DRONES   1
+  #define SD_EXTRA_CORES    2
+#else
+  #define SD_ENTITY_TIER    1
+  #define SD_EXTRA_ROVERS   0
+  #define SD_EXTRA_DRONES   0
+  #define SD_EXTRA_CORES    0
+#endif
+
+// --- Ultra-tiny tier for 4 KiB RAM / tight 8-bit micro targets -------------
+#define SD_ULTRA_TINY (MACONDO_UZEBOX || MACONDO_ATARI7800 || MACONDO_VIC20 || MACONDO_ATARI8 || MACONDO_BBC || MACONDO_COCO || MACONDO_ASTROCADE || MACONDO_TI99)
+
+// --- Micro tier for tight-RAM/ROM 8-bit targets (drops sin LUT & extra pools)
+#define SD_MICRO_BUILD (MACONDO_VIC20 || MACONDO_ATARI8 || MACONDO_ATARI7800 || MACONDO_UZEBOX || MACONDO_APPLE2 || MACONDO_BBC || MACONDO_COCO || MACONDO_ASTROCADE || MACONDO_POKEMINI || MACONDO_PC88)
+#if SD_MICRO_BUILD
+  #define SD_USE_SIN 0
+#else
+  #define SD_USE_SIN 1
+#endif
+
+// --- Lightweight sub-pool (lives in global int[] arrays, 0 entity slots!) --
+#if SD_MICRO_BUILD
+  #define SD_MAX_PBULLETS   1
+  #define SD_MAX_EBULLETS   0
+  #define SD_MAX_SPARKS     0
+#elif MACONDO_ARRAY_BUDGET >= 512 && !MACO_TMS && !MACONDO_C64 && !MACONDO_C128
+  #define SD_MAX_PBULLETS   6
+  #define SD_MAX_EBULLETS   5
+  #define SD_MAX_SPARKS     4
+#elif MACO_TMS || MACONDO_C64 || MACONDO_C128
+  // Respect TMS9918A (4 sprites/scanline) and VIC-II (8 sprites total).
+  #define SD_MAX_PBULLETS   2
+  #define SD_MAX_EBULLETS   1
+  #define SD_MAX_SPARKS     0
+#elif MACONDO_PCE || MACONDO_X16 || MACONDO_WSWAN || MACONDO_NGPC || MACONDO_SMS
+  // High OAM/SAT hardware capacity (64..128 sprites).
+  #define SD_MAX_PBULLETS   4
+  #define SD_MAX_EBULLETS   4
+  #define SD_MAX_SPARKS     4
+#elif MACONDO_GB || MACONDO_GBC || MACONDO_MEGADUCK || MACONDO_NES || MACONDO_GG
+  #define SD_MAX_PBULLETS   4
+  #define SD_MAX_EBULLETS   2
+  #define SD_MAX_SPARKS     2
+#else
+  // Software-bitmap 8-bit targets (ZX, CPC, Lynx, etc.)
+  #define SD_MAX_PBULLETS   2
+  #define SD_MAX_EBULLETS   1
+  #define SD_MAX_SPARKS     0
+#endif
+
+// --- Parallax strategy -----------------------------------------------------
+#if MACONDO_DESKTOP || MACONDO_DREAMCAST || MACONDO_N64 || (MACONDO_PLATFORM >= 36 && MACONDO_PLATFORM <= 47)
+  #define SD_PARALLAX_BITMAP 1
+#elif MACONDO_HAS_HDMA_EFFECTS && (MACONDO_PCE || MACONDO_GB || MACONDO_GBC || MACONDO_MEGADUCK || MACONDO_SMS || MACONDO_GG || MACONDO_NES)
+  #define SD_PARALLAX_RASTER 1
+#elif MACONDO_NGPC || MACONDO_WSWAN || MACONDO_X16
+  #define SD_PARALLAX_DUAL   1
+#else
+  #define SD_PARALLAX_NONE   1
+#endif
+
+// --- Optional hardware effects guarded by platform capability macros -------
+// Note: GB/GBC Window plane is an opaque overlay rectangle (not a clip cutout),
+// so only enable spotlight window on NGPC/WSwan where it clips cleanly.
+#define SD_USE_WINDOW     0
+#define SD_USE_BLEND      (MACONDO_HAS_BLEND && (MACONDO_NES || MACONDO_DESKTOP))
+#define SD_USE_PAN        (MACONDO_HAS_AUDIO_PAN && (MACONDO_GB || MACONDO_GBC || MACONDO_MEGADUCK || MACONDO_GG || MACONDO_PCE || MACONDO_NGPC || MACONDO_WSWAN))
+#define SD_USE_OVERLAY    (MACONDO_HAS_MAP_OVERLAY && !MACONDO_SG1000 && !MACONDO_COLECO)
+#define SD_USE_SAVE       (MACONDO_HAS_SAVE)
+#define SD_USE_SEPARATE_FIRE (!MACONDO_LOW_RESOURCE)
+
+// --- Responsive HUD layout derived from MACO_UI_* --------------------------
+#if MACO_UI_COLS >= 16
+  #define SD_TITLE_TEXT   "SOLAR DRIFT 8BIT"
+  #define SD_TITLE_X      ((MACO_UI_W - 16 * MACO_UI_CHAR_W) / 2)
+#elif MACO_UI_COLS >= 11
+  #define SD_TITLE_TEXT   "SOLAR DRIFT"
+  #define SD_TITLE_X      ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+  #define SD_TITLE_TEXT   "SOLAR"
+  #define SD_TITLE_X      ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if MACO_UI_COLS >= 11
+  #define SD_START_TEXT   "PRESS START"
+  #define SD_START_X      ((MACO_UI_W - 11 * MACO_UI_CHAR_W) / 2)
+#else
+  #define SD_START_TEXT   "START"
+  #define SD_START_X      ((MACO_UI_W - 5 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#if MACO_UI_COLS >= 9
+  #define SD_OVER_TEXT    "GAME OVER"
+  #define SD_OVER_X       ((MACO_UI_W - 9 * MACO_UI_CHAR_W) / 2)
+#else
+  #define SD_OVER_TEXT    "OVER"
+  #define SD_OVER_X       ((MACO_UI_W - 4 * MACO_UI_CHAR_W) / 2)
+#endif
+
+#define SD_SCORE_LBL_X    MACO_UI_SAFE_X
+#define SD_SCORE_VAL_X    (MACO_UI_SAFE_X + 2 * MACO_UI_CHAR_W)
+#define SD_HP_LBL_X       (MACO_UI_CENTER_X)
+#define SD_HP_VAL_X       (MACO_UI_CENTER_X + 2 * MACO_UI_CHAR_W)
+#if MACO_UI_COLS >= 18
+  #define SD_SHOW_SECTOR  1
+  #define SD_SEC_LBL_X    (MACO_UI_SAFE_RIGHT - 4 * MACO_UI_CHAR_W)
+  #define SD_SEC_VAL_X    (MACO_UI_SAFE_RIGHT - 2 * MACO_UI_CHAR_W)
+#else
+  #define SD_SHOW_SECTOR  0
+#endif
+
+// Title demo band positions (kept strictly < MACO_CAM_Y=96 on GB/GBC/GG/NGPC!)
+#define SD_TITLE_Y        40
+#define SD_HI_Y           56
+#define SD_START_Y        72

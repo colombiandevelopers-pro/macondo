@@ -287,7 +287,23 @@ def build_pcfx_cue(output_cue: Path, source_path: Path | None = None,
             f'#define MACO_MAP_COUNT {sum(1 for _i, kind, _r in translator.p.assets if kind == 4)}\n'
             f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
             '#define MACO_USE_STRINGS 1\n'
-            '#define MACO_SCRIPT_MAP 0\n' +
+            '#define MACO_SCRIPT_MAP 0\n'
+            '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+            '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+            '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+            '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+            '#define MACO_HAS_HW_SPRITE_EX 1\n'
+            '#define MACO_HAS_HW_BLEND 1\n'
+            '#define MACO_HAS_HW_MOSAIC 1\n'
+            '#define MACO_HAS_HW_WINDOW 1\n'
+            '#define maco_set_video_mode maco_console_set_video_mode\n'
+            '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+            '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+            '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+            '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+            '#define maco_set_blend maco_console_set_blend\n'
+            '#define maco_set_mosaic maco_console_set_mosaic\n'
+            '#define maco_set_window maco_console_set_window\n' +
             feature_defines(translator), encoding='ascii')
         try:
             namespace = source_path.relative_to(ROOT).as_posix()
@@ -581,7 +597,28 @@ def _build_3do_native(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         '#define MACO_CAM_Y 0\n'
         f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
         '#define MACO_USE_STRINGS 1\n'
-        '#define MACO_SCRIPT_MAP 0\n' + feature_defines(translator),
+        '#define MACO_SCRIPT_MAP 0\n'
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define MACO_HAS_HW_BLEND 1\n'
+        '#define MACO_HAS_HW_MOSAIC 1\n'
+        '#define MACO_HAS_HW_WINDOW 1\n'
+        '#define MACO_HAS_HW_REVERB 1\n'
+        '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+        '#define maco_set_blend maco_console_set_blend\n'
+        '#define maco_set_mosaic maco_console_set_mosaic\n'
+        '#define maco_set_window maco_console_set_window\n'
+        '#define maco_set_reverb maco_console_set_reverb\n'
+        '#define maco_set_audio_pan maco_console_set_audio_pan\n'
+        + feature_defines(translator),
         encoding='ascii')
     try:
         namespace = source_path.relative_to(ROOT).as_posix()
@@ -619,6 +656,7 @@ def _build_3do_native(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         '-fpu', 'none', '-arch', '3',
         '-apcs', '3/32/nofp/swst/wide/softfp',
         '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_3DO', '-DMACONDO_CONSOLE_SAVE',
+        '-DMACONDO_NO_MODE7_MIPS',
         '-DMACONDO_DISC_EXTERNAL_ASSETS',
         '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
         '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',
@@ -1049,22 +1087,42 @@ def build_loopy_rom(output_bin: Path, source_path: Path | None = None,
             'background', 'script_map', 'mode'}
     with tempfile.TemporaryDirectory(prefix='.maco-loopy-', dir=output_bin.parent) as temporary:
         build_dir = Path(temporary)
-        code, program, translator = generate(pcode_bytes, 'loopy', caps, 32,
-                                             max_array_cells=1024)
-        if translator.uses_script_map:
-            raise ValueError('Loopy native AOT does not support scripted tilemaps yet')
+        code, program, translator = generate(pcode_bytes, 'loopy', caps, 200,
+                                             max_array_cells=4096)
         (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
         cells = max(1, required_array_cells(parse_pcode(pcode_bytes)))
-        if cells > 1024:
+        if cells > 4096:
             raise ValueError(f'Loopy array cell budget exceeded: {cells}')
+        entities = translator.entity_slots
         (build_dir / 'maco_config.h').write_text(
             '#pragma once\n'
-            '#define MACO_MAX_ENTITIES 32\n'
+            f'#define MACO_MAX_ENTITIES {entities}\n'
             '#define MACO_VIEW_W 256\n'
             '#define MACO_VIEW_H 224\n'
             '#define MACO_CAM_Y 16\n'
             f'#define MACONDO_ARRAY_CELLS {cells}\n'
-            '#define MACO_USE_STRINGS 1\n' + feature_defines(translator),
+            '#define MACO_USE_STRINGS 1\n'
+            f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
+            '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+            '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+            '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+            '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+            '#define MACO_HAS_HW_SPRITE_EX 1\n'
+            '#define MACO_HAS_HW_BLEND 1\n'
+            '#define MACO_HAS_HW_MOSAIC 1\n'
+            '#define MACO_HAS_HW_WINDOW 1\n'
+            '#define MACO_HAS_HW_REVERB 1\n'
+            '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+            '#define maco_set_video_mode maco_console_set_video_mode\n'
+            '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+            '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+            '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+            '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+            '#define maco_set_blend maco_console_set_blend\n'
+            '#define maco_set_mosaic maco_console_set_mosaic\n'
+            '#define maco_set_window maco_console_set_window\n'
+            '#define maco_set_reverb maco_console_set_reverb\n'
+            '#define maco_set_audio_pan maco_console_set_audio_pan\n' + feature_defines(translator),
             encoding='ascii')
         try:
             namespace = source_path.relative_to(ROOT).as_posix()

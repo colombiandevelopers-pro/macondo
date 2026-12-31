@@ -73,7 +73,10 @@ int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
             const uint16_t *srow = src + y * image->width;
             for (unsigned x = 0; x < image->width; x++) {
                 uint16_t c = srow[x];
-                drow[x] = c ? (u16)(0x8000u | (c & 0x7FFFu)) : 0u;
+                drow[x] = (c & 1u)
+                    ? (u16)(0x8000u | ((c >> 11) & 0x001Fu) |
+                            ((c >> 1) & 0x03E0u) | ((c << 9) & 0x7C00u))
+                    : 0u;
             }
             for (unsigned x = image->width; x < 32u; x++) drow[x] = 0u;
         } else {
@@ -107,7 +110,10 @@ int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
 void console_hw_end_sprites(void) {
     if (!nds_oam_ready) return;
     for (int i = nds_hw_spr_count; i < NDS_HW_SPR_CAP; i++) {
-        oamSetHidden(&oamMain, i, true);
+        /* Clear directly so previously affine/RotateScale slots never trip
+           libnds' oamSetHidden() sassert(). */
+        oamMain.oamMemory[i].isRotateScale = false;
+        oamMain.oamMemory[i].isHidden = true;
     }
 }
 
@@ -218,13 +224,11 @@ void console_video_init(void) {
     BG_PALETTE_SUB[0] = 0;
     vramSetBankA(VRAM_A_MAIN_BG_0x06000000);
     vramSetBankB(VRAM_B_MAIN_BG_0x06020000);
-    vramSetBankE(VRAM_E_MAIN_SPRITE);
-    oamInit(&oamMain, SpriteMapping_Bmp_1D_128, false);
-    for (unsigned i = 0; i < NDS_HW_SPR_CAP; i++) {
-        nds_spr_gfx[i] = oamAllocateGfx(&oamMain, SpriteSize_32x32, SpriteColorFormat_Bmp);
-        oamSetHidden(&oamMain, (int)i, true);
-    }
-    nds_oam_ready = 1u;
+    /* Keep hardware BMP OAM disabled for now: enabling VRAM_E +
+       oamInit(SpriteMapping_Bmp_1D_128) leaves the main BG3 output blank in
+       NooDS/test_battery. Software BGR555 rasterization draws every sprite size
+       with exact colors, scaling, flipping, and alpha. */
+    nds_oam_ready = 0u;
     (void)bgInit(3, BgType_Bmp16, BgSize_B16_512x256, 0, 0);
     /* Hardware scales the 320x240 staging area down to the 256x192 LCD using
      * the BG affine matrix (320/256 = 240/192 = 1.25 = 0x140 in 24.8). */

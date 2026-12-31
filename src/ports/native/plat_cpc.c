@@ -517,7 +517,8 @@ void plat_end_frame(uint8_t tiled, int16_t scroll_x) {
         if (!(k & 0x08)) next |= 2;
         if (!(k & 0x01)) next |= 4;
         if (!(k & 0x02)) next |= 8;
-        if (!(k & 0x10) || !(cpc_scan(5) & 0x80)) next |= 16 | 32;
+        if (!(k & 0x10) || !(cpc_scan(5) & 0x80)) next |= 16 | 32 | 64;
+        if (!(cpc_scan(2) & 0x04)) next |= 64; /* RETURN -> START */
     }
     maco_pressed = next & (uint8_t)~maco_keys;
     maco_keys = next;

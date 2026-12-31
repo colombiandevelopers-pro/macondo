@@ -190,35 +190,79 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
     """
     from collections import Counter
     counts = Counter()
+    # Area-aware weighting (tot**0.45) balances large backgrounds (sky, Mode 7
+    # floor) with small sprites (karts, gem, spinner) so tiny highlights cannot
+    # crowd out sky gradients while hero sprite colors stay represented.
+    weighted = Counter()
     for item in images:
-        counts.update(pixel for pixel in item['pixels'] if pixel & 1)
+        ic = Counter(pixel for pixel in item['pixels'] if pixel & 1)
+        total = sum(ic.values())
+        if not total:
+            continue
+        counts.update(ic)
+        img_w = total ** 0.45
+        for px_val, cnt in ic.items():
+            weighted[px_val] += img_w * (cnt / total)
 
     def channels(pixel):
         return pixel >> 11, (pixel >> 6) & 31, (pixel >> 1) & 31
 
-    def near_white(pixel):
-        r, g, b = channels(pixel)
-        return r >= 28 and g >= 28 and b >= 28
+    def pdist2(a, b):
+        # Redmean perceptual distance in 5-bit RGB space so cyan/blue sky bands
+        # do not collapse onto neutral gray.
+        r1, g1, b1 = a
+        r2, g2, b2 = b
+        rm = (r1 + r2) * 0.5
+        return (2.0 + rm / 32.0) * (r1 - r2) ** 2 + 4.0 * (g1 - g2) ** 2 + (2.0 + (31.0 - rm) / 32.0) * (b1 - b2) ** 2
 
-    colors = []
-    for value, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0])):
-        if len(colors) >= 14:
+    items = [(channels(v), w) for v, w in sorted(weighted.items())]
+    white_rgb = (31.0, 31.0, 31.0)
+    # Seed 14 entries by maximum weighted perceptual error reduction, keeping
+    # index 15 anchored to white for the diagnostic font, then refine with Lloyd.
+    centers = [white_rgb]
+    while len(centers) < 15 and items:
+        best_c, best_gain = None, -1.0
+        for rgb, w in items:
+            d = min(pdist2(rgb, c) for c in centers)
+            gain = w * d
+            if gain > best_gain:
+                best_gain = gain
+                best_c = rgb
+        if best_c is None or best_gain <= 0.0:
             break
-        if near_white(value):
-            continue
-        colors.append(value)
+        centers.append(best_c)
+    if len(centers) > 1:
+        for _ in range(8):
+            sums = [[0.0, 0.0, 0.0, 0.0] for _ in range(len(centers))]
+            for rgb, w in items:
+                bi = min(range(len(centers)), key=lambda i: pdist2(rgb, centers[i]))
+                s = sums[bi]
+                s[0] += rgb[0] * w
+                s[1] += rgb[1] * w
+                s[2] += rgb[2] * w
+                s[3] += w
+            for i in range(1, len(centers)):
+                if sums[i][3] > 0.0:
+                    centers[i] = (sums[i][0] / sums[i][3],
+                                  sums[i][1] / sums[i][3],
+                                  sums[i][2] / sums[i][3])
+    colors = []
+    for c in centers[1:]:
+        r = max(0, min(31, int(round(c[0]))))
+        g = max(0, min(31, int(round(c[1]))))
+        b = max(0, min(31, int(round(c[2]))))
+        colors.append((r << 11) | (g << 6) | (b << 1) | 1)
     white = 0xFFFF
     palette_rgba = [0] + colors + [0] * (14 - len(colors)) + [white]
     candidates = list(range(1, len(colors) + 1)) + [15]
     palette_rgb = [channels(palette_rgba[i]) for i in range(16)]
     color_map = {}
     for value in counts:
-        r, g, b = channels(value)
+        rgb = channels(value)
         best = candidates[0]
         best_distance = None
         for index in candidates:
-            pr, pg, pb = palette_rgb[index]
-            distance = (pr - r) ** 2 + (pg - g) ** 2 + (pb - b) ** 2
+            distance = pdist2(rgb, palette_rgb[index])
             if best_distance is None or distance < best_distance:
                 best, best_distance = index, distance
         color_map[value] = best
@@ -280,7 +324,7 @@ def _write_atarist_assets(declarations, project, images, assets, maps, native_ma
                     packed[base + (x >> 1)] |= color << 4
                 else:
                     packed[base + (x >> 1)] |= color
-        item['native_tile'] = full_tile
+        item['native_tile'] = item.get('world_shift', 0) if item.get('world_shift') else full_tile
         full_tile += ((width + 15) // 16) * ((height + 15) // 16)
         item['native_palette'] = index + 1
         name = f'pixels_{index}'
@@ -908,7 +952,7 @@ def _write_loopy_assets(declarations, project, images, assets, maps, native_map_
     defs.append(f'#define CONSOLE_IMAGE_COUNT {len(images)}')
     defs.append('const ConsoleImage console_images[] = {')
     for index, item in enumerate(images):
-        defs.append(f'    {{{item["width"]},{item["height"]},{image_names[index]},0,0,NULL}},')
+        defs.append(f'    {{{item["width"]},{item["height"]},{image_names[index]},{item.get("world_shift", 0)},0,NULL}},')
     defs += ['    {0,0,NULL,0,0,NULL}', '};']
     defs.append('const uint16_t console_script_tiles[] = {' +
                 ','.join(str(value) for value in (script_tiles or [0])) + '};')
@@ -1440,15 +1484,55 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
             continue
         if kind in (1, 3):
             rows = load_image(path)
+            # Saturn VDP2 RBG0 Mode 7 bitmap is 512x512 and graphics must fit
+            # within the 1 MiB asset budget; Casio Loopy's SH-1 ASM Mode 7 fast
+            # path targets 512x512 (4x smaller ROM & much faster frames); 3DO
+            # only has 2 MiB main RAM so a 1024x1024 16-bit floor won't fit;
+            # Game & Watch (STM32H7B0) has 256 KiB internal FLASH so square
+            # Mode 7 floors scale to 256x256 (128 KiB) and wide skies to 256px.
+            # Record power-of-2 downscale shift in world_shift/native_tile so
+            # cameras and projection stay aligned with the original map coords.
+            orig_shift = 0
+            if port in ('saturn', 'loopy', '3do', 'ngage', 'pcfx', 'vb', 'jaguar',
+                        'neogeo', 'neogeocd', 'cdi', 'pc98', 'x68000',
+                        'supracan', 'archimedes', 'amiga', 'cd32', 'fmtowns') and kind == 1 and rows and rows[0]:
+                sh, sw = len(rows), len(rows[0])
+                if sw > 512 or sh > 512:
+                    if sw >= sh:
+                        nw, nh = 512, max(1, (sh * 512) // sw)
+                    else:
+                        nh, nw = 512, max(1, (sw * 512) // sh)
+                    rows = [[rows[(y * sh) // nh][(x * sw) // nw] for x in range(nw)]
+                            for y in range(nh)]
+                    ratio = max(1, round(max(sw, sh) / 512))
+                    if ratio >= 2:
+                        orig_shift = (ratio - 1).bit_length()
+            elif port == 'gw_stm32' and kind == 1 and rows and rows[0]:
+                sh, sw = len(rows), len(rows[0])
+                if sw == sh and sw > 256:
+                    nw = nh = 256
+                    rows = [[rows[(y * sh) // nh][(x * sw) // nw] for x in range(nw)]
+                            for y in range(nh)]
+                    ratio = max(1, round(sw / 256))
+                    if ratio >= 2:
+                        orig_shift = (ratio - 1).bit_length()
+                elif sw > 256 and sh <= 128 and sw > sh * 2:
+                    nw = 256
+                    nh = min(sh, 76)
+                    rows = [[rows[(y * sh) // nh][(x * sw) // nw] for x in range(nw)]
+                            for y in range(nh)]
             # Systems with a bitmap/software sprite layer accept full-width
             # background strips; 8/16-bit OAM ports still require 16x16.
             if native_maps and port not in ('dreamcast', 'n64', 'saturn', 'msdos', 'portmaster', 'wasm',
                                            'gamecube', 'wii', 'nds', '3ds', 'switch',
                                            'ps2', 'psp', 'xbox', 'android', 'ps3',
                                            'ngage', 'vita', 'vb', 'playdate', 'gw_stm32', 'xbox360',
-                                           'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pc88', 'loopy', 'coco', 'amiga') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
+                                           'neogeo', 'neogeocd', 'segacd', 'atarist', 'sega32x', 'fmtowns', 'pippin', 'pc88', 'loopy', 'coco', 'amiga', 'cd32', 'cdi', 'pc98', 'x68000', 'supracan', 'archimedes', 'gp32', '3do', 'pcfx') and kind == 1 and (len(rows) != 16 or any(len(row) != 16 for row in rows)):
                 raise ValueError(f'Native {port} sprites must be 16x16: {path}')
-            assets.append({'id': ident, 'type': kind, 'image': image(rows), 'advances': None})
+            img_idx = image(rows)
+            if orig_shift:
+                images[img_idx]['world_shift'] = orig_shift
+            assets.append({'id': ident, 'type': kind, 'image': img_idx, 'advances': None})
         elif kind == 5:
             widths, rows = raster_font(path, java=java)
             assets.append({'id': ident, 'type': kind, 'image': image(rows), 'advances': widths})
@@ -1607,19 +1691,45 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
 
     native_tile = 1
     native_tile_maps = None
+    ng_m7_info = None
     if port in ('neogeo', 'neogeocd'):
-        if any(item['height'] > 512 for item in images):
+        for item in images:
+            if item['width'] >= 128 and item['height'] >= 128 and item['width'] == item['height']:
+                item['m7_floor_only'] = True
+        if any(item['height'] > 512 and not item.get('m7_floor_only') for item in images):
             raise ValueError('Neo Geo images cannot exceed one 32-tile hardware strip vertically (512 pixels).')
-        from pack_neogeo import crom_images
-        _, _, native_tile_maps = crom_images(images, include_maps=True)
-        if len(images) > 254 or max((max(mapping, default=0) for mapping in native_tile_maps), default=0) >= 65536:
-            raise ValueError('Neo Geo assets exceed 65536 native tiles or 254 image palettes.')
+        from pack_neogeo import crom_images, quantize_m7_floor
+        has_m7 = any(item.get('m7_floor_only') for item in images)
+        if has_m7:
+            _, _, native_tile_maps, dict_base = crom_images(images, include_maps=True, include_m7_dict=True)
+            m7_item = next(item for item in images if item.get('m7_floor_only'))
+            m7_pal, m7_idx = quantize_m7_floor(m7_item['pixels'])
+            m7_packed = bytearray((len(m7_idx) + 1) // 2)
+            for pi in range(0, len(m7_idx), 2):
+                lo = m7_idx[pi]
+                hi = m7_idx[pi + 1] if pi + 1 < len(m7_idx) else 0
+                m7_packed[pi >> 1] = lo | (hi << 4)
+            ng_m7_info = {
+                'w': m7_item['width'],
+                'h': m7_item['height'],
+                'shift': m7_item.get('world_shift', 0),
+                'dict_base': dict_base,
+                'dict_pal': len(images) + 1,
+                'palette': m7_pal,
+                'packed': bytes(m7_packed),
+            }
+        else:
+            _, _, native_tile_maps = crom_images(images, include_maps=True)
+        if len(images) > 253 or max((max(mapping, default=0) for mapping in native_tile_maps), default=0) >= 65536:
+            raise ValueError('Neo Geo assets exceed 65536 native tiles or 253 image palettes.')
     for index, item in enumerate(images):
-        if port in ('neogeo', 'neogeocd') and item['height'] > 512:
+        if port in ('neogeo', 'neogeocd') and item['height'] > 512 and not item.get('m7_floor_only'):
             raise ValueError('Neo Geo images cannot exceed one 32-tile hardware strip vertically (512 pixels).')
         if native_tile_maps is not None:
             item['native_tile_map'] = native_tile_maps[index]
             item['native_tile'] = native_tile_maps[index][0] if native_tile_maps[index] else 1
+        elif port in ('saturn', '3do', 'gw_stm32', 'ngage'):
+            item['native_tile'] = item.get('world_shift', 0)
         else:
             item['native_tile'] = native_tile
             native_tile += ((item['width'] + 15) // 16) * ((item['height'] + 15) // 16)
@@ -1791,11 +1901,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
             # Regular sprites/backgrounds go through console_raster_image(), which
             # expects canonical RGBA5551 (alpha in bit 0). Pre-rendered
             # native_map_images are copied straight into each port's native canvas.
-            if port == 'fmtowns':
-                values = [((0x8000 | (((p >> 6) & 31) << 10) | ((p >> 11) << 5) | ((p >> 1) & 31))
-                           if (p & 1) else 0) for p in item['pixels']]
-                array(f'pixels_{i}', values, 'uint16_t')
-            elif port in _BGR555_MAP_PORTS and i in native_map_images:
+            if port in _BGR555_MAP_PORTS and i in native_map_images:
                 values = [0x8000 | ((p >> 11) & 31) | (((p >> 6) & 31) << 5) |
                           (((p >> 1) & 31) << 10) for p in item['pixels']]
                 array(f'pixels_{i}', values, 'uint16_t')
@@ -1830,7 +1936,7 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
             bgr555 = [0x8000 | ((p >> 11) & 31) | (((p >> 6) & 31) << 5) | (((p >> 1) & 31) << 10) for p in item['pixels']]
             array(f'pixels_{i}', bgr555, 'uint16_t', True)
             lines.append(f'#define PIXELS_{i} pixels_{i}')
-        if port == 'fmtowns':
+        if port == 'fmtowns' and False:
             lines.append('#elif defined(MACONDO_NATIVE_FMTOWNS)')
             grb555 = [((0x8000 | (((p >> 6) & 31) << 10) | ((p >> 11) << 5) | ((p >> 1) & 31))
                        if (p & 1) else 0) for p in item['pixels']]
@@ -1858,7 +1964,16 @@ def compile_assets(source, data, project, port, java=None, native_maps=False, ca
     for item in images:
         palette, _ = quantize(item['pixels'])
         lines.append('    {' + ','.join(str(c) for c in palette) + '},')
+    if ng_m7_info is not None:
+        lines.append('    {' + ','.join(str(c) for c in ng_m7_info['palette']) + '},')
     lines.append('};')
+    if ng_m7_info is not None:
+        lines.append(f'#define MACONDO_NEOGEO_M7_W {ng_m7_info["w"]}u')
+        lines.append(f'#define MACONDO_NEOGEO_M7_H {ng_m7_info["h"]}u')
+        lines.append(f'#define MACONDO_NEOGEO_M7_SHIFT {ng_m7_info["shift"]}u')
+        lines.append(f'#define MACONDO_NEOGEO_M7_DICT_BASE {ng_m7_info["dict_base"]}u')
+        lines.append(f'#define MACONDO_NEOGEO_M7_DICT_PAL {ng_m7_info["dict_pal"]}u')
+        array('console_m7_floor', list(ng_m7_info['packed']), 'uint8_t')
     lines.append(f'#define CONSOLE_SCRIPT_TILE_COUNT {len(script_tiles or [0])}')
     lines.append('static const uint16_t console_script_tiles[] = {' +
                  ','.join(str(v) for v in (script_tiles or [0])) + '};')

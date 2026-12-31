@@ -98,7 +98,7 @@ ENTITY GameController {
     ON_CREATE {
         call(build_level);
         call(spawn_level_entities);
-#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_VITA
+#if MACONDO_SNES || MACONDO_DESKTOP || MACONDO_VITA || MACONDO_PIPPIN
         set_hdma_effect(5, 0, 256);
 #endif
         game_state = STATE_TITLE;

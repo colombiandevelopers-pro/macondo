@@ -97,16 +97,17 @@ static const PlatformBudget platform_budgets[] = {
     {9, 200, 4096, 0},   /* N64 (64-bit; exporter sizes down) */
     {10, 32, 4096, 0},   /* Jaguar */
     {11, 32, 512, 0},    /* Neo Geo */
-    {12, 8, 64, 96},     /* GB */
+    {12, 16, 64, 96},    /* GB */
     {13, 8, 64, 0},      /* NES */
-    {14, 8, 64, 96},     /* GBC */
-    {15, 8, 64, 48},     /* SMS */
-    {16, 8, 64, 96},     /* GG */
-    {17, 8, 64, 16},     /* PCE */
+    {14, 16, 64, 96},    /* GBC */
+    {15, 16, 64, 48},    /* SMS */
+    {16, 16, 64, 96},    /* GG */
+    {17, 16, 64, 16},    /* PCE */
     {18, 8, 64, 48},     /* SG-1000 */
     {19, 8, 64, 48},     /* ColecoVision */
     {20, 8, 512, 48},    /* MSX */
-    {32, 8, 64, 88},     /* NGPC */
+    {25, 16, 1024, 96},  /* WonderSwan */
+    {32, 16, 64, 88},    /* NGPC */
     {36, 100, 4096, 0},  /* MS-DOS (32-bit high-res cap; exporter sizes down) */
     {37, 200, 4096, 0},  /* PortMaster (64-bit) */
     {38, 100, 4096, 0},  /* WebAssembly (32-bit) */
@@ -121,8 +122,8 @@ static const PlatformBudget platform_budgets[] = {
     {47, 200, 4096, 0},  /* Android (64-bit) */
     {55, 200, 4096, 0},  /* Xbox 360 (64-bit) */
     {63, 200, 4096, 0},  /* PlayStation 3 (64-bit) */
-    {52, 32, 1024, 16},  /* Loopy (256x224 view, 640x240 map cropped at y=16) */
-    {77, 8, 64, 96},     /* Mega Duck */
+    {52, 200, 4096, 16}, /* Loopy (256x224 view, 640x240 map cropped at y=16; Vita capability parity) */
+    {77, 16, 64, 96},    /* Mega Duck */
     {84, 32, 1024, 16},  /* Sega Pico (Genesis runtime) */
     {86, 8, 512, 48},    /* MSX2 (MSX runtime) */
 };
@@ -225,7 +226,7 @@ static void platform_macros(uint8_t port) {
     /* Same rules as examples/common/platform_caps.maco (MACO_BACKGROUND,
        MACO_SCROLL) and the "save" capability of the native exporters. */
     builtin("MACONDO_HAS_BACKGROUND", port <= 2 || port == 4 || port == 5 || port == 6 || port == 7 || port == 8 ||
-            port == 9 || (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
+            port == 9 || port == 11 || (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_SCROLL", port <= 2 || port == 7 || port == 8 || port == 9 || port == 11 ||
             (port >= 36 && port != 53 && port != 54 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     /* Genesis (4), GB (12), GBC (14), Arduboy (74) and Uzebox (83) now provide
@@ -295,23 +296,30 @@ static void platform_macros(uint8_t port) {
     builtin("MACONDO_HAS_VIDEO_MODES",
             port <= 10 || (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_AFFINE_BG",
-            port <= 9 || port == 71 ||
+            port <= 10 || port == 71 ||
             (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     /* True on targets with built-in Mode 7 perspective rendering:
-       Desktop, SNES (PPU Mode 7 + HDMA), Genesis (68k Mode 7), Sega CD (ASIC),
-       Sega 32X (Dual SH-2 256-color), PS1 (GPU POLY_FT4 strips), and 32/64-bit native consoles. */
+       Desktop, GBA (Mode 4 8bpp mipmapped), SNES (PPU Mode 7 + HDMA),
+       Genesis (68k Mode 7), Sega CD (ASIC), Sega 32X (Dual SH-2 256-color),
+       PS1 (GPU POLY_FT4 strips), Jaguar (10), Neo Geo / CD (11, 69 LSPC2
+       2x2 dictionary strips), PC-FX (48), FM Towns (57), CD-i (58),
+       X68000 (61), Amiga / CD32 (62, 91), Virtual Boy (66),
+       Game & Watch STM32H7 (68), Sega Pico (84), Archimedes (92),
+       PC-98 (94), Super A'Can (95), and 32/64-bit native consoles. */
     builtin("MACONDO_MODE7",
-            port <= 2 || port == 4 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 ||
-            (port >= 36 && port <= 47) || port == 49 || port == 55 || port == 57 ||
-            port == 63 || port == 64 || port == 65 || port == 70 || port == 72 || port == 93 || port == 98);
+            port <= 2 || port == 3 || port == 4 || port == 5 || port == 6 || port == 7 || port == 8 || port == 9 || port == 10 || port == 11 ||
+            (port >= 36 && port <= 49) || port == 52 || port == 55 || port == 57 || port == 58 ||
+            port == 61 || port == 62 || port == 63 || port == 64 || port == 65 || port == 66 || port == 68 || port == 69 ||
+            port == 70 || port == 72 || port == 84 || port == 91 || port == 92 || port == 93 || port == 94 || port == 95 || port == 98);
     builtin("MACONDO_HAS_HDMA_EFFECTS",
-            port <= 9 || port == 11 || port == 13 || port == 17 ||
+            port <= 9 || port == 11 || port == 12 || port == 13 || port == 14 ||
+            port == 15 || port == 16 || port == 17 || port == 77 ||
             (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_SPRITE_EX",
             port <= 9 || port == 11 || port == 23 ||
             (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_BLEND",
-            port <= 9 ||
+            port <= 9 || port == 13 ||
             (port >= 36 && port != 73 && port != 74 && port != 75 && port != 76 && port != 77 && port != 78 && port != 79 && port != 80 && port != 81 && port != 82 && port != 83));
     builtin("MACONDO_HAS_MOSAIC",
             port <= 3 || port == 5 ||
@@ -347,6 +355,11 @@ static void platform_macros(uint8_t port) {
     builtin("FX_MODE7_ROAD",          2);
     builtin("FX_SKY_GRADIENT",        3);
     builtin("FX_SPLIT_SCROLL",        4);
+
+    builtin("M7_OOB_CHECKER",         0);
+    builtin("M7_OOB_WRAP",            1);
+    builtin("M7_OOB_COLOR",           2);
+    builtin("MACONDO_HAS_MODE7_API",  1);
 }
 
 typedef struct { const char* p; bool ok; unsigned depth; } IfExpr;

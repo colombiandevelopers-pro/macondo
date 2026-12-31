@@ -164,9 +164,11 @@ def gba(config, source, pcode, output):
     build.mkdir(parents=True, exist_ok=True)
     from native_aot import generate, feature_defines
     from make_native_8bit_assets import build as build_assets, SKY_DEFAULT
+    from make_gba_mode7_assets import has_gba_mode7_assets, build_gba_mode7_assets_h
     import hashlib
     code, program, translator = generate(pcode.read_bytes(), 'gba', {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'script_map'}, 32,
                                         max_array_cells=4096)
+    gba_mode7 = has_gba_mode7_assets(program.assets, source)
     (build / 'maco_game.c').write_text(code, encoding='ascii')
     try:
         namespace = source.relative_to(config.root).as_posix()
@@ -174,9 +176,10 @@ def gba(config, source, pcode, output):
         namespace = source.parent.name + '/' + source.name
     save_id = int.from_bytes(hashlib.sha256(namespace.encode('utf-8')).digest()[:4], 'little')
     (build / 'maco_config.h').write_text(
-        '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 240\n#define MACO_VIEW_H 160\n'
+        f'#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 240\n#define MACO_VIEW_H 160\n'
         f'#define MACO_CAM_Y 80\n#define MACO_SAVE_ID 0x{save_id:08x}u\n'
-        f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
+        + ('#define MACO_GBA_MODE7 1\n' if gba_mode7 else '')
+        + f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n#define MACO_USE_STRINGS 1\n'
         f'#define MACO_SCRIPT_MAP {1 if translator.uses_script_map else 0}\n'
         + ('#define MACO_SCRIPT_MAP_W 192\n' if translator.uses_script_map else '')
         + f'#define MACO_MAP_OVERLAY {1 if translator.uses_map_overlay else 0}\n'
@@ -200,19 +203,23 @@ def gba(config, source, pcode, output):
         + '#define maco_set_window maco_gba_set_window\n'
         + '#define maco_set_audio_pan maco_gba_set_audio_pan\n'
         + feature_defines(translator), encoding='ascii')
-    (build / 'maco_assets.h').write_text(
-        build_assets(program.assets, source, 'gba', SKY_DEFAULT, 80,
-                     map_overlay=translator.uses_map_overlay or translator.uses_script_map),
-        encoding='ascii')
+    if gba_mode7:
+        (build / 'maco_assets.h').write_text(build_gba_mode7_assets_h(program.assets, source), encoding='ascii')
+    else:
+        (build / 'maco_assets.h').write_text(
+            build_assets(program.assets, source, 'gba', SKY_DEFAULT, 80,
+                         map_overlay=translator.uses_map_overlay or translator.uses_script_map),
+            encoding='ascii')
     elf = build / 'macondo-gba.elf'
     with tempfile.NamedTemporaryFile(prefix='maco-gba-', suffix='.building', dir=build, delete=False) as file:
         staged = Path(file.name)
     try:
         native = config.root / 'src/ports/native'
+        plat_src = native / ('plat_gba_mode7.c' if gba_mode7 else 'plat_gba.c')
         run([cc, '-I' + str(tonc / 'include'), '-I' + str(build), '-I' + str(native),
              '-mcpu=arm7tdmi', '-mthumb', '-O2', '-Wall', '-Wextra',
              '-ffunction-sections', '-fdata-sections',
-             build / 'maco_game.c', native / 'maco_core.c', native / 'plat_gba.c',
+             build / 'maco_game.c', native / 'maco_core.c', plat_src,
              '-Wl,-Map=' + str(build / 'game.map'), '-Wl,--gc-sections', '-o', elf,
              '-L' + str(tonc / 'lib'), '-ltonc', '-mthumb',
              '-specs=' + str(arm / 'arm-none-eabi/lib/gba.specs')], config.root)
@@ -828,12 +835,12 @@ def native_console(config, port, source, pcode, output):
     width, height, cam_y, _ = NATIVE_CONSOLES[port]
     build = config.root / 'build' / 'exports' / port
     build.mkdir(parents=True, exist_ok=True)
-    code, program, translator = generate(pcode.read_bytes(), port, {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+    code, program, translator = generate(pcode.read_bytes(), port, {'text', 'tilemap', 'audio', 'fade', 'random'}, 16,
                                         max_array_cells=64)
     (build / 'maco_game.c').write_text(code, encoding='ascii')
     map_count = sum(1 for _ident, kind, _rel in program.assets if kind == 4)
     (build / 'maco_config.h').write_text(
-        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 16\n'
         f'#define MACO_VIEW_W {width}\n#define MACO_VIEW_H {height}\n#define MACO_CAM_Y {cam_y}\n'
         '#ifndef MACONDO_LOW_RESOURCE\n#define MACONDO_LOW_RESOURCE 1\n#endif\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n'
@@ -844,13 +851,17 @@ def native_console(config, port, source, pcode, output):
            '#define maco_set_layer_scroll maco_pce_set_layer_scroll\n'
            '#define maco_set_hdma_effect maco_pce_set_hdma_effect\n'
            '#define maco_set_audio_pan maco_pce_set_audio_pan\n' if port == 'pce' else '')
-        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_HDMA_EFFECT 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
            '#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n'
            '#define maco_set_window maco_gbdk_set_window\n'
+           '#define maco_set_hdma_effect maco_gbdk_set_hdma_effect\n'
            '#define maco_set_audio_pan maco_gbdk_set_audio_pan\n' if port == 'gbc' else '')
-        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n' if port == 'sms' else '')
-        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_HDMA_EFFECT 1\n'
            '#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n'
+           '#define maco_set_hdma_effect maco_gbdk_set_hdma_effect\n' if port == 'sms' else '')
+        + ('#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_HDMA_EFFECT 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+           '#define maco_set_layer_scroll maco_gbdk_set_layer_scroll\n'
+           '#define maco_set_hdma_effect maco_gbdk_set_hdma_effect\n'
            '#define maco_set_audio_pan maco_gbdk_set_audio_pan\n' if port == 'gg' else '') +
         '#endif\n' + feature_defines(translator), encoding='ascii')
     bank_file = build / 'pce_banks.bin' if port == 'pce' else None
@@ -1363,14 +1374,18 @@ def wswan(config, source, pcode, output):
     src_dir.mkdir(parents=True, exist_ok=True)
     cam_y = 96
     code, program, translator = generate(pcode.read_bytes(), 'wswan',
-                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 8,
+                                        {'text', 'tilemap', 'audio', 'fade', 'random'}, 16,
                                         max_array_cells=1024)
     (src_dir / 'maco_game.c').write_text(code, encoding='ascii')
     (include / 'maco_config.h').write_text(
-        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 16\n'
         '#define MACO_VIEW_W 224\n#define MACO_VIEW_H 144\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         '#define MACO_MAP_COUNT 2\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n#define MACO_HAS_HW_WINDOW 1\n#define MACO_HAS_HW_AUDIO_PAN 1\n'
+        '#define maco_set_layer_scroll maco_ws_set_layer_scroll\n'
+        '#define maco_set_window maco_ws_set_window\n'
+        '#define maco_set_audio_pan maco_ws_set_audio_pan\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
         (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
          if translator.uses_map_overlay else '') +
@@ -2185,7 +2200,7 @@ def ngpc(config, source, pcode, output):
     (support / 'maco_game.c').write_text(code, encoding='ascii')
     map_count = sum(1 for _ident, kind, _rel in program.assets if kind == 4)
     (include / 'maco_config.h').write_text(
-        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 8\n'
+        '#ifndef MACO_CONFIG_H\n#define MACO_CONFIG_H\n#define MACO_MAX_ENTITIES 16\n'
         '#define MACO_VIEW_W 160\n#define MACO_VIEW_H 152\n'
         f'#define MACO_CAM_Y {cam_y}\n'
         f'#define MACO_MAP_COUNT {map_count}\n#define MACONDO_LOW_RESOURCE 1\n#define MACO_DIRECT_KEYS 1\n'

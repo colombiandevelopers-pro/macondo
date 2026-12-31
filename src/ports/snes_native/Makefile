@@ -35,9 +35,12 @@ src/level_assets.ps: $(GENERATED_DIR)/game_snes_level.h $(GENERATED_DIR)/game_sn
 src/sprite_assets.ps: $(GENERATED_DIR)/game_snes_gfx.h
 
 # Large constant tables live in generated includes; constify moves them to ROM.
-src/audio_assets.asm: src/audio_assets.ps $(GENERATED_DIR)/game_snes_audio_data.inc
+# BRR audio blobs are emitted directly as wrapped, bank-split .rodata sections
+# to avoid constify's single-line .db buffer limit and 32 KiB LoROM bank limit.
+src/audio_assets.asm: src/audio_assets.ps $(GENERATED_DIR)/game_snes_audio_data.inc $(GENERATED_DIR)/game_snes_audio_data.asm
 	$(OPT) $(OPTFLAGS) -i $< -o $(@:.asm=.asp)
 	$(CTF) $(GENERATED_DIR)/game_snes_audio_data.inc $(@:.asm=.asp) $@
+	cat $(GENERATED_DIR)/game_snes_audio_data.asm >> $@
 	@rm -f $(@:.asm=.asp)
 
 src/background_assets.asm: src/background_assets.ps $(GENERATED_DIR)/game_snes_bg_data.inc

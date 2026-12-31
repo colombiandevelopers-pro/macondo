@@ -670,6 +670,16 @@ def _build_x68000_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
     if translator.uses_script_map:
         raise ValueError('X68000 native AOT does not support scripted tilemaps yet')
     (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    hw_defs_x68 = (
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+    )
     (build_dir / 'maco_config.h').write_text(
         '#pragma once\n'
         '#define MACO_MAX_ENTITIES 32\n'
@@ -679,6 +689,7 @@ def _build_x68000_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes
         f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
         '#define MACO_USE_STRINGS 1\n'
         '#define MACO_SCRIPT_MAP 0\n' +
+        hw_defs_x68 +
         feature_defines(translator), encoding='ascii')
     try:
         namespace = source_path.relative_to(ROOT).as_posix()
@@ -916,6 +927,16 @@ def _build_amiga_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
     if translator.uses_script_map:
         raise ValueError('Amiga native AOT does not support scripted tilemaps yet')
     (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
+    hw_defs_x68 = (
+        '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+        '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+        '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+        '#define MACO_HAS_HW_SPRITE_EX 1\n'
+        '#define maco_set_video_mode maco_console_set_video_mode\n'
+        '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+        '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+        '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+    )
     (build_dir / 'maco_config.h').write_text(
         '#pragma once\n'
         '#define MACO_MAX_ENTITIES 32\n'
@@ -925,6 +946,7 @@ def _build_amiga_payload(build_dir: Path, source_path: Path, pcode_bytes: bytes,
         f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
         '#define MACO_USE_STRINGS 1\n'
         '#define MACO_SCRIPT_MAP 0\n' +
+        hw_defs_x68 +
         feature_defines(translator), encoding='ascii')
     try:
         namespace = source_path.relative_to(ROOT).as_posix()

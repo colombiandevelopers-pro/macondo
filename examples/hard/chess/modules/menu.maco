@@ -230,15 +230,31 @@ ENTITY Menu {
             draw_text("MACONDO CHESS", (MACO_UI_W - 13 * CHESS_CHAR_W) / 2, CHESS_L0);
             draw_text("CLASSIC CHESS", (MACO_UI_W - 13 * CHESS_CHAR_W) / 2, CHESS_L1);
 #if MACO_UI_W >= 20 * CHESS_CHAR_W + 2 * MACO_UI_MARGIN_X
-            draw_text("UP / DOWN: MODE", CHESS_WIDE_X, CHESS_L2);
+            draw_text("UP / DOWN: MODE", (MACO_UI_W - 15 * CHESS_CHAR_W) / 2, CHESS_L2);
 #else
             draw_text("UP/DOWN: MODE", (MACO_UI_W - 13 * CHESS_CHAR_W) / 2, CHESS_L2);
 #endif
-            draw_var(mode_name, CHESS_MODE_X, CHESS_L3);
+            if (mode == 0) {
+                draw_text("HUMAN VS CPU", (MACO_UI_W - 12 * CHESS_CHAR_W) / 2, CHESS_L3);
+            } else {
+                if (mode == 1) {
+                    draw_text("CPU VS CPU", (MACO_UI_W - 10 * CHESS_CHAR_W) / 2, CHESS_L3);
+                } else {
+                    if (mode == 2) {
+                        draw_text("HUMAN VS HUMAN", (MACO_UI_W - 14 * CHESS_CHAR_W) / 2, CHESS_L3);
+                    } else {
+                        draw_text("TOURNAMENT", (MACO_UI_W - 10 * CHESS_CHAR_W) / 2, CHESS_L3);
+                    }
+                }
+            }
             draw_text("LEFT: COLOR", (MACO_UI_W - 11 * CHESS_CHAR_W) / 2, CHESS_L4);
-            draw_var(color_name, CHESS_MODE_X, CHESS_L5);
+            if (color == 0) {
+                draw_text("WHITE", (MACO_UI_W - 5 * CHESS_CHAR_W) / 2, CHESS_L5);
+            } else {
+                draw_text("BLACK", (MACO_UI_W - 5 * CHESS_CHAR_W) / 2, CHESS_L5);
+            }
             draw_text("RIGHT: DEPTH", (MACO_UI_W - 12 * CHESS_CHAR_W) / 2, CHESS_L6);
-            draw_var(depth, (MACO_UI_W - 12 * CHESS_CHAR_W) / 2, CHESS_L7);
+            draw_var(depth, (MACO_UI_W - CHESS_CHAR_W) / 2, CHESS_L7);
             draw_text("START: CONTINUE", (MACO_UI_W - 15 * CHESS_CHAR_W) / 2, CHESS_PROMPT_Y);
         }
         if (screen == 1) {

@@ -194,13 +194,26 @@ void console_video_text(const char* s, int16_t x, int16_t y, uint8_t color) {
     ConsoleCanvas c = console_video_canvas();
     size_t length = 0;
     uint16_t white = 0xFFFFu;
+    uint16_t black = 0x8000u;
     (void)color;
     if (!s || !c.pixels) return;
     while (s[length]) length++;
-    console_video_dirty(x, y, (uint16_t)(length * 8u), 8);
+    console_video_dirty(x, y, (uint16_t)(length * 8u + 1u), 9);
     while (*s && x < (int16_t)CANVAS_W) {
         const unsigned char* glyph = console_font[(unsigned char)*s++ & 127];
         int row;
+        for (row = 0; row < 8; row++) {
+            int16_t sy = (int16_t)(y + row + 1);
+            uint8_t bits = glyph[row];
+            int bit;
+            if (!bits || sy < 0 || sy >= (int16_t)CANVAS_H) continue;
+            for (bit = 0; bit < 8; bit++) {
+                int16_t sx = (int16_t)(x + bit + 1);
+                if (sx < 0 || sx >= (int16_t)CANVAS_W) continue;
+                if (bits & (0x80u >> bit))
+                    canvas[(unsigned)sy * CANVAS_W + (unsigned)sx] = black;
+            }
+        }
         for (row = 0; row < 8; row++) {
             int16_t py = (int16_t)(y + row);
             uint8_t bits = glyph[row];
@@ -273,8 +286,12 @@ static void wait_for_vsync(void) {
 
 void console_video_present(void) {
     unsigned i;
+    int full_overwrite = (cur_count == 1 && dirty_cur[0].x0 == 0 && dirty_cur[0].y0 == 0 &&
+                          dirty_cur[0].x1 == (int16_t)CANVAS_W && dirty_cur[0].y1 == (int16_t)CANVAS_H);
     wait_for_vsync();
-    for (i = 0; i < shown_count; i++) clear_rect_vram(&dirty_shown[i]);
+    if (!full_overwrite) {
+        for (i = 0; i < shown_count; i++) clear_rect_vram(&dirty_shown[i]);
+    }
     for (i = 0; i < cur_count; i++) flush_rect(&dirty_cur[i]);
     for (i = 0; i < cur_count; i++) {
         dirty_shown[i] = dirty_cur[i];

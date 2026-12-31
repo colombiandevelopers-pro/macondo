@@ -67,10 +67,11 @@ def prepare(config, port, source, pcode, project, native=False):
         caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings', 'mode'}
         # Dreamcast/N64/Saturn have a free bitmap layer for the parallax strip
         # and full writable script_map support via plat_console.c.
-        if port in ('dreamcast', 'n64', 'saturn'):
+        if port in ('dreamcast', 'n64', 'saturn', 'neogeo'):
             caps.add('background')
-            caps.add('script_map')
-            caps.add('video')
+            if port != 'neogeo':
+                caps.add('script_map')
+                caps.add('video')
         entities = 32
         if port in HIGH_RES_ENTITY_CAPS:
             entities = HIGH_RES_ENTITY_CAPS[port]

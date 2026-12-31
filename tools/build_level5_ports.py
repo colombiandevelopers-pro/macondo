@@ -34,23 +34,54 @@ def _run(cmd, cwd, env, what):
 
 
 def _write_headers(build_dir: Path, source_path: Path, pcode_bytes: bytes, aot_port: str,
-                   asset_port: str, view_h: int, cam_y: int, max_cells: int = 1024):
+                   asset_port: str, view_h: int, cam_y: int, max_cells: int = 1024,
+                   max_entities: int = 32, hw_caps: bool = False, allow_script_map: bool = False):
     """Translate the game (AOT profile `aot_port`) and emit assets for `asset_port`."""
-    from native_aot import generate, feature_defines
+    from native_aot import generate, feature_defines, parse_pcode, required_array_cells
     from make_console_assets import compile_assets
     from console_font import write_header
     caps = {'text', 'tilemap', 'audio', 'fade', 'save', 'random', 'strings',
             'background', 'script_map', 'mode', 'video'}
-    code, _program, translator = generate(pcode_bytes, aot_port, caps, 32,
+    code, _program, translator = generate(pcode_bytes, aot_port, caps, max_entities,
                                           max_array_cells=max_cells)
-    if translator.uses_script_map:
+    if translator.uses_script_map and not allow_script_map:
         raise ValueError(f'{asset_port} native AOT does not support scripted tilemaps yet')
+    cells = max(1, required_array_cells(parse_pcode(pcode_bytes))) if allow_script_map else max(1, translator.array_cells)
+    if cells > max_cells:
+        raise ValueError(f'{asset_port} array cell budget exceeded: {cells} > {max_cells}')
+    entities = translator.entity_slots if max_entities > 32 else 32
+    hw_defs = ''
+    if hw_caps:
+        hw_defs = (
+            '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+            '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+            '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+            '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+            '#define MACO_HAS_HW_SPRITE_EX 1\n'
+            '#define MACO_HAS_HW_BLEND 1\n'
+            '#define MACO_HAS_HW_MOSAIC 1\n'
+            '#define MACO_HAS_HW_WINDOW 1\n'
+            '#define MACO_HAS_HW_REVERB 1\n'
+            '#define MACO_HAS_HW_AUDIO_PAN 1\n'
+            '#define maco_set_video_mode maco_console_set_video_mode\n'
+            '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+            '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+            '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+            '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+            '#define maco_set_blend maco_console_set_blend\n'
+            '#define maco_set_mosaic maco_console_set_mosaic\n'
+            '#define maco_set_window maco_console_set_window\n'
+            '#define maco_set_reverb maco_console_set_reverb\n'
+            '#define maco_set_audio_pan maco_console_set_audio_pan\n'
+        )
     (build_dir / 'game_aot.c').write_text(code, encoding='ascii')
     (build_dir / 'maco_config.h').write_text(
-        '#pragma once\n#define MACO_MAX_ENTITIES 32\n#define MACO_VIEW_W 320\n'
+        f'#pragma once\n#define MACO_MAX_ENTITIES {entities}\n#define MACO_VIEW_W 320\n'
         f'#define MACO_VIEW_H {view_h}\n#define MACO_CAM_Y {cam_y}\n'
-        f'#define MACONDO_ARRAY_CELLS {max(1, translator.array_cells)}\n'
-        '#define MACO_USE_STRINGS 1\n#define MACO_SCRIPT_MAP 0\n' +
+        f'#define MACONDO_ARRAY_CELLS {cells}\n'
+        '#define MACO_USE_STRINGS 1\n'
+        f'#define MACO_SCRIPT_MAP {1 if (allow_script_map and translator.uses_script_map) else 0}\n' +
+        hw_defs +
         feature_defines(translator), encoding='ascii')
     try:
         namespace = source_path.relative_to(ROOT).as_posix()
@@ -94,7 +125,7 @@ def _m68k_tools(config):
 
 
 def build_supracan(config, source: Path, pcode: Path, output: Path, run, BuildError) -> Path:
-    from native_aot import PORT_IDS
+    from native_aot import PORT_IDS, HIGH_RES_ENTITY_CAPS
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     source = Path(source).resolve()
@@ -105,7 +136,7 @@ def build_supracan(config, source: Path, pcode: Path, output: Path, run, BuildEr
     build_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='maco-acan-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        _write_headers(build_dir, source, bytes(data), 'amiga', 'supracan', 200, 40)
+        _write_headers(build_dir, source, bytes(data), 'amiga', 'supracan', 200, 40, hw_caps=True)
         native, common = ROOT / 'src/ports/native', ROOT / 'src/ports/common'
         port_dir = ROOT / 'src/ports/supracan'
         flags = ['-m68000', '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin',
@@ -199,7 +230,7 @@ def _pippin_boot_blocks(config, build_dir: Path) -> bytes:
 
 def build_pippin(config, source: Path, pcode: Path, output: Path, run, BuildError) -> Path:
     import sys
-    from native_aot import PORT_IDS
+    from native_aot import PORT_IDS, HIGH_RES_ENTITY_CAPS
     sys.path.insert(0, str(ROOT / 'tools' / 'pippin'))
     from elfimage import Elf, build_image, collect_relocs
     from make_disc import build_disc
@@ -209,20 +240,24 @@ def build_pippin(config, source: Path, pcode: Path, output: Path, run, BuildErro
     output.parent.mkdir(parents=True, exist_ok=True)
     source = Path(source).resolve()
     data = bytearray(Path(pcode).read_bytes())
-    data[6] = PORT_IDS['gp32']          # same 320x240 RGBA5551 AOT/asset profile as GP32
+    data[6] = PORT_IDS['pippin']        # 320x240 RGBA5551 native AOT profile with Vita-parity features
     cc, env = _ppc_tools(config)
     build_root = ROOT / 'build' / 'exports' / 'pippin-native'
     build_root.mkdir(parents=True, exist_ok=True)
     port_dir = ROOT / 'src/ports/pippin'
     with tempfile.TemporaryDirectory(prefix='maco-pippin-', dir=ROOT / 'build') as tmp:
         build_dir = Path(tmp)
-        _write_headers(build_dir, source, bytes(data), 'gp32', 'pippin', 240, 0)
+        _write_headers(build_dir, source, bytes(data), 'pippin', 'pippin', 240, 0,
+                       max_cells=4096,
+                       max_entities=HIGH_RES_ENTITY_CAPS.get('pippin', 200),
+                       hw_caps=True, allow_script_map=True)
         native, common = ROOT / 'src/ports/native', ROOT / 'src/ports/common'
         cpu = ['-mcpu=603', '-mbig-endian', '-mhard-float', '-fPIC', '-msdata=none', '-G0',
                '-Wa,-mregnames']
         flags = [*cpu, '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing',
                  '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
                  '-DMACONDO_NATIVE_AOT', '-DMACONDO_NATIVE_PIPPIN', '-DMACONDO_CONSOLE_SAVE',
+                 '-DMACONDO_NO_MODE7_MIPS',
                  '-DMACONDO_DISC_EXTERNAL_ASSETS',
                  '-DMACONDO_HAS_VIDEO', '-DMACONDO_NO_PL_MPEG', '-DMACONDO_VIDEO_FREESTANDING',
                  '-DVIDEO_STATIC_MAX_W=240u', '-DVIDEO_STATIC_MAX_H=180u',

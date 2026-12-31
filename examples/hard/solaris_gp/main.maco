@@ -1,0 +1,1108 @@
+// Solaris GP - H32 1024x1024 6-mipmap SEGA SSF Grand Prix Mode 7 racer.
+// Demonstrates Macondo's automatic bank-switched Genesis Mode 7 pipeline:
+//   - Large 1024x1024 track with 132px-wide asphalt, racing grooves, FIA curbs,
+//     lagoon bay with pier, grandstands, and 3 boost chevron pads.
+//   - 6 resident power-of-2 mipmaps (Banks 1..5, zero mid-frame switches).
+//   - 128 precompiled 68000 angle kernels (2.8 deg step, Banks 6..N @ 0x300000).
+//   - H32 (256x224) uniform 2x2 floor (128x72 -> 256x144) with split 2-phase
+//     R15=0x20 VBlank DMA + double-buffered Plane A page flip + 4-band skyline.
+//
+// Controls (Genesis / Desktop):
+//   START / ENTER   Start / Restart race
+//   UP / B / C      Accelerate
+//   DOWN            Brake / Reverse
+//   LEFT / RIGHT    Steer
+//   A               Manual Turbo Boost
+
+#include "../../common/platform_caps.maco"
+
+#define SPR_TRACK       1
+#define SPR_SKY         2
+#define SPR_PLAYER      3
+#define SPR_AI1         4
+#define SPR_AI2         5
+#define SPR_AI3         6
+#define SPR_AI1_S       7
+#define SPR_AI2_S       8
+#define SPR_AI3_S       9
+#define SPR_PALM_L      10
+#define SPR_PALM_S      11
+#define SPR_SIGN        12
+#define SPR_FLAME       13
+
+ASSET sprite 1  "assets/track_solaris.bmp";
+ASSET sprite 2  "assets/sky_solaris.bmp";
+ASSET sprite 3  "assets/kart_player.bmp";
+ASSET sprite 4  "assets/kart_ai1.bmp";
+ASSET sprite 5  "assets/kart_ai2.bmp";
+ASSET sprite 6  "assets/kart_ai3.bmp";
+ASSET sprite 7  "assets/kart_ai1_s.bmp";
+ASSET sprite 8  "assets/kart_ai2_s.bmp";
+ASSET sprite 9  "assets/kart_ai3_s.bmp";
+ASSET sprite 10 "assets/palm_l.bmp";
+ASSET sprite 11 "assets/palm_s.bmp";
+ASSET sprite 12 "assets/sign_turn.bmp";
+ASSET sprite 13 "assets/flame.bmp";
+
+#define STATE_TITLE     0
+#define STATE_RACE      1
+#define STATE_FINISH    2
+#define TOTAL_LAPS      3
+#define NUM_KARTS       4
+
+#define PLAYER_CAM_DIST 42
+#if MACONDO_GENESIS
+#define HORIZON_Y       76
+#define PROJ_SCALE      4800
+#define VIEW_CX         128
+#define VIEW_H          224
+#define M7_ZOOM         100
+#define PROJ_BASE_Y     HORIZON_Y
+#elif MACONDO_SEGACD
+#define HORIZON_Y       80
+#define PROJ_SCALE      4800
+#define VIEW_CX         128
+#define VIEW_H          224
+#define M7_ZOOM         100
+#define PROJ_BASE_Y     76
+#elif MACONDO_PICO
+#define HORIZON_Y       88
+#define PROJ_SCALE      4200
+#define VIEW_CX         160
+#define VIEW_H          224
+#define M7_ZOOM         100
+#define PROJ_BASE_Y     84
+#elif MACONDO_SEGA32X
+#define HORIZON_Y       84
+#define PROJ_SCALE      4200
+#define VIEW_CX         160
+#define VIEW_H          224
+#define M7_ZOOM         100
+#define PROJ_BASE_Y     HORIZON_Y
+#elif MACONDO_GBA
+#define HORIZON_Y       56
+#define PROJ_SCALE      3600
+#define VIEW_CX         120
+#define VIEW_H          160
+#define M7_ZOOM         117
+#define PROJ_BASE_Y     (HORIZON_Y - 1)
+#elif MACONDO_SNES
+#define HORIZON_Y       79
+#define PROJ_SCALE      4800
+#define VIEW_CX         128
+#define VIEW_H          224
+#define M7_ZOOM         163
+#define PROJ_BASE_Y     HORIZON_Y
+#elif MACONDO_LOOPY || MACONDO_DESKTOP
+#define HORIZON_Y       76
+#define PROJ_SCALE      4800
+#define VIEW_CX         128
+#define VIEW_H          224
+#define M7_ZOOM         87
+#define PROJ_BASE_Y     (HORIZON_Y - 1)
+#else
+#define HORIZON_Y       76
+#define PROJ_SCALE      4800
+#define VIEW_CX         (MACONDO_SCREEN_W / 2)
+#define VIEW_H          MACONDO_SCREEN_H
+#define M7_ZOOM         87
+#define PROJ_BASE_Y     (HORIZON_Y - 1)
+#endif
+#define PLAYER_GROUND_Y (PROJ_BASE_Y + (PROJ_SCALE / PLAYER_CAM_DIST))
+#define PLAYER_BASE_SY  (PLAYER_GROUND_Y - 12)
+#define VIEW_MAX_X      ((VIEW_CX * 2) + 28)
+#define VIEW_MAX_Y      (VIEW_H + 24)
+
+int game_state;
+int anim_tick;
+int race_frames;
+int cam_x;
+int cam_y;
+int cam_a;
+int fwd_x;
+int fwd_y;
+
+// Kart arrays in fixed-point x10 world units (0..10240)
+int kx[4];
+int ky[4];
+int ka[4];
+int kspd[4];
+int kwp[4];
+int klap[4];
+int kboost[4];
+int kprog[4];
+
+int px;
+int py;
+int dx;
+int dy;
+int fwd;
+int lat;
+int sx;
+int sy;
+int vis;
+int i;
+int j;
+int tmp;
+int ang;
+int place;
+int target_ang;
+int da;
+int base_spd;
+int best_spd;
+int scl;
+int scl_s;
+int base_y;
+int prev_wp;
+int off_d;
+int best_d;
+int near_x;
+int near_y;
+int offroad;
+int lane_x;
+int lane_y;
+int vp_idx[8];
+int vp_next[8];
+int vp_count;
+int vp_next_cnt;
+int vp_scan;
+int fdt;
+int sub_x;
+int sub_y;
+
+#include "data/track_data.maco"
+
+FUNCTION reset_race() {
+    game_state = STATE_RACE;
+    race_frames = 0;
+    place = 4;
+
+    // Player starts at grid box behind checkered start line (heading East = 0)
+    kx[0] = (START_X - 10) * 10;
+    ky[0] = (START_Y + 22) * 10;
+    ka[0] = START_ANG;
+    kspd[0] = 0;
+    kwp[0] = 1;
+    klap[0] = 0;
+    kboost[0] = 0;
+    kprog[0] = 0;
+
+    // 3 Grand Prix rivals staggered ahead on the wide starting grid
+    kx[1] = (START_X + 12) * 10;
+    ky[1] = (START_Y - 22) * 10;
+    ka[1] = START_ANG;
+    kspd[1] = 0;
+    kwp[1] = 1;
+    klap[1] = 0;
+    kboost[1] = 0;
+    kprog[1] = 20;
+
+    kx[2] = (START_X - 18) * 10;
+    ky[2] = (START_Y - 22) * 10;
+    ka[2] = START_ANG;
+    kspd[2] = 0;
+    kwp[2] = 1;
+    klap[2] = 0;
+    kboost[2] = 0;
+    kprog[2] = 12;
+
+    kx[3] = (START_X + 4) * 10;
+    ky[3] = (START_Y + 22) * 10;
+    ka[3] = START_ANG;
+    kspd[3] = 0;
+    kwp[3] = 1;
+    klap[3] = 0;
+    kboost[3] = 0;
+    kprog[3] = 15;
+
+    cam_a = START_ANG;
+    cam_x = START_X - 42;
+    cam_y = START_Y + 22;
+    vp_count = 0;
+    vp_next_cnt = 0;
+    vp_scan = 0;
+#if MACONDO_SNES
+    // Pre-populate nearby palms cache so frame 0 has zero pop-in.
+    i = 0;
+    while (i < NUM_PALMS) {
+        dx = plmx[i] - cam_x;
+        dy = plmy[i] - cam_y;
+        if ((dx > -300) & (dx < 300) & (dy > -300) & (dy < 300) & (vp_count < 8)) {
+            vp_idx[vp_count] = i;
+            vp_count = vp_count + 1;
+        }
+        i += 1;
+    }
+#endif
+}
+
+// Fast H32 perspective projection matching make_genesis_ssf_mode7.py 1:1
+//   Uses / 128 (4-cycle bitshift >> 7 on 68000!) instead of / 100 div,
+//   plus Manhattan early reject to skip off-range props with zero divs.
+//   sy_ground = 76 + 4800 / fwd
+//   sx_ground = 128 + (lat * 128) / fwd
+FUNCTION project_h32() {
+#if MACONDO_HAS_MODE7_API && (MACONDO_DESKTOP || MACONDO_GENESIS)
+    // Exact engine projection matching the Mode 7 renderer:
+    // on Genesis SSF this uses the exact 128-angle kernel trig LUT + reciprocal LUT (0 divs).
+    vis = 0;
+    dx = px - cam_x;
+    dy = py - cam_y;
+    if ((abs(dx) + abs(dy)) > 290) {
+        return;
+    }
+    mode7_project(px, py, sx, sy, fwd, vis);
+#if MACONDO_GENESIS
+    if ((vis == 0) | (fwd < 12) | (fwd > 290)) {
+#else
+    if ((vis == 0) | (fwd < 28) | (fwd > 290)) {
+#endif
+        vis = 0;
+        return;
+    }
+    if ((sy < HORIZON_Y) | (sy > VIEW_MAX_Y) | (sx < -28) | (sx > VIEW_MAX_X)) {
+        vis = 0;
+    }
+    return;
+#else
+    vis = 0;
+    dx = px - cam_x;
+    dy = py - cam_y;
+    if ((abs(dx) + abs(dy)) > 290) {
+        return;
+    }
+    fwd = ((dx * fwd_x) + (dy * fwd_y)) / 50;
+    if (fwd < 28) {
+        return;
+    }
+    if (fwd > 290) {
+        return;
+    }
+    lat = ((0 - dx) * fwd_y + dy * fwd_x) / 50;
+    if (abs(lat) > (fwd + 40)) {
+        return;
+    }
+    sy = PROJ_BASE_Y + (PROJ_SCALE / fwd);
+    if (sy < HORIZON_Y) {
+        return;
+    }
+    if (sy > VIEW_MAX_Y) {
+        return;
+    }
+    sx = VIEW_CX + ((lat * VIEW_CX) / fwd);
+    if (sx < -28) {
+        return;
+    }
+    if (sx > VIEW_MAX_X) {
+        return;
+    }
+    vis = 1;
+#endif
+}
+
+FUNCTION update_camera() {
+    if (game_state == STATE_TITLE) {
+        ang = (sin(anim_tick * 2) * 12) / 1000;
+        cam_a = 360 + ang;
+        if (cam_a >= 360) {
+            cam_a = cam_a - 360;
+        }
+        // Snap projection heading to exact rounded 128-angle step on Genesis; continuous 360 elsewhere.
+        // Scale /20 and divide by /50 for exact unit vector (fixes the old /16 vs /64 3% drift).
+#if MACONDO_GENESIS
+        tmp = (((cam_a * 64) + 90) / 180) & 127;
+        target_ang = (tmp * 45 + 8) / 16;
+        fwd_x = cos(target_ang) / 20;
+        fwd_y = sin(target_ang) / 20;
+#else
+        fwd_x = cos(cam_a) / 20;
+        fwd_y = sin(cam_a) / 20;
+#endif
+        cam_x = START_X - 36 - (fwd_x * 24) / 50;
+        cam_y = START_Y - (fwd_y * 24) / 50;
+        return;
+    }
+    da = ka[0] - cam_a;
+    if (da > 180) {
+        da = da - 360;
+    }
+    if (da < -180) {
+        da = da + 360;
+    }
+    if (da > 6) {
+        cam_a = cam_a + 6;
+    } else {
+        if (da < -6) {
+            cam_a = cam_a - 6;
+        } else {
+            cam_a = ka[0];
+        }
+    }
+    while (cam_a < 0) {
+        cam_a = cam_a + 360;
+    }
+    while (cam_a >= 360) {
+        cam_a = cam_a - 360;
+    }
+    // Snap projection heading to exact rounded 128-angle step on Genesis; continuous 360 elsewhere.
+#if MACONDO_GENESIS
+    tmp = (((cam_a * 64) + 90) / 180) & 127;
+    target_ang = (tmp * 45 + 8) / 16;
+    fwd_x = cos(target_ang) / 20;
+    fwd_y = sin(target_ang) / 20;
+#else
+    fwd_x = cos(cam_a) / 20;
+    fwd_y = sin(cam_a) / 20;
+#endif
+    // Camera 42 px behind player -> rear tires project to sy = 76 + 4800/42 = 190!
+#if MACONDO_GENESIS
+    // Floor world coords paired with exact Q4 sub-pixel fractional remainder (0..15).
+    cam_x = (kx[0] / 10) - (fwd_x * 42) / 50;
+    cam_y = (ky[0] / 10) - (fwd_y * 42) / 50;
+    sub_x = (((kx[0] - (kx[0] / 10) * 10) * 16) + 5) / 10;
+    sub_y = (((ky[0] - (ky[0] / 10) * 10) * 16) + 5) / 10;
+    mode7_subpx(sub_x, sub_y);
+#else
+    cam_x = ((kx[0] + 5) / 10) - (fwd_x * 42) / 50;
+    cam_y = ((ky[0] + 5) / 10) - (fwd_y * 42) / 50;
+#endif
+}
+
+FUNCTION update_player() {
+    if (kboost[0] > 0) {
+        kboost[0] = kboost[0] - 1;
+    }
+    if (key_pressed(BUTTON_A)) {
+        if (kboost[0] < 12) {
+            kboost[0] = 32;
+        }
+    }
+
+    ang = 3 + (abs(kspd[0]) / 24);
+    if (ang > 7) {
+        ang = 7;
+    }
+#if MACONDO_GENESIS
+    // Framerate-independent steering (baseline tuned at 30 fps = 2 VBlanks/frame).
+    ang = (ang * fdt) / 2;
+    if (ang < 2) {
+        ang = 2;
+    }
+#endif
+    if (key_down(BUTTON_LEFT)) {
+        ka[0] = ka[0] - ang;
+    }
+    if (key_down(BUTTON_RIGHT)) {
+        ka[0] = ka[0] + ang;
+    }
+    while (ka[0] < 0) {
+        ka[0] = ka[0] + 360;
+    }
+    while (ka[0] >= 360) {
+        ka[0] = ka[0] - 360;
+    }
+
+    best_spd = 96;
+    if (kboost[0] > 0) {
+        best_spd = 136;
+    }
+#if MACONDO_GENESIS || MACONDO_SEGACD
+    if (key_down(BUTTON_UP) | key_down(BUTTON_B) | key_down(BUTTON_C)) {
+#else
+    if (key_down(BUTTON_UP) | key_down(BUTTON_B) | key_down(BUTTON_X)) {
+#endif
+        if (kspd[0] < best_spd) {
+            kspd[0] = kspd[0] + 4;
+            if (kboost[0] > 0) {
+                kspd[0] = kspd[0] + 4;
+            }
+        } else {
+            kspd[0] = kspd[0] - 2;
+        }
+    } else {
+        if (key_down(BUTTON_DOWN)) {
+            kspd[0] = kspd[0] - 4;
+            if (kspd[0] < -28) {
+                kspd[0] = -28;
+            }
+        } else {
+            if (kspd[0] > 0) {
+                kspd[0] = kspd[0] - 2;
+            } else {
+                if (kspd[0] < 0) {
+                    kspd[0] = kspd[0] + 2;
+                }
+            }
+        }
+    }
+
+    // Framerate-independent integration:
+    //   On Genesis fdt = elapsed VBlanks (1..4); matches 60 fps desktop /256 exactly.
+#if MACONDO_GENESIS
+    kx[0] = kx[0] + ((cos(ka[0]) / 20) * (kspd[0] * fdt)) / 128;
+    ky[0] = ky[0] + ((sin(ka[0]) / 20) * (kspd[0] * fdt)) / 128;
+#elif MACONDO_SNES || MACONDO_SEGACD
+    kx[0] = kx[0] + ((cos(ka[0]) / 10) * kspd[0]) / 128;
+    ky[0] = ky[0] + ((sin(ka[0]) / 10) * kspd[0]) / 128;
+#else
+    kx[0] = kx[0] + ((cos(ka[0]) / 10) * kspd[0]) / 256;
+    ky[0] = ky[0] + ((sin(ka[0]) / 10) * kspd[0]) / 256;
+#endif
+    if (kx[0] < 240) {
+        kx[0] = 240;
+    }
+    if (kx[0] > 10000) {
+        kx[0] = 10000;
+    }
+    if (ky[0] < 240) {
+        ky[0] = 240;
+    }
+    if (ky[0] > 10000) {
+        ky[0] = 10000;
+    }
+
+    px = kx[0] / 10;
+    py = ky[0] / 10;
+
+    // Fast octagonal distance to active track segment (wp[prev], midpoint, wp[cur]).
+    // Zero multiplications, zero divisions, zero 1024x1024 ROM lookup table!
+    j = kwp[0];
+    prev_wp = j - 1;
+    if (prev_wp < 0) {
+        prev_wp = NUM_WP - 1;
+    }
+
+    dx = abs(px - wpx[prev_wp]);
+    dy = abs(py - wpy[prev_wp]);
+    if (dx > dy) {
+        best_d = dx + (dy / 2);
+    } else {
+        best_d = dy + (dx / 2);
+    }
+    near_x = wpx[prev_wp];
+    near_y = wpy[prev_wp];
+
+    tmp = (wpx[prev_wp] + wpx[j]) / 2;
+    ang = (wpy[prev_wp] + wpy[j]) / 2;
+    dx = abs(px - tmp);
+    dy = abs(py - ang);
+    if (dx > dy) {
+        off_d = dx + (dy / 2);
+    } else {
+        off_d = dy + (dx / 2);
+    }
+    if (off_d < best_d) {
+        best_d = off_d;
+        near_x = tmp;
+        near_y = ang;
+    }
+
+    dx = abs(px - wpx[j]);
+    dy = abs(py - wpy[j]);
+    if (dx > dy) {
+        off_d = dx + (dy / 2);
+    } else {
+        off_d = dy + (dx / 2);
+    }
+    if (off_d < best_d) {
+        best_d = off_d;
+        near_x = wpx[j];
+        near_y = wpy[j];
+    }
+
+    // Smooth grass/sand off-road drag + continuous soft-spring barrier (zero jolt/snap!)
+    offroad = 0;
+    if (best_d > 82) {
+        offroad = 1;
+        if ((kboost[0] == 0) & (kspd[0] > 54)) {
+            kspd[0] = kspd[0] - 6;
+        }
+    }
+    if (best_d > 98) {
+        tmp = best_d - 98;
+        if (tmp > 24) {
+            tmp = 24;
+        }
+        kx[0] = kx[0] + ((near_x - px) * tmp) / 16;
+        ky[0] = ky[0] + ((near_y - py) * tmp) / 16;
+        if (kspd[0] > 38) {
+            kspd[0] = kspd[0] - 6;
+        }
+        px = kx[0] / 10;
+        py = ky[0] / 10;
+    }
+
+    j = 0;
+    while (j < NUM_PADS) {
+        if ((abs(px - padx[j]) < 32) & (abs(py - pady[j]) < 32)) {
+            if (kboost[0] < 20) {
+                kboost[0] = 36;
+            }
+        }
+        j += 1;
+    }
+
+    j = kwp[0];
+    dx = px - wpx[j];
+    dy = py - wpy[j];
+    if ((abs(dx) < 92) & (abs(dy) < 92)) {
+        if (j == 0) {
+            klap[0] = klap[0] + 1;
+            if (klap[0] >= TOTAL_LAPS) {
+                game_state = STATE_FINISH;
+            }
+        }
+        kwp[0] = j + 1;
+        if (kwp[0] >= NUM_WP) {
+            kwp[0] = 0;
+        }
+    }
+    kprog[0] = klap[0] * 320 + kwp[0] * 10;
+}
+
+FUNCTION update_ai_karts() {
+    i = 1;
+    while (i < NUM_KARTS) {
+        j = kwp[i];
+        px = kx[i] / 10;
+        py = ky[i] / 10;
+        // Subtle per-kart racing line offset so rivals spread naturally on the asphalt
+        lane_x = (i - 2) * 10;
+        lane_y = ((i & 1) * 2 - 1) * 8;
+        dx = (wpx[j] + lane_x) - px;
+        dy = (wpy[j] + lane_y) - py;
+
+#if MACONDO_SNES || MACONDO_SEGACD
+        // Stagger atan2 across frames so at most 1 rival computes steering per frame!
+        if (((anim_tick + i) & 3) == 0) {
+            target_ang = atan2(dy, dx);
+            while (target_ang < 0) {
+                target_ang = target_ang + 360;
+            }
+            while (target_ang >= 360) {
+                target_ang = target_ang - 360;
+            }
+
+            da = target_ang - ka[i];
+            if (da > 180) {
+                da = da - 360;
+            }
+            if (da < -180) {
+                da = da + 360;
+            }
+            if (da > 18) {
+                ka[i] = ka[i] + 18;
+            } else {
+                if (da < -18) {
+                    ka[i] = ka[i] - 18;
+                } else {
+                    ka[i] = target_ang;
+                }
+            }
+            while (ka[i] < 0) {
+                ka[i] = ka[i] + 360;
+            }
+            while (ka[i] >= 360) {
+                ka[i] = ka[i] - 360;
+            }
+        }
+        base_spd = 79 + i * 5;
+        if (kspd[i] < base_spd) {
+            kspd[i] = kspd[i] + 3;
+        }
+#else
+        target_ang = atan2(dy, dx);
+        while (target_ang < 0) {
+            target_ang = target_ang + 360;
+        }
+        while (target_ang >= 360) {
+            target_ang = target_ang - 360;
+        }
+
+        da = target_ang - ka[i];
+        if (da > 180) {
+            da = da - 360;
+        }
+        if (da < -180) {
+            da = da + 360;
+        }
+#if MACONDO_GENESIS
+        ang = (12 * fdt) / 2;
+        if (ang < 12) {
+            ang = 12;
+        }
+#else
+        ang = 12;
+#endif
+        if (da > ang) {
+            ka[i] = ka[i] + ang;
+        } else {
+            if (da < (0 - ang)) {
+                ka[i] = ka[i] - ang;
+            } else {
+                ka[i] = target_ang;
+            }
+        }
+        while (ka[i] < 0) {
+            ka[i] = ka[i] + 360;
+        }
+        while (ka[i] >= 360) {
+            ka[i] = ka[i] - 360;
+        }
+        base_spd = 79 + i * 5;
+        // Natural corner braking so rivals hold clean apexes on tight hairpins
+        if (abs(da) > 25) {
+            base_spd = base_spd - 26;
+        }
+        if (kspd[i] < base_spd) {
+            kspd[i] = kspd[i] + 3;
+        } else {
+            if (kspd[i] > base_spd) {
+                kspd[i] = kspd[i] - 4;
+            }
+        }
+#endif
+#if MACONDO_GENESIS
+        kx[i] = kx[i] + ((cos(ka[i]) / 20) * (kspd[i] * fdt)) / 128;
+        ky[i] = ky[i] + ((sin(ka[i]) / 20) * (kspd[i] * fdt)) / 128;
+#elif MACONDO_SNES || MACONDO_SEGACD
+        kx[i] = kx[i] + ((cos(ka[i]) / 10) * kspd[i]) / 128;
+        ky[i] = ky[i] + ((sin(ka[i]) / 10) * kspd[i]) / 128;
+#else
+        kx[i] = kx[i] + ((cos(ka[i]) / 10) * kspd[i]) / 256;
+        ky[i] = ky[i] + ((sin(ka[i]) / 10) * kspd[i]) / 256;
+#endif
+
+        dx = wpx[j] - px;
+        dy = wpy[j] - py;
+        if ((abs(dx) < 60) & (abs(dy) < 60)) {
+            if (j == 0) {
+                klap[i] = klap[i] + 1;
+            }
+            kwp[i] = j + 1;
+            if (kwp[i] >= NUM_WP) {
+                kwp[i] = 0;
+            }
+        }
+        kprog[i] = klap[i] * 320 + kwp[i] * 10;
+        i += 1;
+    }
+
+    place = 1;
+    i = 1;
+    while (i < NUM_KARTS) {
+        if (kprog[i] > kprog[0]) {
+            place = place + 1;
+        }
+        i += 1;
+    }
+}
+
+FUNCTION render_scene() {
+    call(update_camera);
+#if MACONDO_MODE7 || MACONDO_GBA || MACONDO_GW_STM32
+#if MACONDO_GENESIS || MACONDO_SEGACD
+    set_layer_affine(0, M7_ZOOM, M7_ZOOM, cam_a, cam_x, cam_y);
+#elif MACONDO_GBA
+    set_layer_scroll(1, (cam_a * 10) / 7, HORIZON_Y);
+    set_layer_affine(0, M7_ZOOM, M7_ZOOM, cam_a, cam_x, cam_y);
+#elif MACONDO_PICO
+    set_layer_scroll(1, (cam_a * 10) / 7, HORIZON_Y);
+    set_layer_affine(0, M7_ZOOM, M7_ZOOM, cam_a, cam_x / 2, cam_y / 2);
+#elif MACONDO_SNES
+    set_layer_scroll(1, (cam_a * 10) / 7, HORIZON_Y);
+    // platform.c doubles mx/my when m7_world_scale == 2 (legacy 512->1024 coords).
+    set_layer_affine(0, M7_ZOOM, M7_ZOOM, cam_a, cam_x / 2, cam_y / 2);
+    draw_background(SPR_SKY, 1);
+    draw_background(SPR_TRACK, 0);
+#else
+    set_layer_scroll(1, (cam_a * 10) / 7, HORIZON_Y);
+    set_layer_affine(0, M7_ZOOM, M7_ZOOM, cam_a, cam_x, cam_y);
+    draw_background(SPR_SKY, 1);
+    draw_background(SPR_TRACK, 0);
+#endif
+#endif
+
+    // Roadside tropical palm trees (grounded trunk base at sy_ground!)
+#if MACONDO_SNES
+    // Rebuild nearby palm cache incrementally (double-buffered, full sweep every 4 frames, zero flicker!).
+    i = vp_scan;
+    tmp = i + 7;
+    if (tmp > NUM_PALMS) {
+        tmp = NUM_PALMS;
+    }
+    while (i < tmp) {
+        dx = plmx[i] - cam_x;
+        if ((dx > -290) & (dx < 290)) {
+            dy = plmy[i] - cam_y;
+            if ((dy > -290) & (dy < 290) & (vp_next_cnt < 8)) {
+                vp_next[vp_next_cnt] = i;
+                vp_next_cnt = vp_next_cnt + 1;
+            }
+        }
+        i += 1;
+    }
+    if (i >= NUM_PALMS) {
+        j = 0;
+        while (j < vp_next_cnt) {
+            vp_idx[j] = vp_next[j];
+            j += 1;
+        }
+        vp_count = vp_next_cnt;
+        vp_next_cnt = 0;
+        vp_scan = 0;
+    } else {
+        vp_scan = i;
+    }
+    j = 0;
+    while (j < vp_count) {
+        i = vp_idx[j];
+        px = plmx[i];
+        py = plmy[i];
+        call(project_h32);
+        if (vis == 1) {
+            if (fwd < 115) {
+                draw_sprite_ex(SPR_PALM_L, sx, sy - 15, 0, 100, 100, 0, 255);
+            } else {
+                draw_sprite_ex(SPR_PALM_S, sx, sy - 7, 0, 100, 100, 0, 255);
+            }
+        }
+        j += 1;
+    }
+#else
+    i = 0;
+    while (i < NUM_PALMS) {
+        px = plmx[i];
+        py = plmy[i];
+        call(project_h32);
+        if (vis == 1) {
+#if MACONDO_GENESIS
+            // Distance-driven auto-LOD (32/24/16/8 px) handled by plat_genesis.c
+            // with close-range objects (fwd 12..41) drawn at full 32px and Z-sorted on top!
+            scl = (PLAYER_CAM_DIST * 100) / fwd;
+            if (scl < 20) {
+                scl = 20;
+            }
+            if (scl > 100) {
+                scl = 100;
+            }
+            base_y = (16 * scl) / 100;
+            draw_sprite_ex(SPR_PALM_L, sx, sy - base_y, 0, scl, scl, 0, 255);
+#elif MACONDO_SEGACD
+            if (fwd < 115) {
+                draw_sprite_ex(SPR_PALM_L, sx, sy - 16, 0, 100, 100, 0, 255);
+            } else {
+                draw_sprite_ex(SPR_PALM_S, sx, sy - 8, 0, 100, 100, 0, 255);
+            }
+#else
+            if (fwd >= PLAYER_CAM_DIST) {
+                scl = (PLAYER_CAM_DIST * 100) / fwd;
+                if (scl < 22) {
+                    scl = 22;
+                }
+                if (scl > 150) {
+                    scl = 150;
+                }
+                if (scl >= 55) {
+                    base_y = (15 * scl) / 100;
+                    draw_sprite_ex(SPR_PALM_L, sx, sy - base_y, 0, scl, scl, 0, 255);
+                } else {
+                    scl_s = scl * 2;
+                    base_y = (7 * scl_s) / 100;
+                    draw_sprite_ex(SPR_PALM_S, sx, sy - base_y, 0, scl_s, scl_s, 0, 255);
+                }
+            }
+#endif
+        }
+        i += 1;
+    }
+#endif
+
+    // Curve chevron signs (post base grounded at sy_ground!)
+    i = 0;
+    while (i < NUM_SIGNS) {
+        px = sgnx[i];
+        py = sgny[i];
+#if MACONDO_SNES
+        vis = 0;
+        dx = px - cam_x;
+        if ((dx > -210) & (dx < 210)) {
+            dy = py - cam_y;
+            if ((dy > -210) & (dy < 210)) {
+                call(project_h32);
+            }
+        }
+#else
+        call(project_h32);
+#endif
+        if ((vis == 1) & (fwd < 210)) {
+#if MACONDO_GENESIS
+            scl = (PLAYER_CAM_DIST * 100) / fwd;
+            if (scl < 28) {
+                scl = 28;
+            }
+            if (scl > 100) {
+                scl = 100;
+            }
+            base_y = (8 * scl) / 100;
+            draw_sprite_ex(SPR_SIGN, sx, sy - base_y, 0, scl, scl, 0, 255);
+#elif MACONDO_SNES || MACONDO_SEGACD
+            draw_sprite_ex(SPR_SIGN, sx, sy - 8, 0, 100, 100, 0, 255);
+#else
+            scl = (PLAYER_CAM_DIST * 100) / fwd;
+            if (scl < 28) {
+                scl = 28;
+            }
+            if (scl > 140) {
+                scl = 140;
+            }
+            base_y = (7 * scl) / 100;
+            draw_sprite_ex(SPR_SIGN, sx, sy - base_y, 0, scl, scl, 0, 255);
+#endif
+        }
+        i += 1;
+    }
+
+    // 3 Grand Prix rival cars (rear tire bottom grounded EXACTLY at sy_ground!)
+    // On Genesis, plat_genesis.c Z-sorts sprites automatically; on SNES, OAM
+    // sprites are unscaled hardware OBJs; elsewhere scale smoothly by distance.
+    i = 1;
+    while (i < NUM_KARTS) {
+        px = kx[i] / 10;
+        py = ky[i] / 10;
+        call(project_h32);
+        if (vis == 1) {
+#if MACONDO_GENESIS
+            scl = (PLAYER_CAM_DIST * 100) / fwd;
+            if (scl < 22) {
+                scl = 22;
+            }
+            if (scl > 100) {
+                scl = 100;
+            }
+            base_y = (16 * scl) / 100;
+            draw_sprite_ex(SPR_AI1 + (i - 1), sx, sy - base_y, 0, scl, scl, 0, 255);
+#elif MACONDO_SNES || MACONDO_SEGACD
+            if (fwd < 110) {
+                draw_sprite_ex(SPR_AI1 + (i - 1), sx, sy - 15, 0, 100, 100, 0, 255);
+            } else {
+                draw_sprite_ex(SPR_AI1_S + (i - 1), sx, sy - 7, 0, 100, 100, 0, 255);
+            }
+#else
+            if (fwd >= PLAYER_CAM_DIST) {
+                scl = (PLAYER_CAM_DIST * 100) / fwd;
+                if (scl < 22) {
+                    scl = 22;
+                }
+                if (scl > 150) {
+                    scl = 150;
+                }
+                if (scl >= 55) {
+                    base_y = (12 * scl) / 100;
+                    draw_sprite_ex(SPR_AI1 + (i - 1), sx, sy - base_y, 0, scl, scl, 0, 255);
+                } else {
+                    scl_s = scl * 2;
+                    base_y = (6 * scl_s) / 100;
+                    draw_sprite_ex(SPR_AI1_S + (i - 1), sx, sy - base_y, 0, scl_s, scl_s, 0, 255);
+                }
+            }
+#endif
+        }
+        i += 1;
+    }
+
+    // Player GP racer centered at VIEW_CX; rear tires grounded at PLAYER_GROUND_Y
+    sy = PLAYER_BASE_SY;
+    if (kspd[0] > 10) {
+        if ((anim_tick & 3) < 2) {
+            sy = PLAYER_BASE_SY + 1;
+        }
+        if (offroad == 1) {
+            if ((anim_tick & 1) == 0) {
+                sy = sy - 1;
+            }
+        }
+    }
+    if (kboost[0] > 0) {
+        draw_sprite_ex(SPR_FLAME, VIEW_CX, sy + 14, 0, 100, 100, 0, 255);
+    }
+    draw_sprite_ex(SPR_PLAYER, VIEW_CX, sy, 0, 100, 100, 0, 255);
+
+#if !MACONDO_GENESIS && !MACONDO_SNES && !MACONDO_SEGACD
+    // Close pass: rivals and palms nearer than the player draw on top, scaled up smoothly.
+    i = 1;
+    while (i < NUM_KARTS) {
+        px = kx[i] / 10;
+        py = ky[i] / 10;
+        call(project_h32);
+        if ((vis == 1) & (fwd < PLAYER_CAM_DIST)) {
+            scl = (PLAYER_CAM_DIST * 100) / fwd;
+            if (scl > 150) {
+                scl = 150;
+            }
+            base_y = (12 * scl) / 100;
+            draw_sprite_ex(SPR_AI1 + (i - 1), sx, sy - base_y, 0, scl, scl, 0, 255);
+        }
+        i += 1;
+    }
+    i = 0;
+    while (i < NUM_PALMS) {
+        px = plmx[i];
+        py = plmy[i];
+        call(project_h32);
+        if ((vis == 1) & (fwd < PLAYER_CAM_DIST)) {
+            scl = (PLAYER_CAM_DIST * 100) / fwd;
+            if (scl > 150) {
+                scl = 150;
+            }
+            base_y = (15 * scl) / 100;
+            draw_sprite_ex(SPR_PALM_L, sx, sy - base_y, 0, scl, scl, 0, 255);
+        }
+        i += 1;
+    }
+#endif
+
+    // Compact HUD centered relative to VIEW_CX
+    if (game_state == STATE_TITLE) {
+#if MACONDO_GENESIS
+        draw_text("SOLARIS GP  H32 SSF", VIEW_CX - 76, 8);
+        draw_text("1024X1024  6-MIP", VIEW_CX - 64, 20);
+        if ((anim_tick & 31) < 20) {
+            draw_text("PRESS START", VIEW_CX - 44, 42);
+        }
+#elif MACONDO_SEGACD
+        draw_text("SOLARIS GP  ASIC M7", VIEW_CX - 76, 8);
+        draw_text("1024X1024  H32", VIEW_CX - 56, 20);
+        if ((anim_tick & 31) < 20) {
+            draw_text("PRESS START", VIEW_CX - 44, 42);
+        }
+#elif MACONDO_SNES
+        draw_text("SOLARIS GP  MODE 7", VIEW_CX - 72, 10);
+        draw_text("1024X1024 CIRCUIT", VIEW_CX - 68, 22);
+        if ((anim_tick & 31) < 20) {
+            draw_text("PRESS START", VIEW_CX - 44, 44);
+        }
+#elif MACONDO_NGAGE
+        draw_text("SOLARIS GP  MODE 7", VIEW_CX - 72, 8);
+        draw_text("1024X1024 CIRCUIT", VIEW_CX - 68, 20);
+        if ((anim_tick & 31) < 20) {
+            draw_text("PRESS START", VIEW_CX - 44, 42);
+        }
+#else
+        draw_text("SOLARIS GP  FAST M7", VIEW_CX - 76, 8);
+        draw_text("1024X1024  6-MIP", VIEW_CX - 64, 20);
+        if ((anim_tick & 31) < 20) {
+            draw_text("PRESS START", VIEW_CX - 44, 42);
+        }
+#endif
+    } else {
+#if MACONDO_SNES
+        draw_text("SPD", 8, 10);
+        tmp = kspd[0];
+        draw_var(tmp, 48, 10);
+        draw_text("LAP", 90, 10);
+        tmp = klap[0] + 1;
+        draw_var(tmp, 130, 10);
+        draw_text("/3", 140, 10);
+        draw_text("POS", 180, 10);
+        draw_var(place, 220, 10);
+        draw_text("M7", 270, 10);
+#elif MACONDO_GENESIS || MACONDO_SEGACD
+        draw_text("SPD", 8, 8);
+        tmp = kspd[0];
+        draw_var(tmp, 40, 8);
+        draw_text("LAP", 72, 8);
+        tmp = klap[0] + 1;
+        draw_var(tmp, 104, 8);
+        draw_text("/3", 112, 8);
+        draw_text("POS", 144, 8);
+        draw_var(place, 176, 8);
+#if MACONDO_GENESIS
+        draw_text("H32", VIEW_CX * 2 - 40, 8);
+#else
+        draw_text("SCD", VIEW_CX * 2 - 36, 8);
+#endif
+#elif MACONDO_NGAGE
+        draw_text("SPD", 4, 8);
+        tmp = kspd[0];
+        draw_var(tmp, 32, 8);
+        draw_text("LAP", 64, 8);
+        tmp = klap[0] + 1;
+        draw_var(tmp, 92, 8);
+        draw_text("/3", 100, 8);
+        draw_text("POS", 124, 8);
+        draw_var(place, 152, 8);
+#else
+        draw_text("SPD", 8, 8);
+        tmp = kspd[0];
+        draw_var(tmp, 36, 8);
+        draw_text("LAP", 80, 8);
+        tmp = klap[0] + 1;
+        draw_var(tmp, 108, 8);
+        draw_text("/3", 116, 8);
+        draw_text("POS", 156, 8);
+        draw_var(place, 184, 8);
+#if MACONDO_GENESIS
+        draw_text("H32", VIEW_CX * 2 - 40, 8);
+#else
+        draw_text("M7", VIEW_CX * 2 - 28, 8);
+#endif
+#endif
+        if (game_state == STATE_FINISH) {
+            draw_text("FINISH! PRESS START", VIEW_CX - 76, 40);
+        }
+    }
+}
+
+ENTITY SolarisController {
+    ON_CREATE {
+        call(load_track_data);
+        anim_tick = 0;
+        call(reset_race);
+        game_state = STATE_TITLE;
+    }
+
+    ON_UPDATE {
+        frame_delta(fdt);
+        if (fdt < 1) {
+            fdt = 1;
+        }
+        if (fdt > 4) {
+            fdt = 4;
+        }
+        anim_tick = anim_tick + 1;
+        if (anim_tick >= 3600) {
+            anim_tick = 0;
+        }
+        if (game_state == STATE_TITLE) {
+            if (key_pressed(BUTTON_START) | key_pressed(BUTTON_A)) {
+                call(reset_race);
+            }
+        } else {
+            if (game_state == STATE_RACE) {
+                race_frames = race_frames + 1;
+                call(update_player);
+                call(update_ai_karts);
+            } else {
+                if (key_pressed(BUTTON_START) | key_pressed(BUTTON_A)) {
+                    call(reset_race);
+                }
+            }
+        }
+        call(render_scene);
+    }
+}
+
+WORLD {
+#if !MACONDO_GENESIS && !MACONDO_SEGACD
+    set_mode(256, 224);
+#endif
+#if MACONDO_MODE7 || MACONDO_GBA || MACONDO_GW_STM32
+    set_video_mode(VIDEO_MODE_MODE7);
+#endif
+#if MACONDO_HAS_MODE7_API && MACONDO_DESKTOP
+    // Solid grass beyond 1024x1024 track edge + coastal atmospheric haze at horizon.
+    set_mode7_options(M7_OOB_COLOR, 48, 22);
+#endif
+    spawn(SolarisController, 128, 112);
+}

@@ -39,13 +39,25 @@ def encode_rle16(values):
 
 def build(assets, source, port, map_overlay=False):
     tms = port in ('sg1000', 'coleco', 'msx')
-    sprites, maps, tileset, audio = [], [], None, {}
+    sprites, sprite_shifts, maps, tileset, audio = [], {}, [], None, {}
     for ident, kind, rel in assets:
         path = resolve(source, rel)
         if kind == 1:
             image = read_pixels(path)
-            if len(image) != 16 or any(len(r) != 16 for r in image):
+            if port != 'jaguar' and (len(image) != 16 or any(len(r) != 16 for r in image)):
                 raise ValueError(f'native {port}: sprites must be 16x16: {path}')
+            if port == 'jaguar' and image and image[0]:
+                sh, sw = len(image), len(image[0])
+                if sw > 512 or sh > 512:
+                    if sw >= sh:
+                        nw, nh = 512, max(1, (sh * 512) // sw)
+                    else:
+                        nh, nw = 512, max(1, (sw * 512) // sh)
+                    image = [[image[(y * sh) // nh][(x * sw) // nw] for x in range(nw)]
+                             for y in range(nh)]
+                    ratio = max(1, round(max(sw, sh) / 512))
+                    if ratio >= 2:
+                        sprite_shifts[ident] = (ratio - 1).bit_length()
             sprites.append((ident, image))
         elif kind == 3:
             if tileset is not None:
@@ -280,13 +292,26 @@ def build(assets, source, port, map_overlay=False):
         lines += ['static const ConsoleImage maco_tiles[] = {']
         lines += [f'    {{16,16,maco_tile_pixels_{n},0,0,NULL}},' for n in range(len(tiles))]
         lines += ['};']
-        # Pre-mirror so the Jaguar blitter never falls back to a CPU pixel loop.
-        for n, (_, image) in enumerate(sprites):
-            for flip in range(2):
-                grid = image if not flip else [list(reversed(row)) for row in image]
-                lines += c_array('uint16_t', f'maco_sprite_pixels_{n}_{flip}', [rgb(c) for row in grid for c in row])
+        # Pre-mirror small sprites so the Jaguar blitter never falls back to a CPU loop.
+        # Large Mode 7 textures/skies share slot 0 to avoid doubling RAM usage.
+        sprite_entries = []
+        for n, (ident, image) in enumerate(sprites):
+            sh = len(image)
+            sw = len(image[0]) if sh else 0
+            shift = sprite_shifts.get(ident, 0)
+            lines += c_array('uint16_t', f'maco_sprite_pixels_{n}_0', [rgb(c) for row in image for c in row])
+            if sw <= 64 and sh <= 64:
+                flipped = [list(reversed(row)) for row in image]
+                lines += c_array('uint16_t', f'maco_sprite_pixels_{n}_1', [rgb(c) for row in flipped for c in row])
+                slot1 = f'maco_sprite_pixels_{n}_1'
+            else:
+                slot1 = f'maco_sprite_pixels_{n}_0'
+            sprite_entries.append(
+                f'    {{{{{sw},{sh},maco_sprite_pixels_{n}_0,{shift},0,NULL}},'
+                f'{{{sw},{sh},{slot1},{shift},0,NULL}}}},'
+            )
         lines += ['static const ConsoleImage maco_sprites[][2] = {']
-        lines += [f'    {{{{16,16,maco_sprite_pixels_{n}_0,0,0,NULL}},{{16,16,maco_sprite_pixels_{n}_1,0,0,NULL}}}},' for n in range(len(sprites))]
+        lines += sprite_entries
         lines += ['};']
     top = max(i for i, _ in sprites)
     slot = [255] * (top + 1)

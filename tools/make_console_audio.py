@@ -213,7 +213,7 @@ def _wav_to_frequency_notes(path: Path, frame_hz: int = 50, max_notes: int = 512
 
 
 def _compile_frequency_tones(declarations, project, header_path, source, type_name, prefix,
-                             disc=False, endian='<'):
+                             disc=False, endian='<', wav_fallback=False):
     try:
         header_include = os.path.relpath(header_path, project).replace('\\', '/')
     except ValueError:
@@ -228,7 +228,7 @@ def _compile_frequency_tones(declarations, project, header_path, source, type_na
             tone_path = _find_atarist_tone(p, source)
             tones.append((ident, kind, _parse_m8t_frequencies(tone_path)))
         except ValueError:
-            if prefix == 'amiga' and p.suffix.lower() == '.wav' and p.is_file():
+            if (prefix == 'amiga' or wav_fallback) and p.suffix.lower() == '.wav' and p.is_file():
                 try:
                     tones.append((ident, kind, _wav_to_frequency_notes(p)))
                 except (wave.Error, EOFError, OSError, struct.error):
@@ -658,7 +658,8 @@ def compile_audio(declarations, project, port, header_path, source=None, disc=No
         return _compile_amiga_tones(declarations, project, header_path, source, disc=bool(disc))
     if port == 'pippin':
         return _compile_frequency_tones(declarations, project, header_path, source,
-                                        'Gp32Tone', 'gp32', disc=bool(disc), endian='>')
+                                        'Gp32Tone', 'gp32', disc=bool(disc), endian='>',
+                                        wav_fallback=True)
     if port == 'gp32':
         return _compile_frequency_tones(declarations, project, header_path, source,
                                         'Gp32Tone', 'gp32', disc=bool(disc))

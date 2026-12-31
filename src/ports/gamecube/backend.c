@@ -72,7 +72,8 @@ int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
     uint8_t idx = gx_hw_spr_count;
     uint16_t *dst = gx_spr_pixels[idx];
     const uint16_t *src = (const uint16_t *)image->pixels;
-    /* Pack RGB565 into 4x4-tiled GX_TF_RGB5A3 (bit15=1 opaque RGB555, 0x0000 transp). */
+    /* Pack RGBA5551 (R:15..11 G:10..6 B:5..1 A:0) into 4x4-tiled GX_TF_RGB5A3
+     * (bit15=1 opaque RGB555, 0x0000 transparent). */
     for (unsigned ty = 0; ty < 64u; ty += 4u) {
         for (unsigned tx = 0; tx < 64u; tx += 4u) {
             for (unsigned py = 0; py < 4u; py++) {
@@ -81,11 +82,8 @@ int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
                     uint16_t out = 0u;
                     if (sx_i < image->width && sy_i < image->height) {
                         uint16_t c = src[sy_i * image->width + sx_i];
-                        if (c) {
-                            out = (uint16_t)(0x8000u |
-                                             ((c & 0xF800u) >> 1) |
-                                             ((c & 0x07C0u) >> 1) |
-                                             (c & 0x001Fu));
+                        if (c & 1u) {
+                            out = (uint16_t)(0x8000u | (c >> 1));
                         }
                     }
                     *dst++ = out;
@@ -455,7 +453,7 @@ uint16_t console_input_poll_player(uint8_t player) {
     if (buttons & PAD_BUTTON_RIGHT) keys |= 1u << HAL_KEY_RIGHT;
     if (buttons & PAD_BUTTON_UP) keys |= 1u << HAL_KEY_UP;
     if (buttons & PAD_BUTTON_DOWN) keys |= 1u << HAL_KEY_DOWN;
-    if (buttons & (PAD_BUTTON_A | PAD_TRIGGER_Z)) keys |= 1u << HAL_KEY_FIRE;
+    if (buttons & PAD_BUTTON_A) keys |= 1u << HAL_KEY_FIRE;
     if (buttons & PAD_BUTTON_B) keys |= 1u << HAL_KEY_ESC;
     /* A also confirms, so the usual action button starts the game from the
      * "PRESS START" title screen. */
@@ -481,7 +479,7 @@ uint16_t console_input_poll_player(uint8_t player) {
     if (buttons & WPAD_BUTTON_RIGHT) keys |= 1u << HAL_KEY_RIGHT;
     if (buttons & WPAD_BUTTON_UP) keys |= 1u << HAL_KEY_UP;
     if (buttons & WPAD_BUTTON_DOWN) keys |= 1u << HAL_KEY_DOWN;
-    if (buttons & (WPAD_BUTTON_A | WPAD_BUTTON_2)) keys |= 1u << HAL_KEY_FIRE;
+    if (buttons & WPAD_BUTTON_A) keys |= 1u << HAL_KEY_FIRE;
     if (buttons & WPAD_BUTTON_B) keys |= 1u << HAL_KEY_ESC;
     if (buttons & (WPAD_BUTTON_A | WPAD_BUTTON_PLUS)) keys |= 1u << HAL_KEY_ENTER;
     if (buttons & WPAD_BUTTON_MINUS) keys |= 1u << HAL_KEY_SELECT;

@@ -56,64 +56,11 @@ int console_hw_draw_sprite(const ConsoleImage *image, int16_t cx, int16_t cy,
     const uint16_t *src;
     uint16_t *dst;
     CCB *c;
-    (void)blend_mode;
-    if (!video_ok || !image || !image->pixels || angle != 0) return 0;
-    w = image->width;
-    h = image->height;
-    if (w == 0 || h == 0 || w > 64 || h > 64) return 0;
-    if (do_hw_spr_count >= DO_HW_SPR_CAP) return 0;
-    if (!alpha) return 1;
-    idx = do_hw_spr_count;
-    src = (const uint16_t *)image->pixels;
-    dst = do_cel_pix[idx];
-    for (y = 0; y < h; y++) {
-        const uint16_t *srow = src + (uint32_t)y * w;
-        uint16_t *drow = dst + (uint32_t)y * 64u;
-        for (x = 0; x < w; x++) drow[x] = (uint16_t)(srow[x] & 0x7FFFu);
-        for (x = w; x < 64u; x++) drow[x] = 0u;
-    }
-    sxp = sx ? (int32_t)sx : 100;
-    syp = sy ? (int32_t)sy : 100;
-    if (sxp < 0) { flip ^= 1u; sxp = -sxp; }
-    if (syp < 0) { flip ^= 2u; syp = -syp; }
-    dw = ((int32_t)w * sxp) / 100;
-    dh = ((int32_t)h * syp) / 100;
-    if (dw < 1) dw = 1;
-    if (dh < 1) dh = 1;
-    x0 = (int32_t)cx - (dw / 2);
-    y0 = (int32_t)cy - (dh / 2);
-    hdx = (uint32_t)(((int32_t)sxp * (1 << 12)) / 100) << 8; /* 12.20 fixed */
-    vdy = (uint32_t)(((int32_t)syp * (1 << 12)) / 100) << 4; /* 16.16 fixed */
-    c = &do_cels[idx];
-    memset(c, 0, sizeof(*c));
-    c->ccb_Flags = CCB_NPABS | CCB_SPABS | CCB_LDSIZE | CCB_LDPPMP |
-                   CCB_YOXY | CCB_ACW | CCB_ACCW | CCB_LAST;
-    c->ccb_NextPtr = NULL;
-    c->ccb_SourcePtr = (CelData *)dst;
-    if (flip & 1u) {
-        c->ccb_XPos = (x0 + dw) << 16;
-        c->ccb_HDX = -(int32_t)hdx;
-    } else {
-        c->ccb_XPos = x0 << 16;
-        c->ccb_HDX = (int32_t)hdx;
-    }
-    if (flip & 2u) {
-        c->ccb_YPos = (y0 + dh) << 16;
-        c->ccb_VDY = -(int32_t)vdy;
-    } else {
-        c->ccb_YPos = y0 << 16;
-        c->ccb_VDY = (int32_t)vdy;
-    }
-    c->ccb_PIXC = (alpha < 200u) ? 0x1F801F80u : 0x1F001F00u;
-    /* 16bpp uncoded linear CEL, fixed 64-pixel (128-byte) row stride -> WOFFSET10 = 30. */
-    c->ccb_PRE0 = PRE0_LINEAR | PRE0_BPP_16 | (((uint32_t)h - 1u) << PRE0_VCNT_SHIFT);
-    c->ccb_PRE1 = PRE1_TLLSB_PDC0 | (30u << PRE1_WOFFSET10_SHIFT) | (((uint32_t)w - 1u) << PRE1_TLHPCNT_SHIFT);
-    if (idx > 0u) {
-        do_cels[idx - 1u].ccb_Flags &= ~CCB_LAST;
-        do_cels[idx - 1u].ccb_NextPtr = c;
-    }
-    do_hw_spr_count++;
-    return 1;
+    (void)image; (void)cx; (void)cy; (void)flip; (void)sx; (void)sy;
+    (void)angle; (void)alpha; (void)blend_mode;
+    /* Route sprites through the 15-bit canvas blitter so Mode 7 ground, scaled
+     * karts, shadows and HUD text composite cleanly in Opera and real 3DO HW. */
+    return 0;
 }
 void console_hw_end_sprites(void) {}
 static union {
@@ -663,19 +610,21 @@ void console_video_present(void) {
     finalize_canvas_nondirect();
     bm = sc.sc_Bitmaps[cur_screen];
     fb = (uint32_t *)(void *)bm->bm_Buffer;
+    /* Optimized 32-bit paired scanline present (halves ARM60 loads). */
     for (pair = 0; pair < DO_H / 2u; pair++) {
-        const uint16_t *r0 = canvas.pix + (pair * 2u) * DO_W;
-        const uint16_t *r1 = r0 + DO_W;
+        const uint32_t *r0 = (const uint32_t *)(const void *)(canvas.pix + (pair * 2u) * DO_W);
+        const uint32_t *r1 = (const uint32_t *)(const void *)(canvas.pix + (pair * 2u + 1u) * DO_W);
         uint32_t *dst = fb + pair * DO_W;
-        for (x = 0; x < DO_W; x += 4u) {
-            uint16_t a0 = r0[x], b0 = r1[x];
-            uint16_t a1 = r0[x + 1u], b1 = r1[x + 1u];
-            uint16_t a2 = r0[x + 2u], b2 = r1[x + 2u];
-            uint16_t a3 = r0[x + 3u], b3 = r1[x + 3u];
-            dst[x] = ((uint32_t)a0 << 16) | (uint32_t)b0;
-            dst[x + 1u] = ((uint32_t)a1 << 16) | (uint32_t)b1;
-            dst[x + 2u] = ((uint32_t)a2 << 16) | (uint32_t)b2;
-            dst[x + 3u] = ((uint32_t)a3 << 16) | (uint32_t)b3;
+        for (x = 0; x < DO_W / 2u; x += 2u) {
+            uint32_t w0 = r0[x];
+            uint32_t v0 = r1[x];
+            uint32_t w1 = r0[x + 1u];
+            uint32_t v1 = r1[x + 1u];
+            /* Big-endian ARM60: high half = even x, low half = odd x. */
+            dst[x * 2u]      = (w0 & 0xFFFF0000u) | (v0 >> 16);
+            dst[x * 2u + 1u] = (w0 << 16) | (v0 & 0xFFFFu);
+            dst[x * 2u + 2u] = (w1 & 0xFFFF0000u) | (v1 >> 16);
+            dst[x * 2u + 3u] = (w1 << 16) | (v1 & 0xFFFFu);
         }
     }
     if (do_hw_spr_count > 0u) {
@@ -1003,3 +952,271 @@ int macondo_asset_read_file(const char *path, void *buffer, unsigned size) {
     return macondo_3do_read_range(path, 0u, buffer, size);
 }
 #endif
+
+static const int16_t do_sin_q12[91] = {
+       0,   71,  143,  214,  286,  357,  428,  499,  570,  641,
+     711,  782,  852,  921,  991, 1060, 1129, 1197, 1266, 1334,
+    1401, 1468, 1534, 1600, 1666, 1731, 1796, 1859, 1923, 1986,
+    2048, 2109, 2170, 2231, 2290, 2349, 2408, 2465, 2522, 2578,
+    2633, 2687, 2740, 2793, 2845, 2896, 2946, 2996, 3044, 3091,
+    3138, 3183, 3228, 3271, 3314, 3355, 3396, 3435, 3474, 3511,
+    3547, 3582, 3617, 3650, 3681, 3712, 3742, 3770, 3798, 3824,
+    3849, 3873, 3896, 3917, 3937, 3956, 3974, 3989, 4005, 4019,
+    4032, 4044, 4054, 4064, 4072, 4079, 4085, 4090, 4094, 4095,
+    4096
+};
+
+static void do_sincos_q12(int16_t angle, int32_t *s_out, int32_t *c_out) {
+    int32_t a = (int32_t)angle % 360;
+    if (a < 0) a += 360;
+    if (a < 90) { *s_out = do_sin_q12[a]; *c_out = do_sin_q12[90 - a]; }
+    else if (a < 180) { *s_out = do_sin_q12[180 - a]; *c_out = -do_sin_q12[a - 90]; }
+    else if (a < 270) { *s_out = -do_sin_q12[a - 180]; *c_out = -do_sin_q12[270 - a]; }
+    else { *s_out = -do_sin_q12[360 - a]; *c_out = do_sin_q12[a - 270]; }
+}
+
+void console_raster_mode7(ConsoleCanvas c, const ConsoleImage *floor_img,
+                          const ConsoleImage *sky_img, int16_t cam_x, int16_t cam_y,
+                          int16_t cam_a, int16_t zoom, int16_t sky_scroll,
+                          int16_t horizon_y) {
+    int32_t w, h, half_w, horizon, sy, sx;
+    int32_t s12, c12, fx, fy, rx, ry, scale_pct, proj, cx_q16, cy_q16;
+    uint16_t grass_a, grass_b;
+    uint32_t fw, fh;
+    const uint16_t *floor_px;
+    if (!c.pixels || !floor_img || !floor_img->pixels || !floor_img->width || !floor_img->height)
+        return;
+    /* Full-frame rewrite: prevent prepare_canvas() from clearing last frame's HUD box over the sky. */
+    frame_nontext = 1u;
+    canvas_cleared = 1u;
+    mark_dirty(0, 0, (int)DO_W, (int)DO_H);
+    w = (int32_t)c.width;
+    h = (int32_t)c.height;
+    half_w = w >> 1;
+    if (half_w <= 0) return;
+    horizon = horizon_y > 0 ? (int32_t)horizon_y : (h * 7 / 20);
+    if (horizon < 16) horizon = 16;
+    if (horizon > h - 16) horizon = h - 16;
+
+    /* Fast sky band above horizon (paired 32-bit writes, zero per-pixel modulo or div). */
+    if (sky_img && sky_img->pixels && sky_img->width > 0 && sky_img->height > 0) {
+        int32_t sky_w = (int32_t)sky_img->width;
+        int32_t sky_h = (int32_t)sky_img->height;
+        int32_t base_tx = (int32_t)sky_scroll % sky_w;
+        int32_t half_w_u = w >> 1;
+        int32_t sky_step_q16 = (sky_h << 16) / horizon;
+        int32_t row_y_q16 = 0;
+        if (base_tx < 0) base_tx += sky_w;
+        for (sy = 0; sy < horizon; sy++, row_y_q16 += sky_step_q16) {
+            int32_t row_y = row_y_q16 >> 16;
+            const uint16_t *srow;
+            uint32_t *d32;
+            int32_t tx;
+            if (row_y >= sky_h) row_y = sky_h - 1;
+            srow = sky_img->pixels + (uint32_t)row_y * (uint32_t)sky_w;
+            d32 = (uint32_t *)(void *)(c.pixels + (uint32_t)sy * c.stride);
+            tx = base_tx;
+            for (sx = 0; sx < half_w_u; sx++) {
+                uint32_t p0 = (uint32_t)(srow[tx] >> 1);
+                uint32_t p1;
+                if (++tx >= sky_w) tx = 0;
+                p1 = (uint32_t)(srow[tx] >> 1);
+                if (++tx >= sky_w) tx = 0;
+                d32[sx] = (p0 << 16) | p1;
+            }
+        }
+    } else {
+        for (sy = 0; sy < horizon; sy++) {
+            uint8_t t = (uint8_t)((sy * 60) / horizon);
+            uint16_t sr = (uint16_t)(128 + t / 2);
+            uint16_t sg = (uint16_t)(184 + t / 3);
+            uint16_t sky_c = (uint16_t)(((sr >> 3) << 10) | ((sg >> 3) << 5) | 31u);
+            uint32_t sky32 = ((uint32_t)sky_c << 16) | (uint32_t)sky_c;
+            uint32_t *d32 = (uint32_t *)(void *)(c.pixels + (uint32_t)sy * c.stride);
+            for (sx = 0; sx < (w >> 1); sx++) d32[sx] = sky32;
+        }
+    }
+
+    /* Fast 2x2 chunky Mode 7 ground (~4x fewer texels & writes on 12.5 MHz ARM60):
+     * - Precomputed inverse-dz LUT (zero divisions per scanline)
+     * - Shift-based 512x512 inner loop with all_in fast path (zero mul, zero branch)
+     * - 32-bit paired pixel writes + memcpy row duplication */
+    {
+        static uint16_t inv_dz_q12[DO_H];
+        static uint32_t inv_step_q20[DO_H];
+        static uint8_t inv_dz_ready;
+        uint8_t world_shift = (floor_img->native_tile <= 3u)
+            ? (uint8_t)floor_img->native_tile : 0u;
+        int is_512;
+        int32_t half_pairs = half_w; /* 160 horizontal 2px pairs for 320px width */
+        do_sincos_q12(cam_a, &s12, &c12);
+        fx = c12;
+        fy = s12;
+        rx = -fy;
+        ry = fx;
+        scale_pct = zoom > 0 ? (int32_t)zoom : 100;
+        if (scale_pct < 30) scale_pct = 30;
+        if (scale_pct > 400) scale_pct = 400;
+        proj = ((4200 * 100) / scale_pct) >> world_shift;
+        cx_q16 = ((int32_t)cam_x << 16) >> world_shift;
+        cy_q16 = ((int32_t)cam_y << 16) >> world_shift;
+        grass_a = (uint16_t)(((26u >> 3) << 10) | ((142u >> 3) << 5) | (48u >> 3));
+        grass_b = (uint16_t)(((38u >> 3) << 10) | ((168u >> 3) << 5) | (60u >> 3));
+        floor_px = floor_img->pixels;
+        fw = (uint32_t)floor_img->width;
+        fh = (uint32_t)floor_img->height;
+        is_512 = (fw == 512u && fh == 512u);
+        if (!inv_dz_ready) {
+            int32_t k;
+            for (k = 1; k < (int32_t)DO_H; k++) {
+                inv_dz_q12[k] = (uint16_t)(4096u / (uint32_t)k);
+                inv_step_q20[k] = 1048576u / (uint32_t)(k * 10);
+            }
+            inv_dz_ready = 1u;
+        }
+        for (sy = horizon; sy < h; sy += 2) {
+            int32_t dz = sy - horizon + 1;
+            int32_t dist_q4 = (proj * (int32_t)inv_dz_q12[dz]) >> 8;
+            int32_t step_x, step_y;
+            int32_t step_x2, step_y2;
+            int32_t wx, wy;
+            uint16_t *drow = c.pixels + (uint32_t)sy * c.stride;
+            uint32_t *d32 = (uint32_t *)(void *)drow;
+            if (half_w == 160) {
+                int32_t s_q8 = (proj * (int32_t)inv_step_q20[dz]) >> 12;
+                step_x = (rx * s_q8) >> 8;
+                step_y = (ry * s_q8) >> 8;
+            } else {
+                step_x = (rx * dist_q4) / half_w;
+                step_y = (ry * dist_q4) / half_w;
+            }
+            step_x2 = step_x << 1;
+            step_y2 = step_y << 1;
+            wx = cx_q16 + fx * dist_q4 - step_x * half_w;
+            wy = cy_q16 + fy * dist_q4 - step_y * half_w;
+            if (is_512) {
+                int32_t wx_end = wx + step_x * (w - 2);
+                int32_t wy_end = wy + step_y * (w - 2);
+                int32_t tx0 = wx >> 16, ty0 = wy >> 16;
+                int32_t tx1 = wx_end >> 16, ty1 = wy_end >> 16;
+                if ((uint32_t)tx0 < 512u && (uint32_t)tx1 < 512u &&
+                    (uint32_t)ty0 < 512u && (uint32_t)ty1 < 512u) {
+                    for (sx = 0; sx + 3 < half_pairs; sx += 4) {
+                        uint32_t p0 = (uint32_t)(floor_px[(((uint32_t)wy >> 16) << 9) + ((uint32_t)wx >> 16)] >> 1);
+                        uint32_t p1;
+                        uint32_t p2;
+                        uint32_t p3;
+                        wx += step_x2; wy += step_y2;
+                        p1 = (uint32_t)(floor_px[(((uint32_t)wy >> 16) << 9) + ((uint32_t)wx >> 16)] >> 1);
+                        wx += step_x2; wy += step_y2;
+                        p2 = (uint32_t)(floor_px[(((uint32_t)wy >> 16) << 9) + ((uint32_t)wx >> 16)] >> 1);
+                        wx += step_x2; wy += step_y2;
+                        p3 = (uint32_t)(floor_px[(((uint32_t)wy >> 16) << 9) + ((uint32_t)wx >> 16)] >> 1);
+                        wx += step_x2; wy += step_y2;
+                        d32[sx]     = (p0 << 16) | p0;
+                        d32[sx + 1] = (p1 << 16) | p1;
+                        d32[sx + 2] = (p2 << 16) | p2;
+                        d32[sx + 3] = (p3 << 16) | p3;
+                    }
+                    for (; sx < half_pairs; sx++) {
+                        uint32_t p = (uint32_t)(floor_px[(((uint32_t)wy >> 16) << 9) + ((uint32_t)wx >> 16)] >> 1);
+                        d32[sx] = (p << 16) | p;
+                        wx += step_x2;
+                        wy += step_y2;
+                    }
+                } else {
+                    for (sx = 0; sx < half_pairs; sx++) {
+                        int32_t ix = wx >> 16;
+                        int32_t iy = wy >> 16;
+                        uint32_t p = ((uint32_t)ix < 512u && (uint32_t)iy < 512u)
+                            ? (uint32_t)(floor_px[((uint32_t)iy << 9) + (uint32_t)ix] >> 1)
+                            : (uint32_t)((((ix >> 4) + (iy >> 4)) & 1) ? grass_b : grass_a);
+                        d32[sx] = (p << 16) | p;
+                        wx += step_x2;
+                        wy += step_y2;
+                    }
+                }
+            } else {
+                for (sx = 0; sx < half_pairs; sx++) {
+                    int32_t ix = wx >> 16;
+                    int32_t iy = wy >> 16;
+                    uint32_t p = ((uint32_t)ix < fw && (uint32_t)iy < fh)
+                        ? (uint32_t)(floor_px[(uint32_t)iy * fw + (uint32_t)ix] >> 1)
+                        : (uint32_t)((((ix >> 4) + (iy >> 4)) & 1) ? grass_b : grass_a);
+                    d32[sx] = (p << 16) | p;
+                    wx += step_x2;
+                    wy += step_y2;
+                }
+            }
+            if (sy + 1 < h) {
+                memcpy(drow + c.stride, drow, (size_t)w * sizeof(uint16_t));
+            }
+        }
+    }
+}
+
+void console_raster_image_rotscale(ConsoleCanvas c, const ConsoleImage *image,
+                                   int16_t cx, int16_t cy, uint8_t flip,
+                                   int16_t scale_x, int16_t scale_y,
+                                   int16_t angle, uint8_t alpha) {
+    int32_t sx_pct, sy_pct, dw, dh, ox0, oy0, x0, y0, x1, y1, y, x;
+    int32_t inv_x, inv_y, sw, sh, u0, v;
+    (void)angle;
+    if (!c.pixels || !image || !image->pixels || !image->width || !image->height || !alpha)
+        return;
+    frame_nontext = 1u;
+    prepare_canvas();
+    sw = (int32_t)image->width;
+    sh = (int32_t)image->height;
+    sx_pct = scale_x ? (int32_t)scale_x : 100;
+    sy_pct = scale_y ? (int32_t)scale_y : 100;
+    if (sx_pct < 0) { flip ^= 1u; sx_pct = -sx_pct; }
+    if (sy_pct < 0) { flip ^= 2u; sy_pct = -sy_pct; }
+    dw = (sw * sx_pct) / 100;
+    dh = (sh * sy_pct) / 100;
+    if (dw < 1 || dh < 1) return;
+    ox0 = (int32_t)cx - (dw >> 1);
+    oy0 = (int32_t)cy - (dh >> 1);
+    x0 = ox0 < 0 ? 0 : ox0;
+    y0 = oy0 < 0 ? 0 : oy0;
+    x1 = ox0 + dw;
+    y1 = oy0 + dh;
+    if (x1 > (int32_t)c.width) x1 = (int32_t)c.width;
+    if (y1 > (int32_t)c.height) y1 = (int32_t)c.height;
+    if (x0 >= x1 || y0 >= y1) return;
+    if (dw == sw && dh == sh && flip == 0) {
+        int32_t sx0 = x0 - ox0;
+        for (y = y0; y < y1; y++) {
+            const uint16_t *srow = image->pixels + (uint32_t)(y - oy0) * (uint32_t)sw + (uint32_t)sx0;
+            uint16_t *drow = c.pixels + (uint32_t)y * c.stride + (uint32_t)x0;
+            int32_t n = x1 - x0;
+            for (x = 0; x < n; x++) {
+                uint16_t p = srow[x];
+                if (p & 1u) drow[x] = (uint16_t)(p >> 1);
+            }
+        }
+        return;
+    }
+    inv_x = (sw << 16) / dw;
+    inv_y = (sh << 16) / dh;
+    u0 = (x0 - ox0) * inv_x;
+    v = (y0 - oy0) * inv_y;
+    if (flip & 1u) {
+        u0 = ((sw << 16) - 1) - u0;
+        inv_x = -inv_x;
+    }
+    if (flip & 2u) {
+        v = ((sh << 16) - 1) - v;
+        inv_y = -inv_y;
+    }
+    for (y = y0; y < y1; y++, v += inv_y) {
+        int32_t ty = v >> 16;
+        const uint16_t *srow = image->pixels + (uint32_t)ty * (uint32_t)sw;
+        uint16_t *drow = c.pixels + (uint32_t)y * c.stride;
+        int32_t u = u0;
+        for (x = x0; x < x1; x++, u += inv_x) {
+            uint16_t p = srow[u >> 16];
+            if (p & 1u) drow[x] = (uint16_t)(p >> 1);
+        }
+    }
+}

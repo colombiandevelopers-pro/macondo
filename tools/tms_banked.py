@@ -299,6 +299,11 @@ def build_tms_banked(
             extern_vars.append(f'extern const char {tm.group(1)}[];')
             fixed_preamble.append(line.replace('static const ', 'const ', 1))
             continue
+        fm = re.match(r'^static\s+(int16_t|uint16_t|uint8_t|int8_t)\s+(maco_(?:sin|cos|atan2))\s*\(([^)]*)\)', line)
+        if fm:
+            extern_vars.append(f'extern {fm.group(1)} {fm.group(2)}({fm.group(3)});')
+            fixed_preamble.append(line.replace('static ', '', 1))
+            continue
         vm = re.match(r'^(int16_t|uint16_t|uint8_t|int8_t|char)\s+([A-Za-z0-9_]+)(\[[0-9]+\])?\s*(?:=[^;]*)?;', line)
         if vm:
             extern_vars.append(f'extern {vm.group(1)} {vm.group(2)}{vm.group(3) or ""};')

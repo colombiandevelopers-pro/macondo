@@ -1,18 +1,14 @@
-# Andean Bambuco / Cumbia chiptune loop
-392 4
-494 4
-587 4
-523 4
-494 4
-392 4
-330 4
-392 6
-0 2
-440 4
-523 4
-659 4
-587 4
-523 4
-440 4
-392 8
-0 4
+# calma_pausada: original Macondo slow calm lullaby loop
+# C major, 60 BPM, 4/4, 8.00 s loop; gentle square-wave melody
+# Generated for every example music slot; free to use in Macondo projects.
+330 60
+392 30
+440 30
+392 60
+330 60
+294 60
+330 30
+392 30
+523 60
+440 30
+392 30

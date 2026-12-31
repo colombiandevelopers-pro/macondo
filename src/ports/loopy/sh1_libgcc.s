@@ -9,14 +9,13 @@
 	.text
 
 ! GCC emits calls to these helpers for signed right shifts by a constant.
-! SH-1 only shifts by one, so expand them as repeated SHAR on r0; r4 and all
-! other registers are preserved (only r0 and T may be clobbered).
+! SH-2 libgcc ABI: input/output in r4, preserving r0-r3/r5-r7 (only r4 and T
+! may be clobbered). SH-1 only shifts by one, so repeat SHAR on r4.
 	.macro DEFINE_ASHIFTRT n
 	.global ___ashiftrt_r4_\n
 ___ashiftrt_r4_\n:
-	mov	r4,r0
 	.rept \n
-	shar	r0
+	shar	r4
 	.endr
 	rts
 	nop
@@ -127,14 +126,14 @@ __maco_dmuls:
 	add	r0,r1
 	add	r5,r1
 	add	r4,r1
-	mov	r6,r0
-	shar	r0
-	and	r7,r0
-	mov	r7,r2
-	shar	r2
-	and	r6,r2
-	sub	r0,r1
-	sub	r2,r1
+	cmp/pz	r6
+	bt	1f
+	sub	r7,r1
+1:
+	cmp/pz	r7
+	bt	2f
+	sub	r6,r1
+2:
 	lds	r3,macl
 	lds	r1,mach
 	rts
@@ -291,7 +290,7 @@ ___sdivsi3:
 	mov.l	r4,@-r15
 	mov.l	r6,@-r15
 	mov	#0,r3
-	tst	r4,r4
+	cmp/pz	r4
 	bt	41f
 	neg	r4,r0
 	mov	#1,r3
@@ -300,7 +299,7 @@ ___sdivsi3:
 41:
 	mov	r4,r0
 42:
-	tst	r5,r5
+	cmp/pz	r5
 	bt	43f
 	neg	r5,r2
 	mov	#1,r4
@@ -334,5 +333,80 @@ ___sdivsi3:
 	mov.l	@r15+,r3
 	mov.l	@r15+,r2
 	mov.l	@r15+,r1
+	rts
+	nop
+
+! Fast SH-1 Mode 7 inner scanline renderer for 512x512 floor textures.
+! void loopy_m7_span_512_in(uint8_t *dst, const uint8_t *floor_px,
+!                           int32_t wx, int32_t wy,
+!                           int32_t step_x, int32_t step_y, uint32_t count);
+! Zero MUL.L, zero divisions, zero bounds checks (caller guarantees all_in).
+	.global	_loopy_m7_span_512_in
+_loopy_m7_span_512_in:
+	mov.l	r8,@-r15
+	mov.l	@(4,r15),r2	! step_x
+	mov.l	@(8,r15),r3	! step_y
+	mov.l	@(12,r15),r8	! count
+	tst	r8,r8
+	bt	.Lm7_done
+.Lm7_loop:
+	swap.w	r6,r0
+	extu.w	r0,r0		! tx (0..511)
+	swap.w	r7,r1
+	extu.w	r1,r1		! ty (0..511)
+	shll8	r1
+	shll	r1		! ty << 9
+	add	r1,r0		! (ty << 9) + tx
+	mov.b	@(r0,r5),r1
+	add	r2,r6		! wx += step_x
+	add	r3,r7		! wy += step_y
+	mov.b	r1,@r4
+	add	#1,r4
+	add	#-1,r8
+	tst	r8,r8
+	bf	.Lm7_loop
+.Lm7_done:
+	mov.l	@r15+,r8
+	rts
+	nop
+
+! Fast SH-1 Mode 7 2x1 chunky inner scanline renderer for 512x512 floor textures.
+! void loopy_m7_span_512_2x1_in(uint16_t *dst16, const uint8_t *floor_px,
+!                               int32_t wx, int32_t wy,
+!                               int32_t step_x2, int32_t step_y2, uint32_t pairs);
+! Renders `pairs` horizontal 2-pixel blocks (256 px = 128 pairs) using 16-bit
+! mov.w stores. Zero MUL.L, zero divisions, zero bounds checks (caller ensures all_in).
+	.global	_loopy_m7_span_512_2x1_in
+_loopy_m7_span_512_2x1_in:
+	mov.l	r8,@-r15
+	mov.l	r9,@-r15
+	mov.l	@(8,r15),r2	! step_x2
+	mov.l	@(12,r15),r3	! step_y2
+	mov.l	@(16,r15),r8	! pairs
+	tst	r8,r8
+	bt	.Lm7_2x1_done
+.Lm7_2x1_loop:
+	swap.w	r6,r0
+	extu.w	r0,r0		! tx (0..511)
+	swap.w	r7,r1
+	extu.w	r1,r1		! ty (0..511)
+	shll8	r1
+	shll	r1		! ty << 9
+	add	r1,r0		! (ty << 9) + tx
+	mov.b	@(r0,r5),r1
+	extu.b	r1,r1
+	mov	r1,r9
+	shll8	r9
+	or	r9,r1		! (c << 8) | c
+	add	r2,r6		! wx += step_x2
+	add	r3,r7		! wy += step_y2
+	mov.w	r1,@r4
+	add	#2,r4
+	add	#-1,r8
+	tst	r8,r8
+	bf	.Lm7_2x1_loop
+.Lm7_2x1_done:
+	mov.l	@r15+,r9
+	mov.l	@r15+,r8
 	rts
 	nop

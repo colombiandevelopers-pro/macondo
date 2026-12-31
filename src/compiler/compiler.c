@@ -828,6 +828,65 @@ static bool compile_hw_statement(const char* line, uint32_t* code, uint16_t* len
         emit(code, len, ENCODE_ABC(OP_PLATFORM_PHYSICS, 1, 0, 0));
         return true;
     }
+    if (strncmp(line, "set_mode7_options(", 18) == 0) {
+        if (count != 3 || !compile_int_expr(args[0], 1, code, len) ||
+            !compile_int_expr(args[1], 2, code, len) ||
+            !compile_int_expr(args[2], 3, code, len))
+            return compiler_error("set_mode7_options(oob_mode, fog_strength, fog_rows)\n");
+        emit(code, len, ENCODE_ABC(OP_MODE7_OPTIONS, 1, 2, 3));
+        return true;
+    }
+    if (strncmp(line, "mode7_horizon(", 14) == 0) {
+        int dst = (count == 1) ? integer_destination(args[0]) : -1;
+        if (dst < 0)
+            return compiler_error("mode7_horizon(int_variable)\n");
+        emit(code, len, ENCODE_ABC(OP_MODE7_HORIZON, (uint8_t)dst, 0, 0));
+        return true;
+    }
+    if (strncmp(line, "frame_delta(", 12) == 0) {
+        int dst = (count == 1) ? integer_destination(args[0]) : -1;
+        if (dst < 0)
+            return compiler_error("frame_delta(int_variable)\n");
+        emit(code, len, ENCODE_ABC(OP_FRAME_DELTA, (uint8_t)dst, 0, 0));
+        return true;
+    }
+    if (strncmp(line, "mode7_subpx(", 12) == 0) {
+        if (count != 2 || !compile_int_expr(args[0], 1, code, len) ||
+            !compile_int_expr(args[1], 2, code, len))
+            return compiler_error("mode7_subpx(fx_q4, fy_q4)\n");
+        emit(code, len, ENCODE_ABC(OP_MODE7_SUBPX, 1, 2, 0));
+        return true;
+    }
+    if (strncmp(line, "mode7_project(", 14) == 0) {
+        int d_sx, d_sy, d_depth, d_vis;
+        if (count != 6 ||
+            !compile_int_expr(args[0], 1, code, len) ||
+            !compile_int_expr(args[1], 2, code, len) ||
+            (d_sx = integer_destination(args[2])) < 0 ||
+            (d_sy = integer_destination(args[3])) < 0 ||
+            (d_depth = integer_destination(args[4])) < 0 ||
+            (d_vis = integer_destination(args[5])) < 0)
+            return compiler_error("mode7_project(wx, wy, sx_var, sy_var, depth_var, vis_var)\n");
+        emit(code, len, ENCODE_ABC(OP_MODE7_PROJECT, 1, 2, 0));
+        emit(code, len, ENCODE_ABC(OP_STORE_VAR, (uint8_t)d_sx, 3, 0));
+        emit(code, len, ENCODE_ABC(OP_STORE_VAR, (uint8_t)d_sy, 4, 0));
+        emit(code, len, ENCODE_ABC(OP_STORE_VAR, (uint8_t)d_depth, 5, 0));
+        emit(code, len, ENCODE_ABC(OP_STORE_VAR, (uint8_t)d_vis, 6, 0));
+        return true;
+    }
+    if (strncmp(line, "mode7_unproject(", 16) == 0) {
+        int d_wx, d_wy;
+        if (count != 4 ||
+            !compile_int_expr(args[0], 1, code, len) ||
+            !compile_int_expr(args[1], 2, code, len) ||
+            (d_wx = integer_destination(args[2])) < 0 ||
+            (d_wy = integer_destination(args[3])) < 0)
+            return compiler_error("mode7_unproject(sx, sy, wx_var, wy_var)\n");
+        emit(code, len, ENCODE_ABC(OP_MODE7_UNPROJECT, 1, 2, 0));
+        emit(code, len, ENCODE_ABC(OP_STORE_VAR, (uint8_t)d_wx, 3, 0));
+        emit(code, len, ENCODE_ABC(OP_STORE_VAR, (uint8_t)d_wy, 4, 0));
+        return true;
+    }
     return compiler_error("unknown hardware capability function: %s\n", line);
 }
 
@@ -1048,7 +1107,7 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
             (!strchr(line + 4, '=') || strchr(line + 4, '[') < strchr(line + 4, '='))) {
             char name[32], *open=strchr(line+4,'['), *end;
             long length; size_t n=(size_t)(open-(line+4)); int id;
-            uint16_t max_cells = ((port >= PCODE_PORT_GB && port < PCODE_PORT_MSDOS) || port == PCODE_PORT_GBA) ? 64 : MACONDO_ARRAY_CELLS;
+            uint16_t max_cells = (port >= PCODE_PORT_GB && port < PCODE_PORT_MSDOS) ? 64 : MACONDO_ARRAY_CELLS;
             if (n==0 || n>=sizeof(name) || current_ent>=0 || header.entry_ip!=0xFFFF || (port > PCODE_PORT_NGPC && port < PCODE_PORT_MSDOS)) {
                 compiler_error("this console does not support script arrays\n"); return compiler_failure();
             }
@@ -1520,7 +1579,13 @@ bool compile_preprocessed(FILE* in, const char* out_pcode, uint8_t port) {
                    strncmp(line, "set_window(", 11) == 0 ||
                    strncmp(line, "set_reverb(", 11) == 0 ||
                    strncmp(line, "set_audio_pan(", 14) == 0 ||
-                   strncmp(line, "platform_physics(", 17) == 0) {
+                   strncmp(line, "platform_physics(", 17) == 0 ||
+                   strncmp(line, "set_mode7_options(", 18) == 0 ||
+                   strncmp(line, "mode7_horizon(", 14) == 0 ||
+                   strncmp(line, "mode7_project(", 14) == 0 ||
+                   strncmp(line, "mode7_unproject(", 16) == 0 ||
+                   strncmp(line, "frame_delta(", 12) == 0 ||
+                   strncmp(line, "mode7_subpx(", 12) == 0) {
             if (!compile_hw_statement(line, code, &code_len)) return compiler_failure();
         } else if (strncmp(line, "map_", 4) == 0 && strchr(line, '(')) {
             bool solid_query = strncmp(line, "map_solid_at(", 13) == 0;

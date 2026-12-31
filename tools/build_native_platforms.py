@@ -45,7 +45,7 @@ def build(config, port, source, pcode, output, run, error):
     folder.mkdir(parents=True, exist_ok=True)
     caps = {'text', 'tilemap', 'audio', 'fade', 'random'}
     if port == 'jaguar':
-        caps.add('strings')
+        caps.update(('strings', 'background', 'mode'))
     array_budget = 4096 if port == 'jaguar' else 64
     code, program, translator = generate(pcode.read_bytes(), port, caps, entities,
                                         max_array_cells=array_budget)
@@ -56,7 +56,23 @@ def build(config, port, source, pcode, output, run, error):
         f'#define MACO_VIEW_H {height}\n#define MACO_CAM_Y {cam_y}\n'
         f'#define MACO_MAP_COUNT {map_count}\n'
         f'#define MACONDO_ARRAY_CELLS {translator.array_cells}\n' +
-        ('#define MACO_USE_STRINGS 1\n' if port == 'jaguar' else '') +
+        ('#define MACO_USE_STRINGS 1\n'
+         '#define MACO_HAS_HW_VIDEO_MODE 1\n'
+         '#define MACO_HAS_HW_LAYER_SCROLL 1\n'
+         '#define MACO_HAS_HW_LAYER_AFFINE 1\n'
+         '#define MACO_HAS_HW_HDMA_EFFECT 1\n'
+         '#define MACO_HAS_HW_SPRITE_EX 1\n'
+         '#define MACO_HAS_HW_BLEND 1\n'
+         '#define MACO_HAS_HW_MOSAIC 1\n'
+         '#define MACO_HAS_HW_WINDOW 1\n'
+         '#define maco_set_video_mode maco_console_set_video_mode\n'
+         '#define maco_set_layer_scroll maco_console_set_layer_scroll\n'
+         '#define maco_set_layer_affine maco_console_set_layer_affine\n'
+         '#define maco_set_hdma_effect maco_console_set_hdma_effect\n'
+         '#define maco_draw_sprite_ex maco_console_draw_sprite_ex\n'
+         '#define maco_set_blend maco_console_set_blend\n'
+         '#define maco_set_mosaic maco_console_set_mosaic\n'
+         '#define maco_set_window maco_console_set_window\n' if port == 'jaguar' else '') +
         ('#define MACO_COLECO 1\n' if port == 'coleco' else '') +
         ('#define MACO_DIRECT_KEYS 1\n' if port in ('sg1000', 'coleco') else '') +
         (f'#define MACO_MAP_OVERLAY 1\n#define MACO_MAP_PATCHES 64\n#define MACO_MAP_COMPACT_PATCHES 1\n'
@@ -81,9 +97,11 @@ def build(config, port, source, pcode, output, run, error):
             from console_font import write_header
             write_header(folder / 'game_console_font.h')
             args = [cc] + (['-B' + str(Path(cc).parent) + os.sep] if config.host == 'windows' else [])
-            flags = ['-m68000', '-O2', '-std=gnu99', '-ffreestanding', '-fno-builtin',
-                     '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra', '-DMACONDO_JAGUAR',
-                     '-I' + str(common / 'freestanding'), '-I' + str(common), '-I' + str(native), '-I' + str(folder)]
+            flags = ['-m68000', '-O3', '-std=gnu99', '-ffreestanding', '-fno-builtin',
+                     '-ffunction-sections', '-fdata-sections', '-Wall', '-Wextra',
+                     '-DMACONDO_JAGUAR', '-DMACONDO_NO_MODE7_MIPS',
+                     '-I' + str(common / 'freestanding'), '-I' + str(common),
+                     '-I' + str(native), '-I' + str(folder)]
             sources = [folder / 'maco_game.c', native / 'maco_core.c', native / 'plat_jaguar.c',
                        config.root / 'src/ports/jaguar/backend.c', common / 'raster.c', common / 'freestanding/memory.c']
             objects = []

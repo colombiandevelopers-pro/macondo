@@ -41,8 +41,7 @@ def _mul_l_expansion(rm: str, rn: str) -> list[str]:
         "\tmov.l\tr2,@-r15",
         "\tmov.l\tr3,@-r15",
         "\tmov.l\tr4,@-r15",
-        f"\tmov\t{rm},r0",
-        f"\tmov\t{rn},r1",
+        *_copy_mul_operands(rm, rn, "r0", "r1"),
         "\textu.w\tr0,r2",       # a_lo
         "\textu.w\tr1,r3",       # b_lo
         "\tmov\tr0,r4",
@@ -219,8 +218,9 @@ _BRANCH_LINE = re.compile(r"^\s*(bra|bt|bf)\s+(\.L\d+)\s*$")
 _OVERFLOW_ERROR = re.compile(
     r":(\d+): Error: displacement to defined symbol (\.L\w+) overflows \d+-bit field")
 _PCREL_ERROR = re.compile(r":(\d+): Error: pcrel too far")
-_PCREL_LOAD = re.compile(r"^\s*mov\.w\s+(\.L\w+)\s*,(r\d+)\s*$")
+_PCREL_LOAD = re.compile(r"^\s*(mov\.[wl])\s+(\.L\w+)\s*,(r\d+)\s*$")
 _SHORT_DATA = re.compile(r"^\s*\.(?:short|word|hword|half)\s+([-+]?(?:0[xX][0-9A-Fa-f]+|\d+))\s*$")
+_LONG_DATA = re.compile(r"^\s*\.long\s+(.+?)\s*$")
 
 
 def overflow_branch_lines(assembler_error: str) -> list[tuple[int, str]]:
@@ -238,19 +238,22 @@ def pcrel_overflow_lines(assembler_error: str) -> list[int]:
 
 def expand_overflow_pcrel_loads(lines: list[str], line_numbers: list[int],
                                 tag: list[int]) -> None:
-    """Move out-of-range 16-bit literal loads next to their instruction.
+    """Move out-of-range 16/32-bit literal loads next to their instruction.
 
-    SH-1 MOV.W @(disp,PC),Rn only reaches 510 bytes, so a literal pool in a
-    very large generated function can drift away after SH-1 rewrites. The
-    value is copied into an inline literal immediately after the load and
-    execution branches over it.
+    SH-1 MOV.W @(disp,PC),Rn reaches 510 bytes and MOV.L @(disp,PC),Rn reaches
+    1020 bytes, so a literal pool in a very large generated function can drift
+    away after SH-1 rewrites. The value is copied into an inline literal
+    immediately after the load and execution branches over it.
     """
     labels = {}
     for index, line in enumerate(lines):
         stripped = line.strip()
         if stripped.startswith(".L") and stripped.endswith(":"):
             labels.setdefault(stripped[:-1], index)
-    for line_no in sorted(line_numbers, reverse=True):
+    # Resolve every target literal BEFORE modifying lines so earlier
+    # insertions never shift label indices for later (lower-line) loads.
+    plans = []
+    for line_no in sorted(set(line_numbers), reverse=True):
         index = line_no - 1
         if not (0 <= index < len(lines)):
             raise ValueError(f"loopy sh1: pcrel error line {line_no} is out of range")
@@ -259,26 +262,33 @@ def expand_overflow_pcrel_loads(lines: list[str], line_numbers: list[int],
             raise ValueError(
                 f"loopy sh1: unsupported pcrel overflow at line {line_no}: "
                 f"{lines[index]!r}")
-        label, reg = match.group(1), match.group(2)
+        op, label, reg = match.group(1), match.group(2), match.group(3)
         label_index = labels.get(label)
         if label_index is None or label_index + 1 >= len(lines):
             raise ValueError(f"loopy sh1: missing pcrel literal {label} at line {line_no}")
-        data_match = _SHORT_DATA.match(lines[label_index + 1])
+        data_line = lines[label_index + 1]
+        if op == "mov.w":
+            data_match = _SHORT_DATA.match(data_line)
+            directive = ".short"
+        else:
+            data_match = _LONG_DATA.match(data_line)
+            directive = ".long"
         if data_match is None:
             raise ValueError(
                 f"loopy sh1: unsupported pcrel literal {label} at line {line_no}: "
-                f"{lines[label_index + 1]!r}")
-        value = data_match.group(1)
+                f"{data_line!r}")
+        plans.append((index, op, reg, directive, data_match.group(1)))
+    for index, op, reg, directive, value in plans:
         tag[0] += 1
         literal = f".Lmac_pcrel_{tag[0]}"
         skip = f".Lmac_pcrel_skip_{tag[0]}"
         replacement = [
-            f"\tmov.w\t{literal},{reg}",
+            f"\t{op}\t{literal},{reg}",
             f"\tbra\t{skip}",
             "\tnop",
             "\t.align\t2",
             f"{literal}:",
-            f"\t.short\t{value}",
+            f"\t{directive}\t{value}",
             f"{skip}:",
         ]
         lines[index:index + 1] = replacement

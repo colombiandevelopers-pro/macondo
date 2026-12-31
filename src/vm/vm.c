@@ -1963,6 +1963,44 @@ static void vm_exec_event(MacondoVM* vm, Entity* self, uint16_t start_ip) {
                 hal_set_audio_pan((int16_t)R[a], (int16_t)R[b]);
 #endif
                 break;
+            case OP_MODE7_OPTIONS:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                hal_mode7_set_options((uint8_t)R[a], (uint8_t)R[b], (uint8_t)R[c]);
+#endif
+                break;
+            case OP_MODE7_HORIZON:
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                vm_store_integer(vm, a, hal_mode7_horizon());
+#else
+                vm_store_integer(vm, a, 84);
+#endif
+                break;
+            case OP_MODE7_PROJECT: {
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                int16_t m7_sx = 0, m7_sy = 0, m7_depth = 0, m7_vis = 0;
+                hal_mode7_project((int16_t)R[1], (int16_t)R[2],
+                                  &m7_sx, &m7_sy, &m7_depth, &m7_vis);
+                R[3] = m7_sx; R[4] = m7_sy; R[5] = m7_depth; R[6] = m7_vis;
+#else
+                R[3] = 0; R[4] = 0; R[5] = 0; R[6] = 0;
+#endif
+                break;
+            }
+            case OP_MODE7_UNPROJECT: {
+#if !defined(MACONDO_PS1) && !defined(MACONDO_PVS) && !defined(MACONDO_SGDK) && !defined(MACONDO_GBA) && !defined(MACONDO_EXPERIMENTAL_CONSOLE)
+                int16_t m7_wx = 0, m7_wy = 0;
+                R[5] = hal_mode7_unproject((int16_t)R[1], (int16_t)R[2], &m7_wx, &m7_wy);
+                R[3] = m7_wx; R[4] = m7_wy;
+#else
+                R[3] = 0; R[4] = 0; R[5] = 0;
+#endif
+                break;
+            }
+            case OP_FRAME_DELTA:
+                vm_store_integer(vm, a, 1);
+                break;
+            case OP_MODE7_SUBPX:
+                break;
 
             case OP_CALL:
                 if (call_depth >= 16 || (uint16_t)imm >= vm->header.code_len) return;
